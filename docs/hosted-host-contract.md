@@ -43,7 +43,7 @@ Rows F, G, H, I, K and L are settled. All other rows are unsettled.
 | E | Claimed or started | `claimed` or `running`, owner set | defined | `undefined` | `undefined` | `running` | Wait for a device terminal. |
 | F | Device completed | `complete` | defined | `task.complete` | `state: 'complete'` | `succeeded` | Apply the outcome. |
 | G | Device failed | `failed` | defined | `task.fail` | `state: 'failed'`, `reason`, `retryable` | `failed` | Retry only when the policy and the terminal permit it. |
-| H | Device declined | `failed` | defined | `task.decline` | `state: 'failed'`, `code` | `failed` | Retry only for a busy `code`. |
+| H | Device declined | `failed` | defined | `task.decline` | `state: 'failed'`, `code`, `retryable` | `failed` | Retry only when the policy permits it, `retryable` is `true` and the attempt has no owner. |
 | I | Host cancel before claim | `cancelled`, marker set, no owner | unchanged | `undefined`, or a late terminal | `state: 'cancelled'` | `cancelled` or `expired` | Settle now. The offer cannot run. |
 | J | Host cancel after claim, no device terminal | `cancel_requested`, marker set | unchanged | `undefined` | `state: 'cancelled'` | `running` | Keep it unsettled. Wait for a device terminal. |
 | K | Host cancel after claim, device terminal stored | `cancelled`, marker set | unchanged | any terminal, also `task.complete` | `state: 'cancelled'` | `cancelled` | Settle. Do not apply a success outcome. |
@@ -345,7 +345,7 @@ Defaults and settings:
 
 | Item | Default | Setting | Source |
 | --- | --- | --- | --- |
-| Long-poll hold | 50 s | Host `longPollHoldMs`. The SDK does not check its range. | `packages/cloud/src/cloud.ts:216`, `packages/cloud/src/cloud.ts:338`, `packages/cloud/src/cloud.ts:900` |
+| Long-poll hold | 50 s | Host `longPollHoldMs`. The SDK does not check its range. Keep it at or below 90 s: the device gives up on a poll after 120 s. | `packages/cloud/src/cloud.ts:216`, `packages/cloud/src/cloud.ts:338`, `packages/cloud/src/cloud.ts:900` |
 | Wake fallback | 1 s on Workers (README). The SDK default is 5 s. | `createInProcessMailboxWake({ fallbackMs })` | `packages/cloud-dataplane/README.md:504-509`, `packages/cloud/src/stores/in-memory/mailbox-wake.ts:4` |
 | Daemon wait after an empty poll | 250 ms | Daemon override `longPoll.idleDelayMs` | `packages/client/src/daemon/long-poll-transport.ts:524-530`, `packages/client/src/daemon/create-daemon.ts:873-877` |
 | Presence heartbeat | 30 s | Daemon `config.presence.intervalMs`. It must stay above the minimum interval and below the TTL. | `packages/client/src/daemon/presence-publisher.ts:45-52`, `packages/client/src/daemon/create-daemon.ts:1454-1459` |

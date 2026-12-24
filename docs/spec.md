@@ -2804,6 +2804,10 @@ next to them. It holds no scope key in plaintext, so it cannot open them.
 - A missing key, a member that does not open and a policy mismatch are
   refused. Nothing falls back to plaintext. A device that cannot open a sealed
   offer declines it with one of the four sealed decline codes.
+- A device that has not read its membership or the deployment's declaration
+  yet, for example after a restart without a network, makes a sealed offer
+  wait instead of declining it. The task stays offered, can be cancelled, and
+  is declined at its time limit.
 - The sender signs each sealed member with its member key. The receiver checks
   the sender and this signature before it uses the scope key. The capability
   flag `sealed-content-v2` names the version of the sealed content.
@@ -4146,12 +4150,15 @@ The skill seam per runtime is in the
 [adapter capability document](adapter-capabilities.md#host-provided-skills-by-runtime-1846).
 
 The [vertical plugin and Creator Mode PRD](researches/2026-12-20-vertical-plugin-creator-mode-prd.md) and three
-proposals, all under review and none decided, describe a declarative plugin
-layer on top of these seams. They are early design for goals that #3161 defers
-this quarter and do not change its scope. None of it is scheduled or released:
+proposals describe a declarative plugin layer on top of these seams. The first
+proposal is replaced. The PRD and the other two are under review and none is
+decided. They are early design for goals that #3161 defers this quarter and do
+not change its scope. None of it is scheduled or released:
 
-- The [plugin manifest and Loader proposal](researches/2026-12-20-plugin-manifest-loader-proposal.md)
-  defines `byok.plugin.json`, the fail-closed Loader and the Host policy projection.
+- **Replaced:** the [plugin manifest and Loader proposal](researches/2026-12-20-plugin-manifest-loader-proposal.md)
+  with its own `byok.plugin.json` format. The desktop example installs packages
+  in the public Agent Plugins 1.1.0 format (`plugin.json`, `mcp.json`,
+  `skills/`) instead, and nothing reads `byok.plugin.json`.
 - The [dev-ui leaf catalog proposal](researches/2026-12-20-dev-ui-leaf-catalog-proposal.md)
   defines the passive components that plugin results can render.
 - The [plugin script runner proposal](researches/2026-12-20-plugin-script-runner-proposal.md)
@@ -5199,7 +5206,7 @@ Every daemon journals its tasks durably (#924). The existing tenant-scoped taskI
 
 On the durable Pi lane, checkpointed continuation is permitted only within one execution while the daemon still holds that execution's home lease (for example a crash of the `byok-pi-durable` child). It never survives a daemon restart as the same execution: the existing `daemon_interrupted` terminal rule applies, and any continuation is an explicit new Host execution with a new taskId. After a terminal that includes `daemon_interrupted`, the next execution MUST NOT resume leftover pending, running, or queued work from prior replica storage: use a fresh per-execution storage file, adjudicate leftovers before opening it, and discard unknown submissions before any `submit` or `resume`. Opening a replica whose last execution is terminal in the journal MUST NOT start the scheduler before the replica is reset. The durable submission `requestId` equals the execution taskId. Tool replay is off by default. Only tools on a frozen read-only allowlist may declare `replay: "safe"`; shell and every tool with write or external effects may not. Two layers: (1) the harness never auto-reruns a committed non-replayable tool call; (2) any model re-issue after an `interrupted` tool result is model behavior and is not covered by this daemon-restart promise. For slice 1, if the child crashes with an in-flight non-replay-safe tool, the execution ends in `task.fail` without `resume`. Slice 1 also sets harness `retry.maxRetries: 0` and `compaction.enabled: false`, which disables normal auto-retry but does not disable checkpoint model-request resends. Owner permits those resends only within the same execution and current lease, with no in-flight tool; usage is reported as ordinary observed usage, including any reported spend of the interrupted attempt, without a prepared charge-once guarantee. The daemon records a durable respawn-intent before relaunch, retains the execution lease through confirmed child disposal, and permits at most two child respawns in slice 1. Only the same taskId and leaseId with no in-flight tool may resume; unknown replica submissions are rejected before scheduling. A daemon restart during respawn still resolves to daemon_interrupted. Retrying produces no intermediate terminal error followed by success; exhausted recovery produces one terminal failure.
 
-A durable pre-claim admission write separates unexecuted offers from possibly executed work. An unacknowledged offer without that commitment awaits authoritative mailbox redelivery, including cancellation suppression. A received offer with a stored authoritative cancellation remains cancelled and produces no interruption terminal. A received offer whose only stored cancellation preceded it in mailbox sequence still awaits redelivery; restart correctness for that offer relies on the server contract that mailbox replay suppresses a cancelled task's offer (Hosted task cancellation authority). A custom Host whose server does not honor that contract is outside this guarantee. Any other acknowledged or committed unfinished execution produces task.fail with reason daemon_interrupted and retryable false. Its original AgentRef, complete canonical terminal bytes and interruption marker commit atomically. A marker alone cannot conceal unfinished work.
+A durable pre-claim admission write separates unexecuted offers from possibly executed work. An unacknowledged offer without that commitment awaits authoritative mailbox redelivery, including cancellation suppression. A received offer with a stored authoritative cancellation remains cancelled and produces no interruption terminal. A received offer whose only stored cancellation preceded it in mailbox sequence still awaits redelivery; restart correctness for that offer relies on the server contract that mailbox replay suppresses a cancelled task's offer (Hosted task cancellation authority). A custom Host whose server does not honor that contract is outside this guarantee. An acknowledged sealed offer without the admission write only waited for the device's member (protocol §2.5): it waits again, and the cloud refuses the claim of a task that ended in the meantime. Any other acknowledged or committed unfinished execution produces task.fail with reason daemon_interrupted and retryable false. Its original AgentRef, complete canonical terminal bytes and interruption marker commit atomically. A marker alone cannot conceal unfinished work.
 
 Recovery terminal delivery waits when the same execution has an activated durable Agent message without an exact persisted disposition. An explicit local cancellation durably revokes its message in that same outbox before publishing cancellation terminal truth; revoked records are not replayable. This also covers staged drafts cancelled before adapter.start() returns a Session. Startup ownership is retained if revocation fails; cancellation settlement precedes terminal commit and lease release, while late Session disposal still requires its own receipt. Ordinary failure preserves admission recovery for a message already handed to transport. The outbox and journal remain the only durable authorities: restart reconstructs this dependency, retries the original message, and sends the original terminal after accepted, held or refused disposition is durable. Transport errors or mismatched dispositions cannot release the gate. Other executions settle independently; no runtime is rerun and cloud cancellation/admission rules remain unchanged.
 
@@ -5233,7 +5240,7 @@ Closed DeviceOperatorError codes carry no raw OS errors or secrets. Hosts own
 supervisor stop/restore and independent readiness verification. The SDK does not
 create a remote maintenance channel or automatically replay tasks.
 
-The journal owns one immutable terminal byte record, including pre-claim declines. ConnectionManager uses its existing authenticated POST queue and retries the exact original envelope. Accepted transport disposition is durably recorded as confirmed before local delivery state is retired; an acknowledgement write failure retains the original batch. Every rejected envelope emits a payload-free `outbound-rejected` event and increments `status().outbound` (also control status). A rejected terminal is durably failed with its coarse wire reason in `last_error` before retirement; support bundles report `journal.failedTerminalCount` and live outbound counts. `byok-agent tasks` marks refused terminal rows `delivery=rejected`, preserving the local terminal state even after restart; its rejection record carries a closed `taskState` and no payload. A refused progress batch is counted and reported without marking terminal delivery. Progress and terminal observer events follow successful settlement. Rejection is a delivery fact, separate from operational liveness health. Since wire v3 every answer correlates each envelope with its own outcome, and a rejected outcome carries its reason. Confirmation records delivery acceptance; the cloud's immutable first terminal and cancellation authority remain product truth.
+The journal owns one immutable terminal byte record, including pre-claim declines. ConnectionManager uses its existing authenticated POST queue and retries the exact original envelope. Accepted transport disposition is durably recorded as confirmed before local delivery state is retired; an acknowledgement write failure retains the original batch. Every rejected envelope emits a payload-free `outbound-rejected` event and increments `status().outbound` (also control status). A rejected terminal is durably failed with its coarse wire reason in `last_error` before retirement, and then replaced once by a terminal without content, unless another executor or Agent owns the task or it is settled ([protocol §2.5](protocol.md)); support bundles report `journal.failedTerminalCount` and live outbound counts. `byok-agent tasks` marks refused terminal rows `delivery=rejected`, preserving the local terminal state even after restart; its rejection record carries a closed `taskState` and no payload. A refused progress batch is counted and reported without marking terminal delivery. Progress and terminal observer events follow successful settlement. Rejection is a delivery fact, separate from operational liveness health. Since wire v3 every answer correlates each envelope with its own outcome, and a rejected outcome carries its reason. Confirmation records delivery acceptance; the cloud's immutable first terminal and cancellation authority remain product truth.
 
 `Daemon.whenTaskSettled(taskId, { signal })` is the per-task awaitable for "terminal settled and runtime released"; a Host uses it instead of combining the five local terminal events (`completed`, `failed`, `cancelled`, a terminal `outbound-rejected`, `execution-record`) with its own close tracking. For a task that produces a local terminal, it resolves `{ terminal, delivery, disposal }` no earlier than the local event of the terminal's first outbound settlement (`delivery` `accepted`, which includes a duplicate, or `rejected`), and only after the task's runtime owner, the active session or startup ownership, reported its first disposal outcome. `disposal` is `failed` exactly when `runtime-disposal-failed` was emitted for the task's runtime (a failed release of an offer-owned scratch emits it with `runtimeId: 'scratch'` but never sets `failed`; the daemon tells the two apart by which owner reported the failure, so a custom harness whose id is `scratch` still sets `failed`), and `none` when this daemon holds no runtime and no disposal receipt for it: a decline, a failure before start, and every task that settled before a restart, because no durable record says a runtime was released. A task the running daemon has not seen is read from the journal; a terminal still pending there waits for its replay. After a restart the result reflects the journal's current truth: a refused terminal that was replaced reads as its replacement (for example `failed`/`accepted`), never the reverse. A task with no journal row that the daemon has not seen offered rejects with `DaemonTaskUnknownError` (`daemon_task_unknown`) without waiting. Before `start()` it rejects as `approve()` does, and an abort rejects with `signal.reason` and leaves the task untouched. `stop()` rejects no pending wait, so a Host whose wait can span `stop()` passes a signal; after `stop()` an unseen id rejects with the closed journal's error. The result reads a per-Daemon registry fed by the outbound settlement site, the runtime owners, durable inbound cancellation and the journal, not public events; no wire message, event kind, event order or table changes.
 
@@ -5381,7 +5388,10 @@ Cloud `readTaskResult` and the embedded `TaskResult` (`tasks.get().result`,
 `handle.result()`) copy the code verbatim (#496). If the code is absent, these
 projections omit it. Hosts classify busy through this code on the cloud result,
 the embedded `TaskResult` or the canonical `tasks.deviceTerminal` envelope.
-Hosts never parse `reason` for classification. A failed task's runtime
+Hosts never parse `reason` for classification. The execution core does not
+decide a retry by the code: a pre-claim decline runs again, within the attempts,
+delays and deadline of its intent, only when the device sent `retryable: true`.
+A failed task's runtime
 failure class is copied the same way, as `TerminalResult.failure` and
 `TaskResult.failure` (#869). The `task.decline.code` field
 landed as an additive optional field on wire v2 and is carried unchanged on
@@ -6354,7 +6364,11 @@ product meter. Downstream Hosts supply those extensions through
   approvals use the ordinary owner approval path. A tool of a plugin or of a
   server added by address asks unless the owner decided otherwise. Its decision
   is stored under the toolset's definition revision, so it never carries over
-  to another address with the same name.
+  to another address with the same name. Removing a plugin or a server added by
+  address, or a plugin update that drops or moves a server, deletes the
+  decisions on the tools that leave: they ask again if the server comes back. A
+  refused removal, turning a plugin off, or an update that keeps the server's
+  address keeps them.
 - [#2938](https://github.com/aimpact-inc/byok-sdk/issues/2938) removed request
   origin from K8 input, batching, Turn projections, offer admission and usage
   reports. K8 ledger format 10, hosted scope version 9 and switch export

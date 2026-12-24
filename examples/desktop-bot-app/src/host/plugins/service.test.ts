@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,8 @@ import { CONFIGURED_SKILLS_MAX_ITEMS, CONFIGURED_TOOLSETS_MAX_ITEMS } from '@byo
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { storeToolToken } from '../../custody/tool.ts';
 import { saveBotRecord } from '../conversation/create-bot.ts';
+import { createPermissionsController, permissionsFile, permissionsStore, readPermissions } from '../permissions/domain.ts';
+import { toolDecisionStore } from '../permissions/tool-rules.ts';
 import { McpToolsetsController } from '../settings/domain.ts';
 import { daemonToolsets, mcpToolsetsFile, mcpToolsetsStore } from '../settings/mcp-store.ts';
 import { readSkillsLibrary, SkillsController, type SkillsDaemon } from '../settings/skills-controller.ts';
@@ -120,7 +123,10 @@ async function setup(
     let toolsetRev = 0;
     const toolsetStatus = () => ({
       revision: String(toolsetRev),
-      toolsets: Object.keys(daemonToolsetConfigs).sort().map(id => ({ id, definitionRevision: id })),
+      toolsets: Object.entries(daemonToolsetConfigs).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, config]) => ({
+        id, serverCount: 1, definitionRevision: `sha256:${createHash('sha256').update(JSON.stringify(config)).digest('hex')}`,
+        observedTools: { observedAt: '2026-01-01T00:00:00.000Z', servers: { [id]: ['ping'] } },
+      })),
     });
     const mcpDaemon = {
       status: () => ({ toolsets: toolsetStatus() }),
@@ -156,7 +162,12 @@ async function setup(
     };
 
     const changed = vi.fn();
-    const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, pStore, [], [], [], [], connections);
+    const saved = await readPermissions(permissionsFile(root));
+    const permissions = createPermissionsController({
+      permissions: permissionsStore(saved), toolDecisions: toolDecisionStore(saved.tools ?? {}), productToolsets: { rows: [], mcpToolRules: [] },
+      connectedServers: () => mcpToolsets.connectedServers(), hostStorageRoot: root, changed,
+    });
+    const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, pStore, [], [], [], [], connections, permissions);
     const skills = new SkillsController(skillsDaemon, sStore, initialLibrary, changed, pStore.isDisabled);
     mcpToolsets.bindPolicy({ bots: () => currentStore.bots(), active: () => openToolsets, openTurns: () => openToolsets });
     skills.bindPolicy({ bots: () => currentStore.bots(), active: () => openSkills, openTurns: () => openSkills });
@@ -165,7 +176,7 @@ async function setup(
       supports: (kind, modelId) => MODELS.some(m => m.id === modelId && (kind === 'skills' ? m.skills : m.mcpToolsets)),
       canAddToolset: (current, id) => { try { return mcpToolsets.checkBotToolsets([...current, id]) === undefined; } catch { return false; } },
     };
-    const service = new PluginsService({ store: pStore, copyRoot: pluginsCopyRoot(root), mcpToolsets, skills, toolConnections: connections, changed });
+    const service = new PluginsService({ store: pStore, copyRoot: pluginsCopyRoot(root), mcpToolsets, skills, toolConnections: connections, permissions, changed });
     let k8Filtered: Record<string, { skills: readonly string[]; toolsets: readonly string[] }> = {};
     const pushToK8 = () => {
       k8Filtered = Object.fromEntries(currentStore.roster().bots.map(b => [b.id, {
@@ -204,6 +215,9 @@ async function setup(
     return {
       pStore, tStore, sStore: rawSkillsStore, connections, mcpToolsets, skills, service, pluginHandlers, toolHandlers, saveBot,
       k8Filtered: () => k8Filtered,
+      allow: async (server: string) => { expect(await permissions.allowTool(server, 'ping')).toMatchObject({ ok: true }); },
+      /** The decision on `ping` of every connected server. */
+      decisions: () => Object.fromEntries(permissions.view().tools.filter(row => row.family === 'connected').map(row => [row.server, row.decision])),
       daemonToolsets: () => Object.keys(daemonToolsetConfigs).sort(),
       daemonSkills: () => [...skillRegistry.status().configuredSkills].sort(),
     };
@@ -349,6 +363,8 @@ describe('PluginsService', () => {
     await f.live.toolHandlers['tools.connect']({ key: conn.key, revision: conn.revision });
     const copyDir = f.live.pStore.current.plugins.acme!.directory;
 
+    await f.live.allow('docs');
+
     // Owner takes entries off bot-drop; open Turn on bot-1 blocks removal.
     f.store.saveBot({ id: 'bot-drop', name: 'Drop', role: 'H', persona: 'Hi', model: 'full', skills: [], toolsets: [] }, () => {});
     f.openToolsets.push({ botId: 'bot-1', toolsets: ['docs'] });
@@ -360,6 +376,7 @@ describe('PluginsService', () => {
     expect(f.store.bots().find(b => b.id === 'bot-1')).toMatchObject({ skills: ['greet'], toolsets: ['docs'] });
     await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: true });
     expect(f.store.bots().find(b => b.id === 'bot-drop')?.skills).toBeUndefined();
+    expect(f.live.decisions()).toEqual({ docs: 'allow' });
 
     // Once the Turn finishes, remove deletes everything and re-installing starts fresh.
     f.openToolsets.length = 0;
@@ -859,5 +876,68 @@ describe('PluginsService', () => {
     // Existing Bot seeding stayed untouched.
     expect(f.store.bots().find(b => b.id === 'bot-drop')?.skills).toBeUndefined();
     expect(f.store.bots().find(b => b.id === 'bot-drop')?.toolsets).toBeUndefined();
+  });
+
+  it('forgets the decisions on tools that leave with a plugin, an upgrade or a server added by address, and keeps every other decision', async () => {
+    const [DOCS, OLD, OTHER, NOTES] = ['docs', 'old', 'other', 'notes'].map(host => `https://${host}.example/mcp`) as [string, string, string, string];
+    const f = await setup();
+    const both = await writePluginFolder(f.root, 'both', { name: 'acme', servers: { docs: { url: DOCS }, old: { url: OLD } } });
+    const one = await writePluginFolder(f.root, 'one', { name: 'acme', servers: { docs: { url: DOCS } } });
+    const second = await writePluginFolder(f.root, 'second', { name: 'beta', servers: { other: { url: OTHER } } });
+    await f.live.pluginHandlers['plugins.addFolder']({ path: both });
+    await f.live.pluginHandlers['plugins.addFolder']({ path: second });
+    const addNotes = async () => {
+      const notes = await f.live.toolHandlers['tools.prepareAddress']({ name: 'notes', address: NOTES });
+      const { key, revision } = (notes as Extract<typeof notes, { ok: true }>).connection;
+      expect(await f.live.toolHandlers['tools.connect']({ key, revision })).toEqual({ ok: true, id: 'notes' });
+    };
+    await addNotes();
+    for (const server of ['docs', 'old', 'other', 'notes']) await f.live.allow(server);
+
+    await f.live.pluginHandlers['plugins.addFolder']({ path: one });
+    expect(f.live.decisions()).toEqual({ docs: 'allow', other: 'allow', notes: 'allow' });
+    await f.live.pluginHandlers['plugins.addFolder']({ path: both });
+    expect(f.live.decisions()).toEqual({ docs: 'allow', old: 'ask', other: 'allow', notes: 'allow' });
+
+    await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: false });
+    await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: true });
+    expect(f.live.decisions()).toMatchObject({ docs: 'allow' });
+
+    // The daemon does not know the toolsets of a plugin that is off, so their definition revisions cannot be read then.
+    await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: false });
+    await f.restart();
+    expect(await f.live.pluginHandlers['plugins.remove']({ name: 'acme' })).toEqual({ ok: true });
+    await f.live.pluginHandlers['plugins.addFolder']({ path: both });
+    expect(f.live.decisions()).toEqual({ docs: 'ask', old: 'ask', other: 'allow', notes: 'allow' });
+
+    // A refused removal keeps the decision on the server added by address.
+    const removeNotes = async () => f.live.mcpToolsets.removeToolset({ id: 'notes', expectedRevision: (await f.live.mcpToolsets.toolsets()).revision });
+    f.openToolsets.push({ botId: 'bot-1', toolsets: ['notes'] });
+    expect(await removeNotes()).toMatchObject({ ok: false, code: 'mcp_toolset_in_use' });
+    expect(f.live.decisions()).toMatchObject({ notes: 'allow' });
+    f.openToolsets.length = 0;
+    expect(await removeNotes()).toMatchObject({ ok: true });
+    await addNotes();
+    expect(f.live.decisions()).toEqual({ docs: 'ask', old: 'ask', other: 'allow', notes: 'ask' });
+  });
+
+  it('forgets decisions before the toolsets leave, and removes nothing when they cannot be forgotten', async () => {
+    const failNextToolsetsWrite = { fail: false };
+    const f = await setup({}, { failNextToolsetsWrite });
+    const pkg = await writePluginFolder(f.root, 'pkg', { name: 'acme', servers: { docs: { url: 'https://docs.example/mcp' } } });
+    await f.live.pluginHandlers['plugins.addFolder']({ path: pkg });
+    await f.live.allow('docs');
+
+    // A folder in the place of the file makes its write fail.
+    await rm(permissionsFile(f.root));
+    await mkdir(permissionsFile(f.root));
+    await expect(f.live.pluginHandlers['plugins.remove']({ name: 'acme' })).rejects.toThrow();
+    expect(Object.keys((await f.live.tStore.read()).toolsets)).toEqual(['docs']);
+    await rm(permissionsFile(f.root), { recursive: true });
+
+    failNextToolsetsWrite.fail = true;
+    await expect(f.live.pluginHandlers['plugins.remove']({ name: 'acme' })).rejects.toThrow('simulated mcp-toolsets.json write failure');
+    await f.live.pluginHandlers['plugins.setEnabled']({ name: 'acme', enabled: true });
+    expect(f.live.decisions()).toEqual({ docs: 'ask' });
   });
 });

@@ -2,7 +2,7 @@
   "name": "@byok-sdk/example-service-upgrade",
   "version": "0.0.1",
   "private": true,
-  "description": "#1097: an App that ships the byok-agent bundle as its background service and installs, upgrades, rolls back and uninstalls it through the SDK's createServiceInstallation, the API byok-agent install --payload uses. upgrade-smoke.mjs runs both on launchd, systemd --user and WinSW.",
+  "description": "#1097: an App that ships the byok-agent bundle as its background service and installs, stops, starts and uninstalls it through the SDK's createServiceInstallation, the API byok-agent install --payload uses. upgrade-smoke.mjs runs both on launchd, systemd --user and WinSW.",
   "type": "module",
   "license": "Apache-2.0",
   "engines": {

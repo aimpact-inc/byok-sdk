@@ -541,8 +541,8 @@ export { generateWinswXml } from './lifecycle/winsw.js';
 // contract and the daemon-owned rotated log.
 export { AGENT_PAYLOAD_ENTRY, agentServiceDefinition, agentServiceInstallation } from './lifecycle/agent-service.js';
 export type { AgentServiceDefinitionInput, AgentServiceInstallationInput } from './lifecycle/agent-service.js';
-// #1097 slice 2: versioned installs from a Host-verified payload, upgrade with
-// the candidate's store precheck and snapshot, health-checked switch, rollback.
+// #1097 slice 2: health-checked installs from a Host-verified payload, with the
+// candidate's store precheck and snapshot.
 export { createServiceInstallation, readPayloadManifest, ServiceInstallationError } from './lifecycle/service-installation.js';
 export { readServiceInstallationRecord } from './util/service-installation-record.js';
 export type { ServiceInstallationRecord } from './util/service-installation-record.js';

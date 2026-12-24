@@ -124,6 +124,9 @@ export class TestServer {
   /** `GET /byok/capabilities` requests that reached this server, counted before the response gate. */
   capabilityRequests = 0;
 
+  /** Answer this many `GET /byok/capabilities` requests with 503 first. */
+  failCapabilityReads = 0;
+
   setCapabilityResponseGate(gate: Promise<void> | undefined): void {
     this.capabilityResponseGate = gate;
   }
@@ -435,6 +438,10 @@ export class TestServer {
         await this.capabilityResponseGate;
         // Public by design (a client reads it before it holds a credential), so
         // no authorization check here — same as the real hosted route.
+        if (this.failCapabilityReads > 0) {
+          this.failCapabilityReads -= 1;
+          return void res.writeHead(503).end();
+        }
         if (this.capabilityDeclaration === undefined) return void res.writeHead(404).end();
         return void res
           .writeHead(200, { 'content-type': 'application/json' })

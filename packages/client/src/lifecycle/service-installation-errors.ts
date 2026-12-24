@@ -18,7 +18,7 @@ export type ServiceInstallationErrorCtor = new (
 
 /**
  * A first install's store snapshot, `.install-<uuid>`. A version id starts
- * with an alphanumeric, so rollback and recover never select one, and
+ * with an alphanumeric, so recover never selects one, and
  * prune() and uninstall() keep every one: a leftover cannot be told from a
  * backup that is still needed.
  */
@@ -89,9 +89,7 @@ export function storePathError(refusal: StorePathRefusal, Err: ServiceInstallati
   return error;
 }
 
-/** A migrate group that outlived its root (#2011): nothing is restored or started, and the record stays. */
-export class MigrateRunning extends Error {}
-
+/** A migration an upgrade by SDK 0.57 or older journaled may still write the stores (#2011). */
 export const migrateNote = (pgid: number): string => `Migrate process group ${pgid} may still run; nothing restored or started. Run recover() after it ends.`;
 
 /** A preparation exit is typed (#2010): an error that is not ours becomes `store_preparation_failed`. */

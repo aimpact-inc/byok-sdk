@@ -7,12 +7,12 @@ import { isReaderRunName, type AgentHomeAccessMode } from '../../agent-home-read
 import { SkillRegistry, type ResolvedSkillSnapshot } from '../skill-registry.js';
 import type { OfferPhaseContext } from './support.js';
 import { outboundErrorMessage } from '../outbound-error.js';
-import { hostDeclineSender, offeredPreparation, settledOrWithdrawn } from './support.js';
+import { homeAdmissions, hostDeclineSender, offeredPreparation, settledOrWithdrawn, type HomeAdmission } from './support.js';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/protocol/constants';
 import type { TaskRunner } from '../task-runner.js';
 import type { DaemonOfferOptions } from '../create-daemon.js';
 import type { AcceptedOfferPayload } from './deps.js';
-import type { OfferAdmissionTiming } from './offer-admission-timing.js';
+import { OfferAdmissionTiming } from './offer-admission-timing.js';
 import { hostFor } from './host.js';
 import { sessionFinalizations } from './finish.js';
 import { createOfferFacts, offerSettled } from './state.js';
@@ -38,6 +38,16 @@ export function offerAlreadyHandled(this: TaskRunner, taskId: string): boolean {
 export function offerHasOwner(this: TaskRunner, taskId: string): boolean {
   return offerAlreadyHandled.call(this, taskId) || this['sealedOpening'].has(taskId)
     || hostFor(this).current(taskId) !== undefined;
+}
+
+/**
+ * The withdrawn offers (cancel or startup deadline) that can still hold this home: their admission signal is
+ * aborted. One cancelled while its runtime started can also be in `homeFinalizations`; the recount decides.
+ */
+function withdrawnAdmissions(this: TaskRunner, reservationKey: string): HomeAdmission[] {
+  return [...homeAdmissions.get(this) ?? []]
+    .filter(([taskId, held]) => held.reservationKey === reservationKey && this['inFlightBlobAborts'].get(taskId)?.signal.aborted)
+    .map(([, held]) => held);
 }
 
 export async function reserveOfferHome(
@@ -70,13 +80,15 @@ export async function reserveOfferHome(
   // holds its lease until `finishOnce` releases it after `Session.close()`,
   // the terminal commit and the memory snapshot. A Host that offers the
   // same home right after observing that terminal would otherwise race the
-  // release. So when the count is at the limit and enough of it belongs to
-  // this runner's Attempts that are already finishing (finalization started
-  // and an in-flight finalization attempt), admission waits ONCE for those
-  // attempts to settle (or for the offer to be withdrawn), then recounts
-  // from the lease registry and reserves or declines exactly as without the
-  // wait. A finished Attempt with no in-flight finalization (failed
-  // disposal, retained ownership) is a live holder and is never waited on.
+  // release. A withdrawn offer is the same case: the Host saw the cancel at
+  // once, and this device holds the home until `handleOffer` has unwound.
+  // So when the count is at the limit and enough of it belongs to withdrawn
+  // offers or to this runner's Attempts that are already finishing
+  // (finalization started and an in-flight finalization attempt), admission
+  // waits ONCE for those to settle (or for this offer to be withdrawn), then
+  // recounts and reserves or declines exactly as without the wait. A finished
+  // Attempt with no in-flight finalization (failed disposal, retained
+  // ownership) is a live holder and is never waited on.
   // Once offers are stopping, there is no wait at all.
   // The lease registry stays the only admission authority; the wait only
   // decides when to read it.
@@ -122,20 +134,23 @@ export async function reserveOfferHome(
   let active = countHome();
   // A daemon that is stopping never parks an offer: `stopAcceptingOffers`
   // aborts only the admission signals that existed when it ran, so an offer
-  // that arrived after it would otherwise wait on a finishing Attempt.
+  // that arrived after it would otherwise wait on a finishing holder.
   if (!this['stoppingOffers']) {
-    const waitFor = new Set<Promise<boolean>>();
+    const waitFor = new Set<Promise<unknown>>();
+    const withdrawn = withdrawnAdmissions.call(this, reservationKey);
     if (active >= limit) {
-      const finishing = this['homeFinalizations'](canonicalHome, homeAccess);
+      const finishing = [...this['homeFinalizations'](canonicalHome, homeAccess), ...withdrawn.map(held => held.settled)];
       if (finishing.length > 0 && active - finishing.length < limit) {
-        for (const attempt of finishing) waitFor.add(attempt);
+        for (const holder of finishing) waitFor.add(holder);
       }
     }
     // Resumed readers below the concurrency cap still share one execution
     // lease key per sessionRef, so wait on a finishing holder of that session
-    // unless home capacity alone would still reject this offer.
+    // unless home capacity alone would still reject this offer. A withdrawn
+    // offer counts before it has the lease too: it can still acquire it.
     if (sessionRef !== undefined && (active < limit || waitFor.size > 0)) {
       for (const attempt of sessionFinalizations.call(this, canonicalHome, sessionRef)) waitFor.add(attempt);
+      for (const held of withdrawn) if (held.sessionRef === sessionRef) waitFor.add(held.settled);
     }
     if (waitFor.size > 0) {
       await phase.admission.time('agentHomeWaitMs', () => settledOrWithdrawn([...waitFor], admissionSignal));
@@ -312,6 +327,12 @@ export function declineOfferMissingCapabilities(this: TaskRunner, envelope: Extr
     ? { reason: 'native_sessions_unsupported', code: 'native_sessions_unsupported' }
     : { reason: `this daemon does not advertise ${missing.join(', ')}`, code: 'offer_capability_missing' }, false);
   return true;
+}
+
+/** Declines a sealed offer whose time limit passed while it waited on the device, unless the runner already has the task. */
+export function declineExpiredSealedOffer(this: TaskRunner, { task_id: taskId, payload }: Extract<Envelope, { type: 'task.offer' }>): void {
+  if (offerAlreadyHandled.call(this, taskId) || this['sealedOpening'].has(taskId)) return;
+  this['declineSealedOffer'](taskId, new OfferAdmissionTiming(), payload.agentRef, 'sealed_key_unavailable');
 }
 
 export async function handleSealedOffer(this: TaskRunner, envelope: Envelope, admission: OfferAdmissionTiming): Promise<void> {

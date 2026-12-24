@@ -312,7 +312,10 @@ export interface LocalTaskJournal {
    * replaced hash is kept as a transition of the task.
    */
   replaceRefusedTerminal(taskId: string, refusedPayloadHash: string, record: LocalTerminalRecord): Promise<void>;
-  /** Includes old interruption markers without reports; they must not hide pending work. */
+  /**
+   * Includes old interruption markers without reports; they must not hide pending work.
+   * Leaves out an offer that another enrollment received and never claimed; rejects on any other row of another enrollment.
+   */
   listRecoveryTasks(identity: JournalIdentity): Promise<RecoverableTask[]>;
   readTask(taskId: string, identity: JournalIdentity): Promise<RecoverableTask | WithheldOfferTask | undefined>;
   /**

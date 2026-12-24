@@ -16,8 +16,8 @@
  *
  * Each later start re-walks the chain from seq 1 and requires the stored
  * head on the new walk (same hash at the same seq), so a Host that rewinds
- * the chain to hide a `remove` fails closed (E2d-e7). It retries the read for
- * {@link MEMBER_REWALK_TIMEOUT_MS}, then leaves E2EE off for the run.
+ * the chain to hide a `remove` fails closed (E2d-e7). It retries the read until
+ * the Host answers or the run ends; a final answer leaves E2EE off for the run.
  *
  * Without `pv` the device pairs as before and is no member. A member key
  * loss before step 5 needs a re-pair: the Host keeps the first bundle per
@@ -49,8 +49,8 @@ export const MEMBER_POLL_MIN_DELAY_MS = 2_000;
 export const MEMBER_POLL_MAX_DELAY_MS = 15_000;
 /** The longest one member request may take; a slower one is cut off and retried. */
 export const MEMBER_REQUEST_TIMEOUT_MS = 60_000;
-/** How long a restart re-walk retries the chain read; then E2EE is off for the run, so a Host outage cannot hold the member at resuming. */
-export const MEMBER_REWALK_TIMEOUT_MS = 10 * 60_000;
+/** The longest wait between two chain reads of a restart, which have no deadline: the same as between two reconnects. */
+export const MEMBER_REWALK_MAX_DELAY_MS = 64_000;
 
 /** A verified member of the tenant's chain, held in memory for one daemon run. */
 export interface DeviceMemberSession {
@@ -161,7 +161,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<boolean> {
 }
 
 export interface ResumeDeviceMemberOptions extends DeviceMemberEnrollmentOptions {
-  /** Aborted at shutdown and at a new enrollment: the hard stop besides the deadline. */
+  /** Aborted at shutdown, at a halt and at a new enrollment: the hard stop besides the deadline. */
   readonly signal: AbortSignal;
   readonly minDelayMs?: number;
   readonly maxDelayMs?: number;
@@ -174,10 +174,13 @@ export interface ResumeDeviceMemberOptions extends DeviceMemberEnrollmentOptions
  * Each attempt gets a signal that ends at the deadline (and after the request
  * timeout), and a value that comes back at or after the deadline is not
  * used: `pv` is never used past its deadline (10b).
+ *
+ * A failure is logged once until its text changes, because the wait can be long.
  */
 async function poll<T>(options: ResumeDeviceMemberOptions, deadline: number, attempt: (signal: AbortSignal) => Promise<T | undefined>): Promise<T | undefined> {
   const now = options.now ?? Date.now;
   let delay = options.minDelayMs ?? MEMBER_POLL_MIN_DELAY_MS;
+  let logged: string | undefined;
   for (;;) {
     if (options.signal.aborted || now() >= deadline) return undefined;
     const limit = Math.min(options.requestTimeoutMs ?? MEMBER_REQUEST_TIMEOUT_MS, deadline - now());
@@ -188,7 +191,9 @@ async function poll<T>(options: ResumeDeviceMemberOptions, deadline: number, att
     } catch (error) {
       if (options.signal.aborted) return undefined;
       if (error instanceof E2eeMemberClientError && error.final) throw error;
-      options.log(`E2EE member request failed; retrying: ${describe(error)}`);
+      const failure = describe(error);
+      if (failure !== logged) options.log(`E2EE member request failed; retrying: ${failure}`);
+      logged = failure;
     }
     if (!(await sleep(Math.min(delay, Math.max(0, deadline - now())), options.signal))) return undefined;
     delay = Math.min(delay * 2, options.maxDelayMs ?? MEMBER_POLL_MAX_DELAY_MS);
@@ -278,15 +283,11 @@ async function checkRelay(relayed: unknown, pv: string, log: DeviceMemberLog): P
  */
 async function rewalk(options: ResumeDeviceMemberOptions, state: DeviceMemberState, keys: MemberKeys): Promise<DeviceMemberSession | undefined> {
   const { records, client, tenantId, deviceId, log, signal } = options;
-  const now = options.now ?? Date.now;
   const { member, anchor, head } = state as Required<DeviceMemberState>;
   // Pairing stored the anchor before it deleted `pv`; a failed delete there leaves `pv`, and no later start pairs again.
   await records.deletePending(signal);
-  const entries = await poll(options, now() + MEMBER_REWALK_TIMEOUT_MS, (attempt) => client.readChainFrom(0, attempt));
-  if (entries === undefined) {
-    if (!signal.aborted) log(`the member chain could not be read within ${MEMBER_REWALK_TIMEOUT_MS / 60_000} minutes of start; E2EE stays off until the next start`);
-    return undefined;
-  }
+  const entries = await poll({ maxDelayMs: MEMBER_REWALK_MAX_DELAY_MS, ...options }, Infinity, (attempt) => client.readChainFrom(0, attempt));
+  if (entries === undefined) return undefined;
   if (entries.length < head.seq) {
     log(`the member chain is shorter than the verified head seq ${head.seq}; E2EE stays off`);
     return undefined;

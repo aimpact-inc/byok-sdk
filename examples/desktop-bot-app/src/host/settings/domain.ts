@@ -25,6 +25,7 @@ import type { DesktopMcpToolsetEntry, McpToolsetsFile, PluginEntrySource, SaveTo
 import { DAMAGED_SKILLS_MESSAGE } from './skills-controller.ts';
 import { SkillsDamagedError } from './skills-store.ts';
 import type { OpenedPluginsStore } from '../plugins/store.ts';
+import type { PermissionsController } from '../permissions/domain.ts';
 import type { ConnectedServer } from '../permissions/tool-rules.ts';
 import type { ToolConnections } from '../tools/connections.ts';
 import { settingsFile, settingsStore, type DreamingSetting, type NextPromptSetting } from './store.ts';
@@ -271,6 +272,8 @@ export class McpToolsetsController {
     readonly defaultToolsetIds: readonly string[] = [],
     /** Owns every entry with a `connectionId`; without it the library holds none. */
     private readonly connections?: Pick<ToolConnections, 'disconnect' | 'revisionOf'>,
+    /** Owns the decisions on the library's tools, which end when a toolset leaves the library. */
+    private readonly permissions?: Pick<PermissionsController, 'forgetToolsets'>,
   ) {
     this.committedStatus = daemon.status().toolsets;
   }
@@ -548,6 +551,10 @@ export class McpToolsetsController {
     // Identify only what changed: every toolset already installed passed this check at start or when it was saved.
     const externalEffect = await externalEffectRefusal(changed);
     if (externalEffect) throw externalEffect;
+    // Before the removal: a crash may leave a toolset that asks again, never the decisions of one that is gone. Only the
+    // daemon can still refuse from here on, for a file edited by hand; then the tools it dropped ask again.
+    const withdrawn = Object.keys(this.current.toolsets).filter(id => !Object.hasOwn(next.toolsets, id));
+    if (withdrawn.length > 0) await this.permissions?.forgetToolsets(withdrawn);
     const receipt = this.daemon.reloadMcpToolsets(daemonToolsets(next, this.plugins.isDisabled), sdkRevision);
     try {
       if (persist) await this.store.write(next);

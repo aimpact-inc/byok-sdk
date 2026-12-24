@@ -1,0 +1,12 @@
+[
+  {
+    "id": "service-upgrade-apply-removed",
+    "impact": "breaking",
+    "summary": "Removed byok-agent upgrade apply, rollback and status, ServiceInstallation.upgrade() and rollback(), and the codes installation_absent, version_current and no_rollback; replace a version with uninstall, then install. upgrade recover and recover() still finish an upgrade SDK 0.57 left pending (#3506).",
+    "migration": "docs/releases/next/3506-remove-upgrade-apply.md#applying-and-rolling-back-an-upgrade-removed-3506",
+    "items": [
+      "export:@byok-sdk/client#ServiceInstallation",
+      "export:@byok-sdk/client#ServiceInstallationErrorCode"
+    ]
+  }
+]

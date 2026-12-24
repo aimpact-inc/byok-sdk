@@ -2514,7 +2514,7 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
                 modelId: z.ZodString;
             }, z.core.$strict>;
             policyRevision: z.ZodString;
-            runtime: z.ZodObject<{
+            runtime: z.ZodUnion<readonly [z.ZodObject<{
                 packageName: z.ZodString;
                 packageVersion: z.ZodString;
                 tarballIntegrity: z.ZodString;
@@ -2524,7 +2524,11 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
                 envelopeFormat: z.ZodString;
                 requestFormat: z.ZodString;
                 compilerVersion: z.ZodNumber;
-            }, z.core.$strict>;
+            }, z.core.$strict>, z.ZodObject<{
+                name: z.ZodString;
+                version: z.ZodString;
+                commit: z.ZodString;
+            }, z.core.$strict>]>;
             requestDigest: z.ZodString;
             accountingPolicyRef: z.ZodOptional<z.ZodObject<{
                 revision: z.ZodString;
@@ -2701,7 +2705,7 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
                 modelId: z.ZodString;
             }, z.core.$strict>;
             policyRevision: z.ZodString;
-            runtime: z.ZodObject<{
+            runtime: z.ZodUnion<readonly [z.ZodObject<{
                 packageName: z.ZodString;
                 packageVersion: z.ZodString;
                 tarballIntegrity: z.ZodString;
@@ -2711,7 +2715,11 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
                 envelopeFormat: z.ZodString;
                 requestFormat: z.ZodString;
                 compilerVersion: z.ZodNumber;
-            }, z.core.$strict>;
+            }, z.core.$strict>, z.ZodObject<{
+                name: z.ZodString;
+                version: z.ZodString;
+                commit: z.ZodString;
+            }, z.core.$strict>]>;
             requestDigest: z.ZodString;
             accountingPolicyRef: z.ZodOptional<z.ZodObject<{
                 revision: z.ZodString;
@@ -3209,7 +3217,7 @@ export declare const InputPreparationBindingSchema: z.ZodObject<{
         modelId: z.ZodString;
     }, z.core.$strict>;
     policyRevision: z.ZodString;
-    runtime: z.ZodObject<{
+    runtime: z.ZodUnion<readonly [z.ZodObject<{
         packageName: z.ZodString;
         packageVersion: z.ZodString;
         tarballIntegrity: z.ZodString;
@@ -3219,7 +3227,11 @@ export declare const InputPreparationBindingSchema: z.ZodObject<{
         envelopeFormat: z.ZodString;
         requestFormat: z.ZodString;
         compilerVersion: z.ZodNumber;
-    }, z.core.$strict>;
+    }, z.core.$strict>, z.ZodObject<{
+        name: z.ZodString;
+        version: z.ZodString;
+        commit: z.ZodString;
+    }, z.core.$strict>]>;
     requestDigest: z.ZodString;
     accountingPolicyRef: z.ZodOptional<z.ZodObject<{
         revision: z.ZodString;
@@ -3268,7 +3280,7 @@ export declare const InputPreparationReceiptSummarySchema: z.ZodObject<{
             modelId: z.ZodString;
         }, z.core.$strict>;
         policyRevision: z.ZodString;
-        runtime: z.ZodObject<{
+        runtime: z.ZodUnion<readonly [z.ZodObject<{
             packageName: z.ZodString;
             packageVersion: z.ZodString;
             tarballIntegrity: z.ZodString;
@@ -3278,7 +3290,11 @@ export declare const InputPreparationReceiptSummarySchema: z.ZodObject<{
             envelopeFormat: z.ZodString;
             requestFormat: z.ZodString;
             compilerVersion: z.ZodNumber;
-        }, z.core.$strict>;
+        }, z.core.$strict>, z.ZodObject<{
+            name: z.ZodString;
+            version: z.ZodString;
+            commit: z.ZodString;
+        }, z.core.$strict>]>;
         requestDigest: z.ZodString;
         accountingPolicyRef: z.ZodOptional<z.ZodObject<{
             revision: z.ZodString;

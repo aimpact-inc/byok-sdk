@@ -294,7 +294,8 @@ token and reads it as `unknown`.
   with 559 envelope and 45 HTTP lines. It also registers the published
   0.51.0 with 562 envelope and 46 HTTP lines, and the published 0.52.0,
   0.53.0, 0.54.0, 0.55.0, 0.56.0, 0.57.0 and 0.57.1 with the
-  same 562 envelope and 46 HTTP lines. The
+  same 562 envelope and 46 HTTP lines. The later HTTP lines, first of all the
+  bodies about input preparations, have not been published yet. The
   published decoders supply the same-major compatibility baseline.
 - **Published rejection oracle.** `byok-protocol-previous` pins the
   published 0.48.0 registry tarball. Its decoder rejects v9 envelopes,
@@ -439,6 +440,17 @@ envelope was then v1. Binding and observation digests use domain v2. This is a p
 upgrade, with no old reader, mode default or dual token. Drain pre-cut preparation
 requests and prepared Executions first. The exception does not change unrelated
 strict messages; downstream deployment is separate from this source cut.
+
+**The runtime of a preparation receipt.** `binding.runtime` has two strict forms:
+the closure of an npm package (`packageName`, `tarballIntegrity`,
+`closureDigest` and the other digests), and one program (`name`, `version`,
+`commit`), such as pi-runtime, which has no npm closure. The second form was
+added within v9. The owner approved this on 2026-12-24 as an exception to path 1
+([byok-rust ADR-0015](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0015-prepared-input.md)).
+A Host that rules on the second form writes `ruledRuntime` as
+`name@version+commit`. The devices of this SDK keep sending the first form. A
+server from before the addition refuses the completion of a device that sends
+the second form, so upgrade the Host first.
 
 **Unknown observability remains ignorable; unknown executable work is not acknowledged.**
 An unrecognized executable message has no durable disposition, so the daemon
@@ -911,7 +923,8 @@ A daemon-to-server report (wire v7, #2009): the device received this
 - `input_too_large`: the steer text is larger than the runtime accepts.
 - `steer_unsupported`: the runtime running the task cannot take a steer.
 - `task_not_active`: the task is not running on this device, for example it
-  already ended.
+  already ended, or its turn ended before the runtime took the text into the
+  conversation.
 
 `reason` is an open vocabulary (#1121), like the decline code: a well-formed
 reason this version does not know is accepted and kept, and
@@ -1416,10 +1429,11 @@ too.
   before any restore. When the restore fails, the device keeps the copy and
   releases the home; the over-limit restore of `MEMORY.md` still runs by its own condition.
 - The terminal in the device journal decides, and the device does not wait for
-  the server to accept it. When the server refuses a `task.complete`, the writes
-  stay. The exception is a sealed result sent
-  by `ciphertextRef`: the device replaces the refused terminal with `task.fail`,
-  and the journal's `local_state` becomes `terminal:fail`. If that refusal comes
+  the server to accept it. When the server refuses a `task.complete` because
+  another executor or Agent owns the task or the task is settled, the writes
+  stay. After any other refusal the device replaces the refused terminal with
+  `task.fail` (§2.5), and the journal's `local_state` becomes `terminal:failed`.
+  If that refusal comes
   before the task's end reads the journal, or refuses a resend after a crash,
   memory is restored, which matches the `task.fail` the Host sees. `abandonTask`
   does not tell the device, so its runtime runs on and its `task.complete` is
@@ -1680,6 +1694,20 @@ it logs that E2EE stays off until the Host is upgraded. The first
 `conn.hello` of a run never carries the flag; a refreshed hello adds it, and
 removes it again when the member is lost.
 
+- **Offers before the device knows.** After a start the device has to read the
+  member chain and the deployment's capability declaration again. A sealed
+  offer that arrives before both are known waits on the device; an offer
+  without `sealing` never waits for it. The device acknowledges the waiting
+  offer once it is in its journal, so it holds no other task's cursor, and a
+  restart makes it wait again. It has not claimed the task: the Host sees it
+  as offered, and a `task.cancel` ends it. The wait ends at the offer's
+  `limits.maxDurationMs` (else the device's default), counted from the first
+  receipt, and without a limit it has no end of its own. The run after it has
+  the full limit. An offer past its limit is declined with
+  `sealed_key_unavailable`, also when the member came back in the meantime,
+  for example after the computer slept. When the Host refuses the member for
+  good or answers without a usable declaration, the offer takes the ordinary
+  admission and is declined for the missing flag.
 - **Usable scope.** The scope must be in the verified chain state (a shred
   removes it), and its latest `scope-policy` must hold the device and no
   other device (design §7.9, requirement 1). Else the offer is declined with
@@ -1688,6 +1716,10 @@ removes it again when the member is lost.
   category of the scope policy (design §6.2). Else `sealing_policy_mismatch`.
   This also covers a routine template; a template's old epoch or chain head
   is only a hint.
+- **Plaintext message.** An offer that seals `task-output` and carries
+  `messageEgress` also seals `agent-message`. Else `sealing_policy_mismatch`:
+  no member signs `messageEgress`, so a Host could add it to read in the
+  message what the output seals.
 - **Sender view.** Before it opens a sealed member (offer, steer, routine
   template), the daemon looks up the header's `sender`. The header's
   `chainHead` must be on the verified chain (the daemon catches up when it is
@@ -1932,19 +1964,36 @@ expire, so the cloud refuses either one with `ciphertextRef`
 (`sealed_payload_unsupported`). The device uploads a ciphertext blob first.
 If the device sends the terminal more than one day after the upload, orphan
 GC may have deleted the blob, and the Host then refuses the terminal.
-When the Host refuses a terminal sent by `ciphertextRef` (a `rejected`
-outcome, for example because orphan GC has deleted the blob after
-the device was offline for more than 24 hours), the daemon replaces that
-terminal once and sends the replacement (owner batch §77b). The Host records
-nothing for a refused terminal, so it receives exactly one terminal for the
-task. The replacement is the sealed `task.fail` with `reason`
-`terminal_result_unsealable` when the member that sealed the refused terminal
-is ready in this run. Otherwise it is the closed plaintext form, `task.fail`
-with `reason` `sealed_key_unavailable`. The journal replaces the refused
+When the Host refuses a terminal, sealed or not (a `rejected` outcome), the
+daemon replaces it once by a terminal without content and sends that (owner
+batch §77b). The `reason` of the outcome decides:
+
+| `reason` | Replaced |
+| --- | --- |
+| `payload_invalid`, `limit_exceeded`, `unsupported`, `type_unsupported`, or one the daemon does not know | Yes |
+| `not_permitted`: another device, executor or Agent owns the task, or it has no claim | No |
+| `state_conflict`: the task is settled | No |
+| `protocol_version_unsupported`: the Host reads nothing of this wire major | No |
+
+The Host records nothing for a refused terminal, so it receives exactly one
+terminal for the task. A refused `task.complete` or `task.fail` becomes a
+`task.fail`; a `task.decline` or a `task.cancelled` keeps its type, because the
+Host takes no `task.fail` before a claim. The replacement carries `executor`,
+`agentRef`, the `retryable` of a refused `task.fail` or `task.decline`, and the
+`reason` `terminal_refused_by_host` (none on a `task.cancelled`). It has no
+`usage` and no memory evidence, because the Host does not say which field it
+refused. A result sent by `ciphertextRef` is refused for its blob, for example
+because orphan GC has deleted it after the device was offline for more than 24
+hours: its replacement keeps those fields, and its `reason` is
+`terminal_result_unsealable`.
+
+The replacement of a task that seals its output is sealed when the member that
+sealed the refused terminal is ready in this run. Otherwise it is the closed
+plaintext form, with `reason` `sealed_key_unavailable`. The journal replaces the refused
 terminal in place, keeps its hash as a transition of the task, and ignores a
 late acknowledgement of the refused bytes. A refusal journaled before a restart
-is replaced after the start and the member resume. The replacement is inline, so a refused
-replacement settles once, and a refused inline terminal is not replaced. No
+is replaced after the start and the member resume. A refused replacement
+settles, and is not replaced again. No
 answer, or a non-2xx answer, of `POST /byok/messages` is not a refusal: the
 daemon sends the same bytes again.
 
@@ -1952,10 +2001,11 @@ The cloud advertises no server flag for sealed output (#1573): it accepts the
 sealed branch of all seven task outputs by the task's frozen `sealing`, and it
 holds the blob of a sealed terminal or artifact sent by `ciphertextRef`. A
 terminal whose ciphertext blob the server refuses for good becomes the sealed
-`task.fail` with `reason` `terminal_result_unsealable`: a 4xx other than 408
-or 429, except a 401 or 403 from the signed content URL, which the device
-retries with a new reservation. §7.1 answers 401 for a missing, malformed or
-expired signature; an external presigned store may answer 403 instead.
+`task.fail` with `reason` `terminal_result_unsealable`: a 4xx other than 401,
+408, 425 or 429, or the typed `device_not_registered` 401 (§6.3). The device
+retries every other failure with a new reservation, and also a 403 from the
+signed content URL. §7.1 answers 401 for a missing, malformed or expired
+signature; an external presigned store may answer 403 instead.
 
 **Drafts.** An `agent.message.draft` is plaintext. So the Host
 refuses a draft for a task whose offer has any `sealing`, with
@@ -2198,8 +2248,11 @@ command and not only the string.
 - Each later start walks the chain from seq 1 again. The stored head must be
   on the new walk, with the same hash at the same seq. A shorter chain or
   another history keeps E2EE off for that run, so a Host cannot rewind the
-  chain to hide a `remove`. The start retries the chain read for 10 minutes
-  (`MEMBER_REWALK_TIMEOUT_MS`), then keeps E2EE off for that run. It also
+  chain to hide a `remove`. The start retries the chain read, with a backoff
+  from 2 s to 64 s (`MEMBER_REWALK_MAX_DELAY_MS`), until the Host answers or
+  the daemon stops. A final answer keeps E2EE off for that run: a 4xx other
+  than 401, 408, 425 and 429, or the typed `device_not_registered` 401 (§6.3).
+  The same rule decides whether a failed registration is tried again. It also
   deletes a `pv` left over from a pairing whose delete failed.
 - Without `pv`, or with an expired one, the device is no member. Missing or
   malformed member keys are never replaced: the Host keeps the first bundle
@@ -2336,9 +2389,9 @@ journal, like `provider.provisioning.available`, and never journals it.
   `scope-policy` holds both the device and the sender. The sender's signing
   key comes from the verified chain. The opened key stays in memory.
 - Each Host read is cut off after 60 s (`MEMBER_REQUEST_TIMEOUT_MS`).
-- It keeps the row (does not acknowledge) only while the member is still
-  resuming at start, or when a Host read fails or times out. It acknowledges
-  every other end with a log line: no member, an unknown scope, a missing
+- It keeps the row (does not acknowledge) only when a Host read fails or
+  times out. It acknowledges every other end with a log line: no member, a
+  member that is still resuming at start, an unknown scope, a missing
   package, a package that does not open, or a final Host answer (a 4xx other
   than 429, a chain or body past its cap, more than one package). The first
   open or seal at that epoch fetches again on its cache miss (E2d-3).
@@ -2477,7 +2530,7 @@ after a restart.
 ```ts
 interface OfferAdmissionTimings {
   totalMs: number;                    // required
-  agentHomeWaitMs?: number;           // waiting for a finishing Attempt in the same Agent home
+  agentHomeWaitMs?: number;           // waiting for a finishing Attempt or a withdrawn offer in the same Agent home
   messageHelperPreflightMs?: number;  // the Agent message helper preflight
   resultHelperPreflightMs?: number;   // the Agent result helper preflight
   toolsetProbeMs?: number;            // the MCP toolset tools/list probes, together
@@ -3590,6 +3643,10 @@ this window can reach unfinished offers; a full window remains an observable
 capacity limit, not a promise of unbounded control bypass. Retention validation
 always uses ACK, so navigating ahead cannot conceal an expired replay gap.
 
+An answer that takes more than 120 seconds, from the request to its last byte,
+or that is over 64 MiB is a failed poll. A Host therefore keeps its hold at or
+below 90 seconds.
+
 **Handshake and readiness.** The daemon establishes each session through the
 HTTP layer's bearer auth and a lone `POST /byok/messages` carrying only the
 bounded `conn.hello` capability snapshot. The route accepts that one non-task
@@ -3599,7 +3656,7 @@ proves the credentials, the enrollment, and the product and protocol match in
 one round trip, without waiting for work or a held poll. Only an open session
 polls and sends other messages, so `conn.hello` is the first message of every
 session, including after every reconnect. Any route failure (a failed or
-unusable poll, a failed send) ends the session; the daemon's one reconnect
+unusable poll, a failed send that is not a refused batch, §8.2) ends the session; the daemon's one reconnect
 loop handshakes again after a deterministic fleet-jittered delay. A rejected
 hello, a revoked device (§6.3), or a lost replay cursor (§9) ends the
 daemon's run as halted instead; it does not reconnect. So does a hello the
@@ -3795,7 +3852,9 @@ client-side default: a session opens only on an accepted handshake, so work
 never runs before an advertisement. The reference cloud's deployment default is
 50 events and 65536 bytes (`DEFAULT_ACTIVITY_BOUNDS`). The latest advertisement applies to new progress pushes; oversized
 progress text splits at code point boundaries, preserving the concatenated text.
-Non-splittable oversized events fail explicitly. The public Host byte-budget
+An oversized `error` message is redacted and shortened to its start and end around a
+`…[truncated N bytes]` marker. Any other event that does not fit, or a budget too small
+for the marker, fails explicitly. The public Host byte-budget
 option is removed; timing and a smaller event count remain Host choices.
 
 Wire v3 makes `outcomes` and `ingress` required where the server produces them
@@ -3830,11 +3889,20 @@ batch waits until there is room.
 refused closed when the Host never issued the tenant a storage entitlement (the
 status the blob routes use for the same condition, §7). Unlike 507 this does not
 clear with time: it needs operator action, because the Host has to issue the
-tenant a storage entitlement. The daemon keeps the batch unchanged and resends
-it with backoff; resending is safe for the same reason as for 507, and it
-succeeds once the entitlement exists. The distinct status lets operators and
+tenant a storage entitlement. The daemon keeps the envelopes and resends them
+as a refused batch (below); resending is safe for the same reason as for 507,
+and it succeeds once the entitlement exists. The distinct status lets operators and
 Hosts tell this case apart from a full mailbox (507) and from a server fault
 (500).
+
+**A refused batch goes out again one by one.** A 4xx answer other than 401 and
+429 can be about one envelope of the batch, so the daemon posts each envelope
+of that batch in a request of its own, in order, within the same session. An
+envelope refused alone stays first of its task and is sent again with backoff:
+the later envelopes of the task wait for it, and other tasks go on. A
+`task.progress` or an `agent.message.draft` refused alone is dropped, so it
+does not hold back the end of its task. A 401, a 429, a 5xx (507 included) and
+no answer are about the device or the server: the batch stays as it is.
 
 **Chunking an oversized outbound queue is a client-side implementation
 detail, not a new wire rule.** A daemon that has accumulated more than
@@ -4548,7 +4616,9 @@ cancellation can suppress them. An acknowledged or committed unfinished task
 produces `task.fail` with `reason: daemon_interrupted`, `retryable: false`, and
 its original exact AgentRef, unless the same process still holds that task's
 terminal for commit after a failed stop; that terminal is sent instead. The
-interruption marker and report bytes commit atomically. Startup never
+interruption marker and report bytes commit atomically. An acknowledged sealed
+offer without that admission write only waited for the member (§2.5), so no
+runtime ran: it waits again. Startup never
 automatically repeats runtime side effects. The
 existing tenant/task_id remains an immutable execution identity; dispatch with
 an already delivered identity is refused even after mailbox retention.
@@ -4570,8 +4640,10 @@ an already delivered identity is refused even after mailbox retention.
 - After a claim, `task.complete`, `task.fail` and `task.cancelled` echo that
   exact executor (§3.1). The Host rejects a missing or different identity.
 
-Independent inbound handlers retain per-task control order, with one
-exception: `task.cancel` does not wait for an earlier control of its task to
+Independent inbound handlers retain per-task control order, with two
+exceptions. Only a later `task.steer` waits for a `task.steer`: a runtime can
+take the text in only after a tool call that a later `task.approve` lets run.
+And `task.cancel` does not wait for an earlier control of its task to
 finish, and later controls of that task wait for the cancel (#2304). An
 earlier control can be waiting on the runtime, as a `task.steer` waits for the
 runtime to take its input, and a runtime that never answers would otherwise

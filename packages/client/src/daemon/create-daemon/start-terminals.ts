@@ -1,4 +1,4 @@
-import type { Envelope } from '@byok-sdk/protocol';
+import type { Envelope, TaskSealing } from '@byok-sdk/protocol';
 import { encodeEnvelope, decodeEnvelope, createEnvelope, isSealedPayload } from '@byok-sdk/protocol';
 import { terminalKindOf } from './support.js';
 import { journalHash, JournalRecordTooLargeError, type ReceivedEnvelopeRecord } from '../journal/journal.js';
@@ -21,7 +21,11 @@ import type { StartLanes } from './start-lanes.js';
 export function composeStartTerminals(daemonScope: DaemonScope, run: Pick<StartRun & StartLanes, 'sealedRun' | 'activeJournal' | 'journalIdentity' | 'opened' | 'record'>) {
   const { terminalCommits, overrides, observer, daemonState, approvalRegistry } = daemonScope;
   const { sealedRun, activeJournal, journalIdentity, opened, record } = run;
-  /** With `replaces`, the terminal replaces the refused terminal of that hash (#654 §77b). */
+  /**
+   * With `replaces`, the terminal replaces the refused terminal of that hash
+   * (#654 §77b). Its row has `attempt` 2, which keeps it from being replaced
+   * again, also after a restart.
+   */
   const commitTerminal = (taskId: string, terminal: Envelope | (() => Promise<Envelope | undefined>), replaces?: string): void => {
     const ownerIdentity = sealedRun.ownSealIdentity;
     const plainBytes = typeof terminal === 'function' ? undefined : encodeEnvelope(terminal);
@@ -45,7 +49,7 @@ export function composeStartTerminals(daemonScope: DaemonScope, run: Pick<StartR
       const bytes = plainBytes ?? encodeEnvelope(envelope);
       try {
         const durableRecord = { taskId, terminalType: terminalKindOf(envelope.type)!, bytes,
-          payloadHash: journalHash(bytes), truthState: 'pending' as const, attempt: 1, recordedAt: new Date().toISOString() };
+          payloadHash: journalHash(bytes), truthState: 'pending' as const, attempt: replaces === undefined ? 1 : 2, recordedAt: new Date().toISOString() };
         await (replaces === undefined ? activeJournal.recordTerminal(durableRecord) : activeJournal.replaceRefusedTerminal(taskId, replaces, durableRecord));
         // Read the first immutable winner, not an attempted replacement candidate.
         const durableTerminal = (await activeJournal.listPendingTerminals(journalIdentity)).find((row) => row.taskId === taskId);
@@ -102,11 +106,14 @@ export function composeStartTerminals(daemonScope: DaemonScope, run: Pick<StartR
     if (daemonState.startInProgress) throw new Error(`${envelope.type} for sealed task ${taskId} waits for the start under way`);
     const current = daemonState.latestSealedTasks!;
     if (current === owner) return owner.sealOutbound(envelope);
-    if (daemonState.memberResuming) throw new Error(`${envelope.type} for sealed task ${taskId} waits for this run's member`);
     const task = await activeJournal.readTask(taskId, journalIdentity);
     if (!task || !('envelopeBytes' in task)) throw new Error(`missing durable offer of sealed task ${taskId}`);
+    const offer = decodeEnvelope(task.envelopeBytes);
+    // The resume has no time limit, so only a task that seals its output waits for the member.
+    const { sealing } = offer.payload as { sealing?: TaskSealing };
+    if (daemonState.memberResuming && sealing?.categories.includes('task-output')) throw new Error(`${envelope.type} for sealed task ${taskId} waits for this run's member`);
     // A run under another tenant, device or member never seals this task's output.
-    return current.sealRecovered(decodeEnvelope(task.envelopeBytes), envelope, ownerIdentity !== undefined && ownerIdentity === daemonState.latestSealIdentity?.());
+    return current.sealRecovered(offer, envelope, ownerIdentity !== undefined && ownerIdentity === daemonState.latestSealIdentity?.());
   };
 
   // #654: a task waits on its approval request. One that cannot be sealed
@@ -155,25 +162,29 @@ export function composeStartTerminals(daemonScope: DaemonScope, run: Pick<StartR
   };
 
   /**
-   * #654 §77b: a sealed terminal that named its ciphertext blob and that the
-   * Host refused gets one replacement, the failure of a terminal that cannot
-   * be sealed. It seals with the member that sealed the refused terminal once
+   * #654 §77b: a terminal that the Host refused for good gets one
+   * replacement without content (`refusedReplacement`). For a task that seals
+   * its output, it seals with the member that sealed the refused terminal once
    * this run's start and member resume are over, else it is the closed
    * plaintext form. A journaled terminal is replaced in the journal, so the
    * Host receives exactly one terminal. Never throws: the caller is the
    * outbound settlement, which would post the refused bytes again.
    */
-  const replaceRefusedTerminal = (refused: Envelope): void => {
-    const failure = opened.refusedReplacement(refused);
-    if (failure === undefined) return;
+  const replaceRefusedTerminal = (refused: Envelope, reason: string | undefined): void => {
+    const bare = opened.refusedReplacement(refused, reason);
+    if (bare === undefined) return;
     const taskId = refused.task_id!;
     const refusedHash = journalHash(encodeEnvelope(refused));
-    const ownerIdentity = JSON.stringify([record.tenantId, record.deviceId, (refused.payload as { sealed: { sender: string } }).sealed.sender]);
+    const { sealed } = refused.payload as { sealed?: { sender: string } };
+    const ownerIdentity = sealed && JSON.stringify([record.tenantId, record.deviceId, sealed.sender]);
     commitTerminal(taskId, async () => {
       // A repeated trigger after the replacement committed changes nothing.
       const durable = (await activeJournal.listPendingTerminals(journalIdentity)).find((row) => row.taskId === taskId);
-      if (durable?.payloadHash !== refusedHash || durable.truthState !== 'failed') return undefined;
-      return sealQueuedTerminal(undefined, ownerIdentity, failure);
+      if (durable?.payloadHash !== refusedHash || durable.truthState !== 'failed' || durable.attempt > 1) return undefined;
+      // The decline of a withheld offer has no content, and no offer says how to seal another one.
+      const task = await activeJournal.readTask(taskId, journalIdentity);
+      if (task !== undefined && !('envelopeBytes' in task)) return undefined;
+      return sealQueuedTerminal(undefined, ownerIdentity, bare);
     }, refusedHash);
   };
 

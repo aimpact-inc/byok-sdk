@@ -58,6 +58,16 @@ struct SupervisorState {
     install_corrupted: bool,
 }
 
+impl SupervisorState {
+    fn accepts_host_state(&self, run_id: u64) -> bool {
+        self.run_seq == run_id
+            && self.active_run
+            && self.client.is_some()
+            && !self.stopping
+            && !self.destroyed
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum HandoverRecovery {
     Running,
@@ -80,15 +90,18 @@ struct SupervisorInner {
     in_launch_spawn: Mutex<Option<SpawnHook>>,
     #[cfg(test)]
     before_connect_hello: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    #[cfg(test)]
+    before_install_client: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
 
 impl SupervisorInner {
     fn publish_host_state(&self, run_id: u64, host_state: HostState) {
         let next: SupervisedHostState = host_state.into();
-        let run_active = {
-            let guard = self.state.lock().expect("supervisor lock poisoned");
-            guard.run_seq == run_id && guard.active_run && !guard.stopping && !guard.destroyed
-        };
+        let run_active = self
+            .state
+            .lock()
+            .expect("supervisor lock poisoned")
+            .accepts_host_state(run_id);
         if !run_active {
             return;
         }
@@ -99,7 +112,7 @@ impl SupervisorInner {
         self.power.sync_for_run(run_id, want_busy);
         {
             let mut guard = self.state.lock().expect("supervisor lock poisoned");
-            if guard.run_seq != run_id || !guard.active_run || guard.stopping || guard.destroyed {
+            if !guard.accepts_host_state(run_id) {
                 return;
             }
             guard.last_state = Some(next.clone());
@@ -169,6 +182,8 @@ impl HostSupervisor {
             in_launch_spawn: Mutex::new(None),
             #[cfg(test)]
             before_connect_hello: Mutex::new(None),
+            #[cfg(test)]
+            before_install_client: Mutex::new(None),
         });
 
         let loop_inner = Arc::clone(&inner);

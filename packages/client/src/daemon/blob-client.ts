@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { BYOK_BLOBS_PATH, byokBlobFinalizePath, byokBlobUrlPath } from '@byok-sdk/protocol';
 import type { BlobRef } from '@byok-sdk/protocol';
 import type { AuthManager } from './auth-manager.js';
+import { isDeviceNotRegistered } from './auth-manager.js';
 import { BlobHttpError } from './blob-http-error.js';
 import { authedFetch } from './http-client.js';
 import { toHttpBase } from './url.js';
@@ -123,7 +124,7 @@ export class BlobClient implements BlobResolver {
       options.signal,
     );
     if (!createRes.ok) {
-      throw new BlobHttpError(`failed to create blob: HTTP ${createRes.status} ${await this.#safeErrorText(createRes, options.signal)}`.trimEnd(), createRes.status);
+      throw await this.#refusal('failed to create blob', createRes, options.signal);
     }
     const { blobId, uploadUrl } = await this.#readJson<{ blobId?: unknown; uploadUrl?: unknown }>(createRes, options.signal);
     if (typeof blobId !== 'string' || blobId.length === 0 || typeof uploadUrl !== 'string' || uploadUrl.length === 0) {
@@ -202,14 +203,16 @@ export class BlobClient implements BlobResolver {
       }
       if (response.ok) return;
       if (response.status < 500 || attempt === 2) {
-        throw new BlobHttpError(
-          `failed to finalize blob: HTTP ${response.status} ${await this.#safeErrorText(response, signal)}`.trimEnd(),
-          response.status,
-        );
+        throw await this.#refusal('failed to finalize blob', response, signal);
       }
       lastFailure = new Error(`failed to finalize blob: HTTP ${response.status}`);
     }
     throw lastFailure;
+  }
+
+  async #refusal(what: string, res: Response, signal: AbortSignal | undefined): Promise<BlobHttpError> {
+    const body = await this.#safeErrorText(res, signal);
+    return new BlobHttpError(`${what}: HTTP ${res.status} ${body}`.trimEnd(), res.status, false, res.status === 401 && isDeviceNotRegistered(body));
   }
 
   async #readJson<T>(res: Response, signal: AbortSignal | undefined): Promise<T> {

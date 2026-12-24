@@ -8,6 +8,7 @@ import { createFleetJitter } from '../deterministic-jitter.js';
 import { type JournalIdentity, journalHash } from '../journal/journal.js';
 import type { AgentRef } from '../../agent-home.js';
 import type { SealedRunState } from './state.js';
+import type { HeldOffer } from './held-offers.js';
 import { decodeEnvelope, createEnvelope, encodeEnvelope } from '@byok-sdk/protocol';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { hasTaskCancellation } from '../task-settlement.js';
@@ -157,6 +158,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       truthState: 'pending', attempt: 1, recordedAt: new Date().toISOString(),
       recovery: { disposition: interrupted ? 'interrupted' : 'abandoned', reason } });
   };
+  const recoveredHeldOffers: HeldOffer[] = [];
   const durableCursor = await cursorStore.load(config.serverUrl, record.deviceId) ?? 0;
   const recoveryTasks = await activeJournal.listRecoveryTasks(journalIdentity);
   // Scan every stored envelope before acting on any: a row of another
@@ -182,6 +184,13 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     if (task.localState === 'received' && task.seq > durableCursor) continue;
     const offer = decodeEnvelope(task.envelopeBytes);
     if (offer.type !== 'task.offer' || offer.task_id !== task.taskId) throw new Error('invalid durable recovery offer binding');
+    // A sealed offer is acknowledged before its admission only while it waits for the member, so nothing of it ran:
+    // `recordAdmission` moves the row on before the claim. It waits again, and the cloud refuses the claim of a task
+    // that ended in the meantime.
+    if (task.localState === 'received' && offer.payload.sealing !== undefined) {
+      recoveredHeldOffers.push({ offer, receivedAtMs: Date.parse(task.updatedAt) });
+      continue;
+    }
     const payload = offer.payload as { agentRef?: AgentRef; messageEgress?: { mode: string; contract?: string }; terminalProjection?: { mode: string; contract?: string } };
     const resultFailure = resultReplyFailureFromState(task.localState);
     if (resultFailure && (payload.agentRef === undefined || payload.messageEgress?.mode !== 'required' || typeof payload.messageEgress.contract !== 'string'
@@ -264,7 +273,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
   const agentMemoryBackend = agentMemoryBackendProof(daemonScope).backend;
   return {
     record, activeJournal, activePressureEngine, journalIdentity, resultReplyRecoveryTasks,
-    sealedRun, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend,
+    sealedRun, recoveredHeldOffers, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend,
   };
 }
 

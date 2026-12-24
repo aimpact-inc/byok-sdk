@@ -1,0 +1,1 @@
+- **Fixed (client, #3515).** A steer to a Pi task counts as delivered only when it is in the conversation. If the turn ends, is stopped or fails first, the device reports `task.steer_refused` with `task_not_active`; before, the text was lost without a report. While a steer waits, approvals and other controls of the same task are handled at once, for every runtime.

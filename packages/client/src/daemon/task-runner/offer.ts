@@ -6,7 +6,7 @@ import { type AgentHomeExecutionBinding, type AgentRef } from '../../agent-home.
 import type { OfferPhaseContext } from './support.js';
 import { outboundErrorMessage } from '../outbound-error.js';
 import { endMemoryStartWait, settleAgentMemoryCommitCopy } from './agent-memory.js';
-import { hostDeclineSender, offeredPreparation, sameEgressPolicy, offeredAgentRef, offeredSessionRef, offeredHomeAccess, errorMessage } from './support.js';
+import { homeAdmissions, hostDeclineSender, offeredPreparation, sameEgressPolicy, offeredAgentRef, offeredSessionRef, offeredHomeAccess, errorMessage } from './support.js';
 import type { TaskRunner } from '../task-runner.js';
 import type { AcceptedOfferPayload } from './deps.js';
 import type { OfferDecline } from './support.js';
@@ -232,9 +232,12 @@ export async function handleOffer(
     else this['homeReservations'].set(reservedHome, remaining);
     reservedHome = undefined;
   };
+  const { promise: settled, resolve: settle } = Promise.withResolvers<void>();
   const reserveHome = (reservationKey: string): void => {
     this['homeReservations'].set(reservationKey, (this['homeReservations'].get(reservationKey) ?? 0) + 1);
     reservedHome = reservationKey;
+    const admissions = homeAdmissions.get(this) ?? new Map();
+    homeAdmissions.set(this, admissions.set(taskId, { reservationKey, sessionRef, settled }));
   };
   const phase: OfferPhaseContext = {
     taskId, decline, admissionWithdrawn, admissionSignal: blobAbort.signal, startupDeadline, releaseReservation, reserveHome, admission,
@@ -380,6 +383,8 @@ export async function handleOffer(
       endMemoryStartWait.call(this, taskId);
       this['deviceTaskReservations'].delete(taskId);
       this['claimedExecutorIds'].delete(taskId);
+      homeAdmissions.get(this)?.delete(taskId);
+      settle();
     }
   }
 }

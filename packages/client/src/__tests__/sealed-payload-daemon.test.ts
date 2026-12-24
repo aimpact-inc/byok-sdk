@@ -230,6 +230,183 @@ function taskEnvelopes(taskId: string): Envelope[] {
   return server!.received.filter((envelope) => envelope.task_id === taskId);
 }
 
+describe('a sealed offer while the member resumes', () => {
+  /** A verified member after a restart on which every chain read fails. */
+  async function restartUnread() {
+    const started = await start();
+    await daemon!.stop();
+    started.server.e2ee.failChainReads = Number.MAX_SAFE_INTEGER;
+    await daemon!.start();
+    return started;
+  }
+
+  /** Sends the offer, and returns once its mailbox row is acknowledged with nothing sent for the task. */
+  async function sendHeld({ server, cursor }: Awaited<ReturnType<typeof start>>, offer: Envelope): Promise<void> {
+    server.send(offer);
+    await vi.waitFor(async () => expect(await cursor()).toBe(offer.seq), BUDGET_MS);
+    expect(taskEnvelopes(offer.task_id!)).toEqual([]);
+  }
+
+  it('runs after eleven minutes without the Host, and holds no plain task meanwhile', async () => {
+    const started = await restartUnread();
+    const { server, adapter, deviceId, member } = started;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await sendHeld(started, await sealedOffer(member, 'held', server.nextSeq(), deviceId, 'run held'));
+      server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: agentOf('plain'), ...FRESH_OFFER, instruction: 'run plain' } as never, { taskId: 'plain', seq: server.nextSeq() }));
+      await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1), BUDGET_MS);
+      adapter.sessions[0]!.emit({ type: 'turn_end' });
+      await server.waitFor((envelope) => envelope.type === 'task.complete' && envelope.task_id === 'plain');
+
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      expect(taskEnvelopes('held')).toEqual([]);
+      server.e2ee.failChainReads = 0;
+      await server.waitFor((envelope) => envelope.type === 'task.started' && envelope.task_id === 'held');
+      expect(adapter.startCalls.at(-1)!.task.instruction).toBe(daemonMemoryInstruction('run held'));
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30_000);
+
+  it('is refused at its time limit, without a runtime', async () => {
+    const started = await restartUnread();
+    const { server, adapter, deviceId, member } = started;
+    await sendHeld(started, await sealedOffer(member, 'held-limit', server.nextSeq(), deviceId, 'never runs', BOTH, { plain: { limits: { maxDurationMs: 2_000 } } }));
+    const decline = await server.waitFor((envelope) => envelope.type === 'task.decline' && envelope.task_id === 'held-limit');
+    expect(decline.payload).toMatchObject({ code: 'sealed_key_unavailable', retryable: false });
+    expect(adapter.startCalls).toHaveLength(0);
+  }, 15_000);
+
+  it('never starts once cancelled', async () => {
+    const started = await restartUnread();
+    const { server, adapter, deviceId, member } = started;
+    await sendHeld(started, await sealedOffer(member, 'held-cancel', server.nextSeq(), deviceId, 'never runs'));
+    server.send(createEnvelope('task.cancel', {}, { taskId: 'held-cancel', seq: server.nextSeq() }));
+    await expect(daemon!.whenTaskSettled('held-cancel')).resolves.toEqual({ terminal: 'cancelled', delivery: 'not-required', disposal: 'none' });
+    server.e2ee.failChainReads = 0;
+    server.send(await sealedOffer(member, 'after-cancel', server.nextSeq(), deviceId, 'run after'));
+    await server.waitFor((envelope) => envelope.type === 'task.started' && envelope.task_id === 'after-cancel');
+    expect(adapter.startCalls.map((call) => call.task.instruction)).toEqual([daemonMemoryInstruction('run after')]);
+    expect(taskEnvelopes('held-cancel')).toEqual([]);
+  }, 30_000);
+
+  it('is refused once the Host refuses the member for good', async () => {
+    const started = await restartUnread();
+    const { server, adapter, deviceId, member } = started;
+    await sendHeld(started, await sealedOffer(member, 'held-refused', server.nextSeq(), deviceId, 'never runs'));
+    server.e2ee.refuseChainReads = 403;
+    server.e2ee.failChainReads = 0;
+    const decline = await server.waitFor((envelope) => envelope.type === 'task.decline' && envelope.task_id === 'held-refused');
+    expect(decline.payload).toMatchObject({ code: 'sealed_key_unavailable', retryable: false });
+    expect(adapter.startCalls).toHaveLength(0);
+  }, 30_000);
+
+  it('is held again by the next start when the daemon stops first', async () => {
+    const started = await restartUnread();
+    const { server, adapter, deviceId, member } = started;
+    await sendHeld(started, await sealedOffer(member, 'held-restart', server.nextSeq(), deviceId, 'run held'));
+    await daemon!.stop();
+    expect(taskEnvelopes('held-restart')).toEqual([]);
+    server.e2ee.failChainReads = 0;
+    await daemon!.start();
+    await server.waitFor((envelope) => envelope.type === 'task.started' && envelope.task_id === 'held-restart');
+    expect(adapter.startCalls.map((call) => call.task.instruction)).toEqual([daemonMemoryInstruction('run held')]);
+  }, 30_000);
+
+  it.each([['the device sleeps', false], ['the daemon is stopped', true]] as const)('is refused when its time limit passes while %s, although the member comes back', async (_label, restart) => {
+    const started = await restartUnread();
+    const { server, adapter, deviceId, member } = started;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await sendHeld(started, await sealedOffer(member, 'held-late', server.nextSeq(), deviceId, 'never runs', BOTH, { plain: { limits: { maxDurationMs: 60_000 } } }));
+      if (restart) await daemon!.stop();
+      vi.setSystemTime(Date.now() + 120_000);
+      server.e2ee.failChainReads = 0;
+      if (restart) await daemon!.start();
+      const decline = await server.waitFor((envelope) => envelope.type === 'task.decline' && envelope.task_id === 'held-late');
+      expect(decline.payload).toMatchObject({ code: 'sealed_key_unavailable', retryable: false });
+      expect(adapter.startCalls).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30_000);
+
+  it('does not stop the next start when the device is paired again, and never runs for the new enrollment', async () => {
+    const started = await restartUnread();
+    const { server, adapter, deviceId, member } = started;
+    await sendHeld(started, await sealedOffer(member, 'held-old', server.nextSeq(), deviceId, 'never runs'));
+    // The test server keeps the device id of a known key, so the new enrollment differs by its tenant.
+    server.setPairingTenantId('pair-code-2', 'tenant-next');
+    await daemon!.pair('pair-code-2');
+    await daemon!.start();
+    server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: agentOf('new'), ...FRESH_OFFER, instruction: 'run new' } as never, { taskId: 'new', seq: server.nextSeq() }));
+    await server.waitFor((envelope) => envelope.type === 'task.started' && envelope.task_id === 'new');
+    expect(adapter.startCalls.map((call) => call.task.instruction)).toEqual([daemonMemoryInstruction('run new')]);
+    expect(taskEnvelopes('held-old')).toEqual([]);
+  }, 30_000);
+
+  it('runs after a repeated declaration read when the first one failed', async () => {
+    const started = await start();
+    const { server, deviceId, member } = started;
+    await daemon!.stop();
+    server.failCapabilityReads = 1;
+    const reads = server.capabilityRequests;
+    await daemon!.start();
+    await sendHeld(started, await sealedOffer(member, 'reread', server.nextSeq(), deviceId, 'run held'));
+    await server.waitFor((envelope) => envelope.type === 'task.started' && envelope.task_id === 'reread');
+    expect(server.capabilityRequests).toBe(reads + 2);
+  }, 30_000);
+
+  it('ends its wait at a cancel: no further declaration read, no start, and no hold after a restart', async () => {
+    const started = await start();
+    const { server, adapter, deviceId, member } = started;
+    await daemon!.stop();
+    server.failCapabilityReads = Number.MAX_SAFE_INTEGER;
+    const first = server.capabilityRequests + 1;
+    await daemon!.start();
+    await sendHeld(started, await sealedOffer(member, 'cancel-reread', server.nextSeq(), deviceId, 'never runs'));
+    // The held offer repeats the failed read of the connection, 2 s and then 4 s later.
+    await vi.waitFor(() => expect(server.capabilityRequests).toBe(first + 1), BUDGET_MS);
+    server.send(createEnvelope('task.cancel', {}, { taskId: 'cancel-reread', seq: server.nextSeq() }));
+    await expect(daemon!.whenTaskSettled('cancel-reread')).resolves.toEqual({ terminal: 'cancelled', delivery: 'not-required', disposal: 'none' });
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    expect(server.capabilityRequests).toBe(first + 1);
+
+    await daemon!.stop();
+    await daemon!.start();
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    // Only the read of the new connection.
+    expect(server.capabilityRequests).toBe(first + 2);
+    expect(adapter.startCalls).toHaveLength(0);
+    expect(taskEnvelopes('cancel-reread')).toEqual([]);
+  }, 30_000);
+
+  it('waits for the declaration of the Host too, and is refused by a Host that answers without one', async () => {
+    const started = await start();
+    const { server, adapter, deviceId, member } = started;
+    await daemon!.stop();
+    let release!: () => void;
+    server.setCapabilityResponseGate(new Promise<void>((resolve) => { release = resolve; }));
+    const warn = vi.spyOn(console, 'warn');
+    await daemon!.start();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[byok\/client\] E2EE member \S+ verified/u)), BUDGET_MS);
+    await sendHeld(started, await sealedOffer(member, 'undeclared-yet', server.nextSeq(), deviceId, 'run held'));
+    server.setCapabilityResponseGate(undefined);
+    release();
+    await server.waitFor((envelope) => envelope.type === 'task.started' && envelope.task_id === 'undeclared-yet');
+    adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await server.waitFor((envelope) => wireForm(envelope) === 'task.complete_sealed' && envelope.task_id === 'undeclared-yet');
+
+    await daemon!.stop();
+    server.setCapabilityDeclaration(undefined);
+    await daemon!.start();
+    server.send(await sealedOffer(member, 'no-declaration', server.nextSeq(), deviceId, 'never runs'));
+    const decline = await server.waitFor((envelope) => envelope.type === 'task.decline' && envelope.task_id === 'no-declaration');
+    expect(decline.payload).toMatchObject({ code: 'sealed_key_unavailable', retryable: false });
+    expect(adapter.startCalls).toHaveLength(1);
+  }, 30_000);
+});
+
 describe('sealed payload v1 on the daemon (#654 E3c)', () => {
   it('advertises sealed-content-v2 only for a verified member on a Host that declares e2ee.member', async () => {
     // No member: a daemon paired without pv never advertises.
@@ -1008,6 +1185,8 @@ describe('sealed output by ciphertextRef (#654 §58a)', () => {
   });
 
   it.each([
+    // A proxy or a stale token; only the typed device_not_registered 401 is final.
+    { step: 'create', status: 401 },
     { step: 'create', status: 408 },
     { step: 'create', status: 429 },
     { step: 'create', status: 503 },
@@ -1364,7 +1543,7 @@ async function openAtEpoch(member: ScopeMember, envelope: Envelope, deviceId: st
   return openOutput(member, envelope, deviceId, BOTH, key);
 }
 
-describe('a refused terminal sent by ciphertextRef (#654 §77b)', () => {
+describe('a refused terminal of a sealed task (#654 §77b)', () => {
   it.each(['payload_invalid', 'unsupported'])('replaces a result the Host refuses with %s by one sealed failure, in the journal too', async (reason) => {
     const { server, adapter, deviceId, storeDir, member } = await start();
     server.setOutboundRefusal((envelope) => (wireForm(envelope) === 'task.complete_sealed' && byReference(envelope) ? reason : undefined));
@@ -1380,23 +1559,26 @@ describe('a refused terminal sent by ciphertextRef (#654 §77b)', () => {
     expect(daemon!.status().pendingTerminalCommits).toBe(0);
   });
 
-  it('settles a refused replacement once, with no third terminal', async () => {
+  it('settles a refused replacement once, with no third terminal, also after a restart', async () => {
     const { server, adapter, deviceId, storeDir, member } = await start();
     server.setOutboundRefusal((envelope) => {
       if (wireForm(envelope) === 'task.complete_sealed' && byReference(envelope)) return 'payload_invalid';
-      return wireForm(envelope) === 'task.fail_sealed' ? 'not_permitted' : undefined;
+      return wireForm(envelope) === 'task.fail_sealed' ? 'payload_invalid' : undefined;
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await runLargeResult(adapter, member, deviceId, 'refused-twice');
 
     const failed = await server.waitFor((envelope) => wireForm(envelope) === 'task.fail_sealed' && envelope.task_id === 'refused-twice');
     await vi.waitFor(() => expect(journalTerminal(storeDir, 'refused-twice')).toEqual({ bytes: encodeEnvelope(failed), truth_state: 'failed' }), BUDGET_MS);
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
-    expect(terminalTypes('refused-twice')).toEqual(['task.complete_sealed', 'task.fail_sealed']);
-    expect(daemon!.status().pendingTerminalCommits).toBe(0);
-  });
+    for (const restart of [false, true]) {
+      if (restart) { await daemon!.stop(); await daemon!.start(); }
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      expect(terminalTypes('refused-twice')).toEqual(['task.complete_sealed', 'task.fail_sealed']);
+      expect(daemon!.status().pendingTerminalCommits).toBe(0);
+    }
+  }, 15_000);
 
-  it('does not replace a refused inline terminal', async () => {
+  it('replaces a refused inline terminal by one sealed failure', async () => {
     const { server, adapter, deviceId, storeDir, member } = await start();
     server.setOutboundRefusal((envelope) => (wireForm(envelope) === 'task.complete_sealed' ? 'payload_invalid' : undefined));
     server.send(await sealedOffer(member, 'refused-inline', server.nextSeq(), deviceId, 'run'));
@@ -1406,9 +1588,10 @@ describe('a refused terminal sent by ciphertextRef (#654 §77b)', () => {
 
     const complete = await server.waitFor((envelope) => wireForm(envelope) === 'task.complete_sealed' && envelope.task_id === 'refused-inline');
     expect(byReference(complete)).toBe(false);
-    await vi.waitFor(() => expect(journalTerminal(storeDir, 'refused-inline')).toEqual({ bytes: encodeEnvelope(complete), truth_state: 'failed' }), BUDGET_MS);
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
-    expect(terminalTypes('refused-inline')).toEqual(['task.complete_sealed']);
+    const failed = await server.waitFor((envelope) => wireForm(envelope) === 'task.fail_sealed' && envelope.task_id === 'refused-inline');
+    expect(await openOutput(member, failed, deviceId)).toEqual({ reason: 'terminal_refused_by_host' });
+    await vi.waitFor(() => expect(journalTerminal(storeDir, 'refused-inline')).toEqual({ bytes: encodeEnvelope(failed), truth_state: 'confirmed' }), BUDGET_MS);
+    expect(terminalTypes('refused-inline')).toEqual(['task.complete_sealed', 'task.fail_sealed']);
   });
 
   it('keeps a result whose sends fail on the route, and replaces nothing', async () => {

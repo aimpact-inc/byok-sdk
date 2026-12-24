@@ -1,4 +1,4 @@
-import type { ActivityIngress, AgentEvent } from '@byok-sdk/protocol';
+import { redactSecrets, truncateUtf8, type ActivityIngress, type AgentEvent } from '@byok-sdk/protocol';
 
 export type ProgressEmitter = (seq: number, events: AgentEvent[]) => void;
 
@@ -70,8 +70,9 @@ export class ProgressBatcher {
     const budget = this.ingress();
     const maxEvents = Math.min(this.maxBatchSize, budget.activityMaxEvents);
     const maxBytes = budget.activityMaxBytes;
-    const events = event.type === 'progress' && encodedEventsBytes([event]) > maxBytes
-      ? splitProgressText(event, maxBytes) : [event];
+    const events = (event.type === 'progress' || event.type === 'error') && encodedEventsBytes([event]) > maxBytes
+      ? event.type === 'progress' ? splitProgressText(event, maxBytes) : [shortenErrorMessage(event, maxBytes)]
+      : [event];
     for (const part of events) {
       const bytes = encoder.encode(JSON.stringify(part)).length;
       if (bytes + 2 > maxBytes) throw new ProgressEventTooLargeError(bytes + 2, maxBytes);
@@ -116,14 +117,28 @@ export class ProgressBatcher {
   }
 }
 
-/** JSON escaping is additive per code point, including lone surrogates. */
+/** The UTF-8 bytes `text` takes inside a JSON string. Additive per code point, including lone surrogates. */
+function encodedTextBytes(text: string): number {
+  return encoder.encode(JSON.stringify(text)).length - 2;
+}
+
+/**
+ * The message's start and end around a `…[truncated N bytes]` marker. Secrets
+ * are redacted in the whole text first: a cut through one would leave a part
+ * that no longer looks like a secret to any later reader.
+ */
+function shortenErrorMessage(event: Extract<AgentEvent, { type: 'error' }>, maxBytes: number): AgentEvent {
+  const room = maxBytes - encodedEventsBytes([{ ...event, message: '' }]);
+  return { ...event, message: truncateUtf8(redactSecrets(event.message), room, { measure: encodedTextBytes, keepTail: true }) };
+}
+
 function splitProgressText(event: Extract<AgentEvent, { type: 'progress' }>, maxBytes: number): AgentEvent[] {
   const room = maxBytes - encodedEventsBytes([{ ...event, text: '' }]);
   const parts: AgentEvent[] = [];
   let text = '';
   let bytes = 0;
   for (const point of event.text) {
-    const width = encoder.encode(JSON.stringify(point)).length - 2;
+    const width = encodedTextBytes(point);
     if (width > room) throw new ProgressEventTooLargeError(encodedEventsBytes([event]), maxBytes);
     if (bytes + width > room) {
       parts.push({ ...event, text });

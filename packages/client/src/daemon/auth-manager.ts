@@ -903,7 +903,7 @@ function resolveRequestDeadlineMs(value: number | undefined): number {
  * The one authority for "this renewal 401 is a revocation": the body parses
  * as {@link DeviceNotRegisteredResponseSchema}. Message text is never read.
  */
-function isDeviceNotRegistered(body: string): boolean {
+export function isDeviceNotRegistered(body: string): boolean {
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);

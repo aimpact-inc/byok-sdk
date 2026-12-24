@@ -69,7 +69,7 @@ function sealedLane(options: { declineOnce?: boolean } = {}) {
       deviceTerminal: async taskId => {
         if (!submitted.some(row => row.taskId === taskId) || declined) return server.tasks.deviceTerminal(taskId);
         declined = true;
-        return { envelope: { type: 'task.decline', task_id: taskId, payload: { code: 'agent_home_writer_busy', reason: 'busy' } } } as never;
+        return { envelope: { type: 'task.decline', task_id: taskId, payload: { code: 'agent_home_writer_busy', reason: 'busy', retryable: true } } } as never;
       },
     } });
   return { submitted, wrap };

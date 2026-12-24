@@ -263,6 +263,9 @@ export type MigrationStateIssue = {
 } | {
     readonly kind: 'ledger_missing';
     readonly table: 'byok_schema_migration';
+} | {
+    readonly kind: 'synchronous_commit_off';
+    readonly correction: string;
 };
 export declare class MigrationStateMismatchError extends Error {
     readonly issues: readonly MigrationStateIssue[];

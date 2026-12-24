@@ -1,11 +1,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::bridge::SupervisedHostState;
+use serde_json::Value;
+
+use crate::bridge::{BridgeError, SupervisedHostState};
 use crate::command::{HostCommandSpec, spawn_host_child};
 use crate::contract::BridgeContract;
 use crate::maintenance::{MaintenanceBusyError, MaintenanceLock, QuitOutcome};
@@ -681,4 +683,186 @@ fn quit_during_in_lock_spawn_blocks_then_drains_child_without_orphan() {
         assert!(guard.client.is_none());
     }
     assert_eq!(sup.restart(&lock), Err(MaintenanceBusyError));
+}
+
+fn write_mock_running_host(dir: &Path, name: &str) -> PathBuf {
+    let script = r#"
+import readline from 'node:readline';
+
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('close', () => process.exit(0));
+rl.on('line', line => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'hello') {
+    process.stdout.write(
+      JSON.stringify({ id: msg.id, result: { bridgeVersion: msg.params.bridgeVersion } }) + '\n'
+      + JSON.stringify({ event: 'state', state: { state: 'starting', pid: process.pid } }) + '\n'
+      + JSON.stringify({ event: 'state', state: { state: 'running', pid: process.pid, activeWork: 0 } }) + '\n',
+    );
+  } else if (msg.method === 'status') {
+    process.stdout.write(
+      JSON.stringify({ id: msg.id, result: { state: 'running', pid: process.pid, activeWork: 0 } }) + '\n',
+    );
+  } else if (msg.method === 'shutdown') {
+    process.stdout.write(JSON.stringify({ id: msg.id, result: null }) + '\n');
+    process.exit(0);
+  }
+});
+"#;
+    let path = dir.join(format!("{name}.mjs"));
+    fs::write(&path, script).expect("write mock running host");
+    path
+}
+
+#[test]
+fn running_state_is_not_published_before_client_accepts_calls() {
+    let tmp = TestDir::new("byok-host-running-before-client");
+    let script = write_mock_running_host(tmp.path(), "host");
+    let contract = BridgeContract::load().expect("contract loads");
+
+    let (state_tx, state_rx) = mpsc::channel();
+    let (running_call_tx, running_call_rx) = mpsc::channel::<Result<Value, BridgeError>>();
+    let sup_slot: Arc<Mutex<Option<Weak<HostSupervisor>>>> = Arc::new(Mutex::new(None));
+    let sup_slot_cb = Arc::clone(&sup_slot);
+
+    let sup = Arc::new(HostSupervisor::new(
+        HostSupervisorConfig::new(HostCommandSpec::dev_node_host(script), contract),
+        move |state| {
+            let _ = state_tx.send(state.clone());
+            if matches!(state, SupervisedHostState::Running { .. }) {
+                let supervisor = sup_slot_cb
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .and_then(Weak::upgrade)
+                    .expect("supervisor alive during Running callback");
+                let _ = running_call_tx
+                    .send(supervisor.call_renderer_forwarded("status", Value::Null));
+            }
+        },
+        || {},
+    ));
+    *sup_slot.lock().unwrap() = Some(Arc::downgrade(&sup));
+
+    let (hook, entered_rx, release_tx) = one_shot_barrier();
+    *sup.inner.before_install_client.lock().unwrap() = Some(hook);
+
+    sup.start();
+    entered_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("worker must reach post-connect pre-install barrier");
+
+    if let Ok(leaked) = state_rx.recv_timeout(Duration::from_millis(100)) {
+        let call = running_call_rx.recv_timeout(Duration::from_secs(1)).ok();
+        let last = sup.last_state();
+        drop(release_tx);
+        panic!(
+            "Host state {leaked:?} published before guard.client was installed \
+             (last_state={last:?}, on_state Running call={call:?})"
+        );
+    }
+    assert_eq!(
+        sup.last_state(),
+        None,
+        "last_state must not report Running while guard.client is still None"
+    );
+    assert_eq!(
+        running_call_rx.try_recv(),
+        Err(mpsc::TryRecvError::Empty),
+        "Running callback must not fire while guard.client is still None"
+    );
+
+    release_tx
+        .send(())
+        .expect("release post-connect pre-install barrier");
+
+    let first = state_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("Starting state arrives after client install");
+    let pid = match first {
+        SupervisedHostState::Starting { pid } => pid,
+        other => panic!("expected Starting first to preserve state order, got {other:?}"),
+    };
+    let second = state_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("Running state arrives after Starting");
+    assert_eq!(
+        second,
+        SupervisedHostState::Running {
+            pid,
+            active_work: 0,
+        }
+    );
+
+    let on_state_reply = running_call_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("Running callback must complete its RPC")
+        .expect("immediate RPC inside on_state(Running) must succeed");
+    assert_eq!(on_state_reply["state"], "running");
+    assert_eq!(on_state_reply["pid"], pid);
+
+    assert_eq!(
+        sup.last_state(),
+        Some(SupervisedHostState::Running {
+            pid,
+            active_work: 0,
+        })
+    );
+    let direct_reply = sup
+        .call_renderer_forwarded("status", Value::Null)
+        .expect("RPC right after observing Running must succeed");
+    assert_eq!(direct_reply["state"], "running");
+    assert_eq!(direct_reply["pid"], pid);
+
+    sup.stop().expect("supervisor stops cleanly");
+}
+
+#[test]
+fn stop_before_client_install_suppresses_running_and_shuts_down_cleanly() {
+    let tmp = TestDir::new("byok-host-stop-before-client-install");
+    let script = write_mock_running_host(tmp.path(), "host");
+    let contract = BridgeContract::load().expect("contract loads");
+
+    let (state_tx, state_rx) = mpsc::channel();
+    let sup = Arc::new(HostSupervisor::new(
+        HostSupervisorConfig::new(HostCommandSpec::dev_node_host(script), contract),
+        move |state| {
+            let _ = state_tx.send(state);
+        },
+        || {},
+    ));
+
+    let (hook, entered_rx, release_tx) = one_shot_barrier();
+    *sup.inner.before_install_client.lock().unwrap() = Some(hook);
+
+    sup.start();
+    entered_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("worker must reach post-connect pre-install barrier");
+
+    let stop_sup = Arc::clone(&sup);
+    let stop_handle = thread::spawn(move || stop_sup.stop());
+    wait_state_cond(
+        &sup.inner,
+        Duration::from_secs(5),
+        |st| st.stopping && st.paused && st.connecting && st.active_run,
+        "stop() enters while worker is held before installing client",
+    );
+
+    release_tx
+        .send(())
+        .expect("release barrier so worker shuts down immediately");
+    assert_eq!(
+        stop_handle.join().unwrap(),
+        Ok(()),
+        "stop() must drain connected client cleanly"
+    );
+    assert_eq!(
+        state_rx.try_recv(),
+        Err(mpsc::TryRecvError::Empty),
+        "stopping run must never publish Starting or Running"
+    );
+    assert_eq!(sup.last_state(), None);
+    let guard = sup.inner.state.lock().unwrap();
+    assert!(!guard.active_run && !guard.connecting && guard.client.is_none());
 }

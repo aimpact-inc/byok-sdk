@@ -35,11 +35,13 @@ import {
   type BlobRef,
   type Envelope,
   type MessageType,
+  type OutboundRefusalReason,
   type SealableMessageType,
   type SealedSplitEntry,
   type TaskSealing,
 } from '@byok-sdk/protocol';
 import { BlobHttpError } from './blob-http-error.js';
+import { isFinalRefusal } from './http-client.js';
 import { routineTemplateBinding, routineTemplateExpired, type RoutineRef } from './sealed-routine-template.js';
 import { DAEMON_TASK_FAILURE } from './task-failure.js';
 
@@ -102,6 +104,13 @@ interface SealedTask {
 const SEALED_OUTPUT_TYPES: ReadonlySet<MessageType> = new Set(
   (Object.keys(SEALED_SPLIT_TABLE) as SealableMessageType[]).filter((type) => SEALED_SPLIT_TABLE[type].category === 'task-output'),
 );
+
+/**
+ * The refusals of a terminal that no other terminal can answer: the task
+ * belongs to another device, executor or Agent (`not_permitted`), it is
+ * settled (`state_conflict`), or the Host reads nothing of this wire major.
+ */
+const FINAL_FOR_THE_TASK: ReadonlySet<string> = new Set<OutboundRefusalReason>(['not_permitted', 'state_conflict', 'protocol_version_unsupported']);
 
 /** The terminal types; each must reach the wire in some form, or the task never settles. */
 const TERMINAL_TYPES: ReadonlySet<MessageType> = new Set(['task.complete', 'task.fail', 'task.cancelled', 'task.decline']);
@@ -176,7 +185,8 @@ export class SealedTasks {
   /**
    * Opens a sealed offer and returns the plaintext offer it seals, or the
    * closed decline code. The offer's categories must cover the scope
-   * policy's (design §6.2). A task that seals its output needs a sealing key
+   * policy's (design §6.2), and a task that seals its output may send an
+   * Agent message only sealed. A task that seals its output needs a sealing key
    * before it may run, also when its instruction is plaintext; that key is
    * asked for after the input opens, whose chain head can make the epoch
    * fresh. An offer with `routineRef` carries a routine template, which
@@ -191,6 +201,10 @@ export class SealedTasks {
     if (routineRef !== undefined && routineTemplateExpired(routineRef, Date.now())) return { ok: false, code: 'sealing_policy_mismatch' };
     const below = await this.#belowPolicy(sealing);
     if (below !== undefined) return { ok: false, code: below };
+    // No member signs `messageEgress`: a Host could add it to read in the Agent's message what the output seals.
+    if (plain.messageEgress !== undefined && sealing.categories.includes('task-output') && !sealing.categories.includes('agent-message')) {
+      return { ok: false, code: 'sealing_policy_mismatch' };
+    }
     let payload = plain;
     if (sealed !== undefined) {
       const binding = routineRef === undefined
@@ -395,10 +409,11 @@ export class SealedTasks {
       const message = `ciphertext upload failed: ${error instanceof Error ? error.message : String(error)}`;
       // A 4xx other than a timeout or a rate limit (a quota, the blob size
       // limit, a bad request) refuses every later reservation the same way.
-      // A 401 or 403 from the signed content URL is its `sig`/`exp` pair
-      // expiring (`docs/protocol.md` §7.1); the next attempt reserves a new URL.
-      if (error instanceof BlobHttpError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429
-        && !(error.signedUrl && (error.status === 401 || error.status === 403))) {
+      // A 401 is final only as the typed revocation: a proxy, or the signed
+      // content URL whose `sig`/`exp` pair expired (`docs/protocol.md` §7.1),
+      // answers the same status. An external presigned store answers 403 to
+      // an expired URL. The next attempt reserves a new one.
+      if (error instanceof BlobHttpError && (isFinalRefusal(error.status) || error.deviceNotRegistered) && !(error.signedUrl && error.status === 403)) {
         throw new Error(message);
       }
       throw new SealedRetryError(message);
@@ -431,11 +446,23 @@ export class SealedTasks {
     return { reason: 'terminal_result_unsealable', retryable: false, failure: DAEMON_TASK_FAILURE, ...pick(payload, UNSEALABLE_FAIL_FIELDS) };
   }
 
-  /** The failure that replaces a refused terminal sent by `ciphertextRef` (§77b); `undefined` for any other envelope. */
-  refusedReplacement(refused: Envelope): Envelope | undefined {
+  /**
+   * The terminal without content that replaces one the Host refused for
+   * `reason` (§77b), or `undefined` when none can. A decline and a cancel keep
+   * their type, because the Host takes no `task.fail` before a claim. The Host
+   * does not say which field it refused, so only the identity stays; of a
+   * terminal sent by `ciphertextRef` it is the blob, and the rest stays too.
+   */
+  refusedReplacement(refused: Envelope, reason: string | undefined): Envelope | undefined {
+    if (!TERMINAL_TYPES.has(refused.type) || (reason !== undefined && FINAL_FOR_THE_TASK.has(reason))) return undefined;
     const { sealed, ...kept } = refused.payload as JsonObject & { sealed?: { ciphertextRef?: unknown } };
-    if (!TERMINAL_TYPES.has(refused.type) || sealed?.ciphertextRef === undefined) return undefined;
-    return createEnvelope('task.fail', this.#unsealableFailure(kept) as never, { taskId: refused.task_id! });
+    const taskId = refused.task_id!;
+    const identity = pick(kept, ['executor', 'agentRef']);
+    if (refused.type === 'task.cancelled') return createEnvelope('task.cancelled', identity as never, { taskId });
+    const bare = { reason: 'terminal_refused_by_host', retryable: kept.retryable === true, ...identity };
+    if (refused.type === 'task.decline') return createEnvelope('task.decline', bare as never, { taskId });
+    const failure = sealed?.ciphertextRef === undefined ? { ...bare, failure: DAEMON_TASK_FAILURE } : this.#unsealableFailure(kept);
+    return createEnvelope('task.fail', failure as never, { taskId });
   }
 
   /** The closed plaintext form of a terminal that has no sealing key (decision 12d), under the task's frozen categories. */

@@ -1,0 +1,11 @@
+[
+  {
+    "id": "poll-answer-limits",
+    "impact": "breaking",
+    "summary": "@byok-sdk/client createDaemon ends a poll whose answer takes more than 120 s or is over 64 MiB. A Host that sets longPollHoldMs on createByokServer or createByokCloud keeps it at or below 90 s; the default of 50 s needs no change.",
+    "migration": "docs/releases/next/3514-poll-limits.md#limits-on-the-answer-of-a-poll",
+    "items": [
+      "behavior:poll-answer-limits"
+    ]
+  }
+]

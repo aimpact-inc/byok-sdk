@@ -266,6 +266,10 @@ second registry.
   follow-up sent while that turn runs a blocking command reaches the model
   only after the turn's last tool result, and the session reports exactly
   three turn ends (task, own turn, follow-up).
+- Pi's `steer` resolves when Pi reports the message in the conversation, not when
+  Pi queues it. A steer that is still queued when the turn settles, or when the
+  process ends, is rejected, and the daemon reports it as `task.steer_refused`
+  with `task_not_active`.
 - Codex steering targets the exact active `expectedTurnId`. An adapter without
   `steer` returns a typed rejection.
 - A Codex release older than a method OAR needs (for example
