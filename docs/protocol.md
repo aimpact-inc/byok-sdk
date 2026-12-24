@@ -1850,6 +1850,18 @@ it logs that E2EE stays off until the Host is upgraded. The first
 `conn.hello` of a run never carries the flag; a refreshed hello adds it, and
 removes it again when the member is lost.
 
+- **Offers before the device knows.** After a start the device has to read the
+  member chain and the deployment's capability declaration again. A sealed
+  offer that arrives before both are known waits on the device; an offer
+  without `sealing` never waits for it. The device acknowledges the waiting
+  offer once it is in its journal, so it holds no other task's cursor, and a
+  restart makes it wait again. It has not claimed the task: the Host sees it
+  as offered, and a `task.cancel` ends it. The wait ends at the offer's
+  `limits.maxDurationMs` (else the device's default), counted from the receipt,
+  and without a limit it has no end of its own. The run after it has the full
+  limit. When the Host refuses the member for good, answers without a usable
+  declaration, or the time is over, the offer takes the ordinary admission and
+  is declined with `sealed_key_unavailable`.
 - **Usable scope.** The scope must be in the verified chain state (a shred
   removes it), and its latest `scope-policy` must hold the device and no
   other device (design §7.9, requirement 1). Else the offer is declined with
@@ -2122,10 +2134,11 @@ The cloud advertises no server flag for sealed output (#1573): it accepts the
 sealed branch of all seven task outputs by the task's frozen `sealing`, and it
 holds the blob of a sealed terminal or artifact sent by `ciphertextRef`. A
 terminal whose ciphertext blob the server refuses for good becomes the sealed
-`task.fail` with `reason` `terminal_result_unsealable`: a 4xx other than 408
-or 429, except a 401 or 403 from the signed content URL, which the device
-retries with a new reservation. §7.1 answers 401 for a missing, malformed or
-expired signature; an external presigned store may answer 403 instead.
+`task.fail` with `reason` `terminal_result_unsealable`: a 4xx other than 401,
+408, 425 or 429, or the typed `device_not_registered` 401 (§6.3). The device
+retries every other failure with a new reservation, and also a 403 from the
+signed content URL. §7.1 answers 401 for a missing, malformed or expired
+signature; an external presigned store may answer 403 instead.
 
 **Drafts.** An `agent.message.draft` is plaintext. So the Host
 refuses a draft for a task whose offer has any `sealing`, with
@@ -2400,8 +2413,11 @@ command and not only the string.
 - Each later start walks the chain from seq 1 again. The stored head must be
   on the new walk, with the same hash at the same seq. A shorter chain or
   another history keeps E2EE off for that run, so a Host cannot rewind the
-  chain to hide a `remove`. The start retries the chain read for 10 minutes
-  (`MEMBER_REWALK_TIMEOUT_MS`), then keeps E2EE off for that run. It also
+  chain to hide a `remove`. The start retries the chain read, with a backoff
+  from 2 s to 64 s (`MEMBER_REWALK_MAX_DELAY_MS`), until the Host answers or
+  the daemon stops. A final answer keeps E2EE off for that run: a 4xx other
+  than 401, 408, 425 and 429, or the typed `device_not_registered` 401 (§6.3).
+  The same rule decides whether a failed registration is tried again. It also
   deletes a `pv` left over from a pairing whose delete failed.
 - Without `pv`, or with an expired one, the device is no member. Missing or
   malformed member keys are never replaced: the Host keeps the first bundle
@@ -2538,11 +2554,11 @@ journal, like `provider.provisioning.available`, and never journals it.
   `scope-policy` holds both the device and the sender. The sender's signing
   key comes from the verified chain. The opened key stays in memory.
 - Each Host read is cut off after 60 s (`MEMBER_REQUEST_TIMEOUT_MS`).
-- It keeps the row (does not acknowledge) only while the member is still
-  resuming at start, or when a Host read fails or times out. It acknowledges
-  every other end with a log line: no member, an unknown scope, a missing
-  package, a package that does not open, or a final Host answer (a 4xx other
-  than 429, a chain or body past its cap, more than one package). The first
+- It keeps the row (does not acknowledge) only when a Host read fails or
+  times out. It acknowledges every other end with a log line: no member, a
+  member that is still resuming at start, an unknown scope, a missing
+  package, a package that does not open, or a final Host answer (a final
+  status of §2.6, a chain or body past its cap, more than one package). The first
   open or seal at that epoch fetches again on its cache miss (E2d-3).
 
 ## 3. Task state machine (M1 gap #2, #5, #6)
@@ -4743,7 +4759,9 @@ cancellation can suppress them. An acknowledged or committed unfinished task
 produces `task.fail` with `reason: daemon_interrupted`, `retryable: false`, and
 its original exact AgentRef, unless the same process still holds that task's
 terminal for commit after a failed stop; that terminal is sent instead. The
-interruption marker and report bytes commit atomically. Startup never
+interruption marker and report bytes commit atomically. An acknowledged sealed
+offer without that admission write only waited for the member (§2.5), so no
+runtime ran: it waits again. Startup never
 automatically repeats runtime side effects. The
 existing tenant/task_id remains an immutable execution identity; dispatch with
 an already delivered identity is refused even after mailbox retention.
