@@ -3824,20 +3824,18 @@ into one content-addressed snapshot, resolves every requested id from exactly on
 snapshot before claim, and rejects missing ids or colliding server names.
 Runtime selection also requires an adapter that advertises `mcpToolsets`; no
 semantic fallback to a tool-less runtime exists.
-The Host is responsible for credentials its connectors echo in tool replies
-in both direct and search exposure.
+The Host is responsible for credentials its connectors echo in tool replies.
+A toolset's native tools are mounted directly in the runtime. There is no
+setting that defers or replaces them.
 
 An embedded Host can also configure a user server as `{ connectionId }`
 ([ADR-0081](adr/ADR-0081-connected-user-toolsets.md), #2978).
 `DaemonConfig.resolveMcpConnection` binds this local reference to the toolset
 and server. A changed binding requires a new ID. Missing or revoked connections
-cannot be selected. These servers require direct exposure, ordinary tasks and
-a loopback gateway. The gateway applies the Host's per-tool authorization and
+cannot be selected. These servers require ordinary tasks and a loopback
+gateway. The gateway applies the Host's per-tool authorization and
 passes only the task-local endpoint to the adapter. Revocation aborts the
 binding's active work. Discovery and wire selection still use toolset IDs.
-
-In search mode, the outer runtime's MCP call timeout bounds the approval
-window for high-risk tool calls.
 
 > **Operator note:** Built-in browser (`agent-browser`) and desktop
 > (`cua-driver mcp`) MCP servers, exposed as the Host-owned task servers
@@ -3849,32 +3847,6 @@ window for high-risk tool calls.
 > an unmanaged external browser MCP server directly outside
 > `byok-effects-runner`, the operator remains responsible for detached browser
 > daemon lifecycle and profile isolation.
-
-### Search exposure
-
-`McpToolsetConfig.exposure` defaults to `direct`. A qualified ordinary Attempt
-can select one or more `search` toolsets and receive one SDK-owned `byoktools`
-stdio server. Selected direct toolsets keep their native names and mounting.
-If a selected server occupies the hub name, admission declines the search
-Attempt before claim. The name remains available in direct-only tasks.
-
-- `tool_search({ query })` freezes the selected search catalog on first use.
-  It searches server names, tool names, and descriptions lexically and returns up to five
-  `{ server, tool, description, inputSchema }` entries within a 256 KiB budget.
-- `call_tool({ server, tool, arguments })` requires the exact server and tool
-  from that frozen catalog. It validates the inner arguments and routes the
-  call over stdio using the task's workspace and the target server's private
-  launch context. The hub checks task liveness before dispatch.
-- SDK tool authorization uses the inner identity and arguments. The existing
-  `mcp` field on a qualified hub `tool_use` identifies the inner attempt when
-  the outer identity, call ID, raw arguments and frozen catalog agree.
-  `tool_search` and hub `tool_result` events keep the outer identity. A target
-  server receipt establishes execution.
-
-Search is qualified only for the combinations in the
-[adapter capabilities](adapter-capabilities.md#mcp-toolset-search) table.
-Prepared inputs, native-sessions, durable lanes, and injected adapters require
-`direct`.
 
 `command` must be an absolute path. A definition carrying a bare name, a
 relative path (`mcp_toolset_command_not_absolute`) or a command starting with
@@ -4032,13 +4004,11 @@ An embedded Host holding the `Daemon` instance can call
 `readTaskMcpObservations(taskId)` synchronously. An active snapshot contains a
 revision starting at zero, a server-to-toolset binding map frozen at admission,
 and the entries recorded so far in pump order. Reloading the toolset registry
-affects future offers. Bindings include both `direct` and `search` exposure so
-the Host can reject a `search` binding immediately for `snapshotRef`. Search
-results retain the outer hub identity.
+affects future offers.
 
 The task pump records adapter-projected `tool_use` and `tool_result` events
-with MCP identity from the root agent and a selected direct Host toolset
-server. It records them before hub attribution and `spillOversizedEvent`.
+with MCP identity from the root agent and a selected Host toolset server. It
+records them before `spillOversizedEvent`.
 An earlier event's pending spill can still hold up the sequential pump. The
 index uses the event's UTF-8 JSON size and the current effective
 `min(maxInlineEventBytes, 64 KiB)` ceiling. An already spilled, unserializable,

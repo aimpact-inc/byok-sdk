@@ -350,13 +350,21 @@
     "agentMemory": {
       "type": "object",
       "properties": {
-        "capability": {},
+        "capability": {
+          "const": "agent.memory.projection"
+        },
         "grant": {
           "type": "object",
           "properties": {
-            "grantRef": {},
-            "writerEpoch": {},
-            "policyRevision": {},
+            "grantRef": {
+              "type": "string"
+            },
+            "writerEpoch": {
+              "type": "number"
+            },
+            "policyRevision": {
+              "type": "string"
+            },
             "sealing": {
               "type": "object",
               "properties": {
@@ -386,7 +394,10 @@
           "x-byok-surface": "embedded-only",
           "not": {}
         },
-        "port": {}
+        "port": {
+          "x-byok-surface": "embedded-only",
+          "not": {}
+        }
       },
       "additionalProperties": false,
       "description": "Optional, one-way hosted projection. Without all guards it has zero network activity."
@@ -437,6 +448,148 @@
       "type": "object",
       "properties": {
         "policy": {
+          "type": "object",
+          "properties": {
+            "policyRevision": {
+              "type": "string"
+            },
+            "activity": {
+              "type": "object",
+              "properties": {
+                "delivery": {
+                  "const": "latest-value"
+                },
+                "maxCoalesceMs": {
+                  "type": "number"
+                },
+                "maxEventBytes": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "delivery",
+                "maxCoalesceMs",
+                "maxEventBytes"
+              ],
+              "additionalProperties": false
+            },
+            "reliable": {
+              "type": "object",
+              "properties": {
+                "maxPendingEventsPerAgent": {
+                  "type": "number"
+                },
+                "maxPendingBytesPerAgent": {
+                  "type": "number"
+                },
+                "maxPendingBytesPerTenant": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "maxPendingEventsPerAgent",
+                "maxPendingBytesPerAgent",
+                "maxPendingBytesPerTenant"
+              ],
+              "additionalProperties": false
+            },
+            "transfers": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "anyOf": [
+                    {
+                      "const": "disabled"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "maxBytes": {
+                          "type": "number"
+                        },
+                        "allowedMimeTypes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "maxBytes",
+                        "allowedMimeTypes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "transcript": {
+                  "anyOf": [
+                    {
+                      "const": "disabled"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "maxBytes": {
+                          "type": "number"
+                        },
+                        "allowedMimeTypes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "maxBytes",
+                        "allowedMimeTypes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "artifact": {
+                  "anyOf": [
+                    {
+                      "const": "disabled"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "maxBytes": {
+                          "type": "number"
+                        },
+                        "allowedMimeTypes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "maxBytes",
+                        "allowedMimeTypes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "workspace",
+                "transcript",
+                "artifact"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "policyRevision",
+            "activity",
+            "reliable",
+            "transfers"
+          ],
+          "additionalProperties": false,
           "description": "Exact policy the daemon is willing to consume from an Agent offer.\nAbsent: the client default policy, as a config file's `\"agentEgress\": {}`."
         },
         "contentRead": {
@@ -1451,7 +1604,14 @@
     },
     "runtimePreference": {
       "type": "array",
-      "items": {},
+      "items": {
+        "enum": [
+          "agy",
+          "claude",
+          "codex",
+          "pi"
+        ]
+      },
       "description": "M5 batch-3 (workstream 1): explicit auto-select priority order for\n`TaskRunner.pickAdapter`'s no-explicit-runtime branch (`task-runner.ts`)\n— tried in listed order; the first candidate that is both PRESENT\n(`adapter.detect()`) and CAPABLE (declares the required MCP toolsets,\nresume, dispatch selection and prepared input capabilities) wins. Unset defaults to\n`DEFAULT_RUNTIME_PREFERENCE` (`task-runner.ts`): `['claude', 'codex',\n'agy', 'pi']` — pi LAST, deliberately.\n\nProduct decision: pi is this SDK's FALLBACK runtime, not its default.\nBefore this field existed, the auto-select path had no notion of\npriority at all — it simply walked `deps.adapters` in whatever order\n`buildRuntimeAdapters`/the embedder constructed them, which for\n`createDaemon`'s bundled set meant its construction\norder (`DEFAULT_RUNTIME_IDS`) doubled as the de-facto selection\npriority — silently making pi the default winner whenever it was\npresent, for no better reason than being listed first in an array never\nmeant to encode a priority. This field makes the real priority an\nexplicit, independently-configurable decision instead of an accident of\nconstruction order — see `DEFAULT_RUNTIME_IDS` for the\nconstruction-vs-selection-order split this introduces.\n\nOnly affects the auto-select (`task.offer.target.lane: 'auto'`) path — an offer\nnaming an explicit runtime is unaffected (unchanged semantics: that\nexact adapter is used, or the offer is declined; never a fallback\nsubstitution). Independent of `runtimeAllowlist` above (which restricts\nWHICH runtimes are eligible at all): this only orders the attempt\nsequence among whatever that allowlist, if set, already let through."
     },
     "storeDir": {
@@ -1712,6 +1872,8 @@
       "description": "Host consumer for the task-free `provider.provisioning.available` notice\n(sealed provider provisioning). See ProviderProvisioningHandler.\n\nOFF by default, and the `provider-provisioning.v1` capability is advertised\nonly while a handler is present, so a Host never enqueues a notice this\ndaemon cannot consume. A notice that arrives anyway (a stale row, or a\nsender that ignored the capability) is NOT acknowledged: the daemon throws,\nthe mailbox row is retained and the cursor stays behind it.\n\nThe handler receives only `{ requestId }` and resolves with the Host's\ndurable terminal readback; the cursor advances only after that readback\nvalidates against this tenant, device and request."
     },
     "agentMemoryIntents": {
+      "x-byok-surface": "embedded-only",
+      "not": {},
       "description": "Host transport for the task-free `agent.memory.intent.available` notice\n(Host-approved Agent memory intents). See AgentMemoryIntentTransport.\n\nOFF by default. The `agent-memory-intent.v1` capability is advertised only\nwhile this transport is present AND `agentHome` is configured AND the\nsecure memory filesystem is available AND that backend's ledger write is\na proven durable barrier (temp sync, rename, directory sync). Linux uses\nnative descriptors. macOS uses the verified SDK helper after a strict\nfull-sync volume probe. Windows does not advertise: its helper has no\nOS-crash or power-loss proof. A notice that arrives without the capability is NOT\nacknowledged: it fails `transport_unconfigured` or\n`filesystem_unavailable` before any fetch. There is no control-socket\nmethod for intents; the only entry is the mailbox notice."
     }
   },

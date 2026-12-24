@@ -327,13 +327,21 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
     "agentMemory": {
       "type": "object",
       "properties": {
-        "capability": {},
+        "capability": {
+          "const": "agent.memory.projection"
+        },
         "grant": {
           "type": "object",
           "properties": {
-            "grantRef": {},
-            "writerEpoch": {},
-            "policyRevision": {},
+            "grantRef": {
+              "type": "string"
+            },
+            "writerEpoch": {
+              "type": "number"
+            },
+            "policyRevision": {
+              "type": "string"
+            },
             "sealing": {
               "type": "object",
               "properties": {
@@ -362,7 +370,10 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
           "x-byok-surface": "embedded-only",
           "not": {}
         },
-        "port": {}
+        "port": {
+          "x-byok-surface": "embedded-only",
+          "not": {}
+        }
       },
       "additionalProperties": false
     },
@@ -402,7 +413,150 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
     "agentEgress": {
       "type": "object",
       "properties": {
-        "policy": {},
+        "policy": {
+          "type": "object",
+          "properties": {
+            "policyRevision": {
+              "type": "string"
+            },
+            "activity": {
+              "type": "object",
+              "properties": {
+                "delivery": {
+                  "const": "latest-value"
+                },
+                "maxCoalesceMs": {
+                  "type": "number"
+                },
+                "maxEventBytes": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "delivery",
+                "maxCoalesceMs",
+                "maxEventBytes"
+              ],
+              "additionalProperties": false
+            },
+            "reliable": {
+              "type": "object",
+              "properties": {
+                "maxPendingEventsPerAgent": {
+                  "type": "number"
+                },
+                "maxPendingBytesPerAgent": {
+                  "type": "number"
+                },
+                "maxPendingBytesPerTenant": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "maxPendingEventsPerAgent",
+                "maxPendingBytesPerAgent",
+                "maxPendingBytesPerTenant"
+              ],
+              "additionalProperties": false
+            },
+            "transfers": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "anyOf": [
+                    {
+                      "const": "disabled"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "maxBytes": {
+                          "type": "number"
+                        },
+                        "allowedMimeTypes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "maxBytes",
+                        "allowedMimeTypes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "transcript": {
+                  "anyOf": [
+                    {
+                      "const": "disabled"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "maxBytes": {
+                          "type": "number"
+                        },
+                        "allowedMimeTypes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "maxBytes",
+                        "allowedMimeTypes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "artifact": {
+                  "anyOf": [
+                    {
+                      "const": "disabled"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "maxBytes": {
+                          "type": "number"
+                        },
+                        "allowedMimeTypes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "maxBytes",
+                        "allowedMimeTypes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "workspace",
+                "transcript",
+                "artifact"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "policyRevision",
+            "activity",
+            "reliable",
+            "transfers"
+          ],
+          "additionalProperties": false
+        },
         "contentRead": {
           "type": "object",
           "properties": {
@@ -1365,7 +1519,14 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
     },
     "runtimePreference": {
       "type": "array",
-      "items": {}
+      "items": {
+        "enum": [
+          "agy",
+          "claude",
+          "codex",
+          "pi"
+        ]
+      }
     },
     "storeDir": {
       "type": "string"
@@ -1592,7 +1753,10 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
       "x-byok-surface": "embedded-only",
       "not": {}
     },
-    "agentMemoryIntents": {}
+    "agentMemoryIntents": {
+      "x-byok-surface": "embedded-only",
+      "not": {}
+    }
   },
   "required": [
     "productName",

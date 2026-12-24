@@ -49,7 +49,7 @@ import { recordProbedToolsets, type McpToolsetRegistry } from './toolset-registr
 
 /** Every way this module refuses. Each maps 1:1 onto an `InputPreparationErrorCodeV1`. */
 export type PreparedToolSurfaceRefusalCode =
-  /** A named toolset is unavailable, uses search exposure, or has colliding servers. */
+  /** A named toolset is unavailable or has colliding servers. */
   | 'unsupported_input'
   /** A required server could not be observed, or its answer is ungrantable. */
   | 'toolsets_unobservable';

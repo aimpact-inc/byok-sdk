@@ -21,6 +21,7 @@ export type McpLoopbackGatewayUpstream =
     readonly kind?: 'spec';
     readonly spec: McpServerSpec;
     readonly cwd?: string;
+    readonly env?: Readonly<Record<string, string>>;
     readonly callTimeoutMs?: number;
     readonly exposeTool?: (name: string) => boolean;
     /** Every tool name the upstream lists, before `exposeTool`, each time the gateway connects to it. */
@@ -237,7 +238,7 @@ export async function startMcpLoopbackGateway(
         } else {
           const local = new McpStdioClient(upstream.spec, {
             label: `MCP gateway upstream "${route.name}"`,
-            env: baseEnv,
+            env: upstream.env ?? baseEnv,
             ...(upstream.cwd === undefined ? {} : { cwd: upstream.cwd }),
           });
           route.client = client = local;

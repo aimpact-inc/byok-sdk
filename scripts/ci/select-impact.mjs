@@ -805,6 +805,7 @@ export function selectImpact(paths, context = {}) {
     // Build and test its owner without running the credential-dependent canary in CI.
     if (path === 'scripts/qualification/opencode-native-canary.ts') { dirs.add('packages/client'); continue; }
     // Opt-in Codex probes select their client runtime owner; CI does not invoke the probes.
+    // The removed hub comparison stays an input of the PR and push that deleted it.
     if (path === 'packages/client/scripts/codex-app-server-real.mjs'
       || path === 'packages/client/scripts/codex-reserved-mcp-loopback.mjs'
       || path === 'packages/client/scripts/codex-mcp-hub-comparison.mjs') { dirs.add('packages/client'); continue; }

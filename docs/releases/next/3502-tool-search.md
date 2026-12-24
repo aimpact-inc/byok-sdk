@@ -1,0 +1,12 @@
+## MCP tool search removed (#3502)
+
+`@byok-sdk/client` no longer replaces a toolset with the `tool_search` / `call_tool` pair of a hub process. Every selected toolset is mounted directly, which was the default. There is no compatibility alias.
+
+- **Removed configuration:** `exposure` on `DaemonConfig.mcpToolsets.<id>` and `DaemonConfig.hostReservedToolsets.<id>` (`McpToolsetConfig.exposure`, `HostReservedToolsetConfig.exposure`), and the `mcp_toolset_invalid_exposure` code of `McpToolsetValidationErrorCode`.
+- **Removed command and helper:** the `byok-mcp-hub` bin and the `mcp-hub` member of `SdkReservedHelperKind`.
+- **Removed result field:** `DaemonTaskMcpServerBinding.exposure` in `Daemon.readTaskMcpObservations()`.
+- **Host steps:**
+  1. Delete `exposure` from every toolset, also where it is `'direct'`. A config file that still has it fails with `DaemonConfigInvalidError` at `mcpToolsets.<id>.exposure`. An embedded Host, or a reload, fails with `McpToolsetValidationError` and code `mcp_toolset_forbidden_field`.
+  2. If your Host stores toolset configurations, delete the stored `exposure` before the new version reads them. A definition without the field has the same `definitionRevision` as one with `exposure: 'direct'`.
+  3. A toolset that used `'search'` now sends all of its tool definitions to the model. Split a large toolset into smaller ones and select only what a task needs.
+  4. Delete checks of `toolsetServers[<server>].exposure`, branches on `mcp_toolset_invalid_exposure`, and any `byok-mcp-hub` or `mcp-hub` entry in your packaging. The server name `byoktools` has no special meaning now.

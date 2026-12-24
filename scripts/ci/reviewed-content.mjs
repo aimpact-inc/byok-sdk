@@ -635,18 +635,11 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     if (publicManifests.includes(path) && admitPrivateDistImports(before, after)) {
       qualify.push(path.slice(0, -'/package.json'.length));
     }
-    // #2396: admit this new client bin until the release containing it becomes the base.
-    if (path === 'packages/client/package.json' && !Object.hasOwn(before.bin ?? {}, 'byok-mcp-hub')
-      && after.bin?.['byok-mcp-hub'] === './dist/bin/byok-mcp-hub.js') {
-      delete after.bin['byok-mcp-hub'];
-      if (before.bin === undefined && Object.keys(after.bin).length === 0) delete after.bin;
-      qualify.push('packages/client');
-    }
-    // Admit the exact local Team MCP bin removal while the previous manifest is the comparison base.
+    // Admit the exact MCP hub bin removal while the previous manifest is the comparison base.
     if (path === 'packages/client/package.json'
-      && before.bin?.['byok-agent-team-mcp'] === './dist/bin/byok-agent-team-mcp.js'
-      && !Object.hasOwn(after.bin ?? {}, 'byok-agent-team-mcp')) {
-      delete before.bin['byok-agent-team-mcp'];
+      && before.bin?.['byok-mcp-hub'] === './dist/bin/byok-mcp-hub.js'
+      && !Object.hasOwn(after.bin ?? {}, 'byok-mcp-hub')) {
+      delete before.bin['byok-mcp-hub'];
       qualify.push('packages/client');
     }
     // Admit moving the bundled todo TS build inputs from client dependencies to devDependencies
@@ -813,10 +806,10 @@ export function changedApiOwners({ base, cwd = process.cwd() } = {}) {
     if (isDeepStrictEqual(before[key], after[key])) continue;
     const bin = /^bin:([a-z0-9-]+)$/.exec(key);
     if (bin) {
-      // The removed Team MCP bin's owner is the manifest that declared it on the base.
-      if (key === 'bin:byok-agent-team-mcp' && !Object.hasOwn(after, key)) {
+      // The removed MCP hub bin's owner is the manifest that declared it on the base.
+      if (key === 'bin:byok-mcp-hub' && !Object.hasOwn(after, key)) {
         const manifest = JSON.parse(execFileSync('git', ['show', `${base}:packages/client/package.json`], { cwd, encoding: 'utf8' }));
-        if (manifest.bin?.[bin[1]] === './dist/bin/byok-agent-team-mcp.js') {
+        if (manifest.bin?.[bin[1]] === './dist/bin/byok-mcp-hub.js') {
           owners.add('packages/client');
           continue;
         }
