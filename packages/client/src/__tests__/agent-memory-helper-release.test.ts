@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentMemoryHelperDigest, agentMemoryHelperPeDigest, agentMemoryHelperTargetDigest } from '../util/agent-memory-helper-digest';
 import { resolveAgentMemoryFilesystemHelper, verifyAgentMemoryFilesystemHelper } from '../util/agent-memory-helper-release';
-import { helperAgentMemoryIntentBackend } from '../daemon/agent-memory-intent';
+import { helperAgentMemoryBackend } from '../daemon/agent-memory-backend';
 import { hasAgentMemoryHelperBuild } from './fixtures/agent-memory-helper-build';
 import { AgentHomeManager } from '../agent-home';
 
@@ -111,7 +111,7 @@ describe.skipIf(!hasAgentMemoryHelperBuild())('SDK Agent memory helper release c
     const bin = resolveAgentMemoryFilesystemHelper();
     expect(verifyAgentMemoryFilesystemHelper(bin)).toBe(bin);
     expect(() => verifyAgentMemoryFilesystemHelper('/bin/sh')).toThrow('SDK release artifact');
-    const backend = helperAgentMemoryIntentBackend(bin, os.tmpdir());
+    const backend = helperAgentMemoryBackend(bin, os.tmpdir());
     expect(backend.conflictProvesNoRename).toBe(true);
     expect(backend.strictLedgerBarrier).toBe(true);
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-helper-release-home-'));

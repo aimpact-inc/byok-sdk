@@ -34,6 +34,7 @@ import {
 import type { AgentMemoryFilesystem, AgentMemoryFilesystemFileState } from '../daemon/agent-memory-filesystem';
 import { builtAgentMemoryFilesystemHelperBin } from './fixtures/agent-memory-helper-build';
 import { isAgentMemoryFilesystemHelperSupported, openAgentMemoryFilesystemHelper } from '../daemon/agent-memory-fs-helper';
+import { helperAgentMemoryBackend, NATIVE_AGENT_MEMORY_BACKEND, type AgentMemoryBackend } from '../daemon/agent-memory-backend';
 import {
   AGENT_MEMORY_INTENT_LEDGER_CAPACITY,
   AGENT_MEMORY_INTENT_LEDGER_ENVELOPE_BYTES,
@@ -41,13 +42,10 @@ import {
   AGENT_MEMORY_INTENT_LEDGER_RECORD_MAX_BYTES,
   AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS,
   AgentMemoryIntentNoticeError,
-  NATIVE_AGENT_MEMORY_INTENT_BACKEND,
   agentMemoryIntentLedgerRecordBytes,
   createAgentMemoryIntentProcessor,
-  helperAgentMemoryIntentBackend,
   parseAgentMemoryIntentLedger,
   serializeAgentMemoryIntentLedger,
-  type AgentMemoryIntentBackend,
   type AgentMemoryIntentLedgerRecord,
   type AgentMemoryIntentNoticeFailureReason,
 } from '../daemon/agent-memory-intent';
@@ -127,7 +125,7 @@ class FakeBackend {
 
   constructor(readonly events: string[], private readonly proof: { conflictProvesNoRename: boolean; strictLedgerBarrier: boolean } = { conflictProvesNoRename: true, strictLedgerBarrier: true }) {}
 
-  descriptor(): AgentMemoryIntentBackend {
+  descriptor(): AgentMemoryBackend {
     return {
       openFilesystem: async (lease) => this.bind(lease.canonicalHome),
       conflictProvesNoRename: this.proof.conflictProvesNoRename,
@@ -404,7 +402,7 @@ async function world(proof?: { conflictProvesNoRename: boolean; strictLedgerBarr
   const host = new FakeHost(homes, events);
   const canonicalHome = path.join(hostStorageRoot, 'agents', AGENT.agentId);
   const integrityEvents: Array<Readonly<{ intentId: string; disposition: 'conflict' | 'host_terminal' }>> = [];
-  const processor = (overrides: { backend?: AgentMemoryIntentBackend; transport?: AgentMemoryIntentTransport | null } = {}) =>
+  const processor = (overrides: { backend?: AgentMemoryBackend; transport?: AgentMemoryIntentTransport | null } = {}) =>
     createAgentMemoryIntentProcessor({
       tenantId: TENANT,
       deviceId: DEVICE,
@@ -1684,7 +1682,7 @@ describe('WP2I-S2 backend proof and fail-closed entry', () => {
     const w = await world();
     const intent = await makeIntent({ path: 'notes/recovered.md', operation: 'replace', base: EMPTY, content: 'recovered' });
     w.host.add(intent);
-    let backend: AgentMemoryIntentBackend | undefined;
+    let backend: AgentMemoryBackend | undefined;
     const process = createAgentMemoryIntentProcessor({ tenantId: TENANT, deviceId: DEVICE, transport: w.host, homes: w.homes, get backend() { return backend; } });
     expect(await failureReason(process(notice(intent)))).toBe('filesystem_unavailable');
     expect(w.host.fetches).toHaveLength(0);
@@ -1701,11 +1699,11 @@ describe('WP2I-S2 backend proof and fail-closed entry', () => {
 
   itForeignHelper('refuses a foreign helper rather than granting it either proof', () => {
     const message = isAgentMemoryFilesystemHelperSupported() ? 'SDK release artifact' : 'SDK Agent memory helper is not admitted on this platform';
-    expect(() => helperAgentMemoryIntentBackend(process.platform === 'win32' ? process.execPath : '/bin/sh', os.tmpdir())).toThrow(message);
+    expect(() => helperAgentMemoryBackend(process.platform === 'win32' ? process.execPath : '/bin/sh', os.tmpdir())).toThrow(message);
   });
 
   it('retains both native Linux backend proofs', () => {
-    expect(NATIVE_AGENT_MEMORY_INTENT_BACKEND).toEqual({ conflictProvesNoRename: true, strictLedgerBarrier: true });
+    expect(NATIVE_AGENT_MEMORY_BACKEND).toEqual({ conflictProvesNoRename: true, strictLedgerBarrier: true });
   });
 
   it('types deterministic failures apart from I/O failures without reading messages', async () => {
@@ -1744,7 +1742,7 @@ const itNative = isAgentMemorySecureFilesystemAvailable(false) ? it : it.skip;
 describe('WP2I-S2 native descriptor backend (Linux)', () => {
   async function nativeWorld() {
     const w = await world();
-    const processor = () => createAgentMemoryIntentProcessor({ tenantId: TENANT, deviceId: DEVICE, transport: w.host, homes: w.homes, backend: NATIVE_AGENT_MEMORY_INTENT_BACKEND });
+    const processor = () => createAgentMemoryIntentProcessor({ tenantId: TENANT, deviceId: DEVICE, transport: w.host, homes: w.homes, backend: NATIVE_AGENT_MEMORY_BACKEND });
     return { ...w, nativeProcessor: processor };
   }
 
@@ -1982,7 +1980,7 @@ describe('WP2I-S2 native descriptor backend (Linux)', () => {
 describe('WP2I-S2 SDK helper backend', () => {
   itMacHelper('applies replace and delete through the real SDK ledger and does not repeat an acknowledged CAS', async () => {
     const w = await world();
-    const backend = helperAgentMemoryIntentBackend(helperBin!, w.homes.layout.hostRootInput());
+    const backend = helperAgentMemoryBackend(helperBin!, w.homes.layout.hostRootInput());
     const replace = await makeIntent({ path: 'notes/host-a.md', operation: 'replace', base: EMPTY, content: 'durable helper value' });
     w.host.add(replace);
     const result = await w.processor({ backend })(notice(replace));
@@ -2022,7 +2020,7 @@ describe('WP2I-S2 SDK helper backend', () => {
     expect(await w.readMemory('notes/host-a.md')).toBe('current');
     expect((await fs.readdir(path.join(w.canonicalHome, 'notes'))).filter((name) => name.startsWith('.byok-'))).toEqual([]);
 
-    const helper = helperAgentMemoryIntentBackend(helperBin!, w.homes.layout.hostRootInput());
+    const helper = helperAgentMemoryBackend(helperBin!, w.homes.layout.hostRootInput());
     expect(helper.conflictProvesNoRename).toBe(true);
     const intent = await makeIntent({ path: 'notes/host-a.md', operation: 'replace', base: sha('stale'), content: 'x' });
     w.host.add(intent);
@@ -2048,8 +2046,8 @@ describe('WP2I-S2 SDK helper backend', () => {
  * OS-crash or power-loss proof, so production never runs intents there. This
  * seam proves the processor logic over the real Windows helper ledger, not B.
  */
-function processorHelperBackend(): AgentMemoryIntentBackend {
-  const helper = helperAgentMemoryIntentBackend(helperBin!, os.tmpdir());
+function processorHelperBackend(): AgentMemoryBackend {
+  const helper = helperAgentMemoryBackend(helperBin!, os.tmpdir());
   return process.platform === 'win32' ? { ...helper, strictLedgerBarrier: true } : helper;
 }
 

@@ -15,7 +15,7 @@ import {
   replaceAgentMemoryHomeInternalFileStrict,
   type AgentMemoryHomeBinding,
 } from './agent-memory.js';
-import type { AgentMemoryIntentBackend } from './agent-memory-intent.js';
+import type { AgentMemoryBackend } from './agent-memory-backend.js';
 import { agentMemoryCommitFailureRetryable, readStartRecord, type StartRecordManifest } from './agent-memory-start-record.js';
 
 const MANIFEST_FILENAME = 'agent-memory-commit-manifest.json';
@@ -106,7 +106,7 @@ async function restore(home: AgentMemoryHomeBinding, manifest: Manifest): Promis
 }
 
 export function createAgentMemoryCommitStore(input: {
-  readonly backend: () => Promise<AgentMemoryIntentBackend | undefined>;
+  readonly backend: () => Promise<AgentMemoryBackend | undefined>;
   /** Whether the journal holds `task.complete` for this task. Throws when the journal cannot answer. */
   readonly taskCompleted: (taskId: string) => Promise<boolean>;
 }): AgentMemoryCommitStore {

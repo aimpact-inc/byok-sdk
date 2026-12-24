@@ -4,7 +4,7 @@ import type { InputPreparationResult } from '../control-protocol.js';
 import { ControlError } from '../control-protocol.js';
 import type { LocalTaskJournal } from '../journal/journal.js';
 import { SqliteLocalTaskJournal, JournalHandleCleanupError } from '../journal/sqlite-journal.js';
-import { type AgentMemoryIntentBackend, NATIVE_AGENT_MEMORY_INTENT_BACKEND, helperAgentMemoryIntentBackend } from '../agent-memory-intent.js';
+import { type AgentMemoryBackend, NATIVE_AGENT_MEMORY_BACKEND, helperAgentMemoryBackend } from '../agent-memory-backend.js';
 import { isAgentMemorySecureFilesystemAvailable, probeAgentMemoryStrictDirectorySync } from '../agent-memory.js';
 import { promises as fs, constants } from 'node:fs';
 import { createAgentMemoryCommitStore, type AgentMemoryCommitStore } from '../agent-memory-commit.js';
@@ -89,8 +89,8 @@ export function initializeOwnedHostedStorage(daemonScope: DaemonScope): LocalTas
 type MemoryProof = {
   status: 'proven' | 'unproven' | 'refused' | undefined;
   state?: DaemonMemoryBackendProofState | 'verifying';
-  backend: AgentMemoryIntentBackend | undefined;
-  candidate?: AgentMemoryIntentBackend;
+  backend: AgentMemoryBackend | undefined;
+  candidate?: AgentMemoryBackend;
   helper?: Readonly<{ bin: string; root: string }>;
   active?: AbortSignal;
 };
@@ -129,10 +129,10 @@ export async function initializeAgentMemoryBackend(scope: DaemonScope): Promise<
       proof.state = 'unsupported';
       return;
     }
-    let candidate = NATIVE_AGENT_MEMORY_INTENT_BACKEND;
+    let candidate = NATIVE_AGENT_MEMORY_BACKEND;
     if (helperBin !== undefined) {
       const root = await fs.realpath(agentHomeManager.layout.hostRootInput());
-      candidate = helperAgentMemoryIntentBackend(helperBin, root, config.agentMemoryHelperAssetRoot);
+      candidate = helperAgentMemoryBackend(helperBin, root, config.agentMemoryHelperAssetRoot);
       await fs.access(helperBin, constants.X_OK);
       proof.helper = { bin: helperBin, root };
     }
@@ -183,7 +183,7 @@ export function recoverAgentMemoryBackend(scope: DaemonScope, signal: AbortSigna
   };
   const run = async () => {
     if (signal.aborted || memoryProofs.get(scope) !== proof) return;
-    let backend: AgentMemoryIntentBackend | undefined;
+    let backend: AgentMemoryBackend | undefined;
     let status: 'proven' | 'unproven' | 'refused';
     let failure: string | undefined;
     try {
@@ -211,7 +211,7 @@ export function recoverAgentMemoryBackend(scope: DaemonScope, signal: AbortSigna
   else schedule();
 }
 
-async function probeAgentMemoryBackend(daemonScope: DaemonScope, proof: MemoryProof, signal: AbortSignal): Promise<AgentMemoryIntentBackend | undefined> {
+async function probeAgentMemoryBackend(daemonScope: DaemonScope, proof: MemoryProof, signal: AbortSignal): Promise<AgentMemoryBackend | undefined> {
   const { config } = daemonScope;
   signal.throwIfAborted();
   const backend = proof.candidate;

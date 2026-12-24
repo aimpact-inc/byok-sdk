@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { agentMemoryIntentOperationDigest } from '@byok-sdk/core';
 import { AgentHomeManager } from '../src/agent-home.ts';
-import { createAgentMemoryIntentProcessor, helperAgentMemoryIntentBackend } from '../src/daemon/agent-memory-intent.ts';
+import { helperAgentMemoryBackend } from '../src/daemon/agent-memory-backend.ts';
+import { createAgentMemoryIntentProcessor } from '../src/daemon/agent-memory-intent.ts';
 
 // The intent processor over the real SDK helper under Bun (#605 W4): replace,
 // a redelivered notice, a lost complete response and delete. The processor is
@@ -64,7 +65,7 @@ const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'byok-intent-helper-')
 try {
   const file = process.platform === 'win32' ? 'win32-x64.exe' : `darwin-${process.arch}`;
   const helperBin = fileURLToPath(new URL(`../dist/native/agent-memory-fs/${file}`, import.meta.url));
-  const helper = helperAgentMemoryIntentBackend(helperBin, root);
+  const helper = helperAgentMemoryBackend(helperBin, root);
   assert.equal(helper.strictLedgerBarrier, process.platform !== 'win32');
   const backend = process.platform === 'win32' ? { ...helper, strictLedgerBarrier: true } : helper;
   const homes = new AgentHomeManager({ hostStorageRoot: root });

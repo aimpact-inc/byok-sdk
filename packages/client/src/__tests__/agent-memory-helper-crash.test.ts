@@ -79,7 +79,8 @@ import { testScratchRoot } from './fixtures/execution-scratch';
 import { openAgentMemoryFilesystemHelper } from '../daemon/agent-memory-fs-helper';
 import * as helperInternal from '../daemon/agent-memory-fs-helper-internal';
 import { resolveAgentMemoryFilesystemHelper } from '../util/agent-memory-helper-release';
-import { createAgentMemoryIntentProcessor, helperAgentMemoryIntentBackend } from '../daemon/agent-memory-intent';
+import { helperAgentMemoryBackend } from '../daemon/agent-memory-backend';
+import { createAgentMemoryIntentProcessor } from '../daemon/agent-memory-intent';
 
 const roots: string[] = [];
 const ownedCleanups: (() => Promise<void>)[] = [];
@@ -115,7 +116,7 @@ describe.skipIf(process.platform !== 'darwin' || !hasAgentMemoryHelperBuild())('
       operationDigest: await agentMemoryIntentOperationDigest(identity), ...(operation === 'replace' ? { content: 'new' } : {}),
     };
     const completions: AgentMemoryIntentCompletion[] = [];
-    const backend = helperAgentMemoryIntentBackend(resolveAgentMemoryFilesystemHelper(), binding.resolution.hostStorageRoot);
+    const backend = helperAgentMemoryBackend(resolveAgentMemoryFilesystemHelper(), binding.resolution.hostStorageRoot);
     const transport = {
       fetch: async (request: { reservation: string }) => ({ disposition: request.reservation === 'none' ? 'deferred' : 'release', intent }),
       complete: async (completion: AgentMemoryIntentCompletion) => {

@@ -8,7 +8,7 @@ import { compareAndSwapAgentMemoryHomeFile, isAgentMemorySecureFilesystemAvailab
 import { checkAgentMemoryHome } from '../agent-memory';
 import { AGENT_MEMORY_RECOVERY } from '../daemon/agent-memory-start-record';
 import { createAgentMemoryCommitStore, type AgentMemoryCommitHome } from '../daemon/agent-memory-commit';
-import { helperAgentMemoryIntentBackend, NATIVE_AGENT_MEMORY_INTENT_BACKEND } from '../daemon/agent-memory-intent';
+import { helperAgentMemoryBackend, NATIVE_AGENT_MEMORY_BACKEND } from '../daemon/agent-memory-backend';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import type { DaemonScope } from '../daemon/create-daemon/scope';
@@ -24,7 +24,7 @@ import { TestServer } from './fixtures/test-server';
 const helperBin = builtAgentMemoryFilesystemHelperBin();
 // Windows has the helper but no power-loss proof, so it never declares the flag.
 const supported = isAgentMemorySecureFilesystemAvailable(helperBin !== undefined) && process.platform !== 'win32';
-const backend = helperBin === undefined ? NATIVE_AGENT_MEMORY_INTENT_BACKEND : helperAgentMemoryIntentBackend(helperBin, os.tmpdir());
+const backend = helperBin === undefined ? NATIVE_AGENT_MEMORY_BACKEND : helperAgentMemoryBackend(helperBin, os.tmpdir());
 const roots: string[] = [];
 async function temp(prefix: string): Promise<string> {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)));

@@ -24,7 +24,7 @@ import {
   type AgentRef,
 } from '@byok-sdk/protocol';
 
-import { AgentHomeBusyError, type AgentHomeBinding, type AgentHomeLease, type AgentHomeManager } from '../agent-home.js';
+import { AgentHomeBusyError, type AgentHomeBinding, type AgentHomeManager } from '../agent-home.js';
 import { sameAgentRef } from './agent-ref-equality.js';
 import {
   AGENT_MEMORY_MAX_LOCAL_LOG_BYTES,
@@ -39,8 +39,7 @@ import {
   type AgentMemoryHomeBinding,
 } from './agent-memory.js';
 import type { AgentMemoryFilesystem } from './agent-memory-filesystem.js';
-import { openAgentMemoryFilesystemHelper } from './agent-memory-fs-helper.js';
-import { verifyAgentMemoryFilesystemHelper } from '../util/agent-memory-helper-release.js';
+import type { AgentMemoryBackend } from './agent-memory-backend.js';
 import { snapshotPlainData } from '../util/plain-data.js';
 import { AgentMemoryValidationError, validateAgentMemoryPath, type AgentMemoryIntentTransport } from '@byok-sdk/protocol/agent-memory';
 
@@ -126,64 +125,13 @@ export class AgentMemoryIntentNoticeError extends Error {
   }
 }
 
-/**
- * What one memory filesystem backend has PROVEN. A backend whose proof is
- * missing fails closed: without `strictLedgerBarrier` the processor refuses to
- * run (and the capability is not advertised); without `conflictProvesNoRename`
- * a CAS revision conflict is reported as `uncertain`, never `conflict`.
- */
-export interface AgentMemoryIntentBackend {
-  /** Omitted for the native Linux descriptor backend. */
-  readonly openFilesystem?: (lease: Pick<AgentHomeLease, 'canonicalHome' | 'homeIdentity'>) => Promise<AgentMemoryFilesystem>;
-  /** A thrown `AgentMemoryRevisionConflictError` proves this attempt renamed nothing. */
-  readonly conflictProvesNoRename: boolean;
-  /**
-   * A successful write proves durable bytes, metadata and name changes.
-   * Linux requires temp fsync, rename and directory fsync. Windows requires
-   * model S proof for ledger, memory replace/delete and new parent directories
-   * under process crash, OS crash and power loss. File flush alone is not B,
-   * so the Windows helper backend reports `false`.
-   */
-  readonly strictLedgerBarrier: boolean;
-}
-
-/**
- * Native Linux descriptor backend: every CAS conflict is thrown before its
- * rename (`agent-memory.ts` replace/delete), and both the memory CAS and the
- * ledger writes use the strict directory-fsync variant.
- */
-export const NATIVE_AGENT_MEMORY_INTENT_BACKEND: AgentMemoryIntentBackend = Object.freeze({
-  conflictProvesNoRename: true,
-  strictLedgerBarrier: true,
-});
-
-/**
- * SDK release helper: verified Mach-O or PE code and pre-rename CAS. Only the
- * macOS helper has the strict barrier proof. Windows has no OS-crash or
- * power-loss proof, so it never advertises intents.
- */
-export function helperAgentMemoryIntentBackend(helperBin: string, ancestorRoot: string, assetRoot?: string): AgentMemoryIntentBackend {
-  const verifiedBin = verifyAgentMemoryFilesystemHelper(helperBin, assetRoot);
-  return Object.freeze<AgentMemoryIntentBackend>({
-    openFilesystem: (lease) => openAgentMemoryFilesystemHelper({
-      helperBin: verifiedBin,
-      assetRoot,
-      ancestorRoot,
-      canonicalHome: lease.canonicalHome,
-      homeIdentity: lease.homeIdentity,
-    }),
-    conflictProvesNoRename: true,
-    strictLedgerBarrier: process.platform !== 'win32',
-  });
-}
-
 export interface AgentMemoryIntentProcessorOptions {
   readonly tenantId: string;
   readonly deviceId: string;
   readonly transport: AgentMemoryIntentTransport | undefined;
   readonly homes: AgentHomeManager | undefined;
   /** `undefined` means no proven backend: every notice fails `filesystem_unavailable`. */
-  readonly backend: AgentMemoryIntentBackend | undefined;
+  readonly backend: AgentMemoryBackend | undefined;
   /**
    * Called exactly once per acknowledged notice whose Host readback
    * contradicted the device terminal (`conflict`, or `host_terminal` against a
@@ -538,7 +486,7 @@ export function createAgentMemoryIntentProcessor(
 
   async function withHome<T>(
     homes: AgentHomeManager,
-    backend: AgentMemoryIntentBackend,
+    backend: AgentMemoryBackend,
     notice: AgentMemoryIntentAvailablePayload,
     fn: (window: HomeWindow) => Promise<T>,
   ): Promise<T> {
@@ -841,7 +789,7 @@ export function createAgentMemoryIntentProcessor(
 
   async function window2(
     homes: AgentHomeManager,
-    backend: AgentMemoryIntentBackend,
+    backend: AgentMemoryBackend,
     notice: AgentMemoryIntentAvailablePayload,
     decision: Extract<FetchDecision, { kind: 'apply' | 'reject' }>,
   ): Promise<AgentMemoryIntentLedgerRecord> {
@@ -902,7 +850,7 @@ export function createAgentMemoryIntentProcessor(
   async function completeAndAcknowledge(
     transport: AgentMemoryIntentTransport,
     homes: AgentHomeManager,
-    backend: AgentMemoryIntentBackend,
+    backend: AgentMemoryBackend,
     notice: AgentMemoryIntentAvailablePayload,
     record: AgentMemoryIntentLedgerRecord,
   ): Promise<AgentMemoryIntentProcessResult> {
@@ -978,7 +926,7 @@ export function createAgentMemoryIntentProcessor(
     notice: AgentMemoryIntentAvailablePayload,
     transport: AgentMemoryIntentTransport,
     homes: AgentHomeManager,
-    backend: AgentMemoryIntentBackend,
+    backend: AgentMemoryBackend,
   ): Promise<AgentMemoryIntentProcessResult> {
     const intentId = notice.intentId;
     const entry = await withHome(homes, backend, notice, async ({ home }) => {

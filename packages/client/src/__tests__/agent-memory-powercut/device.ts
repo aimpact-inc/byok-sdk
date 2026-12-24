@@ -1,12 +1,7 @@
 import type { AgentMemoryIntentAvailablePayload } from '@byok-sdk/protocol';
 import { AgentHomeLeaseManager, AgentHomeManager, stableAgentHomeOwnerId } from '../../agent-home';
-import {
-  AgentMemoryIntentNoticeError,
-  createAgentMemoryIntentProcessor,
-  helperAgentMemoryIntentBackend,
-  NATIVE_AGENT_MEMORY_INTENT_BACKEND,
-  type AgentMemoryIntentBackend,
-} from '../../daemon/agent-memory-intent';
+import { helperAgentMemoryBackend, NATIVE_AGENT_MEMORY_BACKEND, type AgentMemoryBackend } from '../../daemon/agent-memory-backend';
+import { AgentMemoryIntentNoticeError, createAgentMemoryIntentProcessor } from '../../daemon/agent-memory-intent';
 import { resolveAgentMemoryFilesystemHelper } from '../../util/agent-memory-helper-release';
 import {
   POWERCUT_DEVICE_ID,
@@ -26,9 +21,9 @@ import type { AgentMemoryIntentTransport } from '@byok-sdk/protocol/agent-memory
  * as the W4 smoke does, to measure whether the claim would hold. No
  * production gate or admission check reads this object.
  */
-export function powercutBackend(ancestorRoot: string): AgentMemoryIntentBackend {
-  if (process.platform === 'linux') return NATIVE_AGENT_MEMORY_INTENT_BACKEND;
-  const helper = helperAgentMemoryIntentBackend(resolveAgentMemoryFilesystemHelper(), ancestorRoot);
+export function powercutBackend(ancestorRoot: string): AgentMemoryBackend {
+  if (process.platform === 'linux') return NATIVE_AGENT_MEMORY_BACKEND;
+  const helper = helperAgentMemoryBackend(resolveAgentMemoryFilesystemHelper(), ancestorRoot);
   return process.platform === 'win32' ? { ...helper, strictLedgerBarrier: true } : helper;
 }
 
@@ -37,7 +32,7 @@ export function powercutBackend(ancestorRoot: string): AgentMemoryIntentBackend 
  * intent processor over the real helper until the Host says stop or the
  * fault ends the process. Notices run one at a time, in arrival order.
  */
-export async function runDevice(storeRoot: string, link: PowercutLink, backend: AgentMemoryIntentBackend): Promise<void> {
+export async function runDevice(storeRoot: string, link: PowercutLink, backend: AgentMemoryBackend): Promise<void> {
   writeMessage(link.output, { type: 'snapshot', snapshot: await takeDeviceSnapshot(storeRoot) });
   let nextId = 0;
   const waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
