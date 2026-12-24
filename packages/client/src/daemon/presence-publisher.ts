@@ -220,8 +220,9 @@ export class PresencePublisher {
       if (response.ok) {
         this.lastPublishedAt = Date.now();
       } else {
-        if (response.status === 429 && this.minimumIntervalMs > 0) {
-          retryAfterMs = this.minimumIntervalMs;
+        if (response.status === 429) {
+          this.lastPublishedAt = Date.now();
+          if (this.minimumIntervalMs > 0) retryAfterMs = this.minimumIntervalMs;
         }
         // Also a 401 that survived `authedFetch`'s one renewal+retry: only
         // `AuthManager` decides that a device is revoked, and the next beat's

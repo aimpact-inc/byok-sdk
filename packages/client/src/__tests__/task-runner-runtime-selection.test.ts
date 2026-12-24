@@ -12,8 +12,9 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { ClaudeAdapter, claudeProbeTimeouts, type SpawnFn } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { OpenCodeAdapter } from '../adapters/opencode/opencode-adapter';
+import { GrokAdapter } from '../adapters/grok/grok-adapter';
 import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
-import type { RuntimeAdapter, RuntimeOperationStartInput } from '../types';
+import { freezeRuntimeAdapterDescriptor, type RuntimeAdapter, type RuntimeOperationStartInput } from '../types';
 import { TestServer } from './fixtures/test-server';
 import { StubRuntimeAdapter, StubSession } from './fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
@@ -140,6 +141,43 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     const missing = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === explicitId);
     expect(missing.payload).toMatchObject({ code: 'invalid_request', retryable: false });
     expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it('declines an auto offer non-retryably with tool_authorization_unsupported when only an installed onlyWithoutAsking runtime is present and setting is off', async () => {
+    const grok = new StubRuntimeAdapter('grok', { kind: 'available' });
+    Object.defineProperty(grok, 'descriptor', {
+      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }),
+    });
+    const prepare = vi.spyOn(grok, 'prepare');
+    await setup([grok]);
+    const hello = await server.waitFor(envelope => envelope.type === 'conn.hello');
+    expect(hello.payload).toMatchObject({
+      harnesses: [],
+      runtimeUnavailable: [{ id: 'grok', cause: 'needs_user_consent', retryable: false }],
+    });
+    const taskId = 'auto-only-withheld-installed';
+    server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER }, { taskId, seq: server.nextSeq() }));
+    const decline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
+    expect(decline.payload).toMatchObject({ code: 'tool_authorization_unsupported', retryable: false });
+    expect(decline.payload).not.toHaveProperty('runtimeUnavailable');
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it('declines an auto offer with none_available when the only onlyWithoutAsking runtime is not installed', async () => {
+    const grok = new StubRuntimeAdapter('grok', { kind: 'not-found' });
+    Object.defineProperty(grok, 'descriptor', {
+      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }),
+    });
+    await setup([grok]);
+    const hello = await server.waitFor(envelope => envelope.type === 'conn.hello');
+    expect(hello.payload).toMatchObject({
+      harnesses: [],
+      runtimeUnavailable: [{ id: 'grok', cause: 'not_installed', retryable: true }],
+    });
+    const taskId = 'auto-only-withheld-missing';
+    server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER }, { taskId, seq: server.nextSeq() }));
+    const decline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
+    expect(decline.payload).toMatchObject({ code: 'runtime_unavailable', retryable: true, runtimeUnavailable: { cause: 'none_available' } });
   });
 
   it.each(['invalid_request', 'model_unavailable'] as const)('forwards adapter rejection %s before claiming', async code => {

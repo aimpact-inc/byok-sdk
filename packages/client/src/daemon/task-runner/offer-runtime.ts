@@ -629,6 +629,23 @@ export async function pickAdapter(
     return { ok: true, adapter, detected, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
   }
   if (capabilityEligible === 0 && withheldId !== undefined) return withheldRuntime(withheldId);
+  if (capabilityEligible === 0) {
+    const withheldCandidates = orderByPreference(
+      this['deps'].adapters.filter(({ descriptor }) =>
+        (allowlist === undefined || allowlist.includes(descriptor.id))
+        && descriptorSupportsTarget(descriptor, target)
+        && (!requirements.skills || descriptor.capabilities.skills === true)),
+      this['deps'].runtimePreference ?? DEFAULT_RUNTIME_PREFERENCE,
+    );
+    for (const adapter of withheldCandidates) {
+      const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);
+      if (unmetRequirements(descriptor, requirements).length > 0 || !withheld(descriptor)) continue;
+      const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
+      if (detected.kind === 'available' && detected.versionVerdict?.state !== 'block') {
+        return withheldRuntime(descriptor.id);
+      }
+    }
+  }
   const phrases = (Object.keys(requirementPhrases) as (keyof RuntimeRequirements)[]).filter((key) => requirements[key]).map((key) => requirementPhrases[key]);
   const capabilityMismatch = phrases.length > 0 && eligible.length > 0 && capabilityEligible === 0;
   return {
