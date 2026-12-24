@@ -1,6 +1,7 @@
 import { declares, E2EE_MEMBER_CAPABILITY, E2EE_MEMBER_KEM_EPOCH_CAPABILITY, fetchCapabilityDeclaration, PRESENCE_HINTS_CAPABILITY } from '../capabilities-client.js';
 import { HOST_MCP_TASK_CONTEXT_CAPABILITY, SEALED_PAYLOAD_CAPABILITY, SEALED_PAYLOAD_V2_CAPABILITY, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import type { CapabilityDeclaration } from '@byok-sdk/core';
+import { CapabilityDiscoveryError } from '../capabilities-client.js';
 import type { CapabilityFlag } from '@byok-sdk/protocol';
 import { PresencePublisher } from '../presence-publisher.js';
 import type { DaemonScope } from './scope.js';
@@ -130,11 +131,11 @@ export function runPresenceDiscovery(daemonScope: DaemonScope, generation: numbe
   const controller = new AbortController();
   const abort = (): void => controller.abort();
   lifecycle.signal.addEventListener('abort', abort, { once: true });
-  const pass = {
+  const pass: NonNullable<typeof daemonState.presenceDiscoveryPass> = {
     generation,
     controller,
     completion: Promise.resolve(),
-    outcome: 'pending' as 'pending' | 'read' | 'failed' | 'timeout' | 'aborted',
+    outcome: 'pending',
   };
   daemonState.presenceDiscoveryPass = pass;
   // A previous connection's declaration cannot authorize a new offer while
@@ -188,6 +189,7 @@ export function runPresenceDiscovery(daemonScope: DaemonScope, generation: numbe
       }
       applyCapabilityDeclaration(undefined);
       pass.outcome = timedOut ? 'timeout' : 'failed';
+      pass.answered = !timedOut && err instanceof CapabilityDiscoveryError && err.answered;
       console.warn(
         `[byok/client] capability discovery ${pass.outcome}; presence publishing and the task assertion lane stay off until the next reconnect: ${err instanceof Error ? err.message : String(err)}`,
       );

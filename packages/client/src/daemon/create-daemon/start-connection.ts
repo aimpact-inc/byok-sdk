@@ -10,12 +10,13 @@ import type { StartRun } from './start-run.js';
 import type { StartLanes } from './start-lanes.js';
 import type { StartTerminals } from './start-terminals.js';
 import type { StartEnvelopes } from './start-envelopes.js';
+import type { HeldOffers } from './held-offers.js';
 
 /**
  * The last stage of `runStartUnderLease` (#926), synchronous: builds this
  * start's connection manager — its transport, settlement and inbound routing.
  */
-export function createStartConnection(daemonScope: DaemonScope, run: Pick<StartRun & StartLanes & StartTerminals & StartEnvelopes, 'record' | 'capabilities' | 'harnesses' | 'runtimeUnavailable' | 'handleAgentHomeProjectionEnvelope' | 'handleAgentInputPreparationEnvelope' | 'handleProviderProvisioningEnvelope' | 'handleAgentMemoryIntentEnvelope' | 'handleE2eeKeyPackageEnvelope' | 'handleAgentEgressEnvelope' | 'handleAgentContentReadEnvelope' | 'activePressureEngine' | 'journalIdentity' | 'activeJournal' | 'refuseOverBoundEnvelope' | 'resultReplyRecoveryTasks' | 'sendEnvelope' | 'opened' | 'replayRecoveryTerminals' | 'replaceRefusedTerminal' | 'sealedRun' | 'settleClaim'>) {
+export function createStartConnection(daemonScope: DaemonScope, heldOffers: HeldOffers, run: Pick<StartRun & StartLanes & StartTerminals & StartEnvelopes, 'record' | 'capabilities' | 'harnesses' | 'runtimeUnavailable' | 'handleAgentHomeProjectionEnvelope' | 'handleAgentInputPreparationEnvelope' | 'handleProviderProvisioningEnvelope' | 'handleAgentMemoryIntentEnvelope' | 'handleE2eeKeyPackageEnvelope' | 'handleAgentEgressEnvelope' | 'handleAgentContentReadEnvelope' | 'activePressureEngine' | 'journalIdentity' | 'activeJournal' | 'refuseOverBoundEnvelope' | 'resultReplyRecoveryTasks' | 'sendEnvelope' | 'opened' | 'replayRecoveryTerminals' | 'replaceRefusedTerminal' | 'sealedRun' | 'settleClaim'>) {
   const {
     daemonState, config, localAgentRelease, toolsetRegistry, cursorStore, observer, terminalCommits,
     overrides, outbound, setLifecycle, applyCapabilityDeclaration, runPresenceDiscovery, notifyCapabilitySettlement,
@@ -121,6 +122,11 @@ export function createStartConnection(daemonScope: DaemonScope, run: Pick<StartR
         if (taskSettlement.isCancelledBeforeAdmission(envelope.task_id)) return;
         if (task.localState !== 'received') {
           await terminalCommits.retry(envelope.task_id);
+          return;
+        }
+        if (envelope.payload.sealing !== undefined && heldOffers.undecided()) {
+          // The journal row above is durable, so the mailbox row may go: every start holds the offer again.
+          heldOffers.hold({ offer: envelope, receivedAtMs: Date.now() });
           return;
         }
       }
