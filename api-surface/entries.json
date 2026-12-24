@@ -288,7 +288,6 @@
       ],
       "bareImports": [
         "#byok-core-errors",
-        "#byok-embedded-blob-storage",
         "#byok-mcp-server",
         "#byok-mcp-server-http",
         "#byok-runtime-detection",
@@ -602,7 +601,6 @@
       ],
       "bareImports": [
         "#byok-core-errors",
-        "#byok-embedded-blob-storage",
         "#byok-mcp-server",
         "#byok-mcp-server-http",
         "#byok-runtime-detection",
@@ -4347,7 +4345,6 @@
       ],
       "bareImports": [
         "#byok-core-errors",
-        "#byok-embedded-blob-storage",
         "@byok-sdk/cloud",
         "@byok-sdk/core",
         "@byok-sdk/core/crypto",
@@ -4543,67 +4540,6 @@
         "thirdParty": []
       },
       "codegen": []
-    }
-  },
-  "@byok-sdk/server#byok-embedded-blob-storage": {
-    "kind": "imports",
-    "policy": {
-      "purpose": "Private embedded blob store composition",
-      "budgetBytes": 317553,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": false,
-        "thirdParty": false
-      },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/server/dist/embedded-blob-storage.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/server/dist/embedded-blob-storage-contract.d.ts"
-      ],
-      "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
-        "@byok-sdk/protocol",
-        "@cfworker/json-schema",
-        "zod"
-      ],
-      "lazyImports": [],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [],
-        "thirdParty": []
-      },
-      "codegen": [
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
     }
   },
   "@byok-sdk/watch-worker": {

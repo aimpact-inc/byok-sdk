@@ -40,7 +40,7 @@ export interface UploadInputImage {
   readonly contentType: InputImageBlobRef['mediaType'];
 }
 
-/** Mutually-exclusive storage authority for the embedded reference server. */
+/** Storage authority of the embedded server. */
 export interface ByokServerStorage {
   readonly kind: 'sqlite';
   /** File-backed SQLite database. `:memory:` is accepted for tests only. */

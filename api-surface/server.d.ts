@@ -1027,13 +1027,11 @@ export interface UploadInputImage {
     readonly bytes: Uint8Array;
     readonly contentType: InputImageBlobRef['mediaType'];
 }
-export type ByokServerStorage = {
-    readonly kind: 'memory';
-} | {
+export interface ByokServerStorage {
     readonly kind: 'sqlite';
     readonly path: string;
     readonly urlTtlMs?: number;
-};
+}
 export interface CreateByokServerOptions {
     maintenance?: {
         readonly policy?: Partial<RetentionPolicy>;
@@ -1041,7 +1039,7 @@ export interface CreateByokServerOptions {
         readonly limit?: number;
     };
     productId: string;
-    storage?: ByokServerStorage;
+    storage: ByokServerStorage;
     wake?: WakeConsumer;
     longPollHoldMs?: number;
     presenceTtlMs?: number;
