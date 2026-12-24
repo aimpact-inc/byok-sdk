@@ -12,7 +12,7 @@
    - In **`agy acp`** (both single-process and `--process-per-session`), `--add-dir <extra>` **preserves `session/new.cwd` as `pwd`** while allowing reads from `<extra>`.
    - In **plain `agy --add-dir <extra> -p ...`**, `--add-dir` **still replaces `pwd`** with `<extra>`.
 
-Because `agy acp` still emits no host-answerable permission requests for built-in tools, `--dangerously-skip-permissions` remains in `packages/client/vendor/oar/6a14c78/runtimes/antigravity/session.ts` and #2874 stays open pending upstream `agy` support.
+Because `agy acp` still emits no host-answerable permission requests for built-in tools, `--dangerously-skip-permissions` remains in OAR `6a14c78` at `runtimes/antigravity/session.ts` and #2874 stays open pending upstream `agy` support.
 
 ## Environment & Method
 

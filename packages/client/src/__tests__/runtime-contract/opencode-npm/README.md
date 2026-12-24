@@ -9,7 +9,7 @@ bash packages/client/src/__tests__/runtime-contract/opencode-npm/verify.sh "$(co
 
 ## Built adapter
 
-Use `verify.sh --adapter-only` with a scripted ACP executable. The probe loads the public client and OpenCode entries from the workspace build. The [driver](../../../adapters/opencode/npm-driver.mjs) and relay ship under `dist/adapters/opencode`. Model discovery uses the shared `dist/adapters/npm-reader-worker.js`. The client build checks their source maps and the public adapter for vendored OAR inputs.
+Use `verify.sh --adapter-only` with a scripted ACP executable. The probe loads the public client and OpenCode entries from the workspace build. The [driver](../../../adapters/opencode/npm-driver.mjs) and relay ship under `dist/adapters/opencode`. Model discovery uses the shared `dist/adapters/npm-reader-worker.js`.
 
 The [record observer](../../../adapters/opencode/npm-records.mjs) accepts a prompt failure class only when the same frame supplies native evidence. ACP auth-required, a process exit, and the recognized OpenCode provider quota and rate-limit names retain their classes. A message alone yields `unknown` and cannot trigger a model switch. The relay records whether a matching prompt had any text, reasoning or tool activity before its error. A switch requires explicit evidence that the error preceded all such activity. The adapter still drains pending updates during disposal and applies the remaining switch conditions.
 

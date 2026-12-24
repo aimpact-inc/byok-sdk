@@ -148,7 +148,7 @@ called at `:432` and `:537`). The orphan is no longer below the root, so it is n
 in that set. The group kill reaches only the root group (`:538`, `:546`).
 `killEntries` signals a remembered group only when its remembered member is
 still live with the same start time
-(`packages/client/vendor/oar/0be506f/shared/executable/process-tree.ts:117-129`).
+(OAR `0be506f`, `shared/executable/process-tree.ts:117-129`).
 The dead shell is not live, so its group 87780/4730 is never signalled.
 The doc comment states this residual for Windows only
 (`process-tree.ts:461-463`). It does not state it for POSIX.

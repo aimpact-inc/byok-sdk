@@ -1025,8 +1025,8 @@ test('desktop CI workflow runs the full 3-OS S2.5 NSH verification and test lane
     'the app Rust target cache and verified cargo-nextest must precede the first Rust test and the cache must save just before the NSH target cache',
   );
   assert.match(stepSections[appSaveIdx], /if:.*!cancelled\(\).*matrix\.lane == 'app'.*steps\.rust-app-cache\.outputs\.cache-hit != 'true'/);
-  // PRs skip the macOS and Windows package lanes; main, nightly and release validation run them.
-  assert.match(desktop, /exclude: \$\{\{ github\.event_name == 'pull_request' && fromJSON\('\[\{"os":"macos-latest","lane":"package"\},\{"os":"windows-latest","lane":"package"\}\]'\)/);
+  // PRs skip the macOS and Windows package lanes, main pushes the macOS one; nightly and release validation run both.
+  assert.match(desktop, /exclude: \$\{\{ github\.event_name == 'pull_request' && fromJSON\('\[\{"os":"macos-latest","lane":"package"\},\{"os":"windows-latest","lane":"package"\}\]'\) \|\| github\.event_name == 'push' && fromJSON\('\[\{"os":"macos-latest","lane":"package"\}\]'\)/);
   // Windows lanes turn off Defender real-time scanning before anything else runs.
   assert.match(stepSections[1], /^Disable Windows Defender real-time scanning\n\s+if: runner\.os == 'Windows'\n[\s\S]*Set-MpPreference -DisableRealtimeMonitoring \$true/);
   const laneOf = name => stepSections[indexOfStep(name)].match(/^\s*if: (?:\$\{\{ )?matrix\.lane == '([a-z-]+)'/m)?.[1];

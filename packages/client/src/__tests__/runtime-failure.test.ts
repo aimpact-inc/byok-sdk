@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON,
   RuntimeExecutionFailure,
@@ -10,12 +10,13 @@ import type { RuntimeFailurePhase } from '../runtime-failure';
 import { promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { oarStartClassifier, runtimeStartFailure } from '../adapters/runtime-start-failure';
-import { SessionNotFoundError } from '../../vendor/oar/contracts/session-not-found-error';
-import { SessionUnavailableError } from '../../vendor/oar/contracts/session-unavailable-error';
-import { UnsupportedOptionError } from '../../vendor/oar/contracts/errors';
-import { ModelConfirmationError } from '../../vendor/oar/contracts/model-confirmation-error';
-import { RuntimeFailureError } from '../../vendor/oar/contracts/runtime-failure-error';
-import { configureAntigravityModel } from '../../vendor/oar/runtimes/antigravity/model-selection';
+import {
+  ModelConfirmationError,
+  RuntimeFailureError,
+  SessionNotFoundError,
+  SessionUnavailableError,
+  UnsupportedOptionError,
+} from '@botiverse/oar/browser';
 
 const teardownIsNotExecutionPhase = (): RuntimeFailurePhase => {
   // @ts-expect-error teardown evidence belongs to Sprint Row 3, not the execution failure union.
@@ -148,20 +149,8 @@ describe('runtime start failures', () => {
     expect(runtimeStartFailure(null, { classify, exitedOnItsOwn: false, runtime: 'grok' })).toMatchObject({ message: 'grok open failed', failure: { class: 'unknown' }, cause: null });
   });
 
-  // OAR 0.111 refuses these agy selectors from the native catalog, before any model request; 0.110 sent them and agy refused them as model_unavailable (#2361).
-  const catalog = (models: string[]) => ({ configOptions: [{ id: 'model', currentValue: models[0], options: models.map(value => ({ value })) }] });
-  it.each([
-    ['an unknown model', ['gemini-3-pro', 'gemini-3-flash'], 'claude-opus', undefined],
-    ['an ambiguous model-effort selector', ['gemini-3', 'gemini-3-pro'], 'gemini-3-pro-high', undefined],
-    ['an effort outside the model menu', ['gemini-3-pro'], 'gemini-3-pro-xhigh',
-      { configOptions: [{ id: 'model', currentValue: 'gemini-3-pro' }, { id: 'thought_level', category: 'thought_level', currentValue: 'low', options: [{ value: 'low' }, { value: 'high' }] }] }],
-  ])('fails an agy start with %s as the model_unavailable it was before', async (_case, models, model, menu) => {
-    const setModel = vi.fn(async () => menu);
-    const setEffort = vi.fn(async () => ({}));
-    const refusal = await configureAntigravityModel({ options: { model } as never, response: catalog(models), setModel, setEffort }).catch((error: unknown) => error);
-    expect(refusal).toBeInstanceOf(ModelConfirmationError);
-    expect(setModel).toHaveBeenCalledTimes(menu === undefined ? 0 : 1);
-    expect(setEffort).not.toHaveBeenCalled();
+  it('classifies an agy ModelConfirmationError as non-retryable model_unavailable', () => {
+    const refusal = new ModelConfirmationError('unknown model', { requested: 'claude-opus', reported: 'gemini-3-pro' });
     const after = runtimeStartFailure(refusal, { classify, exitedOnItsOwn: false, runtime: 'agy' });
     expect(after).toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'model_unavailable' }, message: 'model_rejected' });
   });

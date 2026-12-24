@@ -1,4 +1,4 @@
-// Derived from OAR v0.155.2 shared/executable/query.ts (Apache-2.0), modified for BYOK. The vendored runtimes import this module.
+// Derived from OAR v0.155.2 shared/executable/query.ts (Apache-2.0), modified for BYOK.
 /** Node clamps a longer timer to 1 ms. */
 const MAX_TIMER_MS = 2_147_483_647;
 

@@ -203,8 +203,8 @@ The [npm OAR qualification probe](../packages/client/src/__tests__/runtime-contr
 checks this boundary on fresh and resumed sessions. The shipping adapter loads
 the public npm OAR runtime on demand. See the [Host upgrade notes](releases/host-upgrade-0.57.0.md#opencode-runtime).
 Its [built adapter check](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#built-adapter)
-also exercises error classification, model switching and catalog cleanup without
-vendored OAR inputs. Only a native provider rate limit can trigger a switch.
+also exercises error classification, model switching and catalog cleanup against
+published `@botiverse/oar`. Only a native provider rate limit can trigger a switch.
 The [installed package check](../packages/client/src/__tests__/runtime-contract/opencode-npm/README.md#installed-package-and-windows)
 installs the actual SDK tarballs and pairs a daemon in ESM, CommonJS and Node SEA Hosts.
 An OpenCode interrupt bounds the wait for the native turn to end. It still
@@ -283,7 +283,7 @@ second registry.
   three turn ends (task, own turn, follow-up).
 - Codex steering targets the exact active `expectedTurnId`. An adapter without
   `steer` returns a typed rejection.
-- A Codex release older than a method the vendored OAR needs (for example
+- A Codex release older than a method OAR needs (for example
   `thread/settings/update` before 0.133.0), or a `config.toml` Codex cannot
   read, fails the start as non-retryable, class `invalid_request`, with Codex's
   version and the first release that has the method, or Codex's own words.
@@ -727,8 +727,8 @@ run whose manifest has an `agentRef`, as every `task.offer` does) only the
 task's and the SDK's MCP servers. It changes MCP servers only; the user's
 `AGENTS.md` still loads unless `agentUserContext` is also `excluded`. A run without an `agentRef`, and the default
 `'inherit'`, are unchanged. The adapter works on the session's own
-app server, through two caller-owned steps of the
-[vendored session](../packages/client/vendor/oar/PROVENANCE.md):
+app server, through two caller-owned steps around the published
+`@botiverse/oar` Codex session:
 
 - Before the thread opens, `config/read` for the task cwd lists the servers of
   the user and project `config.toml` layers. Each one that is not a task
@@ -784,7 +784,7 @@ ACP `terminal: false` does not hide Grok 1.0.52's native terminal tool. The SDK
 does not provide a hidden-terminal mode; see the [qualified observation and
 limits](researches/2026-10-28-grok-terminal-capability-boundary.md).
 
-The [vendored launch profile](../packages/client/vendor/oar/runtimes/grok/session.ts)
+The published `@botiverse/oar` Grok launch profile
 uses `agent --always-approve --no-leader stdio`; the adapter forwards the task
 environment. `grok agent` 1.0.52 has no flag for rule loading or folder trust.
 Grok's [Project rules guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md)
@@ -1150,7 +1150,7 @@ What the upstream runtimes offer that the SDK does not use:
 
 - Codex: the 0.164.0 app-server schema has `ephemeral` on `thread/start` (a
   thread that "should not be materialized on disk"), and `codex exec --help`
-  lists `--ephemeral`. The [launch](../packages/client/vendor/oar/runtimes/codex/open.ts)
+  lists `--ephemeral`. The OAR Codex launch
   does not send it. Inferred: 0.160.0 has the field, and an ephemeral thread
   leaves the other `CODEX_HOME` files alone.
 - Grok: `grok` 1.0.62 has no persistence flag, and the `session/new` `_meta`
@@ -1256,8 +1256,8 @@ and adding persona text alone does not establish isolation.
 ## Grok
 
 `GrokAdapter` runs Grok Build over ACP: `grok agent --always-approve
---no-leader stdio`, through the vendored OAR Grok profile
-(`packages/client/vendor/oar`). The ACP stack is a private entry that
+--no-leader stdio`, through the published `@botiverse/oar` Grok runtime
+and BYOK's private ACP relay. The ACP stack is a private entry that
 loads at session start, so `@byok-sdk/client/adapters` carries no ACP
 dependency.
 
@@ -1301,7 +1301,7 @@ dependency.
   bounded by `interruptTimeoutMs` (default 1000 ms). OAR still kills the
   process when Grok answers nothing for 10 s.
 - Grok's own turns: Grok also runs turns no prompt started (a finished
-  background command or sub-agent wakes the session). The vendored OAR
+  background command or sub-agent wakes the session). The OAR Grok
   profile names every SDK prompt and adopts any other Grok turn as the
   session's active turn. A follow-up sent during such a turn is held by OAR
   and sent when that turn closes, so the task turn starts later. An interrupt
@@ -1386,7 +1386,7 @@ not live certification. No live Grok run is part of CI.
 ## dsh adapter (custom harness)
 
 `DshAdapter` (id `dsh`, #1258) runs DeepSeek Harness (`@deepseek-ai/dsh`, a
-developer preview) through the vendored OAR dsh runtime. Each session runs one
+developer preview) through the published `@botiverse/oar` dsh runtime. Each session runs one
 `dsh --profile acp` process with the ACP protocol plugin off and OAR's private
 bridge plugin on, and talks JSON lines over stdio. No ACP message is exchanged
 and `@agentclientprotocol/sdk` does not load. It runs on the custom-harness path (`harnessId: 'dsh'`). It takes no dispatch selection.

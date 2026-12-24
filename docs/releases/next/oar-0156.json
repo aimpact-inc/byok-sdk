@@ -2,7 +2,7 @@
   {
     "id": "oar-0156-agy-minimum",
     "impact": "breaking",
-    "summary": "@byok-sdk/client aligns vendored OAR and @botiverse/oar on 0.156.0 and raises the default Antigravity CLI minimum version (MINIMUM_AGY_VERSION) from 1.5.25 to 1.6.1; older agy CLIs are refused at detection with version_unsupported and the upgrade command.",
+    "summary": "@byok-sdk/client moves @botiverse/oar to 0.156.0 and raises the default Antigravity CLI minimum version (MINIMUM_AGY_VERSION) from 1.5.25 to 1.6.1; older agy CLIs are refused at detection with version_unsupported and the upgrade command.",
     "migration": "docs/releases/next/oar-0156.md#oar-01560-and-agy-minimum-161",
     "items": [
       "export:@byok-sdk/client#UpgradeableRuntimeId"

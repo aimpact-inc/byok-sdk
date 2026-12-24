@@ -120,12 +120,29 @@ test('a bin API entry selects the package that declares the bin; an undeclared b
   f.write('api-surface/entries.json', { '@byok-sdk/client': { policy: { budgetBytes: 1 } }, '@byok-sdk/core': { policy: { budgetBytes: 1 } }, 'bin:byok-unknown': {} });
   assert.throws(() => selectImpact(['api-surface/entries.json'], f), /unmapped API entry bin:byok-unknown/);
 });
-test('reviewed vendor and registry paths map explicitly, siblings still refuse', () => {
-  assert.ok(selectImpact(['packages/client/vendor/oar/runtimes/grok/session.ts']).dirs.includes('packages/client'));
+test('reviewed vendor and registry paths map explicitly, siblings still refuse', t => {
+  for (const file of ['index.ts', 'tool/normalize-params.ts', 'locales/zh.json', 'LICENSE', 'PROVENANCE.md', 'source-manifest.json']) {
+    const plan = selectImpact([`packages/client/vendor/rpiv-todo/2.15.0/${file}`]);
+    assert.ok(plan.dirs.includes('packages/client'), file);
+    assert.ok(plan.families.includes('npm-release-pack'), file);
+  }
   assert.deepEqual(selectImpact(['scripts/release/registry-contract.test.mjs', 'scripts/release/registry-expectations.json']).dirs, []);
-  assert.throws(() => selectImpact(['packages/client/vendor/oar/unreviewed.ts']));
-  assert.throws(() => selectImpact(['scripts/release/registry-unreviewed.mjs']));
+  for (const bad of ['packages/client/vendor/rpiv-todo/2.15.0/unreviewed.ts', 'packages/client/vendor/rpiv-todo/9.9.9/index.ts',
+    'packages/client/vendor/rpiv-todo/latest/index.ts', 'scripts/release/registry-unreviewed.mjs']) {
+    assert.throws(() => selectImpact([bad]), /reviewed CI mapping required/i, bad);
+  }
+  // A deleted vendor snapshot listed in CI_BASE's source-manifest.json selects packages/client; unreviewed siblings refuse.
+  const f = fixture(t);
+  f.write('packages/client/vendor/retired/source-manifest.json', {
+    format: 'byok.vendor-source', package: '@example/retired', files: [{ path: 'kept.ts' }],
+  });
+  f.write('packages/client/vendor/retired/kept.ts', '');
+  commit(f, 'add retired vendor snapshot');
+  rmSync(join(f.cwd, 'packages/client/vendor/retired'), { recursive: true, force: true });
+  assert.ok(selectImpact(['packages/client/vendor/retired/kept.ts', 'packages/client/vendor/retired/source-manifest.json'], f).dirs.includes('packages/client'));
+  assert.throws(() => selectImpact(['packages/client/vendor/retired/unlisted.ts'], f), /reviewed CI mapping required/i);
 });
+
 test('CLI and aggregate revalidate content against the same trusted comparison base', t => {
   const f = fixture(t); f.write('packages/client/package.json', { ...f.manifest, version: '0.28.1' });
   const script = fileURLToPath(new URL('./select-impact.mjs', import.meta.url));

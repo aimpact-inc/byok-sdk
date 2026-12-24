@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-// Version-authority gate for the release train and OAR runtime minimums.
+// Version-authority gate for the release train.
 //
 // `packages/core/package.json` is the release train version — the same
 // authority `scripts/release/check-package-graph.mjs` already derives every
 // manifest assertion from. Since 0.28.2 keys carries that version too.
 // Manifest alignment stays owned by `check:release-graph`. This check proves
-// that both READMEs and `docs/spec.md` advertise the release train version
-// and that SDK runtime minimum versions meet the vendored OAR policy.
+// that both READMEs and `docs/spec.md` advertise the release train version.
 //
 // A README train mention is `@byok-sdk/<name>@x.y.z` for any published
 // (non-private) workspace package, keys included, so the set of names is
@@ -22,8 +21,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { OAR_RUNTIME_IDS } from '../../packages/client/src/runtime/oar-runtime-ids.ts';
-import { minimumVersions } from '../ci/runtime-contract-install.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultRoot = path.resolve(scriptDir, '..', '..');
@@ -128,72 +125,7 @@ function checkSpecPhrase(errors, relative, source, pattern, expected, label) {
   }
 }
 
-const minimumPins = Object.fromEntries(
-  [...OAR_RUNTIME_IDS.values()].flatMap(({ qualification }) => Object.entries(qualification)),
-);
-
-function versionParts(version) {
-  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(version);
-  if (match === null) throw new Error(`invalid runtime version ${JSON.stringify(version)}`);
-  return { core: match.slice(1, 4).map(BigInt), prerelease: match[4]?.split('.') };
-}
-
-function isOlder(version, floor) {
-  const a = versionParts(version);
-  const b = versionParts(floor);
-  for (let index = 0; index < a.core.length; index++) {
-    if (a.core[index] !== b.core[index]) return a.core[index] < b.core[index];
-  }
-  if (a.prerelease === undefined) return false;
-  if (b.prerelease === undefined) return true;
-  for (let index = 0; index < a.prerelease.length; index++) {
-    const left = a.prerelease[index];
-    const right = b.prerelease[index];
-    if (right === undefined) return false;
-    if (left === right) continue;
-    const leftNumeric = /^\d+$/.test(left);
-    const rightNumeric = /^\d+$/.test(right);
-    if (leftNumeric && rightNumeric) return BigInt(left) < BigInt(right);
-    return leftNumeric !== rightNumeric ? leftNumeric : left < right;
-  }
-  return a.prerelease.length < b.prerelease.length;
-}
-
-export async function checkOarVersions(errors, root, mapping = minimumPins) {
-  const relative = 'packages/client/vendor/oar/.github/runtime-versions.json';
-  const { runtimes } = readJson(root, relative);
-  const minimums = await minimumVersions(root);
-  const mapped = new Set(Object.values(mapping));
-  for (const runtime of Object.keys(minimums)) {
-    if (!mapped.has(runtime)) errors.push(`${runtime}: SDK minimum version has no OAR runtime mapping`);
-  }
-  for (const [key, runtime] of Object.entries(mapping)) {
-    const entry = runtimes?.[key];
-    if (typeof entry?.policy !== 'string') {
-      errors.push(`${relative}: missing policy for mapped OAR runtime ${key} (${runtime})`);
-      continue;
-    }
-    if (entry.policy !== 'accepted' && entry.policy !== 'minimum') continue;
-    try {
-      if (isOlder(minimums[runtime], entry.version)) {
-        errors.push(`${runtime} SDK minimum version ${minimums[runtime]} is below OAR ${entry.policy} version ${entry.version} (${relative}: ${key})`);
-      }
-    } catch (error) {
-      errors.push(`${runtime}: ${error.message} (${relative}: ${key})`);
-    }
-  }
-}
-
-export function checkOarVersionAlignment(errors, root) {
-  const vendored = readJson(root, 'packages/client/vendor/oar/source-manifest.json').release.version;
-  const npm = readJson(root, 'packages/client/package.json').dependencies['@botiverse/oar'];
-  if (npm !== vendored) {
-    errors.push(`OAR version mismatch: packages/client/package.json pins @botiverse/oar@${npm}, but packages/client/vendor/oar/source-manifest.json release.version is ${vendored}`);
-  }
-  return vendored;
-}
-
-export async function run(argv, out = console) {
+export function run(argv, out = console) {
   const { root } = parseArgs(argv);
   const releaseVersion = readVersion(root, 'packages/core/package.json');
   const errors = [];
@@ -204,8 +136,6 @@ export async function run(argv, out = console) {
 
   const spec = readFile(root, 'docs/spec.md');
   checkSpecPhrase(errors, 'docs/spec.md', spec, SPEC_RELEASE, releaseVersion, 'current aligned release');
-  const oarVersion = checkOarVersionAlignment(errors, root);
-  await checkOarVersions(errors, root);
 
   if (errors.length > 0) {
     for (const error of errors) out.error(error);
@@ -215,14 +145,12 @@ export async function run(argv, out = console) {
   out.log(
     `version-authority: README.md, README.zh-CN.md and docs/spec.md agree with the release train ${releaseVersion} (packages/core/package.json)`,
   );
-  out.log(`version-authority: @botiverse/oar and vendored source-manifest.json agree on ${oarVersion}`);
-  out.log('version-authority: SDK minimum versions meet the mapped OAR accepted and minimum versions');
   return 0;
 }
 
 if (import.meta.main) {
   try {
-    process.exitCode = await run(process.argv.slice(2));
+    process.exitCode = run(process.argv.slice(2));
   } catch (error) {
     console.error(`version-authority: ${error.message}`);
     process.exitCode = 1;

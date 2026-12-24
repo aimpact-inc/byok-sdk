@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { antigravityRuntime } from '@botiverse/oar/runtimes/antigravity';
+import { dshRuntime } from '@botiverse/oar/runtimes/dsh';
+import { MINIMUM_AGY_VERSION } from '../adapters/antigravity/agy-version.js';
+import { MINIMUM_DSH_VERSION } from '../adapters/dsh/dsh-version.js';
+import { compareRuntimeSemver } from '../runtime/compare-runtime-semver.js';
 import {
   SUGGESTED_RUNTIME_VERSIONS_URL,
   checkSuggestedRuntimeVersion,
@@ -47,5 +52,15 @@ describe('suggested runtime versions', () => {
       reason: antigravity.reason,
     });
     expect(checkSuggestedRuntimeVersion('antigravity', '1.5.18', manifest)).toBeNull();
+  });
+});
+
+describe('SDK minimum versions', () => {
+  // The other OAR runtimes declare no minVersion.
+  it.each([
+    ['agy', MINIMUM_AGY_VERSION, antigravityRuntime.minVersion],
+    ['dsh', MINIMUM_DSH_VERSION, dshRuntime.minVersion],
+  ])('are at or above the floor that OAR declares for %s', (_runtime, minimum, floor) => {
+    expect(compareRuntimeSemver(minimum, floor!)).toBeGreaterThanOrEqual(0);
   });
 });
