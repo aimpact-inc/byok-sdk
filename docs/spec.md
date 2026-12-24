@@ -3471,7 +3471,11 @@ parallel as `memory-reader` workers:
   `--add-dir`, which is no filesystem boundary and cannot revoke a folder;
   non-reader, prepared or non-supporting adapters decline before claim with
   `unsupported_input`). Uploaded files share a read-only resource directory.
-  A read-only entry uses its source directory. When a writable resource folder
+  A read-only entry uses its source directory. Runtimes receive only writable
+  roots natively, so the daemon names the admitted read-only folders (canonical
+  paths, as one JSON line) before the instruction of every reader Turn,
+  resumes included; the model finds uploaded files there without the
+  conversation naming their path. When a writable resource folder
   is a Git repository, the daemon
   creates one detached Git worktree per repository inside the thread run
   directory at `<runDir>/.byok-resource-worktrees/<sha256(source)>` (with
@@ -7407,6 +7411,8 @@ still reach any file, network or local resource the OS user can.
   `reclaimReleasedReaderWorktrees`). The daemon grants write access to the run
   directory and `'write'` entries. Pi's internal reader guard receives both
   access modes. Native workspace configuration receives only writable roots.
+  Read-only entries reach the model as a JSON list of canonical paths that
+  the daemon puts before each reader Turn's instruction, resumes included.
 - **Internal-only Pi guards.** `packages/client` retains two internal,
   non-public file guards for Pi: (1) the ADR-050 dreaming `memory` lane guard
   confining dreaming to `MEMORY.md` and `notes/`, and (2) the Pi `memory-reader`

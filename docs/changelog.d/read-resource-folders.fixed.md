@@ -1,0 +1,1 @@
+- **Fixed (client, #2874).** A reader Turn with read-only resource folders, such as a Bot's uploaded-files directory, now names their paths before its instruction on every Turn, resumes included. Before, no runtime received them, so the model found uploaded files only when the conversation named their path.

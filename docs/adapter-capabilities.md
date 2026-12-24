@@ -1588,8 +1588,9 @@ constructor.
   as `agy acp --add-dir <path>`, in Host order. agy does not check that value,
   so only admission does: absolute, canonical, a directory, neither inside the
   home nor an ancestor of it; a projected worktree lies inside the run
-  directory. Read folders are not passed: the daemon hands every runtime only
-  its write folders, and agy reads any path the OS user can. `--add-dir` is no filesystem boundary: under
+  directory. Read folders reach no agy argument: the daemon hands every
+  runtime only its write folders and names the read-only ones before each
+  reader Turn's instruction, and agy reads any path the OS user can. `--add-dir` is no filesystem boundary: under
   `--dangerously-skip-permissions` it neither limits what `read_file`,
   `write_file` or `run_command` reach nor revokes a folder dropped on resume
   ([2026-12-19 record](researches/2026-12-19-3328-agy-resource-folders.md)).
@@ -1948,7 +1949,10 @@ built-in runtime name does not inherit them.
   read-only) declare `true`. Durable `PiAdapter`, `DshAdapter`, `GrokAdapter`
   and `OpenCodeAdapter` declare `false`. Non-empty
   `resourceFolders` on a non-reader, prepared, or `readerResourceFolders: false`
-  offer declines before claim with `unsupported_input`.
+  offer declines before claim with `unsupported_input`. An adapter receives
+  only writable folders in `RuntimeOperationStartInput.resourceFolders`; the
+  daemon names the read-only folders to the model instead, as a JSON list of
+  canonical paths before the offered instruction of every reader Turn.
 - `RuntimeAdapterDescriptor.providerProfileBinding: true`: the adapter runs an
   exact `byok-profile` dispatch selection. The daemon advertises
   `provider-profile-binding` only when such an adapter also opts into dispatch

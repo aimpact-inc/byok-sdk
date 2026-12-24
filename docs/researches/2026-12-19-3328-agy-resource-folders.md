@@ -139,7 +139,7 @@ acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>
 
 - 第一个投影成运行目录内 worktree 的 Git 写入目录是 cwd，续接因此仍找到会话保存的 cwd。非 Git 目录从不当 cwd（技能暂存在 cwd 的 `.agents/skills`），没有 Git 写入目录时 cwd 是运行目录。
 - 其余写入目录按 Host 顺序经 `--add-dir` 传入。SDK 只用现有准入校验这些值（绝对路径、realpath、目录、不在 Agent home 内也不是它的祖先）；agy 自己仍静默接受不存在、相对和文件路径（见下表）。
-- 写入目录和读目录都不再要求 Git 根，Git 仓库的子目录也可以。读目录与 Claude Code、Codex 一样不传给运行时。
+- 写入目录和读目录都不再要求 Git 根，Git 仓库的子目录也可以。读目录与 Claude Code、Codex 一样不进入运行时参数；[#3493](https://github.com/aimpact-inc/byok-sdk/pull/3493) 起 daemon 在每个 reader Turn 的指令前列出它们的规范路径。
 - 非 Git 写入目录（含 Git 仓库的子目录）不投影，停在原路径，写入直接落到用户文件里，没有 worktree 隔离。Claude Code（`additionalDirectories`）和 Codex（`workspace-write` 可写根目录）对同一目录也拿原路径，由各自的原生沙盒把写入限在「运行目录 + 资源目录」；并发由 `main` 提示词约束为同一时刻只派一个线程修改，不设硬锁（ADR-057 D2）。agy 在 `--dangerously-skip-permissions` 下没有这层沙盒，本来就能写操作系统用户可写的任何路径，所以接受非 Git 目录不扩大它的写入范围，只让它知道这些目录；并发约束与另两个运行时相同。
 - 续接时第一个 Git 写入目录变了，启动以 `non-retryable`、`failure.class: invalid_request` 拒绝，原因固定为 `the session was saved in a different directory and this runtime resumes it only there`，不含路径。该分类在共享的 OAR 启动分类器里，dsh、OpenCode、grok 的同类拒绝也一起去掉了路径。
 
