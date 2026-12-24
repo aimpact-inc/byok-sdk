@@ -1023,8 +1023,8 @@ the same operations as `diagnoseDevice`, `exportDeviceSupportBundle` and
 retain their diagnostic messages; they are not invented catalog codes.
 
 On POSIX, startup reconciles process groups recorded in
-`<storeDir>/owned-processes/`. If a group survives termination, startup refuses
-and names the record. Verify the processes are gone before deleting that exact
+`<storeDir>/owned-processes/`. If a group survives termination, or a record
+cannot be read, startup refuses and names the record. Verify the processes are gone before deleting that exact
 record; never clear the directory wholesale. See the
 [storage contract](host-local-storage-layout.md#canonical-layout) for lease
 reclamation ordering. A halted lifecycle requires its stated remedy; a crash
