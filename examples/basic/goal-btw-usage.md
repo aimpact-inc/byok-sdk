@@ -121,5 +121,5 @@ do not provide wall-clock cancellation.
 The restart tests reopen the Host SQLite state while the coordinator stays alive.
 They do not prove simultaneous coordinator/daemon process restart. For a real
 Host process restart, also select the SDK's durable coordinator storage (or a
-durable hosted composition) and verify its own recovery receipts; a default
-in-memory coordinator does not preserve offer/terminal authority across exit.
+durable hosted composition) and verify its own recovery receipts; a
+`:memory:` database does not preserve offer/terminal authority across exit.

@@ -47,6 +47,22 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
       expect(await composition.core.quota.readUsage(tenant)).toMatchObject({ committedObjectBytes: 0n, objectCount: 0n });
     } finally { await composition.close(); }
   });
+  it('keeps the bytes of a referenced object until its last reference goes', async () => {
+    const composition = await setup();
+    const { objects } = composition.core;
+    const reference = { hash: composition.hash, refKind: 'test', refId: 'protected' };
+    const nothing = { removed: 0, expired: 0, releasedBytes: 0n, more: false };
+    try {
+      await objects.addReference(tenant, reference);
+      expect(await objects.collectExpired(tenant, composition.input)).toEqual(nothing);
+      expect(await composition.blobContentProxy.readContent(composition.grant.blobId)).toBeDefined();
+      await objects.removeReference(tenant, reference);
+      composition.clock.advance(1);
+      const input = { now: composition.clock.now().toISOString(), orphanBefore: composition.clock.now().toISOString(), limit: 1 };
+      expect(await objects.collectExpired(tenant, input)).toMatchObject({ removed: 1 });
+      expect(await objects.collectExpired(tenant, input)).toEqual(nothing);
+    } finally { await composition.close(); }
+  });
   it('leaves bytes and ledger untouched when SQL COMMIT fails', async () => {
     const composition = await setup();
     const exec = DatabaseSync.prototype.exec;
