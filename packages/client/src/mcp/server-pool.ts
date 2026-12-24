@@ -55,9 +55,10 @@ export class McpServerPool {
     const connection: ServerConnection = {
       client,
       ready: this.open(name, client, launch).catch(async (error: unknown) => {
-        await client.close();
-        this.connections.delete(name);
-        this.children.delete(client);
+        await client.close().finally(() => {
+          this.connections.delete(name);
+          this.children.delete(client);
+        });
         throw error;
       }),
     };
