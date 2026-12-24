@@ -201,7 +201,7 @@ it('refuses each unsupported address or server with its own code and stores noth
 
 it('keeps a Linear connection made before addresses were stored, and gives the Linear address its own id', async () => {
   const connectionId = createHash('sha256').update(JSON.stringify(['fixture', LINEAR, LINEAR_URL])).digest('hex');
-  const f = await setup({ schemaVersion: 2, toolsets: { [LINEAR]: { config: { mcpServers: { [LINEAR]: { connectionId } } } } } });
+  const f = await setup({ schemaVersion: 3, toolsets: { [LINEAR]: { config: { mcpServers: { [LINEAR]: { connectionId } } } } } });
   const live = f.connections.resolve({ toolsetId: LINEAR, serverName: LINEAR, connectionId })!;
   expect(await live.connect(new AbortController().signal)).toBe(f.client);
   expect(f.ports.oauth.connect).toHaveBeenCalledWith(LINEAR_URL, expect.any(AbortSignal));

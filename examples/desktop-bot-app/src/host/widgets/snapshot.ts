@@ -30,7 +30,7 @@ function snapshotId(taskId: string, toolsetId: string, use: ToolUse): string {
  */
 function unknownServer(servers: Extract<DaemonTaskMcpObservations, { status: 'active' }>['toolsetServers'], sources: readonly SnapshotSource[]): WidgetOutcome<never> {
   const ids = Object.entries(servers).filter(([server, binding]) =>
-    binding.exposure === 'direct' && sources.some(source => source.toolsetId === binding.toolsetId && source.server === server),
+    sources.some(source => source.toolsetId === binding.toolsetId && source.server === server),
   ).map(([id]) => id).sort();
   const listed = ids.slice(0, KNOWN_SERVERS_MAX).map(id => `"${id}"`).join(', ');
   return refuseCall('SNAPSHOT_REF_UNRESOLVED', 'unresolved', '/snapshotRef/server', ids.length === 0
@@ -110,7 +110,7 @@ function decodePayload(result: ToolResult, ref: SnapshotRef): WidgetOutcome<unkn
   }
 }
 
-/** D5 rules 1–3. The daemon records only root-agent, direct MCP observations from the frozen task configuration. */
+/** D5 rules 1–3. The daemon records only root-agent MCP observations from the frozen task configuration. */
 export function resolveSnapshot(
   observations: DaemonTaskMcpObservations, ref: SnapshotRef, taskId: string, sources: readonly SnapshotSource[],
 ): WidgetOutcome<unknown> | { afterRevision: number } {
@@ -118,7 +118,7 @@ export function resolveSnapshot(
   const { entries, revision, toolsetServers } = observations;
   const binding = Object.hasOwn(toolsetServers, ref.server) ? toolsetServers[ref.server] : undefined;
   if (binding === undefined) return unknownServer(toolsetServers, sources);
-  if (binding.exposure !== 'direct' || !sources.some(source =>
+  if (!sources.some(source =>
     source.toolsetId === binding.toolsetId && source.server === ref.server && source.tool === ref.tool,
   )) return snapshotRefUnavailable();
 

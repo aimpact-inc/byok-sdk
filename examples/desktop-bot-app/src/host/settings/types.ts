@@ -73,7 +73,7 @@ export interface DesktopMcpToolsetEntry {
 }
 
 export interface McpToolsetsFile {
-  readonly schemaVersion: 2;
+  readonly schemaVersion: 3;
   readonly toolsets: Readonly<Record<string, DesktopMcpToolsetEntry>>;
 }
 
@@ -82,7 +82,6 @@ export interface ToolsetView {
   readonly connection?: boolean;
   readonly source?: PluginEntrySource;
   readonly id: string;
-  readonly exposure: NonNullable<McpToolsetConfig['exposure']>;
   readonly servers: readonly {
     readonly name: string;
     readonly command: string;

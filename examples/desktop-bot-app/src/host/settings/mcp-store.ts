@@ -5,7 +5,7 @@ import { writeJsonAtomically } from './atomic-json.ts';
 import type { McpToolsetsFile, PluginEntrySource } from './types.ts';
 
 /** The file's schema; `McpToolsetsFile` holds the number (types.ts stays free of Node imports for the renderer). */
-export const MCP_TOOLSETS_SCHEMA_VERSION: McpToolsetsFile['schemaVersion'] = 2;
+export const MCP_TOOLSETS_SCHEMA_VERSION: McpToolsetsFile['schemaVersion'] = 3;
 export const mcpToolsetsFile = (hostStorageRoot: string): string => path.join(hostStorageRoot, 'host', 'mcp-toolsets.json');
 
 export class McpToolsetsDamagedError extends Error {
@@ -23,13 +23,32 @@ export function isPluginEntrySource(value: unknown): value is PluginEntrySource 
   return isRecord(value) && Object.keys(value).length === 1 && typeof value.plugin === 'string' && value.plugin.length > 0;
 }
 
-function parse(file: string, text: string): McpToolsetsFile {
-  let value: unknown;
+/**
+ * Version 2 configs could store the toolset setting `exposure`, which the SDK no longer has and now refuses.
+ * Every toolset is exposed directly, so the conversion drops the field. Any other content stays for validation.
+ */
+function convertVersion2(value: unknown): unknown {
+  if (!isRecord(value) || value.schemaVersion !== 2 || !isRecord(value.toolsets)) return value;
+  return {
+    ...value,
+    schemaVersion: MCP_TOOLSETS_SCHEMA_VERSION,
+    toolsets: Object.fromEntries(Object.entries(value.toolsets).map(([id, entry]) => {
+      if (!isRecord(entry) || !isRecord(entry.config)) return [id, entry];
+      const { exposure, ...config } = entry.config;
+      return [id, exposure === 'direct' || exposure === 'search' ? { ...entry, config } : entry];
+    })),
+  };
+}
+
+function parseJson(file: string, text: string): unknown {
   try {
-    value = JSON.parse(text);
+    return JSON.parse(text);
   } catch (error) {
     throw new McpToolsetsDamagedError(file, 'not JSON', error);
   }
+}
+
+function validate(file: string, value: unknown): McpToolsetsFile {
   if (!isRecord(value) || value.schemaVersion !== MCP_TOOLSETS_SCHEMA_VERSION || !isRecord(value.toolsets) || Object.keys(value).length !== 2) {
     throw new McpToolsetsDamagedError(file, `expected { schemaVersion: ${MCP_TOOLSETS_SCHEMA_VERSION}, toolsets: object }`);
   }
@@ -71,7 +90,11 @@ export function mcpToolsetsStore(file: string) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { schemaVersion: MCP_TOOLSETS_SCHEMA_VERSION, toolsets: {} };
         throw error;
       }
-      return parse(file, text);
+      const stored = parseJson(file, text);
+      const value = convertVersion2(stored);
+      const toolsets = validate(file, value);
+      if (value !== stored) await writeJsonAtomically(file, toolsets);
+      return toolsets;
     },
     async write(next: McpToolsetsFile): Promise<void> {
       await writeJsonAtomically(file, next);

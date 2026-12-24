@@ -549,7 +549,7 @@ describe('Settings › MCP external-effect refusal (ADR-058 D6)', () => {
         return { previousRevision: '', revision: sdkRevision(), changed: true, toolsets: rows };
       },
     } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
-    const empty: McpToolsetsFile = { schemaVersion: 2, toolsets: {} };
+    const empty: McpToolsetsFile = { schemaVersion: 3, toolsets: {} };
     const controller = new McpToolsetsController(daemon, store, empty, vi.fn(), { isDisabled: () => false, hasPluginServer: () => false, serverUrl: () => undefined }, []);
     controller.bindPolicy({ bots: () => [], active: () => [], openTurns: () => [] });
 
@@ -585,12 +585,29 @@ describe('Settings › MCP external-effect refusal (ADR-058 D6)', () => {
   });
 });
 
+it('converts a version 2 MCP registry once and drops the removed exposure setting', async () => {
+  const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'mcp-registry-v2-'));
+  onTestFinished(() => rm(hostStorageRoot, { recursive: true, force: true }));
+  const store = mcpToolsetsStore(mcpToolsetsFile(hostStorageRoot));
+  const config = { mcpServers: { main: { command: '/opt/docs-mcp' } } };
+  const source = { plugin: 'docs-plugin' };
+  await mkdir(path.dirname(store.file), { recursive: true });
+  await writeFile(store.file, JSON.stringify({ schemaVersion: 2, toolsets: {
+    direct: { config: { exposure: 'direct', ...config } },
+    search: { config: { exposure: 'search', ...config }, source },
+    plain: { config },
+  } }));
+  const converted = { schemaVersion: 3, toolsets: { direct: { config }, search: { config, source }, plain: { config } } };
+  await expect(store.read()).resolves.toEqual(converted);
+  expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(converted);
+});
+
 describe('Settings › MCP observed tools', () => {
   it('shows what the servers listed for the committed definition, and null before a task probes them', async () => {
     const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'mcp-observed-tools-'));
     onTestFinished(() => rm(hostStorageRoot, { recursive: true, force: true }));
     const store = mcpToolsetsStore(mcpToolsetsFile(hostStorageRoot));
-    const file: McpToolsetsFile = { schemaVersion: 2, toolsets: { docs: { config: { mcpServers: { main: { command: '/opt/docs-mcp' } } } } } };
+    const file: McpToolsetsFile = { schemaVersion: 3, toolsets: { docs: { config: { mcpServers: { main: { command: '/opt/docs-mcp' } } } } } };
     const revision = `sha256:${'1'.repeat(64)}`;
     let row: McpToolsetStatus = { id: 'docs', serverCount: 1, definitionRevision: `sha256:${'a'.repeat(64)}` };
     const daemon = {
@@ -614,7 +631,7 @@ describe('Settings › MCP observed tools', () => {
     const config = { mcpServers: { main: { command: '/opt/docs-mcp' } } };
     const rows = ['docs', 'wiki'].map(id => ({ id, serverCount: 1, definitionRevision: `sha256:${'a'.repeat(64)}` }));
     const daemon = { status: () => ({ toolsets: { revision: 'r', toolsets: rows } }) } as unknown as Pick<Daemon, 'status' | 'reloadMcpToolsets'>;
-    const controller = new McpToolsetsController(daemon, mcpToolsetsStore('/unused'), { schemaVersion: 2, toolsets: { docs: { config }, wiki: { config } } }, vi.fn(),
+    const controller = new McpToolsetsController(daemon, mcpToolsetsStore('/unused'), { schemaVersion: 3, toolsets: { docs: { config }, wiki: { config } } }, vi.fn(),
       { isDisabled: () => false, hasPluginServer: () => false, serverUrl: () => undefined }, []);
     expect(controller.connectedServers()).toEqual([]);
   });

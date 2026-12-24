@@ -507,7 +507,6 @@
   "mcp.refusal.mcp_toolset_invalid_command": "Choose a valid executable for each server.",
   "mcp.refusal.mcp_toolset_invalid_config": "The toolset configuration is invalid.",
   "mcp.refusal.mcp_toolset_invalid_expected_revision": "The registry revision is invalid. Reload the registry and try again.",
-  "mcp.refusal.mcp_toolset_invalid_exposure": "Choose a valid exposure mode.",
   "mcp.refusal.mcp_toolset_invalid_id": "Enter a valid toolset ID.",
   "mcp.refusal.mcp_toolset_invalid_observation": "The toolset reported a status the app can’t read. Reload and try again.",
   "mcp.refusal.mcp_toolset_invalid_server_name": "Enter a valid server name.",
