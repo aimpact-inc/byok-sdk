@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@byok-sdk/protocol';
+import type { AgentEvent } from '../../runtime-contract/types.js';
 import { mcpEventIdentities, type McpEventIdentities } from '../../mcp/event-identity.js';
 import type { McpToolsetToolObservation, MessageDraftDelta } from '../../types.js';
 import { AcpProjection, type AcpTurnOutcome } from '../acp-dialect.js';

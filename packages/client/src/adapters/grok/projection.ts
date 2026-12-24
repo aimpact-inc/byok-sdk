@@ -1,7 +1,7 @@
 import { AcpChildTurns, AcpTurnBuffer } from '../acp-turn-buffer.js';
 import { toAcpTurnOutcome, type AcpTurnOutcome } from '../acp-dialect.js';
 import { objectRecord as record } from '../shared-rules.js';
-import type { AgentEvent } from '@byok-sdk/protocol';
+import type { AgentEvent } from '../../runtime-contract/types.js';
 import { mcpEventIdentities, resolveAdmittedMcpIdentity, type McpEventIdentities } from '../../mcp/event-identity.js';
 import type { AcpRecord } from '../acp-types.js';
 import type { McpToolsetToolObservation, MessageDraftDelta } from '../../types.js';

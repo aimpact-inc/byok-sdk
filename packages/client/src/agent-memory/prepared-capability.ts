@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
-import { type PreparedAgentMemoryMode } from '@byok-sdk/protocol';
-import { isPreparedAgentMemoryMode } from '@byok-sdk/protocol/constants';
+import { isPreparedAgentMemoryMode, type PreparedAgentMemoryMode } from '../runtime-contract/types.js';
 import {
   AGENT_MEMORY_MCP_SERVER_INFO,
   AGENT_MEMORY_TOOLS,

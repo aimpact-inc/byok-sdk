@@ -1,4 +1,4 @@
-import type { RuntimeFailureClass } from '@byok-sdk/protocol';
+import type { RuntimeFailureClass } from '../../runtime-contract/types.js';
 import { objectRecord as record } from '../shared-rules.js';
 import type { GrokTurnOutcome } from './projection.js';
 

@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { acpCapabilities, NpmAcpTransport } from '../npm-acp/transport.js';
-import type { AgentEvent, TaskFailure } from '@byok-sdk/protocol';
+import type { AgentEvent, TaskFailure } from '../../runtime-contract/types.js';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import { HELD_LOGIN_RESOLUTION, heldLogins } from './held-login.js';
 import {

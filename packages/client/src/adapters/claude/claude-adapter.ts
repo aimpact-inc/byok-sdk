@@ -15,7 +15,7 @@ import { bindVerifiedDetection, registerAdmissionDetect, takeVerifiedDetection }
 import { promises as fs, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AgentEvent, HarnessSelection } from '@byok-sdk/protocol';
+import type { AgentEvent, HarnessSelection } from '../../runtime-contract/types.js';
 import {
   PolicyUnsupportedError,
   SteerUnsupportedError,

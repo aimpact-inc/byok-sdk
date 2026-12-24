@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { HarnessSelection } from '@byok-sdk/protocol';
+import type { HarnessSelection } from '../../runtime-contract/types.js';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import {
   INPUT_PREPARATION_ARTIFACT_FORMAT,

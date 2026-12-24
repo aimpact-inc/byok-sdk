@@ -1,4 +1,4 @@
-import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/protocol';
+import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '../../runtime-contract/types.js';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import {
   preparedToolBindingDigest,

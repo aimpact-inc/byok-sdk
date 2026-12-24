@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@byok-sdk/protocol';
+import type { AgentEvent } from '../runtime-contract/types.js';
 import { BufferedToolUse } from './buffered-tool-use.js';
 import { accumulateUsage, mcpCallToolResultOutput, objectRecord as record, projectProviderContext } from './shared-rules.js';
 

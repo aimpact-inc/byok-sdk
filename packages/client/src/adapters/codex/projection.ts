@@ -1,6 +1,6 @@
 import { BASE_CONTENT_TYPES as contentTypes, mcpCallToolResultOutput, objectRecord as record, projectedServiceTier } from '../shared-rules.js';
 import path from 'node:path';
-import type { AgentEvent, HarnessTodoTool } from '@byok-sdk/protocol';
+import type { AgentEvent, HarnessTodoTool } from '../../runtime-contract/types.js';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 import type { MessageDraftDelta } from '../../types.js';
 

@@ -1,4 +1,5 @@
-import { TerminalProjectionSelectionSchema, type TerminalProjectionSelection } from '@byok-sdk/protocol';
+import { parseTerminalProjectionSelection } from '../runtime-contract/terminal-projection.js';
+import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '../runtime-contract/types.js';
 // The level set is Pi's own; this reader restates only the value checks.
 import { MODEL_THINKING_LEVELS as THINKING_LEVELS } from '@earendil-works/pi-ai/providers/model-schema';
 import { AGENT_RESULT_TOOL_NAME } from '../sdk-reserved-mcp.js';
@@ -8,10 +9,6 @@ import { applyPiHostNetworkDefaults } from './pi-host-network-defaults.js';
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import process from 'node:process';
-import {
-  PreparedAgentMemoryModeSchema,
-  type PreparedAgentMemoryMode,
-} from '@byok-sdk/protocol';
 import {
   AgentSessionRuntime,
   getAgentDir,
@@ -55,6 +52,7 @@ import { McpStdioClient, MCP_OBSERVATION_MAX_STDOUT_BYTES, type McpStdioServerSp
 import { parseToolAuthorizationIpcConfig, type ToolAuthorizationIpcConfig } from '../tool-authorization-ipc.js';
 import {
   canonicalPreparedAgentMemoryJson,
+  parsePreparedAgentMemoryMode,
   validatePreparedAgentMemoryObservation,
 } from '../agent-memory/prepared-capability.js';
 import {
@@ -520,8 +518,12 @@ function loadConfig(configPath: string, digest: string): PreparedLaunchConfig {
   if (!isAbsolute(cwd)) fail('cwd must be an absolute path');
 
   const mcp = parseTaskScopedMcpConfig(parsed.mcp, fail);
-  const memoryMode = PreparedAgentMemoryModeSchema.safeParse(parsed.agentMemory);
-  if (!memoryMode.success) fail('agentMemory is invalid: ' + memoryMode.error.message);
+  let memoryMode: PreparedAgentMemoryMode;
+  try {
+    memoryMode = parsePreparedAgentMemoryMode(parsed.agentMemory);
+  } catch (error) {
+    fail('agentMemory is invalid: ' + (error instanceof Error ? error.message : String(error)));
+  }
   let memory: PreparedAgentMemoryState | null;
   try {
     memory = parsePreparedMemoryState(parsed.memory);
@@ -540,11 +542,11 @@ function loadConfig(configPath: string, digest: string): PreparedLaunchConfig {
     if ('url' in parsedMemoryCall) fail('memoryCall must be a stdio MCP server specification');
     memoryCall = parsedMemoryCall;
   }
-  if (memoryMode.data === 'none' ? memory !== null || memoryCall !== null : memory === null || memoryCall === null) {
+  if (memoryMode === 'none' ? memory !== null || memoryCall !== null : memory === null || memoryCall === null) {
     fail('agentMemory does not agree with its sealed memory state and private execution helper');
   }
 
-  const terminalProjection = parsed.terminalProjection === null ? undefined : TerminalProjectionSelectionSchema.parse(parsed.terminalProjection);
+  const terminalProjection = parsed.terminalProjection === null ? undefined : parseTerminalProjectionSelection(parsed.terminalProjection);
   let resultCall: McpStdioServerSpec | null = null;
   if (parsed.resultCall !== null) {
     const parsedResultCall = parseMcpServerSpec('resultCall', parsed.resultCall, fail);
@@ -570,7 +572,7 @@ function loadConfig(configPath: string, digest: string): PreparedLaunchConfig {
     toolBindingDigest: requireString(parsed.toolBindingDigest, 'toolBindingDigest'),
     observationDigest: requireString(parsed.observationDigest, 'observationDigest'),
     toolsetDefinitionRevisions: requireStringRecord(parsed.toolsetDefinitionRevisions, 'toolsetDefinitionRevisions'),
-    agentMemory: memoryMode.data,
+    agentMemory: memoryMode,
     memory,
     memoryCall,
     mcp,

@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@byok-sdk/protocol';
+import type { AgentEvent } from '../runtime-contract/types.js';
 
 type ToolUse = Extract<AgentEvent, { type: 'tool_use' }>;
 

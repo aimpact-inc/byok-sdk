@@ -1,4 +1,4 @@
-import type { RuntimeVersionPolicyProjection } from '@byok-sdk/protocol';
+import type { RuntimeVersionPolicyProjection } from './runtime-contract/types.js';
 import { compareRuntimeSemver } from './runtime/compare-runtime-semver.js';
 import type {
   RuntimeDetectResult,

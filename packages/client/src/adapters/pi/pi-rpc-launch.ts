@@ -1,6 +1,6 @@
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path, { isAbsolute } from 'node:path';
-import type { HarnessSelection } from '@byok-sdk/protocol';
+import type { HarnessSelection } from '../../runtime-contract/types.js';
 import { serializeFileScopeGrant } from '../../file-scope-serialization.js';
 import { mcpEventIdentities } from '../../mcp/event-identity.js';
 import { RuntimeExecutionFailure, isRuntimeExecutionFailure } from '../../runtime-failure.js';

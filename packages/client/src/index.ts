@@ -50,8 +50,8 @@ export type {
   ControlSkillRegistryStatus,
   ControlSkillReloadReceipt,
   ProjectedSkill,
-  AgentEgressPolicy,
 } from './types.js';
+export type { AgentEgressPolicy } from '@byok-sdk/protocol';
 export type { AgentRef } from './agent-home.js';
 export {
   AgentHomeError,

@@ -1,4 +1,4 @@
-import type { TerminalProjectionSelection } from '@byok-sdk/protocol';
+import type { TerminalProjectionSelection } from '../runtime-contract/types.js';
 import { inputPreparationDigest, type InputPreparationToolV1 } from '../input-preparation.js';
 import { AGENT_RESULT_TOOL_DESCRIPTION, AGENT_RESULT_TOOL_NAME } from '../sdk-reserved-mcp.js';
 

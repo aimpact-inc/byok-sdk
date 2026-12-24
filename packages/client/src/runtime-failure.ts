@@ -1,5 +1,9 @@
-import type { RuntimeFailureClass, TaskFailure } from '@byok-sdk/protocol';
-import { RUNTIME_FAILURE_CLASSES, RUNTIME_QUOTA_SCOPES } from '@byok-sdk/protocol/constants';
+import {
+  RUNTIME_FAILURE_CLASSES,
+  RUNTIME_QUOTA_SCOPES,
+  type RuntimeFailureClass,
+  type TaskFailure,
+} from './runtime-contract/types.js';
 
 /** Closed lifecycle phases for failures after an offer has been admitted. */
 export type RuntimeFailurePhase = 'start' | 'run';

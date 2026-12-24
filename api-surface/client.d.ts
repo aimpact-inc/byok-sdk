@@ -1398,7 +1398,7 @@ export declare const PI_MEMORY_LANE: Readonly<{
 // ==== @byok-sdk/client dist/adapters/pi/pi-adapter.d.ts ====
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '../../runtime/runtime-reader-types.js';
-import type { ProviderProfileBinding } from '@byok-sdk/protocol';
+import type { ProviderProfileBinding } from '../../runtime-contract/types.js';
 import { type RuntimeAdapter, type RuntimeDetectResult, type RuntimeVersionPolicy, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult } from '../../types.js';
 import { type SdkHelperHostConfig } from '../../sdk-reserved-helper-host.js';
 import { type ResolvedBin } from './resolve-bin.js';
@@ -4587,7 +4587,8 @@ export declare function validateDesktopHostExtensions<TComposition extends HostC
 export { HostLayoutInputError, resolveHostLayout, type HostLayout, type HostLayoutOptions, type HostLayoutPlatform, } from './daemon/host-layout.js';
 // ==== @byok-sdk/client dist/index.d.ts ====
 export type { StoreCompatibility } from '@byok-sdk/core';
-export type { RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeAdapterPrepareInput, RuntimeTaskInput, RuntimeInputImage, RuntimeInputOptions, RuntimeAdapterPrepareResult, RuntimeAdapterRejectedOperation, RuntimeAdapterPreparedOperation, PreparedRuntimeOperation, RuntimeSessionLease, RuntimeOperationManifest, RuntimeOperationStartInput, NativeArtifactHost, RuntimeLaunchResources, RuntimeCapabilities, RuntimeIsolationCapabilities, RuntimeVersionPolicy, RuntimeVersionSpec, RuntimeVersionVerdict, RuntimeDetectResult, RuntimeDetectionRefusalReason, RuntimeExecutableSource, Session, MessageDraftDelta, SessionEvidence, McpHttpServerConfig, McpServerConfig, McpStdioServerConfig, HostReservedToolsetServerConfig, HostReservedToolsetConfig, McpToolsetConfig, McpRemoteClient, McpToolsetConnection, McpToolsetConnectionRef, McpToolsetConnectionResolver, McpToolsetLifecycleState, McpToolsetObservation, McpToolsetObservedTools, McpToolsetStatus, McpToolsetRegistryStatus, McpToolsetReloadReceipt, SkillSource, SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, ControlSkillEntryStatus, ControlSkillRegistryStatus, ControlSkillReloadReceipt, ProjectedSkill, AgentEgressPolicy, } from './types.js';
+export type { RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeAdapterPrepareInput, RuntimeTaskInput, RuntimeInputImage, RuntimeInputOptions, RuntimeAdapterPrepareResult, RuntimeAdapterRejectedOperation, RuntimeAdapterPreparedOperation, PreparedRuntimeOperation, RuntimeSessionLease, RuntimeOperationManifest, RuntimeOperationStartInput, NativeArtifactHost, RuntimeLaunchResources, RuntimeCapabilities, RuntimeIsolationCapabilities, RuntimeVersionPolicy, RuntimeVersionSpec, RuntimeVersionVerdict, RuntimeDetectResult, RuntimeDetectionRefusalReason, RuntimeExecutableSource, Session, MessageDraftDelta, SessionEvidence, McpHttpServerConfig, McpServerConfig, McpStdioServerConfig, HostReservedToolsetServerConfig, HostReservedToolsetConfig, McpToolsetConfig, McpRemoteClient, McpToolsetConnection, McpToolsetConnectionRef, McpToolsetConnectionResolver, McpToolsetLifecycleState, McpToolsetObservation, McpToolsetObservedTools, McpToolsetStatus, McpToolsetRegistryStatus, McpToolsetReloadReceipt, SkillSource, SkillEntryStatus, SkillRegistryStatus, SkillReloadReceipt, ControlSkillEntryStatus, ControlSkillRegistryStatus, ControlSkillReloadReceipt, ProjectedSkill, } from './types.js';
+export type { AgentEgressPolicy } from '@byok-sdk/protocol';
 export type { AgentRef } from './agent-home.js';
 export { AgentHomeError, AgentRefValidationError, AgentHomeResolutionError, AgentHomeCollisionError, AgentHomeBusyError, AgentHomeLeaseHeldError, AgentHomeForeignLeaseError, AgentHomeLeaseMarkerMismatchError, AgentHomeLeaseCorruptError, AgentHomeReaderRunMissingError, AgentHomeLayout, AgentHomeLeaseManager, AgentHomeManager, createAgentHomeProjectionConsumer, AGENT_HOME_PROJECTION_STATE_FILE, stableAgentHomeOwnerId, validateAgentRef, } from './agent-home.js';
 export { AgentSessionHandoffStore, AgentSessionHandoffStoreError, AgentSessionHandoffCorruptError, AgentSessionHandoffMismatchError, } from './daemon/agent-session-handoff-store.js';
@@ -4747,7 +4748,7 @@ export { connectMcpHttp, connectMcpStdio, McpRemoteOAuth, type McpAuthorizationE
 export { SDK_HOST_COMPOSITION_EXTENSION_KEYS, validateDesktopHostExtensions, validateHostCompositionExtensions, } from './host-extensions.js';
 export type { DesktopHostExtensions, HostArgvRoleContext, HostCompositionExtensions, HostConfirmableActionDeclaration, HostConfirmableRisk, HostExtensionContext, HostReadOperationDeclaration, HostReportDeclaration, ProductReservedToolsetSpec, SnapshotSource, } from './host-extensions.js';
 // ==== @byok-sdk/client dist/input-preparation.d.ts ====
-import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/protocol';
+import { type PreparedAgentMemoryMode, type TerminalProjectionSelection } from './runtime-contract/types.js';
 export declare const INPUT_PREPARATION_REQUEST_FORMAT = "byok.input-preparation.request";
 export declare const INPUT_PREPARATION_RECEIPT_FORMAT = "byok.input-preparation.receipt";
 export declare const INPUT_PREPARATION_RECORD_FORMAT = "byok.input-preparation.record";
@@ -5873,10 +5874,209 @@ export interface LocalAgentReleaseIdentity {
     buildId?: string;
 }
 export declare function resolveLocalAgentReleaseIdentity(input: LocalAgentReleaseIdentity | undefined): Readonly<LocalAgentReleaseIdentity>;
+// ==== @byok-sdk/client dist/runtime-contract/types.d.ts ====
+// support
+export interface AgentRef {
+    agentId: string;
+    profileRevision: string;
+}
+// support
+export type SkillId = string;
+// support
+export declare const RUNTIME_IDS: readonly ["pi", "claude", "codex", "agy"];
+// support
+export type RuntimeId = (typeof RUNTIME_IDS)[number];
+// support
+export type SelectionMode = 'device-default' | 'adapter-model' | 'subscription' | 'byok' | 'byok-profile';
+// support
+export type DefaultModelSelectionMode = 'byok' | 'adapter-model' | 'byok-profile';
+// support
+export declare const PROVIDER_MODEL_CAPABILITIES: readonly ['image-input'];
+// support
+export type ProviderModelCapability = (typeof PROVIDER_MODEL_CAPABILITIES)[number];
+// support
+export interface ProviderProfileBinding {
+    profileRef: string;
+    profileRevision: string;
+    profileHash: string;
+    requiredCapabilities: ProviderModelCapability[];
+}
+// support
+export type HarnessSelection = {
+    mode: 'device-default';
+} | {
+    mode: 'adapter-model';
+    modelId?: string;
+} | {
+    mode: 'subscription';
+    modelId: string;
+} | {
+    mode: 'byok';
+    providerId: string;
+    modelId?: string;
+} | {
+    mode: 'byok-profile';
+    providerProfile: ProviderProfileBinding;
+    modelId?: string;
+};
+// support
+export type ExecutionTarget = {
+    lane: 'auto';
+} | {
+    lane: 'harness';
+    harnessId: string;
+    selection: HarnessSelection;
+    effort?: string;
+    serviceTier?: string;
+    serviceTierFallback?: 'default';
+    account?: string;
+};
+// support
+export interface RuntimeBlobRef {
+    blobId: string;
+    contentHash: string;
+    size: number;
+    contentType: string;
+    url?: string;
+}
+// support
+export type RuntimeTaskInstruction = string | {
+    blobRef: RuntimeBlobRef;
+};
+// support
+export interface RuntimeTaskLimits {
+    maxDurationMs?: number;
+}
+// support
+export interface AgentEventSpill {
+    field: 'input' | 'output';
+    totalBytes: number;
+    omittedBytes: number;
+    contentType: 'application/json';
+    blob?: RuntimeBlobRef;
+    unstoredReason?: string;
+}
+// support
+export type AgentEvent = {
+    type: 'progress';
+    text: string;
+    agentPath?: string[];
+} | {
+    type: 'tool_use';
+    agentPath?: string[];
+    tool: string;
+    mcp?: {
+        server: string;
+        tool: string;
+    };
+    input?: unknown;
+    toolCallId?: string;
+    spill?: AgentEventSpill;
+} | {
+    type: 'tool_result';
+    agentPath?: string[];
+    tool: string;
+    mcp?: {
+        server: string;
+        tool: string;
+    };
+    output?: unknown;
+    toolCallId?: string;
+    isError?: boolean;
+    spill?: AgentEventSpill;
+} | {
+    type: 'artifact';
+    name: string;
+    contentType: string;
+} | {
+    type: 'turn_end';
+} | {
+    type: 'service_tier';
+    serviceTier: string;
+} | {
+    type: 'error';
+    message: string;
+    agentPath?: string[];
+} | {
+    type: 'subagent_start';
+    agentPath: string[];
+} | {
+    type: 'subagent_end';
+    agentPath: string[];
+} | {
+    type: 'usage';
+    agentPath?: string[];
+    inputTokens?: number;
+    cachedInputTokens?: number;
+    cacheWriteInputTokens?: number;
+    outputTokens?: number;
+    reasoningTokens?: number;
+    totalTokens?: number;
+    contextTokens?: number;
+    contextWindow?: number;
+    contextSource?: 'provider' | 'estimate';
+    model?: string;
+};
+// support
+export declare const RUNTIME_FAILURE_CLASSES: readonly ['auth', 'quota', 'rate_limited', 'billing', 'model_unavailable', 'input_too_large', 'invalid_request', 'overloaded', 'provider', 'runtime_exited', 'limit_reached', 'output_schema', 'unknown'];
+// support
+export type RuntimeFailureClass = (typeof RUNTIME_FAILURE_CLASSES)[number];
+// support
+export declare const RUNTIME_QUOTA_SCOPES: readonly ['account', 'model'];
+// support
+export type RuntimeQuotaScope = (typeof RUNTIME_QUOTA_SCOPES)[number];
+// support
+export type TaskFailure = {
+    class: 'quota';
+    resetsAt?: string;
+    scope?: RuntimeQuotaScope;
+} | {
+    class: Exclude<RuntimeFailureClass, 'quota'>;
+};
+// support
+export declare const PREPARED_AGENT_MEMORY_MODES: readonly ['none', 'read', 'read-write'];
+// support
+export type PreparedAgentMemoryMode = (typeof PREPARED_AGENT_MEMORY_MODES)[number];
+// support
+export declare const RESULT_SCHEMA_INSTANCE_TYPES: readonly ["object", "array", "string", "number", "integer", "boolean", "null"];
+// support
+export type ResultSchemaInstanceType = (typeof RESULT_SCHEMA_INSTANCE_TYPES)[number];
+// support
+export interface ResultSchema {
+    readonly type?: ResultSchemaInstanceType | readonly ResultSchemaInstanceType[];
+    readonly properties?: {
+        readonly [name: string]: ResultSchema;
+    };
+    readonly required?: readonly string[];
+    readonly additionalProperties?: false;
+    readonly items?: ResultSchema;
+    readonly enum?: readonly unknown[];
+    readonly const?: unknown;
+    readonly oneOf?: readonly ResultSchema[];
+    readonly minLength?: number;
+    readonly maxLength?: number;
+    readonly minItems?: number;
+    readonly maxItems?: number;
+    readonly minimum?: number;
+    readonly maximum?: number;
+    readonly description?: string;
+}
+// support
+export type TerminalProjectionSelection = {
+    mode: 'none';
+} | {
+    mode: 'result-document';
+    contract: string;
+    schema: ResultSchema;
+};
+// support
+export declare const TASK_DECLINE_CODES: readonly ['agent_home_writer_busy', 'agent_home_reader_busy', 'sealed_key_unavailable', 'sealed_open_failed', 'sealed_content_mac_mismatch', 'sealing_policy_mismatch', 'native_sessions_unsupported', 'agent_memory_selection_invalid', 'native_sessions_selection_invalid', 'invalid_request', 'model_unavailable', 'runtime_unavailable', 'offer_capability_missing', 'preparation_store_unavailable', 'agent_memory_commit_unavailable', 'agent_memory_unavailable', 'tool_authorization_unsupported', 'file_scope_conflicts_with_all', 'file_scope_unsupported', 'result_contract_unknown', 'preparation_lane_unconfigured', 'preparation_result_schema_mismatch', 'preparation_not_found', 'preparation_not_ready', 'preparation_device_mismatch', 'preparation_agent_mismatch', 'preparation_profile_revision_mismatch', 'preparation_policy_revision_mismatch', 'preparation_request_digest_mismatch', 'preparation_artifact_digest_mismatch', 'agent_memory_mismatch', 'preparation_runtime_identity_mismatch', 'preparation_tool_set_mismatch', 'preparation_tool_binding_digest_mismatch', 'preparation_observation_digest_mismatch', 'preparation_tool_surface_unfingerprintable', 'preparation_already_pinned', 'input_preparation_unconfigured', 'bad_request', 'authority_unavailable', 'scope_denied', 'policy_revision_mismatch', 'runtime_identity_unavailable', 'unsupported_input', 'limit_exceeded', 'request_conflict', 'not_found', 'counter_unavailable', 'counter_interrupted', 'durable_write_failed', 'cancelled', 'context_unresolvable', 'context_hash_mismatch', 'toolsets_unobservable', 'deadline_elapsed', 'observation_drift', 'rpc_frame_too_large', 'input_preparation_record_log_unsupported', 'reader_session_unavailable', 'coordinator_unsupported'];
+// support
+export type TaskDeclineCode = (typeof TASK_DECLINE_CODES)[number];
 // ==== @byok-sdk/client dist/runtime-detection.d.ts ====
 import type { RuntimeUpgradeAdvice } from './runtime/runtime-releases.js';
 import type { RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
-import type { ExecutionTarget, RuntimeId } from '@byok-sdk/protocol';
+import { type ExecutionTarget, type RuntimeId } from './runtime-contract/types.js';
 import { type ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
 import { type RuntimeAdapter, type RuntimeAdapterDescriptor, type RuntimeDetectResult, type RuntimeDetectionRefusalReason, type RuntimeExecutableSource, type RuntimeVersionVerdict } from './types.js';
 export type RuntimeVersionChangeDirection = 'upgrade' | 'downgrade' | 'changed' | 'unknown';
@@ -5913,7 +6113,7 @@ export declare function taskRuntimeTarget(descriptor: Pick<RuntimeAdapterDescrip
     lane: 'harness';
 }>;
 // ==== @byok-sdk/client dist/runtime-failure.d.ts ====
-import type { TaskFailure } from '@byok-sdk/protocol';
+import { type TaskFailure } from './runtime-contract/types.js';
 export type RuntimeFailurePhase = 'start' | 'run';
 export type RuntimeRetryDisposition = 'retryable' | 'non-retryable';
 export type RuntimeDisposalStage = 'signal' | 'quiescence' | 'cleanup';
@@ -6376,7 +6576,7 @@ export type { WindowsLogonRegistry } from '../windows-logon-registry.js';
 import type { RuntimeAdapterDescriptor } from '../types.js';
 export declare const stubRuntimeDescriptor: RuntimeAdapterDescriptor;
 // ==== @byok-sdk/client dist/tool-authorization.d.ts ====
-import type { AgentRef } from './agent-home.js';
+import type { AgentRef } from './runtime-contract/types.js';
 export type ToolAuthorizationMode = 'auto' | 'all';
 // support
 export type ToolFileAccess = 'read' | 'write';
@@ -6515,12 +6715,10 @@ import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
 import type { ExecutionScratch } from './daemon/retention/scratch.js';
 import type { NativeInteractionCapabilities, NativeInteractionChannel } from './native-interactions.js';
 import type { ToolAuthorizationGate } from './tool-authorization.js';
-import type { PreparedAgentMemoryMode } from '@byok-sdk/protocol';
 import type { PreparedAgentMemoryState } from './agent-memory/prepared-agent-memory.js';
 import type { ContentHash } from '@byok-sdk/core';
-import type { AgentEvent, DefaultModelSelectionMode, HarnessSelection, SelectionMode, SkillId, TaskDeclineCode, TaskOfferPlainPayload } from '@byok-sdk/protocol';
+import type { AgentEvent, AgentRef, DefaultModelSelectionMode, ExecutionTarget, HarnessSelection, PreparedAgentMemoryMode, RuntimeTaskInstruction, RuntimeTaskLimits, SelectionMode, SkillId, TaskDeclineCode, TerminalProjectionSelection } from './runtime-contract/types.js';
 import type { InputPreparationModelV1 } from './input-preparation.js';
-import type { AgentRef } from './agent-home.js';
 import type { McpToolsetServerObservation } from './mcp/observation.js';
 export interface RuntimeInputImage {
     readonly path: string;
@@ -6530,16 +6728,17 @@ export interface RuntimeInputOptions {
     readonly inputId?: string;
     readonly images?: readonly RuntimeInputImage[];
 }
-export type RuntimeTaskInput = Pick<TaskOfferPlainPayload, 'target' | 'limits'> & {
-    instruction: NonNullable<TaskOfferPlainPayload['instruction']>;
+export interface RuntimeTaskInput {
+    target: ExecutionTarget;
+    limits?: RuntimeTaskLimits;
+    instruction: RuntimeTaskInstruction;
     images?: readonly RuntimeInputImage[];
     effort?: string;
     serviceTier?: string;
     serviceTierFallback?: 'default';
     modelId?: string;
     sessionRef?: string;
-};
-export type { AgentEgressPolicy } from '@byok-sdk/protocol';
+}
 // support
 export declare const RUNTIME_DETECTION_FAILURE_KINDS: readonly ['not-found', 'not-executable', 'timeout', 'probe-failed', 'refused'];
 export type RuntimeVersionSpec = {
@@ -6868,7 +7067,7 @@ export interface RuntimePreparedLaunchExpectationV1 {
 }
 // support
 export interface RuntimePreparedLaunchV1 {
-    readonly terminalProjection?: import('@byok-sdk/protocol').TerminalProjectionSelection;
+    readonly terminalProjection?: TerminalProjectionSelection;
     readonly agentMemory: PreparedAgentMemoryMode;
     readonly memory: PreparedAgentMemoryState | null;
     readonly reference: RuntimePreparedLaunchReferenceV1;

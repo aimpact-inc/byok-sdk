@@ -7,7 +7,7 @@ import type { spawn as nodeSpawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { acpCapabilities, NpmAcpTransport } from '../npm-acp/transport.js';
-import type { AgentEvent, HarnessSelection, TaskFailure } from '@byok-sdk/protocol';
+import type { AgentEvent, HarnessSelection, TaskFailure } from '../../runtime-contract/types.js';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import type { McpEventIdentities } from '../../mcp/event-identity.js';
 import {

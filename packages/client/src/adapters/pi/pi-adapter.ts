@@ -14,7 +14,7 @@ import path, { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
 import type {
   ProviderProfileBinding,
-} from '@byok-sdk/protocol';
+} from '../../runtime-contract/types.js';
 import {
   freezeRuntimeAdapterDescriptor,
   type RuntimeAdapter,
