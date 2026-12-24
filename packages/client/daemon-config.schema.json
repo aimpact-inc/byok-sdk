@@ -1784,11 +1784,6 @@
       "x-byok-surface": "embedded-only",
       "not": {},
       "description": "B-P2 local primitive: the task-free `input_preparation.*` control surface\n(`docs/researches/runtime-input-preparation-contract.md` §10.3).\n\nOFF by default. An absent section keeps the whole feature disabled and\nmakes all three methods answer `input_preparation_unconfigured` — there is\nno default limits policy and no default authority, by the Owner-approved\nlimits boundary of 2026-09-14. The counter inside the section is\nOPTIONAL: without one, preparations settle on the compiler's own byte\nevidence. A PRESENT section with an\ninvalid policy is a construction error, the same discipline\n`deviceAssertion` and the presence cadence already follow: a daemon that\nstarts with an allowance nobody validated is a daemon whose operator\nbelieves a limit is in force."
-    },
-    "providerProvisioning": {
-      "x-byok-surface": "embedded-only",
-      "not": {},
-      "description": "Host consumer for the task-free `provider.provisioning.available` notice\n(sealed provider provisioning). See ProviderProvisioningHandler.\n\nOFF by default, and the `provider-provisioning.v1` capability is advertised\nonly while a handler is present, so a Host never enqueues a notice this\ndaemon cannot consume. A notice that arrives anyway (a stale row, or a\nsender that ignored the capability) is NOT acknowledged: the daemon throws,\nthe mailbox row is retained and the cursor stays behind it.\n\nThe handler receives only `{ requestId }` and resolves with the Host's\ndurable terminal readback; the cursor advances only after that readback\nvalidates against this tenant, device and request."
     }
   },
   "required": [

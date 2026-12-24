@@ -16,7 +16,7 @@ import type { HeldOffers } from './held-offers.js';
  * The last stage of `runStartUnderLease` (#926), synchronous: builds this
  * start's connection manager — its transport, settlement and inbound routing.
  */
-export function createStartConnection(daemonScope: DaemonScope, heldOffers: HeldOffers, run: Pick<StartRun & StartLanes & StartTerminals & StartEnvelopes, 'record' | 'capabilities' | 'harnesses' | 'runtimeUnavailable' | 'handleAgentHomeProjectionEnvelope' | 'handleAgentInputPreparationEnvelope' | 'handleProviderProvisioningEnvelope' | 'handleE2eeKeyPackageEnvelope' | 'handleAgentEgressEnvelope' | 'handleAgentContentReadEnvelope' | 'activePressureEngine' | 'journalIdentity' | 'activeJournal' | 'refuseOverBoundEnvelope' | 'resultReplyRecoveryTasks' | 'sendEnvelope' | 'opened' | 'replayRecoveryTerminals' | 'replaceRefusedTerminal' | 'sealedRun' | 'settleClaim'>) {
+export function createStartConnection(daemonScope: DaemonScope, heldOffers: HeldOffers, run: Pick<StartRun & StartLanes & StartTerminals & StartEnvelopes, 'record' | 'capabilities' | 'harnesses' | 'runtimeUnavailable' | 'handleAgentHomeProjectionEnvelope' | 'handleAgentInputPreparationEnvelope' | 'handleE2eeKeyPackageEnvelope' | 'handleAgentEgressEnvelope' | 'handleAgentContentReadEnvelope' | 'activePressureEngine' | 'journalIdentity' | 'activeJournal' | 'refuseOverBoundEnvelope' | 'resultReplyRecoveryTasks' | 'sendEnvelope' | 'opened' | 'replayRecoveryTerminals' | 'replaceRefusedTerminal' | 'sealedRun' | 'settleClaim'>) {
   const {
     daemonState, config, localAgentRelease, toolsetRegistry, cursorStore, observer, terminalCommits,
     overrides, outbound, setLifecycle, applyCapabilityDeclaration, runPresenceDiscovery, notifyCapabilitySettlement,
@@ -24,7 +24,7 @@ export function createStartConnection(daemonScope: DaemonScope, heldOffers: Held
   } = daemonScope;
   const {
     record, capabilities, harnesses, runtimeUnavailable, handleAgentHomeProjectionEnvelope,
-    handleAgentInputPreparationEnvelope, handleProviderProvisioningEnvelope,
+    handleAgentInputPreparationEnvelope,
     handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope,
     handleAgentContentReadEnvelope, activePressureEngine, journalIdentity, activeJournal,
     refuseOverBoundEnvelope, resultReplyRecoveryTasks, sendEnvelope, opened, replayRecoveryTerminals,
@@ -75,7 +75,6 @@ export function createStartConnection(daemonScope: DaemonScope, heldOffers: Held
       observer.handleInboundEnvelope(envelope);
       if (await handleAgentHomeProjectionEnvelope(envelope)) return;
       if (await handleAgentInputPreparationEnvelope(envelope)) return;
-      if (await handleProviderProvisioningEnvelope(envelope)) return;
       if (await handleE2eeKeyPackageEnvelope(envelope)) return;
       if (await handleAgentEgressEnvelope(envelope)) return;
       if (await handleAgentContentReadEnvelope(envelope)) return;

@@ -242,15 +242,6 @@ export type {
   AgentReliableEgressInput,
 } from './daemon/create-daemon.js';
 export {
-  ProviderProvisioningNoticeError,
-  PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS,
-} from './daemon/provider-provisioning.js';
-export type {
-  ProviderProvisioningHandler,
-  ProviderProvisioningNotice,
-  ProviderProvisioningNoticeFailureReason,
-} from './daemon/provider-provisioning.js';
-export {
   AgentMemorySnapshotLimitError,
   AgentMemoryRevisionConflictError,
   isAgentMemorySecureFilesystemAvailable,

@@ -16,10 +16,9 @@ import type { StartTerminals } from './start-terminals.js';
 /**
  * The fifth stage of `runStartUnderLease` (#926), synchronous: builds the
  * recovery-terminal replay and the handlers for the Agent home projection,
- * input preparation, provider provisioning, E2EE key package,
- * egress and content-read envelopes.
+ * input preparation, E2EE key package, egress and content-read envelopes.
  */
-export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartRun & StartLanes & StartTerminals, 'resultReplyRecoveryTasks' | 'activeJournal' | 'journalIdentity' | 'recordRecoveryFailure' | 'replaceRefusedTerminal' | 'agentHomeProjectionCompletion' | 'handleRemoteInputPreparation' | 'processProviderProvisioningNotice' | 'record' | 'capabilities' | 'blobClient'>) {
+export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartRun & StartLanes & StartTerminals, 'resultReplyRecoveryTasks' | 'activeJournal' | 'journalIdentity' | 'recordRecoveryFailure' | 'replaceRefusedTerminal' | 'agentHomeProjectionCompletion' | 'handleRemoteInputPreparation' | 'record' | 'capabilities' | 'blobClient'>) {
   const {
     daemonState, terminalCommits, overrides, observer, agentHomeManager, memberStatus, logMember,
     config, agentSessionHandoffs, egressPolicy, agentContentReadPolicies, dispatchReliableRecord,
@@ -27,8 +26,7 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
   const {
     resultReplyRecoveryTasks, activeJournal, journalIdentity, recordRecoveryFailure,
     replaceRefusedTerminal, agentHomeProjectionCompletion, handleRemoteInputPreparation,
-    processProviderProvisioningNotice, record, capabilities,
-    blobClient,
+    record, capabilities, blobClient,
   } = run;
   const runSignal = daemonState.blobLifecycleAbort!.signal;
   // Both prerequisites survive process death in their existing authorities:
@@ -94,19 +92,10 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
     await handleRemoteInputPreparation(envelope.payload);
     return true;
   };
-  const handleProviderProvisioningEnvelope = async (envelope: Envelope): Promise<boolean> => {
-    if (envelope.type !== 'provider.provisioning.available') return false;
-    // Task-free and never journaled: it is consumed here, ahead of the
-    // journal append below, and resolves only on a durable terminal
-    // readback. Any throw keeps the row and the cursor for redelivery.
-    await processProviderProvisioningNotice(envelope.payload);
-    return true;
-  };
   const handleE2eeKeyPackageEnvelope = async (envelope: Envelope): Promise<boolean> => {
     if (envelope.type !== 'e2ee.key_package.available') return false;
-    // Task-free and never journaled, like provisioning. It throws only when a
-    // Host read fails or times out, which keeps the row; a final Host answer
-    // is acknowledged.
+    // Task-free and never journaled. It throws only when a Host read fails or
+    // times out, which keeps the row; a final Host answer is acknowledged.
     await processE2eeKeyPackageNotice(envelope.payload, memberStatus(), logMember);
     return true;
   };
@@ -245,7 +234,6 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
   };
   return {
     replayRecoveryTerminals, handleAgentHomeProjectionEnvelope, handleAgentInputPreparationEnvelope,
-    handleProviderProvisioningEnvelope,
     handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope, handleAgentContentReadEnvelope,
   };
 }

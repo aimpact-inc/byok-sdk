@@ -1670,10 +1670,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
     "inputPreparation": {
       "x-byok-surface": "embedded-only",
       "not": {}
-    },
-    "providerProvisioning": {
-      "x-byok-surface": "embedded-only",
-      "not": {}
     }
   },
   "required": [

@@ -1,8 +1,7 @@
 /**
  * #654 E2d-2: the daemon consumes `e2ee.key_package.available` before the
- * journal, like `provider.provisioning.available`. It keeps the row while
- * the member resumes or a Host read fails, and acknowledges every other end,
- * a final Host answer included.
+ * journal. It keeps the row while the member resumes or a Host read fails,
+ * and acknowledges every other end, a final Host answer included.
  */
 import { testScratchRoot } from './fixtures/execution-scratch';
 import { randomUUID } from 'node:crypto';
