@@ -22,7 +22,7 @@ describe('task event read lifetime', () => {
   });
 
   async function dispatch() {
-    byok = createByokServer({ productId: 'event-retention' });
+    byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'event-retention' });
     const started = await startServer(byok);
     server = started.server;
     const daemon = await connectFakeDaemonLongPoll(started.baseUrl, byok, { productId: 'event-retention' });
@@ -57,7 +57,10 @@ describe('task event read lifetime', () => {
     const live = handle.events()[Symbol.asyncIterator]();
     expect((await live.next()).value).toMatchObject({ kind: 'state', state: 'Offered' });
     const pending = live.next();
+    const waiting = handle.result();
+    waiting.catch(() => undefined);
     await byok!.close();
+    await expect(waiting).rejects.toThrow(/server closed/);
     expect(await pending).toEqual({ value: undefined, done: true });
     for (let i = 0; i < 3; i += 1) expect(await collect(handle.events())).toEqual([]);
     await expect(handle.result()).rejects.toThrow(/server closed/);

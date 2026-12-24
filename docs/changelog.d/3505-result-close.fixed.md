@@ -1,0 +1,1 @@
+- **Fixed (server, #3505).** `TaskHandle.result()` of a SQLite Host now rejects with `server closed before task … reached a terminal` when the Host closes, also for a call that was already waiting. It rejected with the storage error `SQLite embedded composition is closed`, which is now the `cause`.
