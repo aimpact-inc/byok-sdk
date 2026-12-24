@@ -17,7 +17,7 @@ for (let index = 0; index < argv.length; index++) {
   if (argv[index] === '-c') {
     const value = argv[++index];
     const equal = value.indexOf('=');
-    overrides.set(value.slice(0, equal), JSON.parse(value.slice(equal + 1)));
+    overrides.set(value.slice(0, equal), value.slice(equal + 1));
   }
 }
 assert.equal(argv[0], 'app-server', 'fixture supports only app-server');
