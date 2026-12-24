@@ -65,8 +65,8 @@ appliesTo:
 | Host 下发的技能包 | 本机技能库和它用的检查 |
 | Host 发起的记忆修改和投影 | 做梦用的 `agentMemoryCommit` 和 agent 自己的记忆工具 |
 | Host 下发加密的 provider key | `core` 里的封装和拆封 |
-| 内存版 store | SQLite 和 Postgres 两套 |
-| 程序的升级和回滚 | 后台服务的安装和启停、版本标识 |
+| 内存版 store 里和 SQLite、Postgres 重复的部分，以及 `storage: { kind: 'memory' }` | SQLite 和 Postgres 两套；SQLite 组装现在还靠内存的部件（配对码、nonce、在线状态等），到改表结构时再定 |
+| 程序的升级和回滚：`upgrade apply`、`rollback`、`recover`、`status` | `upgrade check`，AiphaBee 的更新脚本在用；后台服务的安装和启停；版本标识 |
 
 依据：[byok-rust 的 ADR-0012](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0012-placement-of-remaining-features.md) 和 [ADR-0003](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0003-one-kernel-one-commit.md) 第 6 条，以及 AiphaBee 和 Salesko 的产品代码里没有调用。npm 上有没有别人在用，查不到。
 
