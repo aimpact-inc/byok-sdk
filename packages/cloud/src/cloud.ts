@@ -59,7 +59,6 @@ import {
   type CoreStores,
   type DevicePrincipal,
   type PresenceHint,
-  type SkillPackStore,
   type TenantId,
   type TenantReadiness,
 } from '@byok-sdk/core';
@@ -92,8 +91,6 @@ import {
   BYOK_E2EE_KEY_PACKAGES_PATH,
   BYOK_E2EE_MEMBER_KEY_PATH,
   BYOK_E2EE_PAIRING_MAC_PATH,
-  BYOK_SKILL_PACK_FILE_ROUTE,
-  BYOK_SKILL_PACKS_PATH,
   BYOK_TOKEN_PATH,
   type Envelope,
   type AgentEgressPolicy,
@@ -162,11 +159,6 @@ import {
   DEFAULT_BOARD_STREAM_RECONCILIATION_INTERVAL_MS,
 } from './handlers/board.js';
 import { presencePublishHandler } from './handlers/presence.js';
-import {
-  DEFAULT_SKILL_PACK_PAGE_LIMIT,
-  skillPackFileHandler,
-  skillPackListHandler,
-} from './handlers/skill-packs.js';
 import {
   DEFAULT_MAX_E2EE_REQUEST_BYTES,
   e2eeMemberChainAppendHandler,
@@ -251,13 +243,6 @@ export interface ByokCloudOptions {
   readonly truthCommitter?: TruthCommitter;
   /** Content-hash keyed object GET grants for object-backed truth bodies. */
   readonly truthObjectDownloads?: TruthObjectDownloads;
-  /**
-   * Tenant-scoped skill pack catalogue. OPTIONAL, and absent is a first-class
-   * answer: a deployment that distributes no declarative content supplies
-   * nothing here and declares no `skills.pack`. Supplied exactly when the
-   * deployment declares the capability (ADR-010), like the byte proxy above.
-   */
-  readonly skillPacks?: SkillPackStore;
   readonly crypto: CloudCrypto;
   readonly tokenSigner: TokenSigner;
   readonly clock: Clock;
@@ -333,7 +318,6 @@ export interface ByokCloudOptions {
   readonly maxTruthRequestBytes?: number;
   /** Byte cap of one E2EE member device write. The default fits one full chain append (64 entries of 64 KiB). */
   readonly maxE2eeRequestBytes?: number;
-  readonly skillPackPageLimit?: number;
 }
 
 /** The unauthenticated routes {@link ByokCloudOptions.publicRouteLimiter} guards. */
@@ -1168,25 +1152,6 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
     registry.register({ method: 'GET', path: BYOK_E2EE_CHAIN_PATH, class: 'device' }, e2eeMemberChainReadHandler(e2eeDeps));
     registry.register({ method: 'GET', path: BYOK_E2EE_KEY_PACKAGES_PATH, class: 'device' }, e2eeScopeKeyPackageReadHandler(e2eeDeps));
     registry.register({ method: 'GET', path: BYOK_E2EE_PAIRING_MAC_PATH, class: 'device' }, e2eePairingMacReadHandler(e2eeDeps));
-  }
-
-  // Skill packs: the store and the declaration come together; either without
-  // the other is refused at construction (`assertDeclarationMatchesPorts`).
-  const skillPacks = options.skillPacks;
-  if (skillPacks !== undefined && declares(declaration, CLOUD_CAPABILITIES.skillPacks)) {
-    const skillPackDeps = {
-      ...deviceRouteDeps,
-      skillPacks,
-      pageLimit: options.skillPackPageLimit ?? DEFAULT_SKILL_PACK_PAGE_LIMIT,
-    };
-    registry.register(
-      { method: 'GET', path: BYOK_SKILL_PACKS_PATH, class: 'device' },
-      skillPackListHandler(skillPackDeps),
-    );
-    registry.register(
-      { method: 'GET', path: BYOK_SKILL_PACK_FILE_ROUTE, class: 'device' },
-      skillPackFileHandler(skillPackDeps),
-    );
   }
 
   if (declares(declaration, CLOUD_CAPABILITIES.blobsPresigned)) {

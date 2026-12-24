@@ -17,12 +17,12 @@ describe.runIf(process.env.CI === 'true')('Host skills store', () => {
     expect(await readdir(root)).toEqual([]);
   });
 
-  it('round-trips folder and pack references and replaces the library on write', async () => {
+  it('round-trips folder references and replaces the library on write', async () => {
     const { root, store } = await fixture();
     const file = path.join(root, 'host', 'skills.json');
     const next: SkillsFile = {
       schemaVersion: 1,
-      skills: { local: { path: path.join(root, 'uninstalled-skill') }, bundled: { pack: 'uninstalled-pack' } },
+      skills: { local: { path: path.join(root, 'uninstalled-skill') } },
     };
     await store.write(next);
     expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(next);

@@ -285,8 +285,6 @@
 //   InputPreparationToolV1 -> dist/input-preparation.d.ts
 //   InputPreparationUserMessageV1 -> dist/input-preparation.d.ts
 //   InspectDaemonStoresInput -> dist/diagnostics/store-compatibility.d.ts
-//   InstallSkillPacksOptions -> dist/daemon/skill-pack-installer.d.ts
-//   InstalledSkillPack -> dist/daemon/skill-pack-installer.d.ts
 //   JOURNAL_DB_FILENAME -> dist/daemon/journal/sqlite-journal.d.ts
 //   JOURNAL_QUARANTINE_DIRNAME -> dist/daemon/journal/sqlite-journal.d.ts
 //   JournalClosedError -> dist/daemon/journal/journal.d.ts
@@ -477,13 +475,6 @@
 //   SIGN_IN_ARGS -> dist/accounts/account-sign-in.d.ts
 //   SIGN_IN_ORIGINS -> dist/accounts/account-sign-in.d.ts
 //   SIGN_IN_TIMEOUT_MS -> dist/accounts/account-sign-in.d.ts
-//   SKILL_PACKS_CAPABILITY -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACKS_DIRNAME -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACK_AUDIT_FILENAME -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACK_INSTALL_ERROR_CODES -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACK_LOCK_FILENAME -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACK_LOCK_SCHEMA -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACK_RESPONSE_MAX_BYTES -> dist/daemon/skill-pack-installer.d.ts
 //   SKILL_PROJECTION_INTEGRITY_REASONS -> dist/daemon/skill-projection.d.ts
 //   SKILL_REGISTRY_ERROR_CODES -> dist/daemon/skill-registry.d.ts
 //   SUGGESTED_RUNTIME_VERSIONS_URL -> dist/runtime/oar-suggested-versions.d.ts
@@ -534,16 +525,11 @@
 //   SignInView -> dist/accounts/account-sign-in.d.ts
 //   SkillConfigInput -> dist/daemon/skill-registry.d.ts
 //   SkillEntryStatus -> dist/types.d.ts
-//   SkillPackInstallError -> dist/daemon/skill-pack-installer.d.ts
-//   SkillPackInstallErrorCode -> dist/daemon/skill-pack-installer.d.ts
-//   SkillPackInstallResult -> dist/daemon/skill-pack-installer.d.ts
-//   SkillPackLock -> dist/daemon/skill-pack-installer.d.ts
 //   SkillProjectionIntegrityError -> dist/daemon/skill-projection.d.ts
 //   SkillProjectionIntegrityReason -> dist/daemon/skill-projection.d.ts
 //   SkillRegistry -> dist/daemon/skill-registry.d.ts
 //   SkillRegistryError -> dist/daemon/skill-registry.d.ts
 //   SkillRegistryErrorCode -> dist/daemon/skill-registry.d.ts
-//   SkillRegistryOptions -> dist/daemon/skill-registry.d.ts
 //   SkillRegistrySnapshot -> dist/daemon/skill-registry.d.ts
 //   SkillRegistryStatus -> dist/types.d.ts
 //   SkillReloadReceipt -> dist/types.d.ts
@@ -634,7 +620,6 @@
 //   inspectDeviceEnrollmentClear -> dist/daemon/enrollment-clear.d.ts
 //   inspectServiceLogs -> dist/lifecycle/service-log.d.ts
 //   inspectStoreServiceState -> dist/lifecycle/store-service-state.d.ts
-//   installSkillPacks -> dist/daemon/skill-pack-installer.d.ts
 //   isAgentMemorySecureFilesystemAvailable -> dist/daemon/agent-memory.d.ts
 //   isDaemonHaltReason -> dist/daemon/daemon-lifecycle.d.ts
 //   isDaemonRecordKind -> dist/daemon/daemon-record.d.ts
@@ -682,7 +667,6 @@
 //   sealRuntimeOperationManifest -> dist/types.d.ts
 //   serviceEnvironmentStatus -> dist/login-shell-environment.d.ts
 //   signInUrl -> dist/accounts/account-sign-in.d.ts
-//   skillPacksRoot -> dist/daemon/skill-pack-installer.d.ts
 //   stableAgentHomeOwnerId -> dist/agent-home.d.ts
 //   startMcpLoopbackFrontHost -> dist/mcp/loopback-fronts.d.ts
 //   startMcpLoopbackGateway -> dist/mcp/loopback-gateway.d.ts
@@ -2473,10 +2457,9 @@ export interface DaemonEffectiveMcpServer {
 }
 export interface DaemonEffectiveSkill {
     readonly id: SkillId;
-    readonly sourceKind: 'path' | 'pack';
+    readonly sourceKind: 'path';
     readonly name: string;
     readonly contentHash: ContentHash;
-    readonly packVersion?: string;
 }
 export interface DaemonEffectiveSkills {
     readonly revision: string;
@@ -3972,7 +3955,6 @@ export interface StorageBudgetInput {
 export interface StorageConfig {
     scratchRoot?: string;
     budget?: StorageBudgetInput;
-    skillPackDataDirs?: readonly string[];
     retention?: {
         sweepIntervalMs?: number;
         pressureSweepIntervalMs?: number;
@@ -3998,7 +3980,6 @@ export declare const DEFAULT_RETENTION_TTL_MS: Readonly<Record<ExpiringClassId, 
 export declare function resolveStorageConfig(storeDir: string, input?: StorageConfig): Readonly<{
     scratchRoot: string;
     budget: StorageBudget | undefined;
-    skillPackDataDirs: readonly string[];
     sweepIntervalMs: number;
     pressureSweepIntervalMs: number;
     maxDeletionsPerPass: number;
@@ -4018,7 +3999,6 @@ export declare function resolveStorageConfig(storeDir: string, input?: StorageCo
         "pi-session-dir": number;
         "reader-run": number;
         "session-ledger": number;
-        "skill-pack-old": number;
         "terminal-evidence": number;
     }>;
 }>;
@@ -4029,9 +4009,9 @@ export declare class LocalStorageEmergencyError extends Error {
 }
 // ==== @byok-sdk/client dist/daemon/retention/registry.d.ts ====
 // support
-export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'agent-result', 'home-temp', 'skill-pack-old', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store'];
+export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'agent-result', 'home-temp', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store'];
 // support
-export declare const PROTECTED_CLASS_IDS: readonly ['journal', 'quarantine', 'owned-processes', 'durable-replica-live', 'agent-content', 'byok-authority', 'agent-home-lease', 'skill-pack-current', 'store-authority', 'runtime-session-external'];
+export declare const PROTECTED_CLASS_IDS: readonly ['journal', 'quarantine', 'owned-processes', 'durable-replica-live', 'agent-content', 'byok-authority', 'agent-home-lease', 'store-authority', 'runtime-session-external'];
 export type ExpiringClassId = typeof EXPIRING_CLASS_IDS[number];
 export type ProtectedClassId = typeof PROTECTED_CLASS_IDS[number];
 export type RetentionClassId = ExpiringClassId | ProtectedClassId;
@@ -4090,57 +4070,6 @@ export interface RetentionSnapshot {
     readonly classes: readonly ClassUsage[];
     readonly lastSweep: SweepReport | null;
 }
-// ==== @byok-sdk/client dist/daemon/skill-pack-installer.d.ts ====
-import { type CapabilityDeclaration } from '@byok-sdk/core';
-import type { AuthManager } from './auth-manager.js';
-export declare const SKILL_PACKS_CAPABILITY = "skills.pack";
-export declare const SKILL_PACKS_DIRNAME = "skill-packs";
-export declare const SKILL_PACK_LOCK_FILENAME = "lock.json";
-export declare const SKILL_PACK_AUDIT_FILENAME = "audit.jsonl";
-export declare const SKILL_PACK_LOCK_SCHEMA = "byok-skill-pack-lock-v1";
-export declare const SKILL_PACK_RESPONSE_MAX_BYTES: number;
-export declare const SKILL_PACK_INSTALL_ERROR_CODES: readonly ['capability_unavailable', 'transport_failed', 'response_invalid', 'response_too_large', 'manifest_invalid', 'content_rejected', 'store_unsafe'];
-export type SkillPackInstallErrorCode = (typeof SKILL_PACK_INSTALL_ERROR_CODES)[number];
-export declare class SkillPackInstallError extends Error {
-    readonly code: SkillPackInstallErrorCode;
-    readonly packName: string | undefined;
-    constructor(code: SkillPackInstallErrorCode, message: string, options?: {
-        cause?: unknown;
-        packName?: string;
-    });
-}
-export interface SkillPackLock {
-    readonly schema: typeof SKILL_PACK_LOCK_SCHEMA;
-    readonly name: string;
-    readonly version: string;
-    readonly description: string;
-    readonly content_hash: string;
-    readonly source: string;
-    readonly installed_at: string;
-    readonly files: readonly {
-        readonly path: string;
-        readonly sha256: string;
-        readonly bytes: number;
-    }[];
-}
-export interface InstalledSkillPack {
-    readonly name: string;
-    readonly lock: SkillPackLock;
-    readonly directory: string;
-}
-export interface InstallSkillPacksOptions {
-    readonly dataDir: string;
-    readonly serverUrl: string;
-    readonly auth: AuthManager;
-    readonly declaration: CapabilityDeclaration;
-    readonly signal?: AbortSignal;
-}
-export interface SkillPackInstallResult {
-    readonly installed: readonly InstalledSkillPack[];
-    readonly unchanged: readonly string[];
-}
-export declare function skillPacksRoot(dataDir: string): string;
-export declare function installSkillPacks(options: InstallSkillPacksOptions): Promise<SkillPackInstallResult>;
 // ==== @byok-sdk/client dist/daemon/skill-projection.d.ts ====
 export declare const SKILL_PROJECTION_INTEGRITY_REASONS: readonly ['target_unsafe', 'root_missing', 'root_unsafe', 'symlink_detected', 'hardlink_detected', 'unexpected_entry', 'unexpected_file', 'file_missing', 'file_size_mismatch', 'file_hash_mismatch', 'file_changed_during_read', 'path_unsafe'];
 export type SkillProjectionIntegrityReason = (typeof SKILL_PROJECTION_INTEGRITY_REASONS)[number];
@@ -4157,7 +4086,7 @@ export declare class SkillProjectionIntegrityError extends Error {
 import { type ContentHash } from '@byok-sdk/core';
 import { type SkillId } from '@byok-sdk/protocol';
 import type { SkillRegistryStatus, SkillReloadReceipt, SkillSource } from '../types.js';
-export declare const SKILL_REGISTRY_ERROR_CODES: readonly ['invalid_config', 'invalid_skill_id', 'invalid_revision', 'path_not_absolute', 'path_not_found', 'path_unsafe', 'symlink_forbidden', 'hardlink_forbidden', 'unsupported_file_type', 'entry_missing', 'frontmatter_invalid', 'file_count_over_cap', 'file_over_cap', 'pack_over_cap', 'pack_not_installed', 'pack_corrupt', 'io_error'];
+export declare const SKILL_REGISTRY_ERROR_CODES: readonly ['invalid_config', 'invalid_skill_id', 'invalid_revision', 'path_not_absolute', 'path_not_found', 'path_unsafe', 'symlink_forbidden', 'hardlink_forbidden', 'unsupported_file_type', 'entry_missing', 'frontmatter_invalid', 'file_count_over_cap', 'file_over_cap', 'pack_over_cap', 'io_error'];
 export type SkillRegistryErrorCode = (typeof SKILL_REGISTRY_ERROR_CODES)[number];
 export declare class SkillRegistryError extends Error {
     readonly code: SkillRegistryErrorCode;
@@ -4173,9 +4102,6 @@ export declare class SkillRevisionConflictError extends Error {
     constructor(expectedRevision: string, actualRevision: string);
 }
 export type SkillConfigInput = Record<string, SkillSource> | undefined;
-export interface SkillRegistryOptions {
-    readonly dataDir?: string;
-}
 export interface PinnedSkillFile {
     readonly path: string;
     readonly sha256: ContentHash;
@@ -4184,12 +4110,10 @@ export interface PinnedSkillFile {
 export interface ResolvedSkillSnapshot {
     readonly id: SkillId;
     readonly source: SkillSource;
-    readonly sourceKind: 'file' | 'directory' | 'pack';
+    readonly sourceKind: 'file' | 'directory';
     readonly name: string;
     readonly description: string;
     readonly rootDir: string;
-    readonly packStoreRoot?: string;
-    readonly packVersion?: string;
     readonly files: readonly Readonly<PinnedSkillFile>[];
     readonly contentHash: ContentHash;
 }
@@ -4200,10 +4124,8 @@ export interface SkillRegistrySnapshot {
 }
 export declare class SkillRegistry {
     private state;
-    private readonly dataDir;
-    constructor(configured?: SkillConfigInput, options?: SkillRegistryOptions);
+    constructor(configured?: SkillConfigInput);
     snapshot(): SkillRegistrySnapshot;
-    pinnedPackDirectories(): ReadonlySet<string>;
     status(): SkillRegistryStatus;
     reload(skills: SkillConfigInput, expectedRevision: string): SkillReloadReceipt;
     private statusRows;
@@ -4784,7 +4706,7 @@ export { AGENT_CONTENT_READ_CAPABILITIES, } from './daemon/agent-content-read.js
 export type { AgentContentReadSurface, AgentContentReadDecision, AgentContentReadReason, AgentContentReadRoot, AgentContentReadPolicy, AgentContentReadPolicySelection, AgentContentReadRequest, AgentContentReadResult, AgentContentReadAllowed, AgentContentReadDenied, AgentContentSessionIdentity, AgentContentAuditReceipt, } from './daemon/agent-content-read.js';
 export { MCP_TOOLSET_VALIDATION_ERROR_CODES, McpToolsetValidationError, McpToolsetRevisionConflictError, McpToolsetDefinitionRevisionConflictError, type HostReservedToolsetConfigInput, type McpToolsetValidationErrorCode, type McpToolsetRefusalCode, } from './daemon/toolset-registry.js';
 export { SKILL_REGISTRY_ERROR_CODES, SkillRegistry, SkillRegistryError, SkillRevisionConflictError, } from './daemon/skill-registry.js';
-export type { PinnedSkillFile, ResolvedSkillSnapshot, SkillConfigInput, SkillRegistryErrorCode, SkillRegistryOptions, SkillRegistrySnapshot, } from './daemon/skill-registry.js';
+export type { PinnedSkillFile, ResolvedSkillSnapshot, SkillConfigInput, SkillRegistryErrorCode, SkillRegistrySnapshot, } from './daemon/skill-registry.js';
 export { SKILL_PROJECTION_INTEGRITY_REASONS, SkillProjectionIntegrityError, } from './daemon/skill-projection.js';
 export type { SkillProjectionIntegrityReason } from './daemon/skill-projection.js';
 export type { ProgressBatcherOptions } from './daemon/progress-batcher.js';
@@ -4817,8 +4739,6 @@ export type { DeviceCredentialBackend, DeviceCredentialConfig } from './daemon/d
 export type { DeviceEnrollment, DeviceEnrollmentIdentity, DeviceEnrollmentIdentityStatus, DeviceEnrollmentStatus, DeviceEnrollmentStatusOptions, } from './daemon/store.js';
 export { createStoredDeviceProofSigner, DeviceProofSignerError } from './daemon/device-proof-signer.js';
 export type { CreateStoredDeviceProofSignerOptions, DeviceProofRequest, DeviceProofSigner, DeviceProofSignerErrorCode, HostDeviceProofSigner, } from './daemon/device-proof-signer.js';
-export { SKILL_PACKS_CAPABILITY, SKILL_PACKS_DIRNAME, SKILL_PACK_AUDIT_FILENAME, SKILL_PACK_INSTALL_ERROR_CODES, SKILL_PACK_LOCK_FILENAME, SKILL_PACK_LOCK_SCHEMA, SKILL_PACK_RESPONSE_MAX_BYTES, SkillPackInstallError, installSkillPacks, skillPacksRoot, } from './daemon/skill-pack-installer.js';
-export type { InstallSkillPacksOptions, InstalledSkillPack, SkillPackInstallErrorCode, SkillPackInstallResult, SkillPackLock, } from './daemon/skill-pack-installer.js';
 export type { ConnectionState } from './daemon/connection-manager.js';
 export { DaemonTaskUnknownError, type DaemonTaskSettlement, type DaemonTaskTerminal } from './daemon/task-settlement.js';
 export { DAEMON_HALT_REASONS, DaemonHaltError, DaemonNotOpenError, isDaemonHaltReason } from './daemon/daemon-lifecycle.js';
@@ -6857,8 +6777,6 @@ export interface McpToolsetReloadReceipt {
 }
 export type SkillSource = {
     readonly path: string;
-} | {
-    readonly pack: string;
 };
 export interface SkillEntryStatus {
     readonly id: SkillId;
@@ -6866,7 +6784,6 @@ export interface SkillEntryStatus {
     readonly name: string;
     readonly description: string;
     readonly contentHash: ContentHash;
-    readonly packVersion?: string;
     readonly status: 'verified';
 }
 export interface SkillRegistryStatus {
@@ -6883,10 +6800,9 @@ export interface SkillReloadReceipt {
 }
 export interface ControlSkillEntryStatus {
     readonly id: SkillId;
-    readonly sourceKind: 'path' | 'pack';
+    readonly sourceKind: 'path';
     readonly name: string;
     readonly contentHash: ContentHash;
-    readonly packVersion?: string;
     readonly status: 'verified';
 }
 export interface ControlSkillRegistryStatus {

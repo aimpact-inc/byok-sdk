@@ -14,17 +14,10 @@ import type { ProjectedSkill } from '../types.js';
 import { atomicWriteFile } from '../util/atomic-write.js';
 import { compareCodeUnits } from '../util/compare-code-units.js';
 import { sameContent } from '../util/file-state.js';
-import {
-  acquirePathMutationGates,
-  withGateReleaseFailures,
-  type PathMutationGate,
-  type PathMutationGateAcquireOptions,
-} from '../util/path-mutation-gate.js';
 import type { PinnedSkillFile, ResolvedSkillSnapshot } from './skill-registry.js';
 
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
-const PACK_STORE_GATE_WAIT_MS = 1_000;
 
 export const SKILL_PROJECTION_INTEGRITY_REASONS = [
   'target_unsafe',
@@ -196,7 +189,7 @@ async function assertSourceRootCanonical(skill: ResolvedSkillSnapshot): Promise<
 }
 
 /**
- * Walks a directory/pack skill root to verify that no unexpected files,
+ * Walks a directory skill root to verify that no unexpected files,
  * symlinks, or non-regular entries appeared and no pinned files disappeared.
  */
 async function verifyDirectoryTreeMatchesPinned(skill: ResolvedSkillSnapshot): Promise<void> {
@@ -561,15 +554,10 @@ async function readVerifiedPinnedFile(
  * Copies bytes (never symlinks) for each resolved skill into
  * `<targetRootDir>/<index>-<id>/` (`0700` dirs, `0600` files, atomic write),
  * re-verifying every pinned file against its snapshot before writing.
- *
- * `{ pack }` sources hold `acquirePathMutationGate({ scope: 'skill-pack-store' })`
- * across verification and reads so concurrent pack installs or retention sweeps
- * cannot race the pinned revision directory.
  */
 export async function projectResolvedSkills(
   skills: readonly ResolvedSkillSnapshot[],
   targetRootDir: string,
-  gateWait: Pick<PathMutationGateAcquireOptions, 'deadlineMs' | 'signal'> = {},
 ): Promise<readonly ProjectedSkill[]> {
   if (typeof targetRootDir !== 'string' || targetRootDir.trim().length === 0 || !path.isAbsolute(targetRootDir) || /[\u0000\r\n]/u.test(targetRootDir)) {
     throw new SkillProjectionIntegrityError(
@@ -580,24 +568,7 @@ export async function projectResolvedSkills(
   }
   if (skills.length === 0) return Object.freeze([]);
 
-  const packStoreRoots = [
-    ...new Set(
-      skills
-        .filter((skill) => skill.sourceKind === 'pack')
-        .map((skill) => skill.packStoreRoot ?? path.dirname(path.dirname(skill.rootDir))),
-    ),
-  ];
-
-  const gates: readonly PathMutationGate[] = packStoreRoots.length === 0
-    ? []
-    : await acquirePathMutationGates(
-        packStoreRoots.map((targetPath) => ({ scope: 'skill-pack-store' as const, targetPath })),
-        { waitMs: PACK_STORE_GATE_WAIT_MS, ...gateWait },
-      );
-
   const createdSkillDirs: string[] = [];
-  let operationError: unknown;
-  let hasOperationError = false;
   try {
     const canonicalTargetRoot = await checkedTargetDirectory(targetRootDir, '', skills[0]!.id);
     const projected: ProjectedSkill[] = [];
@@ -611,8 +582,8 @@ export async function projectResolvedSkills(
       const verifiedFiles = new Map<string, Buffer>();
       for (const pinned of skill.files) {
         const bytes = await readVerifiedPinnedFile(skill, pinned);
-        // The user's own file may declare `allowed-tools`, which a runtime would honor. A published pack cannot.
-        verifiedFiles.set(pinned.path, skill.sourceKind !== 'pack' && pinned.path === SKILL_PACK_ENTRY_PATH
+        // The user's own file may declare `allowed-tools`, which a runtime would honor.
+        verifiedFiles.set(pinned.path, pinned.path === SKILL_PACK_ENTRY_PATH
           ? Buffer.from(parseLocalSkillEntry(new TextDecoder().decode(bytes)).entryText)
           : bytes);
       }
@@ -687,24 +658,7 @@ export async function projectResolvedSkills(
 
     return Object.freeze(projected);
   } catch (error) {
-    hasOperationError = true;
-    operationError = error;
     await Promise.allSettled(createdSkillDirs.map((dir) => fs.rm(dir, { recursive: true, force: true })));
     throw error;
-  } finally {
-    const releaseFailures: unknown[] = [];
-    for (const gate of [...gates].reverse()) {
-      try {
-        await gate.release();
-      } catch (releaseError) {
-        releaseFailures.push(releaseError);
-      }
-    }
-    if (releaseFailures.length > 0) {
-      if (hasOperationError) {
-        throw withGateReleaseFailures(operationError, releaseFailures);
-      }
-      throw withGateReleaseFailures(releaseFailures[0], releaseFailures.slice(1));
-    }
   }
 }

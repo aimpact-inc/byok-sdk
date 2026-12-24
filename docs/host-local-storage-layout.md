@@ -108,8 +108,6 @@ agents-root mutation gate covers readers and exact memory/projection temp
 names. Gate acquisition is per home with a bounded walk and round-robin
 cursor, so maintenance does not reserve the entire root for a full pass.
 Memory-delete tombstones, opaque Agent files and `.byok` records other than reader runs (`.byok/runs/`), staged result records (`.byok/results/`), session ledgers (`.byok/runtime-sessions/<runtime>-<session-hash>.jsonl`) and terminal evidence (`.byok/runtime-sessions/<runtime>-task-<task-hash>.jsonl`) are protected.
-Skill-pack roots outside the store must be listed in `storage.skillPackDataDirs`;
-only non-current hash revisions past 24h are deleted under the install gate.
 
 ### Retention bounds
 
@@ -131,7 +129,7 @@ until it has one. TTLs are `storage.retention.ttlMs[<class>]`.
 | --- | --- | --- |
 | `exec-sdk`, `durable-replica`, `input-preparation` | TTL 0 (removed at release or terminal); an execution holding a Grok login is kept until the user resolves it | SDK; the user, for a held Grok login |
 | `daemon-temp`, `home-temp` | TTL 1 hour | SDK |
-| `exec-runtime`, `skill-pack-old` | TTL 24 hours; an execution holding a Grok login is kept | SDK |
+| `exec-runtime` | TTL 24 hours; an execution holding a Grok login is kept | SDK |
 | `reader-run` | TTL 7 days, 32 per home | SDK, idle home |
 | `agent-result` | TTL 7 days, 256 per home | SDK, idle home |
 | `confirmed-journal` | TTL 30 days (must exceed 7 days) | SDK |
@@ -142,7 +140,6 @@ until it has one. TTLs are `storage.retention.ttlMs[<class>]`.
 | `codex-session-store` | TTL 31 days by last write (or `session-ledger` plus one day if longer), kept while the thread's ledger lives | SDK, idle home |
 | `grok-session-store` | TTL 31 days by a session folder's newest write (or `session-ledger` plus one day if longer), kept while the session's ledger lives | SDK, idle home |
 | `agent-home-lease` | 1 per home | SDK |
-| `skill-pack-current` | 1 revision per installed pack | Host, by uninstalling the pack |
 | `journal` | Exempt: live-task ack and recovery rows; confirmed rows expire as `confirmed-journal` and maintenance compacts the file | SDK |
 | `durable-replica-live` | Exempt: one replica per non-terminal durable Pi task, which becomes `durable-replica` at terminal | SDK |
 | `owned-processes` | Exempt: one record per live runtime process; crash residue the SDK could not end stays | Operator (`owned-process-residue`) |
@@ -171,11 +168,11 @@ The gates use canonical paths. They coordinate only processes (the daemon, the
 adapters, the actual Pi writer, the sweeper and relocation) that run as the same
 UID, in the same Linux network namespace, and reach each protected target
 through a consistent canonical path. That holds for every gated target (the
-store, the Agent home root, the skill-pack store and the Pi session directory)
+store, the Agent home root and the Pi session directory)
 and for the pathless Pi rebinding barrier, which exists once per UID and network
 namespace rather than per directory. Processes in different network namespaces
 do not exclude each other: each namespace must use disjoint stores and disjoint
-protected targets, so no Agent home root, skill-pack store or Pi session
+protected targets, so no Agent home root or Pi session
 directory is shared across namespaces, even between separate stores.
 A short discovery gate covers native session opening and replacement; different
 sessions run concurrently. Cleanup must acquire discovery, admission and writer
@@ -338,7 +335,7 @@ upgrade any participant, stop every SDK process that shares a protected target
 with it or takes part in the same pathless Pi rebinding barrier: the daemon, the
 CLI, an App that embeds the SDK, the adapters, the actual Pi writer, the sweeper
 and relocation, for every store involved, including other stores that share a
-Pi session directory, an Agent home root or a skill-pack store. Start them again
+Pi session directory or an Agent home root. Start them again
 only once all of them run the new release. Upgrading one store while another
 participant still runs 0.31 or earlier is not supported. Windows is unaffected.
 

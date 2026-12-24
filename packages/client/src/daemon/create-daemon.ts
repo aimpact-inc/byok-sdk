@@ -399,10 +399,9 @@ export interface DaemonConfig {
   readerToolsetDefaults?: readonly string[];
   /**
    * Device-local skill registry behind wire-level `requiredSkills` ids. Only
-   * logical ids cross the SaaS wire; local paths, installed pack names, and
-   * skill file bytes stay on the device. Each entry is `{ path }` (an absolute
-   * `SKILL.md` file or skill directory) or `{ pack }` (an installed skill pack
-   * name pinned to its locked content hash).
+   * logical ids cross the SaaS wire; local paths and skill file bytes
+   * stay on the device. Each entry is `{ path }`: an absolute `SKILL.md` file or
+   * skill directory.
    */
   skills?: Record<string, SkillSource>;
   /**
@@ -1052,7 +1051,6 @@ function buildDaemon(
   const retentionRegistry = createRetentionRegistry({
     storeDir, scratch: scratchRoot, config: storageConfig, clock: retentionClock,
     journal: () => daemonState.journal, identity: () => daemonState.retentionIdentity, preparation: () => daemonState.inputPreparationService,
-    pinnedSkillPackDirs: () => skillRegistry.pinnedPackDirectories(),
     ...(agentHomeManager === undefined ? {} : { home: agentHomeManager }),
     ...(agentSessionHandoffs === undefined ? {} : { handoffs: agentSessionHandoffs }),
     ...(piByokLauncher === undefined ? {} : { piSessionDir: piByokLauncher.sessionDir }),

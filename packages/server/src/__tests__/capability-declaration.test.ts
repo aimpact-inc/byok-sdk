@@ -34,7 +34,7 @@ describe('createByokServer capability declaration', () => {
         expect(declared).toEqual(JSON.parse(JSON.stringify(capabilityDeclarationForPorts({ blobContentProxy: {} as never }))));
         expect(declared.capabilities).toContain(CLOUD_CAPABILITIES.blobsContentProxy);
         for (const capability of [CLOUD_CAPABILITIES.e2eeMember, CLOUD_CAPABILITIES.e2eeMemberKemEpoch, CLOUD_CAPABILITIES.truthRecords,
-          CLOUD_CAPABILITIES.skillPacks, CLOUD_CAPABILITIES.agentMemoryProjection, CLOUD_CAPABILITIES.hostMcpTaskContext]) {
+          CLOUD_CAPABILITIES.agentMemoryProjection, CLOUD_CAPABILITIES.hostMcpTaskContext]) {
           expect(declared.capabilities).not.toContain(capability);
         }
         expect((await server.hono.request('/byok/e2ee/chain')).status).toBe(404);

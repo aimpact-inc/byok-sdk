@@ -176,33 +176,14 @@ export {
   SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_MAX_BYTES,
   SKILL_PACK_FILE_PATH_PATTERN,
-  SKILL_PACK_MANIFEST_SCHEMA_ID,
   SKILL_PACK_MAX_BYTES,
   SKILL_PACK_MAX_FILES,
   checkSkillPackFileContent,
   isSkillPackPathSafe,
   parseLocalSkillEntry,
-  parseSkillFrontmatter,
   skillPackContentHashInput,
 } from './local-skill.js';
 export type { LocalSkillEntry, SkillPackCheck, SkillPackFile } from './local-skill.js';
-
-// Skill packs (plan `skill-pack-delivery-channel`): the declarative content
-// channel a deployment declares as `skills.pack` (ADR-010) and a paired device
-// installs. Schema, limits, and the evaluation point for every one of them.
-export {
-  SKILL_PACK_FORBIDDEN_FIELDS,
-  checkSkillPackEntry,
-  checkSkillPackManifest,
-  parseSkillPackManifest,
-} from './skill-pack.js';
-export type {
-  SkillPackFileContent,
-  SkillPackListQuery,
-  SkillPackManifest,
-  SkillPackPublishInput,
-  SkillPackStore,
-} from './skill-pack.js';
 
 // Composition contract
 export { CORE_STORE_NAMES } from './stores.js';
@@ -322,7 +303,6 @@ export {
   InMemoryObjectStore,
   InMemoryPresenceStore,
   InMemoryQuotaStore,
-  InMemorySkillPackStore,
   InMemoryTruthStore,
   createInMemoryCoreStores,
   createInMemoryCoreCompositionWithClock,

@@ -98,7 +98,6 @@ export {
   PostgresObjectStore,
   PostgresPresenceStore,
   PostgresQuotaStore,
-  PostgresSkillPackStore,
   PostgresTruthStore,
   createPostgresCoreStores,
 } from './stores/core/index.js';

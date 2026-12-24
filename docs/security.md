@@ -1148,7 +1148,7 @@ The canary run does not write them, so the test does not check them.
 | `task.terminal_cause` | The `reason` of `task.fail`, `task.decline` or `task.cancelled`. A `task.fail` reason is redacted and capped at `TASK_FAIL_REASON_MAX_BYTES` by the protocol schema on decode (#1124); rows recorded before that are not rewritten | `packages/cloud/src/inbound.ts` (`terminalReceiptBinding`) |
 | `task.cancel_reason` | The cancel reason from the Host | `deploy/sql/0009_task_cancellation.sql:5` |
 | `device_request_receipts.body` | `agent-input-preparation-request:` (preparation context) and `agent-home-projection-request:` (home projection values) | `packages/cloud/src/receipt-retention.ts:7-8` |
-| `skill_pack_file.content` | Skill pack text from the Host | `deploy/sql/0005_skill_packs.sql:76` |
+| `skill_pack_file.content` | Skill pack text from a Host before the removal in #3503; no code writes it now | `deploy/sql/0005_skill_packs.sql:76` |
 | `board_item.title` | Board titles from the Host | `deploy/sql/0002_core_domain.sql:163` |
 
 ### Content digests

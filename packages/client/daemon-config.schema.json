@@ -200,13 +200,6 @@
           ],
           "additionalProperties": false
         },
-        "skillPackDataDirs": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Exact SDK skill-pack dataDir roots used by installSkillPacks."
-        },
         "retention": {
           "type": "object",
           "properties": {
@@ -265,9 +258,6 @@
                   "type": "number"
                 },
                 "session-ledger": {
-                  "type": "number"
-                },
-                "skill-pack-old": {
                   "type": "number"
                 },
                 "terminal-evidence": {
@@ -1740,34 +1730,18 @@
     "skills": {
       "type": "object",
       "additionalProperties": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "path": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "path"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "pack": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "pack"
-            ],
-            "additionalProperties": false
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
           }
-        ]
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
       },
-      "description": "Device-local skill registry behind wire-level `requiredSkills` ids. Only\nlogical ids cross the SaaS wire; local paths, installed pack names, and\nskill file bytes stay on the device. Each entry is `{ path }` (an absolute\n`SKILL.md` file or skill directory) or `{ pack }` (an installed skill pack\nname pinned to its locked content hash)."
+      "description": "Device-local skill registry behind wire-level `requiredSkills` ids. Only\nlogical ids cross the SaaS wire; local paths and skill file bytes\nstay on the device. Each entry is `{ path }`: an absolute `SKILL.md` file or\nskill directory."
     },
     "dangerouslyAllowInsecureRemote": {
       "type": "boolean",

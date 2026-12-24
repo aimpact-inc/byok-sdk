@@ -38,7 +38,7 @@ export type CheckBotSkills = (ids: readonly string[], expectedRevision?: string)
 type InstallOperation = { readonly kind: 'add' | 'locate'; readonly id: string } | { readonly kind: 'remove' | 'reload' };
 
 const probeFailure = {
-  invalid_config: 'damaged',
+  invalid_config: 'invalid',
   invalid_skill_id: 'damaged',
   invalid_revision: 'unexpected',
   path_not_absolute: 'damaged',
@@ -52,8 +52,6 @@ const probeFailure = {
   file_count_over_cap: 'invalid',
   file_over_cap: 'invalid',
   pack_over_cap: 'invalid',
-  pack_not_installed: 'missing',
-  pack_corrupt: 'invalid',
   io_error: 'invalid',
 } as const satisfies Record<SkillRegistryErrorCode, 'damaged' | 'missing' | 'invalid' | 'unexpected'>;
 
@@ -68,7 +66,8 @@ function hasNetworkPathPrefix(source: unknown): boolean {
 }
 
 function stripSkillOwner(file: string, id: string, entry: unknown): { readonly sdkSource: unknown; readonly owner?: PluginEntrySource } {
-  if (!isRecord(entry) || !Object.hasOwn(entry, 'source')) return { sdkSource: entry };
+  if (!isRecord(entry)) throw new SkillsDamagedError(file, `Skill ${JSON.stringify(id)} is not an object`);
+  if (!Object.hasOwn(entry, 'source')) return { sdkSource: entry };
   if (!isPluginEntrySource(entry.source)) {
     throw new SkillsDamagedError(file, `Skill ${JSON.stringify(id)} has invalid source`);
   }
@@ -81,7 +80,6 @@ function probeSingleSkillFolder(id: string, source: unknown): SkillEntryStatus['
   if (hasNetworkPathPrefix(source)) {
     throw new SkillRegistryError('path_unsafe', 'Choose a local skill folder.', { skillId: id });
   }
-  // With no pack store configured, the SDK still validates the source but never resolves an installed pack.
   const entry = new SkillRegistry({ [id]: source as SkillSource }).snapshot().skills.get(id)!;
   if (entry.sourceKind !== 'directory') {
     throw new SkillRegistryError('unsupported_file_type', 'Choose a skill folder containing SKILL.md.', { skillId: id });
@@ -119,8 +117,7 @@ function probeLibrary(
       if (status === 'unexpected') throw error;
       if (id === changedId) throw new SkillChangeError(error.code, error.message);
       if (status === 'damaged') throw new SkillsDamagedError(file, error.message, error);
-      const message = error.code === 'pack_not_installed' ? 'Skill packs are unavailable in the desktop Skills library.' : error.message;
-      broken.push({ id, status, code: error.code, message });
+      broken.push({ id, status, code: error.code, message: error.message });
     }
   }
   return { saved, verified: Object.fromEntries(verified), broken };

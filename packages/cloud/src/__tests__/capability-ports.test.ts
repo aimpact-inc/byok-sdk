@@ -12,7 +12,6 @@ import { createInProcessMailboxWake } from '../stores/in-memory/mailbox-wake';
 const PORTS = [
   { capability: CLOUD_CAPABILITIES.blobsContentProxy, names: ['blobContentProxy'] },
   { capability: CLOUD_CAPABILITIES.truthRecords, names: ['truthCommitter', 'truthObjectDownloads'] },
-  { capability: CLOUD_CAPABILITIES.skillPacks, names: ['skillPacks'] },
   { capability: CLOUD_CAPABILITIES.agentMemoryProjection, names: ['agentMemoryProjectionAuthorizer', 'agentMemoryProjectionStore'] },
   // A store of the composition, so it travels in `cloud` (#2267).
   { capability: CLOUD_CAPABILITIES.e2eeMember, names: ['cloud.e2eeMember'] },
@@ -48,7 +47,7 @@ const without = (declaration: CapabilityDeclaration, capability: string): Capabi
   capabilities: declaration.capabilities.filter((name) => name !== capability && !name.startsWith(`${capability}.`)),
 });
 const all = fullCapabilityDeclaration(1, {
-  includeTruthRecords: true, includeSkillPacks: true, includeAgentMemoryProjection: true, includeE2eeMember: true,
+  includeTruthRecords: true, includeAgentMemoryProjection: true, includeE2eeMember: true,
 });
 const allPorts = Object.assign({}, ...PORTS.map((row) => row.ports)) as CapabilityPorts;
 
@@ -76,10 +75,10 @@ describe('capability declaration ⇄ ports, both directions (#1096)', () => {
   }
 
   it('lists every extra port in one error', () => {
-    expect(() => cloudWith(without(without(all, CLOUD_CAPABILITIES.skillPacks), CLOUD_CAPABILITIES.e2eeMember), allPorts))
+    expect(() => cloudWith(without(without(all, CLOUD_CAPABILITIES.blobsContentProxy), CLOUD_CAPABILITIES.e2eeMember), allPorts))
       .toThrowError(expect.objectContaining({
         code: 'capability_port_undeclared',
-        message: expect.stringMatching(/skillPacks \(skills\.pack\).*cloud\.e2eeMember \(e2ee\.member\)/),
+        message: expect.stringMatching(/blobContentProxy \(blobs\.contentproxy\).*cloud\.e2eeMember \(e2ee\.member\)/),
       }));
   });
 

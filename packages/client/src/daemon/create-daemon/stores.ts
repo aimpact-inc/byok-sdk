@@ -46,7 +46,7 @@ export function composeDaemonStores(input: Pick<DaemonInputs & DaemonConfigScope
     resolveDaemonOperationalConfig(config);
 
   const storeDir = DeviceStore.resolveDir(config.productId, config.storeDir);
-  const skillRegistry = new SkillRegistry(config.skills, { dataDir: storeDir });
+  const skillRegistry = new SkillRegistry(config.skills);
   const storageConfig = resolveStorageConfig(storeDir, config.storage);
   const retentionClock = overrides.retention?.clock ?? (() => new Date());
   const scratchRoot = new ScratchRoot(storageConfig.scratchRoot, retentionClock);

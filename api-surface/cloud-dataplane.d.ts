@@ -59,7 +59,6 @@
 //   PostgresRequestReceiptStore -> dist/stores/receipts.d.ts
 //   PostgresSaasHostStore -> dist/stores/saas-host.d.ts
 //   PostgresSaasHostStoreOptions -> dist/stores/saas-host.d.ts
-//   PostgresSkillPackStore -> dist/stores/core/skill-pack.d.ts
 //   PostgresStoreEpochUnsupportedError -> dist/stores/store-epoch.d.ts
 //   PostgresTaskAttemptStore -> dist/stores/task-attempts.d.ts
 //   PostgresTaskCancellationStore -> dist/stores/task-cancellations.d.ts
@@ -139,7 +138,6 @@
 //   PostgresRequestReceiptStore -> dist/stores/receipts.d.ts
 //   PostgresSaasHostStore -> dist/stores/saas-host.d.ts
 //   PostgresSaasHostStoreOptions -> dist/stores/saas-host.d.ts
-//   PostgresSkillPackStore -> dist/stores/core/skill-pack.d.ts
 //   PostgresStoreEpochUnsupportedError -> dist/stores/store-epoch.d.ts
 //   PostgresTaskAttemptStore -> dist/stores/task-attempts.d.ts
 //   PostgresTaskCancellationStore -> dist/stores/task-cancellations.d.ts
@@ -309,7 +307,7 @@ export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresObjectStor
 export { DEFAULT_MAX_ATTEMPTS, DEFAULT_PRESIGN_TTL_SECONDS, DEFAULT_RETRY_DELAY_MS, MAX_PRESIGN_TTL_SECONDS, MIN_PRESIGN_TTL_SECONDS, ObjectStoreRequestError, R2_BLOB_ERROR_CODES, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore, } from './stores/index.js';
 export type { ObjectStoreFetch, R2BlobErrorCode, R2BlobStoreOptions } from './stores/index.js';
 export type { R2DeleteResult, R2ListedObject, R2ObjectMaintenance, R2ObjectMaintenanceOptions, R2ObjectPage, } from './stores/index.js';
-export { PostgresBoardStore, PostgresMailboxStore, PostgresObjectStore, PostgresPresenceStore, PostgresQuotaStore, PostgresSkillPackStore, PostgresTruthStore, createPostgresCoreStores, } from './stores/core/index.js';
+export { PostgresBoardStore, PostgresMailboxStore, PostgresObjectStore, PostgresPresenceStore, PostgresQuotaStore, PostgresTruthStore, createPostgresCoreStores, } from './stores/core/index.js';
 export type { PostgresCoreStoreOptions } from './stores/core/index.js';
 export { PostgresTruthCommitter } from './truth-committer.js';
 export type { PostgresTruthCommitterOptions } from './truth-committer.js';
@@ -400,7 +398,6 @@ export { PostgresTruthStore } from './truth.js';
 export { PostgresPresenceStore } from './presence.js';
 export { PostgresObjectStore } from './objects.js';
 export { PostgresQuotaStore } from './quota.js';
-export { PostgresSkillPackStore } from './skill-pack.js';
 export interface PostgresCoreStoreOptions {
     readonly objectStorage: R2ObjectMaintenanceOptions;
     readonly pool: ByokPool;
@@ -480,17 +477,6 @@ export declare class PostgresQuotaStore implements QuotaStore {
     finalizeReservation(tenant: TenantId, input: StorageFinalizeInput): Promise<StorageFinalizeResult>;
     abortReservation(tenant: TenantId, reservationId: string): Promise<StorageReservation>;
     collectExpired(tenant: TenantId, input: QuotaCollectExpiredInput): Promise<CollectExpiredResult>;
-}
-// ==== @byok-sdk/cloud-dataplane dist/stores/core/skill-pack.d.ts ====
-import { type SkillPackFileContent, type SkillPackListQuery, type SkillPackManifest, type SkillPackPublishInput, type SkillPackStore, type TenantId } from '@byok-sdk/core';
-import type { ByokPool } from '../../pool.js';
-export declare class PostgresSkillPackStore implements SkillPackStore {
-    #private;
-    constructor(pool: ByokPool);
-    publish(tenant: TenantId, input: SkillPackPublishInput): Promise<SkillPackManifest>;
-    get(tenant: TenantId, name: string): Promise<SkillPackManifest | undefined>;
-    list(tenant: TenantId, query: SkillPackListQuery): Promise<readonly SkillPackManifest[]>;
-    readFile(tenant: TenantId, name: string, path: string): Promise<SkillPackFileContent | undefined>;
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/core/truth.d.ts ====
 import { type Clock, type SnapshotWriteInput, type TenantId, type TerminalWriteInput, type TruthManifestEntry, type TruthManifestQuery, type TruthRecord, type TruthRecordSelector, type TruthStore } from '@byok-sdk/core';

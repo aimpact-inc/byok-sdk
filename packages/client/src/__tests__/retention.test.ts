@@ -8,9 +8,6 @@ import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { acquirePiSessionRetention, acquirePiSessionWriter } from '../util/pi-session-retention';
 import { acquireAgySessionRetention } from '../util/agy-session-retention';
 import { RETENTION_LIMITS, runtimeReclaimedBytes, type RetentionLimits } from '../daemon/retention/runtime-accounting';
-import { acquirePathMutationGate, PathMutationGateBusyError } from '../util/path-mutation-gate';
-import { projectResolvedSkills } from '../daemon/skill-projection';
-import type { ResolvedSkillSnapshot } from '../daemon/skill-registry';
 import { promises as fs } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -253,15 +250,6 @@ it('a usage walk past its entry limit reports lower bounds per root without fail
  for(const id of ['exec-sdk','agent-result','agent-content','reader-run'] as const)expect(usage(g,id)).toMatchObject({measured:false,truncated:true});
  expect(usage(g,'confirmed-journal')).toMatchObject({truncated:false});
 });
-it('a skill-pack listing past the entry limit leaves every walked class unreached while old revisions still expire',async()=>{
- const f=await fixture({usageScanLimit:1}),root=path.join(f.store,'skill-packs','known'),current=path.join(root,'a'.repeat(64)),prior=path.join(root,'b'.repeat(64));
- await fs.mkdir(current,{recursive:true});await fs.mkdir(prior);await fs.writeFile(path.join(current,'current'),'keep');await fs.writeFile(path.join(prior,'old'),'remove');await old(prior);
- await fs.writeFile(path.join(root,'lock.json'),JSON.stringify({schema:'byok-skill-pack-lock-v1',name:'known',content_hash:'sha256:'+'a'.repeat(64),files:[]}));
- await fs.mkdir(path.join(f.store,'skill-packs','unknown'));
- expect((await f.sweeper.runPass('startup')).failures).toBe(0);expect(f.failures).toEqual([]);
- for(const id of ['skill-pack-current','skill-pack-old','journal','exec-sdk'] as const)expect(usage(f,id)).toMatchObject({measured:false,truncated:true,bytes:0});
- expect(await exists(prior)).toBe(false);expect(await exists(current)).toBe(true);
-});
 it('a truncated lower bound above the hard watermark still refuses admission',async()=>{
  const store=testScratchRoot();await fs.writeFile(path.join(store,'big'),'x'.repeat(2000));
  const {binding,home}=await idleHome(40);await binding.lease.release();
@@ -285,8 +273,8 @@ it('a daemon runs a jittered retention timer and reports path-free classes in st
  const config={localAgentRelease:{version:'0.0.0-test'},productName:'Retention',productId:'retention',serverUrl:server.url,storeDir:testScratchRoot(),storage:{scratchRoot:testScratchRoot()}};
  const daemon=createDaemonWithAdapters(config,[new StubRuntimeAdapter()],{retention:{timers:{setTimeout:(h,ms)=>{handler=h;delays.push(ms);return 'timer';},clearTimeout:()=>{}}}});
  cleanups.push(()=>daemon.stop());await daemon.pair('pairing-code');await daemon.start();expect(delays[0]).toBeGreaterThanOrEqual(675_000);expect(delays[0]).toBeLessThanOrEqual(1_125_000);
- expect(daemon.status().storage.classes).toHaveLength(26);handler!();await vi.waitFor(()=>expect(daemon.status().storage.lastSweep?.trigger).toBe('periodic'));
- const bundle=await createSupportBundle(config,config.storeDir);expect(bundle.storage.classes).toHaveLength(26);expect(bundle.storage.lastSweep?.trigger).toBe('periodic');
+ expect(daemon.status().storage.classes).toHaveLength(24);handler!();await vi.waitFor(()=>expect(daemon.status().storage.lastSweep?.trigger).toBe('periodic'));
+ const bundle=await createSupportBundle(config,config.storeDir);expect(bundle.storage.classes).toHaveLength(24);expect(bundle.storage.lastSweep?.trigger).toBe('periodic');
  expect(JSON.stringify(bundle.storage)).not.toContain(config.storeDir);expect(JSON.stringify(bundle.storage)).not.toContain(config.storage.scratchRoot);
 });
 it('uses newly measured pressure for maintenance even when the timer fired as periodic',async()=>{
@@ -311,19 +299,6 @@ it('real pinned Pi bash writes truncated output under the managed runtime direct
  const {stdout}=await promisify(execFile)(process.execPath,['--input-type=module','-e',script],{env:{...process.env,...s.env},maxBuffer:1_000_000});
  const detail=JSON.parse(stdout);expect(detail.fullOutputPath.startsWith(s.runtimeDir+path.sep)).toBe(true);expect((await fs.stat(detail.fullOutputPath)).size).toBe(100_000);
  await s.release();expect(await exists(detail.fullOutputPath)).toBe(true);
-});
-it('old skill revisions expire while the authoritative current lock and unknown packs stay protected',async()=>{
- const f=await fixture(),root=path.join(f.store,'skill-packs','known'),current=path.join(root,'a'.repeat(64)),prior=path.join(root,'b'.repeat(64));
- await fs.mkdir(current,{recursive:true});await fs.mkdir(prior);await fs.writeFile(path.join(current,'current'),'keep');await fs.writeFile(path.join(prior,'old'),'remove');await old(prior);
- await fs.writeFile(path.join(root,'lock.json'),JSON.stringify({schema:'byok-skill-pack-lock-v1',name:'known',content_hash:'sha256:'+'a'.repeat(64),files:[]}));
- const unknown=path.join(f.store,'skill-packs','unknown','c'.repeat(64));await fs.mkdir(unknown,{recursive:true});await old(unknown);
- await f.sweeper.runPass('periodic');expect(await exists(prior)).toBe(false);expect(await exists(current)).toBe(true);expect(await exists(unknown)).toBe(true);
-});
-it('projection and maintenance honor the same skill publication gate',async()=>{
- const f=await fixture(),root=path.join(f.store,'skill-packs');await fs.mkdir(root);
- const gate=await acquirePathMutationGate({scope:'skill-pack-store',targetPath:root});
- try { await expect(projectResolvedSkills([{sourceKind:'pack',packStoreRoot:root} as ResolvedSkillSnapshot],testScratchRoot(),{deadlineMs:Date.now()})).rejects.toBeInstanceOf(PathMutationGateBusyError);expect((await f.sweeper.runPass('periodic')).failures).toBe(0); }
- finally { await gate.release(); }
 });
 it('default scratch root leaves an application-data storeDir that is too long for runtime sockets',async()=>{
  const short='/byok-missing-root/p',long='/byok-missing-root/Library/Application Support/Product/Local Agent/'+'a'.repeat(64)+'/device';

@@ -163,8 +163,6 @@
 //   BYOK_PRESENCE_PATH -> dist/http-api.d.ts
 //   BYOK_RECORDS_PATH -> dist/http-api.d.ts
 //   BYOK_RECORD_ROUTE -> dist/http-api.d.ts
-//   BYOK_SKILL_PACKS_PATH -> dist/http-api.d.ts
-//   BYOK_SKILL_PACK_FILE_ROUTE -> dist/http-api.d.ts
 //   BYOK_TOKEN_PATH -> dist/http-api.d.ts
 //   BlobDownloadUrlResponse -> dist/http-api.d.ts
 //   BlobRef -> dist/blob.d.ts
@@ -519,7 +517,6 @@
 //   byokInputPreparationCompletionPath -> dist/http-api.d.ts
 //   byokInputPreparationStatusPath -> dist/http-api.d.ts
 //   byokRecordPath -> dist/http-api.d.ts
-//   byokSkillPackFilePath -> dist/http-api.d.ts
 //   checkResultDocument -> dist/messages-task-terminal.d.ts
 //   checkResultSchema -> dist/result-schema.d.ts
 //   checkRoutineSchedule -> dist/routine-schedule.d.ts
@@ -3885,9 +3882,6 @@ export declare const BYOK_E2EE_MEMBER_KEY_PATH = "/byok/e2ee/member-key";
 export declare const BYOK_E2EE_CHAIN_PATH = "/byok/e2ee/chain";
 export declare const BYOK_E2EE_KEY_PACKAGES_PATH = "/byok/e2ee/key-packages";
 export declare const BYOK_E2EE_PAIRING_MAC_PATH = "/byok/e2ee/pairing-mac";
-export declare const BYOK_SKILL_PACKS_PATH = "/byok/skill-packs";
-export declare const BYOK_SKILL_PACK_FILE_ROUTE = "/byok/skill-packs/:name/files/:path";
-export declare function byokSkillPackFilePath(name: string, path: string): string;
 export declare const BYOK_BLOBS_PATH = "/byok/blobs";
 export declare const BYOK_BLOB_FINALIZE_ROUTE = "/byok/blobs/:id/finalize";
 export declare const BYOK_BLOB_URL_ROUTE = "/byok/blobs/:id/url";
@@ -3948,7 +3942,7 @@ export { EnvelopeSchema, isServerToDaemonType } from './envelope.js';
 export type { Envelope } from './envelope.js';
 export { ProtocolError, EnvelopeParseError, UnknownMessageTypeError, EnvelopeValidationError, ProtocolNegotiationError, } from './errors.js';
 export { encodeEnvelope, decodeEnvelope, createEnvelope, parseMessage } from './codec.js';
-export { PairRequestSchema, PairResponseTenantIdSchema, PAIR_RESPONSE_TENANT_ID_MAX_LENGTH, PairResponseSchema, ChallengeRequestSchema, ChallengeResponseSchema, TokenRequestSchema, TokenResponseSchema, DEVICE_NOT_REGISTERED_CODE, DeviceNotRegisteredResponseSchema, PresencePublishRequestSchema, CreateBlobRequestSchema, OUTBOUND_REFUSAL_REASONS, EventsPollResponseSchema, MessagesSendRequestSchema, MessagesSendResponseSchema, AgentHomeProjectionCompletionRequestSchema, AgentHomeProjectionReadbackSchema, AgentMemoryProjectionCommitRequestSchema, MAX_MESSAGES_PER_BATCH, MESSAGES_SEND_MAX_BODY_BYTES, BYOK_PAIR_PATH, BYOK_CHALLENGE_PATH, BYOK_TOKEN_PATH, BYOK_CAPABILITIES_PATH, BYOK_EVENTS_PATH, BYOK_MESSAGES_PATH, BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE, byokAgentHomeProjectionCompletionPath, BYOK_AGENT_MEMORY_PROJECTIONS_PATH, BYOK_PRESENCE_PATH, BYOK_BOARD_PATH, BYOK_BOARD_STREAM_PATH, BYOK_BOARD_CLAIM_ROUTE, BYOK_BOARD_UNCLAIM_ROUTE, BYOK_BOARD_STATUS_ROUTE, BYOK_RECORDS_PATH, BYOK_RECORD_ROUTE, byokRecordPath, BYOK_E2EE_MEMBER_KEY_PATH, BYOK_E2EE_CHAIN_PATH, BYOK_E2EE_KEY_PACKAGES_PATH, BYOK_E2EE_PAIRING_MAC_PATH, BYOK_SKILL_PACKS_PATH, BYOK_SKILL_PACK_FILE_ROUTE, byokSkillPackFilePath, BYOK_BLOBS_PATH, BYOK_BLOB_FINALIZE_ROUTE, BYOK_BLOB_URL_ROUTE, BYOK_BLOB_CONTENT_ROUTE, byokBlobFinalizePath, byokBlobUrlPath, byokBlobContentPath, BYOK_INPUT_PREPARATION_COMPLETION_ROUTE, BYOK_INPUT_PREPARATION_STATUS_ROUTE, byokInputPreparationCompletionPath, byokInputPreparationStatusPath, InputPreparationCompletionRequestSchema, InputPreparationReadbackSchema, InputPreparationStatusQuerySchema, PAIRING_CODE_INVALID_CODE, PAIRING_SUPERSEDED_CODE, PairingCodeInvalidResponseSchema, PairSupersededResponseSchema, PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH, isPairingText, } from './http-api.js';
+export { PairRequestSchema, PairResponseTenantIdSchema, PAIR_RESPONSE_TENANT_ID_MAX_LENGTH, PairResponseSchema, ChallengeRequestSchema, ChallengeResponseSchema, TokenRequestSchema, TokenResponseSchema, DEVICE_NOT_REGISTERED_CODE, DeviceNotRegisteredResponseSchema, PresencePublishRequestSchema, CreateBlobRequestSchema, OUTBOUND_REFUSAL_REASONS, EventsPollResponseSchema, MessagesSendRequestSchema, MessagesSendResponseSchema, AgentHomeProjectionCompletionRequestSchema, AgentHomeProjectionReadbackSchema, AgentMemoryProjectionCommitRequestSchema, MAX_MESSAGES_PER_BATCH, MESSAGES_SEND_MAX_BODY_BYTES, BYOK_PAIR_PATH, BYOK_CHALLENGE_PATH, BYOK_TOKEN_PATH, BYOK_CAPABILITIES_PATH, BYOK_EVENTS_PATH, BYOK_MESSAGES_PATH, BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE, byokAgentHomeProjectionCompletionPath, BYOK_AGENT_MEMORY_PROJECTIONS_PATH, BYOK_PRESENCE_PATH, BYOK_BOARD_PATH, BYOK_BOARD_STREAM_PATH, BYOK_BOARD_CLAIM_ROUTE, BYOK_BOARD_UNCLAIM_ROUTE, BYOK_BOARD_STATUS_ROUTE, BYOK_RECORDS_PATH, BYOK_RECORD_ROUTE, byokRecordPath, BYOK_E2EE_MEMBER_KEY_PATH, BYOK_E2EE_CHAIN_PATH, BYOK_E2EE_KEY_PACKAGES_PATH, BYOK_E2EE_PAIRING_MAC_PATH, BYOK_BLOBS_PATH, BYOK_BLOB_FINALIZE_ROUTE, BYOK_BLOB_URL_ROUTE, BYOK_BLOB_CONTENT_ROUTE, byokBlobFinalizePath, byokBlobUrlPath, byokBlobContentPath, BYOK_INPUT_PREPARATION_COMPLETION_ROUTE, BYOK_INPUT_PREPARATION_STATUS_ROUTE, byokInputPreparationCompletionPath, byokInputPreparationStatusPath, InputPreparationCompletionRequestSchema, InputPreparationReadbackSchema, InputPreparationStatusQuerySchema, PAIRING_CODE_INVALID_CODE, PAIRING_SUPERSEDED_CODE, PairingCodeInvalidResponseSchema, PairSupersededResponseSchema, PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH, isPairingText, } from './http-api.js';
 export type { PairRequest, PairResponse, PairingCodeInvalidResponse, PairSupersededResponse, ChallengeRequest, ChallengeResponse, TokenResponse, DeviceNotRegisteredResponse, CreateBlobResponse, BlobDownloadUrlResponse, ActivityIngress, OutboundRefusalReason, EventsPollResponse, MessagesSendResponse, AgentHomeProjectionCompletionRequest, AgentHomeProjectionReadback, AgentMemoryProjectionCommitRequest, AgentMemoryProjectionCommitResponse, InputPreparationCompletionRequest, InputPreparationReadback, } from './http-api.js';
 export type { HarnessInfo, } from './messages-conn.js';
 export { PreparedAgentMemoryModeSchema, type PreparedAgentMemoryMode } from './input-preparation.js';

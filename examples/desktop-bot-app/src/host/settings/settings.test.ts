@@ -430,7 +430,7 @@ describe('settings domain', () => {
     await writeFile(path.join(folder, 'SKILL.md'), '---\nname: review\ndescription: Review changes\n---\nReview changes.\n');
     await store.write({ schemaVersion: 1, skills: { missing: { path: missing } } });
     const library = await readSkillsLibrary(store, () => false);
-    const registry = new SkillRegistry(library.verified, { dataDir: hostStorageRoot });
+    const registry = new SkillRegistry(library.verified);
     const skills = new SkillsController({
       status: () => ({ skills: registry.status() }),
       reloadSkills: (config, revision) => registry.reload(config, revision),

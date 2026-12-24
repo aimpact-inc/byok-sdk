@@ -15,7 +15,6 @@ import { InMemoryBoardStore } from './board.js';
 import { InMemoryMailboxStore } from './mailbox.js';
 import { InMemoryObjectStore } from './blob.js';
 import { InMemoryQuotaStore } from './quota.js';
-import { InMemorySkillPackStore } from './skill-pack.js';
 import { InMemoryTruthStore } from './truth.js';
 import { createMutableClock } from './clock.js';
 import type { Clock, CoreStores, MutableClock } from '../stores.js';
@@ -27,7 +26,6 @@ export { InMemoryTruthStore } from './truth.js';
 export { InMemoryPresenceStore } from './presence.js';
 export { InMemoryObjectStore } from './blob.js';
 export { InMemoryQuotaStore } from './quota.js';
-export { InMemorySkillPackStore } from './skill-pack.js';
 export { InMemoryDeviceAssertionReplayAuthority } from './device-assertion-replay.js';
 
 export interface InMemoryCoreOptions {
@@ -61,7 +59,6 @@ export function composeInMemoryCore(options: InMemoryCoreOptions) {
     presence: new InMemoryPresenceStore(clock),
     objects,
     quota,
-    skillPacks: new InMemorySkillPackStore(),
   };
   return { stores: stores satisfies CoreStores, clock };
 }

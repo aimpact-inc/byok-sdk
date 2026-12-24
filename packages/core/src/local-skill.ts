@@ -7,15 +7,10 @@
 import type { ContentHash } from './blob.js';
 import { ByokCoreError } from './errors.js';
 
-export const SKILL_PACK_MANIFEST_SCHEMA_ID = 'byok-skill-pack-v1';
+/** Domain of the content hash. It is part of every stored `contentHash`, so it keeps its name. */
+const SKILL_CONTENT_HASH_DOMAIN = 'byok-skill-pack-v1';
 
-/**
- * Pack names: lowercase, starting alphanumeric — the same shape
- * `OBJECT_KEY_PREFIX_PATTERN` accepts per segment, for the same reason. A pack
- * name becomes a directory name on a real device filesystem, so the accepted
- * set is the one that reaches disk spelled exactly as declared: no case folding
- * to collide over, no separator, no leading dot, nothing needing escaping.
- */
+/** Skill names: lowercase, starting alphanumeric, no separator and nothing that needs escaping. */
 export const SKILL_PACK_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 export const SKILL_PACK_NAME_MAX_LENGTH = 64;
 export const SKILL_PACK_DESCRIPTION_MAX_LENGTH = 1024;
@@ -36,13 +31,13 @@ export const SKILL_PACK_DESCRIPTION_MAX_LENGTH = 1024;
 export const SKILL_PACK_FILE_PATH_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;
 export const SKILL_PACK_FILE_PATH_MAX_LENGTH = 200;
 
-/** The entry file every pack must carry, spelled as `agentskills.io` spells it. */
+/** The entry file every skill must have, spelled as `agentskills.io` spells it. */
 export const SKILL_PACK_ENTRY_PATH = 'SKILL.md';
 
 /** Per-file ceiling, measured in BYTES over the observed content — never in characters. */
 export const SKILL_PACK_FILE_MAX_BYTES = 262_144;
 /**
- * Whole-pack ceiling, over the sum of the observed file sizes. 4 MiB and 128
+ * Whole-skill ceiling, over the sum of the observed file sizes. 4 MiB and 128
  * files hold Anthropic's published office skills (xlsx, docx, pptx: about
  * 1.2 MB and 53 to 61 files each, with their OOXML schemas) with room to spare
  * (owner decision 2026-12-08, #2896).
@@ -58,61 +53,41 @@ export interface SkillPackFile {
 }
 
 /**
- * The exact bytes `manifest.contentHash` is the sha256 of.
- *
- * Written out here, in core, because both ends have to agree on it and neither
- * end may derive its own version: the publisher hashes this string to mint the
- * address, the installer hashes it again to verify what it fetched, and a
- * disagreement between the two would make every install either falsely
- * accepted or unconditionally rejected. Newline-delimited and terminated so no
- * field's content can be shifted into the next field's position, and the file
- * rows are sorted by path so two publishers that enumerate a directory in
- * different orders still mint the same address.
+ * The exact bytes a skill's content hash is the sha256 of. Newline-delimited
+ * and terminated so no field's content can be shifted into the next field's
+ * position; the file rows are sorted by path, so the order in which a caller
+ * lists a directory does not matter.
  */
-export function skillPackContentHashInput(manifest: {
+export function skillPackContentHashInput(skill: {
   readonly name: string;
   readonly version: string;
   readonly description: string;
   readonly files: readonly SkillPackFile[];
 }): string {
-  const rows = [...manifest.files]
+  const rows = [...skill.files]
     .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))
     .map((file) => `${file.path}\n${file.contentHash as string}\n${file.byteSize}\n`);
   return [
-    `${SKILL_PACK_MANIFEST_SCHEMA_ID}\n`,
-    `${manifest.name}\n`,
-    `${manifest.version}\n`,
-    `${manifest.description.length}\n`,
-    `${manifest.description}\n`,
-    `${manifest.files.length}\n`,
+    `${SKILL_CONTENT_HASH_DOMAIN}\n`,
+    `${skill.name}\n`,
+    `${skill.version}\n`,
+    `${skill.description.length}\n`,
+    `${skill.description}\n`,
+    `${skill.files.length}\n`,
     ...rows,
   ].join('');
 }
 
-/** Every way a pack can be refused. One name per declared limit — see {@link SkillPackCheck}. */
-export const SKILL_PACK_REJECTIONS = [
-  'path-unsafe',
-  'duplicate-path',
-  'entry-missing',
-  'file-count-over-cap',
-  'file-over-cap',
-  'pack-over-cap',
-  'size-mismatch',
-  'hash-mismatch',
-  'name-mismatch',
-] as const;
-export type SkillPackRejection = (typeof SKILL_PACK_REJECTIONS)[number];
-
-/**
- * Outcome of a check. `bytes` is the measured total on the accept path so a
- * caller can record what it admitted; a rejection always names WHICH limit
- * fired, because "the pack was rejected" is not an operable message.
- */
+/** Outcome of a check. A rejection names which limit fired. */
 export type SkillPackCheck =
   | { readonly ok: true; readonly bytes: number }
-  | { readonly ok: false; readonly reason: SkillPackRejection; readonly detail: string };
+  | {
+      readonly ok: false;
+      readonly reason: 'path-unsafe' | 'file-over-cap' | 'size-mismatch' | 'hash-mismatch';
+      readonly detail: string;
+    };
 
-/** Non-throwing path-safety predicate — the one authority on what a pack may name. */
+/** Non-throwing path-safety predicate — the one authority on what a skill may name. */
 export function isSkillPackPathSafe(path: string): boolean {
   return (
     path.length > 0 &&
@@ -121,21 +96,13 @@ export function isSkillPackPathSafe(path: string): boolean {
   );
 }
 
-/** What an installer actually measured for one file, as opposed to what the manifest declared. */
+/** What a reader measured for one file, as opposed to what was recorded for it. */
 export interface ObservedSkillPackFile {
   readonly byteSize: number;
   readonly contentHash: ContentHash;
 }
 
-/**
- * The byte-level limits, evaluated against what was actually fetched.
- *
- * The asymmetry with {@link checkSkillPackManifest} is the point: the declared
- * size is a claim by the publisher and the observed size is a fact about the
- * bytes on the device, so the cap is enforced on the OBSERVED value. A check
- * that only ever measured the declaration would pass a 4 KiB manifest row
- * attached to a 40 MiB response.
- */
+/** The byte-level limits. The cap applies to the observed size, never to the declared one. */
 export function checkSkillPackFileContent(
   declared: SkillPackFile,
   observed: ObservedSkillPackFile,
@@ -169,14 +136,8 @@ export function checkSkillPackFileContent(
 
 /**
  * `SKILL.md` frontmatter, in the `agentskills.io` shape: `name` and
- * `description`, both required, and an optional `license`.
- *
- * The allowlist is the whole contract. `allowed-tools`, `hooks` and friends are
- * real fields in other skill dialects and every one of them widens what a pack
- * can ask a runtime to do; a parser that merely IGNORED them would still let a
- * pack ship them to a host that does not. `license` only names the terms the
- * pack is shared under (published skills such as Anthropic's carry it), so it
- * asks nothing of a runtime and is allowed (#2896).
+ * `description`, both required, and an optional `license`, which only names
+ * the terms and asks nothing of a runtime.
  */
 export interface SkillFrontmatter {
   readonly name: string;
@@ -184,7 +145,7 @@ export interface SkillFrontmatter {
   readonly license?: string;
 }
 
-/** The only frontmatter keys a pack may declare. */
+/** The frontmatter keys that reach a runtime. */
 export const SKILL_FRONTMATTER_FIELDS = ['name', 'description', 'license'] as const;
 
 /** The other public `agentskills.io` fields: a local skill may have them, and they are cut out of its entry. */
@@ -237,33 +198,19 @@ function unquote(value: string): string | undefined {
 }
 
 /**
- * Parses and validates a `SKILL.md`'s frontmatter block.
+ * Parses and validates the `SKILL.md` of a skill folder on the user's device.
  *
- * Deliberately not a YAML engine: this is a closed three-key grammar, and the
- * whole reason to hand-write it is that a general parser would happily accept
- * anchors, aliases, nested maps, multi-document streams and block scalars —
- * every one of which is a way to express something this format has decided not
- * to have. Anything outside the grammar is a rejection, never a skipped line.
- *
- * @throws {ByokCoreError} code `skill_pack_frontmatter_invalid`.
- */
-export function parseSkillFrontmatter(text: string): SkillFrontmatter {
-  return parseEntry(text, []).frontmatter;
-}
-
-/**
- * {@link parseSkillFrontmatter} for a skill folder on the user's own device,
- * which may also declare `compatibility`, `metadata` and `allowed-tools`.
- * A runtime reads `SKILL.md` itself and would act on `allowed-tools`, so a
- * caller hands on `entryText`, which has none of them, never the original.
+ * Deliberately not a YAML engine: a general parser would accept anchors,
+ * aliases, nested maps and block scalars, which this format does not have.
+ * Anything outside the grammar is a rejection, never a skipped line. The three
+ * other public fields (`compatibility`, `metadata`, `allowed-tools`) may be
+ * declared; a runtime reads `SKILL.md` itself and would act on
+ * `allowed-tools`, so a caller hands on `entryText`, which has none of them,
+ * never the original.
  *
  * @throws {ByokCoreError} code `skill_pack_frontmatter_invalid`.
  */
 export function parseLocalSkillEntry(text: string): LocalSkillEntry {
-  return parseEntry(text, REMOVED_LOCAL_FIELDS);
-}
-
-function parseEntry(text: string, removable: readonly string[]): LocalSkillEntry {
   const reject = (message: string): never => {
     throw new ByokCoreError('skill_pack_frontmatter_invalid', message);
   };
@@ -286,7 +233,7 @@ function parseEntry(text: string, removable: readonly string[]): LocalSkillEntry
     const match = FRONTMATTER_LINE_PATTERN.exec(line);
     if (match === null) reject(`Frontmatter line ${JSON.stringify(line)} is not a \`key: value\` pair.`);
     const key = match![1]!;
-    removing = removable.includes(key);
+    removing = REMOVED_LOCAL_FIELDS.includes(key);
     if (removing) {
       if (removed.has(key)) reject(`Frontmatter key ${JSON.stringify(key)} is declared twice.`);
       removed.add(key);

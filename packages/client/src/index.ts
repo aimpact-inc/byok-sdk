@@ -311,7 +311,6 @@ export type {
   ResolvedSkillSnapshot,
   SkillConfigInput,
   SkillRegistryErrorCode,
-  SkillRegistryOptions,
   SkillRegistrySnapshot,
 } from './daemon/skill-registry.js';
 export {
@@ -507,32 +506,6 @@ export type {
   DeviceProofSignerErrorCode,
   HostDeviceProofSigner,
 } from './daemon/device-proof-signer.js';
-/**
- * Plan `skill-pack-delivery-channel`: the device half of the `skills.pack`
- * channel. The install pipeline and the projection API are public because the
- * HOST, not this SDK, decides where a vendor CLI keeps its skills (K4) — a host
- * installs packs and projects the pack it wants into the directory its
- * own runtime reads. Nothing here ever writes to a vendor CLI's skill directory.
- */
-export {
-  SKILL_PACKS_CAPABILITY,
-  SKILL_PACKS_DIRNAME,
-  SKILL_PACK_AUDIT_FILENAME,
-  SKILL_PACK_INSTALL_ERROR_CODES,
-  SKILL_PACK_LOCK_FILENAME,
-  SKILL_PACK_LOCK_SCHEMA,
-  SKILL_PACK_RESPONSE_MAX_BYTES,
-  SkillPackInstallError,
-  installSkillPacks,
-  skillPacksRoot,
-} from './daemon/skill-pack-installer.js';
-export type {
-  InstallSkillPacksOptions,
-  InstalledSkillPack,
-  SkillPackInstallErrorCode,
-  SkillPackInstallResult,
-  SkillPackLock,
-} from './daemon/skill-pack-installer.js';
 export type { ConnectionState } from './daemon/connection-manager.js';
 export { DaemonTaskUnknownError, type DaemonTaskSettlement, type DaemonTaskTerminal } from './daemon/task-settlement.js';
 export { DAEMON_HALT_REASONS, DaemonHaltError, DaemonNotOpenError, isDaemonHaltReason } from './daemon/daemon-lifecycle.js';

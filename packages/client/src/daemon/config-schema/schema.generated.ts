@@ -186,12 +186,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
           ],
           "additionalProperties": false
         },
-        "skillPackDataDirs": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "retention": {
           "type": "object",
           "properties": {
@@ -250,9 +244,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
                   "type": "number"
                 },
                 "session-ledger": {
-                  "type": "number"
-                },
-                "skill-pack-old": {
                   "type": "number"
                 },
                 "terminal-evidence": {
@@ -1641,32 +1632,16 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
     "skills": {
       "type": "object",
       "additionalProperties": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "path": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "path"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "pack": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "pack"
-            ],
-            "additionalProperties": false
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
           }
-        ]
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
       }
     },
     "dangerouslyAllowInsecureRemote": {

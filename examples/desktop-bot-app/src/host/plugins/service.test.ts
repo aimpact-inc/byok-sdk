@@ -65,8 +65,6 @@ async function setup(
 ) {
   const root = await mkdtemp(path.join(tmpdir(), 'plugin-service-'));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
-  const dataDir = path.join(root, 'daemon');
-  await mkdir(dataDir, { recursive: true });
 
   const grants = new Set<string>();
   const secrets = new InMemorySecretStore<string>();
@@ -151,7 +149,7 @@ async function setup(
       },
     };
     const initialLibrary = await readSkillsLibrary(sStore, pStore.isDisabled);
-    const skillRegistry = new SkillRegistry(initialLibrary.verified, { dataDir });
+    const skillRegistry = new SkillRegistry(initialLibrary.verified);
     const skillsDaemon: SkillsDaemon = {
       status: () => ({ skills: skillRegistry.status() }),
       reloadSkills: (skills, revision) => skillRegistry.reload(skills, revision),

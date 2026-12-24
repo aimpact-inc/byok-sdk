@@ -620,15 +620,6 @@ export const BYOK_E2EE_KEY_PACKAGES_PATH = '/byok/e2ee/key-packages';
 /** `GET /byok/e2ee/pairing-mac` — device: the client pairing MAC relayed to this device. */
 export const BYOK_E2EE_PAIRING_MAC_PATH = '/byok/e2ee/pairing-mac';
 
-/** `GET /byok/skill-packs` — skill-pack manifest catalogue. */
-export const BYOK_SKILL_PACKS_PATH = '/byok/skill-packs';
-/** Router template for a skill-pack file — `GET /byok/skill-packs/:name/files/:path`. */
-export const BYOK_SKILL_PACK_FILE_ROUTE = '/byok/skill-packs/:name/files/:path';
-/** Client builder for a skill-pack file path. Mirrors the `:name`/`:path` template, each segment URL-encoded. */
-export function byokSkillPackFilePath(name: string, path: string): string {
-  return `/byok/skill-packs/${encodeURIComponent(name)}/files/${encodeURIComponent(path)}`;
-}
-
 /** `POST /byok/blobs` — declare a blob upload (§7). */
 export const BYOK_BLOBS_PATH = '/byok/blobs';
 /** Router template — `POST /byok/blobs/:id/finalize`. */

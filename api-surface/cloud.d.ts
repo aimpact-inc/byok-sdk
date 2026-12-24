@@ -128,7 +128,6 @@
 //   DEFAULT_PRESENCE_TTL_MS -> dist/coordination.d.ts
 //   DEFAULT_PROOF_RECEIPT_RETENTION_MS -> dist/maintenance.d.ts
 //   DEFAULT_RETENTION_POLICY -> dist/maintenance.d.ts
-//   DEFAULT_SKILL_PACK_PAGE_LIMIT -> dist/handlers/skill-packs.d.ts
 //   DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS -> dist/stores/in-memory/mailbox-wake.d.ts
 //   DEVICE_IDENTITY_PROOF_KEY_EPOCH -> dist/auth/plane.d.ts
 //   DEVICE_IDENTITY_PROOF_KEY_ID -> dist/auth/plane.d.ts
@@ -1496,7 +1495,6 @@ export declare const CLOUD_CAPABILITIES: {
     readonly presenceHints: 'presence.hints';
     readonly activityTail: 'activity.tail';
     readonly truthRecords: 'truth.records';
-    readonly skillPacks: 'skills.pack';
     readonly agentMemoryProjection: 'agent.memory.projection';
     readonly inputPreparation: 'agent.input.preparation';
     readonly hostMcpTaskContext: 'host-mcp-task-context';
@@ -1506,7 +1504,6 @@ export declare const CLOUD_CAPABILITIES: {
 export type CloudCapability = (typeof CLOUD_CAPABILITIES)[keyof typeof CLOUD_CAPABILITIES];
 export interface FullCapabilityDeclarationOptions {
     readonly includeTruthRecords?: boolean;
-    readonly includeSkillPacks?: boolean;
     readonly includeAgentMemoryProjection?: boolean;
     readonly includeHostMcpTaskContext?: boolean;
     readonly includeE2eeMember?: boolean;
@@ -1515,7 +1512,6 @@ export interface FullCapabilityDeclarationOptions {
 export declare const CAPABILITY_PORTS: {
     readonly "blobs.contentproxy": readonly ["blobContentProxy"];
     readonly "truth.records": readonly ["truthCommitter", "truthObjectDownloads"];
-    readonly "skills.pack": readonly ["skillPacks"];
     readonly "agent.memory.projection": readonly ["agentMemoryProjectionAuthorizer", "agentMemoryProjectionStore"];
     readonly "e2ee.member": readonly ["cloud.e2eeMember"];
 };
@@ -1535,7 +1531,7 @@ import { type MaintenanceInput, type MaintenanceReport, type ProofReceiptRetenti
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/core';
 import { type TaskAgentMessage } from './task-agent-message.js';
 import { type AgentExecutionInput, type SealedAgentExecutionInput } from './agent-execution.js';
-import { type BoardItem, type BoardItemInput, type CapabilityDeclaration, type Clock, type CoreStores, type PresenceHint, type SkillPackStore, type TenantId, type TenantReadiness } from '@byok-sdk/core';
+import { type BoardItem, type BoardItemInput, type CapabilityDeclaration, type Clock, type CoreStores, type PresenceHint, type TenantId, type TenantReadiness } from '@byok-sdk/core';
 import type { ActivityTail, ActivityReadOptions } from './activity.js';
 import type { ApprovalTimelineTail } from './approval-timeline.js';
 import { BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type Envelope, type AgentEgressPolicy, type InputPreparationOfferBinding, type SessionSelection, type TaskOfferPayload, type AgentRef, type AgentContentReadPayload, type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessageServerContext, type AgentHomeProjectionPayload, type AgentHomeProjectionReadback, type AgentInputPreparationPayload, type AgentMemoryIntentAvailablePayload, type InputPreparationReadback, type AgentMemoryProjectionEraseResult, type TaskSteerSealedPayload, type E2eeClientPairingMac, type E2eeKeyPackageAvailablePayload, type E2eeMemberChainEntry, type E2eeMemberKeyBundle, type E2eeScopeKeyPackage, type E2eeScopeKeyPackageSchema } from '@byok-sdk/protocol';
@@ -1565,7 +1561,6 @@ export interface ByokCloudOptions {
     readonly blobContentProxy?: BlobContentProxy;
     readonly truthCommitter?: TruthCommitter;
     readonly truthObjectDownloads?: TruthObjectDownloads;
-    readonly skillPacks?: SkillPackStore;
     readonly crypto: CloudCrypto;
     readonly tokenSigner: TokenSigner;
     readonly clock: Clock;
@@ -1597,7 +1592,6 @@ export interface ByokCloudOptions {
     readonly activityTtlMs?: number;
     readonly maxTruthRequestBytes?: number;
     readonly maxE2eeRequestBytes?: number;
-    readonly skillPackPageLimit?: number;
 }
 export type LimitedPublicRoute = {
     readonly method: 'POST';
@@ -1776,7 +1770,7 @@ export interface ByokCloud {
 }
 export declare function createByokCloud(options: ByokCloudOptions): ByokCloud;
 // ==== @byok-sdk/cloud dist/composition/in-memory.d.ts ====
-import { type CapabilityDeclaration, type Clock, type CoreStores, type SkillPackStore } from '@byok-sdk/core';
+import { type CapabilityDeclaration, type Clock, type CoreStores } from '@byok-sdk/core';
 import { type TokenSigner } from '../auth/tokens.js';
 import type { CloudCrypto } from '../crypto/port.js';
 import { type ByokCloud, type ByokCloudOptions } from '../cloud.js';
@@ -1813,8 +1807,6 @@ export interface InMemoryByokCloudOptions {
     readonly truthCommitter?: TruthCommitter;
     readonly truthObjectDownloads?: TruthObjectDownloads;
     readonly maxTruthRequestBytes?: number;
-    readonly skillPacks?: SkillPackStore;
-    readonly skillPackPageLimit?: number;
     readonly agentMessage?: ByokCloudOptions['agentMessage'];
     readonly observer?: ByokCloudOptions['observer'];
     readonly publicRouteLimiter?: ByokCloudOptions['publicRouteLimiter'];
@@ -2310,8 +2302,6 @@ export declare const DEFAULT_BOARD_STREAM_HEARTBEAT_INTERVAL_MS = 15000;
 export declare const DEFAULT_BOARD_STREAM_RECONCILIATION_INTERVAL_MS = 120000;
 // ==== @byok-sdk/cloud dist/handlers/device-proof-request.d.ts ====
 export declare const MAX_DEVICE_PROOF_HEADER_BYTES: number;
-// ==== @byok-sdk/cloud dist/handlers/skill-packs.d.ts ====
-export declare const DEFAULT_SKILL_PACK_PAGE_LIMIT = 50;
 // ==== @byok-sdk/cloud dist/handlers/truth.d.ts ====
 import { DEVICE_PROOF_HEADER } from '@byok-sdk/core';
 export { DEVICE_PROOF_HEADER };
@@ -2374,7 +2364,6 @@ export { inputPreparationCompletionKey, inputPreparationRequestKey, readInputPre
 export type { InputPreparationReceiptInput } from './input-preparations.js';
 export { AGENT_HOME_CONTRACT_CAPABILITY, DEFAULT_EVENTS_PAGE_LIMIT, DEFAULT_LONG_POLL_HOLD_MS, DEFAULT_MAX_BLOB_SIZE_BYTES, } from './cloud.js';
 export { DEFAULT_BOARD_PAGE_LIMIT, DEFAULT_BOARD_STREAM_HEARTBEAT_INTERVAL_MS, DEFAULT_BOARD_STREAM_QUERY_INTERVAL_MS, DEFAULT_BOARD_STREAM_RECONCILIATION_INTERVAL_MS, } from './handlers/board.js';
-export { DEFAULT_SKILL_PACK_PAGE_LIMIT } from './handlers/skill-packs.js';
 export { createInMemoryByokCloud } from './composition/in-memory.js';
 export type { InMemoryByokCloud, InMemoryByokCloudOptions } from './composition/in-memory.js';
 export { ByokCloudError, CLOUD_ERROR_CODES, DeviceRetiredError, TaskOfferAppendRefusedError, isCloudError } from './errors.js';

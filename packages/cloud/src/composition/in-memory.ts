@@ -12,7 +12,6 @@ import {
   type CapabilityDeclaration,
   type Clock,
   type CoreStores,
-  type SkillPackStore,
 } from '@byok-sdk/core';
 import { createHmacTokenSigner, type TokenSigner } from '../auth/tokens.js';
 import { CLOUD_CAPABILITIES, capabilityDeclarationForPorts, declares } from '../capabilities.js';
@@ -75,12 +74,6 @@ export interface InMemoryByokCloudOptions {
   readonly truthCommitter?: TruthCommitter;
   readonly truthObjectDownloads?: TruthObjectDownloads;
   readonly maxTruthRequestBytes?: number;
-  /**
-   * Host/test supplied skill pack catalogue. Absent by default; the default
-   * declaration names `skills.pack` exactly when it is supplied.
-   */
-  readonly skillPacks?: SkillPackStore;
-  readonly skillPackPageLimit?: number;
   readonly agentMessage?: ByokCloudOptions['agentMessage'];
   /** Post-commit relay; absent means nothing is watching. */
   readonly observer?: ByokCloudOptions['observer'];
@@ -194,10 +187,6 @@ export function createInMemoryByokCloud(options: InMemoryByokCloudOptions = {}):
     ...(options.maxTruthRequestBytes === undefined
       ? {}
       : { maxTruthRequestBytes: options.maxTruthRequestBytes }),
-    ...(options.skillPacks === undefined ? {} : { skillPacks: options.skillPacks }),
-    ...(options.skillPackPageLimit === undefined
-      ? {}
-      : { skillPackPageLimit: options.skillPackPageLimit }),
   });
 
   return { cloud, core, stores, blobContentProxy, proofReceiptRetention, clock, crypto, mailboxWake };

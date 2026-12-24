@@ -1,13 +1,13 @@
 export const EXPIRING_CLASS_IDS = [
   'exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation',
-  'confirmed-journal', 'reader-run', 'agent-result', 'home-temp', 'skill-pack-old', 'session-ledger',
+  'confirmed-journal', 'reader-run', 'agent-result', 'home-temp', 'session-ledger',
   'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store',
   'grok-session-store',
 ] as const;
 export const PROTECTED_CLASS_IDS = [
   'journal', 'quarantine', 'owned-processes', 'durable-replica-live',
   'agent-content', 'byok-authority', 'agent-home-lease',
-  'skill-pack-current', 'store-authority', 'runtime-session-external',
+  'store-authority', 'runtime-session-external',
 ] as const;
 export type ExpiringClassId = typeof EXPIRING_CLASS_IDS[number];
 export type ProtectedClassId = typeof PROTECTED_CLASS_IDS[number];
@@ -57,7 +57,7 @@ export interface SweepBudget {
  */
 export type RetentionBound =
   | { readonly kind: 'ttl'; readonly ttlMs: number; readonly maxEntries?: number }
-  | { readonly kind: 'count'; readonly maxEntries: number; readonly per: 'agent-home' | 'skill-pack' }
+  | { readonly kind: 'count'; readonly maxEntries: number; readonly per: 'agent-home' }
   | { readonly kind: 'exempt'; readonly reason: string; readonly cleanedBy: 'sdk' | 'host' | 'operator'; readonly api: string };
 export type ProtectedRetentionBound = Exclude<RetentionBound, { readonly kind: 'ttl' }>;
 /** The declared bound of every protected class; a new class does not compile without one. */
@@ -69,7 +69,6 @@ export const PROTECTED_CLASS_BOUNDS: Readonly<Record<ProtectedClassId, Protected
   'agent-content': { kind: 'exempt', cleanedBy: 'host', reason: 'Host-owned Agent files and memory: their content and lifetime are product data.', api: 'the Host deletes Agent files or the whole Agent home' },
   'byok-authority': { kind: 'exempt', cleanedBy: 'host', reason: 'A fixed set of SDK records per Agent home whose logs keep bounded tails; it grows with Agent count, not task count.', api: 'removed with the Agent home' },
   'agent-home-lease': { kind: 'count', maxEntries: 1, per: 'agent-home' },
-  'skill-pack-current': { kind: 'count', maxEntries: 2, per: 'skill-pack' },
   'store-authority': { kind: 'exempt', cleanedBy: 'sdk', reason: 'Fixed device records (identity, owner, locks, sockets) and self-bounded logs such as audit.jsonl, which rewrites itself past 10 MiB; none grows with task count.', api: 'removed with the store directory' },
   'runtime-session-external': { kind: 'exempt', cleanedBy: 'host', reason: 'Claude, Codex, Grok, native-login agy and Pi-login session records under the runtime\'s own config directory, mixed with the user\'s sessions; their paths follow each runtime and the SDK never deletes them.', api: "ClaudeAdapterOptions.agentSessionPersistence: 'disabled' for Claude; the runtime's own session management otherwise" },
 });

@@ -1192,7 +1192,6 @@ linked JSON schema for full array/union shapes and descriptions.
 | `storage.budget.softBudgetRatio` | advanced | number |
 | `storage.budget.hardBudgetRatio` | advanced | number |
 | `storage.budget.ackCriticalReserveBytes` | advanced | number |
-| `storage.skillPackDataDirs` | advanced | array |
 | `storage.retention` | advanced | object |
 | `storage.retention.sweepIntervalMs` | advanced | number |
 | `storage.retention.pressureSweepIntervalMs` | advanced | number |
@@ -1213,7 +1212,6 @@ linked JSON schema for full array/union shapes and descriptions.
 | `storage.retention.ttlMs.pi-session-dir` | advanced | number |
 | `storage.retention.ttlMs.reader-run` | advanced | number |
 | `storage.retention.ttlMs.session-ledger` | advanced | number |
-| `storage.retention.ttlMs.skill-pack-old` | advanced | number |
 | `storage.retention.ttlMs.terminal-evidence` | advanced | number |
 | `storage.journal` | advanced | object |
 | `storage.journal.busyTimeoutMs` | advanced | number |

@@ -81,7 +81,6 @@ const ONLINE_EXPORTS = [
   'PostgresObjectStore',
   'PostgresPresenceStore',
   'PostgresQuotaStore',
-  'PostgresSkillPackStore',
   'PostgresTruthStore',
   'createPostgresCoreStores',
   // truth

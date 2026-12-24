@@ -73,7 +73,6 @@ export {
   DEFAULT_BOARD_STREAM_QUERY_INTERVAL_MS,
   DEFAULT_BOARD_STREAM_RECONCILIATION_INTERVAL_MS,
 } from './handlers/board.js';
-export { DEFAULT_SKILL_PACK_PAGE_LIMIT } from './handlers/skill-packs.js';
 export { createInMemoryByokCloud } from './composition/in-memory.js';
 export type { InMemoryByokCloud, InMemoryByokCloudOptions } from './composition/in-memory.js';
 
