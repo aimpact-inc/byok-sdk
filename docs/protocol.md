@@ -2557,8 +2557,8 @@ journal, like `provider.provisioning.available`, and never journals it.
 - It keeps the row (does not acknowledge) only when a Host read fails or
   times out. It acknowledges every other end with a log line: no member, a
   member that is still resuming at start, an unknown scope, a missing
-  package, a package that does not open, or a final Host answer (a final
-  status of §2.6, a chain or body past its cap, more than one package). The first
+  package, a package that does not open, or a final Host answer (a 4xx other
+  than 429, a chain or body past its cap, more than one package). The first
   open or seal at that epoch fetches again on its cache miss (E2d-3).
 
 ## 3. Task state machine (M1 gap #2, #5, #6)

@@ -155,7 +155,8 @@ describe('e2ee.key_package.available (E2d-2)', () => {
     expect(server.e2ee.packageReads).toBe(1);
   });
 
-  it('acknowledges a notice whose package read the Host refuses for good (#863 M2)', async () => {
+  // A 401 may pass, but a kept notice would hold the cursor of every other task.
+  it.each([401, 403])('acknowledges a notice whose package read the Host refuses with %i (#863 M2)', async (status) => {
     const warn = vi.spyOn(console, 'warn');
     const { server, daemon, web, cursor } = await setup();
     const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
@@ -163,11 +164,11 @@ describe('e2ee.key_package.available (E2d-2)', () => {
     await daemon.start();
     await memberReady(server);
     await web.putScope('scope-a', [device]);
-    server.e2ee.rejectPackageReads = 403;
+    server.e2ee.rejectPackageReads = status;
     const envelope = notice(server, 'scope-a');
     server.pushLongPollEvent(envelope);
     await vi.waitFor(async () => expect(await cursor(deviceId)).toBe(envelope.seq), { timeout: 5_000 });
-    expect(logged(warn, "the Host's answer is final (key package read failed with HTTP 403 (forbidden))")).toBe(true);
+    expect(logged(warn, `the Host's answer is final (key package read failed with HTTP ${status} (forbidden))`)).toBe(true);
     const final = warn.mock.calls.map((args) => args.map(String).join(' ')).find((line) => line.includes("the Host's answer is final"));
     expect(final).toBeDefined();
     expect(final).not.toContain('scope-a');

@@ -4,9 +4,9 @@
  * is consumed before the journal append and never journaled.
  *
  * Resolving acknowledges the notice. Only a Host read that failed or timed out
- * throws, which keeps the mailbox row and the cursor. A final Host answer
- * (`E2eeMemberClientError.final`) and every other end resolve with a log line,
- * and the first open or seal at that epoch fetches again on its cache miss. A
+ * throws, which keeps the mailbox row and the cursor. A final Host answer, any
+ * 4xx other than 429 and every other end resolve with a log line, and the
+ * first open or seal at that epoch fetches again on its cache miss. A
  * member that still resumes has no such miss yet, so its notice is
  * acknowledged too: the resume has no time limit, and a kept row would hold
  * the cursor of every other task.
@@ -31,7 +31,10 @@ export async function processE2eeKeyPackageNotice(
   try {
     result = await member.fetch(payload.scopeId, payload.epoch);
   } catch (error) {
-    if (!(error instanceof E2eeMemberClientError && error.final)) throw error;
+    if (!(error instanceof E2eeMemberClientError)) throw error;
+    // Wider than `final`: a kept row holds the cursor of every other task, and nothing is lost without it.
+    const refused = error.status !== undefined && error.status >= 400 && error.status < 500 && error.status !== 429;
+    if (!error.final && !refused) throw error;
     // No scope id: the line holds only the checked epoch and client text (a status, a bounded Host code, or a cap).
     return log(`a key package notice for epoch ${payload.epoch} was acknowledged; the Host's answer is final (${error.message})`);
   }
