@@ -3729,9 +3729,6 @@
         "packages/keys/dist/index.d.ts"
       ],
       "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
-        "@byok-sdk/core/crypto",
         "@byok-sdk/core/provider-model",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/core/system-tool",
@@ -5094,8 +5091,6 @@
       "conditions": [],
       "types": [],
       "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
         "@byok-sdk/core/provider-model",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/core/system-tool",

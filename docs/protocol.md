@@ -371,7 +371,7 @@ stay gates. The v3 reset already made the v2 strip-safe
 rows and the v2 `result-document` gate baseline. `WIRE_ADDITIONS` keeps only
 gated rows, most of which name device capabilities a daemon advertises only
 when it is configured for the surface (Agent home, readers, egress, input
-preparation, provisioning, memory intents). Senders still take admission
+preparation). The rows of the two retired notices (§2.3, §2.4) stay too. Senders still take admission
 flags from `requiredReceiverCapabilities`.
 
 Both `task.offer` branches are strict, and so is every nested control object
@@ -786,7 +786,7 @@ append/send; receipt and ack are delivery facts, not session authority.
 | `agent.egress.ack` | S→D | optional | **required** | exact `agentRef`, `sessionRef`, `policyRevision`, `eventId`, `cursor`, `receiptId` | Cloud durably recorded one reliable Agent event |
 | `agent.content.read` | S→D | optional | **required** | `requestId`, surface, actor, exact Agent/session/runtime/cwd, policy revision, relative target, MIME, decode mode, bounded policy | An independently authorized explicit content read is requested |
 | `agent.home.projection` | S→D | forbidden | **required** | exact `requestId`, AgentRef/profile revision, SHA-256 projection identity, bounded opaque JSON | A durable task-free projection targets one exact capable device |
-| `provider.provisioning.available` | S→D | forbidden | **required** | exactly `{ requestId }` (strict; nothing else) | A Host holds a sealed provider provisioning request for one exact device advertising `provider-provisioning.v1` (§2.3) |
+| `provider.provisioning.available` | S→D | forbidden | **required** | exactly `{ requestId }` (strict; nothing else) | Retired: no device advertises `provider-provisioning.v1` (§2.3) |
 | `agent.memory.intent.available` | S→D | forbidden | **required** | exactly `{ intentId, agentRef }` (strict; nothing else) | Retired: no Host sends it and no device advertises `agent-memory-intent.v1` (§2.4) |
 | `e2ee.key_package.available` | S→D | forbidden | **required** | exactly `{ scopeId, epoch }` (strict; nothing else) | A Host stored a scope key package for the member of one exact device advertising `sealed-content-v2` (§2.7) |
 | `task.approve` | S→D | **required** | **required** | `approvalId` (required — §5.3) | `TaskHandle.approve()` while `AwaitApproval` |
@@ -1460,132 +1460,17 @@ field without retry.
 
 ### 2.3 Task-free sealed provider provisioning notice
 
-`provider.provisioning.available` is an additive message type gated by the
-additive device capability `provider-provisioning.v1`
-(`PROVIDER_PROVISIONING_CAPABILITY`). A daemon advertises it only while its
-Host injected a `providerProvisioning` handler, and a Host must not enqueue the
-notice to a device whose durable capabilities lack it. It forbids `task_id`,
-requires `seq`, and its payload is `.strict()` with exactly one field:
+This notice is retired. A Host used `provider.provisioning.available` to tell a device that it held
+a sealed provider key request. #3504 removed that function from the device. No
+device advertises `provider-provisioning.v1` (`PROVIDER_PROVISIONING_CAPABILITY`),
+so no Host may send the notice. Wire v9 is frozen, so the type, its strict payload
+`{ requestId }` and the capability name stay in the schema.
 
-```text
-{ requestId }   // UUID; any other field is a validation failure, never stripped
-```
-
-The notice is deliberately notice-and-fetch. Configuration, sealed provider
-secret and every provider or Agent identity travel only over the Host's own
-device-authenticated routes, which this SDK does not define. A mailbox retains
-unacknowledged rows and the daemon journals ordinary rows before it
-acknowledges them, so ciphertext inside the envelope would outlive the
-provisioning window in two places; the strict one-field payload makes that
-unrepresentable. The daemon consumes the notice ahead of the journal append and
-never records it there.
-
-The daemon hands the handler a fresh `{ requestId }` and waits for the Host's
-durable terminal readback (`ProviderProvisioningReadbackSchema`):
-
-```text
-{ tenantId, deviceId, requestId,
-  disposition: recorded | idempotent | conflict | host_terminal,
-  completion,            // the terminal fact the Host has STORED
-  completedAt }
-```
-
-`completion` (`ProviderProvisioningCompletionSchema`) is the credential-free
-result the device reported, discriminated by `outcome`. Both arms carry
-`requestId`, `operation` (`configure | update_model | replace_secret |
-delete`), the non-secret monotonic `operationGeneration` (canonical positive
-decimal, at most the PostgreSQL BIGINT maximum) and `operationDigest`
-(lowercase `sha256:`). `operationDigest` is pinned to the `@byok-sdk/core`
-`providerProvisioningRequestDigest(request)` of the immutable sealed request,
-the same value `@byok-sdk/keys` returns as `result.requestDigest`; a Host
-compares completions and stores its receipt against that value and no other
-digest. `applied` adds `providerStatus` (`profileRef`,
-`providerKind`, `modelId`, `capabilities`, `secretConfigured`; no endpoint,
-auth mode or secret) and the exact `ProviderProfileBinding`, both `null` for
-`delete` and only for `delete`; `configure` and `replace_secret` must report
-`secretConfigured: true`, and `replace_secret` reports the unchanged binding.
-Every `applied` result also carries the required hint `keyCheck: { result }`,
-one of `ok | credential_rejected | rate_limited | quota_or_billing |
-model_not_permitted | provider_error | unreachable | timeout | not_run`: the
-device's single post-apply vendor check of the stored key, with no vendor
-text, status or detail. It is advisory for the Host UI and never a readiness input; `delete`
-must report `not_run`.
-`rejected` adds one closed-set `code`; codes name the failed check and never a
-value. The set (`PROVIDER_PROVISIONING_REJECTION_CODES`) is `request_invalid`,
-`request_conflict`, `request_expired`, `request_not_yet_valid`,
-`request_window_invalid`, `sealing_key_rotated`, `enrollment_mismatch`,
-`agent_not_placed`, `config_digest_mismatch`, `operation_generation_stale`,
-`profile_changed`, `profile_not_found`, `credential_scope_mismatch`,
-`provider_kind_unsupported`, `pi_model_invalid`, `capabilities_invalid`,
-`seal_open_failed`, `secret_invalid`, `local_commit_interrupted` (also any
-request that finds an operation still pending locally) and
-`secret_store_unavailable`. Every rejection after the profile's generation
-watermark check is recorded as the device's durable result and consumes the
-generation, except `secret_store_unavailable` when the device's credential
-store reports itself unavailable before any write: that rejection is not
-recorded and does not consume the generation, so the same request, or a new one
-at the same generation, applies once the store is available. A
-`secret_store_unavailable` from a failed credential write is recorded and
-leaves the operation pending, as before. The two return the same code, so the
-device's notice handler tells them apart with the local readback for
-`requestId` + `requestDigest` (`readSealedProvisioningResult`): `absent` means
-unrecorded, and the handler must not submit a completion and must throw, so the
-notice stays unacknowledged and the Host keeps the request and its ciphertext
-for a replay once the store is available (still bound by the time window,
-identity, expected profile and watermark); `completed` means the device has a
-recorded result, and the handler completes the readback's `result` (the
-recorded rejection, or `applied` when another local call applied the same
-request in the meantime), not the rejection it first received; `conflict`
-(another local request holds the id with a different digest) or `interrupted`
-(a local call reserved the request and has not recorded a result) means the
-handler applies the same request again and completes that result, which
-settles the id before any credential-store check: `request_conflict`, the
-other call's recorded result once it finishes under the configuration lock, or
-a recorded `local_commit_interrupted` when it never will; if that call throws,
-the handler throws and the notice stays unacknowledged. A Host that has
-already stored an unrecorded `secret_store_unavailable` as terminal cannot
-replace it by replaying the same request (a different result is `conflict`);
-it submits a new request instead. Re-sending an identical completion yields `idempotent` with the stored
-result and no rewrite; a different digest or result yields `conflict` with the
-stored result unchanged. `host_terminal` is valid only for a rejected
-completion the Host recorded on its own authority (`request_expired`,
-`sealing_key_rotated`), for example a request that expired before the device
-fetched it.
-
-Every readback is terminal; there is no `pending`. The cursor advances exactly
-when the handler resolves with a readback that validates and names this
-daemon's tenant, device and request, including expired, rotated, rejected and
-conflicting outcomes, so a notice can never wedge the mailbox on a
-deterministic end state. A missing handler, a handler throw (transport or other
-unknown failure), or an invalid or mismatched readback leaves the row
-unacknowledged and the cursor behind it.
-
-The handler answers a redelivered or retried notice receipt-first: before it
-needs any ciphertext, sealing key or placement, it reads the device's durable
-local result for `requestId` + `requestDigest` (`@byok-sdk/keys`
-`readSealedProvisioningResult`) and reports that stored result. The Host's
-device-authenticated fetch response for a request therefore must return
-`{ requestId, requestDigest }` for every request it still knows, including a
-terminal request whose ciphertext the Host has already deleted; only the sealed
-secret may be absent from such a response, never the request identity or its
-digest.
-
-The device-proof operation a device signs when it registers its provider-secret
-sealing public key is `provider-secret-sealing-key.register`
-(`PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION`); a client-based device signs
-it with `createStoredDeviceProofSigner`. Assertion audiences and route paths
-are Host vocabulary and are not part of this protocol.
-
-`expectedEnrollmentRevision` is the decimal string of the device-proof key
-epoch the device's enrollment key is registered under: the Host issues
-`String(proof_key_epoch)` from its device row, and a client-based device reads
-the same value as `enrollmentRevision` from `readDeviceEnrollmentIdentity`
-(together with `tenantId`, `deviceId`, `proofKeyId` and `proofKeyEpoch`). It is
-monotonic across proof-key rotation for one device id; re-pair mints a new
-device id.
-
-`@byok-sdk/cloud` has no Host method that appends this notice and records no
-provisioning receipt: completion and readback are Host authority.
+A Host queued the notice only for a device that advertised the capability. A
+notice from before the device's upgrade can therefore still be in the mailbox. The
+device writes it to its journal, does nothing with it and moves its cursor, so the
+messages after it are delivered. It fetches nothing and sends no completion. The
+payload is an opaque request id, so the journal row holds no key and no ciphertext.
 
 ### 2.4 Task-free Agent memory intent notice
 
@@ -2379,7 +2264,7 @@ fetches the packages addressed to its member from
   it cannot decode.
 
 **Device handling (#654 E2d-2).** The daemon consumes the notice before its
-journal, like `provider.provisioning.available`, and never journals it.
+journal and never journals it.
 
 - It first catches the member chain up from its verified head, and stores
   the new head. An invalid entry, or a chain that no longer holds the device

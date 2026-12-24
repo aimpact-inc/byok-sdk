@@ -107,6 +107,8 @@ Host 今天会解析每个 payload：
 
 ### 2.1 已有的加密与身份
 
+> **已移除**：[#3504](https://github.com/aimpact-inc/byok-sdk/issues/3504) 删掉了设备侧的 provider key 下发，`device-sealing-key.ts` 和登记 operation `provider-secret-sealing-key.register` 不再存在。core 的 HPKE 和 `sealed-provider-secret.ts` 保留；本设计的成员密钥有自己的条目（D12），不受影响。
+
 | 事实 | 位置 | 对本设计的意义 |
 | --- | --- | --- |
 | 唯一的密封是 provider secret。套件固定为 HPKE base mode `DHKEM(P-256, HKDF-SHA256) / HKDF-SHA256 / AES-128-GCM`，只用 WebCrypto | `packages/core/src/hpke.ts`；`packages/core/src/sealed-provider-secret.ts:39-42` | 复用这套 HPKE 包装 scope key。info 换成新常量 |

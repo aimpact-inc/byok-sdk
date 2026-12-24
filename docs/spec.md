@@ -153,110 +153,46 @@ never enter TruthStore, protocol, cloud provider clients, or status output. A
 failed profile write restores a secret changed by that same configure call or
 surfaces an explicit rollback failure. The standalone Pi custody launcher
 continues to use an explicitly selected, read-only SQLite profile database.
-Keys adds no network listener, and dispatch does not depend on keys. Remote
-secret provisioning exists only in the sealed, device-pulled form below; there
-is no other remote path that writes a provider secret.
+Keys adds no network listener, and dispatch does not depend on keys. A provider
+key reaches a device only from the user of that device; there is no remote path
+that writes a provider secret.
 
-## Sealed remote provider provisioning
+## Provider key custody
 
-A provider API key may be entered in a host's web UI. The browser seals it
-end-to-end to the target device's sealing public key; the host's API, control
-plane, database and logs handle only ciphertext, which is deleted when the
-device confirms or its TTL (at most 15 minutes) expires, and no server path
-persists or logs plaintext. The device fetches the request itself with a
-device assertion (the cloud notice carries only a request id), opens it in
-memory, and stores the key only in its operating-system credential store.
-Residual trust: the host's web code itself and its first device public-key
-directory. A tampered web front end can capture the key as it is typed; a
-party able to rewrite that directory can replace both the device identity and
-the sealing key. The design defends server-side storage, logging, relay and
-configuration tampering, not a malicious front end. HPKE base mode does not
-authenticate the sender; authorization of an operation rests on the host's
-authenticated session and device assertion.
+The user of a device enters a provider key on that device, through
+`ProviderRegistry.configure` or `replaceSecret`. The key is stored only in the
+local `SecretStore`, and each launch hands it to one runtime process.
 
-- **One byte authority.** `@byok-sdk/core` owns the request schema, canonical
-  AAD and sealing-key claim bytes, 256-byte plaintext padding with a 2-byte
-  length prefix, and one-shot RFC 9180 base-mode seal/open for the single suite
+- **Host requests are removed (#3504).** Until 0.57 a Host could collect a key in
+  its web page, seal it to a key of the device and let the device fetch it. No
+  device advertises `provider-provisioning.v1` any more, and `@byok-sdk/keys`
+  has no code that opens such a request. A device acknowledges a leftover
+  `provider.provisioning.available` notice and does nothing with it. A key that
+  came this way before the upgrade is an ordinary stored key. The user sees,
+  replaces and deletes it like a key they typed.
+- **Core keeps the byte format.** `@byok-sdk/core` still exports the request
+  schema, the canonical AAD, the padding and the one-shot RFC 9180 base-mode
+  seal and open for the single suite
   `DHKEM(P-256, HKDF-SHA256) / HKDF-SHA256 / AES-128-GCM`, built only on
-  WebCrypto primitives, with no negotiation and no reusable context. The AAD
-  binds tenant, device, sealing key id, request id, agent, operation, the
-  non-secret monotonic operation generation, the expected provider triple, the
-  expected enrollment and placement revisions, the config digest and the time
-  window. RFC 9180 Appendix A.3.1 vectors, Project Wycheproof ECDH P-256 and
-  AES-GCM vectors, bidirectional `@hpke/core` and `rust-hpke` interop, and
-  hardened NSH QuickJS (`Policy::harden`) parity pass in CI; that is not an
-  audit. The dedicated review of the self-implemented HPKE ran during
-  acceptance (Codex acceptance report sdk-1, 2026-09-28): RFC 9180 §4/§5/§7 and
-  A.3.1 — labeled KDF, KEM context, nonce/sequence, SEC1 point validation, the
-  one-shot API and negative coverage — with Node/Bun conformance and
-  `@hpke/core` interop, PASS for that scope. It is an internal code review, not
-  an external audit; the owner approved one external audit covering `hpke.ts`,
-  `sealed-payload/*`, and `@byok-sdk/core/direct-channel` to begin once Phase 2
-  freezes, and it does not cover the browser matrix (Chromium/WebKit/Gecko,
-  Ed25519 end to end), which downstream Host H2 integration will cover.
-- **Sealing key.** The device's long-lived P-256 sealing key lives in its
-  credential store, bound to the current enrollment; a new enrollment always
-  generates a new key at the next epoch and rotation deletes the old private
-  key. There is no forward secrecy for past ciphertexts if that private key
-  leaks: TTL only shortens online retention and rotation only limits exposure
-  across epochs. Keys never reads the client's enrollment identity key; the
-  host signs the sealing-key claim with it through `@byok-sdk/client`
-  `createStoredDeviceProofSigner`, allowlisting the device-proof operation
-  `provider-secret-sealing-key.register`.
-- **Device validation.** Before any write the device checks enrollment and key
-  id, that the agent is placed on it, the config digest, the HPKE open, request
-  replay (same id and digest returns the stored result; a different digest is a
-  conflict), the per-profile generation high-watermark (which survives delete,
-  so an older request stays rejected regardless of count or clock), a window of
-  `0 < expiresAt - issuedAt <= 15 min` with bounded clock skew, that the
-  provider kind is in the SDK vendor catalog (never `custom`; the endpoint is
-  derived from the catalog, never supplied by the cloud), the `pi_model`
-  schema, and the expected provider triple. `update_model` keeps the stored key
-  only when kind, endpoint, auth mode and adapter are exactly unchanged;
-  `replace_secret` must match the current credential scope and changes neither
-  the provider revision nor its hash. Results and errors are closed-set codes
-  that never carry plaintext or operating-system error detail. An optional key
-  check after a change is a bounded, closed-set hint, never a readiness
-  decision.
-- **Order, identity and generations.** For a request addressed to this
-  tenant and device, the durable local result for its request id and
-  immutable request digest is returned before the current sealing key,
-  placement or ciphertext is consulted; a readback-only path needs only the
-  request id and the digest the Host stored at submission, so key rotation,
-  a placement change or a deleted ciphertext never rewrites a historical
-  result. The canonical device handler reads that durable result first and
-  fetches/applies/completes only undecided operations. Requests bind the
-  expected enrollment and placement revisions; the device re-reads an exact
-  identity snapshot inside the configuration lock right before any
-  credential-store write and rejects any difference. A client-based device
-  reads the snapshot's tenant, device and enrollment revision with
-  `readDeviceEnrollmentIdentity`; the enrollment revision is the decimal
-  string of the enrollment's device-proof key epoch, which a Host issues from
-  its device row as `String(proof_key_epoch)`. Current client source projects
-  the fixed pairing key `identity` at epoch `0` (revision `"0"`); re-pair mints
-  a new device id. A future proof-key rotation must carry its authenticated
-  epoch into the local record and replace that projection in the same cut.
-  The current enrollment read is not rotation observation.
-  That fence covers only
-  placement/enrollment writers that update the local record under the same
-  configuration lock. A generation is consumed when its pending marker is
-  written, so an older request never overtakes an interrupted newer one; the
-  interrupted request is reported, not redone, and recovery needs a higher
-  generation that re-supplies the key, or a delete. The request id and its
-  digest are reserved store-wide in that same transaction, sharing one lookup
-  scope with completed receipts: a reused id with a different digest is a
-  conflict with no write on any profile and never displaces the original
-  request's pending or completed facts.
+  WebCrypto primitives, with no negotiation and no reusable context. Sealed task
+  content uses the same HPKE code. RFC 9180 Appendix A.3.1 vectors, Project
+  Wycheproof ECDH P-256 and AES-GCM vectors, bidirectional `@hpke/core` and
+  `rust-hpke` interop, and hardened NSH QuickJS (`Policy::harden`) parity pass in
+  CI; that is not an audit. An internal code review of the self-implemented HPKE
+  (2026-09-28) passed for RFC 9180 §4/§5/§7 and A.3.1. The owner approved one
+  external audit covering `hpke.ts`, `sealed-payload/*`, and
+  `@byok-sdk/core/direct-channel` to begin once Phase 2 freezes; it does not
+  cover the browser matrix (Chromium/WebKit/Gecko).
 - **Custody.** Every credential writer and reader holds the profile store's
   configuration lock — cross-process for the SQLite store and released by the
   operating system if the holder dies. A writer records a secret-free pending
   marker in the profile database before the credential-store write and clears
-  it in the same SQLite transaction that commits the profile, the operation
-  receipt and the generation watermark. The launcher, its admission check, the
-  registry client and the key check read profile, pending state and key as one
-  locked snapshot and refuse while a marker exists, so an "old profile + new
-  key" pair is never readable. A marker left by a crash is never resolved by
-  guessing: only a new operation that supplies a key, or a delete, clears it.
+  it in the same SQLite transaction that commits the profile. The launcher, its
+  admission check, the registry client and the key check read profile, pending
+  state and key as one locked snapshot and refuse while a marker exists, so an
+  "old profile + new key" pair is never readable. A marker left by a crash is
+  never resolved by guessing: only a new operation that supplies a key, or a
+  delete, clears it.
 
 Pi execution requires an explicit `pi_model` configuration in that local
 profile: context window, maximum output tokens, reasoning support, selected
@@ -298,7 +234,7 @@ infer it.
 
 Each newly created provider store owns a stable `credentialNamespaceId` matching
 `ps_[0-9a-f]{32}`. SQLite creates the metadata row in the same transaction as
-the rest of the schema. Registry, provisioning and launcher calls take the
+the rest of the schema. Registry and launcher calls take the
 Host's base `SecretStore` and scope it once with that store's namespace. Native
 credential addresses have the form `<base>.scope.<namespace>.<name>`. Copies
 retain the same identity and credentials. An independently provisioned store
@@ -941,7 +877,7 @@ See [0.24 release and migration notes](releases/v0.24.0.md) for exact source
 evidence, package set, cutover/rollback and the distinct SDK/Host acceptance gates.
 
 The 0.23.0 train is published (see below). It adds sealed remote provider
-provisioning (see "Sealed remote provider provisioning" below). keys 0.8.0 is a
+provisioning (removed by #3504, see "Provider key custody" below). keys 0.8.0 is a
 MINOR: it adds credential custody and sealed provisioning authority and makes a
 pre-1.0 breaking change to `ProviderProfileStore`, which now requires the
 custody methods. Sealed requests now require `expectedEnrollmentRevision` and
@@ -5046,14 +4982,13 @@ The public enrollment boundary is credential-blind: `Daemon.pair()` returns
 `{deviceId}`, while the cold read model is exactly `unpaired | paired{deviceId}
 | re_pair_required`. `readDeviceEnrollmentIdentity` uses the same
 classification and, when paired, returns only the non-secret identity
-`{tenantId, deviceId, proofKeyId, proofKeyEpoch, enrollmentRevision}`: the
+`{tenantId, deviceId, proofKeyId, proofKeyEpoch}`: the
 authenticated pair-time tenant, the device id, the device-proof key the
 enrollment key is registered under (the pairing contract registers it as
 `identity`/`0`, the cloud device row's `proof_key_id`/`proof_key_epoch`; the
 pair response carries neither, so the client projects that contract, held
 equal to cloud by a drift test, and a future rotation must carry the epoch
-into the local record in the same cut), and `enrollmentRevision =
-String(proofKeyEpoch)`. Both reads write nothing. Host device proofs go
+into the local record in the same cut). Both reads write nothing. Host device proofs go
 through `createStoredDeviceProofSigner({ productId, storeDir, identity,
 operations })`: it holds no key material, refuses an operation outside the
 host's explicit allowlist before reading the enrollment, re-reads the OS
