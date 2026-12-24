@@ -1,9 +1,8 @@
 /**
- * SDK Windows v1 gate (plan A11): sealed provisioning against the REAL
- * Windows Credential Manager, run by the CI `windows-latest` and
- * `windows-2022` legs as the runner's own user (same-user convention: the
- * daemon that applies a provisioning request and the launcher that reads the
- * key run as one user).
+ * SDK Windows v1 gate: provider key custody against the REAL Windows
+ * Credential Manager, run by the CI `windows-latest` and `windows-2022` legs
+ * as the runner's own user (same-user convention: the Host that stores a key
+ * and the launcher that reads it run as one user).
  *
  * Enabled only with `BYOK_TEST_WINDOWS_CREDENTIAL_MANAGER=1`; setting the flag
  * off win32 is a hard failure, never a skip. Every entry is written under a
@@ -17,12 +16,8 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
-import { DEVICE_SEALING_SECRET_NAME, DeviceSealingKeyStore } from './device-sealing-key';
-import { DEVICE, NOW, PROFILE_REF, TENANT, configureRequest, deleteRequest, placedIdentity, replaceSecretRequest } from './fixtures/provisioning-requests';
-import { ProviderRegistry } from './registry';
+import { ProviderRegistry, type ProviderConfiguration } from './registry';
 import { readProviderCustodySnapshot } from './pi-provider-launcher-core';
-import { exactProviderProfileBinding } from './provider-profile-binding';
-import { applySealedProviderProvisioning } from './sealed-provisioning';
 import { modelProviderSecretName } from './secret-store';
 import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { runCommand } from './command-runner';
@@ -36,18 +31,20 @@ if (ENABLED && process.platform !== 'win32') {
 }
 
 const prefix = `com.byok.keys.ci-${randomUUID().replaceAll('-', '').slice(0, 16)}`;
+const PROFILE_REF = 'writer';
+const OPENAI: ProviderConfiguration = {
+  profile_ref: PROFILE_REF, provider_kind: 'openai', adapter: 'openai_compatible', auth_mode: 'bearer',
+  base_url: 'https://api.openai.com/v1', display_name: 'OpenAI', model: 'gpt-5.2', capabilities: [],
+};
 const directory = ENABLED ? mkdtempSync(join(tmpdir(), 'byok-keys-wincred-')) : '';
 
-describe.skipIf(!ENABLED)('sealed provisioning on Windows Credential Manager', () => {
+describe.skipIf(!ENABLED)('provider key custody on Windows Credential Manager', () => {
   const secrets = new WindowsCredentialManagerSecretStore({ servicePrefix: prefix });
   const providerScopes = new Set<string>();
 
   afterAll(async () => {
     try {
-      await Promise.all([
-        secrets.delete(DEVICE_SEALING_SECRET_NAME),
-        ...Array.from(providerScopes, id => secrets.scope(id).delete(modelProviderSecretName(PROFILE_REF))),
-      ]);
+      await Promise.all(Array.from(providerScopes, id => secrets.scope(id).delete(modelProviderSecretName(PROFILE_REF))));
     } finally {
       rmSync(directory, { force: true, recursive: true });
     }
@@ -194,27 +191,13 @@ namespace ByokEntryProbe {
     }
   }, REAL_BACKEND_TIMEOUT_MS);
 
-  it('creates the sealing key, applies configure/replace/delete, and the launcher reads only consistent pairs', async () => {
+  it('configures, replaces and deletes a key, and the launcher reads only consistent pairs', async () => {
     await expect(secrets.available()).resolves.toBe(true);
-    const enrollment = { tenantId: TENANT, deviceId: DEVICE };
-    const sealingKey = await new DeviceSealingKeyStore({ secretStore: secrets }).loadOrCreate(enrollment);
-    const reloaded = await new DeviceSealingKeyStore({ secretStore: secrets }).loadOrCreate(enrollment);
-    expect(reloaded.keyId).toBe(sealingKey.keyId);
-
     const profileStore = new SqliteProviderProfileStore({ path: join(directory, 'provider-profile.sqlite') });
     providerScopes.add(profileStore.credentialNamespaceId);
-    const scoped = secrets.scope(profileStore.credentialNamespaceId);
-    const apply = (request: unknown) => applySealedProviderProvisioning({
-      request, profileStore, secretStore: secrets, sealingKey,
-      resolveProfileRef: () => PROFILE_REF, readIdentity: async () => placedIdentity(), now: () => new Date(NOW),
-    });
-    const expected = async () => {
-      const binding = exactProviderProfileBinding((await profileStore.get(PROFILE_REF))!, []);
-      return { profileRef: binding.profileRef, profileRevision: binding.profileRevision, profileHash: binding.profileHash };
-    };
+    const registry = new ProviderRegistry({ profileStore, secretStore: secrets });
 
-    expect(await apply(await configureRequest(sealingKey, 'sk-wincred-canary-first', { requestId: 'w1', generation: 1 })))
-      .toMatchObject({ outcome: 'applied', secretConfigured: true });
+    await expect(registry.configure(OPENAI, 'sk-wincred-canary-first')).resolves.toMatchObject({ secret_configured: true });
     const profile = (await profileStore.get(PROFILE_REF))!;
     const spawned = vi.spyOn(ChildProcess.prototype as unknown as { spawn(): void }, 'spawn');
     await expect(readProviderCustodySnapshot({ profiles: profileStore, profile, createSecretStore: () => secrets }))
@@ -224,31 +207,25 @@ namespace ByokEntryProbe {
     expect(spawned).toHaveBeenCalledTimes(1);
     spawned.mockRestore();
 
-    expect(await apply(await replaceSecretRequest(sealingKey, 'sk-wincred-canary-second', { requestId: 'w2', generation: 2, expected: await expected() })))
-      .toMatchObject({ outcome: 'applied' });
+    await registry.replaceSecret(PROFILE_REF, 'sk-wincred-canary-second');
     await expect(readProviderCustodySnapshot({ profiles: profileStore, profile, createSecretStore: () => secrets }))
       .resolves.toBe('sk-wincred-canary-second');
 
-    expect(await apply(await deleteRequest({ requestId: 'w3', generation: 3, expected: await expected() })))
-      .toMatchObject({ outcome: 'applied', secretConfigured: false });
-    await expect(scoped.has(modelProviderSecretName(PROFILE_REF))).resolves.toBe(false);
-    await profileStore.close();
+    await expect(registry.delete(PROFILE_REF)).resolves.toBe(true);
+    await expect(secrets.scope(profileStore.credentialNamespaceId).has(modelProviderSecretName(PROFILE_REF))).resolves.toBe(false);
+    await registry.close();
   }, REAL_BACKEND_TIMEOUT_MS);
 
   it('isolates independently opened provider DBs under the same native service prefix', async () => {
     const first = new SqliteProviderProfileStore({ path: join(directory, 'namespace-first.sqlite') });
     const second = new SqliteProviderProfileStore({ path: join(directory, 'namespace-second.sqlite') });
     providerScopes.add(first.credentialNamespaceId).add(second.credentialNamespaceId);
-    const configuration = {
-      profile_ref: PROFILE_REF, provider_kind: 'openai', adapter: 'openai_compatible', auth_mode: 'bearer',
-      base_url: 'https://api.openai.com/v1', display_name: 'OpenAI', model: 'gpt-5.2', capabilities: [],
-    } as const;
     const name = modelProviderSecretName(PROFILE_REF);
     const configA = new ProviderRegistry({ profileStore: first, secretStore: secrets });
     const configB = new ProviderRegistry({ profileStore: second, secretStore: secrets });
     try {
-      await configA.configure(configuration, 'sk-wincred-namespace-a');
-      await configB.configure(configuration, 'sk-wincred-namespace-b');
+      await configA.configure(OPENAI, 'sk-wincred-namespace-a');
+      await configB.configure(OPENAI, 'sk-wincred-namespace-b');
       for (const [store, key] of [[first, 'sk-wincred-namespace-a'], [second, 'sk-wincred-namespace-b']] as const) {
         const profile = (await store.get(PROFILE_REF))!;
         await expect(readProviderCustodySnapshot({ profiles: store, profile, createSecretStore: () => secrets })).resolves.toBe(key);
