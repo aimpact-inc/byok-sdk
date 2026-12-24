@@ -540,7 +540,7 @@ export interface ByokCloud {
    * Sealed fresh-execution lane (#654): the sealed branch of
    * {@link ByokCloud.submitAgentExecution}'s `task.offer` with the same rules,
    * needing every flag that `requiredReceiverCapabilities` names for it,
-   * `sealed-payload-v1` among them. The plaintext lanes refuse `sealing` and
+   * `sealed-content-v2` among them. The plaintext lanes refuse `sealing` and
    * `sealed` with `coordination_input_invalid`.
    */
   submitSealedAgentExecution(tenant: TenantId, input: SealedAgentExecutionInput): Promise<EnqueuedOffer>;
@@ -600,7 +600,7 @@ export interface ByokCloud {
   ): Promise<EnqueuedAgentControl>;
   /**
    * Durable, task-free `e2ee.key_package.available` notice (#654 E2c-3) for
-   * one device that durably advertised `sealed-payload-v1`; otherwise it
+   * one device that durably advertised `sealed-content-v2`; otherwise it
    * throws `agent_capability_missing` before the mailbox append. The payload
    * is exactly `{ scopeId, epoch }`; the device fetches the package from its
    * device route. Idempotent per (tenant, device, scopeId, epoch) while the
@@ -663,7 +663,7 @@ export interface ByokCloud {
    *
    * After the commit, each recipient that is a registered device gets one
    * `e2ee.key_package.available` notice per scope epoch, also on a replay.
-   * A recipient device without `sealed-payload-v1` gets no notice and is
+   * A recipient device without `sealed-content-v2` gets no notice and is
    * listed in `skippedDeviceIds`; its packages are stored all the same.
    */
   putScopeKeyPackages(
@@ -794,7 +794,7 @@ export interface ByokCloud {
   /**
    * The sealed lane of {@link steerTask} (#654): the sealed `task.steer`, with the
    * same gates in the same order, and then the device's durable
-   * `sealed-payload-v1` (`agent_capability_missing`). `steerTask` refuses
+   * `sealed-content-v2` (`agent_capability_missing`). `steerTask` refuses
    * `sealed` and `steerId`.
    */
   steerSealedTask(

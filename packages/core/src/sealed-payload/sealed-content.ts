@@ -1,10 +1,10 @@
 /**
- * Sealed content v1 (#654 design §8.1, §8.2, §8.6, §9.1).
+ * Sealed content v2 (#654 design §8.1, §8.2, §8.6, §9.1).
  *
  * A member seals the fields one category moves out of a payload. The result is
  * a header the Host may read — version, suite, category, scope, chain head,
- * sender, salt, nonce, padded length and content MAC — and the ciphertext
- * bytes. Whether the ciphertext travels inline or by reference is the wire
+ * sender, salt, nonce, padded length, content MAC and signature — and the
+ * ciphertext bytes. Whether the ciphertext travels inline or by reference is the wire
  * schema's rule, not this module's.
  *
  * The plaintext is the canonical JSON of the moved fields. It is framed before
@@ -19,12 +19,18 @@
  * and content MAC. Envelope `id`, `seq` and `ts` stay out, so an envelope that
  * a dead-letter replay re-encodes still opens.
  *
+ * `sig` is the sender's own signature over the AAD, the salt, the nonce and the
+ * SHA-256 of the ciphertext. The receiver verifies it with the signing key its
+ * verified member chain holds for the sender, before it asks for a scope key.
+ *
  * `contentMac` is a keyed MAC over category, family, identity and plaintext. The
  * Host compares two submissions of one identity by it, without a key.
  *
  * A blob field is sealed by the same frame and key rule, before its outer
  * content. Its AAD is the outer AAD without `paddedLength` and `contentMac`,
  * plus its own `paddedLength` and the JSON Pointer `fieldPath` to its BlobRef.
+ * The outer content names it by the SHA-256 of its ciphertext, so the outer
+ * signature covers it too.
  */
 import { z } from 'zod';
 
@@ -33,19 +39,23 @@ import { CONTENT_HASH_PATTERN } from '../blob.js';
 import { ByokCoreError } from '../errors.js';
 import { isCanonicalTimestamp } from '../time.js';
 import { safeParseTotal } from '../total-parse.js';
-import { aesGcmDecrypt, aesGcmEncrypt } from '../webcrypto.js';
-import { MEMBER_ID_PATTERN } from './member-chain.js';
+import { aesGcmDecrypt, aesGcmEncrypt, type WebCryptoKey } from '../webcrypto.js';
+import { MEMBER_ID_PATTERN, deriveMemberId } from './member-chain.js';
 import {
   base64UrlBytes,
-  copy,
+  concat,
   decodeBase64Url,
+  ecdsaSign,
+  ecdsaVerify,
   encodeBase64Url,
   hex,
   hmacSha256,
   invalidInput,
   randomBytes,
+  sha256,
   utf8,
   type Bytes,
+  type P256PublicJwk,
 } from './primitives.js';
 import {
   SCOPE_KEY_ID_PATTERN,
@@ -56,9 +66,9 @@ import {
 } from './scope-key.js';
 import { canonicalizeSealedJson } from './sealed-json.js';
 
-export const SEALED_CONTENT_VERSION = 1;
+export const SEALED_CONTENT_VERSION = 2;
 
-/** The only suite v1 admits. A new suite is a new constant and a new capability, never a parser branch. */
+/** The key derivation and the cipher; v2 kept those of v1. A new suite is a new constant and a new capability, never a parser branch. */
 export const SEALED_CONTENT_SUITE = 'byok-sealed-v1.hkdf-sha256.aes-256-gcm';
 
 /** C1–C4, in their canonical order. A task's sealing categories are listed in this order. */
@@ -69,6 +79,7 @@ export const SEALED_DIRECTIONS = ['server-to-daemon', 'daemon-to-server'] as con
 export type SealedDirection = (typeof SEALED_DIRECTIONS)[number];
 
 export const SEALED_NONCE_BYTES = 12;
+const SEALED_SIGNATURE_BYTES = 64;
 
 /** @internal Shared with `sealed-blob.ts`. Stripped from the published declarations. */
 export const AEAD_TAG_BYTES = 16;
@@ -77,6 +88,8 @@ const ALIGNED_FRAME_LIMIT = 16 * 1024;
 const FRAME_ALIGNMENT = 256;
 const MAX_CONTENT_LENGTH = 0xffff_ffff;
 
+/** Prepended to the signed bytes, so a content signature never verifies as another signed object. */
+const SIGNATURE_DOMAIN_PREFIX = 'byok-sealed-content-v2\n';
 const CONTENT_MAC_PREFIX = 'byok-content-mac-v1\n';
 const CONTENT_MAC_PATTERN = /^hmac-sha256:[0-9a-f]{64}$/u;
 
@@ -159,7 +172,7 @@ const NonEmptyStringSchema = z.string().min(1);
 export const PositiveIntegerSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
 /** What the Host may read of one sealed content. The ciphertext travels next to it. */
-export const SealedContentHeaderV1Schema = z.strictObject({
+export const SealedContentHeaderV2Schema = z.strictObject({
   v: z.literal(SEALED_CONTENT_VERSION),
   suite: z.literal(SEALED_CONTENT_SUITE),
   category: z.enum(SEALED_CATEGORIES),
@@ -177,8 +190,11 @@ export const SealedContentHeaderV1Schema = z.strictObject({
   nonce: base64UrlBytes(SEALED_NONCE_BYTES),
   paddedLength: PositiveIntegerSchema.refine(isLegalPaddedLength, 'must be a legal padded frame length'),
   contentMac: z.string().regex(CONTENT_MAC_PATTERN),
+  /** ECDSA P-256 / SHA-256 by the sender's signing key, base64url of the 64-byte P1363 form. */
+  sig: base64UrlBytes(SEALED_SIGNATURE_BYTES),
 });
-export type SealedContentHeaderV1 = z.infer<typeof SealedContentHeaderV1Schema>;
+export type SealedContentHeaderV2 = z.infer<typeof SealedContentHeaderV2Schema>;
+const UnsignedHeaderSchema = SealedContentHeaderV2Schema.omit({ sig: true });
 
 function isCanonicalCategoryList(categories: readonly SealedCategory[]): boolean {
   return categories.every((category, index) =>
@@ -253,7 +269,7 @@ export function assertMaxContentLength(maxContentLength: number): void {
  * The header fields that do not depend on the plaintext. A blob is sealed before its outer content, so it knows only these.
  * @internal Shared with `sealed-blob.ts`. Stripped from the published declarations.
  */
-export type SealedAadContext = Pick<SealedContentHeaderV1, 'v' | 'suite' | 'category' | 'scope' | 'chainHead' | 'sender'>;
+export type SealedAadContext = Pick<SealedContentHeaderV2, 'v' | 'suite' | 'category' | 'scope' | 'chainHead' | 'sender'>;
 
 /**
  * The 16 AAD members that the outer content and its blobs share (§8.2, §8.1).
@@ -282,15 +298,32 @@ export function bindingAad(header: SealedAadContext, binding: ParsedBinding) {
   };
 }
 
-function aadBytes(header: SealedContentHeaderV1, binding: ParsedBinding): Uint8Array {
+/** The header before it is signed. */
+type UnsignedHeader = Omit<SealedContentHeaderV2, 'sig'>;
+
+function aadBytes(header: UnsignedHeader, binding: ParsedBinding): Uint8Array {
   return canonicalizeJsonBytes({ ...bindingAad(header, binding), paddedLength: header.paddedLength, contentMac: header.contentMac });
 }
 
 /** The canonical AAD bytes of a header under a binding (§8.2). */
-export function sealedContentAad(header: SealedContentHeaderV1, binding: SealedBinding): Uint8Array {
-  const parsed = safeParseTotal(SealedContentHeaderV1Schema, header);
+export function sealedContentAad(header: SealedContentHeaderV2, binding: SealedBinding): Uint8Array {
+  const parsed = safeParseTotal(SealedContentHeaderV2Schema, header);
   if (!parsed.success) throw invalidInput('Sealed content header is invalid');
   return aadBytes(parsed.data, parseBinding(binding));
+}
+
+/**
+ * `SIGNATURE_DOMAIN_PREFIX || AAD || salt || nonce || SHA-256(ciphertext)`.
+ * Everything after the AAD has a fixed length, so the input splits one way.
+ */
+async function signingInput(header: UnsignedHeader, aad: Uint8Array, ciphertext: Uint8Array): Promise<Bytes> {
+  return concat(
+    utf8(SIGNATURE_DOMAIN_PREFIX),
+    aad,
+    decodeBase64Url(header.salt, 'salt'),
+    decodeBase64Url(header.nonce, 'nonce'),
+    await sha256(ciphertext),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -375,8 +408,8 @@ export interface SealContentInput {
   readonly scope: { readonly id: string; readonly epoch: number };
   /** The member chain head the sender verified before sealing. */
   readonly chainHead: { readonly seq: number; readonly hash: string };
-  /** The sender's member id. */
-  readonly sender: string;
+  /** The sending member's signing key. The header names its member id, and the key signs the content. */
+  readonly sender: { readonly signingPublicJwk: P256PublicJwk; readonly signingPrivateKey: WebCryptoKey };
   readonly category: SealedCategory;
   readonly binding: SealedBinding;
   /** The fields this category moves out of the payload. */
@@ -395,12 +428,16 @@ export interface SealedContentRandomness {
 }
 
 export interface SealedContent {
-  readonly header: SealedContentHeaderV1;
+  readonly header: SealedContentHeaderV2;
   /** AES-256-GCM output: the padded frame followed by the 16-byte tag. */
   readonly ciphertext: Uint8Array;
 }
 
-/** Seal one category of a payload once. A retry must resend these bytes, never seal again (§9.2). */
+/**
+ * Seal and sign one category of a payload once. A retry must resend these
+ * bytes, never seal again (§9.2). A signing private key that does not pair with
+ * `sender.signingPublicJwk` throws `sealed_secret_invalid`.
+ */
 export async function sealContent(input: SealContentInput): Promise<SealedContent> {
   return sealContentWithRandomness(input, { salt: randomBytes(SEALED_SALT_BYTES), nonce: randomBytes(SEALED_NONCE_BYTES) });
 }
@@ -422,13 +459,13 @@ export async function sealContentWithRandomness(input: SealContentInput, randomn
   if (content.byteLength > input.maxContentLength) throw invalidInput('Sealed content exceeds its plaintext limit');
   const frame = encodeSealedFrame(content);
   const { salt, nonce } = randomness;
-  const parsed = safeParseTotal(SealedContentHeaderV1Schema, {
+  const parsed = safeParseTotal(UnsignedHeaderSchema, {
     v: SEALED_CONTENT_VERSION,
     suite: SEALED_CONTENT_SUITE,
     category: input.category,
     scope: { id: input.scope.id, epoch: input.scope.epoch, keyId: await deriveScopeKeyId(input.scopeKey) },
     chainHead: { seq: input.chainHead.seq, hash: input.chainHead.hash },
-    sender: input.sender,
+    sender: await deriveMemberId(input.sender.signingPublicJwk),
     salt: encodeBase64Url(salt),
     nonce: encodeBase64Url(nonce),
     paddedLength: frame.byteLength,
@@ -437,8 +474,11 @@ export async function sealContentWithRandomness(input: SealContentInput, randomn
   if (!parsed.success) throw invalidInput('Sealed content header input is invalid');
   const contentKey = await deriveSealedContentKey(input.scopeKey, salt);
   try {
-    const ciphertext = await aesGcm('encrypt', contentKey, nonce, aadBytes(parsed.data, binding), frame);
-    return { header: parsed.data, ciphertext };
+    const aad = aadBytes(parsed.data, binding);
+    const ciphertext = await aesGcm('encrypt', contentKey, nonce, aad, frame);
+    const { signingPublicJwk, signingPrivateKey } = input.sender;
+    const sig = await ecdsaSign(signingPublicJwk, signingPrivateKey, await signingInput(parsed.data, aad, ciphertext));
+    return { header: { ...parsed.data, sig }, ciphertext };
   } finally {
     contentKey.fill(0);
     frame.fill(0);
@@ -453,12 +493,9 @@ export type SealedContentOpenFailure =
   | 'sealed_content_mac_mismatch'
   | 'sealing_policy_mismatch';
 
-/**
- * An opened content, with the header that the AEAD authenticated. The caller
- * reads `chainHead` and `sender` from it for the sender-view check (§7.3).
- */
+/** An opened content, with the header that its sender signed. */
 export type SealedContentOpenResult =
-  | { readonly ok: true; readonly plaintext: JsonObject; readonly header: SealedContentHeaderV1 }
+  | { readonly ok: true; readonly plaintext: JsonObject; readonly header: SealedContentHeaderV2 }
   | { readonly ok: false; readonly reason: SealedContentOpenFailure };
 
 /** The task's frozen `sealing` scope (§6.2). Its `categories` are {@link SealedBinding.categories}. */
@@ -474,8 +511,17 @@ export interface OpenSealedContentInput {
   /** The header as received. It is untrusted. */
   readonly header: unknown;
   readonly ciphertext: Uint8Array;
-  /** The scope key the receiver holds for `header.scope`. */
-  readonly scopeKey: Uint8Array;
+  /**
+   * The signing key that the receiver's verified member chain holds for
+   * `header.sender`. The receiver decides first whether that member may send
+   * in this scope.
+   */
+  readonly senderSigningPublicJwk: P256PublicJwk;
+  /**
+   * The scope key the receiver holds for `header.scope`, or `undefined` when it
+   * holds none. It is asked for only after the signature verified.
+   */
+  readonly scopeKey: () => Promise<Uint8Array | undefined>;
   /** Partly written by the Host (`sealing.categories`, `notAfter`), so it is untrusted too. */
   readonly binding: SealedBinding;
   /** From the task's `sealing`, which the Host writes. Untrusted. */
@@ -488,12 +534,24 @@ export function failure(reason: SealedContentOpenFailure): { readonly ok: false;
   return { ok: false, reason };
 }
 
+/** Whether the member with this signing key is the header's sender and signed the content. Never throws. */
+async function isSignedBy(signingPublicJwk: P256PublicJwk, header: SealedContentHeaderV2, aad: Uint8Array, ciphertext: Uint8Array): Promise<boolean> {
+  try {
+    return (await deriveMemberId(signingPublicJwk)) === header.sender
+      && await ecdsaVerify(signingPublicJwk, header.sig, await signingInput(header, aad, ciphertext));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Open one sealed content, fail closed. In order: a binding and a task scope
  * that parse (`sealing_policy_mismatch`); header shape (`sealed_open_failed`);
  * the category within the task's categories, and the header scope equal to
- * the task's scope at its epoch or later (both `sealing_policy_mismatch`); key
- * id of the held scope key (`sealed_key_unavailable`); ciphertext length; AEAD
+ * the task's scope at its epoch or later (both `sealing_policy_mismatch`); the
+ * sender's signature under a key with the sender's member id
+ * (`sealed_open_failed`); key id of the held scope key
+ * (`sealed_key_unavailable`); ciphertext length; AEAD
  * under the rebuilt AAD; the five frame checks; canonical JSON of a plain
  * object (all `sealed_open_failed`); and the content MAC
  * (`sealed_content_mac_mismatch`).
@@ -506,7 +564,7 @@ export async function openSealedContent(input: OpenSealedContentInput): Promise<
   if (!parsedBinding.success || !parsedSealing.success) return failure('sealing_policy_mismatch');
   const binding = parsedBinding.data;
   const sealing = parsedSealing.data;
-  const parsed = safeParseTotal(SealedContentHeaderV1Schema, input.header);
+  const parsed = safeParseTotal(SealedContentHeaderV2Schema, input.header);
   if (!parsed.success) return failure('sealed_open_failed');
   const header = parsed.data;
   if (
@@ -516,13 +574,16 @@ export async function openSealedContent(input: OpenSealedContentInput): Promise<
   ) {
     return failure('sealing_policy_mismatch');
   }
-  if ((await deriveScopeKeyId(input.scopeKey)) !== header.scope.keyId) return failure('sealed_key_unavailable');
+  const aad = aadBytes(header, binding);
+  if (!(await isSignedBy(input.senderSigningPublicJwk, header, aad, input.ciphertext))) return failure('sealed_open_failed');
+  const scopeKey = await input.scopeKey();
+  if (scopeKey === undefined || (await deriveScopeKeyId(scopeKey)) !== header.scope.keyId) return failure('sealed_key_unavailable');
   if (input.ciphertext.byteLength !== header.paddedLength + AEAD_TAG_BYTES) return failure('sealed_open_failed');
 
-  const contentKey = await deriveSealedContentKey(input.scopeKey, decodeBase64Url(header.salt, 'salt'));
+  const contentKey = await deriveSealedContentKey(scopeKey, decodeBase64Url(header.salt, 'salt'));
   let frame: Bytes;
   try {
-    frame = await aesGcm('decrypt', contentKey, decodeBase64Url(header.nonce, 'nonce'), aadBytes(header, binding), input.ciphertext);
+    frame = await aesGcm('decrypt', contentKey, decodeBase64Url(header.nonce, 'nonce'), aad, input.ciphertext);
   } catch {
     return failure('sealed_open_failed');
   } finally {
@@ -532,7 +593,7 @@ export async function openSealedContent(input: OpenSealedContentInput): Promise<
     const content = decodeSealedFrame(frame, header.paddedLength, input.maxContentLength);
     const plaintext = content === undefined ? undefined : parseCanonicalPlaintext(content);
     if (plaintext === undefined) return failure('sealed_open_failed');
-    if ((await contentMacOf(input.scopeKey, header.category, binding, plaintext.text)) !== header.contentMac) {
+    if ((await contentMacOf(scopeKey, header.category, binding, plaintext.text)) !== header.contentMac) {
       return failure('sealed_content_mac_mismatch');
     }
     return { ok: true, plaintext: plaintext.value, header };

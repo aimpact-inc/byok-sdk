@@ -105,9 +105,9 @@ export function sealedZeroHitSuite(name: string, skip: boolean, openHost: (optio
       host = await openHost({ e2ee: { scopeId: SCOPE, categories: SEALING.categories }, deviceName: `device ${P_CORE}`, adapter,
         objectStorage: objectStorage.config, observer: { onInboundCommitted: (input) => { observed.push(input); } } });
       const { cloud, tenant, deviceId, member, port } = host;
-      // The device advertises sealed-payload-v1 once it verified its member keyring against the chain.
+      // The device advertises sealed-content-v2 once it verified its member keyring against the chain.
       await vi.waitFor(async () => expect((await cloud.listDevices(tenant)).find((device) => device.deviceId === deviceId)?.capabilities)
-        .toContain('sealed-payload-v1'), BUDGET);
+        .toContain('sealed-content-v2'), BUDGET);
 
       /** One task through every flow, its texts carrying `text`. Returns its id, AgentRef and session. */
       async function run(sealed: boolean, text: string): Promise<{ taskId: string; agentRef: AgentRef; session: ZeroHitSession }> {

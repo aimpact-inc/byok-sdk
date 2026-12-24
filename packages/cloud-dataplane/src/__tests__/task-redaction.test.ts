@@ -38,6 +38,9 @@ import {
   type Canary,
 } from './support/redaction-flow';
 import { fileURLToPath } from 'node:url';
+import { sealSigner } from '../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
 const TENANT_1 = tenantId('tenant-redaction-1');
@@ -98,7 +101,7 @@ function sealFor(
     scopeKey: new Uint8Array(32).fill(7),
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43),
+    sender: SIGNER,
     category: 'task-input',
     binding: {
       tenantId: TENANT_1,
@@ -144,7 +147,7 @@ async function sealedTerminalByReference(
     scopeKey: new Uint8Array(32).fill(7),
     scope: { id: sealing.scopeId, epoch: sealing.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43),
+    sender: SIGNER,
     category: 'task-output',
     binding: {
       tenantId: TENANT_1, family: 'task.complete', direction: 'daemon-to-server', identity: { taskId },
@@ -342,7 +345,7 @@ describe.skipIf(SKIP_DATAPLANE)(`task redaction on Postgres — ${SKIP_REASON}`,
       await migrate(scope.pool, DEPLOY_SQL);
       const storage = await createObjectStorageScope();
       const host = await composeRedactionHost(scope.pool, storage);
-      const device = await pairDevice(host, TENANT_1, ['sealed-payload-v1']);
+      const device = await pairDevice(host, TENANT_1, ['sealed-content-v2']);
       const taskId = `task-sealed-${randomUUID()}`;
       const content = await sealFor(device.deviceId, 'task.offer', { taskId }, { instruction: BY_REFERENCE_TEXT });
       const blob = await uploadObject(device, content.ciphertext, 'application/octet-stream');
@@ -377,7 +380,7 @@ describe.skipIf(SKIP_DATAPLANE)(`task redaction on Postgres — ${SKIP_REASON}`,
       await migrate(scope.pool, DEPLOY_SQL);
       const storage = await createObjectStorageScope();
       const host = await composeRedactionHost(scope.pool, storage);
-      const device = await pairDevice(host, TENANT_1, ['sealed-payload-v1']);
+      const device = await pairDevice(host, TENANT_1, ['sealed-content-v2']);
       const taskId = `task-sealed-steer-${randomUUID()}`;
       const offer = await sealFor(device.deviceId, 'task.offer', { taskId }, { instruction: 'steer me' });
       await host.cloud.submitSealedAgentExecution(TENANT_1, sealedExecution(taskId, device.deviceId, {
@@ -420,7 +423,7 @@ describe.skipIf(SKIP_DATAPLANE)(`task redaction on Postgres — ${SKIP_REASON}`,
       await migrate(scope.pool, DEPLOY_SQL);
       const storage = await createObjectStorageScope();
       const host = await composeRedactionHost(scope.pool, storage);
-      const device = await pairDevice(host, TENANT_1, ['sealed-payload-v1']);
+      const device = await pairDevice(host, TENANT_1, ['sealed-content-v2']);
       const { taskId, hash, key, terminal } = await sealedTerminalByReference(host, device);
       await sendAll(device, [terminal()]);
       await device.poll();
@@ -465,7 +468,7 @@ describe.skipIf(SKIP_DATAPLANE)(`task redaction on Postgres — ${SKIP_REASON}`,
       const host = await composeRedactionHost(scope.pool, storage, () => new PostgresTaskRedactionStore({
         pool, clock: createMutableClock(), objectStorage: storage.config,
       }));
-      const device = await pairDevice(host, TENANT_1, ['sealed-payload-v1']);
+      const device = await pairDevice(host, TENANT_1, ['sealed-content-v2']);
       const { taskId, hash, terminal } = await sealedTerminalByReference(host, device);
       await sendAll(device, [terminal()]);
       await device.poll();
@@ -493,7 +496,7 @@ describe.skipIf(SKIP_DATAPLANE)(`task redaction on Postgres — ${SKIP_REASON}`,
     try {
       await migrate(scope.pool, DEPLOY_SQL);
       const host = await composeRedactionHost(scope.pool, await createObjectStorageScope());
-      const device = await pairDevice(host, TENANT_1, ['sealed-payload-v1', 'sealed-payload-v2']);
+      const device = await pairDevice(host, TENANT_1, ['sealed-content-v2', 'sealed-payload-v2']);
       const taskId = `task-sealed-message-${randomUUID()}`;
       const sealing = { ...SEALING, categories: ['agent-message'] } as const;
       const offer = executionInput(taskId, device.deviceId, 'answer');

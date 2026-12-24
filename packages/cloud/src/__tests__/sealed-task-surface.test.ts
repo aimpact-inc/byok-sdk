@@ -21,12 +21,17 @@ import { handleInboundEnvelope } from '../inbound';
 import { tenantStoresFor } from '../tenant-stores';
 import { TEST_HARNESSES, corpusOfferInventory, PRODUCT_ID, TENANT_A, TEST_AGENT_REF, createHarness, type CloudHarness } from './support/harness';
 import { SEALING, inlineMember } from './support/sealed';
+import { sealSigner } from '../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 type CorpusLine = { type: MessageType; payload: Record<string, unknown> };
 const corpus = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
-  .map((raw) => JSON.parse(raw) as CorpusLine);
+  .map((raw) => JSON.parse(raw) as CorpusLine)
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => (line.payload.sealed as { v?: unknown } | undefined)?.v !== 1);
 const lines = corpus.map((line, index) => ({ ...line, index }));
 const isFreshOffer = (payload: Record<string, unknown>) => (payload.session as { mode?: unknown } | undefined)?.mode === 'fresh';
 const freshEgressLine = (categories: readonly string[]) => lines.find((line) => line.type === 'task.offer'
@@ -61,7 +66,7 @@ async function sealAgentInstruction(
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43),
+    sender: SIGNER,
     category: 'task-input',
     binding: {
       tenantId: TENANT_A,

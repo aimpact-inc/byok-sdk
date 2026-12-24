@@ -133,7 +133,9 @@ const gatedLines = readFileSync(corpusPath, 'utf8')
     };
   })
   .filter((entry) => isServerToDaemonType(entry.type) && entry.flags.length > 0 && !CLOUD_EMITTED.includes(entry.type)
-    && !NOT_HOSTED.includes(entry.type) && !(entry.type === 'task.offer' && entry.variant === undefined));
+    && !NOT_HOSTED.includes(entry.type)
+    // Version 1 sealed contents are release evidence that no decoder reads.
+    && (entry.payload.sealed as { v: number } | undefined)?.v !== 1 && !(entry.type === 'task.offer' && entry.variant === undefined));
 
 const freshBase = {
   ...offerPayload(),

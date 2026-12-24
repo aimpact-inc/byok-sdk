@@ -16,7 +16,7 @@ import {
   openScopeKeyPackage,
   type MemberKeyBundleV1,
   type MemberKeys,
-  type SealedContentHeaderV1,
+  type SealedContentHeaderV2,
 } from '@byok-sdk/core/sealed-payload';
 import { TENANT_ID_MAX_LENGTH } from '@byok-sdk/core';
 import { E2EE_SCOPE_ID_MAX_LENGTH, E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_MAX } from '@byok-sdk/protocol';
@@ -331,8 +331,8 @@ async function otherDevice(web: E2eeWebClient) {
   return bundle;
 }
 
-function header(scopeId: string, epoch: number, chainHead: { seq: number; hash: string }, sender: string): SealedContentHeaderV1 {
-  return { scope: { id: scopeId, epoch }, chainHead, sender } as SealedContentHeaderV1;
+function header(scopeId: string, epoch: number, chainHead: { seq: number; hash: string }, sender: string): SealedContentHeaderV2 {
+  return { scope: { id: scopeId, epoch }, chainHead, sender } as SealedContentHeaderV2;
 }
 
 /** Open the stored package of one scope epoch for `recipient` with the KEM key pair given; it throws when there is none or it does not open. */
@@ -372,6 +372,20 @@ describe('device member keyring sealing rules (E2d-3)', () => {
     expect(await keyring.acceptHeader(header('scope-a', 1, web.head!, (await stranger()).member.memberId))).toBe(false);
     expect(logs.at(-1)).toContain('no current member');
     expect(await keyring.acceptHeader(header('scope-a', 1, web.head!, sender))).toBe(true);
+    expect(await keyring.senderKey(header('scope-a', 1, web.head!, sender))).toEqual(web.member.signingPublicJwk);
+  });
+
+  it('accepts content only while its sender is in the scope policy now, also at an older chain head', async () => {
+    const { web, device, logs, keyring } = await member();
+    await web.putScope('scope-a', [device]);
+    const sealedAt = header('scope-a', 1, web.head!, web.member.memberId);
+    expect(await keyring.senderKey(sealedAt)).toEqual(web.member.signingPublicJwk);
+    // The sender stays a member of the chain, and leaves the scope policy.
+    await web.append('scope-policy', { scopeId: 'scope-a', categories: ['task-input', 'task-output'], members: [device.memberId] });
+    await keyring.catchUp();
+    expect(await keyring.senderKey(sealedAt)).toBeUndefined();
+    expect(logs.at(-1)).toContain('not in the scope policy now');
+    expect(await keyring.acceptHeader(sealedAt)).toBe(false);
   });
 
   it('catches up when the content head is ahead of the verified head', async () => {
@@ -388,7 +402,7 @@ describe('device member keyring sealing rules (E2d-3)', () => {
     await keyring.catchUp();
 
     expect(await keyring.acceptHeader(header('scope-a', 1, web.head!, web.member.memberId))).toBe(true);
-    expect(await keyring.sealingKey('scope-a', 1)).toEqual({ scopeKey, epoch: 1, sender: device.memberId, chainHead: web.head });
+    expect(await keyring.sealingKey('scope-a', 1)).toEqual({ scopeKey, epoch: 1, sender: { signingPublicJwk: device.signingPublicJwk, signingPrivateKey: expect.anything() }, chainHead: web.head });
 
     // Epoch 2, fresh at a later head: the newest fresh epoch wins.
     const second = new Uint8Array(32).fill(9);
@@ -439,7 +453,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     const first = await web.putScope('scope-a', [device], { categories: ['task-output'] });
     await keyring.catchUp();
     const sealing = (await keyring.sealingKey('scope-a', 1))!;
-    expect(sealing).toMatchObject({ epoch: 2, sender: device.memberId, chainHead: web.head });
+    expect(sealing).toMatchObject({ epoch: 2, sender: { signingPublicJwk: device.signingPublicJwk, signingPrivateKey: expect.anything() }, chainHead: web.head });
     expect(sealing.scopeKey).not.toEqual(first);
     expect(await web.openPackage('scope-a', 2, device)).toEqual(sealing.scopeKey);
     const put = server.e2ee.devicePuts.at(-1)!;
@@ -819,7 +833,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     const resumed = new DeviceMemberKeyring(next.session!, options);
     await resumed.catchUp();
     const current = new DeviceMemberKeyring(resumed.session!, { ...options, carried });
-    expect(await current.sealingKey('scope-a', 1)).toEqual({ scopeKey, epoch: 1, sender: device.memberId, chainHead: web.head });
+    expect(await current.sealingKey('scope-a', 1)).toEqual({ scopeKey, epoch: 1, sender: { signingPublicJwk: device.signingPublicJwk, signingPrivateKey: expect.anything() }, chainHead: web.head });
 
     // A point that is not kept leaves no fresh epoch, so the device rotates past epoch 1 (E2d-4).
     const forged = { ...carried, points: new Map([['scope-a', new Map([[1, { ...web.head!, hash: `sha256:${'0'.repeat(64)}` }]])]]) };
@@ -888,7 +902,7 @@ describe('device member keyring rotation (E2d-4)', () => {
     await resumed.catchUp();
     const next = new DeviceMemberKeyring(resumed.session!, { ...options, carried });
     // The carried epoch 1 is stale, so the device rotates past it instead of sealing at it.
-    expect(await next.sealingKey('scope-a', 1)).toMatchObject({ epoch: 2, sender: device.memberId });
+    expect(await next.sealingKey('scope-a', 1)).toMatchObject({ epoch: 2, sender: { signingPublicJwk: device.signingPublicJwk } });
     expect(server.e2ee.devicePuts).toHaveLength(1);
     // The removed member is no recipient of the new epoch, so it cannot open new content.
     const recipients = server.e2ee.devicePuts[0]!.map((pkg) => pkg.recipient);

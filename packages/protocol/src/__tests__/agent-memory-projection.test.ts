@@ -98,10 +98,10 @@ describe('Agent-memory hosted projection protocol', () => {
   it('carries a sealed snapshot inline only, without its plaintext hash or byte count (#1045 C4)', () => {
     const zeros = (bytes: number) => Buffer.alloc(bytes).toString('base64url');
     const sealedMember = (paddedLength: number) => ({
-      v: 1, suite: 'byok-sealed-v1.hkdf-sha256.aes-256-gcm', category: 'memory-projection',
+      v: 2, suite: 'byok-sealed-v1.hkdf-sha256.aes-256-gcm', category: 'memory-projection',
       scope: { id: 'scope-agent-memory', epoch: 1, keyId: 'A'.repeat(22) },
       chainHead: { seq: 1, hash: HASH }, sender: 'B'.repeat(43), salt: zeros(32), nonce: zeros(12),
-      paddedLength, contentMac: `hmac-sha256:${'c'.repeat(64)}`, ciphertext: zeros(paddedLength + 16),
+      paddedLength, contentMac: `hmac-sha256:${'c'.repeat(64)}`, sig: zeros(64), ciphertext: zeros(paddedLength + 16),
     });
     const { snapshot: _snapshot, ...identity } = mutation();
     const sealed = { ...identity, sealed: sealedMember(256) };

@@ -53,7 +53,7 @@ interface OfferCase {
  *   `offer_capability_missing` before any adapter is picked.
  * - Each sealed variant (#654) seals only the task output here, so its
  *   instruction stays plaintext; this daemon does not advertise
- *   `sealed-payload-v1`, so the advertised-flag check declines it through
+ *   `sealed-content-v2`, so the advertised-flag check declines it through
  *   the sealed decline path (the closed code `sealed_key_unavailable` only
  *   to a server that accepts it).
  */

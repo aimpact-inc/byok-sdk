@@ -1,5 +1,5 @@
 /**
- * Runs the sealed-payload v1 vectors under Bun (#654 E1a). The device daemon is
+ * Runs the sealed-payload vectors under Bun (#654 E1a). The device daemon is
  * a Bun-compiled binary, so Node-only evidence would not cover the runtime that
  * opens sealed contents.
  *
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { checkSealedPayloadVectors, type SealedPayloadVectors, type VectorCheckCounts } from './support/sealed-payload-vectors';
+import { checkSealedPayloadVectors, type SealedContentVectors, type SealedPayloadVectors, type VectorCheckCounts } from './support/sealed-payload-vectors';
 
 function isFile(candidate: string | undefined): candidate is string {
   if (candidate === undefined) return false;
@@ -43,8 +43,9 @@ function resolveBun(): string | undefined {
 const bun = resolveBun();
 const probe = fileURLToPath(new URL('./support/sealed-payload-bun-probe.ts', import.meta.url));
 const golden = JSON.parse(readFileSync(new URL('./golden/sealed-payload-v1.json', import.meta.url), 'utf8')) as SealedPayloadVectors;
+const contents = JSON.parse(readFileSync(new URL('./golden/sealed-content-v2.json', import.meta.url), 'utf8')) as SealedContentVectors;
 
-describe('sealed-payload v1 vectors under Bun', () => {
+describe('sealed-payload vectors under Bun', () => {
   it.skipIf(bun === undefined)('run every check that the Node leg runs', async () => {
     const result = spawnSync(bun!, [probe], { encoding: 'utf8', timeout: 60_000 });
     expect(result.stderr).toBe('');
@@ -52,6 +53,6 @@ describe('sealed-payload v1 vectors under Bun', () => {
     const report = JSON.parse(result.stdout.trim()) as { ok: boolean; runtime: string; counts: VectorCheckCounts };
     expect(report.ok).toBe(true);
     expect(report.runtime).toMatch(/^bun \d+\.\d+\.\d+/u);
-    expect(report.counts).toEqual(await checkSealedPayloadVectors(golden));
+    expect(report.counts).toEqual(await checkSealedPayloadVectors(golden, contents));
   });
 });

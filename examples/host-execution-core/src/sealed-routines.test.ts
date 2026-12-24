@@ -22,6 +22,7 @@ import {
 } from '@byok-sdk/server/execution-core';
 import { sealContent } from '@byok-sdk/core/sealed-payload';
 import { openHost, sealRoutineTemplate, template, type TestHost } from './test-support';
+import { sealSigner } from '../../../packages/core/src/__tests__/support/seal-signer';
 
 let host: TestHost | undefined;
 afterEach(async () => { vi.useRealTimers(); await host?.close(); host = undefined; });
@@ -38,7 +39,7 @@ async function sealedTemplate(deviceId: string, routineRef: RoutineRef, taskSeal
   const { instruction: _, ...plain } = payload;
   // The member seals only `['task-input']`, so another `taskSealing` is a payload that skipped `sealRoutineTemplate`.
   const sealed = await sealRoutineTemplate({ tenantId: 'product:host-core-test', scopeKey, sealing,
-    chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, sender: 'A'.repeat(43), routineRef, agentRef, instruction: 'Check the watchlist.' });
+    chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, routineRef, agentRef, instruction: 'Check the watchlist.' });
   return { deviceId, payload: { ...plain, sealing: taskSealing, sealed, routineRef } };
 }
 const watch = { routineId: 'watch', definitionVersion: 1, notAfter };
@@ -110,7 +111,7 @@ describe('a sealed routine on the K4 core (#953)', () => {
     const inline = await sealedTemplate(host.deviceId, { routineId: 'watch', definitionVersion: 1, notAfter });
     // A template above the inline limit travels by ciphertextRef, which no task holds between occurrences.
     const large = await sealContent({ scopeKey, scope: { id: sealing.scopeId, epoch: sealing.epoch }, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-      sender: 'A'.repeat(43), category: 'task-input', plaintext: { instruction: 'x'.repeat(300 * 1024) }, maxContentLength: 2 * 1024 * 1024,
+      sender: await sealSigner(), category: 'task-input', plaintext: { instruction: 'x'.repeat(300 * 1024) }, maxContentLength: 2 * 1024 * 1024,
       binding: routineTemplateBinding('product:host-core-test', { routineId: 'watch', definitionVersion: 1, notAfter }, agentRef, sealing.categories) });
     const byReference = { ...inline, payload: { ...inline.payload, sealed: { ...large.header, ciphertextRef: { blobId: 'blob-1',
       contentHash: `sha256:${'b'.repeat(64)}`, size: large.ciphertext.byteLength, contentType: 'application/octet-stream' } } } };

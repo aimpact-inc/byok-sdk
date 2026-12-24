@@ -1,5 +1,5 @@
 /**
- * Sealed payload v1 on the wire (#654 E3a): the padded length, the outer
+ * Sealed payload on the wire (#654 E3a): the padded length, the outer
  * shape of a sealed member, the sealed branch of each sealable message type
  * that the split table describes, their capability gates, and the digest rule
  * of D16.
@@ -45,7 +45,9 @@ type Json = { [key: string]: unknown };
 const corpus = readFileSync(new URL('golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
-  .map((raw) => JSON.parse(raw) as { type: MessageType; ts: string; payload: Json });
+  .map((raw) => JSON.parse(raw) as { type: MessageType; ts: string; payload: Json })
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => (line.payload.sealed as Json | undefined)?.v !== 1);
 const sealedLines = corpus.filter((line) => line.payload.sealed !== undefined);
 const SEALABLE_TYPES = Object.keys(SEALED_SPLIT_TABLE) as SealableMessageType[];
 
@@ -81,7 +83,7 @@ function zeros(length: number): string {
   return Buffer.alloc(length).toString('base64url');
 }
 
-describe('sealed payload v1: padded length (§8.6)', () => {
+describe('sealed payload: padded length (§8.6)', () => {
   it('aligns to 256 bytes up to 16 KiB and uses Padmé above', () => {
     expect(sealedPayloadPaddedLength(4)).toBe(256);
     expect(sealedPayloadPaddedLength(256)).toBe(256);
@@ -113,14 +115,14 @@ describe('sealed payload v1: padded length (§8.6)', () => {
     expect(() => sealedAgentMessageMaxContentLength(AGENT_MESSAGE_MAX_BYTES + 1)).toThrow(RangeError);
   });
 
-  it('bounds v1 content at 2 MiB, so the padded limit is the padded length of 4 + 2 MiB', () => {
+  it('bounds the content at 2 MiB, so the padded limit is the padded length of 4 + 2 MiB', () => {
     expect(SEALED_PAYLOAD_MAX_CONTENT_LENGTH).toBe(2 * 1024 * 1024);
     expect(SEALED_PAYLOAD_MAX_PADDED_LENGTH).toBe(sealedPayloadPaddedLength(4 + 2 * 1024 * 1024));
     expect(SEALED_PAYLOAD_MAX_PADDED_LENGTH).toBe(33 * 65536);
   });
 });
 
-describe('sealed payload v1: canonical base64url', () => {
+describe('sealed payload: canonical base64url', () => {
   it('agrees with byte round-trips for every tail character in E2EE keys and signatures', () => {
     const fields = [
       [32, E2eeMemberKeyBundleSchema.shape.kemPublicJwk.shape.x],
@@ -152,7 +154,7 @@ describe('sealed payload v1: canonical base64url', () => {
   });
 });
 
-describe('sealed payload v1: the sealed member', () => {
+describe('sealed payload: the sealed member', () => {
   it('accepts the corpus members, inline and by reference', () => {
     expect(SealedPayloadSchema.safeParse(sealedMember('task.offer', true)).success).toBe(true);
     expect(SealedPayloadSchema.safeParse(sealedMember('task.complete', false)).success).toBe(true);
@@ -184,17 +186,20 @@ describe('sealed payload v1: the sealed member', () => {
   it('rejects every malformed outer field, fail closed', () => {
     const good = sealedMember();
     const cases: [string, Json][] = [
-      ['unknown version', { ...good, v: 2 }],
+      ['version 1', { ...good, v: 1 }],
+      ['unknown version', { ...good, v: 3 }],
       ['unknown suite', { ...good, suite: 'byok-sealed-v2.hkdf-sha256.aes-256-gcm' }],
       ['unknown category', { ...good, category: 'agent-draft' }],
       ['illegal padded length', { ...good, paddedLength: 300 }],
-      ['padded length above the v1 limit', { ...good, paddedLength: sealedPayloadPaddedLength(SEALED_PAYLOAD_MAX_PADDED_LENGTH + 1) }],
+      ['padded length above the limit', { ...good, paddedLength: sealedPayloadPaddedLength(SEALED_PAYLOAD_MAX_PADDED_LENGTH + 1) }],
       ['short ciphertext', { ...good, ciphertext: zeros((good.paddedLength as number) + 15) }],
       ['no ciphertext', { ...good, ciphertext: undefined }],
       ['short salt', { ...good, salt: zeros(16) }],
       ['long nonce', { ...good, nonce: zeros(16) }],
       ['bad key id', { ...good, scope: { ...(good.scope as Json), keyId: 'short' } }],
       ['bad sender', { ...good, sender: 'member' }],
+      ['no signature', { ...good, sig: undefined }],
+      ['short signature', { ...good, sig: zeros(63) }],
       ['bad content MAC', { ...good, contentMac: 'sha256:00' }],
       ['bad chain head', { ...good, chainHead: { seq: 0, hash: (good.chainHead as Json).hash } }],
       ['unknown key', { ...good, byteCount: 4 }],
@@ -209,7 +214,7 @@ function parse(type: MessageType, payload: Json): boolean {
 
 const blobRef = { blobId: 'blob-1', contentHash: `sha256:${'0'.repeat(64)}`, size: 1, contentType: 'text/plain' };
 
-describe('sealed payload v1: the sealed offer', () => {
+describe('sealed payload: the sealed offer', () => {
   it('carries sealed exactly when sealing includes task-input, under the task scope and epoch', () => {
     for (const lane of LANES) {
       const payload = sealedLine('task.offer', true, lane);
@@ -310,7 +315,7 @@ describe('task input images (#2377)', () => {
   });
 });
 
-describe('sealed payload v1: the routine template reference (#654 E3d)', () => {
+describe('sealed payload: the routine template reference (#654 E3d)', () => {
   const routineLines = corpus.filter((line) => line.payload.routineRef !== undefined);
   const routinePayload = () => structuredClone(routineLines[0]!.payload);
   const routineRef = () => routinePayload().routineRef as Json;
@@ -364,7 +369,7 @@ describe('sealed payload v1: the routine template reference (#654 E3d)', () => {
   });
 });
 
-describe('sealed payload v1: the sealed steer and output branches', () => {
+describe('sealed payload: the sealed steer and output branches', () => {
   it('leave each moved and forbidden field out, and require their identity', () => {
     const steer = sealedLine('task.steer');
     expect(parse('task.steer', steer)).toBe(true);
@@ -440,7 +445,7 @@ describe('sealed payload v1: the sealed steer and output branches', () => {
   });
 });
 
-describe('sealed payload v1: a plaintext branch never carries sealed content', () => {
+describe('sealed payload: a plaintext branch never carries sealed content', () => {
   it('no plaintext branch accepts a sealed or sealing field', () => {
     for (const type of SEALABLE_TYPES) {
       const schema = z.toJSONSchema(branches(type).plain, { io: 'input', unrepresentable: 'any' }) as Json;
@@ -486,10 +491,10 @@ describe('sealed payload v1: a plaintext branch never carries sealed content', (
   });
 });
 
-/** The flag a sealed branch needs: v1 for task input and output, v2 for the #1045 categories. */
-const markerFlag = (type: SealableMessageType) => SEALED_SPLIT_TABLE[type].category === 'agent-message' ? 'sealed-payload-v2' : 'sealed-payload-v1';
+/** The flag a sealed branch needs: `sealed-content-v2` for task input and output, `sealed-payload-v2` for the #1045 categories. */
+const markerFlag = (type: SealableMessageType) => SEALED_SPLIT_TABLE[type].category === 'agent-message' ? 'sealed-payload-v2' : 'sealed-content-v2';
 
-describe('sealed payload v1: capability gates (§8.4)', () => {
+describe('sealed payload: capability gates (§8.4)', () => {
   it('gates the marker of each server-to-daemon sealed branch on its category device flag; a daemon-to-server sealed branch needs none', () => {
     for (const type of SEALABLE_TYPES) {
       const { marker } = SEALED_SPLIT_TABLE[type];
@@ -554,7 +559,7 @@ describe('sealed payload v1: capability gates (§8.4)', () => {
     for (const line of corpus.filter((candidate) => (SEALABLE_TYPES as readonly MessageType[]).includes(candidate.type))) {
       if (isSealedPayload(line.type, line.payload)) continue;
       if (line.type === 'task.decline' && SEALED_DECLINE_CODES.includes(line.payload.code as never)) continue;
-      expect(requiredReceiverCapabilities(line.type, line.payload), line.type).not.toContain('sealed-payload-v1');
+      expect(requiredReceiverCapabilities(line.type, line.payload), line.type).not.toContain('sealed-content-v2');
       expect(requiredReceiverCapabilities(line.type, line.payload), line.type).not.toContain('sealed-payload-v2');
     }
   });
@@ -562,10 +567,10 @@ describe('sealed payload v1: capability gates (§8.4)', () => {
   it('gates an offer whose sealing lists a v2 category, and a sealed disposition, on the device flag (#1045)', () => {
     const sealing = { scopeId: 'scope-1', epoch: 1 };
     const sealedFlags = (categories: string[]) => requiredReceiverCapabilities('task.offer', { sealing: { ...sealing, categories } })
-      .filter((flag) => flag.startsWith('sealed-payload-'));
-    expect(sealedFlags(['task-input', 'task-output'])).toEqual(['sealed-payload-v1']);
-    expect(sealedFlags(['task-input', 'agent-message', 'task-output'])).toEqual(['sealed-payload-v1', 'sealed-payload-v2']);
-    expect(sealedFlags(['task-input', 'task-output', 'memory-projection'])).toEqual(['sealed-payload-v1', 'sealed-payload-v2']);
+      .filter((flag) => flag.startsWith('sealed-'));
+    expect(sealedFlags(['task-input', 'task-output'])).toEqual(['sealed-content-v2']);
+    expect(sealedFlags(['task-input', 'agent-message', 'task-output'])).toEqual(['sealed-content-v2', 'sealed-payload-v2']);
+    expect(sealedFlags(['task-input', 'task-output', 'memory-projection'])).toEqual(['sealed-content-v2', 'sealed-payload-v2']);
     const disposition = corpus.find((line) => line.type === 'agent.message.disposition' && line.payload.contentMac !== undefined)!;
     expect(requiredReceiverCapabilities('agent.message.disposition', disposition.payload)).toEqual(['sealed-payload-v2']);
     const plainDisposition = corpus.find((line) => line.type === 'agent.message.disposition' && line.payload.contentHash !== undefined)!;
@@ -604,7 +609,7 @@ function namedPaths(schema: unknown, pattern: RegExp): string[] {
 const DIGEST_NAME = /digest|hash|revision/i;
 const topField = (path: string): string => path.split(/[.[]/u)[0]!;
 
-describe('sealed payload v1: the split table', () => {
+describe('sealed payload: the split table', () => {
   const entries = Object.entries(SEALED_SPLIT_TABLE) as [SealableMessageType, SealedSplitEntry][];
   const jsonSchema = (schema: z.ZodType): Json => z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as Json;
 

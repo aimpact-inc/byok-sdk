@@ -2804,6 +2804,9 @@ next to them. It holds no scope key in plaintext, so it cannot open them.
 - A missing key, a member that does not open and a policy mismatch are
   refused. Nothing falls back to plaintext. A device that cannot open a sealed
   offer declines it with one of the four sealed decline codes.
+- The sender signs each sealed member with its member key. The receiver checks
+  the sender and this signature before it uses the scope key. The capability
+  flag `sealed-content-v2` names the version of the sealed content.
 - v1 seals `task-input` and `task-output`. v2 (#1045) adds `agent-message`,
   the body of the task's Agent message, which the cloud hands to
   `agentMessage.consumeSealed`, and `memory-projection`, which moves the

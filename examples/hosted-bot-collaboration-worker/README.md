@@ -351,7 +351,7 @@ a failure (`src/ci.test.ts` pins that step). Each run has its own Postgres role 
   reason `window` within a minute of its seal time; dropped alarms leave a due batch open, and the next alarm seals it.
 - `sealed.test.ts` (#953): an owner creates a sealed routine through `/host/sealed-routine`, and its occurrence goes to
   `submitSealedAgentExecution`, not `submit`. The device has no E2EE member keyring, so the SDK refuses the sealed offer
-  before its mailbox append (`sealed-payload-v1`), and no mailbox row is written. Also an untried intent that reaches
+  before its mailbox append (`sealed-content-v2`), and no mailbox row is written. Also an untried intent that reaches
   its wait time ends `expired` in the submitter, and its Turn ends in the same pass. A reseal through
   `/host/sealed-routine/reseal` with no open occurrence replaces version 1 with version 2 at once. A request with no
   session or an unknown one gets 401, and another scope's owner acts only in its own scope; neither writes anything here.

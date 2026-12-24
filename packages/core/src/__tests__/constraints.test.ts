@@ -253,7 +253,7 @@ describe('public API surface', () => {
       'SEALED_CATEGORIES',
       'SEALED_CONTENT_SUITE',
       'SEALED_CONTENT_VERSION',
-      'SealedContentHeaderV1Schema',
+      'SealedContentHeaderV2Schema',
       'applyMemberChainEntries',
       'beginMemberKemRotation',
       'computeClientPairingMac',

@@ -30,7 +30,7 @@ const agentRef = template('device', 'main').payload.agentRef;
 
 async function sealed(definitionVersion: number, prompt: string): Promise<SealedRoutineTemplate> {
   const template = await sealRoutineTemplate({ tenantId: 'tenant', scopeKey: Uint8Array.from({ length: 32 }, (_, index) => index), sealing,
-    chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, sender: 'A'.repeat(43), routineRef: { routineId: ID, definitionVersion, notAfter },
+    chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, routineRef: { routineId: ID, definitionVersion, notAfter },
     agentRef, instruction: sealedTestInstruction(prompt) });
   return { sealing, template, agentRef: { agentId: agentRef.agentId, profileRevision: agentRef.profileRevision }, notAfter };
 }
