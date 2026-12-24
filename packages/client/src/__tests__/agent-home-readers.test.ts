@@ -521,7 +521,9 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     await claimed('consent-on');
     offer('consent-coordinator', 'two', { coordinator: true });
     await claimed('consent-coordinator');
+    expect(harness.daemon.status().runWithoutAsking).toBe(true);
     consent = false;
+    expect(harness.daemon.status().runWithoutAsking).toBe(false);
     offer('consent-off', 'three', { reader: true });
     await claimed('consent-off');
     expect(harness.pi.startCalls.map(call => call.ctx.withoutAsking)).toEqual([true, undefined, undefined]);

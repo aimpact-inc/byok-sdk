@@ -2749,6 +2749,7 @@ export interface DaemonStatus {
     environment: ServiceEnvironmentStatus;
     environmentResolvedAt?: string;
     runtimes: RuntimeObservation[];
+    runWithoutAsking: boolean;
     storage: ControlStorageStatus;
     localAgentRelease: Readonly<LocalAgentReleaseIdentity>;
     paired: boolean;

@@ -169,7 +169,8 @@ export interface DaemonConfig {
    * Whether the user on this device lets agents run without asking. Default
    * false: the user's own rules for each agent decide, and what an agent would
    * ask is refused at once. An embedding product may give a function; the
-   * daemon reads it once for each offer, and only `true` counts. Nothing on the
+   * daemon reads it once for each offer, and only `true` counts. Each
+   * `Daemon.status()` reports the present value. Nothing on the
    * wire or on the control socket can change it. It does not cover the commands
    * of Pi, which `toolAuthorization` decides.
    */
@@ -665,6 +666,8 @@ export interface DaemonStatus {
   environmentResolvedAt?: string;
   /** Startup observations for every configured adapter; status never re-probes. */
   runtimes: RuntimeObservation[];
+  /** The present `DaemonConfig.runWithoutAsking`. While false, a runtime with `onlyWithoutAsking` takes no task except a `tools-off` main chat. */
+  runWithoutAsking: boolean;
   storage: ControlStorageStatus;
   /** Process-immutable Local Agent application release captured at construction. */
   localAgentRelease: Readonly<LocalAgentReleaseIdentity>;

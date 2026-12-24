@@ -2,7 +2,7 @@ import { toControlSkillRegistryStatus, type ControlStorageStatus, type ControlSt
 import { TASK_TRANSITIONS } from '@byok-sdk/protocol';
 import type { AgentHomeExecutionStatus } from '../../agent-home.js';
 import type { OutboundStatus } from '../outbound-settlement.js';
-import type { DaemonStatus } from '../create-daemon.js';
+import type { DaemonConfig, DaemonStatus } from '../create-daemon.js';
 import type { DaemonScope } from './scope.js';
 
 /** The daemon status and the control-socket status (#926). */
@@ -100,6 +100,11 @@ export function outboundStatus(daemonScope: DaemonScope): OutboundStatus {
   return { ...outbound, rejectedByReason: { ...outbound.rejectedByReason }, ...(outbound.lastRejection === undefined ? {} : { lastRejection: { ...outbound.lastRejection } }) };
 }
 
+/** An offer is declined when the product's function throws, so nothing runs without asking then. */
+function presentRunWithoutAsking(value: DaemonConfig['runWithoutAsking']): boolean {
+  try { return (typeof value === 'function' ? value() : value) === true; } catch { return false; }
+}
+
 export function status(daemonScope: DaemonScope): DaemonStatus {
   const {
     daemonState, buildStorageStatus, localAgentRelease, terminalCommits, config, operationalHealth,
@@ -109,6 +114,7 @@ export function status(daemonScope: DaemonScope): DaemonStatus {
     environment: { ...daemonState.resolvedEnvironment },
     ...(daemonState.environmentResolvedAt === undefined ? {} : { environmentResolvedAt: daemonState.environmentResolvedAt }),
     runtimes: daemonState.runtimeObservations.map(observation => ({ ...observation })),
+    runWithoutAsking: presentRunWithoutAsking(config.runWithoutAsking),
     storage: buildStorageStatus(),
     localAgentRelease,
     paired: daemonState.auth.deviceId !== undefined,

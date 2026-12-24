@@ -199,6 +199,7 @@ export function daemonRuntimeAccess(
       const adapter = byId.get(target.harnessId);
       if (!adapter) return false;
       const descriptor = adapter.descriptor;
+      if (descriptor.onlyWithoutAsking === true && !status.runWithoutAsking) return false;
       if (!harnessSupportsTarget({
         id: descriptor.id,
         capabilities: {
