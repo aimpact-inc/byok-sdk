@@ -3517,8 +3517,9 @@ parallel as `memory-reader` workers:
      its `sessionRef` on that cleanup only, never on the reopened thread.
   2. **Device-side resume decline (`reader_session_unavailable`)**: when the
      daemon declines a resume offer with non-retryable
-     `code: 'reader_session_unavailable'` (`AgentHomeReaderRunMissingError` or
-     `AgentSessionHandoffMismatchError`), both local K8 and the hosted example
+     `code: 'reader_session_unavailable'` (`AgentHomeReaderRunMissingError`,
+     `AgentSessionHandoffMismatchError`, or an agy session whose recorded
+     `runtimeCwd` differs from the projected first Git write folder), both local K8 and the hosted example
      (`retryDeclinedResume`) clear `Thread.session`, restore consumed rejected
      actions, record `sessionReset: 'resume_failed'` and resubmit the Turn once
      as `fresh` under intent key `<turnId>:fresh` (`turnIntentKey`); sync,
@@ -4469,7 +4470,10 @@ regardless of the limit. A reader session handoff binds `homeAccess` and the
 run directory: a resume runs in that same `<home>/.byok/runs/<taskId>/`
 directory again, and an access-mode mismatch (`AgentSessionHandoffMismatchError`)
 or missing run directory (`AgentHomeReaderRunMissingError`) is a non-retryable
-decline with `code: 'reader_session_unavailable'` that names the session. While
+decline with `code: 'reader_session_unavailable'` that names the session. So is
+an agy reader resume whose cwd would differ from the one its handoff recorded
+(`AgentSessionHandoff.runtimeCwd`, written on every start): agy resumes only in
+the cwd it saved, and that cwd follows the first Git write folder. While
 the daemon enforces exact resume fail-closed, K8 sends K8-visible breakpoints
 (`retarget`, `runtime_changed`, `profile_changed`) straight to `fresh`,
 resubmits a device-side `reader_session_unavailable` decline once as `fresh`
