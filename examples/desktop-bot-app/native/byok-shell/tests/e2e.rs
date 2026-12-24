@@ -162,6 +162,9 @@ impl<F: FnOnce() -> SwapOutcome> UpdateInstaller for FakeUpdate<F> {
     }
 }
 
+/// Bounds one fixture Host start. A macOS Intel runner can take seconds to start Node.
+const UPDATE_HOST_START: Duration = Duration::from_secs(10);
+
 fn update_host_spec(dir: &Path, mode: &str) -> HostCommandSpec {
     let spec = write_node_script(
         dir,
@@ -228,7 +231,7 @@ if (process.argv[2] === 'byok-desktop-snapshot') {
 fn update_supervisor(spec: HostCommandSpec, lock: &MaintenanceLock) -> HostSupervisor {
     let mut config = HostSupervisorConfig::new(spec, BridgeContract::load().unwrap())
         .with_maintenance_lock(lock.clone());
-    config.start_timeout = Duration::from_secs(2);
+    config.start_timeout = UPDATE_HOST_START;
     config.shutdown_grace = Duration::from_secs(2);
     HostSupervisor::new(config, |_| {}, || {})
 }
@@ -236,7 +239,7 @@ fn update_supervisor(spec: HostCommandSpec, lock: &MaintenanceLock) -> HostSuper
 fn update_host(dir: &TempDir, lock: &MaintenanceLock, mode: &str) -> HostSupervisor {
     let host = update_supervisor(update_host_spec(dir.path(), mode), lock);
     host.start();
-    assert!(wait_until(Duration::from_secs(5), || matches!(host.last_state(), Some(SupervisedHostState::Running { .. }))));
+    assert!(wait_until(UPDATE_HOST_START, || matches!(host.last_state(), Some(SupervisedHostState::Running { .. }))));
     host
 }
 
@@ -255,7 +258,7 @@ fn updater_handover_excludes_competing_host_processes_and_helpers() {
         )
     };
     let ready = |host: &HostSupervisor| {
-        assert!(wait_until(Duration::from_secs(5), || {
+        assert!(wait_until(UPDATE_HOST_START, || {
             matches!(host.last_state(), Some(SupervisedHostState::Running { .. }))
         }));
     };
@@ -437,7 +440,8 @@ fn update_rollback_keeps_maintenance_until_old_host_ready_and_quit_aborts_wait()
                 assert_eq!(mode, "rollback");
                 SwapOutcome::RolledBackVerified("Fake installer exited before takeover".into())
             })));
-            assert!(wait_until(Duration::from_secs(3), || dir.path().join("recovering").exists()));
+            // The handover starts Node twice before this point: the snapshot, then the old Host.
+            assert!(wait_until(UPDATE_HOST_START * 2, || dir.path().join("recovering").exists()));
             let router = ShellRouter::new(Arc::clone(&host), lock.clone(), "1.0.0");
             let busy = router.restore("1.0.0", "2026-11-25T00-00-00.000Z", |_| panic!("restore restarted app"));
             assert_eq!(busy.unwrap_err().code, "maintenance_busy");
@@ -451,6 +455,8 @@ fn update_rollback_keeps_maintenance_until_old_host_ready_and_quit_aborts_wait()
             assert_eq!(error.code, if mode == "rollback" { "update_install_failed" } else { "update_snapshot_failed" });
             assert_eq!(error.host_recovered, mode == "rollback");
             assert_eq!(error.recovery_code, None);
+            // Dropping the supervisor waits for the hello that "quit" still holds.
+            fs::write(dir.path().join("allow-hello"), b"ready").unwrap();
         });
     }
 }
