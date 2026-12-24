@@ -313,6 +313,50 @@ describe('a sealed offer while the member resumes', () => {
     expect(adapter.startCalls.map((call) => call.task.instruction)).toEqual([daemonMemoryInstruction('run held')]);
   }, 30_000);
 
+  it.each([['the device sleeps', false], ['the daemon is stopped', true]] as const)('is refused when its time limit passes while %s, although the member comes back', async (_label, restart) => {
+    const started = await restartUnread();
+    const { server, adapter, deviceId, member } = started;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await sendHeld(started, await sealedOffer(member, 'held-late', server.nextSeq(), deviceId, 'never runs', BOTH, { plain: { limits: { maxDurationMs: 60_000 } } }));
+      if (restart) await daemon!.stop();
+      vi.setSystemTime(Date.now() + 120_000);
+      server.e2ee.failChainReads = 0;
+      if (restart) await daemon!.start();
+      const decline = await server.waitFor((envelope) => envelope.type === 'task.decline' && envelope.task_id === 'held-late');
+      expect(decline.payload).toMatchObject({ code: 'sealed_key_unavailable', retryable: false });
+      expect(adapter.startCalls).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30_000);
+
+  it('does not stop the next start when the device is paired again, and never runs for the new enrollment', async () => {
+    const started = await restartUnread();
+    const { server, adapter, deviceId, member } = started;
+    await sendHeld(started, await sealedOffer(member, 'held-old', server.nextSeq(), deviceId, 'never runs'));
+    // The test server keeps the device id of a known key, so the new enrollment differs by its tenant.
+    server.setPairingTenantId('pair-code-2', 'tenant-next');
+    await daemon!.pair('pair-code-2');
+    await daemon!.start();
+    server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: agentOf('new'), ...FRESH_OFFER, instruction: 'run new' } as never, { taskId: 'new', seq: server.nextSeq() }));
+    await server.waitFor((envelope) => envelope.type === 'task.started' && envelope.task_id === 'new');
+    expect(adapter.startCalls.map((call) => call.task.instruction)).toEqual([daemonMemoryInstruction('run new')]);
+    expect(taskEnvelopes('held-old')).toEqual([]);
+  }, 30_000);
+
+  it('runs after a repeated declaration read when the first one failed', async () => {
+    const started = await start();
+    const { server, deviceId, member } = started;
+    await daemon!.stop();
+    server.failCapabilityReads = 1;
+    const reads = server.capabilityRequests;
+    await daemon!.start();
+    await sendHeld(started, await sealedOffer(member, 'reread', server.nextSeq(), deviceId, 'run held'));
+    await server.waitFor((envelope) => envelope.type === 'task.started' && envelope.task_id === 'reread');
+    expect(server.capabilityRequests).toBe(reads + 2);
+  }, 30_000);
+
   it('waits for the declaration of the Host too, and is refused by a Host that answers without one', async () => {
     const started = await start();
     const { server, adapter, deviceId, member } = started;
