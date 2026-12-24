@@ -7,13 +7,13 @@ import type {
   CloudCrypto,
 } from '@byok-sdk/cloud';
 import { ByokCoreError, type Clock, type StorageReservation, type TenantId } from '@byok-sdk/core';
-import { byokBlobContentPath } from '@byok-sdk/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 import type { EmbeddedBlobAccess } from '../../embedded-blob-access.js';
 import type { SqliteCoordinator } from './coordinator.js';
 import { putManifest, readManifest } from './objects.js';
 
 const SIGNING_SECRET_BYTES = 32;
+const defaultBlobContentPath = (blobId: string): string => `/byok/blobs/${blobId}/content`;
 
 interface BlobRow extends Record<string, unknown> {
   blob_id: string;
@@ -42,14 +42,17 @@ function assertReservedObject(tenant: TenantId, reservation: StorageReservation)
 export class SqliteBlobRegistry {
   readonly secret: Uint8Array;
   readonly urlTtlMs: number;
+  readonly #blobContentPath: (blobId: string) => string;
 
   constructor(
     readonly coordinator: SqliteCoordinator,
     readonly clock: Clock,
     readonly crypto: CloudCrypto,
     urlTtlMs: number,
+    blobContentPath: (blobId: string) => string = defaultBlobContentPath,
   ) {
     this.urlTtlMs = urlTtlMs;
+    this.#blobContentPath = blobContentPath;
     const row = coordinator.db.prepare("SELECT value FROM byok_sqlite_meta WHERE key = 'blob_signing_secret'").get() as
       | { value: string }
       | undefined;
@@ -66,7 +69,7 @@ export class SqliteBlobRegistry {
   async signUrl(blobId: string, action: 'put' | 'get'): Promise<string> {
     const exp = this.clock.now().getTime() + this.urlTtlMs;
     const sig = await this.crypto.hmacSha256(this.secret, `${blobId}:${action}:${exp}`);
-    return `${byokBlobContentPath(blobId)}?sig=${sig}&exp=${exp}`;
+    return `${this.#blobContentPath(blobId)}?sig=${sig}&exp=${exp}`;
   }
 }
 

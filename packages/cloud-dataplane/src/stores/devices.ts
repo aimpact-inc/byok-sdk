@@ -1,4 +1,3 @@
-import { pairDeviceDigest, type HarnessInfo } from '@byok-sdk/protocol';
 /**
  * Postgres {@link DeviceDirectory}.
  *
@@ -45,6 +44,25 @@ import { DELETE_DEVICE_DEDUP } from './dedup.js';
 import { E2EE_MEMBER_STATE_DELETES } from './e2ee-member.js';
 import { DELETE_DEVICE_NONCES } from './nonces.js';
 
+type DeviceHarnessList = NonNullable<DeviceRecord['harnesses']>;
+
+const DEVICE_FENCE_DIGEST_NAMESPACE = 'byok-pair-device-v1';
+
+/** Base64url SHA-256 of `["byok-pair-device-v1", tenantId, productId, deviceId]` (parity-tested against `pairDeviceDigest`). */
+async function deviceFenceDigest(input: {
+  readonly tenantId: string;
+  readonly productId: string;
+  readonly deviceId: string;
+}): Promise<string> {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify([DEVICE_FENCE_DIGEST_NAMESPACE, input.tenantId, input.productId, input.deviceId]),
+  );
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  let binary = '';
+  for (const byte of digest) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/gu, '-').replace(/\//gu, '_').replace(/=+$/u, '');
+}
+
 interface DeviceRow {
   readonly tenant_id: string;
   readonly device_id: string;
@@ -55,7 +73,7 @@ interface DeviceRow {
   readonly proof_key_epoch: number;
   readonly revoked: boolean;
   readonly machine_id: string | null;
-  readonly harnesses: readonly HarnessInfo[] | null;
+  readonly harnesses: DeviceHarnessList | null;
   readonly capabilities: readonly string[] | null;
 }
 
@@ -202,7 +220,7 @@ export async function registerDeviceOnClient(
     const currentId = current.rows[0]?.device_id;
     const currentDeviceDigest = currentId === undefined
       ? null
-      : await pairDeviceDigest({ tenantId: tenant, productId: input.productId, deviceId: currentId });
+      : await deviceFenceDigest({ tenantId: tenant, productId: input.productId, deviceId: currentId });
     if (currentDeviceDigest !== input.expectedDeviceDigest) return { outcome: 'conflict', currentDeviceDigest };
     const superseded = await client.query<{ device_id: string }>(
       `DELETE FROM device
@@ -330,7 +348,7 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
 
   async recordCapabilities(
     tenant: TenantId,
-    input: { readonly deviceId: string; readonly harnesses?: readonly HarnessInfo[]; readonly capabilities: readonly string[] },
+    input: { readonly deviceId: string; readonly harnesses?: DeviceHarnessList; readonly capabilities: readonly string[] },
   ): Promise<DeviceRecord | undefined> {
     const result = await this.#pool.query<DeviceRow>(
       `UPDATE device

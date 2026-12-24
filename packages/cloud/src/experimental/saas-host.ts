@@ -8,17 +8,33 @@
  */
 export {
   ProcessLocalSaasHostStore,
+  createProcessLocalSaasHostStore,
+} from '../stores/process-local-saas-host.js';
+export {
   SaasHostRefusalError,
   createExperimentalSaasHost,
-  createProcessLocalSaasHostStore,
   evaluateSaasHostEnvironment,
   operationDigest,
   operationKey,
 } from '../composition/saas-host.js';
 export type {
   CapabilityActor,
-  DesensitizedDeclarationInspection,
   DesensitizedTenantAccount,
+  SaasHostAccountLookup,
+  SaasHostAccountPort,
+  SaasHostGrantRevocation,
+  SaasHostReceiptSettleResult,
+  SaasHostStore,
+  SaasHostTaskIntent,
+  SaasHostTaskOwnership,
+  SaasHostTaskOwnershipClaim,
+  SaasHostTaskOwnershipClaimInput,
+  TenantAccountStatus,
+  TenantCapabilityGrant,
+  TenantExecutionReceipt,
+} from '../stores/saas-host-port.js';
+export type {
+  DesensitizedDeclarationInspection,
   EnvironmentDependency,
   ExperimentalSaasHost,
   ExperimentalSaasHostOptions,
@@ -26,8 +42,6 @@ export type {
   RegisteredSaasCapability,
   RevokeTenantCapabilityOptions,
   RevokeTenantCapabilityResult,
-  SaasHostAccountLookup,
-  SaasHostAccountPort,
   SaasHostAdmissionAccepted,
   SaasHostAdmissionRefusal,
   SaasHostAdmissionRequest,
@@ -37,17 +51,7 @@ export type {
   SaasHostDispatchRequest,
   SaasHostDispatchResult,
   SaasHostEnvironmentEvaluation,
-  SaasHostGrantRevocation,
-  SaasHostReceiptSettleResult,
   SaasHostRefusalCode,
   SaasHostRequirements,
-  SaasHostStore,
-  SaasHostTaskIntent,
-  SaasHostTaskOwnership,
-  SaasHostTaskOwnershipClaim,
-  SaasHostTaskOwnershipClaimInput,
   SaasHostTaskState,
-  TenantAccountStatus,
-  TenantCapabilityGrant,
-  TenantExecutionReceipt,
 } from '../composition/saas-host.js';

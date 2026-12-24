@@ -1,0 +1,32 @@
+[
+  {
+    "id": "stores-decoupled-from-wire-and-host",
+    "impact": "additive",
+    "summary": "@byok-sdk/cloud, @byok-sdk/cloud-dataplane, and @byok-sdk/server replace wire/Host type imports in store ports and implementations with structurally identical plain store record types; no exported name, runtime behavior, database schema, or assignable type changes.",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3520",
+    "items": [
+      "export:@byok-sdk/cloud#AgentEgressRecord",
+      "export:@byok-sdk/cloud#AgentEgressStore",
+      "export:@byok-sdk/cloud#AgentMessageDraftApplyInput",
+      "export:@byok-sdk/cloud#AgentMessageDraftRow",
+      "export:@byok-sdk/cloud#DeviceDirectory",
+      "export:@byok-sdk/cloud#DeviceRecord",
+      "export:@byok-sdk/cloud#E2eeMemberStore",
+      "export:@byok-sdk/cloud#InboundDedupStore",
+      "export:@byok-sdk/cloud#TaskArchiveWork",
+      "export:@byok-sdk/cloud#TaskAttempt",
+      "export:@byok-sdk/cloud#TaskAttemptStore",
+      "export:@byok-sdk/cloud#TenantBoundDedup",
+      "export:@byok-sdk/cloud#TenantBoundDevices",
+      "export:@byok-sdk/cloud#TenantBoundTaskAttempts",
+      "export:@byok-sdk/cloud#TenantStores",
+      "export:@byok-sdk/cloud-dataplane#PostgresDeviceDirectory",
+      "export:@byok-sdk/cloud-dataplane#PostgresInboundDedupStore",
+      "export:@byok-sdk/cloud-dataplane#PostgresTaskAttemptStore",
+      "export:@byok-sdk/cloud-dataplane/runtime#PostgresDeviceDirectory",
+      "export:@byok-sdk/cloud-dataplane/runtime#PostgresInboundDedupStore",
+      "export:@byok-sdk/cloud-dataplane/runtime#PostgresTaskAttemptStore",
+      "export:@byok-sdk/cloud/experimental/saas-host#CapabilityActor"
+    ]
+  }
+]

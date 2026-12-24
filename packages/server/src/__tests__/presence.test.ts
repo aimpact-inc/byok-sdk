@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, createEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
+import { createWebCrypto } from '@byok-sdk/cloud';
 import { composeFacadeStores, serverTenantId } from '../stores';
 import { ProcessLocalPresenceStore } from '../stores/process-local/presence';
 import { createByokServer, type ByokServer } from '../index';
@@ -138,7 +139,7 @@ describe('concurrent lease observations', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0);
     const tenant = serverTenantId(PRODUCT_ID);
-    const composition = composeFacadeStores({ tenant, storage: { kind: 'sqlite', path: ':memory:' }, maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000, onRateLimited: () => {} });
+    const composition = composeFacadeStores({ tenant, storage: { kind: 'sqlite', path: ':memory:' }, crypto: createWebCrypto(), maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000, onRateLimited: () => {} });
     let release!: () => void;
     let enter!: () => void;
     const entered = new Promise<void>(resolve => { enter = resolve; });
@@ -162,7 +163,7 @@ describe('concurrent lease observations', () => {
 
   it('does not overwrite newer heartbeat facts with a concurrent transport renewal', async () => {
     const tenant = serverTenantId(PRODUCT_ID);
-    const composition = composeFacadeStores({ tenant, storage: { kind: 'sqlite', path: ':memory:' }, maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000,
+    const composition = composeFacadeStores({ tenant, storage: { kind: 'sqlite', path: ':memory:' }, crypto: createWebCrypto(), maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000,
       onRateLimited: () => {} });
     let enter!: () => void;
     let release!: () => void;

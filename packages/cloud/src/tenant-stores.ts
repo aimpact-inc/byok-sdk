@@ -1,5 +1,4 @@
 import type { AgentMessageDraftStore } from './agent-message-draft.js';
-import type { HarnessInfo } from '@byok-sdk/protocol';
 /**
  * Layer 2 of the six-layer isolation model (§12.6.2) — the tenant-closed
  * facade a handler actually receives.
@@ -54,7 +53,6 @@ import {
   type StorageReservationInput,
   type TenantId,
 } from '@byok-sdk/core';
-import type { AgentRef, ClaimedExecutor, RuntimeCapabilities } from '@byok-sdk/protocol';
 import type { MailboxWake, MailboxWakeSubscription } from './mailbox-wake.js';
 import { DeviceRetiredError } from './errors.js';
 import type { ActivityAppendInput, ActivityTail, ActivityReadOptions } from './activity.js';
@@ -68,6 +66,10 @@ import type {
   DeviceRecord,
   AgentEgressRecord,
   SteerRefusalRecord,
+  StoreAgentRef,
+  StoredClaimedExecutor,
+  StoredHarnessInfo,
+  StoredRuntimeCapabilities,
   TaskSteerRefusalStore,
   RateLimitDecision,
   RateLimitUnit,
@@ -123,7 +125,7 @@ export interface TenantBoundDevices {
   list(): Promise<readonly DeviceRecord[]>;
   revoke(deviceId: string): Promise<void>;
   /** Persist the authenticated device's own capability snapshot. */
-  recordCapabilities(input: { readonly harnesses?: readonly HarnessInfo[]; readonly capabilities: readonly string[] }): Promise<DeviceRecord | undefined>;
+  recordCapabilities(input: { readonly harnesses?: readonly StoredHarnessInfo[]; readonly capabilities: readonly string[] }): Promise<DeviceRecord | undefined>;
   readiness(): Promise<TenantReadiness>;
 }
 
@@ -163,8 +165,8 @@ export interface TenantBoundTaskAttempts {
   claim(input: {
     readonly taskId: string;
     readonly deviceId: string;
-    readonly executor: ClaimedExecutor;
-    readonly capabilities?: RuntimeCapabilities;
+    readonly executor: StoredClaimedExecutor;
+    readonly capabilities?: StoredRuntimeCapabilities;
   }): Promise<TaskAttempt | undefined>;
   recordStatus(input: {
     readonly taskId: string;
@@ -183,7 +185,7 @@ export interface TenantBoundDedup {
   /** Device-physical envelope ledger. */
   checkAndRecord(deviceId: string, envelopeId: string): Promise<boolean>;
   /** Strict Agent-bound envelope ledger. */
-  checkAndRecordAgent(deviceId: string, agentRef: AgentRef, envelopeId: string): Promise<boolean>;
+  checkAndRecordAgent(deviceId: string, agentRef: StoreAgentRef, envelopeId: string): Promise<boolean>;
 }
 
 export interface TenantBoundReceipts {
@@ -205,7 +207,7 @@ export interface TenantBoundAgentEgress {
     readonly record: AgentEgressRecord;
     readonly created: boolean;
   }>;
-  get(deviceId: string, agentRef: AgentRef, eventId: string): Promise<AgentEgressRecord | undefined>;
+  get(deviceId: string, agentRef: StoreAgentRef, eventId: string): Promise<AgentEgressRecord | undefined>;
 }
 
 export interface TenantBoundBlobs {

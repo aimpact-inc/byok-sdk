@@ -11,7 +11,6 @@ import {
   createInProcessMailboxWake,
   type MailboxWake,
   type TaskEventsWake,
-  createWebCrypto,
   type BlobContentProxy,
   type ProofReceiptRetentionAuthority,
   type CloudCrypto,
@@ -20,10 +19,10 @@ import {
 } from '@byok-sdk/cloud';
 import type { EmbeddedBlobAccess } from './embedded-blob-access.js';
 import { RateLimiter, createCountingInboundRateLimiter, type RateLimiterOptions } from './rate-limiter.js';
-import { createSqliteEmbeddedStores } from './stores/sqlite/index.js';
+import { createSqliteEmbeddedStores, type ByokServerStorage } from './stores/sqlite/index.js';
+import type { DeviceDigestFn } from './stores/sqlite/device-directory.js';
 import type { WakeStore } from './wakes/store.js';
 import type { WakeConsumer } from './wakes/types.js';
-import type { ByokServerStorage } from './types.js';
 
 /**
  * The store composition this façade hands the cloud kernel.
@@ -100,6 +99,10 @@ export interface FacadeStoreOptions {
   readonly tenant: TenantId;
   readonly maxBlobSizeBytes: number;
   readonly storage: ByokServerStorage;
+  readonly crypto: CloudCrypto;
+  readonly protocolVersion?: number;
+  readonly blobContentPath?: (blobId: string) => string;
+  readonly deviceDigest?: DeviceDigestFn;
   readonly rateLimit?: RateLimiterOptions;
   /** One TTL for heartbeat and authenticated transport observations. */
   readonly presenceTtlMs: number;
@@ -110,10 +113,17 @@ export interface FacadeStoreOptions {
 
 export function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreComposition {
   const clock = systemClock();
-  const crypto = createWebCrypto();
+  const { crypto } = options;
   const sqlite = createSqliteEmbeddedStores(
     options.storage,
-    { clock, crypto, ...(options.wake === undefined ? {} : { wake: options.wake }) },
+    {
+      clock,
+      crypto,
+      ...(options.wake === undefined ? {} : { wake: options.wake }),
+      ...(options.protocolVersion === undefined ? {} : { protocolVersion: options.protocolVersion }),
+      ...(options.blobContentPath === undefined ? {} : { blobContentPath: options.blobContentPath }),
+      ...(options.deviceDigest === undefined ? {} : { deviceDigest: options.deviceDigest }),
+    },
   );
   const { core, cloud: stores, embeddedBlobs, blobContentProxy } = sqlite;
 

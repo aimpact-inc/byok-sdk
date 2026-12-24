@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../../../cloud/src/auth/tokens';
 import { fullCapabilityDeclaration } from '../../../../cloud/src/capabilities';
 import { createByokCloud, type LimitedPublicRoute, type PublicRouteLimiter } from '../../../../cloud/src/cloud';
-import { createWebCrypto } from '../../../../cloud/src/crypto/web-crypto';
+import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
 import type { CloudStores } from '../../../../cloud/src/stores/ports';
 import { CLOUD_ORIGIN, TENANT_A, createHarness } from './support/harness';
 import { createSqliteStores } from './support/sqlite-cloud';

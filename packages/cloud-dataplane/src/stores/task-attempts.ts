@@ -20,7 +20,6 @@ import {
   TASK_ATTEMPT_STATUSES,
   assertTaskAttemptListLimit,
   type AgentMessageAdmission,
-  type AgentRef,
   type TaskAttempt,
   type TaskAttemptCounts,
   type TaskAttemptListQuery,
@@ -29,9 +28,12 @@ import {
   type TaskAttemptStore,
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
-import type { ClaimedExecutor, RuntimeCapabilities } from '@byok-sdk/protocol';
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';
+
+type StoreAgentRef = TaskAttempt['agentRef'];
+type StoredClaimedExecutor = NonNullable<TaskAttempt['claimedExecutor']>;
+type StoredRuntimeCapabilities = NonNullable<TaskAttempt['claimedRuntimeCapabilities']>;
 
 export interface TaskRow {
   readonly tenant_id: string;
@@ -47,7 +49,7 @@ export interface TaskRow {
   readonly cancel_reason: string | null;
   readonly cancel_message_id: string | null;
   readonly claimed_harness_id: string | null;
-  readonly claimed_runtime_capabilities: RuntimeCapabilities | null;
+  readonly claimed_runtime_capabilities: StoredRuntimeCapabilities | null;
   readonly offered_at: Date | null;
   readonly claimed_at: Date | null;
   readonly first_output_at: Date | null;
@@ -121,7 +123,7 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
 
   async reserveAgentOffer(
     tenant: TenantId,
-    input: { readonly taskId: string; readonly deviceId: string; readonly agentRef: AgentRef },
+    input: { readonly taskId: string; readonly deviceId: string; readonly agentRef: StoreAgentRef },
   ): Promise<{ readonly attempt: TaskAttempt; readonly created: boolean }> {
     // A task id in task_agentless_retired stays fenced: the same statement refuses it.
     const inserted = await this.#pool.query<TaskRow>(
@@ -356,8 +358,8 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
     input: {
       readonly taskId: string;
       readonly deviceId: string;
-      readonly executor: ClaimedExecutor;
-      readonly capabilities?: RuntimeCapabilities;
+      readonly executor: StoredClaimedExecutor;
+      readonly capabilities?: StoredRuntimeCapabilities;
     },
   ): Promise<TaskAttempt | undefined> {
     // The claim snapshot rides the SAME guarded statement as the ownership CAS,
@@ -398,7 +400,7 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
     input: {
       readonly taskId: string;
       readonly status: TaskAttemptStatus;
-      readonly agentRef: AgentRef;
+      readonly agentRef: StoreAgentRef;
       readonly terminalCause?: string;
     },
   ): Promise<TaskAttempt | undefined> {

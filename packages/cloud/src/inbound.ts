@@ -60,6 +60,7 @@ import {
   isSealableMessageType,
   isSealedPayload,
   isSealedTaskPlainOutput,
+  type AgentEventOrUnknown,
   type AgentRef,
   type AgentContentReceiptPayload,
   type AgentContentReadPayload,
@@ -76,8 +77,11 @@ import {
 } from '@byok-sdk/protocol';
 import type { TenantId } from '@byok-sdk/core';
 import {
-  validateActivityBatch,
-  appendActivityEvents,
+  validateActivityAppend,
+  type ActivityAppendInput,
+  type ActivityTail,
+} from './activity.js';
+import {
   DEFAULT_ACTIVITY_BOUNDS,
   type ActivityBounds,
 } from './coordination.js';
@@ -85,10 +89,10 @@ import {
   validateApprovalTimelineAppend,
   type ApprovalTimelineAppendInput,
 } from './approval-timeline.js';
-import { isCloudError } from './errors.js';
+import { ByokCloudError, isCloudError } from './errors.js';
 import { projectTerminalToReview } from './board-projection.js';
-import { agentReliabilityKey } from './agent-reliability.js';
-import type { TenantStores } from './tenant-stores.js';
+import { agentReliabilityKey } from './offer-identity.js';
+import type { TenantBoundActivity, TenantStores } from './tenant-stores.js';
 import type { TaskAttempt } from './stores/ports.js';
 import { isTaskRedactionTombstone, sameTaskBody, taskRedactionReceiptKey } from './task-redaction.js';
 import {
@@ -970,6 +974,52 @@ function namesSteerOf(body: string, taskId: string): boolean {
 }
 
 /** Every admitted progress envelope has an activity row, including empty batches. */
+const activityEncoder = new TextEncoder();
+
+function validateActivityEvents(
+  events: readonly AgentEventOrUnknown[],
+  dropped: number,
+  bounds: ActivityBounds,
+): void {
+  if (!Number.isSafeInteger(dropped) || dropped < 0) {
+    throw new ByokCloudError(
+      'coordination_input_invalid',
+      'Activity dropped must be a non-negative integer.',
+    );
+  }
+  if (events.length > bounds.maxEvents) {
+    throw new ByokCloudError(
+      'activity_batch_too_large',
+      `Activity batch must contain 0..${bounds.maxEvents} events.`,
+    );
+  }
+  const encoded = JSON.stringify(events);
+  if (activityEncoder.encode(encoded).length > bounds.maxBytes) {
+    throw new ByokCloudError(
+      'activity_batch_too_large',
+      `Activity batch exceeds ${bounds.maxBytes} UTF-8 bytes.`,
+    );
+  }
+}
+
+type ActivityBatch = ActivityAppendInput extends infer Input
+  ? Input extends ActivityAppendInput ? Omit<Input, 'ttlMs' | 'capacity'> : never
+  : never;
+
+function validateActivityBatch(input: ActivityBatch, bounds: ActivityBounds): void {
+  if ('events' in input) validateActivityEvents(input.events, input.dropped, bounds);
+  validateActivityAppend({ ...input, ttlMs: bounds.ttlMs, capacity: bounds.capacity });
+}
+
+async function appendActivityEvents(
+  activity: TenantBoundActivity,
+  input: ActivityBatch,
+  bounds: ActivityBounds,
+): Promise<ActivityTail> {
+  validateActivityBatch(input, bounds);
+  return activity.append({ ...input, ttlMs: bounds.ttlMs, capacity: bounds.capacity });
+}
+
 function activityBatchOf(taskId: string, envelope: Envelope): Parameters<typeof appendActivityEvents>[1] | undefined {
   const source = { taskId, sourceEnvelopeId: envelope.id, dropped: 0 };
   if (envelope.type === 'task.artifact' && envelope.payload.sealed === undefined) {

@@ -6,7 +6,7 @@ import {
   type AgentMessagePublishPlainPayload,
 } from '@byok-sdk/protocol';
 import { describe, expect, it } from 'vitest';
-import { agentReliabilityKey } from '../../../../cloud/src/agent-reliability';
+import { agentReliabilityKey } from '../../../../cloud/src/offer-identity';
 import { handleInboundEnvelope } from '../../../../cloud/src/inbound';
 import { tenantStoresFor } from '../../../../cloud/src/tenant-stores';
 import { TEST_HARNESSES, TENANT_A, createHarness, decodeEventsPage, type CloudHarness } from './support/harness';

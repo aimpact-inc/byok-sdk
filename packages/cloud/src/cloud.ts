@@ -14,10 +14,9 @@ import { createProjectionReceiptsApi } from './api/projection-receipts.js';
 import { createSteeringApi } from './api/steering.js';
 import { createTaskRedactionsApi } from './api/task-redactions.js';
 import { z } from 'zod';
-import {
-  readTaskAgentMessageDraft,
-  type AgentMessageDraftCursor,
-  type AgentMessageDraftReadback,
+import type {
+  AgentMessageDraftCursor,
+  AgentMessageDraftReadback,
 } from './agent-message-draft.js';
 import {
   resolveProofReceiptRetention,

@@ -7,11 +7,12 @@ import {
   type DevicePrincipal,
   type DeviceProofEnvelopeV1,
 } from '@byok-sdk/core';
+import { MAX_DEVICE_PROOF_CLOCK_SKEW_MS } from '../crypto/device-proof-bounds.js';
 import type { CloudCrypto } from '../crypto/port.js';
 import type { DeviceDirectory } from '../stores/ports.js';
 
+export { MAX_DEVICE_PROOF_CLOCK_SKEW_MS };
 export const DEFAULT_DEVICE_PROOF_CLOCK_SKEW_MS = 60_000;
-export const MAX_DEVICE_PROOF_CLOCK_SKEW_MS = 5 * 60_000;
 export const DEFAULT_DEVICE_PROOF_MAX_LIFETIME_MS = 5 * 60_000;
 export const MAX_DEVICE_PROOF_MAX_LIFETIME_MS = 15 * 60_000;
 

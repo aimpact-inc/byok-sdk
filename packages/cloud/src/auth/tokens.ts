@@ -15,7 +15,7 @@
  */
 import type { Clock } from '@byok-sdk/core';
 import { hmacSha256Sign, hmacSha256Verify } from '@byok-sdk/core/crypto';
-import { base64UrlDecode, base64UrlEncode } from '../crypto/web-crypto.js';
+import { base64UrlDecode, base64UrlEncode } from './web-crypto.js';
 
 /** Access tokens are ~1h, matching the reference server (docs/protocol.md §6.1/§6.2). */
 export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;

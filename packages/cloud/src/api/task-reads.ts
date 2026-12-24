@@ -1,16 +1,44 @@
 import type { ByokCloud, ByokCloudOptions } from '../cloud.js';
-import { readTaskAgentMessageDraft } from '../agent-message-draft.js';
-import { readTaskAgentMessage } from '../task-agent-message.js';
+import {
+  agentMessageDraftSuffix,
+  type AgentMessageDraftCursor,
+  type AgentMessageDraftReadback,
+} from '../agent-message-draft.js';
+import { readTaskAgentMessage, readTaskAgentMessageBinding } from '../task-agent-message.js';
 import { taskOfferMessageId } from '../offer-identity.js';
 import { type ControlPlanePrincipal, type TenantId } from '@byok-sdk/core';
-import { AgentMessagePublishPayloadSchema, TaskOfferPayloadSchema } from '@byok-sdk/protocol';
+import { AgentMessagePublishPayloadSchema, AgentRefSchema, TaskOfferPayloadSchema, type AgentRef } from '@byok-sdk/protocol';
 import { sameAgentRef } from '../agent-message-disposition.js';
 import { ByokCloudError } from '../errors.js';
 import { readAgentMessageDisposition, terminalReceiptKey } from '../inbound.js';
 import { projectTerminalResult, readDeviceTerminalReceipt } from '../terminal-result.js';
 import { assertTaskContentPresent } from '../task-redaction.js';
 import { isTaskAbandonCause } from '../stores/ports.js';
-import { tenantStoresFor, type CloudRootStores } from '../tenant-stores.js';
+import { tenantStoresFor, type CloudRootStores, type TenantStores } from '../tenant-stores.js';
+
+async function readTaskAgentMessageDraft(
+  stores: TenantStores, deviceId: string, taskId: string, expectedRef: AgentRef, cursor?: AgentMessageDraftCursor,
+): Promise<AgentMessageDraftReadback | undefined> {
+  const agentRef = AgentRefSchema.parse(expectedRef);
+  const binding = await readTaskAgentMessageBinding(stores, deviceId, taskId, agentRef);
+  if (binding === undefined) return undefined;
+  const terminal = await stores.receipts.get(terminalReceiptKey(taskId));
+  if (terminal !== undefined) readDeviceTerminalReceipt(taskId, terminal);
+  const message = await readTaskAgentMessage(stores, deviceId, taskId, agentRef);
+  // Read text after the state authorities so an ending state cannot use an older snapshot.
+  const row = await stores.agentMessageDraft.read(taskId);
+  if (row !== undefined && (row.taskId !== taskId || row.deviceId !== deviceId
+    || row.agentRef.agentId !== agentRef.agentId || row.agentRef.profileRevision !== agentRef.profileRevision)) {
+    throw new Error('Invalid persisted task Agent message draft.');
+  }
+  // A refusal is not a published message. Pending, held and accepted admissions
+  // have already ended the draft lane; only their product disposition differs.
+  const state = message !== undefined && message.disposition?.outcome !== 'refused' ? 'ended'
+    : message?.disposition?.outcome === 'refused' || terminal !== undefined ? 'discarded'
+    : row?.state ?? 'open';
+  const revision = row?.revision ?? 0;
+  return { revision, ...agentMessageDraftSuffix(row?.text ?? '', row === undefined ? undefined : cursor, revision), byteCount: row?.byteCount ?? 0, state };
+}
 
 interface Dependencies {
   root: CloudRootStores;

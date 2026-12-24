@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../../../cloud/src/auth/tokens';
 import { CLOUD_CAPABILITIES, fullCapabilityDeclaration, type CloudCapability } from '../../../../cloud/src/capabilities';
 import { createByokCloud } from '../../../../cloud/src/cloud';
-import { createWebCrypto } from '../../../../cloud/src/crypto/web-crypto';
+import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
 import { CloudRouteRegistry, ROUTE_CLASSES, routeKey, type RouteClass } from '../../../../cloud/src/router/registry';
 import { CLOUD_ORIGIN, createHarness, grantAgentHome, offerPayload, TENANT_A, TENANT_B, type CloudHarness, type PairedDevice } from './support/harness';
 import { createSqliteStores } from './support/sqlite-cloud';

@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CLOUD_CAPABILITIES, fullCapabilityDeclaration } from '../../../../cloud/src/capabilities';
 import { createByokCloud } from '../../../../cloud/src/cloud';
 import { createSqliteByokCloud, createSqliteStores, type SqliteByokCloud } from './support/sqlite-cloud';
-import { createWebCrypto } from '../../../../cloud/src/crypto/web-crypto';
+import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
 import { TruthCommitError } from '../../../../cloud/src/truth/errors';
 import {
   truthRecordMetadata,

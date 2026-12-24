@@ -22,7 +22,7 @@
 //   BoundaryTimelineItem -> @byok-sdk/cloud#BoundaryTimelineItem
 //   ByokServer -> dist/index.d.ts
 //   ByokServerEvent -> dist/types.d.ts
-//   ByokServerStorage -> dist/types.d.ts
+//   ByokServerStorage -> dist/stores/sqlite/index.d.ts
 //   CreateByokServerOptions -> dist/types.d.ts
 //   CreatePairingCodeInput -> dist/index.d.ts
 //   DEFAULT_TASK_PAGE_LIMIT -> dist/index.d.ts
@@ -983,6 +983,12 @@ export declare class SqliteOwnershipError extends Error {
 // ==== @byok-sdk/server dist/store-compatibility.d.ts ====
 import type { StoreCompatibility } from '@byok-sdk/core';
 export declare function inspectSqliteStore(path: string): Promise<StoreCompatibility>;
+// ==== @byok-sdk/server dist/stores/sqlite/index.d.ts ====
+export interface ByokServerStorage {
+    readonly kind: 'sqlite';
+    readonly path: string;
+    readonly urlTtlMs?: number;
+}
 // ==== @byok-sdk/server dist/task-assertion.d.ts ====
 import { type AuthenticatedTaskAssertion, type DeviceAssertionReplayAuthority } from '@byok-sdk/core';
 import { type ToolsetId } from '@byok-sdk/protocol';
@@ -1022,15 +1028,12 @@ import type { AgentContentReadPayload, AgentHomeProjectionPayload, AgentHomeProj
 import type { InboundRefusalReason, MaintenanceReport, RetentionPolicy, TaskAbandonCause, TenantId, TokenSigner } from '@byok-sdk/cloud';
 import type { WakeConsumer } from './wakes/types.js';
 import type { RateLimiterOptions } from './rate-limiter.js';
+import type { ByokServerStorage } from './stores/sqlite/index.js';
 import type { HostMcpTaskContextOptions } from './task-assertion.js';
+export type { ByokServerStorage };
 export interface UploadInputImage {
     readonly bytes: Uint8Array;
     readonly contentType: InputImageBlobRef['mediaType'];
-}
-export interface ByokServerStorage {
-    readonly kind: 'sqlite';
-    readonly path: string;
-    readonly urlTtlMs?: number;
 }
 export interface CreateByokServerOptions {
     maintenance?: {

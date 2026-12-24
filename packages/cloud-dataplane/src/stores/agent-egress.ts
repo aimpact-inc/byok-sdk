@@ -1,10 +1,9 @@
-import {
-  AgentEgressReliablePayloadSchema,
-  type AgentEgressReliablePayload,
-} from '@byok-sdk/protocol';
 import type { AgentEgressRecord, AgentEgressStore } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { ByokPool } from '../pool.js';
+
+type AgentEgressPayload = AgentEgressRecord['payload'];
+type StoreAgentRef = AgentEgressPayload['agentRef'];
 
 interface AgentEgressRow {
   readonly tenant_id: string;
@@ -39,16 +38,16 @@ const SELECT_COLUMNS = [
 ].join(', ');
 
 function toRecord(row: AgentEgressRow): AgentEgressRecord {
-  const payload: AgentEgressReliablePayload = AgentEgressReliablePayloadSchema.parse({
+  const payload: AgentEgressPayload = {
     agentRef: { agentId: row.agent_id, profileRevision: row.agent_profile_revision },
     sessionRef: row.session_ref,
     policyRevision: row.policy_revision,
     eventId: row.event_id,
     cursor: Number(row.cursor),
-    payload: row.payload_json,
+    payload: row.payload_json as AgentEgressPayload['payload'],
     contentHash: row.content_hash,
     byteCount: row.byte_count,
-  });
+  };
   return {
     tenantId: row.tenant_id as TenantId,
     deviceId: row.device_id,
@@ -69,7 +68,7 @@ export class PostgresAgentEgressStore implements AgentEgressStore {
     tenant: TenantId,
     input: Omit<AgentEgressRecord, 'tenantId' | 'recordedAt'>,
   ): Promise<{ readonly record: AgentEgressRecord; readonly created: boolean }> {
-    const payload = AgentEgressReliablePayloadSchema.parse(input.payload);
+    const { payload } = input;
     const inserted = await this.pool.query<AgentEgressRow>(
       `INSERT INTO agent_egress_event (${SELECT_COLUMNS})
        VALUES ($1, $2, $3::uuid, $4, $5, $6, $7, $8::bigint, $9::jsonb, $10, $11::integer, $12::uuid, $13)
@@ -101,7 +100,7 @@ export class PostgresAgentEgressStore implements AgentEgressStore {
   async get(
     tenant: TenantId,
     deviceId: string,
-    agentRef: AgentEgressReliablePayload['agentRef'],
+    agentRef: StoreAgentRef,
     eventId: string,
   ): Promise<AgentEgressRecord | undefined> {
     const result = await this.pool.query<AgentEgressRow>(

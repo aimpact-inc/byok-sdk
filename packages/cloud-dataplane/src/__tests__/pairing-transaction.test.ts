@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { createMutableClock, tenantId } from '@byok-sdk/core';
 import { pairDeviceDigest } from '@byok-sdk/protocol';
 import { migrate } from '../migrate';
+import type { ByokPool } from '../pool';
 import { PostgresDeviceDirectory } from '../stores/devices';
 import { PostgresPairingCodeStore } from '../stores/pairing-codes';
 import { createDataplaneScope, SKIP_DATAPLANE } from './support/dataplane';
@@ -126,5 +127,37 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
     } finally {
       await scope.dispose();
     }
+  });
+});
+
+describe('Postgres device fence digest parity (substrate-free)', () => {
+  it('computes the same conflict fence digest as pairDeviceDigest', async () => {
+    const client = {
+      async query(sql: string) {
+        if (sql.includes('SELECT device_id FROM device')) {
+          return { rows: [{ device_id: 'device-existing' }] };
+        }
+        return { rows: [] };
+      },
+      release() {},
+    };
+    const pool = { async connect() { return client; } } as unknown as ByokPool;
+    const devices = new PostgresDeviceDirectory(pool, createMutableClock());
+    const result = await devices.register(TENANT, {
+      productId: 'product-parity',
+      deviceId: 'device-new',
+      deviceName: 'new',
+      devicePublicKey: 'pk-new',
+      proofKeyId: 'identity',
+      proofKeyEpoch: 0,
+      machineId: MACHINE_ID,
+      expectedDeviceDigest: null,
+    });
+    const expected = await pairDeviceDigest({
+      tenantId: TENANT,
+      productId: 'product-parity',
+      deviceId: 'device-existing',
+    });
+    expect(result).toEqual({ outcome: 'conflict', currentDeviceDigest: expected });
   });
 });

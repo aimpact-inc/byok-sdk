@@ -1,7 +1,6 @@
 import { createInProcessTaskEventsWake } from '@byok-sdk/cloud';
 import type { TenantId } from '@byok-sdk/core';
 import { readSqliteFileUnchanged } from '@byok-sdk/core/sqlite-node';
-import { PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   closeSqliteDatabaseAfterInitializationFailure,
@@ -36,7 +35,7 @@ export class SqliteCoordinator {
   #closing = false;
   #closePromise: Promise<void> | undefined;
 
-  constructor(path: string, schemaVersion: string, wake?: WakeConsumer) {
+  constructor(path: string, schemaVersion: string, expectedProtocolVersion: number, wake?: WakeConsumer) {
     // Decide the format before the open below writes to the file: switching a
     // rollback-journal file to WAL rewrites its header, and no rollback undoes
     // that.
@@ -61,9 +60,9 @@ export class SqliteCoordinator {
           let envelope: unknown;
           try { envelope = JSON.parse(row.body as string); } catch { envelope = undefined; }
           if (typeof envelope !== 'object' || envelope === null ||
-              !('v' in envelope) || envelope.v !== PROTOCOL_VERSION) {
+              !('v' in envelope) || envelope.v !== expectedProtocolVersion) {
             throw new SqliteSchemaError('SQLITE_MAILBOX_PROTOCOL_UNSUPPORTED',
-              `Pending mailbox rows do not use protocol v${PROTOCOL_VERSION}; preserve the database and drain with the previous SDK before upgrading, or use a new state directory and enrollment`,
+              `Pending mailbox rows do not use protocol v${expectedProtocolVersion}; preserve the database and drain with the previous SDK before upgrading, or use a new state directory and enrollment`,
               schemaVersion, schemaVersion);
           }
         }

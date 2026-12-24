@@ -17,7 +17,23 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type {
+  AgentEgressReliablePayload,
+  AgentRef,
+  ClaimedExecutor,
+  HarnessInfo,
+  RuntimeCapabilities,
+} from '@byok-sdk/protocol';
+import type { OperationEntry } from '@byok-sdk/protocol/extension-preview';
 import * as publicApi from '../index';
+import type {
+  StoreAgentRef,
+  StoredAgentEgressPayload,
+  StoredClaimedExecutor,
+  StoredHarnessInfo,
+  StoredRuntimeCapabilities,
+} from '../stores/ports';
+import type { CapabilityActor } from '../stores/saas-host-port';
 
 const SRC_URL = new URL('../', import.meta.url);
 
@@ -318,5 +334,26 @@ describe('timeline fold boundary', () => {
     expect(activitySource).not.toContain('partitionAgentEvents');
     expect(approvalSource).toContain('ApprovalObservationSchema');
     expect(approvalSource).not.toContain('toolCallId');
+  });
+});
+
+describe('store record parity with wire types', () => {
+  it('keeps store-layer record shapes bidirectionally assignable with wire types', () => {
+    type AssertAssignable<From, To extends From> = To;
+    const _checks: [
+      AssertAssignable<AgentRef, StoreAgentRef>,
+      AssertAssignable<StoreAgentRef, AgentRef>,
+      AssertAssignable<ClaimedExecutor, StoredClaimedExecutor>,
+      AssertAssignable<StoredClaimedExecutor, ClaimedExecutor>,
+      AssertAssignable<RuntimeCapabilities, StoredRuntimeCapabilities>,
+      AssertAssignable<StoredRuntimeCapabilities, RuntimeCapabilities>,
+      AssertAssignable<HarnessInfo, StoredHarnessInfo>,
+      AssertAssignable<StoredHarnessInfo, HarnessInfo>,
+      AssertAssignable<AgentEgressReliablePayload, StoredAgentEgressPayload>,
+      AssertAssignable<StoredAgentEgressPayload, AgentEgressReliablePayload>,
+      AssertAssignable<OperationEntry, CapabilityActor>,
+      AssertAssignable<CapabilityActor, OperationEntry>,
+    ] | undefined = undefined;
+    expect(_checks).toBeUndefined();
   });
 });

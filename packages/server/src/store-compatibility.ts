@@ -3,8 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { StoreCompatibility } from '@byok-sdk/core';
 import { copySqliteStoreFiles, SqliteSnapshotError } from '@byok-sdk/core/sqlite-node';
-import { createWebCrypto } from '@byok-sdk/cloud';
-import { createSqliteEmbeddedStores } from './stores/sqlite/index.js';
+import { openSqliteCoordinatorForCheck } from './stores/sqlite/index.js';
 import { SqliteSchemaError, SqliteUnavailableError } from './sqlite-support.js';
 
 /** Store compatibility precheck for the embedded server SQLite store (#1102). */
@@ -24,12 +23,10 @@ export async function inspectSqliteStore(path: string): Promise<StoreCompatibili
       throw error;
     }
     try {
-      const stores = createSqliteEmbeddedStores({ path: copy }, {
-        clock: { now: () => new Date() },
-        crypto: createWebCrypto(),
-        wake: { consume: () => Promise.reject(new Error('the store precheck does not deliver wakes')) },
+      const coordinator = openSqliteCoordinatorForCheck(copy, {
+        consume: () => Promise.reject(new Error('the store precheck does not deliver wakes')),
       });
-      await stores.close();
+      await coordinator.close();
     } catch (error) {
       if (error instanceof SqliteUnavailableError) throw error;
       return { store: 'server-sqlite', path: file, ...refusal(error) };

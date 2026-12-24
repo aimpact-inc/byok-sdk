@@ -12,7 +12,7 @@ import {
 import { ByokCloudError } from '../errors.js';
 import { agentHomeProjectionRequestKey, sameAgentHomeProjectionRequest } from '../agent-home-projections.js';
 import { inputPreparationRequestKey, sameInputPreparationRequest } from '../input-preparations.js';
-import { agentReliabilityKey } from '../agent-reliability.js';
+import { agentReliabilityKey } from '../offer-identity.js';
 import { tenantStoresFor, type CloudRootStores } from '../tenant-stores.js';
 
 interface Dependencies {

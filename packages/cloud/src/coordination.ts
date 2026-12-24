@@ -1,13 +1,8 @@
-import type { AgentEventOrUnknown } from '@byok-sdk/protocol';
 import {
   DEFAULT_ACTIVITY_CAPACITY,
   ACTIVITY_TERMINAL_TTL_MS,
-  validateActivityAppend,
-  type ActivityAppendInput,
-  type ActivityTail,
 } from './activity.js';
 import { ByokCloudError } from './errors.js';
-import type { TenantBoundActivity } from './tenant-stores.js';
 
 export const DEFAULT_BOARD_CHANNEL_MAX_BYTES = 128;
 export const DEFAULT_BOARD_TITLE_MAX_BYTES = 512;
@@ -74,52 +69,4 @@ export function assertTaskAttemptListLimit(limit: number, active?: true): void {
   if (active !== undefined && active !== true) {
     throw new ByokCloudError('coordination_input_invalid', 'Task attempt active filter must be true or absent.');
   }
-}
-
-export function validateActivityEvents(
-  events: readonly AgentEventOrUnknown[],
-  dropped: number,
-  bounds: ActivityBounds,
-): void {
-  if (!Number.isSafeInteger(dropped) || dropped < 0) {
-    throw new ByokCloudError(
-      'coordination_input_invalid',
-      'Activity dropped must be a non-negative integer.',
-    );
-  }
-  if (events.length > bounds.maxEvents) {
-    throw new ByokCloudError(
-      'activity_batch_too_large',
-      `Activity batch must contain 0..${bounds.maxEvents} events.`,
-    );
-  }
-  const encoded = JSON.stringify(events);
-  if (encoder.encode(encoded).length > bounds.maxBytes) {
-    throw new ByokCloudError(
-      'activity_batch_too_large',
-      `Activity batch exceeds ${bounds.maxBytes} UTF-8 bytes.`,
-    );
-  }
-}
-
-type ActivityBatch = ActivityAppendInput extends infer Input
-  ? Input extends ActivityAppendInput ? Omit<Input, 'ttlMs' | 'capacity'> : never
-  : never;
-
-/**
- * A plaintext batch is checked against the event and byte bounds. A sealed
- * batch hides its events; the inbound gate admits it inline only.
- */
-export function validateActivityBatch(input: ActivityBatch, bounds: ActivityBounds): void {
-  if ('events' in input) validateActivityEvents(input.events, input.dropped, bounds);
-  validateActivityAppend({ ...input, ttlMs: bounds.ttlMs, capacity: bounds.capacity });
-}
-
-export async function appendActivityEvents(
-  activity: TenantBoundActivity,
-  input: ActivityBatch,
-  bounds: ActivityBounds,
-): Promise<ActivityTail> {
-  validateActivityBatch(input, bounds);
-  return activity.append({ ...input, ttlMs: bounds.ttlMs, capacity: bounds.capacity });
 }

@@ -13,9 +13,31 @@ import type {
   DeviceRegistrationResult,
   DeviceScopedStores,
 } from '@byok-sdk/cloud';
-import { HarnessInventorySchema, pairDeviceDigest, type HarnessInfo } from '@byok-sdk/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 import { reopenMailboxStream, retireDevice } from './task-retirement.js';
+
+type DeviceHarnessList = NonNullable<DeviceRecord['harnesses']>;
+export type DeviceDigestFn = (input: {
+  readonly tenantId: string;
+  readonly productId: string;
+  readonly deviceId: string;
+}) => Promise<string>;
+
+const DEVICE_FENCE_DIGEST_NAMESPACE = 'byok-pair-device-v1';
+
+async function defaultDeviceFenceDigest(input: {
+  readonly tenantId: string;
+  readonly productId: string;
+  readonly deviceId: string;
+}): Promise<string> {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify([DEVICE_FENCE_DIGEST_NAMESPACE, input.tenantId, input.productId, input.deviceId]),
+  );
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  let binary = '';
+  for (const byte of digest) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/gu, '-').replace(/\//gu, '_').replace(/=+$/u, '');
+}
 
 export const DEVICE_SCHEMA = `
 CREATE TABLE device_directory (
@@ -53,6 +75,10 @@ function capabilities(value: unknown): readonly string[] {
   }
   return Object.freeze([...value]);
 }
+function parseStoredHarnesses(value: unknown): DeviceHarnessList {
+  if (!Array.isArray(value)) throw new Error('Invalid SQLite device harnesses');
+  return value as DeviceHarnessList;
+}
 function fromRow(row: Row): DeviceRecord {
   const epoch = row.proof_key_epoch;
   if (typeof epoch !== 'number' || !Number.isSafeInteger(epoch) || epoch < 0) {
@@ -72,7 +98,7 @@ function fromRow(row: Row): DeviceRecord {
       capabilities: capabilities(JSON.parse(requiredString(row, 'capabilities_json'))),
     }),
     ...(row.harnesses_json === null ? {} : {
-      harnesses: HarnessInventorySchema.parse(JSON.parse(requiredString(row, 'harnesses_json'))),
+      harnesses: parseStoredHarnesses(JSON.parse(requiredString(row, 'harnesses_json'))),
     }),
   };
 }
@@ -98,11 +124,16 @@ function currentMachineDevice(db: DatabaseSync, tenant: TenantId, productId: str
  * later registration of the id can start before the deletes finish.
  */
 export class SqliteDeviceDirectory implements DeviceDirectory {
+  readonly #deviceDigest: DeviceDigestFn;
+
   constructor(
     private readonly coordinator: Coordinator,
     private readonly clock: Clock,
     private readonly state: DeviceScopedStores,
-  ) {}
+    deviceDigest: DeviceDigestFn = defaultDeviceFenceDigest,
+  ) {
+    this.#deviceDigest = deviceDigest;
+  }
 
   /**
    * One IMMEDIATE transaction holds the write lock from the fence read to the
@@ -122,7 +153,7 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
         const current = currentMachineDevice(db, tenant, input.productId, machineId);
         const currentDeviceDigest = current === null
           ? null
-          : await pairDeviceDigest({ tenantId: tenant, productId: input.productId, deviceId: current });
+          : await this.#deviceDigest({ tenantId: tenant, productId: input.productId, deviceId: current });
         if (currentDeviceDigest !== input.expectedDeviceDigest) return { kind: 'conflict', currentDeviceDigest };
         superseded = db.prepare(
           'DELETE FROM device_directory WHERE tenant_id = ? AND product_id = ? AND machine_id = ? AND device_id <> ? RETURNING device_id',
@@ -188,14 +219,14 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
   }
 
   recordCapabilities(tenant: TenantId, input: {
-    readonly deviceId: string; readonly capabilities: readonly string[]; readonly harnesses?: readonly HarnessInfo[];
+    readonly deviceId: string; readonly capabilities: readonly string[]; readonly harnesses?: DeviceHarnessList;
   }): Promise<DeviceRecord | undefined> {
     return this.coordinator.transaction(db => {
       const row = db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, input.deviceId);
       if (row === undefined) return undefined;
       fromRow(row);
       const declaredCapabilities = capabilities(input.capabilities);
-      const harnesses = HarnessInventorySchema.parse(input.harnesses ?? []);
+      const harnesses = parseStoredHarnesses(input.harnesses ?? []);
       db.prepare('UPDATE device_directory SET capabilities_json = ?, harnesses_json = ? WHERE tenant_id = ? AND device_id = ?')
         .run(JSON.stringify(declaredCapabilities), JSON.stringify(harnesses), tenant, input.deviceId);
       return fromRow(db.prepare('SELECT * FROM device_directory WHERE tenant_id = ? AND device_id = ?').get(tenant, input.deviceId)!);

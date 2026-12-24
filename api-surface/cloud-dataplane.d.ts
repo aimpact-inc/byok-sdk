@@ -472,13 +472,14 @@ export declare class PostgresTruthStore implements TruthStore {
 // ==== @byok-sdk/cloud-dataplane dist/stores/dedup.d.ts ====
 import { type InboundDedupStore } from '@byok-sdk/cloud';
 import type { TenantId } from '@byok-sdk/core';
-import type { AgentRef } from '@byok-sdk/protocol';
 import type { ByokPool } from '../pool.js';
+// support
+type StoreAgentRef = Parameters<InboundDedupStore['checkAndRecordAgent']>[2];
 export declare class PostgresInboundDedupStore implements InboundDedupStore {
     #private;
     constructor(pool: ByokPool, capacity?: number);
     checkAndRecord(tenant: TenantId, deviceId: string, envelopeId: string): Promise<boolean>;
-    checkAndRecordAgent(tenant: TenantId, deviceId: string, agentRef: AgentRef, envelopeId: string): Promise<boolean>;
+    checkAndRecordAgent(tenant: TenantId, deviceId: string, agentRef: StoreAgentRef, envelopeId: string): Promise<boolean>;
     deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/device-assertion-replay.d.ts ====
@@ -492,10 +493,11 @@ export declare class PostgresDeviceAssertionReplayAuthority implements DeviceAss
     collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/devices.d.ts ====
-import { type HarnessInfo } from '@byok-sdk/protocol';
 import { type Clock, type PresenceStore, type TenantId, type TenantReadiness } from '@byok-sdk/core';
 import type { DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult } from '@byok-sdk/cloud';
 import type { ByokPool } from '../pool.js';
+// support
+type DeviceHarnessList = NonNullable<DeviceRecord['harnesses']>;
 export declare class PostgresDeviceDirectory implements DeviceDirectory {
     #private;
     constructor(pool: ByokPool, clock: Clock);
@@ -504,7 +506,7 @@ export declare class PostgresDeviceDirectory implements DeviceDirectory {
     revoke(tenant: TenantId, deviceId: string): Promise<void>;
     recordCapabilities(tenant: TenantId, input: {
         readonly deviceId: string;
-        readonly harnesses?: readonly HarnessInfo[];
+        readonly harnesses?: DeviceHarnessList;
         readonly capabilities: readonly string[];
     }): Promise<DeviceRecord | undefined>;
     list(tenant: TenantId): Promise<readonly DeviceRecord[]>;
@@ -805,17 +807,22 @@ export declare class PostgresStoreEpochUnsupportedError extends Error {
     constructor(foundEpoch: number | undefined);
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/task-attempts.d.ts ====
-import { type AgentMessageAdmission, type AgentRef, type TaskAttempt, type TaskAttemptCounts, type TaskAttemptListQuery, type TaskAttemptPage, type TaskAttemptStatus, type TaskAttemptStore } from '@byok-sdk/cloud';
+import { type AgentMessageAdmission, type TaskAttempt, type TaskAttemptCounts, type TaskAttemptListQuery, type TaskAttemptPage, type TaskAttemptStatus, type TaskAttemptStore } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
-import type { ClaimedExecutor, RuntimeCapabilities } from '@byok-sdk/protocol';
 import type { ByokPool } from '../pool.js';
+// support
+type StoreAgentRef = TaskAttempt['agentRef'];
+// support
+type StoredClaimedExecutor = NonNullable<TaskAttempt['claimedExecutor']>;
+// support
+type StoredRuntimeCapabilities = NonNullable<TaskAttempt['claimedRuntimeCapabilities']>;
 export declare class PostgresTaskAttemptStore implements TaskAttemptStore {
     #private;
     constructor(pool: ByokPool, clock: Clock);
     reserveAgentOffer(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;
-        readonly agentRef: AgentRef;
+        readonly agentRef: StoreAgentRef;
     }): Promise<{
         readonly attempt: TaskAttempt;
         readonly created: boolean;
@@ -854,13 +861,13 @@ export declare class PostgresTaskAttemptStore implements TaskAttemptStore {
     claim(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;
-        readonly executor: ClaimedExecutor;
-        readonly capabilities?: RuntimeCapabilities;
+        readonly executor: StoredClaimedExecutor;
+        readonly capabilities?: StoredRuntimeCapabilities;
     }): Promise<TaskAttempt | undefined>;
     recordStatus(tenant: TenantId, input: {
         readonly taskId: string;
         readonly status: TaskAttemptStatus;
-        readonly agentRef: AgentRef;
+        readonly agentRef: StoreAgentRef;
         readonly terminalCause?: string;
     }): Promise<TaskAttempt | undefined>;
 }

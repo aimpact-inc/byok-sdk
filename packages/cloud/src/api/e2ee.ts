@@ -6,7 +6,7 @@ import {
   requiredReceiverCapabilities,
   type E2eeKeyPackageAvailablePayload,
 } from '@byok-sdk/protocol';
-import * as e2eeMember from '../e2ee-member.js';
+import * as e2eeMember from './e2ee-member-ops.js';
 import { ByokCloudError } from '../errors.js';
 import { uuidFromSha256 } from '@byok-sdk/protocol';
 import type { EnqueuePaths } from './enqueue.js';

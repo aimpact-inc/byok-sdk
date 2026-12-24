@@ -15,7 +15,7 @@ import { HOST_MCP_TASK_CONTEXT_CAPABILITY } from '@byok-sdk/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } from '../../../../cloud/src/auth/device-assertion';
 import { CLOUD_CAPABILITIES, declares, fullCapabilityDeclaration } from '../../../../cloud/src/capabilities';
-import { createWebCrypto } from '../../../../cloud/src/crypto/web-crypto';
+import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
 import type { DeviceDirectory } from '../../../../cloud/src/stores/ports';
 import { ProcessLocalDeviceAssertionReplayAuthority } from '../../stores/process-local/device-assertion-replay';
 import { createSqliteStores } from './support/sqlite-cloud';

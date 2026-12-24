@@ -15,9 +15,10 @@
  */
 import { DEDUP_RING_CAPACITY, type InboundDedupStore } from '@byok-sdk/cloud';
 import type { TenantId } from '@byok-sdk/core';
-import type { AgentRef } from '@byok-sdk/protocol';
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';
+
+type StoreAgentRef = Parameters<InboundDedupStore['checkAndRecordAgent']>[2];
 
 /** Device retirement's dedup delete, every ledger of the device; `devices.ts` runs it in its own transaction. */
 export const DELETE_DEVICE_DEDUP = 'DELETE FROM inbound_dedup WHERE tenant_id = $1 AND device_id = ANY($2::text[])';
@@ -38,7 +39,7 @@ export class PostgresInboundDedupStore implements InboundDedupStore {
   async checkAndRecordAgent(
     tenant: TenantId,
     deviceId: string,
-    agentRef: AgentRef,
+    agentRef: StoreAgentRef,
     envelopeId: string,
   ): Promise<boolean> {
     return this.#checkAndRecord(tenant, deviceId, agentRef.agentId, agentRef.profileRevision, envelopeId);

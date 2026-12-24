@@ -1,6 +1,5 @@
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type {
-  AgentRef,
   TaskArchiveListInput,
   TaskArchiveStore,
   TaskArchiveStoreInput,
@@ -56,7 +55,7 @@ export class SqliteTaskArchiveStore implements TaskArchiveStore {
       const work = (row: Row, phase: TaskArchiveWork['phase']): TaskArchiveWork => ({
         taskId: row.task_id,
         deviceId: row.device_id,
-        agentRef: JSON.parse(row.agent_ref_json) as AgentRef,
+        agentRef: JSON.parse(row.agent_ref_json) as TaskArchiveWork['agentRef'],
         phase,
       });
       const settle = db.prepare(

@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { createEnvelope, encodeEnvelope, type Envelope } from '@byok-sdk/protocol';
 import { handleInboundEnvelope, terminalReceiptKey } from '../../../../cloud/src/inbound';
 import { taskRedactionCodec } from '../../../../cloud/src/task-redaction';
-import { archiveTerminalTasks } from '../../../../cloud/src/task-archive';
+import { archiveTerminalTasks } from '../../../../cloud/src/api/task-archive';
 import { tenantStoresFor } from '../../../../cloud/src/tenant-stores';
 import { createHarness, grantAgentHome, offerPayload, TENANT_A, TEST_AGENT_REF } from './support/harness';
 

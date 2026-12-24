@@ -86,7 +86,7 @@ export type {
   TaskArchiveStoreResult,
   TaskArchiveWork,
 } from './task-archive.js';
-export { taskArchiveInput } from './task-archive.js';
+export { taskArchiveInput } from './api/task-archive.js';
 export { TASK_REDACTION_MAX_TASKS } from './task-redaction.js';
 export type {
   TaskRedactionCodec,
@@ -160,7 +160,7 @@ export {
 } from './auth/plane.js';
 
 // The crypto seam
-export { createWebCrypto } from './crypto/web-crypto.js';
+export { createWebCrypto } from './auth/web-crypto.js';
 export type { CloudCrypto } from './crypto/port.js';
 
 // Inbound gate
@@ -356,7 +356,6 @@ export type {
   TaskAttemptPage,
   TaskAttemptStatus,
   TaskAttemptStore,
-  AgentRef,
   AgentEgressRecord,
   AgentEgressStore,
   AgentMessageAdmission,
@@ -366,6 +365,7 @@ export type {
   TaskCancellationRequest,
   TaskCancellationStore,
 } from './stores/ports.js';
+export type { AgentRef } from '@byok-sdk/protocol';
 
 // Limits that every composition of these ports shares
 export { DEDUP_RING_CAPACITY, NONCE_TTL_MS } from './stores/ports.js';
