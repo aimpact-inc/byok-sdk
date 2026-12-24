@@ -353,6 +353,8 @@ describe('reference-server Agent egress contract', () => {
       },
     });
     if (first.type !== 'agent.egress.ack') throw new Error('unreachable');
+    // A reference that is not valid is an error, not a missing receipt.
+    await expect(instance.egress.get(daemon.deviceId, { agentId: AGENT_REF.agentId } as never, event.payload.eventId)).rejects.toMatchObject({ name: 'ZodError' });
     expect(await instance.egress.get(daemon.deviceId, AGENT_REF, event.payload.eventId)).toMatchObject({
       payload: event.payload,
       receiptId: first.payload.receiptId,

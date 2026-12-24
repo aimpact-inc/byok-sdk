@@ -5293,7 +5293,7 @@ refusal. The Host validates integrity, frozen context and first-acceptance rules
 before any product body write. Neither discovery nor held/refused rewrites a
 previously accepted body, clears retained local evidence or proves home release.
 `TaskAttemptStore.readTaskAgentMessage` and `TaskAttemptStore.recordFirstOutput`
-(#980) are required for memory/Postgres/SQLite and custom compositions on this
+(#980) are required for Postgres, SQLite and custom compositions on this
 breaking train; absent adapters fail validation
 instead of silently losing observations.
 
@@ -5684,8 +5684,8 @@ text and applies the optional overflow marker. Gap and overflow stop appends
 for that revision. A higher revision starts again. Gap, stale and overflow are
 accepted observations. They do not produce a reliable acknowledgement.
 
-Every applied frame refreshes the 10 minute activity TTL. Memory and Postgres
-stores share this contract. SQLite uses the memory draft store. Maintenance
+Every applied frame refreshes the 10 minute activity TTL. The Postgres store
+and the process-local store of a SQLite Host share this contract. Maintenance
 sweeps expired drafts on the activity cadence. A device complete, fail, cancel
 or decline deletes the row. A refused message disposition also deletes it.
 Host cancellation alone is not a device terminal.
@@ -6952,7 +6952,7 @@ default), and a hint between an empty read and the wait is retained. The facade
 signals only after committed append or a cancellation result containing a
 mailbox message. Handlers retain no cross-request subscription state.
 
-Memory and reference-server memory/SQLite compositions use an in-process wake.
+SQLite Hosts use an in-process wake.
 Postgres Hosts use one too. Migration 0024's pending-outbox insert trigger
 emits a hint at commit for append, cancellation and dead-letter replay, but the
 SDK ships no listener for it, so a write from another process reaches a hold

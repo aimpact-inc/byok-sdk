@@ -228,7 +228,10 @@ export function createTaskHandle(taskId: string, deps: TaskHandleDeps): TaskHand
           }
           if (result !== undefined) return result;
           if (deps.relay.stopped || deps.shutdown.aborted) {
-            throw new Error(`server closed before task ${taskId} reached a terminal`, cause === undefined ? undefined : { cause });
+            // A failed read does not say whether the task ended.
+            throw cause === undefined
+              ? new Error(`server closed before task ${taskId} reached a terminal`)
+              : new Error(`server closed before the result of task ${taskId} could be read`, { cause });
           }
           await changes.next(Number.MAX_SAFE_INTEGER);
         }

@@ -725,7 +725,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
       cloud,
       readInputImages,
       readState: readTaskState,
-      readResult: async (id) => toTaskResult(await readTerminal(id)),
+      readResult: (id) => track(readTerminal(id).then(toTaskResult)),
     });
   }
 
@@ -943,7 +943,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
 
     egress: {
       async get(deviceId: string, agentRef: AgentRef, eventId: string): Promise<AgentEgressReceipt | undefined> {
-        const record = await cloud.readAgentEgress(tenant, deviceId, agentRef, eventId);
+        const record = await cloud.readAgentEgress(tenant, deviceId, AgentRefSchema.parse(agentRef), eventId);
         return record === undefined
           ? undefined
           : {
