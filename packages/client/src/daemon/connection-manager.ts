@@ -952,9 +952,12 @@ export class ConnectionManager {
     // text in only after the tool call that a later `task.approve` lets run.
     const controlKey = envelope.task_id !== undefined && envelope.type !== 'task.offer'
       ? envelope.task_id : undefined;
+    // With nothing ahead, `prior` settles at once, also for a steer: a
+    // `Promise.all` settles later, and another task's cancel would overtake.
     const tails = envelope.type === 'task.steer' ? this.steerTails : this.controlTails;
-    const prior = controlKey === undefined || envelope.type === 'task.cancel'
-      ? Promise.resolve() : Promise.all([this.controlTails.get(controlKey), tails.get(controlKey)]);
+    const ahead = controlKey === undefined || envelope.type === 'task.cancel' ? undefined : this.controlTails.get(controlKey);
+    const steerAhead = controlKey === undefined || envelope.type !== 'task.steer' ? undefined : this.steerTails.get(controlKey);
+    const prior: Promise<unknown> = steerAhead === undefined ? ahead ?? Promise.resolve() : Promise.all([ahead, steerAhead]);
     const operation = prior.then(() => this.process(envelope, tracked));
     if (controlKey !== undefined) {
       tails.set(controlKey, operation);
