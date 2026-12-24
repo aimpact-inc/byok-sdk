@@ -17,6 +17,7 @@ import {
 } from '@byok-sdk/cloud';
 import { ToolsetIdSchema, type AgentRef, type ToolsetId } from '@byok-sdk/protocol';
 import type { ByokServer } from './index.js';
+import { ProcessLocalDeviceAssertionReplayAuthority } from './stores/process-local/device-assertion-replay.js';
 
 /**
  * Opt-in configuration for the task-scoped host MCP tool-authority lane
@@ -32,8 +33,7 @@ export interface HostMcpTaskContextOptions {
   /**
    * Single-use JTI replay authority for `byok-task-assertion-v1`.
    *
-   * When omitted, defaults to a process-local
-   * {@link ProcessLocalDeviceAssertionReplayAuthority} paired with a server-start
+   * When omitted, defaults to an authority in this process, paired with a server-start
    * `issuedAt` floor (`issuedAt <= startInstant` rejected with
    * `assertion_predates_server`). That default covers a single server instance
    * across restarts when the host clock is non-decreasing.

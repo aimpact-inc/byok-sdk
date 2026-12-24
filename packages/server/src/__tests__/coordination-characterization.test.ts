@@ -130,7 +130,7 @@ describe('WP3B Step 0: coordination characterization (public surface, long-poll 
     server = undefined;
   });
 
-  async function start(opts: Parameters<typeof createByokServer>[0] = { productId: PRODUCT_ID }): Promise<{
+  async function start(opts: Omit<Parameters<typeof createByokServer>[0], 'storage'> = { productId: PRODUCT_ID }): Promise<{
     byok: ByokServer;
     baseUrl: string;
   }> {

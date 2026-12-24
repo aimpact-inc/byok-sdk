@@ -908,7 +908,7 @@ operation that a Personal Host loads (verified by identical `operationDigest(ope
 requirements: an active tenant account binding, device capabilities, and harness capabilities. The operation key is
 `<extensionId>/<id>`. An MCP operation runs in the device toolset that carries its extension id.
 
-Each tenant has its own grants, task ownership, and receipts in `SaasHostStore` (default `InMemorySaasHostStore`). Account
+Each tenant has its own grants, task ownership, and receipts in `SaasHostStore` (default `ProcessLocalSaasHostStore`). Account
 bindings and credentials stay inside the Host: the SaaS Host reads only desensitized availability through
 `SaasHostAccountPort` and exposes no credential-resolution API. Operations requiring a desktop renderer, local CLI login,
 Personal Host filesystem, device credential custody, or write effects (`effect !== 'read'`) are refused deterministically

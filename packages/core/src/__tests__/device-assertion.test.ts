@@ -50,7 +50,6 @@ import {
 } from '../device-assertion';
 import { DEVICE_PROOF_DOMAIN_PREFIX, deviceProofSigningInput, DeviceProofProtectedClaimsSchema } from '../attestation';
 import { isCoreError } from '../errors';
-import { InMemoryDeviceAssertionReplayAuthority } from '../in-memory/device-assertion-replay';
 import { tenantId } from '../tenant';
 
 const GOLDEN_URL = new URL('./golden/device-assertion-v1.canonical.json', import.meta.url);
@@ -71,6 +70,18 @@ const GOLDEN_URL = new URL('./golden/device-assertion-v1.canonical.json', import
  * therefore lives in the CLIENT suite (`device-assertion-broker.test.ts`),
  * which imports the real `NONCE_SIGNING_DOMAIN` and turns red on drift.
  */
+
+/** Admits each assertion once. The real authorities run the replay conformance suite. */
+function spendOnce(): DeviceAssertionReplayAuthority {
+  const spent = new Set<string>();
+  return {
+    consume: async (input) => {
+      const size = spent.size;
+      return spent.add(JSON.stringify(input)).size > size;
+    },
+    collectExpired: async () => { throw new Error('maintenance not used by this authentication fixture'); },
+  };
+}
 
 function toHex(bytes: Uint8Array): string {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -598,7 +609,7 @@ describe('authenticateDeviceAssertion', () => {
     audience: 'host-api',
   } as const;
 
-  function deps(replay: DeviceAssertionReplayAuthority = new InMemoryDeviceAssertionReplayAuthority()) {
+  function deps(replay: DeviceAssertionReplayAuthority = spendOnce()) {
     return {
       verifier: nodeVerifier,
       lookupDevice: () => ({
@@ -616,7 +627,7 @@ describe('authenticateDeviceAssertion', () => {
 
   it('returns a row-derived principal and consumes a valid assertion exactly once', async () => {
     const envelope = signedEnvelope(keys.privateKey);
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = spendOnce();
 
     await expect(authenticateDeviceAssertion(envelope, deps(replay))).resolves.toMatchObject({
       // §8.1: the result carries its own lane discriminator, so a consumer that
@@ -638,7 +649,7 @@ describe('authenticateDeviceAssertion', () => {
 
   it('lets exactly one concurrent consumer authenticate the same assertion', async () => {
     const envelope = signedEnvelope(keys.privateKey);
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = spendOnce();
     const results = await Promise.all(
       Array.from({ length: 16 }, () => authenticateDeviceAssertion(envelope, deps(replay))),
     );
@@ -700,25 +711,6 @@ describe('authenticateDeviceAssertion', () => {
         }),
       ),
     ).rejects.toThrow('replay authority unavailable');
-  });
-
-  it('cleans only expired replay keys and honors the cleanup limit', async () => {
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
-    const input = {
-      schema: DEVICE_ASSERTION_SCHEMA_ID,
-      tenantId: tenantId('tenant-a'),
-      issuer: expected.issuer,
-      productId: expected.productId,
-      deviceId: 'device-1',
-      audience: expected.audience,
-      jti: freshJti(),
-      expiresAt: '2026-08-12T04:47:00.000Z',
-    } as const;
-    await expect(replay.consume(input)).resolves.toBe(true);
-    await expect(replay.collectExpired(input.tenantId, { now: new Date('2026-08-12T04:46:59.999Z').toISOString(), limit: 1 })).resolves.toMatchObject({ removed: 0 });
-    await expect(replay.consume(input)).resolves.toBe(false);
-    await expect(replay.collectExpired(input.tenantId, { now: new Date(input.expiresAt).toISOString(), limit: 1 })).resolves.toMatchObject({ removed: 1 });
-    await expect(replay.consume(input)).resolves.toBe(true);
   });
 });
 
@@ -1140,7 +1132,7 @@ describe('authenticateTaskAssertion', () => {
     audience: 'host-api',
   } as const;
 
-  function deps(replay: DeviceAssertionReplayAuthority = new InMemoryDeviceAssertionReplayAuthority()) {
+  function deps(replay: DeviceAssertionReplayAuthority = spendOnce()) {
     return {
       verifier: nodeVerifier,
       lookupDevice: () => ({
@@ -1158,7 +1150,7 @@ describe('authenticateTaskAssertion', () => {
 
   it('returns the verified task bindings and consumes the assertion exactly once', async () => {
     const envelope = signedTaskEnvelope(keys.privateKey);
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = spendOnce();
 
     await expect(authenticateTaskAssertion(envelope, deps(replay))).resolves.toMatchObject({
       lane: 'task',
@@ -1216,7 +1208,7 @@ describe('authenticateTaskAssertion', () => {
 
   it('lets exactly one concurrent consumer authenticate the same assertion', async () => {
     const envelope = signedTaskEnvelope(keys.privateKey);
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = spendOnce();
     const results = await Promise.all(
       Array.from({ length: 16 }, () => authenticateTaskAssertion(envelope, deps(replay))),
     );
@@ -1336,7 +1328,7 @@ describe('authenticateTaskAssertion', () => {
     // authority. Four outcomes, and all four matter: each lane admits its
     // first use even after the other lane already consumed that jti, and each
     // lane refuses its own second use.
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = spendOnce();
     const jti = freshJti();
     const device = signedEnvelope(keys.privateKey, { jti });
     const task = signedTaskEnvelope(keys.privateKey, { jti });
@@ -1346,25 +1338,5 @@ describe('authenticateTaskAssertion', () => {
     await expect(authenticateTaskAssertion(task, deps(replay))).resolves.toBeDefined();
     await expect(authenticateDeviceAssertion(device, deps(replay))).resolves.toBeUndefined();
     await expect(authenticateTaskAssertion(task, deps(replay))).resolves.toBeUndefined();
-  });
-
-  it('keys the reference ledger on the schema segment directly', async () => {
-    // Same assertion over the port, not through a verifier: the discriminator
-    // lives in the key, so this holds independently of which envelope produced
-    // the input.
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
-    const key = {
-      tenantId: tenantId('tenant-a'),
-      issuer: expected.issuer,
-      productId: expected.productId,
-      deviceId: 'device-1',
-      audience: expected.audience,
-      jti: freshJti(),
-      expiresAt: '2026-08-12T04:47:00.000Z',
-    } as const;
-    await expect(replay.consume({ ...key, schema: DEVICE_ASSERTION_SCHEMA_ID })).resolves.toBe(true);
-    await expect(replay.consume({ ...key, schema: TASK_ASSERTION_SCHEMA_ID })).resolves.toBe(true);
-    await expect(replay.consume({ ...key, schema: DEVICE_ASSERTION_SCHEMA_ID })).resolves.toBe(false);
-    await expect(replay.consume({ ...key, schema: TASK_ASSERTION_SCHEMA_ID })).resolves.toBe(false);
   });
 });

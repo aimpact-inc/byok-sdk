@@ -47,8 +47,8 @@ describe('embedded execution options and images (#2383)', () => {
     vi.restoreAllMocks();
   });
 
-  async function start(capabilities: string[], storage?: ByokServerStorage, executionOptions = true) {
-    const instance = byok = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 20, ...(storage === undefined ? {} : { storage }) });
+  async function start(capabilities: string[], storage: ByokServerStorage = { kind: 'sqlite', path: ':memory:' }, executionOptions = true) {
+    const instance = byok = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 20, storage });
     const http = await startServer(instance);
     server = http.server;
     const daemon = await connectFakeDaemonLongPoll(http.baseUrl, instance, {

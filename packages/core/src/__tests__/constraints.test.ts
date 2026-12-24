@@ -172,12 +172,10 @@ describe('public API surface', () => {
     './sealed-provider-secret.js',
     './retention.js',
     './store-compatibility.js',
-    './in-memory/index.js',
-    './in-memory/storage-ledger.js',
-    './in-memory/blob.js',
+    './clock.js',
   ];
 
-  it('re-exports only contract, schema, error, and in-memory reference modules', () => {
+  it('re-exports only contract, schema, error, and test clock modules', () => {
     const sources = [...read('index.ts').matchAll(/from '([^']+)'/g)].map((match) => match[1]!);
     expect([...new Set(sources)].sort()).toEqual([...ALLOWED_INDEX_MODULES].sort());
   });
@@ -373,15 +371,6 @@ describe('public API surface', () => {
       'DEVICE_PROOF_SCHEMA_ID',
       'DeviceAssertionClaimsSchema',
       'DeviceProofProtectedClaimsSchema',
-      'IN_MEMORY_CLOCK_EPOCH',
-      'InMemoryBoardStore',
-      'InMemoryDeviceAssertionReplayAuthority',
-      'InMemoryMailboxStore',
-      'InMemoryObjectStore',
-      'InMemoryPresenceStore',
-      'InMemoryQuotaStore',
-      'InMemoryStorageLedger',
-      'InMemoryTruthStore',
       'MAILBOX_STREAM_CLOSE_CAUSES',
       'MailboxStreamClosedError',
       'NONCE_SIGNING_DOMAIN',
@@ -413,8 +402,6 @@ describe('public API surface', () => {
       'canonicalizeJsonBytes',
       'checkSkillPackFileContent',
       'contentHash',
-      'createInMemoryCoreCompositionWithClock',
-      'createInMemoryCoreStores',
       'createMutableClock',
       'deriveSealingKeyId',
       'deviceAssertionSigningInput',
@@ -621,33 +608,25 @@ describe('vocabulary isolation', () => {
   const BOARD_STATUSES = /\b(todo|in_progress|in_review|done|closed)\b/;
 
   it('keeps wire execution state names out of the board modules', () => {
-    for (const path of ['board.ts', 'in-memory/board.ts']) {
-      expect(stripComments(read(path))).not.toMatch(WIRE_STATES);
-    }
+    expect(stripComments(read('board.ts'))).not.toMatch(WIRE_STATES);
   });
 
   it('keeps board and wire state names out of the presence modules', () => {
-    for (const path of ['presence.ts', 'in-memory/presence.ts']) {
-      const code = stripComments(read(path));
-      expect(code).not.toMatch(BOARD_STATUSES);
-      expect(code).not.toMatch(WIRE_STATES);
-    }
+    const code = stripComments(read('presence.ts'));
+    expect(code).not.toMatch(BOARD_STATUSES);
+    expect(code).not.toMatch(WIRE_STATES);
   });
 
   it('keeps presence level names out of the board modules', () => {
     const levels = /\b(online|thinking|offline)\b/;
-    for (const path of ['board.ts', 'in-memory/board.ts']) {
-      expect(stripComments(read(path))).not.toMatch(levels);
-    }
+    expect(stripComments(read('board.ts'))).not.toMatch(levels);
   });
 });
 
 describe('quota contract vocabulary', () => {
   it('accepts numeric entitlements only, never plan names or prices', () => {
     const commercial = /\b(free|pro|premium|basic|starter|enterprise|tier|price|pricing|usd|cents|billing|subscription)\b/i;
-    for (const path of ['quota.ts', 'in-memory/quota.ts']) {
-      expect(stripComments(read(path))).not.toMatch(commercial);
-    }
+    expect(stripComments(read('quota.ts'))).not.toMatch(commercial);
   });
 
   it('keeps every entitlement and usage byte field on bigint', () => {

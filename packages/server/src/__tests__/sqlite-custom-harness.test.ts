@@ -9,7 +9,7 @@ import { createByokCloud, createHmacTokenSigner, createWebCrypto, fullCapability
 import { createEnvelope, type ClaimedExecutor } from '@byok-sdk/protocol';
 import { handleInboundEnvelope } from '../../../cloud/src/inbound';
 import { tenantStoresFor } from '../../../cloud/src/tenant-stores';
-import { createSqliteEmbeddedStores } from '../stores/sqlite';
+import { openSqliteStores } from './cloud/support/open-sqlite-cloud';
 import { TEST_AGENT_REF, TEST_SESSION_REF } from './test-support';
 
 const tenant = tenantId('custom-harness');
@@ -34,7 +34,7 @@ describe('SQLite custom-harness claim authority', () => {
     const clock = createMutableClock();
     const crypto = createWebCrypto();
     const open = () => {
-      const embedded = createSqliteEmbeddedStores({ path }, { clock, crypto });
+      const embedded = openSqliteStores(path, { clock, crypto });
       const stores = { ...embedded, mailboxWake: createInProcessMailboxWake() };
       // Quota is process memory here; issue the entitlement on every open, as the
       // embedded server does, so limited mailbox appends are admitted (#411).

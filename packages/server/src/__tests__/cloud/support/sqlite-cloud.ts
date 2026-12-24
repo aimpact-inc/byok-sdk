@@ -4,8 +4,7 @@ import { join } from 'node:path';
 import type { Clock } from '@byok-sdk/core';
 import { createWebCrypto, type CloudCrypto } from '@byok-sdk/cloud';
 import { afterAll } from 'vitest';
-import { createSqliteEmbeddedStores, type SqliteEmbeddedStores } from '../../../stores/sqlite/index';
-import { openSqliteByokCloud, type SqliteByokCloud, type SqliteByokCloudOptions } from './open-sqlite-cloud';
+import { openSqliteByokCloud, openSqliteStores, type SqliteByokCloud, type SqliteByokCloudOptions } from './open-sqlite-cloud';
 
 export type { SqliteByokCloud, SqliteByokCloudOptions } from './open-sqlite-cloud';
 
@@ -28,8 +27,8 @@ function tracked<T extends { close(): Promise<void> }>(create: (path: string) =>
 }
 
 /** The stores of a SQLite Host, in a database file of their own. */
-export function createSqliteStores(clock: Clock, crypto: CloudCrypto = createWebCrypto()): SqliteEmbeddedStores {
-  return tracked((path) => createSqliteEmbeddedStores({ path }, { clock, crypto }));
+export function createSqliteStores(clock: Clock, crypto: CloudCrypto = createWebCrypto()): ReturnType<typeof openSqliteStores> {
+  return tracked((path) => openSqliteStores(path, { clock, crypto }));
 }
 
 /** {@link openSqliteByokCloud} in a database file of its own. */

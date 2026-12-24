@@ -25,10 +25,10 @@ import {
 } from '../../../../cloud/src/index.js';
 import { isCoreError } from '@byok-sdk/core';
 import {
-  InMemorySaasHostStore,
+  ProcessLocalSaasHostStore,
   SaasHostRefusalError,
   createExperimentalSaasHost,
-  createInMemorySaasHostStore,
+  createProcessLocalSaasHostStore,
   evaluateSaasHostEnvironment,
   operationDigest,
   operationKey,
@@ -330,7 +330,7 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
   it('enforces zero dispatches, zero tasks, and zero store writes on dryRunOperation and inspectDeclaration', async () => {
     const TENANT_A = tenantId('tenant-a');
     const { cloud, state } = createSimulatedCloud();
-    const store = createInMemorySaasHostStore();
+    const store = createProcessLocalSaasHostStore();
     const registry = new SimulatedHostAccountRegistry();
 
     state.devices.set('dev-a', makeDevice(TENANT_A, 'dev-a'));
@@ -413,8 +413,8 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
     const TENANT_A = tenantId('tenant-a');
     const TENANT_B = tenantId('tenant-b');
     const { cloud, state } = createSimulatedCloud();
-    const storeA = createInMemorySaasHostStore();
-    const storeIsolated = createInMemorySaasHostStore();
+    const storeA = createProcessLocalSaasHostStore();
+    const storeIsolated = createProcessLocalSaasHostStore();
     const registry = new SimulatedHostAccountRegistry();
 
     state.devices.set('dev-a', makeDevice(TENANT_A, 'dev-a'));
@@ -452,9 +452,9 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
     });
 
     await host.grantTenantCapability(TENANT_A, RENEWALS_ID, { allowedActors: ['person'] });
-    // Separate InMemorySaasHostStore instance has no visibility into storeA.
+    // Separate ProcessLocalSaasHostStore instance has no visibility into storeA.
     expect(await storeIsolated.getGrant(TENANT_A, RENEWALS_ID)).toBeUndefined();
-    expect(storeA).toBeInstanceOf(InMemorySaasHostStore);
+    expect(storeA).toBeInstanceOf(ProcessLocalSaasHostStore);
 
     // Explicit actor validation: missing/invalid actor fails closed.
     expect(
@@ -581,7 +581,7 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
     const TENANT_A = tenantId('tenant-a');
     const TENANT_B = tenantId('tenant-b');
     const { cloud, state } = createSimulatedCloud();
-    const store = createInMemorySaasHostStore();
+    const store = createProcessLocalSaasHostStore();
     const registry = new SimulatedHostAccountRegistry();
 
     state.devices.set('dev-a', makeDevice(TENANT_A, 'dev-a'));
@@ -683,7 +683,7 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
     });
 
     // Resetting the in-memory store (process restart simulation) MUST fail closed and never claim recovery succeeded.
-    const freshStore: SaasHostStore = createInMemorySaasHostStore();
+    const freshStore: SaasHostStore = createProcessLocalSaasHostStore();
     const restartedHost = createExperimentalSaasHost({
       cloud,
       store: freshStore,
@@ -727,7 +727,7 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
   it('keeps dryRunOperation and dispatchOperation aligned on account-bound terminalProjection and baseline submitAgentExecution capabilities', async () => {
     const TENANT_A = tenantId('tenant-parity');
     const { cloud, core, stores } = createSqliteByokCloud({ longPollHoldMs: 50 });
-    const store = createInMemorySaasHostStore();
+    const store = createProcessLocalSaasHostStore();
     const registry = new SimulatedHostAccountRegistry();
 
     const registerRealDevice = async (deviceId: string, capabilities: readonly string[]) => {
@@ -907,7 +907,7 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
     const TENANT_A = tenantId('tenant-retry');
     const TENANT_B = tenantId('tenant-other');
     const { cloud: realCloud, core, stores } = createSqliteByokCloud({ longPollHoldMs: 50 });
-    const store = createInMemorySaasHostStore();
+    const store = createProcessLocalSaasHostStore();
     const registry = new SimulatedHostAccountRegistry();
 
     await stores.devices.register(TENANT_A, {
@@ -1033,7 +1033,7 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
 
     // 3. Simulated errors: pre-commit agent_capability_missing releases, whereas unknown/transport errors and DeviceRetiredError retain fail-closed.
     const { cloud: simCloud, state } = createSimulatedCloud();
-    const simStore = createInMemorySaasHostStore();
+    const simStore = createProcessLocalSaasHostStore();
     state.devices.set('dev-sim', makeDevice(TENANT_A, 'dev-sim'));
     state.presence.set('dev-sim', { tenant: TENANT_A, deviceId: 'dev-sim', configuredToolsets: ['example-renewals'] });
     const simHost = createExperimentalSaasHost({
@@ -1160,7 +1160,7 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
   it('enforces revokeTenantCapability default (cancelInFlight: false) vs opt-in (cancelInFlight: true), TOCTOU grant fencing, and mid-dispatch crash recovery', async () => {
     const TENANT_A = tenantId('tenant-revoke-contract');
     const { cloud, state } = createSimulatedCloud();
-    const sharedStore = createInMemorySaasHostStore();
+    const sharedStore = createProcessLocalSaasHostStore();
     const registry = new SimulatedHostAccountRegistry();
 
     state.devices.set('dev-a', makeDevice(TENANT_A, 'dev-a'));
@@ -1393,7 +1393,7 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
       accountLabel: 'acme-crm',
     });
 
-    // Negative controls on InMemorySaasHostStore.putReceipt:
+    // Negative controls on ProcessLocalSaasHostStore.putReceipt:
     // (a) Mismatched identity on late 'offered' receipt fails closed.
     await expect(
       sharedStore.putReceipt(TENANT_A, {

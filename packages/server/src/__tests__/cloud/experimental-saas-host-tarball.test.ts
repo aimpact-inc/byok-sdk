@@ -137,7 +137,7 @@ import { openSqliteByokCloud } from './sqlite-cloud.mjs';
 import { declareReadToolset } from '@byok-sdk/protocol/extension-preview';
 
 // Root entry must not expose experimental SaaS host symbols.
-for (const name of ['createExperimentalSaasHost', 'createInMemorySaasHostStore', 'InMemorySaasHostStore', 'evaluateSaasHostEnvironment', 'operationDigest', 'SaasHostRefusalError']) {
+for (const name of ['createExperimentalSaasHost', 'createProcessLocalSaasHostStore', 'ProcessLocalSaasHostStore', 'evaluateSaasHostEnvironment', 'operationDigest', 'SaasHostRefusalError']) {
   assert.equal(name in rootCloud, false, 'root @byok-sdk/cloud leaked ' + name);
 }
 
@@ -160,7 +160,7 @@ assert.equal(writeEval.supported, false);
 assert.equal(writeEval.blockers[0]?.code, 'write_operation_unsupported');
 
 const { cloud, core, stores } = openSqliteByokCloud('cloud.sqlite', { longPollHoldMs: 50 });
-const store = saasHost.createInMemorySaasHostStore();
+const store = saasHost.createProcessLocalSaasHostStore();
 const host = saasHost.createExperimentalSaasHost({
   cloud,
   store,
@@ -240,7 +240,7 @@ console.log('clean-room-esm-ok');
         `import { tenantId, type ByokCloud } from '@byok-sdk/cloud';
 import {
   createExperimentalSaasHost,
-  createInMemorySaasHostStore,
+  createProcessLocalSaasHostStore,
   evaluateSaasHostEnvironment,
   operationDigest,
   operationKey,
@@ -255,7 +255,7 @@ export async function verify(cloud: ByokCloud): Promise<string> {
   const { mcpToolset: [renewals] } = declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });
   const env = evaluateSaasHostEnvironment(renewals);
   if (!env.supported) throw new Error('unexpected blocker');
-  const store: SaasHostStore = createInMemorySaasHostStore();
+  const store: SaasHostStore = createProcessLocalSaasHostStore();
   const accounts: SaasHostAccountPort = {
     async getAccount() {
       return { kind: 'missing' };

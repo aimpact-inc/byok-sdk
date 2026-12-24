@@ -149,13 +149,13 @@ describe('store-aggregated stats()', () => {
     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   });
 
-  async function start(storage?: { kind: 'sqlite'; path: string }) {
+  async function start(storage: { kind: 'sqlite'; path: string } = { kind: 'sqlite', path: ':memory:' }) {
     const instance = createByokServer({
       productId: PRODUCT_ID,
       longPollHoldMs: SHORT_HOLD_MS,
       // The 200-task history test exercises stats cost, with >600 messages.
       rateLimit: { messagesPerSecond: 2_000, burst: 2_000 },
-      ...(storage === undefined ? {} : { storage }),
+      storage,
     });
     const started = await startServer(instance);
     server = started.server;

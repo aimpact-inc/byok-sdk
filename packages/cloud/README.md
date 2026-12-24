@@ -122,7 +122,7 @@ read-only capability inspection and multi-tenant orchestration layer over
 
 - **State port (`SaasHostStore`):** async, tenant-first port covering only
   tenant capability grants, task ownership + pre-submit intent, and execution
-  receipts. The default `InMemorySaasHostStore` (`createInMemorySaasHostStore()`)
+  receipts. The default `ProcessLocalSaasHostStore` (`createProcessLocalSaasHostStore()`)
   is single-process, per-instance isolated, and non-durable; resetting memory
   fails closed (`task_not_found`) rather than claiming recovery. For durable
   multi-instance Topology H deployments, pair with `PostgresSaasHostStore`

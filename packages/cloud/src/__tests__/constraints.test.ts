@@ -109,6 +109,9 @@ describe('dependency boundaries', () => {
 });
 
 describe('statelessness', () => {
+  /** The wake hints of one process and the default store of the experimental SaaS Host. */
+  const IN_PROCESS_STATE = new Set(['stores/in-process-wake.ts', 'stores/process-local-saas-host.ts']);
+
   it('holds no module-level mutable binding anywhere in the shipped source', () => {
     for (const file of SHIPPED) {
       const moduleLevelMutable = code(file.text)
@@ -118,11 +121,11 @@ describe('statelessness', () => {
     }
   });
 
-  it('keeps every Map/Set inside a store class or pure timeline fold, never in a handler, router, facade, or composition', () => {
+  it('keeps every Map/Set inside the wake hints, the SaaS Host store or a pure timeline fold, never in a handler, router, facade, or composition', () => {
     const stateful = SHIPPED.filter((file) => /new\s+(Map|Set)\s*[<(]/.test(code(file.text))).map((file) => file.path);
     for (const path of stateful) {
       expect(
-        path.startsWith('stores/in-memory/') || path.startsWith('timeline-fold/'),
+        IN_PROCESS_STATE.has(path) || path.startsWith('timeline-fold/'),
         `unexpected in-process collection in ${path}`,
       ).toBe(true);
     }
@@ -141,7 +144,7 @@ describe('statelessness', () => {
     for (const file of SHIPPED) {
       const text = code(file.text);
       expect(text, file.path).not.toMatch(/\bRunning\b/);
-      const forbidden = file.path === 'stores/in-memory/mailbox-wake.ts'
+      const forbidden = file.path === 'stores/in-process-wake.ts'
         ? /\b(sessions|connections|activeTasks)\b/
         : /\b(sessions|connections|activeTasks|waiters)\b/;
       expect(text, file.path).not.toMatch(forbidden);
@@ -212,7 +215,6 @@ describe('tenant plumbing', () => {
     expect(callers.sort()).toEqual([
       'auth/device-assertion.ts',
       'auth/plane.ts',
-      'stores/in-memory/device-directory.ts',
     ]);
   });
 });
@@ -238,7 +240,6 @@ describe('coordination vocabulary isolation', () => {
 describe('the public surface', () => {
   it('exports the composition entry points the contract names', () => {
     expect(typeof publicApi.createByokCloud).toBe('function');
-    expect(typeof publicApi.createInMemoryByokCloud).toBe('function');
     expect(typeof publicApi.tenantStoresFor).toBe('function');
     expect(typeof publicApi.handleInboundEnvelope).toBe('function');
     expect(typeof publicApi.createWebCrypto).toBe('function');
@@ -279,8 +280,8 @@ describe('the public surface', () => {
     expect(rootIndex).not.toContain('saas-host');
     for (const symbol of [
       'createExperimentalSaasHost',
-      'InMemorySaasHostStore',
-      'createInMemorySaasHostStore',
+      'ProcessLocalSaasHostStore',
+      'createProcessLocalSaasHostStore',
       'evaluateSaasHostEnvironment',
       'operationKey',
       'operationDigest',
@@ -295,7 +296,7 @@ describe('the public surface', () => {
       'experimental/saas-host.ts',
       'composition/saas-host.ts',
       'stores/saas-host-port.ts',
-      'stores/in-memory/saas-host.ts',
+      'stores/process-local-saas-host.ts',
     ]);
     for (const file of SHIPPED.filter((candidate) => saasHostFiles.has(candidate.path))) {
       const text = code(file.text);
