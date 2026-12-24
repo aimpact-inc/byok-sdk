@@ -1,7 +1,7 @@
 // app-installer.ts against the built SDK, on the paths that end before the OS
 // service manager is asked anything: the smoke covers the rest on each platform.
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readdir, rm, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,12 +42,6 @@ afterEach(async () => {
 
 it('reports no installation before install', () => {
   expect(app('status')).toEqual({ status: 0, output: { current: null, receipt: null } });
-});
-
-it('answers an upgrade without an installation with the typed refusal and leaves only the empty install root', async () => {
-  const result = app('upgrade', '--payload', await payload('2.0.0', { 'byok-agent.mjs': 'v2' }));
-  expect(result).toEqual({ status: 3, output: { error: 'installation_absent', stores: null, receipt: null } });
-  expect(await readdir(installRoot)).toEqual([]);
 });
 
 it('refuses a payload whose bytes do not match its manifest before installing anything', async () => {

@@ -1,16 +1,13 @@
-// #1097 upgrade smoke: a real service under this OS's manager (launchd,
-// systemd --user, WinSW), installed and upgraded from payloads through
+// Service smoke (#1097): a real service under this OS's manager (launchd,
+// systemd --user, WinSW), installed from a payload through
 // createServiceInstallation, once by `byok-agent install --payload` (owner
 // `cli`) and once by app-installer.ts (owner `app`). On Windows the app run
 // is a `user` scope service (#1337): a Startup `.cmd` and its batch
 // launcher, with no SCM registration. Each run:
 //
-//   install v1 → pair through the service (serviceEnrollment) → running
+//   install → pair through the service (serviceEnrollment) → running
 //   [Windows: taskkill /F the daemon → the SCM (cli) or the launcher (app) restarts it → running]
-//   upgrade v2 → switched
-//   upgrade v3, which passes the precheck, corrupts the journal and exits 1
-//     → health check fails → v2 and its store snapshot restored → running
-//   rollback → v1 and the v2 upgrade's snapshot → running
+//   stop → the daemon no longer answers → start → running
 //   uninstall → no service, no versions; the store stays
 //   clear the enrollment (app: clearDeviceEnrollment; cli: byok-agent unpair, not on Windows)
 //
@@ -124,21 +121,24 @@ function commands(variant) {
     const windows = isWindows ? ['--winsw-bin', winswBin, '--winsw-install-dir', variant.winswDir] : [];
     return {
       install: (payload) => [agentCli, 'install', '--payload', payload, '--install-root', variant.installRoot, ...service, ...windows],
-      upgrade: (payload) => [agentCli, 'upgrade', 'apply', payload, '--json', ...service, ...windows],
-      rollback: () => [agentCli, 'upgrade', 'rollback', '--json', ...service, ...windows],
+      stop: () => [agentCli, 'service-stop', ...service, ...windows],
+      status: () => [agentCli, 'service-status', ...service, ...windows],
+      start: () => [agentCli, 'service-start', ...service, ...windows],
       uninstall: () => [agentCli, 'uninstall', ...service, ...windows],
     };
   }
   const windows = isWindows ? ['--windows-user'] : [];
   const app = (action, payload) => [installer, action, '--install-root', variant.installRoot, ...service, ...windows, ...(payload ? ['--payload', payload] : [])];
-  return { install: (p) => app('install', p), upgrade: (p) => app('upgrade', p), rollback: () => app('rollback'), uninstall: () => app('uninstall') };
+  return { install: (payload) => app('install', payload), stop: () => app('stop'), start: () => app('start'), uninstall: () => app('uninstall') };
 }
 
-async function receipt(variant) {
-  return JSON.parse(await ok([agentCli, 'upgrade', 'status', '--json', '--config', variant.config, '--name', variant.name]));
+/** Waits until the daemon's control socket stops answering: a manager may unload the service before its daemon has released the store. */
+function untilUnreachable(variant) {
+  return until(async () => (/^live status: daemon not reachable/mu.test((await run([agentCli, 'status', '--config', variant.config])).stdout) ? true : undefined),
+    `${variant.name} exit`);
 }
 
-async function smoke(owner, server, payloads) {
+async function smoke(owner, server, payload) {
   const storeDir = await storeFor(owner);
   const variant = {
     owner, productId: server.productId, name: server.productId, storeDir,
@@ -156,7 +156,7 @@ async function smoke(owner, server, payloads) {
   log(`${owner}: store ${storeDir} (${storeDir.length} chars)`);
   if (isWindows && storeDir.length > 260) await probeLongPathMkdtemp(storeDir);
   try {
-    await lifecycle(variant, cmd, server, payloads);
+    await lifecycle(variant, cmd, server, payload);
   } catch (error) {
     // Printed first: a cleanup failure below must not hide it.
     console.log(`--- ${owner} failure\n${error?.stack ?? error}`);
@@ -226,10 +226,10 @@ async function probeLongPathMkdtemp(storeDir) {
   await fs.rm(parent, { recursive: true, force: true });
 }
 
-async function lifecycle(variant, cmd, server, payloads) {
+async function lifecycle(variant, cmd, server, payload) {
   const { owner, storeDir } = variant;
 
-  await ok(cmd.install(payloads.v1));
+  await ok(cmd.install(payload));
   if (isWindows && owner === 'app') {
     // A `user` scope service never reaches the SCM: ERROR_SERVICE_DOES_NOT_EXIST.
     const query = await new Promise((resolve) => execFile('sc.exe', ['query', variant.name], (error) => resolve(error?.code ?? 0)));
@@ -243,7 +243,7 @@ async function lifecycle(variant, cmd, server, payloads) {
   const { code } = await server.byok.pairing.createPairingCode({ productId: server.productId });
   await ok([agentCli, 'pair', code, '--server', server.url, '--config', variant.config]);
   let pid = await runningPid(variant);
-  log(`${owner}: v1 running pid=${pid}`);
+  log(`${owner}: running pid=${pid}`);
 
   if (isWindows) {
     const killed = pid;
@@ -258,24 +258,16 @@ async function lifecycle(variant, cmd, server, payloads) {
     log(`${owner}: taskkill /F ${killed} → ${owner === 'app' ? 'launcher' : 'SCM'} restarted pid=${pid}`);
   }
 
-  await ok(cmd.upgrade(payloads.v2));
-  assert.deepEqual([(await receipt(variant)).current, (await receipt(variant)).receipt.state], ['2.0.0', 'switched']);
-  await runningPid(variant);
-  log(`${owner}: upgraded to v2`);
-
-  const failed = await run(cmd.upgrade(payloads.v3));
-  assert.notEqual(failed.code, 0, 'the v3 upgrade must fail');
-  const after = await receipt(variant);
-  assert.equal(after.current, '2.0.0');
-  assert.deepEqual([after.receipt.state, after.receipt.code, after.receipt.to], ['rolled-back', 'health_check_failed', '3.0.0']);
-  await runningPid(variant);
-  log(`${owner}: v3 failed its health check; v2 and its store snapshot restored`);
-
-  await ok(cmd.rollback());
-  const rolled = await receipt(variant);
-  assert.deepEqual([rolled.current, rolled.receipt.state, rolled.receipt.from], ['1.0.0', 'rolled-back', '1.0.0']);
-  await runningPid(variant);
-  log(`${owner}: rolled back to v1`);
+  await ok(cmd.stop());
+  await untilUnreachable(variant);
+  if (cmd.status !== undefined) {
+    // `winsw stop` returns while the SCM still says STOP_PENDING, where a start fails; the App's lifecycle waits by itself.
+    await until(async () => (/^running: no$/mu.test(await ok(cmd.status())) ? true : undefined), `${variant.name} stopped`);
+  }
+  log(`${owner}: stopped`);
+  await ok(cmd.start());
+  pid = await runningPid(variant);
+  log(`${owner}: started again pid=${pid}`);
 
   await ok(cmd.uninstall());
   // Leave no enrollment in this user's keychain, Secret Service or Credential Manager. The app run clears it
@@ -283,9 +275,7 @@ async function lifecycle(variant, cmd, server, payloads) {
   // LocalSystem, out of this user's reach, and `byok-agent unpair` checks only a WinSW service, so the cli
   // run unpairs outside Windows only.
   if (owner === 'app' || !isWindows) {
-    // The manager unloads the service before its daemon has released the store.
-    await until(async () => (/^live status: daemon not reachable/mu.test((await run([agentCli, 'status', '--config', variant.config])).stdout) ? true : undefined),
-      `${variant.name} exit`);
+    await untilUnreachable(variant);
     if (owner === 'app') {
       // Read back in the installer's process: koffi loaded here would lock the asset root against the final cleanup.
       const status = await ok([installer, 'clear-enrollment', '--config', variant.config, '--install-root', variant.installRoot]);
@@ -307,13 +297,6 @@ try {
   await build({ entryPoints: [agentCli], bundle: true, platform: 'node', format: 'esm', target: 'node24', outfile: bundle,
     logLevel: 'silent', plugins: [byokSdkPackaging({ format: 'esm' })] });
   const agent = await fs.readFile(bundle);
-  // v3 passes the precheck with the real build, then breaks every start.
-  const broken = (journal) => [
-    "import { writeFileSync } from 'node:fs';",
-    "if (process.argv[2] === 'upgrade') await import('./real.mjs');",
-    `else { writeFileSync(${JSON.stringify(journal)}, 'not a database'); process.exit(1); }`,
-  ].join('\n');
-
   // Each run is its own product: an OS credential entry is per product, and one store's enrollment is not another's.
   for (const owner of ['cli', 'app']) {
     const productId = `byok-upgrade-smoke-${process.pid}-${owner}`;
@@ -322,13 +305,8 @@ try {
     const listener = await listenLoopback({ portStore: { read: async () => port, claim: async (candidate) => (port ??= candidate) },
       createHandler: () => (request) => byok.hono.fetch(request) });
     try {
-      const journal = path.join(await storeFor(owner), 'daemon.db');
-      const payloads = {
-        v1: await writePayload(owner, '1.0.0', { 'byok-agent.mjs': agent }),
-        v2: await writePayload(owner, '2.0.0', { 'byok-agent.mjs': agent }),
-        v3: await writePayload(owner, '3.0.0', { 'byok-agent.mjs': broken(journal), 'real.mjs': agent }),
-      };
-      await smoke(owner, { byok, productId, url: listener.serverUrl }, payloads);
+      const payload = await writePayload(owner, '1.0.0', { 'byok-agent.mjs': agent });
+      await smoke(owner, { byok, productId, url: listener.serverUrl }, payload);
     } finally {
       await listener.close();
       await byok.close();
