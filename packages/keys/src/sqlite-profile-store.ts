@@ -14,10 +14,10 @@ import {
   type ProviderCustodyPending,
   type ProviderCustodyReceipt,
   type ProviderCustodyReservation,
-  type ProviderKeyCheckOutcome,
 } from './custody.js';
 import { createCredentialNamespaceId, readCredentialNamespaceId } from './credential-namespace.js';
 import { ByokKeysError } from './errors.js';
+import type { ProviderKeyCheckOutcome } from './provider-key-check.js';
 import {
   type ProviderProfileStore,
   providerNotConfigured,

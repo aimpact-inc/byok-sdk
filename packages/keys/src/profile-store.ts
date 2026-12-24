@@ -4,12 +4,12 @@ import {
   type ProviderCustodyPending,
   type ProviderCustodyReceipt,
   type ProviderCustodyReservation,
-  type ProviderKeyCheckOutcome,
   PROVIDER_CUSTODY_RECEIPT_LIMIT,
   ProcessLocalMutex,
 } from './custody.js';
 import { createCredentialNamespaceId } from './credential-namespace.js';
 import { ByokKeysError } from './errors.js';
+import type { ProviderKeyCheckOutcome } from './provider-key-check.js';
 import {
   type ModelProviderProfile,
   type ProviderProfileRef,

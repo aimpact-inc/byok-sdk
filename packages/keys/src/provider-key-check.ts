@@ -1,10 +1,28 @@
 import packageManifest from '../package.json' with { type: 'json' };
 import { AnthropicMessagesClient } from './anthropic-client.js';
-import type { ProviderKeyCheckOutcome } from './custody.js';
 import { ByokKeysError } from './errors.js';
 import { isProviderTransportError, type ProviderFetch } from './http.js';
 import { OpenAiCompatibleChatClient } from './openai-client.js';
 import type { ModelProviderProfile } from './provider-profile.js';
+
+/**
+ * Closed set of key-check outcomes (D13, A10), using the protocol key-check
+ * strings 1:1 (proven by the same alignment check). `credential_rejected`
+ * means only an explicit credential rejection (HTTP 401); a check is a hint
+ * and never a readiness decision.
+ */
+export const PROVIDER_KEY_CHECK_OUTCOMES = [
+  'not_run',
+  'ok',
+  'credential_rejected',
+  'rate_limited',
+  'quota_or_billing',
+  'model_not_permitted',
+  'unreachable',
+  'timeout',
+  'provider_error',
+] as const;
+export type ProviderKeyCheckOutcome = (typeof PROVIDER_KEY_CHECK_OUTCOMES)[number];
 
 /** Default bound on one key check, below the transport's own 15 s ceiling. */
 export const PROVIDER_KEY_CHECK_TIMEOUT_MS = 10_000;

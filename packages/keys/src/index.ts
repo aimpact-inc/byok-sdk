@@ -139,7 +139,6 @@ export { listProviderProfileSecretNames, removeRetiredProviderCredentials } from
 export {
   PROVIDER_CONFIGURATION_LOCK_WAIT_MS,
   PROVIDER_CUSTODY_RECEIPT_LIMIT,
-  PROVIDER_KEY_CHECK_OUTCOMES,
   PROVIDER_PROVISIONING_REJECTIONS,
   withConfigurationLock,
 } from './custody.js';
@@ -149,7 +148,6 @@ export type {
   ProviderCustodyOperation,
   ProviderCustodyPending,
   ProviderCustodyReceipt,
-  ProviderKeyCheckOutcome,
   ProviderProvisioningBinding,
   ProviderProvisioningRejection,
   ProviderProvisioningResult,
@@ -178,8 +176,8 @@ export type {
 export { discoverProviderModels } from './model-discovery.js';
 export type { DiscoveredModel, ModelDiscoveryConnection } from './model-discovery.js';
 
-export { PROVIDER_KEY_CHECK_TIMEOUT_MS, checkProviderKey } from './provider-key-check.js';
-export type { ProviderKeyCheckOptions } from './provider-key-check.js';
+export { PROVIDER_KEY_CHECK_OUTCOMES, PROVIDER_KEY_CHECK_TIMEOUT_MS, checkProviderKey } from './provider-key-check.js';
+export type { ProviderKeyCheckOptions, ProviderKeyCheckOutcome } from './provider-key-check.js';
 
 export { ProviderRegistry } from './registry.js';
 export type {

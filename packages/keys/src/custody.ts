@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PROVIDER_PROVISIONING_OPERATIONS, type ProviderProvisioningOperation } from '@byok-sdk/core';
 
 import { ByokKeysError } from './errors.js';
+import { PROVIDER_KEY_CHECK_OUTCOMES, type ProviderKeyCheckOutcome } from './provider-key-check.js';
 import type { ModelProviderProfile, ProviderProfileRef } from './provider-profile.js';
 
 /**
@@ -107,25 +108,6 @@ export const PROVIDER_PROVISIONING_REJECTIONS = [
   'secret_store_unavailable',
 ] as const;
 export type ProviderProvisioningRejection = (typeof PROVIDER_PROVISIONING_REJECTIONS)[number];
-
-/**
- * Closed set of key-check outcomes (D13, A10), using the protocol key-check
- * strings 1:1 (proven by the same alignment check). `credential_rejected`
- * means only an explicit credential rejection (HTTP 401); a check is a hint
- * and never a readiness decision.
- */
-export const PROVIDER_KEY_CHECK_OUTCOMES = [
-  'not_run',
-  'ok',
-  'credential_rejected',
-  'rate_limited',
-  'quota_or_billing',
-  'model_not_permitted',
-  'unreachable',
-  'timeout',
-  'provider_error',
-] as const;
-export type ProviderKeyCheckOutcome = (typeof PROVIDER_KEY_CHECK_OUTCOMES)[number];
 
 /** Credential-free exact binding the Host records for a bot after an applied operation. */
 export interface ProviderProvisioningBinding {
