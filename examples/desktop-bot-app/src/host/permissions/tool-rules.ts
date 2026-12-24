@@ -33,6 +33,24 @@ export function decisionKey(row: Pick<HostToolView, 'family' | 'server' | 'tool'
   return server === undefined ? toolKey(row.server, row.tool) : connectedPrefix(server) + row.tool;
 }
 
+/**
+ * `overrides` without the decisions on the tools of the library toolsets `ids`, at any address they ever had. Their
+ * servers are found by name: a toolset of a plugin that is off is not in `connected`, but its only server has its id.
+ * No name holds a `/`, so only a connected key has three parts. A `connected` server of another toolset that uses the
+ * same server name keeps its decisions.
+ */
+export function withoutToolsets(
+  overrides: ToolDecisionOverrides, ids: readonly string[], connected: readonly ConnectedServer[],
+): ToolDecisionOverrides {
+  const leaves = ({ toolsetId }: ConnectedServer) => ids.includes(toolsetId);
+  const names = new Set([...ids, ...connected.filter(leaves).map(({ server }) => server)]);
+  const kept = connected.filter(entry => !leaves(entry)).map(connectedPrefix);
+  return Object.fromEntries(Object.entries(overrides).filter(([key]) => {
+    const [, server, tool] = key.split('/');
+    return tool === undefined || !names.has(server!) || kept.some(prefix => key.startsWith(prefix));
+  }));
+}
+
 /** The single holder of the owner's overrides, read by every offer's rule list and replaced by `permissions.setToolDecision`. */
 export interface ToolDecisionStore {
   current(): ToolDecisionOverrides;
