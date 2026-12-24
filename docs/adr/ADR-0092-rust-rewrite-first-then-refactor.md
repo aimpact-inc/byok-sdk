@@ -15,7 +15,7 @@ appliesTo:
 ## 1. 决定
 
 1. SDK 用 Rust 在独立仓库 `byok-rust` 重写。先替换设备端，再替换协调端，最后接下游：先 Salesko 的 local agent，稳定后再接 AiphaBee 桌面。
-2. 本仓的 TS 版不退役。Rust 版通过下游验收之前，它照常维护和发版；之后按 Rust 版验证过的结构重构，一次一项，行为不变。最后一步是在本仓里重新整理包，边界、名字、职责、依赖方向和公开 API 对齐 Rust 版的 crate。
+2. 本仓的 TS 版不退役。Rust 版通过下游验收之前，它照常维护和发版；之后按 Rust 版验证过的结构重构，一次一项，行为不变，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节列出的除外。最后一步是在本仓里重新整理包，边界、名字、职责、依赖方向和公开 API 对齐 Rust 版的 crate。
 3. 两个版本之间只有 wire v9 这一个接触面。不共用数据库、store 目录或 Agent home，也不双写。
 4. 每份数据只有一个来源。wire v9 以本仓的 golden 为准，`byok-rust` 整份引用。状态规则以后由 `byok-rust` 的内核导出数据文件，本仓整份引用。
 5. Salesko 的协调端换成 Rust 版，切换之前保留 TS 版。Bot 协作是 SDK 的核心功能，在 `byok-rust` 里做成独立的 crate，规则以本仓的 `packages/bot-collaboration` 为依据；行情和盯盘是产品功能，不移植。
