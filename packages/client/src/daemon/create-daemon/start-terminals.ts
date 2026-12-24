@@ -1,4 +1,4 @@
-import type { Envelope } from '@byok-sdk/protocol';
+import type { Envelope, TaskSealing } from '@byok-sdk/protocol';
 import { encodeEnvelope, decodeEnvelope, createEnvelope, isSealedPayload } from '@byok-sdk/protocol';
 import { terminalKindOf } from './support.js';
 import { journalHash, JournalRecordTooLargeError, type ReceivedEnvelopeRecord } from '../journal/journal.js';
@@ -106,11 +106,14 @@ export function composeStartTerminals(daemonScope: DaemonScope, run: Pick<StartR
     if (daemonState.startInProgress) throw new Error(`${envelope.type} for sealed task ${taskId} waits for the start under way`);
     const current = daemonState.latestSealedTasks!;
     if (current === owner) return owner.sealOutbound(envelope);
-    if (daemonState.memberResuming) throw new Error(`${envelope.type} for sealed task ${taskId} waits for this run's member`);
     const task = await activeJournal.readTask(taskId, journalIdentity);
     if (!task || !('envelopeBytes' in task)) throw new Error(`missing durable offer of sealed task ${taskId}`);
+    const offer = decodeEnvelope(task.envelopeBytes);
+    // The resume has no time limit, so only a task that seals its output waits for the member.
+    const { sealing } = offer.payload as { sealing?: TaskSealing };
+    if (daemonState.memberResuming && sealing?.categories.includes('task-output')) throw new Error(`${envelope.type} for sealed task ${taskId} waits for this run's member`);
     // A run under another tenant, device or member never seals this task's output.
-    return current.sealRecovered(decodeEnvelope(task.envelopeBytes), envelope, ownerIdentity !== undefined && ownerIdentity === daemonState.latestSealIdentity?.());
+    return current.sealRecovered(offer, envelope, ownerIdentity !== undefined && ownerIdentity === daemonState.latestSealIdentity?.());
   };
 
   // #654: a task waits on its approval request. One that cannot be sealed

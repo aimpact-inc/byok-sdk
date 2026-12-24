@@ -15,6 +15,17 @@ export async function authedFetch(url: string | URL, init: RequestInit, auth: Au
   return fetch(url, withAuth(init, renewed));
 }
 
+/** 4xx statuses that refuse nothing for good: a proxy or an overloaded Host gives them for a time. */
+const PASSING_STATUSES: ReadonlySet<number> = new Set([401, 408, 425, 429]);
+
+/**
+ * Whether a status is a refusal that a later try gets again. A 401 is not: only
+ * its typed `device_not_registered` body is the Host's word, and the caller reads that.
+ */
+export function isFinalRefusal(status: number): boolean {
+  return status >= 400 && status < 500 && !PASSING_STATUSES.has(status);
+}
+
 function withAuth(init: RequestInit, token: string): RequestInit {
   return { ...init, headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` } };
 }

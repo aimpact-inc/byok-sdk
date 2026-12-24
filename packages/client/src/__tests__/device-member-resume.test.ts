@@ -12,7 +12,7 @@ import type { AuthManager } from '../daemon/auth-manager';
 import { createDaemonWithAdapters } from '../daemon/create-daemon';
 import { DeviceMemberRecords } from '../daemon/device-member-custody';
 import {
-  MEMBER_REWALK_TIMEOUT_MS, PAIRING_VERIFICATION_TTL_MS, enrollDeviceMember, resumeDeviceMember, type ResumeDeviceMemberOptions,
+  PAIRING_VERIFICATION_TTL_MS, enrollDeviceMember, resumeDeviceMember, type ResumeDeviceMemberOptions,
 } from '../daemon/device-member';
 import { MEMBER_CHAIN_MAX_ENTRIES } from '../daemon/e2ee-member-client';
 import { StoredDeviceProofSigner } from '../daemon/device-proof-signer';
@@ -168,6 +168,24 @@ describe('device member resume (E2d-1)', () => {
     expect(logs.join('\n')).not.toContain('forged');
   });
 
+  it('keeps pv at a 401 that is not the typed revocation, and confirms the member once the Host answers', async () => {
+    const { server, deviceId, web, resume, custody, logs } = await device();
+    server.e2ee.refuseRegistrations = { status: 401, body: { error: 'unauthorized' } };
+    const resumed = resume();
+    await until(() => logs.some((line) => line.includes('HTTP 401')));
+    expect(custody.entries.has('pairing-verification')).toBe(true);
+    await web.approve(deviceId);
+    server.e2ee.refuseRegistrations = undefined;
+    expect((await resumed)?.state.head).toEqual(web.head);
+  });
+
+  it('gives up and deletes pv at the typed device_not_registered 401', async () => {
+    const { server, resume, custody } = await device();
+    server.e2ee.refuseRegistrations = { status: 401, body: { error: 'device not registered', code: 'device_not_registered' } };
+    expect(await resume()).toBeUndefined();
+    expect(custody.entries.has('pairing-verification')).toBe(false);
+  });
+
   it('gives up on a pair-time registration after the request timeout (#861 L3)', async () => {
     const { server, base, web, logs } = await device();
     const held = hold();
@@ -304,14 +322,26 @@ describe('device member resume (E2d-1)', () => {
       await expect(resume()).rejects.toThrow(`the member chain is longer than ${MEMBER_CHAIN_MAX_ENTRIES} entries`);
     });
 
-    it('gives up failing re-walk chain reads at the re-walk deadline, so the member ends as none (#863 M2)', async () => {
-      const { server, clock, resume, logs } = await anchored();
+    it('keeps retrying a re-walk chain read past eleven minutes, and logs the same failure once', async () => {
+      const { server, web, clock, resume, logs } = await anchored();
       server.e2ee.failChainReads = Number.MAX_SAFE_INTEGER;
       const resumed = resume();
       await until(() => logs.some((line) => line.includes('HTTP 503')));
-      clock.now += MEMBER_REWALK_TIMEOUT_MS;
+      clock.now += 11 * 60_000;
+      const left = server.e2ee.failChainReads;
+      await until(() => server.e2ee.failChainReads < left - 1);
+      server.e2ee.failChainReads = 0;
+      expect((await resumed)?.state.head).toEqual(web.head);
+      expect(logs.filter((line) => line.includes('HTTP 503'))).toHaveLength(1);
+    });
+
+    it('ends the retries of a re-walk at an abort', async () => {
+      const { server, abort, resume, logs } = await anchored();
+      server.e2ee.failChainReads = Number.MAX_SAFE_INTEGER;
+      const resumed = resume({ minDelayMs: 60_000, maxDelayMs: 60_000 });
+      await until(() => logs.some((line) => line.includes('HTTP 503')));
+      abort.abort();
       expect(await resumed).toBeUndefined();
-      expect(logs.at(-1)).toBe(`the member chain could not be read within ${MEMBER_REWALK_TIMEOUT_MS / 60_000} minutes of start; E2EE stays off until the next start`);
     });
 
     it('deletes a pv left over after the anchor was stored (#890 LOW)', async () => {

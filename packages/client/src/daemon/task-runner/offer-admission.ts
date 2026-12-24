@@ -12,7 +12,7 @@ import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/protocol/constants';
 import type { TaskRunner } from '../task-runner.js';
 import type { DaemonOfferOptions } from '../create-daemon.js';
 import type { AcceptedOfferPayload } from './deps.js';
-import type { OfferAdmissionTiming } from './offer-admission-timing.js';
+import { OfferAdmissionTiming } from './offer-admission-timing.js';
 import { hostFor } from './host.js';
 import { sessionFinalizations } from './finish.js';
 import { createOfferFacts, offerSettled } from './state.js';
@@ -345,6 +345,12 @@ export function declineOfferMissingCapabilities(this: TaskRunner, envelope: Extr
     ? { reason: 'native_sessions_unsupported', code: 'native_sessions_unsupported' }
     : { reason: `this daemon does not advertise ${missing.join(', ')}`, code: 'offer_capability_missing' }, false);
   return true;
+}
+
+/** Declines a sealed offer whose time limit passed while it waited on the device, unless the runner already has the task. */
+export function declineExpiredSealedOffer(this: TaskRunner, { task_id: taskId, payload }: Extract<Envelope, { type: 'task.offer' }>): void {
+  if (offerAlreadyHandled.call(this, taskId) || this['sealedOpening'].has(taskId)) return;
+  this['declineSealedOffer'](taskId, new OfferAdmissionTiming(), payload.agentRef, 'sealed_key_unavailable');
 }
 
 export async function handleSealedOffer(this: TaskRunner, envelope: Envelope, admission: OfferAdmissionTiming): Promise<void> {
