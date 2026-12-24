@@ -177,7 +177,8 @@ export class SealedTasks {
   /**
    * Opens a sealed offer and returns the plaintext offer it seals, or the
    * closed decline code. The offer's categories must cover the scope
-   * policy's (design §6.2). A task that seals its output needs a sealing key
+   * policy's (design §6.2), and a task that seals its output may send an
+   * Agent message only sealed. A task that seals its output needs a sealing key
    * before it may run, also when its instruction is plaintext; that key is
    * asked for after the input opens, whose chain head can make the epoch
    * fresh. An offer with `routineRef` carries a routine template, which
@@ -192,6 +193,10 @@ export class SealedTasks {
     if (routineRef !== undefined && routineTemplateExpired(routineRef, Date.now())) return { ok: false, code: 'sealing_policy_mismatch' };
     const below = await this.#belowPolicy(sealing);
     if (below !== undefined) return { ok: false, code: below };
+    // No member signs `messageEgress`: a Host could add it to read in the Agent's message what the output seals.
+    if (plain.messageEgress !== undefined && sealing.categories.includes('task-output') && !sealing.categories.includes('agent-message')) {
+      return { ok: false, code: 'sealing_policy_mismatch' };
+    }
     let payload = plain;
     if (sealed !== undefined) {
       const binding = routineRef === undefined

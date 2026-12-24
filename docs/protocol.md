@@ -1849,6 +1849,10 @@ removes it again when the member is lost.
   category of the scope policy (design §6.2). Else `sealing_policy_mismatch`.
   This also covers a routine template; a template's old epoch or chain head
   is only a hint.
+- **Plaintext message.** An offer that seals `task-output` and carries
+  `messageEgress` also seals `agent-message`. Else `sealing_policy_mismatch`:
+  no member signs `messageEgress`, so a Host could add it to read in the
+  message what the output seals.
 - **Sender view.** After each open (offer, steer, routine template), the
   header's `chainHead` must be on the verified chain (the daemon catches up
   when it is ahead), and its `sender` a current member in the scope policy

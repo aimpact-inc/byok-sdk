@@ -168,13 +168,14 @@ describe('Agent message drafts of a sealed task (#654 D9)', () => {
   });
 
   it('creates no draft publisher for a task with sealing', async () => {
-    const { sent } = await runEgressTask({ scopeId: 'scope-a', epoch: 1, categories: ['task-output'] });
+    const { sent } = await runEgressTask({ scopeId: 'scope-a', epoch: 1, categories: ['agent-message', 'task-output'] });
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(sent.filter((envelope) => envelope.type === 'agent.message.draft')).toEqual([]);
   });
 
   it.each(['task-output', 'agent-message'] as const)('keeps the MCP index unavailable for %s sealing', async (category) => {
-    const { sent, runner, session } = await runEgressTask({ scopeId: 'scope-a', epoch: 1, categories: [category] }, ['local']);
+    const categories: TaskSealing['categories'] = category === 'task-output' ? ['agent-message', 'task-output'] : ['agent-message'];
+    const { sent, runner, session } = await runEgressTask({ scopeId: 'scope-a', epoch: 1, categories }, ['local']);
     const output = 'x'.repeat(category === 'task-output' ? 72 * 1024 : 10);
     session.emit({ type: 'tool_result', tool: 'read', mcp: { server: 'connector', tool: 'read' }, output });
     await vi.waitFor(() => {
@@ -306,6 +307,17 @@ describe('sealed payload v2 on the device (#1045 S2)', () => {
     } as never, { taskId, seq: 1 }))).ok).toBe(true);
     return { tasks, agentRef };
   }
+  it.each([
+    ['refuses', 'sealed output with a plaintext message', ['task-output'], true, { ok: false, code: 'sealing_policy_mismatch' }],
+    ['opens', 'sealed output with a sealed message', ['agent-message', 'task-output'], true, { ok: true }],
+    ['opens', 'sealed output without a message', ['task-output'], false, { ok: true }],
+  ] as const)('%s an offer that has %s', async (_verb, _label, categories, message, expected) => {
+    expect(await sealedTasks(new GatedKeyring()).openOffer(createEnvelope('task.offer', {
+      target: { lane: 'auto' }, agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'plain instruction',
+      ...(message ? { messageEgress: requirement } : {}), sealing: { scopeId: 'scope-a', epoch: 1, categories },
+    } as never, { taskId: 'plain-message', seq: 1 }))).toMatchObject(expected);
+  });
+
   const dirs: string[] = [];
   afterEach(async () => { for (const dir of dirs.splice(0)) await fs.rm(dir, { recursive: true, force: true }); });
   async function outbox() {
