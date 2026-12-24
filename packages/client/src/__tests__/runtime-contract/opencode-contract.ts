@@ -10,7 +10,7 @@ import { OpenCodeAdapter } from '../../adapters/opencode/opencode-adapter';
 import { MINIMUM_OPENCODE_VERSION } from '../../adapters/opencode/opencode-version';
 import {
   baseEnv, check, contractTarget, createSandbox, detectWith, egressCheck, expectDetectedVersion,
-  fileEgress, notAdvertised, once, readReceipt, runTurn, skip, writeSubmitResultServer, type ContractPlan, type ContractRuntime, type DeclaredHost, 
+  fileEgress, notAdvertised, once, readReceipt, runTurn, skip, writeSubmitResultServer, type ContractPlan, type ContractRuntime, type DeclaredHost,
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider, type ProviderScript } from './loopback';
 import { openCodeFixtureConfig } from './opencode-fixture';
