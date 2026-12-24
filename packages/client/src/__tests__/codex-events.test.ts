@@ -204,6 +204,18 @@ describe('required Codex native projection', () => {
       { type: 'artifact', name: 'b.json', contentType: 'application/json' },
     ]);
   });
+  it('reports a call that Codex refused as an error, without an artifact', () => {
+    const s = setup();
+    const changes = [{ path: '/workspace/a.md', kind: 'add' }];
+    for (const item of [{ type: 'commandExecution', id: 'c', command: 'x' }, { type: 'fileChange', id: 'f', changes }]) {
+      s.feed('item/started', { item });
+      s.feed('item/completed', { item: { ...item, status: 'declined' } });
+    }
+    expect(s.output.filter(event => event.type !== 'tool_use')).toEqual([
+      { type: 'tool_result', tool: 'command_execution', toolCallId: 'c', output: { command: 'x', status: 'declined' }, isError: true },
+      { type: 'tool_result', tool: 'file_change', toolCallId: 'f', output: { changes, status: 'declined' }, isError: true },
+    ]);
+  });
   it.each([undefined, '', '  '])(
     'missing authoritative tool id fails (%s)',
     (id) => {
