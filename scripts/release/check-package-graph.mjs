@@ -29,14 +29,19 @@ const alignedPackages = [...dispatchPackages];
 // (ADR-035: no empty umbrella, alias package or dual export) and
 // `@byok-sdk/testkit` is private, consumed only by the private conformance
 // suite; the check below rejects either one coming back as a public package.
-// `@byok-sdk/implementation-identity` is retired after 0.23.0: the SDK no
-// longer attests tool or runtime executables.
+// `@byok-sdk/implementation-identity` is retired after 0.23.0, `@byok-sdk/cloud-do`
+// in 0.43.0, and `@byok-sdk/ui-runtime` in 0.53.0 (#3071).
 const publicPackages = [...alignedPackages, keys];
 const privatePackages = [
   ['packages/conformance', '@byok-sdk/conformance'],
   ['packages/testkit', '@byok-sdk/testkit'],
 ];
-const retiredPublicNames = ['byok-sdk', '@byok-sdk/implementation-identity'];
+const retiredPublicNames = [
+  'byok-sdk',
+  '@byok-sdk/implementation-identity',
+  '@byok-sdk/cloud-do',
+  '@byok-sdk/ui-runtime',
+];
 const expectedWorkspacePackages = new Set([...publicPackages, ...privatePackages].map(([directory]) => directory));
 const archcontextModuleFilePattern = /^module\.sdk\..+\.yaml$/;
 const archcontextPackageIncludePattern = /^packages\/([^/]+)\/\*\*$/;

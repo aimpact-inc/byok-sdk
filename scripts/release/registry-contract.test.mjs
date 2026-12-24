@@ -99,6 +99,8 @@ test('the reviewed plan enumerates all ten packages with their prior stable late
   assert.equal(names.length, 10);
   assert.equal(validateRegistryExpectations(reviewed, names), reviewed);
   assert.ok(!names.includes('@byok-sdk/implementation-identity'));
+  assert.ok(!names.includes('@byok-sdk/cloud-do'));
+  assert.ok(!names.includes('@byok-sdk/ui-runtime'));
   for (const name of names) {
     assert.deepEqual(reviewed.packages[name], { priorPublication: 'existing', previousLatest: '0.57.0' });
   }
