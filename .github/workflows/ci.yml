@@ -53,14 +53,17 @@ jobs:
   select:
     name: Select reviewed CI scope
     runs-on: ubuntu-latest
+    permissions: &read-artifacts
+      contents: read
+      actions: read
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       families: ${{ steps.plan.outputs.families }}
       mode: ${{ steps.plan.outputs.mode }}
       release: ${{ steps.plan.outputs.release }}
       build: ${{ steps.plan.outputs.build }}
-      helper_cache_key: ${{ steps.helper-key.outputs.key }}
-      helper_reuse: ${{ steps.helper-cache.outputs.cache-hit == 'true' }}
+      helper_run: ${{ steps.helper-run.outputs.run }}
+      helper_reuse: ${{ steps.helper-run.outputs.run != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,13 +80,8 @@ jobs:
           CI_RELEASE_SHA: ${{ inputs.release_sha }}
           CI_REF: ${{ github.ref }}
         run: node scripts/ci/plan-ci.mjs
-      - name: Compute Agent memory helper input cache key
-        id: helper-key
-        run: |
-          digest="$(node --input-type=module -e 'import { agentMemoryHelperInputDigest } from "./packages/client/scripts/agent-memory-helper-source.mjs"; console.log(agentMemoryHelperInputDigest())')"
-          echo "key=agent-memory-helper-$digest" >> "$GITHUB_OUTPUT"
-      # The input digest does not cover the jobs that build and verify the helper, so a PR that
-      # edits them compiles in full. A pull_request checkout is a merge commit: its first parent is the base.
+      # A PR that edits the jobs that build and verify the helper compiles it in full.
+      # A pull_request checkout is a merge commit: its first parent is the base.
       - name: Compare the Agent memory helper jobs with the base
         id: helper-jobs
         if: github.event_name == 'pull_request'
@@ -91,16 +89,13 @@ jobs:
           jobs() { git show "$1:.github/workflows/ci.yml" | awk '/^  [a-z]/ { on = /^  agent-memory-helper-(artifacts|pin):$/ } on'; }
           base="$(jobs HEAD^1)"
           if [[ -n "$base" && "$base" == "$(jobs HEAD)" ]]; then echo 'unchanged=true' >> "$GITHUB_OUTPUT"; fi
-      # actions/cache hashes the path string into the cache version, so lookup,
-      # restore and save share this anchor.
-      - name: Probe cached Agent memory helper outputs
-        id: helper-cache
-        if: steps.helper-jobs.outputs.unchanged == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: &helper-cache-path ${{ runner.temp }}/byok-memory-helper-input
-          key: ${{ steps.helper-key.outputs.key }}
-          lookup-only: true
+      # Nightly and release runs never look: they always compile the helper on its native targets.
+      - name: Find the helper builds that main verified
+        id: helper-run
+        if: github.event_name == 'push' || steps.helper-jobs.outputs.unchanged == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/find-verified-helper.mjs
 
   release-bookkeeping:
     name: Release bookkeeping
@@ -494,6 +489,7 @@ jobs:
           contains(fromJSON(needs.select.outputs.families), 'release-pack-migrate') ||
           contains(fromJSON(needs.select.outputs.families), 'desktop') }}
     name: Reproduce Agent memory helper (${{ matrix.target }})
+    permissions: *read-artifacts
     runs-on: ${{ needs.select.outputs.helper_reuse == 'true' && 'ubuntu-latest' || matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -534,15 +530,16 @@ jobs:
         shell: bash
         env:
           BYOK_HELPER_TARGET: ${{ matrix.target }}
-          BYOK_HELPER_ARTIFACT_OUT: *helper-cache-path
+          BYOK_HELPER_ARTIFACT_OUT: &helper-inputs ${{ runner.temp }}/byok-memory-helper-input
         run: node packages/client/scripts/build-agent-memory-helper.mjs --produce "$BYOK_HELPER_ARTIFACT_OUT"
-      - name: Restore verified native Agent memory helper outputs
+      - name: Download the build that main verified
         if: needs.select.outputs.helper_reuse == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: &download-helper-action actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          path: *helper-cache-path
-          key: ${{ needs.select.outputs.helper_cache_key }}
-          fail-on-cache-miss: true
+          name: byok-memory-helper-${{ matrix.target }}
+          path: ${{ runner.temp }}/byok-memory-helper-input/byok-memory-helper-${{ matrix.target }}
+          run-id: ${{ needs.select.outputs.helper_run }}
+          github-token: ${{ github.token }}
       - name: Retain the native build and evidence for this workflow
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -562,13 +559,13 @@ jobs:
           node-version-file: .node-version
       - &download-helper-inputs
         name: Download verified native Agent memory helper inputs
-        uses: &download-helper-action actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: *download-helper-action
         with: &download-helper-paths
           pattern: byok-memory-helper-*
-          path: *helper-cache-path
+          path: *helper-inputs
       - name: Generate a candidate pin from the three native build receipts
         env: &helper-input
-          BYOK_AGENT_MEMORY_HELPER_INPUT: *helper-cache-path
+          BYOK_AGENT_MEMORY_HELPER_INPUT: *helper-inputs
           BYOK_AGENT_MEMORY_HELPER_REUSED: ${{ needs.select.outputs.helper_reuse }}
         run: node packages/client/scripts/check-agent-memory-helper-build.mjs --write-pin "$RUNNER_TEMP/agent-memory-helper-release-pin.ts"
       - name: Retain the generated pin for comparison with the committed authority
@@ -582,12 +579,6 @@ jobs:
         if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env: *helper-input
         run: node packages/client/scripts/check-agent-memory-helper-build.mjs --check-pin
-      - name: Save verified Agent memory helper outputs for pull requests
-        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: *helper-cache-path
-          key: ${{ needs.select.outputs.helper_cache_key }}
 
   agent-memory-helper-non-darwin:
     needs: [select, agent-memory-helper-pin]
@@ -729,11 +720,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A PR that reuses the helpers main verified runs no arm64 macOS lane: that binary is the one main already
-        # tested, and Intel macOS runs the same suite. Every other run keeps it.
+        # A run that reuses the helpers main verified has no arm64 macOS lane: the binary is unchanged and
+        # Intel macOS runs the same suite. Nightly and release runs never reuse, so they keep it.
         # Windows x64 admits recall and save without B (#605 W3b).
         include: >-
-          ${{ fromJSON(github.event_name == 'pull_request' && needs.select.outputs.helper_reuse == 'true'
+          ${{ fromJSON(needs.select.outputs.helper_reuse == 'true'
               && '[{"os":"macos-15-intel","target":"darwin-x64"},{"os":"windows-latest","target":"win32-x64"}]'
               || '[{"os":"macos-latest","target":"darwin-arm64"},{"os":"macos-15-intel","target":"darwin-x64"},{"os":"windows-latest","target":"win32-x64"}]') }}
     env:
@@ -791,7 +782,8 @@ jobs:
           mount="$RUNNER_TEMP/byok-helper-mount"
           hdiutil create -size 512m -type SPARSE -fs 'Case-sensitive APFS' "$image"
           hdiutil attach -nobrowse -mountpoint "$mount" "$image.sparseimage"
-          trap 'hdiutil detach "$mount"' EXIT
+          # Spotlight can still hold the throwaway volume when the tests end.
+          trap 'hdiutil detach -force "$mount"' EXIT
           BYOK_HELPER_FIXTURES="$mount" cargo test --locked --lib cleanup_
           BYOK_HELPER_FIXTURES="$mount" cargo test --locked --lib \
             tests::names::names_that_differ_only_in_case_are_refused -- --exact
@@ -893,7 +885,9 @@ jobs:
           # #978: taskkill /F instead of SIGKILL; Windows Credential Manager custody.
           - os: windows-latest
             platform: Windows
-    timeout-minutes: 15
+    # Leave ten minutes beyond the install, build and recovery limits for runner setup,
+    # native prerequisites and the evidence upload, even if a step times out.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -903,14 +897,31 @@ jobs:
         shell: node {0}
         run: *verify-bun
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - name: Install frozen dependencies and build
-        run: bun ci && bun run build
+      - name: Record the exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence_dir="$GITHUB_WORKSPACE/artifacts/execution-recovery"
+          mkdir -p "$evidence_dir"
+          {
+            git rev-parse HEAD
+            uname -srm
+            node --version
+            bun --version
+          } > "$evidence_dir/recovery-source.txt"
+      - name: Install frozen dependencies
+        timeout-minutes: 10
+        run: bun ci
+      - name: Build
+        timeout-minutes: 15
+        run: bun run build
       - name: Install native credential and process tools on Linux
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends dbus-x11 gnome-keyring libsecret-tools perl procps
       - name: Exercise actual native hard kill (SIGKILL, taskkill /F on Windows) and original terminal recovery
+        timeout-minutes: 15
         env:
           BYOK_REQUIRE_SQLITE: '1'
         shell: bash
@@ -923,11 +934,6 @@ jobs:
             *) exit 1 ;;
           esac
           evidence_dir="$GITHUB_WORKSPACE/artifacts/execution-recovery"
-          mkdir -p "$evidence_dir"
-          git rev-parse HEAD > "$evidence_dir/recovery-source.txt"
-          uname -srm >> "$evidence_dir/recovery-source.txt"
-          node --version >> "$evidence_dir/recovery-source.txt"
-          bun --version >> "$evidence_dir/recovery-source.txt"
           recovery_command=(bun run --cwd packages/client test -- src/__tests__/execution-recovery-kill.test.ts src/__tests__/journal-sqlite.test.ts)
           # On Windows the kill suite runs only its taskkill /F case.
           if [[ "$RUNNER_OS" == Windows ]]; then
@@ -2538,8 +2544,8 @@ jobs:
         lane: [app, package, nsh-test]
         # #2928: PRs skip macOS packaging to reduce queues for capped runners.
         # Windows packaging is the longest PR job (13-17 min warm, about 33 min cold).
-        # Main pushes, nightly and release validation still run both package lanes.
-        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"os":"macos-latest","lane":"package"},{"os":"windows-latest","lane":"package"}]') || fromJSON('[]') }}
+        # Main pushes skip macOS packaging too: it needs an arm64 runner. Nightly and release validation run both package lanes.
+        exclude: ${{ github.event_name == 'pull_request' && fromJSON('[{"os":"macos-latest","lane":"package"},{"os":"windows-latest","lane":"package"}]') || github.event_name == 'push' && fromJSON('[{"os":"macos-latest","lane":"package"}]') || fromJSON('[]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

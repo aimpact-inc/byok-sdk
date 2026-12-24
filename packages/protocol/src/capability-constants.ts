@@ -81,7 +81,7 @@ export const SEALED_PAYLOAD_CAPABILITY = 'sealed-payload-v1' as const;
 export const SEALED_PAYLOAD_V2_CAPABILITY = 'sealed-payload-v2' as const;
 
 /**
- * The closed classes of `task.fail.failure.class`: the vendored OAR
+ * The closed classes of `task.fail.failure.class`: OAR's
  * `FailureClass` values. `unknown` means the runtime gave no structured
  * evidence. Single value authority shared by schema validation and
  * schema-free consumers.

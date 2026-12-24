@@ -26,7 +26,7 @@ Refs [#2056](https://github.com/Ancienttwo/byok-sdk/issues/2056)、[#2049](https
 
 ## 各 runtime 覆盖了什么
 
-所有路径最终调用生产 [`createSessionKernel`](../../packages/client/vendor/oar/95c6547/shared/session-kernel.ts) 和 [`recordRetention`](../../packages/client/vendor/oar/95c6547/shared/record-retention.ts)。没有重写 retention 算法。
+所有路径都调用[被测版本](https://github.com/aimpact-inc/byok-sdk/tree/7416804b4e1458f42458f900eacf94b8451369ac/packages/client/vendor)的 OAR 快照 `95c6547` 中的 `shared/session-kernel.ts`（`createSessionKernel`）和 `shared/record-retention.ts`（`recordRetention`）。没有重写 retention 算法。
 
 | Runtime | 直接运行的投影 | 输入形状及限制 |
 | --- | --- | --- |
@@ -116,10 +116,11 @@ node --expose-gc \
 ```js
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
+import { globSync } from 'node:fs';
 const [runtime, turnsArg = '128', scaleArg = '1', budgetArg = '16777216', repeat = '1'] = process.argv.slice(2);
 const turns = Number(turnsArg), scale = Number(scaleArg), budget = Number(budgetArg);
-const root = pathToFileURL(resolve('packages/client/vendor/oar/95c6547') + '/');
+const [provenance] = globSync('packages/client/**/95c6547/PROVENANCE.md');
+const root = new URL('.', pathToFileURL(provenance));
 const load = path => import(new URL(path, root));
 const { createSessionKernel } = await load('shared/session-kernel.ts');
 const kernel = createSessionKernel('measurement', undefined, budget);

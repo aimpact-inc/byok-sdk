@@ -1,4 +1,4 @@
-// Derived from OAR v0.155.2 shared/acp/terminal.ts (Apache-2.0), modified for BYOK. The vendored runtimes import this module.
+// Derived from OAR v0.155.2 shared/acp/terminal.ts (Apache-2.0), modified for BYOK.
 import {
   RequestError,
   type CreateTerminalRequest,

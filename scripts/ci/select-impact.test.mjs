@@ -632,11 +632,11 @@ test('OpenCode adapter, its contract and the shared spawn code select the OpenCo
   ]) assert.ok(selectImpact([path]).families.includes('opencode-real-windows'), path);
 });
 
-test('the shared runtime helpers select every family the vendored shared sources select', () => {
-  const { families: vendored } = selectImpact(['packages/client/vendor/oar/shared/acp/terminal.ts']);
+test('the shared runtime helpers select every runtime and platform family that depends on them', () => {
+  const expected = ['adapter-lifecycle-smoke', 'agy-real-windows', 'credential-isolation-audit', 'execution-recovery-native', 'opencode-real-windows', 'runtime-contract'];
   for (const helper of ['acp-terminal-host', 'credential-redactor', 'pipe-close', 'process-table', 'query-deadline', 'redact-text']) {
     const { families } = selectImpact([`packages/client/src/runtime/${helper}.ts`]);
-    assert.deepEqual(vendored.filter(family => !families.includes(family)), [], helper);
+    assert.deepEqual(expected.filter(family => !families.includes(family)), [], helper);
   }
 });
 

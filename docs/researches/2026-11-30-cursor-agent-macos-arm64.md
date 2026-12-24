@@ -4,7 +4,7 @@
 
 Cursor Agent `2026.11.22-e9042b2` used its existing macOS login without an ACP `authenticate` request. The shipped `CursorAdapter` completed image and shell work, resumed after a process restart, and cancelled a running shell tool on the device-default lane. The explicit `gpt-5.4-mini` and low-effort selection read back correctly, but the turn lacked its expected outputs and native load returned `-32602`. Model and effort changes persisted across sessions sharing a configuration, and native `fast` accepted string booleans. The plan extension attempted its native plan-file fallback after a method-not-found reply. Three prompts produced no native question request, leaving that authorization boundary open.
 
-Keep Cursor unqualified pending the remaining live evidence and a CalVer authority mapping. Keep the credentialed-task-MCP refusal. This run covers only Darwin arm64 on `aimpact`. [Issue #2579](https://github.com/Ancienttwo/byok-sdk/issues/2579) · [OAR provenance rule 8](../../packages/client/vendor/oar/19f1ecc/PROVENANCE.md)
+Keep Cursor unqualified pending the remaining live evidence and a CalVer authority mapping. Keep the credentialed-task-MCP refusal. This run covers only Darwin arm64 on `aimpact`. [Issue #2579](https://github.com/Ancienttwo/byok-sdk/issues/2579). Rule 8 in the [0.48.0 source archive](https://github.com/aimpact-inc/byok-sdk/tree/v0.48.0/packages/client/vendor) (`oar/19f1ecc/PROVENANCE.md:34`) required a release follow-up for any runtime path covered only by fixtures.
 
 ## Host and isolation
 

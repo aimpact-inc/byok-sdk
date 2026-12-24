@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { expectProcessNotLive, processGroupSnapshotDenied } from './support/process-liveness';
 import { descendantsOf, killEntries, parseProcessPs, readProcessTable, type ProcessEntry } from '../runtime/process-table.js';
 
-// Ported from OAR v0.37.0 tests/process-tree.test.ts (6d1589d) for the vendored
-// shared/executable/process-tree.ts that src/adapters/process-tree.ts calls.
+// Ported from OAR v0.37.0 tests/process-tree.test.ts (6d1589d) for the SDK's
+// shared src/runtime/process-table.ts used by src/adapters/process-tree.ts.
 
 const posix = process.platform !== 'win32';
 // The real OAR table used by these cases requires /bin/ps on macOS.

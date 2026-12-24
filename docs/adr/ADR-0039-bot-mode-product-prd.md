@@ -20,7 +20,7 @@ appliesTo:
 > 版本：v3，2026-10-19。v1、v2 为 2026-10-18。v3 写入第一批 WO-01..05 的事实修正和 Aimpact 裁定。修订依据见 §13。上限表仍是 v1 提议值。
 > 依据：byok-sdk `origin/main@becc9f57`（0.27.0，2026-10-18）。上游 OAR `c264f17`（0.67.0）。Aiphabee 核验基线为 `main@2eae75c7`（2026-10-18；WO-04）。本文记录该快照，不声称它是当前部署状态。
 > 权威关系：[docs/spec.md](../spec.md) 是产品权威。[ADR-036](../adr/ADR-0036-cloud-generic-agent.md) D1 定义 Bot 模式的执行语义。[ADR-038](../adr/ADR-0038-bot-platform.md) 和 [Bot 平台 PRD](../researches/2026-10-13_bot-platform-prd.md)（下文称"平台 PRD"）定义 routine、Bot 协作和 K1–K9。本文不重写它们的契约，只引用，并在 §5.2 和 §5.5 记录对平台 PRD 的两处修订。记忆 apply 边的依据：[docs/protocol.md §2.4](../protocol.md#24-task-free-agent-memory-intent-notice)、spec「Durable Agent homes」倒数第二段、[v0.24.0 release notes](../releases/v0.24.0.md)、device memory CAS 契约（git 历史 `e46df7630^` 下的 `docs/researches/2026-09-28-hermes-device-memory-cas-contract.md`，#390 后不再跟踪）。
-> 背景事实：仓库里没有 Muse 的任何引用。OAR 在 SDK 里只是 Codex 的私有 fork（55 个源文件，`packages/client/vendor/oar/c264f17/PROVENANCE.md`），不是通用 harness 层。Claude 和 Pi adapter 是 SDK 自己写的。
+> 背景事实（v3 快照）：仓库里没有 Muse 的任何引用。当时 OAR 在 SDK 里只是 Codex 的私有 vendored 快照（`c264f17`，55 个源文件），不是通用 harness 层，Claude 和 Pi adapter 由 SDK 自己写；后续 runtime 驱动已迁至公开 npm 包 `@botiverse/oar`（见 [ADR-0093](./ADR-0093-runtimes-from-published-oar.md)）。
 
 ## 0. 结论
 
