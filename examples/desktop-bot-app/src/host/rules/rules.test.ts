@@ -256,5 +256,14 @@ describe('tool approval standing rules reuse existing per-tool allow rules (#285
     connected = [{ ...connected[0]!, definitionRevision: 'b'.repeat(64), tools: ['search'] }];
     expect(rows()).toEqual([['search', 'ask']]);
     expect(connectedToolRules(connected, toolDecisions.current())).toEqual([]);
+
+    // Forgetting toolset `docs` covers its earlier address, not a product tool or another toolset's server of that name.
+    connected = [{ ...connected[0]!, toolsetId: 'mine' }];
+    await controller.allowTool('docs', 'search');
+    await controller.allowTool('calendar', 'create_event');
+    await controller.forgetToolsets(['docs']);
+    const kept = { [`${'b'.repeat(64)}/docs/search`]: 'allow', 'calendar/create_event': 'allow' };
+    expect((await readPermissions(permissionsFile(root))).tools).toEqual(kept);
+    expect(toolDecisions.current()).toEqual(kept);
   });
 });

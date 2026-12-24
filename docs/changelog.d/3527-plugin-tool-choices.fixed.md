@@ -1,0 +1,1 @@
+- **Fixed (desktop, #3527).** Removing a plugin also deletes the decisions on its tools, so every tool asks again after the plugin is installed again. An update that drops a server or moves it to another address does the same for that server's tools. Turning a plugin off, or an update that keeps the address, keeps the decisions.

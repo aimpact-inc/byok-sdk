@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/protocol';
+import type { PermissionsController } from '../permissions/domain.ts';
 import type { McpToolsetsController } from '../settings/domain.ts';
 import type { SkillsController } from '../settings/skills-controller.ts';
 import { ToolDisconnectError, type ToolConnections } from '../tools/connections.ts';
@@ -26,6 +27,7 @@ export interface PluginsServiceOptions {
   readonly mcpToolsets: McpToolsetsController;
   readonly skills: SkillsController;
   readonly toolConnections: ToolConnections;
+  readonly permissions: Pick<PermissionsController, 'forgetToolsets'>;
   readonly changed: () => void;
 }
 
@@ -209,6 +211,8 @@ export class PluginsService {
           };
         }
 
+        // Every server but a kept one starts by asking. First, so that a failure leaves the installed version as it was.
+        await this.options.permissions.forgetToolsets([...new Set([...prevServerNames, ...nextServerNames])].filter(id => !keptServerNames.has(id)));
         // Write the record BEFORE mutating libraries so a crash never strands unowned entries.
         await this.savePlugin(pluginName, {
           ...(displayName === undefined ? {} : { displayName }),
@@ -339,6 +343,8 @@ export class PluginsService {
         const busySkills = this.options.skills.openTurnUsersOfLocked(skillIds);
         if (busySkills.length > 0) return { ok: false as const, code: 'skill_in_use' as const, message: `Plugin ${JSON.stringify(name)} has Skills in use by an active Turn`, bots: busySkills };
 
+        // First: a crash may leave a plugin that asks again, but never the decisions of a plugin that is gone.
+        await this.options.permissions.forgetToolsets(allServerIds);
         if (skillIds.length > 0 || allServerIds.length > 0) {
           await this.hooks().detachEntries({ skillIds, toolsetIds: allServerIds });
         }
