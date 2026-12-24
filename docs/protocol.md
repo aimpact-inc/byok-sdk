@@ -3786,7 +3786,7 @@ proves the credentials, the enrollment, and the product and protocol match in
 one round trip, without waiting for work or a held poll. Only an open session
 polls and sends other messages, so `conn.hello` is the first message of every
 session, including after every reconnect. Any route failure (a failed or
-unusable poll, a failed send) ends the session; the daemon's one reconnect
+unusable poll, a failed send that is not a refused batch, §8.2) ends the session; the daemon's one reconnect
 loop handshakes again after a deterministic fleet-jittered delay. A rejected
 hello, a revoked device (§6.3), or a lost replay cursor (§9) ends the
 daemon's run as halted instead; it does not reconnect. So does a hello the
@@ -4017,11 +4017,20 @@ batch waits until there is room.
 refused closed when the Host never issued the tenant a storage entitlement (the
 status the blob routes use for the same condition, §7). Unlike 507 this does not
 clear with time: it needs operator action, because the Host has to issue the
-tenant a storage entitlement. The daemon keeps the batch unchanged and resends
-it with backoff; resending is safe for the same reason as for 507, and it
-succeeds once the entitlement exists. The distinct status lets operators and
+tenant a storage entitlement. The daemon keeps the envelopes and resends them
+as a refused batch (below); resending is safe for the same reason as for 507,
+and it succeeds once the entitlement exists. The distinct status lets operators and
 Hosts tell this case apart from a full mailbox (507) and from a server fault
 (500).
+
+**A refused batch goes out again one by one.** A 4xx answer other than 401 and
+429 can be about one envelope of the batch, so the daemon posts each envelope
+of that batch in a request of its own, in order, within the same session. An
+envelope refused alone stays first of its task and is sent again with backoff:
+the later envelopes of the task wait for it, and other tasks go on. A
+`task.progress` or an `agent.message.draft` refused alone is dropped, so it
+does not hold back the end of its task. A 401, a 429, a 5xx (507 included) and
+no answer are about the device or the server: the batch stays as it is.
 
 **Chunking an oversized outbound queue is a client-side implementation
 detail, not a new wire rule.** A daemon that has accumulated more than

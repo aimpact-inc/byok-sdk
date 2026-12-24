@@ -129,16 +129,16 @@ export interface MessageBatchPostResult {
 }
 
 /**
- * The server refused the whole request with a permanent 4xx before reading
- * any envelope; on a lone `conn.hello` that means it cannot read this wire
- * major (a v6 server answers 400 to a v7 frame).
+ * The server answered the whole request with a 4xx that can be about one of
+ * its envelopes, and settled none of them: a frame it cannot read (400), a
+ * body over a limit (413), or a reply it has no storage entitlement for (409).
  */
 export interface MessageBatchRefusal {
   readonly refusedStatus: number;
 }
 
-/** 4xx answers that are not a refused frame: auth, entitlement retry, size and rate limits. */
-const NOT_A_FRAME_REFUSAL: ReadonlySet<number> = new Set([401, 403, 409, 413, 429]);
+/** 4xx answers about the device and not about what it posted: its credential and its rate budget. */
+const NOT_A_BATCH_REFUSAL: ReadonlySet<number> = new Set([401, 429]);
 
 /**
  * The longest one poll takes, from the request to the last byte of its
@@ -237,7 +237,7 @@ function extractExecutableSeq(raw: unknown): number | undefined {
  * queue of its own. `ConnectionManager` owns the single shared outbox;
  * `postBatch` is a single POST attempt, reporting only frozen-v1 accepted and
  * rejected counts after its response body has been read and validated, or
- * an HTTP 400 refusal of the whole request. All retry/backoff and rejection
+ * a 4xx refusal of the whole request. All retry/backoff and rejection
  * isolation policy lives in the caller (`ConnectionManager`).
  *
  * The receive loop likewise never retries a failed poll: one loop generation
@@ -385,7 +385,7 @@ export class LongPollClient {
     if (!res.ok) {
       this.noteRetryAfter(res);
       this.warnRouteFailure(this.messagesEndpoint, res.status, undefined);
-      return res.status >= 400 && res.status < 500 && !NOT_A_FRAME_REFUSAL.has(res.status) ? { refusedStatus: res.status } : undefined;
+      return res.status >= 400 && res.status < 500 && !NOT_A_BATCH_REFUSAL.has(res.status) ? { refusedStatus: res.status } : undefined;
     }
     try {
       const response = MessagesSendResponseSchema.parse(await res.json());
