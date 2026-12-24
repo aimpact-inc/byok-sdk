@@ -547,7 +547,7 @@ export interface RuntimeAdapterDescriptor {
   readonly coordinator?: 'tools-off' | 'prompt-only';
   /** Supports Host-local resource folders on ordinary reader offers. */
   readonly readerResourceFolders?: boolean;
-  /** Never asks before a tool call, so the daemon uses it only while the user lets agents run without asking, or for a `tools-off` coordinator. */
+  /** May run a tool call that the user's own rules do not allow, so the daemon uses it only while the user lets agents run without asking, or for a `tools-off` coordinator. */
   readonly onlyWithoutAsking?: boolean;
   /**
    * Runs several sign-ins side by side (ADR-066): the environment variable

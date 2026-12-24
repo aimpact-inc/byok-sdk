@@ -36,7 +36,7 @@ async function grokRunner(sent: Envelope[]) {
     agentSessionHandoffs: new AgentSessionHandoffStore(), deviceId: 'device-grok-egress',
     send: (envelope) => sent.push(envelope),
     blobClient: { resolveInstruction: async () => '', uploadArtifact: async () => { throw new Error('unused'); } },
-    approvalRegistry: new ApprovalRegistry(),
+    approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,
     storeDir, productId: 'grok-egress-test', tenantId: 'tenant-grok-egress',
     agentMessageMcpBin: { command: process.execPath, args: ['/sdk/byok-agent-message-mcp.js'] },
   });
@@ -92,5 +92,5 @@ it('fails the task when Grok stops on a permission request, and sends no task.co
   expect(failed.payload.reason).toMatch(/ended the turn as cancelled without an SDK cancel/);
   expect(failed.payload.retryable).toBe(false);
   expect(sent.some((envelope) => envelope.type === 'task.complete')).toBe(false);
-  expect((await fs.readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line)).find(fact => fact.kind === 'permission').reply).toEqual({ outcome: { outcome: 'selected', optionId: 'reject-once' } });
+  expect((await fs.readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line)).find(fact => fact.kind === 'permission').reply).toEqual({ outcome: { outcome: 'cancelled' } });
 });

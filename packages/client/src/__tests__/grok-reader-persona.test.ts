@@ -40,7 +40,7 @@ async function harness() {
     agentSessionHandoffs: new AgentSessionHandoffStore(), deviceId: 'device-grok-reader',
     send: (envelope) => sent.push(envelope),
     blobClient: { resolveInstruction: async () => '', uploadArtifact: async () => { throw new Error('unused'); } },
-    approvalRegistry: new ApprovalRegistry(),
+    approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,
     storeDir, productId: 'grok-reader-test', tenantId: 'tenant-grok-reader',
   });
   let seq = 0;
@@ -74,7 +74,7 @@ it('gives a fresh memory-reader Attempt the canonical home persona in its run di
   const [opened] = await h.opened();
   expect(opened.method).toBe('session/new');
   expect(opened.params.cwd).toBe(path.join(home, '.byok', 'runs', 'fresh-reader'));
-  expect(opened.params._meta).toEqual({ rules: 'Begin with SYNTHETIC_READER_PERSONA' });
+  expect(opened.params._meta).toEqual({ yoloMode: true, rules: 'Begin with SYNTHETIC_READER_PERSONA' });
 });
 
 it('resumes a memory-reader session without a persona in the run directory its handoff recorded', async () => {
@@ -87,7 +87,7 @@ it('resumes a memory-reader session without a persona in the run directory its h
   const resumed = (await h.opened())[1];
   expect(resumed.method).toBe('session/resume');
   expect(resumed.params.cwd).toBe(path.join(home, '.byok', 'runs', 'first-reader'));
-  expect(resumed.params._meta).toEqual({});
+  expect(resumed.params._meta).toEqual({ yoloMode: true });
 });
 
 it('refuses a persona-bearing memory-reader resume as unqualified, without opening a session', async () => {

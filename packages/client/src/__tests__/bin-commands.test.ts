@@ -186,9 +186,10 @@ describe('bin/commands/runtimes: runRuntimesCommand', () => {
         new StubRuntimeAdapter('claude', { kind: 'not-found' }),
       ],
     });
-    expect(lines.slice(0, 2)).toEqual([
+    expect(lines).toEqual([
       'pi: present version=1.2.3 authPresent=true capabilities=steer,resume',
       'claude: not-found',
+      'run without asking: off. Your own rules for each agent decide, and what an agent would ask is refused.',
     ]);
   });
 });

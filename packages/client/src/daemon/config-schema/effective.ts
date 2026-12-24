@@ -69,7 +69,7 @@ export interface DaemonEffectiveRuntime {
   readonly source: 'sdk-built' | 'injected';
   /** Whether an `auto` tool-authorization offer can run on it. */
   readonly toolAuthorizationAuto: boolean;
-  /** It never asks before a tool call, so it is not used while `runWithoutAsking` is off, except for a read-only main chat where its adapter has one. */
+  /** It may run a tool call that the user's own rules do not allow, so it is not used while `runWithoutAsking` is off, except for a read-only main chat where its adapter has one. */
   readonly onlyWithoutAsking?: true;
   /**
    * The isolation options `createDaemon` gives an SDK-built adapter. Absent

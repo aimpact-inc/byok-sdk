@@ -28,7 +28,7 @@ async function dispatch(home, command, runtimeEnvironment, target, model) {
     daemon = createDaemon({
       localAgentRelease: { version: '0.0.0-packaging' }, productName: 'OpenCode package', productId, deviceName: 'test',
       serverUrl: listener.serverUrl, storeDir: path.join(home, 'store'), storage: { scratchRoot: path.join(home, 'scratch') },
-      agentHome: { hostStorageRoot: path.join(home, 'agents') }, agentEgress: { policy }, sdkHelperHost: bundledSdkHelperHost(),
+      agentHome: { hostStorageRoot: path.join(home, 'agents') }, agentEgress: { policy }, runWithoutAsking: true, sdkHelperHost: bundledSdkHelperHost(),
       runtimeAllowlist: ['opencode'], runtimes: { opencode: { executable: command, models: [model], runtimeEnvironment } },
     }, { deviceCredentials: new InMemoryDeviceCredentialBackend() });
     const { deviceId } = await daemon.pairEmbedded(server);

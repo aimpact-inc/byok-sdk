@@ -298,7 +298,7 @@ export function formatRunWithoutAsking(on: boolean, runtimes: readonly { readonl
   return [
     'run without asking: off. Your own rules for each agent decide, and what an agent would ask is refused.',
     ...runtimes.filter(runtime => runtime.onlyWithoutAsking === true)
-      .map(runtime => `${runtime.id} is not used for tasks: it never asks before a tool call. Set runWithoutAsking to use it.`),
+      .map(runtime => `${runtime.id} is not used for tasks: it can run a tool call that your own rules do not allow. Set runWithoutAsking to use it.`),
   ];
 }
 

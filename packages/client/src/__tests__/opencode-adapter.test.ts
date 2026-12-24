@@ -506,7 +506,7 @@ it('reports native model refusal after claim as task.fail', async () => {
     adapters: [adapter], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }),
     agentSessionHandoffs: new AgentSessionHandoffStore(),
     deviceId: 'device-1', productId: 'opencode-test', storeDir: path.join(box.cwd, 'store'),
-    send: envelope => { sent.push(envelope); }, approvalRegistry: new ApprovalRegistry(),
+    send: envelope => { sent.push(envelope); }, approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,
     blobClient: { resolveInstruction: async () => { throw new Error('unused'); }, uploadArtifact: async () => { throw new Error('unused'); } },
   });
   try {
@@ -540,7 +540,7 @@ it('keeps the admitted native identity in task.complete and persisted terminal e
   const runner = new TaskRunner({ advertisedHarnesses() { return testHarnesses(this.adapters); }, ...freshOfferRunnerDeps(), getIngressBudget: testIngressBudget, awaitClaimSettlement: acceptClaimSettlement, scratchRoot: testScratchOwner(),
     adapters: [box.adapter], agentHome: new AgentHomeManager({ hostStorageRoot: path.join(box.cwd, 'homes') }), agentSessionHandoffs: handoffs,
     deviceId: 'device-1', productId: 'opencode-test', storeDir: path.join(box.cwd, 'store'),
-    send: envelope => { sent.push(envelope); }, approvalRegistry: new ApprovalRegistry(),
+    send: envelope => { sent.push(envelope); }, approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,
     blobClient: { resolveInstruction: async () => { throw new Error('unused'); }, uploadArtifact: async () => { throw new Error('unused'); } },
   });
   try {

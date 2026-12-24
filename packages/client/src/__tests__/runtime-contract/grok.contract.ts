@@ -139,7 +139,7 @@ defineRuntimeContract(`grok runtime contract (${target.mode} ${target.expectedVe
     expect(draftText((await excluded()).events, descriptor)).toContain('runtime contract reply');
   }),
   'gate.auto': notAdvertised(descriptor, 'toolAuthorizationAuto'),
-  'egress.declaredHostsOnly': egressCheck(async () => { await excluded(); await inherited(); await ownTurn(); await refusedCommand(); await managedInstall(); }, [
+  'egress.declaredHostsOnly': egressCheck(async () => { await excluded(); await inherited(); await ownTurn(); await managedInstall(); }, [
     { phase: 'turn', target: 'cli-chat-proxy.grok.com:443', reason: 'Grok syncs its workspace, bundle and experiments with xAI whatever the model provider (GROK_CLI_CHAT_PROXY_BASE_URL); follow-up to #1103' },
   ]),
 }, GROK_ABSENT_ISOLATION_SOURCES);
@@ -174,7 +174,7 @@ const ownTurn = once(async () => {
   try {
     const grokHome = await loopbackGrokHome(box.home, provider.baseUrl);
     const session = await startPreparedOperation(adapter(), { target: GROK_TARGET, instruction: 'Start the background command, then finish.' }, {
-      workspaceDir: box.workspace, agentHome: box.workspace, env: { ...baseEnv(box.home), GROK_HOME: grokHome, ...recorder.env }, withoutAsking: true,
+      workspaceDir: box.workspace, agentHome: box.workspace, env: { ...baseEnv(box.home), GROK_HOME: grokHome, ...recorder.env },
     });
     const events: TurnEvent[] = [];
     let followUp: Promise<void> | undefined;
@@ -192,28 +192,6 @@ const ownTurn = once(async () => {
       await session.close();
     }
     return { events, requests: provider.requests.filter(request => request.model && !auxiliary(request)).map(lastMessage) };
-  } finally {
-    await provider.close();
-  }
-});
-
-/** The user has not let agents run without asking: the model asks for one command, then replies. */
-const refusedCommand = once(async () => {
-  const box = await createSandbox('grok-refused-command');
-  const recorder = await fileEgress();
-  const provider = await startLoopbackProvider('openai-chat', request => {
-    const { role } = lastMessage(request);
-    if (auxiliary(request)) return { kind: 'text', chunks: ['runtime contract title'] };
-    return role === 'user' && request.toolResults === 0
-      ? { kind: 'tool', tool: { name: 'run_terminal_command' }, args: { command: 'touch ran.txt', description: 'runtime contract' } }
-      : { kind: 'text', chunks: ['runtime contract reply'] };
-  }, MODEL);
-  try {
-    const grokHome = await loopbackGrokHome(box.home, provider.baseUrl);
-    const events = await runTurn(adapter(), 'Run the command, then finish.', {
-      workspaceDir: box.workspace, agentHome: box.workspace, env: { ...baseEnv(box.home), GROK_HOME: grokHome, ...recorder.env },
-    });
-    return { events, files: await fs.readdir(box.workspace) };
   } finally {
     await provider.close();
   }
@@ -264,12 +242,6 @@ defineRuntimeCases(`grok runtime contract: grok cases (${target.mode} ${target.e
     const usage = events.filter(event => event.type === 'usage');
     expect(usage).toHaveLength(2);
     expect(usage.reduce((sum, event) => sum + (event.outputTokens ?? 0), 0)).toBe(requests.length);
-  })],
-  refusedCommand: ['without the consent of the user a command is refused, and the refusal does not end the turn', check(async () => {
-    const { events, files } = await refusedCommand();
-    expect(events.at(-1)?.type).toBe('turn_end');
-    expect(draftText(events, descriptor)).toContain('runtime contract reply');
-    expect(files).not.toContain('ran.txt');
   })],
   managedInstall: ['a task on a managed Grok install leaves its bin/ unchanged', check(async () => {
     const { events, before, after } = await managedInstall();

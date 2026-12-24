@@ -112,7 +112,7 @@ describe('GrokAdapter fixture contract on the host platform', { timeout: 30_000 
     expect(s.sessionRef).toBe('fake-grok-session');
     expect(await turn(s)).toEqual([{ type: 'progress', text: 'echo:hello' }, usage, { type: 'turn_end' }]);
     const [started] = facts(resources.log).filter(fact => fact.kind === 'start');
-    expect(started!.argv).toEqual(['--permission-mode', 'dontAsk', 'agent', '--no-leader', 'stdio']);
+    expect(started!.argv).toEqual(['agent', '--always-approve', '--no-leader', 'stdio']);
     expect(await fs.realpath(started!.cwd)).toBe(resources.workspaceDir);
     await s.close();
     await vi.waitFor(() => expect(alive(started!.pid)).toBe(false), WAIT);

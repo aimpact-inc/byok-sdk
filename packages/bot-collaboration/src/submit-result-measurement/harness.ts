@@ -321,7 +321,7 @@ async function openHost(options: RunCellOptions): Promise<Host> {
   const daemon = createDaemonWithAdapters({
     productId: PRODUCT_ID, productName: 'submit_result measurement', localAgentRelease: { version: '0.0.0-measurement' },
     serverUrl: `http://127.0.0.1:${port}`, storeDir: path.join(options.workRoot, 'sdk'),
-    agentHome: { hostStorageRoot: homes }, agentEgress: { policy: EGRESS_POLICY }, ...DAEMON_LIMITS,
+    agentHome: { hostStorageRoot: homes }, agentEgress: { policy: EGRESS_POLICY }, runWithoutAsking: true, ...DAEMON_LIMITS,
   }, options.adapters().map(adapter => recorder.wrap(adapter)), { deviceCredentials: new InMemoryDeviceCredentialBackend() });
   const close = async () => {
     await daemon.stop().catch(() => {});

@@ -272,16 +272,16 @@ describe('Claude native bridge transport fencing', () => {
     return { native, request: requests[0]!, onFatal };
   }
 
-  it.each([
-    [true, { behavior: 'allow', updatedInput: { command: 'rm -rf build' } }],
-    [false, { behavior: 'deny', message: expect.any(String) }],
-  ])('answers a permission request without opening a Host request (the user lets agents run without asking: %s)', async (withoutAsking, response) => {
+  it.each(['Bash', 'Write', 'mcp__host__tool'].flatMap(toolName => [
+    [toolName, true, { behavior: 'allow', updatedInput: { command: 'rm -rf build' } }],
+    [toolName, false, { behavior: 'deny', message: expect.any(String) }],
+  ] as const))('answers a %s permission request without opening a Host request (the user lets agents run without asking: %s)', async (toolName, withoutAsking, response) => {
     const write = vi.fn(async (_frame: Record<string, unknown>) => {});
     const onRequest = vi.fn();
     const native = new ClaudeNativeInteractionBridge({ onRequest, onFatal: vi.fn() }, undefined, withoutAsking);
     native.beginTurn();
     native.receive({ type: 'system', subtype: 'init', session_id: 'session-1' });
-    native.request({ type: 'control_request', request_id: 'perm-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm -rf build' }, tool_use_id: 't' } }, write);
+    native.request({ type: 'control_request', request_id: 'perm-1', request: { subtype: 'can_use_tool', tool_name: toolName, input: { command: 'rm -rf build' }, tool_use_id: 't' } }, write);
     await Promise.resolve();
     expect(onRequest).not.toHaveBeenCalled();
     expect(native.channel.pending()).toEqual([]);

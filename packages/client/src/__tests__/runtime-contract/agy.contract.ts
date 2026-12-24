@@ -573,7 +573,7 @@ async function observeWorkerExitAtHost() {
         serverUrl: server.url,
         storeDir: path.join(box.root, `store-${attempt}`),
         agentHome: testAgentHomeConfig(),
-        agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
+        agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, runWithoutAsking: true,
       }, [runtime], { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
       try {
         const record = await daemonInstance.pair((await server.createPairingCode()).code);
