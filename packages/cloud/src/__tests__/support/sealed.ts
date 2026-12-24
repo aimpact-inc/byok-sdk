@@ -7,6 +7,9 @@ import type { TenantId } from '@byok-sdk/core';
 import type { SealableMessageType } from '@byok-sdk/protocol';
 import { sealContent, type SealedContent } from '@byok-sdk/core/sealed-payload';
 import type { CloudHarness, PairedDevice } from './harness';
+import { sealSigner } from '../../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 /** The scope of the golden corpus, so a corpus payload's `sealing` names it. */
 export const SEALING = { scopeId: 'scope-golden-device-1', epoch: 2, categories: ['task-input', 'task-output'] } as const;
@@ -30,7 +33,7 @@ export async function sealInput(input: SealedInput): Promise<SealedContent> {
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43),
+    sender: SIGNER,
     category: 'task-input',
     binding: {
       tenantId: input.tenant,
@@ -60,7 +63,7 @@ export async function sealTemplate(input: TemplateInput): Promise<SealedContent>
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43),
+    sender: SIGNER,
     category: 'task-input',
     binding: {
       tenantId: input.tenant,

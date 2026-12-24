@@ -17,6 +17,9 @@ import {
 import { base64UrlEncode } from '../crypto/web-crypto';
 import { InMemoryAgentMemoryProjectionAuthorizer, InMemoryAgentMemoryProjectionStore } from './support/agent-memory-projection';
 import { TENANT_A, createHarness } from './support/harness';
+import { sealSigner } from '../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 const AGENT_REF = { agentId: 'agent-memory', profileRevision: 'profile-r1' } as const;
 const TASK_ID = 'agent-memory-task';
@@ -264,7 +267,7 @@ describe('a sealed snapshot under a sealing grant (#1045 S4)', () => {
       scopeKey: Uint8Array.from({ length: 32 }, (_, index) => index + 1),
       scope,
       chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-      sender: 'A'.repeat(43),
+      sender: SIGNER,
       category: 'memory-projection',
       binding: {
         tenantId: TENANT_A,

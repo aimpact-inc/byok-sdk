@@ -176,7 +176,7 @@ describe('requiredSkills on an Agent offer', () => {
     expect(requiredReceiverCapabilities('task.offer', sealedOffer)).toEqual([
       'agent-home-contract',
       SKILL_SELECTION_CAPABILITY,
-      'sealed-payload-v1',
+      'sealed-content-v2',
     ]);
   });
 

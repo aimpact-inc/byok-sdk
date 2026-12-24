@@ -126,6 +126,7 @@ export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 
     keyring: {
       scopeCategories: async (scopeId) => sealedRun.sealedMember?.scopeCategories(scopeId),
       openingKey: async (scope) => sealedRun.sealedMember?.openingKey(scope),
+      senderKey: async (header) => sealedRun.sealedMember?.senderKey(header),
       acceptHeader: async (header) => await sealedRun.sealedMember?.acceptHeader(header) === true,
       sealingKey: async (scopeId, minEpoch) => sealedRun.sealedMember?.sealingKey(scopeId, minEpoch),
     },

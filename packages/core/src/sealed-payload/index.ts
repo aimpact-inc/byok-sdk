@@ -1,5 +1,5 @@
 /**
- * `@byok-sdk/core/sealed-payload` — sealed payload v1 (#654): sealed contents,
+ * `@byok-sdk/core/sealed-payload` — sealed payload (#654): sealed contents,
  * scope keys and key packages, and member chain entries. The browser, the
  * device and the hosted Host run this same WebCrypto code.
  *
@@ -11,7 +11,7 @@ export {
   SEALED_CATEGORIES,
   SEALED_CONTENT_SUITE,
   SEALED_CONTENT_VERSION,
-  SealedContentHeaderV1Schema,
+  SealedContentHeaderV2Schema,
   openSealedContent,
   sealContent,
 } from './sealed-content.js';
@@ -19,7 +19,7 @@ export type {
   SealedBinding,
   SealedCategory,
   SealedContent,
-  SealedContentHeaderV1,
+  SealedContentHeaderV2,
   SealedContentOpenFailure,
 } from './sealed-content.js';
 export { deriveScopeKeyId, generateScopeKey, openScopeKeyPackage, sealScopeKeyPackage } from './scope-key.js';

@@ -117,7 +117,7 @@ export async function runDeployedCanary(config: CanaryConfig, nodeLogs: () => st
     else device = await openHostedDevice(cloud, tenant, config.base, { adapter, objectStorage,
       e2ee: { scopeId: 'scope-zero-hit', categories: ['task-input', 'task-output'] } });
     const { deviceId, member } = (remote ?? device)!;
-    await until(async () => (await cloud.listDevices(tenant)).find(d => d.deviceId === deviceId)?.capabilities?.includes('sealed-payload-v1') ? true : undefined);
+    await until(async () => (await cloud.listDevices(tenant)).find(d => d.deviceId === deviceId)?.capabilities?.includes('sealed-content-v2') ? true : undefined);
     async function run(sealed: boolean, text: string) {
       const taskId = `task-${randomUUID()}`;
       const { payload: { instruction: _instruction, ...payload } } = template(deviceId, `agent-${randomUUID()}`);

@@ -17,6 +17,7 @@ import {
   openMemberKeyRecord,
   openSealedContent,
   sealContent,
+  type MemberKeyBundleV1,
   type SealedBinding,
   type SealedCategory,
 } from '@byok-sdk/core/sealed-payload';
@@ -65,7 +66,9 @@ const OUTPUT_ONLY: TaskSealing = { scopeId: SCOPE, epoch: EPOCH, categories: ['t
 const corpus = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
-  .map((raw) => JSON.parse(raw) as { type: MessageType; payload: Record<string, unknown> });
+  .map((raw) => JSON.parse(raw) as { type: MessageType; payload: Record<string, unknown> })
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => (line.payload.sealed as { v?: unknown } | undefined)?.v !== 1);
 
 /** The web client member and the scope key of the device scope it created. */
 interface ScopeMember {
@@ -73,13 +76,13 @@ interface ScopeMember {
   readonly scopeKey: Uint8Array;
 }
 
-/** The Host declares the E2EE member routes and their KEM epoch rules, so a verified member advertises sealed-payload-v1. */
+/** The Host declares the E2EE member routes and their KEM epoch rules, so a verified member advertises sealed-content-v2. */
 const E2EE_DECLARATION = {
   schema: 'byok-capabilities-v1', version: 1, capabilities: [HOST_MCP_TASK_CONTEXT_CAPABILITY, 'e2ee.member', 'e2ee.member.kem-epoch'],
 };
-/** A Host from before the KEM epoch rules (#654 E5b-2): a verified member never advertises sealed-payload-v1 to it. */
+/** A Host from before the KEM epoch rules (#654 E5b-2): a verified member never advertises sealed-content-v2 to it. */
 const NO_KEM_EPOCH_DECLARATION = { ...E2EE_DECLARATION, capabilities: [HOST_MCP_TASK_CONTEXT_CAPABILITY, 'e2ee.member'] };
-/** A Host without the E2EE member routes: a verified member never advertises sealed-payload-v1 to it. */
+/** A Host without the E2EE member routes: a verified member never advertises sealed-content-v2 to it. */
 const NO_E2EE_DECLARATION = { ...E2EE_DECLARATION, capabilities: [HOST_MCP_TASK_CONTEXT_CAPABILITY] };
 
 /** The wire v3 label of an envelope: `<type>_sealed` when its payload takes the sealed branch of the type. */
@@ -92,7 +95,7 @@ function advertisesFlag(envelope: Envelope, flag: string): boolean {
 }
 
 function advertised(envelope: Envelope): boolean {
-  return advertisesFlag(envelope, 'sealed-payload-v1');
+  return advertisesFlag(envelope, 'sealed-content-v2');
 }
 
 const dirs: string[] = [];
@@ -172,9 +175,20 @@ function binding(family: MessageType, direction: SealedBinding['direction'], ide
   return { tenantId: TENANT, family, direction, identity, deviceId, agentRef: agentOf(String(identity.taskId)), categories: sealing.categories, notAfter: null };
 }
 
+/** The web client's signing key, as core seals with it. */
+function signerOf({ web }: ScopeMember) {
+  return { signingPublicJwk: web.keys.signing.publicJwk, signingPrivateKey: web.keys.signing.privateKey };
+}
+
+/** The signing key of a member, from the chain the Host holds. */
+function chainSigningKey(memberId: unknown): MemberKeyBundleV1['signingPublicJwk'] {
+  const added = (server!.e2ee.chain as { op: string; subject: { member?: MemberKeyBundleV1 } }[]).find((entry) => entry.op === 'add' && entry.subject.member?.memberId === memberId);
+  return added!.subject.member!.signingPublicJwk;
+}
+
 async function sealedMember(member: ScopeMember, plaintext: Record<string, unknown>, bound: SealedBinding, category: 'task-input' | 'task-output' = 'task-input') {
   const { header, ciphertext } = await sealContent({
-    scopeKey: member.scopeKey, scope: { id: SCOPE, epoch: EPOCH }, chainHead: member.web.head!, sender: member.web.member.memberId,
+    scopeKey: member.scopeKey, scope: { id: SCOPE, epoch: EPOCH }, chainHead: member.web.head!, sender: signerOf(member),
     category, binding: bound, plaintext: plaintext as never, maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
   });
   return { header, ciphertext };
@@ -202,7 +216,8 @@ async function openOutput(member: ScopeMember, envelope: Envelope, deviceId: str
   const opened = await openSealedContent({
     header,
     ciphertext: ciphertext !== undefined ? Buffer.from(ciphertext, 'base64url') : server!.blobContent(ciphertextRef!.blobId)!,
-    scopeKey,
+    senderSigningPublicJwk: chainSigningKey(header.sender),
+    scopeKey: async () => scopeKey,
     binding: binding(envelope.type, 'daemon-to-server', identity, deviceId, sealing),
     sealing: { scopeId: SCOPE, epoch: EPOCH },
     maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
@@ -216,7 +231,7 @@ function taskEnvelopes(taskId: string): Envelope[] {
 }
 
 describe('sealed payload v1 on the daemon (#654 E3c)', () => {
-  it('advertises sealed-payload-v1 only for a verified member on a Host that declares e2ee.member', async () => {
+  it('advertises sealed-content-v2 only for a verified member on a Host that declares e2ee.member', async () => {
     // No member: a daemon paired without pv never advertises.
     server = await TestServer.start();
     server.setCapabilityDeclaration(E2EE_DECLARATION);
@@ -238,17 +253,17 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     // A verified member: the first hello has no flag; a refreshed hello adds it.
     const { server: sealed } = await start();
     const hellos = sealed.received.filter((envelope) => envelope.type === 'conn.hello');
-    expect((hellos[0]!.payload as { capabilities: string[] }).capabilities).not.toContain('sealed-payload-v1');
+    expect((hellos[0]!.payload as { capabilities: string[] }).capabilities).not.toContain('sealed-content-v2');
     expect(hellos.some(advertised)).toBe(true);
     // #1045: the same member advertises sealed payload v2 in the same hello.
     expect(hellos.filter(advertised).every((hello) => advertisesFlag(hello, 'sealed-payload-v2'))).toBe(true);
   });
 
-  it('does not advertise sealed-payload-v1 for a verified member on a Host that does not declare e2ee.member', async () => {
+  it('does not advertise sealed-content-v2 for a verified member on a Host that does not declare e2ee.member', async () => {
     const warn = vi.spyOn(console, 'warn');
     const { server, adapter, deviceId, member } = await start({ e2ee: false });
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[byok\/client\] E2EE member \S+ verified/u)), BUDGET_MS);
-    // the receiver checks the offer's `sealing` gate against the flags this daemon advertises, and it never advertises sealed-payload-v1 here.
+    // the receiver checks the offer's `sealing` gate against the flags this daemon advertises, and it never advertises sealed-content-v2 here.
     server.send(await sealedOffer(member, 'undeclared', server.nextSeq(), deviceId, 'run'));
     const decline = await server.waitFor((envelope) => envelope.type === 'task.decline' && envelope.task_id === 'undeclared');
     expect(decline.payload).toEqual({ agentRef: agentOf('undeclared'), reason: 'sealed_key_unavailable', code: 'sealed_key_unavailable', retryable: false, admission: { totalMs: expect.any(Number) } });
@@ -256,7 +271,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     expect(server.received.filter(advertised)).toEqual([]);
   });
 
-  it('does not advertise sealed-payload-v1 on a Host that declares e2ee.member without e2ee.member.kem-epoch, and says why', async () => {
+  it('does not advertise sealed-content-v2 on a Host that declares e2ee.member without e2ee.member.kem-epoch, and says why', async () => {
     const warn = vi.spyOn(console, 'warn');
     const { server } = await start({ e2ee: 'no-kem-epoch' });
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(
@@ -296,7 +311,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     }
   });
 
-  it('withdraws sealed-payload-v1 when the chain removes the device', async () => {
+  it('withdraws sealed-content-v2 when the chain removes the device', async () => {
     const { server, member, device, cursor } = await start();
     const hellosBefore = server.received.filter((envelope) => envelope.type === 'conn.hello').length;
     await member.web.append('remove', { memberId: device.memberId });
@@ -404,7 +419,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     const bound = binding('task.offer', 'server-to-daemon', { taskId: 'foreign-head' }, deviceId, BOTH);
     const { header, ciphertext } = await sealContent({
       scopeKey: member.scopeKey, scope: { id: SCOPE, epoch: EPOCH }, chainHead: { seq: member.web.head!.seq, hash: `sha256:${'0'.repeat(64)}` },
-      sender: member.web.member.memberId, category: 'task-input', binding: bound, plaintext: { instruction: 'never runs' } as never,
+      sender: signerOf(member), category: 'task-input', binding: bound, plaintext: { instruction: 'never runs' } as never,
       maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
     });
     server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: agentOf('foreign-head'), ...FRESH_OFFER, sealing: BOTH, sealed: { ...header, ciphertext: Buffer.from(ciphertext).toString('base64url') } } as never,
@@ -412,6 +427,23 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     const decline = await server.waitFor((envelope) => wireForm(envelope) === 'task.decline' && envelope.task_id === 'foreign-head');
     expect(decline.payload).toEqual({ agentRef: agentOf(decline.task_id!), reason: 'sealed_open_failed', code: 'sealed_open_failed', retryable: false, admission: { totalMs: expect.any(Number) } });
     expect(adapter.startCalls).toHaveLength(0);
+  });
+
+  it('opens only what the header sender signed, and reads no key for anything else', async () => {
+    const { server, adapter, deviceId, member } = await start();
+    const openingKey = vi.spyOn(DeviceMemberKeyring.prototype, 'openingKey');
+    const offer = await sealedOffer(member, 'other-signer', server.nextSeq(), deviceId, 'never runs');
+    const other = await sealedOffer(member, 'other-content', offer.seq!, deviceId, 'never runs');
+    const signed = (envelope: Envelope) => (envelope.payload as { sealed: { sig: string } }).sealed;
+    server.send({ ...offer, payload: { ...offer.payload, sealed: { ...signed(offer), sig: signed(other).sig } } } as Envelope);
+    const decline = await server.waitFor((envelope) => wireForm(envelope) === 'task.decline' && envelope.task_id === 'other-signer');
+    expect(decline.payload).toMatchObject({ code: 'sealed_open_failed' });
+    expect(openingKey).not.toHaveBeenCalled();
+    expect(adapter.startCalls).toHaveLength(0);
+
+    server.send(await sealedOffer(member, 'own-signature', server.nextSeq(), deviceId, 'run'));
+    await vi.waitFor(() => expect(adapter.startCalls).toHaveLength(1), BUDGET_MS);
+    expect(openingKey).toHaveBeenCalled();
   });
 
   it.each([
@@ -457,7 +489,7 @@ describe('sealed payload v1 on the daemon (#654 E3c)', () => {
     const { server, adapter, deviceId, member } = await start({ egress: false });
     const hello = server.received.filter((envelope) => envelope.type === 'conn.hello').at(-1);
     if (hello?.type !== 'conn.hello') throw new Error('expected conn.hello');
-    expect(hello.payload.capabilities).toContain('sealed-payload-v1');
+    expect(hello.payload.capabilities).toContain('sealed-content-v2');
     expect(hello.payload.capabilities).not.toContain('agent-egress-policy');
     server.send(await sealedOffer(member, 'missing-egress', server.nextSeq(), deviceId, 'never runs'));
 
@@ -1301,14 +1333,15 @@ async function runLargeResult(adapter: StubRuntimeAdapter, member: ScopeMember, 
 async function seedRefusedResult(storeDir: string, deviceId: string, member: ScopeMember, taskId: string, sender: string): Promise<Envelope> {
   const offer = await sealedOffer(member, taskId, 1, deviceId, 'run');
   const { header, ciphertext } = await sealContent({
-    scopeKey: member.scopeKey, scope: { id: SCOPE, epoch: EPOCH }, chainHead: member.web.head!, sender, category: 'task-output',
+    scopeKey: member.scopeKey, scope: { id: SCOPE, epoch: EPOCH }, chainHead: member.web.head!, sender: signerOf(member), category: 'task-output',
     binding: binding('task.complete', 'daemon-to-server', { taskId }, deviceId, BOTH),
     plaintext: { summary: `large summary ${'s'.repeat(300 * 1024)}` } as never, maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
   });
   const contentHash = `sha256:${createHash('sha256').update(ciphertext).digest('hex')}`;
   const refused = createEnvelope('task.complete', {
     sessionRef: 'sess-refused', executor: { id: 'pi' },
-    sealed: { ...header, ciphertextRef: { blobId: `collected-${taskId}`, contentHash, size: ciphertext.length, contentType: 'application/octet-stream' } },
+    // The Host refused it, so nobody opens it: only the header's member id matters.
+    sealed: { ...header, sender, ciphertextRef: { blobId: `collected-${taskId}`, contentHash, size: ciphertext.length, contentType: 'application/octet-stream' } },
   } as never, { taskId });
   const journal = new SqliteLocalTaskJournal({ storeDir });
   try {

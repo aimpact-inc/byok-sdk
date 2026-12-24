@@ -1,5 +1,5 @@
 /**
- * The split table of sealed payload v1 and v2 (#654 design §8.1, §9.3;
+ * The split table of sealed payloads (#654 design §8.1, §9.3;
  * #1045): for each sealable message type, the field that marks its sealed
  * branch, its data category, its identity fields, the fields that move into
  * the ciphertext, the fields its sealed branch drops, and the rule of each
@@ -20,7 +20,7 @@ import type { SealedPayloadCategory } from './sealed-payload.js';
  * - `keyed-mac`: a keyed MAC under the scope's MAC key; the Host forwards it.
  * - `sealed`: the field moves into the ciphertext with its parent.
  * - `plain`: a digest that no sealed content derives, kept in plaintext.
- * - `forbidden`: the sealed branch does not carry it in v1.
+ * - `forbidden`: the sealed branch does not carry it.
  */
 export type SealedDigestRule = 'ciphertext-sha256' | 'keyed-mac' | 'sealed' | 'plain' | 'forbidden';
 
@@ -179,13 +179,14 @@ export const SEALED_SPLIT_TABLE = Object.freeze({
 } as const satisfies { readonly [type in MessageType]?: SealedSplitEntry });
 
 /**
- * The receiver capability each category's sealed branches need: the v1
- * categories `sealed-payload-v1`, the #1045 categories `sealed-payload-v2`.
+ * The receiver capability each category's sealed branches need. A sealed Agent
+ * message or memory projection exists only on a task or grant whose device
+ * also has `sealed-content-v2`.
  */
 export const SEALED_CATEGORY_CAPABILITY = Object.freeze({
-  'task-input': 'sealed-payload-v1',
+  'task-input': 'sealed-content-v2',
   'agent-message': 'sealed-payload-v2',
-  'task-output': 'sealed-payload-v1',
+  'task-output': 'sealed-content-v2',
   'memory-projection': 'sealed-payload-v2',
 } as const satisfies { readonly [category in SealedPayloadCategory]: string });
 

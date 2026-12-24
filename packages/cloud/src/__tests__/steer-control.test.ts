@@ -54,6 +54,9 @@ import { TEST_HARNESSES,
   type PairedDevice,
 } from './support/harness';
 import { BY_REFERENCE_TEXT_LENGTH, SEALING, inlineMember, referenceMember, uploadCiphertext } from './support/sealed';
+import { sealSigner } from '../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 const SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
 
@@ -66,7 +69,7 @@ function sealSteer(deviceId: string, taskId: string, steerId: string, text: stri
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43),
+    sender: SIGNER,
     category: 'task-input',
     binding: {
       tenantId: TENANT_A,
@@ -249,21 +252,21 @@ describe('steerTask (GAP-2)', () => {
     expect(enqueued.envelope).toMatchObject({ type: 'task.steer', task_id: task.taskId, payload });
   });
 
-  it('steerSealedTask delivers the sealed task.steer only to a device that advertised sealed-payload-v1, and steerTask refuses sealed fields (#654)', async () => {
+  it('steerSealedTask delivers the sealed task.steer only to a device that advertised sealed-content-v2, and steerTask refuses sealed fields (#654)', async () => {
     const corpus = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8');
     const sealedSteer = corpus.trimEnd().split('\n').map((raw) => JSON.parse(raw) as { type: string; payload: TaskSteerSealedPayload })
-      .find((line) => line.type === 'task.steer' && line.payload.sealed !== undefined)!.payload;
+      .find((line) => line.type === 'task.steer' && line.payload.sealed?.v === 2)!.payload;
     const harness = createHarness();
     const device = await harness.pairDevice(TENANT_A);
     const task = await running(harness, device, { runtime: 'pi', capabilities: { steer: true } });
 
     await expect(harness.cloud.steerSealedTask(TENANT_A, task.taskId, sealedSteer)).rejects.toMatchObject({
       code: 'agent_capability_missing',
-      message: expect.stringContaining('sealed-payload-v1'),
+      message: expect.stringContaining('sealed-content-v2'),
     });
     expect((await poll(harness, device, task.seq)).events).toEqual([]);
 
-    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: ['sealed-payload-v1'] });
+    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: ['sealed-content-v2'] });
     // The plaintext lane never strips a sealed member or a steer id.
     const sealing = { scopeId: 'scope-golden-device-1', epoch: 2, categories: ['task-input'] };
     for (const payload of [{ ...sealedSteer, text: 'plaintext' }, { text: 'plaintext', steerId: sealedSteer.steerId }, { text: 'plaintext', sealing }]) {
@@ -282,11 +285,11 @@ describe('steerTask (GAP-2)', () => {
   it('steerSealedTask refuses a sealed steer by ciphertextRef to a blob that is not committed, and writes no mailbox row (#654)', async () => {
     const corpus = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8');
     const byReference = corpus.trimEnd().split('\n').map((raw) => JSON.parse(raw) as { type: string; payload: TaskSteerSealedPayload })
-      .find((line) => line.type === 'task.steer' && line.payload.sealed !== undefined && 'ciphertextRef' in line.payload.sealed)!.payload;
+      .find((line) => line.type === 'task.steer' && line.payload.sealed?.v === 2 && 'ciphertextRef' in line.payload.sealed)!.payload;
     const harness = createHarness();
     const device = await harness.pairDevice(TENANT_A);
     const task = await running(harness, device, { runtime: 'pi', capabilities: { steer: true } });
-    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: ['sealed-payload-v1'] });
+    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: ['sealed-content-v2'] });
 
     await expect(harness.cloud.steerSealedTask(TENANT_A, task.taskId, byReference)).rejects.toMatchObject({ code: 'coordination_input_invalid' });
     expect((await poll(harness, device, task.seq)).events).toEqual([]);
@@ -296,7 +299,7 @@ describe('steerTask (GAP-2)', () => {
     const harness = createHarness();
     const device = await harness.pairDevice(TENANT_A);
     const task = await running(harness, device, { runtime: 'pi', capabilities: { steer: true } });
-    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: ['sealed-payload-v1'] });
+    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: ['sealed-content-v2'] });
     const seal = (steerId: string, text: string) => sealSteer(device.deviceId, task.taskId, steerId, text);
     const steerId = randomUUID();
     const first = await seal(steerId, 'go left');
@@ -323,7 +326,7 @@ describe('steerTask (GAP-2)', () => {
     const harness = createHarness();
     const device = await harness.pairDevice(TENANT_A);
     const task = await running(harness, device, { runtime: 'pi', capabilities: { steer: true } });
-    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: ['sealed-payload-v1'] });
+    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: ['sealed-content-v2'] });
     const steerId = randomUUID();
     const content = await sealSteer(device.deviceId, task.taskId, steerId, 'x'.repeat(BY_REFERENCE_TEXT_LENGTH));
     const ref = await uploadCiphertext(harness, device, content.ciphertext);
@@ -339,7 +342,7 @@ describe('steerTask (GAP-2)', () => {
     const harness = createHarness();
     const device = await harness.pairDevice(TENANT_A);
     const task = await running(harness, device, { runtime: 'pi', capabilities: { steer: true } });
-    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: ['sealed-payload-v1'] });
+    await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: TEST_HARNESSES, capabilities: ['sealed-content-v2'] });
     const steerId = randomUUID();
     const byReference = async (text: string) => {
       const content = await sealSteer(device.deviceId, task.taskId, steerId, text);

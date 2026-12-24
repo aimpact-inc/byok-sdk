@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   HOST_MCP_TASK_CONTEXT_CAPABILITY,
-  SEALED_PAYLOAD_CAPABILITY,
+  SEALED_CONTENT_CAPABILITY,
   createEnvelope,
   type Envelope,
 } from '@byok-sdk/protocol';
@@ -64,7 +64,7 @@ function notice(server: TestServer, scopeId: string, epoch = 1) {
 }
 
 /**
- * Wait until the daemon advertises `sealed-payload-v1`: `applyCapabilityDeclaration`
+ * Wait until the daemon advertises `sealed-content-v2`: `applyCapabilityDeclaration`
  * only enables it after `startDeviceMember` clears `memberResuming` and installs
  * the live `DeviceMemberKeyring`. Persisted custody `member-state` anchors earlier
  * (before `deletePending` and `entryHashes` finish), so awaiting custody leaves a
@@ -72,7 +72,7 @@ function notice(server: TestServer, scopeId: string, epoch = 1) {
  */
 function memberReady(server: TestServer): Promise<Envelope> {
   return server.waitFor(
-    (envelope) => envelope.type === 'conn.hello' && envelope.payload.capabilities.includes(SEALED_PAYLOAD_CAPABILITY),
+    (envelope) => envelope.type === 'conn.hello' && envelope.payload.capabilities.includes(SEALED_CONTENT_CAPABILITY),
   );
 }
 

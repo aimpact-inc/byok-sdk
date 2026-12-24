@@ -1,7 +1,7 @@
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 /**
  * #654 E3a: this daemon does not open sealed content, and it does not
- * advertise `sealed-payload-v1`. A Host that skips the gate can still send it
+ * advertise `sealed-content-v2`. A Host that skips the gate can still send it
  * a sealed offer or a sealed steer. The daemon never runs such an offer,
  * even when the task seals only its output and the instruction is plaintext:
  * it declines non-retryably. It drops the steer. The payloads are the golden
@@ -24,7 +24,9 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 const corpus = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
-  .map((raw) => JSON.parse(raw) as { type: MessageType; task_id: string; payload: Record<string, unknown> });
+  .map((raw) => JSON.parse(raw) as { type: MessageType; task_id: string; payload: Record<string, unknown> })
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => (line.payload.sealed as { v?: unknown } | undefined)?.v !== 1);
 const SEALED_OFFER_FORMS = [
   ['sealed resume', (payload: Record<string, unknown>) => (payload.session as { mode: string }).mode === 'resume' && payload.egressPolicy === undefined],
   ['sealed resume+egress', (payload: Record<string, unknown>) => (payload.session as { mode: string }).mode === 'resume' && payload.egressPolicy !== undefined],
@@ -73,7 +75,7 @@ describe('strict offer decline redelivery', () => {
   });
 });
 
-describe('sealed payload refusal on a daemon without sealed-payload-v1 (#654)', () => {
+describe('sealed payload refusal on a daemon without sealed-content-v2 (#654)', () => {
   it.each(sealedOffers)(
     'declines a %s task.offer (%s) non-retryably with the closed code sealed_key_unavailable and never starts a session',
     async (_form, _label, line) => {

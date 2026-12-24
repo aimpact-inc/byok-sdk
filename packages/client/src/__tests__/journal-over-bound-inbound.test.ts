@@ -31,7 +31,9 @@ import { TestServer } from './fixtures/test-server';
 const corpus = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
-  .map((raw) => JSON.parse(raw) as { type: MessageType; payload: Record<string, unknown> });
+  .map((raw) => JSON.parse(raw) as { type: MessageType; payload: Record<string, unknown> })
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => (line.payload.sealed as { v?: unknown } | undefined)?.v !== 1);
 
 const EVENTUAL_STATE_BUDGET_MS = 4_000;
 /** Above the inbound floor (415083 bytes) and the default record bound. */

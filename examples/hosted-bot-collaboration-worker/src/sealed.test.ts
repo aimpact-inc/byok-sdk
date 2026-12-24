@@ -3,7 +3,7 @@
  * submitter concludes with no SDK call settles its Turn in the same pass. Notifications are dropped and the clock is not
  * armed, so each pass is one `/host/passes` call.
  *
- * The device process has no E2EE member keyring, so it does not declare `sealed-payload-v1`, and the SDK's sealed lane
+ * The device process has no E2EE member keyring, so it does not declare `sealed-content-v2`, and the SDK's sealed lane
  * refuses the offer before its mailbox append. That refusal is the sealed lane's own admission check: the plain lane
  * would refuse the sealed fields instead, naming `submitSealedAgentExecution`. A sealed run on a device needs the hosted
  * E2EE member setup (#654), which this example does not have.
@@ -38,7 +38,7 @@ async function sealedAction(deviceId: string, agentId: string, schedule: SealedR
   const sealing = { scopeId: 'scope-1', epoch: 1, categories: ['task-input' as const] };
   const agentRef = template(deviceId, agentId).payload.agentRef;
   const sealed = await sealRoutineTemplate({ tenantId: 'tenant', scopeKey: Uint8Array.from({ length: 32 }, (_, index) => index), sealing,
-    chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, sender: 'A'.repeat(43), routineRef: { routineId, definitionVersion, notAfter },
+    chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, routineRef: { routineId, definitionVersion, notAfter },
     agentRef, instruction: sealedTestInstruction(prompt) });
   return { routineId, definitionVersion, schedule,
     sealed: { sealing, template: sealed, agentRef: { agentId: agentRef.agentId, profileRevision: agentRef.profileRevision }, notAfter } };
@@ -68,7 +68,7 @@ describe.skipIf(!RUN)('the Worker submitter lanes (#953)', () => {
       return row && row.tries > 0 ? row : undefined;
     }, SLOT_WAIT_MS);
     expect(tried).toMatchObject({ tries: 1, conclusion: null });
-    expect(tried.last_error).toMatch(/lacks durable Agent capabilities \(sealed-payload-v1\); refusing before mailbox append/u);
+    expect(tried.last_error).toMatch(/lacks durable Agent capabilities \(sealed-content-v2\); refusing before mailbox append/u);
     // Refused before the append, on either lane: the mailbox has no row for this task.
     expect(await h.mailbox(tried.task)).toEqual([]);
   }, SLOT_WAIT_MS + 120_000);

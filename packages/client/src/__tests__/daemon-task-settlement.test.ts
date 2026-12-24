@@ -514,7 +514,7 @@ describe('Daemon.whenTaskSettled', () => {
     const device = await web.approve(deviceId);
     await web.putScope('settlement-scope', [device], { categories: ['task-output'] });
     await d.start();
-    await server.waitFor((e) => e.type === 'conn.hello' && e.payload.capabilities.includes('sealed-payload-v1'));
+    await server.waitFor((e) => e.type === 'conn.hello' && e.payload.capabilities.includes('sealed-content-v2'));
     let opened!: () => void;
     const entered = new Promise<void>((resolve) => { opened = resolve; });
     let release!: () => void;

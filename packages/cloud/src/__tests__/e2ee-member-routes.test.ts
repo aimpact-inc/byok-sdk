@@ -16,7 +16,7 @@ import {
   E2EE_MEMBER_CHAIN_APPEND_OPERATION,
   E2EE_MEMBER_KEY_REGISTER_OPERATION,
   E2EE_SCOPE_KEY_PACKAGE_PUT_OPERATION,
-  SEALED_PAYLOAD_CAPABILITY,
+  SEALED_CONTENT_CAPABILITY,
   decodeEnvelope,
   type PairResponse,
 } from '@byok-sdk/protocol';
@@ -300,13 +300,13 @@ describe('E2EE member device routes', () => {
     expect(await answer(await env.read(unregistered, '/byok/e2ee/key-packages'))).toEqual({ status: 400, body: { error: 'coordination_input_invalid' } });
   });
 
-  it('sends the key package notice from the device put route to a recipient device with sealed-payload-v1', async () => {
+  it('sends the key package notice from the device put route to a recipient device with sealed-content-v2', async () => {
     const env = setup();
     const device = await env.pair(TENANT_A);
     const member = await newMember(device.deviceId);
     const sender = await newMember();
     expect((await env.write(device, '/byok/e2ee/member-key', E2EE_MEMBER_KEY_REGISTER_OPERATION, { member: member.bundle, mac: MAC })).status).toBe(200);
-    await env.base.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, capabilities: [SEALED_PAYLOAD_CAPABILITY] });
+    await env.base.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, capabilities: [SEALED_CONTENT_CAPABILITY] });
     const put = { packages: [await keyPackage(TENANT_A, sender, member, 1)] };
 
     expect(await answer(await env.write(device, '/byok/e2ee/key-packages', E2EE_SCOPE_KEY_PACKAGE_PUT_OPERATION, put)))

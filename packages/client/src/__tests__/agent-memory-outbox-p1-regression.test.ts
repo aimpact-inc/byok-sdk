@@ -22,6 +22,7 @@ import type {
   AgentMemoryFilesystemFileState,
   AgentMemoryWalk,
 } from '../daemon/agent-memory-filesystem';
+import { sealSigner } from '../../../core/src/__tests__/support/seal-signer';
 
 const encoder = new TextEncoder();
 
@@ -83,12 +84,14 @@ function taskContext(filesystem: AgentMemoryFilesystem, taskId: string, sessionR
 
 const grant = { grantRef: 'grant-memory', writerEpoch: 1, policyRevision: 'policy-r1' } as const;
 
+const SIGNER = await sealSigner();
+
 function memorySealer(lost: () => boolean = () => false): SealedTasks {
   const scopeKey = generateScopeKey();
   return new SealedTasks({
     keyring: {
-      scopeCategories: async () => ['memory-projection'], openingKey: async () => scopeKey, acceptHeader: async () => true,
-      sealingKey: async () => (lost() ? undefined : { scopeKey, epoch: 1, sender: 'm'.repeat(43), chainHead: { seq: 1, hash: `sha256:${'0'.repeat(64)}` } }),
+      scopeCategories: async () => ['memory-projection'], openingKey: async () => scopeKey, senderKey: async () => SIGNER.signingPublicJwk, acceptHeader: async () => true,
+      sealingKey: async () => (lost() ? undefined : { scopeKey, epoch: 1, sender: SIGNER, chainHead: { seq: 1, hash: `sha256:${'0'.repeat(64)}` } }),
     },
     tenantId: 'tenant-memory', deviceId: 'device-memory',
     blobs: { download: async () => { throw new Error('unused'); }, upload: async () => { throw new Error('unused'); } },

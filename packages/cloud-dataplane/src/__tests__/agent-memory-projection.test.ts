@@ -15,6 +15,9 @@ import {
   SKIP_DATAPLANE,
   SKIP_REASON,
 } from './support/dataplane';
+import { sealSigner } from '../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
 const TENANT = tenantId('tenant-agent-memory');
@@ -274,7 +277,7 @@ async function sealedInput(plain: PlainInput) {
     scopeKey: Uint8Array.from({ length: 32 }, (_, index) => index + 1),
     scope: { id: 'scope-agent-memory', epoch: 1 },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43),
+    sender: SIGNER,
     category: 'memory-projection',
     binding: {
       tenantId: plain.tenantId,
