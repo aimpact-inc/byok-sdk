@@ -208,6 +208,7 @@ export class ConnectionManager {
   private cursorInitialization: Promise<void> | undefined;
   private completionTail: Promise<void> = Promise.resolve();
   private readonly controlTails = new Map<string, Promise<void>>();
+  private readonly steerTails = new Map<string, Promise<void>>();
   /**
    * Design B: the ONE outbound queue holds `Envelope` OBJECTS,
    * never re-encoded/rebuilt strings, so a
@@ -947,15 +948,21 @@ export class ConnectionManager {
     // controls among themselves retain arrival order, except `task.cancel`:
     // it never waits behind an earlier control, whose handler may wait on a
     // runtime that never answers (#2304). Controls after it queue behind it.
+    // Only a later steer waits behind a `task.steer`: a runtime can take the
+    // text in only after the tool call that a later `task.approve` lets run.
     const controlKey = envelope.task_id !== undefined && envelope.type !== 'task.offer'
       ? envelope.task_id : undefined;
-    const prior = controlKey === undefined || envelope.type === 'task.cancel'
-      ? Promise.resolve() : (this.controlTails.get(controlKey) ?? Promise.resolve());
+    // With nothing ahead, `prior` settles at once, also for a steer: a
+    // `Promise.all` settles later, and another task's cancel would overtake.
+    const tails = envelope.type === 'task.steer' ? this.steerTails : this.controlTails;
+    const ahead = controlKey === undefined || envelope.type === 'task.cancel' ? undefined : this.controlTails.get(controlKey);
+    const steerAhead = controlKey === undefined || envelope.type !== 'task.steer' ? undefined : this.steerTails.get(controlKey);
+    const prior: Promise<unknown> = steerAhead === undefined ? ahead ?? Promise.resolve() : Promise.all([ahead, steerAhead]);
     const operation = prior.then(() => this.process(envelope, tracked));
     if (controlKey !== undefined) {
-      this.controlTails.set(controlKey, operation);
+      tails.set(controlKey, operation);
       void operation.finally(() => {
-        if (this.controlTails.get(controlKey) === operation) this.controlTails.delete(controlKey);
+        if (tails.get(controlKey) === operation) tails.delete(controlKey);
       });
     }
     this.processingChain = Promise.all([this.processingChain, operation]).then(() => undefined);

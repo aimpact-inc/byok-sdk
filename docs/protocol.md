@@ -924,7 +924,8 @@ A daemon-to-server report (wire v7, #2009): the device received this
 - `input_too_large`: the steer text is larger than the runtime accepts.
 - `steer_unsupported`: the runtime running the task cannot take a steer.
 - `task_not_active`: the task is not running on this device, for example it
-  already ended.
+  already ended, or its turn ended before the runtime took the text into the
+  conversation.
 
 `reason` is an open vocabulary (#1121), like the decline code: a well-formed
 reason this version does not know is accepted and kept, and
@@ -4841,8 +4842,10 @@ an already delivered identity is refused even after mailbox retention.
 - After a claim, `task.complete`, `task.fail` and `task.cancelled` echo that
   exact executor (§3.1). The Host rejects a missing or different identity.
 
-Independent inbound handlers retain per-task control order, with one
-exception: `task.cancel` does not wait for an earlier control of its task to
+Independent inbound handlers retain per-task control order, with two
+exceptions. Only a later `task.steer` waits for a `task.steer`: a runtime can
+take the text in only after a tool call that a later `task.approve` lets run.
+And `task.cancel` does not wait for an earlier control of its task to
 finish, and later controls of that task wait for the cancel (#2304). An
 earlier control can be waiting on the runtime, as a `task.steer` waits for the
 runtime to take its input, and a runtime that never answers would otherwise
