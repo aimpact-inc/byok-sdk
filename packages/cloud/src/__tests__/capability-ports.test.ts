@@ -12,7 +12,6 @@ import { createInProcessMailboxWake } from '../stores/in-memory/mailbox-wake';
 const PORTS = [
   { capability: CLOUD_CAPABILITIES.blobsContentProxy, names: ['blobContentProxy'] },
   { capability: CLOUD_CAPABILITIES.truthRecords, names: ['truthCommitter', 'truthObjectDownloads'] },
-  { capability: CLOUD_CAPABILITIES.agentMemoryProjection, names: ['agentMemoryProjectionAuthorizer', 'agentMemoryProjectionStore'] },
   // A store of the composition, so it travels in `cloud` (#2267).
   { capability: CLOUD_CAPABILITIES.e2eeMember, names: ['cloud.e2eeMember'] },
 ].map((row) => ({ ...row, ports: supply(row.names) }));
@@ -47,7 +46,7 @@ const without = (declaration: CapabilityDeclaration, capability: string): Capabi
   capabilities: declaration.capabilities.filter((name) => name !== capability && !name.startsWith(`${capability}.`)),
 });
 const all = fullCapabilityDeclaration(1, {
-  includeTruthRecords: true, includeAgentMemoryProjection: true, includeE2eeMember: true,
+  includeTruthRecords: true, includeE2eeMember: true,
 });
 const allPorts = Object.assign({}, ...PORTS.map((row) => row.ports)) as CapabilityPorts;
 

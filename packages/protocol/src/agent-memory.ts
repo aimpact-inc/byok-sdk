@@ -1,13 +1,10 @@
 /**
- * `@byok-sdk/protocol/agent-memory` — the Host-side Agent memory contract that both
- * `@byok-sdk/client` (the device) and `@byok-sdk/server/execution-core` (the Host)
- * use: the file and export shapes, the model path policy, the Host transport and
- * projection ports, and the memory error bases. It is zod-free so the embedded
+ * `@byok-sdk/protocol/agent-memory` — the Agent memory contract that `@byok-sdk/client`
+ * and the Host product share: the file and export shapes, the model path policy and
+ * the memory error bases. It is zod-free so the embedded
  * `@byok-sdk/client/agent-memory` entry stays schema-free, and it is its own entry
  * so the error classes have one runtime definition.
  */
-import type { AgentMemoryIntentCompletion, AgentMemoryIntentReservation } from './agent-memory-intent.js';
-import type { AgentMemoryProjectionMutation } from './agent-memory-projection.js';
 import type { AgentRef } from './messages-common.js';
 
 export class AgentMemoryError extends Error {
@@ -25,7 +22,7 @@ export class AgentMemoryValidationError extends AgentMemoryError {
 export interface AgentMemoryFile { readonly path: string; readonly revision: string; readonly byteCount: number; readonly content: string; }
 export interface AgentMemorySnapshot { readonly files: readonly AgentMemoryFile[]; readonly totalBytes: number; }
 
-/** Raw local-only Host result. Never send this through the redacted projection port. */
+/** Raw local-only Host result. It is not redacted: never send it to a hosted service. */
 export interface AgentMemoryExport extends AgentMemorySnapshot {
   /** Validated Host request, not proof of a globally current profile revision. */
   readonly requestedAgentRef: AgentRef;
@@ -53,39 +50,4 @@ export function validateAgentMemoryPath(value: unknown): string {
     throw new AgentMemoryValidationError('memory path must be MEMORY.md or notes/<safe-relative>.md');
   }
   return value;
-}
-
-/** Exactly what the daemon hands the Host transport for one fetch. */
-export interface AgentMemoryIntentFetchInput {
-  readonly intentId: string;
-  readonly agentRef: AgentRef;
-  /** `held`: a ledger slot is reserved; `none`: the Host must not release or change state. */
-  readonly reservation: AgentMemoryIntentReservation;
-}
-
-/**
- * Host-injected transport for Host-approved Agent memory intents. The Host
- * authenticates the device on its own routes; the SDK never sees an assertion.
- *
- * - `fetch` resolves with the Host's fetch answer (release / withheld /
- *   terminal / deferred) for exactly this intent and reservation.
- * - `complete` delivers one terminal completion and resolves with the Host's
- *   DURABLE readback for it.
- *
- * Both answers are copied into inert plain data and strictly parsed. A throw
- * from either is a transport failure: the notice is not acknowledged and a
- * redelivery retries. Neither is ever called while the Agent home is leased.
- */
-export interface AgentMemoryIntentTransport {
-  fetch(request: AgentMemoryIntentFetchInput): Promise<unknown>;
-  complete(completion: AgentMemoryIntentCompletion): Promise<unknown>;
-}
-
-/**
- * Optional bridge to a complete hosted client. It receives the canonical,
- * already-redacted protocol mutation only; the SDK intentionally owns no
- * consent, cloud transport, or raw-source upload fallback.
- */
-export interface AgentMemoryProjectionPort {
-  publish(input: Readonly<{ mutation: AgentMemoryProjectionMutation }>): Promise<{ readonly accepted: boolean }>;
 }

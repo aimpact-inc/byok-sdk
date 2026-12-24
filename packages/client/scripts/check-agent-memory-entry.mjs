@@ -34,7 +34,6 @@ assert.doesNotMatch(bundledEntry, /\bcreateDaemon\b/);
 assert.doesNotMatch(bundledEntry, /\bconnectControlClient\b/);
 assert.doesNotMatch(bundledEntry, /\bControlClient\b/);
 assert.doesNotMatch(bundledEntry, /control\.sock/);
-assert.doesNotMatch(bundledEntry, /snapshotAndProjectAgentMemory/);
 
 const agentMemory = await import(new URL('../dist/agent-memory/index.js', import.meta.url));
 assert.deepEqual(Object.keys(agentMemory).sort(), [

@@ -32,8 +32,6 @@
 //   ObjectUsageRebuildResult -> dist/cleanup.d.ts
 //   POSTGRES_STORE_EPOCH_UNSUPPORTED -> dist/stores/store-epoch.d.ts
 //   PostgresActivityStore -> dist/stores/activity.d.ts
-//   PostgresAgentMemoryProjectionStore -> dist/stores/agent-memory-projection.d.ts
-//   PostgresAgentMemoryProjectionStoreOptions -> dist/stores/agent-memory-projection.d.ts
 //   PostgresAgentMessageDraftStore -> dist/stores/agent-message-draft.d.ts
 //   PostgresApprovalTimelineStore -> dist/stores/approval-timeline.d.ts
 //   PostgresBoardStore -> dist/stores/core/board.d.ts
@@ -113,8 +111,6 @@
 //   ObjectStoreRequestError -> dist/stores/r2-blobs.d.ts
 //   POSTGRES_STORE_EPOCH_UNSUPPORTED -> dist/stores/store-epoch.d.ts
 //   PostgresActivityStore -> dist/stores/activity.d.ts
-//   PostgresAgentMemoryProjectionStore -> dist/stores/agent-memory-projection.d.ts
-//   PostgresAgentMemoryProjectionStoreOptions -> dist/stores/agent-memory-projection.d.ts
 //   PostgresAgentMessageDraftStore -> dist/stores/agent-message-draft.d.ts
 //   PostgresApprovalTimelineStore -> dist/stores/approval-timeline.d.ts
 //   PostgresBoardStore -> dist/stores/core/board.d.ts
@@ -302,8 +298,8 @@ export declare function createByokPool(options: ByokPoolOptions): ByokPool;
 // ==== @byok-sdk/cloud-dataplane dist/runtime.d.ts ====
 export { createByokPool } from './pool.js';
 export type { ByokPool, ByokPoolOptions } from './pool.js';
-export { PostgresDeviceDirectory, PostgresInboundDedupStore, PostgresNonceStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore, PostgresRequestReceiptStore, PostgresTaskAttemptStore, PostgresTaskSteerRefusalStore, PostgresTaskCancellationStore, PostgresActivityStore, PostgresAgentMessageDraftStore, PostgresApprovalTimelineStore, PostgresDeviceAssertionReplayAuthority, PostgresAgentMemoryProjectionStore, PostgresTaskRedactionStore, PostgresE2eeMemberStore, DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStore, createPostgresSaasHostStore, createPostgresCloudStores, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './stores/index.js';
-export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresObjectStorageOptions, PostgresRateLimitOptions, PostgresAgentMemoryProjectionStoreOptions, PostgresTaskRedactionStoreOptions, PostgresSaasHostStoreOptions, } from './stores/index.js';
+export { PostgresDeviceDirectory, PostgresInboundDedupStore, PostgresNonceStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore, PostgresRequestReceiptStore, PostgresTaskAttemptStore, PostgresTaskSteerRefusalStore, PostgresTaskCancellationStore, PostgresActivityStore, PostgresAgentMessageDraftStore, PostgresApprovalTimelineStore, PostgresDeviceAssertionReplayAuthority, PostgresTaskRedactionStore, PostgresE2eeMemberStore, DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStore, createPostgresSaasHostStore, createPostgresCloudStores, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './stores/index.js';
+export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresObjectStorageOptions, PostgresRateLimitOptions, PostgresTaskRedactionStoreOptions, PostgresSaasHostStoreOptions, } from './stores/index.js';
 export { DEFAULT_MAX_ATTEMPTS, DEFAULT_PRESIGN_TTL_SECONDS, DEFAULT_RETRY_DELAY_MS, MAX_PRESIGN_TTL_SECONDS, MIN_PRESIGN_TTL_SECONDS, ObjectStoreRequestError, R2_BLOB_ERROR_CODES, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore, } from './stores/index.js';
 export type { ObjectStoreFetch, R2BlobErrorCode, R2BlobStoreOptions } from './stores/index.js';
 export type { R2DeleteResult, R2ListedObject, R2ObjectMaintenance, R2ObjectMaintenanceOptions, R2ObjectPage, } from './stores/index.js';
@@ -326,25 +322,6 @@ export declare class PostgresActivityStore implements ActivityStore {
     settle(tenant: TenantId, taskId: string, terminalAt: string): Promise<ActivityTail>;
     read(tenant: TenantId, taskId: string, options?: ActivityReadOptions): Promise<ActivityTail | undefined>;
     collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-}
-// ==== @byok-sdk/cloud-dataplane dist/stores/agent-memory-projection.d.ts ====
-import { type AgentMemoryProjectionCommitInput, type AgentMemoryProjectionEraseResult, type AgentMemoryProjectionStore, type CloudCrypto } from '@byok-sdk/cloud';
-import { type AgentMemoryProjectionReceipt } from '@byok-sdk/protocol';
-import type { Clock, TenantId } from '@byok-sdk/core';
-import type { ByokPool } from '../pool.js';
-export interface PostgresAgentMemoryProjectionStoreOptions {
-    readonly pool: ByokPool;
-    readonly clock: Clock;
-    readonly crypto: Pick<CloudCrypto, 'randomUuid' | 'sha256'>;
-}
-export declare class PostgresAgentMemoryProjectionStore implements AgentMemoryProjectionStore {
-    #private;
-    constructor(options: PostgresAgentMemoryProjectionStoreOptions);
-    commit(input: AgentMemoryProjectionCommitInput): Promise<AgentMemoryProjectionReceipt>;
-    erase(input: {
-        readonly tenantId: TenantId;
-        readonly agentId: string;
-    }): Promise<AgentMemoryProjectionEraseResult>;
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/agent-message-draft.d.ts ====
 import type { Clock, TenantId } from '@byok-sdk/core';
@@ -597,8 +574,6 @@ export { PostgresApprovalTimelineStore } from './approval-timeline.js';
 export type { PostgresRateLimitOptions } from './rate-limiter.js';
 export { POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './store-epoch.js';
 export { PostgresTaskSteerRefusalStore } from './steer-refusals.js';
-export { PostgresAgentMemoryProjectionStore } from './agent-memory-projection.js';
-export type { PostgresAgentMemoryProjectionStoreOptions } from './agent-memory-projection.js';
 export { PostgresTaskRedactionStore } from './task-redaction.js';
 export { PostgresE2eeMemberStore } from './e2ee-member.js';
 export type { PostgresTaskRedactionStoreOptions } from './task-redaction.js';

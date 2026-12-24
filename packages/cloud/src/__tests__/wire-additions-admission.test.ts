@@ -102,7 +102,6 @@ const ENQUEUE: Partial<Record<MessageType, Enqueue>> = {
   'agent.content.read': (h, d, payload) => h.cloud.enqueueAgentContentRead(TENANT_A, d, { payload }),
   'agent.home.projection': (h, d, payload) => h.cloud.enqueueAgentHomeProjection(TENANT_A, d, payload),
   'agent.input.preparation': (h, d, payload) => h.cloud.enqueueInputPreparation(TENANT_A, d, payload),
-  'agent.memory.intent.available': (h, d, payload) => h.cloud.enqueueAgentMemoryIntentNotice(TENANT_A, d, payload),
   'e2ee.key_package.available': (h, d, payload) => h.cloud.enqueueScopeKeyPackageNotice(TENANT_A, d, payload),
   'task.steer': steerRunningTask,
 };
@@ -115,8 +114,8 @@ const ENQUEUE: Partial<Record<MessageType, Enqueue>> = {
  */
 const CLOUD_EMITTED: readonly MessageType[] = ['agent.message.disposition'];
 
-/** A gated server-to-daemon type this cloud has no Host enqueue for. */
-const NOT_HOSTED: readonly MessageType[] = ['provider.provisioning.available'];
+/** The gated server-to-daemon types this cloud has no Host enqueue for. */
+const NOT_HOSTED: readonly MessageType[] = ['provider.provisioning.available', 'agent.memory.intent.available'];
 
 const corpusPath = fileURLToPath(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url));
 const gatedLines = readFileSync(corpusPath, 'utf8')

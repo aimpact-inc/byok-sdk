@@ -284,11 +284,6 @@ export type {
   WebCryptoKey,
 } from './sealed-provider-secret.js';
 
-// Host-approved Agent memory intent identity digest
-export {
-  agentMemoryIntentOperationDigest,
-} from './agent-memory-intent.js';
-
 
 // Nonce signing domain (§6.2) — the one authority the daemon, the hosted
 // surface, and the reference server all sign/verify against.

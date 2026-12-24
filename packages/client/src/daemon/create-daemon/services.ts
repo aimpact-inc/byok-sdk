@@ -14,7 +14,7 @@ import { backoffCeilingMs } from '../deterministic-jitter.js';
 import type { DaemonMemoryBackendProofState } from '../daemon-lifecycle.js';
 import type { DaemonScope } from './scope.js';
 
-/** The daemon's lazily initialized local services: input preparation, the owned hosted journal and the Agent memory intent backend (#926). */
+/** The daemon's lazily initialized local services: input preparation, the owned hosted journal and the Agent memory backend (#926). */
 
 export function initializeInputPreparation(daemonScope: DaemonScope): Promise<void> {
   const { daemonState, config, inputPreparationLimits, storeDir, preparedToolSurface } = daemonScope;
@@ -83,8 +83,8 @@ export function initializeOwnedHostedStorage(daemonScope: DaemonScope): LocalTas
  * of: an Agent home, the secure memory filesystem on this platform, a backend
  * whose ledger write is a proven durable barrier, and — for the native backend
  * — runtime evidence that the Agent-home filesystem honors directory fsync (the
- * strict barrier would otherwise fail every write). Host-approved intents and
- * commit on success both need it; without it neither capability is advertised.
+ * strict barrier would otherwise fail every write). Commit on success
+ * needs it; without it the capability is not advertised.
  */
 type MemoryProof = {
   status: 'proven' | 'unproven' | 'refused' | undefined;
@@ -142,7 +142,6 @@ export async function initializeAgentMemoryBackend(scope: DaemonScope): Promise<
     }
     proof.candidate = candidate;
   } catch (error) {
-    if (config.agentMemoryIntents !== undefined) throw error;
     proof.status = 'refused';
     proof.state = 'refused';
     console.error(`[byok/client] agent memory backend refused: ${proofFailureKind(error)}`);

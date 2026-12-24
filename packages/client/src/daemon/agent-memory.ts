@@ -2,25 +2,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, existsSync, promises as fs, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 
-import {
-  AGENT_MEMORY_PROJECTION_CAPABILITY,
-  AGENT_MEMORY_PROJECTION_MAX_ORDERING_VALUE,
-  AGENT_MEMORY_PROJECTION_MAX_REDACTED_BYTES,
-  AgentMemoryProjectionMutationSchema,
-  type AgentMemoryProjectionMutation,
-  type AgentMemoryProjectionSealedMutation,
-} from '@byok-sdk/protocol';
 import { AGENT_MEMORY_MAX_FILE_BYTES, AGENT_MEMORY_MAX_SNAPSHOT_ENTRIES, AGENT_MEMORY_MAX_SNAPSHOT_BYTES as PROTOCOL_MEMORY_MAX_SNAPSHOT_BYTES, AGENT_MEMORY_MAX_SNAPSHOT_FILES as PROTOCOL_MEMORY_MAX_SNAPSHOT_FILES, RESIDENT_MEMORY_MAX_BYTES } from '@byok-sdk/protocol/constants';
 import { AGENT_HOME_INTERNAL_DIRECTORY, type AgentHomeLease, type AgentRef } from '../agent-home.js';
 import type { AgentMemoryFileObservation, AgentMemoryFilesystem, AgentMemoryFilesystemFileState, AgentMemoryRestoreCleanup, AgentMemoryRestoreRecord, AgentMemoryWalk, AgentMemoryWalkEntry } from './agent-memory-filesystem.js';
-import { AgentMemoryError, AgentMemoryValidationError, validateAgentMemoryPath, type AgentMemoryFile, type AgentMemoryProjectionPort, type AgentMemorySnapshot } from '@byok-sdk/protocol/agent-memory';
+import { AgentMemoryError, AgentMemoryValidationError, validateAgentMemoryPath, type AgentMemoryFile, type AgentMemorySnapshot } from '@byok-sdk/protocol/agent-memory';
 
 export const AGENT_MEMORY_AUDIT_FILENAME = 'agent-memory-audit-v1.jsonl';
-/** v2 is one atomically replaced state file, never an append-only log. */
-export const AGENT_MEMORY_OUTBOX_FILENAME = 'agent-memory-redacted-outbox-v2.json';
 export const AGENT_MEMORY_MAX_SNAPSHOT_BYTES = PROTOCOL_MEMORY_MAX_SNAPSHOT_BYTES;
 export const AGENT_MEMORY_MAX_SNAPSHOT_FILES = PROTOCOL_MEMORY_MAX_SNAPSHOT_FILES;
-/** One atomically replaced audit/outbox state must fit the cross-platform helper contract. */
+/** One atomically replaced internal state file must fit the cross-platform helper contract. */
 export const AGENT_MEMORY_MAX_LOCAL_LOG_BYTES = AGENT_MEMORY_MAX_SNAPSHOT_BYTES;
 
 const REVISION = /^sha256:[a-f0-9]{64}$/u;
@@ -30,7 +20,6 @@ const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const WINDOWS_ALIAS = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)|\.$/iu;
 const SECRET_LIKE = /(?:^|[-_.])(secret|token|credential|password|passwd|api[-_]?key|private[-_]?key|cookie)(?:$|[-_.])/iu;
 const encoder = new TextEncoder();
-const AGENT_MEMORY_PROJECTION_PUBLISH_TIMEOUT_MS = 10_000;
 
 /**
  * A complete snapshot cannot fit the bounded export contract. No partial result
@@ -48,19 +37,6 @@ export class AgentMemorySnapshotLimitError extends AgentMemoryValidationError {
 export class AgentMemoryIoError extends AgentMemoryError {
   constructor(message: string) { super(message); this.name = 'AgentMemoryIoError'; }
 }
-/**
- * The Agent home's redacted projection outbox is in a state format this build
- * does not read, such as the version 2 state of 0.32.0. The file is left as it
- * is: nothing reads, rewrites or deletes it, and projection stays refused until
- * an operator disposes of `.byok/` + {@link AGENT_MEMORY_OUTBOX_FILENAME}.
- */
-export class AgentMemoryOutboxVersionUnsupportedError extends AgentMemoryError {
-  constructor(readonly stateVersion: unknown) {
-    // Only a numeric version enters the message; the file's other content stays out of logs.
-    super(`Agent memory outbox state ${typeof stateVersion === 'number' ? `version ${stateVersion}` : 'without a numeric version'} is not supported; this build reads version 3 only and leaves the file untouched`);
-    this.name = 'AgentMemoryOutboxVersionUnsupportedError';
-  }
-}
 export class AgentMemoryRevisionConflictError extends AgentMemoryError {
   constructor(readonly expectedRevision: string, readonly actualRevision: string) {
     super(`Agent memory revision conflict: expected ${expectedRevision}, current ${actualRevision}`);
@@ -70,8 +46,8 @@ export class AgentMemoryRevisionConflictError extends AgentMemoryError {
 
 /**
  * The exact leased Agent home the memory primitives act on, and nothing else.
- * A task context is one (it carries these fields); a task-free Host intent
- * builds one from its own home lease with {@link agentMemoryHomeBinding}.
+ * A task context is one (it carries these fields); a task-free caller builds one
+ * from its own home lease with {@link agentMemoryHomeBinding}.
  */
 export interface AgentMemoryHomeBinding {
   readonly canonicalHome: string;
@@ -93,68 +69,6 @@ export interface AgentMemoryTaskContext {
   /** Optional task-scoped external root handle; omission selects the native Linux backend. */
   readonly filesystem?: AgentMemoryFilesystem;
 }
-/**
- * Embedder-owned redaction authority. Its output is opaque bytes: the local
- * relative paths, source revisions, and raw source content never enter the
- * outbox or projection port.
- */
-export interface AgentMemoryRedactor {
-  redact(input: Readonly<AgentMemorySnapshot>): Promise<Uint8Array> | Uint8Array;
-}
-/** Host-issued projection binding; no model-provided consent boolean exists. */
-export interface AgentMemoryProjectionGrant {
-  readonly grantRef: AgentMemoryProjectionMutation['grantRef'];
-  readonly writerEpoch: AgentMemoryProjectionMutation['writerEpoch'];
-  readonly policyRevision: AgentMemoryProjectionMutation['policyRevision'];
-  /**
-   * The Agent scope this writer epoch seals its snapshots under (#1045 C4).
-   * It is fixed for the epoch: the Host issues a higher epoch to change it.
-   * With it, a snapshot is only ever sent sealed.
-   */
-  readonly sealing?: { readonly scopeId: string; readonly epoch: number };
-}
-
-/** Seals one projection snapshot under a grant's Agent scope; `undefined` when the scope or its key is not usable. */
-export interface AgentMemoryProjectionSealer {
-  sealMemoryProjection(input: {
-    readonly sealing: { readonly scopeId: string; readonly epoch: number };
-    readonly agentRef: AgentRef;
-    readonly identity: { readonly agentId: string; readonly writerEpoch: number; readonly sourceSeq: number; readonly mutationId: string };
-    readonly redactedBytes: string;
-  }): Promise<AgentMemoryProjectionSealedMutation['sealed'] | undefined>;
-}
-export interface AgentMemoryRedactedOutboxRecord {
-  readonly version: 2;
-  readonly mutation: AgentMemoryProjectionMutation;
-  readonly createdAt: string;
-}
-/**
- * Replay exposes only ordering metadata. The redacted mutation body remains in
- * the durable outbox and is never copied into a task-close error or outcome.
- */
-export type AgentMemoryProjectionReplayDrainedOutcome = Readonly<{ readonly status: 'drained' }>;
-export type AgentMemoryProjectionReplayPendingOutcome = Readonly<{
-  readonly status: 'pending';
-  readonly writerEpoch: number;
-  readonly sourceSeq: number;
-  readonly mutationId: string;
-}>;
-export type AgentMemoryProjectionReplayOutcome = AgentMemoryProjectionReplayDrainedOutcome | AgentMemoryProjectionReplayPendingOutcome;
-const DRAINED_AGENT_MEMORY_PROJECTION_REPLAY: AgentMemoryProjectionReplayDrainedOutcome = Object.freeze({ status: 'drained' as const });
-export class AgentMemoryProjectionReplayPendingError extends AgentMemoryError {
-  constructor(readonly outcome: AgentMemoryProjectionReplayPendingOutcome) {
-    super('Agent memory projection replay remains pending');
-    this.name = 'AgentMemoryProjectionReplayPendingError';
-  }
-}
-/** Every member is mandatory before network projection is permitted. */
-export interface AgentMemoryHostedProjection {
-  readonly capability?: typeof AGENT_MEMORY_PROJECTION_CAPABILITY;
-  readonly grant?: AgentMemoryProjectionGrant;
-  readonly redactor?: AgentMemoryRedactor;
-  readonly port?: AgentMemoryProjectionPort;
-}
-
 function digestBytes(content: Uint8Array): string { return `sha256:${createHash('sha256').update(content).digest('hex')}`; }
 function digest(content: string): string { return digestBytes(encoder.encode(content)); }
 function nonEmpty(value: unknown): value is string { return typeof value === 'string' && value.length > 0 && !/[\u0000\r\n]/u.test(value); }
@@ -190,7 +104,7 @@ export function isAgentMemorySecureFilesystemAvailable(externalHelperConfigured 
     && typeof fsConstants.O_NONBLOCK === 'number'
     && existsSync(SECURE_DIRECTORY_DESCRIPTOR_ROOT);
   // The Windows helper proves reparse containment, not OS/power recovery; the
-  // intent backend keeps that distinction (`strictLedgerBarrier`).
+  // memory backend keeps that distinction (`strictLedgerBarrier`).
   return nativeLinux || (externalHelperConfigured
     && (process.platform === 'darwin' || (process.platform === 'win32' && process.arch === 'x64')));
 }
@@ -461,35 +375,26 @@ async function recordAuditWarning(context: AgentMemoryTaskContext, kind: 'recall
 }
 
 const agentMemoryHomeQueues = new Map<string, Promise<void>>();
-const agentMemoryProjectionTransactionQueues = new Map<string, Promise<void>>();
 
-async function exclusiveAgentMemoryHomeQueue<T>(queues: Map<string, Promise<void>>, home: string, fn: () => Promise<T>): Promise<T> {
-  const previous = queues.get(home) ?? Promise.resolve();
+async function exclusiveAgentMemoryHome<T>(home: string, fn: () => Promise<T>): Promise<T> {
+  const previous = agentMemoryHomeQueues.get(home) ?? Promise.resolve();
   let release!: () => void;
   const next = new Promise<void>((resolve) => { release = resolve; });
-  queues.set(home, next);
+  agentMemoryHomeQueues.set(home, next);
   await previous;
   try {
     return await fn();
   } finally {
     release();
-    if (queues.get(home) === next) queues.delete(home);
+    if (agentMemoryHomeQueues.get(home) === next) agentMemoryHomeQueues.delete(home);
   }
 }
 
-async function exclusiveAgentMemoryHome<T>(home: string, fn: () => Promise<T>): Promise<T> {
-  return exclusiveAgentMemoryHomeQueue(agentMemoryHomeQueues, home, fn);
-}
-
-async function exclusiveAgentMemoryProjectionTransaction<T>(home: string, fn: () => Promise<T>): Promise<T> {
-  return exclusiveAgentMemoryHomeQueue(agentMemoryProjectionTransactionQueues, home, fn);
-}
-
 // ---------------------------------------------------------------------------
-// Task-free home-binding entry (Host-approved Agent memory intents)
+// Task-free home-binding entry
 //
-// A Host intent has no task, session or runtime; the caller holds the SAME
-// task-free Agent-home writer lease `agent.home.projection` uses. These entry
+// The caller has no task, session or runtime and holds an exclusive Agent-home
+// lease. These entry
 // points take only the leased home binding and reuse the exact pinned
 // primitives the task path uses. `AgentMemoryTaskContext` is not loosened: the
 // task path still builds from it and still requires every task field.
@@ -629,7 +534,7 @@ export interface AgentMemoryHomeCompareAndSwap {
  * install new bytes (replace compares before the temp file, before its write
  * and after it; delete compares twice before its tombstone rename), so a
  * conflict means this call renamed nothing. Its directory fsync is strict, as
- * for the intent ledger: a success proves the rename reached the directory on
+ * for the commit record: a success proves the rename reached the directory on
  * disk, and an `EINVAL`/`EPERM` refusal after it throws {@link AgentMemoryIoError}.
  */
 export async function compareAndSwapAgentMemoryHomeFile(binding: AgentMemoryHomeBinding, input: AgentMemoryHomeCompareAndSwap): Promise<AgentMemoryFilesystemFileState> {
@@ -864,11 +769,11 @@ export async function probeAgentMemoryStrictDirectorySync(directory: string): Pr
 
 /**
  * The one size check of the resident `MEMORY.md` (#1439), shared by
- * `memory_save` and Host intents: new content over `RESIDENT_MEMORY_MAX_BYTES`
+ * `memory_save` and the commit store: new content over `RESIDENT_MEMORY_MAX_BYTES`
  * is refused. Only the new content is checked, so an over-limit file can be
  * replaced by a smaller one. A `notes/` file keeps `AGENT_MEMORY_MAX_FILE_BYTES`.
  */
-export function assertResidentMemoryWithinLimit(relativePath: string, content: string): void {
+function assertResidentMemoryWithinLimit(relativePath: string, content: string): void {
   if (relativePath !== 'MEMORY.md') return;
   const byteCount = Buffer.byteLength(content, 'utf8');
   if (byteCount <= RESIDENT_MEMORY_MAX_BYTES) return;
@@ -893,7 +798,6 @@ async function measuredForSave<T>(measure: () => Promise<T>): Promise<T> {
  * The total check of `memory_save` (#1474), against the limits every snapshot
  * enforces: a replace that would take the home past one is refused. Only growth
  * is, so a home already over can still shrink, and a delete is never checked.
- * Host intents do not pass here: their refusal codes are a closed set with no fit.
  */
 async function assertSaveWithinSnapshotLimits(context: AgentMemoryHomeBinding, relativePath: string, content: string): Promise<void> {
   const paths = new Set(['MEMORY.md', ...await measuredForSave(() => memoryNotePaths(context))]);
@@ -1044,242 +948,4 @@ export async function captureAgentMemorySnapshot(input: AgentMemoryTaskContext):
     files: snapshot.files.map((file) => ({ path: file.path, revision: file.revision, byteCount: file.byteCount })),
   }));
   return snapshot;
-}
-
-function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
-  if (left.byteLength !== right.byteLength) return false;
-  return left.every((value, index) => value === right[index]);
-}
-
-/** Canonical local-only raw form used solely to reject an obvious identity redactor. */
-function rawSnapshotBytes(snapshot: AgentMemorySnapshot): Uint8Array {
-  return encoder.encode(JSON.stringify({
-    files: snapshot.files.map((file) => ({ path: file.path, revision: file.revision, byteCount: file.byteCount, content: file.content })),
-  }));
-}
-
-function redactedBytes(raw: AgentMemorySnapshot, candidate: Uint8Array): Uint8Array {
-  if (!(candidate instanceof Uint8Array)) throw new AgentMemoryError('redactor must return Uint8Array bytes');
-  const bytes = candidate.slice();
-  if (bytes.byteLength > AGENT_MEMORY_PROJECTION_MAX_REDACTED_BYTES) throw new AgentMemoryError('redacted snapshot exceeds bounded projection bytes');
-  if (bytesEqual(bytes, rawSnapshotBytes(raw))) throw new AgentMemoryError('identity/pass-through redactor is forbidden');
-  return bytes;
-}
-
-interface OutboxHighWater { readonly writerEpoch: number; readonly sourceSeq: number; }
-/** The form the current writer epoch projects in: `null` is plaintext. */
-type OutboxSealing = { readonly scopeId: string; readonly epoch: number } | null;
-interface OutboxState {
-  readonly version: 3;
-  readonly currentWriterEpoch: number;
-  /** Fixed for the writer epoch and kept after its pending records drain. */
-  readonly sealing: OutboxSealing;
-  /** Retained after compaction so a restart cannot reset the current epoch. */
-  readonly highWater: readonly OutboxHighWater[];
-  /** Redacted immutable mutations only, in source-sequence order. */
-  readonly pending: readonly AgentMemoryRedactedOutboxRecord[];
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
-function exactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  const actual = Object.keys(value).sort(); const expected = [...keys].sort();
-  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
-}
-function validOrderingValue(value: unknown, allowZero = false): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= (allowZero ? 0 : 1) && value <= AGENT_MEMORY_PROJECTION_MAX_ORDERING_VALUE;
-}
-function freezeOutboxRecord(value: unknown): AgentMemoryRedactedOutboxRecord {
-  if (!isPlainRecord(value) || !exactKeys(value, ['version', 'mutation', 'createdAt']) || value.version !== 2 || typeof value.createdAt !== 'string' || value.createdAt.length === 0 || /[\u0000\r\n]/u.test(value.createdAt)) throw new AgentMemoryError('Agent memory outbox state is invalid');
-  const mutation = AgentMemoryProjectionMutationSchema.safeParse(value.mutation);
-  if (!mutation.success) throw new AgentMemoryError('Agent memory outbox state is invalid');
-  return Object.freeze({ version: 2 as const, mutation: Object.freeze(mutation.data), createdAt: value.createdAt });
-}
-function grantSealing(grant: AgentMemoryProjectionGrant): OutboxSealing {
-  return grant.sealing === undefined ? null : Object.freeze({ scopeId: grant.sealing.scopeId, epoch: grant.sealing.epoch });
-}
-function sameSealing(left: OutboxSealing, right: OutboxSealing): boolean {
-  return left === null || right === null ? left === right : left.scopeId === right.scopeId && left.epoch === right.epoch;
-}
-function freezeOutboxSealing(value: unknown): OutboxSealing {
-  if (value === null) return null;
-  if (!isPlainRecord(value) || !exactKeys(value, ['scopeId', 'epoch']) || typeof value.scopeId !== 'string' || value.scopeId.length === 0 || !validOrderingValue(value.epoch)) throw new AgentMemoryError('Agent memory outbox state is invalid');
-  return Object.freeze({ scopeId: value.scopeId, epoch: value.epoch });
-}
-function freezeOutboxState(value: unknown): OutboxState {
-  if (isPlainRecord(value) && value.version !== 3) throw new AgentMemoryOutboxVersionUnsupportedError(value.version);
-  if (!isPlainRecord(value) || !exactKeys(value, ['version', 'currentWriterEpoch', 'sealing', 'highWater', 'pending']) || value.version !== 3 || !validOrderingValue(value.currentWriterEpoch) || !Array.isArray(value.highWater) || !Array.isArray(value.pending)) throw new AgentMemoryError('Agent memory outbox state is invalid');
-  const sealing = freezeOutboxSealing(value.sealing);
-  if (value.highWater.length > 1 || value.pending.length > 1) throw new AgentMemoryError('Agent memory outbox state is invalid');
-  const highWater = value.highWater.map((entry): OutboxHighWater => {
-    if (!isPlainRecord(entry) || !exactKeys(entry, ['writerEpoch', 'sourceSeq']) || !validOrderingValue(entry.writerEpoch) || !validOrderingValue(entry.sourceSeq, true)) throw new AgentMemoryError('Agent memory outbox state is invalid');
-    if (entry.writerEpoch !== value.currentWriterEpoch) throw new AgentMemoryError('Agent memory outbox state is invalid');
-    return Object.freeze({ writerEpoch: entry.writerEpoch, sourceSeq: entry.sourceSeq });
-  }).sort((left, right) => left.writerEpoch - right.writerEpoch);
-  const pending = value.pending.map(freezeOutboxRecord).sort((left, right) => left.mutation.sourceSeq - right.mutation.sourceSeq);
-  const seenEpochs = new Set<number>(); const highWaterByEpoch = new Map<number, number>();
-  for (const entry of highWater) {
-    if (seenEpochs.has(entry.writerEpoch)) throw new AgentMemoryError('Agent memory outbox state is invalid');
-    seenEpochs.add(entry.writerEpoch); highWaterByEpoch.set(entry.writerEpoch, entry.sourceSeq);
-  }
-  const mutationIds = new Set<string>(); const sourceSeqs = new Set<number>();
-  for (const record of pending) {
-    if (record.mutation.writerEpoch !== value.currentWriterEpoch || mutationIds.has(record.mutation.mutationId) || sourceSeqs.has(record.mutation.sourceSeq) || record.mutation.sourceSeq > (highWaterByEpoch.get(record.mutation.writerEpoch) ?? 0)) throw new AgentMemoryError('Agent memory outbox state is invalid');
-    mutationIds.add(record.mutation.mutationId); sourceSeqs.add(record.mutation.sourceSeq);
-  }
-  return Object.freeze({ version: 3 as const, currentWriterEpoch: value.currentWriterEpoch, sealing, highWater: Object.freeze(highWater), pending: Object.freeze(pending) });
-}
-function outboxStateJson(state: OutboxState): string {
-  return JSON.stringify({ version: state.version, currentWriterEpoch: state.currentWriterEpoch, sealing: state.sealing, highWater: state.highWater, pending: state.pending });
-}
-function initialOutboxState(grant: AgentMemoryProjectionGrant): OutboxState { return freezeOutboxState({ version: 3, currentWriterEpoch: grant.writerEpoch, sealing: grantSealing(grant), highWater: [], pending: [] }); }
-function stateWithHighWater(state: OutboxState, writerEpoch: number, sourceSeq: number, pending: readonly AgentMemoryRedactedOutboxRecord[]): OutboxState {
-  if (writerEpoch !== state.currentWriterEpoch) throw new AgentMemoryError('Agent memory outbox state is invalid');
-  return freezeOutboxState({ version: 3, currentWriterEpoch: state.currentWriterEpoch, sealing: state.sealing, highWater: [Object.freeze({ writerEpoch, sourceSeq })], pending });
-}
-
-async function publishAgentMemoryProjection(port: AgentMemoryProjectionPort, mutation: AgentMemoryProjectionMutation): Promise<{ readonly accepted: boolean }> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await new Promise<{ readonly accepted: boolean }>((resolve, reject) => {
-      timer = setTimeout(
-        () => reject(new AgentMemoryError('Agent memory projection publish timed out')),
-        AGENT_MEMORY_PROJECTION_PUBLISH_TIMEOUT_MS,
-      );
-      try {
-        Promise.resolve(port.publish(Object.freeze({ mutation }))).then(resolve, reject);
-      } catch (error) {
-        reject(error);
-      }
-    });
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
-}
-
-export class AgentMemoryRedactedOutbox {
-  private state!: OutboxState;
-  private fileRevision!: string;
-  private writeTail: Promise<void> = Promise.resolve();
-  private constructor(
-    private readonly context: AgentMemoryTaskContext,
-    private readonly grant: AgentMemoryProjectionGrant,
-    readonly filePath: string,
-    private readonly sealer: AgentMemoryProjectionSealer | undefined,
-  ) {}
-  static async open(input: AgentMemoryTaskContext, grant: AgentMemoryProjectionGrant, sealer?: AgentMemoryProjectionSealer): Promise<AgentMemoryRedactedOutbox> {
-    const context = taskContext(input);
-    const outbox = new AgentMemoryRedactedOutbox(context, grant, path.join(context.canonicalHome, AGENT_HOME_INTERNAL_DIRECTORY, AGENT_MEMORY_OUTBOX_FILENAME), sealer);
-    await outbox.load(); await outbox.admitGrant();
-    return outbox;
-  }
-  pending(): readonly AgentMemoryRedactedOutboxRecord[] { return this.state.pending; }
-  async append(bytes: Uint8Array): Promise<AgentMemoryRedactedOutboxRecord> { return this.exclusive(async () => {
-    if (this.state.currentWriterEpoch !== this.grant.writerEpoch) throw new AgentMemoryError('Agent memory outbox writer epoch is stale');
-    if (this.state.pending.length > 0) throw new AgentMemoryError('Agent memory outbox has pending projection mutations');
-    const currentHighWater = this.state.highWater[0]?.sourceSeq ?? 0;
-    if (currentHighWater >= AGENT_MEMORY_PROJECTION_MAX_ORDERING_VALUE) throw new AgentMemoryError('Agent memory outbox source sequence is exhausted');
-    const sourceSeq = currentHighWater + 1;
-    const mutationId = randomUUID();
-    const redacted = Buffer.from(bytes).toString('base64url');
-    const mutation = AgentMemoryProjectionMutationSchema.parse({
-      taskId: this.context.taskId, agentRef: this.context.agentRef, sessionRef: this.context.sessionRef, runtimeId: this.context.runtimeId,
-      grantRef: this.grant.grantRef, writerEpoch: this.grant.writerEpoch, sourceSeq, mutationId, policyRevision: this.grant.policyRevision,
-      ...(this.grant.sealing === undefined
-        ? { snapshot: { redactedHash: digestBytes(bytes), redactedByteCount: bytes.byteLength, redactedBytes: redacted } }
-        : { sealed: await this.seal(this.grant.sealing, { agentId: this.context.agentRef.agentId, writerEpoch: this.grant.writerEpoch, sourceSeq, mutationId }, redacted) }),
-    });
-    const record: AgentMemoryRedactedOutboxRecord = Object.freeze({ version: 2, mutation: Object.freeze(mutation), createdAt: new Date().toISOString() });
-    await this.persist(stateWithHighWater(this.state, mutation.writerEpoch, mutation.sourceSeq, [record]));
-    return record;
-  }); }
-  /** A grant with `sealing` gets a sealed snapshot or none; the snapshot never goes out in plaintext. */
-  private async seal(
-    sealing: NonNullable<AgentMemoryProjectionGrant['sealing']>,
-    identity: { readonly agentId: string; readonly writerEpoch: number; readonly sourceSeq: number; readonly mutationId: string },
-    redactedBytes: string,
-  ): Promise<AgentMemoryProjectionSealedMutation['sealed']> {
-    const sealed = await this.sealer?.sealMemoryProjection({ sealing, agentRef: this.context.agentRef, identity, redactedBytes });
-    if (sealed === undefined) throw new AgentMemoryError('Agent memory projection cannot be sealed under its grant');
-    return sealed;
-  }
-  async replay(port: AgentMemoryProjectionPort): Promise<AgentMemoryProjectionReplayOutcome> { return this.exclusive(async () => {
-    for (const record of this.pending()) {
-      // One writer epoch has one form. A pending record of another form stops the outbox unsent.
-      const { sealed } = record.mutation;
-      if (!sameSealing(sealed === undefined ? null : { scopeId: sealed.scope.id, epoch: sealed.scope.epoch }, this.state.sealing)) {
-        throw new AgentMemoryError('Agent memory outbox record does not match its grant sealing');
-      }
-      if (!(await publishAgentMemoryProjection(port, record.mutation)).accepted) {
-        return Object.freeze({
-          status: 'pending' as const,
-          writerEpoch: record.mutation.writerEpoch,
-          sourceSeq: record.mutation.sourceSeq,
-          mutationId: record.mutation.mutationId,
-        });
-      }
-      // An accepted mutation is compacted atomically, while the epoch's
-      // high-water remains durable across restart.
-      await this.persist(freezeOutboxState({
-        version: 3, currentWriterEpoch: this.state.currentWriterEpoch, sealing: this.state.sealing, highWater: this.state.highWater,
-        pending: this.state.pending.filter((candidate) => candidate.mutation.mutationId !== record.mutation.mutationId),
-      }));
-    }
-    return DRAINED_AGENT_MEMORY_PROJECTION_REPLAY;
-  }); }
-  private async load(): Promise<void> {
-    const current = await readInternalFile(this.context, AGENT_MEMORY_OUTBOX_FILENAME);
-    this.fileRevision = current.revision;
-    this.state = current.exists ? this.loadBody(current.content) : initialOutboxState(this.grant);
-  }
-  private loadBody(body: string): OutboxState {
-    try { return freezeOutboxState(JSON.parse(body) as unknown); }
-    catch (error) {
-      if (error instanceof AgentMemoryOutboxVersionUnsupportedError) throw error;
-      throw new AgentMemoryError('Agent memory outbox state is invalid');
-    }
-  }
-  private async admitGrant(): Promise<void> {
-    if (this.grant.writerEpoch < this.state.currentWriterEpoch) throw new AgentMemoryError('Agent memory outbox writer epoch is stale');
-    if (this.grant.writerEpoch === this.state.currentWriterEpoch) {
-      if (!sameSealing(grantSealing(this.grant), this.state.sealing)) throw new AgentMemoryError('Agent memory projection grant sealing does not match its writer epoch');
-      return;
-    }
-    // A newer host-issued writer epoch explicitly supersedes an undelivered
-    // prior epoch. One atomic replacement clears its pending body and all old
-    // high-water; its first source sequence is one. Same-epoch opens cannot
-    // reset either pending state or the current epoch's high-water.
-    await this.persist(initialOutboxState(this.grant));
-  }
-  private async persist(next: OutboxState): Promise<void> {
-    const replaced = await replaceInternalFile(this.context, AGENT_MEMORY_OUTBOX_FILENAME, this.fileRevision, outboxStateJson(next));
-    this.fileRevision = replaced.revision; this.state = next;
-  }
-  private async exclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const previous = this.writeTail; let release!: () => void;
-    this.writeTail = new Promise<void>((resolve) => { release = resolve; }); await previous;
-    try { return await fn(); } finally { release(); }
-  }
-}
-
-/** Missing capability, grant, redactor, or port has exactly zero network side effects. */
-export async function snapshotAndProjectAgentMemory(input: AgentMemoryTaskContext, projection: AgentMemoryHostedProjection | undefined, sealer?: AgentMemoryProjectionSealer): Promise<void> {
-  if (projection?.capability !== AGENT_MEMORY_PROJECTION_CAPABILITY || !projection.grant || !projection.redactor || !projection.port) return;
-  const context = taskContext(input);
-  const { grant, redactor, port } = projection;
-  await exclusiveAgentMemoryProjectionTransaction(context.canonicalHome, async () => {
-    // The outbox is one CAS-replaced authority per Agent home. Keep open,
-    // replay, snapshot/redaction, append, and trailing replay in one
-    // transaction so independently closing sessions cannot load the same file
-    // revision and lose the later projection to a revision conflict.
-    const outbox = await AgentMemoryRedactedOutbox.open(context, grant, sealer);
-    // Pending redacted mutations retain their original task/session/runtime/grant
-    // binding. Drain them before touching local source files or minting a newer
-    // sequence, so an offline replay cannot create a source-sequence gap.
-    const initialReplay = await outbox.replay(port);
-    if (initialReplay.status === 'pending') throw new AgentMemoryProjectionReplayPendingError(initialReplay);
-    const snapshot = await captureAgentMemorySnapshot(context);
-    await outbox.append(redactedBytes(snapshot, await redactor.redact(snapshot)));
-    const trailingReplay = await outbox.replay(port);
-    if (trailingReplay.status === 'pending') throw new AgentMemoryProjectionReplayPendingError(trailingReplay);
-  });
 }

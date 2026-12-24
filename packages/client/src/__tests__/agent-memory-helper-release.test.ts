@@ -107,12 +107,11 @@ describe.skipIf(!hasAgentMemoryHelperBuild())('SDK Agent memory helper release c
     expect(agentMemoryHelperDigest(signed, arch)).not.toBe(agentMemoryHelperDigest(source, arch));
   });
 
-  (process.platform === 'darwin' ? it : it.skip)('grants both proofs only to the SDK artifact and opens a new durable home', async () => {
+  (process.platform === 'darwin' ? it : it.skip)('grants the barrier proof only to the SDK artifact and opens a new durable home', async () => {
     const bin = resolveAgentMemoryFilesystemHelper();
     expect(verifyAgentMemoryFilesystemHelper(bin)).toBe(bin);
     expect(() => verifyAgentMemoryFilesystemHelper('/bin/sh')).toThrow('SDK release artifact');
     const backend = helperAgentMemoryBackend(bin, os.tmpdir());
-    expect(backend.conflictProvesNoRename).toBe(true);
     expect(backend.strictLedgerBarrier).toBe(true);
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-helper-release-home-'));
     roots.push(root);
@@ -120,9 +119,9 @@ describe.skipIf(!hasAgentMemoryHelperBuild())('SDK Agent memory helper release c
     try {
       const filesystem = await backend.openFilesystem!(binding.lease);
       try {
-        const old = await filesystem.read('.byok/agent-memory-intents-v1.json', 1024 * 1024);
-        await filesystem.replace('.byok/agent-memory-intents-v1.json', old.revision, 'x'.repeat(1024 * 1024), 1024 * 1024);
-        expect((await filesystem.read('.byok/agent-memory-intents-v1.json', 1024 * 1024)).byteCount).toBe(1024 * 1024);
+        const old = await filesystem.read('.byok/agent-memory-commit-v1.json', 1024 * 1024);
+        await filesystem.replace('.byok/agent-memory-commit-v1.json', old.revision, 'x'.repeat(1024 * 1024), 1024 * 1024);
+        expect((await filesystem.read('.byok/agent-memory-commit-v1.json', 1024 * 1024)).byteCount).toBe(1024 * 1024);
       } finally { await filesystem.close(); }
     } finally { await binding.lease.release(); }
   });

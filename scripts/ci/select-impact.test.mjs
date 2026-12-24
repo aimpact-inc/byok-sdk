@@ -402,7 +402,7 @@ test('a platform family is selected only by a path it owns', () => {
   const owned = {
     'agent-memory-export-linux': 'packages/client/src/daemon/agent-memory-export.ts',
     'agent-memory-helper-non-darwin': 'packages/client/native/agent-memory-fs/src/main.rs',
-    'agent-memory-helper': 'packages/client/src/daemon/agent-memory-intent.ts',
+    'agent-memory-helper': 'packages/client/src/daemon/agent-memory-commit.ts',
     'execution-recovery-native': 'packages/client/src/daemon/journal/sqlite-journal.ts',
     'adapter-lifecycle-smoke': 'packages/client/src/adapters/codex/codex-adapter.ts',
     'windows-client': 'packages/client/src/daemon/auth-manager.ts',

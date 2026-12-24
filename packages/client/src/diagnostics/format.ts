@@ -184,8 +184,6 @@ export function formatDaemonEventLine(event: DaemonEvent): string {
       ].filter((part): part is string => part !== undefined);
       return parts.join(' ');
     }
-    case 'agent-memory-intent-integrity':
-      return `${prefix} agent-memory-intent-integrity intentId=${event.intentId} disposition=${event.disposition}`;
     case 'runtime-disposal-failed':
       return `${prefix} runtime-disposal-failed taskId=${quote(event.taskId)} runtime=${event.runtimeId} stage=${event.stage} reason=${quote(event.reason)}`;
     case 'execution-record': {

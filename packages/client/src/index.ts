@@ -251,24 +251,10 @@ export type {
   ProviderProvisioningNoticeFailureReason,
 } from './daemon/provider-provisioning.js';
 export {
-  AgentMemoryIntentNoticeError,
-  AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS,
-} from './daemon/agent-memory-intent.js';
-export type {
-  AgentMemoryIntentNoticeFailureReason,
-} from './daemon/agent-memory-intent.js';
-export {
   AgentMemorySnapshotLimitError,
-  AgentMemoryOutboxVersionUnsupportedError,
   AgentMemoryRevisionConflictError,
   isAgentMemorySecureFilesystemAvailable,
   AGENT_MEMORY_AUDIT_FILENAME,
-  AGENT_MEMORY_OUTBOX_FILENAME,
-} from './daemon/agent-memory.js';
-export type {
-  AgentMemoryRedactor,
-  AgentMemoryProjectionGrant,
-  AgentMemoryHostedProjection,
 } from './daemon/agent-memory.js';
 export type {
   AgentEgressLaneStatus,

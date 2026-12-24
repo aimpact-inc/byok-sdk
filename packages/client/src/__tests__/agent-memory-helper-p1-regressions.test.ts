@@ -143,7 +143,6 @@ describe('Agent memory helper P1 regressions', () => {
         productId: 'agent-memory-linux-helper-regression-guard',
         serverUrl: 'http://localhost:1',
         agentHome: { hostStorageRoot: path.join(process.cwd(), '.tmp-agent-memory-linux-helper-home') },
-        agentMemory: {},
         ...{ agentMemoryFilesystem: { helperBin: '/opt/byok-agent-memory-fs' } },
       }, [new StubRuntimeAdapter('pi')])).toThrow('DaemonConfig.agentMemoryFilesystem is not a known field');
     });

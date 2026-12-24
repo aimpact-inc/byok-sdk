@@ -107,7 +107,7 @@ export async function linkExclusive(
 
 /** Establish each directory entry before a child or ledger can depend on it. */
 export async function syncDirectoryParent(directory: string): Promise<void> {
-  // Node has no Windows directory flush. Windows intents remain unavailable.
+  // Node has no Windows directory flush.
   // Darwin also runs the helper's strict full-sync chain before each open.
   if (process.platform === 'win32') return;
   const parent = await fs.open(path.dirname(directory), 'r');

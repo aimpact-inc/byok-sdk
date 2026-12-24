@@ -11,7 +11,7 @@ const config = {
 createDaemonWithAdapters(config, []);
 let memoryAdmitted = false;
 let memoryError: string | undefined;
-try { createDaemonWithAdapters({ ...config, agentMemory: {} }, []); memoryAdmitted = true; }
+try { createDaemonWithAdapters({ ...config, agentMemoryExport: true }, []); memoryAdmitted = true; }
 catch (error) { memoryError = String(error); }
 let assetError: string | undefined;
 try { resolveAgentMemoryFilesystemHelper(); }

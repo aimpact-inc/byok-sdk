@@ -899,7 +899,7 @@ The decision record is [`docs/adr/ADR-0045-hosted-wire-e2ee.md`](adr/ADR-0045-ho
 A task whose offer has `sealing` keeps each category named in `sealing.categories` (task input, task output, or both) as ciphertext ([protocol §2.5](protocol.md#25-sealed-payload-v1-654-gated-addition)).
 For those categories the Host stores and reads back only the sealed member and the closed plaintext codes.
 The sender signs each sealed member with its member key. A receiver checks that the sender is a current member of the scope and verifies this signature before it uses the scope key ([protocol §2.5](protocol.md#25-sealed-payload-v1-654-gated-addition)).
-Sealed payload v2 ([#1045](https://github.com/aimpact-inc/byok-sdk/issues/1045)) adds two categories: a task whose `sealing` names `agent-message` keeps its Agent message body as ciphertext, and a memory projection grant with `sealing` keeps the hosted snapshot as ciphertext. A task whose `sealing` names `memory-projection` also moves its terminal's memory evidence into the task output ciphertext.
+Sealed payload v2 ([#1045](https://github.com/aimpact-inc/byok-sdk/issues/1045)) adds two categories: a task whose `sealing` names `agent-message` keeps its Agent message body as ciphertext. A task whose `sealing` names `memory-projection` moves its terminal's memory evidence into the task output ciphertext.
 Drafts, egress payloads, truth `memory` records and routing metadata are not sealed by v1 or v2, so their rows below apply to a sealed task too.
 The Host refuses a draft for a sealed task.
 [Sealed tasks](#sealed-tasks) states what a sealed task still shows the Host and what sealing does not protect.
@@ -917,8 +917,8 @@ The categories are the ones that the #654 design uses (§6.1).
 | C2 egress and drafts: `agent.egress.reliable` payload, draft text. Not sealed by v2 | All | `agent_egress_event.payload_json`; `agent_message_draft.text` | — | None from the SDK | A copy | Egress rows: tenant erasure only. Drafts: `redactTasks`, at the terminal or after their TTL. |
 | C3 Task output: `summary`, `finalMessage`, `document`, artifacts, progress events, approval summaries, failure and cancel reasons, truth `task.terminal` | All | `device_request_receipts.body` (`task:<id>:terminal`); `activity_log_entry.body`; `approval_timeline_tail.entries`; `task.terminal_cause`; `attested_record.body_inline` | Artifact blobs | None from the SDK | A copy | Terminal receipt, `task.terminal_cause`, activity and approval entries, artifacts: `redactTasks`. Truth records and the `task` row: tenant erasure only. Activity and approval entries: also after their TTL. R2: also maintenance or tenant erasure. |
 | C3 sealed: `summary`, `finalMessage`, `document`, artifacts, progress events, approval summaries and failure reasons of a task whose `sealing` names `task-output` | Ciphertext, the closed plaintext codes and the metadata in [Sealed tasks](#sealed-tasks) | `device_request_receipts.body` (`task:<id>:terminal`), `activity_log_entry.body` and `approval_timeline_tail.entries` hold sealed members; `task.terminal_cause` holds only a closed code | A ciphertext blob, if the terminal names `ciphertextRef` | None from the SDK | A copy of the ciphertext | As unsealed C3. A [scope shred](#scope-shred) also leaves the live ciphertext unopenable. A truth `task.terminal` record is not sealed. |
-| C4 Memory projection: the redacted snapshot | All | `agent_memory_projection_head.redacted_snapshot` | — | None from the SDK | A copy | `eraseAgentMemoryProjection` or tenant erasure. |
-| C4 sealed: the snapshot under a grant with `sealing`, and the memory evidence of a task whose `sealing` names `memory-projection` | Ciphertext and the metadata in [Sealed tasks](#sealed-tasks) | `agent_memory_projection_head.sealed_member`, with `content_mac` and `padded_length` on the receipt and no redacted hash; the terminal's sealed member in `device_request_receipts.body` | — | None from the SDK | A copy of the ciphertext | As unsealed C4. The Agent memory scope is not a task scope, so a task's [scope shred](#scope-shred) does not reach it. |
+| C4 Memory projection from a Host before #3503: the redacted snapshot. No code writes or reads it now | All | `agent_memory_projection_head.redacted_snapshot` or `.sealed_member` | — | None from the SDK | A copy | Tenant erasure only. |
+| C4 sealed: the memory evidence of a task whose `sealing` names `memory-projection` | Ciphertext and the metadata in [Sealed tasks](#sealed-tasks) | The terminal's sealed member in `device_request_receipts.body` | — | None from the SDK | A copy of the ciphertext | As sealed C3. |
 | C4 truth `memory` records. Not sealed by v2 | All | `attested_record.body_inline` | — | None from the SDK | A copy | Tenant erasure only. |
 | Routing metadata: device name, ids, AgentRef, times, sizes, content digests | All | `device.device_name`; `device_request_receipts.body` (`pairing-completion:v1:`); key, id and digest columns | Object keys | Error logs can name ids | A copy | Device row: `revokeDevice` or tenant erasure. Other metadata goes with its row. |
 
@@ -951,7 +951,6 @@ Each sealed task still shows the Host this plaintext:
   - `task.progress` and `task.await_approval` keep `seq` and `approvalId`.
   - The runtime chooses the artifact name and the memory file paths, so they can say what the task is about.
 - **A sealed Agent message** keeps `agentRef`, `sessionRef`, `contract`, `messageId`, `cursor` and `contentType`, and its disposition keeps the outcome and reason code. Only the body is sealed.
-- **A sealed memory projection** keeps `taskId`, `agentRef`, `sessionRef`, `runtimeId`, `grantRef`, `writerEpoch`, `sourceSeq`, `mutationId` and `policyRevision`, and the receipt its time. Only the snapshot is sealed.
 - **The closed plaintext codes** in `SEALED_TASK_PLAIN_CODES` (`packages/protocol/src/sealed-payload.ts:69-73`). A plaintext output of a sealed task can only be one of them.
 - **Each envelope's id, task id, sequence, time and type**, and the routing metadata in the table above.
 
@@ -1081,7 +1080,7 @@ Limits:
 ### Measured inventory
 
 `packages/cloud-dataplane/src/__tests__/hosted-plaintext-inventory.test.ts` checks the table below on real Postgres and S3.
-One canary text goes through pairing (in the device name), task dispatch, progress, an Agent message, a memory projection and result return.
+One canary text goes through pairing (in the device name), task dispatch, progress, an Agent message and result return.
 The result return carries a summary, a final message, a result document and an artifact blob.
 The test reads the table list from `pg_class` with the tenant erasure query, so it also scans a new table.
 It reads each column of each row, each object in the bucket and the console output of the run.
@@ -1095,7 +1094,6 @@ The run seals nothing, so the table lists where each category lands in plaintext
 | Location | Category | Holds |
 | --- | --- | --- |
 | `activity_log_entry.body` | C3 | `task.progress` events: progress text, tool input and tool output |
-| `agent_memory_projection_head.redacted_snapshot` | C4 | The latest redacted memory snapshot, as bytes |
 | `agent_message_admission.payload_body` | C2 | The publish payload with the message body |
 | `agent_message_admission.terminal_body` | C2 | The publish payload again, with its disposition |
 | `device.device_name` | Routing metadata | The device name from pairing |
@@ -1132,7 +1130,7 @@ The test runs the scan of [Measured inventory](#measured-inventory) on every tab
 
 The sealed `task.artifact` is in no store: the Host passes it to the observer only.
 The run sends no sealed input by reference.
-This run seals no Agent message or memory projection. The v2 categories are measured at the store: `packages/cloud/src/__tests__/sealed-output-host.test.ts` admits a sealed message and reads it back without a body, and `packages/cloud-dataplane/src/__tests__/agent-memory-projection.test.ts` stores a sealed snapshot on real Postgres and finds neither its canary nor its redacted hash in the head or receipt row. [Measured inventory](#measured-inventory) covers where their plaintext forms land.
+This run seals no Agent message. That category is measured at the store: `packages/cloud/src/__tests__/sealed-output-host.test.ts` admits a sealed message and reads it back without a body. [Measured inventory](#measured-inventory) covers where its plaintext form lands.
 
 ### Plaintext that the canary run does not reach
 
@@ -1148,6 +1146,7 @@ The canary run does not write them, so the test does not check them.
 | `task.terminal_cause` | The `reason` of `task.fail`, `task.decline` or `task.cancelled`. A `task.fail` reason is redacted and capped at `TASK_FAIL_REASON_MAX_BYTES` by the protocol schema on decode (#1124); rows recorded before that are not rewritten | `packages/cloud/src/inbound.ts` (`terminalReceiptBinding`) |
 | `task.cancel_reason` | The cancel reason from the Host | `deploy/sql/0009_task_cancellation.sql:5` |
 | `device_request_receipts.body` | `agent-input-preparation-request:` (preparation context) and `agent-home-projection-request:` (home projection values) | `packages/cloud/src/receipt-retention.ts:7-8` |
+| `agent_memory_projection_head.redacted_snapshot` | C4 redacted memory snapshot from a Host before the removal in #3503; no code writes it now | `deploy/sql/0014_agent_memory_projection.sql` |
 | `skill_pack_file.content` | Skill pack text from a Host before the removal in #3503; no code writes it now | `deploy/sql/0005_skill_packs.sql:76` |
 | `board_item.title` | Board titles from the Host | `deploy/sql/0002_core_domain.sql:163` |
 

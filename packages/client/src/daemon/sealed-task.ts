@@ -30,7 +30,6 @@ import {
   isSealedTaskPlainOutput,
   sealedAgentMessageMaxContentLength,
   sealedMovedFields,
-  type AgentMemoryProjectionSealedMutation,
   type AgentMessagePublishSealedPayload,
   type AgentRef,
   type BlobRef,
@@ -41,7 +40,6 @@ import {
   type TaskSealing,
 } from '@byok-sdk/protocol';
 import { BlobHttpError } from './blob-http-error.js';
-import type { AgentMemoryProjectionSealer } from './agent-memory.js';
 import { routineTemplateBinding, routineTemplateExpired, type RoutineRef } from './sealed-routine-template.js';
 import { DAEMON_TASK_FAILURE } from './task-failure.js';
 
@@ -129,12 +127,6 @@ function plainTerminalFields(fields: readonly string[], categories: readonly Sea
   const evidence = memoryEvidenceFields('task.fail');
   return fields.filter((field) => !evidence.includes(field));
 }
-
-/** The family that binds a sealed Agent-memory projection; it is an HTTP write, not a wire type. */
-const MEMORY_PROJECTION_FAMILY = 'agent.memory.projection';
-
-/** The opened content of a memory projection is `{"redactedBytes":"…"}`, inline only: at most the inline frame less its 4-byte length prefix. */
-const MEMORY_PROJECTION_MAX_CONTENT_LENGTH = SEALED_INLINE_MAX_PADDED_LENGTH - 4;
 
 function pick(payload: JsonObject, fields: readonly string[]): JsonObject {
   return Object.fromEntries(fields.filter((field) => payload[field] !== undefined).map((field) => [field, payload[field]]));
@@ -394,40 +386,6 @@ export class SealedTasks {
     type Member = AgentMessagePublishSealedPayload['sealed'];
     if (header.paddedLength <= SEALED_INLINE_MAX_PADDED_LENGTH) return { ...header, ciphertext: Buffer.from(ciphertext).toString('base64url') } as Member;
     return { ...header, ciphertextRef: omit(await this.#upload(ciphertext) as unknown as JsonObject, ['url']) } as Member;
-  }
-
-  /**
-   * Seals one Agent-memory projection snapshot under the grant's Agent scope
-   * (#1045 C4), inline only. The scope policy must name `memory-projection`
-   * and nothing else (a policy floor, as for an offer). `undefined` when the
-   * scope or its key is not usable; the caller then sends nothing.
-   */
-  async sealMemoryProjection(input: Parameters<AgentMemoryProjectionSealer['sealMemoryProjection']>[0]): Promise<AgentMemoryProjectionSealedMutation['sealed'] | undefined> {
-    const policy = await this.#keyring(() => this.options.keyring.scopeCategories(input.sealing.scopeId));
-    if (policy === undefined || !policy.includes('memory-projection') || policy.some((category) => category !== 'memory-projection')) return undefined;
-    const key = await this.#keyring(() => this.options.keyring.sealingKey(input.sealing.scopeId, input.sealing.epoch));
-    if (key === undefined) return undefined;
-    const { agentId, writerEpoch, sourceSeq, mutationId } = input.identity;
-    const { header, ciphertext } = await sealContent({
-      scopeKey: key.scopeKey,
-      scope: { id: input.sealing.scopeId, epoch: key.epoch },
-      chainHead: key.chainHead,
-      sender: key.sender,
-      category: 'memory-projection',
-      binding: {
-        tenantId: this.options.tenantId,
-        family: MEMORY_PROJECTION_FAMILY,
-        direction: 'daemon-to-server',
-        identity: { agentId, writerEpoch, sourceSeq, mutationId },
-        deviceId: this.options.deviceId,
-        agentRef: { agentId: input.agentRef.agentId, profileRevision: input.agentRef.profileRevision },
-        categories: ['memory-projection'],
-        notAfter: null,
-      },
-      plaintext: { redactedBytes: input.redactedBytes },
-      maxContentLength: MEMORY_PROJECTION_MAX_CONTENT_LENGTH,
-    });
-    return { ...header, ciphertext: Buffer.from(ciphertext).toString('base64url') } as AgentMemoryProjectionSealedMutation['sealed'];
   }
 
   async #upload(ciphertext: Uint8Array): Promise<BlobRef> {

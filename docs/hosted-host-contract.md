@@ -452,8 +452,6 @@ What the kept rows hold:
 Deletion paths:
 
 - `revokeDevice` deletes only rows of the device (see [revokeDevice](#revokedevice)).
-- `eraseAgentMemoryProjection(tenant, agentId)` revokes consent and erases the hosted Agent memory projection of one Agent
-  (`packages/cloud/src/cloud.ts:1782-1795`).
 - `discardDeadLetter` deletes one expired mailbox row other than the device's recovery floor (see above).
 - `redactTasks(tenant, { taskIds })` removes the content of terminal tasks and keeps their rows
   (`packages/cloud/src/task-redaction.ts`, `packages/cloud-dataplane/src/stores/task-redaction.ts`).

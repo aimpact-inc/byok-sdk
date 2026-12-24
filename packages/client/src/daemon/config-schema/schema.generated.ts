@@ -315,59 +315,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
         "off"
       ]
     },
-    "agentMemory": {
-      "type": "object",
-      "properties": {
-        "capability": {
-          "const": "agent.memory.projection"
-        },
-        "grant": {
-          "type": "object",
-          "properties": {
-            "grantRef": {
-              "type": "string"
-            },
-            "writerEpoch": {
-              "type": "number"
-            },
-            "policyRevision": {
-              "type": "string"
-            },
-            "sealing": {
-              "type": "object",
-              "properties": {
-                "scopeId": {
-                  "type": "string"
-                },
-                "epoch": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "scopeId",
-                "epoch"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "grantRef",
-            "writerEpoch",
-            "policyRevision"
-          ],
-          "additionalProperties": false
-        },
-        "redactor": {
-          "x-byok-surface": "embedded-only",
-          "not": {}
-        },
-        "port": {
-          "x-byok-surface": "embedded-only",
-          "not": {}
-        }
-      },
-      "additionalProperties": false
-    },
     "agentMemoryExport": {
       "const": true
     },
@@ -1725,10 +1672,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
       "not": {}
     },
     "providerProvisioning": {
-      "x-byok-surface": "embedded-only",
-      "not": {}
-    },
-    "agentMemoryIntents": {
       "x-byok-surface": "embedded-only",
       "not": {}
     }

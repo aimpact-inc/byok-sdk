@@ -34,7 +34,6 @@ export type {
   AgentEgressDispatchInput,
   AgentContentReadInput,
   AgentHomeProjectionInput,
-  AgentMemoryIntentNoticeInput,
   AgentHomeProjectionStatusInput,
   InputPreparationInput,
   InputPreparationStatusInput,
@@ -79,19 +78,6 @@ export type { InMemoryByokCloud, InMemoryByokCloudOptions } from './composition/
 // Errors
 export { ByokCloudError, CLOUD_ERROR_CODES, DeviceRetiredError, TaskOfferAppendRefusedError, isCloudError } from './errors.js';
 export type { CloudErrorCode } from './errors.js';
-
-export type {
-  AgentMemoryProjectionAuthorization,
-  AgentMemoryProjectionEraseResult,
-  AgentMemoryProjectionAuthorizer,
-  AgentMemoryProjectionAuthorizerInput,
-  AgentMemoryProjectionCommitInput,
-  AgentMemoryProjectionMeteringReceipt,
-  AgentMemoryProjectionMutation,
-  AgentMemoryProjectionReceipt,
-  AgentMemoryProjectionSealing,
-  AgentMemoryProjectionStore,
-} from './agent-memory-projection.js';
 
 export type {
   TaskArchiveCounts,

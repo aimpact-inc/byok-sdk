@@ -309,7 +309,7 @@ The active count includes these items for this device. Count each taskId once.
 - K4's dispatch heads for each Agent: the open writer with the lowest `sequence` and all open
   `memory-reader` intents. Count a head in phase `queued` or `inflight`, or `backoff` with `notBefore <= now`.
 
-Exclude heads in phase `memory_blocked` or in a future `backoff`, and writers waiting behind the head.
+Exclude heads in a future `backoff`, and writers waiting behind the head.
 When the writer head settles, the next writer becomes the head in the same commit.
 Recompute after each Host ledger commit, each observed claim or device terminal,
 each power source change, each setting change and Host start.
@@ -490,64 +490,18 @@ See the [recorded validation](../examples/host-execution-core/VALIDATION.md).
 The RAFT comparison in platform PRD section 12.11 is a design reference.
 It does not add consensus, a new queue authority or a recovery protocol to the core.
 
-## P5a: Host memory commands and ContextPack
+## Agent memory
 
-The [memory page](#p5a-memory-page) is
-`HostMemoryPage`. It keeps memory intent state in the Host ledger. The SDK keeps the
-at-most-once CAS ledger in the Agent home. These are separate authorities.
+The Host has no command that reads, changes or restores an Agent's memory (#3503). Only the
+Agent's own tasks and dreaming change it. The core adds no memory to the instruction: inline,
+blob and sealed instructions reach the device unchanged, and the device carries `MEMORY.md`
+into a fresh task ([ADR-048](adr/ADR-0048-device-injects-resident-memory.md)).
 
-The path is approval, durable intent, capability-gated notice, device fetch, leased CAS,
-Host terminal commit, readback and device ACK. `fetch` with no reservation releases no
-content and changes no intent state. Terminal readback binds the tenant, device, Agent,
-path, operation and digest. The first terminal fact wins. Conflicting later completions
-return that stored fact. `uncertain` stays a terminal non-success.
-
-The user can replace a whole file or delete a note. `MEMORY.md` deletion remains a device
-rejection. EMPTY-base attempts are authorized writes. They cannot safely query a revision.
-A conflict requires a new user decision. No automatic rebase runs. Redacted projections
-cannot supply an ordinary edit baseline. This follows WO-01 v2 and leaves P5b unchanged.
-
-A Host-owned redactor emits only policy-approved resident text in the existing opaque
-projection bytes. The receiver checks the outer schema, hash, grant and monotone ordering.
-It stores Host receipt time with the text. `contextPack` is the Host's read of that text. It
-checks authorization again, reads only the exact device and Agent profile, omits missing or
-null resident memory, and refuses text over 8 KiB and an unauthorized projection.
-The core adds no memory to the instruction: inline, blob and sealed instructions reach the
-device unchanged, and the device carries `MEMORY.md` into a fresh task
-([ADR-048](adr/ADR-0048-device-injects-resident-memory.md)).
-
-Two things stop the queue. A restore in progress parks the intent in persistent
-`memory_blocked` state before submit. A changed placement or profile settles as `failed`
-before submit, and the result records `preparationError`. That failure spends no attempt or
-generation, and the next intent for that Agent can start. An oversized or unauthorized
-projection does not stop the queue. Startup recovery resumes a row that an earlier release
-parked for one of those reasons.
-Blocked heads keep deadline wakes. They do not schedule now+1 polling wakes.
-Accepted projections recheck the exact blocked binding and commit a reconciliation wake.
-If that schedule fails, the core makes one attempt to restore a deadline wake.
-A duplicate projection publish can request an earlier scan again. If the fallback
-also fails, the deadline stays in the durable outbox. Recovery or a later drain
-retries it. Startup recovery covers a crash between projection commit and wake.
-
-A verified applied `MEMORY.md` replacement of at most 8192 raw UTF-8 bytes invalidates
-the old display for `contextPack`. The SDK publishes a real policy-approved snapshot at
-task close. The replacement body is not a projection and never enters `contextPack`
-directly. Old ordering metadata stays.
-Late old-task projections cannot clear the refresh marker. The core binds the next
-submission to that marker before sending it to the SDK. Only its task-close projection
-can clear the marker.
-
-Terminal memory intent rows and their approval keys stay in the Host ledger until the Host
-selects them with `acknowledgedMemoryIntentIds` in an explicit `HostLedger.compact` call.
-Pending rows and rows of an unfinished restore are refused. Compaction moves each row to an
-expiring retired copy outside the JSON body. Until the copy expires, an approval replay returns
-the original row and device replays get the stored readback. After that, the same approval
-reference is a new request. See [memory retention](#memory-retention).
-
-The core supplies the Host memory functions. A downstream Host owns authenticated
-user and device routes, grant records, current placement, notice retry scheduling and UI.
-P5a does not add SDK wire fields or an edit-view profile. Synthetic Linux tests cover the
-real mailbox and filesystem path. They do not establish macOS or Windows platform proof.
+A ledger of an earlier release can still hold memory state: `memory` in the JSON body and rows in
+`host_retired_memory_intent`. The core never reads them. `HostLedger.compact` deletes an expired
+retired row, and a [topology switch](#topology-switch-dump-975) refuses a tenant that holds
+memory state. An intent that the earlier release held in phase `memory_blocked` goes back to
+`queued` or `backoff` when a core opens the ledger, and then runs.
 
 ## K8: Bot threads and single-thread continuation
 
@@ -672,9 +626,8 @@ incoming replay is checked against the retained frozen execution.
 `@byok-sdk/server/execution-core` is the Host execution core (K4). Hosts import it; they do not copy it (#1106).
 `@byok-sdk/server/execution-core/canonical` exports only `hash` and `canonical` and imports only `node:crypto`,
 so code that runs where `node:sqlite` and `node:async_hooks` do not exist (Workers with `nodejs_compat`, K8 `rules/`)
-can load it (#884). The Agent memory contract the core shares with the device (`AgentMemoryExport`,
-`AgentMemoryIntentTransport`, `AgentMemoryProjectionPort`, `validateAgentMemoryPath`, the memory error bases)
-comes from `@byok-sdk/protocol/agent-memory`. The [K4 demo](../examples/host-execution-core/README.md) composes these
+can load it (#884). The Agent memory contract of the device (`AgentMemoryExport`,
+`validateAgentMemoryPath`, the memory error bases) comes from `@byok-sdk/protocol/agent-memory`. The [K4 demo](../examples/host-execution-core/README.md) composes these
 entries with a real server and daemon.
 
 | Module (`packages/server/src/execution-core/`) | Responsibility |
@@ -687,7 +640,6 @@ entries with a real server and daemon.
 | `sealed-routine.ts` | The routine template binding, `routineTemplateBinding` (#953). |
 | `routines.ts` | Occurrence deduplication, next-slot commit, coalescing, lifecycle, version switches and Host occurrence transitions. |
 | `schedule.ts` | The default UTC interval calendar and the shared calendar callback type. |
-| `memory.ts`, `memory-restore.ts` | `HostMemoryPage`: Host memory approvals, intents, projections, ContextPack and explicit tree restore. |
 | `index.ts` | The `./execution-core` entry. |
 
 ### Migrating to the published core (#1106)
@@ -701,9 +653,8 @@ Before #1106 a Host copied `examples/host-execution-core/src/` and resolved
 2. Depend on `@byok-sdk/server` and `@byok-sdk/protocol` of the release you install.
    Import the K4 root entry from `@byok-sdk/server/execution-core` and `hash`/`canonical`
    from `@byok-sdk/server/execution-core/canonical`. The exported names and behavior are those
-   of the copy; `MemoryBlockedError` is now exported too.
+   of the copy.
 3. Import `AgentMemoryFile`, `AgentMemorySnapshot`, `AgentMemoryExport`,
-   `AgentMemoryProjectionPort`, `AgentMemoryIntentFetchInput`, `AgentMemoryIntentTransport`,
    `validateAgentMemoryPath`, `AgentMemoryError` and `AgentMemoryValidationError` from
    `@byok-sdk/protocol/agent-memory`. `@byok-sdk/client` and `@byok-sdk/client/agent-memory`
    no longer export them. The error classes now have one runtime definition, so
@@ -779,8 +730,8 @@ See `unclaimed-expiry.test.ts` and the guide for the exact distinction.
 The ledger is a single-owner store for a small Host.
 Every transaction reads and rewrites the whole JSON ledger. History cleanup is explicit through
 `HostLedger.compact`, described below; it never runs automatically. Uncompacted settled intents,
-executions with terminal documents, occurrences, slot dedup keys, outcome markers, terminal memory
-intents and calendar audits remain in that JSON body. This is not a large-dataset storage design.
+executions with terminal documents, occurrences, slot dedup keys, outcome markers
+and calendar audits remain in that JSON body. This is not a large-dataset storage design.
 
 An application can keep settled rows out of the body with the row port of the same transaction:
 
@@ -1013,8 +964,7 @@ finishes with the version that admitted it.
 - While a version is pending, a reserved old slot still records its occurrence, but the core
   reserves no later old slot. `recover()` and a same-definition `addRoutine()` do not refill the
   old chain either.
-- The core checks the switch in the update commit, in `lifecycle()`, after each scan and after a
-  memory change. No wake has to follow the last settlement.
+- The core checks the switch in the update commit, in `lifecycle()` and after each scan. No wake has to follow the last settlement.
 - Pause keeps the pending version. Resume switches when the switch is due; otherwise the current
   version reserves its next slot. `completed` drops the pending version. This includes a resume
   that completes the current version because its `endAt` has passed.
@@ -1055,8 +1005,7 @@ sees the scope key or the instruction.
   `promoteOccurrence` refuse another one. Every version needs its own template, and a retry
   generation reuses the frozen bytes.
 - The Host does not check `notAfter`; the device declines a passed one (#843).
-- With `options.memory`, a sealed intent runs like any other. The core writes no plaintext next
-  to the sealed instruction, and the device adds `MEMORY.md` after it opens the instruction.
+- The core writes no plaintext next to the sealed instruction, and the device adds `MEMORY.md` after it opens the instruction.
 - Sealed dispatch is the optional `submitSealed` of `ExecutionServer.executions` and
   `FrozenSubmitPort`, the cloud's `submitSealedAgentExecution`. Without it, the core fails a
   sealed intent before any submit (`preparationError: 'sealed_dispatch_unavailable'`), and
@@ -1162,8 +1111,7 @@ that `HostLedger` instance. Another instance opened without it does not run it.
 
 One SQLite transaction deletes the selected intent's execution generations, terminal documents,
 settled occurrence, slot and application markers, and writes replacement tombstones. No outbox row,
-business `application` value, routine or calendar audit is deleted. Memory rows are deleted only
-when selected through `acknowledgedMemoryIntentIds` (see [memory retention](#memory-retention)).
+business `application` value, routine or calendar audit is deleted.
 Custom projections have no intent ownership metadata and remain untouched, including any payload
 copies they contain. `core.intent(key)` returns `undefined` after compaction. Enqueuing a retired key
 throws the exported `RetiredIntentIdentityError` with stable `code: 'retired_intent_identity'`, even
@@ -1204,8 +1152,7 @@ Opening an existing version-1 ledger adds the tables without changing its JSON f
 restore the **whole SQLite database atomically**, including the identity, retired memory and application row tables
 (and SQLite's WAL state through a supported backup mechanism). Restoring JSON alone or running an
 older copy of the core loses the retirement guard. Do not downgrade to an earlier version after using
-this API: an older writer ignores the new tables and can reuse retired identities, routine keys and
-memory approval references. Seven days is a minimum SDK replay horizon, not proof that an old
+this API: an older writer ignores the new tables and can reuse retired identities and routine keys. Seven days is a minimum SDK replay horizon, not proof that an old
 backup is safe to restore; coordinate restores with your external acknowledgement/replay policy.
 This API performs deletion, not external archival, and must only be invoked under the Host's policy.
 
@@ -1237,7 +1184,6 @@ into K4 `updateRoutine`. K4 keeps its overlap rule: a new slot settles queued ol
 the running one. Since #737, K8 Bot routines are K4 `hostOccurrence` routines.
 
 K8 actions and group chat remain in their own work orders.
-P5a adds Host memory commands and Linux synthetic memory tests below.
 
 See the [recorded validation](../examples/host-execution-core/VALIDATION.md) for commands, results and acceptance limits.
 
@@ -1252,7 +1198,7 @@ state) and the neutral switch format belong to the caller (K8).
   - `tombstones`: every `intent`, `application`, `slot` and `row` tombstone, each with its
     `expiresAt`, or `null` for one that never expires;
   - `rows`: every application row, with its `expiresAt` or `null`;
-  - `memoryTombstones`: every retired memory intent.
+  - `memoryTombstones`: every retired memory intent of an earlier release.
 
   Each list is ordered by its key. Expired rows that no `compact` or `expire` has removed
   yet are included. The dump has no tenant id.
@@ -1299,180 +1245,7 @@ each of its encodings as one function and calls it itself, and K8 calls them too
 `frozenInput(execution, taskId)` (the input of one generation), `taskId(key, generation)`,
 `agentKey(tenant, execution)` and `validateRetry(retry)`.
 
-### P5a memory page
-
-`HostMemoryPage` (`packages/server/src/execution-core/memory.ts`) is the Host half of memory intents. It uses the existing SDK wire.
-The Host stores pending bodies in its separate SQLite ledger.
-It removes the body in the same transaction that stores a terminal readback.
-This is logical removal. It does not erase database backups or old WAL pages.
-
-Use `HostMemoryPage.approve` only after the Host authenticates the user and authorizes
-one exact operation. Supply the current device and Agent profile from Host state.
-Bind `transport(deviceId)` to the authenticated device, then inject it as
-`DaemonConfig.agentMemoryIntents`. Do not take the device ID from a request body.
-Call `flushNotices` after approval and at Host startup. Retry it after a transport error.
-For an embedded server, inject `notify: (deviceId, notice) =>
-server.enqueueAgentMemoryIntentNotice(deviceId, notice)`. The server binds its own
-tenant and preserves the cloud capability, revocation and exact-notice checks.
-A hosted composition uses `cloud.enqueueAgentMemoryIntentNotice(tenant, deviceId, notice)`.
-Both APIs send only `{ intentId, agentRef }`; intent fetch, approval and terminal
-readback remain on the authenticated Host transport. Never insert a mailbox row by hand.
-
-P5a supports explicit whole-file replacement and note deletion. It has no normal editor.
-A user can authorize an initial write with `baseRevision` omitted. This uses sha256 of
-empty bytes. It can create or replace an empty file, or delete an empty note.
-It is not a read-only revision probe. A conflict ends the intent and returns `observed`.
-For a nonempty file, use two approvals:
-
-1. The user approves the exact whole-file body with an EMPTY base. The first intent
-   returns `conflict{observed}` and changes no file. The Host shows that result.
-2. The user makes a new decision to replace the whole file, including unseen content.
-   The Host creates a new `intentId` and `approvalRef`. It sets `baseRevision` to
-   `observed.revision`, sets the approved body and recomputes the operation digest.
-   A concurrent device write can still return another conflict.
-
-If the file is absent or empty, the first write can apply. A second approval is then unnecessary.
-`observed` gives a revision, not the hidden contents. This is explicit whole-file replacement.
-The Host never puts the observed revision on an old draft by itself.
-Redacted text is read-only. P5b owns edit-view and `contentComplete`.
-
-#### Explicit tree restore
-
-`HostMemoryPage.restore` coordinates an approved complete memory tree through the
-existing per-file intents. Configure `MemoryOptions.exportMemory(binding)` as a
-trusted device-bound call to the explicitly enabled daemon's
-`exportAgentMemory(binding.agentRef)`. This is raw local export, never the
-redacted projection. A restore-enabled page and `HostExecutionCore` must share
-the **same HostLedger instance**, not merely a tenant or filename. This allows
-restore admission and execution admission to inspect one transactional state.
-Projection-only compositions retain their existing behavior.
-
-A restore request has `{deviceId, agentRef, restoreId, files, mode, observed?,
-expiresAt}`. `files` is a complete exported-format target tree including
-`MEMORY.md`, with validated content/revisions/byte counts, at most 128 files and
-1 MiB. Paths use the existing memory policy. In `initial` mode a fresh local
-export must contain only empty `MEMORY.md`; otherwise every target is reported
-as a preflight conflict and **no write intent is created**. In `overwrite` mode,
-`observed` must be the exact export whose revisions the user approved replacing.
-The coordinator recomputes its digest, rejects a changed current tree without
-writes, freezes those approved bases, and deletes observed notes absent from the
-target. It never silently refreshes overwrite authority. Unchanged files return
-`unchanged` without a write. The empty-backup target is one empty `MEMORY.md`;
-that file cannot be deleted.
-
-Before export or notification, the ledger commits a `preparing` restore and a
-durable gate for that device/Agent home. A matching in-flight K4 execution,
-independent pending memory intent, or another restore refuses admission. During
-restore, ordinary approvals are blocked and the queue uses `assertDispatchable`
-with the existing `MemoryBlockedError` / `memory_blocked` mechanism. `contextPack`
-only calls that check. Other Agents continue.
-No running task is cancelled. The gate covers K4 submissions only, not external
-filesystem writers or other execution systems.
-
-After preflight, all deterministic per-path approval identities and their new
-intent rows commit together. Call `flushNotices()` to deliver them through the
-existing embedded/cloud notification adapter. `restoreResult(binding, restoreId)`
-returns per-file and aggregate progress. The gate remains until every committed
-intent has a durable terminal readback. Mixed applied/conflict/rejected/uncertain
-results are preserved; aggregate priority is uncertain, conflict, rejected, then
-applied. A terminal uncertain result permits the queue to resume only after all
-files are terminal; it does not establish the resulting tree or claim rollback.
-This is **not an atomic filesystem tree transaction**. Concurrent external edits
-can cause partial CAS results. Conflict never automatically mints a new intent.
-
-At Host startup, call `await page.recoverRestores()`, then `await core.recover()`
-and `await page.flushNotices()`. A preparing export failure retains the gate and
-durable request; same-id/same-payload retry resumes it. Changed reuse is rejected.
-`cancelRestore(binding, restoreId)` can explicitly cancel only a preparing row;
-a late export result cannot commit after cancellation. Once intents commit,
-cancellation cannot promise rollback and is refused. Expiry does not silently
-release an applying gate: device terminal readbacks are still required. Do not
-downgrade to a core that ignores restore gates while any restore is active.
-
-Pending restore input (including the approved observation) is retained only
-through preparation and purged when intent rows take ownership of pending bodies.
-Terminal restore rows retain metadata and outcomes; they are not compacted. Their
-intent rows can be compacted after the restore ends (see [memory retention](#memory-retention)).
-The core adds no backup upload, remote restore authorization, automatic retention
-policy, or Windows memory admission.
-
-The embedder redactor can emit the Host-owned opaque JSON profile
-`{"residentMemory":"policy-approved resident text"}` through the existing projection port.
-Use `null` when the snapshot has no `MEMORY.md`. Send no paths or raw source revisions.
-This profile is not an SDK edit-view format and conveys no completeness proof.
-Set `authorizeProjection` to check the exact task, device, session, runtime, grant,
-policy revision and writer epoch from trusted Host records. The model destination
-must also be allowed by that policy. The core calls this check again in `contextPack`.
-
-Pass the memory page to `HostExecutionCore` as `options.memory`.
-The scanner adds no memory to the instruction, so an embedder needs no composition step for
-a blob or sealed instruction. `contextPack` is a Host read. The device carries `MEMORY.md`
-into a fresh task, and the model can recall notes through the SDK tools. A new Agent has an
-empty `MEMORY.md`, so it needs no manual projection publish, and neither does a new profile
-revision.
-A restore in progress puts the queue head in persisted `memory_blocked` state. A changed
-placement or profile settles as `failed` before submit. The result includes `preparationError`,
-and the next intent for that Agent can start. An oversized or unauthorized projection does
-not stop the queue. The block spends no attempt or generation.
-Only deadline wakes remain while blocked. Accepted projections recheck the blocked binding
-and commit a reconciliation wake. If that schedule fails, the core makes one attempt
-to restore a deadline wake. Duplicate publish can request an earlier scan again.
-If the fallback fails too, the durable outbox keeps its deadline for recovery or a later drain.
-Startup recovery also rechecks stored blocks and settles failures that cannot be repaired.
-
-On a daemon that admits the memory MCP, an over-limit `MEMORY.md` fails a fresh task on the
-device before the runtime starts. To repair it, the user approves a whole-file `MEMORY.md` replacement of at most 8192 raw UTF-8
-bytes. A verified `applied` completion invalidates the old display for `contextPack` and keeps
-the old ordering metadata. The next core task runs on the repaired file, and its normal task
-close sends a fresh, policy-approved projection. The replacement body never enters
-`contextPack` directly. Late projections from older tasks keep the refresh pending. Only a
-projection from a new core submission after the repair clears it. The device rejects an
-oversized replacement with `content_invalid`.
-
-Projection receipt time is `projectedAt`. It is not the device's file modification time.
-An applied intent does not create a projection. Task-close projection may still be old.
-The original timestamp stays with the old display. An invalidated display is omitted from `contextPack`.
-
-Linux tests use a real cloud mailbox, daemon, home lease, native CAS and device ACK.
-The runtime is synthetic. No model provider is called.
-Run `bun run --cwd examples/host-execution-core test src/memory-linux.test.ts` on Linux.
-These Linux tests skip on other platforms. macOS and Windows proof stay in P2.
-
-#### Memory retention
-
-Terminal memory intent rows and their approval keys stay in the Host ledger until the Host
-selects them. After the Host acknowledges a readback, pass its intent ID to the same explicit
-compaction call:
-
-```ts
-ledger.compact({
-  acknowledgedIntentKeys: [],
-  acknowledgedMemoryIntentIds: [intentId],
-  now: Date.now(), tombstoneRetentionMs: 30 * 24 * 60 * 60 * 1000,
-});
-```
-
-Only rows with a terminal readback qualify. A pending row, an unknown ID, or a row that a
-preparing or applying restore uses rejects the whole batch. Rows that are not selected do not
-change. The transaction moves each selected row and its approval key from the JSON body to the
-additive `host_retired_memory_intent` table. The row holds metadata and the readback, never memory
-content. The retired copy expires at the later of `now + tombstoneRetentionMs` and the approval's
-own `expiresAt`. The result counts removed rows in `memoryIntents`, a repeated ID inside the window
-in `alreadyCompactedMemoryIntents`, and deleted expired copies in `expiredTombstones`.
-
-Until the copy expires, `approve` with the same request and `approvalRef` returns the original
-row, and a changed request throws the existing identity conflict. Device `fetch` and `complete`
-replays get the stored terminal readback. `page.intent(intentId)` returns `undefined`, and
-`revoke(intentId)` throws because the intent is not found. At the expiry time the lookup stops
-returning the copy, and the next compaction deletes it. The same `approvalRef` is then a new
-request with a new `intentId`, and a device replay of the old intent fails as unknown. Set the
-retention to at least your approval replay and notice redelivery windows. The replay lookup reads
-`MemoryOptions.now`, which must return integer milliseconds, as `Date.now` does. Pass `compact` the
-same clock. A compaction `now` ahead of `MemoryOptions.now` can delete a copy while `approve` still
-accepts its approval. A restore with the same `restoreId` still returns its stored result, because
-restore rows stay.
-
-#### Optional projection outbox capacity
+### Optional projection outbox capacity
 
 A Host can opt into backpressure without deleting undelivered projections:
 
@@ -1512,6 +1285,4 @@ a concurrent wake-dispatch failure is retained alongside the capacity error in
 `AggregateError.errors`. Flush acknowledged projections, then retry `drain()`.
 Outcome callbacks must remain synchronous, transaction-local and safe to retry.
 
-This option does not bound control outbox rows or memory rows. Memory readback is
-not a client acknowledgement; [memory retention](#memory-retention) describes the
-explicit compaction of acknowledged memory intents.
+This option does not bound control outbox rows.

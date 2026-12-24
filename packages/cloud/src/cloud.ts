@@ -8,7 +8,6 @@ import { createAgentControlsApi } from './api/agent-controls.js';
 import { createOffersApi } from './api/offers.js';
 import { createMaintenanceApi } from './api/maintenance.js';
 import { createAgentExecutionsApi } from './api/agent-executions.js';
-import { createAgentMemoryApi } from './api/agent-memory.js';
 import { createApprovalsApi } from './api/approvals.js';
 import { createEnqueuePaths } from './api/enqueue.js';
 import { createProjectionReceiptsApi } from './api/projection-receipts.js';
@@ -67,7 +66,6 @@ import type { ApprovalTimelineTail } from './approval-timeline.js';
 import type { StaleApprovalError } from './approval-control.js';
 import {
   BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE,
-  BYOK_AGENT_MEMORY_PROJECTIONS_PATH,
   BYOK_INPUT_PREPARATION_COMPLETION_ROUTE,
   BYOK_INPUT_PREPARATION_STATUS_ROUTE,
   BYOK_BLOB_CONTENT_ROUTE,
@@ -105,10 +103,8 @@ import {
   type AgentHomeProjectionPayload,
   type AgentHomeProjectionReadback,
   type AgentInputPreparationPayload,
-  type AgentMemoryIntentAvailablePayload,
   type InputPreparationCompletionRequest,
   type InputPreparationReadback,
-  type AgentMemoryProjectionEraseResult,
   type TaskSteerSealedPayload,
   type E2eeClientPairingMac,
   type E2eeKeyPackageAvailablePayload,
@@ -146,7 +142,6 @@ import {
   inputPreparationCompletionHandler,
   inputPreparationStatusHandler,
 } from './handlers/input-preparations.js';
-import { agentMemoryProjectionHandler } from './handlers/agent-memory-projections.js';
 import {
   boardClaimHandler,
   boardListHandler,
@@ -184,10 +179,6 @@ import {
   readInputPreparationStatus,
   type InputPreparationReceiptInput,
 } from './input-preparations.js';
-import type {
-  AgentMemoryProjectionAuthorizer,
-  AgentMemoryProjectionStore,
-} from './agent-memory-projection.js';
 import type {
   BlobContentProxy,
   CloudStores,
@@ -292,10 +283,6 @@ export interface ByokCloudOptions {
    * `InboundRateLimiter`.
    */
   readonly publicRouteLimiter?: PublicRouteLimiter;
-  /** Embedder-owned grant and consent authority for optional hosted Agent-memory projection. */
-  readonly agentMemoryProjectionAuthorizer?: AgentMemoryProjectionAuthorizer;
-  /** Durable snapshot + immutable metering receipt authority for optional hosted Agent-memory projection. */
-  readonly agentMemoryProjectionStore?: AgentMemoryProjectionStore;
   /** Durable authority for {@link ByokCloud.redactTasks}. Without it, `redactTasks` fails closed. */
   readonly taskRedactionStore?: TaskRedactionStore;
   readonly maxBlobSizeBytes?: number;
@@ -393,14 +380,6 @@ export interface AgentContentReadInput {
 
 /** Task-free exact-device projection desired state, intentionally unrelated to TaskAttempt. */
 export type AgentHomeProjectionInput = AgentHomeProjectionPayload;
-
-/**
- * Task-free Host-approved Agent memory intent notice: exactly
- * `{ intentId, agentRef }`. The immutable intent, and any memory content it
- * carries, stays in the Host's own store and is fetched by the device over
- * Host routes; nothing else can be carried by this input.
- */
-export type AgentMemoryIntentNoticeInput = AgentMemoryIntentAvailablePayload;
 
 /** Exact request identity a host must echo to read back durable projection status. */
 export type AgentHomeProjectionStatusInput = AgentHomeProjectionReceiptInput;
@@ -558,31 +537,6 @@ export interface ByokCloud {
     input: InputPreparationInput,
   ): Promise<EnqueuedInputPreparation>;
   /**
-   * Durable, task-free `agent.memory.intent.available` notice for precisely
-   * one device that durably advertised `agent-memory-intent.v1`. The payload
-   * is validated strictly before admission, and admission happens before the
-   * mailbox append, so a refused call leaves no delivery row behind.
-   *
-   * Idempotent per (tenant, device, intentId) while the original mailbox row
-   * is retained: the mailbox message id is derived from that identity, so a
-   * retried enqueue returns the existing row and its seq instead of appending
-   * a second notice, and a retry naming a different `agentRef` for the same
-   * intent fails `mailbox_receipt_mismatch`. After acked-row retention cleanup
-   * a retry appends a new row with a new seq and `agentRef` is no longer
-   * compared, so the Host must keep `agentRef` fixed per `intentId`. The
-   * device fails closed (`fetch_invalid`/`readback_invalid`) on a mismatched
-   * `agentId`, or on a mismatched `profileRevision` once its ledger row is
-   * pruned; while the row is live it replays its stored completion without
-   * comparing the notice's `profileRevision` (no memory write, no second CAS).
-   * Approval, release, completion and readback are Host authority on Host
-   * routes; this plane records no intent receipt of its own.
-   */
-  enqueueAgentMemoryIntentNotice(
-    tenant: TenantId,
-    deviceId: string,
-    input: AgentMemoryIntentNoticeInput,
-  ): Promise<EnqueuedAgentControl>;
-  /**
    * Durable, task-free `e2ee.key_package.available` notice (#654 E2c-3) for
    * one device that durably advertised `sealed-content-v2`; otherwise it
    * throws `agent_capability_missing` before the mailbox append. The payload
@@ -602,11 +556,6 @@ export interface ByokCloud {
     deviceId: string,
     input: InputPreparationStatusInput,
   ): Promise<InputPreparationReadback | undefined>;
-  /**
-   * Server-side consent revocation and hosted projection erasure. It does not
-   * depend on a device being online and never imports anything back locally.
-   */
-  eraseAgentMemoryProjection(tenant: TenantId, agentId: string): Promise<AgentMemoryProjectionEraseResult>;
   /**
    * Host control plane: replace the stored content of terminal tasks with
    * body-free tombstones (#654 E5a). Status, digests and identity fences stay,
@@ -927,7 +876,6 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
     getInputPreparationStatus: projectionReceiptsApi.getInputPreparationStatus,
   });
 
-  const agentMemoryApi = createAgentMemoryApi({ options });
 
   const e2eeApi = createE2eeApi({ options, ...enqueue });
 
@@ -982,17 +930,6 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
     { method: 'GET', path: BYOK_CAPABILITIES_PATH, class: 'public' },
     capabilitiesHandler({ declaration }),
   );
-
-  if (declares(declaration, CLOUD_CAPABILITIES.agentMemoryProjection)) {
-    registry.register(
-      { method: 'POST', path: BYOK_AGENT_MEMORY_PROJECTIONS_PATH, class: 'device' },
-      agentMemoryProjectionHandler({
-        ...deviceRouteDeps,
-        commit: (stores, deviceId, submission) =>
-          agentMemoryApi.commitAgentMemoryProjectionFromStores(stores, deviceId, submission),
-      }),
-    );
-  }
 
   if (declares(declaration, CLOUD_CAPABILITIES.eventsLongPoll)) {
     registry.register(
@@ -1237,9 +1174,7 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
     getInputPreparationStatus: projectionReceiptsApi.getInputPreparationStatus,
 
 
-    enqueueAgentMemoryIntentNotice: agentControlsApi.enqueueAgentMemoryIntentNotice,
 
-    eraseAgentMemoryProjection: agentMemoryApi.eraseAgentMemoryProjection,
     redactTasks: taskRedactionsApi.redactTasks,
 
     appendMemberChainEntries: e2eeApi.appendMemberChainEntries,

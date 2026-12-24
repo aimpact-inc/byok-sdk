@@ -52,8 +52,6 @@ export const CLOUD_CAPABILITIES = {
   activityTail: 'activity.tail',
   /** Request-bound device proof record manifest/read/write surface (S6). */
   truthRecords: 'truth.records',
-  /** Optional, one-way redacted Agent-memory snapshot mutation route. */
-  agentMemoryProjection: 'agent.memory.projection',
   /**
    * Remote authenticated runtime input preparation (C07 G4): the host control
    * plane enqueues `agent.input.preparation` and the device discharges it
@@ -117,12 +115,6 @@ export interface FullCapabilityDeclarationOptions {
    */
   readonly includeTruthRecords?: boolean;
   /**
-   * Hosted Agent memory is default-off: a composition needs both an embedder
-   * grant authorizer and a durable projection store before it may declare the
-   * mutation route.
-   */
-  readonly includeAgentMemoryProjection?: boolean;
-  /**
    * Contract §8.2(1): the task lane is declared only by a deployment whose host
    * side verifies task assertions end to end. There is nothing this package can
    * probe to decide that for an embedder, and guessing would declare a gate the
@@ -147,7 +139,6 @@ export interface FullCapabilityDeclarationOptions {
 export const CAPABILITY_PORTS = {
   [CLOUD_CAPABILITIES.blobsContentProxy]: ['blobContentProxy'],
   [CLOUD_CAPABILITIES.truthRecords]: ['truthCommitter', 'truthObjectDownloads'],
-  [CLOUD_CAPABILITIES.agentMemoryProjection]: ['agentMemoryProjectionAuthorizer', 'agentMemoryProjectionStore'],
   [CLOUD_CAPABILITIES.e2eeMember]: ['cloud.e2eeMember'],
 } as const satisfies Partial<Record<CloudCapability, readonly (keyof ByokCloudOptions | 'cloud.e2eeMember')[]>>;
 
@@ -183,7 +174,6 @@ export function capabilityDeclarationForPorts(
 ): CapabilityDeclaration {
   const full = fullCapabilityDeclaration(version, {
     includeTruthRecords: portsServe(ports, CLOUD_CAPABILITIES.truthRecords),
-    includeAgentMemoryProjection: portsServe(ports, CLOUD_CAPABILITIES.agentMemoryProjection),
     includeE2eeMember: portsServe(ports, CLOUD_CAPABILITIES.e2eeMember),
     ...(options.includeHostMcpTaskContext === true ? { includeHostMcpTaskContext: true } : {}),
   });
@@ -202,9 +192,6 @@ export function fullCapabilityDeclaration(
     version,
     capabilities: Object.values(CLOUD_CAPABILITIES).filter((capability) => {
       if (capability === CLOUD_CAPABILITIES.truthRecords) return options.includeTruthRecords === true;
-      if (capability === CLOUD_CAPABILITIES.agentMemoryProjection) {
-        return options.includeAgentMemoryProjection === true;
-      }
       if (capability === CLOUD_CAPABILITIES.hostMcpTaskContext) {
         return options.includeHostMcpTaskContext === true;
       }

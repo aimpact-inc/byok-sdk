@@ -183,12 +183,8 @@
         "packages/bot-collaboration/dist/host-kit.d.ts"
       ],
       "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
-        "@byok-sdk/protocol/agent-memory",
-        "@byok-sdk/protocol/constants",
         "@byok-sdk/protocol/watch",
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
@@ -530,12 +526,8 @@
         "packages/bot-collaboration/dist/testing.d.ts"
       ],
       "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
-        "@byok-sdk/protocol/agent-memory",
-        "@byok-sdk/protocol/constants",
         "@byok-sdk/protocol/watch",
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
@@ -4450,12 +4442,8 @@
         "packages/server/dist/execution-core/index.d.ts"
       ],
       "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
-        "@byok-sdk/protocol/agent-memory",
-        "@byok-sdk/protocol/constants",
         "@cfworker/json-schema",
         "async_hooks",
         "crypto",

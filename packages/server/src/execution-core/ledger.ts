@@ -1,7 +1,6 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { readSqliteFileUnchanged, readSqliteSnapshot, SqliteReadOnlyOpenError, SqliteSnapshotError, sqliteOpenPath } from '@byok-sdk/core/sqlite-node';
 import { loadSqliteModule } from '../sqlite-support.js';
-import type { MemoryIntentRow } from './memory.js';
 import { hash, isOccurrenceIntentKey, occurrenceIntentKey, taskId, time, type Json, type LedgerState, type Occurrence } from './model.js';
 import { agentKey } from './transitions.js';
 
@@ -93,8 +92,6 @@ export interface CompactionOptions {
   acknowledgedIntentKeys: readonly string[];
   /** Settled Host job or Host occurrence rows without an intent; promoted occurrences are selected through their intent. */
   acknowledgedOccurrenceKeys?: readonly string[];
-  /** Terminal memory intents whose readback the Host has acknowledged. */
-  acknowledgedMemoryIntentIds?: readonly string[];
   now: number;
   tombstoneRetentionMs: number;
 }
@@ -103,8 +100,6 @@ export interface CompactionResult {
   alreadyCompactedIntents: number;
   executions: number;
   occurrences: number;
-  memoryIntents: number;
-  alreadyCompactedMemoryIntents: number;
   expiredTombstones: number;
   beforeBytes: number;
   afterBytes: number;
@@ -113,7 +108,8 @@ export interface CompactionResult {
 /** A tombstone of `host_retired_identity`. `row` is an application row tombstone (`ApplicationRows.retire`). */
 export interface LedgerDumpTombstone { kind: TombstoneKind | 'row'; identity: string; expiresAt: number | null }
 export interface LedgerDumpRow { namespace: string; id: string; value: Json; expiresAt: number | null }
-export interface LedgerDumpMemoryTombstone { intentId: string; approval: string; row: MemoryIntentRow; expiresAt: number }
+/** A retired memory intent of an earlier release, as stored. */
+export interface LedgerDumpMemoryTombstone { intentId: string; approval: string; row: Json; expiresAt: number }
 /**
  * Every stored row of one tenant, for a topology switch (#975). Each list is ordered by its key, and each expiry is as stored.
  * It carries no tenant id: `loadForSwitch` writes it into another, empty tenant.
@@ -389,13 +385,6 @@ export class HostLedger {
       WHERE tenant=? AND kind=? AND identity=? AND (expires_at IS NULL OR expires_at>?)`)
       .get(this.tenant, kind, hash(identity), now);
   }
-  /** A compacted terminal memory row answers replays until it expires. `approval` is the key used in `memory.approvals`. */
-  retiredMemoryIntent(by: 'intent' | 'approval', identity: string, now: number): MemoryIntentRow | undefined {
-    time(now);
-    const row = this.db.prepare(`SELECT body FROM host_retired_memory_intent WHERE tenant=? AND ${by === 'intent' ? 'intent_id' : 'approval'}=?
-      AND expires_at>? ORDER BY expires_at DESC LIMIT 1`).get(this.tenant, identity, now);
-    return typeof row?.body === 'string' ? JSON.parse(row.body) as MemoryIntentRow : undefined;
-  }
   /** Explicit, transactional removal of acknowledged settled core history. Never runs automatically. */
   compact(options: CompactionOptions): CompactionResult {
     const now = time(options.now), retention = time(options.tombstoneRetentionMs);
@@ -407,13 +396,10 @@ export class HostLedger {
     if (options.acknowledgedOccurrenceKeys !== undefined && !Array.isArray(options.acknowledgedOccurrenceKeys)) throw new Error('Acknowledged occurrence keys must be an array');
     const occurrenceKeys = [...new Set(options.acknowledgedOccurrenceKeys ?? [])];
     if (occurrenceKeys.some(key => typeof key !== 'string' || !key.trim())) throw new Error('Invalid acknowledged occurrence key');
-    if (options.acknowledgedMemoryIntentIds !== undefined && !Array.isArray(options.acknowledgedMemoryIntentIds)) throw new Error('Acknowledged memory intent IDs must be an array');
-    const memoryIds = [...new Set(options.acknowledgedMemoryIntentIds ?? [])];
-    if (memoryIds.some(id => typeof id !== 'string' || !id.trim())) throw new Error('Invalid acknowledged memory intent ID');
     return this.transaction(state => {
       const body = JSON.stringify(state);
       const result: CompactionResult = { compactedIntents: 0, alreadyCompactedIntents: 0, executions: 0, occurrences: 0,
-        memoryIntents: 0, alreadyCompactedMemoryIntents: 0, expiredTombstones: 0, beforeBytes: Buffer.byteLength(body), afterBytes: 0 };
+        expiredTombstones: 0, beforeBytes: Buffer.byteLength(body), afterBytes: 0 };
       if (this.compactVeto) {
         // An acknowledged occurrence retires the derived intent identity of its occurrence too.
         for (const key of [...keys.filter(key => state.intents[hash(key)]), ...occurrenceKeys.map(occurrenceIntentKey)]) {
@@ -494,22 +480,6 @@ export class HostLedger {
         retire.run(this.tenant, 'intent', id, isOccurrenceIntentKey(key) && key === occurrenceIntentKey(intent.occurrence!) ? expiresAt : null);
         delete state.intents[id]; result.compactedIntents++;
       }
-      const retireMemory = this.db.prepare('INSERT INTO host_retired_memory_intent (tenant,intent_id,approval,body,expires_at) VALUES (?,?,?,?,?)');
-      for (const id of memoryIds) {
-        const store = state.memory, row = store?.intents[id];
-        if (!store || !row) {
-          if (!this.retiredMemoryIntent('intent', id, now)) throw new Error('Acknowledged memory intent not found');
-          result.alreadyCompactedMemoryIntents++; continue;
-        }
-        if (row.intent.intentId !== id || !row.readback) throw new Error('Only terminal memory intents can be compacted');
-        if (Object.values(store.restores ?? {}).some(restore => (restore.status === 'preparing' || restore.status === 'applying')
-          && restore.files.some(file => file.intentId === id))) throw new Error('Memory intent belongs to an active restore');
-        const approval = hash([row.deviceId, row.intent.approvalRef]);
-        if (store.approvals[approval] !== id) throw new Error('Invalid memory approval association');
-        // approve() rejects an expired input before its replay lookup, so the copy also outlives the approval.
-        retireMemory.run(this.tenant, id, approval, JSON.stringify(row), time(Math.max(expiresAt, row.expiresAt)));
-        delete store.intents[id]; delete store.approvals[approval]; result.memoryIntents++;
-      }
       result.expiredTombstones = Number(this.db.prepare('DELETE FROM host_retired_identity WHERE tenant=? AND expires_at<=?')
         .run(this.tenant, now).changes) + Number(this.db.prepare('DELETE FROM host_retired_memory_intent WHERE tenant=? AND expires_at<=?')
         .run(this.tenant, now).changes);
@@ -543,7 +513,7 @@ export class HostLedger {
           expiresAt: row.expires_at === null ? null : Number(row.expires_at) })),
       memoryTombstones: this.db.prepare('SELECT intent_id, approval, body, expires_at FROM host_retired_memory_intent WHERE tenant=? ORDER BY intent_id')
         .all(this.tenant).map(row => ({ intentId: String(row.intent_id), approval: String(row.approval),
-          row: JSON.parse(String(row.body)) as MemoryIntentRow, expiresAt: Number(row.expires_at) })),
+          row: JSON.parse(String(row.body)) as Json, expiresAt: Number(row.expires_at) })),
     };
   }
   /**

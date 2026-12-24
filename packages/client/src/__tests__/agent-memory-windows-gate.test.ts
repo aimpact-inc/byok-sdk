@@ -43,17 +43,15 @@ describe('Windows Agent memory admission', () => {
       const helperBin = path.resolve('agent-memory-fs', 'win32-x64.exe');
       const backend = helperAgentMemoryBackend(helperBin, path.resolve("enrolled-root"));
       expect(release.verify).toHaveBeenCalledWith(helperBin, undefined);
-      // No OS-crash or power-loss proof, so no strict barrier and no intents.
+      // No OS-crash or power-loss proof, so no strict barrier.
       expect(backend.strictLedgerBarrier).toBe(false);
-      expect(backend.conflictProvesNoRename).toBe(true);
     });
   });
 
-  it('keeps both proofs for the macOS helper', async () => {
+  it('keeps the barrier proof for the macOS helper', async () => {
     await withProcess('darwin', 'arm64', () => {
       const backend = helperAgentMemoryBackend(path.resolve('agent-memory-fs', 'darwin-arm64'), path.resolve('enrolled-root'));
       expect(backend.strictLedgerBarrier).toBe(true);
-      expect(backend.conflictProvesNoRename).toBe(true);
     });
   });
 

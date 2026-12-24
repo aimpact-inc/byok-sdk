@@ -168,7 +168,6 @@
 //   TruthRecordSelector -> dist/truth.d.ts
 //   TruthStore -> dist/truth.d.ts
 //   WebCryptoKey -> dist/webcrypto.d.ts
-//   agentMemoryIntentOperationDigest -> dist/agent-memory-intent.d.ts
 //   assertCanonicalTimestamp -> dist/time.d.ts
 //   assertCapability -> dist/capabilities.d.ts
 //   assertCollectExpiredInput -> dist/retention.d.ts
@@ -404,23 +403,6 @@
 //   resolveSystemTool -> dist/system-tool.d.ts
 //   spawnStartError -> dist/system-tool.d.ts
 //   systemExecutable -> dist/system-tool.d.ts
-// ==== @byok-sdk/core dist/agent-memory-intent.d.ts ====
-// support
-export interface AgentMemoryIntentDigestInput {
-    readonly tenantId: string;
-    readonly deviceId: string;
-    readonly intentId: string;
-    readonly agentRef: {
-        readonly agentId: string;
-        readonly profileRevision: string;
-    };
-    readonly path: string;
-    readonly operation: 'replace' | 'delete';
-    readonly baseRevision: string;
-    readonly targetRevision: string | null;
-    readonly approvalRef: string;
-}
-export declare function agentMemoryIntentOperationDigest(input: AgentMemoryIntentDigestInput): Promise<string>;
 // ==== @byok-sdk/core dist/attestation.d.ts ====
 import { z } from 'zod';
 export declare const DEVICE_PROOF_SCHEMA_ID = "byok-device-proof-v1";
@@ -1564,7 +1546,6 @@ export { authenticateTaskAssertion, TASK_ASSERTION_DOMAIN_PREFIX, TASK_ASSERTION
 export type { AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, DeviceAssertionClaims, DeviceAssertionDeviceRow, DeviceAssertionEnvelopeV1, DeviceAssertionExpectedBinding, DeviceAssertionReplayConsumeInput, DeviceAssertionReplayAuthority, DeviceAssertionVerifier, TaskAssertionAgentRef, TaskAssertionClaims, TaskAssertionEnvelopeV1, } from './device-assertion.js';
 export { PROVIDER_PROVISIONING_MAX_TTL_MS, PROVIDER_PROVISIONING_OPERATIONS, SealingPublicJwkSchema, assertProviderProvisioningConfigDigest, deriveSealingKeyId, openProviderProvisioningSecret, parseProviderProvisioningRequest, providerProvisioningRequestDigest, sealProviderProvisioningRequest, sealingKeyClaimCanonicalBytes, } from './sealed-provider-secret.js';
 export type { ProviderProvisioningExpectedProfile, ProviderProvisioningOperation, ProviderProvisioningRequestV1, SealingPublicJwk, WebCryptoKey, } from './sealed-provider-secret.js';
-export { agentMemoryIntentOperationDigest, } from './agent-memory-intent.js';
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
 export { IN_MEMORY_CLOCK_EPOCH, InMemoryBoardStore, InMemoryMailboxStore, InMemoryDeviceAssertionReplayAuthority, InMemoryObjectStore, InMemoryPresenceStore, InMemoryQuotaStore, InMemoryTruthStore, createInMemoryCoreStores, createInMemoryCoreCompositionWithClock, createMutableClock, } from './in-memory/index.js';
 export type { InMemoryCoreComposition, InMemoryCoreOptions } from './in-memory/index.js';

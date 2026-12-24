@@ -82,12 +82,12 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   if (run === undefined) return;
   const {
     record, activeJournal, activePressureEngine, journalIdentity, resultReplyRecoveryTasks,
-    sealedRun, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend, agentMemoryIntentBackend,
+    sealedRun, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend,
   } = run;
   const {
     capabilities, agentHomeProjectionCompletion, processProviderProvisioningNotice,
-    processAgentMemoryIntentNotice, handleRemoteInputPreparation, opened,
-  } = composeStartLanes(daemonScope, { agentMemoryBackend, agentMemoryIntentBackend, record, blobClient, sealedRun, harnesses });
+    handleRemoteInputPreparation, opened,
+  } = composeStartLanes(daemonScope, { agentMemoryBackend, record, blobClient, sealedRun, harnesses });
 
   const {
     sendEnvelope, replaceRefusedTerminal, refuseOverBoundEnvelope, withReplyTransition,
@@ -105,19 +105,19 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   }
   const {
     replayRecoveryTerminals, handleAgentHomeProjectionEnvelope, handleAgentInputPreparationEnvelope,
-    handleAgentMemoryIntentEnvelope, handleProviderProvisioningEnvelope,
+    handleProviderProvisioningEnvelope,
     handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope, handleAgentContentReadEnvelope,
   } = composeStartEnvelopes(daemonScope, {
     resultReplyRecoveryTasks, activeJournal, journalIdentity, recordRecoveryFailure,
     replaceRefusedTerminal, agentHomeProjectionCompletion, handleRemoteInputPreparation,
-    processAgentMemoryIntentNotice, processProviderProvisioningNotice, record, capabilities,
+    processProviderProvisioningNotice, record, capabilities,
     blobClient,
   });
 
   daemonState.connection = createStartConnection(daemonScope, {
     record, capabilities, harnesses, runtimeUnavailable, handleAgentHomeProjectionEnvelope,
     handleAgentInputPreparationEnvelope, handleProviderProvisioningEnvelope,
-    handleAgentMemoryIntentEnvelope, handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope,
+    handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope,
     handleAgentContentReadEnvelope, activePressureEngine, journalIdentity, activeJournal,
     refuseOverBoundEnvelope, resultReplyRecoveryTasks, sendEnvelope, opened, replayRecoveryTerminals,
     replaceRefusedTerminal, sealedRun, settleClaim,

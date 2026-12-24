@@ -128,21 +128,14 @@ describe.skipIf(!isAgentMemoryFilesystemHelperSupported())('helper platform nati
     expect(await capture.surface!.resolveBinding({ requiredToolsets: [], agentMemory: 'none' })).toMatchObject({ ok: true });
   });
 
-  it('fails closed for an explicit asset root without projection or intent configuration', async () => {
+  it('fails closed for an explicit asset root that nothing uses', async () => {
     capture.helper.mockImplementation(() => { throw new Error('SDK deployment digest mismatch'); });
     expect(() => createDaemonWithAdapters({ ...config('/tmp/byok-explicit-assets'), agentMemoryHelperAssetRoot: '/tmp/product/assets' }, [])).toThrow('SDK deployment digest mismatch');
     expect(capture.helper).toHaveBeenCalledWith('/tmp/product/assets');
   });
 
-  it('retains the explicit intent deployment refusal before advertising', async () => {
-    capture.helper.mockImplementation(() => { throw new Error('SDK deployment digest mismatch'); });
-    expect(() => createDaemonWithAdapters({ ...config('/tmp/byok-intent-admission'), agentMemoryIntents: {
-      fetch: async () => { throw new Error('not reached'); }, complete: async () => { throw new Error('not reached'); },
-    } }, [])).toThrow('SDK deployment digest mismatch');
-  });
-
   const bun = resolveBunBin();
-  it.skipIf(bun === undefined)('rejects hosted memory in a real compiled product with no SDK native assets', async () => {
+  it.skipIf(bun === undefined)('rejects memory export in a real compiled product with no SDK native assets', async () => {
     const directory = await root();
     const executable = path.join(directory, process.platform === 'win32' ? 'memory-product.exe' : 'memory-product');
     const fixture = fileURLToPath(new URL('./fixtures/agent-memory-compiled-availability.ts', import.meta.url));

@@ -2810,9 +2810,8 @@ next to them. It holds no scope key in plaintext, so it cannot open them.
 - v1 seals `task-input` and `task-output`. v2 (#1045) adds `agent-message`,
   the body of the task's Agent message, which the cloud hands to
   `agentMessage.consumeSealed`, and `memory-projection`, which moves the
-  terminal's memory evidence into the `task-output` ciphertext. A memory
-  projection grant with `sealing` seals the hosted snapshot under an Agent
-  memory scope. The form is frozen: a task or grant that seals a category
+  terminal's memory evidence into the `task-output` ciphertext. The form is
+  frozen: a task that seals a category
   refuses its plaintext form, and one that does not refuses the sealed form.
   Input preparation, drafts, egress payloads and truth `memory` records stay
   plaintext. A sealed task streams no draft.
@@ -4518,8 +4517,7 @@ Local Host memory export is a separate, explicitly enabled in-process API.
 is absent. It does not add a control socket command, wire capability, upload,
 restore, task, runtime, or projection callback. The daemon need not be started
 or paired. The Host owns authorization, destination, encryption, and retention
-of the returned raw content; it must never pass this result to the redacted
-projection port or log its contents.
+of the returned raw content; it must never log its contents.
 
 Export validates the complete requested AgentRef and holds the existing
 canonical-home writer lease through capture and helper shutdown. A competing
@@ -4548,7 +4546,7 @@ Memory names are the same on every platform. A path segment may not be a
 Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`),
 with or without an extension, and may not end in `.`. Below `notes`, two names
 in one directory may not differ only in ASCII letter case; an existing name
-with upper case stays usable while it has no such pair. Recall, save, intents
+with upper case stays usable while it has no such pair. Recall, save
 and observation refuse such a path and a file with more than one hard link.
 When two such names already exist, both are refused. Capture leaves all of
 these entries out, and they still count toward the 512-entry bound. Capture
@@ -4566,30 +4564,17 @@ acquiring, after initialization, between file reads, and before return; it does
 not interrupt an in-flight native filesystem call. Helper and lease cleanup run
 on success, abort, and error. This API alone makes no cross-device restore claim.
 
-Host-approved memory intents are another task-free control. The Host approves
-one exact `replace` or `delete` of one memory file and remains the only approval
-authority; the device-local `MEMORY.md` and `notes/**` remain the only memory
-content authority. Cloud admits the strict `{ intentId, agentRef }` notice only
-for a device whose durable capability snapshot carries `agent-memory-intent.v1`
-and that is not revoked, and it keeps no intent receipt. The embedded server exposes
-`enqueueAgentMemoryIntentNotice(deviceId, input)` with the same admission and
-deduplication rules, binding its own tenant. It adds no Host approval or completion
-route. The daemon fetches the
-immutable intent over the Host's own device-authenticated transport. It binds
-the intent to the notice Agent and to its own enrolled tenant and device
-through the recomputed `operationDigest`, and it applies the existing sha256
-CAS at most once under the task-free Agent-home lease. The ledger
-`.byok/agent-memory-intents-v1.json` makes `applying` durable before the CAS.
-The CAS directory fsync is strict. If it fails after the rename, the terminal
-is `uncertain`, never `applied`.
-The ledger makes the terminal durable before the content-free completion, and makes
-`ackedAt` durable after the Host readback matches. Only then does the cursor
-advance. A leftover `applying` record is reported `uncertain` and never
-re-executed. Busy, fetch, readback, identity or I/O failures leave the cursor
-in place. The capability is advertised only on a backend whose ledger write
+Only the Agent's own tasks and dreaming change an Agent's memory (#3503). The Host
+has no command that changes or restores it, and the device sends no copy of it to
+the Host. A leftover `agent.memory.intent.available` notice is acknowledged and
+does nothing (`docs/protocol.md` §2.4). A home of an earlier release can still
+hold `.byok/agent-memory-intents-v1.json` and
+`.byok/agent-memory-redacted-outbox-v2.json`; no code reads or deletes them.
+
+`agent-memory-commit-on-success` is advertised only on a backend whose write
 provably includes a directory barrier. Linux uses its native descriptor backend.
 macOS uses the SDK release helper on a volume that accepts strict `F_FULLFSYNC`.
-Windows does not advertise: its helper backend has no strict ledger barrier
+Windows does not advertise it: its helper backend has no strict ledger barrier
 (see below). The macOS helper uses `F_FULLFSYNC` for temporary
 files and pinned parent directories. It never falls back to ordinary `fsync`.
 Before advertising, the daemon opens the helper on the actual home volume.
@@ -4599,9 +4584,9 @@ same-file checks, each open reads the `fstatfs` flags of the pinned root
 handle, not the path. A volume without `MNT_LOCAL`, for example an SMB, NFS or
 AFP mount, fails the open with `unsafe_root` before any chain barrier. A failed
 query also fails the open. On a remote mount, `F_FULLFSYNC` and rename
-durability depend on the server. On such a home each memory recall or save,
-the hosted projection and the task-free export fail, and the daemon does not
-advertise `agent-memory-intent.v1`. Each operation below the root also
+durability depend on the server. On such a home each memory recall or save and
+the task-free export fail, and the daemon does not
+advertise `agent-memory-commit-on-success`. Each operation below the root also
 requires every directory and file on its path to be on the device of its
 parent directory. The helper compares the `lstat` device before it opens the
 entry. A mount below the home, for example a network volume over `notes`,
@@ -4623,10 +4608,9 @@ instruction keeps only the line that puts the result in the final reply. Under
 example macOS or Windows x64 without the release helper, or Windows arm64): that guidance is the
 file-based memory that existed before the memory MCP. This switch does not
 change the wire, Agent-home initialization/leases, runtime filesystem
-authority, or the explicit hosted projection and memory intent transport
-opt-ins. An off switch alone does not resolve native helper assets; configured
-projection/intents still require their existing helper and platform proofs. An
-explicit `agentMemoryHelperAssetRoot` is always validated at daemon
+authority, or the explicit memory export opt-in. An off switch alone does not
+resolve native helper assets; a configured export still requires its helper and
+platform proof. An explicit `agentMemoryHelperAssetRoot` is always validated at daemon
 construction, independent of `off`: an invalid root fails construction, and a
 valid root is read and digested once, even when no task opens the helper.
 
@@ -4744,8 +4728,8 @@ Attempt wrote. A reader never restores, because it runs beside a writer. Nothing
 is restored without a start copy or without the memory filesystem (a native
 Linux descriptor backend or the release helper). A failed compare-and-swap is
 audited and not retried, and a crash before the restore loses the copy. On a
-daemon that carries the file, the next fresh task then fails until a Host intent
-or a write task with `agentMemory: 'none'` repairs it. The compare hashes raw
+daemon that carries the file, the next fresh task then fails until
+a write task with `agentMemory: 'none'` repairs it. The compare hashes raw
 bytes, with no size limit and no UTF-8 requirement, so the restore handles a file
 of any size, on both backends. See
 [protocol.md §2.2](protocol.md#22-task-free-agent-home-projection) for the repair
@@ -4779,8 +4763,7 @@ only on macOS (Darwin arm64/x64) and Windows x64; omit it on Linux and Windows
 arm64. A configured
 root on other platforms is rejected. Failed copies remove files created by the
 call and preserve any pre-existing empty destination directory.
-An explicit invalid root fails daemon construction even without a configured
-memory projection or intent feed. Resolution and every helper open verify the
+An explicit invalid root fails daemon construction. Resolution and every helper open verify the
 manifest metadata, source digest and both target digests against the committed
 release identity compiled into the SDK, and the binary against that identity's
 content digest. Assets must come from the same SDK build as the Host bundle.
@@ -4821,7 +4804,7 @@ algorithm, to equal the compiled pin. `copyAgentMemoryHelperAssets({ outDir, pla
 'win32' })` copies the Windows target and the manifest.
 
 On Windows x64 the daemon resolves and opens this helper. It admits memory
-recall and save, hosted projection and the task-free export. The helper accepts
+recall and save and the task-free export. The helper accepts
 an Agent home only on a local NTFS volume. It refuses a remote volume first,
 from the handle's device information, so an SMB share whose server reports NTFS
 also fails the open with `unsafe_root`; another file system fails the same way.
@@ -4831,25 +4814,20 @@ file and directory, so one file stays atomic under a process crash. Windows
 flushes the pinned home chain up to the explicit ancestor during `open`.
 The standalone `root-barrier` command is admitted on Darwin. Windows evidence
 covers process termination while the OS and storage keep running. The
-Windows helper intent backend therefore has `conflictProvesNoRename: true` and
-`strictLedgerBarrier: false`, and the daemon does not advertise
-`agent-memory-intent.v1` on Windows.
+Windows helper backend therefore has `strictLedgerBarrier: false`, and the daemon
+does not advertise `agent-memory-commit-on-success` on Windows.
 
 For Windows B, the accepted fault model S covers process crash, OS crash and
 power loss. Its proposed support domain is local NTFS on an explicit OS
 build with a normal user token and storage that honors full flush requests.
 SMB, synced directories and other file systems are excluded. Admission needs
 proof that ledger bytes, memory replace/delete results, required metadata,
-name changes and new parent directories survive that fault set. The order is
-durable applying, CAS, durable memory result, durable terminal, matching Host
-complete/readback, durable ackedAt, then cursor advance. A barrier error blocks
-the next step. Corrupt ledger recovery must fail closed. A file flush or
-visible readback alone does not prove that order. Windows B and
-`agent-memory-intent.v1` remain BLOCKED until the proof and recovery
+name changes and new parent directories survive that fault set. A barrier error
+blocks the next step. A file flush or visible readback alone does not prove that
+order. Windows B remains BLOCKED until the proof and recovery
 experiments pass. Windows x64 recall and save do not need B. Linux
 checks do not complete Q14's Windows requirement. The acceptance contract is
 `docs/adr/ADR-0042-windows-ntfs-ledger-barrier.md` sections 3 and 7.
-Wire and failure detail: `docs/protocol.md` §2.4.
 
 The daemon publishes the authenticated `conn.hello` capability snapshot as the
 first long-poll message; the hosted composition persists that snapshot before

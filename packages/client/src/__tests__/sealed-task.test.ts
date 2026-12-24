@@ -380,24 +380,4 @@ describe('sealed payload v2 on the device (#1045 S2)', () => {
     expect(tasks.unsealable(cancelled, MESSAGE.categories)!.payload).toEqual({});
     expect(tasks.unsealable(cancelled, ['task-output'])!.payload).toEqual(evidence);
   });
-
-  it.each([
-    ['seals a memory projection under an Agent scope whose policy is memory-projection', ['memory-projection'], true],
-    ['seals no memory projection under a scope whose policy names another category', ['task-output', 'memory-projection'], false],
-  ] as const)('%s', async (_label, policy, seals) => {
-    const keyring = new GatedKeyring(policy);
-    const agentRef = freshTestAgentRef();
-    const identity = { agentId: agentRef.agentId, writerEpoch: 2, sourceSeq: 1, mutationId: '10000000-0000-4000-8000-000000000002' };
-    const sealed = await sealedTasks(keyring).sealMemoryProjection({ sealing: { scopeId: 'scope-agent', epoch: 1 }, agentRef, identity, redactedBytes: 'cmVkYWN0ZWQ' });
-    if (!seals) return expect(sealed).toBeUndefined();
-    const { ciphertext, ...header } = sealed!;
-    expect(await openSealedContent({
-      header, ciphertext: Buffer.from(ciphertext!, 'base64url'), senderSigningPublicJwk: SIGNER.signingPublicJwk, scopeKey: () => keyring.openingKey(),
-      binding: {
-        tenantId: 'tenant-test', family: 'agent.memory.projection', direction: 'daemon-to-server', identity,
-        deviceId: 'dev_1', agentRef, categories: ['memory-projection'], notAfter: null,
-      },
-      sealing: { scopeId: 'scope-agent', epoch: 1 }, maxContentLength: 262_140,
-    })).toMatchObject({ ok: true, plaintext: { redactedBytes: 'cmVkYWN0ZWQ' } });
-  });
 });

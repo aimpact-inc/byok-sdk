@@ -2,9 +2,9 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AGENT_MEMORY_PROJECTION_CAPABILITY, createEnvelope, type Envelope } from '@byok-sdk/protocol';
+import { createEnvelope, type Envelope } from '@byok-sdk/protocol';
 import { AGENT_HOME_DIRECTORY, AgentHomeCommitCopyError, AgentHomeLeaseManager, AgentHomeManager } from '../agent-home';
-import { compareAndSwapAgentMemoryHomeFile, isAgentMemorySecureFilesystemAvailable, observeAgentMemoryHomeFile } from '../daemon/agent-memory';
+import { agentMemoryHomeBinding, AgentMemoryIoError, compareAndSwapAgentMemoryHomeFile, isAgentMemorySecureFilesystemAvailable, observeAgentMemoryHomeFile, replaceAgentMemoryHomeInternalFileStrict } from '../daemon/agent-memory';
 import { checkAgentMemoryHome } from '../agent-memory';
 import { AGENT_MEMORY_RECOVERY } from '../daemon/agent-memory-start-record';
 import { createAgentMemoryCommitStore, type AgentMemoryCommitHome } from '../daemon/agent-memory-commit';
@@ -86,11 +86,7 @@ describe('the backend proof when the helper stops verifying', () => {
     resolveAgentMemoryFilesystemHelperBin: () => { throw new Error('helper unverified'); },
   }) as unknown as DaemonScope;
 
-  it('fails configured-intent startup with the original helper verification error', async () => {
-    await expect(initializeAgentMemoryBackend(scope({ agentMemoryIntents: {} }))).rejects.toThrow('helper unverified');
-  });
-
-  it('withholds commit proof without failing a daemon that has no intent transport', async () => {
+  it('withholds commit proof without failing the start', async () => {
     const selected = scope({});
     const abort = new AbortController();
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -100,6 +96,35 @@ describe('the backend proof when the helper stops verifying', () => {
     expect(agentMemoryBackendProof(selected).backend).toBeUndefined();
     expect(log.mock.calls).toEqual([['[byok/client] agent memory backend refused: Error']]);
     abort.abort();
+  });
+});
+
+describe.skipIf(!isAgentMemorySecureFilesystemAvailable(false))('the strict barrier behind the native commit store', () => {
+  it.each(['EINVAL', 'EPERM', 'EIO'])('a %s directory fsync after a visible rename fails the ledger write, the replace and the delete', async (code) => {
+    const binding = await new AgentHomeManager({ hostStorageRoot: await temp('byok-strict-barrier-') }).acquire({ agentId: 'strict', profileRevision: 'r1' });
+    const probe = await fs.open(os.tmpdir(), 'r');
+    const handles = Object.getPrototypeOf(probe) as typeof probe;
+    await probe.close();
+    const sync = handles.sync;
+    const refused = vi.spyOn(handles, 'sync').mockImplementation(async function (this: typeof probe) {
+      if ((await this.stat()).isDirectory()) throw Object.assign(new Error(`${code}: injected directory fsync refusal`), { code });
+      return sync.call(this);
+    });
+    try {
+      const home = agentMemoryHomeBinding(binding.lease);
+      const file = path.join(home.canonicalHome, 'notes', 'a.md');
+      const missing = (await observeAgentMemoryHomeFile(home, 'notes/a.md')).revision;
+      await expect(replaceAgentMemoryHomeInternalFileStrict(home, 'strict-ledger.json', missing, '{}')).rejects.toBeInstanceOf(AgentMemoryIoError);
+      expect(await fs.readFile(path.join(home.canonicalHome, '.byok', 'strict-ledger.json'), 'utf8')).toBe('{}');
+      await expect(compareAndSwapAgentMemoryHomeFile(home, { operation: 'replace', path: 'notes/a.md', expectedRevision: missing, content: 'a' })).rejects.toBeInstanceOf(AgentMemoryIoError);
+      expect(await fs.readFile(file, 'utf8')).toBe('a');
+      const { revision } = await observeAgentMemoryHomeFile(home, 'notes/a.md');
+      await expect(compareAndSwapAgentMemoryHomeFile(home, { operation: 'delete', path: 'notes/a.md', expectedRevision: revision })).rejects.toBeInstanceOf(AgentMemoryIoError);
+      await expect(fs.stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      refused.mockRestore();
+      await binding.lease.release();
+    }
   });
 });
 
@@ -210,7 +235,7 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     await server.close();
   });
 
-  async function start(capabilities?: ConstructorParameters<typeof StubRuntimeAdapter>[2], config?: Pick<Parameters<typeof createDaemonWithAdapters>[0], 'agentMemory'>) {
+  async function start(capabilities?: ConstructorParameters<typeof StubRuntimeAdapter>[2]) {
     const storeDir = await temp('byok-commit-daemon-store-');
     const hostStorageRoot = await temp('byok-commit-daemon-home-');
     const pi = new StubRuntimeAdapter('pi', undefined, capabilities);
@@ -223,7 +248,6 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
       storeDir,
       agentHome: { hostStorageRoot },
       agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
-      ...config,
     }, [pi]);
     await daemon.pair('pairing-code');
     await daemon.start();
@@ -249,7 +273,7 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     if (daemon!.status().agentHomeExecution.activeAttempts !== 0) throw new Error('an Attempt still holds its lease');
   }, { timeout: 5_000 });
 
-  it('declares the flag with a proven backend and no intent transport', async () => {
+  it('declares the flag with a proven backend', async () => {
     const { hello } = await start();
     expect((hello.payload as { capabilities: string[] }).capabilities).toContain('agent-memory-commit-on-success');
   });
@@ -314,13 +338,8 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     await released();
   });
 
-  it('projects nothing while a failed task cannot restore, and restores on the next lease', async () => {
-    const redact = vi.fn(async () => { throw new Error('the projection only has to be reached'); });
-    const { pi, home } = await start(undefined, { agentMemory: {
-      capability: AGENT_MEMORY_PROJECTION_CAPABILITY,
-      grant: { grantRef: 'commit-grant', writerEpoch: 1, policyRevision: '1' },
-      redactor: { redact }, port: { publish: vi.fn() },
-    } });
+  it('keeps the copy while a failed task cannot restore, and restores on the next lease', async () => {
+    const { pi, home } = await start();
     offer('ended');
     await terminal('task.started', 'ended');
     await writeAsRuntime(home);
@@ -330,7 +349,6 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     pi.sessions[0]!.fail(new Error('runtime failed'));
     await terminal('task.fail', 'ended');
     await released();
-    expect(redact).not.toHaveBeenCalled();
     expect((await copyFiles(home)).length).toBeGreaterThan(0);
     expect(await fs.readFile(path.join(home, 'notes', 'added.md'), 'utf8')).toBe('added\n');
     // The over-limit restore has its own condition, so it still ran.
@@ -343,7 +361,6 @@ describe.skipIf(!supported)('a commit Attempt on the device', () => {
     expect(await copyFiles(home)).toEqual([]);
     pi.sessions[1]!.emit({ type: 'turn_end' });
     await released();
-    expect(redact).toHaveBeenCalledTimes(1);
   });
 
   it.each([

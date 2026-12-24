@@ -24,10 +24,6 @@ import type { ProofReceiptRetentionOptions } from '../maintenance.js';
 import { createInProcessMailboxWake } from '../stores/in-memory/mailbox-wake.js';
 import type { BlobContentProxy, CloudStores } from '../stores/ports.js';
 import type { TruthCommitter, TruthObjectDownloads } from '../truth/contract.js';
-import type {
-  AgentMemoryProjectionAuthorizer,
-  AgentMemoryProjectionStore,
-} from '../agent-memory-projection.js';
 
 const TOKEN_SECRET_BYTES = 32;
 
@@ -79,8 +75,6 @@ export interface InMemoryByokCloudOptions {
   readonly observer?: ByokCloudOptions['observer'];
   /** Unauthenticated-route admission; absent means no limit. */
   readonly publicRouteLimiter?: ByokCloudOptions['publicRouteLimiter'];
-  readonly agentMemoryProjectionAuthorizer?: AgentMemoryProjectionAuthorizer;
-  readonly agentMemoryProjectionStore?: AgentMemoryProjectionStore;
   /** Adds `stores.e2eeMember` and declares `e2ee.member` (see `createInMemoryCloudStores`). */
   readonly e2eeMember?: boolean;
 }
@@ -145,12 +139,6 @@ export function createInMemoryByokCloud(options: InMemoryByokCloudOptions = {}):
     ...(options.agentMessage === undefined ? {} : { agentMessage: options.agentMessage }),
     ...(options.observer === undefined ? {} : { observer: options.observer }),
     ...(options.publicRouteLimiter === undefined ? {} : { publicRouteLimiter: options.publicRouteLimiter }),
-    ...(options.agentMemoryProjectionAuthorizer === undefined
-      ? {}
-      : { agentMemoryProjectionAuthorizer: options.agentMemoryProjectionAuthorizer }),
-    ...(options.agentMemoryProjectionStore === undefined
-      ? {}
-      : { agentMemoryProjectionStore: options.agentMemoryProjectionStore }),
     ...(options.maxBlobSizeBytes !== undefined ? { maxBlobSizeBytes: options.maxBlobSizeBytes } : {}),
     ...(options.longPollHoldMs !== undefined ? { longPollHoldMs: options.longPollHoldMs } : {}),
     ...(options.eventsPageLimit !== undefined ? { eventsPageLimit: options.eventsPageLimit } : {}),

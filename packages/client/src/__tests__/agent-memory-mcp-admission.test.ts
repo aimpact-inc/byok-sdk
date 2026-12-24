@@ -112,12 +112,11 @@ it('refuses every prepared binding on a daemon without a Pi adapter (#1095)', as
   });
 });
 
-// Explicit transports retain their own helper requirement even with task tools off.
-it.skipIf(!isAgentMemoryFilesystemHelperSupported()).each(['projection', 'intents'] as const)(
-  'off preserves helper validation for explicit %s', async transport => {
+// The export keeps its own helper requirement even with task tools off.
+it.skipIf(!isAgentMemoryFilesystemHelperSupported())(
+  'off preserves helper validation for the explicit export', async () => {
     const input = await config('off');
-    if (transport === 'projection') input.agentMemory = {};
-    else input.agentMemoryIntents = { fetch: async () => [], complete: async () => undefined };
+    input.agentMemoryExport = true;
     capture.helper.mockImplementationOnce(() => { throw new Error('invalid release helper'); });
     expect(() => createDaemonWithAdapters(input, [])).toThrow('invalid release helper');
     expect(capture.helper).toHaveBeenCalledOnce();

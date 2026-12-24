@@ -8,9 +8,7 @@
 //   AGENT_CONTENT_READ_CAPABILITIES -> dist/daemon/agent-content-read.d.ts
 //   AGENT_HOME_PROJECTION_STATE_FILE -> dist/agent-home.d.ts
 //   AGENT_MEMORY_AUDIT_FILENAME -> dist/daemon/agent-memory.d.ts
-//   AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS -> dist/daemon/agent-memory-intent.d.ts
 //   AGENT_MEMORY_MCP_SERVER_NAME -> dist/sdk-reserved-mcp.d.ts
-//   AGENT_MEMORY_OUTBOX_FILENAME -> dist/daemon/agent-memory.d.ts
 //   AGENT_PAYLOAD_ENTRY -> dist/lifecycle/agent-service.d.ts
 //   AGENT_RESULT_MCP_SERVER_NAME -> dist/sdk-reserved-mcp.d.ts
 //   AGENT_RESULT_TOOL_NAME -> dist/sdk-reserved-mcp.d.ts
@@ -61,12 +59,6 @@
 //   AgentHomeResolution -> dist/agent-home.d.ts
 //   AgentHomeResolutionError -> dist/agent-home.d.ts
 //   AgentMemoryExportOptions -> dist/daemon/agent-memory-export.d.ts
-//   AgentMemoryHostedProjection -> dist/daemon/agent-memory.d.ts
-//   AgentMemoryIntentNoticeError -> dist/daemon/agent-memory-intent.d.ts
-//   AgentMemoryIntentNoticeFailureReason -> dist/daemon/agent-memory-intent.d.ts
-//   AgentMemoryOutboxVersionUnsupportedError -> dist/daemon/agent-memory.d.ts
-//   AgentMemoryProjectionGrant -> dist/daemon/agent-memory.d.ts
-//   AgentMemoryRedactor -> dist/daemon/agent-memory.d.ts
 //   AgentMemoryRevisionConflictError -> dist/daemon/agent-memory.d.ts
 //   AgentMemorySnapshotLimitError -> dist/daemon/agent-memory.d.ts
 //   AgentRef -> @byok-sdk/protocol#AgentRef
@@ -2085,29 +2077,14 @@ export declare function checkAgentMemoryHome(home: string, options?: {
         readonly filesystem?: AgentMemoryFilesystem;
     };
 }): Promise<AgentMemoryHomeCheck>;
-// ==== @byok-sdk/client dist/daemon/agent-memory-intent.d.ts ====
-export declare const AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS: readonly ['transport_unconfigured', 'filesystem_unavailable', 'home_busy', 'fetch_failed', 'fetch_invalid', 'complete_failed', 'readback_invalid', 'readback_mismatch', 'local_io_failed', 'ledger_full', 'ledger_invalid'];
-export type AgentMemoryIntentNoticeFailureReason = (typeof AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS)[number];
-export declare class AgentMemoryIntentNoticeError extends Error {
-    #private;
-    constructor(reason: AgentMemoryIntentNoticeFailureReason, intentId: string);
-    get reason(): AgentMemoryIntentNoticeFailureReason;
-    get intentId(): string;
-}
 // ==== @byok-sdk/client dist/daemon/agent-memory.d.ts ====
-import { AGENT_MEMORY_PROJECTION_CAPABILITY, type AgentMemoryProjectionMutation } from '@byok-sdk/protocol';
 import { type AgentHomeLease, type AgentRef } from '../agent-home.js';
 import type { AgentMemoryFilesystem } from './agent-memory-filesystem.js';
-import { AgentMemoryError, AgentMemoryValidationError, type AgentMemoryProjectionPort, type AgentMemorySnapshot } from '@byok-sdk/protocol/agent-memory';
+import { AgentMemoryError, AgentMemoryValidationError, type AgentMemorySnapshot } from '@byok-sdk/protocol/agent-memory';
 export declare const AGENT_MEMORY_AUDIT_FILENAME = "agent-memory-audit-v1.jsonl";
-export declare const AGENT_MEMORY_OUTBOX_FILENAME = "agent-memory-redacted-outbox-v2.json";
 export declare class AgentMemorySnapshotLimitError extends AgentMemoryValidationError {
     readonly limit: 'files' | 'bytes' | 'entries' | 'manifest';
     constructor(limit: 'files' | 'bytes' | 'entries' | 'manifest', message: string);
-}
-export declare class AgentMemoryOutboxVersionUnsupportedError extends AgentMemoryError {
-    readonly stateVersion: unknown;
-    constructor(stateVersion: unknown);
 }
 export declare class AgentMemoryRevisionConflictError extends AgentMemoryError {
     readonly expectedRevision: string;
@@ -2125,24 +2102,6 @@ export interface AgentMemoryTaskContext {
     readonly leaseId: string;
     readonly homeIdentity: AgentHomeLease['homeIdentity'];
     readonly filesystem?: AgentMemoryFilesystem;
-}
-export interface AgentMemoryRedactor {
-    redact(input: Readonly<AgentMemorySnapshot>): Promise<Uint8Array> | Uint8Array;
-}
-export interface AgentMemoryProjectionGrant {
-    readonly grantRef: AgentMemoryProjectionMutation['grantRef'];
-    readonly writerEpoch: AgentMemoryProjectionMutation['writerEpoch'];
-    readonly policyRevision: AgentMemoryProjectionMutation['policyRevision'];
-    readonly sealing?: {
-        readonly scopeId: string;
-        readonly epoch: number;
-    };
-}
-export interface AgentMemoryHostedProjection {
-    readonly capability?: typeof AGENT_MEMORY_PROJECTION_CAPABILITY;
-    readonly grant?: AgentMemoryProjectionGrant;
-    readonly redactor?: AgentMemoryRedactor;
-    readonly port?: AgentMemoryProjectionPort;
 }
 export declare function isAgentMemorySecureFilesystemAvailable(externalHelperConfigured?: boolean): boolean;
 export interface AgentMemoryAuditWarning {
@@ -2654,11 +2613,10 @@ import { type ProviderProvisioningHandler } from './provider-provisioning.js';
 import { type AgentMemoryExportOptions } from './agent-memory-export.js';
 import { type SdkHelperHostConfig } from '../sdk-reserved-helper-host.js';
 import { type DaemonRuntimesConfig } from '../adapters/runtime-adapters.js';
-import { type AgentMemoryHostedProjection } from './agent-memory.js';
 import { type AgentContentReadRoot } from './agent-content-read.js';
 import type { ToolAuthorizationPolicy } from '../tool-authorization.js';
 import { type DaemonEffectiveConfig } from './config-schema/effective.js';
-import type { AgentMemoryExport, AgentMemoryIntentTransport } from '@byok-sdk/protocol/agent-memory';
+import type { AgentMemoryExport } from '@byok-sdk/protocol/agent-memory';
 export interface DaemonBranding {
     displayName?: string;
     supportUrl?: string;
@@ -2710,7 +2668,6 @@ export interface DaemonConfig {
         projection?: AgentHomeProjection;
     };
     agentMemoryMcp?: 'auto' | 'off';
-    agentMemory?: AgentMemoryHostedProjection;
     agentMemoryExport?: true;
     agentMemoryHelperAssetRoot?: string;
     sdkHelperHost?: SdkHelperHostConfig;
@@ -2749,7 +2706,6 @@ export interface DaemonConfig {
     deviceAssertion?: DeviceAssertionConfig;
     inputPreparation?: InputPreparationDaemonConfig;
     providerProvisioning?: ProviderProvisioningHandler;
-    agentMemoryIntents?: AgentMemoryIntentTransport;
 }
 export interface InputPreparationDaemonConfig {
     limits: InputPreparationLimitsPolicyV1;
@@ -3123,11 +3079,6 @@ export type DaemonRecord = Extract<DaemonEvent, {
  | Extract<DaemonEvent, {
     kind: 'execution-record';
 }> | {
-    kind: 'agent-memory-intent-integrity';
-    ts: string;
-    intentId: string;
-    disposition: 'conflict' | 'host_terminal';
-} | {
     kind: 'device-assertion';
     ts: string;
     result: 'issued';
@@ -3715,12 +3666,6 @@ export type DaemonEvent = ({
     ts: string;
 } & ExecutionRecord)
  | {
-    kind: 'agent-memory-intent-integrity';
-    ts: string;
-    intentId: string;
-    disposition: 'conflict' | 'host_terminal';
-}
- | {
     kind: 'device-assertion';
     ts: string;
     result: 'issued';
@@ -3792,10 +3737,6 @@ export declare class DaemonObserver {
         kind: 'file-scope';
     }>, 'kind' | 'ts'>): void;
     noteStaleApprovalDecision(taskId: string, decision: 'approve' | 'reject', reason?: string): void;
-    noteAgentMemoryIntentIntegrity(event: {
-        intentId: string;
-        disposition: 'conflict' | 'host_terminal';
-    }): void;
     noteRuntimeDisposalFailure(event: {
         taskId: string;
         runtimeId: string;
@@ -4697,10 +4638,7 @@ export { RESULT_NOT_SUBMITTED_REASON_PREFIX, RESULT_UNREADABLE_REASON_PREFIX } f
 export type { Daemon, EmbeddedPairingServer, DaemonConfig, DaemonOfferOptions, HostMcpToolAuthorizer, HostMcpToolCallContext, DaemonStatus, DaemonOverrides, DaemonBranding, DeviceAssertionConfig, InputPreparationDaemonConfig, AgentEgressConfig, AgentContentReadConfig, AgentContentReadSurfaceConfig, AgentReliableEgressInput, } from './daemon/create-daemon.js';
 export { ProviderProvisioningNoticeError, PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS, } from './daemon/provider-provisioning.js';
 export type { ProviderProvisioningHandler, ProviderProvisioningNotice, ProviderProvisioningNoticeFailureReason, } from './daemon/provider-provisioning.js';
-export { AgentMemoryIntentNoticeError, AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS, } from './daemon/agent-memory-intent.js';
-export type { AgentMemoryIntentNoticeFailureReason, } from './daemon/agent-memory-intent.js';
-export { AgentMemorySnapshotLimitError, AgentMemoryOutboxVersionUnsupportedError, AgentMemoryRevisionConflictError, isAgentMemorySecureFilesystemAvailable, AGENT_MEMORY_AUDIT_FILENAME, AGENT_MEMORY_OUTBOX_FILENAME, } from './daemon/agent-memory.js';
-export type { AgentMemoryRedactor, AgentMemoryProjectionGrant, AgentMemoryHostedProjection, } from './daemon/agent-memory.js';
+export { AgentMemorySnapshotLimitError, AgentMemoryRevisionConflictError, isAgentMemorySecureFilesystemAvailable, AGENT_MEMORY_AUDIT_FILENAME, } from './daemon/agent-memory.js';
 export type { AgentEgressLaneStatus, AgentEgressStatus, } from './daemon/agent-egress-policy.js';
 export { AGENT_CONTENT_READ_CAPABILITIES, } from './daemon/agent-content-read.js';
 export type { AgentContentReadSurface, AgentContentReadDecision, AgentContentReadReason, AgentContentReadRoot, AgentContentReadPolicy, AgentContentReadPolicySelection, AgentContentReadRequest, AgentContentReadResult, AgentContentReadAllowed, AgentContentReadDenied, AgentContentSessionIdentity, AgentContentAuditReceipt, } from './daemon/agent-content-read.js';

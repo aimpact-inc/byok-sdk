@@ -271,4 +271,3 @@ export function parseLocalSkillEntry(text: string): LocalSkillEntry {
     entryText: removed.size === 0 ? text : [lines[0], ...kept, ...lines.slice(closing)].join('\n'),
   };
 }
-

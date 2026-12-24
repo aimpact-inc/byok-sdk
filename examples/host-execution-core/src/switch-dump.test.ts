@@ -168,12 +168,15 @@ it('dumps retired memory intents, and refuses to load any memory state', () => {
   expect(dump.memoryTombstones).toEqual([{ intentId: 'memory-1', approval: hash(['device', 'approval']), row: memoryRow, expiresAt: 9_000_000 }]);
   const target = twin(), empty = target.dumpForSwitch();
   expect(() => target.loadForSwitch(dump, accept)).toThrow('A switch dump carries no memory state');
+  // The stored rows of an earlier release still leave with their expiry.
+  expect(source.compact({ acknowledgedIntentKeys: [], now: 9_000_000, tombstoneRetentionMs: MIN_TOMBSTONE_RETENTION_MS }).expiredTombstones).toBeGreaterThan(0);
+  expect(source.dumpForSwitch().memoryTombstones).toEqual([]);
   const live = structuredClone(dump);
   live.memoryTombstones = [];
-  live.body.memory = { intents: { 'memory-1': memoryRow as never }, approvals: {}, projections: {} };
+  live.body.memory = { intents: { 'memory-1': memoryRow }, approvals: {}, projections: {} };
   expect(() => target.loadForSwitch(live, accept)).toThrow('A switch dump carries no memory state');
   expect(target.dumpForSwitch()).toEqual(empty);
-  // An empty memory store, as a bound memory page leaves it, carries nothing.
+  // An empty memory store of an earlier release carries nothing.
   live.body.memory = { intents: {}, approvals: {}, projections: {} };
   target.loadForSwitch(live, accept);
   expect(target.snapshot().memory).toEqual({ intents: {}, approvals: {}, projections: {} });

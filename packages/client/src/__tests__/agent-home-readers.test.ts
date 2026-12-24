@@ -685,13 +685,13 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     await fs.writeFile(memory, 'x'.repeat(8193));
 
     const prototype = TaskRunner.prototype as unknown as {
-      quiesceAndSnapshotAgentMemory(active: unknown): Promise<void>;
+      quiesceAgentMemory(active: unknown): Promise<void>;
     };
-    const snapshot = prototype.quiesceAndSnapshotAgentMemory;
-    vi.spyOn(prototype, 'quiesceAndSnapshotAgentMemory').mockImplementation(async function (this: typeof prototype, active) {
+    const quiesce = prototype.quiesceAgentMemory;
+    vi.spyOn(prototype, 'quiesceAgentMemory').mockImplementation(async function (this: typeof prototype, active) {
       // Hold the real restore after Session.close(), without changing its writes.
       await new Promise(resolve => setTimeout(resolve, 250));
-      await snapshot.call(this, active);
+      await quiesce.call(this, active);
     });
     const stamp = () => {
       const { ino, size, mtimeNs } = statSync(memory, { bigint: true });

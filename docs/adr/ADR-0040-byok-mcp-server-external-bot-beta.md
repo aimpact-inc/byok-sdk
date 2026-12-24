@@ -135,6 +135,8 @@ Each occurrence runs one `byok_task_submit` equivalent. Its `taskId` derives fro
 
 These tools touch byok's Agent-home memory, not the external Bot's own memory. Each description says so in its first sentence (#539 ask d). They need the key to map to one `AgentRef` (§9 Q4).
 
+> **Removed**: [#3503](https://github.com/aimpact-inc/byok-sdk/issues/3503) removed the hosted memory projection and the memory intent, so the server has no `byok_memory_*` tool. The `memory.*` scopes stay valid in stored keys and grant nothing.
+
 | Tool | Input | Result | API | Scope |
 | --- | --- | --- | --- | --- |
 | `byok_memory_read` | `{ path? }` (`MEMORY.md` default, or `notes/**`) | Redacted projection text and `revision`, with its time | hosted `agent.memory.projection` | `memory.read` |

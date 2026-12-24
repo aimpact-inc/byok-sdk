@@ -262,10 +262,9 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
   daemonState.detectedRuntimeUnavailable = runtimeUnavailable;
   // Startup reads readiness; only the run-owned background scheduler may probe.
   const agentMemoryBackend = agentMemoryBackendProof(daemonScope).backend;
-  const agentMemoryIntentBackend = config.agentMemoryIntents === undefined ? undefined : agentMemoryBackend;
   return {
     record, activeJournal, activePressureEngine, journalIdentity, resultReplyRecoveryTasks,
-    sealedRun, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend, agentMemoryIntentBackend,
+    sealedRun, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend,
   };
 }
 
