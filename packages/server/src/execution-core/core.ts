@@ -113,6 +113,8 @@ export interface HostOptions {
   yieldUnclaimed?: (state: Readonly<LedgerState>, intent: Readonly<Intent>) => string | undefined;
 }
 
+const isClaimed = (attempt: Attempt | undefined): boolean => !!(attempt?.claimedExecutor || attempt?.ownerDeviceId);
+
 function scanDue(
   state: LedgerState,
   readyAt: number,
@@ -892,13 +894,13 @@ export class HostExecutionCore {
       }
       terminal = await this.server.tasks.deviceTerminal(intent.taskId);
     }
-    const nextStarted = execution.started || !!(attempt?.claimedExecutor || attempt?.ownerDeviceId);
+    const nextStarted = execution.started || isClaimed(attempt);
     const attemptChanged = !!attempt && canonical(execution.attempt) !== canonical(attempt);
     if (attemptChanged || nextStarted !== execution.started) {
       this.ledger.transaction(state => {
         const row = state.executions[intent.taskId]!;
         if (attempt) row.attempt = attempt;
-        if (attempt?.claimedExecutor || attempt?.ownerDeviceId) row.started = true;
+        if (isClaimed(attempt)) row.started = true;
       });
     }
     // An attempt that cloud settled itself (device revoked or superseded, task abandoned) carries its `terminalCause` and gets
@@ -906,7 +908,7 @@ export class HostExecutionCore {
     // A device's own task.cancelled also sets `terminalCause`. Cloud stores its receipt before the attempt status, so read the
     // terminal again once the attempt reads cancelled: one that landed between the two reads is finished, not settled past.
     if (attempt?.status === 'cancelled' && !terminal) terminal = await this.server.tasks.deviceTerminal(intent.taskId);
-    if (attempt?.status === 'cancelled' && !terminal && (attempt.terminalCause !== undefined || (!attempt.claimedExecutor && !attempt.ownerDeviceId))) {
+    if (attempt?.status === 'cancelled' && !terminal && (attempt.terminalCause !== undefined || !isClaimed(attempt))) {
       this.ledger.transaction(state => settle(state, state.intents[intent.id]!, stopped));
       return true;
     }
@@ -945,8 +947,9 @@ export class HostExecutionCore {
         settle(state, row, 'succeeded'); return;
       }
       if (imageRefused) { settle(state, row, 'failed'); return; }
-      // Nothing ran before a decline, so the device alone decides. A failed run may have had effects, so the source policy decides too.
-      const retryable = envelope.type === 'task.decline' ? envelope.payload.retryable === true
+      // Nothing ran before the claim, so the device alone decides. Cloud also accepts a decline from the owner of a claimed task:
+      // that run may have had effects and is not repeated. After a failed run the source policy decides too.
+      const retryable = envelope.type === 'task.decline' ? envelope.payload.retryable === true && !isClaimed(attempt)
         : envelope.type === 'task.fail' && envelope.payload.retryable !== false && row.retry.retryFailures;
       const retryAt = this.now() + (row.retry.delaysMs[row.attempts - 1] ?? Infinity);
       if (retryable && !row.cancelReason && row.attempts < row.retry.maxAttempts && retryAt < Math.min(row.waitUntil, row.retryUntil ?? Infinity)) {

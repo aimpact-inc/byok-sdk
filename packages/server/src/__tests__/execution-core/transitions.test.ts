@@ -44,7 +44,8 @@ it.each([
   ['no code retries', 'writer', { reason: 'device busy', retryable: true }, 'retry'],
   ['retryable false settles', 'writer', { code: 'runtime_unavailable', retryable: false }, 'settle'],
   ['a busy code without the mark settles', 'writer', { code: 'agent_home_writer_busy' }, 'settle'],
-] as const)('retries a decline only when the device marks it retryable: %s', async (_name, homeAccess, decline, next) => {
+  ['a claimed task settles', 'writer', { code: 'runtime_unavailable', retryable: true }, 'settle claimed'],
+] as const)('retries only an unclaimed decline that the device marks retryable: %s', async (_name, homeAccess, decline, next) => {
   const root = mkdtempSync(join(tmpdir(), 'k4-backoff-cancel-'));
   const ledger = new HostLedger(join(root, 'host.sqlite'), 'test');
   const agentRef = { agentId: 'main', profileRevision: '1' };
@@ -59,7 +60,8 @@ it.each([
       const payload = offers.size === 1 ? decline : { reason: 'Session handoff refused', retryable: false };
       return { envelope: { task_id: id, type: 'task.decline', payload } };
     },
-    attempt: async (id: string) => offers.has(id) ? { taskId: id, deviceId: 'device', agentRef, status: 'declined' } : undefined,
+    attempt: async (id: string) => offers.has(id) ? { taskId: id, deviceId: 'device', agentRef, status: 'declined',
+      ...(next === 'settle claimed' ? { ownerDeviceId: 'device', claimedExecutor: { id: 'pi' } } : {}) } : undefined,
     cancel: vi.fn(),
   }, wakes: { schedule: vi.fn(), cancel: vi.fn(), pending: async () => [] } } as unknown as ExecutionServer;
   let now = 1000;
@@ -74,8 +76,10 @@ it.each([
       terminalProjection: { mode: 'none' } } } } as IntentInput;
   try {
     await core.enqueue(input);
-    if (next === 'settle') {
+    if (next === 'settle' || next === 'settle claimed') {
       expect(core.intent('turn')).toMatchObject({ phase: 'settled', conclusion: 'declined', attempts: 1 });
+      now = 11_000;
+      await core.drain();
       expect(submit).toHaveBeenCalledTimes(1);
       return;
     }
