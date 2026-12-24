@@ -13,7 +13,7 @@ const refuse = (reason: string) => new RuntimeExecutionFailure({ phase: 'start',
  * trust. `reappliesOnResume` is for a runtime that replaces its append on
  * every resume; any other runtime refuses a resumed persona.
  */
-export async function agentPersona(runtime: 'grok' | 'agy' | 'opencode' | 'dsh', manifest: RuntimeOperationManifest, { reappliesOnResume = false }: { readonly reappliesOnResume?: boolean } = {}): Promise<string | undefined> {
+export async function agentPersona(runtime: 'claude' | 'codex' | 'grok' | 'agy' | 'opencode' | 'dsh', manifest: RuntimeOperationManifest, { reappliesOnResume = false, name = 'AGENTS.md' }: { readonly reappliesOnResume?: boolean; readonly name?: 'AGENTS.md' | 'CLAUDE.md' } = {}): Promise<string | undefined> {
   if (manifest.agentRef === undefined) return undefined;
   const home = manifest.lease?.canonicalHome;
   if (!home || !manifest.lease?.leaseId || !path.isAbsolute(home) || path.resolve(home) !== home) {
@@ -30,7 +30,7 @@ export async function agentPersona(runtime: 'grok' | 'agy' | 'opencode' | 'dsh',
   let text: string | undefined;
   try {
     if (await fs.realpath(home) !== home || !(await fs.lstat(home)).isDirectory()) throw new Error('invalid home');
-    const file = path.join(home, 'AGENTS.md');
+    const file = path.join(home, name);
     let before;
     try { before = await fs.lstat(file, { bigint: true }); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw error; }
@@ -54,7 +54,7 @@ export async function agentPersona(runtime: 'grok' | 'agy' | 'opencode' | 'dsh',
     } finally { await handle.close(); }
   } catch {
     // Do not leak file contents or filesystem error details into execution records.
-    throw refuse(`${runtime} Agent persona must be a stable regular UTF-8 AGENTS.md file of at most 65536 bytes in its canonical home`);
+    throw refuse(`${runtime} Agent persona must be a stable regular UTF-8 ${name} file of at most 65536 bytes in its canonical home`);
   }
   if (text !== undefined && manifest.sessionRef !== undefined && !reappliesOnResume) {
     throw refuse(`${runtime} Agent persona resume is not qualified; append-only rules cannot be safely reapplied to a resumed session`);

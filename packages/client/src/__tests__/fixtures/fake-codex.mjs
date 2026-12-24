@@ -4,6 +4,7 @@
 // answers it; `mcpServerStatus/list` reports its `mcp_servers` merged with the
 // thread's, a `codex_apps` server while it has `apps` and the thread did not
 // turn the feature off, and one server per enabled plugin likewise.
+// FAKE_CODEX_PROJECT_CONFIG: JSON of the project layer, in a `config/read` with a cwd only.
 // FAKE_CODEX_STATUS_EXTRA: JSON array of more status entries, a source config/read does not show.
 // FAKE_CODEX_LOGIN_HANG=1 / FAKE_CODEX_APP_SERVER_HELP_HANG=1: `login status` / `app-server --help` never answer.
 // FAKE_CODEX_HANG_PID_FILE=<path>: a hanging probe first writes its pid to <path>.
@@ -348,6 +349,7 @@ async function runTurn(id, input) {
   complete(id);
 }
 const userConfig = JSON.parse(process.env.FAKE_CODEX_USER_CONFIG ?? '{}');
+const projectConfig = JSON.parse(process.env.FAKE_CODEX_PROJECT_CONFIG ?? '{}');
 let threadFeatures = {};
 function mcpStatus() {
   const merged = { ...userConfig.mcp_servers };
@@ -382,7 +384,9 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     return;
   }
   if (method === 'config/read') {
-    send({ id, result: { config: userConfig, origins: {} } });
+    // As Codex: the project layer belongs to a cwd, and `layers` starts with the highest one.
+    send({ id, result: { config: params.cwd === undefined ? userConfig : { ...userConfig, ...projectConfig }, origins: {},
+      ...(params.includeLayers === true ? { layers: [{ name: { type: 'user' }, version: '1', config: userConfig }] } : {}) } });
     return;
   }
   if (method === 'mcpServerStatus/list') {

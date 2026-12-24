@@ -83,7 +83,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   }
   const p = frame.params ?? {};
   if (frame.method === 'initialize') send({ id: frame.id, result: {} });
-  else if (frame.method === 'config/read') send({ id: frame.id, result: { config: {}, origins: {} } });
+  else if (frame.method === 'config/read') send({ id: frame.id, result: { config: {}, origins: {}, layers: [] } });
   else if (frame.method === 'thread/start' || frame.method === 'thread/resume') {
     session = scenario === 'wrong-resume' ? 'wrong-thread' : p.threadId ?? session;
     send({ id: frame.id, result: { thread: { id: session }, model: p.model ?? 'fixture-model', reasoningEffort: null, approvalPolicy: p.approvalPolicy } });

@@ -62,6 +62,8 @@ import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields, runtimeVers
 import { codexUserMcpServerNames, verifyCodexUserMcpServersExcluded, withCodexUserMcpServersExcluded } from './agent-user-mcp-servers.js';
 import { assertCodexFileCredentials, createCodexAgentHome } from './agent-user-context.js';
 import { ownedRuntimeHomeLinksAvailable } from '../owned-runtime-home.js';
+import { agentPersona } from '../agent-persona.js';
+import { untrustedHomeArgs } from './home-project-layer.js';
 
 const DETECT_VERSION_TIMEOUT_MS = 10_000;
 const APP_SERVER_HELP_TIMEOUT_MS = 10_000;
@@ -414,8 +416,10 @@ export class CodexAdapter implements RuntimeAdapter {
     const env = withoutProviderCredentials({ ...resources.env, ...scratch.env });
     if (excludeUserContext) env.CODEX_HOME = await createCodexAgentHome(resources.env, scratch.sdkDir, agentHome.canonicalHome);
     const sandbox = coordinator ? 'read-only' : this.options.sandbox ?? (resources.withoutAsking ? CODEX_SANDBOX_WITHOUT_ASKING : undefined);
+    const homeArgs = resources.withoutAsking || agentHome === undefined ? [] : await untrustedHomeArgs(cwd, agentHome.canonicalHome);
     const launchArgs = [
       ...DISABLE_STATSIG_ARGS,
+      ...homeArgs,
       ...(agentHome?.access === 'memory-reader' ? READER_PROJECT_ROOT_ARGS : []),
       // Plugin sync and memory processing can start before the first thread opens.
       ...(excludeUserMcp || excludeUserContext ? DISABLE_PLUGINS_ARGS : []),
@@ -424,7 +428,7 @@ export class CodexAdapter implements RuntimeAdapter {
       ...ENABLE_UPDATE_PLAN_ARGS,
     ];
     return Object.freeze({ cwd, agentHome: agentHome === undefined ? undefined : Object.freeze({ ...agentHome }), scratch,
-      env: Object.freeze(env), sandbox, launchArgs: Object.freeze(launchArgs), excludeUserMcp, excludeUserContext, release: () => scratch.release() });
+      env: Object.freeze(env), sandbox, launchArgs: Object.freeze(launchArgs), untrustedHome: homeArgs.length > 0, excludeUserMcp, excludeUserContext, release: () => scratch.release() });
   }
 
   async #readSubscription(invocation: RuntimeInvocation, env: Readonly<Record<string, string>>, cwd: string | undefined,
@@ -493,6 +497,7 @@ export class CodexAdapter implements RuntimeAdapter {
       const { excludeUserMcp, excludeUserContext } = launch;
       const resourceFolders = input.resourceFolders ?? [];
       const scopedSandbox = input.disableNativeWriteTools ? 'read-only' : resourceFolders.length > 0 ? 'workspace-write' : undefined;
+      const persona = launch.untrustedHome ? await agentPersona('codex', input.manifest, { reappliesOnResume: true }) : undefined;
       const sandbox = scopedSandbox ?? launch.sandbox;
       const launchArgs = [
         ...sandboxArgs(sandbox),
@@ -520,17 +525,24 @@ export class CodexAdapter implements RuntimeAdapter {
         spawnAppServer: args => spawned(invocation.command, [...invocation.args, ...args], { cwd: launch.cwd, env: launch.env }),
         beforeOpen: async (request, params) => {
           const inspectUserMcp = excludeUserMcp || taskServers.length > 0;
-          const effective = inspectUserMcp || excludeUserContext || sandbox === undefined ? await request('config/read', { cwd, includeLayers: false }) : undefined;
+          const effective = inspectUserMcp || excludeUserContext ? await request('config/read', { cwd, includeLayers: false }) : undefined;
           if (model !== undefined && subscriptionAuthOf(await request('account/read', {})) !== true) {
             throw codexSubscriptionRequired();
           }
           if (excludeUserContext) assertCodexFileCredentials(effective!);
           const userServerNames = inspectUserMcp ? codexUserMcpServerNames(effective!, taskServers) : [];
-          // Scoped sandboxes apply on both start and resume; resume also sets sandbox so persisted rollout permissions never override CLI `-c sandbox_mode=...`.
-          const resuming = input.manifest.sessionRef !== undefined;
-          const rpcSandbox = scopedSandbox ?? (resuming && sandbox !== 'inherit' ? sandbox : undefined);
-          const scoped = sandbox === undefined ? { ...params, ...codexUserPermissions(effective!, resuming) }
-            : rpcSandbox === undefined ? params : { ...params, sandbox: rpcSandbox };
+          const fixedSandbox = scopedSandbox ?? (sandbox === 'inherit' ? undefined : sandbox);
+          const approvalsOfUser = !input.withoutAsking && !input.disableNativeWriteTools;
+          // Without a cwd the answer has no project layer: what a folder says is not the user's choice.
+          const user = approvalsOfUser || fixedSandbox === undefined || persona !== undefined ? await request('config/read', { includeLayers: true }) : {};
+          // Each value is named, because Codex otherwise takes it from the project layer, and on a resume from the saved session.
+          const scoped = {
+            ...params,
+            ...(persona === undefined ? {} : { developerInstructions: [codexUserConfig(user).developer_instructions, persona].filter(Boolean).join('\n\n') }),
+            ...(approvalsOfUser ? codexUserApprovals(user) : {}),
+            ...(fixedSandbox === undefined ? codexUserSandbox(user, params.config, sandbox === undefined)
+              : scopedSandbox !== undefined || input.manifest.sessionRef !== undefined ? { sandbox: fixedSandbox } : {}),
+          };
           return withCodexMcpToolGrants(
             excludeUserMcp ? withCodexUserMcpServersExcluded(scoped, userServerNames) : scoped,
             taskServers,
@@ -583,29 +595,46 @@ interface CodexAppServerLaunch {
   readonly agentHome?: CodexLaunchInput['agentHome'];
   readonly scratch: ExecutionScratch;
   readonly env: Readonly<Record<string, string>>;
-  /** Absent: the user's own Codex configuration decides, see {@link codexUserPermissions}. */
+  /** Absent: the user's own Codex configuration decides, see {@link codexUserSandbox}. */
   readonly sandbox: CodexSandbox | undefined;
   readonly launchArgs: readonly string[];
+  /** Codex loads nothing from the Agent home by itself, its AGENTS.md included. */
+  readonly untrustedHome: boolean;
   readonly excludeUserMcp: boolean;
   readonly excludeUserContext: boolean;
   release(): Promise<void>;
 }
 
-/**
- * What the user chose about a sandbox wins. Without a choice Codex is
- * read-only in a folder that is not a trusted project, so the task gets its
- * working folder. A resume names the user's values again, because Codex
- * otherwise restores the ones that the session saved.
- */
-function codexUserPermissions(effective: Readonly<Record<string, unknown>>, resuming: boolean): Record<string, unknown> {
-  const config = recordOf(effective.config);
+function codexUserConfig(user: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const config = recordOf(user.config);
   if (config === undefined) throw authority('codex config/read returned no readable configuration');
-  const sandbox = config.sandbox_mode ?? undefined;
-  const chosen = sandbox !== undefined || (config.default_permissions ?? undefined) !== undefined;
-  return {
-    ...(!chosen ? { sandbox: 'workspace-write' } : resuming && sandbox !== undefined ? { sandbox } : {}),
-    ...(resuming && (config.approval_policy ?? undefined) !== undefined ? { approvalPolicy: config.approval_policy } : {}),
-  };
+  return config;
+}
+
+/**
+ * Who decides about a request. Codex lets a reviewer model approve by default
+ * for some logins; only a user who chose that gets it here.
+ */
+function codexUserApprovals(user: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const { approval_policy: policy, approvals_reviewer: reviewer } = codexUserConfig(user);
+  return { approvalPolicy: policy ?? 'on-request', approvalsReviewer: reviewer ?? 'user' };
+}
+
+/**
+ * What the user chose about a sandbox wins, in the highest layer that names
+ * one; there a permission profile wins over a mode, as in Codex. Without a
+ * choice Codex is read-only in a folder that is not a trusted project, so the
+ * task gets its working folder and the temporary directory of the device,
+ * not the /tmp of the system. A Host that asks for `inherit` gets no such value.
+ */
+function codexUserSandbox(user: Readonly<Record<string, unknown>>, config: unknown, workingFolder: boolean): Record<string, unknown> {
+  const { sandbox_mode: mode, default_permissions: profile } = codexUserConfig(user);
+  if (!Array.isArray(user.layers)) throw authority('codex config/read returned no readable layers');
+  const chosen = user.layers.map(recordOf).filter(layer => (layer?.disabledReason ?? undefined) === undefined).map(layer => recordOf(layer?.config))
+    .find(layer => (layer?.sandbox_mode ?? layer?.default_permissions ?? undefined) !== undefined);
+  if ((chosen?.default_permissions ?? undefined) !== undefined) return { config: { ...recordOf(config), default_permissions: profile } };
+  if (chosen !== undefined) return { sandbox: mode };
+  return workingFolder ? { sandbox: 'workspace-write', config: { ...recordOf(config), 'sandbox_workspace_write.exclude_slash_tmp': true } } : {};
 }
 
 function sandboxArgs(sandbox: CodexSandbox | undefined): string[] {

@@ -118,10 +118,10 @@ createInterface({ input: process.stdin }).on('line', line => {
   }
   assert.ok(ready, 'initialize/initialized must precede session requests');
   if (method === 'config/read') {
-    send({ jsonrpc: '2.0', id, result: { config: { mcp_servers: {} } } }); return;
+    send({ jsonrpc: '2.0', id, result: { config: { mcp_servers: {} }, layers: [] } }); return;
   }
   if (method === 'thread/start' || method === 'thread/resume') {
-    assert.equal(params.approvalPolicy, undefined);
+    assert.equal(params.approvalPolicy, 'on-request');
     assert.equal(params.sandbox, 'workspace-write');
     if (method === 'thread/resume') assert.equal(params.threadId, threadId);
     const servers = params.config?.mcp_servers ?? {};

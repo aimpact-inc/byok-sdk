@@ -1415,17 +1415,18 @@ describe('CodexAdapter agentUserMcpServers (#935)', () => {
     expect((await turn(s)).at(-1)).toEqual({ type: 'turn_end' });
     const frames = await rpc();
     const method = sessionRef === undefined ? 'thread/start' : 'thread/resume';
-    expect(frames.map(frame => frame.method).slice(0, 4)).toEqual(['initialize', 'config/read', method, 'mcpServerStatus/list']);
+    expect(frames.map(frame => frame.method).slice(0, 5)).toEqual(['initialize', 'config/read', 'config/read', method, 'mcpServerStatus/list']);
     expect(frames[1].params).toEqual({ cwd: resources.workspaceDir, includeLayers: false });
-    const open_ = frames[2].params;
+    const open_ = frames[3].params;
     // The user's model still applies: the open does not set it.
     expect(open_).not.toHaveProperty('model');
     expect(open_.config).toEqual({
       mcp_servers: { gmail: { enabled: false }, 'notes.v2': { enabled: false }, host: { command: process.execPath, args: ['host-mcp.js'], enabled: true, enabled_tools: [] } },
       'features.apps': false,
       'features.plugins': false,
+      'sandbox_workspace_write.exclude_slash_tmp': true,
     });
-    expect(frames[3].params).toEqual({ threadId: 'fake-thread-1', detail: 'toolsAndAuthOnly' });
+    expect(frames[4].params).toEqual({ threadId: 'fake-thread-1', detail: 'toolsAndAuthOnly' });
   });
 
   it.each(['inherit', 'excluded'] as const)('refuses a task server name collision before opening the thread under %s', async (agentUserMcpServers) => {
@@ -1451,9 +1452,10 @@ describe('CodexAdapter agentUserMcpServers (#935)', () => {
       const { resources, rpc } = await agentCtx({}, agent);
       await turn(await open(adapter(options), task, resources));
       const frames = await rpc();
-      expect(frames.map(frame => frame.method).slice(0, 3)).toEqual(['initialize', 'config/read', 'thread/start']);
+      expect(frames.map(frame => frame.method).slice(0, 4)).toEqual(['initialize', 'config/read', 'config/read', 'thread/start']);
       expect(frames.map(frame => frame.method)).not.toContain('mcpServerStatus/list');
-      expect(frames[2].params.config).toEqual({ mcp_servers: { host: { command: process.execPath, args: ['host-mcp.js'], enabled: true, enabled_tools: [] } } });
+      expect(frames[3].params.config).toEqual({ mcp_servers: { host: { command: process.execPath, args: ['host-mcp.js'], enabled: true, enabled_tools: [] } },
+        'sandbox_workspace_write.exclude_slash_tmp': true });
     }
   });
 });
@@ -1486,7 +1488,7 @@ describe('CodexAdapter agentUserContext (#1565)', () => {
       sessions: path.join(store, 'sessions'), archived_sessions: path.join(store, 'archived_sessions') });
     expect(await fs.readdir(user)).not.toContain('sessions');
     const methods = (await fs.readFile(`${receipt}.rpc`, 'utf8')).trim().split('\n').map(line => JSON.parse(line)).filter(frame => frame.id !== undefined && typeof frame.method === 'string').map(frame => frame.method);
-    expect(methods.slice(0, 3)).toEqual(['initialize', 'config/read', 'thread/start']);
+    expect(methods.slice(0, 4)).toEqual(['initialize', 'config/read', 'config/read', 'thread/start']);
   });
 
   it.each(['chatgpt', 'apiKey'])('starts the subscription probe under the execution isolation for a %s account', async accountType => {

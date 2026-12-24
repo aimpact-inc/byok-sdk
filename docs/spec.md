@@ -6008,10 +6008,20 @@ declines the offer before claim with
 MCP toolsets also need [CLI 0.48.0 or later](#task-scoped-host-mcp-toolsets).
 Managed installation requires an explicit Host operation. Each session,
 including native opt-in, opens or resumes under the user's own approval policy
-and sandbox (ADR-037). If `config/read` shows neither `sandbox_mode` nor
-`default_permissions`, the SDK asks for `workspace-write` on the working folder.
-A resume names the user's present `sandbox_mode` and `approval_policy` again,
-because Codex otherwise restores the saved ones. With
+and sandbox (ADR-037). The SDK reads them with a `config/read` without
+`cwd`, so a value of the project layer (`.codex/` of a folder) is never taken for
+the user's choice. If the user has neither `sandbox_mode` nor
+`default_permissions`, the SDK asks for `workspace-write` on the working folder
+and the temporary directory of the device, with `exclude_slash_tmp`, so the
+system `/tmp` stays closed. Every start and every resume that is not read-only
+names the present approval policy (`on-request` if the user has none), the
+present reviewer (`user` if the user has none) and the present sandbox or
+permission profile, because Codex otherwise restores the saved ones. Only
+`inherit` without a sandbox of the user names none; a resume then keeps the saved
+one. When the Agent home holds a `.codex/` folder and the session does not run
+without asking, Codex starts with the home marked as untrusted
+(`-c projects={...}`). It then loads no configuration, hook or rule from there,
+and the SDK passes the home's `AGENTS.md` as developer instructions. With
 `DaemonConfig.runWithoutAsking` on, a session uses `approvalPolicy: never` and
 `danger-full-access`. Shared folders keep `workspace-write` on those folders, and
 a read-only turn keeps `approvalPolicy: never` with `read-only`, in both

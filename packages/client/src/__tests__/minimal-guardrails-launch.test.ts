@@ -185,15 +185,25 @@ describe('Codex launch', () => {
 });
 
 describe('Codex sandbox', () => {
+  const OF_USER = { approvalPolicy: 'on-request', approvalsReviewer: 'user' };
+  const WORKING_FOLDER = { ...OF_USER, sandbox: 'workspace-write', config: { 'sandbox_workspace_write.exclude_slash_tmp': true } };
+
   async function launch(options: {
     readonly sandbox?: CodexAdapterOptions['sandbox'];
     readonly user?: Record<string, unknown>;
+    readonly project?: Record<string, unknown>;
     readonly resume?: boolean;
+    /** An Agent home with these files, by relative path. */
+    readonly home?: Readonly<Record<string, string>>;
     readonly turn?: Pick<PreparedOperationResources, 'withoutAsking' | 'disableNativeWriteTools' | 'resourceFolders'>;
   }): Promise<{ argv: string[]; open: Record<string, unknown> }> {
-    const { sandbox, user = {}, resume = false, turn = {} } = options;
+    const { sandbox, user = {}, project = {}, resume = false, home, turn = {} } = options;
     const argv: string[][] = [];
-    const workspaceDir = await tempDir('byok-minimal-guardrails-codex-sandbox-');
+    const workspaceDir = await fs.realpath(await tempDir('byok-minimal-guardrails-codex-sandbox-'));
+    for (const [file, text] of Object.entries(home ?? {})) {
+      await fs.mkdir(path.dirname(path.join(workspaceDir, file)), { recursive: true });
+      await fs.writeFile(path.join(workspaceDir, file), text);
+    }
     const receipt = path.join(await tempDir('byok-minimal-guardrails-codex-receipt-'), 'frames.jsonl');
     const adapter = new CodexAdapter({
       resolveBin: () => ({ command: FAKE_CODEX, source: 'path' }),
@@ -204,28 +214,30 @@ describe('Codex sandbox', () => {
       }) as typeof realSpawn,
     });
     const session = await startPreparedOperation(adapter, { target: { lane: 'auto' }, instruction: 'hello', ...(resume ? { sessionRef: 'fake-thread-1' } : {}) }, {
-      workspaceDir, ...turn,
-      env: { PATH: process.env.PATH, HOME: os.homedir(), FAKE_CODEX_RPC_RECEIPT: receipt, FAKE_CODEX_USER_CONFIG: JSON.stringify(user) },
+      workspaceDir, ...(home === undefined ? {} : { agentHome: workspaceDir }), ...turn,
+      env: { PATH: process.env.PATH, HOME: os.homedir(), FAKE_CODEX_RPC_RECEIPT: receipt,
+        FAKE_CODEX_USER_CONFIG: JSON.stringify(user), FAKE_CODEX_PROJECT_CONFIG: JSON.stringify(project) },
     });
     sessions.push(session);
     await drainTurn(session);
     const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { method?: string; params: Record<string, unknown> });
     return {
-      argv: argv[0]!.filter((arg) => arg.startsWith('sandbox_mode=')),
+      argv: argv[0]!.filter((arg) => /^(?:sandbox_mode|projects)=/u.test(arg)).map((arg) => arg.replaceAll(JSON.stringify(workspaceDir), '<home>')),
       open: Object.fromEntries(Object.entries(frames.find((frame) => frame.method === (resume ? 'thread/resume' : 'thread/start'))!.params)
-        .filter(([key]) => key === 'sandbox' || key === 'approvalPolicy')),
+        .filter(([key]) => ['sandbox', 'approvalPolicy', 'approvalsReviewer', 'config', 'developerInstructions'].includes(key))),
     };
   }
 
   it.each<[string, Parameters<typeof launch>[0], Awaited<ReturnType<typeof launch>>]>([
-    ['the working folder if the user chose no sandbox', {}, { argv: [], open: { sandbox: 'workspace-write' } }],
-    ['the working folder again on a resume', { resume: true }, { argv: [], open: { sandbox: 'workspace-write' } }],
-    ['the sandbox of the user', { user: { sandbox_mode: 'read-only' } }, { argv: [], open: {} }],
-    ['the permission profile of the user', { user: { default_permissions: 'mine' } }, { argv: [], open: {} }],
-    ['the present rules of the user on a resume, not the saved ones', { user: { sandbox_mode: 'read-only', approval_policy: 'untrusted' }, resume: true },
-      { argv: [], open: { sandbox: 'read-only', approvalPolicy: 'untrusted' } }],
-    ['the option of the Host', { sandbox: 'read-only' }, { argv: ['sandbox_mode="read-only"'], open: {} }],
-    ['nothing for inherit', { sandbox: 'inherit' }, { argv: [], open: {} }],
+    ['the working folder if the user chose no sandbox', {}, { argv: [], open: WORKING_FOLDER }],
+    ['the sandbox of the user', { user: { sandbox_mode: 'read-only' } }, { argv: [], open: { ...OF_USER, sandbox: 'read-only' } }],
+    ['the permission profile of the user', { user: { default_permissions: 'mine' } }, { argv: [], open: { ...OF_USER, config: { default_permissions: 'mine' } } }],
+    ['the profile before the mode of the same file, as Codex does', { user: { sandbox_mode: 'danger-full-access', default_permissions: 'mine' } },
+      { argv: [], open: { ...OF_USER, config: { default_permissions: 'mine' } } }],
+    ['nothing that only the folder says', { project: { sandbox_mode: 'danger-full-access', approval_policy: 'never' } }, { argv: [], open: WORKING_FOLDER }],
+    ['the reviewer of the user', { user: { approvals_reviewer: 'auto_review' } }, { argv: [], open: { ...WORKING_FOLDER, approvalsReviewer: 'auto_review' } }],
+    ['the option of the Host', { sandbox: 'read-only' }, { argv: ['sandbox_mode="read-only"'], open: OF_USER }],
+    ['nothing for inherit', { sandbox: 'inherit' }, { argv: [], open: OF_USER }],
     ['no sandbox and no questions when the user lets agents run without asking', { turn: { withoutAsking: true } },
       { argv: ['sandbox_mode="danger-full-access"'], open: { approvalPolicy: 'never' } }],
     ['the shared folders in both positions', { turn: { withoutAsking: true, resourceFolders: [os.tmpdir()] } },
@@ -233,6 +245,28 @@ describe('Codex sandbox', () => {
     ['reads only for a read-only turn', { turn: { disableNativeWriteTools: true } },
       { argv: ['sandbox_mode="read-only"'], open: { sandbox: 'read-only', approvalPolicy: 'never' } }],
   ])('gives Codex %s', async (_name, options, expected) => {
+    expect(await launch(options)).toEqual(expected);
+  });
+
+  // Codex restores each value that a resume does not name from the saved session.
+  it.each<[string, Parameters<typeof launch>[0], Record<string, unknown>]>([
+    ['no choice', {}, WORKING_FOLDER],
+    ['another profile', { user: { default_permissions: 'reads' } }, { ...OF_USER, config: { default_permissions: 'reads' } }],
+    ['a sandbox and an approval policy', { user: { sandbox_mode: 'read-only', approval_policy: 'never' } }, { ...OF_USER, sandbox: 'read-only', approvalPolicy: 'never' }],
+    ['a sandbox under inherit', { sandbox: 'inherit', user: { sandbox_mode: 'read-only' } }, { ...OF_USER, sandbox: 'read-only' }],
+    ['an approval policy under the option of the Host', { sandbox: 'workspace-write', user: { approval_policy: 'never' } }, { ...OF_USER, sandbox: 'workspace-write', approvalPolicy: 'never' }],
+    ['an approval policy with shared folders', { turn: { resourceFolders: [os.tmpdir()] }, user: { approval_policy: 'never' } }, { ...OF_USER, sandbox: 'workspace-write', approvalPolicy: 'never' }],
+  ])('names the present values of the user on a resume: %s', async (_name, options, open) => {
+    expect((await launch({ ...options, resume: true })).open).toEqual(open);
+  });
+
+  it.each<[string, Parameters<typeof launch>[0], Awaited<ReturnType<typeof launch>>]>([
+    ['leaves out what an agent wrote into .codex and hands the persona over', { user: { developer_instructions: 'Of the user.' }, home: { '.codex/config.toml': '', 'AGENTS.md': 'Persona.' } },
+      { argv: ['projects={<home>={trust_level="untrusted"}}'], open: { ...WORKING_FOLDER, developerInstructions: 'Of the user.\n\nPersona.' } }],
+    ['changes nothing without a .codex folder', { home: { 'AGENTS.md': 'Persona.' } }, { argv: [], open: WORKING_FOLDER }],
+    ['changes nothing when the user lets agents run without asking', { home: { '.codex/config.toml': '' }, turn: { withoutAsking: true } },
+      { argv: ['sandbox_mode="danger-full-access"'], open: { approvalPolicy: 'never' } }],
+  ])('in an Agent home %s', async (_name, options, expected) => {
     expect(await launch(options)).toEqual(expected);
   });
 

@@ -77,7 +77,7 @@ for (const mode of ['fresh', 'resume'] as const) {
       const openMethod = mode === 'fresh' ? 'thread/start' : 'thread/resume';
       expect(rpc.filter(frame => frame.id !== undefined).map(frame => frame.method)).toEqual(
         excluded
-          ? ['initialize', 'config/read', openMethod, 'mcpServerStatus/list', 'turn/start']
+          ? ['initialize', 'config/read', 'config/read', openMethod, 'mcpServerStatus/list', 'turn/start']
           : ['initialize', 'config/read', openMethod, 'turn/start'],
       );
       if (excluded) expect(rpc.find(frame => frame.method === openMethod).params.config['features.plugins']).toBe(false);

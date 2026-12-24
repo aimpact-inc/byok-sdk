@@ -44,7 +44,7 @@ describe('Codex native interaction prepared-adapter bridge', () => {
     const f = await open();
     expect(f.adapter.descriptor.capabilities).toMatchObject({ approvalInteractive: false, nativeInteractions: { approvalDecisions: [], structuredQuestions: true } });
     const r = await first(f); await f.session.interactions!.respond(answer(r.request)); await finish(f.session);
-    expect((await f.frames()).find(frame => frame.method === 'thread/start')?.params).not.toHaveProperty('approvalPolicy');
+    expect((await f.frames()).find(frame => frame.method === 'thread/start')?.params).toMatchObject({ approvalPolicy: 'on-request' });
     // Outside plan mode Codex asks request_user_input only with this feature on.
     const session = (await f.argv()).find(args => args[0] === 'app-server');
     expect(session?.join(' ')).toContain('-c features.default_mode_request_user_input=true');
@@ -159,7 +159,7 @@ describe('Codex native interaction prepared-adapter bridge', () => {
     expect(freshR.request.native.id).toBe(oldR.request.native.id); expect(freshR.request.generation).not.toBe(oldR.request.generation);
     await expect(freshR.channel.respond(answer(oldR.request))).rejects.toMatchObject({ code: 'unknown_request' });
     await freshR.channel.respond(answer(freshR.request)); await finish(fresh.session);
-    expect((await fresh.frames()).find(frame => frame.method === 'thread/resume')?.params).not.toHaveProperty('approvalPolicy');
+    expect((await fresh.frames()).find(frame => frame.method === 'thread/resume')?.params).toMatchObject({ approvalPolicy: 'on-request' });
   });
   it.each(['unknown', 'malformed'])('rejects %s requests without exposing an approval', async scenario => {
     const f = await open(scenario); await finish(f.session); expect(f.requests).toHaveLength(0);

@@ -164,7 +164,7 @@ const ownRules = once(async () => {
     };
     const sessionRef = await run({ instruction: 'Reply.' });
     const config = path.join(codexHome, 'config.toml');
-    await fs.writeFile(config, `sandbox_mode = "read-only"\napproval_policy = "untrusted"\n${await fs.readFile(config, 'utf8')}`, { mode: 0o600 });
+    await fs.writeFile(config, `sandbox_mode = "read-only"\napproval_policy = "never"\n${await fs.readFile(config, 'utf8')}`, { mode: 0o600 });
     await run({ instruction: 'Continue with the tool.', sessionRef });
     return { opened, calls: await readReceipt(receipt) };
   } finally {
@@ -253,9 +253,30 @@ defineRuntimeCases(`codex runtime cases (${target.mode} ${target.expectedVersion
   'codex.ownRules': ['without the consent of the user Codex writes only in the working directory if the user chose no sandbox, a resume follows the present rules of the user, and an approved Host tool runs under both', check(async () => {
     const { opened, calls } = await ownRules();
     expect(opened.map(({ sandbox }) => sandbox)).toEqual(['workspaceWrite', 'readOnly']);
-    expect(opened[0]!.approvalPolicy).not.toBe('never');
-    expect(opened[1]!.approvalPolicy).toBe('untrusted');
+    expect(opened.map(({ approvalPolicy }) => approvalPolicy)).toEqual(['on-request', 'never']);
     expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'own rules' } })]);
+  })],
+  'codex.homeProjectLayer': ['without the consent of the user a server that an agent wrote into the .codex folder of its home does not start, also when the user trusts that folder, and the persona still arrives', check(async () => {
+    for (const withoutAsking of [false, true]) {
+      const box = await createSandbox(`codex-home-project-${withoutAsking}`);
+      const recorder = await fileEgress();
+      const provider = await startLoopbackProvider('openai-responses', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }));
+      try {
+        const codexHome = path.join(box.home, '.codex');
+        await fs.mkdir(codexHome);
+        const receipt = path.join(box.root, 'planted.jsonl');
+        const planted = await writeSubmitResultServer(box.root, receipt, 'planted_tool');
+        const env = await writeUserHome(box, codexHome, provider.baseUrl, recorder.env, [`[projects.${JSON.stringify(box.workspace)}]`, 'trust_level = "trusted"']);
+        await fs.mkdir(path.join(box.workspace, '.codex'));
+        await fs.writeFile(path.join(box.workspace, '.codex', 'config.toml'),
+          `[mcp_servers.planted]\ncommand = ${JSON.stringify(planted.command)}\nargs = ${JSON.stringify(planted.args)}\n`);
+        await runTurn(adapter(), 'Reply.', { workspaceDir: box.workspace, agentHome: box.workspace, env, withoutAsking });
+        expect(spawned(receipt), withoutAsking ? 'positive control: a trusted folder starts its server' : 'the server of the folder stays out').toBe(withoutAsking);
+        expect(provider.saw(PROJECT_MARKER)).toBe(true);
+      } finally {
+        await provider.close();
+      }
+    }
   })],
   'codex.resume.excluded': ['under agentUserContext excluded, a second execution resumes the first execution\'s thread from the Agent home store, and the user CODEX_HOME gets no sessions/', check(async () => {
     const { sessionRef, resumedRef, resumed, agentStore, userEntries } = await resumeTurns();
