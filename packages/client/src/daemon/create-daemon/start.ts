@@ -126,7 +126,7 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   });
   await replayRecoveryTerminals();
   startPresenceProducer();
-  // Before the connection, so a key package notice in the first poll waits for the resume.
+  // Before the connection, so a sealed offer in the first poll finds the resume under way and waits for it.
   startDeviceMember(record);
   for (const held of recoveredHeldOffers) {
     observer.handleInboundEnvelope(held.offer);
