@@ -21,15 +21,9 @@ import type { PickResult, OfferPhaseContext, OfferRuntimeInput, RuntimeRequireme
 import { outboundErrorMessage } from '../outbound-error.js';
 import { DEFAULT_RUNTIME_PREFERENCE, orderByPreference, unmetRequirements, requirementPhrases, runtimeTaskInput, errorMessage, taskTearingDown } from './support.js';
 import type { TaskRunner } from '../task-runner.js';
-import { mcpHubContextFile } from './mcp-contexts.js';
-import { MCP_HUB_SERVER_INFO, MCP_HUB_SERVER_NAME, MCP_HUB_TOOLS } from '../../mcp/hub/protocol.js';
-import { matchSearchRuntimeEvidence, projectSearchMcpEnvironment } from '../search-runtime-qualification.js';
 import type { McpServerToolCall } from '../../mcp-server/index.js';
 import type { ToolAuthorizationVerdict } from '../../tool-authorization.js';
 import { createHostMcpPermissions } from './host-mcp-permissions.js';
-import { MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS } from '../../mcp-server/index.js';
-
-const SEARCH_UNAVAILABLE_REASON = 'MCP search exposure is unavailable on this device for the requested runtime or version';
 
 export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseContext, input: OfferRuntimeInput) {
   const { taskId, decline, admissionWithdrawn } = phase;
@@ -43,8 +37,6 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
   const { target } = payload;
   const requiresAgentMemoryMcp = preparation === undefined && ordinaryMemoryMcp;
   const mcpToolApprovals = resolvedMcp?.ok ? resolvedMcp.mcpToolApprovals : undefined;
-  const searchNames = Object.keys(resolvedMcp?.ok ? resolvedMcp.searchServers : {});
-  const searchExposure = searchNames.length > 0;
   let pick: PickResult;
   try {
     pick = await this['pickAdapter'](
@@ -58,7 +50,6 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
         preparedInput: preparation !== undefined,
       },
       blobAbort.signal,
-      searchExposure,
     );
   } catch (error) {
     if (!admissionWithdrawn()) decline({ reason: `runtime detection failed: ${outboundErrorMessage(error)}`, retryable: true });
@@ -123,7 +114,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     }
   }
   if (resolvedMcp?.ok === true && pick.descriptor.mcpLoopbackGateway !== true
-    && Object.values({ ...resolvedMcp.servers, ...resolvedMcp.searchServers }).some(isMcpHttpServerConfig)) {
+    && Object.values(resolvedMcp.servers).some(isMcpHttpServerConfig)) {
     decline({ reason: `runtime "${pick.descriptor.id}" does not support HTTP MCP servers`, retryable: false });
     return undefined;
   }
@@ -229,26 +220,11 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     if (admissionWithdrawn()) return undefined;
   }
   let taskMcpServers: Readonly<Record<string, McpServerConfig>> | undefined;
-  let searchServers: Readonly<Record<string, McpServerConfig>> | undefined;
-  const innerNonces: string[] = [];
   try {
     // §8.1: only declared servers can receive a nonce. The tools/list probe
     // below uses the same snapshot's configured argv for every server.
     if (resolvedMcp?.ok) {
-      const projected = await this['withHostToolsetContext'](
-        resolvedMcp, taskId, agentRef, scratch, preparation !== undefined,
-        searchExposure ? { names: new Set(searchNames), nonces: innerNonces } : undefined,
-      );
-      if (searchExposure) {
-        const bin = this['deps'].mcpSearch!.bin;
-        searchServers = Object.freeze(Object.fromEntries(searchNames.map(name => [name, projected[name]!])));
-        taskMcpServers = Object.freeze({
-          ...Object.fromEntries(Object.keys(resolvedMcp.servers).map(name => [name, projected[name]!])),
-          [MCP_HUB_SERVER_NAME]: Object.freeze({ command: bin.command, args: Object.freeze([...bin.args, mcpHubContextFile(scratch)]) }),
-        });
-      } else {
-        taskMcpServers = projected;
-      }
+      taskMcpServers = await this['withHostToolsetContext'](resolvedMcp, taskId, agentRef, scratch, preparation !== undefined);
     }
     if (preparation === undefined) {
       taskMcpServers = await this['withAgentMessageMcp'](taskMcpServers, taskId, messageRequirement, scratch);
@@ -297,14 +273,10 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     }
   }
   const gatewayWrapped = new Set<string>();
-  const privateSearchEnv = searchExposure && mediateMcp
-    ? projectSearchMcpEnvironment(this['deps'].mcpSearch?.projectEnvironment?.(pick.descriptor.id, mcpEnv) ?? mcpEnv) : undefined;
   const mediatedMcpServers = new Set<string>();
   if (preparation === undefined && resolvedMcp?.ok === true && pick.descriptor.mcpLoopbackGateway === true && taskMcpServers !== undefined) {
     const upstreams: Record<string, McpLoopbackGatewayUpstream> = {};
-    const gatewayServers = mediateMcp ? { ...taskMcpServers, ...searchServers } : taskMcpServers;
-    const gatewayNames = mediateMcp ? resolvedMcp.toolsetIdByServer.keys() : Object.keys(resolvedMcp.servers);
-    for (const serverName of gatewayNames) {
+    for (const serverName of resolvedMcp.toolsetIdByServer.keys()) {
       const connection = resolvedMcp.connections.get(serverName);
       const permissions = mediateMcp || gatewayApprovals?.[serverName] !== undefined ? hostMcpPermissions : undefined;
       const toolsetId = resolvedMcp.toolsetIdByServer.get(serverName);
@@ -327,7 +299,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
         }
         upstreams[serverName] = { kind: 'connection', connection, onListed, ...policy };
       } else {
-        const server = gatewayServers[serverName];
+        const server = taskMcpServers[serverName];
         if (server === undefined) continue;
         // The observation below probes the gateway URL (same condition as the `gatewayWrapped` probe target),
         // so the admission probe warms the route the runtime reuses instead of spawning a throwaway child.
@@ -336,7 +308,6 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
         upstreams[serverName] = {
           spec: server,
           onListed,
-          ...(privateSearchEnv !== undefined && searchNames.includes(serverName) ? { env: privateSearchEnv } : {}),
           ...policy,
         };
       }
@@ -363,12 +334,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
       }
       this['closeTaskMcpGateway'](taskId);
       this['mcpGatewaysByTask'].set(taskId, gateway);
-      taskMcpServers = Object.freeze({ ...taskMcpServers, ...Object.fromEntries(
-        Object.entries(gateway.servers).filter(([name]) => !searchNames.includes(name)),
-      ) });
-      if (searchServers !== undefined && mediateMcp) {
-        searchServers = Object.freeze(Object.fromEntries(searchNames.map(name => [name, gateway.servers[name]!])));
-      }
+      taskMcpServers = Object.freeze({ ...taskMcpServers, ...gateway.servers });
     }
   }
   // Adapters that register tools need the server's observed schemas. Host
@@ -444,14 +410,6 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
       });
       return undefined;
     }
-    if (searchExposure) {
-      observed[MCP_HUB_SERVER_NAME] = bindMcpToolsetServerObservation({
-        serverName: MCP_HUB_SERVER_NAME,
-        serverInfo: MCP_HUB_SERVER_INFO,
-        protocolVersion: MCP_SERVER_SUPPORTED_PROTOCOL_VERSIONS[0]!,
-        tools: MCP_HUB_TOOLS.map(({ name, description, inputSchema }) => ({ name, description: description ?? '', inputSchema })),
-      }, '@byok-sdk/mcp-hub');
-    }
     if (emptyReadOnlyServers.size > 0) {
       taskMcpServers = Object.freeze(Object.fromEntries(Object.entries(taskMcpServers ?? {})
         .filter(([name]) => !emptyReadOnlyServers.has(name))));
@@ -491,20 +449,11 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     });
     return undefined;
   }
-  if (searchExposure && pick.searchEvidence?.executableSource !== 'sdk-entry') {
-    const searchRows = this['deps'].mcpSearch?.candidates(pick.descriptor) ?? [];
-    const verifiedSearch = detected === undefined ? undefined : matchSearchRuntimeEvidence(searchRows, { kind: 'available', ...detected });
-    if (verifiedSearch === undefined) {
-      decline({ reason: SEARCH_UNAVAILABLE_REASON, retryable: true });
-      return undefined;
-    }
-    pick = { ...pick, searchEvidence: verifiedSearch };
-  }
   const taskRunner = this;
   // `approveTools` is a grant, projected only to a runtime that declares
   // `mcpToolApprovals`; it never takes part in admission or runtime selection.
   return {
-    scratch, offered, pick, env, mcpEnv, taskMcpServers, mcpToolsetTools, searchServers, innerNonces, projectedSkills, projectedSkillsRoot,
+    scratch, offered, pick, env, mcpEnv, taskMcpServers, mcpToolsetTools, projectedSkills, projectedSkillsRoot,
     mcpToolApprovals: pick.descriptor.mcpToolApprovals === true ? mcpToolApprovals : undefined,
     prepared, disableNativeWriteTools, resourceFolders, mediatedMcpServers,
     bindMcpPermissionContext(waitForLaunch: Promise<void>) {
@@ -554,14 +503,8 @@ export async function pickAdapter(
   target: ExecutionTarget,
   requirements: RuntimeRequirements,
   signal: AbortSignal,
-  searchExposure = false,
 ): Promise<PickResult> {
   const allowlist = this['deps'].runtimeAllowlist;
-  const searchCandidates = (descriptor: RuntimeAdapter['descriptor']) => descriptor.capabilities.durableLane === true
-    ? [] : this['deps'].mcpSearch?.candidates(descriptor) ?? [];
-  const searchUnavailable: PickResult = {
-    ok: false, retryable: true, reason: SEARCH_UNAVAILABLE_REASON,
-  };
 
   const advertised = this['deps'].advertisedHarnesses();
 
@@ -586,9 +529,6 @@ export async function pickAdapter(
     }
     const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);
     const unmet = unmetRequirements(descriptor, requirements);
-    const missingSkills = unmet.includes('skills');
-    const rows = searchExposure && !missingSkills ? searchCandidates(descriptor) : [];
-    if (searchExposure && !missingSkills && rows.length === 0) return searchUnavailable;
 
     const harness = advertised.find(harness => harness.id === requestedRuntime);
     if (harness?.capabilities.selectionModes.includes(target.selection.mode)
@@ -640,9 +580,7 @@ export async function pickAdapter(
     if (!this['deps'].advertisedHarnesses().some(harness => harnessSupportsTarget(harness, target))) {
       return { ok: false, reason: `runtime "${requestedRuntime}" is no longer advertised for this target`, retryable: true };
     }
-    const searchEvidence = matchSearchRuntimeEvidence(rows, detected);
-    if (searchExposure && searchEvidence === undefined) return searchUnavailable;
-    return { ok: true, adapter, detected, searchEvidence, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
+    return { ok: true, adapter, detected, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
   }
 
   const eligible = this['deps'].adapters.filter(({ descriptor }) =>
@@ -660,20 +598,14 @@ export async function pickAdapter(
   let capabilityEligible = 0;
   for (const adapter of candidates) {
     const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);
-    const rows = searchExposure ? searchCandidates(descriptor) : [];
-    if ((searchExposure && rows.length === 0) || unmetRequirements(descriptor, requirements).length > 0) continue;
+    if (unmetRequirements(descriptor, requirements).length > 0) continue;
     capabilityEligible += 1;
     const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
     // Auto selection skips a blocked candidate and keeps the candidate order.
     if (detected.kind !== 'available' || detected.versionVerdict?.state === 'block'
       || !this['deps'].advertisedHarnesses().some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target))) continue;
-    const searchEvidence = matchSearchRuntimeEvidence(rows, detected);
-    if (!searchExposure || searchEvidence !== undefined) {
-      return { ok: true, adapter, detected, searchEvidence, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
-    }
+    return { ok: true, adapter, detected, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
   }
-  const missingSkills = eligible.length > 0 && skillCapable.length === 0;
-  if (searchExposure && !missingSkills) return searchUnavailable;
   const phrases = (Object.keys(requirementPhrases) as (keyof RuntimeRequirements)[]).filter((key) => requirements[key]).map((key) => requirementPhrases[key]);
   const capabilityMismatch = phrases.length > 0 && eligible.length > 0 && capabilityEligible === 0;
   return {

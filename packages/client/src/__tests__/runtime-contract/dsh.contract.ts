@@ -19,9 +19,6 @@ import {
 } from './contract';
 import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider, type ProviderRequest, type ProviderScript } from './loopback';
 
-import { defineMcpSearchProbes } from './mcp-search-probe';
-import { searchMcpEnvironmentFor } from '../../daemon/search-runtime-qualification';
-import type { DaemonConfig } from '../../daemon/create-daemon';
 const target = contractTarget('dsh', MINIMUM_DSH_VERSION);
 const resolveBin = () => ({ command: target.bin, source: 'env' as const });
 const MODEL = 'contract-model';
@@ -509,20 +506,6 @@ async function sessionLogTurn(upload: 'control' | 'default') {
     await provider.close();
   }
 }
-
-defineMcpSearchProbes({
-  target: DSH_TARGET,
-  runtime: 'dsh', variant: 'sandbox=danger-full-access', wire: 'openai-chat', model: MODEL,
-  async configure(box, provider, spawnFn) {
-    const model = loopbackModel(provider.baseUrl);
-    const home = path.join(box.root, 'dsh');
-    return { adapter: new DshAdapter({ home, model, spawnFn, resolveKey }),
-      env: { ...baseEnv(box.home), BYOK_DSH_BIN: target.bin } };
-  },
-  projectEnvironment: (env, box) => searchMcpEnvironmentFor({ runtimes: {
-    dsh: { home: path.join(box.root, 'dsh'), model: detectModel, resolveKey },
-  } } as DaemonConfig)('dsh', env),
-});
 
 const contractTurn = once(turn);
 const steered = once(steerTurn);

@@ -280,7 +280,7 @@ export async function handleOffer(
     });
     if (runtime === undefined) return;
     stageSucceeded('runtime');
-    const { scratch, offered, pick, env, mcpEnv, mcpToolsetTools, mcpToolApprovals, prepared, searchServers, innerNonces, projectedSkills, projectedSkillsRoot } = runtime;
+    const { scratch, offered, pick, env, mcpEnv, mcpToolsetTools, mcpToolApprovals, prepared, projectedSkills, projectedSkillsRoot } = runtime;
     let taskMcpServers = runtime.taskMcpServers;
 
     stage('workspace');
@@ -295,11 +295,11 @@ export async function handleOffer(
     const sealed = await sealOfferManifest.call(this, phase, {
       agentBinding, agentRef, agentMemory, preparation, preparedMemorySelected, readerAttempt, sessionRef, env, mcpEnv,
       mcpToolsetTools, offered, pick, prepared, scratch, requiredToolsets, resolvedMcp, requiredSkills, projectedSkills, projectedSkillsRoot, workspaceDir, blobAbort,
-      preparationLane, terminalProjection, searchServers, innerNonces, disableNativeWriteTools: runtime.disableNativeWriteTools,
+      preparationLane, terminalProjection, disableNativeWriteTools: runtime.disableNativeWriteTools,
     });
     if (sealed === undefined) return;
     stageSucceeded('manifest');
-    const { runtimeLaunch, manifest, preparedLaunch, preparedObservation, toolAuthorization, mcpHub } = sealed;
+    const { runtimeLaunch, manifest, preparedLaunch, preparedObservation, toolAuthorization } = sealed;
 
     // The manifest/pin are done, so the reducer records the claim
     // precondition. A cancel/shutdown/terminal selected while the manifest
@@ -325,7 +325,7 @@ export async function handleOffer(
       projectedSkills: sealed.projectedSkills, projectedSkillsRoot: sealed.projectedSkillsRoot, scopedReader: sealed.scopedReader,
     }, {
       agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation, toolAuthorization,
-      workspaceDir, blobAbort, payload, messageRequirement, terminalProjection, mcpHub, resolvedMcp,
+      workspaceDir, blobAbort, payload, messageRequirement, terminalProjection, resolvedMcp,
     });
   } finally {
     clearTimeout(startupTimer);

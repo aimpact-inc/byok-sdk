@@ -8,8 +8,7 @@ import { projectRuntimeBoundaryFailure } from '../../runtime-failure.js';
 import { spillOversizedEvent } from '../event-spill.js';
 import { ProgressEventTooLargeError } from '../progress-batcher.js';
 import type { ActiveTask } from './support.js';
-import { classifyToolCall, describeHighRiskToolCall, type ToolCall } from '../../tool-authorization.js';
-import { attributeHubAttempt } from '../../mcp/hub-event-attribution.js';
+import { classifyToolCall, describeHighRiskToolCall } from '../../tool-authorization.js';
 import { MAX_INLINE_ARTIFACT_BYTES, observePreparedCall, agentMessageSealing, closingReply, errorMessage, estimateEventBytes, openArtifact, NO_SEALED_SPILL, observeTerminalUsage, taskFinalizing, taskTearingDown, taskMessageAccepted, taskMessageSendAttempted } from './support.js';
 import type { TaskRunner } from '../task-runner.js';
 import { ACTIVITY_INGRESS_EXCEEDED_REASON_PREFIX, MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX, PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX } from './constants.js';
@@ -49,15 +48,9 @@ export async function pump(this: TaskRunner, active: ActiveTask): Promise<void> 
         continue;
       }
       active.mcpObservations?.record(event, this['maxInlineEventBytes']);
-      if (event.type === 'tool_use') {
-        const hubAttempt = active.mcpHub === undefined ? undefined : await attributeHubAttempt(event, active.mcpHub);
-        if (this['tasks'].get(active.taskId) !== active || taskFinalizing(this, active.taskId)) return;
-        if (taskTearingDown(this, active.taskId)) continue;
-        if (hubAttempt !== undefined) event = { ...event, mcp: hubAttempt.mcp };
-        // `all` classifies the full attempted input before any spill and only
-        // reminds. `auto` already gates calls before dispatch.
-        if (active.toolAuthorization.default === 'all') noteToolReminder.call(this, active, event, hubAttempt);
-      }
+      // `all` classifies the full attempted input before any spill and only
+      // reminds. `auto` already gates calls before dispatch.
+      if (event.type === 'tool_use' && active.toolAuthorization.default === 'all') noteToolReminder.call(this, active, event);
 
       // DaemonConfig.maxInlineEventBytes: bound this ONE event before it is
       // counted, batched, or sent. An oversized `tool_use.input` /
@@ -394,10 +387,10 @@ export function reportArtifactError(this: TaskRunner, active: ActiveTask, name: 
   active.batcher.push({ type: 'error', message: reason });
 }
 
-function noteToolReminder(this: TaskRunner, active: ActiveTask, event: Extract<AgentEvent, { type: 'tool_use' }>, hubAttempt?: ToolCall): void {
+function noteToolReminder(this: TaskRunner, active: ActiveTask, event: Extract<AgentEvent, { type: 'tool_use' }>): void {
   const input = event.input !== null && typeof event.input === 'object' && !Array.isArray(event.input)
     ? event.input as Record<string, unknown> : {};
-  const call = hubAttempt ?? { toolName: event.tool, input, cwd: active.workspaceDir, ...(event.mcp === undefined ? {} : { mcp: event.mcp }) };
+  const call = { toolName: event.tool, input, cwd: active.workspaceDir, ...(event.mcp === undefined ? {} : { mcp: event.mcp }) };
   const risk = classifyToolCall(call, active.workspaceDir, undefined, active.toolAuthorization.rules);
   const identity = { taskId: active.taskId, toolName: call.toolName,
     ...(event.toolCallId === undefined ? {} : { toolCallId: event.toolCallId }) };

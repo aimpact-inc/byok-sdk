@@ -196,13 +196,6 @@ export async function resolvePreparedToolBinding(
         `required MCP toolset ${JSON.stringify(toolsetId)} is not configured on this device`,
       );
     }
-    if (toolset.exposure === 'search') {
-      return refuse(
-        'unsupported_input',
-        'required_toolset_search_exposure',
-        `prepared inputs require direct exposure for MCP toolset ${JSON.stringify(toolsetId)}`,
-      );
-    }
     toolsetDefinitionRevisions[toolsetId] = definitionRevision;
     declaredServerNames.push(Object.keys(toolset.mcpServers));
     const collidingServerName = collidingMcpToolsetServerName(declaredServerNames);

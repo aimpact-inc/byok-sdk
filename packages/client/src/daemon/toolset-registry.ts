@@ -50,7 +50,6 @@ export type HostReservedToolsetConfigInput = Record<string, HostReservedToolsetC
 
 /** Normalized registry entries may mix server types, but only user entries may refer to connections. */
 type RegisteredToolset = {
-  readonly exposure?: 'direct' | 'search';
   readonly mcpServers: Readonly<Record<string, HostReservedToolsetServerConfig | McpToolsetConnectionRef>>;
 };
 
@@ -72,7 +71,6 @@ export const MCP_TOOLSET_VALIDATION_ERROR_CODES = [
   'mcp_toolset_limit_exceeded',
   'mcp_toolset_invalid_id',
   'mcp_toolset_forbidden_field',
-  'mcp_toolset_invalid_exposure',
   'mcp_toolset_invalid_server_name',
   'mcp_toolset_reserved_server',
   'mcp_toolset_invalid_command',
@@ -274,10 +272,9 @@ function canonicalServers(toolset: RegisteredToolset): readonly unknown[] {
     });
 }
 
-/** The full content identity of one local definition, including any search exposure. */
+/** The full content identity of one local definition. */
 function canonicalToolset(toolset: RegisteredToolset): unknown {
-  // Omitted and explicit direct exposure retain the original digest bytes.
-  return { servers: canonicalServers(toolset), ...(toolset.exposure === 'search' ? { exposure: toolset.exposure } : {}) };
+  return { servers: canonicalServers(toolset) };
 }
 
 function resolveToolsets(
@@ -317,17 +314,10 @@ function resolveToolsets(
       );
     }
     const toolsetKeys = Object.keys(rawToolset);
-    if (toolsetKeys.some((key) => key !== 'mcpServers' && key !== 'exposure')) {
+    if (toolsetKeys.some((key) => key !== 'mcpServers')) {
       throw new McpToolsetValidationError(
         'mcp_toolset_forbidden_field',
-        `${label}.${toolsetId} accepts only mcpServers and exposure`,
-      );
-    }
-    const { exposure } = rawToolset;
-    if (exposure !== undefined && exposure !== 'direct' && exposure !== 'search') {
-      throw new McpToolsetValidationError(
-        'mcp_toolset_invalid_exposure',
-        `${label}.${toolsetId}.exposure must be direct or search`,
+        `${label}.${toolsetId} accepts only mcpServers`,
       );
     }
     const rawServers = (rawToolset as { mcpServers?: unknown }).mcpServers;
@@ -376,9 +366,6 @@ function resolveToolsets(
         const where = `${label}.${toolsetId}.mcpServers.${serverName}`;
         if (allowHostExtensions || serverKeys.length !== 1) {
           throw new McpToolsetValidationError('mcp_toolset_forbidden_field', `${where} only accepts a standalone user connection reference`);
-        }
-        if (exposure === 'search') {
-          throw new McpToolsetValidationError('mcp_toolset_invalid_exposure', `${where} requires direct exposure`);
         }
         const { connectionId } = rawServer as { connectionId: unknown };
         if (typeof connectionId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/u.test(connectionId)
@@ -471,10 +458,7 @@ function resolveToolsets(
         ...(taskContext === true ? { taskContext } : {}),
       });
     }
-    const toolset = Object.freeze({
-      mcpServers: Object.freeze(servers),
-      ...(exposure === 'search' ? { exposure } : {}),
-    });
+    const toolset = Object.freeze({ mcpServers: Object.freeze(servers) });
     resolved.set(toolsetId, toolset);
     definitionRevisions.set(toolsetId, digest(canonicalToolset(toolset)));
   }

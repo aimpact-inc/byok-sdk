@@ -145,7 +145,7 @@ function validateTool(label: string, entry: unknown): McpToolDescriptor {
   });
 }
 
-export function describeMcpServer(
+function describeMcpServer(
   serverName: string,
   client: McpStdioClient,
   tools: readonly unknown[],
@@ -160,8 +160,8 @@ export function describeMcpServer(
   });
 }
 
-/** Validate and order an entire tools/list response or a persisted snapshot. */
-export function parseMcpToolDescriptors(label: string, tools: readonly unknown[]): readonly McpToolDescriptor[] {
+/** Validate and order an entire tools/list response. */
+function parseMcpToolDescriptors(label: string, tools: readonly unknown[]): readonly McpToolDescriptor[] {
   const descriptors = tools.map((tool) => validateTool(label, tool));
   const names = new Set<string>();
   for (const tool of descriptors) {
@@ -188,7 +188,6 @@ export async function observeMcpServer(
   serverName: string,
   server: McpServerSpec,
   options: ObserveMcpServerOptions,
-  absoluteDeadline?: number,
 ): Promise<McpServerObservation> {
   const label = options.label ?? `MCP server "${serverName}"`;
   const timeoutMs = options.timeoutMs ?? MCP_DEFAULT_REQUEST_TIMEOUT_MS;
@@ -200,7 +199,7 @@ export async function observeMcpServer(
     label,
     maxStdoutBytes: MCP_OBSERVATION_MAX_STDOUT_BYTES,
   });
-  const deadline = absoluteDeadline ?? performance.now() + timeoutMs;
+  const deadline = performance.now() + timeoutMs;
   const controller = new AbortController();
   const signal = options.signal === undefined
     ? controller.signal
@@ -212,7 +211,7 @@ export async function observeMcpServer(
     if (performance.now() >= deadline) expire();
     signal.throwIfAborted();
   };
-  const timer = setTimeout(expire, absoluteDeadline === undefined ? timeoutMs : Math.max(0, deadline - performance.now()));
+  const timer = setTimeout(expire, timeoutMs);
   try {
     checkDeadline();
     await client.connect(signal, deadline);

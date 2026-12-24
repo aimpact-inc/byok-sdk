@@ -66,14 +66,8 @@ try {
   await mkdir(process.env.CODEX_HOME, { recursive: true, mode: 0o700 });
   const version = await promisify(execFile)(command, ['--version'], { env: process.env, timeout: 5_000 });
   report.runtimeVersion = (version.stdout + version.stderr).trim();
-  if (process.argv.includes('--hub-comparison')) {
-    const { compareCodexMcpHub } = await import('./codex-mcp-hub-comparison.mjs');
-    Object.assign(report, await compareCodexMcpHub({ root, command }));
-    if (report.status !== 'comparison-complete') process.exitCode = 1;
-  } else {
-    await runReservedToolCases();
-    report.status = 'passed';
-  }
+  await runReservedToolCases();
+  report.status = 'passed';
 } catch (error) {
   report.error = error.message;
   process.exitCode = 1;

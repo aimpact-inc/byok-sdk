@@ -200,7 +200,6 @@ class BoundedStdioTransport implements Transport {
   private child?: ChildProcessWithoutNullStreams;
   private readonly readBuffer = new ReadBuffer({ maxBufferSize: MCP_MAX_FRAME_BYTES });
   private stdoutBytes = 0;
-  private maxStdoutBytes: number | undefined;
   private stderrText = '';
   private closed = false;
   private closing?: Promise<void>;
@@ -215,7 +214,6 @@ class BoundedStdioTransport implements Transport {
     private readonly label: string,
     private readonly checkDeadline: () => void,
   ) {
-    this.maxStdoutBytes = options.maxStdoutBytes;
     this.childEnv = Object.freeze({ ...options.env, ...(server.env ?? {}) });
   }
 
@@ -288,7 +286,7 @@ class BoundedStdioTransport implements Transport {
   private receive(chunk: Buffer): void {
     if (this.closed) return;
     this.stdoutBytes += chunk.byteLength;
-    const cap = this.maxStdoutBytes;
+    const cap = this.options.maxStdoutBytes;
     if (cap !== undefined && this.stdoutBytes > cap) {
       this.fail(new McpAuthorityError(
         `${this.label} wrote more than ${cap} bytes of stdout before completing the exchange`,
@@ -349,11 +347,6 @@ class BoundedStdioTransport implements Transport {
     return this.closing;
   }
 
-  /** The initial exchange is complete. Only the per-frame ceiling applies from here. */
-  finishObservation(): void {
-    this.maxStdoutBytes = undefined;
-  }
-
   private async terminate(): Promise<void> {
     this.closed = true;
     const child = this.child;
@@ -388,7 +381,6 @@ class BoundedStdioTransport implements Transport {
 interface ManagedMcpTransport extends Transport {
   readonly failure?: Error;
   readonly stderr: string;
-  finishObservation(): void;
 }
 
 function createHttpMcpTransport(server: McpHttpServerSpec, authProvider?: AuthProvider): ManagedMcpTransport {
@@ -437,7 +429,7 @@ function createHttpMcpTransport(server: McpHttpServerSpec, authProvider?: AuthPr
       return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
     },
   });
-  return Object.defineProperty(Object.assign(inner, { stderr: '', finishObservation() {} }), 'failure', {
+  return Object.defineProperty(Object.assign(inner, { stderr: '' }), 'failure', {
     get: () => failure,
   });
 }
@@ -611,17 +603,6 @@ export class McpStdioClient {
     } catch (cause) {
       throw this.classify(cause, 'tools/list');
     }
-  }
-
-  /** A pool can discard a connection that failed while idle before dispatching work to it. */
-  get isConnected(): boolean {
-    return this.connected && this.transport.failure === undefined;
-  }
-
-  /** Switch an observation connection to normal call framing after verification. */
-  finishObservation(): void {
-    this.deadline = undefined;
-    this.transport.finishObservation();
   }
 
   /**

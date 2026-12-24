@@ -140,8 +140,8 @@ export function resolveDaemonConfig(input: Pick<DaemonInputs, 'overrides' | 'con
     ? undefined : Object.freeze([...new Set(config.readerToolsetDefaults)]);
   for (const id of readerToolsetDefaults ?? []) {
     const reserved = config.hostReservedToolsets;
-    if (reserved === undefined || !Object.hasOwn(reserved, id) || reserved[id]!.exposure === 'search') {
-      throw new TypeError(`DaemonConfig.readerToolsetDefaults requires a directly exposed Host-reserved toolset: ${JSON.stringify(id)}`);
+    if (reserved === undefined || !Object.hasOwn(reserved, id)) {
+      throw new TypeError(`DaemonConfig.readerToolsetDefaults requires a Host-reserved toolset: ${JSON.stringify(id)}`);
     }
   }
   const piByokLauncher = resolvePiByokLauncher(config);

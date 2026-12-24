@@ -7,7 +7,6 @@ import type { DaemonScope } from './scope.js';
 import type { StartRun } from './start-run.js';
 import type { StartLanes } from './start-lanes.js';
 import type { StartTerminals } from './start-terminals.js';
-import { searchMcpEnvironmentFor, searchRuntimeCandidates } from '../search-runtime-qualification.js';
 
 /**
  * The fourth stage of `runStartUnderLease` (#926), synchronous: builds the
@@ -139,13 +138,6 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
       })(),
       agentResultMcpPreflight: preflightAgentResultMcp,
     }),
-    ...(daemonScope.effectiveConfig.runtimes.some(runtime => runtime.source === 'sdk-built') ? {
-      mcpSearch: {
-        get bin() { return resolveSdkReservedHelperBin('mcp-hub', config.sdkHelperHost); },
-        candidates: searchRuntimeCandidates(config, daemonScope.effectiveConfig.runtimes),
-        projectEnvironment: searchMcpEnvironmentFor(config),
-      },
-    } : {}),
     ...(agentMemoryMcpBin === undefined ? {} : { agentMemoryMcpBin }),
     ...(config.agentMemoryMcp === undefined ? {} : { agentMemoryMcp: config.agentMemoryMcp }),
     ...(agentMemoryDescribeBin === undefined ? {} : { agentMemoryDescribeBin }),

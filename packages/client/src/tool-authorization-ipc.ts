@@ -226,14 +226,11 @@ export async function reportFileScopeDenial(config: ToolAuthorizationIpcConfig, 
 }
 
 /** Any transport or shape failure denies: a missing authority never grants execution. */
-export async function requestToolAuthorization(
-  config: ToolAuthorizationIpcConfig, call: ToolCall, signal?: AbortSignal,
-): Promise<ToolAuthorizationVerdict> {
+export async function requestToolAuthorization(config: ToolAuthorizationIpcConfig, call: ToolCall): Promise<ToolAuthorizationVerdict> {
   try {
-    const timeout = AbortSignal.timeout(config.timeoutMs + 5_000);
     const response = await fetch(config.url, {
       method: 'POST', headers: { authorization: `Bearer ${config.token}`, 'content-type': 'application/json' },
-      body: JSON.stringify(call), signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]), redirect: 'error',
+      body: JSON.stringify(call), signal: AbortSignal.timeout(config.timeoutMs + 5_000), redirect: 'error',
     });
     if (!response.ok) return unavailable();
     const value: unknown = await response.json();
