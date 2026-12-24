@@ -1570,14 +1570,33 @@ constructor.
   and no wait is needed. Schedules die with the worker: none survived a kill,
   and on resume agy tells the model its background tasks were stopped. What a
   subagent did before the kill reaches no reminder and no audit.
-- Permissions: agy still asks for a file outside its workspace, and a
-  `cancelled` answer ends the turn as a success, so the adapter answers with an
-  explicit option. A writer gets `allow_once`. A `memory-reader` gets
-  `allow_once` for reads, `reject_once` for a write below the home outside its
-  run directory, and `allow_once` otherwise. `--add-dir` is not used, because it
-  would also allow those writes. agy ends the turn after `reject_once`, so that
-  Attempt fails as non-retryable `semantic`. `run_command` is never asked.
-  `auto` is declined before claim.
+- Permissions: when agy sends `session/request_permission`, a `cancelled`
+  answer ends the turn as a success, so the adapter answers with an explicit
+  option. A writer gets `allow_once`. A `memory-reader` gets `allow_once` for
+  reads, `reject_once` for a write below the home outside its run directory,
+  and `allow_once` otherwise. agy ends the turn after `reject_once`, so that
+  Attempt fails as non-retryable `semantic`. On agy 1.6.1 and 1.6.3 (macOS
+  arm64, BYOK lane) a `memory-reader`'s `write_file` below its home sends no request at
+  all, with or without `--add-dir`, whether or not the home sits in a Git
+  repository (`agy.folders.readerHomeWrite`), so the terminal memory audit is
+  the control there (ADR-057). `run_command` is never asked. `auto` is declined
+  before claim.
+- Resource folders: a `memory-reader` starts in the first Git write folder,
+  which the daemon projects to a worktree inside the run directory, and in the
+  run directory when there is none. A non-Git folder is never the cwd, because
+  the run's skills are staged in the cwd. Every other write folder reaches agy
+  as `agy acp --add-dir <path>`, in Host order. agy does not check that value,
+  so only admission does: absolute, canonical, a directory, neither inside the
+  home nor an ancestor of it; a projected worktree lies inside the run
+  directory. Read folders reach no agy argument: the daemon hands every
+  runtime only its write folders and names the read-only ones before each
+  reader Turn's instruction, and agy reads any path the OS user can. `--add-dir` is no filesystem boundary: under
+  `--dangerously-skip-permissions` it neither limits what `read_file`,
+  `write_file` or `run_command` reach nor revokes a folder dropped on resume
+  ([2026-12-19 record](researches/2026-12-19-3328-agy-resource-folders.md)).
+  agy resumes a session only in the cwd it saved, so a resume whose first Git
+  write folder changed (removed, added or reordered) fails at start as
+  non-retryable `invalid_request`, with no local path in the reason.
 - Detection: `agy --version` must satisfy the default minimum version
   (`MINIMUM_AGY_VERSION`, currently `1.6.1`, and the OAR native ACP floor
   `1.5.0`); lower versions are refused as `version_unsupported`. When the caller
@@ -1916,16 +1935,16 @@ built-in runtime name does not inherit them.
 - `RuntimeAdapterDescriptor.readerResourceFolders: boolean`: declares whether
   ordinary `memory-reader` offers on this adapter admit
   `DaemonOfferOptions.resourceFolders` (up to 32 absolute paths outside the
-  Agent home; ADR-057 D2). Each Git repository in `resourceFolders` is
+  Agent home; ADR-057 D2). Each Git write folder in `resourceFolders` is
   projected into a detached Git worktree at
   `<runDir>/.byok-resource-worktrees/<sha256(source)>` (with `core.hooksPath`
   disabled), reused on resume and reclaimed under the idle Agent-home lease
   after unpinning (`reclaimReleasedReaderWorktrees`). `ClaudeAdapter`
   (`--add-dir`), `CodexAdapter` (`workspace-write` writable roots excluding
   tmpdir/`/tmp` plus `additionalDirectories`), `AgyAdapter` (first
-  projected Git worktree in Host order as primary `cwd` with no `--add-dir`;
-  non-Git folders decline before claim with `unsupported_input` /
-  `resource_folder_requires_git_on_agy`) and ordinary `PiAdapter` (writable
+  projected Git worktree in Host order as primary `cwd`, else the run
+  directory, and every other write folder through `--add-dir`) and ordinary
+  `PiAdapter` (writable
   roots in its internal Pi reader home guard while keeping the Agent home
   read-only) declare `true`. Durable `PiAdapter`, `DshAdapter`, `GrokAdapter`
   and `OpenCodeAdapter` declare `false`. Non-empty

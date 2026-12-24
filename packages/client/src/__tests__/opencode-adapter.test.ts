@@ -218,7 +218,8 @@ for (const version of ['1.18.35', 'opencode v2.0.26']) {
       const wrong = path.join(box.cwd, 'elsewhere');
       box.env.FAKE_ACP_LISTED_CWD = wrong;
       await expect(box.start('hello', first.sessionRef)).rejects.toMatchObject({
-        name: 'RuntimeExecutionFailure', phase: 'start', retry: 'non-retryable',
+        name: 'RuntimeExecutionFailure', phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' },
+        message: 'the session was saved in a different directory and this runtime resumes it only there',
       });
       expect(box.facts().filter(fact => fact.kind === 'open' && fact.method === 'session/resume')).toHaveLength(1);
       expect(box.facts().filter(fact => fact.kind === 'prompt')).toHaveLength(2);

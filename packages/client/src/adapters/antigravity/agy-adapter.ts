@@ -39,7 +39,7 @@ import { comparablePath } from '../../util/comparable-path.js';
 import { agentPersona } from '../agent-persona.js';
 import { agyEndpointOf } from './agy-endpoint.js';
 import { startAgyGeminiProxy, type AgyGeminiProxy } from './agy-gemini-proxy.js';
-import { agyPermissionDecision, type AgyReaderScope } from './permissions.js';
+import { agyPermissionDecision, isInside, type AgyReaderScope } from './permissions.js';
 import { acquireAgySessionRetention, brandAgySessionStore } from '../../util/agy-session-retention.js';
 import { classifyDetectError, probeRuntimeVersion, probeTimeouts } from '../detect-outcome.js';
 import { bindVerifiedDetection, registerAdmissionDetect } from '../../runtime-detection.js';
@@ -347,9 +347,13 @@ export class AgyAdapter implements RuntimeAdapter {
     }
     const runCwd = input.manifest.cwd;
     if (!runCwd) throw authority('agy manifest has no sealed cwd');
-    // The first Host resource worktree is the primary workspace. An extra
-    // directory can replace the primary cwd in agy instead of extending it.
-    const cwd = input.resourceFolders?.[0] ?? runCwd;
+    // A Git write folder is projected to a worktree inside the run directory;
+    // the first one is the primary workspace, so a resume finds the cwd its
+    // session saved. A non-Git folder is never the cwd: skills are staged there.
+    // `--add-dir` carries the rest; admission keeps them out of the Agent home.
+    const folders = input.resourceFolders ?? [];
+    const cwd = folders.find(folder => isInside(runCwd, folder)) ?? runCwd;
+    const addDirs = folders.filter(folder => folder !== cwd).flatMap(folder => ['--add-dir', folder]);
     const resume = input.manifest.sessionRef;
     const persona = input.manifest.homeAccess === 'memory-reader'
       ? await agentPersona('agy', input.manifest, { reappliesOnResume: true })
@@ -402,7 +406,7 @@ export class AgyAdapter implements RuntimeAdapter {
         permission: request => session.permission(request),
         failed: error => session.fail(redactor.redactValue(error)),
       }, {
-        retainedBytes: this.maxRetainedBytes, launchArgs: ['--disable-telemetry'],
+        retainedBytes: this.maxRetainedBytes, launchArgs: ['--disable-telemetry', ...addDirs],
         ...(persona === undefined ? {} : { appendSystemPrompt: persona }),
         ...(selection.modelId === undefined ? {} : { model: selection.modelId }),
         ...(effort === undefined ? {} : { effort }),

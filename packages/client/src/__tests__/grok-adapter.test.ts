@@ -1385,34 +1385,40 @@ describe('AgyAdapter', () => {
     }
   });
 
-  it('launches agy in the reader Git resource worktree without --add-dir', async () => {
+  it('launches agy in the first reader Git worktree and passes the other write folders with --add-dir', async () => {
     const sdkHome = await agyVersion('1.6.1');
     const home = await fs.realpath(await tempDir('byok-agy-home-'));
     const run = path.join(home, '.byok', 'runs', 'adapter-unit-test');
-    const repo = await fs.realpath(await tempDir('byok-agy-resource-'));
-    const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
+    const root = await fs.realpath(await tempDir('byok-agy-resource-'));
+    const plain = path.join(root, 'plain folder');
+    const repos = [path.join(root, 'first repo'), path.join(root, 'second repo')];
+    const git = (repo: string, ...args: string[]) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();
     await fs.mkdir(run, { recursive: true });
-    git('init', '--quiet');
-    const tree = git('write-tree');
-    const head = git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit-tree', tree, '-m', 'fixture');
-    git('update-ref', 'HEAD', head);
-    const resourceFolders = await projectReaderResourceFolders(run, home, [{ path: repo, access: 'write' }], true);
+    await fs.mkdir(plain);
+    for (const repo of repos) {
+      await fs.mkdir(repo);
+      git(repo, 'init', '--quiet');
+      git(repo, 'update-ref', 'HEAD', git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit-tree', git(repo, 'write-tree'), '-m', 'fixture'));
+    }
+    const projected = await projectReaderResourceFolders(run, home, [plain, ...repos].map(folder => ({ path: folder, access: 'write' as const })));
     try {
-      const worktree = resourceFolders[0]!.path;
-      expect(path.relative(run, worktree).split(path.sep)[0]).toBe('.byok-resource-worktrees');
-      expect(git('worktree', 'list', '--porcelain')).toContain(worktree);
+      const [unprojected, first, second] = projected.map(folder => folder.path);
+      expect(unprojected).toBe(plain);
+      for (const worktree of [first!, second!]) expect(path.relative(run, worktree).split(path.sep)[0]).toBe('.byok-resource-worktrees');
       const resources = await agyCtx();
       const session = await open(agy(sdkHome), { target: AGY_TARGET, instruction: 'hello' }, {
-        ...resources, workspaceDir: run, reader: { canonicalHome: home }, resourceFolders: [worktree],
+        ...resources, workspaceDir: run, reader: { canonicalHome: home }, resourceFolders: [plain, first!, second!],
       });
       await turn(session);
       const frames = facts(resources.log);
       const launch = frames.find(fact => fact.kind === 'start');
-      expect(launch).toMatchObject({ cwd: worktree });
-      expect(launch?.argv).not.toContain('--add-dir');
-      expect(frames.find(fact => fact.kind === 'open')).toMatchObject({ method: 'session/new', params: { cwd: worktree } });
+      // A non-Git folder is never the cwd, even listed first: skills are staged in the cwd.
+      expect(launch).toMatchObject({ cwd: first });
+      expect(launch?.argv.slice(launch.argv.indexOf('--add-dir'))).toEqual(['--add-dir', plain, '--add-dir', second]);
+      expect(frames.find(fact => fact.kind === 'open')).toMatchObject({ method: 'session/new', params: { cwd: first } });
     } finally {
       await removeReaderResourceWorktrees(run);
+      await fs.rm(root, { recursive: true, force: true });
     }
   });
 

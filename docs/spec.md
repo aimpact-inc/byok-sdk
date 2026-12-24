@@ -3471,9 +3471,9 @@ parallel as `memory-reader` workers:
   `RuntimeAdapterDescriptor.readerResourceFolders: true` (Claude Code via
   `--add-dir`, Codex via `workspace-write` writable roots and
   `additionalDirectories`, ordinary Pi via its internal reader home guard, and
-  agy using the first writable Git worktree in Host order as its primary `cwd`
-  with no `--add-dir`; non-Git resource folders decline before claim on agy
-  with `unsupported_input` / `resource_folder_requires_git_on_agy`, and
+  agy using the first writable Git worktree in Host order as its primary `cwd`,
+  else the run directory, with every other writable folder passed through
+  `--add-dir`, which is no filesystem boundary and cannot revoke a folder;
   non-reader, prepared or non-supporting adapters decline before claim with
   `unsupported_input`). Uploaded files share a read-only resource directory.
   A read-only entry uses its source directory. Runtimes receive only writable
@@ -7405,11 +7405,11 @@ still reach any file, network or local resource the OS user can.
   `RuntimeAdapterDescriptor.readerResourceFolders: true` (Claude Code via
   `--add-dir`, Codex via `workspace-write` writable roots and
   `additionalDirectories`, ordinary Pi via its internal reader home guard, and
-  agy using the first writable Git worktree as primary `cwd` with no
-  `--add-dir`; non-Git folders decline before claim on agy with
-  `unsupported_input` / `resource_folder_requires_git_on_agy`, and non-reader,
-  prepared or non-supporting adapters decline before claim with
-  `unsupported_input`). Read-only entries use the source directory. When a writable resource folder
+  agy using the first writable Git worktree as primary `cwd`, else the run
+  directory, and every other writable folder through `--add-dir`; a resume
+  whose first writable Git folder changed fails at start as non-retryable
+  `invalid_request`, and non-reader, prepared or non-supporting adapters
+  decline before claim with `unsupported_input`). Read-only entries use the source directory. When a writable resource folder
   is a Git repository, each thread operates in a detached Git worktree inside its run
   directory at `<runDir>/.byok-resource-worktrees/<sha256(source)>` (reclaimed
   under the idle home lease after unpinning via
