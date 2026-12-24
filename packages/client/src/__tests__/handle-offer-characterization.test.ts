@@ -634,6 +634,37 @@ describe('same-home admission after a published terminal (#476)', () => {
     expect(agentHome.executionLeaseManager.activeAttemptSummary()).toMatchObject({ homes: 0, attempts: 0 });
   }, 15_000);
 
+  it.each(['reservation', 'lease'] as const)('waits for a cancelled offer that still holds the home %s, then admits the same-home offer', async (held) => {
+    const adapter = new StubRuntimeAdapter('pi');
+    const { runner, agentHome, sent, deps } = await agentRunner(adapter);
+    // Neither held step reacts to the cancel, so `first` keeps the home until `hold` opens.
+    const hold = gate();
+    const create = deps.scratchRoot.create.bind(deps.scratchRoot);
+    const initialize = agentHome.initializeExecution.bind(agentHome);
+    const step = held === 'reservation'
+      ? vi.spyOn(deps.scratchRoot, 'create').mockImplementationOnce(async () => { await hold.promise; return create(); })
+      : vi.spyOn(agentHome, 'initializeExecution').mockImplementationOnce(async (binding) => { await hold.promise; return initialize(binding); });
+    const first = runner.handleEnvelope(agentOffer('first', 1));
+    await vi.waitFor(() => expect(step).toHaveBeenCalledTimes(1));
+
+    // Until the cancel, `first` is a live holder: busy at once, no wait.
+    await runner.handleEnvelope(agentOffer('early', 2));
+    expect(declines(sent, 'early').map((entry) => entry.payload)).toEqual([
+      { reason: BUSY_WRITER, retryable: true, agentRef: AGENT, code: 'agent_home_writer_busy', admission: { totalMs: expect.any(Number) } },
+    ]);
+
+    await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'user_input' }, { taskId: 'first', seq: 3 }));
+    openOnNextCount(agentHome, hold.open);
+    await runner.handleEnvelope(agentOffer('second', 4));
+    await first;
+
+    expect(declines(sent, 'first').map((entry) => entry.payload)).toMatchObject([{ retryable: false }]);
+    expect(claimed(sent, 'first')).toBe(0);
+    expect(declines(sent, 'second')).toEqual([]);
+    expect(claimed(sent, 'second')).toBe(1);
+    await completeAdmitted(runner, adapter, sent, 'second');
+  });
+
   it('a live, not finishing Attempt is busy at once: no wait', async () => {
     const adapter = new StubRuntimeAdapter('pi');
     const { runner, sent } = await agentRunner(adapter);

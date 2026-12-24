@@ -2679,7 +2679,7 @@ after a restart.
 ```ts
 interface OfferAdmissionTimings {
   totalMs: number;                    // required
-  agentHomeWaitMs?: number;           // waiting for a finishing Attempt in the same Agent home
+  agentHomeWaitMs?: number;           // waiting for a finishing Attempt or a withdrawn offer in the same Agent home
   messageHelperPreflightMs?: number;  // the Agent message helper preflight
   resultHelperPreflightMs?: number;   // the Agent result helper preflight
   toolsetProbeMs?: number;            // the MCP toolset tools/list probes, together
