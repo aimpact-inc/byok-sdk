@@ -10,14 +10,15 @@ appliesTo:
 
 > **来源**：owner 在 2026-12-23 的裁定，记录在 [aimpact-inc/byok-sdk#3471](https://github.com/aimpact-inc/byok-sdk/pull/3471)。Rust 版的计划见 [aimpact-inc/byok-rust 的 plan.md](https://github.com/aimpact-inc/byok-rust/blob/main/docs/plan.md)，替换顺序见它的 [ADR-0001](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0001-new-repository-and-replacement-order.md)，带回本仓的做法见 [ADR-0007](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0007-carry-results-back.md)。
 > **修订**：[产品方向](../product-direction.zh-CN.md) S7 “沿用 TypeScript Host” 的建议。它现在只描述 Rust 版通过下游验收之前的 TS 版。
+> **被修订**：2026-12-24 由 [ADR-0094](ADR-0094-align-with-rust.md) 修订第 1 节第 2、5 条和第 4 节。两个版本都长期维护，公开 API 和 ADR 也以 Rust 版为准，Salesko 的协调端换成 Rust 版。
 
 ## 1. 决定
 
 1. SDK 用 Rust 在独立仓库 `byok-rust` 重写。先替换设备端，再替换协调端，最后接下游：先 Salesko 的 local agent，稳定后再接 AiphaBee 桌面。
-2. 本仓的 TS 版不退役。Rust 版通过下游验收之前，它照常维护和发版；之后按 Rust 版验证过的结构重构，一次一项，行为不变。最后一步是在本仓里重新整理包，边界、名字、职责和依赖方向对齐 Rust 版的 crate。
+2. 本仓的 TS 版不退役。Rust 版通过下游验收之前，它照常维护和发版；之后按 Rust 版验证过的结构重构，一次一项，行为不变。最后一步是在本仓里重新整理包，边界、名字、职责、依赖方向和公开 API 对齐 Rust 版的 crate。
 3. 两个版本之间只有 wire v9 这一个接触面。不共用数据库、store 目录或 Agent home，也不双写。
 4. 每份数据只有一个来源。wire v9 以本仓的 golden 为准，`byok-rust` 整份引用。状态规则以后由 `byok-rust` 的内核导出数据文件，本仓整份引用。
-5. Salesko 的 Workers 协调端在 Rust 协调端完成之前保留 TS 版，之后再评估。Bot 协作是 SDK 的核心功能，在 `byok-rust` 里做成独立的 crate，规则以本仓的 `packages/bot-collaboration` 为依据；行情和盯盘是产品功能，不移植。
+5. Salesko 的协调端换成 Rust 版，切换之前保留 TS 版。Bot 协作是 SDK 的核心功能，在 `byok-rust` 里做成独立的 crate，规则以本仓的 `packages/bot-collaboration` 为依据；行情和盯盘是产品功能，不移植。
 
 ## 2. 对本仓改动的要求
 
@@ -41,7 +42,7 @@ appliesTo:
 
 - **两边同时重构**：规则还没经过下游验证就写两遍，每次修改要改两处。
 - **另建一个 TS 仓库再搬代码**：本仓每天都在修缺陷和发版，搬的过程中每个修复都要做两遍，CI、发版和 issue 也要重建。
-- **TS 版退役**：现有下游的协调端跑在 Cloudflare Workers 上，还没有替代。
+- **TS 版退役**：两个版本都长期维护，由用户选，见 [ADR-0094](ADR-0094-align-with-rust.md)。
 
 ## 5. 代价
 

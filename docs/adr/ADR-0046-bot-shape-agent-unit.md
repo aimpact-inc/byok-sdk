@@ -13,6 +13,7 @@ appliesTo:
 > **修订**：2026-11-11（[#1837](https://github.com/Ancienttwo/byok-sdk/issues/1837)，PR：[#1850](https://github.com/Ancienttwo/byok-sdk/pull/1850)）：明确 D4 边界为核心包不认识 Bot 状态，K8 作为独立协作包随同发布。
 > **修订**：修订 2026-12-07（[#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)）：明确一个 Bot 仍对应一个 Agent home、一份 persona、一份记忆和一个 writer；该 Bot 的执行者线程以 `memory-reader` 身份运行，可按线程选择不同的 runtime 和模型。
 > **关联**：[ADR-038](../adr/ADR-0038-bot-platform.md)（Bot 平台与协作）、[ADR-039](ADR-0039-bot-mode-product-prd.md)（Bot 模式产品方案）、[ADR-057](ADR-0057-bot-threads.md)（K8 Bot 线程）、[ADR-064](ADR-0064-model-profiles-and-provider-selection.md)（模型档案与 provider 选择）、[ADR-083](ADR-0083-remove-cross-bot-delegate.md)（移除跨 Bot `delegate`）。
+> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：D4，Bot 协作包能依赖谁。改完之前本文仍是现状。
 
 ## 1. 背景
 
