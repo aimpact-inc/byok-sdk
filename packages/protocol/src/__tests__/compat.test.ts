@@ -90,7 +90,8 @@ function corpusOf(lines: readonly string[]): CorpusLine[] {
 
 type HttpSurface = 'ChallengeRequest' | 'ChallengeResponse' | 'TokenRequest' | 'TokenResponse'
   | 'PairRequest' | 'PairResponse' | 'EventsPollQuery' | 'EventsPollResponse' | 'MessagesSendRequest' | 'MessagesSendResponse'
-  | 'PresencePublishRequest' | 'PairSupersededResponse' | 'PairingCodeInvalidResponse';
+  | 'PresencePublishRequest' | 'PairSupersededResponse' | 'PairingCodeInvalidResponse'
+  | 'InputPreparationCompletionRequest' | 'InputPreparationReadback';
 
 interface HttpCorpusLine {
   readonly index: number;
@@ -829,10 +830,11 @@ function assertCurrentHttp(line: HttpCorpusLine): void {
 }
 
 describe('compat v9: HTTP corpus', () => {
-  it('covers all thirteen scoped HTTP route schemas with owned bodies and independent expected values', () => {
+  it('covers all fifteen scoped HTTP route schemas with owned bodies and independent expected values', () => {
     const surfaces: readonly HttpSurface[] = ['ChallengeRequest', 'ChallengeResponse', 'TokenRequest', 'TokenResponse',
       'PairRequest', 'PairResponse', 'EventsPollQuery', 'EventsPollResponse', 'MessagesSendRequest', 'MessagesSendResponse',
-      'PresencePublishRequest', 'PairSupersededResponse', 'PairingCodeInvalidResponse'];
+      'PresencePublishRequest', 'PairSupersededResponse', 'PairingCodeInvalidResponse',
+      'InputPreparationCompletionRequest', 'InputPreparationReadback'];
     expect([...new Set(v9HttpCorpus.map((line) => line.surface))].sort()).toEqual([...surfaces].sort());
     expect(v9HttpText.endsWith('\n'), 'literal corpus lines must be newline terminated').toBe(true);
     for (const line of v9HttpCorpus) {

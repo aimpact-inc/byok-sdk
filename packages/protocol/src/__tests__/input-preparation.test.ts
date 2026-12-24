@@ -389,6 +389,17 @@ describe('input preparation completion and readback', () => {
     ).toBe(true);
   });
 
+  it('names an npm package closure or one program as the runtime, never a mix', () => {
+    const accepts = (runtime: unknown) => InputPreparationReceiptSummarySchema
+      .safeParse({ ...RECEIPT, binding: { ...BINDING, runtime } }).success;
+    const program = { name: 'pi-runtime', version: '0.1.0', commit: 'c'.repeat(40) };
+    expect(accepts(program)).toBe(true);
+    expect(accepts({ ...program, commit: 'c'.repeat(7) })).toBe(false);
+    expect(accepts({ ...program, ...BINDING.runtime })).toBe(false);
+    const { closureDigest: _closureDigest, ...withoutClosure } = BINDING.runtime;
+    expect(accepts(withoutClosure)).toBe(false);
+  });
+
   it('never discloses D, P(D) or the snapshot', () => {
     expect(
       InputPreparationReceiptSummarySchema.safeParse({
