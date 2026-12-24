@@ -2045,6 +2045,50 @@ jobs:
       - name: Prove empty install and v0.4.2-to-candidate upgrade from packed tarballs
         run: node scripts/release/pg-migrate-smoke.mjs --artifacts .ci-artifacts/release-pack
 
+  # Two examples as products that installed the packages from npm: `examples/basic` on Node with a SQLite file, and
+  # `examples/hosted-bot-collaboration-worker` on local workerd with the compose Postgres and S3 endpoint. The packed
+  # tarballs are installed outside the checkout, so no workspace link and no SDK source is reachable. The driver fails
+  # when an example cannot install or run, and when a case is skipped or missing.
+  packed-examples:
+    needs: select
+    if: ${{ fromJSON(needs.select.outputs.plan).packedExamples }}
+    name: packed examples on Node and Workers (fixed Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BYOK_TEST_POSTGRES_URL: postgres://byok:byok@127.0.0.1:5433/byok_test
+      BYOK_TEST_S3_ENDPOINT: http://127.0.0.1:9100
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup fixed Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Verify pinned Bun archive
+        shell: node {0}
+        run: *verify-bun
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Install dependencies
+        run: bun ci
+
+      - name: Pack the packages and install the examples outside the checkout
+        run: node scripts/release/packed-examples.mjs install --root "$RUNNER_TEMP/packed-examples"
+
+      - name: Start the dataplane substrate
+        run: docker compose -f docker-compose.test.yml up -d --wait
+
+      - name: Run every case of both examples
+        run: node scripts/release/packed-examples.mjs run --root "$RUNNER_TEMP/packed-examples"
+
+      - name: Tear down the dataplane substrate
+        if: always()
+        run: docker compose -f docker-compose.test.yml down -v
+
   # M3-4 Windows Service guarantee: proves the generated WinSW service
   # descriptor (packages/client/src/lifecycle/winsw.ts) actually installs,
   # runs, stops, restarts, and uninstalls as a REAL Windows Service via the

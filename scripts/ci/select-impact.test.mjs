@@ -275,9 +275,11 @@ test('docs/security.md selects the dataplane job that checks its plaintext inven
   assert.deepEqual(selectImpact(['docs/hosted-host-contract.md']).families, []);
 });
 
-test('docker-compose.test.yml selects the dataplane job, the only job that starts it', () => {
-  const ci = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8');
-  assert.equal(ci.match(/docker compose -f docker-compose\.test\.yml up/g)?.length, 1);
+// selectsPackedExamples in plan-ci.mjs selects the second job.
+test('docker-compose.test.yml selects the dataplane job; only it and packed-examples start the file', () => {
+  const jobs = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8').split(/^  (?=[a-z][a-z0-9-]*:$)/m);
+  assert.deepEqual(jobs.filter(job => job.includes('docker compose -f docker-compose.test.yml up')).map(job => job.split(':')[0]),
+    ['dataplane', 'packed-examples']);
   assert.deepEqual(selectImpact(['docker-compose.test.yml']), {
     dirs: [], files: ['docker-compose.test.yml'], families: ['dataplane'], reason: 'impacted',
   });
