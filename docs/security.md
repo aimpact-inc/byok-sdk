@@ -122,7 +122,12 @@ validation errors include Base URLs or credential values.
   ([ADR-037](adr/ADR-0037-minimal-guardrails.md)). The agent's own
   configuration applies: Claude's `~/.claude` settings, allow, ask and deny
   rules, sandbox, MCP servers and hooks; Codex's `config.toml` with its approval
-  policy and sandbox; Pi's agentDir, extensions and skills. Nobody can answer in
+  policy and sandbox; Pi's agentDir, extensions and skills. On a managed second
+  account (`accounts/<runtime>/<id>/home`), only the user's permission rules,
+  sandbox settings and hooks (plus Codex `rules/` and `hooks.json`) are
+  projected fresh from the user's primary configuration folder before each task,
+  so changes take effect on the next task while logins, credentials and model
+  choices stay isolated per account. Nobody can answer in
   an unattended session, so what an agent would ask is refused at once and the
   turn goes on. The device adds only what the user has already given on it:
   writes in the working folder and in folders shared for writing, reads of the Agent home and the shared folders,
@@ -1269,10 +1274,6 @@ The #654 design gives the digest rules for sealed categories (§9.3).
   `DaemonConfig.runWithoutAsking` on. Claude's permission rules decide which
   calls run, not what a command that runs can reach. Any further restriction comes from the user's own
   agent configuration or from an OS boundary the Host supplies.
-- **On a second account the user's own rules are missing.** A managed account
-  has its own configuration folder (`accounts/<runtime>/<id>/home`), which starts
-  empty. A task with `target.account` therefore meets none of the allow, ask and
-  deny rules, hooks or sandbox settings that the user wrote for the default sign-in.
 - **Under `toolAuthorization: 'auto'` the server counts as a person.** A wire
   `task.approve` approves a waiting call, and Claude then skips the question that
   it would ask about that call. The SDK cannot tell whether a person was behind

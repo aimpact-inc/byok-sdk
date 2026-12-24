@@ -1,6 +1,7 @@
 // `TaskRunner` members that select the runtime adapter and prepare its
 // operation for an offer (see ./support.ts for how a member module runs).
 import path from 'node:path';
+import { AccountRulesSyncError, syncAccountUserRules } from '../../accounts/account-rules.js';
 import { accountEnvironment } from '../../runtime/runtime-readers.js';
 import { projectResolvedSkills } from '../skill-projection.js';
 import { awaitAdmission } from '../admission-wait.js';
@@ -160,8 +161,18 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
   let runtimeEnv: Record<string, string>;
   try {
     ({ env: runtimeEnv } = await pick.adapter.runtimeEnvironment());
-    runtimeEnv = accountEnvironment(pick.adapter, runtimeEnv, accountConfigDir);
+    const targetEnv = accountEnvironment(pick.adapter, runtimeEnv, accountConfigDir);
+    if (accountConfigDir !== undefined) {
+      await syncAccountUserRules(pick.descriptor.id, runtimeEnv, accountConfigDir);
+    }
+    runtimeEnv = targetEnv;
   } catch (error) {
+    if (error instanceof AccountRulesSyncError) {
+      if (!admissionWithdrawn()) {
+        decline({ reason: `account_rules_unavailable: ${error.reason}`, retryable: false, code: 'runtime_unavailable' });
+      }
+      return undefined;
+    }
     if (!(error instanceof RuntimeEnvironmentUnavailableError)) throw error;
     decline({
       reason: `runtime environment unavailable: ${error.reason}`,

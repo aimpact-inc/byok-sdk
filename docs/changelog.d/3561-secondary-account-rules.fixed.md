@@ -1,0 +1,1 @@
+- **Fixed (client, #3561).** Tasks on managed Claude Code and Codex accounts now project the user's own permission rules, sandbox settings, and hooks fresh from the primary configuration folder before each task, without copying logins, credentials, or model choices between accounts.

@@ -1,7 +1,11 @@
 // ADR-066 D4: an offer's `target.account` runs in that account's configuration directory, and an account this device
 // does not hold is refused rather than replaced by another sign-in.
-import { describe, expect, it, vi } from 'vitest';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope, type Envelope, type ExecutionTarget } from '@byok-sdk/protocol';
+import { parseToml } from '../accounts/toml';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
@@ -20,18 +24,23 @@ const unusedBlobClient: BlobResolver = {
   uploadArtifact: async () => { throw new Error('not used in this test'); },
 };
 
-function setup(options: { accounts: boolean; configDir?: string }) {
+function setup(options: { runtime?: 'claude' | 'codex'; accounts: boolean; configDir?: string; baseEnv?: Record<string, string> }) {
+  const runtime = options.runtime ?? 'codex';
   const sent: Envelope[] = [];
-  const stub = new StubRuntimeAdapter('codex');
+  const stub = new StubRuntimeAdapter(runtime);
   const start = vi.fn<PreparedRuntimeOperation['start']>(async () => {
     const session = new StubSession('stub-session-account');
     session.emit({ type: 'turn_end' });
     return session;
   });
+  const configDirEnv = runtime === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME';
   const adapter: RuntimeAdapter = {
-    descriptor: options.accounts ? { ...stub.descriptor, accounts: { configDirEnv: 'CODEX_HOME' } } : stub.descriptor,
+    descriptor: options.accounts ? { ...stub.descriptor, accounts: { configDirEnv } } : stub.descriptor,
     detect: () => stub.detect(),
-    runtimeEnvironment: async () => ({ ...(await stub.runtimeEnvironment()), env: { ...(await stub.runtimeEnvironment()).env, CODEX_HOME: '/home/person/.codex' } }),
+    runtimeEnvironment: async () => ({
+      ...(await stub.runtimeEnvironment()),
+      env: { ...(await stub.runtimeEnvironment()).env, ...(options.baseEnv ?? { CODEX_HOME: '/home/person/.codex' }) },
+    }),
     prepare: async () => ({ kind: 'prepared', operation: { start } }),
   };
   const accountConfigDir = vi.fn<NonNullable<TaskRunnerDeps['accountConfigDir']>>(() => options.configDir);
@@ -49,12 +58,23 @@ function setup(options: { accounts: boolean; configDir?: string }) {
     productId: 'unused-product-id',
     approvalRegistry: new ApprovalRegistry(),
   });
+  let seq = 0;
   const offer = (target: ExecutionTarget) => runner.handleEnvelope(createEnvelope(
     'task.offer',
     { target, agentRef: freshTestAgentRef(), instruction: 'x', ...FRESH_OFFER },
-    { taskId: 'task-account', seq: 1 },
+    { taskId: `task-account-${++seq}`, seq },
   ));
   return { sent, start, runner, offer, accountConfigDir };
+}
+
+const tempDirs: string[] = [];
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map(dir => fs.rm(dir, { recursive: true, force: true })));
+});
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
 }
 
 describe('offer target.account (ADR-066)', () => {
@@ -94,6 +114,152 @@ describe('offer target.account (ADR-066)', () => {
     expect(start).not.toHaveBeenCalled();
     expect(accountConfigDir).not.toHaveBeenCalled();
     expect(sent.some(envelope => envelope.type === 'task.decline')).toBe(true);
+    forgetHost(runner);
+  });
+
+  it('projects Claude user rules fresh on each secondary-account offer without leaking logins or model settings (#3561)', async () => {
+    const root = await makeTempDir('byok-offer-claude-rules-');
+    const primary = path.join(root, '.claude');
+    const secondary = path.join(root, 'accounts', 'claude', ACCOUNT, 'home');
+    await Promise.all([fs.mkdir(primary, { recursive: true }), fs.mkdir(secondary, { recursive: true })]);
+    await fs.writeFile(path.join(root, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'primary@example.com' } }));
+    await fs.writeFile(path.join(primary, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'primary-secret' } }));
+    await fs.writeFile(path.join(secondary, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'second@example.com' } }));
+    await fs.writeFile(path.join(secondary, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'second-secret' } }));
+    await fs.writeFile(path.join(primary, 'settings.json'), JSON.stringify({
+      model: 'claude-opus-4-6',
+      apiKeyHelper: '/bin/primary-key-helper',
+      forceLoginOrgUUID: 'org-primary',
+      env: { ANTHROPIC_API_KEY: 'sk-ant-primary-only' },
+      permissions: { deny: ['Bash(rm *)'], ask: ['Bash(git push *)'], allow: ['Bash(node make.cjs)'] },
+      sandbox: { enabled: true },
+      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/bin/guard' }] }] },
+      disableAllHooks: false,
+    }));
+
+    const { start, runner, offer } = setup({ runtime: 'claude', accounts: true, configDir: secondary, baseEnv: { HOME: root, USERPROFILE: root } });
+    const target: ExecutionTarget = { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' }, account: ACCOUNT };
+    await offer(target);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls[0]![0].env.CLAUDE_CONFIG_DIR).toBe(secondary);
+    expect(JSON.parse(await fs.readFile(path.join(secondary, 'settings.json'), 'utf8'))).toEqual({
+      permissions: { deny: ['Bash(rm *)'], ask: ['Bash(git push *)'], allow: ['Bash(node make.cjs)'] },
+      sandbox: { enabled: true },
+      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/bin/guard' }] }] },
+      disableAllHooks: false,
+    });
+    expect(await fs.readFile(path.join(secondary, '.claude.json'), 'utf8')).toContain('second@example.com');
+    expect(await fs.readFile(path.join(secondary, '.credentials.json'), 'utf8')).toBe(JSON.stringify({ claudeAiOauth: { accessToken: 'second-secret' } }));
+
+    // A user edit holds on the very next task; deleting the primary settings removes the stale projection.
+    await fs.writeFile(path.join(primary, 'settings.json'), JSON.stringify({ permissions: { deny: ['Write(secret.txt)'] } }));
+    await offer(target);
+    expect(JSON.parse(await fs.readFile(path.join(secondary, 'settings.json'), 'utf8'))).toEqual({ permissions: { deny: ['Write(secret.txt)'] } });
+
+    await fs.unlink(path.join(primary, 'settings.json'));
+    await offer(target);
+    await expect(fs.stat(path.join(secondary, 'settings.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+
+    await runner.shutdownActiveTasks('test complete');
+    forgetHost(runner);
+  });
+
+  it('projects Codex user sandbox, approval rules, hooks and rules/ fresh without leaking logins, providers or model (#3561)', async () => {
+    const root = await makeTempDir('byok-offer-codex-rules-');
+    const primary = path.join(root, '.codex');
+    const secondary = path.join(root, 'accounts', 'codex', ACCOUNT, 'home');
+    await Promise.all([fs.mkdir(path.join(primary, 'rules'), { recursive: true }), fs.mkdir(secondary, { recursive: true })]);
+    await fs.writeFile(path.join(primary, 'auth.json'), JSON.stringify({ tokens: { access_token: 'primary-codex-secret' } }));
+    await fs.writeFile(path.join(secondary, 'auth.json'), JSON.stringify({ tokens: { access_token: 'second-codex-secret' } }));
+    await fs.writeFile(path.join(primary, 'hooks.json'), JSON.stringify({ PreToolUse: [{ matcher: 'Bash' }] }));
+    await fs.writeFile(path.join(primary, 'rules', 'default.rules'), 'prefix_rule(pattern=["rm"], decision="forbidden")\n');
+    await fs.writeFile(path.join(primary, 'config.toml'), [
+      'model = "gpt-5.4"',
+      'model_provider = "custom"',
+      'forced_chatgpt_workspace_id = "ws-primary"',
+      'forced_login_method = "chatgpt"',
+      'cli_auth_credentials_store = "keyring"',
+      'sandbox_mode = "read-only"',
+      'approval_policy = "on-request"',
+      'approvals_reviewer = "user"',
+      'default_permissions = "strict"',
+      '',
+      '[permissions.strict.filesystem]',
+      '"/etc" = "none"',
+      '',
+      '[sandbox_workspace_write]',
+      'network_access = false',
+      'exclude_slash_tmp = true',
+      '',
+      '[windows]',
+      'sandbox = "elevated"',
+      '',
+      '[features]',
+      'memories = true',
+      'plugins = true',
+      'elevated_windows_sandbox = true',
+      'hooks = true',
+      '',
+      '[model_providers.custom]',
+      'experimental_bearer_token = "tok-primary-secret"',
+      '',
+      '[mcp_servers.private]',
+      'command = "node"',
+    ].join('\n'));
+
+    const { start, runner, offer } = setup({ runtime: 'codex', accounts: true, configDir: secondary, baseEnv: { HOME: root, USERPROFILE: root } });
+    const target: ExecutionTarget = { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' }, account: ACCOUNT };
+    await offer(target);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls[0]![0].env.CODEX_HOME).toBe(secondary);
+
+    const projectedRaw = await fs.readFile(path.join(secondary, 'config.toml'), 'utf8');
+    expect(parseToml(projectedRaw)).toEqual({
+      sandbox_mode: 'read-only',
+      approval_policy: 'on-request',
+      approvals_reviewer: 'user',
+      default_permissions: 'strict',
+      permissions: { strict: { filesystem: { '/etc': 'none' } } },
+      sandbox_workspace_write: { network_access: false, exclude_slash_tmp: true },
+      windows: { sandbox: 'elevated' },
+      features: { elevated_windows_sandbox: true, hooks: true },
+    });
+    for (const secret of ['gpt-5.4', 'ws-primary', 'keyring', 'tok-primary-secret', 'mcp_servers', 'memories', 'plugins']) {
+      expect(projectedRaw).not.toContain(secret);
+    }
+    expect(await fs.readFile(path.join(secondary, 'auth.json'), 'utf8')).toBe(JSON.stringify({ tokens: { access_token: 'second-codex-secret' } }));
+    expect(JSON.parse(await fs.readFile(path.join(secondary, 'hooks.json'), 'utf8'))).toEqual({ PreToolUse: [{ matcher: 'Bash' }] });
+    expect(await fs.readFile(path.join(secondary, 'rules', 'default.rules'), 'utf8')).toContain('forbidden');
+
+    // Removing primary rules clears stale projections in the secondary folder on the next task.
+    await fs.rm(path.join(primary, 'config.toml'));
+    await fs.rm(path.join(primary, 'hooks.json'));
+    await fs.rm(path.join(primary, 'rules'), { recursive: true });
+    await offer(target);
+    for (const name of ['config.toml', 'hooks.json', 'rules']) {
+      await expect(fs.lstat(path.join(secondary, name))).rejects.toMatchObject({ code: 'ENOENT' });
+    }
+
+    await runner.shutdownActiveTasks('test complete');
+    forgetHost(runner);
+  });
+
+  it.each([
+    ['claude', 'settings.json', '{ malformed json'],
+    ['codex', 'config.toml', 'sandbox_mode = "unterminated'],
+  ] as const)('declines before claim when user %s %s is malformed (#3561)', async (runtime, file, broken) => {
+    const root = await makeTempDir(`byok-offer-bad-${runtime}-`);
+    const primary = path.join(root, runtime === 'claude' ? '.claude' : '.codex');
+    const secondary = path.join(root, 'accounts', runtime, ACCOUNT, 'home');
+    await Promise.all([fs.mkdir(primary, { recursive: true }), fs.mkdir(secondary, { recursive: true })]);
+    await fs.writeFile(path.join(primary, file), broken);
+
+    const { sent, start, runner, offer } = setup({ runtime, accounts: true, configDir: secondary, baseEnv: { HOME: root, USERPROFILE: root } });
+    await offer({ lane: 'harness', harnessId: runtime, selection: { mode: 'device-default' }, account: ACCOUNT });
+    expect(start).not.toHaveBeenCalled();
+    const declined = sent.find(envelope => envelope.type === 'task.decline')?.payload as { reason?: string; retryable?: boolean } | undefined;
+    expect(declined).toMatchObject({ reason: expect.stringContaining('account_rules_unavailable'), retryable: false });
+    expect(declined?.reason).not.toContain(root);
     forgetHost(runner);
   });
 });
