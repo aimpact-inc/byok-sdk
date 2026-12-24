@@ -77,6 +77,13 @@ An artifact SHA-256 only proves that downloaded bytes match a manifest. If the m
 
 ## Version selection
 
+0.57.1 is the published PATCH for all ten public packages, from `release/0.57`.
+It keeps wire v9, the public API and every store format, and its upgrade
+manifest has zero breaking and zero additive entries. An expired question's
+default continues under the root, the budget and the authority of the Turn
+that asked.
+[Release notes](../../docs/releases/v0.57.1.md)
+
 0.57.0 is the published MINOR for all ten public packages. Confirm the
 [Host upgrade checklist](../../docs/releases/host-upgrade-0.57.0.md) and known
 issues (including `@experimental` `@byok-sdk/cloud/experimental/saas-host` /
@@ -275,10 +282,10 @@ A release set contains nine aligned packages plus keys: ten packages, with
 of them carry one version; `check:release-graph` fails when keys
 differs from the train. `@byok-sdk/implementation-identity` remains retired. Every public package targets
 the dist-tag `latest`. The [reviewed registry baseline](../../scripts/release/registry-expectations.json)
-for 0.57.0 records all ten returning packages with `priorPublication: "existing"`
-and `previousLatest: "0.56.0"`. On 2026-12-17 (UTC), all ten packages shipped
-to npm `latest` `0.56.0` (`07:39:00Z`–`07:45:33Z`) and passed full registry
-readback against frozen CI artifact `17086540488`.
+for 0.57.1 records all ten returning packages with `priorPublication: "existing"`
+and `previousLatest: "0.57.0"`. On 2026-12-21 (UTC), all ten packages shipped
+to npm `latest` `0.57.0` (`03:32:58Z`–`03:44:48Z`) from frozen CI artifact
+`17396927709`.
 Recheck registry state before the next publication.
 The [implemented contract](../../scripts/release/registry-contract.mjs) verifies
 package-document absence before a declared first publication, then exact-version

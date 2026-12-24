@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "package": "@byok-sdk/client",
   "from": {
-    "version": "0.57.0",
-    "snapshotSha256": "1b2afade12ee19155a947847e0caf7cf4682ccf665bdfdc791ad821415a949c3"
+    "version": "0.57.1",
+    "snapshotSha256": "1f83118d5d077f7739d8170b38806dca6b2c683207a030b75ecd16e31adcbeb6"
   },
   "to": {
-    "version": "0.57.0",
-    "snapshotSha256": "1b2afade12ee19155a947847e0caf7cf4682ccf665bdfdc791ad821415a949c3"
+    "version": "0.57.1",
+    "snapshotSha256": "1f83118d5d077f7739d8170b38806dca6b2c683207a030b75ecd16e31adcbeb6"
   },
   "configFields": {
     "status": "tracked",

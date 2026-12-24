@@ -941,8 +941,8 @@ test('upgrade-manifest data files select the script checks and the store suites'
   }
   assert.throws(() => selectImpact(['docs/releases/next/Bad.json']), /reviewed CI mapping required/i);
   // #1316: each archived manifest is admitted by its exact path.
-  assert.deepEqual(selectImpact(['packages/client/upgrade-history/0.56.0-0.57.0.json']), {
-    dirs: [], files: ['packages/client/upgrade-history/0.56.0-0.57.0.json'], families: ['npm-release-pack'], reason: 'impacted',
+  assert.deepEqual(selectImpact(['packages/client/upgrade-history/0.57.0-0.57.1.json']), {
+    dirs: [], files: ['packages/client/upgrade-history/0.57.0-0.57.1.json'], families: ['npm-release-pack'], reason: 'impacted',
   });
   assert.throws(() => selectImpact(['packages/client/upgrade-history/0.42.0-0.42.0.json']), /reviewed CI mapping required/i);
 });
