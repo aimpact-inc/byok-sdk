@@ -16,6 +16,8 @@ import type { PiRpcClient, PiRpcMessage } from './rpc-client.js';
 
 const execFileAsync = promisify(execFile);
 export const DETECT_TIMEOUT_MS = 5_000;
+/** The launcher loads the whole Host bundle before it checks the profile; a slow or busy machine needs more than a version probe does. */
+const PROFILE_ADMISSION_TIMEOUT_MS = 30_000;
 
 /** The variable Pi reads its asset root from; the SDK writes it from `PiAdapterOptions.packageDir` only. */
 export const PI_PACKAGE_DIR_ENV = 'PI_PACKAGE_DIR';
@@ -144,7 +146,7 @@ export async function validateProviderProfileBindingWithLauncher(
     ...(launcher.secretServicePrefix
       ? ['--secret-service-prefix', launcher.secretServicePrefix]
       : []),
-  ], { timeout: DETECT_TIMEOUT_MS });
+  ], { timeout: PROFILE_ADMISSION_TIMEOUT_MS });
 }
 
 export function buildPiByokLauncherArgs(

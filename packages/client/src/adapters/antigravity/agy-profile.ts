@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { AGENT_HOME_INTERNAL_DIRECTORY, ensureDirectoryNoSymlink } from '../../agent-home.js';
+import { ensureDirectoryNoSymlink } from '../../agent-home.js';
+import { AGY_COORDINATOR_STORE } from '../../util/agy-session-retention.js';
 import { atomicWriteFile } from '../../util/atomic-write.js';
 import { isCursorAuthEnvironmentName, withoutProviderCredentials } from '../provider-credential-environment.js';
 import type { AgyGeminiProxy } from './agy-gemini-proxy.js';
@@ -47,11 +48,10 @@ export async function ensureAgyHome(home: string): Promise<void> {
  * directory inside `agentHome`.
  */
 export async function prepareAgyCoordinatorDir(agentHome: string, keyed: boolean): Promise<string> {
-  const dir = path.join(agentHome, AGENT_HOME_INTERNAL_DIRECTORY, 'agy');
-  const storeDir = await ensureDirectoryNoSymlink(agentHome, path.join(dir, 'antigravity-cli'));
+  const storeDir = await ensureDirectoryNoSymlink(agentHome, path.join(agentHome, AGY_COORDINATOR_STORE));
   const settings = keyed ? { ...KEYED_SETTINGS, ...COORDINATOR_RULES } : COORDINATOR_RULES;
   await atomicWriteFile(path.join(storeDir, 'settings.json'), `${JSON.stringify(settings)}\n`, { mode: 0o600 });
-  return dir;
+  return path.dirname(storeDir);
 }
 
 /**

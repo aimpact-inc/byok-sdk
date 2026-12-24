@@ -19,7 +19,6 @@ import { DeviceMemberRecords } from '../device-member-custody.js';
 import type { DeviceMemberKeyring } from '../e2ee-keyring.js';
 import type { DaemonInputs } from './scope.js';
 import type { DaemonConfigScope } from './config.js';
-import { assertAgySessionStoreTtl } from './support.js';
 
 /**
  * The second stage of `buildDaemonWithAdapters` (#926): resolves the
@@ -49,7 +48,6 @@ export function composeDaemonStores(input: Pick<DaemonInputs & DaemonConfigScope
   const storeDir = DeviceStore.resolveDir(config.productId, config.storeDir);
   const skillRegistry = new SkillRegistry(config.skills, { dataDir: storeDir });
   const storageConfig = resolveStorageConfig(storeDir, config.storage);
-  assertAgySessionStoreTtl(storageConfig.ttlMs, input.adapters);
   const retentionClock = overrides.retention?.clock ?? (() => new Date());
   const scratchRoot = new ScratchRoot(storageConfig.scratchRoot, retentionClock);
   const storagePressure = new StoragePressure(storageConfig.budget);

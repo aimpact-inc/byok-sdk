@@ -1,0 +1,1 @@
+- **Added (bot-collaboration).** `BotCollaboration.input` takes `authority: 'bot'` for text that the Host wrote itself, so it does not count as the owner's input. Several such inputs that merge into one Turn are introduced as the Host's messages. The desktop Host sends its cross-topic conflict check this way.

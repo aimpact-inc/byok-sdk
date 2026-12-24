@@ -29,8 +29,11 @@ export { expireQuestions, questionDue, recordQuestionAnswer } from './questions.
 
 /** Commands with a caller key or a K4 key. The store records them, so a retry replays the first result. */
 export type KeyedCommand =
-  /** Owner input to a thread (ADR-057 D7). The thread names its Bot. The Turn id comes from the thread and the caller key. */
-  | ({ kind: 'input' } & Pick<InputFields, 'threadId' | 'key' | 'request' | 'images' | 'sender'>)
+  /**
+   * Input to a thread (ADR-057 D7). The thread names its Bot. The Turn id comes from the thread and the caller key.
+   * It is the owner's input unless `authority` is `bot`: text that the Host wrote itself.
+   */
+  | ({ kind: 'input'; authority?: 'bot' } & Pick<InputFields, 'threadId' | 'key' | 'request' | 'images' | 'sender'>)
   /** A received IM message that the Host classified (docs/host-im-adapter.md §3). `key` is its inbound key. */
   | { kind: 'receive'; inbound: 'owner_input'; key: string; botId: string; request: string; sender: string }
   | { kind: 'answer'; questionId: string; answer: string }
@@ -241,6 +244,7 @@ export function isKeyless(command: Command): command is KeylessCommand { return 
 export function commandEvidence(command: KeyedCommand): Json {
   switch (command.kind) {
     case 'input': return { kind: command.kind, threadId: command.threadId, key: command.key, request: command.request,
+      ...(command.authority === undefined ? {} : { authority: command.authority }),
       ...(command.images === undefined ? {} : { images: json(command.images) }) };
     case 'receive': return { kind: command.kind, inbound: command.inbound, botId: command.botId, key: command.key, request: command.request };
     case 'answer': return { kind: command.kind, questionId: command.questionId, answer: command.answer };
@@ -301,7 +305,7 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       activeBot(state.team, botId);
       refuseSuspended(state.team, botId);
       const input = need(ports.admitInput, command.kind)({ id: hash(['user', command.threadId, command.key]), key: command.key,
-        botId, threadId: command.threadId, request: command.request, sender: command.sender, authority: 'owner',
+        botId, threadId: command.threadId, request: command.request, sender: command.sender, authority: command.authority ?? 'owner',
         ...(command.images === undefined ? {} : { images: command.images }) });
       delete thread.review;
       return accepted(input);

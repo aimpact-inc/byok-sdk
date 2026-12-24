@@ -1933,8 +1933,8 @@ supplies the key fresh for each keyed spawn, including resume, an uncached
 catalog read and each command in a quota read, while the real key stays in the
 SDK process behind the per-process loopback proxy. An invalid key or resolver
 failure stops the keyed attempt before authentication with a non-retryable
-`auth` failure. Only the SDK-owned BYOK store is branded and swept by
-`agy-session-store`.
+`auth` failure. `agy-session-store` sweeps only the SDK-owned BYOK
+store and a macOS coordinator's store in an idle Agent home, never `~/.gemini`.
 
 Each agy process gets one proxy, started before agy on an ephemeral `127.0.0.1`
 port and closed when agy exits. If it cannot start, the task fails before agy
@@ -2623,7 +2623,14 @@ OAR start error classification for Grok, agy, Codex, dsh and OpenCode is owned b
 - Vendor-native terminal task failure is non-retryable unless the provider
   supplies structured retry authority.
 - Spawn, transport, or child-process disappearance before native terminal
-  evidence is retryable.
+  evidence is normally retryable. Once Pi RPC reports a tool start in the
+  task's current turn, losing the transport or child before `agent_settled`
+  is non-retryable, even if the tool result arrived. A Host retry starts a
+  new task and could repeat the tool's effects. Count starts when the RPC
+  client receives them, even before event consumption or prepared session
+  confirmation. Exclude events before this task's prompt window. This
+  applies to every tool because Pi RPC provides no replay-safety guarantee
+  for a whole task.
 - Session identity mismatch, malformed authoritative frames, or sealed
   operation-manifest drift is non-retryable.
 - A bare throw, wrong-phase typed failure, or Session iterator that ends
@@ -3441,12 +3448,15 @@ parallel as `memory-reader` workers:
   Turn gets an immutable `threadId` and a 1-based `ordinal` at insert.
   The thread's `lastTurnOrdinal` keeps increasing through retention. Every
   terminal path writes ledger commit sequence `endSeq` and Host clock timestamp
-  `endedAt`. New roots start on `user`, `answer`, `routine`, `watch`,
-  and owner-forwarded Turns; `continuation`,
+  `endedAt`. New roots start on `user`, `routine`, `watch`,
+  owner-forwarded Turns and an `answer` that the owner gave. An `answer` that an
+  expiry default gave keeps the root and the authority of the Turn that asked,
+  and is not an owner input. `continuation`,
   `action_result`, `thread_open`, `thread_report`, `thread_message` and
   Bot-forwarded Turns inherit root (`thread_report` debounce and coalescing are
   strictly per `(botId, root)` so different roots never merge). There is no
-  default thread: `input(key, input, { threadId })`, `inputRoot(key, { threadId })`
+  default thread: `input(key, input, { threadId, authority? })` (owner authority,
+  or `bot` for text that the Host wrote itself), `inputRoot(key, { threadId })`
   and `forward(ref, { botId, threadId, ... })` require an explicit `threadId`
   (IM adapters route to `main` explicitly).
 - **Resource folders and memory isolation.** Bot resource folders are passed per

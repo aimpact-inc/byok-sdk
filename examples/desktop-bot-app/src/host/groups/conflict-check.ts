@@ -1,7 +1,7 @@
 /**
  * Periodic cross-topic conflict check (item 8 of #3049). Every {@link CONFLICT_CHECK_MS} (2 hours), when at least two
  * unarchived topics had activity since the last check, the Host sends a bounded snapshot of those topics to the Main
- * Bot's `main` on its own hidden root (not tied to a topic). The Main Bot's input and plain replies on that root are
+ * Bot's `main` on its own hidden root (not tied to a topic), with bot authority. The Main Bot's input and plain replies on that root are
  * filtered out of the conversation view; any `ask_user` question from it still reaches the owner as usual.
  */
 import { randomUUID } from 'node:crypto';

@@ -1143,6 +1143,7 @@ for Claude it is `agentSessionPersistence: 'disabled'`, below.
 | Pi, durable | `durable-<taskId>.sqlite` replica in the daemon store, disjoint from the Agent home, removed after its retention TTL; the lane recovers from it |
 | dsh | `<home>/sessions/<encoded cwd>/<session id>/` in the Host's dsh root, kept so that `agents.resume` works; the adapter never removes it |
 | agy, native login | `~/.gemini/antigravity-cli/conversations/<session id>.db` (plus `brain/` and `annotations/`), mixed with the user's own conversations (`runtime-session-external`, never swept by the SDK) |
+| agy, macOS coordinator | `<Agent home>/.byok/agy/antigravity-cli/conversations/<session id>.db` (plus `brain/` and `annotations/`), expired by `agy-session-store` |
 | agy, keyed BYOK | `<home>/.gemini/antigravity-cli/conversations/<session id>.db` (plus `brain/` and `annotations/`) in the SDK-owned `home`, expired by `agy-session-store` |
 
 What the upstream runtimes offer that the SDK does not use:

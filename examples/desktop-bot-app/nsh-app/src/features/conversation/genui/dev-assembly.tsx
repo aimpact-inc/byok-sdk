@@ -22,7 +22,7 @@ export { DEV_CATALOG_ID };
 
 const say = (locale: RoleLocale, key: string): string => lookup(key, { locale });
 
-/** The words dev-ui's leaves show, from the app's locale files (dev-ui 0.8.0 `DevCatalogOptions`). */
+/** The words dev-ui's leaves show, from the app's locale files (dev-ui `DevCatalogOptions`). */
 function devCatalogOptions(locale: RoleLocale): DevCatalogOptions {
   return {
     sampleLabel: say(locale, "genui.dev.sample"),

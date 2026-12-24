@@ -13,8 +13,6 @@ import { toRuntimeInfoCapabilities } from '../runtime-capabilities.js';
 import { type AgentContentReadSurface, type AgentContentReadPolicySelection, AGENT_CONTENT_READ_CAPABILITIES, createAgentContentReadPolicy, type AgentContentReadPolicy } from '../agent-content-read.js';
 import { DEVICE_ASSERTION_AUDIENCE_MAX_BYTES, DEVICE_ASSERTION_DEFAULT_TTL_MS, DEVICE_ASSERTION_MAX_TTL_MS } from '@byok-sdk/core';
 import type { AgentContentReadConfig, DaemonConfig, DeviceAssertionConfig } from '../create-daemon.js';
-import { agySessionStoreOf } from '../../util/agy-session-retention.js';
-import { LocalStorageConfigError, type ResolvedStorageConfig } from '../retention/config.js';
 
 /**
  * Module-scope helpers of the daemon composition (#926): constants, adapter
@@ -325,12 +323,6 @@ export function duplicateAdapterIdIssues(adapters: readonly RuntimeAdapter[]): D
     ids.add(id);
   }
   return [];
-}
-
-/** A live session ledger may name an agy session to resume, but only a daemon with an agy session store has one. */
-export function assertAgySessionStoreTtl(ttlMs: ResolvedStorageConfig['ttlMs'], adapters: readonly object[]): void {
-  if (adapters.every(adapter => agySessionStoreOf(adapter) === undefined)) return;
-  if (ttlMs['agy-session-store'] < ttlMs['session-ledger'] + 86_400_000) throw new LocalStorageConfigError('retention.ttlMs.agy-session-store', "must be at least retention.ttlMs['session-ledger'] plus one day");
 }
 
 /**
