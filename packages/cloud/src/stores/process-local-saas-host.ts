@@ -84,7 +84,7 @@ function freezeReceipt(receipt: TenantExecutionReceipt): TenantExecutionReceipt 
 
 /**
  * @experimental
- * Per-instance isolated in-memory implementation of {@link SaasHostStore}.
+ * Per-instance isolated implementation of {@link SaasHostStore}.
  * Test-only: not durable across process restarts or multiple instances.
  */
 export class ProcessLocalSaasHostStore implements SaasHostStore {

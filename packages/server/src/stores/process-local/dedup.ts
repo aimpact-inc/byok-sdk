@@ -1,5 +1,6 @@
 import { DEDUP_RING_CAPACITY, type InboundDedupStore } from '@byok-sdk/cloud';
 import { tenantKey, type TenantId } from '@byok-sdk/core';
+import type { AgentRef } from '@byok-sdk/protocol';
 
 /**
  * Process-local {@link InboundDedupStore} (N3); a restart loses the seen ids.
@@ -10,8 +11,6 @@ import { tenantKey, type TenantId } from '@byok-sdk/core';
  * grow memory without limit. Check-and-record is one call, so a composition
  * cannot accidentally split it into a racy read-then-write.
  */
-import type { AgentRef } from '@byok-sdk/protocol';
-
 export class ProcessLocalInboundDedupStore implements InboundDedupStore {
   /**
    * Rings per (tenant, device), then per ledger: `''` is the device-physical

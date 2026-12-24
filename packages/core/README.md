@@ -1,18 +1,18 @@
 # @byok-sdk/core
 
 Tenant-first platform contracts, branded identity types, store ports, device
-proof canonicalization, object/quota contracts, and in-memory reference stores.
+proof canonicalization, and object/quota contracts.
 This package is runtime-neutral: it has no Node built-in or protocol dependency.
 
 ```ts
-import { tenantId, InMemoryCoreStores } from '@byok-sdk/core';
+import { tenantId, type CoreStores } from '@byok-sdk/core';
 ```
 
 For connector setup, `authenticateDeviceAssertion()` verifies exact trusted
 issuer/product/audience bindings, derives the principal from the current device
 row, and consumes the JTI through an injected `DeviceAssertionReplayAuthority`.
-`InMemoryDeviceAssertionReplayAuthority` is the reference implementation; a
-hosted production composition must inject durable atomic storage. The assertion
+A hosted production composition must inject durable atomic storage, such as
+`PostgresDeviceAssertionReplayAuthority` of `@byok-sdk/cloud-dataplane`. The assertion
 authorizes one exchange only and is not a connector session or refresh token.
 
 Sealed payload (#654) has its own subpath, so the root entry does not grow:

@@ -27,8 +27,7 @@ pairing codes, activity and approvals. Use the retention conformance suites.
 - All SDK receipt families and unknown prefixes are identity fences. The
   derived request class is empty. Identity receipts, redeemed pairing codes and
   durable task/session history never expire under this policy.
-- Bind real byte deletion when constructing core object stores. In-memory core
-  construction requires `objectBytes: { deleteObject(tenant, hash) }`; deployed
+- Bind real byte deletion when constructing core object stores. Deployed
   cloud/server compositions bind their byte owner. PG compositions require
   `objectStorage`; standalone object stores require their physical deleter.
 - Consume `MaintenanceReport.steps` or `observer.onMaintenance`. A failed step

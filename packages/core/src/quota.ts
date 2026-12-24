@@ -68,7 +68,7 @@ export interface TenantStorageEntitlementInput {
    *
    * Must be a **canonical ISO-8601 UTC instant** (`YYYY-MM-DDTHH:mm:ss.sssZ`);
    * anything else is rejected with `timestamp_not_canonical`. The embedded
-   * composition compares this deadline as a string and a SQL composition
+   * composition compares this deadline as a string and the Postgres composition
    * compares it as a `timestamptz`, and those two agree only on the canonical
    * form — see `time.ts`.
    */

@@ -1,6 +1,6 @@
 # @byok-sdk/cloud
 
-Stateless hosted BYOK HTTP handlers and an in-memory reference composition over
+Stateless hosted BYOK HTTP handlers over
 tenant-first `@byok-sdk/core` ports. It owns device-facing protocol/auth/policy
 logic but no durable database or object-storage driver.
 
@@ -83,8 +83,8 @@ missing attempt or missing offer receipt returns undefined. The returned
 recordedAt is receipt time, not transport time; no mailbox sequence is invented.
 A delivered=false read is not evidence that append never happened. Host-only
 message context is a separate authority, not part of this offer projection.
-The API's persistence is that of the injected receipts store: in-memory restart
-and Postgres generic receipt retention are not upgraded by this read method.
+The API's persistence is that of the injected receipts store; this read method
+does not upgrade Postgres generic receipt retention.
 
 ## Mailbox wake composition
 
@@ -94,9 +94,7 @@ subscribes before its first read, re-reads after a hint or the fallback interval
 and closes its subscription on response, error or request abort. Every live
 empty response follows a final read, including the replay-floor check.
 
-`createInMemoryByokCloud` defaults to `createInProcessMailboxWake()` and exposes
-that same instance as `mailboxWake` for hosts building tenant facades directly.
-Direct compositions inject `createInProcessMailboxWake({ fallbackMs: 5_000 })`,
+Pass the same instance to a tenant facade that you build directly. Compositions inject `createInProcessMailboxWake({ fallbackMs: 5_000 })`,
 or the Node/Postgres listener from `@byok-sdk/cloud-dataplane`. The default
 fallback is `DEFAULT_MAILBOX_WAKE_FALLBACK_MS` (5 seconds). There is no interval
 option or alternate polling hold. Append and cancellation hints are emitted
@@ -145,14 +143,12 @@ read-only capability inspection and multi-tenant orchestration layer over
   presence toolset inventory, and account-bound `terminalProjection`, then
   atomically re-verifies the tenant grant under the store's grant fence when
   claiming task ownership.
-- **In-memory cloud quota entitlement setup (`createInMemoryByokCloud`):**
-  `createInMemoryByokCloud()` starts with no tenant storage entitlements, so
+- **Quota entitlement setup:** a `ByokCloud` starts with no tenant storage entitlements, so
   `dispatchOperation` (`ByokCloud.submitAgentExecution`) refuses mailbox appends
   with `TaskOfferAppendRefusedError` (cause: `ByokCoreError`
-  `storage_entitlement_missing`) until you seed a tenant entitlement:
+  `storage_entitlement_missing`) until you write one to its `CoreStores`:
 
   ```ts
-  const { cloud, core } = createInMemoryByokCloud({ longPollHoldMs: 100 });
   await core.quota.writeEntitlement(tenant, {
     version: 1n,
     hardLimitBytes: 1_000_000_000n,

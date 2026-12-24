@@ -33,7 +33,7 @@ if (POSTGRES_URL === undefined) {
   });
 } else {
   describe('Postgres tenant readiness aggregate', () => {
-    it('matches the in-memory expiry/revocation/tenant contract and persists probe facts', async () => {
+    it('matches the SQLite expiry/revocation/tenant contract and persists probe facts', async () => {
       const scope = await createDataplaneScope(4);
       try {
         await migrate(scope.pool, DEPLOY_SQL);

@@ -189,7 +189,7 @@ export interface ObjectListQuery {
    *
    * Must be a **canonical ISO-8601 UTC instant** (`YYYY-MM-DDTHH:mm:ss.sssZ`);
    * anything else is rejected with `timestamp_not_canonical`, because the
-   * SQLite composition compares it as a string and a SQL composition
+   * SQLite composition compares it as a string and the Postgres composition
    * compares it as a `timestamptz` — see `time.ts`.
    */
   readonly deletePendingBefore?: string;

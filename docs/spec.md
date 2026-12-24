@@ -956,7 +956,8 @@ projection below is not a release gate.
 
 ## Embedded SQLite device and receipt authority
 
-The explicit SQLite composition persists device enrollment, capabilities and
+`createByokServer` requires `storage: { kind: 'sqlite', path }`; without it the call throws
+a `TypeError` (#3505). The composition persists device enrollment, capabilities and
 request receipts and bounded approval timelines alongside six coordination interfaces. Pairing, authenticated
 lookup, revoke and same-machine replacement share the durable device directory.
 Device IDs are globally tenant-unique. Presence, nonces and unredeemed pairing
@@ -1495,9 +1496,9 @@ for legacy receipt validation and the external delivery idempotency boundary.
 Only `@byok-sdk/server` provides `wake: { consume(wake, signal) }` and
 `server.wakes.schedule/cancel/pending` (routine K2, ADR-038 decisions 5/6).
 Hosted cloud ports have no routine timer. Host-owned cron/periodic rules choose
-the next epoch-millisecond `availableAt`; SDK wakes are one-shot. Memory queues
-are process-local and lose all wakes at exit; routines requiring restart
-recovery must use SQLite. Wake rows share its EXCLUSIVE owner and coordinator.
+the next epoch-millisecond `availableAt`; SDK wakes are one-shot. Wake rows are in
+the SQLite file, under its EXCLUSIVE owner and coordinator, so they survive a
+restart.
 
 `schedule({ dedupKey, availableAt, payload? })` returns `{ wakeId, accepted }`.
 The key contains 1–256 Unicode characters, `availableAt` is a nonnegative safe
@@ -3030,8 +3031,8 @@ read, replay or later terminal renews them (#1113 A3).
 
 A task events wake hints that a task's state, activity log or approval
 timeline changed, after the commit and with no content: it names only the
-tenant and task, and a reader re-reads the sources. In-memory and embedded
-SQLite stores signal their own `taskEventsWake`. Postgres also emits the hint
+tenant and task, and a reader re-reads the sources. The embedded SQLite
+stores signal their own `taskEventsWake`. Postgres also emits the hint
 through migration 0036's triggers, but the SDK ships no listener for it: a
 Postgres Host injects `createInProcessTaskEventsWake`, so a commit on another
 instance reaches a reader at its next re-read, within `fallbackMs` (5 seconds by
@@ -5089,8 +5090,8 @@ bodies), fences an absent terminal receipt, clears the free-text cause and
 cancel reason, deletes the ephemeral rows and the task's object references,
 and sets `archived_at`. Orphan GC then reclaims the objects. The board item is
 removed after the transaction, then `settle` deletes any task rows the store
-keeps outside that transaction (the embedded server's in-memory activity and
-draft rows, which a rollback could not restore) and records settlement; a task
+keeps outside that transaction (the embedded server's process-local
+draft row, which a rollback could not restore) and records settlement; a task
 archived but not yet settled is listed again until it is. Archived tasks leave
 the board. The task row and the
 tombstoned receipts are the task's identity fence and are never deleted;

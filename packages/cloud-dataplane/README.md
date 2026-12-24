@@ -571,8 +571,8 @@ real `deploy/sql/` files, so "fresh install + migrate-up" is a property of each
 test rather than a step someone remembers. What runs:
 
 - `runCloudConformance('postgres', ...)` and `runCoreConformance('postgres', ...)`
-  — the same assertion source `@byok-sdk/conformance` runs against the in-memory
-  compositions, with that package zero-diff. An assertion that needed a
+  — the same assertion source `@byok-sdk/conformance` runs against the SQLite
+  composition of `@byok-sdk/server`, with that package zero-diff. An assertion that needed a
   composition-specific branch would be a port-contract bug to escalate, not a
   test to adjust.
 - `tests/sql/control_plane_invariants.sql`, executed post-migration. It asserts

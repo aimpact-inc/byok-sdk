@@ -438,8 +438,8 @@ export class PostgresMailboxStore implements MailboxStore {
   }
 
   /**
-   * An empty device id is refused rather than opening a mailbox nothing can
-   * address, as in the SQLite store, so the two compositions answer the same way; the table itself would happily store the row.
+   * An empty device id is refused, as in the SQLite store, rather than opening
+   * a mailbox nothing can address; the table itself would happily store the row.
    */
   #requireDeviceId(deviceId: string): void {
     if (deviceId.length === 0) {
