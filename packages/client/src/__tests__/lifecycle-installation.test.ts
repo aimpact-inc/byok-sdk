@@ -1927,22 +1927,29 @@ print(json.dumps(result))
     });
 
     it.each([
-      ['an upgrade before its switch', { kind: 'upgrade', at: undefined, state: 'rolled-back', code: 'upgrade_pending', running: '1.0.0', data: 'v1 data' }],
-      ['an upgrade after its switch', { kind: 'upgrade', at: '2.0.0', state: 'switched', code: undefined, running: '2.0.0', data: 'v2 data' }],
-      ['a rollback', { kind: 'rollback', at: undefined, state: 'rolled-back', code: 'upgrade_pending', running: '1.0.0', data: 'v1 data' }],
-    ])('recover() settles %s that SDK 0.57 left pending, and uninstall() works after it', async (_name, { kind, at, state, code, running, data }) => {
-      await leavePending({ kind, from: '1.0.0', to: '2.0.0' });
-      if (at === undefined) await fs.rm(path.join(installRoot, 'current'));
+      ['an upgrade before its switch', { kind: 'upgrade', at: undefined, state: 'rolled-back', final: 'upgrade_pending' }],
+      ['an upgrade after its switch', { kind: 'upgrade', at: '2.0.0', state: 'switched', final: undefined }],
+      ['the restore after a failed health check', { kind: 'upgrade', code: 'health_check_failed', at: undefined, state: 'rolled-back', final: 'health_check_failed' }],
+      ['a restored version after a failed health check', { kind: 'upgrade', code: 'health_check_failed', at: '1.0.0', state: 'rolled-back', final: 'health_check_failed' }],
+      ['the restore after a failed migration', { kind: 'upgrade', code: 'store_migration_failed', at: undefined, state: 'failed', final: 'store_migration_failed' }],
+      ['the restart after a store refusal', { kind: 'upgrade', code: 'store_rejected', at: '1.0.0', state: 'failed', final: 'store_rejected' }],
+      ['a rollback before its restore', { kind: 'rollback', at: '2.0.0', state: 'switched', final: undefined }],
+      ['a rollback part way', { kind: 'rollback', at: undefined, state: 'rolled-back', final: 'upgrade_pending' }],
+    ] as [string, { kind: string; code?: string; at?: string; state: string; final?: string }][])('recover() settles %s that SDK 0.57 left pending, and uninstall() works after it', async (_name, { kind, code, at, state, final }) => {
+      await leavePending({ kind, from: '1.0.0', to: '2.0.0', code });
+      await setInstallPointer(installRoot, path.join(installRoot, 'versions'), process.platform, 'current', at);
+      // Only an absent `current` restores the snapshot; a version `current` names owns the stores as they are.
+      const [running, data] = [at ?? '1.0.0', at === undefined ? 'v1 data' : 'v2 data'];
       await expect(installation.uninstall()).rejects.toMatchObject({ code: 'upgrade_pending' });
       const receipt = await installation.recover();
       expect(receipt).toMatchObject({ state, from: '1.0.0', to: '2.0.0' });
-      expect([receipt?.code, await pointer('current'), await fs.readFile(db, 'utf8')]).toEqual([code, running, data]);
-      expect(events).toEqual(at === undefined ? ['stop', 'start', 'health 1.0.0'] : ['start', 'health 2.0.0']);
+      expect([receipt?.code, await pointer('current'), await fs.readFile(db, 'utf8')]).toEqual([final, running, data]);
+      expect(events).toEqual([...(at === undefined ? ['stop'] : []), 'start', `health ${running}`]);
       await expect(installation.uninstall()).resolves.toEqual({ keptAgentHomeLeases: 0 });
       expect([await fs.readdir(installRoot), await readServiceInstallationRecord(storeDir), await fs.readFile(db, 'utf8')]).toEqual([[], undefined, data]);
     });
 
-    it('a rollback journaled with the candidate still current is switch_unhealthy: nothing starts, the stores and the snapshot stay', async () => {
+    it('an upgrade whose candidate failed its health check and is still current is switch_unhealthy: nothing starts, the stores and the snapshot stay', async () => {
       await leavePending({ kind: 'upgrade', from: '1.0.0', to: '2.0.0', code: 'health_check_failed' });
       await expect(installation.recover()).resolves.toMatchObject({ state: 'failed', code: 'switch_unhealthy', from: '1.0.0', to: '2.0.0' });
       expect(events).toEqual([]);
