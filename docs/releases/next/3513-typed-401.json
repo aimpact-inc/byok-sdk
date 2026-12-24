@@ -9,11 +9,8 @@
   {
     "id": "typed-401-auth-manager-private-members",
     "impact": "additive",
-    "summary": "@byok-sdk/client: BlobClient and InstallSkillPacksOptions change only through the private members of the AuthManager type they reference.",
+    "summary": "@byok-sdk/client: BlobClient changes only through the private members of the AuthManager type it references.",
     "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3513",
-    "items": [
-      "export:@byok-sdk/client#BlobClient",
-      "export:@byok-sdk/client#InstallSkillPacksOptions"
-    ]
+    "items": ["export:@byok-sdk/client#BlobClient"]
   }
 ]
