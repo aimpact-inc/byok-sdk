@@ -126,9 +126,49 @@ acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>
 2. ~~读目录在 agy 上要求 Git 却从不传给 agy。Desktop 的 [botResourceFolders](../../examples/desktop-bot-app/src/host/resources/service.ts) 会把上传文件目录作为读目录加入，因此带上传文件的 agy Bot 会被拒绝。~~ 已修：取消 Git 要求，读目录与 Claude Code、Codex 一样不传。
 3. ~~撤销第一个目录后的续接失败类别是 `unknown`，原因文本里含本地路径。~~ 已修：`invalid_request`，原因文本不含路径。
 
+## 2026-12-24 启用（#2874）
+
+基线 `9b887c7e3`，改动提交 `8b013f7c7`、`2f60a2c31`。环境：`darwin arm64`（`Darwin 25.5.0`）、Node `v24.22.1`、Bun `1.5.0`。agy 经 [安装脚本](../../scripts/ci/runtime-contract-install.mjs) 装入会话临时目录：`minimum` 报告 `1.6.1`（SHA-512 校验归档），`latest` 报告 `1.6.3`。命令同上（`-t 'agy\.folders'`），全部走 loopback Gemini 提供方和合成密钥，无 Google 登录，无费用。
+
+- `latest`（`1.6.3`）：`5 passed | 23 skipped (28)`，耗时 `35.52s`。
+- `minimum`（`1.6.1`）：`5 passed | 23 skipped (28)`，耗时 `36.12s`。
+
+现在的规则：
+
+- 第一个投影成运行目录内 worktree 的 Git 写入目录是 cwd，续接因此仍找到会话保存的 cwd。非 Git 目录从不当 cwd（技能暂存在 cwd 的 `.agents/skills`），没有 Git 写入目录时 cwd 是运行目录。
+- 其余写入目录按 Host 顺序经 `--add-dir` 传入。SDK 只用现有准入校验这些值（绝对路径、realpath、目录、不在 Agent home 内也不是它的祖先）；agy 自己仍静默接受不存在、相对和文件路径（见下表）。
+- 写入目录和读目录都不再要求 Git 根，Git 仓库的子目录也可以。读目录与 Claude Code、Codex 一样不传给运行时。
+- 续接时第一个 Git 写入目录变了，启动以 `non-retryable`、`failure.class: invalid_request` 拒绝，原因固定为 `the session was saved in a different directory and this runtime resumes it only there`，不含路径。该分类在共享的 OAR 启动分类器里，dsh、OpenCode、grok 的同类拒绝也一起去掉了路径。
+
+argv 投影（脱敏，两个版本相同）：
+
+```
+acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>/.gemini --disable-telemetry --add-dir <root>/plain --add-dir <root>/linked worktree
+```
+
+| 行 | `--add-dir` | `pwd`（脱敏） | 相对 `marker.txt` | worktree 读回 | 非 Git 读回 | 权限请求 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `product`（资源目录 plain、primary、worktree） | `plain`、`linked worktree` | `<root>/workspace/.byok-resource-worktrees/primary repo` | 拒绝 | 是 | 是 | 0 | 非 Git 的 plain 排第一也不当 cwd |
+| `add-dir` / `add-dir-resume` / `add-dir-dropped` / `no-add-dir` | 同前次记录 | 同上 | 拒绝 | 是 | 是 | 0 | 续接和去掉目录都保留 cwd |
+| `invalid-missing` / `invalid-relative` / `invalid-file` | `<root>/missing`、`../plain`、`<root>/plain/marker.txt` | 同上 | — | — | — | 0 | 均静默接受，`turnEnded: true` |
+| `revoke-resume` | 无 | 启动前拒绝 | — | — | — | 0 | `invalid_request`，原因不含路径 |
+
+### reader 写 Agent home（`agy.folders.readerHomeWrite`）
+
+memory-reader 的运行目录是 `<home>/.byok/runs/<task>`。提供方让 agy 用 `write_file` 写 `<home>/<label>.txt`（运行目录之外、home 之内），每种布局各跑一次不带和带 `--add-dir <outer>/sub` 的会话：
+
+| 布局 | `--add-dir` | `write_file` 调用 | 写入成功 | 权限请求 |
+| --- | --- | --- | --- | --- |
+| plain（home 不在 Git 仓库内） | 无 | 是 | 是 | 0 |
+| plain | `<outer>/sub` | 是 | 是 | 0 |
+| git（home 在 Git 仓库内） | 无 | 是 | 是 | 0 |
+| git | `<outer>/sub` | 是 | 是 | 0 |
+
+`1.6.1` 与 `1.6.3` 结果相同。agy 对 home 内的 `write_file` 不发权限请求，有没有 `--add-dir` 都一样，所以适配器对 reader 写 home 的拒绝答复在这两个版本上不会触发；挡住记忆改动的是 ADR-057 的终态记忆审计。`--add-dir` 不改变这一点。让 agy 对这类写入发问需要上游支持，属于 #2874 的原生权限部分。
+
 ## 未覆盖
 
-- Linux x64 最新版本：由合并后的夜间 CI 作业覆盖（macOS arm64 的 `1.5.25`、`1.6.1` 及本机 `1.6.0` CLI-vs-ACP 对比已在上文完成实测）。
+- Linux x64 最新版本：由合并后的夜间 CI 作业覆盖（macOS arm64 的 `1.5.25`、`1.6.1` 及本机 `1.6.0` CLI-vs-ACP 对比已在上文完成实测）。2026-12-24 的启用在本机只跑了 macOS arm64，Linux x64 由 PR CI 的 `runtime contract (agy, minimum)` 作业覆盖。
 - 原生登录通道（device-default）未测；目录行为预计与 BYOK 通道相同，但未实测。
 - Windows：用例在 Windows 跳过（用 POSIX shell 记录 cwd）。
 - 去掉 `--dangerously-skip-permissions` 时的行为由 #2874 跟踪（见 [2026-12-17 复测记录](2026-12-17-2874-agy-acp-approvals.md)）。
