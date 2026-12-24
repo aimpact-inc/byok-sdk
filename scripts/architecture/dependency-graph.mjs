@@ -388,16 +388,16 @@ export function compareBaselineHistory(baseline, previous) {
   return baseline.filter(edge => !allowed.has(edge)).map(edge => `baseline must shrink: ${edge}`);
 }
 
-/** A CI run may not record more than the base commit did. A base without `checker` has no record to compare. */
-export function compareBaselineWithBase(root, baseline, name, checker) {
+/** A CI run may not record more than the base commit did, as `compare` reads that. A base without `checker` has no record to compare. */
+export function compareBaselineWithBase(root, baseline, name, checker, compare = compareBaselineHistory) {
   const base = process.env.CI_BASE;
   if (!base) return [];
   if (!/^[a-f0-9]{40}$/.test(base)) throw new Error('CI_BASE must be an exact commit');
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   git('cat-file', '-e', `${base}^{commit}`);
   const tracked = file => git('ls-tree', '--name-only', base, '--', file) !== '';
-  if (tracked(name)) return compareBaselineHistory(baseline, JSON.parse(git('show', `${base}:${name}`)));
-  return tracked(checker) ? compareBaselineHistory(baseline, []) : [];
+  if (tracked(name)) return compare(baseline, JSON.parse(git('show', `${base}:${name}`)));
+  return tracked(checker) ? compare(baseline, []) : [];
 }
 
 export function readBaseline(root, name) {

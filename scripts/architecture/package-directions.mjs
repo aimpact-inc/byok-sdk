@@ -127,6 +127,17 @@ export function inspectPackageDirections(root, homes = sourceHomes) {
   return { homeless, violations: new Map([...violations].sort(([a], [b]) => a < b ? -1 : 1)), unused };
 }
 
+/**
+ * Files move and get new names while the packages are separated, and each such entry is a new one. So the
+ * base commit limits how many there are, not which.
+ */
+function compareBaselineSize(baseline, previous) {
+  if (baseline.length <= previous.length) return [];
+  const known = new Set(previous);
+  return [`${baselineFile}: grew from ${previous.length} to ${baseline.length} entries`,
+    ...baseline.filter(entry => !known.has(entry)).map(entry => `not in the base commit: ${entry}`)];
+}
+
 const homelessError = file => `${file}: belongs to no target package; add it to scripts/architecture/package-homes.mjs`;
 
 export function checkPackageDirections(root, homes) {
@@ -142,7 +153,7 @@ export function checkPackageDirections(root, homes) {
       const violation = violations.get(error.replace(/^new /, ''));
       return violation ? `${violation.fromHome} must not import ${violation.toHome}: ${error}` : error;
     }),
-    ...compareBaselineWithBase(root, baseline, baselineFile, 'scripts/architecture/package-directions.mjs'),
+    ...compareBaselineWithBase(root, baseline, baselineFile, 'scripts/architecture/package-directions.mjs', compareBaselineSize),
   ];
 }
 

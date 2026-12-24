@@ -218,7 +218,7 @@ test('package directions follow architecture.toml, the TypeScript exceptions and
   ]);
 });
 
-test('the package directions baseline only shrinks, and every source has a home', t => {
+test('the package directions baseline never grows, and every source has a home', t => {
   const f = directionFixture(t, { cloud: { store: ['stores/'], host: ['inbound.ts'] } }, {
     'cloud/src/inbound.ts': 'export const read = 1, write = 2;',
     'cloud/src/stores/row.ts': 'export const row = 1;',
@@ -236,8 +236,13 @@ test('the package directions baseline only shrinks, and every source has a home'
   store('read, write');
   assert.deepEqual(f.check(), [`store must not import host: new ${entry('write')}`]);
   record(['read', 'write']);
-  assert.deepEqual(f.check(), [`baseline must shrink: ${entry('write')}`]);
+  assert.deepEqual(f.check(), [`${baselineFile}: grew from 1 to 2 entries`, `not in the base commit: ${entry('write')}`]);
+  // A moved or renamed import is a new entry, and the number stays.
+  store('write');
+  record(['write']);
+  assert.deepEqual(f.check(), []);
   record(['read']);
+  store('read');
   f.write('packages/cloud/src/stores/row.ts', 'export const row = 1;');
   assert.deepEqual(f.check(), [`stale baseline (remove): ${entry('read')}`]);
   record([]);
