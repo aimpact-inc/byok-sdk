@@ -96,25 +96,18 @@ describe('e2ee.key_package.available (E2d-2)', () => {
     expect(logged(warn, 'was not opened')).toBe(false);
   });
 
-  it('keeps the notice while the member resumes, and acknowledges its redelivery once the member is ready', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  // The resume has no time limit, so a kept notice would hold the cursor of every other task.
+  it('acknowledges a notice while the member resumes, and reads no package', async () => {
+    const warn = vi.spyOn(console, 'warn');
     const { server, daemon, web, cursor } = await setup();
     const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
     await daemon.start();
     const envelope = notice(server, 'scope-a');
     server.pushLongPollEvent(envelope);
-    await vi.waitFor(() => expect(logged(error, `e2ee.key_package.available (seq=${envelope.seq})`)).toBe(true), { timeout: 5_000 });
-    expect(logged(error, 'still resuming')).toBe(true);
-    expect(await cursor(deviceId)).toBe(0);
-
-    const device = await web.approve(deviceId);
-    await web.putScope('scope-a', [device]);
-    await memberReady(server);
-    // The mailbox kept the row; TestServer scripts the redelivery.
-    server.pushLongPollEvent(envelope);
     await vi.waitFor(async () => expect(await cursor(deviceId)).toBe(envelope.seq), { timeout: 5_000 });
-    expect(server.e2ee.packageReads).toBe(1);
-  }, 15_000);
+    expect(logged(warn, 'came while the E2EE member resumes')).toBe(true);
+    expect(server.e2ee.packageReads).toBe(0);
+  });
 
   it('acknowledges a notice on a device that is no member, and reads no package', async () => {
     const warn = vi.spyOn(console, 'warn');
