@@ -45,6 +45,8 @@ export interface CodexOpenOptions {
   readonly additionalDirectories?: readonly string[];
   readonly mcpServers?: readonly OarMcpServerInput[];
   readonly launchArgs?: readonly string[];
+  /** OAR then sends no approval policy, so the user's own applies. Absent: `never`. */
+  readonly nativePermissions?: 'inherit';
 }
 
 type NpmCodexSession = Awaited<ReturnType<typeof codexRuntime.session>>;
@@ -81,7 +83,7 @@ export function openSession(
 ): Promise<RawCodexSession> {
   const relay = npmChild('acp-relay', true);
   // OAR overlays process.env. Clear ambient variables so only the relay channel reaches the child;
-  // OAR_CODEX_SANDBOX=inherit keeps BYOK's launchArgs authoritative for sandbox_mode while keeping approvalPolicy: 'never'.
+  // OAR_CODEX_SANDBOX=inherit keeps the sandbox with the adapter; `nativePermissions` decides the approval policy.
   const env: Record<string, string | null> = {
     ...Object.fromEntries(Object.keys(process.env).map(key => [key, null])),
     PATH: path.dirname(process.execPath),

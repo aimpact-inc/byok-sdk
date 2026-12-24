@@ -6,7 +6,7 @@ import { asRecord, type JsonRecord } from '../../runtime/json-record.js';
 import type { spawnOwnedLineProcess } from '../../runtime/owned-line-process.js';
 import { openCommandPipe } from '../npm-acp/transport.js';
 import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
-import type { CodexNativeReply } from './native-interactions.js';
+import { codexApprovalRefusal, type CodexNativeReply } from './native-interactions.js';
 import type { CodexOpenOptions, RawCodexSession } from './npm-driver.js';
 import type { CodexRecord } from './projection.js';
 import {
@@ -206,13 +206,9 @@ export class CodexAppServerTransport {
 
       // Non-interactive session: answer immediately with schema-specific refusals and a bounded write deadline.
       host.onRefusedServerRequest?.(method);
-      const refusal: JsonRecord =
-        method === 'item/commandExecution/requestApproval' || method === 'item/fileChange/requestApproval'
-          ? { id, result: { decision: 'decline' } }
-          : method === 'item/permissions/requestApproval'
-            ? { id, result: { permissions: {} } }
-            : { id, error: { code: -32601, message: `unsupported codex server request: ${method}` } };
-      void writeServerReply(refusal).catch(error => failTransport(error));
+      const refusal = codexApprovalRefusal(method);
+      void writeServerReply(refusal === undefined
+        ? { id, error: { code: -32601, message: `unsupported codex server request: ${method}` } } : { id, result: refusal }).catch(error => failTransport(error));
     };
 
     const forwardToOar = (socket: Socket, frame: JsonRecord): void => {

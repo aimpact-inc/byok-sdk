@@ -731,7 +731,7 @@ describe('Codex persistent app-server adapter', () => {
     resources.agentHome = resources.workspaceDir;
     resources.disableNativeWriteTools = true;
     const launches: string[][] = [];
-    const runtime = adapter({ sandbox: 'danger-full-access', spawnFn: ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
+    const runtime = adapter({ sandbox: 'workspace-write', spawnFn: ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
       launches.push(args);
       return spawn(command, args, options);
     }) as typeof spawn });
@@ -759,7 +759,7 @@ describe('Codex persistent app-server adapter', () => {
       return spawn(command, args, options);
     }) as typeof spawn });
     const result = open(a, { ...task, target: SUBSCRIPTION_TARGET }, resources);
-    const executionArgs = ['app-server', '-c', 'sandbox_mode="danger-full-access"', '-c', 'features.statsig_gates=false',
+    const executionArgs = ['app-server', '-c', 'features.statsig_gates=false',
       '-c', 'tools.update_plan.enabled=true', '--listen', 'stdio://'];
     if (accountType === 'chatgpt') {
       await turn(await result);
@@ -1069,7 +1069,7 @@ describe('Codex persistent app-server adapter', () => {
     await s.close();
     await vi.waitFor(() => expectProcessNotLive(pids[0]!));
   });
-  it('ignores ambient OAR_CODEX_SANDBOX and keeps adapter launchArgs authoritative for sandbox_mode', async () => {
+  it('ignores ambient OAR_CODEX_SANDBOX', async () => {
     vi.stubEnv('OAR_CODEX_SANDBOX', 'read-only');
     const launches: string[][] = [];
     const s = await open(adapter({
@@ -1079,7 +1079,7 @@ describe('Codex persistent app-server adapter', () => {
       }) as typeof spawn,
     }));
     expect((await turn(s)).at(-1)).toMatchObject({ type: 'turn_end' });
-    expect(launches[0]?.filter(arg => arg.startsWith('sandbox_mode='))).toEqual(['sandbox_mode="danger-full-access"']);
+    expect(launches[0]?.filter(arg => arg.startsWith('sandbox_mode='))).toEqual([]);
   });
   it('a record consumer that fails on the record of an exit the app-server made on its own keeps runtime_exited (#869)', async () => {
     const consume = CodexProjection.prototype.consume;
@@ -1328,7 +1328,7 @@ describe('Codex persistent app-server adapter', () => {
     expect(u2!.toolCallId).toBe(r2!.toolCallId);
     expect(u1!.toolCallId).not.toBe(u2!.toolCallId);
   });
-  it.each(['danger-full-access', 'inherit'] as const)('enables tools.update_plan.enabled=true in app-server launch args with sandbox=%s (#2763)', async sandbox => {
+  it.each(['workspace-write', 'inherit'] as const)('enables tools.update_plan.enabled=true in app-server launch args with sandbox=%s (#2763)', async sandbox => {
     const launches: string[][] = [];
     const a = adapter({
       sandbox,
@@ -1418,7 +1418,7 @@ describe('CodexAdapter agentUserMcpServers (#935)', () => {
     expect(frames.map(frame => frame.method).slice(0, 4)).toEqual(['initialize', 'config/read', method, 'mcpServerStatus/list']);
     expect(frames[1].params).toEqual({ cwd: resources.workspaceDir, includeLayers: false });
     const open_ = frames[2].params;
-    // The user's model and sandbox still apply: the open sets neither.
+    // The user's model still applies: the open does not set it.
     expect(open_).not.toHaveProperty('model');
     expect(open_.config).toEqual({
       mcp_servers: { gmail: { enabled: false }, 'notes.v2': { enabled: false }, host: { command: process.execPath, args: ['host-mcp.js'], enabled: true, enabled_tools: [] } },

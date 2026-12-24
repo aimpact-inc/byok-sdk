@@ -265,7 +265,7 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
     const report = checkDaemonConfig(cliInput(config), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE });
     expect(report.ok).toBe(true);
     expect(report.effective?.runtimes).toEqual([
-      { id: 'codex', source: 'sdk-built', toolAuthorizationAuto: false, isolation: { agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'danger-full-access' }, versionPolicy, runtimeEnvironment: { base: 'login-shell' } },
+      { id: 'codex', source: 'sdk-built', toolAuthorizationAuto: false, isolation: { agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'user-or-workspace-write' }, versionPolicy, runtimeEnvironment: { base: 'login-shell' } },
     ]);
     const daemon = createDaemon(config);
     expect(daemon.status().config.runtimes[0]).toMatchObject({ id: 'codex', versionPolicy });
@@ -445,7 +445,7 @@ describe('byok-agent config check: Acme-shaped CLI config (#1094 acceptance)', (
     });
     expect(report.effective.runtimes.map((runtime: { id: string; source: string }) => [runtime.id, runtime.source]))
       .toEqual([['pi', 'sdk-built'], ['claude', 'sdk-built'], ['codex', 'sdk-built'], ['agy', 'sdk-built']]);
-    expect(report.effective.runtimes[2].isolation).toEqual({ agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'danger-full-access' });
+    expect(report.effective.runtimes[2].isolation).toEqual({ agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'user-or-workspace-write' });
   });
 });
 

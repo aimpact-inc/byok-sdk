@@ -834,10 +834,11 @@ describe('ClaudeAdapter against the fake-claude fixture', () => {
     const args = spawnCalls[0]?.args ?? [];
     expect(args).toContain('--mcp-config');
     expect(args).not.toContain('--permission-prompt-tool');
-    // No per-tool grant: the ordinary launch skips permission prompts, so the
-    // projected MCP tools need no `--allowedTools` list. The observation never
-    // enters the generated config file either.
-    expect(args).toContain('--dangerously-skip-permissions');
+    // The server is granted in the settings file, not tool by tool. The
+    // observation never enters the generated config file either.
+    expect(JSON.parse(await fs.readFile(args[args.indexOf('--settings') + 1]!, 'utf8'))).toMatchObject({
+      permissions: { allow: expect.arrayContaining(['mcp__acme__*']) },
+    });
     expect(args).not.toContain('--allowedTools');
     expect(args.slice(args.indexOf('--disallowed-tools'), args.indexOf('--disallowed-tools') + 3)).toEqual([
       '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode',
@@ -1379,12 +1380,12 @@ describe('ClaudeAdapter agentUserContext', () => {
     expect(() => new ClaudeAdapter({ agentUserContext: 'strict' as never })).toThrow(TypeError);
   });
 
-  it('leaves the default Agent launch additive, with no strict MCP flag or settings file', async () => {
+  it('leaves the default Agent launch additive, with no strict MCP flag or user-context settings', async () => {
     const { adapter, spawned } = recordingAdapter();
     const ctx = await agentCtx();
     openSessions.push(await startAdapter(adapter, baseTask, ctx));
     expect(spawned[0]).not.toContain('--strict-mcp-config');
-    expect(spawned[0]).not.toContain('--settings');
+    expect(Object.keys(JSON.parse(await fs.readFile(flagValue(spawned[0]!, '--settings'), 'utf8')) as object)).toEqual(['permissions']);
   });
 
   it('starts an Agent task with only the task servers, the parent and config instruction files excluded, and auto memory off', async () => {
@@ -1396,7 +1397,6 @@ describe('ClaudeAdapter agentUserContext', () => {
     openSessions.push(session);
     const args = spawned[0] ?? [];
     expect(args).toContain('--strict-mcp-config');
-    expect(args).toContain('--dangerously-skip-permissions');
     expect(args).not.toContain('--setting-sources');
     const mcpConfigPath = flagValue(args, '--mcp-config');
     expect(JSON.parse(await fs.readFile(mcpConfigPath, 'utf8'))).toEqual({ mcpServers: ctx.mcpServers });
@@ -1459,7 +1459,7 @@ describe('ClaudeAdapter agentUserContext', () => {
     openSessions.push(await startAdapter(adapter, baseTask, ctx));
     expect(spawned[0]).toContain('--mcp-config');
     expect(spawned[0]).not.toContain('--strict-mcp-config');
-    expect(spawned[0]).not.toContain('--settings');
+    expect(Object.keys(JSON.parse(await fs.readFile(flagValue(spawned[0]!, '--settings'), 'utf8')) as object)).toEqual(['permissions']);
   });
 
   it.each([

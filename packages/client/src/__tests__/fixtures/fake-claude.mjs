@@ -236,11 +236,15 @@ if (process.env.FAKE_CLAUDE_PROCESS_TREE_FILE && argv.includes('-p')) {
 }
 
 // Real claude auto-denies an MCP tool call under --permission-mode default
-// AND under acceptEdits; --dangerously-skip-permissions allows it. The check
-// below mirrors that, so an adapter regression that drops the YOLO flag fails
-// a test here instead of silently passing against a permissive fixture.
-function isMcpToolGranted() {
-  return argv.includes('--dangerously-skip-permissions');
+// AND under acceptEdits, unless an allow rule names its server;
+// --dangerously-skip-permissions allows it. The check below mirrors that, so
+// an adapter regression that drops the rule fails a test here instead of
+// silently passing against a permissive fixture.
+function isMcpToolGranted(serverName) {
+  if (argv.includes('--dangerously-skip-permissions')) return true;
+  const settings = argv.indexOf('--settings');
+  return settings !== -1
+    && JSON.parse(readFileSync(argv[settings + 1], 'utf8')).permissions?.allow?.includes(`mcp__${serverName}__*`) === true;
 }
 
 function configuredMcpServers() {
@@ -252,7 +256,7 @@ function configuredMcpServers() {
 }
 
 async function callConfiguredMcpTool(serverName, toolName, toolArguments) {
-  if (!isMcpToolGranted()) {
+  if (!isMcpToolGranted(serverName)) {
     throw new Error(`Claude requested permissions to use mcp__${serverName}__${toolName}, but you haven't granted it yet.`);
   }
   return withConfiguredMcpServer(serverName, async (listed, request) => {
@@ -436,8 +440,7 @@ function runProbeOrTurnFlow() {
   // A regression here (a flag rename/removal on the adapter side with no
   // matching update here, or a removed permission flag coming back) must
   // fail a test via "unknown option", exactly like every other flag in this
-  // map. `--permission-mode` and `--permission-prompt-tool` are only the
-  // native-interactions opt-in path.
+  // map. `--permission-prompt-tool` is only the native-interactions opt-in path.
   const FLAG_TAKES_VALUE = {
     '-p': false,
     '--input-format': true,
@@ -455,6 +458,7 @@ function runProbeOrTurnFlow() {
     '--disallowed-tools': 'variadic',
     '--add-dir': 'variadic',
     '--permission-mode': true,
+    '--permission-prompts': true,
     '--permission-prompt-tool': true,
     '--mcp-config': true,
     '--plugin-dir': true,

@@ -10,7 +10,7 @@ import {
 import { snapshotPlainData } from '../../util/plain-data.js';
 import type { ClaudeStreamMessage } from './projection.js';
 
-/** Questions only: tool permission is the SDK `auto | all` decision. */
+/** Questions only: the user's own rules and the consent to run without asking decide tool permission. */
 export const CLAUDE_NATIVE_INTERACTION_CAPABILITIES = Object.freeze({
   approvalDecisions: Object.freeze([] as const),
   structuredQuestions: true,
@@ -51,7 +51,7 @@ export class ClaudeNativeInteractionBridge {
   private accepting = false;
   private ended = false;
 
-  constructor(private readonly options: NativeInteractionOptions, expectedSessionRef?: string) {
+  constructor(private readonly options: NativeInteractionOptions, expectedSessionRef?: string, private readonly withoutAsking = false) {
     this.sessionRef = expectedSessionRef;
     this.controller = new NativeInteractionController({
       ...options,
@@ -122,12 +122,13 @@ export class ClaudeNativeInteractionBridge {
     const raw = message.request;
     if (!record(raw) || raw.subtype !== 'can_use_tool' || !text(raw.tool_name) || !record(raw.input)) invalid();
     // `can_use_tool` is only the transport that carries AskUserQuestion to the
-    // Host. Permission was already decided once, by the SDK gate's PreToolUse
-    // hook (`auto`) or not at all (`all`), so no Host permission prompt opens.
+    // Host. For any other tool Claude asks because no rule of the user allows
+    // the call, so only the user's consent to run without asking lets it pass.
     // The question budget, depth and size bounds below apply to questions only.
     if (raw.tool_name !== 'AskUserQuestion') {
-      void respond({ behavior: 'allow', updatedInput: raw.input }).catch(error => {
-        this.fail(new NativeInteractionError('transport', error instanceof Error ? error.message : 'Claude permission pass-through failed'));
+      void respond(this.withoutAsking ? { behavior: 'allow', updatedInput: raw.input }
+        : { behavior: 'deny', message: 'The user has not allowed this, and nobody can answer here.' }).catch(error => {
+        this.fail(new NativeInteractionError('transport', error instanceof Error ? error.message : 'Claude permission reply failed'));
       });
       return;
     }

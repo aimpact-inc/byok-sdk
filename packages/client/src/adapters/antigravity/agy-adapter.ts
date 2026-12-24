@@ -174,6 +174,7 @@ export class AgyAdapter implements RuntimeAdapter {
       // Read-only main needs a separate `--gemini-dir`. Only on macOS was the Google sign-in measured to work with one.
       coordinator: process.platform === 'darwin' ? 'tools-off' : 'prompt-only',
       readerResourceFolders: true,
+      onlyWithoutAsking: true,
       platforms: ['darwin', 'linux', 'win32'],
       capabilities: AGY_RUNTIME_CAPABILITIES,
       ...(this.effectiveVersionPolicy === undefined ? {} : { versionPolicy: this.effectiveVersionPolicy }),

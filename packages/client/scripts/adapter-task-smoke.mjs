@@ -367,6 +367,8 @@ try {
       storage: { scratchRoot },
       runtimeAllowlist: allowedRuntimes,
       runtimePreference: runtimes,
+      // agy runs only with this consent.
+      runWithoutAsking: runsAgy,
       shutdownGraceMs: 2_000,
       agentHome: { hostStorageRoot: path.join(workDir, 'agent-home') },
       agentEgress: {},

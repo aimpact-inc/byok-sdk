@@ -21,12 +21,12 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 
 /**
- * Minimal guardrails: no PermissionPolicy reaches a runtime. Each bundled
- * adapter launches without a permission mode or a per-tool grant, and still
- * projects the task's MCP servers. The daemon accepts an offer that carries
- * no policy. Each adapter inherits the user's own agent configuration: Claude
- * MCP config, Pi extensions and skills, and (with `inherit`) the Codex
- * sandbox.
+ * Minimal guardrails: no PermissionPolicy reaches a runtime. The user's own
+ * rules decide, and only their consent on this device (`withoutAsking`) turns
+ * the questions of a runtime off. Each adapter still projects the task's MCP
+ * servers. The daemon accepts an offer that carries no policy. Each adapter
+ * inherits the user's own agent configuration: Claude MCP config, Pi extensions and
+ * skills, and the Codex sandbox and approval policy.
  */
 
 const FAKE_CLAUDE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
@@ -69,10 +69,44 @@ async function drainTurn(session: Session): Promise<void> {
 }
 
 describe('Claude launch', () => {
-  it('skips permissions on the ordinary launch, with no mode, no tool list and the MCP config mounted', async () => {
+  const permissionArgs = (args: readonly string[]) => args.filter((arg, index) =>
+    arg.includes('permission') || args[index - 1]?.startsWith('--permission'));
+  async function launch(extra: Partial<PreparedOperationResources>): Promise<{ args: string[]; allow: string[] | undefined }> {
     const argv: string[][] = [];
     const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: FAKE_CLAUDE, source: 'path' }), spawnFn: capturing(argv) });
-    const session = await startPreparedOperation(adapter, { target: { lane: 'auto' }, instruction: 'say hi' }, await resources(process.env));
+    sessions.push(await startPreparedOperation(adapter, { target: { lane: 'auto' }, instruction: 'say hi' }, { ...await resources(process.env), ...extra }));
+    const args = argv[0]!;
+    if (!args.includes('--settings')) return { args, allow: undefined };
+    const settings = JSON.parse(await fs.readFile(args[args.indexOf('--settings') + 1]!, 'utf8')) as { permissions: { allow: string[] } };
+    return { args, allow: settings.permissions.allow };
+  }
+
+  it('leaves the user\'s own rules in charge: a task writes in its folder, and reads the home and the shared folders', async () => {
+    const home = await tempDir('byok [home] (1)-');
+    const run = path.join(home, '.byok', 'runs', 't1');
+    await fs.mkdir(run, { recursive: true });
+    const { args, allow } = await launch({
+      workspaceDir: run, reader: { canonicalHome: home }, resourceFolders: ['/shared/write'], readOnlyFolders: ['/shared/read only'],
+      ...(process.platform === 'win32' ? { resourceFolders: ['D:\\shared\\write'] } : {}),
+    });
+    expect(permissionArgs(args)).toEqual(['--permission-prompts', 'none', '--permission-mode', 'acceptEdits']);
+    // Only a write folder becomes a working directory, where `acceptEdits` allows changes.
+    expect(args).not.toContain('/shared/read only');
+    if (process.platform === 'win32') expect(allow).toContain('Read(//d/shared/write/**)');
+    else expect(allow).toEqual(['mcp__acme__*', 'WebSearch', 'WebFetch',
+      `Read(/${home.replace('[home]', '\\[home\\]')}/**)`, 'Read(//shared/write/**)', 'Read(//shared/read only/**)']);
+  });
+
+  it('gives a read-only turn the tools it keeps, web pages and every file included', async () => {
+    const { args, allow } = await launch({ disableNativeWriteTools: true });
+    expect(permissionArgs(args)).toEqual(['--permission-prompts', 'none', '--permission-mode', 'default']);
+    expect(allow).toEqual(['mcp__acme__*', 'WebSearch', 'WebFetch', 'Read', 'Skill']);
+  });
+
+  it('skips permissions when the user lets agents run without asking, with no tool list and the MCP config mounted', async () => {
+    const argv: string[][] = [];
+    const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: FAKE_CLAUDE, source: 'path' }), spawnFn: capturing(argv) });
+    const session = await startPreparedOperation(adapter, { target: { lane: 'auto' }, instruction: 'say hi' }, { ...await resources(process.env), withoutAsking: true });
     sessions.push(session);
 
     const args = argv[0] ?? [];
@@ -123,7 +157,7 @@ describe('Claude launch', () => {
 });
 
 describe('Codex launch', () => {
-  it('passes MCP servers in the thread config without a per-tool grant and starts the thread with approvalPolicy never', async () => {
+  it('passes MCP servers in the thread config without a per-tool grant', async () => {
     const argv: string[][] = [];
     const receiptDir = await tempDir('byok-minimal-guardrails-codex-');
     const receipt = path.join(receiptDir, 'frames.jsonl');
@@ -146,14 +180,21 @@ describe('Codex launch', () => {
     expect(args.some((arg) => arg.includes('approval_mode'))).toBe(false);
     const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { method?: string; params?: { approvalPolicy?: string; config?: { mcp_servers?: Record<string, unknown> } } });
     const start = frames.find((frame) => frame.method === 'thread/start')?.params;
-    expect(start?.approvalPolicy).toBe('never');
     expect(Object.keys(start?.config?.mcp_servers ?? {})).toContain('acme');
   });
 });
 
 describe('Codex sandbox', () => {
-  async function launchArgs(sandbox: CodexAdapterOptions['sandbox']): Promise<string[]> {
+  async function launch(options: {
+    readonly sandbox?: CodexAdapterOptions['sandbox'];
+    readonly user?: Record<string, unknown>;
+    readonly resume?: boolean;
+    readonly turn?: Pick<PreparedOperationResources, 'withoutAsking' | 'disableNativeWriteTools' | 'resourceFolders'>;
+  }): Promise<{ argv: string[]; open: Record<string, unknown> }> {
+    const { sandbox, user = {}, resume = false, turn = {} } = options;
     const argv: string[][] = [];
+    const workspaceDir = await tempDir('byok-minimal-guardrails-codex-sandbox-');
+    const receipt = path.join(await tempDir('byok-minimal-guardrails-codex-receipt-'), 'frames.jsonl');
     const adapter = new CodexAdapter({
       resolveBin: () => ({ command: FAKE_CODEX, source: 'path' }),
       ...(sandbox === undefined ? {} : { sandbox }),
@@ -162,30 +203,37 @@ describe('Codex sandbox', () => {
         return realSpawn(command, args, options);
       }) as typeof realSpawn,
     });
-    const session = await startPreparedOperation(adapter, { target: { lane: 'auto' }, instruction: 'hello' }, {
-      workspaceDir: await tempDir('byok-minimal-guardrails-codex-sandbox-'),
-      env: { PATH: process.env.PATH, HOME: os.homedir() },
+    const session = await startPreparedOperation(adapter, { target: { lane: 'auto' }, instruction: 'hello', ...(resume ? { sessionRef: 'fake-thread-1' } : {}) }, {
+      workspaceDir, ...turn,
+      env: { PATH: process.env.PATH, HOME: os.homedir(), FAKE_CODEX_RPC_RECEIPT: receipt, FAKE_CODEX_USER_CONFIG: JSON.stringify(user) },
     });
     sessions.push(session);
     await drainTurn(session);
-    return argv[0] ?? [];
+    const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { method?: string; params: Record<string, unknown> });
+    return {
+      argv: argv[0]!.filter((arg) => arg.startsWith('sandbox_mode=')),
+      open: Object.fromEntries(Object.entries(frames.find((frame) => frame.method === (resume ? 'thread/resume' : 'thread/start'))!.params)
+        .filter(([key]) => key === 'sandbox' || key === 'approvalPolicy')),
+    };
   }
 
-  it.each([
-    [undefined, 'sandbox_mode="danger-full-access"'],
-    ['danger-full-access', 'sandbox_mode="danger-full-access"'],
-    ['workspace-write', 'sandbox_mode="workspace-write"'],
-    ['read-only', 'sandbox_mode="read-only"'],
-  ] as const)('passes sandbox %s to app-server as %s', async (sandbox, expected) => {
-    const args = await launchArgs(sandbox);
-    expect(args.filter((arg) => arg.startsWith('sandbox_mode='))).toEqual([expected]);
-    expect(args[args.indexOf(expected) - 1]).toBe('-c');
-  });
-
-  it('passes no sandbox override for inherit, so the user config.toml applies', async () => {
-    const args = await launchArgs('inherit');
-    expect(args).toContain('app-server');
-    expect(args.some((arg) => arg.startsWith('sandbox_mode='))).toBe(false);
+  it.each<[string, Parameters<typeof launch>[0], Awaited<ReturnType<typeof launch>>]>([
+    ['the working folder if the user chose no sandbox', {}, { argv: [], open: { sandbox: 'workspace-write' } }],
+    ['the working folder again on a resume', { resume: true }, { argv: [], open: { sandbox: 'workspace-write' } }],
+    ['the sandbox of the user', { user: { sandbox_mode: 'read-only' } }, { argv: [], open: {} }],
+    ['the permission profile of the user', { user: { default_permissions: 'mine' } }, { argv: [], open: {} }],
+    ['the present rules of the user on a resume, not the saved ones', { user: { sandbox_mode: 'read-only', approval_policy: 'untrusted' }, resume: true },
+      { argv: [], open: { sandbox: 'read-only', approvalPolicy: 'untrusted' } }],
+    ['the option of the Host', { sandbox: 'read-only' }, { argv: ['sandbox_mode="read-only"'], open: {} }],
+    ['nothing for inherit', { sandbox: 'inherit' }, { argv: [], open: {} }],
+    ['no sandbox and no questions when the user lets agents run without asking', { turn: { withoutAsking: true } },
+      { argv: ['sandbox_mode="danger-full-access"'], open: { approvalPolicy: 'never' } }],
+    ['the shared folders in both positions', { turn: { withoutAsking: true, resourceFolders: [os.tmpdir()] } },
+      { argv: ['sandbox_mode="workspace-write"'], open: { sandbox: 'workspace-write', approvalPolicy: 'never' } }],
+    ['reads only for a read-only turn', { turn: { disableNativeWriteTools: true } },
+      { argv: ['sandbox_mode="read-only"'], open: { sandbox: 'read-only', approvalPolicy: 'never' } }],
+  ])('gives Codex %s', async (_name, options, expected) => {
+    expect(await launch(options)).toEqual(expected);
   });
 
   it('refuses an unknown sandbox value at construction', () => {

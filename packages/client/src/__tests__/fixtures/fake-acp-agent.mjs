@@ -389,7 +389,7 @@ async function prompt(message) {
     const reply = await ask('session/request_permission', {
       sessionId: SESSION,
       toolCall: { toolCallId: 'permission-tool', title: 'Permission fixture', kind: 'execute', status: 'pending' },
-      options: [{ optionId: 'once', kind: 'allow_once', name: 'Allow once' }, { optionId: 'always', kind: 'allow_always', name: 'Always allow' }],
+      options: [{ optionId: 'once', kind: 'allow_once', name: 'Allow once' }, { optionId: 'always', kind: 'allow_always', name: 'Always allow' }, { optionId: 'no', kind: 'reject_once', name: 'No' }],
     });
     log({ kind: 'permission', reply });
     text(`permission:${reply?.outcome?.outcome ?? 'none'}`);

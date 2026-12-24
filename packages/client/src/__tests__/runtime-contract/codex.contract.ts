@@ -1,5 +1,7 @@
+import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { expect } from 'vitest';
 import { CodexAdapter, type CodexAdapterOptions } from '../../adapters/codex/codex-adapter';
 import { MINIMUM_CODEX_VERSION } from '../../adapters/codex/codex-version';
@@ -121,6 +123,55 @@ const resumeTurns = once(async () => {
   }
 });
 
+/**
+ * A first turn and its resume with the adapter's own defaults, for a user who
+ * chose no sandbox and then writes stricter rules into config.toml. Each entry is what Codex
+ * itself answered to `thread/start` or `thread/resume`.
+ */
+const ownRules = once(async () => {
+  const box = await createSandbox('codex-own-rules');
+  const recorder = await fileEgress();
+  const submitResult = mcpTool('host', 'submit_result');
+  const provider = await startLoopbackProvider('openai-responses', request => {
+    const tool = request.toolResults === 0 && request.text.includes('Continue with the tool') ? submitResult(request.tools) : undefined;
+    return tool === undefined ? { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS } : { kind: 'tool', tool, args: { summary: 'own rules' } };
+  });
+  const opened: Array<{ sandbox?: unknown; approvalPolicy: unknown }> = [];
+  const spawnFn = ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
+    const child = spawn(command, args, options);
+    if (child.stdout !== null) createInterface({ input: child.stdout }).on('line', line => {
+      let result: { thread?: unknown; sandbox?: { type?: unknown }; approvalPolicy?: unknown } | undefined;
+      try { result = (JSON.parse(line) as { result?: typeof result }).result; } catch { return; }
+      if (result?.thread !== undefined && result.sandbox !== undefined) opened.push({ sandbox: result.sandbox.type, approvalPolicy: result.approvalPolicy });
+    });
+    return child;
+  }) as typeof spawn;
+  try {
+    const codexHome = path.join(box.home, '.codex');
+    await fs.mkdir(codexHome);
+    const receipt = path.join(box.root, 'host.jsonl');
+    const host = await writeSubmitResultServer(box.root, receipt);
+    const env = await writeUserHome(box, codexHome, provider.baseUrl, recorder.env);
+    const runtime = new CodexAdapter({ resolveBin, spawnFn, operationTimeoutMs: 60_000 });
+    const run = async (offer: { instruction: string; sessionRef?: string }) => {
+      const session = await startPreparedOperation(runtime, { target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } }, ...offer }, {
+        workspaceDir: box.workspace, agentHome: box.workspace, env, mcpServers: { host }, mcpToolApprovals: { host: ['submit_result'] },
+      });
+      for await (const event of session.events) if (event.type === 'turn_end') break;
+      const ref = session.sessionRef;
+      await session.close();
+      return ref;
+    };
+    const sessionRef = await run({ instruction: 'Reply.' });
+    const config = path.join(codexHome, 'config.toml');
+    await fs.writeFile(config, `sandbox_mode = "read-only"\napproval_policy = "untrusted"\n${await fs.readFile(config, 'utf8')}`, { mode: 0o600 });
+    await run({ instruction: 'Continue with the tool.', sessionRef });
+    return { opened, calls: await readReceipt(receipt) };
+  } finally {
+    await provider.close();
+  }
+});
+
 const excluded = once(() => turn('excluded'));
 const inherited = once(() => turn('inherit'));
 const descriptor = adapter({ agentUserContext: 'excluded', agentUserMcpServers: 'excluded' }).descriptor;
@@ -195,10 +246,17 @@ defineRuntimeContract(`codex runtime contract (${target.mode} ${target.expectedV
     expect(draftText((await excluded()).events, descriptor)).toContain('runtime contract reply');
   }),
   'gate.auto': notAdvertised(descriptor, 'toolAuthorizationAuto'),
-  'egress.declaredHostsOnly': egressCheck(async () => { await excluded(); await inherited(); await resumeTurns(); }),
+  'egress.declaredHostsOnly': egressCheck(async () => { await excluded(); await inherited(); await resumeTurns(); await ownRules(); }),
 }, CODEX_ABSENT_ISOLATION_SOURCES);
 
 defineRuntimeCases(`codex runtime cases (${target.mode} ${target.expectedVersion})`, {
+  'codex.ownRules': ['without the consent of the user Codex writes only in the working directory if the user chose no sandbox, a resume follows the present rules of the user, and an approved Host tool runs under both', check(async () => {
+    const { opened, calls } = await ownRules();
+    expect(opened.map(({ sandbox }) => sandbox)).toEqual(['workspaceWrite', 'readOnly']);
+    expect(opened[0]!.approvalPolicy).not.toBe('never');
+    expect(opened[1]!.approvalPolicy).toBe('untrusted');
+    expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'own rules' } })]);
+  })],
   'codex.resume.excluded': ['under agentUserContext excluded, a second execution resumes the first execution\'s thread from the Agent home store, and the user CODEX_HOME gets no sessions/', check(async () => {
     const { sessionRef, resumedRef, resumed, agentStore, userEntries } = await resumeTurns();
     expect(agentStore.some(name => name.includes(sessionRef)), 'the rollout is in the Agent home store').toBe(true);

@@ -49,7 +49,7 @@ describe('local terminal -> public CodexAdapter -> synthetic app-server', () => 
     f.send(f.answer(r)); expect(await f.settled).toBe('completed');
     const frames = await f.frames();
     expect(responses(frames)).toEqual([NATIVE_ANSWER]);
-    expect(frames.find(frame => frame.method === 'thread/start')?.params.approvalPolicy).toBe('never');
+    expect(frames.find(frame => frame.method === 'thread/start')?.params).not.toHaveProperty('approvalPolicy');
     expect(f.rendered()).not.toContain('LOCAL_ANSWER_NOT_FOR_LOGS');
     expect(frames.filter(frame => frame.method === 'turn/start')).toHaveLength(1);
     expect(frames.some(frame => frame.method === 'turn/steer')).toBe(false);
@@ -62,8 +62,8 @@ describe('local terminal -> public CodexAdapter -> synthetic app-server', () => 
     expect(f.lines('request')).toEqual([]); expect(f.lines('answer-template')).toEqual([]);
     expect(f.lines('receipt')).toEqual([]); expect(f.lines('error')).toEqual([]);
     const frames = await f.frames();
-    expect(frames.find(frame => frame.method === 'thread/start')?.params.approvalPolicy).toBe('never');
-    expect(responses(frames)).toEqual([{ id: 7, error: { code: -32601, message: 'unsupported native interaction' } }]);
+    expect(frames.find(frame => frame.method === 'thread/start')?.params).not.toHaveProperty('approvalPolicy');
+    expect(responses(frames)).toEqual([{ id: 7, result: { decision: 'decline' } }]);
   });
 
   it('answers each displayed question explicitly and preserves numeric/string IDs', async () => {

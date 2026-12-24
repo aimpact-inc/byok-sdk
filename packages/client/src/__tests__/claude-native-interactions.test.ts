@@ -272,17 +272,20 @@ describe('Claude native bridge transport fencing', () => {
     return { native, request: requests[0]!, onFatal };
   }
 
-  it.each(['Bash', 'Write', 'mcp__host__tool'])('allows a %s permission request without opening a Host request', async toolName => {
+  it.each([
+    [true, { behavior: 'allow', updatedInput: { command: 'rm -rf build' } }],
+    [false, { behavior: 'deny', message: expect.any(String) }],
+  ])('answers a permission request without opening a Host request (the user lets agents run without asking: %s)', async (withoutAsking, response) => {
     const write = vi.fn(async (_frame: Record<string, unknown>) => {});
     const onRequest = vi.fn();
-    const native = new ClaudeNativeInteractionBridge({ onRequest, onFatal: vi.fn() });
+    const native = new ClaudeNativeInteractionBridge({ onRequest, onFatal: vi.fn() }, undefined, withoutAsking);
     native.beginTurn();
     native.receive({ type: 'system', subtype: 'init', session_id: 'session-1' });
-    native.request({ type: 'control_request', request_id: 'perm-1', request: { subtype: 'can_use_tool', tool_name: toolName, input: { command: 'rm -rf build' }, tool_use_id: 't' } }, write);
+    native.request({ type: 'control_request', request_id: 'perm-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm -rf build' }, tool_use_id: 't' } }, write);
     await Promise.resolve();
     expect(onRequest).not.toHaveBeenCalled();
     expect(native.channel.pending()).toEqual([]);
-    expect(write).toHaveBeenCalledWith({ type: 'control_response', response: { subtype: 'success', request_id: 'perm-1', response: { behavior: 'allow', updatedInput: { command: 'rm -rf build' } } } });
+    expect(write).toHaveBeenCalledWith({ type: 'control_response', response: { subtype: 'success', request_id: 'perm-1', response } });
     native.close();
   });
 
@@ -290,7 +293,7 @@ describe('Claude native bridge transport fencing', () => {
     const write = vi.fn(async (_frame: Record<string, unknown>) => {});
     const onRequest = vi.fn();
     const onFatal = vi.fn();
-    const native = new ClaudeNativeInteractionBridge({ onRequest, onFatal, maxRequests: 1 });
+    const native = new ClaudeNativeInteractionBridge({ onRequest, onFatal, maxRequests: 1 }, undefined, true);
     native.beginTurn();
     native.receive({ type: 'system', subtype: 'init', session_id: 'session-1' });
     let deep: Record<string, unknown> = { leaf: true };

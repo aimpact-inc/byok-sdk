@@ -105,9 +105,9 @@ export interface DshAdapterOptions {
   resolveKey: () => Promise<string>;
   /**
    * dsh's sandbox for every session (`DSH_PERMISSION_MODE`). Default
-   * `danger-full-access`, as for Codex: the bridge has no approval channel, so
-   * dsh refuses every escalation the narrower modes ask for and returns it to
-   * the model as a tool error.
+   * `workspace-write`: the bridge has no approval channel, so dsh refuses what
+   * it would ask and returns it to the model as a tool error. Without this
+   * option, a user who lets agents run without asking gets no sandbox.
    */
   sandbox?: DshSandboxMode;
   /** Absolute product native asset directory; scoped to this adapter. */
@@ -280,7 +280,7 @@ export class DshAdapter implements RuntimeAdapter {
     if (candidate === userHome || candidate.startsWith(`${userHome}${path.sep}`)) throw new TypeError('DshAdapterOptions.home must not be the user\'s dsh home (~/.dsh)');
     assertDshModelSelection(options.model, 'DshAdapterOptions.model');
     if (typeof options.resolveKey !== 'function') throw new TypeError('DshAdapterOptions.resolveKey must be a function');
-    const sandbox = options.sandbox ?? 'danger-full-access';
+    const sandbox = options.sandbox ?? 'workspace-write';
     assertDshSandboxMode(sandbox, 'DshAdapterOptions.sandbox');
     this.maxRetainedBytes = resolveMaxRetainedBytes(options.maxRetainedBytes, 'dsh');
     this.interruptTimeoutMs = resolveInterruptTimeoutMs(options.interruptTimeoutMs, 'dsh');
@@ -424,7 +424,8 @@ export class DshAdapter implements RuntimeAdapter {
       await this.ensureRoot();
       const patch = path.join(input.scratch.sdkDir, PATCH_FILE);
       await fs.writeFile(patch, dshPatch(selection), { mode: 0o600 });
-      const env = dshEnvironment({ ...input.env, ...input.scratch.env }, this.root, this.sandbox);
+      const env = dshEnvironment({ ...input.env, ...input.scratch.env }, this.root,
+        this.options.sandbox === undefined && input.withoutAsking ? 'danger-full-access' : this.sandbox);
       const mcpServers = toOarMcpServers(input.mcpServers);
       const key = await resolveRuntimeApiKey('dsh', this.options.resolveKey, input.signal);
       env[DSH_PROVIDER_KEY_ENV] = key;

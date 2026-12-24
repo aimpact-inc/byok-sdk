@@ -429,6 +429,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
         model: params.model ?? userConfig.model ?? 'fake-model',
         reasoningEffort: method === 'thread/resume' ? null : (process.env.FAKE_CODEX_EFFORT_READBACK ?? params.config?.model_reasoning_effort ?? null),
         approvalPolicy: params.approvalPolicy,
+        runtimeWorkspaceRoots: params.runtimeWorkspaceRoots,
         ...(params.serviceTier === undefined || process.env.FAKE_CODEX_TIER_READBACK === 'missing' ? {} : {
           serviceTier: process.env.FAKE_CODEX_TIER_READBACK === 'default' || params.serviceTier === 'default'
             ? null : process.env.FAKE_CODEX_TIER_READBACK ?? params.serviceTier,

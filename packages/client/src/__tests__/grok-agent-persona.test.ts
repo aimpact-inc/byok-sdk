@@ -48,10 +48,10 @@ it.each([false, true])('routes canonical persona only to session/new rules, pres
   const opened = wire.find(fact => fact.kind === 'open')!;
   expect(initialized.params._meta).not.toHaveProperty('rules');
   expect(opened.method).toBe('session/new');
-  expect(opened.params._meta).toEqual({ yoloMode: true, rules: 'Begin with SYNTHETIC_PERSONA_MARKER' });
+  expect(opened.params._meta).toEqual({ rules: 'Begin with SYNTHETIC_PERSONA_MARKER' });
   expect(opened.params.cwd).toBe(fixture.cwd);
   const started = wire.find(fact => fact.kind === 'start')!;
-  expect(started.argv).toEqual(['agent', '--always-approve', '--no-leader', 'stdio']);
+  expect(started.argv).toEqual(['--permission-mode', 'dontAsk', 'agent', '--no-leader', 'stdio']);
   expect(started.env).not.toHaveProperty('GROK_FOLDER_TRUST');
   expect(started.env.GROK_HOME).toBe(fixture.env.GROK_HOME);
   expect(opened.params._meta).not.toHaveProperty('systemPromptOverride');
@@ -80,7 +80,7 @@ it.each(['missing', 'empty'])('keeps Agent resume without persona unchanged (%s)
   const fixture = await setup();
   if (kind === 'empty') await fs.writeFile(path.join(fixture.home, 'AGENTS.md'), '');
   const session = await openTracked(fixture.adapter, { target: GROK_TARGET, instruction: 'hello', sessionRef: 'fake-grok-session' }, fixture.resources);
-  expect((await facts(fixture.log)).find(fact => fact.kind === 'open')!.params._meta).toEqual({ yoloMode: true });
+  expect((await facts(fixture.log)).find(fact => fact.kind === 'open')!.params._meta).toEqual({});
 });
 
 it('rejects writer cwd inconsistent with its sealed canonical home', async () => {
@@ -119,5 +119,5 @@ it('does not read ordinary workspace AGENTS.md or change ordinary resume', async
   const session = await openTracked(fixture.adapter, { target: GROK_TARGET, instruction: 'hello', sessionRef: 'fake-grok-session' }, { workspaceDir: fixture.cwd, env: fixture.env });
   const opened = (await facts(fixture.log)).find(fact => fact.kind === 'open')!;
   expect(opened.method).toBe('session/resume');
-  expect(opened.params._meta).toEqual({ yoloMode: true });
+  expect(opened.params._meta).toEqual({});
 });

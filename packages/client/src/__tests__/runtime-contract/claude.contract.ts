@@ -35,6 +35,7 @@ const ANCESTOR_MARKER = 'BYOK-CONTRACT-CLAUDE-ANCESTOR-7c20';
 const OUTPUT_STYLE_MARKER = 'BYOK-CONTRACT-CLAUDE-OUTPUT-STYLE-5e81';
 const AGENT_STYLE_MARKER = 'BYOK-CONTRACT-CLAUDE-AGENT-STYLE-91c4';
 const MEMORY_MARKER = 'BYOK-CONTRACT-CLAUDE-MEMORY-d3a6';
+const SHARED_MARKER = 'BYOK-CONTRACT-CLAUDE-SHARED-2e67';
 /** The system-prompt section Claude adds for any output style other than the default, as JSON in the raw body. */
 const OUTPUT_STYLE_SECTION = JSON.stringify('according to your "Output Style"').slice(1, -1);
 
@@ -230,6 +231,40 @@ async function gateTurn() {
   }
 }
 
+/** The user has not let agents run without asking, and the auto gate has no objection to any of the calls. */
+const ownRules = once(async () => {
+  const box = await createSandbox('claude-own-rules');
+  const recorder = await fileEgress();
+  const home = path.join(box.root, 'shared [1]');
+  const summaries: string[] = [];
+  const calls = [
+    { name: 'Bash', args: { command: "sh -c 'echo ran > ran.txt'", description: 'runtime contract' } },
+    { name: 'Write', args: { file_path: path.join(box.workspace, 'written.txt'), content: 'runtime contract' } },
+    { name: 'Read', args: { file_path: path.join(home, 'note.txt') } },
+  ];
+  const provider = await startLoopbackProvider('anthropic-messages', request => {
+    const call = calls[request.toolResults];
+    const tool = call === undefined ? undefined : request.tools.find(entry => entry.name === call.name);
+    return call === undefined || tool === undefined ? { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS } : { kind: 'tool', tool, args: call.args };
+  });
+  try {
+    const config = path.join(box.home, '.claude');
+    await fs.mkdir(config);
+    await fs.mkdir(home);
+    await fs.writeFile(path.join(home, 'note.txt'), SHARED_MARKER);
+    const events = await runTurn(adapter(), 'Run the command, write the file and read the note.', {
+      workspaceDir: box.workspace, agentHome: box.workspace, readOnlyFolders: [home], env: runtimeEnv(box.home, config, provider.origin, recorder.env),
+      toolAuthorization: createAutoToolAuthorizationGate({ workspace: box.workspace, timeoutMs: 10_000, requestAuthorization: async summary => {
+        summaries.push(summary);
+        return { approved: false };
+      } }),
+    }, CLAUDE_TARGET);
+    return { events, summaries, provider, files: await fs.readdir(box.workspace) };
+  } finally {
+    await provider.close();
+  }
+});
+
 const excluded = once(() => turn('excluded'));
 const inherited = once(() => turn('inherit'));
 const agentStyled = once(() => turn('excluded', true));
@@ -321,7 +356,7 @@ defineRuntimeContract(`claude runtime contract (${target.mode} ${target.expected
     expect(summaries.some(summary => summary.includes(outside))).toBe(true);
     expect(written).toBe(false);
   }),
-  'egress.declaredHostsOnly': egressCheck(async () => { await excluded(); await inherited(); await agentStyled(); await agentStyledInherited(); await skillsInherited(); await skillsExcluded(); await gated(); await ownTurn(); }),
+  'egress.declaredHostsOnly': egressCheck(async () => { await excluded(); await inherited(); await agentStyled(); await agentStyledInherited(); await skillsInherited(); await skillsExcluded(); await gated(); await ownRules(); await ownTurn(); }),
 }, CLAUDE_ABSENT_ISOLATION_SOURCES);
 
 const FOLLOW_UP = 'BYOK-CONTRACT-CLAUDE-FOLLOW-UP-6d18';
@@ -358,7 +393,7 @@ const ownTurn = once(async () => {
     const config = path.join(box.home, '.claude');
     await fs.mkdir(config);
     const session = await startPreparedOperation(adapter(), { target: CLAUDE_TARGET, instruction: 'Start the background command, then finish.' }, {
-      workspaceDir: box.workspace, agentHome: box.workspace, env: runtimeEnv(box.home, config, provider.origin, recorder.env),
+      workspaceDir: box.workspace, agentHome: box.workspace, env: runtimeEnv(box.home, config, provider.origin, recorder.env), withoutAsking: true,
     });
     const events: TurnEvent[] = [];
     let followUp: Promise<void> | undefined;
@@ -427,6 +462,15 @@ defineRuntimeCases(`claude runtime contract: claude cases (${target.mode} ${targ
     } finally {
       await stream.dispose();
     }
+  })],
+  ownRules: ['without the consent of the user a command is refused and the turn goes on: the auto gate allows nothing by itself, a file in the working directory is written and a file of a shared folder is read', check(async () => {
+    const { events, summaries, provider, files } = await ownRules();
+    expect(summaries).toEqual([]);
+    expect(events.at(-1)?.type).toBe('turn_end');
+    expect(provider.requests.some(request => request.toolResults === 3), 'all three calls were answered').toBe(true);
+    expect(files).toContain('written.txt');
+    expect(files).not.toContain('ran.txt');
+    expect(provider.saw(SHARED_MARKER)).toBe(true);
   })],
   ownTurn: ['a follow-up sent during a turn Claude runs on its own is held until that turn ends, and adds no turn end of its own', check(async () => {
     const { events, followUpAt, requests } = await ownTurn();

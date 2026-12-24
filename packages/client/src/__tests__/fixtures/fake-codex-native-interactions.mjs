@@ -32,7 +32,10 @@ function run() {
     { id: 'choice', header: 'Choice', question: 'Pick a label', isOther: false, isSecret: true, options: [{ label: 'Shared-option-123', description: 'A selectable label' }] },
   );
   // Only `approval` sends a native permission request; the SDK must refuse it.
-  if (scenario === 'approval') request('approval-'+sequence, 'item/commandExecution/requestApproval', approval);
+  if (scenario === 'approval') {
+    request('approval-'+sequence, 'item/commandExecution/requestApproval', approval);
+    request('elicitation-'+sequence, 'mcpServer/elicitation/request', { threadId: session, turnId: turn, serverName: 'fixture', mode: 'form', message: 'Allow?', requestedSchema: { type: 'object', properties: {} } });
+  }
   else if (scenario === 'numeric-string') { request(7, 'item/tool/requestUserInput', question); request('7', 'item/tool/requestUserInput', { ...question, itemId: 'item-2' }); }
   else if (scenario === 'unknown') request('unknown', 'item/tool/call', base);
   else if (scenario === 'malformed') request('malformed', 'item/tool/requestUserInput', { ...question, threadId: 'other-thread' });
@@ -80,6 +83,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   }
   const p = frame.params ?? {};
   if (frame.method === 'initialize') send({ id: frame.id, result: {} });
+  else if (frame.method === 'config/read') send({ id: frame.id, result: { config: {}, origins: {} } });
   else if (frame.method === 'thread/start' || frame.method === 'thread/resume') {
     session = scenario === 'wrong-resume' ? 'wrong-thread' : p.threadId ?? session;
     send({ id: frame.id, result: { thread: { id: session }, model: p.model ?? 'fixture-model', reasoningEffort: null, approvalPolicy: p.approvalPolicy } });

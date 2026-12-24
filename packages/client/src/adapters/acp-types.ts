@@ -60,6 +60,8 @@ export type StartAcpSession = (
     appendSystemPrompt?: string;
     /** OAR SessionOptions.launchArgs: joined to the profile's argv where the profile places them. */
     launchArgs?: readonly string[];
+    /** OAR SessionOptions.approvals: `decline` starts the runtime in the mode that refuses what it would ask. */
+    approvals?: 'decline';
     /** OAR SessionOptions.mcpServers: the ACP `mcpServers` of session/new and session/resume. */
     mcpServers?: readonly (
       | { readonly name: string; readonly command: string; readonly args?: readonly string[]; readonly env?: Readonly<Record<string, string>> }

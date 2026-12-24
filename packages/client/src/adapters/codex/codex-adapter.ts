@@ -88,6 +88,9 @@ export function assertCodexSandboxSetting(value: unknown, label: string): assert
   }
 }
 
+/** The sandbox of a user who lets agents run without asking. */
+export const WITHOUT_ASKING_SANDBOX: CodexSandboxSetting = 'danger-full-access';
+
 export interface CodexAdapterOptions {
   /** SDK install root in which to find a managed runtime. */
   runtimeInstallRoot?: string;
@@ -96,9 +99,10 @@ export interface CodexAdapterOptions {
   /** The environment Codex and its MCP servers get (#1095). Default: the login-shell snapshot. */
   runtimeEnvironment?: RuntimeEnvironmentPolicy;
   /**
-   * Codex sandbox for every session, as OAR's `OAR_CODEX_SANDBOX`. Default
-   * `danger-full-access`: no human answers an approval prompt, so a sandbox
-   * denial is a stalled task. `inherit` lets the user's own `config.toml` win.
+   * Codex sandbox for every session, over the user's own `config.toml`.
+   * Without it the user's sandbox applies, or `workspace-write` on the working
+   * folder if they chose none; a user who lets agents run without asking gets
+   * no sandbox. `inherit` never adds one.
    */
   sandbox?: CodexSandboxSetting;
   resolveBin?: () => ResolvedBin;
@@ -383,7 +387,7 @@ export class CodexAdapter implements RuntimeAdapter {
           let subscribed: boolean | undefined;
           try {
             subscribed = await this.#readSubscription(invocation, launch.env, launch.cwd, [
-              ...(launch.sandbox === 'inherit' ? [] : ['-c', `sandbox_mode=${JSON.stringify(launch.sandbox)}`]),
+              ...sandboxArgs(launch.sandbox),
               ...launch.launchArgs,
               ...(launch.excludeUserMcp || launch.excludeUserContext ? [] : DISABLE_PLUGINS_ARGS),
               ...(launch.excludeUserContext ? [] : DISABLE_MEMORIES_ARGS),
@@ -409,7 +413,7 @@ export class CodexAdapter implements RuntimeAdapter {
     const excludeUserContext = this.options.agentUserContext === 'excluded' && agentHome !== undefined;
     const env = withoutProviderCredentials({ ...resources.env, ...scratch.env });
     if (excludeUserContext) env.CODEX_HOME = await createCodexAgentHome(resources.env, scratch.sdkDir, agentHome.canonicalHome);
-    const sandbox = coordinator ? 'read-only' : this.options.sandbox ?? 'danger-full-access';
+    const sandbox = coordinator ? 'read-only' : this.options.sandbox ?? (resources.withoutAsking ? WITHOUT_ASKING_SANDBOX : undefined);
     const launchArgs = [
       ...DISABLE_STATSIG_ARGS,
       ...(agentHome?.access === 'memory-reader' ? READER_PROJECT_ROOT_ARGS : []),
@@ -484,14 +488,14 @@ export class CodexAdapter implements RuntimeAdapter {
     try {
       await skills.stage();
       const launch = admittedLaunch ?? await this.#appServerLaunch({
-        kind: input.kind, cwd, env: input.env, scratch: input.scratch, agentHome, disableNativeWriteTools: input.disableNativeWriteTools,
+        kind: input.kind, cwd, env: input.env, scratch: input.scratch, agentHome, disableNativeWriteTools: input.disableNativeWriteTools, withoutAsking: input.withoutAsking,
       });
       const { excludeUserMcp, excludeUserContext } = launch;
       const resourceFolders = input.resourceFolders ?? [];
       const scopedSandbox = input.disableNativeWriteTools ? 'read-only' : resourceFolders.length > 0 ? 'workspace-write' : undefined;
       const sandbox = scopedSandbox ?? launch.sandbox;
       const launchArgs = [
-        ...(sandbox === 'inherit' ? [] : ['-c', `sandbox_mode=${JSON.stringify(sandbox)}`]),
+        ...sandboxArgs(sandbox),
         ...(resourceFolders.length === 0 ? [] : [
           '-c', `sandbox_workspace_write.writable_roots=${JSON.stringify([workspace, ...resourceFolders])}`,
           '-c', 'sandbox_workspace_write.exclude_tmpdir_env_var=true',
@@ -516,15 +520,17 @@ export class CodexAdapter implements RuntimeAdapter {
         spawnAppServer: args => spawned(invocation.command, [...invocation.args, ...args], { cwd: launch.cwd, env: launch.env }),
         beforeOpen: async (request, params) => {
           const inspectUserMcp = excludeUserMcp || taskServers.length > 0;
-          const effective = inspectUserMcp || excludeUserContext ? await request('config/read', { cwd, includeLayers: false }) : undefined;
+          const effective = inspectUserMcp || excludeUserContext || sandbox === undefined ? await request('config/read', { cwd, includeLayers: false }) : undefined;
           if (model !== undefined && subscriptionAuthOf(await request('account/read', {})) !== true) {
             throw codexSubscriptionRequired();
           }
           if (excludeUserContext) assertCodexFileCredentials(effective!);
           const userServerNames = inspectUserMcp ? codexUserMcpServerNames(effective!, taskServers) : [];
           // Scoped sandboxes apply on both start and resume; resume also sets sandbox so persisted rollout permissions never override CLI `-c sandbox_mode=...`.
-          const rpcSandbox = scopedSandbox ?? (input.manifest.sessionRef !== undefined && sandbox !== 'inherit' ? sandbox : undefined);
-          const scoped = rpcSandbox === undefined ? params : { ...params, sandbox: rpcSandbox };
+          const resuming = input.manifest.sessionRef !== undefined;
+          const rpcSandbox = scopedSandbox ?? (resuming && sandbox !== 'inherit' ? sandbox : undefined);
+          const scoped = sandbox === undefined ? { ...params, ...codexUserPermissions(effective!, resuming) }
+            : rpcSandbox === undefined ? params : { ...params, sandbox: rpcSandbox };
           return withCodexMcpToolGrants(
             excludeUserMcp ? withCodexUserMcpServersExcluded(scoped, userServerNames) : scoped,
             taskServers,
@@ -549,6 +555,7 @@ export class CodexAdapter implements RuntimeAdapter {
         ...(input.resourceFolders === undefined ? {} : { additionalDirectories: input.resourceFolders }),
         ...(mcpServers.length === 0 ? {} : { mcpServers }),
         launchArgs,
+        ...(input.withoutAsking || input.disableNativeWriteTools ? {} : { nativePermissions: 'inherit' as const }),
         ...(input.manifest.sessionRef === undefined ? {} : { resume: input.manifest.sessionRef }),
       }, session));
       if (input.signal?.aborted)
@@ -576,11 +583,33 @@ interface CodexAppServerLaunch {
   readonly agentHome?: CodexLaunchInput['agentHome'];
   readonly scratch: ExecutionScratch;
   readonly env: Readonly<Record<string, string>>;
-  readonly sandbox: CodexSandboxSetting;
+  /** Absent: the user's own Codex configuration decides, see {@link codexUserPermissions}. */
+  readonly sandbox: CodexSandboxSetting | undefined;
   readonly launchArgs: readonly string[];
   readonly excludeUserMcp: boolean;
   readonly excludeUserContext: boolean;
   release(): Promise<void>;
+}
+
+/**
+ * What the user chose about a sandbox wins. Without a choice Codex is
+ * read-only in a folder that is not a trusted project, so the task gets its
+ * working folder. A resume names the user's values again, because Codex
+ * otherwise restores the ones that the session saved.
+ */
+function codexUserPermissions(effective: Readonly<Record<string, unknown>>, resuming: boolean): Record<string, unknown> {
+  const config = recordOf(effective.config);
+  if (config === undefined) throw authority('codex config/read returned no readable configuration');
+  const sandbox = config.sandbox_mode ?? undefined;
+  const chosen = sandbox !== undefined || (config.default_permissions ?? undefined) !== undefined;
+  return {
+    ...(!chosen ? { sandbox: 'workspace-write' } : resuming && sandbox !== undefined ? { sandbox } : {}),
+    ...(resuming && (config.approval_policy ?? undefined) !== undefined ? { approvalPolicy: config.approval_policy } : {}),
+  };
+}
+
+function sandboxArgs(sandbox: CodexSandboxSetting | undefined): string[] {
+  return sandbox === undefined || sandbox === 'inherit' ? [] : ['-c', `sandbox_mode=${JSON.stringify(sandbox)}`];
 }
 
 function codexSubscriptionRequired(): RuntimeExecutionFailure {

@@ -129,11 +129,12 @@ export interface GrokAdapterOptions {
 }
 
 /**
- * Grok Build over ACP (`grok agent --always-approve --no-leader stdio`),
- * through the public OAR Grok profile. The SDK owns the agent process,
- * every terminal command Grok asks the client to run, the environment, the
- * record budget and the permission policy (requests are cancelled, and a
- * turn that ends on one fails).
+ * Grok Build over ACP (`grok agent --no-leader stdio`), through the public OAR
+ * Grok profile. The SDK owns the agent process, every terminal command Grok
+ * asks the client to run, the environment, the record budget and the
+ * permission policy: Grok refuses what the user's own rules do not allow
+ * (`--permission-mode dontAsk`), or runs with `--always-approve` when the user
+ * lets agents run without asking. A turn that Grok ends on a request fails.
  *
  * `grok` is not a frozen wire runtime id, so a task reaches this adapter by
  * the custom-harness identity (`harnessId: 'grok'`), with `device-default`
@@ -314,7 +315,11 @@ export class GrokAdapter implements RuntimeAdapter {
     return startSessionWithCleanup(session, async () => {
       await session.transport.start({
         cwd, env, requests: session.requests, spawnTerminal, redact: redactor.redactValue,
-        permission: () => ({ outcome: { outcome: 'cancelled' } }),
+        permission: ({ options }) => {
+          // Grok ends the turn on `cancelled`, so a refusal names its option when Grok offers one.
+          const reject = input.withoutAsking ? undefined : options.find(option => option.kind === 'reject_once');
+          return { outcome: reject === undefined ? { outcome: 'cancelled' } : { outcome: 'selected', optionId: reject.optionId } };
+        },
         failed: error => session.fail(error),
         spawnAgent(args) {
           const child = spawnAgent(command, args, { cwd, env: { ...env, ...agentEnv } });
@@ -327,6 +332,7 @@ export class GrokAdapter implements RuntimeAdapter {
         ...(model === undefined ? {} : { model, launchArgs: ['--model', model] }),
         ...(effort === undefined ? {} : { effort }),
         ...(mcpServers.length === 0 ? {} : { mcpServers }),
+        ...(input.withoutAsking ? {} : { approvals: 'decline' as const }),
         ...(input.manifest.sessionRef === undefined ? {} : { resume: input.manifest.sessionRef }),
       }, session);
       if (input.signal?.aborted) throw infrastructure('grok start was aborted');

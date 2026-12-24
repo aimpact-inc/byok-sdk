@@ -371,7 +371,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       for (const folder of [plain, repo, path.join(nested, 'packages'), uploads]) await fs.mkdir(folder, { recursive: true });
       const git = gitRepository(repo);
       gitRepository(nested);
-      await start({ resolveOfferOptions: () => ({ resourceFolders: [
+      await start({ runWithoutAsking: true, resolveOfferOptions: () => ({ resourceFolders: [
         { path: plain, access: 'write' }, { path: repo, access: 'write' },
         { path: path.join(nested, 'packages'), access: 'write' }, { path: uploads, access: 'read' },
       ] }) }, undefined, [agy]);
@@ -418,7 +418,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       for (const { path: folder } of Object.values(folders)) await fs.mkdir(folder);
       gitRepository(folders.a.path);
       gitRepository(folders.b.path);
-      const harness = await start({ resolveOfferOptions: () => ({ resourceFolders: current.map(key => folders[key]) }) },
+      const harness = await start({ runWithoutAsking: true, resolveOfferOptions: () => ({ resourceFolders: current.map(key => folders[key]) }) },
         undefined, [agy]);
       offer('agy-first', agent.agentId, { reader: true, runtime: 'agy' });
       await claimed('agy-first');
@@ -527,12 +527,21 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(harness.pi.startCalls.map(call => call.ctx.withoutAsking)).toEqual([true, undefined, undefined]);
   });
 
-  it('runs a prompt-only coordinator offer without disabling native writes', async () => {
+  it('declines agy before the claim without the consent of the user, a prompt-only coordinator too, and runs it with that consent', async () => {
     const agy = new StubRuntimeAdapter('agy');
     Object.defineProperty(agy, 'descriptor', {
       value: freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator: 'prompt-only' }),
     });
-    await start({}, undefined, [agy]);
+    let consent = false;
+    await start({ runWithoutAsking: () => consent }, undefined, [agy]);
+    offer('agy-off', 'bounded', { reader: true, runtime: 'agy' });
+    offer('agy-prompt-only-off', 'coordinator', { runtime: 'agy', coordinator: true });
+    for (const taskId of ['agy-off', 'agy-prompt-only-off']) {
+      expect(await declined(taskId)).toMatchObject({ retryable: false, code: 'tool_authorization_unsupported' });
+      expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === taskId)).toBe(false);
+    }
+    expect(agy.startCalls).toHaveLength(0);
+    consent = true;
     offer('agy-prompt-only', 'coordinator', { runtime: 'agy', coordinator: true });
     await claimed('agy-prompt-only');
     expect(agy.startCalls[0]!.ctx.disableNativeWriteTools).toBeUndefined();

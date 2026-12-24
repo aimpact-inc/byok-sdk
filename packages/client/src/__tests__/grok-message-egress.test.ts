@@ -92,5 +92,5 @@ it('fails the task when Grok stops on a permission request, and sends no task.co
   expect(failed.payload.reason).toMatch(/ended the turn as cancelled without an SDK cancel/);
   expect(failed.payload.retryable).toBe(false);
   expect(sent.some((envelope) => envelope.type === 'task.complete')).toBe(false);
-  expect((await fs.readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line)).find(fact => fact.kind === 'permission').reply).toEqual({ outcome: { outcome: 'cancelled' } });
+  expect((await fs.readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line)).find(fact => fact.kind === 'permission').reply).toEqual({ outcome: { outcome: 'selected', optionId: 'reject-once' } });
 });

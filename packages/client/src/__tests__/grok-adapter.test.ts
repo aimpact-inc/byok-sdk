@@ -285,13 +285,25 @@ describe('GrokAdapter sessions', () => {
     expect(s.sessionRef).toBe('fake-grok-session');
     expect(await turn(s)).toEqual([{ type: 'progress', text: 'echo:hello' }, usage, { type: 'turn_end' }]);
     const [started] = facts(resources.log).filter(fact => fact.kind === 'start');
-    expect(started!.argv).toEqual(['agent', '--always-approve', '--no-leader', 'stdio']);
+    expect(started!.argv).toEqual(['--permission-mode', 'dontAsk', 'agent', '--no-leader', 'stdio']);
     expect(await fs.realpath(started!.cwd)).toBe(await fs.realpath(resources.workspaceDir));
     expect(started!.env).not.toHaveProperty('BYOK_GROK_AMBIENT_SECRET');
     expect(started!.env).not.toHaveProperty('XAI_API_KEY');
     expect(started!.env).not.toHaveProperty('OPENAI_API_KEY');
     expect(started!.env.FAKE_ACP_LOG).toBe(resources.log);
     expect(facts(resources.log).find(fact => fact.kind === 'open')?.method).toBe('session/new');
+  });
+
+  it('lets Grok run without asking only with the consent of the user, and refuses a request in its own options otherwise', async () => {
+    const ask = async (withoutAsking: boolean) => {
+      const resources = await ctx();
+      const s = await open(adapter(), { target: GROK_TARGET, instruction: 'permission' }, { ...resources, withoutAsking });
+      await turn(s);
+      const log = facts(resources.log);
+      return [log.find(fact => fact.kind === 'start')!.argv, log.find(fact => fact.kind === 'permission')!.reply];
+    };
+    expect(await ask(false)).toEqual([['--permission-mode', 'dontAsk', 'agent', '--no-leader', 'stdio'], { outcome: { outcome: 'selected', optionId: 'no' } }]);
+    expect(await ask(true)).toEqual([['agent', '--always-approve', '--no-leader', 'stdio'], { outcome: { outcome: 'cancelled' } }]);
   });
 
   it('closes a text run at each tool call and reports tool results', async () => {
@@ -380,7 +392,7 @@ describe('GrokAdapter sessions', () => {
     const target = { ...GROK_TARGET, selection: { mode: 'adapter-model', modelId: 'task-model' } } as const;
     await turn(await open(runtime, { target, instruction: 'hello', effort: 'high', sessionRef }, resources));
     const log = facts(resources.log);
-    expect(log.find(row => row.kind === 'start')?.argv).toEqual(['agent', '--always-approve', '--no-leader', '--model', 'task-model', 'stdio']);
+    expect(log.find(row => row.kind === 'start')?.argv).toEqual(['--permission-mode', 'dontAsk', 'agent', '--no-leader', '--model', 'task-model', 'stdio']);
     expect(log.find(row => row.kind === 'model')?.params.modelId).toBe('task-model');
     expect(log.find(row => row.kind === 'config')?.params).toMatchObject({ configId: 'reasoning_effort', value: 'high' });
     expect(log.findIndex(row => row.kind === 'config')).toBeLessThan(log.findIndex(row => row.kind === 'prompt'));
@@ -396,7 +408,7 @@ describe('GrokAdapter sessions', () => {
       const resources = await ctx(foreignEnv);
       expect(await turn(await open(runtime, { target, instruction: 'hello', sessionRef }, resources))).toContainEqual({ type: 'turn_end' });
       const log = facts(resources.log);
-      expect(log.find(row => row.kind === 'start')?.argv).toEqual(['agent', '--always-approve', '--no-leader', '--model', modelId, 'stdio']);
+      expect(log.find(row => row.kind === 'start')?.argv).toEqual(['--permission-mode', 'dontAsk', 'agent', '--no-leader', '--model', modelId, 'stdio']);
       expect(log.find(row => row.kind === 'open')?.method).toBe(sessionRef === undefined ? 'session/new' : 'session/resume');
       expect(log.find(row => row.kind === 'model')?.params.modelId).toBe(modelId);
     }
@@ -406,7 +418,7 @@ describe('GrokAdapter sessions', () => {
     const resources = await ctx({ FAKE_ACP_FOREIGN_DEFAULT_MODEL: 'glm-5.3-flash' });
     expect(await turn(await open(adapter(), { target: GROK_TARGET, instruction: 'hello', sessionRef }, resources))).toContainEqual({ type: 'turn_end' });
     const log = facts(resources.log);
-    expect(log.find(row => row.kind === 'start')?.argv).toEqual(['agent', '--always-approve', '--no-leader', 'stdio']);
+    expect(log.find(row => row.kind === 'start')?.argv).toEqual(['--permission-mode', 'dontAsk', 'agent', '--no-leader', 'stdio']);
     expect(log.some(row => row.kind === 'model')).toBe(false);
   });
 
@@ -421,7 +433,7 @@ describe('GrokAdapter sessions', () => {
     const resources = await ctx();
     const s = await open(adapter({ model: 'grok-fixture' }), { target: GROK_TARGET, instruction: 'hello' }, resources);
     await turn(s);
-    expect(facts(resources.log).find(fact => fact.kind === 'start')?.argv).toEqual(['agent', '--always-approve', '--no-leader', '--model', 'grok-fixture', 'stdio']);
+    expect(facts(resources.log).find(fact => fact.kind === 'start')?.argv).toEqual(['--permission-mode', 'dontAsk', 'agent', '--no-leader', '--model', 'grok-fixture', 'stdio']);
     expect(facts(resources.log).find(fact => fact.kind === 'model')?.params).toMatchObject({ sessionId: 'fake-grok-session', modelId: 'grok-fixture' });
     const refusedModel = await startPreparedOperation(adapter({ model: 'no-such-model' }), { target: GROK_TARGET, instruction: 'x' }, await ctx()).catch(error => error);
     expect(refusedModel).toMatchObject({ phase: 'start', retry: 'non-retryable' });
