@@ -969,7 +969,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     ['a session that ran without asking, once the user turned that off', 'codex', { first: true, then: false }, 'declines'],
     ['a session under the rules of the user, once they let agents run without asking', 'codex', { first: false, then: true }, 'declines'],
     ['a session of an older release, which always ran without asking', 'codex', { first: false, then: false, oldRecord: true }, 'declines'],
-    ['a session of an older release while the user lets agents run without asking', 'codex', { first: false, then: true, oldRecord: true }, 'resumes'],
+    ['a session of an older release while the user lets agents run without asking', 'codex', { first: false, then: true, oldRecord: true }, 'declines'],
     ['a session whose choice did not change', 'codex', { first: false, then: false }, 'resumes'],
     ['a main chat, which is read-only either way', 'codex', { first: true, then: false, coordinator: true }, 'resumes'],
     ['a Pi session', 'pi', { first: true, then: false }, 'resumes'],

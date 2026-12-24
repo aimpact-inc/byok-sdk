@@ -4348,7 +4348,9 @@ resume, of a writer too, after the user changed `DaemonConfig.runWithoutAsking`:
 Codex keeps the approval policy and sandbox in the session, so each start
 records the value (`AgentSessionHandoff.withoutAsking`), and a record without
 it counts as on. Read-only turns and Pi skip that check, and a read-only resume
-keeps the recorded value. While
+keeps the recorded value. A Codex session whose record has no value never
+resumes, read-only turns included: Codex would drop the instructions of the
+Agent home until it next compacts the thread. While
 the daemon enforces exact resume fail-closed, K8 sends K8-visible breakpoints
 (`retarget`, `runtime_changed`, `profile_changed`) straight to `fresh`,
 resubmits a device-side `reader_session_unavailable` decline once as `fresh`
