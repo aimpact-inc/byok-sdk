@@ -6,9 +6,21 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { inventoryFailures, PACKAGES } from './check-api-surface.mjs';
+import {
+  buildRustOnlyRows,
+  checkPublicNameMap,
+  formatPublicNameMap,
+  mapFile,
+  readRustApi,
+  rustApi,
+  sha256Lf,
+  summarizePublicNameMap,
+  syncRustOnlyRows,
+} from './public-name-map.mjs';
 import { publicPackageDirectories } from '../public-packages.mjs';
 import { manifestEntries } from './entry-closure.mjs';
 
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-api-surface.mjs');
 
 function makeRoot(t) {
@@ -55,6 +67,17 @@ test('full CLI reports raw and normalized bytes and refuses normalized overflow 
       nodeBuiltins: { workspace: false, thirdParty: false } }, facts: {},
   }]))));
   writeFileSync(surfaceDocPath, '<!-- BEGIN generated: api-surface/entries.json -->\n<!-- END generated: api-surface/entries.json -->\n');
+  // Seed the pinned byok-rust-api.tsv and matching public-name-map.tsv so the
+  // full CLI exercises the real fail-closed public name map gate.
+  const rustApiText = readFileSync(path.join(repoRoot, rustApi.file), 'utf8');
+  const rustIndex = readRustApi(rustApiText);
+  mkdirSync(path.join(root, 'scripts/api-surface'), { recursive: true });
+  writeFileSync(path.join(root, rustApi.file), rustApiText);
+  const fixtureTsRows = PACKAGES.map(pkg => ({
+    entry: `@byok-sdk/${pkg}`, name: 'value', kind: 'const', target_package: 'kernel',
+    rust_path: '-', rust_os: '-', rust_features: '-', decision: 'TypeScript only', downstream: '-', notes: 'fixture export',
+  }));
+  writeFileSync(path.join(root, mapFile), formatPublicNameMap(fixtureTsRows, buildRustOnlyRows(fixtureTsRows, rustIndex.topLevel)));
   const full = args => spawnSync(process.execPath, [script, '--root', root, ...args], { encoding: 'utf8' });
   const updated = full(['--update']);
   assert.equal(updated.status, 0, updated.stderr);
@@ -90,6 +113,12 @@ test('full CLI reports raw and normalized bytes and refuses normalized overflow 
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readFileSync(entriesPath, 'utf8'), calibrated);
   }
+  // Removing one mapping row makes the full check:api-surface CLI fail closed.
+  const withoutCore = fixtureTsRows.filter((row) => row.entry !== '@byok-sdk/core');
+  writeFileSync(path.join(root, mapFile), formatPublicNameMap(withoutCore, buildRustOnlyRows(withoutCore, rustIndex.topLevel)));
+  const missingRow = full([]);
+  assert.equal(missingRow.status, 1);
+  assert.match(missingRow.stderr, /missing row for public export @byok-sdk\/core value/);
 });
 
 // The golden after its generated header: the entry index and the sections.
@@ -375,4 +404,155 @@ test('a private workspace package is outside the gated inventory', (t) => {
   );
   assert.deepEqual(publicPackageDirectories(root), []);
   assert.deepEqual(inventoryFailures(root), []);
+});
+
+function makeNameMapFixture(t) {
+  const root = makeRoot(t);
+  writePackage(root, 'core', {
+    exports: singleEntry,
+    dist: { 'index.d.ts': 'export declare const value: number;\nexport declare function verify(): void;\n' },
+  });
+  assert.equal(runCheck(root, ['--update']).status, 0);
+  writeFileSync(
+    path.join(root, 'api-surface', 'entries.json'),
+    JSON.stringify({
+      '@byok-sdk/core': {
+        kind: 'exports',
+        facts: { types: ['packages/core/dist/index.d.ts'] },
+      },
+    }),
+  );
+  const rustTsv = [
+    'crate\tpath\tkind\tname\tsignature\tos\tfeatures',
+    'byok-kernel\tbyok_kernel::TenantId\tstruct\tTenantId\tpub struct byok_kernel::TenantId(_)\tall\t-',
+    'byok-kernel\tbyok_kernel::TenantId::new\tmethod\tnew\tpub fn byok_kernel::TenantId::new(&str) -> Self\tall\t-',
+    'byok-store\tbyok_store::SqliteStore\tstruct\tSqliteStore\tpub struct byok_store::SqliteStore\tall\tsqlite',
+    'byok-platform\tbyok_platform::login_shell::environment\tfunction\tenvironment\tpub fn byok_platform::login_shell::environment()\tlinux,macos\t-',
+  ].join('\n') + '\n';
+  const pin = {
+    file: 'scripts/api-surface/byok-rust-api.tsv',
+    commit: '0000000000000000000000000000000000000001',
+    sha256: sha256Lf(rustTsv),
+    activeCrates: ['byok-kernel', 'byok-store', 'byok-platform'],
+    requiredExports: [{ crate: 'byok-store', path: 'byok_store::SqliteStore', features: 'sqlite' }],
+  };
+  mkdirSync(path.join(root, 'scripts/api-surface'), { recursive: true });
+  writeFileSync(path.join(root, pin.file), rustTsv);
+  const rustIndex = readRustApi(rustTsv, pin);
+  assert.deepEqual(rustIndex.errors, []);
+  const tsRows = [
+    {
+      entry: '@byok-sdk/core', name: 'value', kind: 'const', target_package: 'kernel',
+      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
+    },
+    {
+      entry: '@byok-sdk/core', name: 'verify', kind: 'function', target_package: 'kernel',
+      rust_path: 'byok_kernel::TenantId::new', rust_os: 'all', rust_features: '-',
+      decision: 'new shape', downstream: 'aiphabee', notes: 'constructor method',
+    },
+  ];
+  const writeMap = (rows, rustRows = buildRustOnlyRows(rows, rustIndex.topLevel)) =>
+    writeFileSync(path.join(root, mapFile), formatPublicNameMap(rows, rustRows));
+  writeMap(tsRows);
+  return { root, pin, rustIndex, rustTsv, tsRows, writeMap };
+}
+
+test('checked-in public-name-map.tsv and byok-rust-api.tsv match the repository surface', () => {
+  assert.deepEqual(checkPublicNameMap(repoRoot), []);
+  const summary = summarizePublicNameMap(repoRoot);
+  assert.ok(summary.tsTotalRows > 0);
+  assert.ok(summary.rustOnlyTotalRows > 0);
+  assert.equal(summary.rustApiCommit, rustApi.commit);
+});
+
+test('public-name-map fails closed on missing, stale, or kind-mismatched TS exports', (t) => {
+  const { root, pin, tsRows, writeMap } = makeNameMapFixture(t);
+  assert.deepEqual(checkPublicNameMap(root, { rustApiPin: pin }), []);
+
+  // Adding a TS export without adding a row to public-name-map.tsv fails closed.
+  writeFileSync(
+    path.join(root, 'packages/core/dist/index.d.ts'),
+    'export declare const value: number;\nexport declare function verify(): void;\nexport declare const added: string;\n',
+  );
+  assert.equal(runCheck(root, ['--update']).status, 0);
+  const missing = checkPublicNameMap(root, { rustApiPin: pin });
+  assert.ok(missing.some((e) => e.includes('missing row for public export @byok-sdk/core added (const)')), missing.join('\n'));
+
+  // Stale row and kind mismatch fail closed.
+  writeMap([
+    { ...tsRows[0], kind: 'function' },
+    tsRows[1],
+    {
+      entry: '@byok-sdk/core', name: 'added', kind: 'const', target_package: 'kernel',
+      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
+    },
+    {
+      entry: '@byok-sdk/core', name: 'ghost', kind: 'const', target_package: 'kernel',
+      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
+    },
+  ]);
+  const drifted = checkPublicNameMap(root, { rustApiPin: pin });
+  assert.ok(drifted.some((e) => e.includes('kind mismatch for @byok-sdk/core value')), drifted.join('\n'));
+  assert.ok(drifted.some((e) => e.includes('stale row for removed export @byok-sdk/core ghost')), drifted.join('\n'));
+});
+
+test('public-name-map fails closed on invalid Rust paths, crate/OS/feature drift, and tampered pin', (t) => {
+  const { root, pin, rustTsv, tsRows, writeMap } = makeNameMapFixture(t);
+
+  // Unknown rust_path
+  writeMap([tsRows[0], { ...tsRows[1], rust_path: 'byok_kernel::DoesNotExist' }]);
+  assert.ok(checkPublicNameMap(root, { rustApiPin: pin }).some((e) => e.includes('does not exist')));
+
+  // Crate/target_package, OS, and features mismatches
+  writeMap([
+    tsRows[0],
+    { ...tsRows[1], target_package: 'store', rust_path: 'byok_platform::login_shell::environment', rust_os: 'all', rust_features: 'sqlite' },
+  ]);
+  const mismatches = checkPublicNameMap(root, { rustApiPin: pin });
+  assert.ok(mismatches.some((e) => e.includes('does not match Rust crate "byok-platform"')), mismatches.join('\n'));
+  assert.ok(mismatches.some((e) => e.includes('rust_os "all" does not match')), mismatches.join('\n'));
+  assert.ok(mismatches.some((e) => e.includes('rust_features "sqlite" does not match')), mismatches.join('\n'));
+
+  // Tampered byok-rust-api.tsv fails SHA-256 pin check
+  writeMap(tsRows);
+  writeFileSync(path.join(root, pin.file), `${rustTsv}byok-kernel\tbyok_kernel::Extra\tstruct\tExtra\tpub struct Extra\tall\t-\n`);
+  assert.ok(checkPublicNameMap(root, { rustApiPin: pin }).some((e) => e.includes('does not match pinned byok-rust')));
+});
+
+test('public-name-map enforces decision boundaries, Rust only completeness, and syncRustOnlyRows', (t) => {
+  const { root, pin, rustIndex, tsRows, writeMap } = makeNameMapFixture(t);
+
+  // rename without proof notes, internal with downstream usage, remove with wrong target_package
+  writeMap([
+    { ...tsRows[0], decision: 'internal', downstream: 'aiphabee' },
+    { ...tsRows[1], decision: 'rename', notes: '-' },
+  ]);
+  const boundaryErrors = checkPublicNameMap(root, { rustApiPin: pin });
+  assert.ok(boundaryErrors.some((e) => e.includes('decision "internal" is forbidden when downstream')), boundaryErrors.join('\n'));
+  assert.ok(boundaryErrors.some((e) => e.includes('decision "rename" requires non-empty notes')), boundaryErrors.join('\n'));
+
+  // Missing Rust only row and redundant Rust only row (TenantId is already covered by TenantId::new)
+  writeMap(tsRows, [
+    {
+      entry: '-', name: '-', kind: 'struct', target_package: 'kernel',
+      rust_path: 'byok_kernel::TenantId', rust_os: 'all', rust_features: '-',
+      decision: 'Rust only', downstream: '-', notes: '-',
+    },
+  ]);
+  const reverseErrors = checkPublicNameMap(root, { rustApiPin: pin });
+  assert.ok(reverseErrors.some((e) => e.includes('byok_kernel::TenantId is already mapped')), reverseErrors.join('\n'));
+  assert.ok(reverseErrors.some((e) => e.includes('missing Rust only row for unmapped byok-store struct byok_store::SqliteStore')), reverseErrors.join('\n'));
+
+  // syncRustOnlyRows fixes Rust only rows and prunes removed exports without inventing rows for new ones
+  writeMap([
+    ...tsRows,
+    {
+      entry: '@byok-sdk/core', name: 'removed', kind: 'const', target_package: 'kernel',
+      rust_path: '-', rust_os: '-', rust_features: '-', decision: 'internal', downstream: '-', notes: '-',
+    },
+  ], []);
+  const synced = syncRustOnlyRows(root, { pruneRemoved: true, rustApiPin: pin });
+  assert.equal(synced.pruned, 1);
+  assert.equal(synced.rustOnlyCount, 2);
+  assert.deepEqual(checkPublicNameMap(root, { rustApiPin: pin }), []);
 });

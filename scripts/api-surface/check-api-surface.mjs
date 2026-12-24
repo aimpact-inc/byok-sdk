@@ -20,6 +20,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { declarationGraph } from '../release/upgrade-manifest/dts-surface.mjs';
 import { checkEntryClosure, manifestEntries } from './entry-closure.mjs';
+import { checkPublicNameMap } from './public-name-map.mjs';
 import { publicPackageDirectories } from '../public-packages.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -430,7 +431,8 @@ export function run(argv, out = console) {
   }
 
   // --package checks one public-surface golden. The full gate also owns
-  // cross-package runtime inventory, policies and the generated Host table.
+  // cross-package runtime inventory, policies, the generated Host table,
+  // and the public name mapping to byok-rust (#3510).
   if (options.package === null) {
     try {
       const update = options.update && failures.length === 0;
@@ -438,6 +440,11 @@ export function run(argv, out = console) {
       failures.push(...result.failures);
       for (const measurement of result.measured) out.log(`entry-closure: ${measurement.id}: ${measurement.rawBytes} raw bytes; ${measurement.normalizedBytes}/${measurement.budgetBytes} normalized bytes/budget`);
     } catch (error) { failures.push(`entry-closure: ${error.message}`); }
+    if (!options.update) {
+      try {
+        failures.push(...checkPublicNameMap(options.root));
+      } catch (error) { failures.push(`public-name-map: ${error.message}`); }
+    }
   }
 
   if (options.update && failures.length === 0) {
