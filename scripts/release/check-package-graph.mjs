@@ -1,4 +1,5 @@
 import { checkDependencyDirection } from '../architecture/dependency-graph.mjs';
+import { checkPackageDirections } from '../architecture/package-directions.mjs';
 import { checkRetiredIdentities } from './check-retired-identities.mjs';
 import { specifiers } from '../api-surface/module-scan.mjs';
 import { builtinModules } from 'node:module';
@@ -524,6 +525,7 @@ for (const dependency of Object.keys(clientManifest?.dependencies ?? {})) {
 
 errors.push(...checkRetiredIdentities(repoRoot));
 errors.push(...checkDependencyDirection(repoRoot));
+errors.push(...checkPackageDirections(repoRoot));
 errors.push(...checkArchcontextModuleParity(repoRoot));
 
 if (errors.length > 0) {
