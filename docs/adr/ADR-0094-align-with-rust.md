@@ -9,7 +9,7 @@ appliesTo:
 # ADR-0094：TS 版和 Rust 版长期并行，架构、API 和 ADR 以 Rust 版为准
 
 > **来源**：owner 在 2026-12-24 的裁定，记录在 [aimpact-inc/byok-sdk#3497](https://github.com/aimpact-inc/byok-sdk/pull/3497)。
-> **修订**：[ADR-0092](ADR-0092-rust-rewrite-first-then-refactor.md) §1 第 2、5 条、§4 和 §5，[ADR-0059](ADR-0059-watch-triggers.md) D7，[ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2，以及第 2 节表里的 ADR。
+> **修订**：[ADR-0092](ADR-0092-rust-rewrite-first-then-refactor.md) §1 第 2、4、5 条、§4 和 §5，[ADR-0059](ADR-0059-watch-triggers.md) D7，[ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2，以及第 2 节表里的 ADR。
 > **对应**：`byok-rust` 的 [ADR-0007](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0007-carry-results-back.md)。
 
 ## 1. 决定
@@ -23,7 +23,7 @@ appliesTo:
 
 不受第 2、3 条影响：
 
-- wire v9 仍以本仓的 golden 为准，两个版本读同一份字节。
+- wire v9 的帧和 HTTP golden 仍以本仓为准。密封内容 v2 的测试向量由 [byok-rust 生成](https://github.com/aimpact-inc/byok-rust/blob/518e0832/crates/byok-wire/examples/sealed_vectors.rs)，本仓整份引用，见 [ADR-0092 第 1 节第 4 条](ADR-0092-rust-rewrite-first-then-refactor.md)。
 - Bot 协作的规则仍按 ADR-0092 §1 第 5 条，以本仓的 `packages/bot-collaboration` 为依据，直到 owner 决定换过去。owner 已经定下以 Rust 版为准的那几条除外，见第 2 节。
 
 ## 2. 按 Rust 版改的决定
@@ -53,7 +53,11 @@ appliesTo:
 
 盯盘的规则、状态和类型现在在 `bot-collaboration` 和 `protocol/watch`，随 Bot 协作按行存储那一步整个移进插件。核心只留下“Host 以 `bot` 权限发起一个回合”。命中送到主线程，由主线程决定要不要开线程，所以 [ADR-0059](ADR-0059-watch-triggers.md) D7 和 [ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2 里“命中回合直接开线程”那一条到时作废。这个插件是产品组装的扩展包，不是只能装技能和 MCP server 的 Agent Plugins 文件夹。
 
-权限类的两条不在表里，由 owner 单独裁定：无人值守时怎样处理审批（[ADR-0037](ADR-0037-minimal-guardrails.md)），以及文件范围里能不能用硬链接（[ADR-0043](ADR-0043-explicit-file-scope.md)）。裁定之前本仓的决定不变。
+以下三项权限决定由 owner 单独裁定。在此之前，TS 保留现有规则：
+
+- 无人值守时怎样处理审批，见 [ADR-0037](ADR-0037-minimal-guardrails.md)。
+- 文件范围里能不能用硬链接，见 [ADR-0043](ADR-0043-explicit-file-scope.md)。
+- 用户选了“一直允许”的 MCP 工具，在参数涉及命令或受保护路径时是否仍要询问，以及能否长期禁止单个工具。TS 保留这两项控制，暂不跟随 [Rust ADR-0013 第 5 条](https://github.com/aimpact-inc/byok-rust/blob/56c23532/docs/adr/0013-plugin-package.md)。
 
 ## 3. 先删的
 
