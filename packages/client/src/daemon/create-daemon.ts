@@ -370,8 +370,9 @@ export interface DaemonConfig {
   branding?: DaemonBranding;
   /**
    * Codex sandbox for the bundled Codex adapter that `createDaemon` builds,
-   * as OAR's `OAR_CODEX_SANDBOX`. Default `danger-full-access`. `inherit`
-   * passes no sandbox override, so the user's own `config.toml` applies.
+   * over the user's own `config.toml`. Without it the user's sandbox applies,
+   * or `workspace-write` on the working folder if they chose none. `inherit`
+   * never adds a sandbox. Only `runWithoutAsking` turns the sandbox off.
    * `createDaemon` throws a TypeError for any other value.
    * `createDaemonWithAdapters` rejects this key, even when undefined.
    * Configure the injected CodexAdapter with its own sandbox option.

@@ -86,7 +86,7 @@ describe('generated DaemonConfig schema (#1094)', () => {
     });
     expect(schema.properties.agentHome.properties.projection).toMatchObject({ 'x-byok-surface': 'embedded-only' });
     expect(schema.properties.localAgentRelease).toMatchObject({ 'x-byok-surface': 'distribution-owned', not: {} });
-    expect(schema.properties.codexSandbox).toMatchObject({ enum: ['danger-full-access', 'inherit', 'read-only', 'workspace-write'] });
+    expect(schema.properties.codexSandbox).toMatchObject({ enum: ['inherit', 'read-only', 'workspace-write'] });
     expect(schema.properties.mcpToolsets.additionalProperties).toMatchObject({ required: ['mcpServers'], additionalProperties: false });
     // Closed like the validator: every object without an index signature refuses other keys.
     expect(schema.additionalProperties).toBe(false);
@@ -160,6 +160,11 @@ describe('validateDaemonConfig', () => {
     const rule = { id: 'r', description: 'Display text', match: { toolName: 'bash' } };
     expect(validateDaemonConfig({ ...base, toolAuthorization: { default: 'auto', rules: { alwaysAsk: [rule] } } }, { source: 'cli' }))
       .toEqual({ ok: true, issues: [] });
+  });
+
+  it('names the setting of the user when a config file turns the Codex sandbox off', () => {
+    expect(validateDaemonConfig({ ...base, codexSandbox: 'danger-full-access' }, { source: 'cli' }).issues)
+      .toEqual([{ code: 'invalid_value', path: 'codexSandbox', message: expect.stringContaining('runWithoutAsking') }]);
   });
 
   it('accepts a $schema key at the root for editors', () => {

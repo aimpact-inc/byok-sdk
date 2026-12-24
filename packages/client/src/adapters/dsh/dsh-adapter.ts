@@ -78,8 +78,8 @@ export interface DshModelSelection {
   readonly baseUrl?: string;
 }
 
-/** dsh's own sandbox modes (`DSH_PERMISSION_MODE`). `danger-full-access` also sets approval to `never`; the other two ask, but the bridge has no approval channel, so dsh refuses the request and returns it to the model as a tool error. */
-export type DshSandboxMode = 'danger-full-access' | 'workspace-write' | 'read-only';
+/** The sandbox modes of dsh (`DSH_PERMISSION_MODE`) that a Host may choose. Both ask, but the bridge has no approval channel, so dsh refuses the request and returns it to the model as a tool error. */
+export type DshSandboxMode = 'workspace-write' | 'read-only';
 
 const VERSION_TIMEOUT_MS = 5_000;
 /** `dsh --profile acp --help` boots the launcher and, on a new root, writes the acp profile: about 1.7 s measured. */

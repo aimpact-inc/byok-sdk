@@ -1,3 +1,4 @@
+import { sandboxHint } from '../../adapters/sandbox-option.js';
 import { DAEMON_CONFIG_SCHEMA } from './schema.generated.js';
 import type { DaemonConfigJsonSchema } from './schema-types.js';
 
@@ -179,7 +180,7 @@ function typeIssue(path: string, expected: string, value: unknown): DaemonConfig
 }
 
 function valueIssue(path: string, expected: string, value: unknown): DaemonConfigIssue {
-  return { code: 'invalid_value', path, message: `DaemonConfig.${path} must be ${expected}, got ${typeof value === 'string' ? 'another string' : kindOf(value)}` };
+  return { code: 'invalid_value', path, message: `DaemonConfig.${path} must be ${expected}, got ${typeof value === 'string' ? 'another string' : kindOf(value)}${sandboxHint(value)}` };
 }
 
 function describe(schema: DaemonConfigJsonSchema): string {

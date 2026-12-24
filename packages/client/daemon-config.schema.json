@@ -1591,12 +1591,11 @@
     },
     "codexSandbox": {
       "enum": [
-        "danger-full-access",
         "inherit",
         "read-only",
         "workspace-write"
       ],
-      "description": "Codex sandbox for the bundled Codex adapter that `createDaemon` builds,\nas OAR's `OAR_CODEX_SANDBOX`. Default `danger-full-access`. `inherit`\npasses no sandbox override, so the user's own `config.toml` applies.\n`createDaemon` throws a TypeError for any other value.\n`createDaemonWithAdapters` rejects this key, even when undefined.\nConfigure the injected CodexAdapter with its own sandbox option."
+      "description": "Codex sandbox for the bundled Codex adapter that `createDaemon` builds,\nover the user's own `config.toml`. Without it the user's sandbox applies,\nor `workspace-write` on the working folder if they chose none. `inherit`\nnever adds a sandbox. Only `runWithoutAsking` turns the sandbox off.\n`createDaemon` throws a TypeError for any other value.\n`createDaemonWithAdapters` rejects this key, even when undefined.\nConfigure the injected CodexAdapter with its own sandbox option."
     },
     "mcpToolsets": {
       "type": "object",

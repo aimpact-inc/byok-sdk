@@ -44,6 +44,7 @@ import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js'
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { objectRecord as recordOf, toOarMcpServers } from '../shared-rules.js';
+import { sandboxHint } from '../sandbox-option.js';
 import { CodexProjection, type CodexRecord } from './projection.js';
 import { AsyncQueue } from '../../util/async-queue.js';
 import { SettleWaiters, raceDeadline, RetryableOnce } from '../session-kit.js';
@@ -78,18 +79,19 @@ type CodexInstallation =
 const SUBSCRIPTION_REQUIRED = 'Codex subscription selection requires a ChatGPT login';
 type CodexLaunchInput = Parameters<NonNullable<PreparedRuntimeOperation['resolveRuntimeLaunch']>>[0];
 /** A Codex `sandbox_mode`, or `inherit` to pass no override so the user's `config.toml` applies. */
-export type CodexSandboxSetting = 'read-only' | 'workspace-write' | 'danger-full-access' | 'inherit';
-const CODEX_SANDBOX_SETTINGS: readonly string[] = ['read-only', 'workspace-write', 'danger-full-access', 'inherit'];
+export type CodexSandboxSetting = 'read-only' | 'workspace-write' | 'inherit';
+const CODEX_SANDBOX_SETTINGS: readonly string[] = ['read-only', 'workspace-write', 'inherit'];
 
 /** Throws a TypeError unless `value` is a {@link CodexSandboxSetting}. */
 export function assertCodexSandboxSetting(value: unknown, label: string): asserts value is CodexSandboxSetting {
   if (typeof value !== 'string' || !CODEX_SANDBOX_SETTINGS.includes(value)) {
-    throw new TypeError(`${label} must be one of ${CODEX_SANDBOX_SETTINGS.join(', ')}`);
+    throw new TypeError(`${label} must be one of ${CODEX_SANDBOX_SETTINGS.join(', ')}${sandboxHint(value)}`);
   }
 }
 
+type CodexSandbox = CodexSandboxSetting | 'danger-full-access';
 /** The sandbox of a user who lets agents run without asking. */
-export const WITHOUT_ASKING_SANDBOX: CodexSandboxSetting = 'danger-full-access';
+export const WITHOUT_ASKING_SANDBOX: CodexSandbox = 'danger-full-access';
 
 export interface CodexAdapterOptions {
   /** SDK install root in which to find a managed runtime. */
@@ -584,7 +586,7 @@ interface CodexAppServerLaunch {
   readonly scratch: ExecutionScratch;
   readonly env: Readonly<Record<string, string>>;
   /** Absent: the user's own Codex configuration decides, see {@link codexUserPermissions}. */
-  readonly sandbox: CodexSandboxSetting | undefined;
+  readonly sandbox: CodexSandbox | undefined;
   readonly launchArgs: readonly string[];
   readonly excludeUserMcp: boolean;
   readonly excludeUserContext: boolean;
@@ -608,7 +610,7 @@ function codexUserPermissions(effective: Readonly<Record<string, unknown>>, resu
   };
 }
 
-function sandboxArgs(sandbox: CodexSandboxSetting | undefined): string[] {
+function sandboxArgs(sandbox: CodexSandbox | undefined): string[] {
   return sandbox === undefined || sandbox === 'inherit' ? [] : ['-c', `sandbox_mode=${JSON.stringify(sandbox)}`];
 }
 

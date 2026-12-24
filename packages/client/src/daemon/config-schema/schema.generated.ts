@@ -1502,7 +1502,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
     },
     "codexSandbox": {
       "enum": [
-        "danger-full-access",
         "inherit",
         "read-only",
         "workspace-write"
