@@ -1,0 +1,12 @@
+[
+  {
+    "id": "typed-401-revocation",
+    "impact": "additive",
+    "summary": "@byok-sdk/client: only the typed device_not_registered 401 halts a device as device_revoked. Any other 401 on a token renewal keeps it paired and connecting while it retries with a growing pause. BlobClient and InstallSkillPacksOptions change only through the private members of the type they reference.",
+    "migration": "docs/protocol.md#63-revocation",
+    "items": [
+      "export:@byok-sdk/client#BlobClient",
+      "export:@byok-sdk/client#InstallSkillPacksOptions"
+    ]
+  }
+]

@@ -3326,9 +3326,14 @@ the one typed body `DeviceNotRegisteredResponseSchema`:
 `{ error, code: "device_not_registered" }`. An unknown device id gets the same
 body. Every other `401` on those routes (a bad signature, a used or expired
 nonce) stays untyped. The reference client halts as revoked at once on the
-typed body. On an untyped `401` it backs off, runs the challenge once more,
-and halts only when that retry is rejected with a `401` again. The daemon's
-only recourse is to re-run `/byok/pair` from scratch (a
+typed body, and on nothing else: a proxy between the device and the Host also
+answers `401`. On an untyped `401` it waits one second and runs the challenge
+once more. If that is refused too, the device stays paired, warns once, and
+sends no renewal for a pause that doubles from 1 s up to 32 s per refusal in a
+row. Its reconnect loop goes on with its own back-off (up to 64 s plus jitter),
+and a renewal that succeeds ends the pause. Until then `lifecycle` is `running` with
+`connection: 'connecting'`, and repeated failures make `operationalHealth`
+`degraded`. A revoked daemon's only recourse is to re-run `/byok/pair` from scratch (a
 fresh device keypair is not required, but re-registering the existing public
 key is the simplest implementation and is an acceptable choice for M1).
 
@@ -3347,7 +3352,7 @@ device id are history, not credentials. Nothing observable on the wire
 changes, because `401` was already the answer for both a revoked device and
 an unknown one (§12.6, no existence oracle); what changes is that there is no
 longer a stored row whose `revoked` flag every read path has to remember to
-exclude. The daemon's contract is unchanged: it sees the `401`, surfaces
+exclude. The daemon's contract is unchanged: it sees the typed `401`, surfaces
 `revoked`, and must re-pair.
 
 The revocation surface is tenant-first (S1): the reference server's public
