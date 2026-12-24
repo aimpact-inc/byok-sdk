@@ -262,6 +262,22 @@ describe('MCP core — byte bounds', () => {
       .rejects.toThrow(McpAuthorityError);
   }, 30_000);
 
+  it('fails only the call whose result is over the frame cap', async () => {
+    const client = new McpStdioClient(server(), { label: 'acme', env: ENV });
+    try {
+      await client.connect();
+      const [large, small] = await Promise.all([
+        client.callTool('echo', { text: 'x'.repeat(MCP_MAX_FRAME_BYTES) }),
+        client.callTool('echo', { text: 'small' }),
+      ]);
+      expect(large).toEqual({ isError: true, content: [{ type: 'text', text: expect.stringContaining('was dropped') }] });
+      expect(small.content).toEqual([{ type: 'text', text: 'byok-fixture:echo:{"text":"small"}' }]);
+      expect((await client.callTool('echo', { text: 'after' })).isError).toBe(false);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
   it('accepts a large-but-bounded answer', async () => {
     // Well under both caps: the bounds must not fail an honest large schema.
     const tools = [{

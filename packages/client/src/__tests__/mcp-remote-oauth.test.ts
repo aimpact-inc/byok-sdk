@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OsCredentialEntry } from '../daemon/device-credential-store.js';
-import { MCP_MAX_FRAME_BYTES } from '../mcp/frame-limit.js';
+import { MCP_MAX_READ_BYTES } from '../mcp/frame-limit.js';
 import { connectMcpHttp, McpRemoteOAuth, type McpAuthorizationEvent } from '../daemon/remote-mcp-oauth.js';
 import { McpStdioClient } from '../mcp/client.js';
 import { startMcpLoopbackGateway } from '../mcp/loopback-gateway.js';
@@ -175,7 +175,7 @@ describe('remote MCP OAuth', () => {
     expect(await oauth.authorize({ serverUrl: server.url, openUrl })).toEqual({ state: 'succeeded' });
     const client = await oauth.connect(server.url);
     try {
-      server.oversizeSse(MCP_MAX_FRAME_BYTES + 1);
+      server.oversizeSse(MCP_MAX_READ_BYTES + 1);
       await expect(client.listTools()).rejects.toThrow('MCP HTTP frame exceeds');
     } finally {
       await client.close();
