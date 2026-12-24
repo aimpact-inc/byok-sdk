@@ -51,10 +51,9 @@ const needsClaim = ({ report }: Settle) => report.kind === 'completed' || report
 const echoes = (phase: Phase, { report, executor }: Settle) => report.kind === 'declined' || executor === holder(phase)
   || (report.kind === 'interrupted' && holder(phase) === null);
 const cancelledOrEnded = (phase: Phase) => phase.phase === 'cancelling' || phase.phase === 'settled';
+/** The cloud settled it (alone or after a Host cancellation): TypeScript refuses every report, as Rust does. */
 const retiredByCloud = (phase: Phase) => phase.phase === 'settled'
   && (phase.settlement.by === 'retired' || (phase.settlement.by === 'host' && 'retirement' in phase.settlement.closed_by));
-/** The cloud settled it, and no Host cancellation: TypeScript refuses every report, as Rust does. */
-const retiredOnly = (phase: Phase) => phase.phase === 'settled' && phase.settlement.by === 'retired';
 const refusedAsOver = (phase: Phase) => refuses(phase.phase === 'cancelling' ? 'Cancelled' : 'AlreadySettled');
 
 /** The settlement of a cancelled attempt. The Host reason stays the outcome. */
@@ -110,16 +109,16 @@ export const DIFFERENCES: readonly Difference[] = [
   {
     id: 'claim again after the cancellation or the end',
     reason: 'The store returns the owned attempt unchanged, so inbound.ts accepts the claim of the same executor as a replay. Rust ADR-0003 refuses it, so that the device does not start.',
-    cases: 66,
-    when: (phase, command) => cancelledOrEnded(phase) && command.type === 'claim' && command.executor === holder(phase),
+    cases: 58,
+    when: (phase, command) => cancelledOrEnded(phase) && !retiredByCloud(phase) && command.type === 'claim' && command.executor === holder(phase),
     rust: refusedAsOver,
     ts: () => REPLAY,
   },
   {
     id: 'start after the cancellation or the end',
     reason: 'recordStatus ignores `running` on a cancelled or terminal attempt, and inbound.ts answers `accepted` without reading the result. Rust ADR-0003 refuses it.',
-    cases: 66,
-    when: (phase, command) => cancelledOrEnded(phase) && holder(phase) !== null && command.type === 'start',
+    cases: 58,
+    when: (phase, command) => cancelledOrEnded(phase) && !retiredByCloud(phase) && holder(phase) !== null && command.type === 'start',
     rust: refusedAsOver,
     ts: () => REPLAY,
   },
@@ -187,7 +186,7 @@ export const DIFFERENCES: readonly Difference[] = [
     id: 'refused for the missing claim, not for the end',
     reason: 'Both refuse, for another reason. inbound.ts checks the claim before it looks at the cancellation or the end, and answers `not_permitted` where Rust answers `state_conflict`. The device settles both in the same way.',
     cases: 212,
-    when: (phase, command) => cancelledOrEnded(phase) && !retiredOnly(phase) && holder(phase) === null
+    when: (phase, command) => cancelledOrEnded(phase) && !retiredByCloud(phase) && holder(phase) === null
       && (command.type === 'start' || (command.type === 'settle' && needsClaim(command))),
     rust: refusedAsOver,
     ts: () => notPermitted('task_not_claimed'),
@@ -195,25 +194,12 @@ export const DIFFERENCES: readonly Difference[] = [
   {
     id: 'refused for the executor, not for the end',
     reason: 'Both refuse, for another reason. inbound.ts compares the executor before it looks at the cancellation or the end, and answers `not_permitted` where Rust answers `state_conflict`. The device settles both in the same way.',
-    cases: 762,
-    when: (phase, command) => cancelledOrEnded(phase) && !retiredOnly(phase)
+    cases: 658,
+    when: (phase, command) => cancelledOrEnded(phase) && !retiredByCloud(phase)
       && ((command.type === 'claim' && holder(phase) !== null && command.executor !== holder(phase))
         || (command.type === 'settle' && !echoes(phase, command))),
     rust: refusedAsOver,
     ts: (_, command) => notPermitted(command.type === 'claim' ? 'claim_executor_mismatch' : 'terminal_executor_mismatch'),
-  },
-  {
-    id: 'report after a retirement that closed a cancellation',
-    defect: true,
-    reason: 'inbound.ts refuses reports about an attempt that the cloud settled, but its guard leaves out an attempt that the Host cancelled first, so the report is stored as a new terminal receipt. `ByokCloud.abandonTask` promises without that exception that later reports are refused, and Rust refuses them.',
-    cases: 80,
-    when: (phase, command) => phase.phase === 'settled' && phase.settlement.by === 'host' && retiredByCloud(phase)
-      && command.type === 'settle' && echoes(phase, command),
-    rust: () => refuses('AlreadySettled'),
-    ts: (phase, command) => {
-      const { closed_by } = (phase as { settlement: { closed_by: Closing } }).settlement;
-      return closed(phase, { ...closed_by, report: (command as Settle).report });
-    },
   },
 ];
 
