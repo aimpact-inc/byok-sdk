@@ -88,9 +88,9 @@ bun run typecheck
 
 Tests drive the same terminal input and rendered request output through the
 public built SDK and a real synthetic child process. They verify exact native
-frames for structured answers and cancel; no `approvalPolicy` override and the SDK
-refusal of native approval requests before the Host; independent numeric/string
-IDs; duplicate/conflicting answers; wrong Host/task/request/generation;
+frames for structured answers and cancel; `approvalPolicy: "on-request"` for a user
+who chose none, and the SDK refusal of native approval requests before the Host;
+independent numeric/string IDs; duplicate/conflicting answers; wrong Host/task/request/generation;
 invalid/out-of-schema input; expiry and withdrawal; process end; fresh-generation
 restart; EOF; terminal-control injection; oversized input; secret cancellation; startup/output failures and cleanup; and early cancellation.
 The CLI executable is separately exercised with controlled synthetic stdin.
