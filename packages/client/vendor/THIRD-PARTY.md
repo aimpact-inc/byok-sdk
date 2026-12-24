@@ -123,7 +123,7 @@ THE SOFTWARE.
 OAR (Open Agent Runtime)
 Copyright 2026 Botiverse
 
-Published npm dependency `@botiverse/oar@0.156.0` (https://github.com/botiverse/oar), whose `@botiverse/oar/suggested-versions` entry is bundled into `@byok-sdk/client`, together with BYOK-modified runtime helpers in `src/runtime/` derived from OAR v0.155.2 under Apache-2.0.
+Published npm dependency `@botiverse/oar@0.158.0` (https://github.com/botiverse/oar), whose `@botiverse/oar/suggested-versions` entry is bundled into `@byok-sdk/client`, together with BYOK-modified runtime helpers in `src/runtime/` derived from OAR v0.155.2 under Apache-2.0.
 
 
                                  Apache License
