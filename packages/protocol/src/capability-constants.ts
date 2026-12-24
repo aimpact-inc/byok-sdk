@@ -38,7 +38,7 @@ export const AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY = 'agent-home-projec
 /** Contract §8.1's capability gate for `byok-task-assertion-v1` tool authority. */
 export const HOST_MCP_TASK_CONTEXT_CAPABILITY = 'host-mcp-task-context' as const;
 
-/** Device capability required before a Host may enqueue `provider.provisioning.available`. */
+/** Device capability for `provider.provisioning.available`. Wire v9 keeps the name; no device advertises it. */
 export const PROVIDER_PROVISIONING_CAPABILITY = 'provider-provisioning.v1' as const;
 
 /** Device capability for `agent.memory.intent.available`. Wire v9 keeps the name; no device advertises it. */
