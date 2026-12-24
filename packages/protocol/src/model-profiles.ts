@@ -1,40 +1,46 @@
 /**
- * Built-in logical model profiles and pure user-overlay merge (ADR-064 D2–D4).
- * Pure data and pure functions only; no Node built-ins.
+ * Built-in logical model catalog (ADR-064 D2). Pure product data; generic vocabulary,
+ * overlay types, and merge logic live in `./model-profile-merge.js`.
  */
 import type { RuntimeId } from './messages-common.js';
 import type { ReasoningEffort } from './messages-task-offer.js';
+import {
+  mergeModelProfileBase,
+  type EffectiveModelProfile,
+  type ModelCapability,
+  type ModelFamily,
+  type ModelProfileOverlay,
+  type ModelRelativeCost,
+  type ModelRelativeSpeed,
+  type ModelRoute,
+  type ModelTier,
+  type QuotaAccount,
+} from './model-profile-merge.js';
 
-/** Vendor families represented in the built-in model profile catalog. */
-export const MODEL_FAMILIES = Object.freeze(['anthropic', 'google', 'openai', 'zhipu', 'deepseek'] as const);
-export type ModelFamily = (typeof MODEL_FAMILIES)[number];
-
-/** Quota account buckets used to group subscription limits; `api_key` has no subscription quota window. */
-export const QUOTA_ACCOUNTS = Object.freeze(['claude', 'chatgpt', 'agy_gemini', 'agy_other', 'antigravity_acp', 'api_key'] as const);
-export type QuotaAccount = (typeof QUOTA_ACCOUNTS)[number];
-
-/** Complexity tier for coordinator thread routing. */
-export const MODEL_TIERS = Object.freeze(['fast', 'deep'] as const);
-export type ModelTier = (typeof MODEL_TIERS)[number];
-
-/** Closed set of task capability tags used in model profiles and user overlays. */
-export const MODEL_CAPABILITIES = Object.freeze([
-  'coding',
-  'frontend',
-  'vision',
-  'long_context',
-  'reasoning',
-  'tool_reliability',
-] as const);
-export type ModelCapability = (typeof MODEL_CAPABILITIES)[number];
-
-/** Relative latency tier of a model profile. */
-export const MODEL_RELATIVE_SPEEDS = Object.freeze(['fast', 'medium', 'slow'] as const);
-export type ModelRelativeSpeed = (typeof MODEL_RELATIVE_SPEEDS)[number];
-
-/** Relative cost tier of a model profile. */
-export const MODEL_RELATIVE_COSTS = Object.freeze(['low', 'medium', 'high'] as const);
-export type ModelRelativeCost = (typeof MODEL_RELATIVE_COSTS)[number];
+export {
+  MODEL_FAMILIES,
+  QUOTA_ACCOUNTS,
+  MODEL_TIERS,
+  MODEL_CAPABILITIES,
+  MODEL_RELATIVE_SPEEDS,
+  MODEL_RELATIVE_COSTS,
+} from './model-profile-merge.js';
+export type {
+  ModelFamily,
+  QuotaAccount,
+  ModelTier,
+  ModelCapability,
+  ModelRelativeSpeed,
+  ModelRelativeCost,
+  ModelRoute,
+  ProfileFieldSource,
+  SourcedValue,
+  ModelClassification,
+  ModelProfileOverlay,
+  ClassifiedModelProfile,
+  UnclassifiedModelProfile,
+  EffectiveModelProfile,
+} from './model-profile-merge.js';
 
 /** The 14 logical model ids shipped in MODEL_PROFILES (ADR-064 D2). */
 export const LOGICAL_MODEL_IDS = Object.freeze([
@@ -54,13 +60,6 @@ export const LOGICAL_MODEL_IDS = Object.freeze([
   'deepseek-v4.1-flash',
 ] as const);
 export type LogicalModelId = (typeof LOGICAL_MODEL_IDS)[number];
-
-/** One runtime route for invoking a logical model. */
-export interface ModelRoute {
-  readonly runtimeId: RuntimeId;
-  readonly model: string;
-  readonly effort?: ReasoningEffort;
-}
 
 /** SDK built-in profile of one logical model (ADR-064 D2). */
 export interface ModelProfile {
@@ -260,106 +259,9 @@ export const MODEL_PROFILES: Readonly<Record<LogicalModelId, ModelProfile>> = Ob
   }),
 });
 
-/** Origin of a value in a merged effective model profile (ADR-064 D3). */
-export type ProfileFieldSource = 'sdk' | 'user';
-
-/** A profile field value paired with its provenance (`sdk` built-in vs `user` overlay). */
-export interface SourcedValue<T> {
-  readonly value: T;
-  readonly source: ProfileFieldSource;
-}
-
-/** User-supplied classification for a template outside MODEL_PROFILES (ADR-064 D2–D3). */
-export interface ModelClassification {
-  readonly tier: ModelTier;
-  readonly capabilities: readonly ModelCapability[];
-  readonly bestFor?: string;
-  readonly family?: ModelFamily;
-  readonly quotaAccount?: QuotaAccount;
-  readonly relativeSpeed?: ModelRelativeSpeed;
-  readonly relativeCost?: ModelRelativeCost;
-}
-
-/** Host-stored user delta over a built-in ModelProfile or custom classification (ADR-064 D3). */
-export interface ModelProfileOverlay {
-  /** Whitelist enable switch. Defaults to true when omitted. */
-  readonly enabled?: boolean;
-  /** User priority rank (lower ranks higher; advisory for coordinator selection and truncation above PROVIDER_ENUM_MAX). */
-  readonly priority?: number;
-  /** Overrides the effective tier (`fast` | `deep`). */
-  readonly tier?: ModelTier;
-  /** Capability tags added by the user. */
-  readonly addCapabilities?: readonly ModelCapability[];
-  /** Capability tags removed by the user (takes precedence over `addCapabilities`). */
-  readonly removeCapabilities?: readonly ModelCapability[];
-  /** Custom user note surfaced to the coordinator with provenance `user`. */
-  readonly note?: string;
-  /** Classification for a template whose `logicalModelId` is absent or outside MODEL_PROFILES. */
-  readonly classification?: ModelClassification;
-  /** Manual unavailable mark (notably for `api_key` templates without quota windows). */
-  readonly unavailable?: boolean;
-}
-
-/** Merged effective profile for a classified model (built-in or user-classified). */
-export interface ClassifiedModelProfile {
-  readonly status: 'classified';
-  readonly logicalModelId?: string;
-  readonly baseSource: ProfileFieldSource;
-  readonly family?: SourcedValue<ModelFamily>;
-  readonly quotaAccount?: SourcedValue<QuotaAccount>;
-  readonly routes: readonly ModelRoute[];
-  readonly tier: SourcedValue<ModelTier>;
-  readonly capabilities: readonly SourcedValue<ModelCapability>[];
-  readonly relativeSpeed?: SourcedValue<ModelRelativeSpeed>;
-  readonly relativeCost?: SourcedValue<ModelRelativeCost>;
-  readonly bestFor?: SourcedValue<string>;
-  readonly note?: SourcedValue<string>;
-  readonly enabled: boolean;
-  readonly priority?: number;
-  readonly unavailable: boolean;
-}
-
-/** Merged result for a template whose `logicalModelId` is absent or unknown and lacks user classification. */
-export interface UnclassifiedModelProfile {
-  readonly status: 'unclassified';
-  readonly logicalModelId?: string;
-  readonly enabled: boolean;
-  readonly priority?: number;
-  readonly unavailable: boolean;
-  readonly note?: SourcedValue<string>;
-}
-
-/** Output of {@link mergeModelProfile}. */
-export type EffectiveModelProfile = ClassifiedModelProfile | UnclassifiedModelProfile;
-
-const EMPTY_ROUTES: readonly ModelRoute[] = Object.freeze([]);
-const sourced = <T>(value: T, source: ProfileFieldSource): SourcedValue<T> => Object.freeze({ value, source });
-const trimmed = (value: string | undefined): string | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const t = value.trim();
-  return t.length > 0 ? t : undefined;
-};
-
 /** True when `id` names an entry in {@link MODEL_PROFILES}. */
 export function isLogicalModelId(id: string): id is LogicalModelId {
   return Object.hasOwn(MODEL_PROFILES, id);
-}
-
-function mergeCapabilities(
-  base: readonly ModelCapability[],
-  baseSource: ProfileFieldSource,
-  overlay: ModelProfileOverlay | undefined,
-): readonly SourcedValue<ModelCapability>[] {
-  const baseSet = new Set<ModelCapability>(base);
-  const addSet = new Set<ModelCapability>(overlay?.addCapabilities ?? []);
-  const removeSet = new Set<ModelCapability>(overlay?.removeCapabilities ?? []);
-  const out: SourcedValue<ModelCapability>[] = [];
-  for (const cap of MODEL_CAPABILITIES) {
-    if (removeSet.has(cap)) continue;
-    if (baseSet.has(cap)) out.push(sourced(cap, baseSource));
-    else if (addSet.has(cap)) out.push(sourced(cap, 'user'));
-  }
-  return Object.freeze(out);
 }
 
 /**
@@ -371,53 +273,8 @@ export function mergeModelProfile(
   logicalModelId: string | undefined,
   overlay?: ModelProfileOverlay,
 ): EffectiveModelProfile {
-  const enabled = overlay?.enabled ?? true;
-  const unavailable = overlay?.unavailable ?? false;
-  const priority = overlay?.priority;
-  const noteText = trimmed(overlay?.note);
-  const note = noteText === undefined ? undefined : sourced(noteText, 'user');
-  const common = {
-    ...(logicalModelId === undefined ? {} : { logicalModelId }),
-    enabled,
-    ...(priority === undefined ? {} : { priority }),
-    unavailable,
-    ...(note === undefined ? {} : { note }),
-  };
-
-  if (logicalModelId !== undefined && isLogicalModelId(logicalModelId)) {
-    const base = MODEL_PROFILES[logicalModelId];
-    return Object.freeze({
-      status: 'classified' as const,
-      ...common,
-      baseSource: 'sdk' as const,
-      family: sourced(base.family, 'sdk'),
-      quotaAccount: sourced(base.quotaAccount, 'sdk'),
-      routes: base.routes,
-      tier: overlay?.tier === undefined ? sourced(base.tier, 'sdk') : sourced(overlay.tier, 'user'),
-      capabilities: mergeCapabilities(base.capabilities, 'sdk', overlay),
-      relativeSpeed: sourced(base.relativeSpeed, 'sdk'),
-      relativeCost: sourced(base.relativeCost, 'sdk'),
-      bestFor: sourced(base.bestFor, 'sdk'),
-    });
-  }
-
-  const classification = overlay?.classification;
-  if (classification === undefined) {
-    return Object.freeze({ status: 'unclassified' as const, ...common });
-  }
-
-  const bestForText = trimmed(classification.bestFor);
-  return Object.freeze({
-    status: 'classified' as const,
-    ...common,
-    baseSource: 'user' as const,
-    ...(classification.family === undefined ? {} : { family: sourced(classification.family, 'user') }),
-    ...(classification.quotaAccount === undefined ? {} : { quotaAccount: sourced(classification.quotaAccount, 'user') }),
-    routes: EMPTY_ROUTES,
-    tier: sourced(overlay?.tier ?? classification.tier, 'user'),
-    capabilities: mergeCapabilities(classification.capabilities, 'user', overlay),
-    ...(classification.relativeSpeed === undefined ? {} : { relativeSpeed: sourced(classification.relativeSpeed, 'user') }),
-    ...(classification.relativeCost === undefined ? {} : { relativeCost: sourced(classification.relativeCost, 'user') }),
-    ...(bestForText === undefined ? {} : { bestFor: sourced(bestForText, 'user') }),
-  });
+  const base = logicalModelId !== undefined && isLogicalModelId(logicalModelId)
+    ? MODEL_PROFILES[logicalModelId]
+    : undefined;
+  return mergeModelProfileBase(base, logicalModelId, overlay);
 }

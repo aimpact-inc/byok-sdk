@@ -503,11 +503,7 @@ export {
   MODEL_CAPABILITIES,
   MODEL_RELATIVE_SPEEDS,
   MODEL_RELATIVE_COSTS,
-  LOGICAL_MODEL_IDS,
-  MODEL_PROFILES,
-  isLogicalModelId,
-  mergeModelProfile,
-} from './model-profiles.js';
+} from './model-profile-merge.js';
 export type {
   ModelFamily,
   QuotaAccount,
@@ -515,9 +511,7 @@ export type {
   ModelCapability,
   ModelRelativeSpeed,
   ModelRelativeCost,
-  LogicalModelId,
   ModelRoute,
-  ModelProfile,
   ProfileFieldSource,
   SourcedValue,
   ModelClassification,
@@ -525,6 +519,16 @@ export type {
   ClassifiedModelProfile,
   UnclassifiedModelProfile,
   EffectiveModelProfile,
+} from './model-profile-merge.js';
+export {
+  LOGICAL_MODEL_IDS,
+  MODEL_PROFILES,
+  isLogicalModelId,
+  mergeModelProfile,
+} from './model-profiles.js';
+export type {
+  LogicalModelId,
+  ModelProfile,
 } from './model-profiles.js';
 export {
   REACTION_EMOJI_MAX_BYTES,

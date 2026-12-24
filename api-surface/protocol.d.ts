@@ -146,7 +146,7 @@
 //   ChallengeResponseSchema -> dist/http-api.d.ts
 //   ClaimedExecutor -> dist/messages-common.d.ts
 //   ClaimedExecutorSchema -> dist/messages-common.d.ts
-//   ClassifiedModelProfile -> dist/model-profiles.d.ts
+//   ClassifiedModelProfile -> dist/model-profile-merge.d.ts
 //   ConfiguredToolsetsSchema -> dist/messages-conn.d.ts
 //   ConfirmableAction -> dist/bot-turn-outcome.d.ts
 //   ConnHelloPayload -> dist/messages-conn.d.ts
@@ -188,7 +188,7 @@
 //   E2eeScopeKeyPackage -> dist/e2ee-member.d.ts
 //   E2eeScopeKeyPackageSchema -> dist/e2ee-member.d.ts
 //   EXTENDED_TOOLSET_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
-//   EffectiveModelProfile -> dist/model-profiles.d.ts
+//   EffectiveModelProfile -> dist/model-profile-merge.d.ts
 //   Envelope -> dist/envelope.d.ts
 //   EnvelopeParseError -> dist/errors.d.ts
 //   EnvelopeSchema -> dist/envelope.d.ts
@@ -258,26 +258,26 @@
 //   MESSAGES_SEND_MAX_BODY_BYTES -> dist/http-api.d.ts
 //   MESSAGE_PAYLOAD_SCHEMAS -> dist/messages.d.ts
 //   MESSAGE_TYPES -> dist/messages.d.ts
-//   MODEL_CAPABILITIES -> dist/model-profiles.d.ts
-//   MODEL_FAMILIES -> dist/model-profiles.d.ts
+//   MODEL_CAPABILITIES -> dist/model-profile-merge.d.ts
+//   MODEL_FAMILIES -> dist/model-profile-merge.d.ts
 //   MODEL_PROFILES -> dist/model-profiles.d.ts
-//   MODEL_RELATIVE_COSTS -> dist/model-profiles.d.ts
-//   MODEL_RELATIVE_SPEEDS -> dist/model-profiles.d.ts
-//   MODEL_TIERS -> dist/model-profiles.d.ts
+//   MODEL_RELATIVE_COSTS -> dist/model-profile-merge.d.ts
+//   MODEL_RELATIVE_SPEEDS -> dist/model-profile-merge.d.ts
+//   MODEL_TIERS -> dist/model-profile-merge.d.ts
 //   MessageThreadAction -> dist/bot-turn-outcome.d.ts
 //   MessageType -> dist/messages.d.ts
 //   MessagesSendRequestSchema -> dist/http-api.d.ts
 //   MessagesSendResponse -> dist/http-api.d.ts
 //   MessagesSendResponseSchema -> dist/http-api.d.ts
-//   ModelCapability -> dist/model-profiles.d.ts
-//   ModelClassification -> dist/model-profiles.d.ts
-//   ModelFamily -> dist/model-profiles.d.ts
+//   ModelCapability -> dist/model-profile-merge.d.ts
+//   ModelClassification -> dist/model-profile-merge.d.ts
+//   ModelFamily -> dist/model-profile-merge.d.ts
 //   ModelProfile -> dist/model-profiles.d.ts
-//   ModelProfileOverlay -> dist/model-profiles.d.ts
-//   ModelRelativeCost -> dist/model-profiles.d.ts
-//   ModelRelativeSpeed -> dist/model-profiles.d.ts
-//   ModelRoute -> dist/model-profiles.d.ts
-//   ModelTier -> dist/model-profiles.d.ts
+//   ModelProfileOverlay -> dist/model-profile-merge.d.ts
+//   ModelRelativeCost -> dist/model-profile-merge.d.ts
+//   ModelRelativeSpeed -> dist/model-profile-merge.d.ts
+//   ModelRoute -> dist/model-profile-merge.d.ts
+//   ModelTier -> dist/model-profile-merge.d.ts
 //   NATIVE_SESSIONS_CAPABILITY -> dist/capability-constants.d.ts
 //   NonEmptyIds -> dist/bot-turn-outcome.d.ts
 //   OFFER_ADMISSION_MAX_DURATION_MS -> dist/messages-task-lifecycle.d.ts
@@ -312,7 +312,7 @@
 //   PreparedAgentMemoryModeSchema -> dist/input-preparation.d.ts
 //   PreparedOfferDeclineCode -> dist/input-preparation.d.ts
 //   PresencePublishRequestSchema -> dist/http-api.d.ts
-//   ProfileFieldSource -> dist/model-profiles.d.ts
+//   ProfileFieldSource -> dist/model-profile-merge.d.ts
 //   ProposeRuleAction -> dist/bot-turn-outcome.d.ts
 //   ProtocolError -> dist/errors.d.ts
 //   ProtocolNegotiationError -> dist/errors.d.ts
@@ -325,8 +325,8 @@
 //   ProviderProfileRefSchema -> dist/provider-profile-binding.d.ts
 //   ProviderProvisioningAvailablePayload -> dist/provider-provisioning.d.ts
 //   ProviderProvisioningAvailablePayloadSchema -> dist/provider-provisioning.d.ts
-//   QUOTA_ACCOUNTS -> dist/model-profiles.d.ts
-//   QuotaAccount -> dist/model-profiles.d.ts
+//   QUOTA_ACCOUNTS -> dist/model-profile-merge.d.ts
+//   QuotaAccount -> dist/model-profile-merge.d.ts
 //   REACTION_EMOJI_MAX_BYTES -> dist/reaction-emoji.d.ts
 //   RESIDENT_MEMORY_MAX_BYTES -> dist/constants.d.ts
 //   RESOLVE_EVIDENCE_KINDS -> dist/bot-turn-outcome.d.ts
@@ -395,7 +395,7 @@
 //   SessionSelectionSchema -> dist/messages-task-offer.d.ts
 //   SkillId -> dist/messages-common.d.ts
 //   SkillIdSchema -> dist/messages-common.d.ts
-//   SourcedValue -> dist/model-profiles.d.ts
+//   SourcedValue -> dist/model-profile-merge.d.ts
 //   SteerRefusalReason -> dist/messages-task-lifecycle.d.ts
 //   SteerRefusalReasonReading -> dist/messages-task-lifecycle.d.ts
 //   TASK_EXECUTION_OPTIONS_CAPABILITY -> dist/capability-constants.d.ts
@@ -455,7 +455,7 @@
 //   ToolsetId -> dist/messages-common.d.ts
 //   ToolsetIdSchema -> dist/messages-common.d.ts
 //   TruncateOptions -> dist/failure-reason.d.ts
-//   UnclassifiedModelProfile -> dist/model-profiles.d.ts
+//   UnclassifiedModelProfile -> dist/model-profile-merge.d.ts
 //   UnknownMessageTypeError -> dist/errors.d.ts
 //   UpdateRoutineAction -> dist/bot-turn-outcome.d.ts
 //   WIRE_ADDITIONS -> dist/wire-additions.d.ts
@@ -2920,8 +2920,10 @@ export { E2EE_MEMBER_CHAIN_APPEND_MAX_ENTRIES, E2EE_MEMBER_CHAIN_APPEND_OPERATIO
 export type { E2eeClientPairingMac, E2eeKeyPackageAvailablePayload, E2eeMemberChainEntry, E2eeMemberKeyBundle, E2eeScopeKeyPackage, } from './e2ee-member.js';
 export { BOT_TURN_OUTCOME_CONTRACT, BOT_TURN_OUTCOME_LIMITS, PROVIDER_ENUM_MAX, RESOLVE_EVIDENCE_KINDS, BotTurnOutcomeSchemaError, botTurnOutcomeFragments, composeBotTurnOutcomeSchema, unknownSdkResultContract, } from './bot-turn-outcome.js';
 export type { NonEmptyIds, BotTurnOutcomeFragments, AskUserExpiry, AskUserOption, AskUserAction, ConfirmableAction, ProposeRuleAction, RoutineScheduleFields, CreateRoutineAction, UpdateRoutineAction, BotTurnOutcome, ContinueThreadAction, OpenThreadAction, MessageThreadAction, ForwardToThreadAction, ResolveEvidenceKind, ResolveThreadEvidence, ResolveThreadAction, RetitleThreadAction, RetargetThreadAction, ReactAction, } from './bot-turn-outcome.js';
-export { MODEL_FAMILIES, QUOTA_ACCOUNTS, MODEL_TIERS, MODEL_CAPABILITIES, MODEL_RELATIVE_SPEEDS, MODEL_RELATIVE_COSTS, LOGICAL_MODEL_IDS, MODEL_PROFILES, isLogicalModelId, mergeModelProfile, } from './model-profiles.js';
-export type { ModelFamily, QuotaAccount, ModelTier, ModelCapability, ModelRelativeSpeed, ModelRelativeCost, LogicalModelId, ModelRoute, ModelProfile, ProfileFieldSource, SourcedValue, ModelClassification, ModelProfileOverlay, ClassifiedModelProfile, UnclassifiedModelProfile, EffectiveModelProfile, } from './model-profiles.js';
+export { MODEL_FAMILIES, QUOTA_ACCOUNTS, MODEL_TIERS, MODEL_CAPABILITIES, MODEL_RELATIVE_SPEEDS, MODEL_RELATIVE_COSTS, } from './model-profile-merge.js';
+export type { ModelFamily, QuotaAccount, ModelTier, ModelCapability, ModelRelativeSpeed, ModelRelativeCost, ModelRoute, ProfileFieldSource, SourcedValue, ModelClassification, ModelProfileOverlay, ClassifiedModelProfile, UnclassifiedModelProfile, EffectiveModelProfile, } from './model-profile-merge.js';
+export { LOGICAL_MODEL_IDS, MODEL_PROFILES, isLogicalModelId, mergeModelProfile, } from './model-profiles.js';
+export type { LogicalModelId, ModelProfile, } from './model-profiles.js';
 export { REACTION_EMOJI_MAX_BYTES, isReactionEmoji, } from './reaction-emoji.js';
 export { ROUTINE_DAYS_OF_WEEK, ROUTINE_HORIZON_MS, checkRoutineSchedule, nextRoutineOccurrence, } from './routine-schedule.js';
 export type { RoutineDayOfWeek, RoutineSchedule, } from './routine-schedule.js';
@@ -6372,7 +6374,7 @@ export type MessageType = keyof typeof MESSAGE_PAYLOAD_SCHEMAS;
 export declare const MESSAGE_TYPES: MessageType[];
 export declare const SERVER_TO_DAEMON_TYPES: readonly ["task.offer", "agent.egress.ack", "agent.message.disposition", "agent.content.read", "agent.home.projection", "agent.input.preparation", "provider.provisioning.available", "agent.memory.intent.available", "task.approve", "task.reject", "task.cancel", "task.steer", "e2ee.key_package.available"];
 export declare const DAEMON_TO_SERVER_TYPES: readonly ["task.claim", "task.started", "task.decline", "task.progress", "task.artifact", "task.await_approval", "task.complete", "task.fail", "task.cancelled", "task.approval_resolved", "task.steer_refused", "agent.egress.reliable", "agent.message.draft", "agent.message.publish", "agent.content.receipt"];
-// ==== @byok-sdk/protocol dist/model-profiles.d.ts ====
+// ==== @byok-sdk/protocol dist/model-profile-merge.d.ts ====
 import type { RuntimeId } from './messages-common.js';
 import type { ReasoningEffort } from './messages-task-offer.js';
 export declare const MODEL_FAMILIES: readonly ["anthropic", "google", "openai", "zhipu", "deepseek"];
@@ -6387,25 +6389,11 @@ export declare const MODEL_RELATIVE_SPEEDS: readonly ["fast", "medium", "slow"];
 export type ModelRelativeSpeed = (typeof MODEL_RELATIVE_SPEEDS)[number];
 export declare const MODEL_RELATIVE_COSTS: readonly ["low", "medium", "high"];
 export type ModelRelativeCost = (typeof MODEL_RELATIVE_COSTS)[number];
-export declare const LOGICAL_MODEL_IDS: readonly ["opus", "sonnet", "agy-opus", "fable", "haiku", "carbon", "neon", "helium", "astra", "sol", "luna", "glm-5.3-flash", "glm-5.4", "deepseek-v4.1-flash"];
-export type LogicalModelId = (typeof LOGICAL_MODEL_IDS)[number];
 export interface ModelRoute {
     readonly runtimeId: RuntimeId;
     readonly model: string;
     readonly effort?: ReasoningEffort;
 }
-export interface ModelProfile {
-    readonly id: LogicalModelId;
-    readonly family: ModelFamily;
-    readonly quotaAccount: QuotaAccount;
-    readonly routes: readonly ModelRoute[];
-    readonly tier: ModelTier;
-    readonly capabilities: readonly ModelCapability[];
-    readonly relativeSpeed: ModelRelativeSpeed;
-    readonly relativeCost: ModelRelativeCost;
-    readonly bestFor: string;
-}
-export declare const MODEL_PROFILES: Readonly<Record<LogicalModelId, ModelProfile>>;
 export type ProfileFieldSource = 'sdk' | 'user';
 export interface SourcedValue<T> {
     readonly value: T;
@@ -6456,6 +6444,22 @@ export interface UnclassifiedModelProfile {
     readonly note?: SourcedValue<string>;
 }
 export type EffectiveModelProfile = ClassifiedModelProfile | UnclassifiedModelProfile;
+// ==== @byok-sdk/protocol dist/model-profiles.d.ts ====
+import { type EffectiveModelProfile, type ModelCapability, type ModelFamily, type ModelProfileOverlay, type ModelRelativeCost, type ModelRelativeSpeed, type ModelRoute, type ModelTier, type QuotaAccount } from './model-profile-merge.js';
+export declare const LOGICAL_MODEL_IDS: readonly ["opus", "sonnet", "agy-opus", "fable", "haiku", "carbon", "neon", "helium", "astra", "sol", "luna", "glm-5.3-flash", "glm-5.4", "deepseek-v4.1-flash"];
+export type LogicalModelId = (typeof LOGICAL_MODEL_IDS)[number];
+export interface ModelProfile {
+    readonly id: LogicalModelId;
+    readonly family: ModelFamily;
+    readonly quotaAccount: QuotaAccount;
+    readonly routes: readonly ModelRoute[];
+    readonly tier: ModelTier;
+    readonly capabilities: readonly ModelCapability[];
+    readonly relativeSpeed: ModelRelativeSpeed;
+    readonly relativeCost: ModelRelativeCost;
+    readonly bestFor: string;
+}
+export declare const MODEL_PROFILES: Readonly<Record<LogicalModelId, ModelProfile>>;
 export declare function isLogicalModelId(id: string): id is LogicalModelId;
 export declare function mergeModelProfile(logicalModelId: string | undefined, overlay?: ModelProfileOverlay): EffectiveModelProfile;
 // ==== @byok-sdk/protocol dist/pair-device-digest.d.ts ====

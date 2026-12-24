@@ -10,8 +10,7 @@ import { outboundErrorMessage } from '../outbound-error.js';
 import { homeAdmissions, hostDeclineSender, offeredPreparation, settledOrWithdrawn, type HomeAdmission } from './support.js';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/protocol/constants';
 import type { TaskRunner } from '../task-runner.js';
-import type { DaemonOfferOptions } from '../create-daemon.js';
-import type { AcceptedOfferPayload } from './deps.js';
+import type { AcceptedOfferPayload, TaskRunnerOfferCliSkill, TaskRunnerOfferOptions } from './deps.js';
 import { OfferAdmissionTiming } from './offer-admission-timing.js';
 import { hostFor } from './host.js';
 import { sessionFinalizations } from './finish.js';
@@ -212,7 +211,7 @@ export function admitOfferLimits(
     if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options))) {
       throw new TypeError('invalid Host offer options');
     }
-    const { resourceFolders, mcpToolRules, authorizeMcpToolCall, cloudflareCli, nativeArtifacts } = options ?? {};
+    const { resourceFolders, mcpToolRules, authorizeMcpToolCall, cliSkills, nativeArtifacts } = options ?? {};
     if (authorizeMcpToolCall !== undefined && typeof authorizeMcpToolCall !== 'function') {
       throw new TypeError('invalid MCP tool authorizer');
     }
@@ -223,7 +222,7 @@ export function admitOfferLimits(
     if (resourceFolders !== undefined && (!Array.isArray(resourceFolders) || resourceFolders.length > 32)) {
       throw new TypeError('invalid resource folders');
     }
-    const folders: NonNullable<DaemonOfferOptions['resourceFolders']> = Array.from(resourceFolders ?? [], folder => {
+    const folders: NonNullable<TaskRunnerOfferOptions['resourceFolders']> = Array.from(resourceFolders ?? [], folder => {
       if (!folder || typeof folder !== 'object' || Array.isArray(folder)) throw new TypeError('invalid resource folder');
       const { path: folderPath, access } = folder;
       if (typeof folderPath !== 'string' || !path.isAbsolute(folderPath) || (access !== 'read' && access !== 'write')) {
@@ -231,45 +230,48 @@ export function admitOfferLimits(
       }
       return Object.freeze({ path: folderPath, access });
     });
-    let cf: typeof cloudflareCli;
-    if (cloudflareCli !== undefined) {
-      if (!cloudflareCli || typeof cloudflareCli !== 'object' || Array.isArray(cloudflareCli)) {
-        throw new TypeError('invalid Cloudflare CLI binding');
+    if (cliSkills !== undefined && (!Array.isArray(cliSkills) || cliSkills.length > 16)) {
+      throw new TypeError('invalid CLI skill bindings');
+    }
+    const localCliSkills: TaskRunnerOfferCliSkill[] = [];
+    for (const binding of cliSkills ?? []) {
+      if (!binding || typeof binding !== 'object' || Array.isArray(binding)) {
+        throw new TypeError('invalid CLI skill binding');
       }
-      const { binDir, skillId, skillDir } = cloudflareCli;
+      const { binDir, skillId, skillDir } = binding;
       if (typeof binDir !== 'string' || !path.isAbsolute(binDir) || binDir.includes(path.delimiter)
         || typeof skillId !== 'string' || skillId.length === 0
         || typeof skillDir !== 'string' || !path.isAbsolute(skillDir)) {
-        throw new TypeError('invalid Cloudflare CLI binding');
+        throw new TypeError('invalid CLI skill binding');
       }
-      if (ordinaryReader) cf = Object.freeze({ binDir, skillId, skillDir });
+      if (ordinaryReader) localCliSkills.push(Object.freeze({ binDir, skillId, skillDir }));
     }
     localOptions = Object.freeze({
-      resourceFolders: Object.freeze(folders), mcpToolRules, authorizeMcpToolCall, cloudflareCli: cf, nativeArtifacts, ordinaryReader, runWithoutAsking,
+      resourceFolders: Object.freeze(folders), mcpToolRules, authorizeMcpToolCall, cliSkills: Object.freeze(localCliSkills), nativeArtifacts, ordinaryReader, runWithoutAsking,
     });
   } catch {
     decline({ reason: 'Host offer options are invalid or unavailable', retryable: false, code: 'invalid_request' });
     return undefined;
   }
-  const cf = localOptions.cloudflareCli;
-  let cfSkill: ResolvedSkillSnapshot | undefined;
-  if (cf !== undefined) {
+  const offerSkills = new Map<string, ResolvedSkillSnapshot>();
+  for (const entry of localOptions.cliSkills) {
     try {
-      cfSkill = new SkillRegistry({ [cf.skillId]: { path: cf.skillDir } }).snapshot().skills.get(cf.skillId);
-      if (cfSkill?.sourceKind !== 'directory') throw new TypeError('Cloudflare CLI skill must be a directory');
+      const resolved = new SkillRegistry({ [entry.skillId]: { path: entry.skillDir } }).snapshot().skills.get(entry.skillId);
+      if (resolved?.sourceKind !== 'directory') throw new TypeError('CLI skill must be a directory');
+      offerSkills.set(resolved.id, resolved);
     } catch {
-      decline({ reason: 'Host Cloudflare CLI skill is invalid or unavailable', retryable: false, code: 'invalid_request' });
+      decline({ reason: 'Host offer CLI skill is invalid or unavailable', retryable: false, code: 'invalid_request' });
       return undefined;
     }
   }
   const requiredSkills = payload.requiredSkills;
-  const localSkills = cfSkill === undefined ? requiredSkills : [...new Set([...(requiredSkills ?? []), cfSkill.id])];
+  const localSkills = offerSkills.size === 0 ? requiredSkills : [...new Set([...(requiredSkills ?? []), ...offerSkills.keys()])];
   let resolvedSkills: ResolvedSkillSnapshot[] | undefined;
   if (localSkills !== undefined) {
     const snapshot = requiredSkills === undefined ? undefined : this['deps'].getSkillSnapshot?.();
     resolvedSkills = [];
     for (const id of localSkills) {
-      const skill = cfSkill?.id === id ? cfSkill : snapshot?.skills.get(id);
+      const skill = offerSkills.get(id) ?? snapshot?.skills.get(id);
       if (skill === undefined) {
         decline({ reason: `required skill ${JSON.stringify(id)} is not configured on this daemon`, retryable: false });
         return undefined;

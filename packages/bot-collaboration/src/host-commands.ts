@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PROVIDER_ENUM_MAX, type UpdateRoutineAction } from '@byok-sdk/protocol';
+import { PROVIDER_ENUM_MAX, type AgentRef, type UpdateRoutineAction } from '@byok-sdk/protocol';
 import {
   canonical,
   hash,
@@ -11,7 +11,6 @@ import {
   type LedgerState,
   type Routine,
 } from '@byok-sdk/server/execution-core';
-import type { DaemonConfig } from '@byok-sdk/client';
 import type { WatchInboxHit } from '@byok-sdk/protocol/watch';
 import { turnForIntent } from './rules/turn.js';
 import { intentFor, intentKeyFor, stateOf, type CollaborationState } from './model.js';
@@ -89,8 +88,8 @@ export async function setHostProviderConfiguration(
 export function resolveHostOfferOptions(
   ledger: HostLedger,
   options: BotOptions,
-  input: Parameters<NonNullable<DaemonConfig['resolveOfferOptions']>>[0],
-): ReturnType<NonNullable<DaemonConfig['resolveOfferOptions']>> {
+  input: { readonly taskId: string; readonly agentRef: AgentRef },
+): { readonly resourceFolders?: readonly { readonly path: string; readonly access: 'read' | 'write' }[] } | undefined {
   const snapshot = ledger.snapshot(), state = stateOf(snapshot.application);
   const intent = Object.values(snapshot.intents).find(row => row.taskId === input.taskId);
   const turn = intent && turnForIntent(state.turns, intent.key);

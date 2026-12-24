@@ -1,5 +1,18 @@
-import type { Daemon, RuntimeAdapter, RuntimeAdapterDescriptor } from '@byok-sdk/client';
-import { mergeModelProfile, PROVIDER_ENUM_MAX, type EffectiveModelProfile, type ModelProfileOverlay, type RuntimeCapabilities, type TaskDeclineCode } from '@byok-sdk/protocol';
+import {
+  mergeModelProfile,
+  MODEL_CAPABILITIES,
+  PROVIDER_ENUM_MAX,
+  type AgentRef,
+  type EffectiveModelProfile,
+  type ModelCapability,
+  type ModelClassification,
+  type ModelProfileOverlay,
+  type ModelRoute,
+  type ProfileFieldSource,
+  type RuntimeCapabilities,
+  type SourcedValue,
+  type TaskDeclineCode,
+} from '@byok-sdk/protocol';
 import type { ExecutionTemplate, LedgerState } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { intentFor, type CollaborationState, type Turn } from './model.js';
@@ -10,7 +23,11 @@ import type { TurnFailure } from './rules/turn.js';
 import { composeBotExecution } from './team.js';
 import { executorTurn } from './thread-scheduling.js';
 
-export type BotExecutionTemplate = ExecutionTemplate & { readonly logicalModelId?: string };
+export type BotExecutionTemplate = ExecutionTemplate & {
+  readonly logicalModelId?: string;
+  /** Optional Host-supplied model profile; bypasses the legacy `@byok-sdk/protocol` built-in catalog when set. */
+  readonly modelProfile?: ModelClassification & { readonly routes?: readonly ModelRoute[] };
+};
 export interface ProviderSettings {
   readonly coordinator?: string;
   readonly overlays?: Readonly<Record<string, ModelProfileOverlay>>;
@@ -32,7 +49,24 @@ export interface ProviderConfiguration extends ProviderSettings {
   readonly bots?: Readonly<Record<string, BotProviderSettings>>;
 }
 
-type AccountUsage = Awaited<ReturnType<NonNullable<RuntimeAdapter['accountUsage']>>>;
+type AccountUsageWindow = {
+  readonly label?: string;
+  readonly usedRatio: number;
+  readonly resetsAt?: string;
+  readonly scope?: { readonly kind: 'account' } | { readonly kind: 'model' | 'models'; readonly name: string };
+};
+type AccountUsage =
+  | { readonly kind: 'available'; readonly rateLimited: boolean; readonly windows: readonly AccountUsageWindow[] }
+  | { readonly kind: 'reauth_required' | 'unavailable' | 'unsupported'; readonly reason?: string };
+
+interface BotRuntimeDescriptor {
+  readonly id?: string;
+  readonly coordinator?: 'tools-off' | 'prompt-only';
+  readonly readerResourceFolders?: boolean;
+  readonly supportsEffort?: boolean;
+  readonly accounts?: unknown;
+  readonly capabilities: Readonly<Pick<RuntimeCapabilities, 'resume' | 'durableLane'>>;
+}
 /** One managed account of a runtime on a device (ADR-066), in the person's order. */
 export interface RuntimeAccountRow {
   readonly id: string;
@@ -47,7 +81,7 @@ export type ProviderAccount = string | null;
 /** The Host's device runtime registry and existing daemon control path. */
 export interface BotRuntimeAccess {
   /** Return the descriptor of this runtime on the currently bound device. */
-  describe(deviceId: string, runtimeId: string): RuntimeAdapterDescriptor | undefined;
+  describe(deviceId: string, runtimeId: string): BotRuntimeDescriptor | undefined;
   turnAdmitted(template: BotExecutionTemplate): boolean;
   /** Whether the Turn is not admitted only because the user of the device lets no agent run without asking. */
   turnWithheld?(template: BotExecutionTemplate): boolean;
@@ -57,7 +91,7 @@ export interface BotRuntimeAccess {
   accounts?(deviceId: string, runtimeId: string): readonly RuntimeAccountRow[];
   /** Delegate to the device daemon's runtime.usage control method for one account. */
   accountUsage?(deviceId: string, runtimeId: string, account: ProviderAccount): Promise<AccountUsage>;
-  pinReaderSessions?(deviceId: string, ...args: Parameters<Daemon['pinReaderSessions']>): void;
+  pinReaderSessions?(deviceId: string, agentRef: AgentRef, sessionRefs: readonly string[]): void;
 }
 
 /** The runtime facts needed to enumerate executor providers. */
@@ -179,10 +213,55 @@ export function threadChoices<P extends { key: string }>(state: CollaborationSta
   return picked ? [picked] : [...providers];
 }
 
+const EMPTY_PROFILE_ROUTES: readonly ModelRoute[] = Object.freeze([]);
+const sourcedField = <T>(value: T, source: ProfileFieldSource): SourcedValue<T> => Object.freeze({ value, source });
+const trimmedText = (value: string | undefined): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const t = value.trim();
+  return t.length > 0 ? t : undefined;
+};
+
+function mergeProvidedModelProfile(
+  base: NonNullable<BotExecutionTemplate['modelProfile']>,
+  logicalModelId: string | undefined,
+  overlay: ModelProfileOverlay | undefined,
+): EffectiveModelProfile {
+  const baseSet = new Set<ModelCapability>(base.capabilities);
+  const addSet = new Set<ModelCapability>(overlay?.addCapabilities ?? []);
+  const removeSet = new Set<ModelCapability>(overlay?.removeCapabilities ?? []);
+  const capabilities: SourcedValue<ModelCapability>[] = [];
+  for (const cap of MODEL_CAPABILITIES) {
+    if (removeSet.has(cap)) continue;
+    if (baseSet.has(cap)) capabilities.push(sourcedField(cap, 'sdk'));
+    else if (addSet.has(cap)) capabilities.push(sourcedField(cap, 'user'));
+  }
+  const noteText = trimmedText(overlay?.note);
+  const bestForText = trimmedText(base.bestFor);
+  return Object.freeze({
+    status: 'classified' as const,
+    ...(logicalModelId === undefined ? {} : { logicalModelId }),
+    enabled: overlay?.enabled ?? true,
+    ...(overlay?.priority === undefined ? {} : { priority: overlay.priority }),
+    unavailable: overlay?.unavailable ?? false,
+    ...(noteText === undefined ? {} : { note: sourcedField(noteText, 'user') }),
+    baseSource: 'sdk' as const,
+    ...(base.family === undefined ? {} : { family: sourcedField(base.family, 'sdk') }),
+    ...(base.quotaAccount === undefined ? {} : { quotaAccount: sourcedField(base.quotaAccount, 'sdk') }),
+    routes: base.routes ?? EMPTY_PROFILE_ROUTES,
+    tier: overlay?.tier === undefined ? sourcedField(base.tier, 'sdk') : sourcedField(overlay.tier, 'user'),
+    capabilities: Object.freeze(capabilities),
+    ...(base.relativeSpeed === undefined ? {} : { relativeSpeed: sourcedField(base.relativeSpeed, 'sdk') }),
+    ...(base.relativeCost === undefined ? {} : { relativeCost: sourcedField(base.relativeCost, 'sdk') }),
+    ...(bestForText === undefined ? {} : { bestFor: sourcedField(bestForText, 'sdk') }),
+  });
+}
+
 function profileFor(state: CollaborationState, botId: string | undefined, key: string, template: BotExecutionTemplate) {
   const config = state.providers?.configuration;
   const local = botId === undefined ? undefined : own(config?.bots, botId);
-  return mergeModelProfile(template.logicalModelId, { ...own(config?.overlays, key), ...own(local?.overlays, key) });
+  const overlay: ModelProfileOverlay = { ...own(config?.overlays, key), ...own(local?.overlays, key) };
+  if (template.modelProfile !== undefined) return mergeProvidedModelProfile(template.modelProfile, template.logicalModelId, overlay);
+  return mergeModelProfile(template.logicalModelId, overlay);
 }
 
 /** The runtime-named device-default template already used by main can also serve its native non-subscription login. */

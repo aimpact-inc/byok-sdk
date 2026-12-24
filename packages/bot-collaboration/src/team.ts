@@ -104,7 +104,7 @@ export function composeBotExecution(base: BotExecutionTemplate | undefined, { sk
     // #1357: Turns stay blocked until the raw template returns. The stored execution still carries the old selections.
     return structuredClone(previous);
   }
-  const { logicalModelId: _profile, ...execution } = structuredClone(base);
+  const { logicalModelId: _profile, modelProfile: _modelProfile, ...execution } = structuredClone(base);
   return withBotToolsets(withBotSkills(execution, skills), toolsets);
 }
 function applyBotUpdate(state: CollaborationState, action: BotProfileUpdate, models: Record<string, ExecutionTemplate>,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CollaborationState } from './model.js';
 import { assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
+import { composeBotExecution } from './team.js';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { daemonRuntimeAccess } from './personal-host.js';
 
@@ -122,5 +123,52 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
     runWithoutAsking = true;
     expect(select()).toEqual({ keys: ['agy:pro'], fallback: undefined });
     expect(threadWithheld(state, 'bot-1', 'agy:pro', rows, access, () => true)).toBe(false);
+  });
+
+  it('classifies a template from Host-supplied modelProfile with overlays and strips modelProfile from composed executions (#3523)', () => {
+    const custom: BotExecutionTemplate = {
+      ...template('pi', 'custom-v9'),
+      logicalModelId: 'custom-v9',
+      modelProfile: {
+        tier: 'deep',
+        capabilities: ['coding', 'reasoning'],
+        quotaAccount: 'api_key',
+        bestFor: '  Custom product routing  ',
+      },
+    };
+    const rt: BotRuntimeAccess = {
+      turnAdmitted: () => true,
+      describe: () => ({ coordinator: 'tools-off', readerResourceFolders: true, capabilities: { resume: true, durableLane: false } }),
+    };
+    const state = {
+      team: { bots: { 'bot-1': { execution: { deviceId: 'device-1' } } } },
+      threads: {},
+      providers: {
+        configuration: {
+          overlays: {
+            custom: { tier: 'fast', addCapabilities: ['vision'], removeCapabilities: ['reasoning'], note: '  Prefer custom  ' },
+          },
+        },
+      },
+    } as unknown as CollaborationState;
+
+    const [provider] = availableProviderModels(state, 'bot-1', { custom }, rt, 100, () => true);
+    expect(provider?.profile).toMatchObject({
+      status: 'classified',
+      logicalModelId: 'custom-v9',
+      baseSource: 'sdk',
+      tier: { value: 'fast', source: 'user' },
+      quotaAccount: { value: 'api_key', source: 'sdk' },
+      bestFor: { value: 'Custom product routing', source: 'sdk' },
+      note: { value: 'Prefer custom', source: 'user' },
+      capabilities: [
+        { value: 'coding', source: 'sdk' },
+        { value: 'vision', source: 'user' },
+      ],
+    });
+
+    const composed = composeBotExecution(custom, {});
+    expect('modelProfile' in composed).toBe(false);
+    expect('logicalModelId' in composed).toBe(false);
   });
 });

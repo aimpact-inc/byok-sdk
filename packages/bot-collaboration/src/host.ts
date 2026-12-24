@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PROVIDER_ENUM_MAX, type HandoffPackBudgets, type UpdateRoutineAction } from '@byok-sdk/protocol';
+import { PROVIDER_ENUM_MAX, type AgentRef, type HandoffPackBudgets, type UpdateRoutineAction } from '@byok-sdk/protocol';
 import type { ByokServer, CreateByokServerOptions, DueWake } from '@byok-sdk/server';
 import { HostExecutionCore, type ExecutionServer, type HostOptions, type Intent, type IntentInput, type OutcomeTransaction,
   type MessageTransaction } from '@byok-sdk/server/execution-core';
@@ -37,7 +37,6 @@ import { inboundDispositionsOf } from './inbound.js';
 import { watchContext, type WatchOptions } from './watches.js';
 import { liveWatches, type Watch, type WatchContext } from './rules/watches.js';
 import type { WatchInboxHit } from '@byok-sdk/protocol/watch';
-import type { DaemonConfig, DaemonOfferOptions } from '@byok-sdk/client';
 import { availableProviders, clearQuotaFailure, selectThreadProviders, type BotExecutionTemplate, type BotRuntimeAccess, type ProviderConfiguration } from './providers.js';
 import type { InboundDisposition } from './rules/inbound.js';
 import { bootstrapHostLedger, checkedHostOffer, checkHostModelInstructions, createHostExecutionCore, modelsOf, validateHostConfig } from './host-config.js';
@@ -129,7 +128,7 @@ export interface BotOptions {
   /** Device runtime capabilities, K8 Turn admission and daemon controls. */
   runtime?: BotRuntimeAccess;
   /** Local resource folders granted to reader Turns of this Bot. */
-  resourceFolders?: (botId: string) => NonNullable<DaemonOfferOptions['resourceFolders']>;
+  resourceFolders?: (botId: string) => readonly { readonly path: string; readonly access: 'read' | 'write' }[];
   /**
    * The connector of confirmed cards (ADR-058 D4). The Host claims each card's one `start` in the ledger before it calls it,
    * outside the Host queue, so a long effect never holds the pass. `start` returns once the connector has taken the card over;
@@ -418,7 +417,10 @@ export class BotCollaboration {
     });
   }
   /** Supply this callback to the device's DaemonConfig for local-only offer options. */
-  readonly resolveOfferOptions: NonNullable<DaemonConfig['resolveOfferOptions']> = input => resolveHostOfferOptions(this.ledger, this.options, input);
+  readonly resolveOfferOptions: (offer: {
+    readonly taskId: string;
+    readonly agentRef: AgentRef;
+  }) => { readonly resourceFolders?: readonly { readonly path: string; readonly access: 'read' | 'write' }[] } | undefined = input => resolveHostOfferOptions(this.ledger, this.options, input);
   private providersFor(ledger: LedgerState, state: CollaborationState, botId: string, now = this.now(), limit = PROVIDER_ENUM_MAX) {
     return availableProviders(ledger, state, botId, this.models(), this.options.runtime, now,
       deviceId => deviceRefusal(state, deviceId) === undefined, limit);
