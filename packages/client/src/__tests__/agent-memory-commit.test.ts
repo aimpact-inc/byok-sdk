@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope, type Envelope } from '@byok-sdk/protocol';
 import { AGENT_HOME_DIRECTORY, AgentHomeCommitCopyError, AgentHomeLeaseManager, AgentHomeManager } from '../agent-home';
-import { agentMemoryHomeBinding, AgentMemoryIoError, compareAndSwapAgentMemoryHomeFile, isAgentMemorySecureFilesystemAvailable, observeAgentMemoryHomeFile, replaceAgentMemoryHomeInternalFileStrict } from '../daemon/agent-memory';
+import { agentMemoryHomeBinding, AgentMemoryIoError, appendAgentMemoryHomeAudit, compareAndSwapAgentMemoryHomeFile, isAgentMemorySecureFilesystemAvailable, observeAgentMemoryHomeFile, replaceAgentMemoryHomeInternalFileStrict } from '../daemon/agent-memory';
 import { checkAgentMemoryHome } from '../agent-memory';
 import { AGENT_MEMORY_RECOVERY } from '../daemon/agent-memory-start-record';
 import { createAgentMemoryCommitStore, type AgentMemoryCommitHome } from '../daemon/agent-memory-commit';
@@ -116,6 +116,8 @@ describe.skipIf(!isAgentMemorySecureFilesystemAvailable(false))('the strict barr
       const missing = (await observeAgentMemoryHomeFile(home, 'notes/a.md')).revision;
       await expect(replaceAgentMemoryHomeInternalFileStrict(home, 'strict-ledger.json', missing, '{}')).rejects.toBeInstanceOf(AgentMemoryIoError);
       expect(await fs.readFile(path.join(home.canonicalHome, '.byok', 'strict-ledger.json'), 'utf8')).toBe('{}');
+      // The audit line is evidence only, so it accepts a filesystem without directory fsync.
+      if (code !== 'EIO') await expect(appendAgentMemoryHomeAudit(home, { kind: 'probe' })).resolves.toBeUndefined();
       await expect(compareAndSwapAgentMemoryHomeFile(home, { operation: 'replace', path: 'notes/a.md', expectedRevision: missing, content: 'a' })).rejects.toBeInstanceOf(AgentMemoryIoError);
       expect(await fs.readFile(file, 'utf8')).toBe('a');
       const { revision } = await observeAgentMemoryHomeFile(home, 'notes/a.md');

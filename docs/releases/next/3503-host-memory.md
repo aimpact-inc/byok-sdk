@@ -15,7 +15,7 @@ Upgrade the devices before the Host. If the Host goes first, a 0.57 device with 
 1. Let each pending memory intent and each restore of its Agents end on the 0.57 Host. An upgraded device acknowledges a waiting notice, does not change the file and sends no completion. The messages after the notice are delivered. An intent that was still open stays open on the 0.57 Host, and a restore in state `applying` keeps that Agent's queue in `memory_blocked` until the Host is upgraded.
 2. Delete `agentMemory` and `agentMemoryIntents` from the embedded daemon configuration. `createDaemon` refuses them with the issue `unknown_field`.
 
-**Before you upgrade the Host:**
+**Before you upgrade the Host** (steps 2 and 3 need devices that are still on 0.57, because an upgraded device sends no result for an intent):
 
 1. Erase the hosted snapshots with `eraseAgentMemoryProjection(tenant, agentId)`. After the upgrade only the erasure of the whole tenant clears the tables `agent_memory_projection_head`, `agent_memory_projection_metering_receipt` and `agent_memory_projection_erase_fence`.
 2. In each `HostLedger`, let the open memory intents end and compact the ended ones with `acknowledgedMemoryIntentIds`. An open `replace` intent keeps its file text in the ledger, and after the upgrade no call removes it. A domain switch refuses a ledger that still holds memory state.
