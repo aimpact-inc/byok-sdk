@@ -9,8 +9,6 @@ export class ZeroHitSession extends BotStubSession {
   constructor(readonly start: RuntimeOperationStartInput) { super(start); }
   /** The instruction the daemon started this session with. */
   get instruction(): string { return this.start.kind === 'instruction' ? this.start.instruction : ''; }
-  /** The task's run directory, where the daemon reads an artifact the session names. */
-  get workspaceDir(): string { return this.start.manifest.cwd!; }
   override async steer(text?: string, _options?: RuntimeInputOptions): Promise<void> { if (text !== undefined) this.steers.push(text); }
 }
 

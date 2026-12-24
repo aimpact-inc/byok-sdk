@@ -56,6 +56,8 @@ async function submitResult(input: RuntimeOperationStartInput, outcome: unknown,
 export class BotStubSession implements Session {
   constructor(private readonly input: RuntimeOperationStartInput, readonly sessionRef: string = randomUUID()) {}
 
+  /** The task's run directory, where the daemon reads an artifact the session names. */
+  get workspaceDir(): string { return this.input.manifest.cwd!; }
   interrupted = false; closed = false; steered = 0; followedUp = 0;
   private readonly resultAbort = new AbortController();
   private readonly finishing = new Set<Promise<void>>();

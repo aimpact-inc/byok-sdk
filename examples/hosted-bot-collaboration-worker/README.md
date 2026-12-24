@@ -75,6 +75,7 @@ preserve existing entitlements; new tenants get the example limits (1 GB total, 
 | --- | --- | --- |
 | `/byok/*` | device | the SDK device surface (`cloud.fetch`) |
 | `POST /host/input` | owner, with the session bearer | `HostedCommandEntry.input` with `{ threadId, key, request }`: authenticate, commit, sync |
+| `POST /host/cancel` | owner, with the session bearer | `HostedCommandEntry.cancelTurn` with `{ turnId }`: cancels the Turn, and its device task if one was offered |
 | `POST /host/sealed-routine` | owner, with the session bearer | `HostedCommandEntry.createSealedRoutine`: the member endpoint's sealed routine (#953) |
 | `POST /host/sealed-routine/reseal` | owner, with the session bearer | `HostedCommandEntry.resealRoutine`: the next version of a sealed routine, after its Bot's Agent changed (#953) |
 | `POST /host/passes` | operator bearer | one Host pass; returns its report |

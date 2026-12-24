@@ -5,6 +5,7 @@
     "task-events-route*.ts",
     "goal-btw*.ts",
     "clarification*.ts",
+    "packed*.ts",
     "page*.ts",
     "quickstart*.ts"
   ]

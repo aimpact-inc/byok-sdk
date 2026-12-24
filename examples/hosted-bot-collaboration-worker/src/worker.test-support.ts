@@ -18,9 +18,8 @@ import { createPostgresCoreStores, createByokPool, migrate, migrationsDir } from
 import { HostedCollaborationStore, type HostConfig } from '@byok-sdk/example-hosted-bot-collaboration/src/index';
 import type { Principal } from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
-import { seedCollaboration } from '@byok-sdk/bot-collaboration/testing';
+import { seedCollaboration, template } from '@byok-sdk/bot-collaboration/testing';
 import { taskId } from '@byok-sdk/server/execution-core';
-import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import { storedKey } from '@byok-sdk/example-hosted-bot-collaboration/src/layout';
 import { hostProjectionDdl, hostScopeDdl } from './host-scopes';
 import { provisionScope } from './operator-provision';
@@ -56,6 +55,8 @@ export interface Substrate {
   /** Scope rows, as the Host config reader sees them. */
   readonly configs: Map<string, HostConfig>;
   provision(scope: string, owner: Principal, config: HostConfig): Promise<string>;
+  /** Creates the run's bucket. The returned function reads the scope's object of a content hash from S3 itself, not through the SDK. */
+  openObjects(): Promise<(scope: string, sha256: string) => Promise<Buffer>>;
   dispose(): Promise<void>;
 }
 
@@ -106,6 +107,21 @@ export async function openSubstrate(): Promise<Substrate> {
       configs.set(scope, config);
       return token;
     },
+    async openObjects() {
+      const { endpoint, bucket, accessKeyId, secretAccessKey, region } = s3(sdkSchema);
+      // The signer that the dataplane package itself depends on, so the example needs no dependency of its own.
+      const dataplane = createRequire(import.meta.url).resolve('@byok-sdk/cloud-dataplane/package.json');
+      const { AwsClient } = createRequire(dataplane)('aws4fetch') as {
+        AwsClient: new (options: Record<string, unknown>) => { fetch(url: string, init?: RequestInit): Promise<Response> } };
+      const client = new AwsClient({ accessKeyId, secretAccessKey, region, service: 's3', retries: 0 });
+      const send = async (route: string, init?: RequestInit) => {
+        const response = await client.fetch(`${endpoint}/${bucket}${route}`, init);
+        if (!response.ok) throw new Error(`S3 ${route || bucket}: HTTP ${response.status} ${await response.text()}`);
+        return Buffer.from(await response.arrayBuffer());
+      };
+      await send('', { method: 'PUT' });
+      return (scope, sha256) => send(`/tenants/${scope}/objects/sha256/${sha256}`);
+    },
   };
 }
 
@@ -132,6 +148,9 @@ export interface WorkerInstance {
   waitForOutput(marker: string, timeoutMs?: number): Promise<void>;
   /** The instance is destroyed: SIGKILL to wrangler and workerd, with no grace and no cleanup in the Worker. */
   kill(): Promise<void>;
+  /** Cuts every connection to the running instance and refuses new ones, until `reconnect`. */
+  disconnect(): void;
+  reconnect(): void;
   /** Ends the session, including its retained device listener. */
   dispose(): Promise<void>;
   restart(options?: Omit<WorkerOptions, 'persist'>): Promise<WorkerInstance>;
@@ -140,6 +159,7 @@ export interface WorkerInstance {
   armClock(): Promise<void>;
   admin<T>(route: string, body: unknown): Promise<T>;
   input(token: string, threadId: string, key: string, request: string): Promise<Response>;
+  cancel(token: string, turnId: string): Promise<Response>;
 }
 
 export interface WorkerOptions {
@@ -189,6 +209,7 @@ async function startWorkerGeneration(substrate: Substrate, options: WorkerOption
     resolve();
   }));
   let killed: Promise<void> | undefined;
+  let runtimePort: number;
   const kill = async () => {
     killed ??= (async () => {
       endpoint.disconnect();
@@ -207,6 +228,8 @@ async function startWorkerGeneration(substrate: Substrate, options: WorkerOption
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } });
   const instance: WorkerInstance = {
     base, output: () => output, kill,
+    disconnect: () => endpoint.disconnect(),
+    reconnect: () => endpoint.connect(runtimePort),
     async dispose() { try { await kill(); } finally { await endpoint.dispose(); } },
     async restart(next = {}) {
       await kill();
@@ -234,9 +257,10 @@ async function startWorkerGeneration(substrate: Substrate, options: WorkerOption
       await instance.waitForOutput('[h-clock] cron');
     },
     input: (token, threadId, key, request) => fetch(`${base}/host/input`, authorized({ threadId, key, request }, token)),
+    cancel: (token, turnId) => fetch(`${base}/host/cancel`, authorized({ turnId }, token)),
   };
   try {
-    const runtimePort = await new Promise<number>((resolve, reject) => {
+    runtimePort = await new Promise<number>((resolve, reject) => {
       const finish = (error?: Error, port?: number) => {
         clearTimeout(timer); waiters.delete(check); child.off('exit', onExit); child.off('error', onError);
         if (error) reject(error); else resolve(port!);
@@ -280,7 +304,8 @@ export interface DeviceProcess {
   /** The task ids whose runtime session started, in order, with their Agent ids. */
   readonly started: { taskId: string; agentId: string }[];
   waitForStart(taskId: string, timeoutMs?: number): Promise<void>;
-  finish(taskId: string, document: unknown): Promise<void>;
+  /** Ends the session, after it sent `artifact` when there is one. */
+  finish(taskId: string, document: unknown, artifact?: { name: string; content: string }): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -317,9 +342,9 @@ export async function startDevice(serverUrl: string, code: string): Promise<Devi
       if (started.some(entry => entry.taskId === taskId)) return;
       await next('started', message => message.taskId === taskId, timeoutMs);
     },
-    async finish(taskId, document) {
+    async finish(taskId, document, artifact) {
       const finished = next('finished', message => message.taskId === taskId, 30_000);
-      send({ type: 'finish', taskId, document });
+      send({ type: 'finish', taskId, document, artifact });
       await finished;
     },
     async stop() {

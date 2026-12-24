@@ -4,8 +4,8 @@
  *
  * - `{ type: 'pair', serverUrl, code, root }` pairs, starts the daemon and answers `{ type: 'ready', deviceId }`;
  * - each new runtime session is reported as `{ type: 'started', taskId, agentId }`;
- * - `{ type: 'finish', taskId, document }` ends that session with the result document (the stub's `submit_result` call),
- *   answered by `{ type: 'finished', taskId }`;
+ * - `{ type: 'finish', taskId, document, artifact? }` ends that session with the result document (the stub's `submit_result`
+ *   call), after it wrote and sent the artifact, answered by `{ type: 'finished', taskId }`;
  * - `{ type: 'stop' }` stops the daemon, then the process exits.
  *
  * Errors go back as `{ type: 'error', message }`. The machine identity is synthetic (a hash of the root), so two of these
@@ -17,7 +17,7 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 
 export type ParentMessage =
   | { type: 'pair'; serverUrl: string; code: string; root: string }
-  | { type: 'finish'; taskId: string; document: unknown }
+  | { type: 'finish'; taskId: string; document: unknown; artifact?: { name: string; content: string } }
   | { type: 'stop' };
 export type ChildMessage = DeviceEvent;
 
@@ -34,7 +34,7 @@ process.on('message', (message: ParentMessage) => {
       await device.pair(message.code);
     } else if (message.type === 'finish') {
       if (!device) throw new Error('device is not paired');
-      await device.finish(message.taskId, message.document);
+      await device.finish(message.taskId, message.document, message.artifact);
     } else if (message.type === 'stop') {
       await device?.stop();
       process.exit(0);
