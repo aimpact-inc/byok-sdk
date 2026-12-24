@@ -623,8 +623,8 @@ for the working directory. See [configuration](https://developers.openai.com/cod
 and [instruction discovery](https://developers.openai.com/codex/guides/agents-md).
 
 The Codex 0.160.0 app server always reads `$CODEX_HOME/AGENTS.override.md`,
-else `$CODEX_HOME/AGENTS.md`, and puts it before the Agent home's `AGENTS.md`
-in the same instruction block. No configuration key, flag or environment
+else `$CODEX_HOME/AGENTS.md`. The Agent home's `AGENTS.md` arrives apart from it,
+as developer instructions. No configuration key, flag or environment
 variable turns that file off. `project_doc_max_bytes = 0` stops only the
 project files. The `config`, `base_instructions` and `developer_instructions`
 fields of `thread/start` and `thread/resume` do not remove the user file, and a

@@ -4321,9 +4321,10 @@ projection), while all worker-thread Turns run concurrently as
 thread (ADR-046 D2, ADR-057 D3). An offer with
 `homeAccess: 'memory-reader'` runs in its own run directory,
 `<home>/.byok/runs/<taskId>/`, so reader cwds never overlap; the home stays an
-ancestor of that cwd, so the runtime still loads the persona instruction file.
+ancestor of that cwd, and the persona instruction file still arrives: the
+runtime loads it from there, or the SDK passes it (Claude, Codex, Grok, agy, dsh).
 The Codex adapter adds `project_root_markers=[".byok"]` for a reader, because
-Codex otherwise reads `AGENTS.md` only up to a Git root. A device advertises
+Codex otherwise looks for `.agents/skills` only up to a Git root. A device advertises
 `agent-home-readers`, and server and cloud refuse a reader offer to a device
 without it before task creation. A further offer for a home already at its
 limit is declined retryably before adapter preparation, claim, workspace or

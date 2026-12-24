@@ -138,7 +138,11 @@ validation errors include Base URLs or credential values.
   agent writes to `.pi/extensions` of the home runs at the next Pi turn, unless
   the Host sets `runtimes.pi.agentUserContext: 'excluded'`; #3559 decides about
   Pi. The SDK has no option of agy for this, and has not measured what the main
-  chat of agy on macOS loads. dsh reads only text and skills from the folder.
+  chat of agy on macOS loads. OpenCode loads `opencode.json`, `opencode.jsonc` and
+  `.opencode/` (agents, commands, plugins, tools) of the folder. Grok loads
+  `.grok/config.toml` of a folder that the user trusts in Grok; the SDK grants no
+  trust. Both run only with the setting below on. dsh reads only text and skills
+  from the folder.
 - **Only the user of the device lets agents run without asking.**
   `DaemonConfig.runWithoutAsking` is off by default. With it on, Claude starts
   with `--dangerously-skip-permissions`, Codex with `approvalPolicy: never` and
