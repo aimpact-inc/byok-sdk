@@ -42,8 +42,8 @@ export function offerHasOwner(this: TaskRunner, taskId: string): boolean {
 }
 
 /**
- * The withdrawn offers (cancel or startup deadline) that can still hold this home. Their admission signal
- * is aborted; an offer that became an active task has none here, so `homeFinalizations` never counts it too.
+ * The withdrawn offers (cancel or startup deadline) that can still hold this home: their admission signal is
+ * aborted. One cancelled while its runtime started can also be in `homeFinalizations`; the recount decides.
  */
 function withdrawnAdmissions(this: TaskRunner, reservationKey: string): Promise<void>[] {
   return [...homeAdmissions.get(this) ?? []].flatMap(([taskId, held]) =>
