@@ -704,7 +704,8 @@ export interface ByokCloud {
    * no longer registered are dead-lettered, so they stop holding mailbox
    * quota; a registered device keeps them pending (its replay floor never
    * passes a row it has not read), acks them as usual, and has its later
-   * reports for the task refused. Nothing is sent to a device, so this does
+   * reports for the task refused, also when {@link ByokCloud.cancelTask} ran
+   * earlier. Nothing is sent to a device, so this does
    * not stop a runtime still working on the task: {@link ByokCloud.cancelTask}
    * does. A terminal attempt is returned unchanged. `cause` must be one of
    * `TASK_ABANDON_CAUSES` (`coordination_input_invalid` otherwise); an
@@ -856,18 +857,22 @@ export interface ByokCloud {
    * Host control plane: the same first terminal, decoded into the typed read
    * model ({@link TerminalResult}) so a host reads result fields, not envelope
    * prose. An accepted host cancellation tombstone outranks a later device
-   * receipt; the raw receipt remains readable as device evidence through
-   * {@link ByokCloud.readTerminalReceipt}. `undefined` means neither fact
-   * exists. An absent `document` means the winning terminal carried none (a
-   * non-complete terminal, or an offer with no `result-document` terminal
-   * projection); a
-   * receipt whose body is not a terminal envelope throws rather than
-   * returning a best-effort shape. After {@link ByokCloud.redactTasks} the
-   * receipt read throws `task_content_redacted`; a Host cancellation still
-   * returns `state: 'cancelled'`, with its reason cleared. With neither fact,
-   * an attempt cloud settled itself — {@link ByokCloud.abandonTask}, device
-   * revocation or machine supersession — returns `state: 'cancelled'` with
-   * that `terminalCause` and the attempt's `terminalAt` as `recordedAt`.
+   * receipt; while the cancellation has not been closed by cloud settlement, a
+   * device terminal that arrives after it is still recorded and readable as
+   * device evidence through {@link ByokCloud.readTerminalReceipt}. Once the
+   * cloud settles the attempt itself — {@link ByokCloud.abandonTask}, device
+   * revocation or machine supersession — later device reports are refused and
+   * record no receipt, also after {@link ByokCloud.cancelTask}. `undefined`
+   * means none of these facts exists. An absent `document` means the winning
+   * terminal carried none (a non-complete terminal, or an offer with no
+   * `result-document` terminal projection); a receipt whose body is not a
+   * terminal envelope throws rather than returning a best-effort shape. After
+   * {@link ByokCloud.redactTasks} the receipt read throws
+   * `task_content_redacted`; a Host cancellation still returns
+   * `state: 'cancelled'`, with its reason cleared. With neither a cancellation
+   * tombstone nor a device receipt, a cloud-settled attempt returns
+   * `state: 'cancelled'` with that `terminalCause` and the attempt's
+   * `terminalAt` as `recordedAt`.
    */
   readTaskResult(tenant: TenantId, taskId: string): Promise<TerminalResult | undefined>;
   listDevices(tenant: TenantId): Promise<readonly DeviceRecord[]>;

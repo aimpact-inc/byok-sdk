@@ -100,6 +100,71 @@ describe('host task abandonment', () => {
     );
   });
 
+  it('refuses every later report after cancelTask followed by abandonTask, without storing a receipt', async () => {
+    const { harness, device, offer } = await offered();
+    const stores = deviceStores(harness, device.deviceId);
+    await expect(handleInboundEnvelope(
+      stores,
+      device.deviceId,
+      createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
+    )).resolves.toEqual({ outcome: 'accepted' });
+
+    const cancelled = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'operator stopped it');
+    expect(cancelled.status).toBe('cancel_requested');
+    const settled = await harness.cloud.abandonTask(TENANT_A, offer.taskId, 'operator');
+    expect(settled).toMatchObject({
+      status: 'cancelled',
+      terminalCause: 'operator',
+      cancellation: cancelled.cancellation,
+    });
+
+    const reports = [
+      createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
+      createEnvelope('task.started', {}, { taskId: offer.taskId }),
+      createEnvelope('task.decline', { reason: 'busy', retryable: true, agentRef: TEST_AGENT_REF }, { taskId: offer.taskId }),
+      createEnvelope('task.complete', { summary: 'done', sessionRef: 's', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
+      createEnvelope('task.fail', { reason: 'late', retryable: false, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
+      createEnvelope('task.cancelled', { reason: 'stopped', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: offer.taskId }),
+    ];
+
+    for (const report of reports) {
+      await expect(handleInboundEnvelope(stores, device.deviceId, report), report.type)
+        .resolves.toEqual({ outcome: 'rejected', reason: 'task_settled_by_cloud' });
+    }
+    await expect(harness.cloud.readTerminalReceipt(TENANT_A, offer.taskId)).resolves.toBeUndefined();
+    await expect(harness.cloud.readDeviceTerminal(TENANT_A, offer.taskId)).resolves.toBeUndefined();
+    await expect(harness.cloud.readTaskAttempt(TENANT_A, offer.taskId)).resolves.toEqual(settled);
+    await expect(harness.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
+      state: 'cancelled',
+      reason: 'operator stopped it',
+      terminalCause: 'operator stopped it',
+      recordedAt: cancelled.cancellation?.requestedAt,
+    });
+  });
+
+  it('keeps taking a device report after cancelTask alone before claim', async () => {
+    const { harness, device, offer } = await offered();
+    const stores = deviceStores(harness, device.deviceId);
+    const cancelled = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'operator stopped it');
+    expect(cancelled).toMatchObject({ status: 'cancelled' });
+    expect(cancelled.terminalCause).toBeUndefined();
+
+    await expect(handleInboundEnvelope(
+      stores,
+      device.deviceId,
+      createEnvelope('task.decline', { reason: 'busy', retryable: true, agentRef: TEST_AGENT_REF }, { taskId: offer.taskId }),
+    )).resolves.toEqual({ outcome: 'accepted' });
+
+    await expect(harness.cloud.readDeviceTerminal(TENANT_A, offer.taskId)).resolves.toMatchObject({
+      envelope: { type: 'task.decline' },
+    });
+    await expect(harness.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
+      state: 'cancelled',
+      reason: 'operator stopped it',
+      recordedAt: cancelled.cancellation?.requestedAt,
+    });
+  });
+
   it('keeps the cancellation tombstone as the result of a cancelled task', async () => {
     const { harness, offer } = await offered();
     const cancelled = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'operator stopped it');
