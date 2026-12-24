@@ -3,7 +3,7 @@
  * send them: `ByokCloud` calls for the Host, `POST /byok/messages` for a device.
  * What an attempt became is read back from the Host API and the device mailbox.
  */
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   AGENT_HOME_CONTRACT_CAPABILITY,
   createByokCloud,
@@ -16,6 +16,7 @@ import {
   type TaskAttempt,
 } from '@byok-sdk/cloud';
 import type { TenantId } from '@byok-sdk/core';
+import { generateEd25519KeyPair } from '@byok-sdk/core/crypto';
 import {
   BYOK_MESSAGES_PATH,
   BYOK_PAIR_PATH,
@@ -135,10 +136,11 @@ export class AttemptHost {
 
   async #pair(installation: string, executors: readonly string[]): Promise<PairedDevice> {
     const { code } = await this.cloud.createPairingCode(this.tenant, { productId: PRODUCT_ID });
+    const { publicKeyBase64Url } = await generateEd25519KeyPair();
     const device = PairResponseSchema.parse(await this.#post(BYOK_PAIR_PATH, {
       pairingCode: code,
       deviceName: installation,
-      devicePublicKey: generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x,
+      devicePublicKey: publicKeyBase64Url,
       expectedDeviceDigest: null,
     }));
     await this.#send(device, 'conn.hello', undefined, {
