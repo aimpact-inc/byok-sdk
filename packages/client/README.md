@@ -564,10 +564,12 @@ and handoffs during cleanup.
 
 Set `coordinator: true` on the ordinary writer offer payload. The daemon reads
 the chosen adapter's coordinator mode before claim. In `'tools-off'` mode,
-Claude Code and ordinary Pi disable native write and shell tools, and Codex
-uses its read-only sandbox. agy declares `'prompt-only'` and relies on the
-coordinator prompt, skills and post-run memory audit. An adapter without a
-coordinator mode produces a non-retryable `coordinator_unsupported` decline.
+Claude Code and ordinary Pi disable native write and shell tools, Codex uses
+its read-only sandbox, and agy on macOS denies native file writes and shell
+commands through `<Agent home>/.byok/agy`. On Linux and Windows, agy declares
+`'prompt-only'` and relies on the coordinator prompt, skills and post-run
+memory audit. An adapter without a coordinator mode produces a non-retryable
+`coordinator_unsupported` decline.
 
 Use the embedded `resolveOfferOptions({ taskId, agentRef })` callback for Host-local
 offer policy. On a runtime declaring `readerResourceFolders`, reader offers accept

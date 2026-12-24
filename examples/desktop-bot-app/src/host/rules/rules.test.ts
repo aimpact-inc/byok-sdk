@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mcpToolApprovalSummary } from '@byok-sdk/client';
 import { PROPOSE_RULE_ACTION } from '@byok-sdk/bot-collaboration/host-kit';
 import { createPermissionsController, permissionsStore, readPermissions, permissionsFile } from '../permissions/domain.ts';
-import { approvalToolTarget, toolDecisionStore } from '../permissions/tool-rules.ts';
+import { approvalToolTarget, type ConnectedServer, connectedToolRules, toolDecisionStore } from '../permissions/tool-rules.ts';
 import type { ProductToolsetPolicy } from '../permissions/product-toolsets.ts';
 import { HostStore } from '../store/store.ts';
 import type { HostContext } from '../domains.ts';
@@ -201,11 +201,11 @@ describe('tool approval standing rules reuse existing per-tool allow rules (#285
   };
 
   it('matches only normal-risk Host MCP tool summaries and writes permissions.json via PermissionsController', async () => {
-    expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'create_event'), productToolsets)).toEqual({ server: 'calendar', tool: 'create_event' });
+    expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'create_event'), productToolsets, [])).toEqual({ server: 'calendar', tool: 'create_event' });
     // High-risk tools, unknown tools, and arbitrary runtime/effects summaries never match.
-    expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'delete_all'), productToolsets)).toBeUndefined();
-    expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'unknown'), productToolsets)).toBeUndefined();
-    expect(approvalToolTarget('Allow access to example.com?', productToolsets)).toBeUndefined();
+    expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'delete_all'), productToolsets, [])).toBeUndefined();
+    expect(approvalToolTarget(mcpToolApprovalSummary('calendar', 'unknown'), productToolsets, [])).toBeUndefined();
+    expect(approvalToolTarget('Allow access to example.com?', productToolsets, [])).toBeUndefined();
 
     const root = await tempDir('perm-allow-');
     await mkdir(path.join(root, 'host'));
@@ -213,7 +213,7 @@ describe('tool approval standing rules reuse existing per-tool allow rules (#285
     const toolDecisions = toolDecisionStore({});
     const changed = vi.fn();
     const controller = createPermissionsController({
-      permissions, toolDecisions, productToolsets, hostStorageRoot: root, changed,
+      permissions, toolDecisions, productToolsets, connectedServers: () => [], hostStorageRoot: root, changed,
     });
 
     const first = await controller.allowTool('calendar', 'create_event');
@@ -225,5 +225,36 @@ describe('tool approval standing rules reuse existing per-tool allow rules (#285
     const second = await controller.allowTool('calendar', 'create_event');
     expect(second).toMatchObject({ ok: true, view: { revision: 2 } });
     expect(changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a decision on a plugin tool for that server definition only', async () => {
+    const root = await tempDir('perm-connected-');
+    await mkdir(path.join(root, 'host'));
+    const permissions = permissionsStore(await readPermissions(permissionsFile(root)));
+    const toolDecisions = toolDecisionStore({});
+    const revision = 'a'.repeat(64);
+    let connected: ConnectedServer[] = [{ toolsetId: 'docs', server: 'docs', definitionRevision: revision, tools: ['fetch', 'search'] }];
+    const controller = createPermissionsController({
+      permissions, toolDecisions, productToolsets, connectedServers: () => connected, hostStorageRoot: root, changed: vi.fn(),
+    });
+    const rows = () => controller.view().tools.filter(row => row.family === 'connected').map(row => [row.tool, row.decision]);
+
+    const summary = mcpToolApprovalSummary('docs', 'search');
+    expect(approvalToolTarget(summary, productToolsets, connected)).toEqual({ server: 'docs', tool: 'search' });
+    expect(approvalToolTarget(mcpToolApprovalSummary('docs', 'unlisted'), productToolsets, connected)).toBeUndefined();
+    expect(rows()).toEqual([['fetch', 'ask'], ['search', 'ask']]);
+    expect(connectedToolRules(connected, toolDecisions.current())).toEqual([]);
+
+    expect(await controller.allowTool('docs', 'search')).toMatchObject({ ok: true });
+    expect((await readPermissions(permissionsFile(root))).tools).toEqual({ [`${revision}/docs/search`]: 'allow' });
+    expect(connectedToolRules(connected, toolDecisions.current())).toEqual([{ server: 'docs', tool: 'search', decision: 'allow' }]);
+
+    // After a restart no task has listed the server's tools yet: the decision still applies and can be taken back.
+    connected = [{ ...connected[0]!, tools: [] }];
+    expect(rows()).toEqual([['search', 'allow']]);
+    // The same name on another address starts from asking.
+    connected = [{ ...connected[0]!, definitionRevision: 'b'.repeat(64), tools: ['search'] }];
+    expect(rows()).toEqual([['search', 'ask']]);
+    expect(connectedToolRules(connected, toolDecisions.current())).toEqual([]);
   });
 });

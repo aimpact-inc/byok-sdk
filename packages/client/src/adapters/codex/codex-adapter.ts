@@ -161,7 +161,9 @@ export interface CodexAdapterOptions {
 const READER_PROJECT_ROOT_ARGS = Object.freeze(['-c', 'project_root_markers=[".byok"]']);
 const DISABLE_PLUGINS_ARGS = ['-c', 'features.plugins=false'] as const;
 const DISABLE_MEMORIES_ARGS = ['-c', 'features.memories=false'] as const;
-const ACCOUNT_READ_ARGS = [...DISABLE_PLUGINS_ARGS, ...DISABLE_MEMORIES_ARGS];
+// Codex 0.180 fetches experiment assignments at startup, before a thread or its provider exists.
+const DISABLE_STATSIG_ARGS = ['-c', 'features.statsig_gates=false'] as const;
+const ACCOUNT_READ_ARGS = [...DISABLE_STATSIG_ARGS, ...DISABLE_PLUGINS_ARGS, ...DISABLE_MEMORIES_ARGS];
 const NATIVE_INTERACTIONS_MINIMUM_VERSION = '0.107.0';
 const DEFAULT_MODE_USER_INPUT_ARGS = ['-c', 'features.default_mode_request_user_input=true'] as const;
 const ENABLE_UPDATE_PLAN_ARGS = ['-c', 'tools.update_plan.enabled=true'] as const;
@@ -410,6 +412,7 @@ export class CodexAdapter implements RuntimeAdapter {
     if (excludeUserContext) env.CODEX_HOME = await createCodexAgentHome(resources.env, scratch.sdkDir, agentHome.canonicalHome);
     const sandbox = coordinator ? 'read-only' : this.options.sandbox ?? 'danger-full-access';
     const launchArgs = [
+      ...DISABLE_STATSIG_ARGS,
       ...(agentHome?.access === 'memory-reader' ? READER_PROJECT_ROOT_ARGS : []),
       // Plugin sync and memory processing can start before the first thread opens.
       ...(excludeUserMcp || excludeUserContext ? DISABLE_PLUGINS_ARGS : []),
@@ -427,7 +430,8 @@ export class CodexAdapter implements RuntimeAdapter {
       invocation,
       env,
       cwd,
-      launchArgs,
+      // Codex starts an online catalog refresh alongside account/read. Only a session needs models.
+      launchArgs: [...launchArgs, '-c', 'features.api_key_model_discovery=false'],
       timeoutMs: codexProbeTimeouts.of(this).authStatus,
       signal,
       nativeAssetRoot: this.options.nativeAssetRoot,

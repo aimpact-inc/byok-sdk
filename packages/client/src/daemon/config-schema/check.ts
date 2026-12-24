@@ -4,7 +4,7 @@ import type { RuntimeAdapter } from '../../types.js';
 import { AgentEgressPolicyError, resolveAgentEgressPolicy } from '../agent-egress-policy.js';
 import { resolveDaemonConfig } from '../create-daemon/config.js';
 import { resolveDaemonOperationalConfig } from '../create-daemon/operational-config.js';
-import { assertAgySessionStoreTtl, duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from '../create-daemon/support.js';
+import { duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from '../create-daemon/support.js';
 import { buildRuntimeAdapters, runtimeEnvironmentPolicyIssues } from '../../adapters/runtime-adapters.js';
 import type { DaemonConfig } from '../create-daemon.js';
 import { resolveStorageConfig } from '../retention/config.js';
@@ -72,7 +72,6 @@ export function checkDaemonConfig(input: unknown, options: DaemonConfigCheckOpti
     const environmentIssues = runtimeEnvironmentPolicyIssues(config);
     if (environmentIssues.length > 0) return { ok: false, issues: environmentIssues };
     const adapters = options.adapters ?? buildRuntimeAdapters(config, scope.piByokLauncher);
-    assertAgySessionStoreTtl(storage.ttlMs, adapters);
     const runtimeSource = options.adapters === undefined ? 'sdk-built' : 'injected';
     const authorizationIssues = toolAuthorizationIssues(config, adapters, runtimeSource);
     if (authorizationIssues.length > 0) return { ok: false, issues: authorizationIssues };

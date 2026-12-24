@@ -312,7 +312,12 @@ export class McpRemoteOAuth {
   async #read(url: string): Promise<Credential | undefined> {
     const raw = await this.#entry(url).read();
     if (raw === undefined) return;
-    return credentialSchema.parse(JSON.parse(raw));
+    try {
+      return credentialSchema.parse(JSON.parse(raw));
+    } catch {
+      // A SyntaxError message quotes its input, which here holds the refresh token.
+      throw new Error('The stored MCP sign-in is damaged');
+    }
   }
 
   async #write(url: string, credential: Credential): Promise<void> {

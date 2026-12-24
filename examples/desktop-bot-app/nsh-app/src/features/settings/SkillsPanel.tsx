@@ -173,6 +173,7 @@ function AddDraft(props: Pick<SkillsPanelProps, "running" | "onAddIdChange" | "o
         <FieldLabel>{t("skills.id")}</FieldLabel>
         <Input
           testID="skills-add-id"
+          autoCorrect={false}
           value={props.draft.id}
           disabled={props.running !== null}
           accessibilityLabel={t("skills.id")}

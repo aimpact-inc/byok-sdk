@@ -185,9 +185,11 @@ test('readVerifiedHelperInputs reuse branch requires pull_request and the commit
     GITHUB_RUN_ID: '99',
     GITHUB_SHA: 'b'.repeat(40),
   };
-  assert.deepEqual(withEnv(baseEnv, () => readVerifiedHelperInputs().manifest), manifest);
-  for (const event of ['push', 'schedule', 'workflow_dispatch', undefined]) {
-    assert.throws(() => withEnv({ ...baseEnv, GITHUB_EVENT_NAME: event }, () => readVerifiedHelperInputs()), /only on pull_request/);
+  for (const event of ['pull_request', 'push']) {
+    assert.deepEqual(withEnv({ ...baseEnv, GITHUB_EVENT_NAME: event }, () => readVerifiedHelperInputs().manifest), manifest);
+  }
+  for (const event of ['schedule', 'workflow_dispatch', undefined]) {
+    assert.throws(() => withEnv({ ...baseEnv, GITHUB_EVENT_NAME: event }, () => readVerifiedHelperInputs()), /only on pull_request and push/);
   }
   assert.throws(() => withEnv({ ...baseEnv, BYOK_AGENT_MEMORY_HELPER_REUSED: 'false' }, () => readVerifiedHelperInputs()));
   writeFileSync(pinPath, helperPinText({ ...manifest, helperVersion: '6' }));

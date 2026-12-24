@@ -16,7 +16,7 @@ import type { ServiceEnvironmentUnavailableCode } from './service-environment-un
  *
  * #1095: this capture is also the base of every runtime environment
  * (`runtime/environment.ts`). {@link loginShellSnapshot} runs the account's
- * login shell once per process as
+ * login shell as
  * `<shell> -i -l -c 'printf %s B; /usr/bin/env -0; printf %s E'`, with B and
  * E random per-run nonces, and keeps the NUL-separated entries found between
  * them. Bytes outside the frame — rc chatter on stdout — are ignored. The
@@ -130,15 +130,21 @@ export function serviceEnvironmentStatus(): ServiceEnvironmentStatus {
 }
 
 /**
- * This process's login-shell snapshot, captured on the first call. Later
- * calls return the first call's result. Never throws.
+ * This process's login-shell snapshot. Calls share one capture, and a
+ * completed snapshot is kept for the life of the process. A failed capture,
+ * such as a cold shell that ran out of time, is not kept: the next call
+ * captures again. Never throws.
  */
 export function loginShellSnapshot(): Promise<LoginShellSnapshot> {
-  snapshot ??= snapshotSource().then((result) => {
-    resolved = result.status;
+  if (snapshot !== undefined) return snapshot;
+  const taken = snapshotSource().then((result) => {
+    if (snapshot === taken) {
+      resolved = result.status;
+      if (result.status.source === 'unavailable') snapshot = undefined;
+    }
     return result;
   });
-  return snapshot;
+  return snapshot = taken;
 }
 
 /**

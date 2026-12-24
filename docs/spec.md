@@ -1818,7 +1818,8 @@ the top-level one for that runtime; the two are never merged.
 
 - `login-shell` (default): the user's login-shell snapshot, captured once per
   process from a closed seed and a fixed `PATH`, never from the daemon's
-  `process.env`. A failed capture fails closed: `runtimeEnvironment()` rejects
+  `process.env`. A failed capture is not kept, so the next build or runtime
+  scan captures again. Until then it fails closed: `runtimeEnvironment()` rejects
   with `RuntimeEnvironmentUnavailableError`, detection reports `refused` with
   `runtime_environment_unavailable` and the capture `code`, and an offer is
   declined before claim. win32 has no login shell; its base is the platform
@@ -1902,7 +1903,10 @@ default (`device-default` and `subscription`): it keeps the user's login-shell
 `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_*` and
 `DBUS_SESSION_BUS_ADDRESS` intact, strips ambient provider credentials and
 `GEMINI_*`/`GOOGLE_*`/`AGY_*`/`ANTIGRAVITY_*` overrides (including
-`GEMINI_HOME`, so no `--gemini-dir` is passed), and sets
+`GEMINI_HOME`, so ordinary starts pass no `--gemini-dir`; on macOS a
+coordinator start sets `GEMINI_HOME` to `<Agent home>/.byok/agy` so
+`--gemini-dir` applies its `write_file(*)` and `command(*)` deny rules while
+keeping the user's Keychain sign-in), and sets
 `AGY_CLI_DISABLE_AUTO_UPDATE=true`. agy is in the default runtime set (#2738)
 and participates in default auto-selection ahead of Pi (`claude`, `codex`,
 `agy`, `pi`). Installation detection (`detect()`) checks native login via the public OAR
@@ -1929,8 +1933,8 @@ supplies the key fresh for each keyed spawn, including resume, an uncached
 catalog read and each command in a quota read, while the real key stays in the
 SDK process behind the per-process loopback proxy. An invalid key or resolver
 failure stops the keyed attempt before authentication with a non-retryable
-`auth` failure. Only the SDK-owned BYOK store is branded and swept by
-`agy-session-store`.
+`auth` failure. `agy-session-store` sweeps only the SDK-owned BYOK
+store and a macOS coordinator's store in an idle Agent home, never `~/.gemini`.
 
 Each agy process gets one proxy, started before agy on an ephemeral `127.0.0.1`
 port and closed when agy exits. If it cannot start, the task fails before agy
@@ -2619,7 +2623,14 @@ OAR start error classification for Grok, agy, Codex, dsh and OpenCode is owned b
 - Vendor-native terminal task failure is non-retryable unless the provider
   supplies structured retry authority.
 - Spawn, transport, or child-process disappearance before native terminal
-  evidence is retryable.
+  evidence is normally retryable. Once Pi RPC reports a tool start in the
+  task's current turn, losing the transport or child before `agent_settled`
+  is non-retryable, even if the tool result arrived. A Host retry starts a
+  new task and could repeat the tool's effects. Count starts when the RPC
+  client receives them, even before event consumption or prepared session
+  confirmation. Exclude events before this task's prompt window. This
+  applies to every tool because Pi RPC provides no replay-safety guarantee
+  for a whole task.
 - Session identity mismatch, malformed authoritative frames, or sealed
   operation-manifest drift is non-retryable.
 - A bare throw, wrong-phase typed failure, or Session iterator that ends
@@ -3398,12 +3409,12 @@ parallel as `memory-reader` workers:
     omitting `confirmable_action` and `continue_thread`. Coordinator
     eligibility is declared by `RuntimeAdapterDescriptor.coordinator`.
     For offers carrying `coordinator: true`, `'tools-off'` adapters (Claude
-    Code, ordinary Pi, Codex) disable native
+    Code, ordinary Pi, Codex, and `agy` on macOS) disable native
     file-write/shell tools and restrict MCP/connector servers behind a read-only
-    `McpLoopbackGateway`; `'prompt-only'` adapters (`agy`, runtime enforcement
-    tracked in `#2874`) rely on coordinator prompt, skills and post-run
-    `agentHomeMemoryChange` audit; runtimes without `coordinator` cannot serve
-    as `main` (ADR-057 D2, ADR-064 D6).
+    `McpLoopbackGateway`; `'prompt-only'` adapters (`agy` on Linux and Windows)
+    rely on coordinator prompt, skills and post-run `agentHomeMemoryChange`
+    audit; runtimes without `coordinator` cannot serve as `main` (ADR-057 D2,
+    ADR-064 D6).
   - **Worker threads (non-`main`: `owner`, `bot`, `routine`,
     `watch`)**: one thread per task, running **in parallel** as
     `homeAccess: 'memory-reader'`, resuming sessions across Turns in a pinned
@@ -3437,12 +3448,15 @@ parallel as `memory-reader` workers:
   Turn gets an immutable `threadId` and a 1-based `ordinal` at insert.
   The thread's `lastTurnOrdinal` keeps increasing through retention. Every
   terminal path writes ledger commit sequence `endSeq` and Host clock timestamp
-  `endedAt`. New roots start on `user`, `answer`, `routine`, `watch`,
-  and owner-forwarded Turns; `continuation`,
+  `endedAt`. New roots start on `user`, `routine`, `watch`,
+  owner-forwarded Turns and an `answer` that the owner gave. An `answer` that an
+  expiry default gave keeps the root and the authority of the Turn that asked,
+  and is not an owner input. `continuation`,
   `action_result`, `thread_open`, `thread_report`, `thread_message` and
   Bot-forwarded Turns inherit root (`thread_report` debounce and coalescing are
   strictly per `(botId, root)` so different roots never merge). There is no
-  default thread: `input(key, input, { threadId })`, `inputRoot(key, { threadId })`
+  default thread: `input(key, input, { threadId, authority? })` (owner authority,
+  or `bot` for text that the Host wrote itself), `inputRoot(key, { threadId })`
   and `forward(ref, { botId, threadId, ... })` require an explicit `threadId`
   (IM adapters route to `main` explicitly).
 - **Resource folders and memory isolation.** Bot resource folders are passed per
@@ -3980,9 +3994,11 @@ toolset observation and `adapter.prepare()`.
   (`retryable: false`).
 
 On Codex, when the per-task `McpLoopbackGateway` mediates an injected Host
-server carrying `approveTools` (listed in `mediatedMcpServers`), the SDK writes
+server (listed in `mediatedMcpServers`), with or without `approveTools`, the SDK writes
 no `enabled_tools` or `tools.<exact-name>.approval_mode` grants for that server;
-the gateway lists and authorizes both approved and unclassified tools instead
+it sets `default_tools_approval_mode` to `approve` and a 900-second
+`tool_timeout_sec`, because the gateway lists and authorizes both approved and
+unclassified tools and waits for the owner's approval inside the call
 (ADR-058 D1). Otherwise, `approveTools` is the visible allowlist for each
 injected Host server: for both thread start and resume, the SDK writes those
 exact names to `enabled_tools` and preapproves them via
@@ -5646,7 +5662,7 @@ Prepared child environment is rebuilt through an explicit EnvironmentBuilder all
 
 A1'' compile uses only a placeholder key and injected capture-and-throw fetch against the actual baseUrl. The official OpenAI client reads exactly OPENAI_ADMIN_KEY, OPENAI_ORG_ID, OPENAI_PROJECT_ID, OPENAI_WEBHOOK_SECRET, OPENAI_LOG and OPENAI_CUSTOM_HEADERS. The approved purity contract is D independence plus this exact read set, not zero reads; an upgrade changing the set requires a fresh ruling. Poisoning these variables must leave D unchanged. OPENAI_LOG may cause a local request log during compile: the device owner deliberately enabled this debug setting; the accepted side effect remains local, does not change D and is not sent externally. No global env or transport monkey-patch is permitted.
 
-Client direct Pi dependencies are exactly coding-agent, pi-ai, pi-agent-core, pi-durable and chord at 1.9.1 (exact pins; upstream commit `85d8aa1104042064da11f68c1f77cbd931dbb769`, closureDigest `f343172863bdccbbb6dc4d3a9e2285163b3286154f4b7fd43408b065fe831a9a`), and retain the existing direct-dependency purity guard. The authoritative direct-dependency set is whatever `collect-official-pi-closure` reports for the pinned release; a mismatch fails the purity guard. pi-durable is experimental upstream: it is pinned exactly, and every version change requires a freshly collected provenance record and a fresh ruling. pi-codemode, pi-mcp, pi-schema, pi-telemetry and pi-tui remain transitive: their installed version is read, not gated. Measured for the local Pi 1.0.3 install: upstream commit `d78dc83d633229d12f8b79631384c4c2717c399f`, closureDigest `1e7176b8968e7a17ec8caf87988fdc2ea4ab7d99d8f6154d7f8dc24f4b2ffdff`, nine official package names in the closure inventory, eleven Bun-resolved official package instances on the collecting host (duplicate peer instances remain exact 1.0.3). Codex uses the published `@botiverse/oar@0.157.0` package (`packages/client/package.json`; see [ADR-0092](./adr/ADR-0092-runtimes-from-published-oar.md)). BYOK owns process creation, the filtered environment, deadlines and record budgets. The SDK event projection reads frames with `origin=byok-native`. The raw Codex session retains callable `steer` and has no `withdraw` or derived `deliver` surface. Official pi-tui includes `native/win32/prebuilds/win32-x64/win32-platform.node`: the client installation tree is not native-free. An arbitrary npm installation cannot therefore be treated as a portable SEA/single-file payload. SDK sealed headless entries bundle their JS closure and resource inventory; the Win32 terminal addon is not silently copied or loaded as an external addon by those entries. Platform-specific interactive Pi behavior is outside this headless packaging claim and requires its own packaging proof.
+Client direct Pi dependencies are exactly coding-agent, pi-ai, pi-agent-core, pi-durable and chord at 1.9.1 (exact pins; upstream commit `85d8aa1104042064da11f68c1f77cbd931dbb769`, closureDigest `f343172863bdccbbb6dc4d3a9e2285163b3286154f4b7fd43408b065fe831a9a`), and retain the existing direct-dependency purity guard. The authoritative direct-dependency set is whatever `collect-official-pi-closure` reports for the pinned release; a mismatch fails the purity guard. pi-durable is experimental upstream: it is pinned exactly, and every version change requires a freshly collected provenance record and a fresh ruling. pi-codemode, pi-mcp, pi-schema, pi-telemetry and pi-tui remain transitive: their installed version is read, not gated. Measured for the local Pi 1.0.3 install: upstream commit `d78dc83d633229d12f8b79631384c4c2717c399f`, closureDigest `1e7176b8968e7a17ec8caf87988fdc2ea4ab7d99d8f6154d7f8dc24f4b2ffdff`, nine official package names in the closure inventory, eleven Bun-resolved official package instances on the collecting host (duplicate peer instances remain exact 1.0.3). Codex uses the published `@botiverse/oar@0.157.0` package (`packages/client/package.json`; see [ADR-0093](./adr/ADR-0093-runtimes-from-published-oar.md)). BYOK owns process creation, the filtered environment, deadlines and record budgets. The SDK event projection reads frames with `origin=byok-native`. The raw Codex session retains callable `steer` and has no `withdraw` or derived `deliver` surface. Official pi-tui includes `native/win32/prebuilds/win32-x64/win32-platform.node`: the client installation tree is not native-free. An arbitrary npm installation cannot therefore be treated as a portable SEA/single-file payload. SDK sealed headless entries bundle their JS closure and resource inventory; the Win32 terminal addon is not silently copied or loaded as an external addon by those entries. Platform-specific interactive Pi behavior is outside this headless packaging claim and requires its own packaging proof.
 
 pi-durable 1.0.1 ruling (2026-10-04, approved by Aimpact): admitted at exactly 1.0.1. Its shipped code is byte-identical to 1.0.0 (version-only change), and the closure was freshly attested at closureDigest `c954b59594650ce35affbcefd0c4c00aa9ce0827573b48c3200e5f4eb3ee4628`.
 
@@ -6164,10 +6180,10 @@ every supported runtime (Claude Code, Codex, agy and Pi).
   writes and Claude Code/Pi native shells go through Host approval). `main`
   coordinator Turns carry `coordinator: true` and follow the selected
   `RuntimeAdapterDescriptor.coordinator`. `'tools-off'` adapters (Claude Code,
-  ordinary Pi, Codex) disable native writes and use a read-only `McpLoopbackGateway`.
-  `'prompt-only'` (`agy`, runtime enforcement tracked in `#2874`) relies on
-  coordinator prompt, skills and post-run memory audit. The `main` action
-  schema excludes `confirmable_action`.
+  ordinary Pi, Codex, and `agy` on macOS) disable native writes and use a
+  read-only `McpLoopbackGateway`. `'prompt-only'` (`agy` on Linux and Windows)
+  relies on coordinator prompt, skills and post-run memory audit. The `main`
+  action schema excludes `confirmable_action`.
   - Read operations default to `allow`; write operations default to `ask`;
     `deny` refuses the tool before execution.
   - **Browser per-site first authorization**: the first access to a site
@@ -6425,7 +6441,10 @@ product meter. Downstream Hosts supply those extensions through
   `permissions.setToolDecision` atomically stores owner overrides in
   `host/permissions.json` (schema 3). The daemon resolves MCP tool rules for
   each offer using those decisions and the Bot's selected toolsets. Tool
-  approvals use the ordinary owner approval path.
+  approvals use the ordinary owner approval path. A tool of a plugin or of a
+  server added by address asks unless the owner decided otherwise. Its decision
+  is stored under the toolset's definition revision, so it never carries over
+  to another address with the same name.
 - [#2938](https://github.com/aimpact-inc/byok-sdk/issues/2938) removed request
   origin from K8 input, batching, Turn projections, offer admission and usage
   reports. K8 ledger format 10, hosted scope version 9 and switch export
@@ -6525,8 +6544,8 @@ provider selection without hardcoding any provider in the SDK or Host.
 - **Coordinator (`main`) model.** Use the first configured Host `models` key
   in this order: Bot override, App default, the Bot's own `model`. The selected
   adapter must declare `RuntimeAdapterDescriptor.coordinator`
-  (`'tools-off'` on Claude Code, ordinary Pi and Codex; `'prompt-only'` on agy,
-  runtime enforcement tracked in `#2874`). The Host checks capability at
+  (`'tools-off'` on Claude Code, ordinary Pi, Codex, and agy on macOS;
+  `'prompt-only'` on agy on Linux and Windows). The Host checks capability at
   configuration and at Turn freeze when runtime descriptors are available.
   Hosted scopes without descriptors rely on device admission. K8 records a
   `coordinator_unsupported` decline as `blocked` with `Unavailable coordinator runtime`.
@@ -7364,11 +7383,12 @@ still reach any file, network or local resource the OS user can.
 
 - **Per-offer write/shell disable for coordinator (`main`) Turns.** The daemon
   reads `coordinator: true` on an ordinary writer offer. For a `'tools-off'`
-  adapter (Claude Code, ordinary Pi, Codex), it disables native file-write and
-  shell tools and puts selected MCP servers behind a read-only `McpLoopbackGateway`.
-  `agy` declares `'prompt-only'` (`#2874`). The daemon declines before claim
-  with non-retryable `coordinator_unsupported` when the selected adapter omits
-  `coordinator` (ADR-057 D2, ADR-064 D6).
+  adapter (Claude Code, ordinary Pi, Codex, and `agy` on macOS), it disables
+  native file-write and shell tools and puts selected MCP servers behind a
+  read-only `McpLoopbackGateway`. `agy` declares `'prompt-only'` on Linux and
+  Windows. The daemon declines before claim with non-retryable
+  `coordinator_unsupported` when the selected adapter omits `coordinator`
+  (ADR-057 D2, ADR-064 D6).
 - **Resource folders and runtime-native sandboxes (ADR-057 D2).** Bot resource
   folders are supplied per reader offer via `DaemonOfferOptions.resourceFolders`
   (up to 32 entries of `{ path, access: 'read' | 'write' }` with absolute paths

@@ -16,9 +16,9 @@ use nsh_core::JsonValue;
 use nsh_core::element::desktop::{launch_at_login, quit, restart, set_launch_at_login};
 use nsh_core::element::{
     AlertDialogRequest, DialogAnswer, DialogButton, DialogButtonStyle, DialogReply, Os, blocking,
-    dialog, open_path, os, pick_paths, pick_save_path,
+    dialog, open_path, os,
 };
-use nsh_core::file_dialog::{FileFilter, OpenDialog, SaveDialog};
+use nsh_core::file_dialog::{FileDialog, FileFilter};
 use nsh_core::prelude::*;
 use zeroize::Zeroizing;
 
@@ -151,8 +151,8 @@ async fn handle_login_item_set(params: &JsonValue) -> Result<JsonValue, JsError>
     handle_login_item_set_with(os(), params, set_launch_at_login, launch_at_login).await
 }
 
-fn selected_path(paths: Option<Vec<PathBuf>>, picker: &str) -> Result<JsonValue, JsError> {
-    let Some(path) = paths.and_then(|paths| paths.into_iter().next()) else {
+fn selected_path(path: Option<PathBuf>, picker: &str) -> Result<JsonValue, JsError> {
+    let Some(path) = path else {
         return Ok(JsonValue::Null);
     };
     if !path.is_absolute() {
@@ -173,12 +173,11 @@ fn selected_path(paths: Option<Vec<PathBuf>>, picker: &str) -> Result<JsonValue,
 fn picker_selection_requires_an_absolute_utf8_path() {
     let picker = "Folder picker";
     assert_eq!(selected_path(None, picker).unwrap(), JsonValue::Null);
-    assert_eq!(selected_path(Some(vec![]), picker).unwrap(), JsonValue::Null);
-    let relative = selected_path(Some(vec![PathBuf::from("skill")]), picker).unwrap_err();
+    let relative = selected_path(Some(PathBuf::from("skill")), picker).unwrap_err();
     assert_eq!(relative.code(), Some("method_failed"));
     let absolute = std::env::current_dir().unwrap().join("skill");
     assert_eq!(
-        selected_path(Some(vec![absolute.clone()]), picker).unwrap(),
+        selected_path(Some(absolute.clone()), picker).unwrap(),
         serde_json::json!({ "path": absolute })
     );
 
@@ -186,7 +185,7 @@ fn picker_selection_requires_an_absolute_utf8_path() {
     {
         use std::os::unix::ffi::OsStringExt;
         let non_utf8 = absolute.join(std::ffi::OsString::from_vec(vec![0xff]));
-        let error = selected_path(Some(vec![non_utf8]), picker).unwrap_err();
+        let error = selected_path(Some(non_utf8), picker).unwrap_err();
         assert_eq!(error.code(), Some("method_failed"));
     }
 }
@@ -198,10 +197,11 @@ async fn handle_pick_file(params: &JsonValue) -> Result<JsonValue, JsError> {
                 .with_code("invalid_params"),
         );
     }
-    let paths = pick_paths(OpenDialog::files())
+    let path = FileDialog::new()
+        .open_file()
         .await
         .map_err(|err| JsError::Error(err).with_code("method_failed"))?;
-    selected_path(paths, "File picker")
+    selected_path(path, "File picker")
 }
 
 async fn handle_pick_folder(params: &JsonValue) -> Result<JsonValue, JsError> {
@@ -211,10 +211,11 @@ async fn handle_pick_folder(params: &JsonValue) -> Result<JsonValue, JsError> {
                 .with_code("invalid_params"),
         );
     }
-    let paths = pick_paths(OpenDialog::folders())
+    let path = FileDialog::new()
+        .open_folder()
         .await
         .map_err(|err| JsError::Error(err).with_code("method_failed"))?;
-    selected_path(paths, "Folder picker")
+    selected_path(path, "Folder picker")
 }
 
 /// The largest file `shell.saveFile` or `shell.print` writes: a report's CSV or print document is a few hundred KiB at
@@ -292,13 +293,16 @@ fn save_file_params_take_a_plain_csv_name_and_bounded_text() {
 async fn handle_save_file(params: &JsonValue) -> Result<JsonValue, JsError> {
     let (name, kind, text) = parse_save_file_params(params)?;
     let extension = Path::new(&name).extension().and_then(|extension| extension.to_str()).unwrap_or_default().to_ascii_lowercase();
-    let chosen = pick_save_path(SaveDialog::new().file_name(name).filter(FileFilter::new(kind, [extension])))
+    let chosen = FileDialog::new()
+        .file_name(name)
+        .filter(FileFilter::new(kind, [extension]))
+        .save_file()
         .await
         .map_err(|err| JsError::Error(err).with_code("method_failed"))?;
     let Some(path) = chosen else {
         return Ok(JsonValue::Null);
     };
-    let shown = selected_path(Some(vec![path.clone()]), "Save dialog")?;
+    let shown = selected_path(Some(path.clone()), "Save dialog")?;
     blocking(move || std::fs::write(&path, text.as_bytes()))
         .await
         .map_err(|err| JsError::Error(err.to_string()).with_code("method_failed"))?
@@ -394,7 +398,7 @@ async fn handle_print(params: &JsonValue, data_dir: Option<&Path>) -> Result<Jso
         .map_err(|err| JsError::Error(err.to_string()).with_code("method_failed"))?
         .map_err(|err| JsError::Error(format!("Could not write the print document: {err}")).with_code("method_failed"))?;
     open_path(path.clone()).await.map_err(|err| JsError::Error(err).with_code("method_failed"))?;
-    selected_path(Some(vec![path]), "shell.print")
+    selected_path(Some(path), "shell.print")
 }
 
 #[test]
@@ -711,24 +715,23 @@ pub(crate) async fn dispatch_call(
             open_path(page.path.clone())
                 .await
                 .map_err(|err| JsError::Error(err).with_code("method_failed"))?;
-            selected_path(Some(vec![page.path]), "shell.openPage")
+            selected_path(Some(page.path), "shell.openPage")
         }
         "shell.savePage" => {
             let page = blocking(move || router.page_file("shell.savePage", &params))
                 .await
                 .map_err(|err| JsError::Error(err.to_string()).with_code("method_failed"))?
                 .map_err(|err| JsError::Error(err.message).with_code(&err.code))?;
-            let chosen = pick_save_path(
-                SaveDialog::new()
-                    .file_name(page.name)
-                    .filter(FileFilter::new("HTML", ["html"])),
-            )
-            .await
-            .map_err(|err| JsError::Error(err).with_code("method_failed"))?;
+            let chosen = FileDialog::new()
+                .file_name(page.name)
+                .filter(FileFilter::new("HTML", ["html"]))
+                .save_file()
+                .await
+                .map_err(|err| JsError::Error(err).with_code("method_failed"))?;
             let Some(dest) = chosen else {
                 return Ok(JsonValue::Null);
             };
-            let shown = selected_path(Some(vec![dest.clone()]), "Save dialog")?;
+            let shown = selected_path(Some(dest.clone()), "Save dialog")?;
             let src = page.path;
             blocking(move || copy_page_file(&src, &dest))
                 .await

@@ -163,6 +163,18 @@ describe('syncTurn', () => {
     expect([waiting.status, ready.schemas.t1]).toEqual(['queued', undefined]);
   });
 
+  it('keeps the no-model guidance when the Host offers threads but no provider can start one', () => {
+    const s = state();
+    Object.assign(s.team.bots.main!, { autonomy: 'auto' });
+    const offer = outcomeOffer({ actions: { turn: ['open_thread', 'ask_user'] } });
+    const step = syncTurn(s, turn(s, { status: 'queued' }), facts(), { ...OPTIONS, offer, providers: [] }, () => {});
+    if (step?.kind !== 'freeze') throw new Error('The Turn did not freeze');
+    expect(s.schemas.t1!.properties).not.toHaveProperty('open_thread');
+    const prompt = (step.input.execution as { payload: { instruction: string } }).payload.instruction.split('\n\nRequest:\n')[0];
+    expect(prompt).not.toContain('open_thread');
+    expect(prompt).toContain('no AI model can take a thread right now');
+  });
+
   it('#881: freezes a prompt with only the offered actions in both team modes, and the full role prompt otherwise', () => {
     const prompt = (external: boolean, offer?: CheckedOffer) => {
       const s = state();

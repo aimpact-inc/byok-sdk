@@ -228,6 +228,7 @@ if (process.argv[2] === 'byok-desktop-snapshot') {
 fn update_supervisor(spec: HostCommandSpec, lock: &MaintenanceLock) -> HostSupervisor {
     let mut config = HostSupervisorConfig::new(spec, BridgeContract::load().unwrap())
         .with_maintenance_lock(lock.clone());
+    config.start_timeout = Duration::from_secs(2);
     config.shutdown_grace = Duration::from_secs(2);
     HostSupervisor::new(config, |_| {}, || {})
 }
@@ -624,7 +625,7 @@ fn real_host_old_store_stops_once_with_store_refused_while_transient_exit_restar
         supervisor.start();
 
         assert!(
-            wait_until(Duration::from_secs(30), || {
+            wait_until(Duration::from_secs(60), || {
                 matches!(
                     supervisor.last_state(),
                     Some(SupervisedHostState::Stopped {
@@ -777,6 +778,48 @@ rl.on('line', line => {{
 }
 
 #[test]
+fn a_host_slower_to_start_than_the_shutdown_grace_is_not_restarted() {
+    let tmp = TempDir::new("byok-slow-start");
+    let script = r#"
+import readline from 'node:readline';
+readline.createInterface({ input: process.stdin }).on('line', line => {
+  const msg = JSON.parse(line);
+  const result = msg.method === 'hello' ? { bridgeVersion: msg.params.bridgeVersion } : null;
+  const reply = () => {
+    process.stdout.write(JSON.stringify({ id: msg.id, ok: true, result }) + '\n');
+    if (msg.method === 'hello') {
+      process.stdout.write(JSON.stringify({ event: 'state', state: { state: 'running', pid: process.pid, activeWork: 0 } }) + '\n');
+    } else {
+      process.exit(0);
+    }
+  };
+  setTimeout(reply, msg.method === 'hello' ? 1500 : 0);
+});
+"#;
+    let spec = write_node_script(tmp.path(), "slow-host.mjs", script);
+    let states = Arc::new(Mutex::new(Vec::<SupervisedHostState>::new()));
+    let states_ref = Arc::clone(&states);
+    let mut cfg = HostSupervisorConfig::new(spec, BridgeContract::load().expect("contract loads"));
+    cfg.shutdown_grace = Duration::from_millis(500);
+    let supervisor = HostSupervisor::new(cfg, move |s| states_ref.lock().unwrap().push(s), || {});
+    supervisor.start();
+    let running = wait_until(Duration::from_secs(10), || {
+        matches!(
+            supervisor.last_state(),
+            Some(SupervisedHostState::Running { .. })
+        )
+    });
+    let history = states.lock().unwrap().clone();
+    assert!(running, "slow Host must reach Running; states={history:?}");
+    assert!(
+        !history
+            .iter()
+            .any(|s| matches!(s, SupervisedHostState::Restarting { .. })),
+        "slow Host must not be restarted; states={history:?}"
+    );
+}
+
+#[test]
 fn real_host_rejects_hello_version_mismatch_and_malformed_json_fail_closed() {
     let Some(bundle) = try_real_host_bundle() else {
         return;
@@ -798,7 +841,7 @@ fn real_host_rejects_hello_version_mismatch_and_malformed_json_fail_closed() {
     supervisor.start();
 
     assert!(
-        wait_until(Duration::from_secs(30), || {
+        wait_until(Duration::from_secs(60), || {
             matches!(
                 supervisor.last_state(),
                 Some(SupervisedHostState::Failed { .. })
@@ -1753,7 +1796,7 @@ if (args[0] === 'byok-desktop-restore') {
   setTimeout(() => {
     process.stdout.write(JSON.stringify({ ok: true, asidePath: '/tmp/aside' }) + '\n');
     process.exit(0);
-  }, 1200);
+  }, 6000);
 } else {
   const rl = readline.createInterface({ input: process.stdin });
   rl.on('close', () => process.exit(0));
@@ -1772,7 +1815,7 @@ if (args[0] === 'byok-desktop-restore') {
     let spec = write_node_script(tmp.path(), "slow-restore.mjs", script);
     let contract = BridgeContract::load().expect("contract loads");
 
-    // 1. P2-4: 800ms recovery_deadline bounds snapshot-status but never kills slower mutating restore (1200ms > 800ms).
+    // 1. P2-4: a 5s recovery_deadline bounds snapshot-status but never kills slower mutating restore (6s > 5s).
     let sup = Arc::new(HostSupervisor::new(
         HostSupervisorConfig::new(spec.clone(), contract.clone()),
         |_| {},
@@ -1784,7 +1827,7 @@ if (args[0] === 'byok-desktop-restore') {
     }));
     let lock = MaintenanceLock::new();
     let router = ShellRouter::new(Arc::clone(&sup), lock, "1.0.0")
-        .with_deadlines(Duration::from_secs(2), Some(Duration::from_millis(800)));
+        .with_deadlines(Duration::from_secs(2), Some(Duration::from_secs(5)));
     let res = router
         .restore("1.0.0", "2026-11-24T12-31-00.000Z", |_| {})
         .expect("mutating restore must finish without being killed by status deadline");

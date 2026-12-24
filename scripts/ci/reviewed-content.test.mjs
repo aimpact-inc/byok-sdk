@@ -844,6 +844,26 @@ test('client admits only the exact per-runtime adapter subpath export shapes', t
   }
 });
 
+test('#3438: only removing the published Cursor entry qualifies the client', t => {
+  const f = fixture(t), path = 'packages/client/package.json';
+  const kept = { '.': './dist/index.js', './adapters/grok': './dist/adapters/grok/grok-adapter.js' };
+  const cursor = { types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js' };
+  const write = entries => f.write(path, { ...f.manifest, exports: entries });
+  write({ ...kept, './adapters/cursor': cursor });
+  rebase(f, 'published Cursor entry');
+  write(kept);
+  const plan = selectImpact([path], f);
+  assert.ok(plan.dirs.includes('packages/client'));
+  assert.ok(plan.families.includes('npm-release-pack'));
+  write({ '.': kept['.'] });
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  write({ ...kept, './adapters/cursor': { ...cursor, import: kept['./adapters/grok'] } });
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  rebase(f, 'a different Cursor entry');
+  write(kept);
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+});
+
 test('#3081: watch-worker admits only adding the workspace core dependency', t => {
   const f = fixture(t), path = 'packages/watch-worker/package.json';
   const manifest = { name: '@byok-sdk/watch-worker', version: '0.52.0', dependencies: { '@byok-sdk/protocol': 'workspace:*' } };

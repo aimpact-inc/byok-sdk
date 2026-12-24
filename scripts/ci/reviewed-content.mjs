@@ -693,6 +693,14 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     };
     if (path === 'packages/client/package.json') {
       let admitted = false;
+      // #3438: qualify the client when the base still exports the retired Cursor adapter.
+      const cursor = './adapters/cursor';
+      if (!Object.hasOwn(after.exports ?? {}, cursor) && isDeepStrictEqual(before.exports?.[cursor], {
+        types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js',
+      })) {
+        delete before.exports[cursor];
+        admitted = true;
+      }
       for (const [key, entry] of Object.entries(newClientAdapterEntries)) {
         if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
           delete after.exports[key];

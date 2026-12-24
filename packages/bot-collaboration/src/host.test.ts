@@ -60,6 +60,17 @@ it('submits the exact images and compares ordered refs on input replay', async (
   expect(Object.values(fixture.ledger.snapshot().intents).map(intent => intent.taskId)).toEqual([taskId]);
 });
 
+it('gives an input owner authority unless the Host passes bot authority', async () => {
+  await setup();
+  const threadId = bot.mainThreadId();
+  const owner = await bot.input('owner-text', 'Hello', { threadId });
+  const host = await bot.input('host-text', 'Review the topics', { threadId, authority: 'bot' });
+  expect(bot.snapshot().turns[owner]).toMatchObject({ source: 'user', authority: 'owner' });
+  expect(bot.snapshot().turns[host]).toMatchObject({ source: 'user', authority: 'bot', root: host });
+  expect(await bot.input('host-text', 'Review the topics', { threadId, authority: 'bot' })).toBe(host);
+  await expect(bot.input('host-text', 'Review the topics', { threadId })).rejects.toThrow('Input identity conflict');
+});
+
 it('settles a collected image on recovery and continues with the next Turn in the FIFO', async () => {
   const options = await setup({ history: async () => { throw new Error('History is temporarily unavailable'); } });
   const image = await fixture.server.blobs.uploadInputImage({ bytes: PNG, contentType: 'image/png' });

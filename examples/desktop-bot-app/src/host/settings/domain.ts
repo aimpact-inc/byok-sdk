@@ -25,6 +25,7 @@ import type { DesktopMcpToolsetEntry, McpToolsetsFile, PluginEntrySource, SaveTo
 import { DAMAGED_SKILLS_MESSAGE } from './skills-controller.ts';
 import { SkillsDamagedError } from './skills-store.ts';
 import type { OpenedPluginsStore } from '../plugins/store.ts';
+import type { ConnectedServer } from '../permissions/tool-rules.ts';
 import type { ToolConnections } from '../tools/connections.ts';
 import { settingsFile, settingsStore, type DreamingSetting, type NextPromptSetting } from './store.ts';
 
@@ -407,17 +408,30 @@ export class McpToolsetsController {
     }
   }
 
+  /** Mirrors live observations only while the daemon is on the committed definitions. */
+  private status(): McpToolsetRegistryStatus {
+    const live = this.daemon.status().toolsets;
+    if (live.revision === this.committedStatus.revision) this.committedStatus = live;
+    return this.committedStatus;
+  }
+
+  /** The library's servers by name. A name that two toolsets use stands for neither, so its tools keep asking. */
+  connectedServers(): ConnectedServer[] {
+    const servers = this.status().toolsets.flatMap(({ id, definitionRevision, observedTools }) =>
+      serverNames(this.current.toolsets[id]?.config).map(server =>
+        ({ toolsetId: id, server, definitionRevision, tools: observedTools?.servers[server] ?? [] })));
+    return servers.filter(({ server }) => servers.filter(other => other.server === server).length === 1);
+  }
+
   private view(): ToolsetRegistryView {
     const bots = this.usePolicy().bots().filter(bot => !bot.archived);
-    const live = this.daemon.status().toolsets;
-    // Mirror live observations only while the daemon is on the committed definitions.
-    if (live.revision === this.committedStatus.revision) this.committedStatus = live;
+    const status = this.status();
     return {
-      revision: this.committedStatus.revision,
+      revision: status.revision,
       ...(this.selectableProducts.length ? { productToolsets: this.selectableProducts.map(({ id, label, description }) => ({
         id, label, ...(description === undefined ? {} : { description })
       })) } : {}),
-      toolsets: this.committedStatus.toolsets.map(({ id, definitionRevision, observation, observedTools }) => {
+      toolsets: status.toolsets.map(({ id, definitionRevision, observation, observedTools }) => {
         const { config, source } = this.current.toolsets[id]!;
         const { state, ...details } = observation ?? { state: 'unobserved' as const };
         return {

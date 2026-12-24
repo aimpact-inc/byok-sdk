@@ -33,6 +33,8 @@ owns the only Agent-home composition rule:
         codex/                         Codex agentUserContext 'excluded' only; kept until the Host removes the home
           sessions/                    Codex rollouts of this Agent's threads, linked into each task's CODEX_HOME
           archived_sessions/
+        agy/                           macOS agy coordinator (`tools-off`) only
+          antigravity-cli/             rewritten deny-rule settings.json plus coordinator conversations
       ...                             opaque Agent files
 ```
 
@@ -135,7 +137,7 @@ until it has one. TTLs are `storage.retention.ttlMs[<class>]`.
 | `session-ledger` | TTL 30 days by last append | SDK, idle home |
 | `terminal-evidence` | TTL 30 days by last append | SDK, idle home |
 | `pi-session-dir` | TTL 31 days by last write; at least `session-ledger` plus one day | SDK |
-| `agy-session-store` | TTL 31 days by last write; with a keyed `AgyAdapter` (`home` + `resolveKey`), at least `session-ledger` plus one day | SDK |
+| `agy-session-store` | TTL 31 days by last write (or `session-ledger` plus one day if longer) | SDK |
 | `codex-session-store` | TTL 31 days by last write (or `session-ledger` plus one day if longer), kept while the thread's ledger lives | SDK, idle home |
 | `grok-session-store` | TTL 31 days by a session folder's newest write (or `session-ledger` plus one day if longer), kept while the session's ledger lives | SDK, idle home |
 | `agent-home-lease` | 1 per home | SDK |
@@ -191,14 +193,17 @@ resume whose file was already reclaimed fails like a resume of an expired ledger
 `agy-session-store` is `<home>/.gemini/antigravity-cli` of the keyed `AgyAdapter`
 (`home` + `resolveKey`, `byok` lane). Native-lane agy runs use the user's own
 `~/.gemini/antigravity-cli` and belong to `runtime-session-external`: the SDK
-never brands, measures, or sweeps the user's native store. One keyed session
+never brands, measures, or sweeps the user's native store. On macOS, an agy
+coordinator start (`disableNativeWriteTools: true`) puts its rewritten
+`settings.json` and conversations under `<Agent home>/.byok/agy/antigravity-cli`,
+which this class also covers while the home is idle. One session
 goes as a unit once its `conversations/<id>.db` is older than the TTL: that
 file with its `-wal` and `-shm`, `brain/<id>/` and `annotations/<id>.pbtxt`.
 Files in `implicit/` and `log/` go by their own last write. Settings and the
 rest stay, and `conversation_summaries.db` keeps its rows. A keyed resume holds
 a lease the sweep cannot take, and the sweep rechecks the last write under that
-lease. A daemon with a keyed `AgyAdapter` holds the TTL to the same
-`session-ledger` lower bound as `pi-session-dir`.
+lease. The default TTL and its `session-ledger` lower bound are those of
+`codex-session-store`.
 
 `codex-session-store` is the Codex rollouts that `agentUserContext: 'excluded'`
 keeps in `<home>/.byok/codex/sessions` and `archived_sessions`. A

@@ -227,4 +227,27 @@ defineRuntimeCases(`codex runtime cases (${target.mode} ${target.expectedVersion
     expect(homes).toHaveLength(2);
     for (const entries of homes) expect(entries).not.toContain('memories');
   })],
+  'codex.mcp.mediated': ['a server whose calls the Host gateway authorizes runs a tool without a grant, in the writable and in the read-only sandbox', check(async () => {
+    const destructive = { annotations: { destructiveHint: true, openWorldHint: true } };
+    for (const [label, sandbox] of [
+      ['write', (workspace: string) => ({ resourceFolders: [workspace] })], ['read', () => ({ disableNativeWriteTools: true })],
+    ] as const) {
+      const box = await createSandbox(`codex-mediated-${label}`);
+      const recorder = await fileEgress();
+      const provider = await startLoopbackProvider('openai-responses', callOnceThenReply(mcpTool('host', 'submit_result'), { summary: label }));
+      try {
+        const home = path.join(box.home, '.codex');
+        await fs.mkdir(home);
+        const receipt = path.join(box.root, 'host.jsonl');
+        const host = await writeSubmitResultServer(box.root, receipt, 'submit_result', destructive);
+        await runTurn(adapter(), 'Call the submit_result tool, then finish.', {
+          workspaceDir: box.workspace, agentHome: box.workspace, env: await writeUserHome(box, home, provider.baseUrl, recorder.env),
+          mcpServers: { host }, mediatedMcpServers: new Set(['host']), ...sandbox(box.workspace),
+        });
+        expect(await readReceipt(receipt)).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: label } })]);
+      } finally {
+        await provider.close();
+      }
+    }
+  })],
 });

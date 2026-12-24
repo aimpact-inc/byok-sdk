@@ -8,10 +8,11 @@ export type ToolDecision = 'allow' | 'ask' | 'deny';
 export interface HostToolView {
   readonly server: string;
   readonly tool: string;
-  /** `browser` / `desktop` are the effects drivers; `product` a product toolset (`toolsetId` names it). */
-  readonly family: 'browser' | 'desktop' | 'product';
+  /** `browser` / `desktop` are the effects drivers; `product` a product toolset, `connected` one from the Tools library. */
+  readonly family: 'browser' | 'desktop' | 'product' | 'connected';
   readonly toolsetId: string;
-  readonly access: 'read' | 'write' | 'high-risk';
+  /** Absent for a `connected` tool: the Host does not know what it touches. */
+  readonly access?: 'read' | 'write' | 'high-risk';
   /** From the tool's classification: effects tools run (their runner owns first-use grants), product reads per spec. */
   readonly defaultDecision: ToolDecision;
   readonly decision: ToolDecision;

@@ -7,7 +7,7 @@ appliesTo:
   - component.sdk.client-execution
 ---
 
-# ADR-0092：runtime 协议驱动来自公开 npm 包 `@botiverse/oar`
+# ADR-0093：runtime 协议驱动来自公开 npm 包 `@botiverse/oar`
 
 > **来源**：[#3439](https://github.com/aimpact-inc/byok-sdk/issues/3439)。
 > **取代**：已同提交删除的 `ADR-0051`（OAR fork 作为 runtime 协议驱动的来源）。

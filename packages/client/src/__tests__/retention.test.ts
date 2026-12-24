@@ -6,7 +6,7 @@ import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtu
 import { FRESH_OFFER, freshOfferEgressDeps } from './fixtures/fresh-offer';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
 import { acquirePiSessionRetention, acquirePiSessionWriter } from '../util/pi-session-retention';
-import { acquireAgySessionRetention, brandAgySessionStore } from '../util/agy-session-retention';
+import { acquireAgySessionRetention } from '../util/agy-session-retention';
 import { RETENTION_LIMITS, runtimeReclaimedBytes, type RetentionLimits } from '../daemon/retention/runtime-accounting';
 import { acquirePathMutationGate, PathMutationGateBusyError } from '../util/path-mutation-gate';
 import { projectResolvedSkills } from '../daemon/skill-projection';
@@ -26,7 +26,6 @@ import { createRetentionRegistry } from '../daemon/retention/producers';
 import { RetentionSweeper } from '../daemon/retention/sweeper';
 import { StoragePressure } from '../daemon/retention/pressure';
 import { LocalStorageConfigError, resolveStorageConfig, type StorageBudgetInput } from '../daemon/retention/config';
-import { assertAgySessionStoreTtl } from '../daemon/create-daemon/support';
 import { EXPIRING_CLASS_IDS, PROTECTED_CLASS_BOUNDS, PROTECTED_CLASS_IDS, RetentionRegistry, type SweepBudget, type RetentionClassId, type ClassUsage, type ClassAuthority, type ExpiringClassId, type ProtectedClassId } from '../daemon/retention/registry';
 import { createDaemonWithAdapters } from '../daemon/create-daemon';
 import { createSupportBundle } from '../diagnostics/support-bundle';
@@ -970,6 +969,18 @@ it('agy cleanup expires one session as a unit, keeps a leased or recent one, and
  expect(await exists(path.join(dir,'settings.json'))).toBe(true);
  await lease.release();await f.sweeper.runPass('periodic');expect(await exists(sessionFiles(leased)[0]!)).toBe(false);
 });
+it('agy cleanup expires coordinator conversations in an idle Agent home',async()=>{
+ const {home,binding,directory}=await idleHome(),store=path.join(directory,'.byok','agy','antigravity-cli');
+ const conversation=(digit:string)=>path.join(store,'conversations',`${digit.repeat(8)}-0000-4000-8000-000000000000.db`);
+ const settings=path.join(store,'settings.json'),oldOne=conversation('1'),recent=conversation('2');
+ await fs.mkdir(path.dirname(oldOne),{recursive:true});
+ for(const file of [oldOne,recent,settings])await fs.writeFile(file,'x');
+ for(const file of [oldOne,settings])await stamp(file,EXPIRED);await stamp(recent,FRESH);
+ const f=await fixture({home});await f.sweeper.runPass('periodic');expect(await exists(oldOne)).toBe(true);
+ await binding.lease.release();await f.sweeper.runPass('periodic');
+ expect(await Promise.all([oldOne,recent,settings].map(exists))).toEqual([false,true,true]);
+ expect(usage(f,'agy-session-store')).toMatchObject({measured:true});expect(f.failures).toEqual([]);
+});
 it('Pi cleanup rechecks last write after selection, and preserves header ids that disagree with filenames',async()=>{
  const dir=testScratchRoot(),refreshed=path.join(dir,piSession('a')),mismatch=path.join(dir,piSession('b'));
  await fs.writeFile(refreshed,'{}\n');await stamp(refreshed,EXPIRED);
@@ -1012,8 +1023,8 @@ it('Pi session TTL defaults to 31 days and must outlive the session-ledger TTL b
  const store=testScratchRoot(),config=resolveStorageConfig(store);
  expect([config.ttlMs['pi-session-dir'],config.ttlMs['terminal-evidence']]).toEqual([31*DAY,30*DAY]);
  expect(resolveStorageConfig(store,{retention:{ttlMs:{'session-ledger':0,'pi-session-dir':DAY}}}).ttlMs['pi-session-dir']).toBe(DAY);
- const agy={};brandAgySessionStore(agy,store);
- expect(()=>assertAgySessionStoreTtl(resolveStorageConfig(store,{retention:{ttlMs:{'agy-session-store':30*DAY}}}).ttlMs,[agy])).toThrow('DaemonConfig.storage.retention.ttlMs.agy-session-store');
+ expect(()=>resolveStorageConfig(store,{retention:{ttlMs:{'agy-session-store':30*DAY}}})).toThrow("DaemonConfig.storage.retention.ttlMs.agy-session-store must be at least retention.ttlMs['session-ledger'] plus one day");
+ expect(resolveStorageConfig(store,{retention:{ttlMs:{'session-ledger':45*DAY,'pi-session-dir':46*DAY}}}).ttlMs['agy-session-store']).toBe(46*DAY);
  expect(()=>resolveStorageConfig(store,{retention:{ttlMs:{'pi-session-dir':30*DAY}}})).toThrow("DaemonConfig.storage.retention.ttlMs.pi-session-dir must be at least retention.ttlMs['session-ledger'] plus one day");
  expect(()=>resolveStorageConfig(store,{retention:{ttlMs:{'session-ledger':60*DAY}}})).toThrow('DaemonConfig.storage.retention.ttlMs.pi-session-dir');
  expect(resolveStorageConfig(store).ttlMs['codex-session-store']).toBe(31*DAY);

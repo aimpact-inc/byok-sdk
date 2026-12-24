@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { addTurn, type Question } from './turn';
+import { addTurn, isOwnerAnswer, type Question } from './turn';
 import { addMainThread, addThread, mainThreadId, ownerThreadId } from './threads';
 import { expireQuestions, questionDue, recordQuestionAnswer, type QuestionState } from './questions';
 
@@ -46,13 +46,13 @@ it('ADR-0082: expireQuestions answers overdue expiring questions with default, r
   expect(expireQuestions(state, 600_999, publish)).toEqual([]);
   expect(state.questions.q1.answer).toBeUndefined();
 
-  // At expiresAt: answers with expires.default, records answeredBy: 'expiry' and answeredAt, creates owner-authority answer Turn, publishes answered projection.
+  // At expiresAt: answers with expires.default, records answeredBy: 'expiry' and answeredAt, inserts the answer Turn under the asking root, publishes answered projection.
   expect(expireQuestions(state, 601_000, publish)).toEqual(['q1']);
   expect(state.questions.q1).toMatchObject({ answer: 'b', answeredBy: 'expiry', answeredAt: 601_000 });
   const answerTurnId = hash(['answer', 'q1']);
   expect(state.turns[answerTurnId]).toMatchObject({
     id: answerTurnId,
-    root: answerTurnId,
+    root: 't1',
     source: 'answer',
     botId: 'main',
     threadId: work,
@@ -108,4 +108,24 @@ it('ADR-0082: skips non-expiring, text, closed-thread, closed-question, archived
   for (const id of ['noExpiry', 'textQ', 'closedQ', 'closedT', 'archivedBot', 'suspendedBot']) {
     expect(state.questions[id]!.answer, id).toBeUndefined();
   }
+});
+
+it('ADR-0082: an expiry default keeps the root, budget and authority of the asking Turn; an owner answer starts its own root', () => {
+  const { state, work } = setup();
+  addTurn(state, { id: 'w1', root: 'w1', source: 'watch', request: 'Hit', botId: 'main', threadId: work, authority: 'bot' });
+  state.questions.expired = { id: 'expired', turnId: 'w1', value: expiringAsk(), expiresAt: 500 };
+  state.questions.answered = { id: 'answered', turnId: 'w1', value: expiringAsk(), expiresAt: 900 };
+  const budgets = Object.keys(state.budgets);
+
+  expect(expireQuestions(state, 500, () => {})).toEqual(['expired']);
+  const continuation = state.turns[hash(['answer', 'expired'])]!;
+  expect(continuation).toMatchObject({ root: 'w1', authority: 'bot', threadId: work });
+  expect(isOwnerAnswer(continuation)).toBe(false);
+  expect(Object.keys(state.budgets)).toEqual(budgets);
+
+  recordQuestionAnswer(state, state.questions.answered, 'a', 'owner', 600, () => {});
+  const answer = state.turns[hash(['answer', 'answered'])]!;
+  expect(answer).toMatchObject({ root: answer.id, authority: 'owner', threadId: work });
+  expect(isOwnerAnswer(answer)).toBe(true);
+  expect(Object.keys(state.budgets)).toEqual([...budgets, answer.id]);
 });

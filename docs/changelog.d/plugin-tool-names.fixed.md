@@ -1,0 +1,1 @@
+- **Fixed (client).** The tools of a toolset server are recorded when Claude or Codex lists them, so a Host can offer a decision per tool on these runtimes too. Before, only runtimes that have the daemon list the tools first recorded them.

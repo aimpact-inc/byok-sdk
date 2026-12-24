@@ -165,9 +165,12 @@ describe('Pi execution record through TaskRunner and a fake Pi process', () => {
     expect(records).toMatchObject([{ status: 'partial', gaps: [{ reason: 'decode_dropped', count: 1 }] }]);
   });
 
-  it('records a process killed mid-frame as partial: unpaired call, dropped half frame, early stream end', async () => {
+  it('records an interrupted tool result as partial and prevents a whole-task retry', async () => {
     const { sent, records } = await runPi('killed');
-    expect(terminal(sent)).toMatchObject({ type: 'task.fail', payload: { retryable: true } });
+    expect(terminal(sent)).toMatchObject({
+      type: 'task.fail',
+      payload: { retryable: false, failure: { class: 'runtime_exited' } },
+    });
     expect(records).toEqual([{
       taskId: TASK_ID, terminal: 'failed', status: 'partial', source: 'event-stream',
       gaps: [{ reason: 'unpaired_tool_call', count: 1 }, { reason: 'decode_dropped', count: 1 }, { reason: 'stream_ended_early', count: 1 }],
