@@ -1,0 +1,1 @@
+- **Changed (desktop, #3502).** The app converts `host/mcp-toolsets.json` from schema version 2 to 3 on the first start and drops the stored `exposure` setting. An earlier app version cannot read the converted file.
