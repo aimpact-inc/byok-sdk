@@ -7,7 +7,7 @@ import { isReaderRunName, type AgentHomeAccessMode } from '../../agent-home-read
 import { SkillRegistry, type ResolvedSkillSnapshot } from '../skill-registry.js';
 import type { OfferPhaseContext } from './support.js';
 import { outboundErrorMessage } from '../outbound-error.js';
-import { hostDeclineSender, offeredPreparation, settledOrWithdrawn } from './support.js';
+import { homeAdmissions, hostDeclineSender, offeredPreparation, settledOrWithdrawn } from './support.js';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/protocol/constants';
 import type { TaskRunner } from '../task-runner.js';
 import type { DaemonOfferOptions } from '../create-daemon.js';
@@ -41,6 +41,15 @@ export function offerHasOwner(this: TaskRunner, taskId: string): boolean {
     || hostFor(this).current(taskId) !== undefined;
 }
 
+/**
+ * The withdrawn offers (cancel or startup deadline) that can still hold this home. Their admission signal
+ * is aborted; an offer that became an active task has none here, so `homeFinalizations` never counts it too.
+ */
+function withdrawnAdmissions(this: TaskRunner, reservationKey: string): Promise<void>[] {
+  return [...homeAdmissions.get(this) ?? []].flatMap(([taskId, held]) =>
+    held.reservationKey === reservationKey && this['inFlightBlobAborts'].get(taskId)?.signal.aborted ? [held.settled] : []);
+}
+
 export async function reserveOfferHome(
   this: TaskRunner,
   phase: OfferPhaseContext,
@@ -71,13 +80,15 @@ export async function reserveOfferHome(
   // holds its lease until `finishOnce` releases it after `Session.close()`,
   // the terminal commit and the memory snapshot. A Host that offers the
   // same home right after observing that terminal would otherwise race the
-  // release. So when the count is at the limit and enough of it belongs to
-  // this runner's Attempts that are already finishing (finalization started
-  // and an in-flight finalization attempt), admission waits ONCE for those
-  // attempts to settle (or for the offer to be withdrawn), then recounts
-  // from the lease registry and reserves or declines exactly as without the
-  // wait. A finished Attempt with no in-flight finalization (failed
-  // disposal, retained ownership) is a live holder and is never waited on.
+  // release. A withdrawn offer is the same case: the Host saw the cancel at
+  // once, and this device holds the home until `handleOffer` has unwound.
+  // So when the count is at the limit and enough of it belongs to withdrawn
+  // offers or to this runner's Attempts that are already finishing
+  // (finalization started and an in-flight finalization attempt), admission
+  // waits ONCE for those to settle (or for this offer to be withdrawn), then
+  // recounts and reserves or declines exactly as without the wait. A finished
+  // Attempt with no in-flight finalization (failed disposal, retained
+  // ownership) is a live holder and is never waited on.
   // Once offers are stopping, there is no wait at all.
   // The lease registry stays the only admission authority; the wait only
   // decides when to read it.
@@ -123,13 +134,13 @@ export async function reserveOfferHome(
   let active = countHome();
   // A daemon that is stopping never parks an offer: `stopAcceptingOffers`
   // aborts only the admission signals that existed when it ran, so an offer
-  // that arrived after it would otherwise wait on a finishing Attempt.
+  // that arrived after it would otherwise wait on a finishing holder.
   if (!this['stoppingOffers']) {
-    const waitFor = new Set<Promise<boolean>>();
+    const waitFor = new Set<Promise<unknown>>();
     if (active >= limit) {
-      const finishing = this['homeFinalizations'](canonicalHome, homeAccess);
+      const finishing = [...this['homeFinalizations'](canonicalHome, homeAccess), ...withdrawnAdmissions.call(this, reservationKey)];
       if (finishing.length > 0 && active - finishing.length < limit) {
-        for (const attempt of finishing) waitFor.add(attempt);
+        for (const holder of finishing) waitFor.add(holder);
       }
     }
     // Resumed readers below the concurrency cap still share one execution
