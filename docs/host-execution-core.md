@@ -201,10 +201,10 @@ Keep input, attempt observation and canonical device terminal for each execution
 Give each intent exactly one conclusion.
 Advance generation only after one of these terminals:
 
-- `task.decline` with code `agent_home_writer_busy` or `agent_home_reader_busy`.
+- `task.decline` with `retryable: true`, whatever its `code` is. A decline without the field is final.
 - `task.fail` when the source policy permits retry and the terminal does not prohibit it.
 
-Never parse reason text to classify busy. Permanent declines (including
+Never decide a retry by `code` or reason text. Permanent declines (including
 `reader_session_unavailable` on a `memory-reader` resume offer) settle
 `declined` without retrying automatically; a Host that falls back to a fresh
 session (such as K8's `retryDeclinedResume` in both local and hosted hosts)

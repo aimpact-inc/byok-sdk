@@ -5480,7 +5480,10 @@ Cloud `readTaskResult` and the embedded `TaskResult` (`tasks.get().result`,
 `handle.result()`) copy the code verbatim (#496). If the code is absent, these
 projections omit it. Hosts classify busy through this code on the cloud result,
 the embedded `TaskResult` or the canonical `tasks.deviceTerminal` envelope.
-Hosts never parse `reason` for classification. A failed task's runtime
+Hosts never parse `reason` for classification. The execution core does not
+decide a retry by the code: a pre-claim decline runs again, within the attempts,
+delays and deadline of its intent, only when the device sent `retryable: true`.
+A failed task's runtime
 failure class is copied the same way, as `TerminalResult.failure` and
 `TaskResult.failure` (#869). The `task.decline.code` field
 landed as an additive optional field on wire v2 and is carried unchanged on
