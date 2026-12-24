@@ -167,7 +167,7 @@ describe('custody child', () => {
 
     // A credential change that never finished: the registry reports it, and the list shows it.
     const store = new SqliteProviderProfileStore({ path: keysDb });
-    await store.markPending({ profileRef: 'writer', operation: 'configure', requestId: null, requestDigest: null, operationGeneration: null, since: new Date().toISOString() });
+    await store.markPending({ profileRef: 'writer', operation: 'configure', since: new Date().toISOString() });
     await store.close();
     expect((await listFromCustody(secrets)).find(status => status.profile_ref === 'writer')?.configuration_pending).toBe(true);
   });

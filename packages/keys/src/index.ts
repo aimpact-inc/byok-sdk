@@ -138,8 +138,6 @@ export { listProviderProfileSecretNames, removeRetiredProviderCredentials } from
 
 export {
   PROVIDER_CONFIGURATION_LOCK_WAIT_MS,
-  PROVIDER_CUSTODY_RECEIPT_LIMIT,
-  PROVIDER_PROVISIONING_REJECTIONS,
   withConfigurationLock,
 } from './custody.js';
 export type {
@@ -147,31 +145,7 @@ export type {
   ProviderCustodyCommit,
   ProviderCustodyOperation,
   ProviderCustodyPending,
-  ProviderCustodyReceipt,
-  ProviderProvisioningBinding,
-  ProviderProvisioningRejection,
-  ProviderProvisioningResult,
 } from './custody.js';
-
-export { DEVICE_SEALING_SECRET_NAME, DeviceSealingKeyStore } from './device-sealing-key.js';
-export type {
-  DeviceSealingEnrollment,
-  DeviceSealingKey,
-  DeviceSealingSecretName,
-} from './device-sealing-key.js';
-
-export {
-  PROVIDER_PROVISIONING_MAX_CLOCK_SKEW_MS,
-  applySealedProviderProvisioning,
-  readSealedProvisioningResult,
-} from './sealed-provisioning.js';
-export type {
-  ApplySealedProviderProvisioningOptions,
-  ProviderProvisioningIdentitySnapshot,
-  SealedProvisioningReadback,
-  ProviderProvisioningCutPoint,
-  ProviderProvisioningFaultSeam,
-} from './sealed-provisioning.js';
 
 export { discoverProviderModels } from './model-discovery.js';
 export type { DiscoveredModel, ModelDiscoveryConnection } from './model-discovery.js';

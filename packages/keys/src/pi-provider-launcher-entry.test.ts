@@ -297,8 +297,7 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
     const writer = new SqliteProviderProfileStore({ path: f.profileDb });
     try {
       await writer.markPending({
-        profileRef: f.profile.profile_ref, operation: 'configure', requestId: 'r1',
-        requestDigest: `sha256:${'3'.repeat(64)}`, operationGeneration: 2, since: timestamps.created_at,
+        profileRef: f.profile.profile_ref, operation: 'configure', since: timestamps.created_at,
       });
     } finally { await writer.close(); }
     const createSecretStore = vi.fn(() => hostKeychain(HOST_PREFIX).store);

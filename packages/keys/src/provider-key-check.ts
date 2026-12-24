@@ -6,13 +6,11 @@ import { OpenAiCompatibleChatClient } from './openai-client.js';
 import type { ModelProviderProfile } from './provider-profile.js';
 
 /**
- * Closed set of key-check outcomes (D13, A10), using the protocol key-check
- * strings 1:1 (proven by the same alignment check). `credential_rejected`
- * means only an explicit credential rejection (HTTP 401); a check is a hint
- * and never a readiness decision.
+ * Closed set of key-check outcomes. `credential_rejected` means only an
+ * explicit credential rejection (HTTP 401); a check is a hint and never a
+ * readiness decision.
  */
 export const PROVIDER_KEY_CHECK_OUTCOMES = [
-  'not_run',
   'ok',
   'credential_rejected',
   'rate_limited',
@@ -33,10 +31,9 @@ export interface ProviderKeyCheckOptions {
 }
 
 /**
- * A bounded live check with a just-provisioned key (plan D13, A10). An
- * OpenAI-compatible reasoning-only length response can cause one retry.
- * Both requests share this check's deadline. The result
- * is a hint for the UI, never a readiness decision, and is a closed-set code:
+ * A bounded live check of one provider key. An OpenAI-compatible
+ * reasoning-only length response can cause one retry. Both requests share this
+ * check's deadline. The result is a hint for the UI, never a readiness decision, and is a closed-set code:
  *
  * - `credential_rejected` only for an explicit credential rejection (HTTP 401);
  * - 403 and model-not-found → `model_not_permitted`;
@@ -53,7 +50,7 @@ export async function checkProviderKey(
   profile: ModelProviderProfile,
   secret: string,
   options: ProviderKeyCheckOptions = {},
-): Promise<Exclude<ProviderKeyCheckOutcome, 'not_run'>> {
+): Promise<ProviderKeyCheckOutcome> {
   const sessionId = profile.provider_kind === 'opencode-go' ? crypto.randomUUID() : undefined;
   const fetchImpl: ProviderFetch | undefined = sessionId === undefined ? options.fetchImpl : (input, init) => {
     const headers = new Headers(init?.headers);
@@ -80,7 +77,7 @@ export async function checkProviderKey(
 export function classifyProviderKeyCheckFailure(
   error: unknown,
   timedOut: boolean,
-): Exclude<ProviderKeyCheckOutcome, 'not_run' | 'ok'> {
+): Exclude<ProviderKeyCheckOutcome, 'ok'> {
   if (timedOut) return 'timeout';
   if (error instanceof ByokKeysError) {
     switch (error.code) {

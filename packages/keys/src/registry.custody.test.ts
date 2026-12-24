@@ -4,7 +4,6 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PROVIDER_CUSTODY_RECEIPT_LIMIT } from './custody';
 import { ByokKeysError } from './errors';
 import { PI_MODEL_FIXTURE } from './fixtures/pi-model-config';
 import {
@@ -291,7 +290,7 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
 
   it('an interrupted change blocks readers and secret-less writers until a key is supplied', async () => {
     await registry().configure(OPENAI, OLD_KEY);
-    await profiles.markPending({ profileRef: 'openai', operation: 'configure', requestId: null, requestDigest: null, operationGeneration: null, since: '2026-09-28T05:00:00.000Z' });
+    await profiles.markPending({ profileRef: 'openai', operation: 'configure', since: '2026-09-28T05:00:00.000Z' });
 
     await expect(registry().get('openai')).resolves.toMatchObject({ configuration_pending: true });
     await expect(registry().resolveDefaultModelProvider()).rejects.toMatchObject({ code: 'PROVIDER_CONFIGURATION_PENDING' });
@@ -441,49 +440,36 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
     await expect(registry().setDefaultModelProvider('missing')).rejects.toMatchObject({ code: 'PROVIDER_NOT_CONFIGURED' });
   });
 
-  it('remove goes through the same pending path and keeps the watermark tombstone', async () => {
+  it('remove goes through the same pending path', async () => {
     await registry().configure(OPENAI, OLD_KEY);
-    await profiles.commitCustody({
-      profileRef: 'openai',
-      mutation: { kind: 'none' },
-      clearPending: false,
-      receipt: {
-        requestId: 'req-7', profileRef: 'openai', operationGeneration: 7, requestDigest: `sha256:${'1'.repeat(64)}`,
-        result: {
-          requestId: 'req-7', requestDigest: `sha256:${'1'.repeat(64)}`, operation: 'replace_secret', operationGeneration: 7, outcome: 'applied', code: null,
-          profileRef: 'openai', binding: null, secretConfigured: true, keyCheck: 'not_run',
-        },
-      },
-    });
     const markSpy = vi.spyOn(profiles, 'markPending');
     await expect(registry().delete('openai')).resolves.toBe(true);
     expect(markSpy).toHaveBeenCalledWith(expect.objectContaining({ operation: 'delete' }));
     await expect(profiles.get('openai')).resolves.toBeUndefined();
     await expect(profiles.getPending('openai')).resolves.toBeUndefined();
     await expect(credentials.has(modelProviderSecretName('openai'))).resolves.toBe(false);
-    await expect(profiles.getOperationWatermark('openai')).resolves.toBe(7);
   });
 
-  // 259 real SQLite custody commits (~50 ms locally): an explicit budget for slow hosted runners.
-  it('retains at most the receipt limit, evicting oldest first, while the watermark only rises', async () => {
-    for (let generation = 1; generation <= PROVIDER_CUSTODY_RECEIPT_LIMIT + 3; generation += 1) {
-      await profiles.commitCustody({
-        profileRef: 'openai',
-        mutation: { kind: 'none' },
-        clearPending: false,
-        receipt: {
-          requestId: `req-${generation}`, profileRef: 'openai', operationGeneration: generation, requestDigest: `sha256:${'2'.repeat(64)}`,
-          result: {
-            requestId: `req-${generation}`, requestDigest: `sha256:${'2'.repeat(64)}`, operation: 'delete', operationGeneration: generation, outcome: 'applied', code: null,
-            profileRef: 'openai', binding: null, secretConfigured: false, keyCheck: 'not_run',
-          },
-        },
-      });
-    }
-    await expect(profiles.getReceipt('req-3')).resolves.toBeUndefined();
-    await expect(profiles.getReceipt('req-4')).resolves.toBeDefined();
-    await expect(profiles.getOperationWatermark('openai')).resolves.toBe(PROVIDER_CUSTODY_RECEIPT_LIMIT + 3);
-  }, 60_000);
+  it('opens a store with the records of Host requests; an interrupted one stays refused until a new key', async () => {
+    await registry().configure(OPENAI, OLD_KEY);
+    await profiles.close();
+    const { DatabaseSync } = await import('node:sqlite');
+    const digest = `sha256:${'1'.repeat(64)}`;
+    const raw = new DatabaseSync(dbPath);
+    raw.prepare('INSERT INTO provider_custody_pending VALUES (?, ?, ?, ?, ?, ?)').run('openai', 'update_model', 'req-2', digest, 2, '2026-09-28T05:00:00.000Z');
+    raw.prepare('INSERT INTO provider_custody_reservation VALUES (?, ?, ?, ?)').run('req-2', digest, 'openai', 2);
+    raw.prepare('INSERT INTO provider_custody_watermark VALUES (?, ?)').run('openai', 2);
+    raw.prepare('INSERT INTO provider_custody_receipt (request_id, profile_ref, operation_generation, request_digest, result) VALUES (?, ?, ?, ?, ?)')
+      .run('req-1', 'openai', 1, digest, '{}');
+    raw.close();
+
+    profiles = new SqliteProviderProfileStore({ path: dbPath });
+    await expect(registry().get('openai')).resolves.toMatchObject({ secret_configured: true, configuration_pending: true });
+    await expect(registry().resolveDefaultModelProvider()).rejects.toMatchObject({ code: 'PROVIDER_CONFIGURATION_PENDING' });
+    await registry().replaceSecret('openai', NEW_KEY);
+    await expect(registry().get('openai')).resolves.toMatchObject({ secret_configured: true, configuration_pending: false });
+    await expect(registry().resolveDefaultModelProvider()).resolves.toBeDefined();
+  });
 
   it('creates an owner-only lock file and a read-only store refuses a database without custody tables', async () => {
     expect(statSync(providerConfigurationLockPath(dbPath)).mode & 0o777).toBe(0o600);
@@ -513,7 +499,7 @@ describe('launcher custody snapshot (A4)', () => {
 
   it('refuses while pending, after the profile changed, and after it was removed', async () => {
     const { store, keys, subject, profile } = await setup();
-    await store.markPending({ profileRef: 'openai', operation: 'configure', requestId: 'r', requestDigest: `sha256:${'3'.repeat(64)}`, operationGeneration: 2, since: '2026-09-28T05:00:00.000Z' });
+    await store.markPending({ profileRef: 'openai', operation: 'configure', since: '2026-09-28T05:00:00.000Z' });
     await expect(readProviderCustodySnapshot({ profiles: store, profile, createSecretStore: () => keys })).rejects.toMatchObject({ code: 'PROVIDER_CONFIGURATION_PENDING' });
     await expect(assertProviderCustodyIdle({ profiles: store, profile })).rejects.toMatchObject({ code: 'PROVIDER_CONFIGURATION_PENDING' });
 

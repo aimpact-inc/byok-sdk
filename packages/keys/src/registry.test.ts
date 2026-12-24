@@ -190,16 +190,12 @@ describe('ProviderRegistry.configure', () => {
       acquireConfigurationLock: () => profiles.acquireConfigurationLock(),
       getPending: (profileRef) => profiles.getPending(profileRef),
       markPending: (pending) => profiles.markPending(pending),
-      getReservation: (requestId) => profiles.getReservation(requestId),
-      getOperationWatermark: (profileRef) => profiles.getOperationWatermark(profileRef),
-      getReceipt: (requestId) => profiles.getReceipt(requestId),
       commitCustody: async (commit) => {
         if (commit.mutation.kind === 'save') {
           throw new ByokKeysError('PROVIDER_PROFILE_CONFLICT', 'stale profile revision');
         }
         await profiles.commitCustody(commit);
       },
-      recordKeyCheck: (requestId, generation, keyCheck) => profiles.recordKeyCheck(requestId, generation, keyCheck),
     };
     const subject = new ProviderRegistry({
       profileStore: rejectingProfiles,
