@@ -4,54 +4,68 @@ import path from 'node:path';
 import { API } from 'typescript/unstable/sync';
 import { SyntaxKind as K } from 'typescript/unstable/ast';
 
-const sourcePattern = /\.(?:ts|tsx)$/;
-export function sourceFiles(root) {
+const typescriptSource = file => /\.(?:ts|tsx)$/.test(file) && !/\.(?:test|spec|d)\.(?:ts|tsx)$/.test(file);
+export function sourceFiles(root, accepts = typescriptSource) {
   if (!existsSync(root)) return [];
   return readdirSync(root, { withFileTypes: true }).flatMap(entry => {
     if (['node_modules', 'dist', 'vendor', '__tests__'].includes(entry.name)) return [];
     const file = path.join(root, entry.name);
-    return entry.isDirectory() ? sourceFiles(file)
-      : sourcePattern.test(file) && !/\.(?:test|spec|d)\.(?:ts|tsx)$/.test(file) ? [file] : [];
+    return entry.isDirectory() ? sourceFiles(file, accepts) : accepts(file) ? [file] : [];
   }).sort();
 }
+
+/** Markers for an import that names no single symbol. */
+export const WHOLE_MODULE = '*', SIDE_EFFECT = '(side effect)';
+const importedName = member => member.propertyName?.text ?? member.name.text;
+const bindingNames = name => name.kind === K.Identifier ? [name.text]
+  : name.elements.filter(element => element.name).flatMap(element => bindingNames(element.name));
 
 /** AST distinctions are deliberately tested against the installed TS API. */
 export function extractModuleEdges(file) {
   const edges = [], builtins = [];
-  const allTypes = clause => clause?.kind === K.NamedImports || clause?.kind === K.NamedExports
-    ? clause.elements.length > 0 && clause.elements.every(member => member.isTypeOnly) : false;
-  const valueImportNames = clause => {
+  const symbol = (name, type) => ({ name, kind: type ? 'type' : 'value' });
+  const members = (elements, type) => elements.map(member => symbol(importedName(member), type || member.isTypeOnly));
+  const importedSymbols = clause => {
     if (!clause) return [];
-    if (clause.name) return ['default'];
-    if (clause.namedBindings?.kind === K.NamespaceImport) return ['*'];
-    if (clause.namedBindings?.kind !== K.NamedImports) return [];
-    return clause.namedBindings.elements.filter(member => !member.isTypeOnly).map(member => member.propertyName?.text ?? member.name.text);
+    const { isTypeOnly, name, namedBindings } = clause;
+    return [
+      ...name ? [symbol('default', isTypeOnly)] : [],
+      ...namedBindings?.kind === K.NamespaceImport ? [symbol(WHOLE_MODULE, isTypeOnly)] : [],
+      ...namedBindings?.kind === K.NamedImports ? members(namedBindings.elements, isTypeOnly) : [],
+    ];
   };
-  const valueExportNames = clause => {
-    if (!clause) return ['*'];
-    if (clause.kind === K.NamespaceExport) return [clause.name?.text ?? '*'];
-    if (clause.kind !== K.NamedExports) return [];
-    return clause.elements.filter(member => !member.isTypeOnly).map(member => member.propertyName?.text ?? member.name.text);
+  const exportedSymbols = ({ exportClause, isTypeOnly }) => exportClause?.kind === K.NamedExports
+    ? members(exportClause.elements, isTypeOnly) : [symbol(WHOLE_MODULE, isTypeOnly)];
+  // `const { a } = await import('x')` and `(await import('x')).a` name what they use.
+  const dynamicSymbols = call => {
+    let node = call.parent;
+    while (node?.kind === K.AwaitExpression || node?.kind === K.ParenthesizedExpression) node = node.parent;
+    const pattern = node?.kind === K.VariableDeclaration && node.name.kind === K.ObjectBindingPattern ? node.name : undefined;
+    if (pattern && pattern.elements.every(element => !element.dotDotDotToken)) return members(pattern.elements, false);
+    return [symbol(node?.kind === K.PropertyAccessExpression && call.parent.kind === K.AwaitExpression
+      ? node.name.text : WHOLE_MODULE, false)];
   };
-  const add = (node, literal, type, form, names = []) => {
-    if (literal?.kind === K.StringLiteral || literal?.kind === K.NoSubstitutionTemplateLiteral) {
-      edges.push({ specifier: literal.text, kind: type ? 'type' : 'value', form, names, start: node.pos });
-    }
+  const add = (node, literal, form, symbols, type) => {
+    if (literal?.kind !== K.StringLiteral && literal?.kind !== K.NoSubstitutionTemplateLiteral) return;
+    if (symbols.length === 0) symbols = [symbol(SIDE_EFFECT, type)];
+    const kind = symbols.every(entry => entry.kind === 'type') ? 'type' : 'value';
+    edges.push({ specifier: literal.text, kind, form, symbols, start: node.pos });
   };
   const visit = node => {
     if (node.kind === K.ImportDeclaration) {
-      const clause = node.importClause;
-      add(node, node.moduleSpecifier, clause?.isTypeOnly || (!clause?.name && allTypes(clause?.namedBindings)), 'import', valueImportNames(clause));
+      add(node, node.moduleSpecifier, 'import', importedSymbols(node.importClause), node.importClause?.isTypeOnly);
     } else if (node.kind === K.ExportDeclaration) {
-      add(node, node.moduleSpecifier, node.isTypeOnly || allTypes(node.exportClause), 'export', valueExportNames(node.exportClause));
+      add(node, node.moduleSpecifier, 'export', exportedSymbols(node), node.isTypeOnly);
     } else if (node.kind === K.ImportType) {
-      add(node, node.argument?.literal, true, 'import-type');
+      let name = node.qualifier;
+      while (name?.left) name = name.left;
+      add(node, node.argument?.literal, 'import-type', [symbol(name?.text ?? WHOLE_MODULE, true)]);
     } else if (node.kind === K.CallExpression && node.expression.kind === K.ImportKeyword) {
-      add(node, node.arguments[0], false, 'dynamic-import');
+      add(node, node.arguments[0], 'dynamic-import', dynamicSymbols(node));
     } else if (node.kind === K.CallExpression && node.expression.kind === K.Identifier && node.expression.text === 'require') {
-      add(node, node.arguments[0], false, 'require');
+      add(node, node.arguments[0], 'require', [symbol(WHOLE_MODULE, false)]);
     } else if (node.kind === K.ImportEqualsDeclaration) {
-      add(node, node.moduleReference?.expression, node.isTypeOnly, 'import-equals');
+      add(node, node.moduleReference?.expression, 'import-equals', [symbol(WHOLE_MODULE, node.isTypeOnly)]);
     } else if (node.kind === K.CallExpression && node.expression.kind === K.PropertyAccessExpression
       && node.expression.expression.kind === K.Identifier && node.expression.expression.text === 'process'
       && node.expression.name.kind === K.Identifier && node.expression.name.text === 'getBuiltinModule') {
@@ -63,14 +77,36 @@ export function extractModuleEdges(file) {
     node.forEachChild(visit);
   };
   visit(file);
-  return { edges, builtins, barrel: file.statements.length > 0 && file.statements.every(n => n.kind === K.ExportDeclaration) };
+  return { edges, builtins, ...moduleExports(file), barrel: file.statements.length > 0 && file.statements.every(n => n.kind === K.ExportDeclaration) };
+}
+
+/** What a module declares, what it forwards by name, and the modules it forwards as a whole. */
+function moduleExports(file) {
+  const declared = new Set(), forwards = new Map(), stars = [];
+  for (const node of file.statements) {
+    if (node.kind === K.ExportDeclaration) {
+      const specifier = node.moduleSpecifier?.text, clause = node.exportClause;
+      if (!clause) stars.push(specifier);
+      else if (clause.kind !== K.NamedExports) forwards.set(clause.name.text, { specifier, name: WHOLE_MODULE });
+      else for (const member of clause.elements) {
+        if (specifier === undefined) declared.add(member.name.text);
+        else forwards.set(member.name.text, { specifier, name: importedName(member) });
+      }
+    } else if (node.kind === K.ExportAssignment) declared.add('default');
+    else if (node.modifiers?.some(modifier => modifier.kind === K.ExportKeyword)) {
+      if (node.modifiers.some(modifier => modifier.kind === K.DefaultKeyword)) declared.add('default');
+      else if (node.kind === K.VariableStatement) for (const { name } of node.declarationList.declarations) bindingNames(name).forEach(entry => declared.add(entry));
+      else declared.add(node.name.text);
+    }
+  }
+  return { declared, forwards, stars };
 }
 
 /** One virtual project avoids changing package tsconfigs or depending on dist output. */
 export function parseSources(root, files) {
   const config = path.join(root, '.dependency-graph.tsconfig.json').split(path.sep).join('/');
   const api = new API({ cwd: root, fs: {
-    readFile: file => file === config ? JSON.stringify({ compilerOptions: { noResolve: true, noLib: true }, files }) : undefined,
+    readFile: file => file === config ? JSON.stringify({ compilerOptions: { noResolve: true, noLib: true, allowJs: true }, files }) : undefined,
     fileExists: file => file === config ? true : undefined,
   } });
   try {
@@ -141,18 +177,20 @@ export function cycleEdges(graph) {
   return result;
 }
 
-function resolveSource(file, sources) {
-  const stem = file.replace(/\.(?:js|mjs|cjs)$/, '');
-  return [file, `${stem}.ts`, `${stem}.tsx`, `${file}/index.ts`, `${file}/index.tsx`].find(p => sources.has(p));
+function resolveSource(file, exists) {
+  const stem = file.replace(/\.(?:d\.ts|js|mjs|cjs)$/, '');
+  return [file, `${stem}.ts`, `${stem}.tsx`, `${file}/index.ts`, `${file}/index.tsx`].find(exists);
 }
-function exportTarget(value) {
+const runtimeConditions = ['node', 'import', 'default'];
+export const typeConditions = ['types', ...runtimeConditions];
+function exportTarget(value, conditions = runtimeConditions) {
   if (value === null) return null;
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   // Node ESM selects the first matching condition in manifest insertion order.
   for (const [condition, target] of Object.entries(value)) {
-    if (!['node', 'import', 'default'].includes(condition)) continue;
-    const resolved = exportTarget(target);
+    if (!conditions.includes(condition)) continue;
+    const resolved = exportTarget(target, conditions);
     if (resolved !== undefined) return resolved;
   }
   return undefined;
@@ -167,7 +205,7 @@ export function sourceOwner(file, packages) {
 function packageSourcePath(pkg, file) {
   return path.posix.relative(`${pkg.root}/src`, file);
 }
-function workspacePackages(root) {
+export function workspacePackages(root) {
   const packages = new Map();
   for (const dir of readdirSync(path.join(root, 'packages'))) {
     const manifestFile = path.join(root, 'packages', dir, 'package.json');
@@ -176,6 +214,33 @@ function workspacePackages(root) {
     packages.set(manifest.name, { dir, manifest, root: graphSourcePath(root, path.dirname(manifestFile)) });
   }
   return packages;
+}
+
+const packageName = specifier => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+
+/**
+ * The source file that a specifier loads, as a repository path that `exists` accepts. Undefined for a
+ * module outside the workspace, for vendored code and for a local asset, such as JSON.
+ */
+export function resolveSpecifier(root, packages, from, specifier, exists, conditions) {
+  if (specifier.startsWith('.')) {
+    const file = path.posix.join(path.posix.dirname(from), specifier);
+    const target = resolveSource(file, exists);
+    const outsideGraph = file.includes('/vendor/') || ['', '.js', '.mjs', '.cjs', '.json'].some(ext => existsSync(path.join(root, file + ext)));
+    if (!target && !outsideGraph) throw new Error(`${from}: unresolved source ${specifier}`);
+    return target;
+  }
+  const name = packageName(specifier);
+  const target = specifier.startsWith('#') ? sourceOwner(from, packages) : packages.get(name);
+  if (!target) {
+    if (name.startsWith('@byok-sdk/')) throw new Error(`${from}: unknown workspace package ${name}`);
+    return undefined;
+  }
+  const entry = exportTarget(specifier.startsWith('#') ? target.manifest.imports?.[specifier]
+    : target.manifest.exports?.[`.${specifier.slice(name.length)}`], conditions);
+  const file = entry && resolveSource(path.posix.join(target.root, entry.replace(/^\.\/dist\//, 'src/')), exists);
+  if (!file && !entry?.endsWith('.json')) throw new Error(`${from}: unresolved workspace export ${specifier}`);
+  return file;
 }
 
 export function inspectRepository(root) {
@@ -187,7 +252,7 @@ export function inspectRepository(root) {
   for (const pkg of packages.values()) for (const value of Object.values(pkg.manifest.exports ?? {})) {
     const entry = exportTarget(value);
     if (entry?.startsWith('./dist/')) {
-      const source = resolveSource(path.posix.join(pkg.root, 'src', entry.slice(7)), sources);
+      const source = resolveSource(path.posix.join(pkg.root, 'src', entry.slice(7)), file => sources.has(file));
       if (source) publicEntries.add(source);
     }
   }
@@ -206,22 +271,14 @@ export function inspectRepository(root) {
     graph.set(file, new Set());
     for (const edge of parsed.edges) {
       if (edge.kind !== 'value') continue;
-      const name = edge.specifier.startsWith('@') ? edge.specifier.split('/').slice(0, 2).join('/') : edge.specifier.split('/')[0];
-      const targetPackage = packages.get(name);
-      let target;
-      if (edge.specifier.startsWith('.')) {
-        target = resolveSource(path.posix.join(path.posix.dirname(file), edge.specifier), sources);
-        // Local JSON and JS assets are outside the documented TS graph.
-        if (!target && !['', '.js', '.mjs', '.cjs', '.json'].some(ext => existsSync(path.resolve(root, path.posix.dirname(file), edge.specifier + ext)))) throw new Error(`${from}: unresolved source ${edge.specifier}`);
-      } else if (targetPackage) {
+      // The rules below are about the public packages; package-directions.mjs also reads private imports.
+      if (edge.specifier.startsWith('#')) continue;
+      const name = packageName(edge.specifier), targetPackage = packages.get(name);
+      if (targetPackage) {
         if (pkg !== targetPackage && !pkg.manifest.dependencies?.[name]) report('manifest', from, name);
         if (!packageDirection(pkg.dir, targetPackage.dir)) report('source-package', from, name);
-        const subpath = edge.specifier.slice(name.length);
-        const entry = exportTarget(targetPackage.manifest.exports?.[subpath ? `.${subpath}` : '.']);
-        if (entry?.startsWith('./dist/')) target = resolveSource(path.posix.join(targetPackage.root, 'src', entry.slice(7)), sources);
-        else if (entry) target = resolveSource(path.posix.join(targetPackage.root, entry), sources);
-        if (!target && !entry?.endsWith('.json')) throw new Error(`${from}: unresolved workspace export ${edge.specifier}`);
-      } else if (name.startsWith('@byok-sdk/')) throw new Error(`${from}: unknown workspace package ${name}`);
+      }
+      const target = resolveSpecifier(root, packages, file, edge.specifier, candidate => sources.has(candidate));
       if (!target) continue;
       graph.get(file).add(target);
       const targetOwner = owner(target);
@@ -263,12 +320,6 @@ export function inspectRepository(root) {
 export const NON_PORTABLE_MODULES = ['node:async_hooks', 'node:sqlite'];
 const PORTABLE_EXAMPLE_ROOTS = [{ root: 'packages/bot-collaboration/src/rules' }];
 
-function resolveExistingSource(file) {
-  const stem = file.replace(/\.(?:js|mjs|cjs)$/, '');
-  return [file, `${stem}.ts`, `${stem}.tsx`, `${file}/index.ts`, `${file}/index.tsx`]
-    .find(candidate => existsSync(candidate));
-}
-
 /** Follow value imports from a real example root through workspace exports and report Node-only modules. */
 export function inspectExamplePortability(root) {
   const packages = workspacePackages(root), violations = new Set();
@@ -290,25 +341,9 @@ export function inspectExamplePortability(root) {
             if (NON_PORTABLE_MODULES.includes(edge.specifier)) modules.add(edge.specifier);
             continue;
           }
-          let target;
-          if (edge.specifier.startsWith('.')) {
-            const base = path.resolve(path.dirname(file), edge.specifier);
-            target = resolveExistingSource(base);
-            // Local JSON and JS assets are outside the documented TS graph.
-            if (!target && !['', '.js', '.mjs', '.cjs', '.json'].some(ext => existsSync(`${base}${ext}`))) {
-              throw new Error(`${graphSourcePath(root, file)}: unresolved source ${edge.specifier}`);
-            }
-          } else {
-            const name = edge.specifier.startsWith('@') ? edge.specifier.split('/').slice(0, 2).join('/') : edge.specifier.split('/')[0];
-            const targetPackage = packages.get(name);
-            if (targetPackage) {
-              const subpath = edge.specifier.slice(name.length);
-              const entry = exportTarget(targetPackage.manifest.exports?.[subpath ? `.${subpath}` : '.']);
-              if (entry?.startsWith('./dist/')) target = resolveExistingSource(path.join(root, targetPackage.root, 'src', entry.slice(7)));
-              else if (entry && !entry.endsWith('.json')) target = resolveExistingSource(path.join(root, targetPackage.root, entry));
-              if (!target && !entry?.endsWith('.json')) throw new Error(`${graphSourcePath(root, file)}: unresolved workspace export ${edge.specifier}`);
-            } else if (name.startsWith('@byok-sdk/')) throw new Error(`${graphSourcePath(root, file)}: unknown workspace package ${name}`);
-          }
+          if (edge.specifier.startsWith('#')) continue;
+          const found = resolveSpecifier(root, packages, graphSourcePath(root, file), edge.specifier, candidate => existsSync(path.join(root, candidate)));
+          const target = found && path.join(root, found);
           if (target) {
             targets.add(target);
             if (!parsed.has(target)) next.add(target);
@@ -353,22 +388,29 @@ export function compareBaselineHistory(baseline, previous) {
   return baseline.filter(edge => !allowed.has(edge)).map(edge => `baseline must shrink: ${edge}`);
 }
 
+/** A CI run may not record more than the base commit did. A base without `checker` has no record to compare. */
+export function compareBaselineWithBase(root, baseline, name, checker) {
+  const base = process.env.CI_BASE;
+  if (!base) return [];
+  if (!/^[a-f0-9]{40}$/.test(base)) throw new Error('CI_BASE must be an exact commit');
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  git('cat-file', '-e', `${base}^{commit}`);
+  const tracked = file => git('ls-tree', '--name-only', base, '--', file) !== '';
+  if (tracked(name)) return compareBaselineHistory(baseline, JSON.parse(git('show', `${base}:${name}`)));
+  return tracked(checker) ? compareBaselineHistory(baseline, []) : [];
+}
+
+export function readBaseline(root, name) {
+  const file = path.join(root, name);
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
+}
+
 export function checkDependencyDirection(root) {
-  const file = path.join(root, 'scripts/architecture/dependency-baseline.json');
-  const baseline = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
-  const errors = compareBaseline(inspectRepository(root), baseline);
-  errors.push(...inspectExamplePortability(root));
-  if (process.env.CI_BASE) {
-    const base = process.env.CI_BASE;
-    if (!/^[a-f0-9]{40}$/.test(base)) throw new Error('CI_BASE must be an exact commit');
-    const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-    git('cat-file', '-e', `${base}^{commit}`);
-    const name = 'scripts/architecture/dependency-baseline.json';
-    if (git('ls-tree', '--name-only', base, '--', name)) {
-      errors.push(...compareBaselineHistory(baseline, JSON.parse(git('show', `${base}:${name}`))));
-    } else if (git('ls-tree', '--name-only', base, '--', 'scripts/architecture/dependency-graph.mjs')) {
-      errors.push(...compareBaselineHistory(baseline, []));
-    }
-  }
-  return errors;
+  const name = 'scripts/architecture/dependency-baseline.json';
+  const baseline = readBaseline(root, name);
+  return [
+    ...compareBaseline(inspectRepository(root), baseline),
+    ...inspectExamplePortability(root),
+    ...compareBaselineWithBase(root, baseline, name, 'scripts/architecture/dependency-graph.mjs'),
+  ];
 }
