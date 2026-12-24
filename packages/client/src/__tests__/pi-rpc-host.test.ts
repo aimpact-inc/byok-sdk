@@ -290,6 +290,8 @@ describe('SDK ordinary Pi RPC entry', () => {
     const provider = await startLoopbackProvider('openai-chat', () => ({ kind: 'text', chunks: ['done'] }));
     writeFileSync(join(agent, 'models.json'), JSON.stringify({ providers: { probe: { api: 'openai-completions', baseUrl: provider.baseUrl,
       apiKey: 'synthetic', models: [{ id: 'probe', name: 'probe', contextWindow: 8192, maxTokens: 32, input: ['text'], reasoning: false, promptCache: { short: 13 } }] } } }));
+    // The child creates a file before it writes the content, so wait for the content.
+    const written = (file: string) => existsSync(file) ? readFileSync(file, 'utf8') : '';
     let settled = false;
     const client = new PiRpcClient({ command: bun, cwd: f.sealed, env: f.env, args: [f.entry],
       onFrame: frame => { if (frame.type === 'agent_settled') settled = true; } });
@@ -297,15 +299,15 @@ describe('SDK ordinary Pi RPC entry', () => {
       expect((await client.send({ type: 'prompt', message: 'Hold the run across the cache-warming decision.' })).success).toBe(true);
       await expect.poll(() => existsSync(runHeld), { timeout: 5_000 }).toBe(true);
       if (mode !== 'off') {
-        await expect.poll(() => existsSync(decisionHeld), { timeout: 6_000 }).toBe(true);
-        expect(JSON.parse(readFileSync(decisionHeld, 'utf8'))).toEqual({ idle: false });
+        await expect.poll(() => written(decisionHeld), { timeout: 6_000 }).not.toBe('');
+        expect(JSON.parse(written(decisionHeld))).toEqual({ idle: false });
       }
       writeFileSync(releaseRun, 'release');
       await expect.poll(() => settled, { timeout: 5_000 }).toBe(true);
       writeFileSync(releaseDecision, 'release');
-      if (mode !== 'off') await expect.poll(() => existsSync(decisionFinished), { timeout: 5_000 }).toBe(true);
+      if (mode !== 'off') await expect.poll(() => written(decisionFinished), { timeout: 5_000 }).not.toBe('');
       expect(provider.requests).toHaveLength(1);
-      if (mode !== 'off') expect(JSON.parse(readFileSync(decisionFinished, 'utf8'))).toMatchObject({ state: 'inactive', reason: 'agent run settled' });
+      if (mode !== 'off') expect(JSON.parse(written(decisionFinished))).toMatchObject({ state: 'inactive', reason: 'agent run settled' });
       expect(existsSync(decisionHeld)).toBe(mode !== 'off');
       expect(readFileSync(settings, 'utf8')).toBe(before);
     } finally {

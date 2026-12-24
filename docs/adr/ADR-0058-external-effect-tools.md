@@ -17,6 +17,7 @@ appliesTo:
 > **修订 2026-12-12（[#3134](https://github.com/aimpact-inc/byok-sdk/issues/3134)）**：D1 中 Host 注入的两个任务 MCP server 改用 Host 自有名 `byok-desktop-browser`、`byok-desktop-computer`，不再沿用厂商名 `agent-browser`、`cua-driver`；`Settings › MCP` 的拒绝名单加上这两个新名；`host/permissions.json` 升到 `schemaVersion: 3`，Host 启动时把 v2 文件里旧名下的逐工具决定一次性改写到新名。后端身份（`serverInfo.name`、`backend`、最低版本、安装文件名）仍是厂商名。
 > **修订 2026-12-15（[#3135](https://github.com/aimpact-inc/byok-sdk/issues/3135)）**：`v0.54.0` 已发布且下游桌面 Host 已切到 `schemaVersion: 3`，移除 `host/permissions.json` 的一次性 v2 读取与改写路径；v2 文件现按不支持格式原样拒绝（`PermissionsDamagedError` → Host 停止）。
 > **补充说明**：D6 对 ADR-052 D2 的截图解码修订保持生效（已记入 ADR-052 修订一节）。
+> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：D2，动作超时后才查到的结果。改完之前本文仍是现状。
 
 ## 1. 背景
 

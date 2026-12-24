@@ -11,6 +11,7 @@ appliesTo:
 > **取代**：[ADR-036](ADR-0036-cloud-generic-agent.md) D7 中"Cloudflare 优先（DO / DO SQLite）；Node + Postgres 仅预留接口、不实现"对真相层的约束。D7 的其余内容不变。
 > **关联**：ADR-036 D1（Bot 模式：每次唤醒都是新的执行）是决策 7–9、13 的基础。ADR-027 的权威表把「Run intent 与 policy」划给 SaaS，所以 per-Agent 队列留在 Host。ADR-037 的最小 guardrail 不变。
 > **范围**：只记录决策。不授权实现、发布、issue 修改或下游迁移。实现切片见 PRD §13。
+> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：决定 11，哪些拒绝会重试。改完之前本文仍是现状。
 
 ## Context
 
