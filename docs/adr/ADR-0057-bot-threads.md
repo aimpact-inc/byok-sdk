@@ -16,6 +16,7 @@ appliesTo:
 > **承接与关联**：[ADR-046](./ADR-0046-bot-shape-agent-unit.md)（Agent 是核心包单位；一个 Bot 一个 home、一份 persona、一份记忆、一个 writer；执行者线程作为 `memory-reader` 可按线程选择不同 runtime 与模型）、[ADR-064](./ADR-0064-model-profiles-and-provider-selection.md)（模型档案、provider 白名单、每小时额度读取与选型复核）、[ADR-058](./ADR-0058-external-effect-tools.md)（外部工具与权限）、[ADR-059](./ADR-0059-watch-triggers.md)（watch 线程与命中触发）。
 > **修订**：修订 2026-12-07（[#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)）：确立「协调者 `main` + 并行执行者线程」模型，规定线程 `memory-reader` 并行执行与跨 Turn 会话续接、资源文件夹与工具可写面、双向信箱、自动归类、状态与生命周期、默认 `auto` 自主度、`ask_user` 推荐与后果字段、精简 IM 通知、Main Bot / Captain 规则与 `bot-turn-outcome.v3` / `K8_FORMAT = 9`；修订 2026-12-10（[#3021](https://github.com/aimpact-inc/byok-sdk/issues/3021)）：移除 Main Bot 直接创建、编辑、删除 Bot 的 outcome 动作（`create_bot`、`update_bot`、`delete_bot`），合约升级至 `bot-turn-outcome.v4`，`K8_FORMAT = 11`、`STORE_VERSION = 10`、`SWITCH_EXPORT_VERSION = 6`。
 > **签核与推进范围**：原案 2026-12-04 签核；2026-12-07 随 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856) 融入 Owner 当日决定并原地修订，P0 文档 PR 后进入 P1/P2 实现与 `docs/spec.md` 同步。
+> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：线程和回合，排队上限、消息合并、取消和停用、主线程续接、回报、重新排队。改完之前本文仍是现状。
 
 ## 1. 背景与目标模型
 

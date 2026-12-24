@@ -14,6 +14,7 @@ appliesTo:
 >
 > **状态图例**：`Accepted (owner-delegated 2026-09-03)` = 裁决已定，实施进度看各 WP；`Supersedes ADR-0NN` = 同一议题上取代既有 Accepted 裁定，取代理由必须给出审查报告出处。
 > **本文件不改变**：`docs/spec.md`（WP0 并发持有），也不宣称任何条款已在代码里落地。所有 `file:line` 是 `main@4cc765f` 树上复核过的当前状态，用来标定「今天违反本裁定的位置」，不是实施说明。
+> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：ADR-026，Agent、Run、Attempt 和 Installation 的叫法。改完之前本文仍是现状。
 
 ---
 
