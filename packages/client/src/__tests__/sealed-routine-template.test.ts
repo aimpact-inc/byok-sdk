@@ -20,11 +20,13 @@ import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtu
 import { testScratchOwner } from './fixtures/execution-scratch';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
+import { goldenSigningKey, sealSigner } from '../../../core/src/__tests__/support/seal-signer';
 
 /** The fixed inputs the golden sealed lines were sealed with. Test data only. */
 const GOLDEN_TENANT = 'tenant-golden';
 const GOLDEN_SCOPE = { scopeId: 'scope-golden-device-1', epoch: 2 };
 const GOLDEN_SCOPE_KEY = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
+const SIGNER = await sealSigner();
 const TEMPLATE_INSTRUCTION = 'Write the daily digest.';
 const TYPE = 'task.offer';
 
@@ -39,18 +41,20 @@ const routineLines = readFileSync(new URL('../../../protocol/src/__tests__/golde
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as Line)
-  .filter((line) => line.payload.routineRef !== undefined);
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => line.payload.routineRef !== undefined && (line.payload.sealed as { v?: unknown } | undefined)?.v !== 1);
 const [first, second, expired] = routineLines as [Line, Line, Line];
 
 class GoldenKeyring implements SealedScopeKeyring {
   async scopeCategories() { return []; }
+  async senderKey(header: { readonly sender: string }) { return goldenSigningKey(header.sender); }
   async acceptHeader() { return true; }
   async openingKey(scope: { readonly id: string; readonly epoch: number }) {
     return scope.id === GOLDEN_SCOPE.scopeId && scope.epoch === GOLDEN_SCOPE.epoch ? GOLDEN_SCOPE_KEY : undefined;
   }
   async sealingKey(scopeId: string, minEpoch: number) {
     return scopeId === GOLDEN_SCOPE.scopeId && minEpoch <= GOLDEN_SCOPE.epoch
-      ? { scopeKey: GOLDEN_SCOPE_KEY, epoch: GOLDEN_SCOPE.epoch, sender: 'A'.repeat(43), chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` } }
+      ? { scopeKey: GOLDEN_SCOPE_KEY, epoch: GOLDEN_SCOPE.epoch, sender: SIGNER, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` } }
       : undefined;
   }
 }

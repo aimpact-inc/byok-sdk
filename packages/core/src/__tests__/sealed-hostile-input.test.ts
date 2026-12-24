@@ -34,7 +34,7 @@ import {
   sealedContentAad,
   sealedContentMac,
   type SealedBinding,
-  type SealedContentHeaderV1,
+  type SealedContentHeaderV2,
 } from '../sealed-payload/sealed-content';
 import {
   openProviderProvisioningSecret,
@@ -79,8 +79,8 @@ const BINDING: SealedBinding = {
   categories: ['task-input'],
   notAfter: null,
 };
-const HEADER: SealedContentHeaderV1 = {
-  v: 1,
+const HEADER: SealedContentHeaderV2 = {
+  v: 2,
   suite: 'byok-sealed-v1.hkdf-sha256.aes-256-gcm',
   category: 'task-input',
   scope: { id: 'scope-1', epoch: 1, keyId: 'A'.repeat(22) },
@@ -90,16 +90,17 @@ const HEADER: SealedContentHeaderV1 = {
   nonce: 'A'.repeat(16),
   paddedLength: 256,
   contentMac: `hmac-sha256:${'0'.repeat(64)}`,
+  sig: 'A'.repeat(86),
 };
 const SCOPE_KEY = new Uint8Array(32).fill(3);
 const SEAL = {
   scopeKey: SCOPE_KEY,
   scope: { id: 'scope-1', epoch: 1 },
   chainHead: { seq: 1, hash: `sha256:${'1'.repeat(64)}` },
-  sender: 'M'.repeat(43),
   category: 'task-input',
   binding: BINDING,
 } as const;
+const SEAL_SENDER = { signingPublicJwk: JWK, signingPrivateKey: {} as never };
 const ENTRY = { v: 1, tenantId: 'tenant-1', seq: 1, prev: null, op: 'scope-policy', subject: {}, signer: 'M'.repeat(43) } as const;
 
 /**
@@ -118,22 +119,22 @@ async function outcome(call: () => unknown): Promise<string> {
 
 /** Each entry point, with the hostile object in one untrusted parameter. */
 const ENTRY_POINTS: Record<string, (hostile: object) => unknown> = {
-  'openSealedContent header': (h) => openSealedContent({ header: h, ciphertext: new Uint8Array(272), scopeKey: SCOPE_KEY, binding: BINDING, sealing: { scopeId: 'scope-1', epoch: 1 }, maxContentLength: 1024 }),
-  'openSealedContent binding': (h) => openSealedContent({ header: HEADER, ciphertext: new Uint8Array(272), scopeKey: SCOPE_KEY, binding: h as never, sealing: { scopeId: 'scope-1', epoch: 1 }, maxContentLength: 1024 }),
-  'openSealedContent binding identity': (h) => openSealedContent({ header: HEADER, ciphertext: new Uint8Array(272), scopeKey: SCOPE_KEY, binding: { ...BINDING, identity: h as never }, sealing: { scopeId: 'scope-1', epoch: 1 }, maxContentLength: 1024 }),
-  'openSealedContent sealing': (h) => openSealedContent({ header: HEADER, ciphertext: new Uint8Array(272), scopeKey: SCOPE_KEY, binding: BINDING, sealing: h as never, maxContentLength: 1024 }),
-  'openSealedBlob header': (h) => openSealedBlob({ header: h as never, binding: BINDING, scopeKey: SCOPE_KEY, fieldPath: '/instruction/blobRef', params: {}, ciphertext: new Uint8Array(272), maxContentLength: 1024 }),
-  'openSealedBlob binding': (h) => openSealedBlob({ header: HEADER, binding: h as never, scopeKey: SCOPE_KEY, fieldPath: '/instruction/blobRef', params: {}, ciphertext: new Uint8Array(272), maxContentLength: 1024 }),
-  'openSealedBlob params': (h) => openSealedBlob({ header: HEADER, binding: BINDING, scopeKey: SCOPE_KEY, fieldPath: '/instruction/blobRef', params: h, ciphertext: new Uint8Array(272), maxContentLength: 1024 }),
+  'openSealedContent header': (h) => openSealedContent({ header: h, ciphertext: new Uint8Array(272), senderSigningPublicJwk: JWK, scopeKey: async () => SCOPE_KEY, binding: BINDING, sealing: { scopeId: 'scope-1', epoch: 1 }, maxContentLength: 1024 }),
+  'openSealedContent binding': (h) => openSealedContent({ header: HEADER, ciphertext: new Uint8Array(272), senderSigningPublicJwk: JWK, scopeKey: async () => SCOPE_KEY, binding: h as never, sealing: { scopeId: 'scope-1', epoch: 1 }, maxContentLength: 1024 }),
+  'openSealedContent binding identity': (h) => openSealedContent({ header: HEADER, ciphertext: new Uint8Array(272), senderSigningPublicJwk: JWK, scopeKey: async () => SCOPE_KEY, binding: { ...BINDING, identity: h as never }, sealing: { scopeId: 'scope-1', epoch: 1 }, maxContentLength: 1024 }),
+  'openSealedContent sealing': (h) => openSealedContent({ header: HEADER, ciphertext: new Uint8Array(272), senderSigningPublicJwk: JWK, scopeKey: async () => SCOPE_KEY, binding: BINDING, sealing: h as never, maxContentLength: 1024 }),
+  'openSealedBlob header': (h) => openSealedBlob({ header: h as never, binding: BINDING, scopeKey: SCOPE_KEY, fieldPath: '/instruction/blobRef', params: {}, contentHash: `sha256:${'0'.repeat(64)}`, ciphertext: new Uint8Array(272), maxContentLength: 1024 }),
+  'openSealedBlob binding': (h) => openSealedBlob({ header: HEADER, binding: h as never, scopeKey: SCOPE_KEY, fieldPath: '/instruction/blobRef', params: {}, contentHash: `sha256:${'0'.repeat(64)}`, ciphertext: new Uint8Array(272), maxContentLength: 1024 }),
+  'openSealedBlob params': (h) => openSealedBlob({ header: HEADER, binding: BINDING, scopeKey: SCOPE_KEY, fieldPath: '/instruction/blobRef', params: h, contentHash: `sha256:${'0'.repeat(64)}`, ciphertext: new Uint8Array(272), maxContentLength: 1024 }),
   'openScopeKeyPackage package': (h) => openScopeKeyPackage({ package: h, expected: { tenantId: 'tenant-1', scopeId: 'scope-1', epoch: 1 }, recipient: { memberId: 'M'.repeat(43), kemPublicJwk: JWK, kemPrivateKey: {} as never, kemEpoch: 1 }, senderSigningPublicJwk: JWK }),
   'verifyMemberChainEntry entry': (h) => verifyMemberChainEntry(h, JWK),
   'verifyMemberChainEntry subject': (h) => verifyMemberChainEntry({ ...ENTRY, subject: h, sig: 'A'.repeat(86) }, JWK),
-  'sealContent binding': (h) => sealContent({ ...SEAL, binding: h as never, plaintext: { input: 'hello' }, maxContentLength: 1024 }),
-  'sealContent plaintext': (h) => sealContent({ ...SEAL, plaintext: h as never, maxContentLength: 1024 }),
+  'sealContent binding': (h) => sealContent({ ...SEAL, sender: SEAL_SENDER, binding: h as never, plaintext: { input: 'hello' }, maxContentLength: 1024 }),
+  'sealContent plaintext': (h) => sealContent({ ...SEAL, sender: SEAL_SENDER, plaintext: h as never, maxContentLength: 1024 }),
   'sealedContentMac binding': (h) => sealedContentMac({ scopeKey: SCOPE_KEY, category: 'task-input', binding: h as never, plaintext: { input: 'hello' } }),
   'sealedContentAad header': (h) => sealedContentAad(h as never, BINDING),
   'sealedContentAad binding': (h) => sealedContentAad(HEADER, h as never),
-  'sealBlob binding': (h) => sealBlob({ ...SEAL, binding: h as never, fieldPath: '/instruction/blobRef', bytes: new Uint8Array(1), maxContentLength: 1024 }),
+  'sealBlob binding': (h) => sealBlob({ ...SEAL, sender: 'M'.repeat(43), binding: h as never, fieldPath: '/instruction/blobRef', bytes: new Uint8Array(1), maxContentLength: 1024 }),
   'sealedBlobAad header': (h) => sealedBlobAad(h as never, BINDING, 256, '/instruction/blobRef'),
   'memberChainEntryHash entry': (h) => memberChainEntryHash(h as never),
   'memberChainEntryHash subject': (h) => memberChainEntryHash({ ...ENTRY, subject: h as never }),

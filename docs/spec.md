@@ -444,8 +444,7 @@ store it owns: `inspectDaemonStores` in client (also
 `inspectProviderProfileStore` in keys. All three return core's
 `StoreCompatibility`. Checked-in stores written by recent releases pin the
 verdicts ([store compatibility precheck](upgrade-manifest.md#store-compatibility-precheck)).
-The current aligned release is `0.57.0`, published on 2026-12-21. All ten public
-packages continue from 0.56.0. The packed
+The current aligned release is `0.57.1`, published on 2026-12-24. The packed
 keys `@byok-sdk/core` dependency pins the corresponding release version.
 
 The owner's 2026-10-22 decision puts keys on the release train version from
@@ -455,6 +454,12 @@ version alignment, not a breaking change. The keys changes in this train are
 in the CHANGELOG, as for every other package. The dependency rules do not
 change: keys depends only on `@byok-sdk/core`, and no dispatch package depends
 on keys.
+
+0.57.1 is the published PATCH after 0.57.0, from `release/0.57`. All ten public
+packages move together and keep wire v9, the public API and every store format.
+An expired question's default continues under the root, the budget and the
+authority of the Turn that asked.
+[0.57.1 release notes](releases/v0.57.1.md)
 
 0.57.0 is the published MINOR after 0.56.0. All ten public packages move
 together and keep wire v9 and all local core SDK and hosted Postgres store
@@ -2799,6 +2804,9 @@ next to them. It holds no scope key in plaintext, so it cannot open them.
 - A missing key, a member that does not open and a policy mismatch are
   refused. Nothing falls back to plaintext. A device that cannot open a sealed
   offer declines it with one of the four sealed decline codes.
+- The sender signs each sealed member with its member key. The receiver checks
+  the sender and this signature before it uses the scope key. The capability
+  flag `sealed-content-v2` names the version of the sealed content.
 - v1 seals `task-input` and `task-output`. v2 (#1045) adds `agent-message`,
   the body of the task's Agent message, which the cloud hands to
   `agentMessage.consumeSealed`, and `memory-projection`, which moves the
@@ -3466,9 +3474,9 @@ parallel as `memory-reader` workers:
   `RuntimeAdapterDescriptor.readerResourceFolders: true` (Claude Code via
   `--add-dir`, Codex via `workspace-write` writable roots and
   `additionalDirectories`, ordinary Pi via its internal reader home guard, and
-  agy using the first writable Git worktree in Host order as its primary `cwd`
-  with no `--add-dir`; non-Git resource folders decline before claim on agy
-  with `unsupported_input` / `resource_folder_requires_git_on_agy`, and
+  agy using the first writable Git worktree in Host order as its primary `cwd`,
+  else the run directory, with every other writable folder passed through
+  `--add-dir`, which is no filesystem boundary and cannot revoke a folder;
   non-reader, prepared or non-supporting adapters decline before claim with
   `unsupported_input`). Uploaded files share a read-only resource directory.
   A read-only entry uses its source directory. Runtimes receive only writable
@@ -3509,8 +3517,9 @@ parallel as `memory-reader` workers:
      its `sessionRef` on that cleanup only, never on the reopened thread.
   2. **Device-side resume decline (`reader_session_unavailable`)**: when the
      daemon declines a resume offer with non-retryable
-     `code: 'reader_session_unavailable'` (`AgentHomeReaderRunMissingError` or
-     `AgentSessionHandoffMismatchError`), both local K8 and the hosted example
+     `code: 'reader_session_unavailable'` (`AgentHomeReaderRunMissingError`,
+     `AgentSessionHandoffMismatchError`, or an agy session whose recorded
+     `runtimeCwd` differs from the projected first Git write folder), both local K8 and the hosted example
      (`retryDeclinedResume`) clear `Thread.session`, restore consumed rejected
      actions, record `sessionReset: 'resume_failed'` and resubmit the Turn once
      as `fresh` under intent key `<turnId>:fresh` (`turnIntentKey`); sync,
@@ -4461,7 +4470,10 @@ regardless of the limit. A reader session handoff binds `homeAccess` and the
 run directory: a resume runs in that same `<home>/.byok/runs/<taskId>/`
 directory again, and an access-mode mismatch (`AgentSessionHandoffMismatchError`)
 or missing run directory (`AgentHomeReaderRunMissingError`) is a non-retryable
-decline with `code: 'reader_session_unavailable'` that names the session. While
+decline with `code: 'reader_session_unavailable'` that names the session. So is
+an agy reader resume whose cwd would differ from the one its handoff recorded
+(`AgentSessionHandoff.runtimeCwd`, written on every start): agy resumes only in
+the cwd it saved, and that cwd follows the first Git write folder. While
 the daemon enforces exact resume fail-closed, K8 sends K8-visible breakpoints
 (`retarget`, `runtime_changed`, `profile_changed`) straight to `fresh`,
 resubmits a device-side `reader_session_unavailable` decline once as `fresh`
@@ -5666,7 +5678,7 @@ Prepared child environment is rebuilt through an explicit EnvironmentBuilder all
 
 A1'' compile uses only a placeholder key and injected capture-and-throw fetch against the actual baseUrl. The official OpenAI client reads exactly OPENAI_ADMIN_KEY, OPENAI_ORG_ID, OPENAI_PROJECT_ID, OPENAI_WEBHOOK_SECRET, OPENAI_LOG and OPENAI_CUSTOM_HEADERS. The approved purity contract is D independence plus this exact read set, not zero reads; an upgrade changing the set requires a fresh ruling. Poisoning these variables must leave D unchanged. OPENAI_LOG may cause a local request log during compile: the device owner deliberately enabled this debug setting; the accepted side effect remains local, does not change D and is not sent externally. No global env or transport monkey-patch is permitted.
 
-Client direct Pi dependencies are exactly coding-agent, pi-ai, pi-agent-core, pi-durable and chord at 1.9.1 (exact pins; upstream commit `85d8aa1104042064da11f68c1f77cbd931dbb769`, closureDigest `f343172863bdccbbb6dc4d3a9e2285163b3286154f4b7fd43408b065fe831a9a`), and retain the existing direct-dependency purity guard. The authoritative direct-dependency set is whatever `collect-official-pi-closure` reports for the pinned release; a mismatch fails the purity guard. pi-durable is experimental upstream: it is pinned exactly, and every version change requires a freshly collected provenance record and a fresh ruling. pi-codemode, pi-mcp, pi-schema, pi-telemetry and pi-tui remain transitive: their installed version is read, not gated. Measured for the local Pi 1.0.3 install: upstream commit `d78dc83d633229d12f8b79631384c4c2717c399f`, closureDigest `1e7176b8968e7a17ec8caf87988fdc2ea4ab7d99d8f6154d7f8dc24f4b2ffdff`, nine official package names in the closure inventory, eleven Bun-resolved official package instances on the collecting host (duplicate peer instances remain exact 1.0.3). Codex uses the published `@botiverse/oar@0.156.0` package (`packages/client/package.json`; see [ADR-0093](./adr/ADR-0093-runtimes-from-published-oar.md)). BYOK owns process creation, the filtered environment, deadlines and record budgets. The SDK event projection reads frames with `origin=byok-native`. The raw Codex session retains callable `steer` and has no `withdraw` or derived `deliver` surface. Official pi-tui includes `native/win32/prebuilds/win32-x64/win32-platform.node`: the client installation tree is not native-free. An arbitrary npm installation cannot therefore be treated as a portable SEA/single-file payload. SDK sealed headless entries bundle their JS closure and resource inventory; the Win32 terminal addon is not silently copied or loaded as an external addon by those entries. Platform-specific interactive Pi behavior is outside this headless packaging claim and requires its own packaging proof.
+Client direct Pi dependencies are exactly coding-agent, pi-ai, pi-agent-core, pi-durable and chord at 1.9.1 (exact pins; upstream commit `85d8aa1104042064da11f68c1f77cbd931dbb769`, closureDigest `f343172863bdccbbb6dc4d3a9e2285163b3286154f4b7fd43408b065fe831a9a`), and retain the existing direct-dependency purity guard. The authoritative direct-dependency set is whatever `collect-official-pi-closure` reports for the pinned release; a mismatch fails the purity guard. pi-durable is experimental upstream: it is pinned exactly, and every version change requires a freshly collected provenance record and a fresh ruling. pi-codemode, pi-mcp, pi-schema, pi-telemetry and pi-tui remain transitive: their installed version is read, not gated. Measured for the local Pi 1.0.3 install: upstream commit `d78dc83d633229d12f8b79631384c4c2717c399f`, closureDigest `1e7176b8968e7a17ec8caf87988fdc2ea4ab7d99d8f6154d7f8dc24f4b2ffdff`, nine official package names in the closure inventory, eleven Bun-resolved official package instances on the collecting host (duplicate peer instances remain exact 1.0.3). Codex uses the published `@botiverse/oar@0.158.0` package (`packages/client/package.json`; see [ADR-0093](./adr/ADR-0093-runtimes-from-published-oar.md)). BYOK owns process creation, the filtered environment, deadlines and record budgets. The SDK event projection reads frames with `origin=byok-native`. The raw Codex session retains callable `steer` and has no `withdraw` or derived `deliver` surface. Official pi-tui includes `native/win32/prebuilds/win32-x64/win32-platform.node`: the client installation tree is not native-free. An arbitrary npm installation cannot therefore be treated as a portable SEA/single-file payload. SDK sealed headless entries bundle their JS closure and resource inventory; the Win32 terminal addon is not silently copied or loaded as an external addon by those entries. Platform-specific interactive Pi behavior is outside this headless packaging claim and requires its own packaging proof.
 
 pi-durable 1.0.1 ruling (2026-10-04, approved by Aimpact): admitted at exactly 1.0.1. Its shipped code is byte-identical to 1.0.0 (version-only change), and the closure was freshly attested at closureDigest `c954b59594650ce35affbcefd0c4c00aa9ce0827573b48c3200e5f4eb3ee4628`.
 
@@ -7400,11 +7412,11 @@ still reach any file, network or local resource the OS user can.
   `RuntimeAdapterDescriptor.readerResourceFolders: true` (Claude Code via
   `--add-dir`, Codex via `workspace-write` writable roots and
   `additionalDirectories`, ordinary Pi via its internal reader home guard, and
-  agy using the first writable Git worktree as primary `cwd` with no
-  `--add-dir`; non-Git folders decline before claim on agy with
-  `unsupported_input` / `resource_folder_requires_git_on_agy`, and non-reader,
-  prepared or non-supporting adapters decline before claim with
-  `unsupported_input`). Read-only entries use the source directory. When a writable resource folder
+  agy using the first writable Git worktree as primary `cwd`, else the run
+  directory, and every other writable folder through `--add-dir`; a resume
+  whose first writable Git folder changed fails at start as non-retryable
+  `invalid_request`, and non-reader, prepared or non-supporting adapters
+  decline before claim with `unsupported_input`). Read-only entries use the source directory. When a writable resource folder
   is a Git repository, each thread operates in a detached Git worktree inside its run
   directory at `<runDir>/.byok-resource-worktrees/<sha256(source)>` (reclaimed
   under the idle home lease after unpinning via

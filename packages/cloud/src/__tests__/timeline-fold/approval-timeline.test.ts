@@ -15,7 +15,7 @@ const receivedAt = '2026-08-16T12:00:00.000Z';
 
 /** A schema-valid inline `task-output` sealed member (#654). Only its outer fields are read. */
 const SEALED_MEMBER = {
-  v: 1 as const,
+  v: 2 as const,
   suite: 'byok-sealed-v1.hkdf-sha256.aes-256-gcm' as const,
   category: 'task-output' as const,
   scope: { id: 'scope-1', epoch: 1, keyId: 'K'.repeat(22) },
@@ -25,6 +25,7 @@ const SEALED_MEMBER = {
   nonce: Buffer.alloc(12, 1).toString('base64url'),
   paddedLength: 256,
   contentMac: `hmac-sha256:${'a'.repeat(64)}`,
+  sig: Buffer.alloc(64, 1).toString('base64url'),
   ciphertext: Buffer.alloc(256 + 16, 1).toString('base64url'),
 };
 

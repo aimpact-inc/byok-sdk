@@ -1065,7 +1065,7 @@ sees the scope key or the instruction.
   still verifies the frozen offer, but runs no submit readback and no submit until the lane
   returns or the intent expires.
 - A routine template seals exactly `['task-input']`, the only category list K4 runs. The embedded `ByokServer` has none,
-  because it declares no `e2ee.member` and so no daemon paired to it advertises `sealed-payload-v1`.
+  because it declares no `e2ee.member` and so no daemon paired to it advertises `sealed-content-v2`.
 - `sameFrozenOffer` checks the offer type (`task.offer` for both lanes) and the canonical payload: a plain
   readback never matches a sealed input, nor the reverse, because only the sealed payload carries `sealing`. The payload compares exactly, because the Host resubmits its
   frozen bytes and the cloud keeps the first ciphertext.

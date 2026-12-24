@@ -7,7 +7,7 @@ those schemas encode and why.
 
 This tree speaks wire major `9`. Releases 0.45.0 through 0.48.0 speak
 wire v8. 0.49.0 is the first v9 release. Releases 0.50.0
-through 0.57.0 stay on v9. The
+through 0.57.1 stay on v9. The
 [Freeze rule](#freeze-rule) governs changes within v9.
 
 **Wire major 9 (#2780).** Hello and presence share an optional version policy
@@ -197,6 +197,14 @@ already shipped, so it takes path 1:
   server-to-daemon message can take path 2 instead, as
   `agentMemory: 'read-if-admitted'` did.
 
+**The sealed content has its own version.** Its `v` and its device capability
+flag name the version, not `PROTOCOL_VERSION`. A new version replaces the old
+one at once within the major: the flag changes with `v`, and neither side
+reads or writes the old version after that. A device and a Host with
+different versions therefore never exchange a sealed task, because the sender
+refuses the offer without the flag. The current version is 2, with the flag
+`sealed-content-v2` (§2.5).
+
 1. **Version bump.** Bump `PROTOCOL_VERSION`; the server side and the daemons
    upgrade together. No cut has an N-1 reader: the server accepts only the
    current major. This is the only path for the changes listed above.
@@ -286,8 +294,8 @@ token and reads it as `unknown`.
   release, with 538 envelope and 44 HTTP lines, and the published 0.50.0
   with 559 envelope and 45 HTTP lines. It also registers the published
   0.51.0 with 562 envelope and 46 HTTP lines, and the published 0.52.0,
-  0.53.0, 0.54.0, 0.55.0, 0.56.0 and 0.57.0 with the same 562 envelope and
-  46 HTTP lines. The
+  0.53.0, 0.54.0, 0.55.0, 0.56.0, 0.57.0 and 0.57.1 with the
+  same 562 envelope and 46 HTTP lines. The
   published decoders supply the same-major compatibility baseline.
 - **Published rejection oracle.** `byok-protocol-previous` pins the
   published 0.48.0 registry tarball. Its decoder rejects v9 envelopes,
@@ -316,7 +324,7 @@ with more items than the given threshold.
 | `preparation` | `agent-input-preparation-v9` |
 | `target.serviceTier` or `target.serviceTierFallback` | `harness-service-tier` |
 | `target.account` | `runtime-accounts` |
-| `sealing` | `sealed-payload-v1` (generated from the split table, §2.5) |
+| `sealing` | `sealed-content-v2` (generated from the split table, §2.5) |
 | `sealing.categories` includes `agent-message` or `memory-projection` | `sealed-payload-v2` |
 
 History: the v6 table was the v5 table minus the retired rows (#1573). The
@@ -769,7 +777,7 @@ append/send; receipt and ack are delivery facts, not session authority.
 | `agent.home.projection` | S→D | forbidden | **required** | exact `requestId`, AgentRef/profile revision, SHA-256 projection identity, bounded opaque JSON | A durable task-free projection targets one exact capable device |
 | `provider.provisioning.available` | S→D | forbidden | **required** | exactly `{ requestId }` (strict; nothing else) | A Host holds a sealed provider provisioning request for one exact device advertising `provider-provisioning.v1` (§2.3) |
 | `agent.memory.intent.available` | S→D | forbidden | **required** | exactly `{ intentId, agentRef }` (strict; nothing else) | A Host holds an approved Agent memory intent for one exact device advertising `agent-memory-intent.v1` (§2.4) |
-| `e2ee.key_package.available` | S→D | forbidden | **required** | exactly `{ scopeId, epoch }` (strict; nothing else) | A Host stored a scope key package for the member of one exact device advertising `sealed-payload-v1` (§2.7) |
+| `e2ee.key_package.available` | S→D | forbidden | **required** | exactly `{ scopeId, epoch }` (strict; nothing else) | A Host stored a scope key package for the member of one exact device advertising `sealed-content-v2` (§2.7) |
 | `task.approve` | S→D | **required** | **required** | `approvalId` (required — §5.3) | `TaskHandle.approve()` while `AwaitApproval` |
 | `task.reject` | S→D | **required** | **required** | `reason?`, `approvalId` (required — §5.3) | `TaskHandle.reject()` while `AwaitApproval` |
 | `task.cancel` | S→D | **required** | **required** | `reason?` | `TaskHandle.cancel()` from any non-terminal state |
@@ -1762,7 +1770,8 @@ protect, is in [security.md, Sealed tasks](security.md#sealed-tasks).
 `TaskSealingSchema` accepts the four categories of
 `SEALED_PAYLOAD_CATEGORIES`. `task-input` and `task-output` are v1;
 `agent-message` and `memory-projection` are v2 (#1045, see "Sealed payload v2"
-at the end of this section).
+at the end of this section). These two numbers name sets of categories. The
+sealed member of every category has the one content version, 2.
 
 **Sealed branches.** Sealed is a branch of a message type's payload, not a
 message type. Each sealable type's payload schema is the union of a
@@ -1806,7 +1815,7 @@ by the plaintext type, is the one authority for this table; its `marker`
 names the marker field.
 
 **Capability.** The marker of each sealed server-to-daemon branch is gated on
-`sealed-payload-v1` (`WIRE_ADDITIONS`, generated from the split table): the
+`sealed-content-v2` (`WIRE_ADDITIONS`, generated from the split table): the
 device advertises the flag for `task.offer` and `task.steer`. The
 daemon-to-server task-output branches need no flag: the server accepts them by
 the task's frozen `sealing` (the offer receipt; #1573). A sealed branch shares
@@ -1817,7 +1826,7 @@ needs `skill-selection`. A sealed task output that
 names its ciphertext blob (`sealed.ciphertextRef`) needs no flag either. The
 split table marks `task.progress` and `task.await_approval` `inlineOnly`, so
 their sealed branches are always inline. A daemon that receives a sealed offer
-without advertising `sealed-payload-v1` declines it before opening it (Freeze
+without advertising `sealed-content-v2` declines it before opening it (Freeze
 rule).
 
 A prepared offer (`preparation`), input preparation, egress and drafts are
@@ -1834,7 +1843,7 @@ seals only `task-output` keeps its `instruction` in plaintext and has no
 device without the flag never receives it.
 
 **Device rules (#654 E2d-3, E2d-4).** The daemon opens and seals with the scope keys
-of its own verified member (§2.6, §2.7). It advertises `sealed-payload-v1`
+of its own verified member (§2.6, §2.7). It advertises `sealed-content-v2`
 only while it holds a verified member and the deployment declares both
 `e2ee.member` and `e2ee.member.kem-epoch` (#654 E5b-2). With only the first,
 it logs that E2EE stays off until the Host is upgraded. The first
@@ -1853,13 +1862,19 @@ removes it again when the member is lost.
   `messageEgress` also seals `agent-message`. Else `sealing_policy_mismatch`:
   no member signs `messageEgress`, so a Host could add it to read in the
   message what the output seals.
-- **Sender view.** After each open (offer, steer, routine template), the
-  header's `chainHead` must be on the verified chain (the daemon catches up
-  when it is ahead), and its `sender` a current member in the scope policy
-  at that head. Else the offer is declined with `sealed_open_failed`, and a
-  steer is dropped. The usable-scope and policy-floor checks then run again
+- **Sender view.** Before it opens a sealed member (offer, steer, routine
+  template), the daemon looks up the header's `sender`. The header's
+  `chainHead` must be on the verified chain (the daemon catches up when it is
+  ahead). The `sender` must be a current member, in the scope policy both at
+  that head and now. Else the offer is declined with `sealed_open_failed`,
+  and a steer is dropped. The usable-scope and policy-floor checks run again
   against the caught-up view, with the same codes; a steer that fails them
   is dropped.
+- **Signature before key.** The daemon verifies `sig` with the signing key
+  that the verified chain holds for that `sender`. Only then does it ask for
+  the scope key and open the ciphertext. A signature that does not verify is
+  `sealed_open_failed`. The freshness point below and the `steerId` record
+  move only after the member has opened.
 - **Freshness (owner §50d).** Each accepted header records its `chainHead` as
   the freshness point of its scope epoch. The daemon seals output at the
   newest epoch, at or after the offer's `epoch`, that has a point with no
@@ -1948,19 +1963,34 @@ offer must seal `task-input`.
   `contentMac`. So another `routineRef` or another template under the same
   task id fails with `coordination_input_invalid`.
 - Release rule: the first release whose daemon advertises
-  `sealed-payload-v1` must include `routineRef` and the daemon template check
+  `sealed-content-v2` must include `routineRef` and the daemon template check
   (#654 E3d-3). A daemon without the check would open a template under the
   task binding and decline every routine occurrence.
 
-**Sealed member.** `sealed` has the outer fields of a sealed content: `v` (1),
+**Sealed member.** `sealed` has the outer fields of a sealed content: `v` (2),
 `suite` (`byok-sealed-v1.hkdf-sha256.aes-256-gcm`), `category`, `scope`
 (`id`, `epoch`, `keyId`), `chainHead`, `sender`, `salt`, `nonce`,
-`paddedLength` and `contentMac`. It carries the ciphertext in one form only:
+`paddedLength`, `contentMac` and `sig`. It carries the ciphertext in one form only:
 
 - `paddedLength` up to 256 KiB: inline `ciphertext`, canonical unpadded
   base64url of `paddedLength + 16` bytes.
 - `paddedLength` above 256 KiB: `ciphertextRef`, a `BlobRef` without `url`
   whose `size` is `paddedLength + 16`.
+
+**Sender signature.** `sig` is the sender's ECDSA P-256 signature with SHA-256,
+in the 64-byte `r || s` form, as unpadded base64url. The signing key is the one
+of the sender's member bundle. The signed bytes are, in this order: the ASCII
+domain `byok-sealed-content-v2` and one line feed, the canonical JSON of the
+AAD, the 32 bytes of `salt`, the 12 bytes of `nonce`, and the 32 bytes of the
+SHA-256 of the ciphertext. The AAD holds `v`, the scope, the chain head, the
+sender, the binding, `paddedLength` and `contentMac`, so the signature covers
+every field of the member. Each receiver, a device or a client member, verifies
+it with the key that its own verified chain holds for `sender`, before it uses
+the scope key. `openSealedContent` takes that key as `senderSigningPublicJwk`
+and asks for the scope key through a function that it calls after the
+signature. A sealed blob inside the content has no signature of its own: the
+signed content names the SHA-256 of the blob's ciphertext. The Host checks the
+form of `sig` only.
 
 **Host check of a `ciphertextRef`.** A sealed hosted entry, and a sealed
 daemon output, is accepted with a `ciphertextRef` only when the object with
@@ -1992,7 +2022,7 @@ as rejected.
 **Host comparison of a sealed retry.** The Host compares two sealed
 submissions of one identity by their comparison projection: the plaintext
 fields, plus `v`, `suite`, `category`, `scope`, `paddedLength` and
-`contentMac` of `sealed`. The salt, the nonce, the ciphertext, the
+`contentMac` of `sealed`. The salt, the nonce, the signature, the ciphertext, the
 `ciphertextRef`, `chainHead` and `sender` do not count. An equal projection
 is a duplicate, and the first ciphertext stays. A different projection fails
 with `coordination_input_invalid`. For an offer, the identity is the task id.
@@ -2156,7 +2186,7 @@ v1 suite, keys and binding rules. The design is
   `paddedLength` and `metering.acceptedPaddedBytes`, and no `redactedHash`.
   The Host-issued projection grant gates this branch, not an envelope row.
 - **Device rules (#1045 S2).** The daemon advertises `sealed-payload-v2`
-  exactly when it advertises `sealed-payload-v1`. It needs a sealing key
+  exactly when it advertises `sealed-content-v2`. It needs a sealing key
   before a task that seals `agent-message` runs, as for `task-output`. It seals a message body once,
   when the draft enters the Agent's message outbox, and every retry sends
   those bytes; without a key the message tool fails and nothing is sent. It
@@ -2465,8 +2495,8 @@ stays off for that run.
 ### 2.7 E2EE key package notice (#654 E2c-3)
 
 `e2ee.key_package.available` is an additive server-to-daemon message type,
-gated as a whole type by the device capability `sealed-payload-v1`
-(`SEALED_PAYLOAD_CAPABILITY`, §2.5). It forbids `task_id`, requires `seq`,
+gated as a whole type by the device capability `sealed-content-v2`
+(`SEALED_CONTENT_CAPABILITY`, §2.5). It forbids `task_id`, requires `seq`,
 and its payload (`E2eeKeyPackageAvailablePayloadSchema`) is strict:
 
 ```text
@@ -2485,19 +2515,19 @@ fetches the packages addressed to its member from
   notice. The mailbox message id is derived from the domain
   `byok:e2ee-key-package-notice`, the tenant, the device, `scopeId` and
   `epoch`, so a repeat returns the same mailbox row.
-- **A device without `sealed-payload-v1`.** The put stores its packages, sends
+- **A device without `sealed-content-v2`.** The put stores its packages, sends
   it no notice and lists it in `skippedDeviceIds`. A recipient with no device
   registration (for example a browser member) has no mailbox: it gets no
   notice and is not listed.
 - **Direct enqueue.** `enqueueScopeKeyPackageNotice(tenant, deviceId,
   { scopeId, epoch })` sends one notice. It validates the strict payload
   first, then refuses (`agent_capability_missing`, no mailbox row) a device
-  whose durable capabilities lack `sealed-payload-v1`.
+  whose durable capabilities lack `sealed-content-v2`.
 - **Partial failure.** Devices are notified one after another. If one
   device's mailbox append fails, the put throws and the later devices get no
   notice; a retry of the same put stores nothing new and sends them all again.
 - **Release rule.** No release may ship a daemon that advertises
-  `sealed-payload-v1` unless that release's protocol has this type and the
+  `sealed-content-v2` unless that release's protocol has this type and the
   daemon handles it. Otherwise a daemon that advertised the flag gets a type
   it cannot decode.
 

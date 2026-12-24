@@ -898,6 +898,7 @@ Issue [#654](https://github.com/aimpact-inc/byok-sdk/issues/654) asks for end-to
 The decision record is [`docs/adr/ADR-0045-hosted-wire-e2ee.md`](adr/ADR-0045-hosted-wire-e2ee.md).
 A task whose offer has `sealing` keeps each category named in `sealing.categories` (task input, task output, or both) as ciphertext ([protocol §2.5](protocol.md#25-sealed-payload-v1-654-gated-addition)).
 For those categories the Host stores and reads back only the sealed member and the closed plaintext codes.
+The sender signs each sealed member with its member key. A receiver checks that the sender is a current member of the scope and verifies this signature before it uses the scope key ([protocol §2.5](protocol.md#25-sealed-payload-v1-654-gated-addition)).
 Sealed payload v2 ([#1045](https://github.com/aimpact-inc/byok-sdk/issues/1045)) adds two categories: a task whose `sealing` names `agent-message` keeps its Agent message body as ciphertext, and a memory projection grant with `sealing` keeps the hosted snapshot as ciphertext. A task whose `sealing` names `memory-projection` also moves its terminal's memory evidence into the task output ciphertext.
 Drafts, egress payloads, truth `memory` records and routing metadata are not sealed by v1 or v2, so their rows below apply to a sealed task too.
 The Host refuses a draft for a sealed task.
@@ -940,7 +941,7 @@ A device that cannot open a sealed offer declines it with one of the four sealed
 
 Each sealed task still shows the Host this plaintext:
 
-- **Each sealed member's header**: the suite, the category, the scope id, epoch and key id, the chain head, the sender, the salt and nonce, the padded length and `contentMac`. The padded length is a size bucket. A member above the inline frame also names `ciphertextRef`, with the SHA-256 and size of the ciphertext (`packages/protocol/src/sealed-payload.ts:174-220`).
+- **Each sealed member's header**: the suite, the category, the scope id, epoch and key id, the chain head, the sender and its signature, the salt and nonce, the padded length and `contentMac`. The padded length is a size bucket. A member above the inline frame also names `ciphertextRef`, with the SHA-256 and size of the ciphertext (`packages/protocol/src/sealed-payload.ts:174-220`).
 - **The offer's own fields**: `sealing`, `agentRef`, the runtime, the harness, the dispatch selection, the limits, the egress and toolset fields. A routine occurrence also keeps its `routineRef`. Only `instruction` is sealed (`packages/protocol/src/sealed-split-table.ts:92-107`).
 - **The output fields that `SEALED_SPLIT_TABLE` does not move**:
   - `task.complete` keeps `harnessId`, `sessionRef`, `usage` and `agentHomeMemoryChange`. `usage` has the runtime, the provider, the model, the token counts and the duration ([#1014](https://github.com/aimpact-inc/byok-sdk/issues/1014)). `agentHomeMemoryChange` has the paths of the changed memory files; when `sealing` names `memory-projection`, it moves into the ciphertext of `task.complete`, `task.fail` and `task.cancelled`.

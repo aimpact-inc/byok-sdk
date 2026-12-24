@@ -15,7 +15,7 @@ appliesTo:
 
 ## 1. 背景
 
-在 `ADR-0051` 时期，SDK 在 client 包内维护了一份 `Ancienttwo/oar` fork 的全量 vendored 源码投影以及 `shared/byok-host.ts`（`runWithByokOarHost`）宿主漏斗。随着 OpenCode、Grok、Antigravity、DSH、Claude 与 Codex 全部迁至公开 npm 包 `@botiverse/oar`（当前钉在 `0.156.0`），vendored 拷贝已不再有任何产品调用方，继续保留只会制造第二套版本权威、同步脚本与维护负担。
+在 `ADR-0051` 时期，SDK 在 client 包内维护了一份 `Ancienttwo/oar` fork 的全量 vendored 源码投影以及 `shared/byok-host.ts`（`runWithByokOarHost`）宿主漏斗。随着 OpenCode、Grok、Antigravity、DSH、Claude 与 Codex 全部迁至公开 npm 包 `@botiverse/oar`（当前钉在 `0.158.0`），vendored 拷贝已不再有任何产品调用方，继续保留只会制造第二套版本权威、同步脚本与维护负担。
 
 ## 2. 决定
 

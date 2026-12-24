@@ -20,6 +20,8 @@ SDK 基线：`7c0bbebc720de5bebb13b7529ad161b9c19f03bb`。第一版随 [PR #685]
 2026-10-23 修订：按 [issue 655](https://github.com/Ancienttwo/byok-sdk/issues/655) 的身份对应决定，更新 §7.2、§7.4、§7.9、§12.1 和 §14（新增 §14.2）。再按设备划分 scope，更新新设备加入（§7.9）和浏览器恢复（§1、§5.4、§7.8、§13.2、§13.5、§14）。
 关联：[issue 654](https://github.com/Ancienttwo/byok-sdk/issues/654)。发版台账 [issue 715](https://github.com/Ancienttwo/byok-sdk/issues/715) 把 #654 列进 0.28.3，先出设计。设备身份对应见 [issue 655](https://github.com/Ancienttwo/byok-sdk/issues/655)。H 路径见[双车道 Host 方案](https://github.com/Ancienttwo/byok-sdk/pull/655)。托管 Host 的现行契约见 [hosted Host contract](../hosted-host-contract.md)（PR #682 合入）。
 
+2026-12-24 修订：加密内容换到第 2 版，每条内容都带发送者的签名。§8.1 的 `v`、`sig` 和签名字节、§8.3 的接收顺序、§8.4 的能力名、§9.2 的比较规则和 §14 的 D10 已改成新规则。第 1 版删除，两端都不再读写它。加密内容的版本由它自己的 `v` 和能力名决定，不随 `PROTOCOL_VERSION` 走。wire 规则在 [protocol §2.5](../protocol.md#25-sealed-payload-v1-654-gated-addition)。
+
 ## 1. 目标、范围与建议
 
 目标：
@@ -45,7 +47,7 @@ SDK 基线：`7c0bbebc720de5bebb13b7529ad161b9c19f03bb`。第一版随 [PR #685]
 - 只有不由 Host 生成的内容才能对 Host 加密。产品云端用可读 history 组装的 ContextPack 保持明文。一个 offer 可以同时带两种作者的内容，只有成员写的部分进 C1。
 - 密钥分三层：每个 tenant 一条只含公钥的成员链；每个 scope 一组按 epoch 轮换的对称 scope key；每个设备和客户端各有签名密钥与 KEM 密钥。
 - 信任锚由用户携带：客户端生成配对验证秘密，经配对码交给设备，不发给 Host。只信 Host 目录的方式与今天的 provider secret 同级，不满足 #654 需求 1。
-- wire 在 v3 内做双向 gated addition。设备与 Host 都必须声明 `sealed-payload-v1`。
+- wire 在 v3 内做双向 gated addition。设备与 Host 都必须声明 `sealed-content-v2`。
 - 幂等改为比较「明文元数据 + keyed content MAC」，不比较密文字节。
 - 删除提供两条路：加密类别用 crypto-shredding；全部类别都可用能在 Workers 上运行的 scoped row-delete。
 - Host 按 routine 发起的任务复用成员封装的 routine 模板。模板身份是 `routineId` 加 `definitionVersion`，由设备校验。
@@ -403,7 +405,7 @@ AiphaBee 自研的配对和 device grant，在 SDK 里对应 `/byok/pair` 和 `/
   2. 客户端代码追加一条链条目之前，先在本地对它走链。局外签名者的 scope 变更对每个成员都无效，而链只能追加（§7.3），所以这样一条条目会让所有成员的链停在它前面。
 - 冻结的 scope：一个 scope 当前策略里的成员全部被移除后，没有人能再更新或 shred 这个 scope。它的数据仍能通过 §7.6 第 4 步和 §11.3 删除。所以要先用新的 `scope-policy` 把 scope 交给别的成员，再移除它当前策略里的最后一个成员。
 - 撤销一台设备只移除这一个成员。它所在的每个 scope 在下一次封装前轮换 epoch（§7.6）。其他设备第一次遇到新 epoch 时，取新的 key package。
-- v1 的 scope 只含同一个用户的设备和客户端（§14 D10）。多个用户共用一个 scope 需要发送方签名，留到以后。
+- v1 的 scope 只含同一个用户的设备和客户端（§14 D10）。每条内容都有发送者的签名（§8.1）。多个用户共用一个 scope 留到以后。
 
 ## 8. Wire 格式、版本与路由（任务 4）
 
@@ -413,7 +415,7 @@ AiphaBee 自研的配对和 device grant，在 SDK 里对应 `/byok/pair` 和 `/
 
 ```json
 {
-  "v": 1,
+  "v": 2,
   "suite": "byok-sealed-v1.hkdf-sha256.aes-256-gcm",
   "category": "task-input",
   "scope": { "id": "<Host 给的 scopeId>", "epoch": 3, "keyId": "<22 字符>" },
@@ -423,6 +425,7 @@ AiphaBee 自研的配对和 device grant，在 SDK 里对应 `/byok/pair` 和 `/
   "nonce": "<12 字节 base64url>",
   "paddedLength": 4096,
   "contentMac": "hmac-sha256:<64 hex>",
+  "sig": "<64 字节 base64url>",
   "ciphertext": "<base64url>"
 }
 ```
@@ -430,6 +433,7 @@ AiphaBee 自研的配对和 device grant，在 SDK 里对应 `/byok/pair` 和 `/
 - 明文是被加密字段组成的对象的 canonical JSON，例如 `{ "instruction": "..." }`。
 - 明文的数字按 RFC 8785 序列化：有限的数字按 ECMAScript `Number.prototype.toString` 写出，NaN 和 Infinity 被拒绝。小数和超过 2^53 的整数因此可以封装（#786，owner 2026-10-23 的决定）。这条规则只用于明文。AAD、MAC 里的身份、成员链条目和 key package 仍用 attestation 的 canonical JSON，只接受安全整数。
 - 内容密钥为 `HKDF-SHA-256(SK, salt, "byok-sdk.sealed.v1.enc")`。每条内容用新 salt，所以每个内容密钥只用一次。
+- `sig` 是发送者的成员签名密钥做的 ECDSA P-256 / SHA-256 签名（`r || s`，64 字节）。签名字节依次是：`byok-sealed-content-v2` 加一个换行符、AAD 的 canonical JSON、salt、nonce、密文的 SHA-256。所以签名覆盖这个成员的全部字段。
 - 加密前先组帧：`frame = u32be(contentLength) || content || 0x00 × (paddedLength − 4 − contentLength)`。`content` 是明文对象的 canonical JSON 的 UTF-8 字节；blob 时是原始字节。`paddedLength` 是帧长，算法见 §8.6。
 - 接收端解密后检查五项：解密得到的帧长等于 `paddedLength`；`contentLength ≤ paddedLength − 4`；`paddedLength = pad(4 + contentLength)`（§8.6）；填充字节全是 0；`contentLength` 不超过这个消息类型的明文上限。任何一项不符，按 `sealed_open_failed` 拒绝。
 - 帧在 AEAD 之内，所以原长和填充都受认证。帧是规范的：同一内容只有一个合法的 `paddedLength`，同一份密文只有一种解码结果。发送方不能用 `paddedLength` 另带信息，同一内容的两次提交也不会因长度不同被判为冲突（§9.2）。
@@ -451,6 +455,7 @@ AAD 不含 envelope 的 `id`、`seq` 和 `ts`。dead-letter 重放会用新 `seq
 - `packages/protocol` 新增一张划分表（`SEALED_SPLIT_TABLE`）。每个加密 type 一行：对应的明文 type、类别、身份字段、加密的字段、v1 不带的字段，以及每个摘要字段的规则。它和 `WIRE_ADDITIONS` 一样是唯一权威。
 - Host 只校验 `sealed` 的外形：字段、编码、长度，`ciphertext` 与 `ciphertextRef` 恰好有一个，以及 `paddedLength` 与密文长度是否一致。`POST /byok/messages` 和 `GET /byok/events` 都按 payload schema 解析（§2.0），所以这个外形校验要进 schema 本身。
 - 接收端解密后，把解密得到的字段并回 payload，再用明文 type 的现有 schema 校验。加密 type 的 schema 里没有这些字段，所以两个键集合不相交。解密得到的对象只能含划分表列出的加密字段。#654 需求 3 的「内容校验挪到接收端」由此完成。
+- 接收端按这个顺序做：查策略；在自己验证过的成员链上查 `sender`，它必须是当前成员，在 `chainHead` 处和现在都在 scope 策略里；用链上的签名公钥验 `sig`；然后才取 scope key，解密，核对帧和 MAC。新鲜度记录和 `steerId` 记录在这之后才改。发送者或签名不符：`sealed_open_failed`。
 - 接收端失败时一律拒绝，不回退明文：
   - 缺 key package：`sealed_key_unavailable`。
   - AEAD 失败、帧检查失败（§8.1），或 `ciphertextRef` 的 blob 缺失：`sealed_open_failed`。
@@ -464,8 +469,8 @@ AAD 不含 envelope 的 `id`、`seq` 和 `ts`。dead-letter 重放会用新 `seq
 按 freeze rule 的路径 2（gated addition），两个方向都要声明：
 
 - 门按整个 type 设，不按字段设。不认识这个 type 的解码器整条拒绝（`UnknownMessageTypeError`），不会悄悄丢掉 `sealed`。
-- server → daemon：offer、steer、输入准备、key package 通知，以及回显 `contentMac` 的 Agent 消息 disposition。门是设备能力 `sealed-payload-v1`。Host 在建 task、写 receipt 和写 mailbox 之前检查它。
-- daemon → server：终态、进度、artifact、审批、Agent 消息、egress 和记忆投影。门是 Host 能力 `sealed-payload-v1`，`advertisedBy: 'server'`（`packages/protocol/src/wire-additions.ts:47` 已支持）。设备必须先看到 Host 的声明。
+- server → daemon：offer、steer、输入准备、key package 通知，以及回显 `contentMac` 的 Agent 消息 disposition。门是设备能力 `sealed-content-v2`。Host 在建 task、写 receipt 和写 mailbox 之前检查它。
+- daemon → server：终态、进度、artifact、审批、Agent 消息、egress 和记忆投影。门是 Host 能力 `sealed-content-v2`，`advertisedBy: 'server'`（`packages/protocol/src/wire-additions.ts:47` 已支持）。设备必须先看到 Host 的声明。
 - 加密 type 继承明文 type 的全部门，被加密或不带的字段的门除外。例如 `task.offer_for_agent_sealed` 还要 `agent-home-contract`。加密不能去掉任何门。
 - 设备的四个封闭失败代码放在明文 `task.decline` 的 `code` 上，各是一个值门，由 Host 声明。
 
@@ -523,7 +528,7 @@ MAC 只依赖 scope、epoch、类别、消息族、身份和明文，与 salt �
 
 ### 9.2 比较规则
 
-- Host 比较「比较投影」：payload 的明文字段，加上 `sealed` 的 `v`、`suite`、`category`、`scope`、`paddedLength` 和 `contentMac`。salt、nonce、密文、`ciphertextRef` 和 `sender` 不参与比较。
+- Host 比较「比较投影」：payload 的明文字段，加上 `sealed` 的 `v`、`suite`、`category`、`scope`、`paddedLength` 和 `contentMac`。salt、nonce、`sig`、密文、`ciphertextRef` 和 `sender` 不参与比较。
 - 投影相同时按重复处理，保留第一份密文。Host 用 receipt 里的第一份密文物化 mailbox 行，所以 `readTaskOffer` 和设备收到同一份字节。
 - 投影不同时，同一 taskId 返回 `coordination_input_invalid`，错误代码不变。其他位置沿用各自现有的冲突代码。
 - 重复投递的去重只看元数据，不受影响：mailbox 的 `message_id` 由 tenant、taskId、deviceId 和 agentRef 推出（`packages/cloud/src/offer-identity.ts:13-16`）；inbound 去重按 envelope id；admission 按 `(tenant, device, message_id)` 唯一。
@@ -673,7 +678,7 @@ identity receipt 是防重放的 fence，同时保存了正文，而且永不过
 - 按 scope 切换。成员建立 scope key 和 `scope-policy`，之后提交的 task 带 `sealing`。之前的 task 保持明文直到结束。一个 task 不在运行中改变策略。
 - 上线顺序：
   1. 数据库迁移只做加法：成员链、key package、`scopeId` 索引列。
-  2. Host 部署并声明 `sealed-payload-v1`。
+  2. Host 部署并声明 `sealed-content-v2`。
   3. daemon 升级并声明同名设备能力。
   4. 产品为 scope 打开策略。
 - 设备没有声明能力时，Host 在提交时拒绝加密 offer，不降级。
@@ -746,15 +751,15 @@ identity receipt 是防重放的 fence，同时保存了正文，而且永不过
 ### 13.4 回退
 
 - 两版都只改这一份文档。还原文档即可回退，不涉及数据。
-- 实现切片都在能力门之后。不声明 `sealed-payload-v1` 的部署行为不变。
+- 实现切片都在能力门之后。不声明 `sealed-content-v2` 的部署行为不变。
 - Host 没有密钥，不能把已加密数据转回明文。关闭加密只影响新 task：成员更新 `scope-policy` 后，新 task 才回到明文。已加密的数据仍只对成员可读。
 
 ### 13.5 故障模式
 
 | 情况 | 谁发现 | 处理 | 后果 |
 | --- | --- | --- | --- |
-| 设备没有声明 `sealed-payload-v1` | Host | 提交时拒绝加密 offer。不建 task，不写 mailbox（§12.1） | 等设备升级 |
-| Host 没有声明 `sealed-payload-v1` | 设备 | claim 前 decline（§8.4） | 不发明文 |
+| 设备没有声明 `sealed-content-v2` | Host | 提交时拒绝加密 offer。不建 task，不写 mailbox（§12.1） | 等设备升级 |
+| Host 没有声明 `sealed-content-v2` | 设备 | claim 前 decline（§8.4） | 不发明文 |
 | 缺 key package | 设备或客户端 | `sealed_key_unavailable`。设备做非重试 decline | task 不运行 |
 | AEAD 失败、帧检查失败，或 `ciphertextRef` 的 blob 缺失 | 接收端 | `sealed_open_failed` | 拒绝这条内容 |
 | MAC 与内容不符 | 接收端 | `sealed_content_mac_mismatch` | 拒绝这条内容 |
@@ -818,7 +823,7 @@ S0-b 是已有测试目录里的一个新文件，预计不改 CI 映射。实�
 | D7 | wire 版本 | v3 内的双向 gated addition；升到 v4 | v3 内的 gated addition |
 | D8 | 填充与大内容 | 长度前缀帧，16 KiB 以内 256 字节对齐、以上用 Padmé，超过 256 KiB 走 `ciphertextRef`；第一版的 2 的幂桶，只能内联；固定桶；不填充 | 第一项（§8.1、§8.6）。Padmé 的开销少于 6.25%，2 的幂桶最多 100%。只能内联时，最大的终态超过 2 MiB 的批次上限。加密终态的明文上限取 2 MiB |
 | D9 | 加密任务的草稿 | v1 拒绝；加密帧追加日志 | v1 拒绝 |
-| D10 | 多用户 tenant 与发送方认证 | v1 只支持单用户 scope；每条内容加发送方签名 | v1 只支持单用户 scope |
+| D10 | 多用户 tenant 与发送方认证 | v1 只支持单用户 scope；每条内容加发送方签名 | 两项都做：只支持单用户 scope，每条内容也由发送者签名（2026-12-24） |
 | D11 | `consume` 的形状 | 独立的加密输入加显式声明；同一函数加判别字段 | 独立输入加显式声明 |
 | D12 | 设备 KEM 密钥 | 新的 credential 条目；复用 provider sealing key | 新条目。两者的用途和轮换周期不同 |
 | D13 | 成员丢失密钥 | 设备或其他客户端重新批准，并重发 key package；增加恢复密钥；接受数据丢失 | 单个浏览器丢失密钥（Safari ITP、清除站点数据）时，按 scope 由持有它的成员恢复：先签署这个 scope 的 `scope-policy` 更新，再重发 key package（§7.8）。代价是一次重新批准。这依赖 D5 的长期保留。一个 scope 的全部成员都丢失密钥时，先接受这个 scope 的数据丢失。恢复密钥另行设计 |

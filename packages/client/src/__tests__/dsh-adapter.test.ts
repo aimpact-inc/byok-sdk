@@ -878,7 +878,10 @@ describe('DshAdapter sessions', () => {
     await turn(first);
     const sessionRef = first.sessionRef;
     await first.close();
-    await expect(open({ target: DSH_TARGET, instruction: 'x', sessionRef }, { workspaceDir: await tempDir('bdo-') })).rejects.toMatchObject({ phase: 'start', retry: 'non-retryable', message: expect.stringContaining(workspaceDir) });
+    // The reason reaches the Host in task.fail, so it names neither directory.
+    const elsewhere = await open({ target: DSH_TARGET, instruction: 'x', sessionRef }, { workspaceDir: await tempDir('bdo-') }).catch((caught: unknown) => caught);
+    expect(elsewhere).toMatchObject({ phase: 'start', retry: 'non-retryable', failure: { class: 'invalid_request' } });
+    expect((elsewhere as Error).message).not.toContain(workspaceDir);
   });
 
   it('refuses a dsh without steer as a non-retryable authority failure', async () => {

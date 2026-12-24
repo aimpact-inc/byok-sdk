@@ -518,7 +518,11 @@ describe('compat v8: frozen evidence rejected by v9', () => {
 // ---------------------------------------------------------------------------
 
 const v9Lines = ndjsonLines(readGolden('v9.envelopes.ndjson'));
-const v9Corpus = corpusOf(v9Lines);
+/** Lines with a version 1 sealed content are release evidence; version 2 replaced it within the major. */
+const carriesRetiredContent = (line: CorpusLine) => (line.payload.sealed as { v?: unknown } | undefined)?.v === 1;
+const v9AllLines = corpusOf(v9Lines);
+const v9Retired = v9AllLines.filter(carriesRetiredContent);
+const v9Corpus = v9AllLines.filter((line) => !carriesRetiredContent(line));
 const v9HttpText = readGolden('v9.http.ndjson');
 const v9HttpLines = ndjsonLines(v9HttpText);
 const v9HttpCorpus = httpCorpusOf(v9HttpLines);
@@ -586,6 +590,26 @@ describe('compat v9: the current decoder reads every v9 corpus line exactly', ()
       expect(decoded, 'the current decoder dropped or changed a committed field').toEqual(JSON.parse(line.raw));
     },
   );
+
+  it.each(v9Retired.map((line) => [line.index + 1, line.type, line] as const))(
+    'v9 line %i (%s) carries a version 1 sealed content and is refused on its version',
+    (_n, _type, line) => {
+      let error: unknown;
+      try {
+        decodeEnvelope(line.raw);
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toBeInstanceOf(EnvelopeValidationError);
+      // The payload is a union of its plaintext and sealed branches, so the issue is nested.
+      expect(JSON.stringify((error as EnvelopeValidationError).issues.issues)).toContain('"path":["sealed","v"]');
+    },
+  );
+
+  it('every sealed type with a version 1 line has a version 2 line', () => {
+    const readable = new Set(v9Corpus.filter((line) => line.payload.sealed !== undefined).map((line) => line.type));
+    expect([...new Set(v9Retired.map((line) => line.type))].filter((type) => !readable.has(type))).toEqual([]);
+  });
 
   it('reads each Agent-memory start refusal of the corpus as its own class (#1843)', () => {
     for (const refusal of AGENT_MEMORY_START_REFUSALS) {

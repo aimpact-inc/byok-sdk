@@ -9,9 +9,10 @@ import { errorMessage } from './support.js';
 import type { TaskRunner } from '../task-runner.js';
 import type { OfferHeld, OfferRequest, OfferRuntime } from './offer.js';
 import type { RuntimeSessionLease } from '../../types.js';
-import { AgyResourceFolderRequiresGitError, projectReaderResourceFolders, reclaimReleasedReaderWorktrees } from './resource-worktrees.js';
+import { projectReaderResourceFolders, reclaimReleasedReaderWorktrees } from './resource-worktrees.js';
 import { PathMutationGateBusyError } from '../../util/path-mutation-gate.js';
-import { AgentSessionHandoffMismatchError } from '../agent-session-handoff-store.js';
+import { AgentSessionHandoffMismatchError, type AgentSessionHandoff } from '../agent-session-handoff-store.js';
+import { agyWorkspaceCwd } from '../../adapters/antigravity/workspace-cwd.js';
 
 export interface OfferWorkspaceInput extends Pick<OfferRequest, 'agentRef' | 'readerAttempt' | 'sessionRef' | 'homeAccess' | 'homeBusyCode'> {
   readonly pick: OfferRuntime['pick'];
@@ -81,6 +82,7 @@ export async function bindOfferWorkspace(this: TaskRunner, phase: OfferPhaseCont
   let appliedAgentHomeProjection: TerminalAgentHomeProjection | undefined;
   let readerMemoryBaseline: ActiveTask['readerMemoryBaseline'];
   let sessionLease: RuntimeSessionLease | undefined;
+  let recorded: AgentSessionHandoff | undefined;
   if (sessionRef !== undefined) {
     try {
       sessionLease = await input.prepared.operation.acquireSessionLease?.(sessionRef);
@@ -92,7 +94,7 @@ export async function bindOfferWorkspace(this: TaskRunner, phase: OfferPhaseCont
         } }) };
         held.agentBinding = agentBinding;
       }
-      await this['deps'].agentSessionHandoffs!.requireMatch({
+      recorded = await this['deps'].agentSessionHandoffs!.requireMatch({
         agentRef: agentBinding.resolution.agentRef,
         sessionRef,
         runtimeId: pick.descriptor.id,
@@ -134,15 +136,21 @@ export async function bindOfferWorkspace(this: TaskRunner, phase: OfferPhaseCont
   }
   if (input.resourceFolders.length > 0) {
     try {
-      resourceFolders = await projectReaderResourceFolders(workspaceDir, agentBinding.resolution.canonicalHome,
-        input.resourceFolders, pick.descriptor.id === 'agy');
-    } catch (error) {
-      const reason = error instanceof AgyResourceFolderRequiresGitError
-        ? 'resource_folder_requires_git_on_agy'
-        : 'Host resource folder or reader git worktree could not be prepared';
-      decline({ reason, retryable: false, code: 'unsupported_input' });
+      resourceFolders = await projectReaderResourceFolders(workspaceDir, agentBinding.resolution.canonicalHome, input.resourceFolders);
+    } catch {
+      decline({ reason: 'Host resource folder or reader git worktree could not be prepared', retryable: false, code: 'unsupported_input' });
       return;
     }
+  }
+  // agy resumes only in the cwd its session saved, and that cwd follows the
+  // first Git write folder. A changed one declines before claim, so the Host
+  // starts the thread fresh instead of failing every resume at start.
+  const runtimeCwd = readerAttempt && pick.descriptor.id === 'agy'
+    ? agyWorkspaceCwd(workspaceDir, resourceFolders.filter(folder => folder.access === 'write').map(folder => folder.path))
+    : undefined;
+  if (recorded?.runtimeCwd !== undefined && recorded.runtimeCwd !== runtimeCwd) {
+    decline({ reason: `Agent session ${sessionRef} cannot resume: its first Git write folder changed`, retryable: false, code: 'reader_session_unavailable' });
+    return;
   }
   try {
     await this['deps'].agentHome!.initializeExecution(agentBinding);
@@ -197,5 +205,5 @@ export async function bindOfferWorkspace(this: TaskRunner, phase: OfferPhaseCont
       return;
     }
   }
-  return { agentBinding, sessionLease, workspaceDir, resourceFolders, appliedAgentHomeProjection, readerMemoryBaseline };
+  return { agentBinding, sessionLease, workspaceDir, runtimeCwd, resourceFolders, appliedAgentHomeProjection, readerMemoryBaseline };
 }

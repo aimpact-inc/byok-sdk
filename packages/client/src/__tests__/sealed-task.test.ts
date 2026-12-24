@@ -26,6 +26,9 @@ import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtu
 import { testScratchOwner } from './fixtures/execution-scratch';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
+import { sealSigner } from '../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
@@ -39,11 +42,12 @@ class GatedKeyring implements SealedScopeKeyring {
   constructor(private readonly policy: readonly SealedCategory[] = []) {}
   async scopeCategories() { return this.policy; }
   async openingKey() { return this.scopeKey; }
+  async senderKey() { return SIGNER.signingPublicJwk; }
   async acceptHeader() { return true; }
   async sealingKey() {
     await this.gate;
     if (this.lost) return undefined;
-    return { scopeKey: this.scopeKey, epoch: 1, sender: 'm'.repeat(43), chainHead: { seq: 1, hash: `sha256:${'0'.repeat(64)}` } };
+    return { scopeKey: this.scopeKey, epoch: 1, sender: SIGNER, chainHead: { seq: 1, hash: `sha256:${'0'.repeat(64)}` } };
   }
 }
 
@@ -346,7 +350,7 @@ describe('sealed payload v2 on the device (#1045 S2)', () => {
     if (payload.sealed === undefined) throw new Error('sealed publish expected');
     const { ciphertext, ciphertextRef: _ref, ...header } = payload.sealed;
     const opened = await openSealedContent({
-      header, ciphertext: Buffer.from(ciphertext!, 'base64url'), scopeKey: keyring.scopeKey,
+      header, ciphertext: Buffer.from(ciphertext!, 'base64url'), senderSigningPublicJwk: SIGNER.signingPublicJwk, scopeKey: () => keyring.openingKey(),
       binding: {
         tenantId: 'tenant-test', family: 'agent.message.publish', direction: 'daemon-to-server',
         identity: { taskId: 'message', messageId: draft.messageId, cursor: draft.cursor }, deviceId: 'dev_1', agentRef, categories: MESSAGE.categories, notAfter: null,
@@ -400,7 +404,7 @@ describe('sealed payload v2 on the device (#1045 S2)', () => {
     if (!seals) return expect(sealed).toBeUndefined();
     const { ciphertext, ...header } = sealed!;
     expect(await openSealedContent({
-      header, ciphertext: Buffer.from(ciphertext!, 'base64url'), scopeKey: keyring.scopeKey,
+      header, ciphertext: Buffer.from(ciphertext!, 'base64url'), senderSigningPublicJwk: SIGNER.signingPublicJwk, scopeKey: () => keyring.openingKey(),
       binding: {
         tenantId: 'tenant-test', family: 'agent.memory.projection', direction: 'daemon-to-server', identity,
         deviceId: 'dev_1', agentRef, categories: ['memory-projection'], notAfter: null,

@@ -32,7 +32,7 @@ const repoRoot = path.resolve(here, '..', '..', '..', '..');
 const indexFile = path.join(here, 'index.json');
 
 /** Released builds kept as fixtures: 0.43.0 through the latest release (earlier daemon journals lack `journal_envelope_task` and are refused). */
-export const RELEASES = ['0.43.0', '0.44.0', '0.44.1', '0.45.0', '0.45.1', '0.46.0', '0.46.1', '0.47.0', '0.47.1', '0.48.0', '0.49.0', '0.50.0', '0.51.0', '0.52.0', '0.53.0', '0.54.0', '0.55.0', '0.56.0', '0.57.0'];
+export const RELEASES = ['0.43.0', '0.44.0', '0.44.1', '0.45.0', '0.45.1', '0.46.0', '0.46.1', '0.47.0', '0.47.1', '0.48.0', '0.49.0', '0.50.0', '0.51.0', '0.52.0', '0.53.0', '0.54.0', '0.55.0', '0.56.0', '0.57.0', '0.57.1'];
 
 /** Where each store lives inside a fixture directory. */
 export const FIXTURE_LAYOUT = {

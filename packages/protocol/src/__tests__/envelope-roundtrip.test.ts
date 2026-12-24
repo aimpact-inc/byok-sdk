@@ -608,14 +608,16 @@ describe('envelope round-trip: every message type encodes/decodes losslessly', (
     .trimEnd().split('\n').map((raw) => JSON.parse(raw) as Envelope);
   it.each(Object.keys(SEALED_SPLIT_TABLE) as Array<keyof typeof SEALED_SPLIT_TABLE>)('sealed branch of %s', (type) => {
     testedTypes.push(type);
-    const line = goldenLines.find((envelope) => envelope.type === type && isSealedPayload(type, envelope.payload));
+    const line = goldenLines.find((envelope) => envelope.type === type && isSealedPayload(type, envelope.payload)
+      && (envelope.payload as { sealed?: { v: number } }).sealed?.v !== 1);
     expect(line).toBeDefined();
     roundTrip(type, line!);
   });
 
   it('sealed task.decline with an offer selection code', () => {
     const line = goldenLines.find((envelope) => envelope.type === 'task.decline' && isSealedPayload('task.decline', envelope.payload)
-      && (envelope.payload as { code?: string }).code === 'agent_memory_selection_invalid');
+      && (envelope.payload as { code?: string }).code === 'agent_memory_selection_invalid'
+      && (envelope.payload as { sealed?: { v: number } }).sealed?.v !== 1);
     expect(line).toBeDefined();
     roundTrip('task.decline', createEnvelope('task.decline', line!.payload as never, { id: line!.id, ts: line!.ts, taskId: line!.task_id! }));
   });

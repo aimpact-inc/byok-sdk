@@ -9,14 +9,14 @@ import { describe, expect, it } from 'vitest';
 import { sameSealedProjection } from '../sealed-comparison';
 
 const COMPARED = ['v', 'suite', 'category', 'scope', 'paddedLength', 'contentMac'] as const;
-const RESEALED = ['chainHead', 'sender', 'salt', 'nonce', 'ciphertext', 'ciphertextRef'] as const;
+const RESEALED = ['chainHead', 'sender', 'salt', 'nonce', 'sig', 'ciphertext', 'ciphertextRef'] as const;
 
 const FIRST = {
   runtime: 'pi',
   workspaceHint: 'repo-a',
   sealing: { scopeId: 'scope-a', epoch: 1, categories: ['task-input'] },
   sealed: {
-    v: 1,
+    v: 2,
     suite: 'suite-a',
     category: 'task-input',
     scope: { id: 'scope-a', epoch: 1, keyId: 'key-a' },
@@ -26,6 +26,7 @@ const FIRST = {
     nonce: 'nonce-a',
     paddedLength: 1024,
     contentMac: 'mac-a',
+    sig: 'sig-a',
     ciphertext: 'ciphertext-a',
   },
 };

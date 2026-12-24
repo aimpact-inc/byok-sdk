@@ -31,7 +31,7 @@ import { toHttpBase } from './url.js';
  */
 export const PRESENCE_HINTS_CAPABILITY = 'presence.hints';
 
-/** The hosted E2EE member routes (#654). The daemon advertises `sealed-payload-v1` only where they exist. */
+/** The hosted E2EE member routes (#654). The daemon advertises `sealed-content-v2` only where they exist. */
 export const E2EE_MEMBER_CAPABILITY = 'e2ee.member';
 
 /**

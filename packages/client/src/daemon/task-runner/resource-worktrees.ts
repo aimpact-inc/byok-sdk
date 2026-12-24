@@ -10,8 +10,6 @@ import { promisify } from 'node:util';
 const exec = promisify(execFile);
 const RESOURCE_WORKTREES = '.byok-resource-worktrees';
 
-export class AgyResourceFolderRequiresGitError extends Error {}
-
 type ResourceFolder = NonNullable<DaemonOfferOptions['resourceFolders']>[number];
 
 function missing(error: unknown): boolean {
@@ -47,19 +45,22 @@ async function registeredWorktree(source: string, target: string): Promise<boole
   return listing.split('\0').includes(`worktree ${target.split(path.sep).join('/')}`);
 }
 
-/** Runs under the reader lease, including on resume, so a session uses one worktree per source. */
+/**
+ * Runs under the reader lease, including on resume, so a session uses one worktree per source.
+ * A Git write folder becomes a worktree inside `runDir`; every other folder stays a canonical
+ * directory that is neither inside the Agent home nor an ancestor of it.
+ */
 export async function projectReaderResourceFolders(
-  runDir: string, home: string, folders: readonly ResourceFolder[], requireGit: boolean,
+  runDir: string, home: string, folders: readonly ResourceFolder[],
 ): Promise<readonly ResourceFolder[]> {
   const sources = await Promise.all(folders.map(async ({ path: folder, access }) => {
     const source = await fs.realpath(folder);
     if (!(await fs.stat(source)).isDirectory() || within(source, home) || within(home, source)) {
       throw new Error('reader resource folders must be directories outside the Agent home');
     }
-    const gitEntry = access === 'write' || requireGit
+    const gitEntry = access === 'write'
       ? await fs.lstat(path.join(source, '.git')).catch(error => { if (!missing(error)) throw error; })
       : undefined;
-    if (gitEntry === undefined && requireGit) throw new AgyResourceFolderRequiresGitError();
     return { source, access, isGit: gitEntry !== undefined };
   }));
   const unique = new Map<string, typeof sources[number]>();

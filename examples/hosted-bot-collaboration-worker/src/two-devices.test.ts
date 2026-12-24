@@ -643,7 +643,7 @@ it.skipIf(!RUN || process.env.BYOK_TEST_WORKER_SEALED_CANARY !== '1').each(['con
       return;
     }
     await wait('ready');
-    await until(async () => (await cloud.listDevices(tenant)).find(device => device.deviceId === deviceId)?.capabilities?.includes('sealed-payload-v1') || undefined);
+    await until(async () => (await cloud.listDevices(tenant)).find(device => device.deviceId === deviceId)?.capabilities?.includes('sealed-content-v2') || undefined);
     const task = `task-${randomUUID()}`, text = `private-你好-${randomUUID()}`, execution = template(deviceId, `agent-${randomUUID()}`);
     const { instruction: _instruction, ...payload } = execution.payload;
     await cloud.submitSealedAgentExecution(tenant, { taskId: task, deviceId, payload: { ...payload, terminalProjection: payload.terminalProjection!,

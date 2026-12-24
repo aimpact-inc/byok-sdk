@@ -25,6 +25,9 @@ import {
   uploadCiphertext,
   type CiphertextRef,
 } from './support/sealed';
+import { sealSigner } from '../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 const TASK_ID = 'sealed-host-task';
 const TYPE = 'task.offer';
@@ -57,7 +60,7 @@ function seal(device: PairedDevice, instruction: string) {
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43),
+    sender: SIGNER,
     category: 'task-input',
     binding: {
       tenantId: TENANT_A,

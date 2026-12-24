@@ -9,7 +9,7 @@ const receipt = (envelope: Envelope) => ({ tenantId: tenantId('tenant-a'), key: 
 /** The golden sealed task.fail line that carries a quota class (#869). */
 const sealedQuota = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd().split('\n').map((raw) => JSON.parse(raw) as Envelope)
-  .find((line) => line.type === 'task.fail' && (line.payload as { sealed?: unknown }).sealed !== undefined && (line.payload as { failure?: { class: string } }).failure?.class === 'quota')!;
+  .find((line) => line.type === 'task.fail' && (line.payload as { sealed?: { v?: unknown } }).sealed?.v === 2 && (line.payload as { failure?: { class: string } }).failure?.class === 'quota')!;
 
 describe('projectTerminalResult: the runtime failure class (#869)', () => {
   it('copies task.fail.failure verbatim, with a quota scope (#1271)', () => {

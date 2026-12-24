@@ -1,0 +1,11 @@
+[
+  {
+    "id": "agy-session-handoff-runtime-cwd",
+    "impact": "additive",
+    "summary": "@byok-sdk/client adds the optional AgentSessionHandoff.runtimeCwd: the cwd an agy reader saved its session in, recorded on every start. A resume whose first Git write folder changed now declines before claim with reader_session_unavailable, so a Bot thread restarts fresh. Handoffs written before it lack the field and resume unchecked.",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/2874",
+    "items": [
+      "export:@byok-sdk/client#AgentSessionHandoff"
+    ]
+  }
+]

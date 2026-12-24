@@ -131,6 +131,11 @@ describe('runtime start failures', () => {
     [new UnsupportedOptionError('effort', 'effort refused'), 'non-retryable', 'invalid_request', 'effort refused'],
     [new UnsupportedOptionError('serviceTier', 'tier refused'), 'non-retryable', 'invalid_request', 'tier refused'],
     [new UnsupportedOptionError('serviceTierFallback', 'fallback refused'), 'non-retryable', 'invalid_request', 'fallback refused'],
+    // OAR's ResumeCwdError is this shape and is not public; dsh and OpenCode adapter tests reach the real class.
+    [Object.assign(new UnsupportedOptionError('cwd', 'session s lives in /Users/a/repo and this runtime resumes it only there; the resume names /Users/a/run'), { reason: 'other_cwd' }),
+      'non-retryable', 'invalid_request', 'the session was saved in a different directory and this runtime resumes it only there'],
+    [Object.assign(new UnsupportedOptionError('cwd', 'could not verify the saved directory of session s'), { reason: 'not_listed' }),
+      'non-retryable', 'unknown', 'could not verify the saved directory of session s'],
     [new ModelConfirmationError('kept', { requested: 'a', reported: 'b' }), 'non-retryable', 'model_unavailable', 'model_rejected'],
     [new RuntimeFailureError('auth', 'login'), 'non-retryable', 'auth', 'login'],
     [new RuntimeFailureError('runtime_exited', 'worker exited'), 'retryable', 'runtime_exited', 'worker exited'],

@@ -1,9 +1,10 @@
 /**
- * Sealed payload v1 on the device (#654 E3c). A sealed task's offer carries
+ * Sealed payload on the device (#654 E3c). A sealed task's offer carries
  * its frozen `sealing` in plaintext. This module opens the task's sealed
  * input (offer and steers) and seals its output (the sealed branch of the 7
- * daemon-to-server types of `SEALED_SPLIT_TABLE`) with the scope key, through
- * the core functions, fail closed. The AAD family is the wire type.
+ * daemon-to-server types of `SEALED_SPLIT_TABLE`) with the scope key and this
+ * device's member signature, through the core functions, fail closed. The AAD
+ * family is the wire type.
  *
  * A task that seals its output never sends plaintext content in those types:
  * each one is sealed, or it is one of the closed plaintext forms (decision
@@ -14,7 +15,8 @@ import {
   sealContent,
   type SealedBinding,
   type SealedCategory,
-  type SealedContentHeaderV1,
+  type MemberKeyBundleV1,
+  type SealedContentHeaderV2,
   type SealedContentOpenFailure,
 } from '@byok-sdk/core/sealed-payload';
 import {
@@ -49,8 +51,8 @@ type JsonObject = { [key: string]: unknown };
 export interface SealingKey {
   readonly scopeKey: Uint8Array;
   readonly epoch: number;
-  /** This device's member id. */
-  readonly sender: string;
+  /** This device's member signing key: it signs what the device seals. */
+  readonly sender: Parameters<typeof sealContent>[0]['sender'];
   /** The member chain head this device verified. */
   readonly chainHead: { readonly seq: number; readonly hash: string };
 }
@@ -61,8 +63,13 @@ export interface SealedScopeKeyring {
   scopeCategories(scopeId: string): Promise<readonly SealedCategory[] | undefined>;
   /** The key of one scope epoch, to open content sealed under it. */
   openingKey(scope: { readonly id: string; readonly epoch: number }): Promise<Uint8Array | undefined>;
-  /** Whether the authenticated header of opened content passes the sender-view check. */
-  acceptHeader(header: SealedContentHeaderV1): Promise<boolean>;
+  /**
+   * The signing key of a received header's sender, from the verified chain,
+   * when it passes the sender-view check. The header is not authenticated yet.
+   */
+  senderKey(header: SealedContentHeaderV2): Promise<MemberKeyBundleV1['signingPublicJwk'] | undefined>;
+  /** Whether the authenticated header of opened content still passes the sender-view check; then its head counts for freshness. */
+  acceptHeader(header: SealedContentHeaderV2): Promise<boolean>;
   /** The newest fresh key of the scope at `minEpoch` or later, to seal output. */
   sealingKey(scopeId: string, minEpoch: number): Promise<SealingKey | undefined>;
 }
@@ -207,7 +214,7 @@ export class SealedTasks {
       if (Object.keys(opened.plaintext).some((field) => !(entry.moved as readonly string[]).includes(field))) {
         return { ok: false, code: 'sealed_open_failed' };
       }
-      // v1 has no sealing rule for blob bytes, so a sealed instruction is inline text.
+      // There is no sealing rule for blob bytes, so a sealed instruction is inline text.
       if (typeof opened.plaintext.instruction === 'object' && opened.plaintext.instruction !== null) {
         return { ok: false, code: 'sealing_policy_mismatch' };
       }
@@ -521,10 +528,12 @@ export class SealedTasks {
     binding: SealedBinding,
     sealing: TaskSealing,
   ): Promise<{ ok: true; plaintext: JsonObject } | { ok: false; code: SealedContentOpenFailure }> {
-    const { ciphertext, ciphertextRef, ...header } = sealed as JsonObject & { ciphertext?: string; ciphertextRef?: BlobRef };
-    const scope = header.scope as { id: string; epoch: number };
-    const scopeKey = await this.#keyring(() => this.options.keyring.openingKey({ id: scope.id, epoch: scope.epoch }));
-    if (scopeKey === undefined) return { ok: false, code: 'sealed_key_unavailable' };
+    const { ciphertext, ciphertextRef, ...outer } = sealed as JsonObject & { ciphertext?: string; ciphertextRef?: BlobRef };
+    const header = outer as unknown as SealedContentHeaderV2;
+    const sender = await this.#keyring(async () => ({ key: await this.options.keyring.senderKey(header) }));
+    if (sender === undefined) return { ok: false, code: 'sealed_key_unavailable' };
+    // A sender this device does not accept opens nothing (E2d-e4).
+    if (sender.key === undefined) return { ok: false, code: 'sealed_open_failed' };
     let bytes: Uint8Array;
     try {
       bytes = ciphertext !== undefined ? Buffer.from(ciphertext, 'base64url') : await this.options.blobs.download(ciphertextRef!);
@@ -532,12 +541,15 @@ export class SealedTasks {
       return { ok: false, code: 'sealed_open_failed' };
     }
     const opened = await openSealedContent({
-      header, ciphertext: bytes, scopeKey, binding,
+      header, ciphertext: bytes, binding,
+      senderSigningPublicJwk: sender.key,
+      // Asked for only once the signature verified, so only a member's content makes the device read a key.
+      scopeKey: () => this.#keyring(() => this.options.keyring.openingKey({ id: header.scope.id, epoch: header.scope.epoch })),
       sealing: { scopeId: sealing.scopeId, epoch: sealing.epoch },
       maxContentLength: SEALED_PAYLOAD_MAX_CONTENT_LENGTH,
     });
     if (!opened.ok) return { ok: false, code: opened.reason };
-    // A stale or foreign sender view fails closed (E2d-e4).
+    // The key read can move the chain view forward, so the sender is checked again.
     if (await this.#keyring(() => this.options.keyring.acceptHeader(opened.header)) !== true) return { ok: false, code: 'sealed_open_failed' };
     // The sender-view check can move the chain view forward; the floor holds against the view the task runs under.
     const moved = await this.#belowPolicy(sealing);
