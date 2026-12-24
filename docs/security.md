@@ -963,7 +963,7 @@ Sealing does not protect against:
 
 - **A truth `task.terminal` record that the product writes.** The truth route does not read the offer's `sealing` (`packages/cloud/src/handlers/truth.ts:191-227`). A product that writes a sealed task's terminal through the truth route stores that body as written, in plaintext if it was plaintext, in `attested_record.body_inline`. The SDK daemon never writes one. Writing only sealed content there is the product's obligation.
 - **The plaintext fields above.** An artifact name, a memory file path (unless the task seals `memory-projection`), the model or a failure class that a runtime chooses is visible to the Host.
-- **The categories v2 leaves plaintext.** Drafts, `agent.egress.reliable` payloads and truth `memory` records are stored as sent, and so is the message of a task that does not seal `agent-message`.
+- **The categories v2 leaves plaintext.** Drafts, `agent.egress.reliable` payloads and truth `memory` records are stored as sent, and so is the message of a task that seals only its input. When a task seals its output and requests a message through `messageEgress`, the device declines it unless the message is sealed too.
 - **An active Host.** The Host serves the web client its code. It can also send the device any task, for example one that reads local files and returns them in plaintext.
 - **The device's own storage.** The daemon's local journal and the runtime's files are plaintext on the device.
 - **Revocation.** Removing a member does not take back plaintext that it already opened.
