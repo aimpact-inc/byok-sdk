@@ -128,7 +128,7 @@ Owner 决定跟随 Rust：agent 默认不再绕过用户自己的规则，裁定
 
 - **为什么能改**：Context 里“没有人回答的审批会让 session 挂起”仍然成立，所以默认档从不等人，agent 要问的调用当场拒绝，Turn 继续。
 - **谁能打开**：只有本机用户。Offer 没有这个字段，control socket 没有这个方法，`resolveOfferOptions` 与 `Daemon` 也没有入口。嵌入 daemon 的产品传一个函数，自己的设置文件仍是唯一保存处。值按 offer 读一次，运行中的任务保持开始时的值。
-- **本机已经给出的东西照常可用**：设备加的 MCP server、Agent home 与共享文件夹的读取、网页，以及工作目录里的写入。用户自己的 deny 与 ask 规则优先。
+- **本机已经给出的东西照常可用**：设备加的 MCP server、Agent home 与共享文件夹的读取、网页，以及工作目录与可写共享文件夹里的写入。用户自己的 deny 与 ask 规则优先。
 - **SDK gate 只会更严**：`auto` 放行的调用仍由 Claude 自己的规则决定；有人刚批准的调用、本机 artifact 规则点名的调用才直接放行。
 - **续接**：session handoff 记下开始时的值，换了档的续接在 claim 前以 `reader_session_unavailable` 拒绝，由 Host 开新 session。没有记录的旧 session 按“打开”算。只读 Turn 与 Pi 不检查。
 - **不包含 Pi**：Pi 没有权限模式，它的命令由 [#3559](https://github.com/aimpact-inc/byok-sdk/issues/3559) 处理。

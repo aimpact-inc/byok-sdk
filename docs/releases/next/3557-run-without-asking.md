@@ -4,7 +4,7 @@ Until now every agent ran without asking: Claude Code with `--dangerously-skip-p
 
 | Agent | Off (default) | On |
 | --- | --- | --- |
-| Claude Code | `acceptEdits` in the working folder; the device adds its MCP servers, web pages and reads of the Agent home and the shared folders | `--dangerously-skip-permissions` |
+| Claude Code | `acceptEdits` in the working folder and in folders shared for writing; the device adds its MCP servers, web pages and reads of the Agent home and the shared folders | `--dangerously-skip-permissions` |
 | Codex | the user's approval policy and sandbox; `workspace-write` on the working folder if they chose no sandbox | `approvalPolicy: never` and `danger-full-access` |
 | Grok | `--permission-mode dontAsk` | `--always-approve` |
 | dsh | `workspace-write` | `danger-full-access` |

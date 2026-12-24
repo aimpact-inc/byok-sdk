@@ -125,7 +125,7 @@ validation errors include Base URLs or credential values.
   policy and sandbox; Pi's agentDir, extensions and skills. Nobody can answer in
   an unattended session, so what an agent would ask is refused at once and the
   turn goes on. The device adds only what the user has already given on it:
-  writes in the working folder, reads of the Agent home and the shared folders,
+  writes in the working folder and in folders shared for writing, reads of the Agent home and the shared folders,
   web pages, and the MCP servers of the device.
 - **Only the user of the device lets agents run without asking.**
   `DaemonConfig.runWithoutAsking` is off by default. With it on, Claude starts
