@@ -238,7 +238,7 @@ app.route('/', byok.hono);
 const server = serve({ fetch: app.fetch, port: PORT }, (info) => {
   console.log(
     `byok example server listening on http://localhost:${info.port} ` +
-      `(productId=${PRODUCT_ID}, storage=${storageMode})`,
+      `(productId=${PRODUCT_ID})`,
   );
 });
 
