@@ -495,7 +495,7 @@ function descriptorSupportsTarget(descriptor: RuntimeAdapterDescriptor, target: 
 function withheldRuntime(id: string): PickResult {
   return {
     ok: false, retryable: false, code: 'tool_authorization_unsupported',
-    reason: `runtime "${id}" never asks before a tool call, and the user on this device does not let agents run without asking`,
+    reason: `runtime "${id}" can run a tool call that the user's own rules do not allow, and the user on this device does not let agents run without asking`,
   };
 }
 
@@ -503,7 +503,7 @@ export async function pickAdapter(
   this: TaskRunner,
   target: ExecutionTarget,
   requirements: RuntimeRequirements,
-  /** The runtime never asks, and the user on this device does not let agents run without asking. */
+  /** The runtime may run a call that the user's own rules do not allow, and the user on this device does not let agents run without asking. */
   withheld: (descriptor: RuntimeAdapterDescriptor) => boolean,
   signal: AbortSignal,
 ): Promise<PickResult> {

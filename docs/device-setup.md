@@ -275,7 +275,8 @@ and a static tool-authorization policy in `toolAuthorization`:
 
 - `runWithoutAsking: true` lets the agents of this device change files and run
   commands without asking you. It is off by default: each agent then follows your
-  own rules for it, and refuses what it would have asked you. The value holds from
+  own rules for it, and refuses what it would have asked you. agy, Grok and OpenCode
+  are not used then, except agy for a main chat on macOS. The value holds from
   the next start. `config check`, `runtimes` and `doctor` show it. It does not
   change Pi: `toolAuthorization` decides about its commands.
 - `runtimes.pi.agentUserContext`, `runtimes.pi.packageDir`,

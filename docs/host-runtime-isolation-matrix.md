@@ -32,7 +32,7 @@ without asking (`DaemonConfig.runWithoutAsking`, off by default).
 |---|---|---|---|---|
 | pi | `ctx.workspaceDir` (or the Agent home) as cwd only — a convention, not a chroot/container/seccomp boundary (*Workspace confinement is a convention, not a sandbox*). | Pre-trusts the session cwd, so project `.pi/extensions` load. | The user's own Pi agentDir, extensions and skills. | None. |
 | claude | Same convention-only confinement as above. | `--permission-mode acceptEdits --permission-prompts none`, with allow rules for what the device already gives. On: `--dangerously-skip-permissions`, which Claude refuses as root unless the environment marks a sandbox. | The user's own `~/.claude` settings, allow, ask and deny rules, sandbox, MCP servers and hooks. Under `ClaudeAdapterOptions.agentUserContext: 'excluded'` an Agent task drops the user's MCP servers, the instruction files outside the Agent home and auto memory, and keeps the rest. | Only what the user's own Claude configuration sets up. |
-| codex | Same convention-only confinement as above. | `workspace-write` on the working folder, only if the user chose no sandbox. On: `approvalPolicy: never` and `danger-full-access`. | The approval policy and sandbox of the user's `config.toml`. `DaemonConfig.codexSandbox` selects `read-only` or `workspace-write`, or `inherit` to add no sandbox. | Codex's own sandbox, unless the setting is on; this SDK does not verify it. |
+| codex | Same convention-only confinement as above. | `workspace-write` on the working folder, only if the user chose no sandbox. On: `approvalPolicy: never` and `danger-full-access`. | The approval policy and sandbox of the user's `config.toml`. `DaemonConfig.codexSandbox` selects `read-only` or `workspace-write`, or `inherit` to add no sandbox. | Codex's own sandbox, unless the setting is on; this SDK does not verify it. On Windows only with `windows.sandbox` in the user's configuration. |
 
 ### Cross-cutting facts that apply to all three
 
@@ -68,7 +68,7 @@ not enforce any of them at the mechanism level today.
 - [ ] **Who decides that agents run without asking?** Only the user of the
       device. `runWithoutAsking` is off by default. A product that offers it
       passes a function that reads the user's own setting, and says that it does
-      not cover Pi (#3559). agy is not used while it is off.
+      not cover Pi (#3559). agy, Grok and OpenCode are not used while it is off.
 - [ ] **Which `codexSandbox` value do you set?** Unset, the user's sandbox
       applies, or `workspace-write` if they chose none. `inherit` never adds one.
 - [ ] **Does the daemon run as root?** With `runWithoutAsking` on, Claude refuses

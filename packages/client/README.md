@@ -343,7 +343,9 @@ Agents run under the user's own rules: what an agent would ask is refused, and t
 turn goes on. `DaemonConfig.runWithoutAsking` lets them run without asking. It is
 `false` by default, and only the user of the device decides it: a config file
 sets a boolean, and an embedding product passes a function that reads its own
-setting for each offer. While it is off, agy is not used. It does not change Pi.
+setting for each offer. While it is off, agy, Grok and OpenCode are not used (except
+agy for a main chat on macOS), and Claude and Codex load no settings from the Agent
+home. `Daemon.status().runWithoutAsking` reports the present value. It does not change Pi.
 
 Codex uses the sandbox of the user's `config.toml`, or `workspace-write` on the
 working folder if they chose none, and none while `runWithoutAsking` is on. Set

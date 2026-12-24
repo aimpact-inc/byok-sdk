@@ -292,7 +292,7 @@ second registry.
 - Local native interaction opt-in: Claude relays structured AskUserQuestion
   only and refuses other `can_use_tool` requests, or allows them while the user
   lets agents run without asking; Codex relays structured question IDs only and
-  declines approval requests; Grok refuses permission requests; dsh has
+  declines approval requests; Grok answers every permission request `cancelled`; dsh has
   no client for them, see the dsh section; Pi has none.
 - Per-task loopback MCP gateway (`mcpLoopbackGateway: true`): all seven bundled
   adapters (`pi`, `claude`, `codex`, `agy`, `grok`, `opencode`, and
@@ -361,12 +361,37 @@ once, unless the user lets agents run without asking
 | Agent | `runWithoutAsking` off (default) | On |
 | --- | --- | --- |
 | Claude | `--permission-mode acceptEdits --permission-prompts none`, plus allow rules for the device's MCP servers, web pages and reads of the Agent home and shared folders | `--dangerously-skip-permissions` |
-| Codex | the user's approval policy and sandbox; `workspace-write` on the working folder if they chose no sandbox | `approvalPolicy: never`, `danger-full-access` |
-| Grok | `--permission-mode dontAsk` | `--always-approve` |
+| Codex | the user's approval policy and sandbox; `workspace-write` on the working folder without the system `/tmp` if they chose no sandbox | `approvalPolicy: never`, `danger-full-access` |
+| Grok | not used | `--always-approve` |
 | dsh | `workspace-write` | `danger-full-access` |
-| OpenCode | the user's `permission` rules; a request is refused | the same: it still refuses what it would ask |
+| OpenCode | not used | its default allows every tool; the user's `permission` rules apply, and a request is refused |
 | agy | not used: an offer declines before claim with `tool_authorization_unsupported`, except a main chat on macOS | `--dangerously-skip-permissions` |
 | Pi | no permission mode; the setting does not change it (#3559) | the same |
+
+"Not used" is the descriptor field `onlyWithoutAsking`: an offer declines before
+claim with `tool_authorization_unsupported`, and `daemonRuntimeAccess` gives a
+Bot no thread on that runtime.
+
+- Grok: its docs say that `dontAsk` denies without asking, but `grok agent
+  stdio` 1.0.112 ran a file command and asked for a tool of the device, and the
+  answer to that ended the turn (runtime contract, #3560).
+- OpenCode allows every tool by default. Each configuration that the SDK can add
+  (`OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`) comes after the user's global one, and
+  the last matching rule wins, so a base rule `ask` would win over the user's own
+  rules ([config](https://opencode.ai/docs/config/#precedence-order),
+  [permissions](https://opencode.ai/docs/permissions/)).
+- agy cannot refuse a call without ending the turn.
+
+A turn in an Agent home that does not run without asking also loads no settings
+from that home, because another agent can have written them there. Claude starts
+with `--setting-sources user`, and the SDK passes the home's `CLAUDE.md`, or else
+its `AGENTS.md`, with `--append-system-prompt-file` and `--system-prompt-snapshot off`.
+That file must be a regular UTF-8 file of at most 64 KiB. Its `@` imports, the
+`.claude/` folder of the home (rules, skills, commands, output style) and the
+instruction files of parent folders do not load. Codex marks the home as
+untrusted if it holds a `.codex/` folder, and gets the home's `AGENTS.md` as
+developer instructions. In a thread that began before that folder existed, the
+developer instructions apply from the next compaction. A `workspaceRoot` that the user chose keeps its settings.
 
 A read-only turn (`tools-off` coordinator) is the same in both positions: Claude
 in `default` mode without its write tools, Codex with `approvalPolicy: never` and
@@ -458,8 +483,9 @@ page lists what each setting source loads:
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` is set. A user `settings.json` `env`
   block wins over that process variable (probed).
 
-Claude's `--setting-sources` flag selects these sources. The SDK has no option
-for it, because a launch without the `user` source keeps the user instructions
+Claude's `--setting-sources` flag selects these sources. The SDK passes `user`
+for a turn in an Agent home that does not run without asking. It has no option
+to leave out `user`, because a launch without that source keeps the user instructions
 for the usual Host layout and removes guardrails:
 
 - The 2.1.302 memory loader looks for project files in every parent directory
@@ -788,9 +814,7 @@ does not provide a hidden-terminal mode; see the [qualified observation and
 limits](researches/2026-10-28-grok-terminal-capability-boundary.md).
 
 The published `@botiverse/oar` Grok launch profile
-uses `agent --no-leader stdio` with `--permission-mode dontAsk` before it, or
-`--always-approve` after `agent` while the user lets agents run without asking;
-the adapter forwards the task
+uses `agent --always-approve --no-leader stdio`; the adapter forwards the task
 environment. `grok agent` 1.0.52 has no flag for rule loading or folder trust.
 Grok's [Project rules guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md)
 loads these home sources wherever Grok starts:
@@ -1260,9 +1284,9 @@ and adding persona text alone does not establish isolation.
 
 ## Grok
 
-`GrokAdapter` runs Grok Build over ACP: `grok --permission-mode dontAsk agent
---no-leader stdio`, or `grok agent --always-approve --no-leader stdio` while the
-user lets agents run without asking, through the published `@botiverse/oar` Grok runtime
+`GrokAdapter` runs only while the user lets agents run without asking
+(`onlyWithoutAsking`). It runs Grok Build over ACP: `grok agent --always-approve
+--no-leader stdio`, through the published `@botiverse/oar` Grok runtime
 and BYOK's private ACP relay. The ACP stack is a private entry that
 loads at session start, so `@byok-sdk/client/adapters` carries no ACP
 dependency.

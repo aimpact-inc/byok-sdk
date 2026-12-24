@@ -2557,7 +2557,7 @@ other known code.
 | `preparation_store_unavailable` | The device's input-preparation store could not be opened |
 | `agent_memory_commit_unavailable` | The device cannot honor `agentMemoryCommit`: no strict memory backend, or the durable lane |
 | `agent_memory_unavailable` | The device does not admit, or could not bind, the Agent memory tools |
-| `tool_authorization_unsupported` | The runtime cannot gate tool calls before they run, or it never asks (agy) and the user has not let agents run without asking |
+| `tool_authorization_unsupported` | The runtime cannot gate tool calls before they run, or it can run a call that the user's own rules do not allow (agy, Grok, OpenCode) and the user has not let agents run without asking |
 | `file_scope_conflicts_with_all` | A file-scope policy applies only to auto tasks |
 | `file_scope_unsupported` | The device cannot enforce a file scope on this platform |
 | **Prepared offers** (`PREPARED_OFFER_DECLINE_CODES`, `input-preparation.ts`; each is terminal for the offer) | |

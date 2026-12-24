@@ -106,7 +106,7 @@ Key contract details on `origin/main`:
   `runtimeInstallRoot`, `codexSandbox`, and `runtimeEnvironment`).
 - **Agents that run without asking.** Pass `runWithoutAsking` to `daemon`: a
   boolean, or a function that reads the user's own setting for each offer. It is
-  off by default, and agy is not used while it is off.
+  off by default, and agy, Grok and OpenCode are not used while it is off.
 
 ## Directory layout
 

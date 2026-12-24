@@ -1841,7 +1841,9 @@ root ran ([#1269](https://github.com/aimpact-inc/byok-sdk/issues/1269)).
 
 agy cannot refuse a tool call in ACP without ending the turn, so it runs only
 while the user lets agents run without asking (`DaemonConfig.runWithoutAsking`,
-ADR-037). With that off its offers decline before claim with
+ADR-037). Grok and OpenCode have the same limit (`onlyWithoutAsking`), because
+neither holds the user's rules on its own ([evidence](adapter-capabilities.md)).
+With that off its offers decline before claim with
 `tool_authorization_unsupported`, except a macOS coordinator, which has deny
 rules of its own. The agy adapter runs `agy acp --dangerously-skip-permissions
 --process-per-session --disable-telemetry` on the user's own Google sign-in by
@@ -4344,7 +4346,8 @@ the cwd it saved, and that cwd follows the first Git write folder. So is any
 resume, of a writer too, after the user changed `DaemonConfig.runWithoutAsking`:
 Codex keeps the approval policy and sandbox in the session, so each start
 records the value (`AgentSessionHandoff.withoutAsking`), and a record without
-it counts as on. Read-only turns and Pi skip that check. While
+it counts as on. Read-only turns and Pi skip that check, and a read-only resume
+keeps the recorded value. While
 the daemon enforces exact resume fail-closed, K8 sends K8-visible breakpoints
 (`retarget`, `runtime_changed`, `profile_changed`) straight to `fresh`,
 resubmits a device-side `reader_session_unavailable` decline once as `fresh`
@@ -5994,7 +5997,11 @@ settings file: `mcp__<server>__*` for each server that the device adds,
 `WebSearch`, `WebFetch`, and `Read(//<path>/**)` for the Agent home, the shared
 folders and the selected skills. The user's own deny and ask rules win over
 them. A read-only turn starts in `default` mode in both positions of the switch
-and gets plain `Read` and `Skill` in place of the paths. With
+and gets plain `Read` and `Skill` in place of the paths; any other tool that is
+neither named nor denied there, such as `RemoteTrigger`, is refused. In an Agent
+home both start with `--setting-sources user`, so no settings, hooks or
+`.mcp.json` of the home load, and the SDK passes the home's `CLAUDE.md`, or else
+its `AGENTS.md`, with `--append-system-prompt-file`. With
 `runWithoutAsking` on, a turn that may write starts with
 `--dangerously-skip-permissions`.
 

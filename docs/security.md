@@ -127,15 +127,27 @@ validation errors include Base URLs or credential values.
   turn goes on. The device adds only what the user has already given on it:
   writes in the working folder and in folders shared for writing, reads of the Agent home and the shared folders,
   web pages, and the MCP servers of the device.
+- **Settings in an Agent home are not the user's rules.** Several agents can use
+  one Agent home, and a file of one can make the next one run commands. A turn
+  that does not run without asking therefore loads no `.claude/` settings, hooks
+  or `.mcp.json` of the home in Claude, and no `.codex/` configuration, hooks or
+  rules of the home in Codex. A `workspaceRoot` that the user chose keeps its own.
+  Limits: Pi trusts its session folder (ADR-037, D8), so an extension that another
+  agent writes to `.pi/extensions` of the home runs at the next Pi turn, unless
+  the Host sets `runtimes.pi.agentUserContext: 'excluded'`; #3559 decides about
+  Pi. The SDK has no option of agy for this, and has not measured what the main
+  chat of agy on macOS loads. dsh reads only text and skills from the folder.
 - **Only the user of the device lets agents run without asking.**
   `DaemonConfig.runWithoutAsking` is off by default. With it on, Claude starts
   with `--dangerously-skip-permissions`, Codex with `approvalPolicy: never` and
   `danger-full-access`, Grok with `--always-approve` and dsh without a sandbox;
-  agy runs only then. The value comes from the config file or from a function of
+  agy, Grok and OpenCode run only then. The value comes from the config file or from a function of
   the embedding product. No offer field, no method on the control socket and no
   `resolveOfferOptions` result can set it, because a Host or a process of the
   agent could reach those. A read-only turn (the main chat of a Bot) is the same
-  in both positions. The setting does not cover Pi: `toolAuthorization` decides
+  in both positions. Claude refuses there each tool that the SDK neither names nor
+  denies, for example `RemoteTrigger` or `CronCreate`; it ran them before, and they
+  do not only read. The setting does not cover Pi: `toolAuthorization` decides
   about its commands (#3559). The offer carries no permission
   policy; an adapter still refuses an offer field it cannot honor (for
   example `limits.maxTokens`) instead of dropping it.
@@ -1251,6 +1263,20 @@ The #654 design gives the digest rules for sealed categories (§9.3).
   `DaemonConfig.runWithoutAsking` on. Claude's permission rules decide which
   calls run, not what a command that runs can reach. Any further restriction comes from the user's own
   agent configuration or from an OS boundary the Host supplies.
+- **On a second account the user's own rules are missing.** A managed account
+  has its own configuration folder (`accounts/<runtime>/<id>/home`), which starts
+  empty. A task with `target.account` therefore meets none of the allow, ask and
+  deny rules, hooks or sandbox settings that the user wrote for the default sign-in.
+- **Under `toolAuthorization: 'auto'` the server counts as a person.** A wire
+  `task.approve` approves a waiting call, and Claude then skips the question that
+  it would ask about that call. The SDK cannot tell whether a person was behind
+  it. The user's deny and ask rules still hold.
+- **The scratch root can lie below the system `/tmp`.** With a long `storeDir` it
+  is `/tmp/byok-scratch-<hash>` (macOS: `/private/tmp/...`). A user who chose
+  Codex `workspace-write` without `exclude_slash_tmp` keeps `/tmp` writable, so
+  a command of one task can reach the scratch files of another there. The
+  `workspace-write` that the SDK chooses closes `/tmp`; only the temporary
+  directory of the task itself stays writable.
 - **Automated test coverage of the control socket's own file-mode bits is
   thinner than the tmpdir-fallback case.** `control-server.test.ts` has an
   explicit numeric-mode assertion (`0o700`) only for the tmpdir long-path
@@ -1290,7 +1316,9 @@ sandbox to rely on as a hard boundary, and the SDK applies none
   `DaemonConfig.runWithoutAsking` on it uses `approvalPolicy: never` and
   `danger-full-access`. `DaemonConfig.codexSandbox` can select `read-only` or
   `workspace-write`, or `inherit` to add no sandbox. That sandbox is Codex's own
-  mechanism, not one this SDK verifies.
+  mechanism, not one this SDK verifies. On Windows Codex has none without
+  `windows.sandbox` in the user's configuration: it asks before each command and
+  each file change, also in the working folder, and each is refused.
 - **pi** pre-trusts the session cwd and loads the user's extensions and
   skills. It has no sandbox.
 

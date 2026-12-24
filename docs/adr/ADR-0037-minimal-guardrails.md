@@ -48,7 +48,7 @@ Owner rulings（2026-10-07）：
 
 Owner 对 open items 的决定（2026-10-07）：
 
-- **D1 Codex sandbox**（2026-12-24 修订）：默认沿用用户 `config.toml` 的审批策略与 sandbox；用户两者都没选 sandbox（`sandbox_mode` 与 `default_permissions`）时，给工作目录 `workspace-write`。用户打开 `runWithoutAsking` 后是 `approvalPolicy: never` 加 `danger-full-access`；这一档的 sandbox 还等 [byok-rust#267](https://github.com/aimpact-inc/byok-rust/issues/267) 的 owner 决定。Host 的 `codexSandbox` 只能取 `read-only`、`workspace-write` 或 `inherit`。
+- **D1 Codex sandbox**（2026-12-24 修订）：默认沿用用户 `config.toml` 的审批策略与 sandbox；用户两者都没选 sandbox（`sandbox_mode` 与 `default_permissions`）时，给工作目录 `workspace-write`（不含系统 `/tmp`）。用户打开 `runWithoutAsking` 后是 `approvalPolicy: never` 加 `danger-full-access`；这一档的 sandbox 还等 [byok-rust#267](https://github.com/aimpact-inc/byok-rust/issues/267) 的 owner 决定。Host 的 `codexSandbox` 只能取 `read-only`、`workspace-write` 或 `inherit`。
 - **D2 环境**：跟随 OAR。继承完整环境，移除 `CLAUDECODE`；#399 owner-approved amendment：最后覆盖 `TMPDIR`/`TEMP`/`TMP` 到该 Execution 的受管 runtime 目录，保留默认 24 小时 disposal 后 TTL，不限制 detached shell 语义。保留 `BYOK_*` deny（SDK key custody）。
 - **D3 API keys**：跟随 OAR。Claude 与 Codex 不剥离 provider key。Pi BYOK lane 保留它的 key custody。
 - **D4 Agent egress**：跟随 OAR（「nothing gated, nothing dropped」）。记录原样发给 Host。删除 egress sanitizer 与默认内容省略。保留 spool 与 backpressure。
@@ -63,14 +63,14 @@ Owner 对 open items 的决定（2026-10-07）：
 | --- | --- | --- |
 | Workspace | cwd = 用户指定的 workspace（`workspaceRoot` / task `workspaceDir`）或 Agent home | — |
 | Claude | 默认 `--permission-mode acceptEdits --permission-prompts none`，加上本机已经给出的 allow rules；`runWithoutAsking` 打开时 `--dangerously-skip-permissions` | `~/.claude`（settings、allow/ask/deny rules、sandbox、MCP、hooks） |
-| Codex | 默认只在用户没选 sandbox 时给 `workspace-write`；`runWithoutAsking` 打开时 `approvalPolicy: never` 加 `danger-full-access` | `config.toml`（审批策略与 sandbox） |
-| Grok | 默认 `--permission-mode dontAsk`；打开时 `--always-approve` | 用户自己的规则 |
+| Codex | 默认只在用户没选 sandbox 时给 `workspace-write`（不含系统 `/tmp`）；`runWithoutAsking` 打开时 `approvalPolicy: never` 加 `danger-full-access` | `config.toml`（审批策略与 sandbox） |
+| Grok | 只在 `runWithoutAsking` 打开时使用：`--always-approve` | 用户自己的规则 |
 | dsh | 默认 `workspace-write`；打开时 `danger-full-access` | — |
-| OpenCode | 两档相同：它提出的请求都答 `cancelled` | 用户自己的 `permission` 配置 |
+| OpenCode | 只在 `runWithoutAsking` 打开时使用；它提出的请求都答 `cancelled` | 用户自己的 `permission` 配置 |
 | agy | 只在 `runWithoutAsking` 打开时使用；关闭时 offer 在 claim 前以 `tool_authorization_unsupported` 拒绝，macOS 主对话除外（它有自己的 deny rules） | — |
 | Pi | 预信任 session cwd | agentDir、extensions、skills |
 
-只读 Turn（Bot 主对话）在两档下完全相同：Claude 用 `default` 模式并去掉写工具，Codex 用 `approvalPolicy: never` 加 `read-only`。
+只读 Turn（Bot 主对话）在两档下相同：Claude 用 `default` 模式并去掉写工具，SDK 没有点名也没有禁用的工具（例如 `RemoteTrigger`、`CronCreate`）会被拒绝，Codex 用 `approvalPolicy: never` 加 `read-only`。
 
 Native-interaction 模式是 Host 显式 opt-in 的本地 seam：只转发结构化问题。Claude 用 `--permission-prompt-tool stdio --permission-mode acceptEdits`，非 `AskUserQuestion` 的 `can_use_tool` 只在 `runWithoutAsking` 打开时 allow，否则 deny；Codex 的原生 approval 请求按该请求自己的 schema 答拒绝（不恢复双闸）。
 
@@ -130,5 +130,9 @@ Owner 决定跟随 Rust：agent 默认不再绕过用户自己的规则，裁定
 - **谁能打开**：只有本机用户。Offer 没有这个字段，control socket 没有这个方法，`resolveOfferOptions` 与 `Daemon` 也没有入口。嵌入 daemon 的产品传一个函数，自己的设置文件仍是唯一保存处。值按 offer 读一次，运行中的任务保持开始时的值。
 - **本机已经给出的东西照常可用**：设备加的 MCP server、Agent home 与共享文件夹的读取、网页，以及工作目录与可写共享文件夹里的写入。用户自己的 deny 与 ask 规则优先。
 - **SDK gate 只会更严**：`auto` 放行的调用仍由 Claude 自己的规则决定；有人刚批准的调用、本机 artifact 规则点名的调用，只免去 Claude 本来要问的那一次，用户的 deny 与 ask 规则照样生效。
-- **续接**：session handoff 记下开始时的值，换了档的续接在 claim 前以 `reader_session_unavailable` 拒绝，由 Host 开新 session。没有记录的旧 session 按“打开”算。只读 Turn 与 Pi 不检查。
+- **续接**：session handoff 记下开始时的值，换了档的续接在 claim 前以 `reader_session_unavailable` 拒绝，由 Host 开新 session。没有记录的旧 session 按“打开”算。只读 Turn 与 Pi 不检查，只读续接保留原来的记录。
+- **不能守住用户规则的 agent**：agy、Grok 与 OpenCode 在关闭时不使用（`onlyWithoutAsking`）。Grok 1.0.112 的 `agent stdio` 不遵守 `dontAsk`；OpenCode 默认允许一切，而 SDK 能加的每一层配置都排在用户全局配置之后，会反过来盖住用户的规则。证据见 `docs/adapter-capabilities.md`。
+- **Agent home 里的配置不是用户的规则**：同一个 home 可以有多个 agent 写入，所以不免询问的 Turn 不加载那里的配置。Claude 用 `--setting-sources user`，Codex 在 home 里有 `.codex/` 时把它标为 untrusted，人设文件由 SDK 自己传入。用户选的 `workspaceRoot` 照旧。Pi 按 D8 预信任目录，别的 agent 写进 home 的 `.pi/extensions` 会在下一次 Pi Turn 运行，除非 Host 设 `runtimes.pi.agentUserContext: 'excluded'`；agy 没有已知的选项。
+- **Codex 用用户现在的值**：审批策略、审阅者、sandbox 或 permission profile 在每次续接时都重新传入，项目层的值不算用户的选择。
+- **Windows 上的 Codex**：用户配置里没有 `windows.sandbox` 时，它对每条命令和每次文件改动都要询问，工作目录里也一样，于是全部被拒绝；Bot 的 dream 什么也没写，仍以成功结束。这是实测结果，默认值由 byok-rust#267 的 owner 决定。
 - **不包含 Pi**：Pi 没有权限模式，它的命令目前由 `toolAuthorization` 决定，后续见 [#3559](https://github.com/aimpact-inc/byok-sdk/issues/3559)。
