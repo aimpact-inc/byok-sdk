@@ -444,6 +444,50 @@ describe('A/B integrity contract (#7221522492) & projectResolvedSkills', () => {
     });
     expect(await fs.readFile(userFile, 'utf8')).toBe('user data');
   });
+
+  it('refuses a linked source directory, source root or target root even when the bytes match', async () => {
+    const dir = await writeLocalSkillDir({
+      [SKILL_PACK_ENTRY_PATH]: skillMarkdown('linked', 'Linked.'),
+      'references/check.md': 'Check.\n',
+    });
+    const skill = new SkillRegistry({ linked: { path: dir } }).snapshot().skills.get('linked')!;
+    const outside = await tmpDir('byok-skill-outside-');
+    for (const linked of [path.join(dir, 'references'), dir]) {
+      const moved = path.join(outside, 'moved');
+      await fs.rename(linked, moved);
+      await fs.symlink(moved, linked, 'dir');
+      const target = await tmpDir('byok-skill-proj-link-');
+      await expect(projectResolvedSkills([skill], target)).rejects.toMatchObject({
+        name: 'SkillProjectionIntegrityError',
+        reason: 'symlink_detected',
+      });
+      expect(await fs.readdir(target)).toEqual([]);
+      await fs.unlink(linked);
+      await fs.rename(moved, linked);
+    }
+
+    const target = path.join(await tmpDir('byok-skill-proj-link-'), 'target');
+    await fs.symlink(outside, target, 'dir');
+    await expect(projectResolvedSkills([skill], target)).rejects.toMatchObject({
+      name: 'SkillProjectionIntegrityError',
+      reason: 'target_unsafe',
+    });
+    expect(await fs.readdir(outside)).toEqual([]);
+  });
+
+  it('applies the 200-character path limit to the path in the skill, below a target whose parent is a link', async () => {
+    const longPath = (length: number) => `references/${'a'.repeat(length - 'references/'.length - '.md'.length)}.md`;
+    const entry = skillMarkdown('long', 'Long path.');
+    const overLimit = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: entry, [longPath(201)]: 'Long.\n' });
+    expectRegistryError(() => new SkillRegistry({ long: { path: overLimit } }), 'path_unsafe');
+
+    const atLimit = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: entry, [longPath(200)]: 'Long.\n' });
+    const skill = new SkillRegistry({ long: { path: atLimit } }).snapshot().skills.get('long')!;
+    const alias = path.join(await tmpDir('byok-skill-proj-alias-'), 'alias');
+    await fs.symlink(await tmpDir('byok-skill-proj-real-'), alias, 'dir');
+    const [projected] = await projectResolvedSkills([skill], path.join(alias, 'root', 'target'));
+    expect(await fs.readFile(path.join(projected!.dir, longPath(200)), 'utf8')).toBe('Long.\n');
+  });
 });
 
 describe('DaemonConfig.skills schema, Daemon.status().skills, reloadSkills, and control socket skills.reload', () => {
