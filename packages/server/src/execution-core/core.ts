@@ -945,8 +945,9 @@ export class HostExecutionCore {
         settle(state, row, 'succeeded'); return;
       }
       if (imageRefused) { settle(state, row, 'failed'); return; }
-      // Nothing ran before a decline, so the device alone decides. A failed run may have had effects, so the source policy decides too.
-      const retryable = envelope.type === 'task.decline' ? envelope.payload.retryable === true
+      // The store can accept a decline after claim. Once claimed, the decline no longer proves the task did not run.
+      const claimed = attempt.ownerDeviceId !== undefined || attempt.claimedExecutor !== undefined;
+      const retryable = envelope.type === 'task.decline' ? !claimed && envelope.payload.retryable === true
         : envelope.type === 'task.fail' && envelope.payload.retryable !== false && row.retry.retryFailures;
       const retryAt = this.now() + (row.retry.delaysMs[row.attempts - 1] ?? Infinity);
       if (retryable && !row.cancelReason && row.attempts < row.retry.maxAttempts && retryAt < Math.min(row.waitUntil, row.retryUntil ?? Infinity)) {
