@@ -295,7 +295,7 @@ flowchart TB
 
 <a id="capability-ports-migration"></a>
 
-**迁移（#1096，breaking）**：`createByokCloud` 收到没声明能力的 port 时构造失败（`capability_port_undeclared`），不再静默不挂载。Host 要么在声明里加上该能力，要么不再传这个 port；暂停某个能力也是不传它的 port。0.31.x 的 SQLite 文件里遗留的 `e2ee_*` 表不再被读写，可以留着；`SqliteSchemaErrorCode` 去掉了只由 E2EE KEM floor 检查产生的 `SQLITE_MIGRATION_REFUSED`。
+**迁移（#1096，breaking）**：`createByokCloud` 收到没声明能力的 port 时构造失败（`capability_port_undeclared`），不再静默不挂载。Host 要么在声明里加上该能力，要么不再传这个 port；暂停某个能力也是不传它的 port。`createInMemoryByokCloud` 的默认声明改为由它持有的 ports 推导。0.31.x 的 SQLite 文件里遗留的 `e2ee_*` 表不再被读写，可以留着；`SqliteSchemaErrorCode` 去掉了只由 E2EE KEM floor 检查产生的 `SQLITE_MIGRATION_REFUSED`。
 - server 把整个 cloud app 挂成兜底路由，不逐条重新声明（`packages/server/src/index.ts:440-449`）。
 
 ## Remarks

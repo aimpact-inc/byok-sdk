@@ -83,8 +83,8 @@ flowchart TB
 | 层 | package | 规模（非测试 `.ts` 行数 / 文件数） | 主要入口 |
 | --- | --- | --- | --- |
 | L1 | `@byok-sdk/protocol` | 7.3k / 28 | `PROTOCOL_VERSION = 6`（`packages/protocol/src/version.ts:61`）；`parseMessage` / `decodeEnvelope` / `encodeEnvelope`（`packages/protocol/src/codec.ts:20,46,58`）；`BYOK_*_PATH`（`packages/protocol/src/http-api.ts:463-550`）；子路径 `./constants` |
-| L1 | `@byok-sdk/core` | 9.6k / 48 | store ports `CoreStores`（`packages/core/src/stores.ts`）；子路径 `./sealed-payload` |
-| L2 | `@byok-sdk/cloud` | 15.3k / 83 | `createByokCloud`（`packages/cloud/src/cloud.ts:1021`） |
+| L1 | `@byok-sdk/core` | 9.6k / 48 | store ports `CoreStores`（`packages/core/src/stores.ts`）；`createInMemoryCoreStores`（`packages/core/src/in-memory/index.ts:45`）；子路径 `./sealed-payload` |
+| L2 | `@byok-sdk/cloud` | 15.3k / 83 | `createByokCloud`（`packages/cloud/src/cloud.ts:1021`）；`createInMemoryByokCloud`（`packages/cloud/src/composition/in-memory.ts:106`） |
 | L3 | `@byok-sdk/server` | 6.3k / 20 | `createByokServer`（`packages/server/src/index.ts:365`）；`listenLoopback`（`packages/server/src/loopback.ts:84`） |
 | L3 | `@byok-sdk/cloud-dataplane` | 10.8k / 41 | `./runtime`：`createByokPool` 与 Postgres、R2 stores（`packages/cloud-dataplane/src/runtime.ts`）；根入口另有 `migrate` 等 Node-only 能力（`packages/cloud-dataplane/src/index.ts`） |
 | 设备 | `@byok-sdk/client` | 73.9k / 342（含 7 个 `.d.ts`）；`vendor/` 99.9k | `createDaemon`（`packages/client/src/daemon/create-daemon.ts:963`）；`createDaemonWithAdapters`（同文件 `:718`）；`byok-agent` 等 8 个 bin；子路径 `./adapters`、`./agent-memory`、`./assertion-client`、`./mcp-server`、`./mcp-server/http`、`./testing` |
@@ -221,8 +221,8 @@ flowchart LR
   Rt["router/registry.ts<br/>CloudRouteRegistry"]:::part
   Au["auth/ 0.6k · crypto/ 0.2k<br/>token · device proof"]:::part
   Dom["根目录领域文件 5.0k<br/>errors · tenant-stores · coordination<br/>inbound · approval-control …"]:::dom
-  St["stores/ 3.2k<br/>ports · wake hints"]:::port
-  Cmp["composition/saas-host.ts"]:::part
+  St["stores/ 3.2k<br/>ports · in-memory"]:::port
+  Cmp["composition/in-memory.ts"]:::part
 
   Hub ==>|"7"| Api
   Hub ==>|"13"| Hd
@@ -234,10 +234,11 @@ flowchart LR
   Hd --> Au
   St ==>|"11"| Dom
   Dom --> Au
+  Cmp --> Hub
   Cmp --> St
 ```
 
-同一目录里的 `cloud.ts` 与领域文件被目录级检查视为一个单元，所以 `api/`、`handlers/`、`stores/` 与根目录之间显示为双向依赖（R-L2）。实际上子目录没有值导入指向 `cloud.ts`：`api/` 与 `composition/` 只以 `import type` 引用它。文件级只有 `inbound.ts ↔ task-agent-message.ts` 一个环。
+同一目录里的 `cloud.ts` 与领域文件被目录级检查视为一个单元，所以 `api/`、`handlers/`、`stores/` 与根目录之间显示为双向依赖（R-L2）。实际上子目录没有值导入指向 `cloud.ts`：`api/` 只以 `import type` 引用它，唯一的值导入来自上层的 `composition/in-memory.ts`。文件级只有 `inbound.ts ↔ task-agent-message.ts` 一个环。
 
 | 模块 | 职责 | 关键锚点 |
 | --- | --- | --- |
@@ -246,7 +247,7 @@ flowchart LR
 | `inbound.ts` | 设备上行消息的唯一闸门：`conn.hello` 能力快照、claim CAS、终态 first-terminal-wins、cancellation 标记优先。 | `packages/cloud/src/inbound.ts:585-602`、`:838-851`、`:950-965`、`:1000` |
 | `handlers/` | HTTP 路由处理器，按 `public`、`device`、`proof`、`presigned` 四类凭据登记。 | `packages/cloud/src/router/registry.ts:32`；`handlers/auth.ts:51-57`；cursor ack 见 `handlers/events.ts:134-150` |
 | `approval-control.ts`、`approval-timeline.ts` | 待审批槽由审批 timeline 尾部折叠得出，不另存记录。 | `packages/cloud/src/approval-control.ts:1-35` |
-| `stores/` | `CloudStores` ports 与进程内的唤醒提示；Postgres 实现在 `cloud-dataplane`，SQLite 实现在 `server`。 | `packages/cloud/src/stores/ports.ts` |
+| `stores/` | `CloudStores` ports 与内存实现；Postgres 实现在 `cloud-dataplane`，SQLite 实现在 `server`。 | `packages/cloud/src/stores/ports.ts` |
 
 ### 3.3 Host 侧组合
 
@@ -473,7 +474,7 @@ sequenceDiagram
   K-->>CM: 一页 events
 ```
 
-- 兜底间隔默认 5 秒（`packages/cloud/src/stores/in-process-wake.ts:5`）。Postgres 的 `LISTEN` 需要 session 模式 DSN，Hyperdrive 与 transaction 模式的 pooler 不行（`packages/cloud-dataplane/src/mailbox-wake.ts:10-19,99-105`；`deploy/sql/0024_mailbox_wake.sql`）。
+- 兜底间隔默认 5 秒（`packages/cloud/src/stores/in-memory/mailbox-wake.ts:4`）。Postgres 的 `LISTEN` 需要 session 模式 DSN，Hyperdrive 与 transaction 模式的 pooler 不行（`packages/cloud-dataplane/src/mailbox-wake.ts:10-19,99-105`；`deploy/sql/0024_mailbox_wake.sql`）。
 
 ## Remarks
 

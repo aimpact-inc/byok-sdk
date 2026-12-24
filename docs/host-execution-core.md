@@ -19,8 +19,8 @@ The cancellation rule includes the owner's WO-05 ruling of 2026-10-18.
 A daily check is a routine. Today's check is an occurrence. Its SDK task is an execution.
 A retry can create another execution for the same occurrence, after eligible terminal evidence.
 
-Topology L has an embedded server and daemon on the device. Use SQLite for durable wakes.
-Memory storage loses its wakes at exit. The daemon runs with the user's local credentials.
+Topology L has an embedded server and daemon on the device. Its wakes are in the server's
+SQLite file. The daemon runs with the user's local credentials.
 Use the server package's [identity-stable loopback listener](../packages/server/README.md#identity-stable-loopback-listener)
 with an immutable Host-owned port assignment to preserve the daemon's cursor URL across restarts.
 Topology H has no device-local Host. Its service schedules calls to the Cloud

@@ -6,13 +6,13 @@
   "status": "active",
   "parent": "capability.sdk.sdk-root",
   "layer": "contract",
-  "summary": "Branded tenant identity, tenant-first store ports, device proof canonicalization, and sealed payloads.",
+  "summary": "Branded tenant identity, tenant-first store ports, device proof canonicalization, sealed payloads and the in-memory reference stores.",
   "source": {
     "include": [
       "packages/core/**"
     ]
   },
   "notes": [
-    "Leaf package: no workspace dependency. Store ports live in src/stores.ts; the stores are in cloud-dataplane and server."
+    "Leaf package: no workspace dependency. Store ports live in src/stores.ts; createInMemoryCoreStores in src/in-memory/."
   ]
 }
