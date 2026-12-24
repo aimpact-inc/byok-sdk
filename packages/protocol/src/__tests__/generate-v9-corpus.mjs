@@ -149,21 +149,25 @@ const programRuntime = { name: 'pi-runtime', version: '0.1.0', commit: '2'.repea
 const residual = ['constant', 'boolean', 'bounded_integer', 'bounded_number', 'finite_number', 'closed_enum',
   'nonempty_string', 'object_shape'].map(valueClass => ({ key: `key_${valueClass}`, valueClass }));
 const rulingFor = ruledRuntime => ({
-  revision: 'ruling-golden', ruledRuntime, ruledTarget: preparationTarget, ruledResidualKeys: residual.map(({ key }) => key),
+  revision: 'ruling-golden', ruledRuntime, ruledTarget: preparationTarget, ruledResidualKeys: [],
 });
 const accountingPolicyRef = rulingFor(`${programRuntime.name}@${programRuntime.version}+${programRuntime.commit}`);
-const packageRuling = rulingFor(
-  `${packageRuntime.packageName}@${packageRuntime.packageVersion}+${packageRuntime.closureDigest}.compiler-${packageRuntime.compilerVersion}`,
-);
+const packageRuling = {
+  ...rulingFor(`${packageRuntime.packageName}@${packageRuntime.packageVersion}+${packageRuntime.closureDigest}.compiler-${packageRuntime.compilerVersion}`),
+  ruledResidualKeys: residual.map(({ key }) => key),
+};
 const preparedArtifact = {
   requestDigest: hex('c'), envelopeDigest: hex('d'), toolManifestDigest: hex('e'), requestBytes: 1024, projectionBytes: 1024,
   projection: { version: 3, kind: 'content_complete', digest: hex('c') },
   residual: [], observationDigest: hex('e'), toolBindingDigest: hex('e'), toolNames: ['mcp__golden__read'],
 };
+const residualArtifact = {
+  ...preparedArtifact, projectionBytes: 900, projection: { ...preparedArtifact.projection, digest: hex('8') }, residual,
+};
 const preparedCounter = {
   method: 'provider-count', methodVersion: '1', authority: 'provider', value: 256, coverage: { covered: true },
   providerEvidence: {
-    projectionDigest: hex('c'), ...preparationTarget,
+    projectionDigest: hex('8'), ...preparationTarget,
     asserted: { httpStatus: 200, usageFields: { prompt_tokens: 256 }, responseDigest: hex('f') },
   },
   target: preparationTarget, calledAt: '2026-01-02T00:00:01.000Z', completedAt: '2026-01-02T00:00:02.000Z',
@@ -186,31 +190,43 @@ function preparationReceipt({ state = 'prepared', reasons = [], binding = {}, ..
 }
 const projections = [...new Map(v8Envelopes.flatMap(row => row.payload.terminalProjection ?? [])
   .map(selection => [JSON.stringify(selection), selection])).values()];
+const packageBinding = { runtime: packageRuntime, accountingPolicyRef: packageRuling };
+/** A receipt names every reason that applies, in the order in which a device finds them. */
 const preparationReceipts = [
   { binding: { accountingPolicyRef }, artifact: preparedArtifact },
+  { binding: packageBinding, artifact: residualArtifact, counter: preparedCounter },
+  { state: 'reserved', reasons: ['not_prepared'], binding: { ...packageBinding, agentMemory: 'read' } },
   {
-    binding: { runtime: packageRuntime, accountingPolicyRef: packageRuling },
-    artifact: { ...preparedArtifact, residual }, counter: preparedCounter,
+    state: 'counting', reasons: ['not_prepared'], binding: { ...packageBinding, agentMemory: 'read-write' },
+    artifact: residualArtifact,
   },
-  { state: 'reserved', reasons: ['not_prepared'], binding: { agentMemory: 'read' } },
-  { state: 'counting', reasons: ['not_prepared'], binding: { agentMemory: 'read-write' }, artifact: preparedArtifact },
-  { state: 'cancelled', reasons: ['cancelled'] },
-  { state: 'failed', reasons: ['failed'], detail: 'interrupted_before_counter' },
-  { state: 'counter_interrupted', reasons: ['counter_interrupted'], artifact: preparedArtifact },
+  { state: 'cancelled', reasons: ['cancelled', 'not_prepared'], binding: packageBinding },
   {
-    reasons: ['counter_authority_not_production', 'counter_coverage_incomplete'], binding: { accountingPolicyRef },
-    artifact: preparedArtifact,
+    state: 'failed', reasons: ['failed', 'not_prepared'], binding: packageBinding, detail: 'interrupted_before_counter',
+  },
+  { state: 'counter_interrupted', reasons: ['counter_interrupted'], binding: packageBinding, artifact: residualArtifact },
+  {
+    reasons: ['counter_authority_not_production', 'counter_coverage_incomplete'], binding: packageBinding,
+    artifact: residualArtifact,
     counter: { ...preparedCounter, authority: 'test_fixture', coverage: { covered: false, reason: 'fixture' } },
   },
   {
-    reasons: ['projection_unknown', 'accounting_policy_missing'],
-    artifact: { ...preparedArtifact, projection: { ...preparedArtifact.projection, kind: 'unknown' } },
+    reasons: ['projection_unknown', 'accounting_policy_missing'], binding: { runtime: packageRuntime },
+    artifact: { ...residualArtifact, projection: { ...residualArtifact.projection, kind: 'unknown' }, residual: [] },
   },
   {
-    reasons: ['artifact_expired', 'request_content_not_text', 'residual_not_ruled', 'accounting_policy_inapplicable',
-      'runtime_contract_superseded'],
-    binding: { accountingPolicyRef: { ...packageRuling, ruledResidualKeys: ['key_constant'] } },
-    artifact: { ...preparedArtifact, residual },
+    reasons: ['request_content_not_text', 'residual_not_ruled', 'artifact_expired'],
+    binding: { ...packageBinding, accountingPolicyRef: { ...packageRuling, ruledResidualKeys: ['key_constant'] } },
+    artifact: residualArtifact,
+  },
+  {
+    reasons: ['runtime_contract_superseded', 'accounting_policy_inapplicable'],
+    binding: { ...packageBinding, runtime: { ...packageRuntime, compilerVersion: 3 } }, artifact: residualArtifact,
+  },
+  {
+    reasons: ['accounting_policy_inapplicable'],
+    binding: { accountingPolicyRef: { ...accountingPolicyRef, ruledRuntime: `pi-runtime@0.0.9+${'3'.repeat(40)}` } },
+    artifact: preparedArtifact,
   },
   ...projections.map(terminalProjection => ({
     binding: { accountingPolicyRef, terminalProjection }, artifact: preparedArtifact,
