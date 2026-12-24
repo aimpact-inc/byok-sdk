@@ -31,7 +31,8 @@ const corpusOffers = readFileSync(new URL('../../../protocol/src/__tests__/golde
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as { type: string; payload: Json })
-  .filter((line) => line.type === 'task.offer')
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => line.type === 'task.offer' && (line.payload.sealed as Json | undefined)?.v !== 1)
   .map((line) => line.payload);
 
 /** A corpus offer with only the fields the case is about: the other gated fields would add their own missing flags. */
@@ -84,10 +85,10 @@ const CASES: readonly GapCase[] = [
     missing: 'agent-input-preparation-v9',
   },
   {
-    name: 'sealing on a daemon without sealed-payload-v1',
+    name: 'sealing on a daemon without sealed-content-v2',
     egress: true,
     payload: () => corpusOffer((payload) => payload.sealed !== undefined && (payload.session as Json).mode === 'resume' && payload.egressPolicy === undefined),
-    missing: 'sealed-payload-v1',
+    missing: 'sealed-content-v2',
     sealedCode: 'sealed_key_unavailable',
   },
   {

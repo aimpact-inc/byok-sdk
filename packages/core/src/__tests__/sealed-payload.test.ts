@@ -1,5 +1,5 @@
 /**
- * Sealed-payload v1 behavior that fixed vectors do not show (#654 E1a):
+ * Sealed-payload behavior that fixed vectors do not show (#654 E1a):
  * caller input errors, fresh randomness, padding properties, and receivers
  * that return typed failures instead of throwing for hostile input. The byte
  * rules themselves are pinned by `sealed-payload-vectors.test.ts`.
@@ -15,7 +15,7 @@ import {
   verifyMemberChainEntry,
   type UnsignedMemberChainEntryV1,
 } from '../sealed-payload/member-chain';
-import { concat, ecdsaSign, encodeBase64Url, p256PublicKeyBytes, utf8, type P256PublicJwk } from '../sealed-payload/primitives';
+import { concat, ecdsaSign, encodeBase64Url, p256PublicKeyBytes, sha256, utf8, type P256PublicJwk } from '../sealed-payload/primitives';
 import {
   deriveScopeKeyId,
   deriveSealedContentKey,
@@ -70,13 +70,19 @@ const TEMPLATE_BINDING: SealedBinding = {
 };
 
 const SEALING = { scopeId: 'scope-1', epoch: 1 } as const;
+const SCOPE_KEY = new Uint8Array(32).fill(3);
+const SENDER = await p256Pair('sign');
+/** What the receiver of a {@link sealInput} content holds. */
+const OPEN = {
+  senderSigningPublicJwk: SENDER.publicJwk, scopeKey: async () => SCOPE_KEY, binding: BINDING, sealing: SEALING, maxContentLength: 1024,
+} as const;
 
 function sealInput(overrides: Partial<SealContentInput> = {}): SealContentInput {
   return {
-    scopeKey: new Uint8Array(32).fill(3),
+    scopeKey: SCOPE_KEY,
     scope: { id: 'scope-1', epoch: 1 },
     chainHead: { seq: 1, hash: `sha256:${'1'.repeat(64)}` },
-    sender: 'M'.repeat(43),
+    sender: { signingPublicJwk: SENDER.publicJwk, signingPrivateKey: SENDER.privateKey },
     category: 'task-input',
     binding: BINDING,
     plaintext: { input: 'hello' },
@@ -132,7 +138,7 @@ describe('sealContent', () => {
     expect(first.header.nonce).not.toBe(second.header.nonce);
     expect(first.header.contentMac).toBe(second.header.contentMac);
     for (const sealed of [first, second]) {
-      const opened = await openSealedContent({ ...sealed, scopeKey: sealInput().scopeKey, binding: BINDING, sealing: SEALING, maxContentLength: 1024 });
+      const opened = await openSealedContent({ ...OPEN, ...sealed });
       expect(opened).toEqual({ ok: true, plaintext: { input: 'hello' }, header: sealed.header });
     }
   });
@@ -140,7 +146,7 @@ describe('sealContent', () => {
   it('seals and opens any finite number by the RFC 8785 number rule (#786)', async () => {
     const plaintext = { ratio: 0.1, cost: -1.5e-7, large: 2 ** 53, huge: 1e21, tiny: 5e-324, zero: -0, parts: [1.25, 3] };
     const sealed = await sealContent(sealInput({ plaintext }));
-    const opened = await openSealedContent({ ...sealed, scopeKey: sealInput().scopeKey, binding: BINDING, sealing: SEALING, maxContentLength: 1024 });
+    const opened = await openSealedContent({ ...OPEN, ...sealed });
     expect(opened).toEqual({ ok: true, plaintext: { ...plaintext, zero: 0 }, header: sealed.header });
     expect(opened.ok && Object.is(opened.plaintext['zero'], 0)).toBe(true);
   });
@@ -148,21 +154,23 @@ describe('sealContent', () => {
   it('refuses a frame whose number text is not the canonical form', async () => {
     const salt = new Uint8Array(32).fill(5);
     const nonce = new Uint8Array(12).fill(6);
-    const { header } = await sealContentWithRandomness(sealInput({ plaintext: { n: 1 } }), { salt, nonce });
-    const contentKey = await crypto.subtle.importKey('raw', await deriveSealedContentKey(sealInput().scopeKey, salt), 'AES-GCM', false, ['encrypt']);
+    const { header: base } = await sealContentWithRandomness(sealInput({ plaintext: { n: 1 } }), { salt, nonce });
+    const contentKey = await crypto.subtle.importKey('raw', await deriveSealedContentKey(SCOPE_KEY, salt), 'AES-GCM', false, ['encrypt']);
     const openText = async (text: string) => {
       const frame = encodeSealedFrame(new TextEncoder().encode(text));
-      const params = { name: 'AES-GCM', iv: nonce, additionalData: new Uint8Array(sealedContentAad(header, BINDING)) };
+      const params = { name: 'AES-GCM', iv: nonce, additionalData: new Uint8Array(sealedContentAad(base, BINDING)) };
       const ciphertext = new Uint8Array(await crypto.subtle.encrypt(params, contentKey, frame));
-      return openSealedContent({ header, ciphertext, scopeKey: sealInput().scopeKey, binding: BINDING, sealing: SEALING, maxContentLength: 1024 });
+      const input = concat(utf8('byok-sealed-content-v2\n'), sealedContentAad(base, BINDING), salt, nonce, await sha256(ciphertext));
+      const header = { ...base, sig: await ecdsaSign(SENDER.publicJwk, SENDER.privateKey, input) };
+      return openSealedContent({ ...OPEN, header, ciphertext });
     };
-    expect(await openText('{"n":1}')).toEqual({ ok: true, plaintext: { n: 1 }, header });
+    expect(await openText('{"n":1}')).toMatchObject({ ok: true, plaintext: { n: 1 } });
     for (const text of ['{"n":1.0}', '{"n":1e0}', '{"n":1E0}', '{"n":-0}', '{"n":10e-1}', '{"n":1.000000000000000000001}']) {
       expect(await openText(text)).toEqual({ ok: false, reason: 'sealed_open_failed' });
     }
   });
 
-  it('rejects caller input that has no v1 meaning', async () => {
+  it('rejects caller input that has no meaning', async () => {
     await expectInvalid(sealContent(sealInput({ category: 'agent-message' })));
     await expectInvalid(sealContent(sealInput({ plaintext: {} })));
     await expectInvalid(sealContent(sealInput({ plaintext: { value: Number.NaN } })));
@@ -183,7 +191,10 @@ describe('sealContent', () => {
     await expectInvalid(sealContent(sealInput({ maxContentLength: 4 })));
     await expectInvalid(sealContent(sealInput({ maxContentLength: -1 })));
     await expectInvalid(sealContent(sealInput({ scopeKey: new Uint8Array(16) })));
-    await expectInvalid(sealContent(sealInput({ sender: 'not-a-member-id' })));
+    const { publicJwk, privateKey } = await p256Pair('sign');
+    await expectInvalid(sealContent(sealInput({ sender: { signingPublicJwk: OFF_CURVE_JWK, signingPrivateKey: SENDER.privateKey } })));
+    await expectInvalid(sealContent(sealInput({ sender: { signingPublicJwk: publicJwk, signingPrivateKey: SENDER.privateKey } })));
+    await expectInvalid(sealContent(sealInput({ sender: { signingPublicJwk: SENDER.publicJwk, signingPrivateKey: privateKey } })));
     await expectInvalid(sealContent(sealInput({ chainHead: { seq: 0, hash: `sha256:${'1'.repeat(64)}` } })));
     await expectInvalid(sealContent(sealInput({ binding: { ...BINDING, categories: ['task-output', 'task-input'] } })));
     await expectInvalid(sealContent(sealInput({ binding: { ...BINDING, categories: ['task-input', 'task-input'] } })));
@@ -216,19 +227,23 @@ describe('openSealedContent', () => {
   it('returns a typed failure for hostile headers and never throws', async () => {
     const sealed = await sealContent(sealInput());
     for (const header of [undefined, 'header', [], { ...sealed.header, salt: 'not base64url!' }, { ...sealed.header, paddedLength: 2 ** 60 }]) {
-      const opened = await openSealedContent({ header, ciphertext: sealed.ciphertext, scopeKey: sealInput().scopeKey, binding: BINDING, sealing: SEALING, maxContentLength: 1024 });
+      const opened = await openSealedContent({ ...OPEN, header, ciphertext: sealed.ciphertext });
       expect(opened).toEqual({ ok: false, reason: 'sealed_open_failed' });
     }
+  });
+
+  it('opens nothing under a signing key that is not a P-256 point', async () => {
+    const sealed = await sealContent(sealInput());
+    expect(await openSealedContent({ ...OPEN, ...sealed, senderSigningPublicJwk: OFF_CURVE_JWK })).toEqual({ ok: false, reason: 'sealed_open_failed' });
   });
 
   it('returns sealing_policy_mismatch for a hostile binding or task scope and never throws', async () => {
     const sealed = await sealContent(sealInput());
     const open = (binding: unknown, sealing: unknown) => openSealedContent({
+      ...OPEN,
       ...sealed,
-      scopeKey: sealInput().scopeKey,
       binding: binding as SealedBinding,
       sealing: sealing as typeof SEALING,
-      maxContentLength: 1024,
     });
     for (const binding of [
       null,

@@ -30,7 +30,7 @@ import {
   HARNESS_SERVICE_TIER_CAPABILITY,
   RUNTIME_ACCOUNTS_CAPABILITY,
   INPUT_IMAGES_CAPABILITY,
-  SEALED_PAYLOAD_CAPABILITY,
+  SEALED_CONTENT_CAPABILITY,
   SEALED_PAYLOAD_V2_CAPABILITY,
   SKILL_SELECTION_CAPABILITY,
 } from './capability-constants.js';
@@ -75,8 +75,8 @@ function sealedRows(): WireAddition[] {
 }
 
 /**
- * Sealed payload v2 (#1045) outside the split table: an offer whose frozen
- * `sealing` lists a v2 category, and the disposition of a sealed message,
+ * The #1045 categories outside the split table: an offer whose frozen
+ * `sealing` lists one of them, and the disposition of a sealed message,
  * which names it by `contentMac`. Both go to a device.
  */
 const SEALED_V2_ROWS: readonly WireAddition[] = [
@@ -130,7 +130,7 @@ const PLAIN_ROWS: readonly WireAddition[] = [
   { surface: 'agent.input.preparation', ...EXTENDED_TOOLSET_SELECTION },
   { surface: 'provider.provisioning.available', capability: 'provider-provisioning.v1' },
   { surface: 'agent.memory.intent.available', capability: 'agent-memory-intent.v1' },
-  { surface: 'e2ee.key_package.available', capability: SEALED_PAYLOAD_CAPABILITY },
+  { surface: 'e2ee.key_package.available', capability: SEALED_CONTENT_CAPABILITY },
 ];
 
 export const WIRE_ADDITIONS: readonly WireAddition[] = Object.freeze([

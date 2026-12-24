@@ -23,7 +23,8 @@ const routineLines = readFileSync(new URL('../../../protocol/src/__tests__/golde
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as { type: MessageType; ts: string; payload: Payload })
-  .filter((line) => line.payload.routineRef !== undefined);
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => line.payload.routineRef !== undefined && (line.payload.sealed as { v?: unknown } | undefined)?.v !== 1);
 const occurrence = () => structuredClone(routineLines[0]!.payload);
 
 async function routineDevice(): Promise<{ harness: CloudHarness; device: PairedDevice }> {

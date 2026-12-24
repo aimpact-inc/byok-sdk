@@ -195,7 +195,7 @@ export type E2eeClientPairingMac = z.infer<typeof E2eeClientPairingMacSchema>;
  * scope key package for this device's member. The payload names only the
  * scope epoch; the device fetches the package from its device route (§7.4,
  * notice-and-fetch), so a mailbox row never holds key material. Gated by
- * `sealed-payload-v1`.
+ * `sealed-content-v2`.
  */
 export const E2eeKeyPackageAvailablePayloadSchema = z.strictObject({
   scopeId: z.string().min(1).max(E2EE_SCOPE_ID_MAX_LENGTH),

@@ -1,11 +1,13 @@
 /**
- * Sealed-payload v1 test vectors (#654 E1a), Node leg.
+ * Sealed-payload test vectors (#654 E1a), Node leg.
  *
- * `golden/sealed-payload-v1.json` pins the v1 bytes: plaintext numbers,
- * padding, frames, scope key derivations, member ids, sealed contents, sealed
- * blobs, crafted receiver failures, member chain entries and key packages of
- * versions 1 and 2.
- * Two checks run against it:
+ * `golden/sealed-payload-v1.json` pins plaintext numbers, padding, frames,
+ * scope key derivations, member ids, member chain entries and key packages.
+ * `golden/sealed-content-v2.json` pins the sealed contents, sealed blobs and
+ * receiver failures of content version 2. byok-rust owns the second file and
+ * writes it with its own primitives (`crates/byok-wire/examples/sealed_vectors.rs`);
+ * the copy here is byte-identical, so both SDKs read each other's contents.
+ * Two checks run against them:
  *
  * 1. `support/sealed-payload-vectors.ts` runs every vector through the core
  *    modules. The Bun leg (`sealed-payload-bun.test.ts`) runs the same checker.
@@ -15,9 +17,9 @@
  *    that the golden bytes follow design §7–§9, not only that the code agrees
  *    with itself.
  *
- * Regenerate with `BYOK_CORE_UPDATE_GOLDEN=1 bun run --filter @byok-sdk/core
- * test`. Any diff in a deterministic field is a breaking change to the v1
- * format. Signatures and key packages are random at generation, so they are
+ * Regenerate the first file with `BYOK_CORE_UPDATE_GOLDEN=1 bun run --filter
+ * @byok-sdk/core test`. Any diff in a deterministic field is a breaking change
+ * to the format. Signatures and key packages are random at generation, so they are
  * verify-only and change on every regeneration.
  */
 import { createCipheriv, createDecipheriv, createECDH, createHash, createHmac, hkdfSync, sign, verify } from 'node:crypto';
@@ -50,7 +52,7 @@ import {
   sealedPaddedLength,
   type SealedBinding,
   type SealedCategory,
-  type SealedContentHeaderV1,
+  type SealedContentHeaderV2,
 } from '../sealed-payload/sealed-content';
 import { sealBlobWithRandomness, sealedBlobAad } from '../sealed-payload/sealed-blob';
 import { canonicalizeSealedJson } from '../sealed-payload/sealed-json';
@@ -70,6 +72,7 @@ import {
   type NumberVector,
   type PlaintextFill,
   type PolicyOpenVector,
+  type SealedContentVectors,
   type SealedPayloadVectors,
   type SealedVector,
   type VectorKeyPair,
@@ -77,6 +80,9 @@ import {
 } from './support/sealed-payload-vectors';
 
 const GOLDEN_URL = new URL('./golden/sealed-payload-v1.json', import.meta.url);
+const CONTENT_URL = new URL('./golden/sealed-content-v2.json', import.meta.url);
+/** The file as byok-rust publishes it. */
+const CONTENT_SHA256 = '328a55846c99c2f9cc818f82e4f636e7cc5687c948d3d991da6912b4ff3ba39d';
 
 // ---------------------------------------------------------------------------
 // Generator (update mode only)
@@ -102,7 +108,6 @@ async function vectorMember(name: string): Promise<VectorMember> {
 
 const TENANT = 'tenant-1';
 const SCOPE = { id: 'scope-1', epoch: 1 } as const;
-const SEALING = { scopeId: SCOPE.id, epoch: SCOPE.epoch } as const;
 /** Key package signing prefix and HPKE info (#654 E5b-2). */
 const PACKAGE_DOMAIN = 'byok-scope-key-package-v2\n';
 const PACKAGE_INFO = 'byok-sdk.scope-key.v2';
@@ -147,218 +152,6 @@ function frameContents(): string[] {
   return [0, 1, 252, 253].map((length) => toHex(Uint8Array.from({ length }, (_, index) => (index * 7 + 1) & 0xff)));
 }
 
-interface SealedInput {
-  readonly name: string;
-  readonly sender: VectorMember;
-  readonly category: SealedCategory;
-  readonly binding: SealedBinding;
-  readonly plaintext?: JsonObject;
-  readonly plaintextFill?: PlaintextFill;
-  readonly maxContentLength: number;
-}
-
-function sealedInputs(client: VectorMember, device: VectorMember): SealedInput[] {
-  const deviceBinding = {
-    tenantId: TENANT,
-    deviceId: 'device-1',
-    agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
-    categories: ['task-input', 'agent-message', 'task-output'],
-    notAfter: null,
-  } as const;
-  return [
-    {
-      name: 'c1-task-offer',
-      sender: client,
-      category: 'task-input',
-      binding: { ...deviceBinding, family: 'task.offer_for_agent', direction: 'server-to-daemon', identity: { taskId: 'task-1' } },
-      // The two last keys sort differently by UTF-16 code unit and by code point; RFC 8785 uses code units.
-      plaintext: {
-        input: { prompt: 'Summarize the attached notes.', title: 'Notes ✓ café' },
-        '': 'private-use key',
-        '😀': 'astral key',
-      },
-      maxContentLength: 64 * 1024,
-    },
-    {
-      name: 'c2-agent-message',
-      sender: device,
-      category: 'agent-message',
-      binding: { ...deviceBinding, family: 'task.agent_message', direction: 'daemon-to-server', identity: { taskId: 'task-1', messageId: 'message-1' } },
-      plaintext: { body: 'Done. 結果を添付しました。', kind: 'text', parts: [1, 2, 3] },
-      maxContentLength: 64 * 1024,
-    },
-    {
-      name: 'c3-task-output-padme',
-      sender: device,
-      category: 'task-output',
-      binding: { ...deviceBinding, family: 'task.result', direction: 'daemon-to-server', identity: { taskId: 'task-1' } },
-      plaintextFill: { key: 'output', unit: '0123456789abcdef', count: 1250 },
-      maxContentLength: 1024 * 1024,
-    },
-    {
-      name: 'c4-memory-projection',
-      sender: device,
-      category: 'memory-projection',
-      binding: {
-        tenantId: TENANT,
-        family: 'memory.projection_put',
-        direction: 'daemon-to-server',
-        identity: { projectionId: 'projection-1', revision: 2 },
-        deviceId: 'device-1',
-        agentRef: null,
-        categories: ['memory-projection'],
-        notAfter: null,
-      },
-      plaintext: { text: 'The user prefers metric units.' },
-      maxContentLength: 64 * 1024,
-    },
-    {
-      name: 'routine-template',
-      sender: client,
-      category: 'task-input',
-      binding: {
-        tenantId: TENANT,
-        family: 'routine.template',
-        direction: 'server-to-daemon',
-        identity: { routineId: 'routine-1', definitionVersion: 4 },
-        deviceId: null,
-        agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
-        categories: ['task-input'],
-        notAfter: '2026-12-31T00:00:00.000Z',
-      },
-      plaintext: { input: { prompt: 'Write the daily digest.' } },
-      maxContentLength: 64 * 1024,
-    },
-    {
-      // #786: numbers the safe-integer rule refused, in the RFC 8785 number form.
-      name: 'c3-task-output-numbers',
-      sender: device,
-      category: 'task-output',
-      binding: { ...deviceBinding, family: 'task.result', direction: 'daemon-to-server', identity: { taskId: 'task-3' } },
-      plaintext: {
-        usage: { costUsd: 0.0123, ratio: -1.5 },
-        values: [0.1, 1e-7, 1e21, 1e23, 2 ** 53, 5e-324, 1.7976931348623157e308, -0.0000033333333333333333, 333333333.3333333],
-      },
-      maxContentLength: 64 * 1024,
-    },
-  ];
-}
-
-/** #654 E1c: one blob per field shape, each sealed under the header and binding of an outer vector. */
-const BLOB_INPUTS: readonly Pick<BlobVector, 'name' | 'outer' | 'fieldPath' | 'bytes' | 'bytesLength' | 'maxContentLength'>[] = [
-  { name: 'instruction-blob', outer: 'c1-task-offer', fieldPath: '/instruction/blobRef', bytes: `${Buffer.from('Attached notes ✓\n').toString('hex')}00ff`, maxContentLength: 1024 },
-  { name: 'progress-spill-blob-empty', outer: 'c3-task-output-padme', fieldPath: '/events/2/spill/blob', bytes: '', maxContentLength: 1024 },
-  { name: 'artifact-blob-padme', outer: 'c3-task-output-numbers', fieldPath: '/artifactRefs/1', bytesLength: 20_000, maxContentLength: 2 * 1024 * 1024 },
-  { name: 'routine-template-blob', outer: 'routine-template', fieldPath: '/input/blobRef', bytes: '0102030405', maxContentLength: 1024 },
-];
-
-async function blobVectors(scopeKey: Uint8Array, sealed: readonly SealedVector[]): Promise<BlobVector[]> {
-  const out: BlobVector[] = [];
-  for (const input of BLOB_INPUTS) {
-    const outer = sealed.find((vector) => vector.name === input.outer)!;
-    const salt = labelBytes(`${input.name}-salt`);
-    const nonce = labelBytes(`${input.name}-nonce`, 12);
-    const result = await sealBlobWithRandomness(
-      {
-        scopeKey,
-        scope: outer.scope,
-        chainHead: outer.chainHead,
-        sender: outer.sender,
-        category: outer.category,
-        binding: outer.binding,
-        fieldPath: input.fieldPath,
-        bytes: vectorBlobBytes(input),
-        maxContentLength: input.maxContentLength,
-      },
-      { salt, nonce },
-    );
-    out.push({
-      ...input,
-      salt: salt.toString('hex'),
-      nonce: nonce.toString('hex'),
-      params: result.params,
-      aad: toHex(sealedBlobAad(outer.header, outer.binding, result.params.paddedLength, input.fieldPath)),
-      ...(input.bytesLength === undefined
-        ? { ciphertext: toHex(result.ciphertext) }
-        : { ciphertextSha256: createHash('sha256').update(result.ciphertext).digest('hex') }),
-    });
-  }
-  return out;
-}
-
-function macInputHex(category: SealedCategory, binding: SealedBinding, plaintext: JsonObject): string {
-  const text = `byok-content-mac-v1\n${category}\n${binding.family}\n${canonicalizeJson(binding.identity)}\n${canonicalizeSealedJson(plaintext)}`;
-  return Buffer.from(text, 'utf8').toString('hex');
-}
-
-function nodeAesGcm(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, data: Uint8Array): string {
-  const cipher = createCipheriv('aes-256-gcm', key, nonce);
-  cipher.setAAD(aad);
-  return Buffer.concat([cipher.update(data), cipher.final(), cipher.getAuthTag()]).toString('hex');
-}
-
-async function craftedVectors(scopeKey: Uint8Array, client: VectorMember, chainHead: SealedVector['chainHead']): Promise<CraftedOpenVector[]> {
-  const binding: SealedBinding = {
-    tenantId: TENANT,
-    family: 'task.offer_for_agent',
-    direction: 'server-to-daemon',
-    identity: { taskId: 'task-2' },
-    deviceId: 'device-1',
-    agentRef: null,
-    categories: ['task-input'],
-    notAfter: null,
-  };
-  const content = canonicalizeJsonBytes({ note: 'crafted' });
-  const craft = async (
-    defect: CraftedOpenVector['defect'],
-    expectReason: CraftedOpenVector['expect'],
-    change: (header: SealedContentHeaderV1, frame: Uint8Array) => { header: SealedContentHeaderV1; frame: Uint8Array },
-  ): Promise<CraftedOpenVector> => {
-    const salt = labelBytes(`crafted-${defect}-salt`);
-    const nonce = labelBytes(`crafted-${defect}-nonce`, 12);
-    const sealed = await sealContentWithRandomness(
-      { scopeKey, scope: SCOPE, chainHead, sender: client.memberId, category: 'task-input', binding, plaintext: { note: 'crafted' }, maxContentLength: 1024 },
-      { salt, nonce },
-    );
-    const { header, frame } = change(sealed.header, encodeSealedFrame(content));
-    const contentKey = await deriveSealedContentKey(scopeKey, salt);
-    return {
-      name: `crafted-${defect}`,
-      defect,
-      header,
-      binding,
-      sealing: SEALING,
-      ciphertext: nodeAesGcm(contentKey, nonce, sealedContentAad(header, binding), frame),
-      maxContentLength: 1024,
-      expect: expectReason,
-    };
-  };
-  return [
-    await craft('content-mac', 'sealed_content_mac_mismatch', (header, frame) => ({
-      header: { ...header, contentMac: `hmac-sha256:${'ab'.repeat(32)}` },
-      frame,
-    })),
-    await craft('padding-byte', 'sealed_open_failed', (header, frame) => {
-      frame[frame.length - 1] = 1;
-      return { header, frame };
-    }),
-    await craft('padded-length', 'sealed_open_failed', (header) => {
-      const frame = new Uint8Array(512);
-      new DataView(frame.buffer).setUint32(0, content.byteLength, false);
-      frame.set(content, 4);
-      return { header: { ...header, paddedLength: 512 }, frame };
-    }),
-    await craft('length-overflow', 'sealed_open_failed', (header, frame) => {
-      new DataView(frame.buffer).setUint32(0, frame.byteLength - 3, false);
-      return { header, frame };
-    }),
-    await craft('non-canonical-json', 'sealed_open_failed', (header) => ({
-      header,
-      frame: encodeSealedFrame(new TextEncoder().encode('{"note": "crafted"}')),
-    })),
-  ];
-}
-
 async function chainVectors(client: VectorMember, device: VectorMember): Promise<ChainVector[]> {
   const signer = { publicJwk: publicJwk(client.signing), privateKey: await importVectorPrivateKey(client.signing, 'sign') };
   // Subjects are illustrative. The per-op subject shapes are E2's; these bytes pin only the entry rules.
@@ -377,36 +170,6 @@ async function chainVectors(client: VectorMember, device: VectorMember): Promise
     prev = hash;
   }
   return out;
-}
-
-async function policyVectors(sealed: readonly SealedVector[]): Promise<PolicyOpenVector[]> {
-  const offer = sealed.find((vector) => vector.name === 'c1-task-offer')!;
-  const routine = sealed.find((vector) => vector.name === 'routine-template')!;
-  const vector = (
-    source: SealedVector,
-    defect: PolicyOpenVector['defect'],
-    expectReason: PolicyOpenVector['expect'],
-    change: Partial<Pick<PolicyOpenVector, 'header' | 'binding' | 'sealing'>>,
-  ): PolicyOpenVector => ({
-    name: `policy-${defect}`,
-    defect,
-    header: source.header,
-    binding: source.binding,
-    sealing: source.sealing,
-    ciphertext: source.ciphertext!,
-    maxContentLength: source.maxContentLength,
-    expect: expectReason,
-    ...change,
-  });
-  const otherKeyId = await deriveScopeKeyId(labelBytes('other-scope-key'));
-  return [
-    vector(offer, 'key-id', 'sealed_key_unavailable', { header: { ...offer.header, scope: { ...offer.header.scope, keyId: otherKeyId } } }),
-    vector(offer, 'category-not-sealed', 'sealing_policy_mismatch', { binding: { ...offer.binding, categories: ['task-output'] } }),
-    vector(offer, 'scope-id', 'sealing_policy_mismatch', { sealing: { ...offer.sealing, scopeId: 'scope-2' } }),
-    vector(offer, 'epoch-below', 'sealing_policy_mismatch', { sealing: { ...offer.sealing, epoch: offer.header.scope.epoch + 1 } }),
-    vector(offer, 'categories-order', 'sealing_policy_mismatch', { binding: { ...offer.binding, categories: ['task-output', 'agent-message', 'task-input'] } }),
-    vector(routine, 'not-after-format', 'sealing_policy_mismatch', { binding: { ...routine.binding, notAfter: '2026-12-31T00:00:00Z' } }),
-  ];
 }
 
 function chainFailureVectors(chain: readonly ChainVector[], other: VectorMember): ChainFailureVector[] {
@@ -494,42 +257,9 @@ async function buildVectors(): Promise<SealedPayloadVectors> {
   const stranger = await vectorMember('stranger');
   const scopeKey = labelBytes('scope-key');
   const chain = await chainVectors(client, device);
-  const chainHead = { seq: chain.length, hash: chain[chain.length - 1]!.hash };
-
-  const sealed: SealedVector[] = [];
-  for (const input of sealedInputs(client, device)) {
-    const salt = labelBytes(`${input.name}-salt`);
-    const nonce = labelBytes(`${input.name}-nonce`, 12);
-    const plaintext = vectorPlaintext(input);
-    const result = await sealContentWithRandomness(
-      { scopeKey, scope: SCOPE, chainHead, sender: input.sender.memberId, category: input.category, binding: input.binding, plaintext, maxContentLength: input.maxContentLength },
-      { salt, nonce },
-    );
-    const ciphertextHex = toHex(result.ciphertext);
-    sealed.push({
-      name: input.name,
-      scope: SCOPE,
-      chainHead,
-      sender: input.sender.memberId,
-      category: input.category,
-      binding: input.binding,
-      sealing: SEALING,
-      ...(input.plaintext === undefined ? {} : { plaintext: input.plaintext }),
-      ...(input.plaintextFill === undefined ? {} : { plaintextFill: input.plaintextFill }),
-      maxContentLength: input.maxContentLength,
-      salt: salt.toString('hex'),
-      nonce: nonce.toString('hex'),
-      header: result.header,
-      aad: toHex(sealedContentAad(result.header, input.binding)),
-      macInput: macInputHex(input.category, input.binding, plaintext),
-      ...(input.plaintextFill === undefined
-        ? { ciphertext: ciphertextHex }
-        : { ciphertextSha256: createHash('sha256').update(result.ciphertext).digest('hex') }),
-    });
-  }
 
   return {
-    note: 'Sealed-payload v1 vectors (#654 E1a, E1b; #786 numbers). Regenerate with BYOK_CORE_UPDATE_GOLDEN=1 bun run --filter @byok-sdk/core test. A diff in a deterministic field is a breaking change to the v1 format. Chain signatures and key packages are random at generation, so they are verify-only and change on every regeneration. All keys derive from public labels and are test values only.',
+    note: 'Sealed-payload vectors (#654 E1a, E1b; #786 numbers). The sealed contents and blobs are in sealed-content-v2.json. Regenerate with BYOK_CORE_UPDATE_GOLDEN=1 bun run --filter @byok-sdk/core test. A diff in a deterministic field is a breaking change to the format. Chain signatures and key packages are random at generation, so they are verify-only and change on every regeneration. All keys derive from public labels and are test values only.',
     numbers: RFC8785_NUMBER_SAMPLES,
     nonCanonicalNumbers: NON_CANONICAL_NUMBERS,
     padding: [4, 5, 256, 257, 512, 16383, 16384, 16385, 17408, 17409, 20017, 32768, 32769, 65536, 65537, 1_000_000, 4 + 0xffff_ffff]
@@ -545,10 +275,6 @@ async function buildVectors(): Promise<SealedPayloadVectors> {
       })),
     },
     members: [client, device, stranger],
-    sealed,
-    blobs: await blobVectors(scopeKey, sealed),
-    craftedOpenFailures: await craftedVectors(scopeKey, client, chainHead),
-    policyOpenFailures: await policyVectors(sealed),
     chain,
     chainFailures: chainFailureVectors(chain, device),
     keyPackages: await keyPackageVectors(scopeKey, client, device, stranger),
@@ -561,6 +287,8 @@ if (process.env['BYOK_CORE_UPDATE_GOLDEN'] === '1' || !existsSync(GOLDEN_URL)) {
 }
 
 const golden = JSON.parse(readFileSync(GOLDEN_URL, 'utf8')) as SealedPayloadVectors;
+const contentText = readFileSync(CONTENT_URL, 'utf8');
+const contents = JSON.parse(contentText) as SealedContentVectors;
 
 // ---------------------------------------------------------------------------
 // Independent oracle: node:crypto, @hpke/core and its own canonical JSON
@@ -613,7 +341,13 @@ const oracleKeyId = (key: Buffer) => createHmac('sha256', key).update('byok-scop
 const oracleMacKey = Buffer.from(hkdfSync('sha256', scopeKeyBytes, Buffer.alloc(0), 'byok-sdk.sealed.v1.mac', 32));
 const oracleContentKey = (salt: Buffer) => Buffer.from(hkdfSync('sha256', scopeKeyBytes, salt, 'byok-sdk.sealed.v1.enc', 32));
 
-function oracleAad(header: SealedContentHeaderV1, binding: SealedBinding): Buffer {
+function nodeAesGcm(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, data: Uint8Array): Buffer {
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  cipher.setAAD(aad);
+  return Buffer.concat([cipher.update(data), cipher.final(), cipher.getAuthTag()]);
+}
+
+function oracleAad(header: SealedContentHeaderV2, binding: SealedBinding): Buffer {
   return Buffer.from(oracleCanonical({
     v: header.v,
     suite: header.suite,
@@ -637,7 +371,7 @@ function oracleAad(header: SealedContentHeaderV1, binding: SealedBinding): Buffe
 }
 
 /** §8.1, E1c: the outer AAD members without `paddedLength` and `contentMac`, plus the blob's own `paddedLength` and `fieldPath`. */
-function oracleBlobAad(header: SealedContentHeaderV1, binding: SealedBinding, paddedLength: number, fieldPath: string): Buffer {
+function oracleBlobAad(header: SealedContentHeaderV2, binding: SealedBinding, paddedLength: number, fieldPath: string): Buffer {
   const outer = JSON.parse(oracleAad(header, binding).toString('utf8')) as Record<string, unknown>;
   delete outer['paddedLength'];
   delete outer['contentMac'];
@@ -652,8 +386,8 @@ function oracleContentMac(input: string): string {
   return `hmac-sha256:${createHmac('sha256', oracleMacKey).update(input, 'utf8').digest('hex')}`;
 }
 
-function oracleDecrypt(header: SealedContentHeaderV1, binding: SealedBinding, ciphertextHex: string): Buffer {
-  const ciphertext = Buffer.from(ciphertextHex, 'hex');
+function oracleDecrypt(header: SealedContentHeaderV2, binding: SealedBinding, encoded: string): Buffer {
+  const ciphertext = Buffer.from(encoded, 'base64url');
   const decipher = createDecipheriv('aes-256-gcm', oracleContentKey(Buffer.from(header.salt, 'base64url')), Buffer.from(header.nonce, 'base64url'));
   decipher.setAAD(oracleAad(header, binding));
   decipher.setAuthTag(ciphertext.subarray(ciphertext.length - 16));
@@ -690,9 +424,13 @@ async function hpkeOpenWith(pair: VectorKeyPair, pkg: ScopeKeyPackage): Promise<
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('sealed-payload v1 vectors', () => {
+describe('sealed-payload vectors', () => {
+  it('the sealed contents are the file of byok-rust, byte for byte', () => {
+    expect(createHash('sha256').update(contentText).digest('hex')).toBe(CONTENT_SHA256);
+  });
+
   it('pass every check in the core modules', async () => {
-    const counts = await checkSealedPayloadVectors(golden);
+    const counts = await checkSealedPayloadVectors(golden, contents);
     expect(counts).toMatchObject({
       numbers: golden.numbers.length,
       nonCanonicalNumbers: golden.nonCanonicalNumbers.length,
@@ -700,29 +438,29 @@ describe('sealed-payload v1 vectors', () => {
       frames: golden.frames.length,
       contentKeys: golden.scopeKey.contentKeys.length,
       members: golden.members.length,
-      sealed: golden.sealed.length,
-      craftedOpenFailures: golden.craftedOpenFailures.length,
-      policyOpenFailures: golden.policyOpenFailures.length,
+      sealed: contents.sealed.length,
+      craftedOpenFailures: contents.craftedOpenFailures.length,
+      policyOpenFailures: contents.policyOpenFailures.length,
       chain: golden.chain.length,
       chainFailures: golden.chainFailures.length,
       keyPackages: golden.keyPackages.length,
     });
-    expect(counts.sealedRejections).toBeGreaterThanOrEqual(golden.sealed.length * 30);
-    expect(counts.blobs).toBe(golden.blobs.length);
-    expect(counts.blobRejections).toBeGreaterThanOrEqual(golden.blobs.length * 35);
+    expect(counts.sealedRejections).toBeGreaterThanOrEqual(contents.sealed.length * 60);
+    expect(counts.blobs).toBe(contents.blobs.length);
+    expect(counts.blobRejections).toBeGreaterThanOrEqual(contents.blobs.length * 40);
   });
 
   it('cover every category, the routine template, each crafted defect and each key package outcome', () => {
-    expect(new Set(golden.sealed.map((vector) => vector.category))).toEqual(new Set(['task-input', 'agent-message', 'task-output', 'memory-projection']));
-    expect(golden.sealed.some((vector) => vector.binding.deviceId === null && vector.binding.notAfter !== null)).toBe(true);
-    expect(golden.sealed.some((vector) => vector.header.paddedLength > 16_384)).toBe(true);
-    expect(golden.sealed.find((vector) => vector.name === 'c3-task-output-numbers')?.plaintext).toBeDefined();
-    expect(golden.blobs.map((vector) => vector.fieldPath)).toEqual(['/instruction/blobRef', '/events/2/spill/blob', '/artifactRefs/1', '/input/blobRef']);
-    expect(golden.blobs.some((vector) => vector.params.paddedLength > 16_384)).toBe(true);
-    expect(golden.blobs.some((vector) => vector.bytes === '')).toBe(true);
-    expect(golden.craftedOpenFailures.map((vector) => vector.defect)).toEqual(['content-mac', 'padding-byte', 'padded-length', 'length-overflow', 'non-canonical-json']);
-    expect(golden.policyOpenFailures.map((vector) => vector.defect)).toEqual(['key-id', 'category-not-sealed', 'scope-id', 'epoch-below', 'categories-order', 'not-after-format']);
-    expect(new Set(golden.policyOpenFailures.map((vector) => vector.expect))).toEqual(new Set(['sealed_key_unavailable', 'sealing_policy_mismatch']));
+    expect(new Set(contents.sealed.map((vector) => vector.category))).toEqual(new Set(['task-input', 'agent-message', 'task-output', 'memory-projection']));
+    expect(contents.sealed.some((vector) => vector.binding.deviceId === null && vector.binding.notAfter !== null)).toBe(true);
+    expect(contents.sealed.some((vector) => vector.header.paddedLength > 16_384)).toBe(true);
+    expect(contents.sealed.find((vector) => vector.name === 'c3-task-output-numbers')?.plaintext).toBeDefined();
+    expect(contents.blobs.map((vector) => vector.fieldPath)).toEqual(['/instruction/blobRef', '/events/2/spill/blob', '/artifactRefs/1', '/input/blobRef']);
+    expect(contents.blobs.some((vector) => vector.params.paddedLength > 16_384)).toBe(true);
+    expect(contents.blobs.some((vector) => vector.bytes === '')).toBe(true);
+    expect(contents.craftedOpenFailures.map((vector) => vector.defect)).toEqual(['content-mac', 'padding-byte', 'padded-length', 'length-overflow', 'non-canonical-json']);
+    expect(contents.policyOpenFailures.map((vector) => vector.defect)).toEqual(['key-id', 'category-not-sealed', 'scope-id', 'epoch-below', 'categories-order', 'not-after-format']);
+    expect(new Set(contents.policyOpenFailures.map((vector) => vector.expect))).toEqual(new Set(['sealed_key_unavailable', 'sealing_policy_mismatch']));
     expect(new Set(golden.chainFailures.map((vector) => vector.expect))).toEqual(new Set(['member_chain_entry_invalid', 'member_chain_signature_invalid']));
     expect(new Set(golden.keyPackages.map((vector) => vector.expect))).toEqual(
       new Set(['ok', 'key_package_open_failed', 'key_package_signature_invalid', 'key_package_invalid']),
@@ -731,7 +469,7 @@ describe('sealed-payload v1 vectors', () => {
   });
 });
 
-describe('sealed-payload v1 vectors against an independent oracle', () => {
+describe('sealed-payload vectors against an independent oracle', () => {
   it('plaintext numbers: every RFC 8785 Appendix B sample, and refusal of other number texts (#786)', () => {
     expect(golden.numbers).toEqual(RFC8785_NUMBER_SAMPLES);
     expect(golden.nonCanonicalNumbers).toEqual(NON_CANONICAL_NUMBERS);
@@ -772,15 +510,15 @@ describe('sealed-payload v1 vectors against an independent oracle', () => {
     }
   });
 
-  it('sealed contents: header, AAD, content MAC and ciphertext', () => {
-    for (const vector of golden.sealed) {
+  it('sealed contents: header, AAD, content MAC, ciphertext and signature', () => {
+    for (const vector of contents.sealed) {
       const plaintextText = oracleCanonical(vectorPlaintext(vector), 'finite');
       const frame = oracleFrame(Buffer.from(plaintextText, 'utf8'));
       const salt = Buffer.from(vector.salt, 'hex');
       const nonce = Buffer.from(vector.nonce, 'hex');
       const macInput = oracleMacInput(vector.category, vector.binding, plaintextText);
       expect(vector.header).toEqual({
-        v: 1,
+        v: 2,
         suite: 'byok-sealed-v1.hkdf-sha256.aes-256-gcm',
         category: vector.category,
         scope: { ...vector.scope, keyId: oracleKeyId(scopeKeyBytes) },
@@ -790,19 +528,24 @@ describe('sealed-payload v1 vectors against an independent oracle', () => {
         nonce: nonce.toString('base64url'),
         paddedLength: frame.length,
         contentMac: oracleContentMac(macInput),
+        sig: vector.header.sig,
       });
-      expect(Buffer.from(macInput, 'utf8').toString('hex')).toBe(vector.macInput);
       const aad = oracleAad(vector.header, vector.binding);
-      expect(aad.toString('hex')).toBe(vector.aad);
       const ciphertext = nodeAesGcm(oracleContentKey(salt), nonce, aad, frame);
-      if (vector.ciphertext === undefined) expect(createHash('sha256').update(Buffer.from(ciphertext, 'hex')).digest('hex')).toBe(vector.ciphertextSha256);
-      else expect(ciphertext).toBe(vector.ciphertext);
+      const ciphertextHash = createHash('sha256').update(ciphertext).digest();
+      if (vector.ciphertext === undefined) expect(ciphertextHash.toString('hex')).toBe(vector.ciphertextSha256);
+      else expect(ciphertext.toString('base64url')).toBe(vector.ciphertext);
+      const signed = Buffer.concat([aad, salt, nonce, ciphertextHash]);
+      expect(signed.toString('hex')).toBe(vector.signed);
+      const sender = memberById(vector.sender).signing;
+      expect(oracleVerify(sender, Buffer.concat([Buffer.from('byok-sealed-content-v2\n'), signed]), vector.header.sig)).toBe(true);
+      expect(oracleVerify(sender, signed, vector.header.sig)).toBe(false);
     }
   });
 
-  it('sealed blobs: params, AAD and ciphertext (#654 E1c)', () => {
-    for (const vector of golden.blobs) {
-      const outer = golden.sealed.find((entry) => entry.name === vector.outer)!;
+  it('sealed blobs: params, AAD, ciphertext and content hash (#654 E1c)', () => {
+    for (const vector of contents.blobs) {
+      const outer = contents.sealed.find((entry) => entry.name === vector.outer)!;
       const bytes = Buffer.from(vectorBlobBytes(vector));
       const frame = oracleFrame(bytes);
       const salt = Buffer.from(vector.salt, 'hex');
@@ -810,26 +553,25 @@ describe('sealed-payload v1 vectors against an independent oracle', () => {
       expect(vector.params).toEqual({ salt: salt.toString('base64url'), nonce: nonce.toString('base64url'), paddedLength: frame.length });
       expect(vector.fieldPath).toMatch(/^(?:\/(?:[A-Za-z][A-Za-z0-9]*|0|[1-9][0-9]*))+$/u);
       const aad = oracleBlobAad(outer.header, outer.binding, frame.length, vector.fieldPath);
-      expect(aad.toString('hex')).toBe(vector.aad);
       const members = Object.keys(JSON.parse(aad.toString('utf8')) as object);
       expect(members).toHaveLength(18);
       expect(members).toContain('fieldPath');
       expect(members).not.toContain('contentMac');
       const ciphertext = nodeAesGcm(oracleContentKey(salt), nonce, aad, frame);
-      if (vector.ciphertext === undefined) expect(createHash('sha256').update(Buffer.from(ciphertext, 'hex')).digest('hex')).toBe(vector.ciphertextSha256);
-      else expect(ciphertext).toBe(vector.ciphertext);
+      expect(`sha256:${createHash('sha256').update(ciphertext).digest('hex')}`).toBe(vector.contentHash);
+      if (vector.ciphertext !== undefined) expect(ciphertext.toString('base64url')).toBe(vector.ciphertext);
     }
   });
 
   it('orders canonical object keys by UTF-16 code unit, not by code point', () => {
-    const vector = golden.sealed.find((entry) => entry.name === 'c1-task-offer')!;
-    const macInput = Buffer.from(vector.macInput, 'hex').toString('utf8');
-    expect(macInput.indexOf('"😀"')).toBeGreaterThan(0);
-    expect(macInput.indexOf('"😀"')).toBeLessThan(macInput.indexOf('""'));
+    const vector = contents.sealed.find((entry) => entry.name === 'c1-task-offer')!;
+    const text = canonicalizeSealedJson(vectorPlaintext(vector));
+    expect(text.indexOf('"😀"')).toBeGreaterThan(0);
+    expect(text.indexOf('"😀"')).toBeLessThan(text.indexOf('""'));
   });
 
   it('crafted failures decrypt and carry exactly their defect', () => {
-    for (const vector of golden.craftedOpenFailures) {
+    for (const vector of contents.craftedOpenFailures) {
       const frame = oracleDecrypt(vector.header, vector.binding, vector.ciphertext);
       expect(frame.length).toBe(vector.header.paddedLength);
       const length = frame.readUInt32BE(0);
@@ -848,7 +590,7 @@ describe('sealed-payload v1 vectors against an independent oracle', () => {
   });
 
   it('policy failures carry exactly their defect', () => {
-    for (const vector of golden.policyOpenFailures) {
+    for (const vector of contents.policyOpenFailures) {
       const categories: readonly string[] = vector.binding.categories;
       const defects = new Set<string>();
       if (vector.header.scope.keyId !== oracleKeyId(scopeKeyBytes)) defects.add('key-id');

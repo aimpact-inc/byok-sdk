@@ -11,6 +11,7 @@ import { syncTurn } from './rules/sync';
 import { stateOf } from './model';
 import { addMainThread } from './rules/threads';
 import { addRoutineThread } from './rules/thread-actions';
+import { sealSigner } from '../../core/src/__tests__/support/seal-signer';
 
 const sealedTestInstruction = (prompt: string) => `${SYSTEM_PROMPT}\n\nRequest:\n${prompt}`;
 const execution = template('device-1');
@@ -22,7 +23,7 @@ const scopeKey = Uint8Array.from({ length: 32 }, (_, index) => index);
 async function sealed(routineId: string, definitionVersion: number, prompt = 'Check the watchlist.'): Promise<SealedRoutineTemplate> {
   const agentRef = execution.payload.agentRef;
   const template = await sealRoutineTemplate({ tenantId: 'product:p', scopeKey, sealing, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43), routineRef: { routineId, definitionVersion, notAfter }, agentRef, instruction: sealedTestInstruction(prompt) });
+    routineRef: { routineId, definitionVersion, notAfter }, agentRef, instruction: sealedTestInstruction(prompt) });
   return { sealing, template, agentRef: { agentId: agentRef.agentId, profileRevision: agentRef.profileRevision }, notAfter };
 }
 function ledger() {
@@ -102,7 +103,7 @@ describe('sealed Bot routines (#953)', () => {
     const agentRef = { agentId: execution.payload.agentRef.agentId, profileRevision: execution.payload.agentRef.profileRevision };
     // A real seal above the inline limit, so the header is valid and only the inline check refuses it.
     const large = await sealContent({ scopeKey, scope: { id: sealing.scopeId, epoch: sealing.epoch }, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-      sender: 'A'.repeat(43), category: 'task-input', plaintext: { instruction: 'x'.repeat(300 * 1024) }, maxContentLength: 2 * 1024 * 1024,
+      sender: await sealSigner(), category: 'task-input', plaintext: { instruction: 'x'.repeat(300 * 1024) }, maxContentLength: 2 * 1024 * 1024,
       binding: routineTemplateBinding('product:p', { routineId: 'r-1', definitionVersion: 1, notAfter }, agentRef, sealing.categories) });
     const byReference = { ...v1, template: { ...large.header, ciphertextRef: { blobId: 'blob-1', contentHash: `sha256:${'b'.repeat(64)}`,
       size: large.ciphertext.byteLength, contentType: 'application/octet-stream' } } } as unknown as SealedRoutineTemplate;

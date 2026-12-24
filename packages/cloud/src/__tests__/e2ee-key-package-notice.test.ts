@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { canonicalizeJson, createMutableClock, type JsonValue, type TenantId } from '@byok-sdk/core';
 import { generateScopeKey } from '@byok-sdk/core/sealed-payload';
-import { SEALED_PAYLOAD_CAPABILITY, decodeEnvelope } from '@byok-sdk/protocol';
+import { SEALED_CONTENT_CAPABILITY, decodeEnvelope } from '@byok-sdk/protocol';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 import { createHmacTokenSigner } from '../auth/tokens';
@@ -70,10 +70,10 @@ function setup() {
 }
 
 describe('e2ee.key_package.available after a key package put', () => {
-  it('notifies a recipient device with sealed-payload-v1 once per scope epoch, with only { scopeId, epoch }', async () => {
+  it('notifies a recipient device with sealed-content-v2 once per scope epoch, with only { scopeId, epoch }', async () => {
     const env = setup();
     const sender = await newMember();
-    const sealed = await env.device(TENANT_A, 'device-sealed', [SEALED_PAYLOAD_CAPABILITY]);
+    const sealed = await env.device(TENANT_A, 'device-sealed', [SEALED_CONTENT_CAPABILITY]);
     const packages = [
       await keyPackage(TENANT_A, sender, sealed, 1),
       await keyPackage(TENANT_A, sender, sealed, 2),
@@ -86,11 +86,11 @@ describe('e2ee.key_package.available after a key package put', () => {
     expect(rows.every(row => row.envelope.task_id === undefined && row.envelope.seq === row.seq)).toBe(true);
   });
 
-  it('stores the packages but skips and lists a recipient device without sealed-payload-v1', async () => {
+  it('stores the packages but skips and lists a recipient device without sealed-content-v2', async () => {
     const env = setup();
     const sender = await newMember();
     const old = await env.device(TENANT_A, 'device-old', ['agent-home-contract']);
-    const sealed = await env.device(TENANT_A, 'device-sealed', [SEALED_PAYLOAD_CAPABILITY]);
+    const sealed = await env.device(TENANT_A, 'device-sealed', [SEALED_CONTENT_CAPABILITY]);
     const key = generateScopeKey();
     const packages = [await keyPackage(TENANT_A, sender, old, 1, key), await keyPackage(TENANT_A, sender, sealed, 1, key)];
 
@@ -105,7 +105,7 @@ describe('e2ee.key_package.available after a key package put', () => {
     const env = setup();
     const sender = await newMember();
     const browser = await newMember();
-    const revoked = await env.device(TENANT_A, 'device-revoked', [SEALED_PAYLOAD_CAPABILITY]);
+    const revoked = await env.device(TENANT_A, 'device-revoked', [SEALED_CONTENT_CAPABILITY]);
     await env.cloud.revokeDevice(TENANT_A, 'device-revoked');
     const key = generateScopeKey();
     const packages = [await keyPackage(TENANT_A, sender, browser, 1, key), await keyPackage(TENANT_A, sender, revoked, 1, key)];
@@ -117,8 +117,8 @@ describe('e2ee.key_package.available after a key package put', () => {
   it('skips a recipient retired after the device list was read and still notifies the others (#1160)', async () => {
     const env = setup();
     const sender = await newMember();
-    const retiring = await env.device(TENANT_A, 'device-retiring', [SEALED_PAYLOAD_CAPABILITY]);
-    const kept = await env.device(TENANT_A, 'device-kept', [SEALED_PAYLOAD_CAPABILITY]);
+    const retiring = await env.device(TENANT_A, 'device-retiring', [SEALED_CONTENT_CAPABILITY]);
+    const kept = await env.device(TENANT_A, 'device-kept', [SEALED_CONTENT_CAPABILITY]);
     const key = generateScopeKey();
     const packages = [await keyPackage(TENANT_A, sender, retiring, 1, key), await keyPackage(TENANT_A, sender, kept, 1, key)];
     // The revoke lands after the notice's capability check, as the first notice reaches the mailbox.
@@ -140,7 +140,7 @@ describe('e2ee.key_package.available after a key package put', () => {
   it('enqueues again on a replayed put and gets the same mailbox row back', async () => {
     const env = setup();
     const sender = await newMember();
-    const sealed = await env.device(TENANT_A, 'device-sealed', [SEALED_PAYLOAD_CAPABILITY]);
+    const sealed = await env.device(TENANT_A, 'device-sealed', [SEALED_CONTENT_CAPABILITY]);
     const packages = [await keyPackage(TENANT_A, sender, sealed, 1)];
 
     await env.cloud.putScopeKeyPackages(TENANT_A, { packages });
@@ -150,7 +150,7 @@ describe('e2ee.key_package.available after a key package put', () => {
     expect(first).toHaveLength(1);
   });
 
-  it('notifies a device on a replayed put once it advertises sealed-payload-v1', async () => {
+  it('notifies a device on a replayed put once it advertises sealed-content-v2', async () => {
     const env = setup();
     const sender = await newMember();
     const upgraded = await env.device(TENANT_A, 'device-upgraded', ['agent-home-contract']);
@@ -158,7 +158,7 @@ describe('e2ee.key_package.available after a key package put', () => {
 
     expect(await env.cloud.putScopeKeyPackages(TENANT_A, { packages })).toEqual({ stored: 1, skippedDeviceIds: ['device-upgraded'] });
     expect(await env.notices(TENANT_A, 'device-upgraded')).toEqual([]);
-    await env.base.stores.devices.recordCapabilities(TENANT_A, { deviceId: 'device-upgraded', capabilities: [SEALED_PAYLOAD_CAPABILITY] });
+    await env.base.stores.devices.recordCapabilities(TENANT_A, { deviceId: 'device-upgraded', capabilities: [SEALED_CONTENT_CAPABILITY] });
     expect(await env.cloud.putScopeKeyPackages(TENANT_A, { packages })).toEqual({ stored: 1, skippedDeviceIds: [] });
     expect((await env.notices(TENANT_A, 'device-upgraded')).map(row => row.envelope.payload)).toEqual([{ scopeId: 'scope-1', epoch: 1 }]);
   });
@@ -166,8 +166,8 @@ describe('e2ee.key_package.available after a key package put', () => {
   it('notifies only the devices of the put tenant', async () => {
     const env = setup();
     const sender = await newMember();
-    const sealed = await env.device(TENANT_A, 'device-a', [SEALED_PAYLOAD_CAPABILITY]);
-    await env.device(TENANT_B, 'device-b', [SEALED_PAYLOAD_CAPABILITY]);
+    const sealed = await env.device(TENANT_A, 'device-a', [SEALED_CONTENT_CAPABILITY]);
+    await env.device(TENANT_B, 'device-b', [SEALED_CONTENT_CAPABILITY]);
 
     await env.cloud.putScopeKeyPackages(TENANT_A, { packages: [await keyPackage(TENANT_A, sender, sealed, 1)] });
     expect(await env.notices(TENANT_A, 'device-a')).toHaveLength(1);
@@ -178,7 +178,7 @@ describe('e2ee.key_package.available after a key package put', () => {
 describe('enqueueScopeKeyPackageNotice', () => {
   it('derives the message id from the domain, tenant, device, scopeId and epoch, and is idempotent', async () => {
     const env = setup();
-    await env.device(TENANT_A, 'device-sealed', [SEALED_PAYLOAD_CAPABILITY]);
+    await env.device(TENANT_A, 'device-sealed', [SEALED_CONTENT_CAPABILITY]);
     const first = await env.cloud.enqueueScopeKeyPackageNotice(TENANT_A, 'device-sealed', { scopeId: 'scope-1', epoch: 3 });
     const expected = uuidFromSha256(`sha256:${createHash('sha256').update(JSON.stringify({
       domain: 'byok:e2ee-key-package-notice', tenant: TENANT_A, deviceId: 'device-sealed', scopeId: 'scope-1', epoch: 3,
@@ -196,7 +196,7 @@ describe('enqueueScopeKeyPackageNotice', () => {
     await expect(env.cloud.enqueueScopeKeyPackageNotice(TENANT_A, 'device-old', { scopeId: 'x'.repeat(513), epoch: 1 }))
       .rejects.toBeInstanceOf(ZodError);
     await expect(env.cloud.enqueueScopeKeyPackageNotice(TENANT_A, 'device-old', { scopeId: 'scope-1', epoch: 1 }))
-      .rejects.toMatchObject({ code: 'agent_capability_missing', message: expect.stringContaining(SEALED_PAYLOAD_CAPABILITY) });
+      .rejects.toMatchObject({ code: 'agent_capability_missing', message: expect.stringContaining(SEALED_CONTENT_CAPABILITY) });
     expect(await env.notices(TENANT_A, 'device-old')).toEqual([]);
   });
 });

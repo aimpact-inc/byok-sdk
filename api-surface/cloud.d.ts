@@ -1042,7 +1042,7 @@ export declare const SealedAgentExecutionInputSchema: z.ZodObject<{
             }>>;
         }, z.core.$strict>;
         sealed: z.ZodOptional<z.ZodObject<{
-            v: z.ZodLiteral<1>;
+            v: z.ZodLiteral<2>;
             suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
             category: z.ZodLiteral<"task-input">;
             scope: z.ZodObject<{
@@ -1059,6 +1059,7 @@ export declare const SealedAgentExecutionInputSchema: z.ZodObject<{
             nonce: z.ZodString;
             paddedLength: z.ZodNumber;
             contentMac: z.ZodString;
+            sig: z.ZodString;
             ciphertext: z.ZodOptional<z.ZodString>;
             ciphertextRef: z.ZodOptional<z.ZodObject<{
                 blobId: z.ZodString;
@@ -1238,7 +1239,7 @@ export declare const ApprovalTimelineEventSchema: z.ZodUnion<readonly [z.ZodObje
     type: z.ZodLiteral<"approval_requested">;
     approvalId: z.ZodString;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -1255,6 +1256,7 @@ export declare const ApprovalTimelineEventSchema: z.ZodUnion<readonly [z.ZodObje
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -1301,7 +1303,7 @@ export declare const ApprovalObservationSchema: z.ZodObject<{
         type: z.ZodLiteral<"approval_requested">;
         approvalId: z.ZodString;
         sealed: z.ZodObject<{
-            v: z.ZodLiteral<1>;
+            v: z.ZodLiteral<2>;
             suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
             category: z.ZodLiteral<"task-output">;
             scope: z.ZodObject<{
@@ -1318,6 +1320,7 @@ export declare const ApprovalObservationSchema: z.ZodObject<{
             nonce: z.ZodString;
             paddedLength: z.ZodNumber;
             contentMac: z.ZodString;
+            sig: z.ZodString;
             ciphertext: z.ZodOptional<z.ZodString>;
             ciphertextRef: z.ZodOptional<z.ZodObject<{
                 blobId: z.ZodString;

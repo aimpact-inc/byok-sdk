@@ -6,6 +6,7 @@
  */
 import { sealContent } from '@byok-sdk/core/sealed-payload';
 import { SEALED_INLINE_MAX_PADDED_LENGTH, type AgentRef, type TaskSealing } from '@byok-sdk/protocol';
+import { sealSigner, type SealSigner } from '../../../../core/src/__tests__/support/seal-signer';
 import { routineTemplateBinding, type RoutineRef, type SealedTaskInput } from '../../execution-core/sealed-routine';
 
 /** The plaintext limit of a sealed task input: 2 MiB of canonical JSON. */
@@ -17,9 +18,10 @@ export interface SealRoutineTemplateInput {
   readonly scopeKey: Uint8Array;
   /** The task sealing the offer will carry. Its epoch is the template's epoch. */
   readonly sealing: TaskSealing;
-  /** The member chain head the member verified before sealing, and the member's id. */
+  /** The member chain head the member verified before sealing. */
   readonly chainHead: { readonly seq: number; readonly hash: string };
-  readonly sender: string;
+  /** The member's signing key; a fresh one when the test does not open the template. */
+  readonly sender?: SealSigner;
   readonly routineRef: RoutineRef;
   readonly agentRef: AgentRef;
   readonly instruction: string;
@@ -37,7 +39,7 @@ export async function sealRoutineTemplate(input: SealRoutineTemplateInput): Prom
     scopeKey: input.scopeKey,
     scope: { id: input.sealing.scopeId, epoch: input.sealing.epoch },
     chainHead: input.chainHead,
-    sender: input.sender,
+    sender: input.sender ?? await sealSigner(),
     category: 'task-input',
     binding: routineTemplateBinding(input.tenantId, input.routineRef, input.agentRef, input.sealing.categories),
     plaintext: { instruction: input.instruction },

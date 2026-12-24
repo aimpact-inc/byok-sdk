@@ -1,5 +1,5 @@
 /**
- * Sealed blob bytes v1 (#654 design §8.1, E1c).
+ * Sealed blob bytes (#654 design §8.1, E1c).
  *
  * A protocol field blob (`instruction.blobRef`, a progress spill, an artifact)
  * is sealed before its outer content, by the same frame, key and AEAD rule.
@@ -7,7 +7,9 @@
  * plaintext, the blob's own `paddedLength`, and `fieldPath`: the RFC 6901
  * JSON Pointer from the moved-fields object to its BlobRef. The blob's salt,
  * nonce and padded length travel next to the BlobRef inside the outer
- * plaintext, so the outer AEAD and content MAC cover them.
+ * plaintext, so the outer signature, AEAD and content MAC cover them. A blob has
+ * no signature of its own: the outer plaintext names its ciphertext by the
+ * SHA-256, and a blob that no signed content names does not open.
  *
  * Internal: the subpath index does not import this module, so it adds no
  * bytes to the published closure.
@@ -16,7 +18,7 @@ import { z } from 'zod';
 
 import { canonicalizeJsonBytes } from '../attestation.js';
 import { safeParseTotal } from '../total-parse.js';
-import { copy, decodeBase64Url, encodeBase64Url, invalidInput, randomBytes, base64UrlBytes, type Bytes } from './primitives.js';
+import { copy, decodeBase64Url, encodeBase64Url, hex, invalidInput, randomBytes, sha256, base64UrlBytes, type Bytes } from './primitives.js';
 import { SEALED_SALT_BYTES, deriveScopeKeyId, deriveSealedContentKey } from './scope-key.js';
 import {
   AEAD_TAG_BYTES,
@@ -25,7 +27,7 @@ import {
   SEALED_CONTENT_VERSION,
   SEALED_NONCE_BYTES,
   SealedBindingSchema,
-  SealedContentHeaderV1Schema,
+  SealedContentHeaderV2Schema,
   aesGcm,
   assertMaxContentLength,
   bindingAad,
@@ -38,7 +40,7 @@ import {
   type SealedAadContext,
   type SealedBinding,
   type SealedCategory,
-  type SealedContentHeaderV1,
+  type SealedContentHeaderV2,
   type SealedContentOpenFailure,
   type SealedContentRandomness,
 } from './sealed-content.js';
@@ -68,6 +70,10 @@ function blobAadBytes(context: SealedAadContext, binding: ParsedBinding, paddedL
   return canonicalizeJsonBytes({ ...bindingAad(context, binding), paddedLength, fieldPath });
 }
 
+async function contentHashOf(ciphertext: Uint8Array): Promise<string> {
+  return `sha256:${hex(await sha256(ciphertext))}`;
+}
+
 function assertBlobFieldPath(fieldPath: string): void {
   if (!BLOB_FIELD_PATH_PATTERN.test(fieldPath)) throw invalidInput('Sealed blob field path must be a JSON Pointer of field names and indexes');
 }
@@ -75,8 +81,8 @@ function assertBlobFieldPath(fieldPath: string): void {
 /**
  * The canonical AAD bytes of a blob sealed under an outer header (§8.1).
  */
-export function sealedBlobAad(header: SealedContentHeaderV1, binding: SealedBinding, paddedLength: number, fieldPath: string): Uint8Array {
-  const parsed = safeParseTotal(SealedContentHeaderV1Schema, header);
+export function sealedBlobAad(header: SealedContentHeaderV2, binding: SealedBinding, paddedLength: number, fieldPath: string): Uint8Array {
+  const parsed = safeParseTotal(SealedContentHeaderV2Schema, header);
   if (!parsed.success || !isLegalPaddedLength(paddedLength)) throw invalidInput('Sealed blob header input is invalid');
   assertBlobFieldPath(fieldPath);
   return blobAadBytes(parsed.data, parseBinding(binding), paddedLength, fieldPath);
@@ -103,6 +109,8 @@ export interface SealBlobInput {
 
 export interface SealedBlob {
   readonly params: SealedBlobParamsV1;
+  /** `sha256:<hex>` of `ciphertext`, for the BlobRef in the outer plaintext. */
+  readonly contentHash: string;
   /** AES-256-GCM output: the padded frame followed by the 16-byte tag. Upload these bytes. */
   readonly ciphertext: Uint8Array;
 }
@@ -127,7 +135,7 @@ export async function sealBlobWithRandomness(input: SealBlobInput, randomness: S
   }
   if (input.bytes.byteLength > input.maxContentLength) throw invalidInput('Sealed blob exceeds its plaintext limit');
   const frame = encodeSealedFrame(input.bytes);
-  const context = safeParseTotal(SealedContentHeaderV1Schema.pick({ v: true, suite: true, category: true, scope: true, chainHead: true, sender: true }), {
+  const context = safeParseTotal(SealedContentHeaderV2Schema.pick({ v: true, suite: true, category: true, scope: true, chainHead: true, sender: true }), {
     v: SEALED_CONTENT_VERSION,
     suite: SEALED_CONTENT_SUITE,
     category: input.category,
@@ -144,7 +152,8 @@ export async function sealBlobWithRandomness(input: SealBlobInput, randomness: S
   const contentKey = await deriveSealedContentKey(input.scopeKey, randomness.salt);
   try {
     const aad = blobAadBytes(context.data, binding, frame.byteLength, input.fieldPath);
-    return { params: params.data, ciphertext: await aesGcm('encrypt', contentKey, randomness.nonce, aad, frame) };
+    const ciphertext = await aesGcm('encrypt', contentKey, randomness.nonce, aad, frame);
+    return { params: params.data, contentHash: await contentHashOf(ciphertext), ciphertext };
   } finally {
     contentKey.fill(0);
     frame.fill(0);
@@ -153,7 +162,7 @@ export async function sealBlobWithRandomness(input: SealBlobInput, randomness: S
 
 export interface OpenSealedBlobInput {
   /** The outer header that `openSealedContent` authenticated. */
-  readonly header: SealedContentHeaderV1;
+  readonly header: SealedContentHeaderV2;
   /** The binding the outer content opened under. */
   readonly binding: SealedBinding;
   readonly scopeKey: Uint8Array;
@@ -161,7 +170,9 @@ export interface OpenSealedBlobInput {
   readonly fieldPath: string;
   /** From the opened outer plaintext. Its shape is still checked here. */
   readonly params: unknown;
-  /** The downloaded blob bytes. The caller checks the BlobRef `contentHash` against them (§9.3). */
+  /** The `contentHash` of the BlobRef in the opened outer plaintext. */
+  readonly contentHash: string;
+  /** The downloaded blob bytes. */
   readonly ciphertext: Uint8Array;
   readonly maxContentLength: number;
 }
@@ -173,14 +184,14 @@ export type SealedBlobOpenResult =
 /**
  * Open one blob, fail closed. In order: binding and category
  * (`sealing_policy_mismatch`); header, field path and params shape
- * (`sealed_open_failed`); key id (`sealed_key_unavailable`); ciphertext
- * length, AEAD under the rebuilt blob AAD and the five frame checks (all
+ * (`sealed_open_failed`); the SHA-256 of the ciphertext
+ * (`sealed_open_failed`); key id (`sealed_key_unavailable`); ciphertext length, AEAD under the rebuilt blob AAD and the five frame checks (all
  * `sealed_open_failed`). Nothing here throws for hostile input.
  */
 export async function openSealedBlob(input: OpenSealedBlobInput): Promise<SealedBlobOpenResult> {
   assertMaxContentLength(input.maxContentLength);
   const parsedBinding = safeParseTotal(SealedBindingSchema, input.binding);
-  const header = safeParseTotal(SealedContentHeaderV1Schema, input.header);
+  const header = safeParseTotal(SealedContentHeaderV2Schema, input.header);
   if (!parsedBinding.success || (header.success && !parsedBinding.data.categories.includes(header.data.category))) {
     return failure('sealing_policy_mismatch');
   }
@@ -188,6 +199,7 @@ export async function openSealedBlob(input: OpenSealedBlobInput): Promise<Sealed
   if (!header.success || !params.success || typeof input.fieldPath !== 'string' || !BLOB_FIELD_PATH_PATTERN.test(input.fieldPath)) {
     return failure('sealed_open_failed');
   }
+  if ((await contentHashOf(input.ciphertext)) !== input.contentHash) return failure('sealed_open_failed');
   if ((await deriveScopeKeyId(input.scopeKey)) !== header.data.scope.keyId) return failure('sealed_key_unavailable');
   const { salt, nonce, paddedLength } = params.data;
   if (input.ciphertext.byteLength !== paddedLength + AEAD_TAG_BYTES) return failure('sealed_open_failed');

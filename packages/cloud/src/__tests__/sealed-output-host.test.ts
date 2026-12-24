@@ -37,6 +37,9 @@ import {
   uploadCiphertext,
   type CiphertextRef,
 } from './support/sealed';
+import { sealSigner } from '../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 const corpus = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
@@ -44,7 +47,9 @@ const corpus = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.e
   .map((raw) => JSON.parse(raw) as {
     type: MessageType;
     payload: { sealed?: object; sealing?: object; session?: { mode?: string }; egressPolicy?: object };
-  });
+  })
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => (line.payload.sealed as { v?: unknown } | undefined)?.v !== 1);
 
 /** A schema-valid `task-output` sealed member from the corpus. The Host reads only its outer fields. */
 const OUTPUT_MEMBER = corpus.find((line) => line.type === 'task.complete' && line.payload.sealed !== undefined)!.payload.sealed!;
@@ -97,7 +102,7 @@ async function sealAgentInput(
     scopeKey: SCOPE_KEY,
     scope: { id: SEALING.scopeId, epoch: SEALING.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43),
+    sender: SIGNER,
     category: 'task-input',
     binding: {
       tenantId: TENANT_A,

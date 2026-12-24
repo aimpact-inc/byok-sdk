@@ -53,7 +53,7 @@ async function fixture() {
   const pairing = parsePairingInput(await browser.start('browser-product'));
   await base.stores.devices.register(tenant, { productId: 'browser-product', deviceId, deviceName: deviceId,
     devicePublicKey: 'proof-public-key', proofKeyId: 'identity', proofKeyEpoch: 0, expectedDeviceDigest: null });
-  await base.stores.devices.recordCapabilities(tenant, { deviceId, capabilities: ['sealed-payload-v1',
+  await base.stores.devices.recordCapabilities(tenant, { deviceId, capabilities: ['sealed-content-v2',
     'agent-home-contract', 'agent-egress-policy', 'agent-egress-reliable-ack', 'agent-egress-fresh-session', 'terminal-projection-selection'],
     harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default'], effort: false } }],
   });
@@ -75,7 +75,8 @@ async function fixture() {
     const { memberChainEntryHash } = await import('@byok-sdk/core/sealed-payload');
     const { sig: _sig, ...head } = entries.at(-1)!;
     const sealed = await sealContent({ scopeKey: key.scopeKey, scope: { id: scopeId, epoch },
-      chainHead: { seq: head.seq, hash: await memberChainEntryHash(head as Parameters<typeof memberChainEntryHash>[0]) }, sender: bundle.memberId, category: 'task-output',
+      chainHead: { seq: head.seq, hash: await memberChainEntryHash(head as Parameters<typeof memberChainEntryHash>[0]) },
+      sender: { signingPublicJwk: device.signing.publicJwk, signingPrivateKey: device.signing.privateKey }, category: 'task-output',
       binding: { tenantId: tenant, family: 'task.complete', direction: 'daemon-to-server', identity: { taskId: task }, deviceId,
         agentRef: { agentId: 'agent-browser', profileRevision: 'revision-browser' }, categories: ['task-input', 'task-output'], notAfter: null },
       plaintext: { summary: JSON.stringify({ text }), document: { text } }, maxContentLength: 2 * 1024 * 1024 });
@@ -179,7 +180,8 @@ it('generates and submits private C1, then opens the echoed C3 using only the re
     senderSigningPublicJwk: f.browser.member.signingPublicJwk });
   if (!key.ok || !('sealed' in offer.payload) || !offer.payload.sealed?.ciphertext) throw new Error('sealed C1 missing');
   const { ciphertext, ciphertextRef: _ref, ...header } = offer.payload.sealed;
-  const opened = await openSealedContent({ header, ciphertext: Buffer.from(ciphertext, 'base64url'), scopeKey: key.scopeKey,
+  const opened = await openSealedContent({ header, ciphertext: Buffer.from(ciphertext, 'base64url'),
+    senderSigningPublicJwk: f.browser.member.signingPublicJwk, scopeKey: async () => key.scopeKey,
     sealing: { scopeId, epoch: 1 }, maxContentLength: 2 * 1024 * 1024,
     binding: { tenantId: tenant, family: 'task.offer', direction: 'server-to-daemon', identity: { taskId: result.taskId }, deviceId,
       agentRef: payload.agentRef, categories: ['task-input', 'task-output'], notAfter: null } });

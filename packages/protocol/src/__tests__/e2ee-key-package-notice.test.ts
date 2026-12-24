@@ -6,7 +6,7 @@ import {
   E2eeKeyPackageAvailablePayloadSchema,
   EnvelopeSchema,
   MESSAGE_PAYLOAD_SCHEMAS,
-  SEALED_PAYLOAD_CAPABILITY,
+  SEALED_CONTENT_CAPABILITY,
   SERVER_TO_DAEMON_TYPES,
   WIRE_ADDITIONS,
   createEnvelope,
@@ -70,10 +70,10 @@ describe('e2ee.key_package.available notice', () => {
     expect(() => decodeEnvelope(JSON.stringify({ ...envelopeBase, payload }))).toThrow();
   });
 
-  it('is gated as a whole type by the device capability sealed-payload-v1', () => {
+  it('is gated as a whole type by the device capability sealed-content-v2', () => {
     expect(WIRE_ADDITIONS.filter(entry => entry.surface === TYPE)).toEqual([
-      { surface: TYPE, capability: SEALED_PAYLOAD_CAPABILITY },
+      { surface: TYPE, capability: SEALED_CONTENT_CAPABILITY },
     ]);
-    expect(requiredReceiverCapabilities(TYPE, { scopeId: 'scope-1', epoch: 1 })).toEqual([SEALED_PAYLOAD_CAPABILITY]);
+    expect(requiredReceiverCapabilities(TYPE, { scopeId: 'scope-1', epoch: 1 })).toEqual([SEALED_CONTENT_CAPABILITY]);
   });
 });
