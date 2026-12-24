@@ -20,11 +20,15 @@ export interface OarRuntimeFailureError extends Error {
   readonly failure: string;
 }
 
-/** The runtime refused a session option at open. */
+/** The runtime refused a session option at open. On `cwd` it is OAR's `ResumeCwdError`, told apart by `reason`. */
 export interface OarUnsupportedOptionError extends Error {
   readonly name: string;
   readonly option: string;
+  readonly reason?: unknown;
 }
+
+/** Paths stay out: the reason reaches the Host in `task.fail`. */
+const RESUME_ELSEWHERE_REASON = 'the session was saved in a different directory and this runtime resumes it only there';
 
 /** The open could not confirm the requested model from the runtime's readback. */
 export interface OarModelConfirmationError extends Error {
@@ -62,6 +66,9 @@ export function oarStartClassifier(classes: OarStartErrorClasses): RuntimeStartC
     if (error instanceof classes.UnsupportedOptionError
       && (error.option === 'effort' || error.option === 'serviceTier' || error.option === 'serviceTierFallback')) {
       return { retry: 'non-retryable', failure: { class: 'invalid_request' } };
+    }
+    if (error instanceof classes.UnsupportedOptionError && error.option === 'cwd' && error.reason === 'other_cwd') {
+      return { retry: 'non-retryable', failure: { class: 'invalid_request' }, reason: RESUME_ELSEWHERE_REASON };
     }
     if (error instanceof classes.ModelConfirmationError) {
       return { retry: 'non-retryable', failure: { class: 'model_unavailable' }, reason: 'model_rejected' };

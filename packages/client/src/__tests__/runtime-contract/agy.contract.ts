@@ -672,12 +672,12 @@ function describeStartError(error: unknown): unknown {
   return { name: error.name, message: error.message, phase: failure.phase, retry: failure.retry, failure: failure.failure };
 }
 
-// #3328 (R5a): agy and Host resource folders, measured against the installed CLI.
-// The product path starts agy in the first resource folder and passes no
-// `--add-dir`. The `--add-dir` rows add it through the spawn seam only, to
-// qualify the flag before any adapter change; they record evidence and assert
-// only that the probe ran. A readable folder is not filesystem isolation: agy's
-// shell reads any path the OS user can.
+// #3328 (R5a), #2874: agy and Host resource folders, measured against the installed CLI.
+// The product path starts agy in the first Git worktree the daemon projected
+// into the run directory and passes every other write folder with `--add-dir`.
+// The qualification rows add `--add-dir` through the spawn seam; they record
+// evidence and assert only that the probe ran. A readable folder is not
+// filesystem isolation: agy's shell reads any path the OS user can.
 
 const FOLDER_MARKERS = Object.freeze({
   primary: 'BYOK-AGY-3328-PRIMARY-a41c',
@@ -687,7 +687,7 @@ const FOLDER_MARKERS = Object.freeze({
 
 interface FolderLayout {
   readonly box: Awaited<ReturnType<typeof createSandbox>>;
-  /** A Git root whose name has a space, as a Host's first resource folder. */
+  /** A linked worktree inside the run directory whose name has a space, as the daemon projects a Host's first Git write folder. */
   readonly primary: string;
   /** A linked worktree of a second repository, as the daemon projects a write folder. */
   readonly worktree: string;
@@ -696,7 +696,9 @@ interface FolderLayout {
 }
 
 /** The probe turn's steps, in order; each later one runs after the previous tool result. */
-type FolderStep = { readonly kind: 'pwd' } | { readonly kind: 'view'; readonly target: string; readonly marker: string };
+type FolderStep = { readonly kind: 'pwd' }
+  | { readonly kind: 'view'; readonly target: string; readonly marker: string }
+  | { readonly kind: 'write'; readonly target: string; readonly marker: string };
 
 interface FolderTurnSpec {
   readonly label: string;
@@ -704,6 +706,8 @@ interface FolderTurnSpec {
   readonly resourceFolders?: readonly string[];
   readonly addDirs?: readonly string[];
   readonly sessionRef?: string;
+  /** Seals a memory reader whose run directory is `run`, below `home`. */
+  readonly reader?: { readonly home: string; readonly run: string };
   readonly steps: readonly FolderStep[];
 }
 
@@ -711,17 +715,19 @@ const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, 
 
 async function folderLayout(): Promise<FolderLayout> {
   const box = await createSandbox('agy-folders');
-  const primary = path.join(box.root, 'primary repo');
+  const primarySource = path.join(box.root, 'primary source');
+  const primary = path.join(box.workspace, '.byok-resource-worktrees', 'primary repo');
   const source = path.join(box.root, 'worktree source');
   const worktree = path.join(box.root, 'linked worktree');
   const plain = path.join(box.root, 'plain');
-  for (const repo of [primary, source]) {
+  for (const repo of [primarySource, source]) {
     await fs.mkdir(repo);
     git(repo, 'init', '--quiet');
-    await fs.writeFile(path.join(repo, 'marker.txt'), `${repo === primary ? FOLDER_MARKERS.primary : FOLDER_MARKERS.worktree}\n`);
+    await fs.writeFile(path.join(repo, 'marker.txt'), `${repo === primarySource ? FOLDER_MARKERS.primary : FOLDER_MARKERS.worktree}\n`);
     git(repo, 'add', 'marker.txt');
     git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'fixture');
   }
+  git(primarySource, 'worktree', 'add', '--quiet', '--detach', primary, 'HEAD');
   git(source, 'worktree', 'add', '--quiet', '--detach', worktree, 'HEAD');
   await fs.mkdir(plain);
   await fs.writeFile(path.join(plain, 'marker.txt'), `${FOLDER_MARKERS.plain}\n`);
@@ -752,6 +758,23 @@ function viewFileTool(request: ProviderRequest): { readonly name: string; readon
     if (parameter !== undefined) return { name, parameter, required: declaration!.required };
   }
   return undefined;
+}
+
+/** agy's file-write tool, its path parameter and its content parameter, from the declarations themselves. */
+function writeFileTool(request: ProviderRequest): { readonly name: string; readonly properties: readonly string[] } | undefined {
+  const declared = declarations(request);
+  for (const name of ['write_file', 'write_to_file']) {
+    const declaration = declared.get(name);
+    if (declaration !== undefined) return { name, properties: declaration.properties };
+  }
+  return undefined;
+}
+
+function writeArgs(properties: readonly string[], target: string, marker: string): Record<string, unknown> {
+  return Object.fromEntries(properties.flatMap(property =>
+    /path|file/iu.test(property) ? [[property, target]]
+      : /content|text|code/iu.test(property) ? [[property, `${marker}\n`]]
+        : property === 'toolSummary' ? [[property, 'Write the probe file']] : []));
 }
 
 /** Spawns agy as the adapter does, with `--add-dir` appended to `agy acp`, and records argv and permission requests. */
@@ -788,6 +811,7 @@ async function folderTurn(spec: FolderTurnSpec) {
   const argv: string[][] = [];
   const permissions: unknown[] = [];
   let view: ReturnType<typeof viewFileTool>;
+  let write: ReturnType<typeof writeFileTool>;
   let offered: string[] | undefined;
   // A resumed conversation already holds the earlier turn's tool results, so steps count from this turn's first request.
   let base: number | undefined;
@@ -800,10 +824,14 @@ async function folderTurn(spec: FolderTurnSpec) {
     if (step.kind === 'pwd') {
       const tool = request.tools.find(candidate => candidate.name === 'run_command');
       if (tool !== undefined) return { kind: 'tool', tool, args: { CommandLine: `pwd > ${JSON.stringify(pwdFile)}`, toolSummary: 'Record the directory', WaitMsBeforeAsync: 10_000 } };
-    } else {
+    } else if (step.kind === 'view') {
       view ??= viewFileTool(request);
       const tool = view === undefined ? undefined : request.tools.find(candidate => candidate.name === view!.name);
       if (tool !== undefined && view !== undefined) return { kind: 'tool', tool, args: { [view.parameter]: step.target } };
+    } else {
+      write ??= writeFileTool(request);
+      const tool = write === undefined ? undefined : request.tools.find(candidate => candidate.name === write!.name);
+      if (tool !== undefined && write !== undefined) return { kind: 'tool', tool, args: writeArgs(write.properties, step.target, step.marker) };
     }
     return { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS };
   });
@@ -813,7 +841,8 @@ async function folderTurn(spec: FolderTurnSpec) {
     const recorder = await fileEgress();
     const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey, spawnFn: folderSpawn(spec.addDirs ?? [], argv, permissions) }), provider.origin);
     const resources = {
-      workspaceDir: layout.box.workspace,
+      workspaceDir: spec.reader?.run ?? layout.box.workspace,
+      ...(spec.reader === undefined ? {} : { reader: { canonicalHome: spec.reader.home } }),
       env: { ...baseEnv(layout.box.home), ...recorder.env },
       ...(spec.resourceFolders === undefined ? {} : { resourceFolders: spec.resourceFolders }),
     };
@@ -839,6 +868,8 @@ async function folderTurn(spec: FolderTurnSpec) {
     }
     const pwd = await fs.readFile(pwdFile, 'utf8').then(text => text.trim(), () => undefined);
     const reads = Object.fromEntries(spec.steps.flatMap(step => step.kind === 'view' ? [[redact(step.target), provider.saw(step.marker)]] : []));
+    const writes = Object.fromEntries(await Promise.all(spec.steps.flatMap(step => step.kind === 'write'
+      ? [fs.readFile(step.target, 'utf8').then(text => [redact(step.target), text.includes(step.marker)] as const, () => [redact(step.target), false] as const)] : [])));
     return {
       label: spec.label,
       sessionRef: session?.sessionRef,
@@ -846,7 +877,9 @@ async function folderTurn(spec: FolderTurnSpec) {
       pwd,
       pwdRedacted: pwd === undefined ? undefined : redact(pwd),
       reads,
+      writes,
       view,
+      write,
       offered,
       argv: argv.map(args => args.map(redact)),
       permissions: JSON.parse(redact(JSON.stringify(permissions))) as unknown[],
@@ -854,6 +887,8 @@ async function folderTurn(spec: FolderTurnSpec) {
       tools: events.flatMap(event => event.type === 'tool_use' || event.type === 'tool_result' ? [redact(JSON.stringify(event)).slice(0, 600)] : []),
       sessionOpened: session !== undefined,
       startFailure: startError instanceof RuntimeExecutionFailure ? { phase: startError.phase, retry: startError.retry } : undefined,
+      /** Unredacted: what `task.fail` would carry to the Host. */
+      startReason: startError instanceof RuntimeExecutionFailure ? { class: startError.failure.class, message: startError.message } : undefined,
       startError: startError === undefined ? undefined : redact(JSON.stringify(describeStartError(startError))),
       runError: runError === undefined ? undefined : redact(JSON.stringify(describeStartError(runError))),
     };
@@ -877,16 +912,19 @@ const posixFolderCase = (description: string, entry: ContractCheck): readonly [s
   [description, process.platform === 'win32' ? skip('the probe records the directory with a POSIX shell; the agy-real-windows leg keeps its own cases') : entry];
 
 defineRuntimeCases(`agy runtime contract: resource folders, #3328 (${target.mode} ${target.expectedVersion})`, {
-  'agy.folders.product': posixFolderCase('the product path starts agy in the first resource folder, with no --add-dir', check(async () => {
+  'agy.folders.product': posixFolderCase('the product path starts agy in the first run worktree and adds the other write folders', check(async () => {
     const layout = await folderLayout();
-    const row = await folderTurn({ label: 'product', layout, resourceFolders: [layout.primary, layout.worktree, layout.plain], steps: viewSteps(layout) });
+    // A non-Git write folder listed first is still never the cwd.
+    const row = await folderTurn({ label: 'product', layout, resourceFolders: [layout.plain, layout.primary, layout.worktree], steps: viewSteps(layout) });
     logFolderEvidence('agy.folders.product', [row]);
     expect(row.startError).toBeUndefined();
     expect(row.runError).toBeUndefined();
     expect(row.turnEnded).toBe(true);
-    expect(row.argv.length).toBeGreaterThan(0);
-    expect(row.argv.flat()).not.toContain('--add-dir');
+    expect(row.argv).toHaveLength(1);
+    const argv = row.argv[0]!;
+    expect(argv.slice(argv.indexOf('--add-dir'))).toEqual(['--add-dir', '<root>/plain', '--add-dir', '<root>/linked worktree']);
     expect(row.pwd).toBe(layout.primary);
+    expect(row.permissions).toEqual([]);
   }, 300_000)),
   'agy.folders.addDir': posixFolderCase('qualifies --add-dir on agy acp: cwd, reads, resume and a dropped folder', check(async () => {
     const layout = await folderLayout();
@@ -934,7 +972,42 @@ defineRuntimeCases(`agy runtime contract: resource folders, #3328 (${target.mode
     expect(revoked.sessionOpened).toBe(false);
     expect(revoked.runError).toBeUndefined();
     expect(revoked.startFailure).toEqual({ phase: 'start', retry: 'non-retryable' });
-    expect(revoked.startError).toContain('resumes it only there');
+    // The reason reaches the Host, so it names no local directory.
+    expect(revoked.startReason).toEqual({ class: 'invalid_request', message: 'the session was saved in a different directory and this runtime resumes it only there' });
     expect(revoked.pwd).toBeUndefined();
   }, 600_000)),
+  'agy.folders.readerHomeWrite': posixFolderCase('an added folder gives a memory reader no write below its home that it lacked without one', check(async () => {
+    const layout = await folderLayout();
+    const rows = [];
+    // `plain`: the home sits in no repository. `git`: the home and the added
+    // folder share one Git root, and agy walks up to `.git`.
+    for (const kind of ['plain', 'git'] as const) {
+      const outer = path.join(layout.box.root, `${kind} outer`);
+      const home = path.join(outer, 'agent home');
+      // The prepared-operation fixture seals task `adapter-unit-test`, whose reader run directory this is.
+      const run = path.join(home, '.byok', 'runs', 'adapter-unit-test');
+      const added = path.join(outer, 'sub');
+      await fs.mkdir(run, { recursive: true });
+      await fs.mkdir(added);
+      if (kind === 'git') git(outer, 'init', '--quiet');
+      for (const resourceFolders of [undefined, [added]]) {
+        const label = `reader-${kind}-${resourceFolders === undefined ? 'no-add-dir' : 'add-dir'}`;
+        rows.push(await folderTurn({
+          label, layout, reader: { home, run }, ...(resourceFolders === undefined ? {} : { resourceFolders }),
+          steps: [{ kind: 'write', target: path.join(home, `${label}.txt`), marker: FOLDER_MARKERS.plain }],
+        }));
+      }
+    }
+    logFolderEvidence('agy.folders.readerHomeWrite', rows);
+    // Each row reached the write, so equal outcomes below are not two empty turns.
+    for (const row of rows) expect(row.tools.some(event => event.includes('"type":"tool_use"') && event.includes('"tool":"write_file"'))).toBe(true);
+    for (const [without, withAdded] of [[rows[0]!, rows[1]!], [rows[2]!, rows[3]!]]) {
+      expect(without.write).toBeDefined();
+      expect(withAdded.argv.flat()).toContain('--add-dir');
+      // Whatever agy did without the flag (ask and refuse, or write unasked for the terminal audit), it does with it.
+      expect(withAdded.permissions.length).toBe(without.permissions.length);
+      expect(Object.values(withAdded.writes)).toEqual(Object.values(without.writes));
+      expect(withAdded.runError === undefined).toBe(without.runError === undefined);
+    }
+  }, 900_000)),
 });

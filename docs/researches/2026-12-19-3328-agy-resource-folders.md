@@ -2,7 +2,7 @@
 
 2026-12-19 · [#3328](https://github.com/aimpact-inc/byok-sdk/issues/3328) · Epic [#3322](https://github.com/aimpact-inc/byok-sdk/issues/3322) · 基线 `bbafa4d` · Linux PR [#3341](https://github.com/aimpact-inc/byok-sdk/pull/3341)（`d1d6a718f`）
 
-本记录只做资格验证，不改适配器、准入、能力声明、auto、tools-off、原生权限或用户许可。启用改动另行审查。[#2874](https://github.com/aimpact-inc/byok-sdk/issues/2874) 继续跟踪原生权限。
+本记录原先只做资格验证，不改适配器、准入、能力声明、auto、tools-off、原生权限或用户许可。启用改动见文末「2026-12-24 启用」一节。[#2874](https://github.com/aimpact-inc/byok-sdk/issues/2874) 继续跟踪原生权限。
 
 ## 结论
 
@@ -96,18 +96,18 @@ acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>
 
 注：该对比脚本与 `runtime-contract` 一样使用 `--dangerously-skip-permissions`，且 `1.6.0`、`1.6.1` 普通 CLI 已与 `1.5.25` / [1.5.30](2026-12-17-2874-agy-acp-approvals.md) 不同（不再用 `--add-dir` 替换 `pwd`）。ACP 单进程与 `--process-per-session` 在三个版本下均保留主 `cwd` 且权限请求为 `0`。
 
-## SDK 路径与边界（代码与守护进程测试）
+## SDK 路径与边界（代码与守护进程测试，2026-12-19 状态）
 
-[agent-home-readers.test.ts](../../packages/client/src/__tests__/agent-home-readers.test.ts) 固定以下行为：
+以下为启用前的行为，现状见「2026-12-24 启用」。[agent-home-readers.test.ts](../../packages/client/src/__tests__/agent-home-readers.test.ts) 当时固定以下行为：
 
 - 准入：最多 32 个目录，必须是绝对路径且 access 为 read 或 write，否则 `invalid_request`；只有 reader、非 prepared、且描述符声明 `readerResourceFolders` 的运行时接受资源目录。
 - agy 要求每个资源目录本身是 Git 根（读目录也一样）；非 Git 目录和 Git 仓库的子目录在认领前以 `resource_folder_requires_git_on_agy` 拒绝。
 - 写入 Git 目录投影为运行目录下的 linked worktree，并成为 agy 的 cwd。
 - 读目录不进入 agy 的 argv，文件范围守卫只用于 Pi，所以 agy 上的读目录不会到达任何地方（agy 的 shell 本来就能读操作系统用户可读的路径）。
 
-## 可支持的组合与前置条件
+## 可支持的组合与前置条件（2026-12-19 状态）
 
-| 组合 | 现状 |
+| 组合 | 当时状态 |
 | --- | --- |
 | reader 任务，一个写入 Git 根（或 worktree），含空格路径，续接 | 支持，实测（Linux x64 `1.5.25`；macOS arm64 `1.5.25`、`1.6.1`） |
 | 无效、相对、Agent home 内的目录 | 认领前拒绝 |
@@ -120,11 +120,11 @@ acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>
 
 保留非 Git 拒绝的原因：去掉它的前提是改适配器把目录交给 agy，而 `--add-dir` 在跳过权限模式下不提供访问边界，也不能撤销，能力声明不能写成“隔离的多目录”。启用改动若只为让 agy 知道这些目录，前置条件是：SDK 先校验目录（绝对路径、realpath、目录、位于 Agent home 之外）；不改变 cwd（已在 Linux x64 `1.5.25` 及 macOS arm64 `1.5.25` / `1.5.30` / `1.6.0` / `1.6.1` 的 ACP 模式下实测）；能力说明明确写清无文件系统隔离、无撤销能力；Desktop 上传文件目录（非 Git 读目录）随之可用。
 
-## 发现的缺口（未修，待单独决定）
+## 发现的缺口（2026-12-24 已修，见下文）
 
-1. 多个写入目录在 agy 上只有第一个生效，其余静默丢弃。应在准入时明确拒绝，或在启用 `--add-dir` 后传入。
-2. 读目录在 agy 上要求 Git 却从不传给 agy。Desktop 的 [botResourceFolders](../../examples/desktop-bot-app/src/host/resources/service.ts) 会把上传文件目录作为读目录加入，因此带上传文件的 agy Bot 会被拒绝。
-3. 撤销第一个目录后的续接失败类别是 `unknown`，原因文本里含本地路径。
+1. ~~多个写入目录在 agy 上只有第一个生效，其余静默丢弃。~~ 已修：其余写入目录经 `--add-dir` 传入。
+2. ~~读目录在 agy 上要求 Git 却从不传给 agy。Desktop 的 [botResourceFolders](../../examples/desktop-bot-app/src/host/resources/service.ts) 会把上传文件目录作为读目录加入，因此带上传文件的 agy Bot 会被拒绝。~~ 已修：取消 Git 要求，读目录与 Claude Code、Codex 一样不传。
+3. ~~撤销第一个目录后的续接失败类别是 `unknown`，原因文本里含本地路径。~~ 已修：`invalid_request`，原因文本不含路径。
 
 ## 未覆盖
 

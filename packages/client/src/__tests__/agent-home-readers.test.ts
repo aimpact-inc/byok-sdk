@@ -347,53 +347,30 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     return git;
   }
 
-  // #3328: agy's cwd is its only workspace root, so every agy resource folder must be a Git root (#2874).
-  it.each([
-    ['a non-Git write folder', 'write', false],
-    ['a non-Git read folder', 'read', false],
-    ['a write folder below a Git root', 'write', true],
-  ] as const)('declines an agy reader with %s before claim', async (_name, access, belowGitRoot) => {
+  // #2874: agy admits the folders Claude and Codex admit. The daemon hands it
+  // the write folders in Host order; the adapter picks its cwd among them.
+  it('admits agy reader folders in Host order: Git or not, below a Git root, and read folders passed nowhere', async () => {
     const agy = new StubRuntimeAdapter('agy');
     Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().descriptor });
     const root = await fs.realpath(await temp('byok-agy-resource-'));
-    try {
-      let folder = root;
-      if (belowGitRoot) {
-        gitRepository(root);
-        folder = path.join(root, 'packages');
-        await fs.mkdir(folder);
-      }
-      await start({ resolveOfferOptions: () => ({ resourceFolders: [{ path: folder, access }] }) }, undefined, [agy]);
-      offer('agy-resources', 'bounded', { reader: true, runtime: 'agy' });
-      expect(await declined('agy-resources')).toEqual({
-        reason: 'resource_folder_requires_git_on_agy', retryable: false, code: 'unsupported_input',
-      });
-      expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === 'agy-resources')).toBe(false);
-      expect(agy.startCalls).toHaveLength(0);
-    } finally {
-      await fs.rm(root, { recursive: true, force: true });
-    }
-  });
-
-  it('starts agy on its write worktree, keeps spaces, and passes a read folder nowhere', async () => {
-    const agy = new StubRuntimeAdapter('agy');
-    Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().descriptor });
-    const root = await fs.realpath(await temp('byok-agy-resource-'));
+    const plain = path.join(root, 'plain notes');
     const repo = path.join(root, 'source repo');
-    const reference = path.join(root, 'reference repo');
+    const nested = path.join(root, 'outer repo');
+    const uploads = path.join(root, 'uploads');
     try {
-      await fs.mkdir(repo);
-      await fs.mkdir(reference);
+      for (const folder of [plain, repo, path.join(nested, 'packages'), uploads]) await fs.mkdir(folder, { recursive: true });
       const git = gitRepository(repo);
-      gitRepository(reference);
-      await start({ resolveOfferOptions: () => ({ resourceFolders: [{ path: repo, access: 'write' }, { path: reference, access: 'read' }] }) },
-        undefined, [agy]);
+      gitRepository(nested);
+      await start({ resolveOfferOptions: () => ({ resourceFolders: [
+        { path: plain, access: 'write' }, { path: repo, access: 'write' },
+        { path: path.join(nested, 'packages'), access: 'write' }, { path: uploads, access: 'read' },
+      ] }) }, undefined, [agy]);
       offer('agy-worktree', 'bounded', { reader: true, runtime: 'agy' });
       await claimed('agy-worktree');
       const { resourceFolders, workspaceDir, fileScope } = agy.startCalls[0]!.ctx;
-      const worktree = resourceFolders![0]!;
-      // The runtime sees one root: the run's linked worktree of the write folder. The read folder never reaches agy.
-      expect(resourceFolders).toEqual([worktree]);
+      const worktree = resourceFolders![1]!;
+      // Only a Git root becomes a linked worktree of the run; other write folders stay where they are.
+      expect(resourceFolders).toEqual([plain, worktree, path.join(nested, 'packages')]);
       expect(path.relative(workspaceDir, worktree).split(path.sep)[0]).toBe('.byok-resource-worktrees');
       expect(git('worktree', 'list', '--porcelain')).toContain(`worktree ${worktree}`);
       // The file-scope guard is Pi's alone, so the read folder reaches neither agy's argv nor an SDK guard.

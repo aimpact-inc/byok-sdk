@@ -13,6 +13,7 @@ import { oarStartClassifier, runtimeStartFailure } from '../adapters/runtime-sta
 import { SessionNotFoundError } from '../../vendor/oar/contracts/session-not-found-error';
 import { SessionUnavailableError } from '../../vendor/oar/contracts/session-unavailable-error';
 import { UnsupportedOptionError } from '../../vendor/oar/contracts/errors';
+import { ResumeCwdError } from '../../vendor/oar/contracts/resume-cwd-error';
 import { ModelConfirmationError } from '../../vendor/oar/contracts/model-confirmation-error';
 import { RuntimeFailureError } from '../../vendor/oar/contracts/runtime-failure-error';
 import { configureAntigravityModel } from '../../vendor/oar/runtimes/antigravity/model-selection';
@@ -130,6 +131,11 @@ describe('runtime start failures', () => {
     [new UnsupportedOptionError('effort', 'effort refused'), 'non-retryable', 'invalid_request', 'effort refused'],
     [new UnsupportedOptionError('serviceTier', 'tier refused'), 'non-retryable', 'invalid_request', 'tier refused'],
     [new UnsupportedOptionError('serviceTierFallback', 'fallback refused'), 'non-retryable', 'invalid_request', 'fallback refused'],
+    [new ResumeCwdError('session s lives in /Users/a/repo and this runtime resumes it only there; the resume names /Users/a/run', {
+      sessionId: 's', requestedCwd: '/Users/a/run', reason: 'other_cwd', savedCwd: '/Users/a/repo',
+    }), 'non-retryable', 'invalid_request', 'the session was saved in a different directory and this runtime resumes it only there'],
+    [new ResumeCwdError('could not verify the saved directory of session s', { sessionId: 's', requestedCwd: '/Users/a/run', reason: 'not_listed' }),
+      'non-retryable', 'unknown', 'could not verify the saved directory of session s'],
     [new ModelConfirmationError('kept', { requested: 'a', reported: 'b' }), 'non-retryable', 'model_unavailable', 'model_rejected'],
     [new RuntimeFailureError('auth', 'login'), 'non-retryable', 'auth', 'login'],
     [new RuntimeFailureError('runtime_exited', 'worker exited'), 'retryable', 'runtime_exited', 'worker exited'],
