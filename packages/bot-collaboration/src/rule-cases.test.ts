@@ -15,7 +15,7 @@ import { expect, it } from 'vitest';
  * and no outcome schema. For the rest, `RULE_FILES` says that a rule file changed, without saying what it does.
  */
 const PIN = {
-  commit: '7af519cd2d2f4f5a2303710368cc9c99f28743da',
+  commit: '560ccbb45910df5877ebeedc550aaf8d4f149361',
   folder: 'crates/byok-bot-collaboration/tests/ts',
   sha256: {
     'rule-cases.ndjson': 'b1995ab8b9df3e739c3d8a4243a81b7d8af33ad58d7fccbb243552f18e6a4eaf',
