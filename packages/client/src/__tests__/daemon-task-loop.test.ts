@@ -162,7 +162,7 @@ describe('daemon task loop (stub adapter + in-process HTTP server)', () => {
     expect(hello.type === 'conn.hello' && hello.payload.capabilities).not.toContain('agent-memory-intent.v1');
 
     const agentRef = freshTestAgentRef();
-    server.send(createEnvelope('agent.memory.intent.available', { intentId: '00000000-0000-4000-8000-000000000001', agentRef }, { seq: server.nextSeq() }));
+    server.send(createEnvelope('agent.memory.intent.available', { intentId: '00000000-0000-4000-8000-000000000001', agentRef: { ...agentRef, profileRevision: '1' } }, { seq: server.nextSeq() }));
     const offer = createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef, ...FRESH_OFFER, instruction: 'after the notice' }, { taskId: 'after-notice', seq: server.nextSeq() });
     server.send(offer);
 

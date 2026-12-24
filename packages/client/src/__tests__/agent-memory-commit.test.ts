@@ -113,6 +113,7 @@ describe.skipIf(!isAgentMemorySecureFilesystemAvailable(false))('the strict barr
     try {
       const home = agentMemoryHomeBinding(binding.lease);
       const file = path.join(home.canonicalHome, 'notes', 'a.md');
+      await fs.mkdir(path.dirname(file));
       const missing = (await observeAgentMemoryHomeFile(home, 'notes/a.md')).revision;
       await expect(replaceAgentMemoryHomeInternalFileStrict(home, 'strict-ledger.json', missing, '{}')).rejects.toBeInstanceOf(AgentMemoryIoError);
       expect(await fs.readFile(path.join(home.canonicalHome, '.byok', 'strict-ledger.json'), 'utf8')).toBe('{}');
