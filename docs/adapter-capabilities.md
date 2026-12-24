@@ -1930,7 +1930,10 @@ built-in runtime name does not inherit them.
   read-only) declare `true`. Durable `PiAdapter`, `DshAdapter`, `GrokAdapter`
   and `OpenCodeAdapter` declare `false`. Non-empty
   `resourceFolders` on a non-reader, prepared, or `readerResourceFolders: false`
-  offer declines before claim with `unsupported_input`.
+  offer declines before claim with `unsupported_input`. An adapter receives
+  only writable folders in `RuntimeOperationStartInput.resourceFolders`; the
+  daemon names the read-only folders to the model instead, as a JSON list of
+  canonical paths before the offered instruction of every reader Turn.
 - `RuntimeAdapterDescriptor.providerProfileBinding: true`: the adapter runs an
   exact `byok-profile` dispatch selection. The daemon advertises
   `provider-profile-binding` only when such an adapter also opts into dispatch

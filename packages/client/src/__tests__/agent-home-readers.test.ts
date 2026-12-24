@@ -431,7 +431,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(await declined('bad-native-artifacts')).toMatchObject({ retryable: false, code: 'invalid_request' });
   });
 
-  it('gives an all-read Codex offer only the run directory as a native writable root', async () => {
+  it('gives an all-read Codex offer only the run directory as a native writable root and names the folder in the instruction', async () => {
     const codex = new StubRuntimeAdapter('codex');
     Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, readerResourceFolders: true }) });
     const folder = await temp('byok-codex-resource-');
@@ -441,6 +441,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       await claimed('codex-read-resource');
       const { resourceFolders, workspaceDir } = codex.startCalls[0]!.ctx;
       expect(resourceFolders).toEqual([workspaceDir]);
+      expect(codex.startCalls[0]!.task.instruction).toContain(`Read-only folders the user shared with this task (JSON data): ${JSON.stringify([await fs.realpath(folder)])}`);
     } finally {
       await fs.rmdir(folder);
     }
@@ -486,7 +487,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === 'unsupported-coordinator')).toBe(false);
   });
 
-  it('gives Pi write access to the reusable git worktree and keeps the read-only folder unwritable', async () => {
+  it('gives Pi write access to the reusable git worktree, keeps the read-only folder unwritable, and names only that folder on each Turn', async () => {
     const root = await fs.realpath(await temp('byok-resource-repo-'));
     const repo = path.join(root, 'source');
     const nonGit = path.join(root, 'plain');
@@ -506,6 +507,8 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       const worktree = first.resourceFolders![0]!;
       expect(path.relative(first.workspaceDir, worktree).split(path.sep)[0]).toBe('.byok-resource-worktrees');
       expect(first.resourceFolders).toEqual([worktree]);
+      const readFolders = `Read-only folders the user shared with this task (JSON data): ${JSON.stringify([nonGit])}\n`;
+      expect(harness.pi.startCalls[0]!.task.instruction).toContain(readFolders);
       const grant = first.fileScope!;
       const cwd = first.workspaceDir;
       await expect(resolveFileScopeTarget({ grant, cwd, path: nonGit, kind: 'directory', access: 'read' }))
@@ -523,6 +526,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       offer('resource-resume', agent.agentId, { reader: true, sessionRef });
       await claimed('resource-resume');
       expect(harness.pi.startCalls[1]!.ctx.resourceFolders).toEqual(first.resourceFolders);
+      expect(harness.pi.startCalls[1]!.task.instruction).toContain(readFolders);
       expect(harness.pi.startCalls[1]!.ctx.fileScope?.roots).toEqual(grant.roots);
       harness.daemon.pinReaderSessions(agent, []);
       expect(await fs.readFile(path.join(worktree, 'draft.txt'), 'utf8')).toBe('first turn');
