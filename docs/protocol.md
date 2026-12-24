@@ -3755,6 +3755,10 @@ this window can reach unfinished offers; a full window remains an observable
 capacity limit, not a promise of unbounded control bypass. Retention validation
 always uses ACK, so navigating ahead cannot conceal an expired replay gap.
 
+An answer that takes more than 120 seconds, from the request to its last byte,
+or that is over 64 MiB is a failed poll. A Host therefore keeps its hold at or
+below 90 seconds.
+
 **Handshake and readiness.** The daemon establishes each session through the
 HTTP layer's bearer auth and a lone `POST /byok/messages` carrying only the
 bounded `conn.hello` capability snapshot. The route accepts that one non-task

@@ -140,6 +140,35 @@ export interface MessageBatchRefusal {
 /** 4xx answers that are not a refused frame: auth, entitlement retry, size and rate limits. */
 const NOT_A_FRAME_REFUSAL: ReadonlySet<number> = new Set([401, 403, 409, 413, 429]);
 
+/**
+ * The longest one poll takes, from the request to the last byte of its
+ * answer. The Host holds an empty poll for 50 s (`DEFAULT_LONG_POLL_HOLD_MS`)
+ * and answers at once while messages wait, so a full page has all of it for
+ * the transfer.
+ */
+export const POLL_DEADLINE_MS = 120_000;
+
+/**
+ * The most bytes one answer to a poll has. A page is 50 messages
+ * (`DEFAULT_EVENTS_PAGE_LIMIT`), and the longest message this device can
+ * journal is about 0.4 MiB, so 20 MiB holds a page of those. The rest is for
+ * longer messages, which have no limit on the wire: the device must read them
+ * to decline them, and a page over this limit would come back for ever.
+ */
+export const POLL_MAX_ANSWER_BYTES = 64 * 1024 * 1024;
+
+/** The JSON body of an answer to a poll, within {@link POLL_MAX_ANSWER_BYTES}. A longer one is cut off. */
+async function readPollAnswer(res: Response): Promise<unknown> {
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  for await (const chunk of res.body ?? []) {
+    bytes += chunk.byteLength;
+    if (bytes > POLL_MAX_ANSWER_BYTES) throw new Error(`events poll answer is over ${POLL_MAX_ANSWER_BYTES} bytes`);
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
 /** soft cap on `LongPollClient`'s own `warnedValidationFailureSeqs` bookkeeping — see that field's own doc comment for why this is a simple "clear outright" reset rather than an eviction policy: a rare/pathological path, not a hot one. */
 const MAX_TRACKED_VALIDATION_FAILURE_WARNINGS = 1000;
 
@@ -405,6 +434,7 @@ export class LongPollClient {
     let readCursor: number | undefined;
     let warnedWindowAt: number | undefined;
     while (this.running && !signal.aborted) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         // Phase 1 — credentials. A failure here happens BEFORE any request to
         // `/byok/events` is made, so it is NOT a route failure and must not be
@@ -438,8 +468,12 @@ export class LongPollClient {
         // Phase 2 — the route request/response cycle. Only failures from here
         // on are {@link LongPollRouteError}s.
         let res: Response;
+        // Its own controller: an abort of `signal` is `stop()` and ends the loop silently.
+        const deadline = new AbortController();
+        timer = setTimeout(() => deadline.abort(new Error(`events poll took over ${POLL_DEADLINE_MS} ms`)), POLL_DEADLINE_MS);
+        timer.unref();
         try {
-          res = await authedFetch(url, { method: 'GET', signal }, this.opts.auth);
+          res = await authedFetch(url, { method: 'GET', signal: AbortSignal.any([signal, deadline.signal]) }, this.opts.auth);
         } catch (err) {
           // `stop()` owns this abort. It is lifecycle completion, not a route
           // outage, so it must not warn or publish an operational failure.
@@ -469,7 +503,7 @@ export class LongPollClient {
         // disposition that would authorize acknowledging it.
         let parsed: EventsPollResponse;
         try {
-          parsed = decodeEventsPage(await res.json(), afterSeq);
+          parsed = decodeEventsPage(await readPollAnswer(res), afterSeq);
           validateTrustedEventsPage(parsed.events, afterSeq, parsed.cursor);
         } catch (err) {
           // The response DID exist (and was a success status) — it is its body
@@ -552,6 +586,8 @@ export class LongPollClient {
         if (this.noteRevoked(err)) return;
         this.failLoop(signal);
         return;
+      } finally {
+        clearTimeout(timer);
       }
     }
   }
@@ -604,7 +640,7 @@ async function parseReplayCursorTooOld(res: Response): Promise<ReplayCursorTooOl
   if (res.status !== 409) return undefined;
   let body: unknown;
   try {
-    body = await res.json();
+    body = await readPollAnswer(res);
   } catch {
     return undefined;
   }

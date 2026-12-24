@@ -120,11 +120,9 @@ describe('LongPollRouteError names the failing route', () => {
   });
 
   it('carries the response status when a 200 body fails to parse', async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ events: 'not-an-array', cursor: 1, capabilities: [], ingress: { activityMaxEvents: 50, activityMaxBytes: 65536 } }),
-    } as unknown as Response);
+    fetchMock.mockImplementation(async () => Response.json(
+      { events: 'not-an-array', cursor: 1, capabilities: [], ingress: { activityMaxEvents: 50, activityMaxBytes: 65536 } },
+    ));
 
     const client = new LongPollClient({
       serverUrl: 'http://example.invalid',
