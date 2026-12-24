@@ -188,7 +188,7 @@ local `SecretStore`, and each launch hands it to one runtime process.
   operating system if the holder dies. A writer records a secret-free pending
   marker in the profile database before the credential-store write and clears
   it in the same SQLite transaction that commits the profile. The launcher, its
-  admission check, the registry client and the key check read profile, pending
+  admission check and the registry client read profile, pending
   state and key as one locked snapshot and refuse while a marker exists, so an
   "old profile + new key" pair is never readable. A marker left by a crash is
   never resolved by guessing: only a new operation that supplies a key, or a
