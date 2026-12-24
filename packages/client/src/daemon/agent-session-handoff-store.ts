@@ -18,6 +18,14 @@ export interface AgentSessionHandoff {
    * that the first Attempt created; a resume runs there again.
    */
   readonly cwd: string;
+  /**
+   * The cwd the runtime saved the session in, where the runtime's rule makes
+   * it differ from `cwd` (an agy reader's first Git write worktree). Not part
+   * of the identity: every activation records the current value, and a resume
+   * whose cwd would differ starts fresh. Absent on records written before it
+   * existed, which then resume unchecked.
+   */
+  readonly runtimeCwd?: string;
   /** Present for a `memory-reader` session only; absent means a writer session. */
   readonly homeAccess?: 'memory-reader';
   readonly leaseId: string;
@@ -192,6 +200,9 @@ function parseEntry(value: unknown): AgentSessionHandoff {
   if (typeof value.cwd !== 'string' || !path.isAbsolute(value.cwd)) {
     throw new AgentSessionHandoffCorruptError('handoff.cwd must be an absolute path');
   }
+  if (value.runtimeCwd !== undefined && (typeof value.runtimeCwd !== 'string' || !path.isAbsolute(value.runtimeCwd))) {
+    throw new AgentSessionHandoffCorruptError('handoff.runtimeCwd must be an absolute path');
+  }
   if (Number.isNaN(Date.parse(value.updatedAt))) {
     throw new AgentSessionHandoffCorruptError('handoff.updatedAt must be an ISO date');
   }
@@ -215,6 +226,7 @@ function parseEntry(value: unknown): AgentSessionHandoff {
     sessionRef: value.sessionRef,
     runtimeId: value.runtimeId,
     cwd: path.resolve(value.cwd),
+    ...(value.runtimeCwd === undefined ? {} : { runtimeCwd: path.resolve(value.runtimeCwd) }),
     ...(value.homeAccess === undefined ? {} : { homeAccess: 'memory-reader' as const }),
     leaseId: value.leaseId,
     ...(value.terminalCause === undefined ? {} : { terminalCause: value.terminalCause }),
@@ -480,6 +492,7 @@ export class AgentSessionHandoffStore {
         sessionRef: input.sessionRef,
         runtimeId: input.runtimeId,
         cwd: path.resolve(input.cwd),
+        ...(input.runtimeCwd === undefined ? {} : { runtimeCwd: path.resolve(input.runtimeCwd) }),
         ...(input.homeAccess === undefined ? {} : { homeAccess: 'memory-reader' as const }),
         leaseId: input.leaseId,
         updatedAt: new Date().toISOString(),

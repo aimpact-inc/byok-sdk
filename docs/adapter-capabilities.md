@@ -1593,8 +1593,12 @@ constructor.
   `--dangerously-skip-permissions` it neither limits what `read_file`,
   `write_file` or `run_command` reach nor revokes a folder dropped on resume
   ([2026-12-19 record](researches/2026-12-19-3328-agy-resource-folders.md)).
-  agy resumes a session only in the cwd it saved, so a resume whose first Git
-  write folder changed (removed, added or reordered) fails at start as
+  agy resumes a session only in the cwd it saved. The session handoff records
+  that cwd (`runtimeCwd`) on every start, so a resume whose first Git write
+  folder changed (removed, added before it or reordered) declines before claim
+  with non-retryable `reader_session_unavailable`, and a Bot thread restarts
+  fresh (ADR-057 D4 `resume_failed`). A handoff written before `runtimeCwd`
+  existed resumes unchecked; OAR's resume-cwd refusal then fails the start as
   non-retryable `invalid_request`, with no local path in the reason.
 - Detection: `agy --version` must satisfy the default minimum version
   (`MINIMUM_AGY_VERSION`, currently `1.6.1`, and the OAR native ACP floor
