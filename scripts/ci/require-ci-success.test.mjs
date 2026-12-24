@@ -61,26 +61,31 @@ function nativeRecoveryJob() {
   const [settings, ...steps] = job.split('\n      - ');
   return {
     settings,
-    build: steps.find(step => step.includes('bun run build')),
+    source: steps.findIndex(step => step.includes('recovery-source.txt')),
+    install: steps.findIndex(step => step.includes('run: bun ci')),
+    steps,
+    build: steps.find(step => step.includes('run: bun run build')),
     recovery: steps.find(step => step.includes('execution-recovery-kill.test.ts')),
     upload: steps.find(step => step.includes('actions/upload-artifact@')),
   };
 }
 
 test('native recovery reserves time for the kill test and evidence after the build', () => {
-  const { settings, build, recovery } = nativeRecoveryJob();
+  const { settings, steps, install, build, recovery } = nativeRecoveryJob();
   const minutes = block => Number(block?.match(/^ +timeout-minutes: (\d+)$/m)?.[1]);
-  assert.ok(minutes(build) > 0, 'install and build need their own timeout');
+  assert.ok(minutes(steps[install]) > 0, 'install needs its own timeout');
+  assert.ok(minutes(build) > 0, 'build needs its own timeout');
   assert.ok(minutes(recovery) >= 15, 'the native test needs its full 15 minutes');
-  assert.ok(minutes(settings) > minutes(build) + minutes(recovery), 'leave time for setup and evidence upload');
+  assert.ok(minutes(settings) > minutes(steps[install]) + minutes(build) + minutes(recovery),
+    'leave time for setup and evidence upload');
 });
 
-test('native recovery uploads source and partial logs even if install or build times out', () => {
-  const { build, upload } = nativeRecoveryJob();
-  assert.match(build, /set -euo pipefail[\s\S]*git rev-parse HEAD[\s\S]*recovery-source\.txt[\s\S]*install-build\.log/);
-  assert.match(build, /bun ci 2>&1 \| tee -a "\$build_log"[\s\S]*bun run build 2>&1 \| tee -a "\$build_log"/);
+test('native recovery uploads the exact source even if install or build times out', () => {
+  const { steps, source, install, upload } = nativeRecoveryJob();
+  assert.match(steps[source], /git rev-parse HEAD[\s\S]*recovery-source\.txt/);
+  assert.ok(source < install, 'record the source before the install');
   assert.match(upload, /if: always\(\)/);
-  for (const file of ['recovery-source.txt', 'install-build.log', 'execution-recovery.log']) {
+  for (const file of ['recovery-source.txt', 'execution-recovery.log']) {
     assert.ok(upload.includes(`artifacts/execution-recovery/${file}`));
   }
 });

@@ -782,7 +782,8 @@ jobs:
           mount="$RUNNER_TEMP/byok-helper-mount"
           hdiutil create -size 512m -type SPARSE -fs 'Case-sensitive APFS' "$image"
           hdiutil attach -nobrowse -mountpoint "$mount" "$image.sparseimage"
-          trap 'hdiutil detach "$mount"' EXIT
+          # Spotlight can still hold the throwaway volume when the tests end.
+          trap 'hdiutil detach -force "$mount"' EXIT
           BYOK_HELPER_FIXTURES="$mount" cargo test --locked --lib cleanup_
           BYOK_HELPER_FIXTURES="$mount" cargo test --locked --lib \
             tests::names::names_that_differ_only_in_case_are_refused -- --exact
@@ -884,9 +885,9 @@ jobs:
           # #978: taskkill /F instead of SIGKILL; Windows Credential Manager custody.
           - os: windows-latest
             platform: Windows
-    # Leave ten minutes beyond the build and recovery limits for runner setup,
+    # Leave ten minutes beyond the install, build and recovery limits for runner setup,
     # native prerequisites and the evidence upload, even if a step times out.
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -896,8 +897,7 @@ jobs:
         shell: node {0}
         run: *verify-bun
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - name: Install frozen dependencies and build
-        timeout-minutes: 20
+      - name: Record the exact source
         shell: bash
         run: |
           set -euo pipefail
@@ -909,12 +909,12 @@ jobs:
             node --version
             bun --version
           } > "$evidence_dir/recovery-source.txt"
-          # Write each marker before its command so a silent timeout still identifies the stage.
-          build_log="$evidence_dir/install-build.log"
-          date -u '+%Y-%m-%dT%H:%M:%SZ bun ci' > "$build_log"
-          bun ci 2>&1 | tee -a "$build_log"
-          date -u '+%Y-%m-%dT%H:%M:%SZ bun run build' >> "$build_log"
-          bun run build 2>&1 | tee -a "$build_log"
+      - name: Install frozen dependencies
+        timeout-minutes: 10
+        run: bun ci
+      - name: Build
+        timeout-minutes: 15
+        run: bun run build
       - name: Install native credential and process tools on Linux
         if: runner.os == 'Linux'
         run: |
@@ -955,7 +955,6 @@ jobs:
           name: execution-recovery-native-${{ matrix.os }}-${{ github.sha }}
           path: |
             artifacts/execution-recovery/recovery-source.txt
-            artifacts/execution-recovery/install-build.log
             artifacts/execution-recovery/execution-recovery.log
           if-no-files-found: error
 
