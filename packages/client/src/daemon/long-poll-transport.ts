@@ -4,7 +4,6 @@ import {
   EventsPollResponseSchema,
   MAILBOX_READ_AHEAD_MAX_SEQS,
   BYOK_MESSAGES_PATH,
-  MESSAGE_TYPES,
   MessagesSendResponseSchema,
   parseMessage,
   type Envelope,
@@ -186,11 +185,6 @@ function validateTrustedEventsPage(events: readonly unknown[], requestedCursor: 
     }
     if (previousTaskSeq !== undefined && seq <= previousTaskSeq) {
       throw new Error('events poll task seq is not strictly page ordered');
-    }
-    const knownTaskType = (MESSAGE_TYPES as readonly string[]).includes(type);
-    const predecessor = previousTaskSeq ?? requestedCursor;
-    if (!knownTaskType && seq !== predecessor + 1) {
-      throw new Error('events poll unknown task seq would cross an untrusted gap');
     }
     previousTaskSeq = seq;
   }
