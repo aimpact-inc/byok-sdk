@@ -45,7 +45,6 @@ export {
   PostgresAgentMessageDraftStore,
   PostgresApprovalTimelineStore,
   PostgresDeviceAssertionReplayAuthority,
-  PostgresAgentMemoryProjectionStore,
   PostgresTaskRedactionStore,
   PostgresE2eeMemberStore,
   DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES,
@@ -60,7 +59,6 @@ export type {
   PostgresCloudStores,
   PostgresObjectStorageOptions,
   PostgresRateLimitOptions,
-  PostgresAgentMemoryProjectionStoreOptions,
   PostgresTaskRedactionStoreOptions,
   PostgresSaasHostStoreOptions,
 } from './stores/index.js';
@@ -98,7 +96,6 @@ export {
   PostgresObjectStore,
   PostgresPresenceStore,
   PostgresQuotaStore,
-  PostgresSkillPackStore,
   PostgresTruthStore,
   createPostgresCoreStores,
 } from './stores/core/index.js';

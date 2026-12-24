@@ -1,12 +1,10 @@
-import { CursorStore } from '../daemon/cursor-store';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { agentMemoryIntentOperationDigest } from '@byok-sdk/core';
-import { createEnvelope, type AgentMemoryIntentV1, type AgentMemoryIntentCompletion } from '@byok-sdk/protocol';
+import { createEnvelope } from '@byok-sdk/protocol';
 import { expect, it, vi } from 'vitest';
 import { AgentHomeLayout } from '../agent-home';
 import { createDaemonWithAdapters } from '../daemon/create-daemon';
@@ -23,10 +21,10 @@ const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT
 
 const sha = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
-// Only the macOS helper has B. Windows x64 admits task MCP recall and save and never advertises intents.
-const intents = process.platform === 'darwin';
+// Only the macOS helper has the strict barrier proof. Windows x64 admits task MCP recall and save without it.
+const strictBarrier = process.platform === 'darwin';
 
-it.skipIf(!helperClient.isAgentMemoryFilesystemHelperSupported() || !hasAgentMemoryHelperBuild())('uses the copied root for daemon volume probe, intent and task MCP with real helper I/O', async () => {
+it.skipIf(!helperClient.isAgentMemoryFilesystemHelperSupported() || !hasAgentMemoryHelperBuild())('uses the copied root for daemon volume probe and task MCP with real helper I/O', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-assets-daemon-'));
   const assetRoot = path.join(root, 'assets');
   const server = await TestServer.start();
@@ -48,51 +46,26 @@ it.skipIf(!helperClient.isAgentMemoryFilesystemHelperSupported() || !hasAgentMem
     await fs.writeFile(entry, `import { runSdkReservedHelperCommand } from ${JSON.stringify(sdk)};\nif (!await runSdkReservedHelperCommand(process.argv.slice(2))) throw new Error('not an SDK helper');\n`);
     const adapter = new StubRuntimeAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true });
     const agentRef = { agentId: 'relocated', profileRevision: '1' };
-    let intent: AgentMemoryIntentV1;
-    let deviceId: string;
-    const completions: AgentMemoryIntentCompletion[] = [];
     daemon = createDaemonWithAdapters({
       productId: 'relocated-memory', productName: 'Relocated memory', serverUrl: server.url,
       storeDir: path.join(root, 'store'), localAgentRelease: { version: '0.0.0-test' }, storage: { scratchRoot: testScratchRoot() },
       sdkHelperHost: { mode: 'self-executable', executable: process.execPath, entry },
       agentHome: { hostStorageRoot: path.join(root, 'homes') }, agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, agentMemoryHelperAssetRoot: assetRoot,
-      agentMemoryIntents: {
-        fetch: async request => ({ disposition: request.reservation === 'none' ? 'deferred' : 'release', intent }),
-        complete: async completion => {
-          completions.push(completion);
-          return { tenantId: 'tenant', deviceId, intentId: intent.intentId, disposition: 'recorded', completion, recordedAt: new Date().toISOString() };
-        },
-      },
     }, [adapter], { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
     server.setPairingTenantId('pairing-code', 'tenant');
-    deviceId = (await daemon.pair('pairing-code')).deviceId;
-    const identity = { tenantId: 'tenant', deviceId, intentId: randomUUID(), agentRef, path: 'MEMORY.md', operation: 'replace' as const,
-      baseRevision: sha(''), targetRevision: sha('intent from copied assets'), approvalRef: 'approved' };
-    intent = { intentId: identity.intentId, agentRef, path: identity.path, operation: identity.operation,
-      baseRevision: identity.baseRevision, targetRevision: identity.targetRevision, approvalRef: identity.approvalRef,
-      operationDigest: await agentMemoryIntentOperationDigest(identity), content: 'intent from copied assets' };
+    await daemon.pair('pairing-code');
     await daemon.start();
     const hello = await server.waitFor(event => event.type === 'conn.hello');
     if (hello.type !== 'conn.hello') throw new Error('unreachable');
-    expect(hello.payload.capabilities).not.toContain('agent-memory-intent.v1');
-    if (intents) {
+    expect(hello.payload.capabilities).not.toContain('agent-memory-commit-on-success');
+    if (strictBarrier) {
       releaseProbe();
-      const ready = await server.waitFor(event => event.type === 'conn.hello' && event.payload.capabilities?.includes('agent-memory-intent.v1') === true);
-      expect(ready.type === 'conn.hello' && ready.payload.capabilities).toContain('agent-memory-intent.v1');
+      await server.waitFor(event => event.type === 'conn.hello' && event.payload.capabilities?.includes('agent-memory-commit-on-success') === true);
       expect(open.mock.calls.some(([input]) => input.canonicalHome === path.join(root, 'homes'))).toBe(true);
-      const notice = createEnvelope('agent.memory.intent.available', { intentId: intent.intentId, agentRef }, { seq: server.nextSeq() });
-      server.pushLongPollEvent(notice);
-      // Fetch, a self-executable Node helper start and real helper I/O run between the push and the completion. On macos-15-intel the whole case
-      // takes 5-7 s, and the default 1 s wait expired twice. Both waits end well before the 30 s case timeout, so a real hang fails at a wait.
-      await vi.waitFor(() => expect(completions).toHaveLength(1), { timeout: 8_000 });
-      expect(completions[0]!.outcome).toBe('applied');
-      await vi.waitFor(async () => expect(await new CursorStore(path.join(root, 'store')).load(server.url, deviceId)).toBe(notice.seq), { timeout: 5_000 });
     } else {
-      // No B: no volume probe and no capability.
-      expect(hello.payload.capabilities).not.toContain('agent-memory-intent.v1');
+      // No strict barrier: no volume probe and no capability.
       expect(open).not.toHaveBeenCalled();
     }
-    const seeded = intents ? 'intent from copied assets' : '';
     server.pushLongPollEvent(createEnvelope('task.offer', { ...FRESH_OFFER, instruction: 'Use local memory', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef },
       { taskId: 'relocated-memory-task', seq: server.nextSeq() }));
     const started = await server.waitFor(event => event.task_id === 'relocated-memory-task' && (event.type === 'task.started' || event.type === 'task.decline'));
@@ -105,13 +78,12 @@ it.skipIf(!helperClient.isAgentMemoryFilesystemHelperSupported() || !hasAgentMem
     if ('url' in mcp) throw new Error('expected stdio memory helper');
     await client.connect(new StdioClientTransport({ command: mcp.command, args: [...(mcp.args ?? [])], env: { ...mcp.env, PATH: process.env.PATH! } }));
     const recall = await client.callTool({ name: 'memory_recall', arguments: { path: 'MEMORY.md' } });
-    // Windows starts from the empty file, so its recall names the empty revision.
-    expect(JSON.stringify(recall)).toContain(intents ? seeded : sha(seeded));
+    expect(JSON.stringify(recall)).toContain(sha(''));
     expect(recall.isError).not.toBe(true);
-    const save = await client.callTool({ name: 'memory_save', arguments: { op: 'replace', path: 'MEMORY.md', expectedRevision: sha(seeded), content: 'saved through MCP' } });
+    const save = await client.callTool({ name: 'memory_save', arguments: { op: 'replace', path: 'MEMORY.md', expectedRevision: sha(''), content: 'saved through MCP' } });
     expect(save.isError).not.toBe(true);
     expect(JSON.stringify(await client.callTool({ name: 'memory_recall', arguments: { path: 'MEMORY.md' } }))).toContain('saved through MCP');
-    expect(open.mock.calls.length).toBeGreaterThanOrEqual(intents ? 3 : 1);
+    expect(open.mock.calls.length).toBeGreaterThanOrEqual(strictBarrier ? 2 : 1);
     const ancestorRoot = await fs.realpath(path.join(root, 'homes'));
     for (const [input] of open.mock.calls) expect(input).toMatchObject({ assetRoot, helperBin, ancestorRoot });
   } finally {

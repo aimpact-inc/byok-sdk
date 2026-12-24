@@ -1155,7 +1155,6 @@ linked JSON schema for full array/union shapes and descriptions.
 | `storage.budget.softBudgetRatio` | advanced | number |
 | `storage.budget.hardBudgetRatio` | advanced | number |
 | `storage.budget.ackCriticalReserveBytes` | advanced | number |
-| `storage.skillPackDataDirs` | advanced | array |
 | `storage.retention` | advanced | object |
 | `storage.retention.sweepIntervalMs` | advanced | number |
 | `storage.retention.pressureSweepIntervalMs` | advanced | number |
@@ -1176,7 +1175,6 @@ linked JSON schema for full array/union shapes and descriptions.
 | `storage.retention.ttlMs.pi-session-dir` | advanced | number |
 | `storage.retention.ttlMs.reader-run` | advanced | number |
 | `storage.retention.ttlMs.session-ledger` | advanced | number |
-| `storage.retention.ttlMs.skill-pack-old` | advanced | number |
 | `storage.retention.ttlMs.terminal-evidence` | advanced | number |
 | `storage.journal` | advanced | object |
 | `storage.journal.busyTimeoutMs` | advanced | number |
@@ -1192,17 +1190,6 @@ linked JSON schema for full array/union shapes and descriptions.
 | `agentHome.hostStorageRoot` | required when parent is set | string |
 | `agentHome.projection` | embedded-only | embedded-only |
 | `agentMemoryMcp` | advanced | "auto" / "off" |
-| `agentMemory` | advanced | object |
-| `agentMemory.capability` | advanced | "agent.memory.projection" |
-| `agentMemory.grant` | advanced | object |
-| `agentMemory.grant.grantRef` | required when parent is set | string |
-| `agentMemory.grant.writerEpoch` | required when parent is set | number |
-| `agentMemory.grant.policyRevision` | required when parent is set | string |
-| `agentMemory.grant.sealing` | advanced | object |
-| `agentMemory.grant.sealing.scopeId` | required when parent is set | string |
-| `agentMemory.grant.sealing.epoch` | required when parent is set | number |
-| `agentMemory.redactor` | embedded-only | embedded-only |
-| `agentMemory.port` | embedded-only | embedded-only |
 | `agentMemoryExport` | advanced | true |
 | `agentMemoryHelperAssetRoot` | advanced | string |
 | `sdkHelperHost` | advanced | object |
@@ -1336,7 +1323,6 @@ linked JSON schema for full array/union shapes and descriptions.
 | `deviceAssertion.ttlMs` | advanced | number |
 | `inputPreparation` | embedded-only | embedded-only |
 | `providerProvisioning` | embedded-only | embedded-only |
-| `agentMemoryIntents` | embedded-only | embedded-only |
 <!-- generated:fields:end -->
 
 ## Error codes

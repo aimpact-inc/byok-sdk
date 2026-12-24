@@ -14,13 +14,11 @@ import { CodexAdapter } from '../adapters/codex/codex-adapter';
 import { freezeRuntimeAdapterDescriptor, type RuntimeAdapter } from '../types';
 import { TestServer } from './fixtures/test-server';
 import { scriptCommand } from './fixtures/script-command';
-import { AGENT_MEMORY_INTENT_CAPABILITY, EXTENDED_TOOLSET_SELECTION_CAPABILITY, HARNESS_SERVICE_TIER_CAPABILITY, createEnvelope } from '@byok-sdk/protocol';
+import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, EXTENDED_TOOLSET_SELECTION_CAPABILITY, HARNESS_SERVICE_TIER_CAPABILITY } from '@byok-sdk/protocol';
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import * as memoryRuntime from '../daemon/agent-memory';
-import { CursorStore } from '../daemon/cursor-store';
 import * as helperClient from '../daemon/agent-memory-fs-helper-internal';
 import { copyAgentMemoryHelperAssets, resolveAgentMemoryFilesystemHelper } from '../util/agent-memory-helper-release';
-import type { AgentMemoryIntentTransport } from '@byok-sdk/protocol/agent-memory';
 
 const helperBuilt = builtAgentMemoryFilesystemHelperBin() !== undefined;
 const itProvenBackend = process.platform === 'darwin' && !helperBuilt ? it.skip : it;
@@ -417,20 +415,15 @@ describe('conn.hello.capabilities', () => {
 });
 
 /**
- * WP2I-S2: `agent-memory-intent.v1` is advertised only when a Host transport,
- * an Agent home, the secure memory filesystem and a backend whose ledger write
- * is a proven durable barrier are ALL present. Today that is the native Linux
- * descriptor backend or the SDK macOS helper after a real volume probe.
- * Windows never advertises: its helper admits recall and save without B.
+ * `agent-memory-commit-on-success` is advertised only when an Agent home, the
+ * secure memory filesystem and a backend whose ledger write is a proven durable
+ * barrier are ALL present. Today that is the native Linux descriptor backend or
+ * the SDK macOS helper after a real volume probe. Windows never advertises: its
+ * helper admits recall and save without that proof.
  */
-describe('conn.hello.capabilities (WP2I-S2: agent-memory-intent.v1)', () => {
+describe('conn.hello.capabilities (agent-memory-commit-on-success)', () => {
   let server: TestServer;
   let daemon: Daemon | undefined;
-  let lastStoreDir: string;
-  const transport: AgentMemoryIntentTransport = {
-    fetch: async () => { throw new Error('not reached by a capability test'); },
-    complete: async () => { throw new Error('not reached by a capability test'); },
-  };
 
   beforeEach(async () => {
     server = await TestServer.start();
@@ -442,10 +435,9 @@ describe('conn.hello.capabilities (WP2I-S2: agent-memory-intent.v1)', () => {
     await server.close();
   });
 
-  async function helloCapabilities(overrides: { transport?: AgentMemoryIntentTransport; agentHome?: boolean; helperBin?: string; helperAssetRoot?: string; waitForProof?: boolean }): Promise<readonly string[]> {
-    const storeDir = await tmpDir('byok-conn-hello-intent-store-');
-    lastStoreDir = storeDir;
-    const hostStorageRoot = await tmpDir('byok-conn-hello-intent-root-');
+  async function helloCapabilities(overrides: { agentHome?: boolean; helperBin?: string; helperAssetRoot?: string; waitForProof?: boolean }): Promise<readonly string[]> {
+    const storeDir = await tmpDir('byok-conn-hello-commit-store-');
+    const hostStorageRoot = await tmpDir('byok-conn-hello-commit-root-');
     daemon = createDaemonWithAdapters(
       { storage: { scratchRoot: testScratchRoot() },
         localAgentRelease: { version: '0.0.0-test' },
@@ -454,7 +446,6 @@ describe('conn.hello.capabilities (WP2I-S2: agent-memory-intent.v1)', () => {
         serverUrl: server.url,
         storeDir,
         ...(overrides.agentHome === false ? {} : { agentHome: { hostStorageRoot } }),
-        ...(overrides.transport === undefined ? {} : { agentMemoryIntents: overrides.transport }),
         ...(overrides.helperBin === undefined ? {} : { agentMemoryFilesystem: { helperBin: overrides.helperBin } }),
         ...(overrides.helperAssetRoot === undefined ? {} : { agentMemoryHelperAssetRoot: overrides.helperAssetRoot }),
       },
@@ -462,65 +453,64 @@ describe('conn.hello.capabilities (WP2I-S2: agent-memory-intent.v1)', () => {
     );
     await daemon.pair('pairing-code');
     await daemon.start();
-    const hello = await server.waitFor((event) => event.type === 'conn.hello' && (!overrides.waitForProof || event.payload.capabilities?.includes(AGENT_MEMORY_INTENT_CAPABILITY) === true));
+    const hello = await server.waitFor((event) => event.type === 'conn.hello' && (!overrides.waitForProof || event.payload.capabilities?.includes(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY) === true));
     if (hello.type !== 'conn.hello') throw new Error('unreachable');
     return hello.payload.capabilities ?? [];
   }
 
-  itProvenBackend('advertises with a transport and an Agent home with a proven Linux or SDK macOS backend', async () => {
-    const capabilities = await helloCapabilities({ transport, waitForProof: isAgentMemorySecureFilesystemAvailable(false) || process.platform === 'darwin' });
+  itProvenBackend('advertises with an Agent home and a proven Linux or SDK macOS backend', async () => {
+    const capabilities = await helloCapabilities({ waitForProof: isAgentMemorySecureFilesystemAvailable(false) || process.platform === 'darwin' });
     if (isAgentMemorySecureFilesystemAvailable(false) || process.platform === 'darwin') {
-      expect(capabilities).toContain(AGENT_MEMORY_INTENT_CAPABILITY);
+      expect(capabilities).toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
     } else {
       // The Windows helper backend has no strict ledger barrier.
-      expect(capabilities).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
+      expect(capabilities).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
     }
   });
 
-  it('does not advertise without a Host transport', async () => {
-    expect(await helloCapabilities({})).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
-  });
-
   it('does not advertise without an Agent home', async () => {
-    expect(await helloCapabilities({ transport, agentHome: false })).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
+    expect(await helloCapabilities({ agentHome: false })).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
   });
 
   itMacHelper('advertises on macOS only after the SDK helper passes the real volume probe', async () => {
-    const capabilities = await helloCapabilities({ transport, waitForProof: true });
-    expect(capabilities).toContain(AGENT_MEMORY_INTENT_CAPABILITY);
+    const capabilities = await helloCapabilities({ waitForProof: true });
+    expect(capabilities).toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
   });
 
-  itMacHelper('fails configured-intent startup when the verified SDK helper loses executable permission', async () => {
+  itMacHelper('withholds the capability when the verified SDK helper loses executable permission', async () => {
     const assets = await tmpDir('byok-helper-no-exec-');
     try {
       await copyAgentMemoryHelperAssets({ outDir: assets });
       await fs.chmod(resolveAgentMemoryFilesystemHelper(assets), 0o600);
-      await expect(helloCapabilities({ transport, helperAssetRoot: assets })).rejects.toMatchObject({ code: 'EACCES' });
-      expect(server.received.some(event => event.type === 'conn.hello')).toBe(false);
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        expect(await helloCapabilities({ helperAssetRoot: assets })).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
+        expect(log).toHaveBeenCalledWith('[byok/client] agent memory backend refused: EACCES');
+      } finally { log.mockRestore(); }
     } finally { await fs.rm(assets, { recursive: true, force: true }); }
   });
 
-  itWindowsHelper('withholds Windows intents with the SDK helper, before any volume probe', async () => {
+  itWindowsHelper('withholds the Windows capability with the SDK helper, before any volume probe', async () => {
     const probe = vi.spyOn(helperClient, 'openAgentMemoryFilesystemHelperWithBudget');
     try {
-      expect(await helloCapabilities({ transport })).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
+      expect(await helloCapabilities({})).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
       expect(probe).not.toHaveBeenCalled();
     } finally { probe.mockRestore(); }
   });
 
-  itMacHelper.each(['ENOTSUP', 'EINVAL', 'EPERM', 'EIO'])('withholds macOS intents when the real-volume helper probe refuses %s', async code => {
+  itMacHelper.each(['ENOTSUP', 'EINVAL', 'EPERM', 'EIO'])('withholds the macOS capability when the real-volume helper probe refuses %s', async code => {
     const probe = vi.spyOn(helperClient, 'openAgentMemoryFilesystemHelperWithBudget').mockRejectedValue(Object.assign(new Error('strict volume barrier failed'), { code }));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const capabilities = await helloCapabilities({ transport });
+      const capabilities = await helloCapabilities({});
       await vi.waitFor(() => expect(log).toHaveBeenCalledWith(`[byok/client] agent memory backend refused: ${code}`));
       expect(probe).toHaveBeenCalledTimes(1);
-      expect(capabilities).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
-      expect(server.received.filter(event => event.type === 'conn.hello').every(event => event.type === 'conn.hello' && !event.payload.capabilities?.includes(AGENT_MEMORY_INTENT_CAPABILITY))).toBe(true);
+      expect(capabilities).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
+      expect(server.received.filter(event => event.type === 'conn.hello').every(event => event.type === 'conn.hello' && !event.payload.capabilities?.includes(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY))).toBe(true);
     } finally { probe.mockRestore(); log.mockRestore(); }
   });
 
-  (process.platform === 'linux' ? it : it.skip).each(['EINVAL', 'EPERM', 'EIO'])('withholds Linux intents after a real directory-probe %s and refuses a stale notice before fetch', async code => {
+  (process.platform === 'linux' ? it : it.skip).each(['EINVAL', 'EPERM', 'EIO'])('withholds the Linux capability after a real directory-probe %s', async code => {
     const originalProbe = memoryRuntime.probeAgentMemoryStrictDirectorySync;
     const originalOpen = fs.open.bind(fs);
     let probing = false;
@@ -537,18 +527,10 @@ describe('conn.hello.capabilities (WP2I-S2: agent-memory-intent.v1)', () => {
       });
       return handle;
     });
-    const fetch = vi.fn(async () => { throw new Error('must fail before fetch'); });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      expect(await helloCapabilities({ transport: { fetch, complete: async () => { throw new Error('not reached'); } } })).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
+      expect(await helloCapabilities({})).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
       await vi.waitFor(() => expect(refusals).toBeGreaterThan(0));
-      const notice = createEnvelope('agent.memory.intent.available', { intentId: '00000000-0000-4000-8000-000000000001', agentRef: { agentId: 'one', profileRevision: '1' } }, { seq: server.nextSeq() });
-      server.pushLongPollEvent(notice);
-      await vi.waitFor(() => expect(errors.mock.calls.some(args => String(args[0]).includes('agent.memory.intent.available') && (args[1] as { reason?: string })?.reason === 'filesystem_unavailable')).toBe(true));
-      expect(fetch).not.toHaveBeenCalled();
-      const deviceId = daemon?.status().deviceId;
-      if (deviceId === undefined) throw new Error('paired device id missing');
-      expect(await new CursorStore(lastStoreDir).load(server.url, deviceId)).toBe(0);
     } finally { probe.mockRestore(); open.mockRestore(); errors.mockRestore(); }
   });
 
@@ -565,21 +547,5 @@ describe('conn.hello.capabilities (WP2I-S2: agent-memory-intent.v1)', () => {
       Object.defineProperty(process, 'platform', platform);
       Object.defineProperty(process, 'arch', actualArch);
     }
-  });
-
-  it('rejects a malformed transport at construction', async () => {
-    const storeDir = await tmpDir('byok-conn-hello-intent-bad-store-');
-    expect(() => createDaemonWithAdapters(
-      { storage: { scratchRoot: testScratchRoot() },
-        localAgentRelease: { version: '0.0.0-test' },
-        productName: 'Test Product',
-        productId: 'test-product',
-        serverUrl: server.url,
-        agentHome: testAgentHomeConfig(),
-        storeDir,
-        agentMemoryIntents: { fetch: async () => undefined } as unknown as AgentMemoryIntentTransport,
-      },
-      [],
-    )).toThrow(/agentMemoryIntents must be a transport/u);
   });
 });

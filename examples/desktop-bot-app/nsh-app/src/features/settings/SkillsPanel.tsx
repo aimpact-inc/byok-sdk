@@ -34,26 +34,19 @@ export interface SkillsPanelProps {
   discover?: JSX.Element;
 }
 
-type StatusKey = "found" | "verified" | "missing" | "invalid";
+type StatusKey = "found" | "missing" | "invalid";
 
 /** StatusGlyphs: a usable skill is quiet; only a skill that blocks its Bots is coloured (DESIGN.md §17). */
 const STATUS_BADGE = {
   found: { variant: "ghost", symbol: "✓" },
-  verified: { variant: "ghost", symbol: "✓" },
   missing: { variant: "destructive", symbol: "▲" },
   invalid: { variant: "destructive", symbol: "✕" },
 } as const satisfies Record<StatusKey, { variant: BadgeVariant; symbol: string }>;
 
-const isFolder = (skill: Skill) => "path" in skill.source;
-
 /** The last part of a picked folder's path: the name the person just chose, never the whole path. */
 const folderName = (path: string) => path.split(/[\\/]/).filter((part) => part !== "").at(-1) ?? path;
 
-/** A usable folder was found; a usable pack was verified against its recorded content. */
-function statusKey(skill: Skill): StatusKey {
-  if (skill.status === "verified") return isFolder(skill) ? "found" : "verified";
-  return skill.status === "missing" && isFolder(skill) ? "missing" : "invalid";
-}
+const statusKey = (skill: Skill): StatusKey => (skill.status === "verified" ? "found" : skill.status);
 
 const botNames = (bots: readonly SkillBot[]) => bots.map(({ name }) => name).join(", ");
 
@@ -93,8 +86,8 @@ function SkillRow(props: {
   const key = () => statusKey(props.skill);
   const badge = () => STATUS_BADGE[key()];
   const blocked = () => props.skill.status !== "verified" && props.skill.usedByBots.length > 0;
-  // A folder skill that no longer verifies can be pointed at the folder it moved to.
-  const locatable = () => props.onLocate !== undefined && props.skill.status !== "verified" && isFolder(props.skill);
+  // A skill that no longer verifies can be pointed at the folder it moved to.
+  const locatable = () => props.onLocate !== undefined && props.skill.status !== "verified";
   let removeButton: ViewRef | undefined;
   cleanup(() => {
     removeButton = undefined;

@@ -21,9 +21,8 @@ const REVIEW: Skill = {
 };
 /** `REVIEW` after the Host checked it again: same id and source, another broken state. */
 const REVIEW_INVALID: Skill = { ...REVIEW, status: "invalid", code: "entry_missing", message: "no SKILL.md" };
-const CHARTS: Skill = { ...verified("charts", { pack: "charts-pack" }), packVersion: "1.2.0" };
 const TABLES: Skill = {
-  id: "tables", source: { pack: "tables-pack" }, status: "invalid", code: "pack_corrupt", message: "wrong hash", usedByBots: [],
+  id: "tables", source: { path: "/skills/tables" }, status: "invalid", code: "frontmatter_invalid", message: "bad SKILL.md", usedByBots: [],
 };
 const LONG_SKILL: Skill = {
   id: LONG, source: { path: `/${LONG}` }, status: "invalid", code: "path_unsafe", message: `unsafe ${LONG}`, usedByBots: [],
@@ -37,8 +36,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "first read failed": { failure: "The operation failed." },
   empty: { library: library() },
   folders: { library: FOLDERS },
-  "verified pack": { library: library(CHARTS) },
-  "saved pack": { library: library(NOTES, TABLES) },
+  "unusable skill": { library: library(NOTES, TABLES) },
   adding: { library: FOLDERS, running: "add" },
   reloading: { library: FOLDERS, running: "reload" },
   locating: { library: FOLDERS, running: "locate" },

@@ -12,7 +12,6 @@ import {
   type CapabilityDeclaration,
   type Clock,
   type CoreStores,
-  type SkillPackStore,
 } from '@byok-sdk/core';
 import { createHmacTokenSigner, type TokenSigner } from '../auth/tokens.js';
 import { CLOUD_CAPABILITIES, capabilityDeclarationForPorts, declares } from '../capabilities.js';
@@ -25,10 +24,6 @@ import type { ProofReceiptRetentionOptions } from '../maintenance.js';
 import { createInProcessMailboxWake } from '../stores/in-memory/mailbox-wake.js';
 import type { BlobContentProxy, CloudStores } from '../stores/ports.js';
 import type { TruthCommitter, TruthObjectDownloads } from '../truth/contract.js';
-import type {
-  AgentMemoryProjectionAuthorizer,
-  AgentMemoryProjectionStore,
-} from '../agent-memory-projection.js';
 
 const TOKEN_SECRET_BYTES = 32;
 
@@ -75,19 +70,11 @@ export interface InMemoryByokCloudOptions {
   readonly truthCommitter?: TruthCommitter;
   readonly truthObjectDownloads?: TruthObjectDownloads;
   readonly maxTruthRequestBytes?: number;
-  /**
-   * Host/test supplied skill pack catalogue. Absent by default; the default
-   * declaration names `skills.pack` exactly when it is supplied.
-   */
-  readonly skillPacks?: SkillPackStore;
-  readonly skillPackPageLimit?: number;
   readonly agentMessage?: ByokCloudOptions['agentMessage'];
   /** Post-commit relay; absent means nothing is watching. */
   readonly observer?: ByokCloudOptions['observer'];
   /** Unauthenticated-route admission; absent means no limit. */
   readonly publicRouteLimiter?: ByokCloudOptions['publicRouteLimiter'];
-  readonly agentMemoryProjectionAuthorizer?: AgentMemoryProjectionAuthorizer;
-  readonly agentMemoryProjectionStore?: AgentMemoryProjectionStore;
   /** Adds `stores.e2eeMember` and declares `e2ee.member` (see `createInMemoryCloudStores`). */
   readonly e2eeMember?: boolean;
 }
@@ -152,12 +139,6 @@ export function createInMemoryByokCloud(options: InMemoryByokCloudOptions = {}):
     ...(options.agentMessage === undefined ? {} : { agentMessage: options.agentMessage }),
     ...(options.observer === undefined ? {} : { observer: options.observer }),
     ...(options.publicRouteLimiter === undefined ? {} : { publicRouteLimiter: options.publicRouteLimiter }),
-    ...(options.agentMemoryProjectionAuthorizer === undefined
-      ? {}
-      : { agentMemoryProjectionAuthorizer: options.agentMemoryProjectionAuthorizer }),
-    ...(options.agentMemoryProjectionStore === undefined
-      ? {}
-      : { agentMemoryProjectionStore: options.agentMemoryProjectionStore }),
     ...(options.maxBlobSizeBytes !== undefined ? { maxBlobSizeBytes: options.maxBlobSizeBytes } : {}),
     ...(options.longPollHoldMs !== undefined ? { longPollHoldMs: options.longPollHoldMs } : {}),
     ...(options.eventsPageLimit !== undefined ? { eventsPageLimit: options.eventsPageLimit } : {}),
@@ -194,10 +175,6 @@ export function createInMemoryByokCloud(options: InMemoryByokCloudOptions = {}):
     ...(options.maxTruthRequestBytes === undefined
       ? {}
       : { maxTruthRequestBytes: options.maxTruthRequestBytes }),
-    ...(options.skillPacks === undefined ? {} : { skillPacks: options.skillPacks }),
-    ...(options.skillPackPageLimit === undefined
-      ? {}
-      : { skillPackPageLimit: options.skillPackPageLimit }),
   });
 
   return { cloud, core, stores, blobContentProxy, proofReceiptRetention, clock, crypto, mailboxWake };

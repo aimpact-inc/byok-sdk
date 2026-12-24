@@ -1959,8 +1959,7 @@ built-in runtime name does not inherit them.
 
 ## Host-provided skills by runtime (#1846)
 
-Register local `SKILL.md` files or directories and installed pack names in
-`DaemonConfig.skills`. Select them for each Agent offer with `requiredSkills`
+Register local `SKILL.md` files or directories in `DaemonConfig.skills`. Select them for each Agent offer with `requiredSkills`
 (or locally for ordinary local `memory-reader` offers via the
 `cloudflareCli.skillId` a Host returns from `resolveOfferOptions`). The daemon resolves the requested IDs
 from one snapshot and copies the verified files into the task's scratch
@@ -1990,9 +1989,8 @@ reaches the model and an unselected one stays out. The daemon advertises
 `skill-selection` when a configured adapter declares support. User skills
 follow the runtime's existing `isolation.userSkills` behavior.
 
-Use `installSkillPacks` to fill the content-addressed store for registry
-`{ pack }` sources. See [Task-scoped skills](spec.md#task-scoped-skills) for
-admission, lane restrictions and migration.
+See [Task-scoped skills](spec.md#task-scoped-skills) for admission, lane
+restrictions and migration.
 
 ## References and ownership
 

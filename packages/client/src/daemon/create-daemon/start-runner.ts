@@ -150,7 +150,6 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
       })(),
       agentMessageMcpPreflight: preflightAgentMessageMcp,
     } : {}),
-    ...(config.agentMemory === undefined ? {} : { agentMemoryHostedProjection: config.agentMemory }),
     // M4 Phase 3 hardening: bridges TaskRunner's stale-approval-race
     // finding out to the SAME local observability seam every other
     // daemon-local event already uses (see observer.ts's own module doc

@@ -66,12 +66,11 @@
 //   InMemoryObjectStore -> dist/in-memory/blob.d.ts
 //   InMemoryPresenceStore -> dist/in-memory/presence.d.ts
 //   InMemoryQuotaStore -> dist/in-memory/quota.d.ts
-//   InMemorySkillPackStore -> dist/in-memory/skill-pack.d.ts
 //   InMemoryStorageLedger -> dist/in-memory/storage-ledger.d.ts
 //   InMemoryTruthStore -> dist/in-memory/truth.d.ts
 //   JsonObject -> dist/attestation.d.ts
 //   JsonValue -> dist/attestation.d.ts
-//   LocalSkillEntry -> dist/skill-pack.d.ts
+//   LocalSkillEntry -> dist/local-skill.d.ts
 //   LocalStoreId -> dist/store-compatibility.d.ts
 //   MAILBOX_STREAM_CLOSE_CAUSES -> dist/mailbox.d.ts
 //   MailboxAdmission -> dist/mailbox.d.ts
@@ -121,24 +120,17 @@
 //   ProviderProvisioningRequestV1 -> dist/sealed-provider-secret.d.ts
 //   QuotaCollectExpiredInput -> dist/quota.d.ts
 //   QuotaStore -> dist/quota.d.ts
-//   SKILL_PACK_ENTRY_PATH -> dist/skill-pack.d.ts
-//   SKILL_PACK_FILE_MAX_BYTES -> dist/skill-pack.d.ts
-//   SKILL_PACK_FILE_PATH_PATTERN -> dist/skill-pack.d.ts
-//   SKILL_PACK_FORBIDDEN_FIELDS -> dist/skill-pack.d.ts
-//   SKILL_PACK_MANIFEST_SCHEMA_ID -> dist/skill-pack.d.ts
-//   SKILL_PACK_MAX_BYTES -> dist/skill-pack.d.ts
-//   SKILL_PACK_MAX_FILES -> dist/skill-pack.d.ts
+//   SKILL_PACK_ENTRY_PATH -> dist/local-skill.d.ts
+//   SKILL_PACK_FILE_MAX_BYTES -> dist/local-skill.d.ts
+//   SKILL_PACK_FILE_PATH_PATTERN -> dist/local-skill.d.ts
+//   SKILL_PACK_MAX_BYTES -> dist/local-skill.d.ts
+//   SKILL_PACK_MAX_FILES -> dist/local-skill.d.ts
 //   STORAGE_ERROR_CODES -> dist/quota.d.ts
 //   STORAGE_ERROR_HTTP_STATUS -> dist/quota.d.ts
 //   SealingPublicJwk -> dist/sealed-provider-secret.d.ts
 //   SealingPublicJwkSchema -> dist/sealed-provider-secret.d.ts
-//   SkillPackCheck -> dist/skill-pack.d.ts
-//   SkillPackFile -> dist/skill-pack.d.ts
-//   SkillPackFileContent -> dist/skill-pack.d.ts
-//   SkillPackListQuery -> dist/skill-pack.d.ts
-//   SkillPackManifest -> dist/skill-pack.d.ts
-//   SkillPackPublishInput -> dist/skill-pack.d.ts
-//   SkillPackStore -> dist/skill-pack.d.ts
+//   SkillPackCheck -> dist/local-skill.d.ts
+//   SkillPackFile -> dist/local-skill.d.ts
 //   SnapshotWriteInput -> dist/truth.d.ts
 //   StorageErrorCode -> dist/quota.d.ts
 //   StorageFinalizeInput -> dist/quota.d.ts
@@ -176,7 +168,6 @@
 //   TruthRecordSelector -> dist/truth.d.ts
 //   TruthStore -> dist/truth.d.ts
 //   WebCryptoKey -> dist/webcrypto.d.ts
-//   agentMemoryIntentOperationDigest -> dist/agent-memory-intent.d.ts
 //   assertCanonicalTimestamp -> dist/time.d.ts
 //   assertCapability -> dist/capabilities.d.ts
 //   assertCollectExpiredInput -> dist/retention.d.ts
@@ -185,9 +176,7 @@
 //   authenticateTaskAssertion -> dist/device-assertion.d.ts
 //   canonicalizeJson -> dist/attestation.d.ts
 //   canonicalizeJsonBytes -> dist/attestation.d.ts
-//   checkSkillPackEntry -> dist/skill-pack.d.ts
-//   checkSkillPackFileContent -> dist/skill-pack.d.ts
-//   checkSkillPackManifest -> dist/skill-pack.d.ts
+//   checkSkillPackFileContent -> dist/local-skill.d.ts
 //   contentHash -> dist/blob.d.ts
 //   createInMemoryCoreCompositionWithClock -> dist/in-memory/index.d.ts
 //   createInMemoryCoreStores -> dist/in-memory/index.d.ts
@@ -205,7 +194,7 @@
 //   isCoreError -> dist/errors.d.ts
 //   isLegalBoardTransition -> dist/board.d.ts
 //   isLegalObjectTransition -> dist/blob.d.ts
-//   isSkillPackPathSafe -> dist/skill-pack.d.ts
+//   isSkillPackPathSafe -> dist/local-skill.d.ts
 //   isTenantId -> dist/tenant.d.ts
 //   nonceSigningBytes -> dist/pairing.d.ts
 //   objectKeyPrefix -> dist/blob.d.ts
@@ -213,16 +202,14 @@
 //   parseCapabilityDeclaration -> dist/capabilities.d.ts
 //   parseDeviceAssertionEnvelope -> dist/device-assertion.d.ts
 //   parseDeviceProofEnvelope -> dist/attestation.d.ts
-//   parseLocalSkillEntry -> dist/skill-pack.d.ts
+//   parseLocalSkillEntry -> dist/local-skill.d.ts
 //   parseProviderProvisioningRequest -> dist/sealed-provider-secret.d.ts
-//   parseSkillFrontmatter -> dist/skill-pack.d.ts
-//   parseSkillPackManifest -> dist/skill-pack.d.ts
 //   parseTaskAssertionEnvelope -> dist/device-assertion.d.ts
 //   principalTenant -> dist/principals.d.ts
 //   providerProvisioningRequestDigest -> dist/sealed-provider-secret.d.ts
 //   sealProviderProvisioningRequest -> dist/sealed-provider-secret.d.ts
 //   sealingKeyClaimCanonicalBytes -> dist/sealed-provider-secret.d.ts
-//   skillPackContentHashInput -> dist/skill-pack.d.ts
+//   skillPackContentHashInput -> dist/local-skill.d.ts
 //   taskAssertionSigningInput -> dist/device-assertion.d.ts
 //   tenantId -> dist/tenant.d.ts
 //   tenantKey -> dist/tenant.d.ts
@@ -416,23 +403,6 @@
 //   resolveSystemTool -> dist/system-tool.d.ts
 //   spawnStartError -> dist/system-tool.d.ts
 //   systemExecutable -> dist/system-tool.d.ts
-// ==== @byok-sdk/core dist/agent-memory-intent.d.ts ====
-// support
-export interface AgentMemoryIntentDigestInput {
-    readonly tenantId: string;
-    readonly deviceId: string;
-    readonly intentId: string;
-    readonly agentRef: {
-        readonly agentId: string;
-        readonly profileRevision: string;
-    };
-    readonly path: string;
-    readonly operation: 'replace' | 'delete';
-    readonly baseRevision: string;
-    readonly targetRevision: string | null;
-    readonly approvalRef: string;
-}
-export declare function agentMemoryIntentOperationDigest(input: AgentMemoryIntentDigestInput): Promise<string>;
 // ==== @byok-sdk/core dist/attestation.d.ts ====
 import { z } from 'zod';
 export declare const DEVICE_PROOF_SCHEMA_ID = "byok-device-proof-v1";
@@ -1322,7 +1292,6 @@ export declare const CORE_ERROR_CODES: {
     readonly storage_reservation_expired: 'storage_reservation_expired';
     readonly storage_integrity_mismatch: 'storage_integrity_mismatch';
     readonly storage_write_suspended: 'storage_write_suspended';
-    readonly skill_pack_manifest_invalid: 'skill_pack_manifest_invalid';
     readonly skill_pack_frontmatter_invalid: 'skill_pack_frontmatter_invalid';
 };
 export type CoreErrorCode = (typeof CORE_ERROR_CODES)[keyof typeof CORE_ERROR_CODES];
@@ -1423,7 +1392,6 @@ export { InMemoryTruthStore } from './truth.js';
 export { InMemoryPresenceStore } from './presence.js';
 export { InMemoryObjectStore } from './blob.js';
 export { InMemoryQuotaStore } from './quota.js';
-export { InMemorySkillPackStore } from './skill-pack.js';
 export { InMemoryDeviceAssertionReplayAuthority } from './device-assertion-replay.js';
 export interface InMemoryCoreOptions {
     readonly objectBytes: InMemoryObjectBytes;
@@ -1502,16 +1470,6 @@ export declare class InMemoryQuotaStore implements QuotaStore {
     abortReservation(tenant: TenantId, reservationId: string): Promise<StorageReservation>;
     collectExpired(tenant: TenantId, input: QuotaCollectExpiredInput): Promise<CollectExpiredResult>;
 }
-// ==== @byok-sdk/core dist/in-memory/skill-pack.d.ts ====
-import { type SkillPackFileContent, type SkillPackListQuery, type SkillPackManifest, type SkillPackPublishInput, type SkillPackStore } from '../skill-pack.js';
-import { type TenantId } from '../tenant.js';
-export declare class InMemorySkillPackStore implements SkillPackStore {
-    #private;
-    publish(tenant: TenantId, input: SkillPackPublishInput): Promise<SkillPackManifest>;
-    get(tenant: TenantId, name: string): Promise<SkillPackManifest | undefined>;
-    list(tenant: TenantId, query: SkillPackListQuery): Promise<readonly SkillPackManifest[]>;
-    readFile(tenant: TenantId, name: string, path: string): Promise<SkillPackFileContent | undefined>;
-}
 // ==== @byok-sdk/core dist/in-memory/storage-ledger.d.ts ====
 import type { Clock } from '../stores.js';
 import type { ContentHash } from '../blob.js';
@@ -1576,8 +1534,8 @@ export { STORAGE_ERROR_CODES, STORAGE_ERROR_HTTP_STATUS, } from './quota.js';
 export type { QuotaStore, StorageErrorCode, StorageFinalizeInput, StorageFinalizeResult, StorageReservation, StorageReservationInput, StorageReservationState, StorageStatus, StorageWriteKind, StorageWritePosture, TenantStorageEntitlement, TenantStorageEntitlementInput, TenantStorageUsage, } from './quota.js';
 export { CAPABILITY_NAME_PATTERN, CapabilityDeclarationSchema, assertCapability, hasCapability, parseCapabilityDeclaration, } from './capabilities.js';
 export type { CapabilityDeclaration } from './capabilities.js';
-export { SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_FILE_PATH_PATTERN, SKILL_PACK_FORBIDDEN_FIELDS, SKILL_PACK_MANIFEST_SCHEMA_ID, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES, checkSkillPackEntry, checkSkillPackFileContent, checkSkillPackManifest, isSkillPackPathSafe, parseLocalSkillEntry, parseSkillFrontmatter, parseSkillPackManifest, skillPackContentHashInput, } from './skill-pack.js';
-export type { LocalSkillEntry, SkillPackCheck, SkillPackFile, SkillPackFileContent, SkillPackListQuery, SkillPackManifest, SkillPackPublishInput, SkillPackStore, } from './skill-pack.js';
+export { SKILL_PACK_ENTRY_PATH, SKILL_PACK_FILE_MAX_BYTES, SKILL_PACK_FILE_PATH_PATTERN, SKILL_PACK_MAX_BYTES, SKILL_PACK_MAX_FILES, checkSkillPackFileContent, isSkillPackPathSafe, parseLocalSkillEntry, skillPackContentHashInput, } from './local-skill.js';
+export type { LocalSkillEntry, SkillPackCheck, SkillPackFile } from './local-skill.js';
 export { CORE_STORE_NAMES } from './stores.js';
 export type { Clock, CoreStoreName, CoreStores, MutableClock } from './stores.js';
 export { CORE_PORT_METHODS, } from './ports-contract.js';
@@ -1588,9 +1546,8 @@ export { authenticateTaskAssertion, TASK_ASSERTION_DOMAIN_PREFIX, TASK_ASSERTION
 export type { AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, DeviceAssertionClaims, DeviceAssertionDeviceRow, DeviceAssertionEnvelopeV1, DeviceAssertionExpectedBinding, DeviceAssertionReplayConsumeInput, DeviceAssertionReplayAuthority, DeviceAssertionVerifier, TaskAssertionAgentRef, TaskAssertionClaims, TaskAssertionEnvelopeV1, } from './device-assertion.js';
 export { PROVIDER_PROVISIONING_MAX_TTL_MS, PROVIDER_PROVISIONING_OPERATIONS, SealingPublicJwkSchema, assertProviderProvisioningConfigDigest, deriveSealingKeyId, openProviderProvisioningSecret, parseProviderProvisioningRequest, providerProvisioningRequestDigest, sealProviderProvisioningRequest, sealingKeyClaimCanonicalBytes, } from './sealed-provider-secret.js';
 export type { ProviderProvisioningExpectedProfile, ProviderProvisioningOperation, ProviderProvisioningRequestV1, SealingPublicJwk, WebCryptoKey, } from './sealed-provider-secret.js';
-export { agentMemoryIntentOperationDigest, } from './agent-memory-intent.js';
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
-export { IN_MEMORY_CLOCK_EPOCH, InMemoryBoardStore, InMemoryMailboxStore, InMemoryDeviceAssertionReplayAuthority, InMemoryObjectStore, InMemoryPresenceStore, InMemoryQuotaStore, InMemorySkillPackStore, InMemoryTruthStore, createInMemoryCoreStores, createInMemoryCoreCompositionWithClock, createMutableClock, } from './in-memory/index.js';
+export { IN_MEMORY_CLOCK_EPOCH, InMemoryBoardStore, InMemoryMailboxStore, InMemoryDeviceAssertionReplayAuthority, InMemoryObjectStore, InMemoryPresenceStore, InMemoryQuotaStore, InMemoryTruthStore, createInMemoryCoreStores, createInMemoryCoreCompositionWithClock, createMutableClock, } from './in-memory/index.js';
 export type { InMemoryCoreComposition, InMemoryCoreOptions } from './in-memory/index.js';
 export { assertCollectExpiredInput, CollectExpiredFailure } from './retention.js';
 export type { CollectExpiredInput, CollectExpiredCounts, CollectExpiredResult } from './retention.js';
@@ -1599,6 +1556,50 @@ export type { ObjectCollectExpiredInput } from './blob.js';
 export type { LocalStoreId, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
 export { InMemoryStorageLedger } from './in-memory/storage-ledger.js';
 export type { InMemoryObjectBytes } from './in-memory/blob.js';
+// ==== @byok-sdk/core dist/local-skill.d.ts ====
+import type { ContentHash } from './blob.js';
+export declare const SKILL_PACK_FILE_PATH_PATTERN: RegExp;
+export declare const SKILL_PACK_ENTRY_PATH = "SKILL.md";
+export declare const SKILL_PACK_FILE_MAX_BYTES = 262144;
+export declare const SKILL_PACK_MAX_BYTES = 4194304;
+export declare const SKILL_PACK_MAX_FILES = 128;
+export interface SkillPackFile {
+    readonly path: string;
+    readonly contentHash: ContentHash;
+    readonly byteSize: number;
+}
+export declare function skillPackContentHashInput(skill: {
+    readonly name: string;
+    readonly version: string;
+    readonly description: string;
+    readonly files: readonly SkillPackFile[];
+}): string;
+export type SkillPackCheck = {
+    readonly ok: true;
+    readonly bytes: number;
+} | {
+    readonly ok: false;
+    readonly reason: 'path-unsafe' | 'file-over-cap' | 'size-mismatch' | 'hash-mismatch';
+    readonly detail: string;
+};
+export declare function isSkillPackPathSafe(path: string): boolean;
+// support
+export interface ObservedSkillPackFile {
+    readonly byteSize: number;
+    readonly contentHash: ContentHash;
+}
+export declare function checkSkillPackFileContent(declared: SkillPackFile, observed: ObservedSkillPackFile): SkillPackCheck;
+// support
+export interface SkillFrontmatter {
+    readonly name: string;
+    readonly description: string;
+    readonly license?: string;
+}
+export interface LocalSkillEntry {
+    readonly frontmatter: SkillFrontmatter;
+    readonly entryText: string;
+}
+export declare function parseLocalSkillEntry(text: string): LocalSkillEntry;
 // ==== @byok-sdk/core dist/mailbox.d.ts ====
 import type { CollectExpiredInput, CollectExpiredResult } from './retention.js';
 import type { ContentHash } from './blob.js';
@@ -2501,100 +2502,6 @@ export declare function openProviderProvisioningSecret(input: {
     readonly request: ProviderProvisioningRequestV1;
     readonly recipient: ProviderSecretRecipient;
 }): Promise<string>;
-// ==== @byok-sdk/core dist/skill-pack.d.ts ====
-import { z } from 'zod';
-import { type ContentHash } from './blob.js';
-import type { TenantId } from './tenant.js';
-export declare const SKILL_PACK_MANIFEST_SCHEMA_ID = "byok-skill-pack-v1";
-export declare const SKILL_PACK_FILE_PATH_PATTERN: RegExp;
-export declare const SKILL_PACK_ENTRY_PATH = "SKILL.md";
-export declare const SKILL_PACK_FILE_MAX_BYTES = 262144;
-export declare const SKILL_PACK_MAX_BYTES = 4194304;
-export declare const SKILL_PACK_MAX_FILES = 128;
-export declare const SKILL_PACK_FORBIDDEN_FIELDS: readonly ['exec', 'command', 'entrypoint', 'run', 'script', 'shell', 'env', 'environment', 'credential', 'credentials', 'secret', 'secrets', 'token', 'apiKey', 'api_key', 'allowedTools', 'allowed-tools', 'hooks', 'preinstall', 'postinstall'];
-// support
-export declare const SkillPackFileSchema: z.ZodObject<{
-    path: z.ZodString;
-    contentHash: z.ZodPipe<z.ZodString, z.ZodTransform<ContentHash, string>>;
-    byteSize: z.ZodNumber;
-}, z.core.$strict>;
-export type SkillPackFile = z.infer<typeof SkillPackFileSchema>;
-// support
-export declare const SkillPackManifestSchema: z.ZodObject<{
-    schema: z.ZodLiteral<"byok-skill-pack-v1">;
-    name: z.ZodString;
-    version: z.ZodString;
-    description: z.ZodString;
-    files: z.ZodArray<z.ZodObject<{
-        path: z.ZodString;
-        contentHash: z.ZodPipe<z.ZodString, z.ZodTransform<ContentHash, string>>;
-        byteSize: z.ZodNumber;
-    }, z.core.$strict>>;
-    contentHash: z.ZodPipe<z.ZodString, z.ZodTransform<ContentHash, string>>;
-}, z.core.$strict>;
-export type SkillPackManifest = z.infer<typeof SkillPackManifestSchema>;
-export declare function parseSkillPackManifest(input: unknown): SkillPackManifest;
-export declare function skillPackContentHashInput(manifest: {
-    readonly name: string;
-    readonly version: string;
-    readonly description: string;
-    readonly files: readonly SkillPackFile[];
-}): string;
-// support
-export declare const SKILL_PACK_REJECTIONS: readonly ['path-unsafe', 'duplicate-path', 'entry-missing', 'file-count-over-cap', 'file-over-cap', 'pack-over-cap', 'size-mismatch', 'hash-mismatch', 'name-mismatch'];
-// support
-export type SkillPackRejection = (typeof SKILL_PACK_REJECTIONS)[number];
-export type SkillPackCheck = {
-    readonly ok: true;
-    readonly bytes: number;
-} | {
-    readonly ok: false;
-    readonly reason: SkillPackRejection;
-    readonly detail: string;
-};
-export declare function isSkillPackPathSafe(path: string): boolean;
-export declare function checkSkillPackManifest(manifest: SkillPackManifest): SkillPackCheck;
-// support
-export interface ObservedSkillPackFile {
-    readonly byteSize: number;
-    readonly contentHash: ContentHash;
-}
-export declare function checkSkillPackFileContent(declared: SkillPackFile, observed: ObservedSkillPackFile): SkillPackCheck;
-// support
-export interface SkillFrontmatter {
-    readonly name: string;
-    readonly description: string;
-    readonly license?: string;
-}
-export interface LocalSkillEntry {
-    readonly frontmatter: SkillFrontmatter;
-    readonly entryText: string;
-}
-export declare function parseSkillFrontmatter(text: string): SkillFrontmatter;
-export declare function parseLocalSkillEntry(text: string): LocalSkillEntry;
-export declare function checkSkillPackEntry(manifest: SkillPackManifest, entryText: string): SkillPackCheck;
-export interface SkillPackFileContent {
-    readonly path: string;
-    readonly contentHash: ContentHash;
-    readonly byteSize: number;
-    readonly content: string;
-}
-export interface SkillPackPublishInput {
-    readonly manifest: SkillPackManifest;
-    readonly files: readonly {
-        readonly path: string;
-        readonly content: string;
-    }[];
-}
-export interface SkillPackListQuery {
-    readonly limit?: number;
-}
-export interface SkillPackStore {
-    publish(tenant: TenantId, input: SkillPackPublishInput): Promise<SkillPackManifest>;
-    get(tenant: TenantId, name: string): Promise<SkillPackManifest | undefined>;
-    list(tenant: TenantId, query: SkillPackListQuery): Promise<readonly SkillPackManifest[]>;
-    readFile(tenant: TenantId, name: string, path: string): Promise<SkillPackFileContent | undefined>;
-}
 // ==== @byok-sdk/core dist/sqlite-node.d.ts ====
 import type { DatabaseSync } from 'node:sqlite';
 export declare const SQLITE_USER_OBJECT = "substr(name, 1, 7) <> 'sqlite_'";
@@ -2643,7 +2550,6 @@ import type { BoardStore } from './board.js';
 import type { MailboxStore } from './mailbox.js';
 import type { ObjectStore } from './blob.js';
 import type { QuotaStore } from './quota.js';
-import type { SkillPackStore } from './skill-pack.js';
 import type { TruthStore } from './truth.js';
 export interface Clock {
     now(): Date;
@@ -2659,9 +2565,8 @@ export interface CoreStores {
     readonly presence: PresenceStore;
     readonly objects: ObjectStore;
     readonly quota: QuotaStore;
-    readonly skillPacks: SkillPackStore;
 }
-export declare const CORE_STORE_NAMES: readonly ['mailbox', 'board', 'truth', 'presence', 'objects', 'quota', 'skillPacks'];
+export declare const CORE_STORE_NAMES: readonly ['mailbox', 'board', 'truth', 'presence', 'objects', 'quota'];
 export type CoreStoreName = (typeof CORE_STORE_NAMES)[number];
 // ==== @byok-sdk/core dist/system-tool.d.ts ====
 export declare class SystemToolUnavailableError extends Error {

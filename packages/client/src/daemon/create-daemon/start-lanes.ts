@@ -1,9 +1,8 @@
 import { agentMemoryBackendProof, recoverAgentMemoryBackend } from './services.js';
-import { AGENT_MEMORY_INTENT_CAPABILITY, AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/protocol';
+import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/protocol';
 import { computeCapabilities } from './support.js';
 import { AgentHomeProjectionCompletionClient } from '../agent-home-projection-client.js';
 import { createProviderProvisioningNoticeProcessor } from '../provider-provisioning.js';
-import { createAgentMemoryIntentProcessor } from '../agent-memory-intent.js';
 import { InputPreparationCompletionClient } from '../input-preparation-completion-client.js';
 import { createRemoteInputPreparationHandler } from '../input-preparation-remote.js';
 import { HARNESS_SERVICE_TIER_CAPABILITY, INPUT_IMAGES_CAPABILITY, RUNTIME_ACCOUNTS_CAPABILITY } from '@byok-sdk/protocol/constants';
@@ -17,12 +16,12 @@ import type { StartRun } from './start-run.js';
  * hello capabilities and builds the notice processors, the input-preparation
  * lane, the sealed upload client and this start's sealed-task lane.
  */
-export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 'agentMemoryBackend' | 'agentMemoryIntentBackend' | 'record' | 'blobClient' | 'sealedRun' | 'harnesses'>) {
+export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 'agentMemoryBackend' | 'record' | 'blobClient' | 'sealedRun' | 'harnesses'>) {
   const {
-    adapters, config, agentHomeManager, agentContentReadPolicies, daemonState, observer,
+    adapters, config, agentHomeManager, agentContentReadPolicies, daemonState,
     inputPreparationLimits, sealIdentityOf,
   } = daemonScope;
-  const { agentMemoryBackend, agentMemoryIntentBackend, record, blobClient, sealedRun } = run;
+  const { agentMemoryBackend, record, blobClient, sealedRun } = run;
   const capabilities = computeCapabilities(
     adapters,
     config.agentHome !== undefined,
@@ -31,7 +30,6 @@ export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 
     agentContentReadPolicies,
     daemonState.inputPreparationService !== undefined,
     config.providerProvisioning !== undefined,
-    agentMemoryIntentBackend !== undefined,
     agentMemoryBackend !== undefined,
     { enabled: config.nativeSessions, sessionDir: config.piByokLauncher?.sessionDir },
   );
@@ -59,18 +57,6 @@ export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 
     tenantId: record.tenantId,
     deviceId: record.deviceId,
     handler: config.providerProvisioning,
-  });
-  // Constructed unconditionally so a stale notice is answered with a closed
-  // reason before any fetch: no transport → `transport_unconfigured`; no
-  // proven backend (the capability was not advertised) →
-  // `filesystem_unavailable`. Either keeps the mailbox row and the cursor.
-  const processAgentMemoryIntentNotice = createAgentMemoryIntentProcessor({
-    tenantId: record.tenantId,
-    deviceId: record.deviceId,
-    transport: config.agentMemoryIntents,
-    homes: agentHomeManager,
-    get backend() { return config.agentMemoryIntents === undefined ? undefined : agentMemoryBackendProof(daemonScope).backend; },
-    onIntegrity: (event) => observer.noteAgentMemoryIntentIntegrity(event),
   });
 
   /**
@@ -162,14 +148,13 @@ export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 
   daemonState.acceptedHello = undefined;
   recoverAgentMemoryBackend(daemonScope, daemonState.blobLifecycleAbort!.signal, () => {
     const proven = agentMemoryBackendProof(daemonScope).status === 'proven';
-    const commitChanged = daemonScope.setHelloCapability(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, proven);
-    const intentChanged = daemonScope.setHelloCapability(AGENT_MEMORY_INTENT_CAPABILITY, proven && config.agentMemoryIntents !== undefined);
-    if (commitChanged || intentChanged) daemonState.connection?.refreshHello();
+    const changed = daemonScope.setHelloCapability(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, proven);
+    if (changed) daemonState.connection?.refreshHello();
     daemonScope.notifyCapabilitySettlement?.();
   });
   return {
     capabilities, agentHomeProjectionCompletion, processProviderProvisioningNotice,
-    processAgentMemoryIntentNotice, handleRemoteInputPreparation, opened,
+    handleRemoteInputPreparation, opened,
   };
 }
 

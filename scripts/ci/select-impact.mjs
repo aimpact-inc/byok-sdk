@@ -203,11 +203,6 @@ const sharedRuntimeHelpers = /^packages\/client\/src\/runtime\/(?:acp-terminal(?
 // selects that family.
 export const familyOwners = Object.freeze({
   'agent-memory-export-linux': [
-    /^examples\/host-execution-core\/src\/fixtures\/memory-restore-crash\.ts$/,
-    // #1106: the K4 memory source now lives in the server execution core.
-    /^packages\/server\/src\/execution-core\/memory(?:-restore)?\.ts$/,
-    /^examples\/host-execution-core\/src\/memory-restore\.test\.ts$/,
-    /^examples\/host-execution-core\/src\/memory-linux\.test\.ts$/,
     /^packages\/client\/src\/daemon\/agent-memory-(?:export|filesystem|fs-helper)\.ts$/,
     /^packages\/client\/src\/__tests__\/agent-memory-export[^/]*$/,
   ],
@@ -224,8 +219,6 @@ export const familyOwners = Object.freeze({
     /^packages\/client\/src\/__tests__\/(?:agent-memory|agent-home-directory-barrier|daemon-conn-hello-capabilities)[^/]*$/,
     // daemon-conn-hello-capabilities' win32 branch spawns through this fixture; only this Windows leg runs it.
     /^packages\/client\/src\/__tests__\/fixtures\/script-command\.ts$/,
-    // #605 W5: the power-cut harness modules live in their own directory.
-    /^packages\/client\/src\/__tests__\/agent-memory-powercut\//,
   ],
   'execution-recovery-native': [
     /^packages\/client\/src\/(?:daemon\/journal|util\/sqlite-support\.ts)/,
@@ -735,8 +728,7 @@ export function selectImpact(paths, context = {}) {
     if (path === 'packages/client/scripts/packed-cli-mcp-smoke.mjs' || path === 'packages/client/scripts/fixtures/packed-cli-mcp-codex.mjs') {
       dirs.add('packages/client'); families.add('npm-release-pack'); continue;
     }
-    // #605 L2: the standalone verifier builds its pinned fixture itself.
-    // run-targeted executes it with Node in the existing targeted job.
+    // The removed A7 harness stays an input of the PR and push that deleted it.
     if (/^scripts\/agent-memory-a7\/(?:(?:bridge|evidence|run|verify|verifier\.test)\.mjs|result\.schema\.json)$/.test(path)) {
       scripts = true; continue;
     }

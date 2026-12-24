@@ -355,14 +355,8 @@ export interface McpToolsetReloadReceipt {
   toolsets: readonly Readonly<McpToolsetStatus>[];
 }
 
-/**
- * One configured local skill source behind a logical `SkillId`.
- * Strict closed union: either an absolute path to a `SKILL.md` file or skill
- * directory, or an installed skill-pack name in the daemon's store.
- */
-export type SkillSource =
-  | { readonly path: string }
-  | { readonly pack: string };
+/** One configured local skill behind a logical `SkillId`: the absolute path of a `SKILL.md` file or skill directory. */
+export type SkillSource = { readonly path: string };
 
 /** Content-addressed status for one verified skill in the local registry. */
 export interface SkillEntryStatus {
@@ -371,7 +365,6 @@ export interface SkillEntryStatus {
   readonly name: string;
   readonly description: string;
   readonly contentHash: ContentHash;
-  readonly packVersion?: string;
   readonly status: 'verified';
 }
 
@@ -394,10 +387,9 @@ export interface SkillReloadReceipt {
 /** Compact, redacted status for one verified skill carried over local control IPC. */
 export interface ControlSkillEntryStatus {
   readonly id: SkillId;
-  readonly sourceKind: 'path' | 'pack';
+  readonly sourceKind: 'path';
   readonly name: string;
   readonly contentHash: ContentHash;
-  readonly packVersion?: string;
   readonly status: 'verified';
 }
 

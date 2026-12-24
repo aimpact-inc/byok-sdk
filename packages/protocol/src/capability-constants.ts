@@ -41,11 +41,8 @@ export const HOST_MCP_TASK_CONTEXT_CAPABILITY = 'host-mcp-task-context' as const
 /** Device capability required before a Host may enqueue `provider.provisioning.available`. */
 export const PROVIDER_PROVISIONING_CAPABILITY = 'provider-provisioning.v1' as const;
 
-/** Device capability required before a Host may enqueue `agent.memory.intent.available`. */
+/** Device capability for `agent.memory.intent.available`. Wire v9 keeps the name; no device advertises it. */
 export const AGENT_MEMORY_INTENT_CAPABILITY = 'agent-memory-intent.v1' as const;
-
-/** Capability required before the optional hosted Agent-memory projection can be used. */
-export const AGENT_MEMORY_PROJECTION_CAPABILITY = 'agent.memory.projection' as const;
 
 /** Device capability required before an ordinary Agent offer may carry `agentMemory`. */
 export const AGENT_MEMORY_SELECTION_CAPABILITY = 'agent-memory-selection' as const;

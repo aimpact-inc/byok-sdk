@@ -174,8 +174,7 @@ or corrupt root fails closed. Missing explicit assets report a product deploymen
 error directing the Host to `copyAgentMemoryHelperAssets`. This checks deployment
 integrity, not signer identity. No helper path or digest
 override is exposed. Without this option, installed SDK asset resolution stays
-in effect. On Windows x64 the helper admits recall, save, projection and export.
-It does not advertise Host-approved memory intents (`agentMemoryIntents`).
+in effect. On Windows x64 the helper admits recall, save and export.
 
 Pi uses the same re-entry: each Pi launch starts
 `<executable> [<entry>] __byok_sdk_helper <pi-rpc|pi-prepared|pi-durable>`.
@@ -544,10 +543,7 @@ one Agent may run concurrently in the same canonical home, while the same
 session remains serialized. Fresh
 tasks bind their task-scoped admission lease to the runtime-created session
 before the SDK exposes that session. Shared `.byok` metadata mutations use a
-short per-home gate. Agent-memory hosted projection serializes the complete
-close-time outbox transaction per home because its durable outbox is one CAS
-authority; the publish wait remains timeout-bounded and does not serialize the
-sessions' runtime execution. The process-owned home activity marker remains
+short per-home gate. The process-owned home activity marker remains
 held until the final active session exits so relocation stays fail-closed. A
 second daemon process remains excluded by that marker; cross-process session
 multiplexing is not provided. Agent files
@@ -613,9 +609,7 @@ This controls SDK task memory tools, not filesystem permissions. Agent-home
 initialization and leases remain unchanged; a runtime's native filesystem tools
 can still access files. `off` also removes the Agent memory guidance from Agent
 task instructions: a writer gets no memory lines, and a `memory-reader` Attempt
-keeps only the line that puts its result in the final reply. Explicit
-`agentMemory` hosted projection and `agentMemoryIntents` transports are
-independent opt-ins with their existing platform checks. Omission of the switch
+keeps only the line that puts its result in the final reply. Omission of the switch
 preserves current behavior. An ordinary Agent offer can also select the memory
 of one task (see the next section).
 
@@ -701,8 +695,7 @@ The daemon reports `unavailable` for one of these reasons:
   `@byok-sdk/client` package (`dist/native/agent-memory-fs`). A single-file
   bundle or SEA that ships without `node_modules` cannot resolve that package. A
   source build without `bun run build:release` has no helper. A missing helper
-  is not a construction error, unless the Host also sets `agentMemory`,
-  `agentMemoryIntents` or `agentMemoryExport`.
+  is not a construction error, unless the Host also sets `agentMemoryExport`.
 - Linux: the native backend needs `/proc/self/fd`. A sandbox or container
   without it cannot admit memory.
 
@@ -782,8 +775,8 @@ re-signing is allowed. The helper requires strict `F_FULLFSYNC` on the home
 volume. Windows x64 uses the same helper (`pe-content-v1` digest, Authenticode
 re-signing allowed) on local NTFS only. Each Windows write flushes its file and its
 directory. The SDK does not claim that a write survives an OS crash or power
-loss on Windows, so a Windows daemon does not advertise memory intents. The
-ordinary `bun run build` needs only the JavaScript toolchain. The SDK release
+loss on Windows, so a Windows daemon does not advertise
+`agent-memory-commit-on-success`. The ordinary `bun run build` needs only the JavaScript toolchain. The SDK release
 includes all three native Rust helper builds. For a source release, set
 `BYOK_AGENT_MEMORY_HELPER_INPUT` to the absolute directory of verified native
 build inputs and run `bun run build:release`. It stages and verifies the
@@ -794,16 +787,13 @@ See the [source build instructions](../../docs/adr/ADR-0067-agent-memory-filesys
 On macOS the Agent home must be on a local volume. The helper reads the
 `fstatfs` flags of the pinned home handle. A volume without `MNT_LOCAL`, for
 example an SMB, NFS or AFP mount, fails the helper open with `unsafe_root`.
-A failed query fails the same way. Memory recall and save, projection and
-export then fail, and the daemon does not advertise memory intents. Move such a
+A failed query fails the same way. Memory recall, save and export then
+fail, and the daemon does not advertise `agent-memory-commit-on-success`. Move such a
 home to a local volume. A mount below the home, for example a network volume
 over `notes`, fails each memory operation that reaches it with `unsafe_path`.
 Move such a mount out of the home.
 
 Runtime dependencies, code-generation evidence and size budgets are recorded in the [entry dependency contract](../../README.md#entry-dependencies).
-
-Hosted projection is not on this entry. An embedded host gets the local
-snapshot and no way to send it anywhere from this package.
 
 The base `AgentMemoryError` and `AgentMemoryValidationError`, and
 `validateAgentMemoryPath`, come from `@byok-sdk/protocol/agent-memory`, so `instanceof`

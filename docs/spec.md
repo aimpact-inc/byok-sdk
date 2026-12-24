@@ -2814,9 +2814,8 @@ next to them. It holds no scope key in plaintext, so it cannot open them.
 - v1 seals `task-input` and `task-output`. v2 (#1045) adds `agent-message`,
   the body of the task's Agent message, which the cloud hands to
   `agentMessage.consumeSealed`, and `memory-projection`, which moves the
-  terminal's memory evidence into the `task-output` ciphertext. A memory
-  projection grant with `sealing` seals the hosted snapshot under an Agent
-  memory scope. The form is frozen: a task or grant that seals a category
+  terminal's memory evidence into the `task-output` ciphertext. The form is
+  frozen: a task that seals a category
   refuses its plaintext form, and one that does not refuses the sealed form.
   Input preparation, drafts, egress payloads and truth `memory` records stay
   plaintext. A sealed task streams no draft.
@@ -3241,65 +3240,10 @@ all and writes no file. A declared server still receives the trailing context
 path. It names no file, so `requestTaskAssertion` refuses with
 `context_token_invalid`.
 
-## Skill pack delivery
-
-A SaaS product using this SDK can distribute curated, declarative content — an
-`agentskills.io`-compatible `SKILL.md` plus its static companion files — to the
-coding agents running on its users' machines. The channel is pull-based: a
-deployment publishes a tenant-scoped catalogue, and a paired device fetches,
-verifies and installs from it. Nothing is pushed into a task.
-
-Availability is a declaration, not a discovery: a deployment that serves the
-channel names `skills.pack` in its capability declaration, and a device that
-does not read that name installs nothing and reports why. There is no probing of
-endpoints and no interpretation of status codes.
-
-A skill pack carries content and nothing else. Its manifest has no field for a
-command, an entrypoint, a hook, an environment variable, or a credential, and a
-manifest carrying one is rejected rather than ignored. The same rule applies to
-the `SKILL.md` frontmatter, which may declare only a name, a description and a
-license (the terms a published skill is shared under; it asks nothing of a
-runtime, #2896). A frontmatter value is one line: plain, single-quoted (`''` is
-a quote) or double-quoted (`\"` and `\\` are the only escapes). A local skill
-folder may also declare `compatibility`, `metadata` and `allowed-tools`; the
-daemon cuts them out before a runtime sees the file.
-
-A pack holds at most 128 files and 4 MiB in total, 256 KiB per file
-(`SKILL_PACK_MAX_FILES`, `SKILL_PACK_MAX_BYTES`, `SKILL_PACK_FILE_MAX_BYTES`).
-Each path segment starts with a letter, a digit or `_` and holds only those,
-`.` and `-`, so `__init__.py` passes while `..`, dotfiles and option-like
-names do not. The limits hold Anthropic's published Excel, Word and
-PowerPoint skills (owner decision 2026-12-08, #2896).
-This is the credential-isolation boundary stated in a second place: the channel
-cannot deliver something to execute, so no downstream host has to decide whether
-to execute it.
-
-Every limit the channel declares is enforced where the bytes arrive. The device
-checks each file's path against a relative-path rule that cannot express a
-parent-directory hop or an absolute path, measures each file and the pack total
-in bytes against fixed caps, verifies each file's sha256 against the manifest,
-re-derives the pack's own content hash from its file rows, and validates the
-entry file's frontmatter. Any failure refuses the whole pack; there is no
-partial install and no degraded mode.
-
-An installed pack lives in the SDK's own store under
-`<dataDir>/skill-packs/<name>/<content-hash>/`, with a `lock.json` recording the
-content hash, the source deployment, the install time, and the file list, plus
-an append-only audit line for each install, refusal, and projection. Because the
-revision directory is content-addressed and the lock is written last, a
-re-install of unchanged content is a no-op and an interrupted install never
-replaces a working pack.
-
-Where a vendor CLI keeps its skills is host policy, not SDK policy. The SDK owns
-its store and exposes two calls — list what is installed, and project one pack
-into a directory the host names. Projection copies bytes rather than linking
-them, and re-verifies each file against the lock on the way out; the SDK never
-writes into `~/.claude/skills` or any equivalent directory on a host's behalf.
-
 ## Task-scoped skills
 
 A SaaS task may require one or more host-configured skills without putting
-local paths, pack names, or skill files on the SaaS wire. The Agent offer names
+local paths or skill files on the SaaS wire. The Agent offer names
 them in its optional `requiredSkills` field: 1–16 unique logical `SkillId`
 values (`1–128` characters, `/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/u`, the same
 vocabulary as `ToolsetId`). The field is a gated wire addition: the server and
@@ -3318,30 +3262,34 @@ update the registry through `Daemon.status().skills` and
 
 The device operator configures logical ids in `DaemonConfig.skills:
 Record<SkillId, SkillSource>` (at most `CONFIGURED_SKILLS_MAX_ITEMS = 64`),
-where each `SkillSource` is either `{ path }` (an absolute path to a `SKILL.md`
-file or skill directory) or `{ pack }` (an installed skill-pack name). Registry
-construction and reload are synchronous so `createDaemon` stays synchronous;
-same-content reload is a no-op and an invalid reload keeps the previous
-snapshot.
+where each `SkillSource` is `{ path }`, an absolute path to a `SKILL.md` file or
+skill directory. The local library is the only source of skills: a Host cannot
+send skill content to a device. Registry construction and reload are synchronous
+so `createDaemon` stays synchronous; same-content reload is a no-op and an
+invalid reload keeps the previous snapshot.
 
-Skill content follows the skill-pack content-only rules everywhere: `SKILL.md`
-frontmatter declares only `name`, `description` and an optional `license`; executable, entrypoint,
-hook, environment and credential fields are rejected. A `{ path }` source may
-also declare the other public Agent Skills fields, `compatibility`, `metadata`
-and `allowed-tools`. They never take effect: projection writes the `SKILL.md`
+A skill carries content and nothing else. `SKILL.md` frontmatter declares `name`,
+`description` and an optional `license` (the terms a published skill is shared
+under, #2896); executable, entrypoint, hook, environment and credential fields
+are rejected. A value is one line: plain, single-quoted (`''` is a quote) or
+double-quoted (`\"` and `\\` are the only escapes). A skill may also declare the
+other public Agent Skills fields, `compatibility`, `metadata` and
+`allowed-tools`. They never take effect: projection writes the `SKILL.md`
 without them, because a runtime reads that file itself and would honor
-`allowed-tools`. A `{ pack }` source with one of them is rejected. In all sources,
-relative-path safety plus per-file and total byte caps are enforced where bytes
-are read.
+`allowed-tools`.
+
+A skill holds at most 128 files and 4 MiB in total, 256 KiB per file
+(`SKILL_PACK_MAX_FILES`, `SKILL_PACK_MAX_BYTES`, `SKILL_PACK_FILE_MAX_BYTES`).
+Each path segment starts with a letter, a digit or `_` and holds only those,
+`.` and `-`, so `__init__.py` passes while `..`, dotfiles and option-like
+names do not. The limits hold Anthropic's published Excel, Word and
+PowerPoint skills (owner decision 2026-12-08, #2896). Paths and sizes are
+checked where the bytes are read.
 
 Each validated registry snapshot locks the actual bytes to project, not mutable
 names: every resolved skill records its canonical relative file list, per-file
-SHA-256 and byte length, and an aggregate content hash. A `{ pack }` source
-pins the exact installed content-hash revision directory
-(`<dataDir>/skill-packs/<name>/<content-hash>/`), never the mutable name lock.
-The registry revision changes only when effective content changes. Retention of
-older pack revisions is unchanged in v1; if a pinned directory is removed
-outside the daemon, pre-claim projection declines.
+SHA-256 and byte length, and an aggregate content hash. The registry revision
+changes only when effective content changes.
 
 ### Pre-claim admission, projection, and lane rules
 
@@ -3356,9 +3304,7 @@ snapshot into a task-scoped directory under `<index>-<id>` subdirectories (so
 no Windows reserved device name becomes a directory segment), re-verifying
 every file's byte length and SHA-256 against the snapshot. Missing or modified
 bytes decline non-retryably before claim rather than running new content under
-an earlier snapshot's revision. Pack-backed projection waits for the shared
-`skill-pack-store` gate within the offer's startup deadline. A store that
-remains busy produces a retryable pre-claim decline. The daemon passes `{ id, name, description, dir }[]`
+an earlier snapshot's revision. The daemon passes `{ id, name, description, dir }[]`
 to the adapter at start. Skills are forbidden in the internal dreaming `memory`
 lane. User-level skills keep loading beside Host
 skills; `isolation.userSkills` stays a fixed adapter fact with no per-task wire
@@ -3388,8 +3334,7 @@ on ordinary `memory-reader` offers (ADR-058 D1).
 There is no compatibility path for the older skill seams:
 `runtimes.pi.agentSkillPaths` and `PiAdapterOptions.agentSkillPaths` are
 removed (a Host wanting a skill in every task lists it in its templates), and
-`projectSkillPack` folds into pre-claim projection while `installSkillPacks`
-continues to populate the store referenced by `{ pack }` sources.
+so are the skill packs that a Host published and a device installed.
 
 ### K8 Bot skills
 
@@ -4579,8 +4524,7 @@ Local Host memory export is a separate, explicitly enabled in-process API.
 is absent. It does not add a control socket command, wire capability, upload,
 restore, task, runtime, or projection callback. The daemon need not be started
 or paired. The Host owns authorization, destination, encryption, and retention
-of the returned raw content; it must never pass this result to the redacted
-projection port or log its contents.
+of the returned raw content; it must never log its contents.
 
 Export validates the complete requested AgentRef and holds the existing
 canonical-home writer lease through capture and helper shutdown. A competing
@@ -4609,7 +4553,7 @@ Memory names are the same on every platform. A path segment may not be a
 Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`),
 with or without an extension, and may not end in `.`. Below `notes`, two names
 in one directory may not differ only in ASCII letter case; an existing name
-with upper case stays usable while it has no such pair. Recall, save, intents
+with upper case stays usable while it has no such pair. Recall, save
 and observation refuse such a path and a file with more than one hard link.
 When two such names already exist, both are refused. Capture leaves all of
 these entries out, and they still count toward the 512-entry bound. Capture
@@ -4627,30 +4571,17 @@ acquiring, after initialization, between file reads, and before return; it does
 not interrupt an in-flight native filesystem call. Helper and lease cleanup run
 on success, abort, and error. This API alone makes no cross-device restore claim.
 
-Host-approved memory intents are another task-free control. The Host approves
-one exact `replace` or `delete` of one memory file and remains the only approval
-authority; the device-local `MEMORY.md` and `notes/**` remain the only memory
-content authority. Cloud admits the strict `{ intentId, agentRef }` notice only
-for a device whose durable capability snapshot carries `agent-memory-intent.v1`
-and that is not revoked, and it keeps no intent receipt. The embedded server exposes
-`enqueueAgentMemoryIntentNotice(deviceId, input)` with the same admission and
-deduplication rules, binding its own tenant. It adds no Host approval or completion
-route. The daemon fetches the
-immutable intent over the Host's own device-authenticated transport. It binds
-the intent to the notice Agent and to its own enrolled tenant and device
-through the recomputed `operationDigest`, and it applies the existing sha256
-CAS at most once under the task-free Agent-home lease. The ledger
-`.byok/agent-memory-intents-v1.json` makes `applying` durable before the CAS.
-The CAS directory fsync is strict. If it fails after the rename, the terminal
-is `uncertain`, never `applied`.
-The ledger makes the terminal durable before the content-free completion, and makes
-`ackedAt` durable after the Host readback matches. Only then does the cursor
-advance. A leftover `applying` record is reported `uncertain` and never
-re-executed. Busy, fetch, readback, identity or I/O failures leave the cursor
-in place. The capability is advertised only on a backend whose ledger write
+Only the Agent's own tasks and dreaming change an Agent's memory (#3503). The Host
+has no command that changes or restores it, and the device sends no copy of it to
+the Host. A leftover `agent.memory.intent.available` notice is acknowledged and
+does nothing (`docs/protocol.md` §2.4). A home of an earlier release can still
+hold `.byok/agent-memory-intents-v1.json` and
+`.byok/agent-memory-redacted-outbox-v2.json`; no code reads or deletes them.
+
+`agent-memory-commit-on-success` is advertised only on a backend whose write
 provably includes a directory barrier. Linux uses its native descriptor backend.
 macOS uses the SDK release helper on a volume that accepts strict `F_FULLFSYNC`.
-Windows does not advertise: its helper backend has no strict ledger barrier
+Windows does not advertise it: its helper backend has no strict ledger barrier
 (see below). The macOS helper uses `F_FULLFSYNC` for temporary
 files and pinned parent directories. It never falls back to ordinary `fsync`.
 Before advertising, the daemon opens the helper on the actual home volume.
@@ -4660,9 +4591,9 @@ same-file checks, each open reads the `fstatfs` flags of the pinned root
 handle, not the path. A volume without `MNT_LOCAL`, for example an SMB, NFS or
 AFP mount, fails the open with `unsafe_root` before any chain barrier. A failed
 query also fails the open. On a remote mount, `F_FULLFSYNC` and rename
-durability depend on the server. On such a home each memory recall or save,
-the hosted projection and the task-free export fail, and the daemon does not
-advertise `agent-memory-intent.v1`. Each operation below the root also
+durability depend on the server. On such a home each memory recall or save and
+the task-free export fail, and the daemon does not
+advertise `agent-memory-commit-on-success`. Each operation below the root also
 requires every directory and file on its path to be on the device of its
 parent directory. The helper compares the `lstat` device before it opens the
 entry. A mount below the home, for example a network volume over `notes`,
@@ -4684,10 +4615,9 @@ instruction keeps only the line that puts the result in the final reply. Under
 example macOS or Windows x64 without the release helper, or Windows arm64): that guidance is the
 file-based memory that existed before the memory MCP. This switch does not
 change the wire, Agent-home initialization/leases, runtime filesystem
-authority, or the explicit hosted projection and memory intent transport
-opt-ins. An off switch alone does not resolve native helper assets; configured
-projection/intents still require their existing helper and platform proofs. An
-explicit `agentMemoryHelperAssetRoot` is always validated at daemon
+authority, or the explicit memory export opt-in. An off switch alone does not
+resolve native helper assets; a configured export still requires its helper and
+platform proof. An explicit `agentMemoryHelperAssetRoot` is always validated at daemon
 construction, independent of `off`: an invalid root fails construction, and a
 valid root is read and digested once, even when no task opens the helper.
 
@@ -4805,8 +4735,8 @@ Attempt wrote. A reader never restores, because it runs beside a writer. Nothing
 is restored without a start copy or without the memory filesystem (a native
 Linux descriptor backend or the release helper). A failed compare-and-swap is
 audited and not retried, and a crash before the restore loses the copy. On a
-daemon that carries the file, the next fresh task then fails until a Host intent
-or a write task with `agentMemory: 'none'` repairs it. The compare hashes raw
+daemon that carries the file, the next fresh task then fails until
+a write task with `agentMemory: 'none'` repairs it. The compare hashes raw
 bytes, with no size limit and no UTF-8 requirement, so the restore handles a file
 of any size, on both backends. See
 [protocol.md §2.2](protocol.md#22-task-free-agent-home-projection) for the repair
@@ -4840,8 +4770,7 @@ only on macOS (Darwin arm64/x64) and Windows x64; omit it on Linux and Windows
 arm64. A configured
 root on other platforms is rejected. Failed copies remove files created by the
 call and preserve any pre-existing empty destination directory.
-An explicit invalid root fails daemon construction even without a configured
-memory projection or intent feed. Resolution and every helper open verify the
+An explicit invalid root fails daemon construction. Resolution and every helper open verify the
 manifest metadata, source digest and both target digests against the committed
 release identity compiled into the SDK, and the binary against that identity's
 content digest. Assets must come from the same SDK build as the Host bundle.
@@ -4882,7 +4811,7 @@ algorithm, to equal the compiled pin. `copyAgentMemoryHelperAssets({ outDir, pla
 'win32' })` copies the Windows target and the manifest.
 
 On Windows x64 the daemon resolves and opens this helper. It admits memory
-recall and save, hosted projection and the task-free export. The helper accepts
+recall and save and the task-free export. The helper accepts
 an Agent home only on a local NTFS volume. It refuses a remote volume first,
 from the handle's device information, so an SMB share whose server reports NTFS
 also fails the open with `unsafe_root`; another file system fails the same way.
@@ -4892,25 +4821,20 @@ file and directory, so one file stays atomic under a process crash. Windows
 flushes the pinned home chain up to the explicit ancestor during `open`.
 The standalone `root-barrier` command is admitted on Darwin. Windows evidence
 covers process termination while the OS and storage keep running. The
-Windows helper intent backend therefore has `conflictProvesNoRename: true` and
-`strictLedgerBarrier: false`, and the daemon does not advertise
-`agent-memory-intent.v1` on Windows.
+Windows helper backend therefore has `strictLedgerBarrier: false`, and the daemon
+does not advertise `agent-memory-commit-on-success` on Windows.
 
 For Windows B, the accepted fault model S covers process crash, OS crash and
 power loss. Its proposed support domain is local NTFS on an explicit OS
 build with a normal user token and storage that honors full flush requests.
 SMB, synced directories and other file systems are excluded. Admission needs
 proof that ledger bytes, memory replace/delete results, required metadata,
-name changes and new parent directories survive that fault set. The order is
-durable applying, CAS, durable memory result, durable terminal, matching Host
-complete/readback, durable ackedAt, then cursor advance. A barrier error blocks
-the next step. Corrupt ledger recovery must fail closed. A file flush or
-visible readback alone does not prove that order. Windows B and
-`agent-memory-intent.v1` remain BLOCKED until the proof and recovery
+name changes and new parent directories survive that fault set. A barrier error
+blocks the next step. A file flush or visible readback alone does not prove that
+order. Windows B remains BLOCKED until the proof and recovery
 experiments pass. Windows x64 recall and save do not need B. Linux
 checks do not complete Q14's Windows requirement. The acceptance contract is
 `docs/adr/ADR-0042-windows-ntfs-ledger-barrier.md` sections 3 and 7.
-Wire and failure detail: `docs/protocol.md` §2.4.
 
 The daemon publishes the authenticated `conn.hello` capability snapshot as the
 first long-poll message; the hosted composition persists that snapshot before
@@ -7103,7 +7027,7 @@ wire contracts do not change.
 
 ### Client intermediate retention (#399)
 
-`DaemonConfig.storage` owns optional budget, scratchRoot, skillPackDataDirs and retention cadence/limits/expiring TTLs. Defaults: 15-minute sweeps, 5-minute pressure sweeps, 256 deletions, 10-second soft pass limit, runtime/old skill revisions 24 hours, daemon/home temps one hour, reader runs seven days, Agent result records seven days and 256 per home, confirmed journal receipts, session ledgers and terminal evidence 30 days, Pi BYOK session files 31 days. Every class declares a bound or an exemption (docs/host-local-storage-layout.md#retention-bounds). Agent result records are still swept under storage pressure. Home temps cannot be configured below one hour; confirmed journal TTL must exceed the seven-day mailbox redelivery window; the Pi session TTL must be at least the session-ledger TTL plus one day. Input preparation retains its own absolute artifact/record horizons and pins; only its timer moves to the unified sweeper. Current skill revisions are resolved from installer lock.json under a shared publication gate. One usage measurement visits at most 65,536 entries across the store, scratch, skill, Agent-home and Pi sessionDir roots in that order. Past that bound it stops: each class whose root it did not finish reports `truncated: true` with lower-bound `bytes`/`entries`, and a class whose roots it never reached is also `measured: false`. Pressure is computed from the lower-bound used bytes and the complete free-space reading; truncation alone neither latches emergency nor fails startup, and an error-free truncated measurement can clear an emergency latch. Real I/O, root identity, journal usage and free-space errors still fail closed.
+`DaemonConfig.storage` owns optional budget, scratchRoot and retention cadence/limits/expiring TTLs. Defaults: 15-minute sweeps, 5-minute pressure sweeps, 256 deletions, 10-second soft pass limit, runtime temps 24 hours, daemon/home temps one hour, reader runs seven days, Agent result records seven days and 256 per home, confirmed journal receipts, session ledgers and terminal evidence 30 days, Pi BYOK session files 31 days. Every class declares a bound or an exemption (docs/host-local-storage-layout.md#retention-bounds). Agent result records are still swept under storage pressure. Home temps cannot be configured below one hour; confirmed journal TTL must exceed the seven-day mailbox redelivery window; the Pi session TTL must be at least the session-ledger TTL plus one day. Input preparation retains its own absolute artifact/record horizons and pins; only its timer moves to the unified sweeper. One usage measurement visits at most 65,536 entries across the store, scratch, Agent-home and Pi sessionDir roots in that order. Past that bound it stops: each class whose root it did not finish reports `truncated: true` with lower-bound `bytes`/`entries`, and a class whose roots it never reached is also `measured: false`. Pressure is computed from the lower-bound used bytes and the complete free-space reading; truncation alone neither latches emergency nor fails startup, and an error-free truncated measurement can clear an emergency latch. Real I/O, root identity, journal usage and free-space errors still fail closed.
 
 Reader-run retention reads the complete session reference authority under the idle-home lease using the original pass inspection and soft-time budget. Only after a complete read does its 250 ms deletion window begin; deletion also consumes the remaining pass budget. An incomplete reference scan protects all reader runs in that home, without caching a partial map across passes. A slow home may therefore hold its maintenance lease for the remaining pass soft budget, delaying writer admission; a soft limit does not interrupt an outstanding filesystem call. Progress requires the full scan and some deletion work to fit in that budget.
 

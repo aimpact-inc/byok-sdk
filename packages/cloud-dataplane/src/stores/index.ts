@@ -61,8 +61,6 @@ export {
   PostgresStoreEpochUnsupportedError,
 } from './store-epoch.js';
 export { PostgresTaskSteerRefusalStore } from './steer-refusals.js';
-export { PostgresAgentMemoryProjectionStore } from './agent-memory-projection.js';
-export type { PostgresAgentMemoryProjectionStoreOptions } from './agent-memory-projection.js';
 export { PostgresTaskRedactionStore } from './task-redaction.js';
 export { PostgresE2eeMemberStore } from './e2ee-member.js';
 import { PostgresE2eeMemberStore } from './e2ee-member.js';

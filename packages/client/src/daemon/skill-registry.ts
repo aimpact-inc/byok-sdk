@@ -12,24 +12,17 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import {
-  CONTENT_HASH_PATTERN,
   SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_MAX_BYTES,
-  SKILL_PACK_FORBIDDEN_FIELDS,
-  SKILL_PACK_MANIFEST_SCHEMA_ID,
   SKILL_PACK_MAX_BYTES,
   SKILL_PACK_MAX_FILES,
-  checkSkillPackEntry,
   checkSkillPackFileContent,
-  checkSkillPackManifest,
   contentHash,
   isSkillPackPathSafe,
   parseLocalSkillEntry,
-  parseSkillFrontmatter,
-  parseSkillPackManifest,
   skillPackContentHashInput,
   type ContentHash,
-  type SkillPackManifest,
+  type LocalSkillEntry,
 } from '@byok-sdk/core';
 import {
   CONFIGURED_SKILLS_MAX_ITEMS,
@@ -44,22 +37,12 @@ import type {
 } from '../types.js';
 import { compareCodeUnits } from '../util/compare-code-units.js';
 import { sameContent } from '../util/file-state.js';
-import {
-  SKILL_PACKS_DIRNAME,
-  SKILL_PACK_LOCK_FILENAME,
-  SKILL_PACK_LOCK_SCHEMA,
-  SKILL_PACK_RESPONSE_MAX_BYTES,
-} from './skill-pack-installer.js';
 
 const MAX_SKILL_PATH_BYTES = 4096;
 const C0_CONTROL_PATTERN = /[\u0000-\u001f]/u;
-const SKILL_PACK_NAME_MAX_LENGTH = 64;
-const SKILL_PACK_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 const REVISION_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const FORBIDDEN_PROTOTYPE_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
-
-type SkillFrontmatter = ReturnType<typeof parseSkillFrontmatter>;
 
 export const SKILL_REGISTRY_ERROR_CODES = [
   'invalid_config',
@@ -76,8 +59,6 @@ export const SKILL_REGISTRY_ERROR_CODES = [
   'file_count_over_cap',
   'file_over_cap',
   'pack_over_cap',
-  'pack_not_installed',
-  'pack_corrupt',
   'io_error',
 ] as const;
 
@@ -113,11 +94,6 @@ export class SkillRevisionConflictError extends Error {
 
 export type SkillConfigInput = Record<string, SkillSource> | undefined;
 
-export interface SkillRegistryOptions {
-  /** Daemon store directory holding `<dataDir>/skill-packs/` for `{ pack }` sources. */
-  readonly dataDir?: string;
-}
-
 export interface PinnedSkillFile {
   readonly path: string;
   readonly sha256: ContentHash;
@@ -127,13 +103,10 @@ export interface PinnedSkillFile {
 export interface ResolvedSkillSnapshot {
   readonly id: SkillId;
   readonly source: SkillSource;
-  readonly sourceKind: 'file' | 'directory' | 'pack';
+  readonly sourceKind: 'file' | 'directory';
   readonly name: string;
   readonly description: string;
   readonly rootDir: string;
-  /** Canonical `<dataDir>/skill-packs` directory for `{ pack }` sources, used to lock store reads during projection. */
-  readonly packStoreRoot?: string;
-  readonly packVersion?: string;
   readonly files: readonly Readonly<PinnedSkillFile>[];
   readonly contentHash: ContentHash;
 }
@@ -142,16 +115,6 @@ export interface SkillRegistrySnapshot {
   readonly revision: string;
   readonly skills: ReadonlyMap<SkillId, ResolvedSkillSnapshot>;
   readonly configuredSkills: readonly SkillId[];
-}
-
-interface ResolvedPackData {
-  readonly name: string;
-  readonly description: string;
-  readonly rootDir: string;
-  readonly packStoreRoot: string;
-  readonly packVersion: string;
-  readonly files: readonly Readonly<PinnedSkillFile>[];
-  readonly contentHash: ContentHash;
 }
 
 function hashBytes(bytes: Uint8Array): ContentHash {
@@ -181,61 +144,43 @@ function validateSkillSource(skillId: SkillId, raw: unknown): SkillSource {
     }
   }
   const keys = Object.keys(record);
-  if (keys.length !== 1 || (keys[0] !== 'path' && keys[0] !== 'pack')) {
+  if (keys.length !== 1 || keys[0] !== 'path') {
     throw new SkillRegistryError(
       'invalid_config',
-      `DaemonConfig.skills.${skillId} must specify exactly one of { path } or { pack }`,
+      `DaemonConfig.skills.${skillId} must be exactly { path }`,
       { skillId },
     );
   }
-  if (keys[0] === 'path') {
-    const rawPath = record.path;
-    if (typeof rawPath !== 'string') {
-      throw new SkillRegistryError(
-        'path_not_absolute',
-        `DaemonConfig.skills.${skillId}.path must be a non-empty absolute path`,
-        { skillId },
-      );
-    }
-    if (C0_CONTROL_PATTERN.test(rawPath)) {
-      throw new SkillRegistryError(
-        'path_unsafe',
-        `DaemonConfig.skills.${skillId}.path must not contain C0 control characters`,
-        { skillId },
-      );
-    }
-    if (Buffer.byteLength(rawPath, 'utf8') > MAX_SKILL_PATH_BYTES) {
-      throw new SkillRegistryError(
-        'path_unsafe',
-        `DaemonConfig.skills.${skillId}.path must not exceed ${MAX_SKILL_PATH_BYTES} UTF-8 bytes`,
-        { skillId },
-      );
-    }
-    if (rawPath.trim().length === 0 || !path.isAbsolute(rawPath)) {
-      throw new SkillRegistryError(
-        'path_not_absolute',
-        `DaemonConfig.skills.${skillId}.path must be a non-empty absolute path`,
-        { skillId },
-      );
-    }
-    return Object.freeze({ path: rawPath });
-  }
-  const rawPack = record.pack;
-  if (
-    typeof rawPack !== 'string' ||
-    rawPack.length === 0 ||
-    rawPack.length > SKILL_PACK_NAME_MAX_LENGTH ||
-    !SKILL_PACK_NAME_PATTERN.test(rawPack) ||
-    !isSkillPackPathSafe(rawPack) ||
-    FORBIDDEN_PROTOTYPE_KEYS.has(rawPack)
-  ) {
+  const rawPath = record.path;
+  if (typeof rawPath !== 'string') {
     throw new SkillRegistryError(
-      'invalid_config',
-      `DaemonConfig.skills.${skillId}.pack must be a valid skill pack name`,
+      'path_not_absolute',
+      `DaemonConfig.skills.${skillId}.path must be a non-empty absolute path`,
       { skillId },
     );
   }
-  return Object.freeze({ pack: rawPack });
+  if (C0_CONTROL_PATTERN.test(rawPath)) {
+    throw new SkillRegistryError(
+      'path_unsafe',
+      `DaemonConfig.skills.${skillId}.path must not contain C0 control characters`,
+      { skillId },
+    );
+  }
+  if (Buffer.byteLength(rawPath, 'utf8') > MAX_SKILL_PATH_BYTES) {
+    throw new SkillRegistryError(
+      'path_unsafe',
+      `DaemonConfig.skills.${skillId}.path must not exceed ${MAX_SKILL_PATH_BYTES} UTF-8 bytes`,
+      { skillId },
+    );
+  }
+  if (rawPath.trim().length === 0 || !path.isAbsolute(rawPath)) {
+    throw new SkillRegistryError(
+      'path_not_absolute',
+      `DaemonConfig.skills.${skillId}.path must be a non-empty absolute path`,
+      { skillId },
+    );
+  }
+  return Object.freeze({ path: rawPath });
 }
 
 /**
@@ -247,14 +192,13 @@ function readPinnedRegularFileSync(
   absPath: string,
   maxBytes: number,
   skillId: SkillId,
-  missingCode: 'path_not_found' | 'pack_not_installed' | 'pack_corrupt',
 ): Buffer {
   let before: BigIntStats;
   try {
     before = lstatSync(absPath, { bigint: true });
   } catch (cause) {
     if (isErrno(cause, 'ENOENT')) {
-      throw new SkillRegistryError(missingCode, `skill ${JSON.stringify(skillId)} file not found: ${absPath}`, {
+      throw new SkillRegistryError('path_not_found', `skill ${JSON.stringify(skillId)} file not found: ${absPath}`, {
         skillId,
         cause,
       });
@@ -302,7 +246,7 @@ function readPinnedRegularFileSync(
       });
     }
     if (isErrno(cause, 'ENOENT')) {
-      throw new SkillRegistryError(missingCode, `skill ${JSON.stringify(skillId)} file disappeared: ${absPath}`, {
+      throw new SkillRegistryError('path_not_found', `skill ${JSON.stringify(skillId)} file disappeared: ${absPath}`, {
         skillId,
         cause,
       });
@@ -387,76 +331,7 @@ function readPinnedRegularFileSync(
   }
 }
 
-/**
- * Checks a directory chain below a host-selected root synchronously.
- * Ancestors above `root` may have platform aliases (e.g. macOS `/var`), while
- * `root` itself and every segment under `relative` must be real non-symlink
- * directories whose native realpaths stay pinned in place.
- */
-function checkedDirectorySync(
-  root: string,
-  relative: string,
-  skillId: SkillId,
-  missingCode: 'path_not_found' | 'pack_not_installed' | 'pack_corrupt',
-  notDirCode: 'unsupported_file_type' | 'pack_corrupt',
-): string {
-  const absoluteRoot = path.resolve(root);
-  const requireDir = (directory: string): void => {
-    let stats: BigIntStats;
-    try {
-      stats = lstatSync(directory, { bigint: true });
-    } catch (cause) {
-      if (isErrno(cause, 'ENOENT')) {
-        throw new SkillRegistryError(missingCode, `skill ${JSON.stringify(skillId)} directory not found: ${directory}`, {
-          skillId,
-          cause,
-        });
-      }
-      if (isErrno(cause, 'ENOTDIR')) {
-        throw new SkillRegistryError(notDirCode, `skill ${JSON.stringify(skillId)} has a non-directory ancestor: ${directory}`, {
-          skillId,
-          cause,
-        });
-      }
-      throw new SkillRegistryError('io_error', `failed to stat skill ${JSON.stringify(skillId)} directory ${directory}`, {
-        skillId,
-        cause,
-      });
-    }
-    if (stats.isSymbolicLink()) {
-      throw new SkillRegistryError('symlink_forbidden', `skill ${JSON.stringify(skillId)} refuses symbolic link ${directory}`, {
-        skillId,
-      });
-    }
-    if (!stats.isDirectory()) {
-      throw new SkillRegistryError(notDirCode, `skill ${JSON.stringify(skillId)} expected a directory at ${directory}`, {
-        skillId,
-      });
-    }
-  };
-
-  requireDir(absoluteRoot);
-  const canonicalRoot = realpathSync.native(absoluteRoot);
-  let directory = canonicalRoot;
-  for (const part of relative === '' ? [] : relative.split('/')) {
-    directory = path.join(directory, part);
-    requireDir(directory);
-    if (realpathSync.native(directory) !== directory) {
-      throw new SkillRegistryError(
-        'symlink_forbidden',
-        `skill ${JSON.stringify(skillId)} directory ${directory} resolves outside its checked chain`,
-        { skillId },
-      );
-    }
-  }
-  return directory;
-}
-
-function parseEntryFrontmatter(
-  entryBytes: Uint8Array,
-  skillId: SkillId,
-  parse: (text: string) => SkillFrontmatter = parseSkillFrontmatter,
-): { readonly text: string; readonly frontmatter: SkillFrontmatter } {
+function parseEntryFrontmatter(entryBytes: Uint8Array, skillId: SkillId): LocalSkillEntry['frontmatter'] {
   let text: string;
   try {
     text = UTF8_DECODER.decode(entryBytes);
@@ -468,7 +343,7 @@ function parseEntryFrontmatter(
     );
   }
   try {
-    return { text, frontmatter: parse(text) };
+    return parseLocalSkillEntry(text).frontmatter;
   } catch (cause) {
     throw new SkillRegistryError(
       'frontmatter_invalid',
@@ -478,18 +353,12 @@ function parseEntryFrontmatter(
   }
 }
 
-const localFrontmatter = (text: string): SkillFrontmatter => parseLocalSkillEntry(text).frontmatter;
-
 interface WalkedDirectory {
   readonly files: readonly Readonly<PinnedSkillFile>[];
   readonly entryBytes: Buffer;
 }
 
-function walkSkillDirectorySync(
-  canonicalRootDir: string,
-  skillId: SkillId,
-  missingCode: 'path_not_found' | 'pack_corrupt',
-): WalkedDirectory {
+function walkSkillDirectorySync(canonicalRootDir: string, skillId: SkillId): WalkedDirectory {
   const files: Readonly<PinnedSkillFile>[] = [];
   let totalBytes = 0;
   let entryBytes: Buffer | undefined;
@@ -512,7 +381,7 @@ function walkSkillDirectorySync(
         childStat = lstatSync(childAbs, { bigint: true });
       } catch (cause) {
         if (isErrno(cause, 'ENOENT')) {
-          throw new SkillRegistryError(missingCode, `skill ${JSON.stringify(skillId)} entry disappeared: ${relPosix}`, {
+          throw new SkillRegistryError('path_not_found', `skill ${JSON.stringify(skillId)} entry disappeared: ${relPosix}`, {
             skillId,
             cause,
           });
@@ -553,7 +422,7 @@ function walkSkillDirectorySync(
             { skillId },
           );
         }
-        const bytes = readPinnedRegularFileSync(childAbs, SKILL_PACK_FILE_MAX_BYTES, skillId, missingCode);
+        const bytes = readPinnedRegularFileSync(childAbs, SKILL_PACK_FILE_MAX_BYTES, skillId);
         totalBytes += bytes.byteLength;
         if (totalBytes > SKILL_PACK_MAX_BYTES) {
           throw new SkillRegistryError(
@@ -598,7 +467,7 @@ function walkSkillDirectorySync(
   return { files: Object.freeze(files), entryBytes };
 }
 
-function resolvePathSkillSync(skillId: SkillId, source: { readonly path: string }): ResolvedSkillSnapshot {
+function resolvePathSkillSync(skillId: SkillId, source: SkillSource): ResolvedSkillSnapshot {
   // Resolve removes trailing separators so POSIX lstat does not dereference a symlinked directory path ending in "/".
   const configuredPath = path.resolve(source.path);
   let rootStat: BigIntStats;
@@ -635,7 +504,7 @@ function resolvePathSkillSync(skillId: SkillId, source: { readonly path: string 
     }
     const canonicalFile = realpathSync.native(configuredPath);
     const rootDir = path.dirname(canonicalFile);
-    const entryBytes = readPinnedRegularFileSync(canonicalFile, SKILL_PACK_FILE_MAX_BYTES, skillId, 'path_not_found');
+    const entryBytes = readPinnedRegularFileSync(canonicalFile, SKILL_PACK_FILE_MAX_BYTES, skillId);
     const fileHash = hashBytes(entryBytes);
     const contentCheck = checkSkillPackFileContent(
       { path: SKILL_PACK_ENTRY_PATH, contentHash: fileHash, byteSize: entryBytes.byteLength },
@@ -648,7 +517,7 @@ function resolvePathSkillSync(skillId: SkillId, source: { readonly path: string 
         { skillId },
       );
     }
-    const { frontmatter } = parseEntryFrontmatter(entryBytes, skillId, localFrontmatter);
+    const frontmatter = parseEntryFrontmatter(entryBytes, skillId);
     const pinnedFile: Readonly<PinnedSkillFile> = Object.freeze({
       path: SKILL_PACK_ENTRY_PATH,
       sha256: fileHash,
@@ -686,8 +555,8 @@ function resolvePathSkillSync(skillId: SkillId, source: { readonly path: string 
   }
 
   const rootDir = realpathSync.native(configuredPath);
-  const { files, entryBytes } = walkSkillDirectorySync(rootDir, skillId, 'path_not_found');
-  const { frontmatter } = parseEntryFrontmatter(entryBytes, skillId, localFrontmatter);
+  const { files, entryBytes } = walkSkillDirectorySync(rootDir, skillId);
+  const frontmatter = parseEntryFrontmatter(entryBytes, skillId);
   const aggregateHash = hashBytes(
     Buffer.from(
       skillPackContentHashInput({
@@ -711,210 +580,7 @@ function resolvePathSkillSync(skillId: SkillId, source: { readonly path: string 
   });
 }
 
-function parsePackLockToManifest(rawLock: unknown, packName: string, skillId: SkillId): SkillPackManifest {
-  if (rawLock === null || typeof rawLock !== 'object' || Array.isArray(rawLock)) {
-    throw new SkillRegistryError('pack_corrupt', `installed skill pack ${JSON.stringify(packName)} lock is not an object`, {
-      skillId,
-    });
-  }
-  const lock = rawLock as Record<string, unknown>;
-  for (const field of SKILL_PACK_FORBIDDEN_FIELDS) {
-    if (Object.prototype.hasOwnProperty.call(lock, field)) {
-      throw new SkillRegistryError(
-        'pack_corrupt',
-        `installed skill pack ${JSON.stringify(packName)} lock carries forbidden field ${JSON.stringify(field)}`,
-        { skillId },
-      );
-    }
-  }
-  if (
-    lock.schema !== SKILL_PACK_LOCK_SCHEMA ||
-    lock.name !== packName ||
-    typeof lock.version !== 'string' ||
-    typeof lock.description !== 'string' ||
-    typeof lock.content_hash !== 'string' ||
-    !CONTENT_HASH_PATTERN.test(lock.content_hash) ||
-    !Array.isArray(lock.files)
-  ) {
-    throw new SkillRegistryError('pack_corrupt', `installed skill pack ${JSON.stringify(packName)} lock.json is malformed`, {
-      skillId,
-    });
-  }
-
-  const candidateFiles = lock.files.map((entry: unknown) => {
-    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
-      throw new SkillRegistryError('pack_corrupt', `installed skill pack ${JSON.stringify(packName)} lock file row is invalid`, {
-        skillId,
-      });
-    }
-    const row = entry as Record<string, unknown>;
-    const rowKeys = Object.keys(row);
-    if (rowKeys.length !== 3 || !Object.prototype.hasOwnProperty.call(row, 'path') || !Object.prototype.hasOwnProperty.call(row, 'sha256') || !Object.prototype.hasOwnProperty.call(row, 'bytes')) {
-      throw new SkillRegistryError('pack_corrupt', `installed skill pack ${JSON.stringify(packName)} lock file row has unexpected keys`, {
-        skillId,
-      });
-    }
-    return { path: row.path, contentHash: row.sha256, byteSize: row.bytes };
-  });
-
-  let manifest: SkillPackManifest;
-  try {
-    manifest = parseSkillPackManifest({
-      schema: SKILL_PACK_MANIFEST_SCHEMA_ID,
-      name: lock.name,
-      version: lock.version,
-      description: lock.description,
-      files: candidateFiles,
-      contentHash: lock.content_hash,
-    });
-  } catch (cause) {
-    throw new SkillRegistryError(
-      'pack_corrupt',
-      `installed skill pack ${JSON.stringify(packName)} lock manifest is invalid: ${cause instanceof Error ? cause.message : String(cause)}`,
-      { skillId, cause },
-    );
-  }
-  const structural = checkSkillPackManifest(manifest);
-  if (!structural.ok) {
-    throw new SkillRegistryError(
-      'pack_corrupt',
-      `installed skill pack ${JSON.stringify(packName)} lock failed manifest check: ${structural.reason} — ${structural.detail}`,
-      { skillId },
-    );
-  }
-  const expectedPackHash = hashBytes(Buffer.from(skillPackContentHashInput(manifest), 'utf8'));
-  if ((expectedPackHash as string) !== (manifest.contentHash as string)) {
-    throw new SkillRegistryError(
-      'pack_corrupt',
-      `installed skill pack ${JSON.stringify(packName)} content hash disagrees with its lock file rows`,
-      { skillId },
-    );
-  }
-  return manifest;
-}
-
-function resolvePackSkillSync(
-  skillId: SkillId,
-  source: { readonly pack: string },
-  dataDir: string | undefined,
-  packCache: Map<string, ResolvedPackData>,
-): ResolvedSkillSnapshot {
-  const packName = source.pack;
-  let resolved = packCache.get(packName);
-  if (resolved === undefined) {
-    if (dataDir === undefined || !path.isAbsolute(dataDir)) {
-      throw new SkillRegistryError(
-        'pack_not_installed',
-        `skill ${JSON.stringify(skillId)} references pack ${JSON.stringify(packName)}, but no skill pack store dataDir is configured`,
-        { skillId },
-      );
-    }
-    const packStoreRoot = checkedDirectorySync(dataDir, SKILL_PACKS_DIRNAME, skillId, 'pack_not_installed', 'pack_corrupt');
-    const packDir = checkedDirectorySync(
-      dataDir,
-      `${SKILL_PACKS_DIRNAME}/${packName}`,
-      skillId,
-      'pack_not_installed',
-      'pack_corrupt',
-    );
-    const lockPath = path.join(packDir, SKILL_PACK_LOCK_FILENAME);
-    const lockBytes = readPinnedRegularFileSync(lockPath, SKILL_PACK_RESPONSE_MAX_BYTES, skillId, 'pack_not_installed');
-    let parsedLock: unknown;
-    try {
-      parsedLock = JSON.parse(UTF8_DECODER.decode(lockBytes));
-    } catch (cause) {
-      throw new SkillRegistryError('pack_corrupt', `installed skill pack ${JSON.stringify(packName)} lock.json is not valid JSON`, {
-        skillId,
-        cause,
-      });
-    }
-    const manifest = parsePackLockToManifest(parsedLock, packName, skillId);
-    const revisionHex = (manifest.contentHash as string).slice('sha256:'.length);
-    const revisionDir = checkedDirectorySync(
-      dataDir,
-      `${SKILL_PACKS_DIRNAME}/${packName}/${revisionHex}`,
-      skillId,
-      'pack_corrupt',
-      'pack_corrupt',
-    );
-
-    const { files, entryBytes } = walkSkillDirectorySync(revisionDir, skillId, 'pack_corrupt');
-    const declaredByPath = new Map(manifest.files.map((file) => [file.path, file]));
-    if (files.length !== declaredByPath.size) {
-      throw new SkillRegistryError(
-        'pack_corrupt',
-        `installed skill pack ${JSON.stringify(packName)} revision directory drifted from lock.json file list`,
-        { skillId },
-      );
-    }
-    for (const observed of files) {
-      const declared = declaredByPath.get(observed.path);
-      if (declared === undefined) {
-        throw new SkillRegistryError(
-          'pack_corrupt',
-          `installed skill pack ${JSON.stringify(packName)} contains unexpected file ${JSON.stringify(observed.path)}`,
-          { skillId },
-        );
-      }
-      const check = checkSkillPackFileContent(declared, {
-        byteSize: observed.bytes,
-        contentHash: observed.sha256,
-      });
-      if (!check.ok) {
-        throw new SkillRegistryError(
-          'pack_corrupt',
-          `installed skill pack ${JSON.stringify(packName)} failed verification at ${JSON.stringify(observed.path)}: ${check.reason} — ${check.detail}`,
-          { skillId },
-        );
-      }
-    }
-
-    const { text: entryText, frontmatter } = parseEntryFrontmatter(entryBytes, skillId);
-    let entryCheck;
-    try {
-      entryCheck = checkSkillPackEntry(manifest, entryText);
-    } catch (cause) {
-      throw new SkillRegistryError(
-        'frontmatter_invalid',
-        `installed skill pack ${JSON.stringify(packName)} ${SKILL_PACK_ENTRY_PATH} frontmatter rejected: ${cause instanceof Error ? cause.message : String(cause)}`,
-        { skillId, cause },
-      );
-    }
-    if (!entryCheck.ok) {
-      throw new SkillRegistryError(
-        'frontmatter_invalid',
-        `installed skill pack ${JSON.stringify(packName)} ${SKILL_PACK_ENTRY_PATH} rejected: ${entryCheck.reason} — ${entryCheck.detail}`,
-        { skillId },
-      );
-    }
-
-    resolved = {
-      name: frontmatter.name,
-      description: frontmatter.description,
-      rootDir: revisionDir,
-      packStoreRoot,
-      packVersion: manifest.version,
-      files,
-      contentHash: manifest.contentHash,
-    };
-    packCache.set(packName, resolved);
-  }
-
-  return Object.freeze({
-    id: skillId,
-    source,
-    sourceKind: 'pack' as const,
-    name: resolved.name,
-    description: resolved.description,
-    rootDir: resolved.rootDir,
-    packStoreRoot: resolved.packStoreRoot,
-    packVersion: resolved.packVersion,
-    files: resolved.files,
-    contentHash: resolved.contentHash,
-  });
-}
-
-function buildSnapshot(configured: SkillConfigInput, dataDir: string | undefined): SkillRegistrySnapshot {
+function buildSnapshot(configured: SkillConfigInput): SkillRegistrySnapshot {
   if (configured !== undefined && (configured === null || typeof configured !== 'object' || Array.isArray(configured))) {
     throw new SkillRegistryError('invalid_config', 'DaemonConfig.skills must be an object keyed by logical skill id');
   }
@@ -937,7 +603,6 @@ function buildSnapshot(configured: SkillConfigInput, dataDir: string | undefined
   }
 
   const resolved = new Map<SkillId, ResolvedSkillSnapshot>();
-  const packCache = new Map<string, ResolvedPackData>();
   for (const [rawId, rawSource] of entries) {
     if (FORBIDDEN_PROTOTYPE_KEYS.has(rawId)) {
       throw new SkillRegistryError(
@@ -955,11 +620,7 @@ function buildSnapshot(configured: SkillConfigInput, dataDir: string | undefined
       );
     }
     const skillId = parsedId.data;
-    const source = validateSkillSource(skillId, rawSource);
-    const snapshot = 'path' in source
-      ? resolvePathSkillSync(skillId, source)
-      : resolvePackSkillSync(skillId, source, dataDir, packCache);
-    resolved.set(skillId, snapshot);
+    resolved.set(skillId, resolvePathSkillSync(skillId, validateSkillSource(skillId, rawSource)));
   }
 
   const configuredSkills = Object.freeze([...resolved.keys()]);
@@ -968,9 +629,10 @@ function buildSnapshot(configured: SkillConfigInput, dataDir: string | undefined
     return [
       id,
       entry.contentHash as string,
-      'path' in entry.source ? ['path', entry.source.path] : ['pack', entry.source.pack],
+      ['path', entry.source.path],
       entry.rootDir,
-      entry.packVersion ?? null,
+      // Part of the hashed shape: an unchanged library keeps its revision after an SDK upgrade.
+      null,
     ] as const;
   });
 
@@ -984,24 +646,13 @@ function buildSnapshot(configured: SkillConfigInput, dataDir: string | undefined
 /** Single synchronous owner of bytes-locked, immutable-at-a-time device-local skill snapshots. */
 export class SkillRegistry {
   private state: SkillRegistrySnapshot;
-  private readonly dataDir: string | undefined;
 
-  constructor(configured?: SkillConfigInput, options: SkillRegistryOptions = {}) {
-    this.dataDir = options.dataDir;
-    this.state = buildSnapshot(configured, this.dataDir);
+  constructor(configured?: SkillConfigInput) {
+    this.state = buildSnapshot(configured);
   }
 
   snapshot(): SkillRegistrySnapshot {
     return this.state;
-  }
-
-  /** Canonical `<dataDir>/skill-packs/<name>/<sha256-hex>` directories pinned by the live snapshot. */
-  pinnedPackDirectories(): ReadonlySet<string> {
-    const dirs = new Set<string>();
-    for (const entry of this.state.skills.values()) {
-      if (entry.sourceKind === 'pack') dirs.add(entry.rootDir);
-    }
-    return dirs;
   }
 
   status(): SkillRegistryStatus {
@@ -1020,7 +671,7 @@ export class SkillRegistry {
       throw new SkillRevisionConflictError(expectedRevision, this.state.revision);
     }
     const previousRevision = this.state.revision;
-    const candidate = buildSnapshot(skills, this.dataDir);
+    const candidate = buildSnapshot(skills);
     if (candidate.revision === previousRevision) {
       return Object.freeze({
         previousRevision,
@@ -1049,7 +700,6 @@ export class SkillRegistry {
         name: entry.name,
         description: entry.description,
         contentHash: entry.contentHash,
-        ...(entry.packVersion === undefined ? {} : { packVersion: entry.packVersion }),
         status: 'verified' as const,
       });
     });

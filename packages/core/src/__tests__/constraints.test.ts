@@ -29,7 +29,6 @@ const CORE_PORT_INTERFACES: Readonly<Record<CoreStoreName, string>> = {
   presence: 'PresenceStore',
   objects: 'ObjectStore',
   quota: 'QuotaStore',
-  skillPacks: 'SkillPackStore',
 };
 
 const SRC_URL = new URL('../', import.meta.url);
@@ -167,11 +166,10 @@ describe('public API surface', () => {
     './device-assertion.js',
     './pairing.js',
     './capabilities.js',
-    './skill-pack.js',
+    './local-skill.js',
     './stores.js',
     './ports-contract.js',
     './sealed-provider-secret.js',
-    './agent-memory-intent.js',
     './retention.js',
     './store-compatibility.js',
     './in-memory/index.js',
@@ -382,7 +380,6 @@ describe('public API surface', () => {
       'InMemoryObjectStore',
       'InMemoryPresenceStore',
       'InMemoryQuotaStore',
-      'InMemorySkillPackStore',
       'InMemoryStorageLedger',
       'InMemoryTruthStore',
       'MAILBOX_STREAM_CLOSE_CAUSES',
@@ -395,8 +392,6 @@ describe('public API surface', () => {
       'SKILL_PACK_ENTRY_PATH',
       'SKILL_PACK_FILE_MAX_BYTES',
       'SKILL_PACK_FILE_PATH_PATTERN',
-      'SKILL_PACK_FORBIDDEN_FIELDS',
-      'SKILL_PACK_MANIFEST_SCHEMA_ID',
       'SKILL_PACK_MAX_BYTES',
       'SKILL_PACK_MAX_FILES',
       'STORAGE_ERROR_CODES',
@@ -408,7 +403,6 @@ describe('public API surface', () => {
       'TRUTH_RECORD_KINDS',
       'TaskAssertionAgentRefSchema',
       'TaskAssertionClaimsSchema',
-      'agentMemoryIntentOperationDigest',
       'assertCanonicalTimestamp',
       'assertCapability',
       'assertCollectExpiredInput',
@@ -417,9 +411,7 @@ describe('public API surface', () => {
       'authenticateTaskAssertion',
       'canonicalizeJson',
       'canonicalizeJsonBytes',
-      'checkSkillPackEntry',
       'checkSkillPackFileContent',
-      'checkSkillPackManifest',
       'contentHash',
       'createInMemoryCoreCompositionWithClock',
       'createInMemoryCoreStores',
@@ -447,8 +439,6 @@ describe('public API surface', () => {
       'parseDeviceProofEnvelope',
       'parseLocalSkillEntry',
       'parseProviderProvisioningRequest',
-      'parseSkillFrontmatter',
-      'parseSkillPackManifest',
       'parseTaskAssertionEnvelope',
       'principalTenant',
       'providerProvisioningRequestDigest',
@@ -556,7 +546,6 @@ const PORT_SOURCE_FILES: Readonly<Record<string, string>> = {
   PresenceStore: 'presence.ts',
   ObjectStore: 'blob.ts',
   QuotaStore: 'quota.ts',
-  SkillPackStore: 'skill-pack.ts',
 };
 
 /**

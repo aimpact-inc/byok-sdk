@@ -13,8 +13,7 @@ through 0.57.1 stay on v9. The
 **Wire major 9 (#2780).** Hello and presence share an optional version policy
 projection. When present, it requires `minimumVersion` and allows only
 `state: 'allow' | 'block'` (§11.4.1). The closed `RuntimeId` enum is `pi`,
-`claude`, `codex` or `agy`. Terminal inference usage, Agent-memory projection
-mutations and receipts, and content reads and receipts use this enum. Claims
+`claude`, `codex` or `agy`. Terminal inference usage, and content reads and receipts use this enum. Claims
 identify the selected harness through `task.claim.executor.id` (`HarnessId`).
 Wire v8 and v9 refuse each other. Drain work, upgrade peers together and start
 v9 on fresh stores.
@@ -788,7 +787,7 @@ append/send; receipt and ack are delivery facts, not session authority.
 | `agent.content.read` | S→D | optional | **required** | `requestId`, surface, actor, exact Agent/session/runtime/cwd, policy revision, relative target, MIME, decode mode, bounded policy | An independently authorized explicit content read is requested |
 | `agent.home.projection` | S→D | forbidden | **required** | exact `requestId`, AgentRef/profile revision, SHA-256 projection identity, bounded opaque JSON | A durable task-free projection targets one exact capable device |
 | `provider.provisioning.available` | S→D | forbidden | **required** | exactly `{ requestId }` (strict; nothing else) | A Host holds a sealed provider provisioning request for one exact device advertising `provider-provisioning.v1` (§2.3) |
-| `agent.memory.intent.available` | S→D | forbidden | **required** | exactly `{ intentId, agentRef }` (strict; nothing else) | A Host holds an approved Agent memory intent for one exact device advertising `agent-memory-intent.v1` (§2.4) |
+| `agent.memory.intent.available` | S→D | forbidden | **required** | exactly `{ intentId, agentRef }` (strict; nothing else) | Retired: no Host sends it and no device advertises `agent-memory-intent.v1` (§2.4) |
 | `e2ee.key_package.available` | S→D | forbidden | **required** | exactly `{ scopeId, epoch }` (strict; nothing else) | A Host stored a scope key package for the member of one exact device advertising `sealed-content-v2` (§2.7) |
 | `task.approve` | S→D | **required** | **required** | `approvalId` (required — §5.3) | `TaskHandle.approve()` while `AwaitApproval` |
 | `task.reject` | S→D | **required** | **required** | `reason?`, `approvalId` (required — §5.3) | `TaskHandle.reject()` while `AwaitApproval` |
@@ -1243,8 +1242,7 @@ cloud read model (`readTaskResult`) projects it verbatim.
 **`MEMORY.md` takes at most 8 KiB (#1439).** `RESIDENT_MEMORY_MAX_BYTES`
 (8192 UTF-8 bytes, exported by `@byok-sdk/protocol`) bounds the resident
 memory file. The device refuses a `memory_save` replace of `MEMORY.md` whose
-new content is larger, and rejects a Host intent that would write such content
-with `content_invalid`. Only the new content is checked, so a smaller replace
+new content is larger. Only the new content is checked, so a smaller replace
 of an over-limit file succeeds. Files under `notes/` keep the 256 KiB file
 limit. A runtime can still write a larger `MEMORY.md` with its own file tools.
 Then the terminal of a writer Attempt that became active (`task.complete`,
@@ -1417,8 +1415,7 @@ too.
   check itself hits an I/O failure, the terminal is unchanged and the next copy
   decides. A write that lands after the check, while the session closes, is seen
   only by that next copy.
-- While a home is refused, projection stops with a local log line, and
-  `exportAgentMemory` throws. The Known limit paragraph above says how to repair
+- While a home is refused, `exportAgentMemory` throws. The Known limit paragraph above says how to repair
   it. The SDK never deletes or merges memory itself.
 - `memory_save` refuses a replace that would take the home past
   `AGENT_MEMORY_MAX_SNAPSHOT_FILES` or `AGENT_MEMORY_MAX_SNAPSHOT_BYTES`, and the
@@ -1426,21 +1423,17 @@ too.
   grow the home, and every delete, still run, so a home already over can shrink.
   A note the device cannot measure refuses the save, as it refuses a snapshot,
   with the same guidance.
-  A Host intent has no such check, because its refusal codes are a closed set.
-  The Host sees the projection and knows the limits, so a Host write past a limit
-  is the Host's to repair.
 - The restore runs after the terminal goes out and before the device releases
-  the home, so the next writer, intent, export and projection see the restored
+  the home, so the next writer and export see the restored
   files. `residentMemoryOverLimit` still reports what the runtime left, measured
-  before any restore. The projection shows the restored files. When the restore
-  fails, the device skips the projection, keeps the copy and releases the home;
-  the over-limit restore of `MEMORY.md` still runs by its own condition.
+  before any restore. When the restore fails, the device keeps the copy and
+  releases the home; the over-limit restore of `MEMORY.md` still runs by its own condition.
 - The terminal in the device journal decides, and the device does not wait for
   the server to accept it. When the server refuses a `task.complete` because
   another executor or Agent owns the task or the task is settled, the writes
-  stay and the projection goes out as usual. After any other refusal the device
-  replaces the refused terminal with `task.fail` (§2.5),
-  and the journal's `local_state` becomes `terminal:failed`. If that refusal comes
+  stay. After any other refusal the device replaces the refused terminal with
+  `task.fail` (§2.5), and the journal's `local_state` becomes `terminal:failed`.
+  If that refusal comes
   before the task's end reads the journal, or refuses a resend after a crash,
   memory is restored, which matches the `task.fail` the Host sees. `abandonTask`
   does not tell the device, so its runtime runs on and its `task.complete` is
@@ -1455,11 +1448,13 @@ too.
   its manifest. That last one means `.byok/` was changed or damaged, and it stays
   until someone fixes it on the device.
 
-A daemon advertises `agent-memory-commit-on-success` only on the proven strict
-backend `agent-memory-intent.v1` needs, without the Host transport: Linux native
-with a strict directory sync, or macOS with the verified helper. Windows does not
-advertise it, because it has no power-loss proof. A helper that fails verification
-fails the start of a daemon configured with `agentMemoryIntents`; any other daemon
+A daemon advertises `agent-memory-commit-on-success` only on a proven strict
+backend: Linux native with a strict directory sync, or macOS with the verified
+helper. The write must be a durable barrier: temp-file fsync, rename, directory
+fsync. A startup probe on the actual Agent-home volume shows that it honors the
+directory fsync. Windows does not advertise the flag, because it has no
+power-loss proof; [ADR-0042](adr/ADR-0042-windows-ntfs-ledger-barrier.md) states
+what that proof needs. A daemon whose helper fails verification
 starts without the flag and logs why. A daemon that lost the backend declines the
 field without retry.
 
@@ -1594,181 +1589,16 @@ provisioning receipt: completion and readback are Host authority.
 
 ### 2.4 Task-free Agent memory intent notice
 
-`agent.memory.intent.available` is an additive message type gated by the
-additive device capability `agent-memory-intent.v1`
-(`AGENT_MEMORY_INTENT_CAPABILITY`). Both fall under the Freeze rule's additive
-bullets: `PROTOCOL_VERSION` stays `1` and input-preparation v8 is unchanged.
-It forbids `task_id`, requires `seq`, and
-its payload (`AgentMemoryIntentAvailablePayloadSchema`) is `.strict()` with
-exactly two fields:
+This notice is retired. A Host used `agent.memory.intent.available` to tell a device that it held an
+approved change of one memory file. #3503 removed that function from the Host and
+the device. No Host sends the notice, and no device advertises
+`agent-memory-intent.v1`. Wire v9 is frozen, so the type, its strict payload
+`{ intentId, agentRef }` and the capability name stay in the schema.
 
-```text
-{ intentId,   // UUID the Host minted when the owner approved the intent
-  agentRef }  // strict { agentId, profileRevision }; profileRevision is a
-              // canonical positive decimal; any other field is a validation
-              // failure, never stripped
-```
-
-The Host is the only approval authority for a memory intent; the device-local
-Agent home (`MEMORY.md`, `notes/**`) remains the only memory content
-authority. The notice is notice-and-fetch for the same reason as §2.3: path,
-operation, revisions and content never ride the mailbox or the device journal.
-The daemon consumes the notice ahead of the journal append and never records
-it there. `agentRef` only routes the Agent-home lease and the local ledger; it
-must equal the fetched intent's `agentRef`. Design record:
-device memory CAS contract (`docs/researches/2026-09-28-hermes-device-memory-cas-contract.md`, untracked since #390).
-
-**Intent and digest.** The immutable intent (`AgentMemoryIntentV1Schema`) is
-`{ intentId, agentRef, path, operation: replace | delete, baseRevision,
-targetRevision, content?, approvalRef, operationDigest }`. Revisions are
-lowercase `sha256:` over the file bytes, and a missing file has the
-empty-bytes digest. `replace` requires `targetRevision` different from
-`baseRevision`. `delete` requires `targetRevision: null` and never has
-`content`. `content` (well-formed Unicode, at most 256 KiB as UTF-8) appears only
-on a `release` of a `replace`. `path` is only syntactically bounded on the wire
-(1–1024 printable ASCII characters without quote or backslash); the device
-applies its own memory path rule. `approvalRef` (1–128 characters of
-`[A-Za-z0-9._:-]`) is recorded and never evaluated. `operationDigest` is
-`@byok-sdk/core` `agentMemoryIntentOperationDigest(...)`: `sha256:` over
-`canonicalizeJson({ v: 'byok-agent-memory-intent-v1', tenantId, deviceId,
-intentId, agentRef, path, operation, baseRevision, targetRevision,
-approvalRef })`, where `tenantId` and `deviceId` are the SDK tenant and device.
-
-**Fetch.** A Host injects `DaemonConfig.agentMemoryIntents`, a transport with
-`fetch` and `complete`. It authenticates the device on its own routes, and
-audiences and route paths are Host vocabulary. The daemon calls
-`fetch({ intentId, agentRef, reservation })`. `reservation` is `held` when the
-device reserved a ledger slot and `none` when it could not. The answer is copied
-into inert plain data and parsed with
-`agentMemoryIntentFetchResponseSchemaFor(reservation)`:
-
-| `disposition` | Allowed for | Carries |
-|---|---|---|
-| `release` | `held` | `intent`; `content` only for `replace` |
-| `withheld` | `held` | `intent` without content and one Host code: `intent_revoked`, `intent_expired`, `placement_changed` or `profile_revision_changed` |
-| `terminal` | `held`, `none` | `intent` without content and the Host's stored `readback` |
-| `deferred` | `none` | `intent` without content; the Host changed nothing and released nothing |
-
-**Device processing.** Every intent of one Agent is processed serially in the
-daemon process. Network I/O never runs while the Agent-home writer lease is
-held. The lease is the same task-free lease `agent.home.projection` uses, so an
-active execution in that home makes the device report `home_busy`. The device
-ledger `.byok/agent-memory-intents-v1.json` is the at-most-once authority. A
-serialized record is at most 2048 bytes and the ledger holds at most 511
-records. An append prunes only records whose `ackedAt` is durable, oldest
-first, so an unacknowledged record is never evicted.
-
-1. With the lease held, the daemon looks up `intentId`. A stored terminal is
-   rewritten as a durable barrier and completed again. A leftover `applying`
-   record is never re-executed: it becomes `uncertain` with the current file
-   observation. Without a record, the daemon fetches with `held`, or with
-   `none` when the ledger is full.
-2. Identity gate: this check runs first for every `release` and `withheld`
-   answer, before any body check. The intent's `agentRef` must equal the
-   notice, and `operationDigest` recomputed with this device's enrolled tenant
-   and device must equal the intent's value. Any mismatch is `fetch_invalid`:
-   zero ledger writes, zero CAS, no completion, and the notice is not
-   acknowledged.
-3. After the gate, a path outside the memory path rule, a `delete` of
-   `MEMORY.md`, or a body that is missing, oversized, not well-formed or whose
-   `sha256(utf8(content))` differs from `targetRevision` becomes a durable
-   `rejected` record with `path_invalid`, `memory_md_not_deletable` or
-   `content_invalid`. A `withheld` Host code becomes a `rejected` record with
-   that code. A rejected intent has zero memory writes.
-4. Otherwise, with the lease held, the daemon makes `applying` durable, runs
-   the existing sha256 CAS once with `baseRevision` as the expected revision,
-   and makes the terminal durable: `applied`, `conflict` or `uncertain`.
-   `applied` requires the result to match the operation. For `replace` that is
-   `exists: true` and revision `targetRevision`; for `delete` it is
-   `exists: false` and the empty-bytes digest. Any other CAS result, or any
-   failure other than a revision conflict, is `uncertain` with the current
-   observation. A revision conflict is `conflict` only on a backend that proves
-   a conflict renamed nothing. The CAS directory fsync is strict, as for the
-   ledger. A refused directory fsync after the rename, `EINVAL` and `EPERM`
-   included, is such a failure. The Host never receives `applied` for a memory
-   result that no barrier made durable.
-5. The completion (`AgentMemoryIntentCompletionSchema`, content-free) goes to
-   the Host only after its terminal record was durably written.
-6. The Host answers with its durable readback (`AgentMemoryIntentReadbackSchema`):
-   `{ tenantId, deviceId, intentId, disposition: recorded | idempotent |
-   conflict | host_terminal, completion, recordedAt }`. It must name this
-   tenant, device, intent and completion identity. For `recorded` and
-   `idempotent`, `completion` must equal what was sent; otherwise the reason is
-   `readback_mismatch`. A `conflict` readback, or `host_terminal` against a
-   local terminal, contradicts the device fact. The daemon writes a
-   metadata-only integrity audit and reports the
-   `agent-memory-intent-integrity` daemon event.
-7. With the lease held again, the daemon rewrites the record with `ackedAt` as
-   a durable barrier. Only then does the handler resolve and the mailbox cursor
-   advance.
-
-A `terminal` fetch answer is used only when the device has no record. It is
-accepted only for this tenant, device, intent, Agent and recomputed digest.
-The only accepted dispositions are `host_terminal`, `recorded` and
-`idempotent`; a `conflict` readback is `readback_invalid`. An `applied` result
-must also match the operation. An accepted `terminal` resolves the notice with
-zero ledger writes. A `deferred` answer is `ledger_full`.
-
-`rejected` codes form a closed set (`AGENT_MEMORY_INTENT_REJECTION_CODES`). This
-device produces only `path_invalid`, `memory_md_not_deletable`,
-`content_invalid` and the four Host codes. `intent_invalid`,
-`intent_digest_mismatch`, `agent_ref_mismatch` and `agent_home_unavailable`
-remain in the wire enum, but this device does not produce them. An identity or
-digest mismatch is handled by the identity gate as `fetch_invalid`, with no
-completion. A notice is left unacknowledged, with the row and cursor kept for
-redelivery, with exactly one of these reasons: `transport_unconfigured`,
-`filesystem_unavailable`, `home_busy`, `fetch_failed`, `fetch_invalid`,
-`complete_failed`, `readback_invalid`, `readback_mismatch`, `local_io_failed`,
-`ledger_full` or `ledger_invalid`. The error carries only the reason and
-`intentId`.
-
-**Advertisement.** A daemon advertises `agent-memory-intent.v1` only when all
-of these hold: the Host configured `agentMemoryIntents`, `agentHome` is
-configured, the platform's secure memory filesystem is available, and the
-backend's ledger write is a proven durable barrier (temp-file fsync, rename,
-directory fsync). For the native Linux descriptor backend, the last condition
-also needs a startup probe showing that the Agent-home storage root honors a
-directory fsync. On macOS, the SDK verifies its release helper and probes the
-actual Agent-home volume with strict `F_FULLFSYNC`. The verified helper provides
-the ledger barrier and conflict-before-rename ordering, so that daemon can
-advertise. Missing or invalid helper assets cannot admit memory tools. An
-explicit intent configuration with invalid assets fails before startup.
-Windows does not advertise. The Windows x64 SDK helper admits the memory
-tools, but its backend reports no strict ledger barrier. For Windows B, the
-accepted model S covers process crash, OS crash and power loss. The proposed
-domain is local NTFS on an explicit OS build with a normal user token and
-storage that honors flush.
-It excludes SMB, synced directories and other file systems. Windows B stays
-false until the ledger, memory replace/delete, metadata, name changes and new
-parent directories meet the full recovery contract. A successful file flush,
-process kill test or readback does not grant B. Sections 3 and 7 of
-`docs/adr/ADR-0042-windows-ntfs-ledger-barrier.md` define that
-contract and its fallible acceptance. The Windows requirement of Q14 stays
-open. A notice that reaches a daemon without
-the capability fails `transport_unconfigured` or `filesystem_unavailable`
-before any fetch. There is no control-socket method for intents.
-
-A Host built on `@byok-sdk/cloud` appends the notice with
-`enqueueAgentMemoryIntentNotice(tenant, deviceId, { intentId, agentRef })`.
-It validates the strict payload first, so an extra or missing field is a
-validation failure before any admission read. It then refuses, with
-`agent_capability_missing` and no mailbox row, a device whose durable
-capability snapshot lacks `agent-memory-intent.v1` or whose device row is
-missing or revoked. The mailbox message id is derived from
-`sha256({ domain: 'byok:agent-memory-intent-notice', tenant, deviceId,
-intentId })`, so while the original mailbox row is retained a retried enqueue
-returns the existing row and seq, and a retry that names a different `agentRef`
-for the same intent fails `mailbox_receipt_mismatch`. After acked-row retention
-cleanup (`mailboxAckedRetentionMs`) or a dead-letter reap
-(`mailboxDeadLetterRetentionMs`) a retry appends a new row with a new seq
-and `agentRef` is no longer compared, so the Host must keep `agentRef` fixed
-per `intentId`. The device replays safely (ledger idempotent readback, or the
-terminal fetch after prune). A mismatched `agentId`, or a mismatched
-`profileRevision` once the device ledger row is pruned, fails closed
-(`fetch_invalid` or `readback_invalid`); while the row is live the device
-replays its stored completion without comparing the notice's `profileRevision`
-(no memory write, no second CAS). Cloud records no intent receipt: approval, release,
-completion and readback are Host authority on Host routes.
+A Host queued the notice only for a device that advertised the capability. A
+notice from before the device's upgrade can therefore still be in the mailbox. The
+device writes it to its journal, does nothing with it and moves its cursor, so the
+messages after it are delivered. It fetches nothing and sends no completion.
 
 ### 2.5 Sealed payload v1 (#654, gated addition)
 
@@ -1844,7 +1674,7 @@ without advertising `sealed-content-v2` declines it before opening it (Freeze
 rule).
 
 A prepared offer (`preparation`), input preparation, egress and drafts are
-not sealed. Agent messages and memory projections are sealed only under v2. The split table forbids
+not sealed. Agent messages and memory evidence are sealed only under v2. The split table forbids
 `preparation` on the sealed `task.offer` branch.
 
 **Sealing policy.** A sealed offer carries `sealing: { scopeId, epoch,
@@ -2189,7 +2019,7 @@ v1 suite, keys and binding rules. The design is
 | Category | Flag | What it seals |
 | --- | --- | --- |
 | `agent-message` | `sealed-payload-v2` | the `body` of `agent.message.publish` |
-| `memory-projection` | `sealed-payload-v2` | the memory projection snapshot, and the terminal memory evidence |
+| `memory-projection` | `sealed-payload-v2` | the terminal memory evidence |
 
 - **Policy.** `memory-projection` is legal only with `task-output` in the same
   `categories`; `TaskSealingSchema` refuses it alone, because its evidence
@@ -2225,12 +2055,6 @@ v1 suite, keys and binding rules. The design is
   task output then refuses a plaintext terminal that carries it:
   `isSealedTaskPlainOutput(type, payload, categories)` takes the frozen
   categories. Without the category, the v1 rule is unchanged.
-- **Memory projection.** The sealed mutation of
-  `POST /byok/agent-memory-projections` carries `sealed` in place of
-  `snapshot`, inline only: its padded length is at most 256 KiB, and the
-  schema refuses `ciphertextRef`. The sealed receipt carries `contentMac`,
-  `paddedLength` and `metering.acceptedPaddedBytes`, and no `redactedHash`.
-  The Host-issued projection grant gates this branch, not an envelope row.
 - **Device rules (#1045 S2).** The daemon advertises `sealed-payload-v2`
   exactly when it advertises `sealed-content-v2`. It needs a sealing key
   before a task that seals `agent-message` runs, as for `task-output`. It seals a message body once,
@@ -2239,16 +2063,6 @@ v1 suite, keys and binding rules. The design is
   matches a disposition by `contentMac` for a sealed message and by
   `contentHash` for a plaintext one. A closed plaintext terminal of a task
   that seals `memory-projection` drops `agentHomeMemoryChange`.
-- **Projection sealing.** A grant with `sealing: { scopeId, epoch }` names an
-  Agent scope of the member chain, separate from task scopes. Its policy must
-  be exactly `memory-projection`. The opened content is
-  `{"redactedBytes": "<base64url>"}`, at most 262,140 bytes, bound to family
-  `agent.memory.projection`, direction `daemon-to-server`, identity
-  `{ agentId, writerEpoch, sourceSeq, mutationId }`, the writing device, the
-  Agent and categories `['memory-projection']`. Without a usable key the
-  device appends no mutation. One writer epoch has one form: a pending record
-  whose form differs from its grant stops the outbox unsent.
-
 - **Cloud message admission (#1045 S3).** A submission whose `sealing` names `agent-message`
   and that carries `messageEgress` is refused with
   `agent_message_sealed_consumer_missing` before any write while
@@ -2268,24 +2082,8 @@ v1 suite, keys and binding rules. The design is
   `readAgentMessageDisposition` return either form. Only a member can open
   the body.
 
-- **Cloud projection storage (#1045 S4).** The Host's
-  `AgentMemoryProjectionAuthorizer` returns the `sealing` of the grant it
-  issued with an authorized result. A grant with `sealing` takes only a
-  snapshot sealed under exactly that scope and epoch, and a grant without it
-  only a plaintext snapshot; anything else is refused with 409
-  `agent_memory_projection_sealing_mismatch` before the store is called. The
-  route never decodes or opens a sealed snapshot. The store keeps the sealed
-  member as received in `agent_memory_projection_head.sealed_member` and the
-  receipt's `contentMac` and padded length (migration 0037); a row holds one
-  form, and neither table keeps a plaintext hash or byte count of sealed
-  content. A replay at the same writer epoch and source sequence is
-  idempotent when its form, `contentMac` and padded length match, and a
-  replay mismatch otherwise. Erase and its epoch fence are unchanged. The
-  Agent memory scope belongs to the member chain and is separate from task
-  scopes, so a task redaction's scope shred does not touch it.
-
 The embedded `@byok-sdk/server` dispatches no sealed task, so it takes
-plaintext Agent messages and memory projections only.
+plaintext Agent messages only.
 
 ### 2.6 E2EE member routes (#654 E2c-2)
 

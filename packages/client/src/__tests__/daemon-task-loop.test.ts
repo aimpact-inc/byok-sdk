@@ -155,6 +155,25 @@ describe('daemon task loop (stub adapter + in-process HTTP server)', () => {
     await vi.waitFor(() => expect(daemon?.status().activeTaskCount).toBe(0));
   });
 
+  it('acknowledges a leftover memory intent notice and runs the offer behind it', async () => {
+    const adapter = new StubRuntimeAdapter();
+    const storeDir = await tmpDir('byok-leftover-memory-notice-');
+    await setupDaemon(adapter, { storeDir });
+    const hello = await server.waitFor((e) => e.type === 'conn.hello');
+    expect(hello.type === 'conn.hello' && hello.payload.capabilities).not.toContain('agent-memory-intent.v1');
+
+    const agentRef = freshTestAgentRef();
+    server.send(createEnvelope('agent.memory.intent.available', { intentId: '00000000-0000-4000-8000-000000000001', agentRef: { ...agentRef, profileRevision: '1' } }, { seq: server.nextSeq() }));
+    const offer = createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef, ...FRESH_OFFER, instruction: 'after the notice' }, { taskId: 'after-notice', seq: server.nextSeq() });
+    server.send(offer);
+
+    await server.waitFor((e) => e.type === 'task.started' && e.task_id === 'after-notice');
+    // The cursor only passes the offer once the notice in front of it is acknowledged.
+    await vi.waitFor(async () => expect(await new CursorStore(storeDir).load(server.url, 'device-1')).toBe(offer.seq));
+    adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await server.waitFor((e) => e.type === 'task.complete' && e.task_id === 'after-notice');
+  });
+
   it('cancel mid-task calls interrupt and reports the explicit task.cancelled message (M1 gap #6)', async () => {
     const adapter = new StubRuntimeAdapter();
     await setupDaemon(adapter);

@@ -20,10 +20,6 @@ import {
   AgentHomeProjectionHashSchema,
   AgentHomeProjectionOutcomeSchema,
 } from './agent-home-projection.js';
-import {
-  AgentMemoryProjectionMutationSchema,
-  AgentMemoryProjectionReceiptSchema,
-} from './agent-memory-projection.js';
 import { PairDeviceDigestSchema } from './pair-device-digest.js';
 
 /**
@@ -524,17 +520,6 @@ export const InputPreparationStatusQuerySchema = z
   .strict();
 
 // ---------------------------------------------------------------------------
-// POST /byok/agent-memory-projections — optional hosted, redacted, one-way
-// snapshots. Tenant and device identity come only from bearer authentication.
-// ---------------------------------------------------------------------------
-
-export const AgentMemoryProjectionCommitRequestSchema = AgentMemoryProjectionMutationSchema;
-export type AgentMemoryProjectionCommitRequest = z.infer<typeof AgentMemoryProjectionCommitRequestSchema>;
-
-export const AgentMemoryProjectionCommitResponseSchema = AgentMemoryProjectionReceiptSchema;
-export type AgentMemoryProjectionCommitResponse = z.infer<typeof AgentMemoryProjectionCommitResponseSchema>;
-
-// ---------------------------------------------------------------------------
 // Route paths — the single source of truth for the `/byok/*` HTTP surface.
 //
 // These literals were previously hand-copied across client, cloud, server, and
@@ -585,9 +570,6 @@ export function byokInputPreparationStatusPath(requestId: string): string {
   return `${BYOK_INPUT_PREPARATIONS_PATH}/${encodeURIComponent(requestId)}`;
 }
 
-/** `POST /byok/agent-memory-projections` — optional local-to-hosted redacted snapshot commit. */
-export const BYOK_AGENT_MEMORY_PROJECTIONS_PATH = '/byok/agent-memory-projections';
-
 /** `PUT /byok/presence` — presence heartbeat. */
 export const BYOK_PRESENCE_PATH = '/byok/presence';
 
@@ -619,15 +601,6 @@ export const BYOK_E2EE_CHAIN_PATH = '/byok/e2ee/chain';
 export const BYOK_E2EE_KEY_PACKAGES_PATH = '/byok/e2ee/key-packages';
 /** `GET /byok/e2ee/pairing-mac` — device: the client pairing MAC relayed to this device. */
 export const BYOK_E2EE_PAIRING_MAC_PATH = '/byok/e2ee/pairing-mac';
-
-/** `GET /byok/skill-packs` — skill-pack manifest catalogue. */
-export const BYOK_SKILL_PACKS_PATH = '/byok/skill-packs';
-/** Router template for a skill-pack file — `GET /byok/skill-packs/:name/files/:path`. */
-export const BYOK_SKILL_PACK_FILE_ROUTE = '/byok/skill-packs/:name/files/:path';
-/** Client builder for a skill-pack file path. Mirrors the `:name`/`:path` template, each segment URL-encoded. */
-export function byokSkillPackFilePath(name: string, path: string): string {
-  return `/byok/skill-packs/${encodeURIComponent(name)}/files/${encodeURIComponent(path)}`;
-}
 
 /** `POST /byok/blobs` — declare a blob upload (§7). */
 export const BYOK_BLOBS_PATH = '/byok/blobs';

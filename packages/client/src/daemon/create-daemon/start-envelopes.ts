@@ -16,10 +16,10 @@ import type { StartTerminals } from './start-terminals.js';
 /**
  * The fifth stage of `runStartUnderLease` (#926), synchronous: builds the
  * recovery-terminal replay and the handlers for the Agent home projection,
- * input preparation, memory intent, provider provisioning, E2EE key package,
+ * input preparation, provider provisioning, E2EE key package,
  * egress and content-read envelopes.
  */
-export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartRun & StartLanes & StartTerminals, 'resultReplyRecoveryTasks' | 'activeJournal' | 'journalIdentity' | 'recordRecoveryFailure' | 'replaceRefusedTerminal' | 'agentHomeProjectionCompletion' | 'handleRemoteInputPreparation' | 'processAgentMemoryIntentNotice' | 'processProviderProvisioningNotice' | 'record' | 'capabilities' | 'blobClient'>) {
+export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartRun & StartLanes & StartTerminals, 'resultReplyRecoveryTasks' | 'activeJournal' | 'journalIdentity' | 'recordRecoveryFailure' | 'replaceRefusedTerminal' | 'agentHomeProjectionCompletion' | 'handleRemoteInputPreparation' | 'processProviderProvisioningNotice' | 'record' | 'capabilities' | 'blobClient'>) {
   const {
     daemonState, terminalCommits, overrides, observer, agentHomeManager, memberStatus, logMember,
     config, agentSessionHandoffs, egressPolicy, agentContentReadPolicies, dispatchReliableRecord,
@@ -27,7 +27,7 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
   const {
     resultReplyRecoveryTasks, activeJournal, journalIdentity, recordRecoveryFailure,
     replaceRefusedTerminal, agentHomeProjectionCompletion, handleRemoteInputPreparation,
-    processAgentMemoryIntentNotice, processProviderProvisioningNotice, record, capabilities,
+    processProviderProvisioningNotice, record, capabilities,
     blobClient,
   } = run;
   const runSignal = daemonState.blobLifecycleAbort!.signal;
@@ -92,14 +92,6 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
     // row is redelivered — a redelivery reads the immutable cloud completion
     // before local readiness/deadline checks or a second compile/count.
     await handleRemoteInputPreparation(envelope.payload);
-    return true;
-  };
-  const handleAgentMemoryIntentEnvelope = async (envelope: Envelope): Promise<boolean> => {
-    if (envelope.type !== 'agent.memory.intent.available') return false;
-    // Task-free and never journaled, like provisioning: resolves only after
-    // the Host readback matched a durable terminal and the `ackedAt`
-    // barrier succeeded. Any throw keeps the row and the cursor.
-    await processAgentMemoryIntentNotice(envelope.payload);
     return true;
   };
   const handleProviderProvisioningEnvelope = async (envelope: Envelope): Promise<boolean> => {
@@ -253,7 +245,7 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
   };
   return {
     replayRecoveryTerminals, handleAgentHomeProjectionEnvelope, handleAgentInputPreparationEnvelope,
-    handleAgentMemoryIntentEnvelope, handleProviderProvisioningEnvelope,
+    handleProviderProvisioningEnvelope,
     handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope, handleAgentContentReadEnvelope,
   };
 }

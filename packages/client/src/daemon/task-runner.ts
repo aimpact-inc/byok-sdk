@@ -43,7 +43,7 @@ import {
   agentMemoryMcpAdmitted,
   bindAgentMemoryFilesystem,
   closeAgentMemoryFilesystem,
-  quiesceAndSnapshotAgentMemory,
+  quiesceAgentMemory,
   recallAgentMemory,
   revokeAgentMemoryContext,
   runMemoryOperation,
@@ -479,8 +479,8 @@ export class TaskRunner {
     return (runMemoryOperation<T>).call(this, contextToken, required, operation);
   }
 
-  private quiesceAndSnapshotAgentMemory(active: ActiveTask): Promise<void> {
-    return quiesceAndSnapshotAgentMemory.call(this, active);
+  private quiesceAgentMemory(active: ActiveTask): Promise<void> {
+    return quiesceAgentMemory.call(this, active);
   }
 
   private bindAgentMemoryFilesystem(context: AgentMemoryTaskContext): Promise<AgentMemoryTaskContext> {

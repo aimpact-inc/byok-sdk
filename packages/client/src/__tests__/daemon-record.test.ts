@@ -49,7 +49,6 @@ const EVERY_KIND: DaemonEvent[] = [
   { kind: 'runtimes-detected', ts: 'T', runtimes: [{ id: 'pi', present: true, outcome: 'available', version: SENTINEL, steer: true, resume: true }] },
   { kind: 'shutdown-requested', ts: 'T', reason: SENTINEL },
   { kind: 'shutdown-complete', ts: 'T', reason: SENTINEL, undeliveredOutboxCount: 0 },
-  { kind: 'agent-memory-intent-integrity', ts: 'T', intentId: 'i1', disposition: 'conflict' },
   { kind: 'device-assertion', ts: 'T', result: 'issued', lane: 'device', audience: 'aud', jti: 'j1', expiresAt: 'E' },
   { kind: 'device-assertion', ts: 'T', result: 'denied', lane: 'task', taskId: 't1', reason: 'audience_denied', audienceSize: 9 },
 ];

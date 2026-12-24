@@ -47,8 +47,8 @@ function safeHelperPath(value: unknown): string {
 function helperPlatformSupported(): boolean {
   // Linux retains its existing native descriptor backend. The external process
   // authority is admitted for macOS and for Windows x64, which has an SDK
-  // release target. Windows has no OS-crash or power-loss proof, so its intent
-  // backend does not claim the strict barrier and intents stay unadvertised.
+  // release target. Windows has no OS-crash or power-loss proof, so its
+  // backend does not claim the strict barrier.
   return process.platform === 'darwin' || (process.platform === 'win32' && process.arch === 'x64');
 }
 

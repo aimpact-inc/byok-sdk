@@ -19,9 +19,6 @@ import {
   BYOK_E2EE_CHAIN_PATH,
   BYOK_E2EE_KEY_PACKAGES_PATH,
   BYOK_E2EE_PAIRING_MAC_PATH,
-  BYOK_SKILL_PACKS_PATH,
-  BYOK_SKILL_PACK_FILE_ROUTE,
-  byokSkillPackFilePath,
   BYOK_BLOBS_PATH,
   BYOK_BLOB_FINALIZE_ROUTE,
   BYOK_BLOB_URL_ROUTE,
@@ -67,7 +64,6 @@ describe('byok route paths: static constants match their prior call-site literal
     [BYOK_E2EE_CHAIN_PATH, '/byok/e2ee/chain'],
     [BYOK_E2EE_KEY_PACKAGES_PATH, '/byok/e2ee/key-packages'],
     [BYOK_E2EE_PAIRING_MAC_PATH, '/byok/e2ee/pairing-mac'],
-    [BYOK_SKILL_PACKS_PATH, '/byok/skill-packs'],
     [BYOK_BLOBS_PATH, '/byok/blobs'],
   ])('%s', (actual, expected) => {
     expect(actual).toBe(expected);
@@ -80,7 +76,6 @@ describe('byok route paths: router templates match their prior mount literals', 
     [BYOK_BOARD_UNCLAIM_ROUTE, '/byok/board/:id/unclaim'],
     [BYOK_BOARD_STATUS_ROUTE, '/byok/board/:id/status'],
     [BYOK_RECORD_ROUTE, '/byok/records/:kind/:key'],
-    [BYOK_SKILL_PACK_FILE_ROUTE, '/byok/skill-packs/:name/files/:path'],
     [BYOK_BLOB_FINALIZE_ROUTE, '/byok/blobs/:id/finalize'],
     [BYOK_BLOB_URL_ROUTE, '/byok/blobs/:id/url'],
     [BYOK_BLOB_CONTENT_ROUTE, '/byok/blobs/:id/content'],
@@ -97,15 +92,6 @@ describe('byok route paths: client builders reproduce their prior template-strin
       `/byok/records/${encodeURIComponent(kind)}/${encodeURIComponent(key)}`,
     );
     expect(byokRecordPath(kind, key)).toBe('/byok/records/task.terminal/a%20b%2Fc');
-  });
-
-  it('byokSkillPackFilePath URL-encodes name and path, like skill-pack-installer.ts', () => {
-    const name = 'my pack';
-    const path = 'dir/file.md';
-    expect(byokSkillPackFilePath(name, path)).toBe(
-      `/byok/skill-packs/${encodeURIComponent(name)}/files/${encodeURIComponent(path)}`,
-    );
-    expect(byokSkillPackFilePath(name, path)).toBe('/byok/skill-packs/my%20pack/files/dir%2Ffile.md');
   });
 
   it('byokBlobFinalizePath / byokBlobUrlPath URL-encode the (client-supplied) blob id, like blob-client.ts', () => {

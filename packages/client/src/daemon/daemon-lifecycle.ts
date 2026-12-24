@@ -101,7 +101,7 @@ export class DaemonNotOpenError extends Error {
  * - `unsupported`: this platform/build lacks a secure strict-barrier memory backend.
  * - `refused`: permanent refusal (config/access error, non-strict filesystem, or helper refusal).
  * - `unproven`: the initial helper probe timed out or hit a transient error; background retries continue (#2200).
- * - `proven`: durable strict-barrier backend proven; memory commit/intent capabilities advertised and server-ACKed.
+ * - `proven`: durable strict-barrier backend proven; the memory commit capability is advertised and server-ACKed.
  */
 export type DaemonMemoryBackendProofState =
   | 'not-configured'

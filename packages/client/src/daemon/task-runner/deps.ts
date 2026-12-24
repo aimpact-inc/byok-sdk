@@ -16,7 +16,6 @@ import type { ToolAuthorizationDecision, ToolAuthorizationResolver, ToolReminder
 import type { McpServerConfig, McpStdioServerConfig, RuntimeAdapter } from '../../types.js';
 import type { AgentEgressController } from '../agent-egress-controller.js';
 import type { AgentMemoryCommitStore } from '../agent-memory-commit.js';
-import type { AgentMemoryHostedProjection } from '../agent-memory.js';
 import type { AgentSessionHandoffStore, AgentTerminalCause } from '../agent-session-handoff-store.js';
 import type { ApprovalDecision, ApprovalRegistry } from '../approvals.js';
 import type { BlobClient, BlobResolver } from '../blob-client.js';
@@ -373,8 +372,6 @@ export interface TaskRunnerDeps {
   agentMemoryHelperAssetRoot?: string;
   /** Present only with a proven strict backend: `agent-memory-commit-on-success` is declared exactly then. */
   agentMemoryCommit?: AgentMemoryCommitStore;
-  /** Optional local-to-hosted redacted projection port. Omission is zero-network. */
-  agentMemoryHostedProjection?: AgentMemoryHostedProjection;
 }
 
 /** See {@link TaskRunnerDeps.admissionGuard}. */

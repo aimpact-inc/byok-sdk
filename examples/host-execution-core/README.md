@@ -31,7 +31,6 @@ The server-only core tests run with the server package (`packages/server/src/__t
 | File | Responsibility |
 | --- | --- |
 | `src/test-support.ts` | `openHost`: the composition of `createByokServer`, `HostLedger`, `HostExecutionCore` and a daemon, and the `template` and `policy` fixtures. The `./test-support` entry. |
-| `src/*.test.ts` | Daemon-backed integration qualification of the published core: FIFO, routines, host jobs, occurrences, messages, sealed submit, retention, switch dumps and memory. |
+| `src/*.test.ts` | Daemon-backed integration qualification of the published core: FIFO, routines, host jobs, occurrences, messages, sealed submit, retention and switch dumps. |
 | `src/fixtures/crash-host.ts` | The child Host that the crash recovery test kills during wake delivery. |
-| `src/fixtures/memory-restore-crash.ts` | The child Host that the memory restore test kills at each restore stage. |
 | `VALIDATION.md`, `PLAN-612.md` | The recorded K4 validation and the reviewed #612 plan. Their `src/` paths name files as they were before #1106 moved the core into `packages/server/src/execution-core/`. |

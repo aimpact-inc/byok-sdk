@@ -160,6 +160,8 @@ and main-green evidence remain pending; this local result is not Windows proof.
 
 ### Windows skip inventory
 
+The Host memory page and its tests were removed later. This section is a record of that time.
+
 Only `src/memory-linux.test.ts` has a platform condition. Its six cases each
 run for both `cloud` and `embedded` on Linux, hence 12 skipped cases on Windows:
 
@@ -716,6 +718,8 @@ No packages/ source is changed. No push or PR was made. The main checkout was no
 
 ## WO-11 P5a: scope and design
 
+The Host memory page and its tests were removed later. This section is a record of that time.
+
 Date: 2026-10-19. Branch: `codex/p5a-memory-page`.
 The initial branch has no K4 example. Commit `31ef0823` copies the example and guide
 from the read-only K4 worktree at `e5afad26b42108cb4aa5b14f9f674291bc168b81`.
@@ -852,6 +856,8 @@ It found no P1/P2 issue and recommended a local documentation commit with no pus
 
 ## PR 529 acceptance fixes (2026-10-19)
 
+The Host memory page and its tests were removed later. This section is a record of that time.
+
 This section supersedes the earlier missing-projection blocking rule.
 Scope: the two P1 findings and README flow from the read-only acceptance review.
 K4 stacking stays PENDING-AIMPACT. The K4 copy and pushed history stay in place.
@@ -922,6 +928,8 @@ implementation commit `932b48c5` and guide commit `c8ce3115`.
 The reviewer returned `VERDICT: PASS` after it directly read `test-final=0`.
 
 ## WO-11 re-review repair, 2026-10-19
+
+The Host memory page and its tests were removed later. This section is a record of that time.
 
 Scope: PR #529 after the read-only review of `e92980af`.
 

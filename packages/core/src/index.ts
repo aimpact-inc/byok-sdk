@@ -171,36 +171,19 @@ export {
 } from './capabilities.js';
 export type { CapabilityDeclaration } from './capabilities.js';
 
-// Skill packs (plan `skill-pack-delivery-channel`): the declarative content
-// channel a deployment declares as `skills.pack` (ADR-010) and a paired device
-// installs. Schema, limits, and the evaluation point for every one of them.
+// The rules of a skill folder, shared by the local skill library and a Host that reads one.
 export {
   SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_MAX_BYTES,
   SKILL_PACK_FILE_PATH_PATTERN,
-  SKILL_PACK_FORBIDDEN_FIELDS,
-  SKILL_PACK_MANIFEST_SCHEMA_ID,
   SKILL_PACK_MAX_BYTES,
   SKILL_PACK_MAX_FILES,
-  checkSkillPackEntry,
   checkSkillPackFileContent,
-  checkSkillPackManifest,
   isSkillPackPathSafe,
   parseLocalSkillEntry,
-  parseSkillFrontmatter,
-  parseSkillPackManifest,
   skillPackContentHashInput,
-} from './skill-pack.js';
-export type {
-  LocalSkillEntry,
-  SkillPackCheck,
-  SkillPackFile,
-  SkillPackFileContent,
-  SkillPackListQuery,
-  SkillPackManifest,
-  SkillPackPublishInput,
-  SkillPackStore,
-} from './skill-pack.js';
+} from './local-skill.js';
+export type { LocalSkillEntry, SkillPackCheck, SkillPackFile } from './local-skill.js';
 
 // Composition contract
 export { CORE_STORE_NAMES } from './stores.js';
@@ -301,11 +284,6 @@ export type {
   WebCryptoKey,
 } from './sealed-provider-secret.js';
 
-// Host-approved Agent memory intent identity digest
-export {
-  agentMemoryIntentOperationDigest,
-} from './agent-memory-intent.js';
-
 
 // Nonce signing domain (§6.2) — the one authority the daemon, the hosted
 // surface, and the reference server all sign/verify against.
@@ -320,7 +298,6 @@ export {
   InMemoryObjectStore,
   InMemoryPresenceStore,
   InMemoryQuotaStore,
-  InMemorySkillPackStore,
   InMemoryTruthStore,
   createInMemoryCoreStores,
   createInMemoryCoreCompositionWithClock,

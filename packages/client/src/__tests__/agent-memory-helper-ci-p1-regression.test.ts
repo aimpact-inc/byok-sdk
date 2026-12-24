@@ -44,7 +44,7 @@ describe('Agent memory filesystem helper CI P1 regression', () => {
 
   it('executes the TypeScript-to-Rust helper contract with the built helper binary', () => {
     const helperJob = ciJob(workflow, 'agent-memory-helper');
-    expect(helperJob).toContain('agent-memory-intent.test.ts');
+    expect(helperJob).toContain('agent-memory-commit.test.ts');
     expect(helperJob).toContain('daemon-conn-hello-capabilities.test.ts');
     expect(helperJob).toContain('node packages/client/scripts/agent-memory-runtime-smoke.mjs');
     expect(helperJob).toContain('bun packages/client/scripts/agent-memory-runtime-smoke.mjs');

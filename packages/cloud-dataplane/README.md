@@ -1,7 +1,7 @@
 # @byok-sdk/cloud-dataplane
 
 The durable data plane for the BYOK SDK's hosted device surface: Postgres
-implementations of **all ten cloud-local store ports and all seven `@byok-sdk/core`
+implementations of **all ten cloud-local store ports and all six `@byok-sdk/core`
 ports**, the R2/S3 object adapter that backs the blob port, and the forward-only
 migration runner that creates the tables they read.
 
@@ -9,7 +9,7 @@ Two store compositions, two maintenance classes and one transaction authority sh
 `CloudStores` bundle (`activity`, `devices`, `pairingCodes`, `nonces`, `dedup`, `tasks`,
 `receipts`, `proofReceipts`, `blobs`, `rateLimiter`); `createPostgresCoreStores`
 supplies the full `CoreStores` bundle (`mailbox`, `board`, `truth`, `presence`,
-`objects`, `quota`, `skillPacks`). Both return every port rather than a subset,
+`objects`, `quota`). Both return every port rather than a subset,
 because the conformance suites certify a composition as a whole — there is no
 partial bundle for them to run. `PostgresCloudCleanup` is the host-only
 operational class and `PostgresTenantErasure` the Node-only destructive operator

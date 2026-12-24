@@ -34,7 +34,6 @@ export type {
   AgentEgressDispatchInput,
   AgentContentReadInput,
   AgentHomeProjectionInput,
-  AgentMemoryIntentNoticeInput,
   AgentHomeProjectionStatusInput,
   InputPreparationInput,
   InputPreparationStatusInput,
@@ -73,26 +72,12 @@ export {
   DEFAULT_BOARD_STREAM_QUERY_INTERVAL_MS,
   DEFAULT_BOARD_STREAM_RECONCILIATION_INTERVAL_MS,
 } from './handlers/board.js';
-export { DEFAULT_SKILL_PACK_PAGE_LIMIT } from './handlers/skill-packs.js';
 export { createInMemoryByokCloud } from './composition/in-memory.js';
 export type { InMemoryByokCloud, InMemoryByokCloudOptions } from './composition/in-memory.js';
 
 // Errors
 export { ByokCloudError, CLOUD_ERROR_CODES, DeviceRetiredError, TaskOfferAppendRefusedError, isCloudError } from './errors.js';
 export type { CloudErrorCode } from './errors.js';
-
-export type {
-  AgentMemoryProjectionAuthorization,
-  AgentMemoryProjectionEraseResult,
-  AgentMemoryProjectionAuthorizer,
-  AgentMemoryProjectionAuthorizerInput,
-  AgentMemoryProjectionCommitInput,
-  AgentMemoryProjectionMeteringReceipt,
-  AgentMemoryProjectionMutation,
-  AgentMemoryProjectionReceipt,
-  AgentMemoryProjectionSealing,
-  AgentMemoryProjectionStore,
-} from './agent-memory-projection.js';
 
 export type {
   TaskArchiveCounts,

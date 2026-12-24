@@ -16,7 +16,6 @@ const extraTests = documentationTestsForPaths(plan.files);
 if (plan.files.some(path => /^scripts\/release\/registry-/.test(path))) extraTests.push('scripts/release/registry-contract.test.mjs', 'scripts/release/registry-npm.test.mjs');
 if (plan.files.some(path => /^scripts\/api-surface\/(?:check-oar-bridge\.test\.mjs|oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/.test(path))) extraTests.push('scripts/api-surface/check-oar-bridge.test.mjs');
 if (plan.files.some(path => path === 'scripts/vitest/tmp-root.mjs' || path === 'scripts/vitest/tmp-root.test.mjs')) extraTests.push('scripts/vitest/tmp-root.test.mjs');
-if (plan.files.some(path => path.startsWith('scripts/agent-memory-a7/'))) extraTests.push('scripts/agent-memory-a7/verifier.test.mjs');
 if (plan.files.some(path => path.startsWith('examples/mobile-remote-app/'))) extraTests.push('examples/mobile-remote-app/scripts/verify-keychain.test.mjs');
 extraTests.push(...scriptChecksForPaths(plan.files).tests);
 if (extraTests.length) {

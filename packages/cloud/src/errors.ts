@@ -156,28 +156,6 @@ export const CLOUD_ERROR_CODES = {
   input_preparation_receipt_mismatch: 'input_preparation_receipt_mismatch',
   /** A receipt-store row at the preparation namespace violated the frozen schema. */
   input_preparation_receipt_invalid: 'input_preparation_receipt_invalid',
-  /** A hosted Agent-memory mutation did not match the durable task/device/AgentRef binding. */
-  agent_memory_projection_task_mismatch: 'agent_memory_projection_task_mismatch',
-  /** The embedder-owned grant/consent authority denied a hosted memory mutation. */
-  agent_memory_projection_authorization_denied: 'agent_memory_projection_authorization_denied',
-  /** A redacted snapshot's decoded bytes did not match its declared hash or byte count. */
-  agent_memory_projection_hash_mismatch: 'agent_memory_projection_hash_mismatch',
-  /** A writer epoch/source sequence already names a different immutable projection mutation. */
-  agent_memory_projection_replay_mismatch: 'agent_memory_projection_replay_mismatch',
-  /** A hosted memory mutation came from an older writer epoch. */
-  agent_memory_projection_stale_epoch: 'agent_memory_projection_stale_epoch',
-  /** A server-side erase fence prevents a deleted writer epoch from re-entering. */
-  agent_memory_projection_erased_epoch: 'agent_memory_projection_erased_epoch',
-  /** A prior erase reached the protocol writer-epoch ceiling and cannot mint a later writer. */
-  agent_memory_projection_epoch_exhausted: 'agent_memory_projection_epoch_exhausted',
-  /** A hosted memory mutation skipped or reset a required source sequence. */
-  agent_memory_projection_sequence_gap: 'agent_memory_projection_sequence_gap',
-  /**
-   * A hosted memory mutation's form did not match its grant (#1045 C4): a
-   * plaintext snapshot under a grant with `sealing`, a sealed one under a grant
-   * without it, or a sealed one under another scope or epoch.
-   */
-  agent_memory_projection_sealing_mismatch: 'agent_memory_projection_sealing_mismatch',
 } as const;
 
 export type CloudErrorCode = (typeof CLOUD_ERROR_CODES)[keyof typeof CLOUD_ERROR_CODES];

@@ -3,7 +3,6 @@
 import path from 'node:path';
 import { accountEnvironment } from '../../runtime/runtime-readers.js';
 import { projectResolvedSkills } from '../skill-projection.js';
-import { PathMutationGateBusyError } from '../../util/path-mutation-gate.js';
 import { awaitAdmission } from '../admission-wait.js';
 import { detectedRuntimeCapabilities, observeAdmissionDetection } from '../../runtime-detection.js';
 import { AGENT_USER_CONTEXT_WINDOWS_REMEDY, runtimeUnavailableForDetection, runtimeUnavailableRetryable } from '../../runtime-unavailable.js';
@@ -191,17 +190,9 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
   let projectedSkills: readonly ProjectedSkill[] | undefined;
   if (resolvedSkills !== undefined) {
     try {
-      projectedSkills = await projectResolvedSkills(resolvedSkills, projectedSkillsRoot!, {
-        deadlineMs: phase.startupDeadline, signal: phase.admissionSignal,
-      });
+      projectedSkills = await projectResolvedSkills(resolvedSkills, projectedSkillsRoot!);
     } catch (error) {
-      if (phase.admissionSignal.aborted && error === phase.admissionSignal.reason) {
-        admissionWithdrawn();
-        return undefined;
-      }
-      const refusal = error instanceof PathMutationGateBusyError
-        ? { reason: 'skill pack store is busy', retryable: true }
-        : { reason: `required skill projection failed: ${outboundErrorMessage(error)}`, retryable: false };
+      const refusal = { reason: `required skill projection failed: ${outboundErrorMessage(error)}`, retryable: false };
       if (!admissionWithdrawn(refusal)) decline(refusal);
       return undefined;
     }
