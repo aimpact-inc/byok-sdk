@@ -7,7 +7,7 @@ import { isReaderRunName, type AgentHomeAccessMode } from '../../agent-home-read
 import { SkillRegistry, type ResolvedSkillSnapshot } from '../skill-registry.js';
 import type { OfferPhaseContext } from './support.js';
 import { outboundErrorMessage } from '../outbound-error.js';
-import { homeAdmissions, hostDeclineSender, offeredPreparation, settledOrWithdrawn } from './support.js';
+import { homeAdmissions, hostDeclineSender, offeredPreparation, settledOrWithdrawn, type HomeAdmission } from './support.js';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/protocol/constants';
 import type { TaskRunner } from '../task-runner.js';
 import type { DaemonOfferOptions } from '../create-daemon.js';
@@ -45,9 +45,10 @@ export function offerHasOwner(this: TaskRunner, taskId: string): boolean {
  * The withdrawn offers (cancel or startup deadline) that can still hold this home: their admission signal is
  * aborted. One cancelled while its runtime started can also be in `homeFinalizations`; the recount decides.
  */
-function withdrawnAdmissions(this: TaskRunner, reservationKey: string): Promise<void>[] {
-  return [...homeAdmissions.get(this) ?? []].flatMap(([taskId, held]) =>
-    held.reservationKey === reservationKey && this['inFlightBlobAborts'].get(taskId)?.signal.aborted ? [held.settled] : []);
+function withdrawnAdmissions(this: TaskRunner, reservationKey: string): HomeAdmission[] {
+  return [...homeAdmissions.get(this) ?? []]
+    .filter(([taskId, held]) => held.reservationKey === reservationKey && this['inFlightBlobAborts'].get(taskId)?.signal.aborted)
+    .map(([, held]) => held);
 }
 
 export async function reserveOfferHome(
@@ -137,17 +138,20 @@ export async function reserveOfferHome(
   // that arrived after it would otherwise wait on a finishing holder.
   if (!this['stoppingOffers']) {
     const waitFor = new Set<Promise<unknown>>();
+    const withdrawn = withdrawnAdmissions.call(this, reservationKey);
     if (active >= limit) {
-      const finishing = [...this['homeFinalizations'](canonicalHome, homeAccess), ...withdrawnAdmissions.call(this, reservationKey)];
+      const finishing = [...this['homeFinalizations'](canonicalHome, homeAccess), ...withdrawn.map(held => held.settled)];
       if (finishing.length > 0 && active - finishing.length < limit) {
         for (const holder of finishing) waitFor.add(holder);
       }
     }
     // Resumed readers below the concurrency cap still share one execution
     // lease key per sessionRef, so wait on a finishing holder of that session
-    // unless home capacity alone would still reject this offer.
+    // unless home capacity alone would still reject this offer. A withdrawn
+    // offer counts before it has the lease too: it can still acquire it.
     if (sessionRef !== undefined && (active < limit || waitFor.size > 0)) {
       for (const attempt of sessionFinalizations.call(this, canonicalHome, sessionRef)) waitFor.add(attempt);
+      for (const held of withdrawn) if (held.sessionRef === sessionRef) waitFor.add(held.settled);
     }
     if (waitFor.size > 0) {
       await phase.admission.time('agentHomeWaitMs', () => settledOrWithdrawn([...waitFor], admissionSignal));
