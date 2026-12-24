@@ -43,7 +43,7 @@ afterEach(async () => {
 });
 
 async function tempDir(prefix: string): Promise<string> {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  const directory = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)));
   directories.push(directory);
   return directory;
 }
@@ -83,7 +83,7 @@ describe('Claude launch', () => {
 
   it('leaves the user\'s own rules in charge: a task writes in its folder, and reads the home and the shared folders', async () => {
     const home = await tempDir('byok [home] (1)-');
-    const run = path.join(home, '.byok', 'runs', 't1');
+    const run = path.join(home, '.byok', 'runs', 'adapter-unit-test');
     await fs.mkdir(run, { recursive: true });
     const { args, allow } = await launch({
       workspaceDir: run, reader: { canonicalHome: home }, resourceFolders: ['/shared/write'], readOnlyFolders: ['/shared/read only'],
@@ -95,6 +95,23 @@ describe('Claude launch', () => {
     if (process.platform === 'win32') expect(allow).toContain('Read(//d/shared/write/**)');
     else expect(allow).toEqual(['mcp__acme__*', 'WebSearch', 'WebFetch',
       `Read(/${home.replace('[home]', '\\[home\\]')}/**)`, 'Read(//shared/write/**)', 'Read(//shared/read only/**)']);
+  });
+
+  // Another agent can have written settings or an .mcp.json into the Agent home.
+  it.each([
+    ['CLAUDE.md, as Claude itself does', { 'AGENTS.md': 'Of AGENTS.', 'CLAUDE.md': 'Of CLAUDE.' }, 'Of CLAUDE.'],
+    ['AGENTS.md', { 'AGENTS.md': 'Of AGENTS.' }, 'Of AGENTS.'],
+    ['nothing without a file', {}, undefined],
+  ])('reads only the settings of the user in an Agent home and passes its instructions from %s', async (_name, files, text) => {
+    const home = await tempDir('byok-minimal-guardrails-claude-home-');
+    for (const [name, body] of Object.entries(files)) await fs.writeFile(path.join(home, name), body);
+    const { args } = await launch({ workspaceDir: home, agentHome: home });
+    expect(args[args.indexOf('--setting-sources') + 1]).toBe('user');
+    const at = args.indexOf('--append-system-prompt-file');
+    expect(at === -1 ? undefined : await fs.readFile(args[at + 1]!, 'utf8')).toBe(text);
+    expect(args.includes('--system-prompt-snapshot')).toBe(text !== undefined);
+    expect((await launch({ workspaceDir: home, agentHome: home, withoutAsking: true })).args).not.toContain('--setting-sources');
+    expect((await launch({})).args).not.toContain('--setting-sources');
   });
 
   it('gives a read-only turn the tools it keeps, web pages and every file included', async () => {
@@ -199,7 +216,7 @@ describe('Codex sandbox', () => {
   }): Promise<{ argv: string[]; open: Record<string, unknown> }> {
     const { sandbox, user = {}, project = {}, resume = false, home, turn = {} } = options;
     const argv: string[][] = [];
-    const workspaceDir = await fs.realpath(await tempDir('byok-minimal-guardrails-codex-sandbox-'));
+    const workspaceDir = await tempDir('byok-minimal-guardrails-codex-sandbox-');
     for (const [file, text] of Object.entries(home ?? {})) {
       await fs.mkdir(path.dirname(path.join(workspaceDir, file)), { recursive: true });
       await fs.writeFile(path.join(workspaceDir, file), text);

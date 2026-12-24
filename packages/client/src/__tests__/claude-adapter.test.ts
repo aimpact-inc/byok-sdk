@@ -46,7 +46,7 @@ async function takeTurn(session: Session): Promise<Array<AgentEvent | MessageDra
 }
 
 async function makeCtx(env: NodeJS.ProcessEnv = process.env): Promise<PreparedOperationResources> {
-  const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-adapter-test-'));
+  const workspaceDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-adapter-test-')));
   return { workspaceDir, env };
 }
 
@@ -1397,7 +1397,6 @@ describe('ClaudeAdapter agentUserContext', () => {
     openSessions.push(session);
     const args = spawned[0] ?? [];
     expect(args).toContain('--strict-mcp-config');
-    expect(args).not.toContain('--setting-sources');
     const mcpConfigPath = flagValue(args, '--mcp-config');
     expect(JSON.parse(await fs.readFile(mcpConfigPath, 'utf8'))).toEqual({ mcpServers: ctx.mcpServers });
 
@@ -1432,7 +1431,7 @@ describe('ClaudeAdapter agentUserContext', () => {
   it('anchors a memory reader in its run directory on the canonical home', async () => {
     const { adapter, spawned } = recordingAdapter('excluded');
     const ctx = await agentCtx();
-    const runDir = path.join(ctx.workspaceDir, '.byok', 'runs', 't1');
+    const runDir = path.join(ctx.workspaceDir, '.byok', 'runs', 'adapter-unit-test');
     await fs.mkdir(runDir, { recursive: true });
     openSessions.push(await startAdapter(adapter, baseTask, { ...ctx, workspaceDir: runDir, agentHome: undefined, reader: { canonicalHome: ctx.workspaceDir } }));
     const settings = JSON.parse(await fs.readFile(flagValue(spawned[0] ?? [], '--settings'), 'utf8')) as { claudeMdExcludes: string[] };

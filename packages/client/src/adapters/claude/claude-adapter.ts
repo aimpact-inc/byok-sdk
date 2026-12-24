@@ -29,6 +29,7 @@ import {
   type RuntimeAdapterPrepareResult,
   type PreparedRuntimeOperation,
   type RuntimeLaunchResources,
+  type RuntimeOperationManifest,
   type RuntimeOperationStartInput,
   type Session,
 } from '../../types.js';
@@ -56,6 +57,7 @@ import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { PI_PROVIDER_ENV_KEYS } from '../pi/pi-provider-env.generated.js';
 import { servedModelName } from '../served-model.js';
 import { toOarMcpServers } from '../shared-rules.js';
+import { agentPersona } from '../agent-persona.js';
 import { CLAUDE_VERSION_POLICY, claudeVersionToken } from './claude-version.js';
 import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
 
@@ -600,6 +602,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
       const settingsOption = userContextSettings !== undefined || permissions !== undefined || serviceTier !== undefined
         ? { path: path.join(sdkDir, 'claude-settings.json'), values: { ...userContextSettings, ...(permissions === undefined ? {} : { permissions }) } }
         : undefined;
+      const homeArgs = ownRules && startInput.manifest.agentRef !== undefined ? await claudeHomeArgs(startInput.manifest, sdkDir) : [];
       let launchModel = manifestModelId;
       if (effort !== undefined) {
         let catalog: RuntimeModelCatalog;
@@ -658,7 +661,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
         nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'claude', stderrRedactor: credentials,
       });
       stream = new ClaudeStreamSession({
-        spawn: args => spawnLineProcess(invocation.command, [...invocation.args, ...args], { cwd: manifestCwd, env }),
+        spawn: args => spawnLineProcess(invocation.command, [...invocation.args, ...args, ...homeArgs], { cwd: manifestCwd, env }),
       }, credentials);
       const opened = stream;
 
@@ -782,6 +785,21 @@ export class ClaudeAdapter implements RuntimeAdapter {
   private resolveBin(): { command: string } {
     return resolveRuntimeCommand(this.options.resolveBin, resolveClaudeBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'claude')).bin;
   }
+}
+
+/**
+ * Another agent can have written settings with hooks or an `.mcp.json` into
+ * the Agent home, so Claude reads only the user's settings there. That also
+ * leaves out the home's instruction file, which the launch passes itself.
+ * Without the snapshot a resumed conversation takes the present file.
+ */
+async function claudeHomeArgs(manifest: RuntimeOperationManifest, sdkDir: string): Promise<string[]> {
+  const persona = await agentPersona('claude', manifest, { reappliesOnResume: true, name: 'CLAUDE.md' })
+    ?? await agentPersona('claude', manifest, { reappliesOnResume: true });
+  if (persona === undefined) return ['--setting-sources', 'user'];
+  const file = path.join(sdkDir, 'agent-instructions.md');
+  await fs.writeFile(file, persona, { mode: 0o600 });
+  return ['--setting-sources', 'user', '--append-system-prompt-file', file, '--system-prompt-snapshot', 'off'];
 }
 
 /** A deadline is retryable: the login is unconfirmed, not refused. */

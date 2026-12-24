@@ -464,6 +464,9 @@ function runProbeOrTurnFlow() {
     '--plugin-dir': true,
     '--strict-mcp-config': false,
     '--settings': true,
+    '--setting-sources': true,
+    '--append-system-prompt-file': true,
+    '--system-prompt-snapshot': true,
     '--no-session-persistence': false,
     '--safe-mode': false,
   };
