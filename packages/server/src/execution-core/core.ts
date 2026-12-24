@@ -945,9 +945,9 @@ export class HostExecutionCore {
         settle(state, row, 'succeeded'); return;
       }
       if (imageRefused) { settle(state, row, 'failed'); return; }
-      const busy = envelope.type === 'task.decline'
-        && (envelope.payload.code === 'agent_home_writer_busy' || envelope.payload.code === 'agent_home_reader_busy');
-      const retryable = busy || envelope.type === 'task.fail' && envelope.payload.retryable !== false && row.retry.retryFailures;
+      // Nothing ran before a decline, so the device alone decides. A failed run may have had effects, so the source policy decides too.
+      const retryable = envelope.type === 'task.decline' ? envelope.payload.retryable === true
+        : envelope.type === 'task.fail' && envelope.payload.retryable !== false && row.retry.retryFailures;
       const retryAt = this.now() + (row.retry.delaysMs[row.attempts - 1] ?? Infinity);
       if (retryable && !row.cancelReason && row.attempts < row.retry.maxAttempts && retryAt < Math.min(row.waitUntil, row.retryUntil ?? Infinity)) {
         row.phase = 'backoff'; row.notBefore = retryAt;

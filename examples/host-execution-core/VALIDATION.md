@@ -551,7 +551,7 @@ The test observes one occurrence, one execution, identical input and one committ
 | Failure before SDK admission | `core.test.ts`: absent offer, durable uncertain input, ledger reopen and byte-equivalent resubmit with one attempt and one execution. |
 | Immutable input mismatch fails closed | `core.test.ts`: even a later successful terminal cannot authorize the wrong input. |
 | Busy generation needs terminal | `core.test.ts`: hide a real busy terminal from the Host, then expose it. No generation changes before readback. |
-| Retry policy and cap | `core.test.ts`: typed retryable failure, non-retryable failure, untyped decline and bounded busy retries. |
+| Retry policy and cap | `core.test.ts`: typed retryable failure, non-retryable failure, a retryable decline without a code and bounded busy retries. |
 | Waiting bound | `core.test.ts`: queued expiry, offline pre-claim expiry, and claimed cancellation that holds FIFO until terminal. |
 | Atomic outcome and upload record | `core.test.ts`: throw after business mutation, verify rollback, reopen, apply once, and replay stable upload ID. |
 | Three-day sleep | `routines.test.ts`: injected wall clock, one catch-up, original slot, first future interval and one execution. |
