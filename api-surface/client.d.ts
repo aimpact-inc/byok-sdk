@@ -2363,6 +2363,7 @@ export declare class AuthManager {
     private lastRenewedAt;
     private nearExpiryRenewals;
     private lastClockSkew;
+    private refusal;
     private readonly credentials;
     private readonly requestDeadlineMs;
     constructor(opts: AuthManagerOptions);
@@ -2383,6 +2384,7 @@ export declare class AuthManager {
     private doRenew;
     private exchangeToken;
     private readUnauthorized;
+    private refuseRenewal;
     private backOff;
     private loseBinding;
     private underEnrollmentGate;
@@ -5363,8 +5365,6 @@ export interface ServiceUpgradeReceipt {
 export interface ServiceInstallation {
     readonly lifecycle: ServiceLifecycle;
     install(payloadDir: string, opts?: ServiceInstallOptions): Promise<void>;
-    upgrade(payloadDir: string): Promise<ServiceUpgradeReceipt>;
-    rollback(): Promise<ServiceUpgradeReceipt>;
     recover(): Promise<ServiceUpgradeReceipt | undefined>;
     uninstall(): Promise<ServiceUninstallResult>;
     receipt(): Promise<ServiceUpgradeReceipt | undefined>;
@@ -5372,11 +5372,9 @@ export interface ServiceInstallation {
 }
 // support
 declare const ERROR_MESSAGES: {
-    readonly installation_absent: 'No version is installed under this install root. Install a payload first.';
-    readonly installation_exists: 'A version is already installed under this install root. Upgrade it instead.';
+    readonly installation_exists: 'Another version is installed under this install root. Nothing was changed. To replace it, run uninstall() (CLI: byok-agent uninstall), then install this payload: the stores and the pairing stay, the installed version and its snapshots are removed.';
     readonly payload_invalid: 'The payload manifest is missing, malformed, or does not match the payload files.';
     readonly payload_name_collision: 'Two payload paths differ only in letter case or Unicode normalization, so a volume that ignores either stores them as one. Nothing was changed; rename one of';
-    readonly version_current: 'The payload is the version already running.';
     readonly version_conflict: 'A different payload with the same version id is already staged.';
     readonly upgrade_pending: 'An earlier upgrade, rollback or install was interrupted or left its stores unrestored. Run recover() (CLI: byok-agent upgrade recover) first.';
     readonly store_preparation_failed: 'Store preparation failed with an error of its own (the cause). Nothing was switched; the stores are as before.';
@@ -5392,14 +5390,13 @@ declare const ERROR_MESSAGES: {
     readonly install_health_check_failed: 'The service failed to install, activate or pass its health check; the installation was removed.';
     readonly health_check_failed: 'The new version failed its health check; the previous version and its store snapshot were restored.';
     readonly rollback_unhealthy: 'The previous version was restored but failed its health check too.';
-    readonly no_rollback: 'There is no previous version with a store snapshot to roll back to.';
     readonly install_snapshot_leftover: 'An install snapshot from an earlier call remains under snapshots/ and may hold the only copy of the stores. Nothing was installed or started; compare its snapshot.json with the stores, remove it, then retry.';
     readonly receipt_upgrade_required: 'Pending SDK 0.42 receipt: run recover() with SDK 0.42 first.';
-    readonly snapshot_upgrade_required: 'A snapshot SDK 0.42 took would be restored. Nothing was changed; with SDK 0.42, finish or abandon that upgrade (recover() or rollback()), then upgrade with this version.';
+    readonly snapshot_upgrade_required: 'A snapshot SDK 0.42 took would be restored. Nothing was changed; with SDK 0.42, finish or abandon that upgrade (recover() or rollback()), then retry with this version.';
     readonly receipt_state_inconsistent: 'The receipt does not match the version pointers. Nothing was changed.';
-    readonly switch_unhealthy: 'The new version stays current but is unhealthy. Call rollback(), or keep it.';
+    readonly switch_unhealthy: 'The new version stays current but is unhealthy. Its stores and the snapshot taken before it are kept; uninstall() removes that snapshot.';
     readonly repair_interrupted: 'A same-version reinstall was interrupted. Run install() again.';
-    readonly service_program_not_current: 'The service unit must be the one this SDK writes, running from <installRoot>/current. Reinstall the payload installed now (install() with the current version id) to rewrite the unit, then retry.';
+    readonly service_program_not_current: 'The service program must run from <installRoot>/current: its command or an argument must lie under that directory.';
     readonly install_root_foreign_owner: 'The install root belongs to another user. Nothing was changed; run the operation as that user or choose an install root this user owns.';
     readonly install_root_ancestor_unsafe: 'Another user could replace the install root. Nothing was changed; move it, or fix the owner or mode of';
     readonly snapshots_symlinked: 'A path under the install root\'s snapshots/ is a symbolic link. Nothing changed; replace the link, then retry.';

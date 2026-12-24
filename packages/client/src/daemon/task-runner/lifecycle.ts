@@ -4,6 +4,7 @@ import { createEnvelope, steerRefusalEnvelopeId, type InputImageBlobRef, type St
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/protocol/constants';
 import { BlobIntegrityError } from '../blob-client.js';
 import { materializeInputImages } from './input-images.js';
+import { isSteerNotDeliveredError } from '../../steer-not-delivered.js';
 import { SteerUnsupportedError } from '../../types.js';
 import { RuntimeDisposalFailure, isRuntimeDisposalFailure, isRuntimeExecutionFailure } from '../../runtime-failure.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
@@ -338,8 +339,9 @@ export async function handleSteer(this: TaskRunner, taskId: string, steerMessage
   } catch (err) {
     // A cancel runs ahead of this steer (#2304). Its teardown, from the
     // terminal it selects to retirement, closed the session under the steer,
-    // so the steer never reached the runtime.
-    if (this['tasks'].get(taskId) !== active || taskTerminalSelected(this, taskId)) {
+    // so the steer never reached the runtime. A turn that ends on its own says so
+    // itself: the pump has not selected the terminal yet.
+    if (this['tasks'].get(taskId) !== active || taskTerminalSelected(this, taskId) || isSteerNotDeliveredError(err)) {
       await refuseSteer.call(this, taskId, steerMessageId, 'task_not_active');
       return;
     }

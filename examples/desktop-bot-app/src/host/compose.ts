@@ -19,7 +19,7 @@ import { AGENT_EGRESS_POLICY } from './conversation/catalog.ts';
 import { openNotionUrl } from './notion/browser.ts';
 import { NOTION_MCP_URL, type ReadNotionPageArtifact } from './notion/service.ts';
 import type { UsageOptions } from './usage/types.ts';
-import { permissionsFile, PermissionsDamagedError, permissionsStore, readPermissions } from './permissions/domain.ts';
+import { createPermissionsController, permissionsFile, PermissionsDamagedError, permissionsStore, readPermissions } from './permissions/domain.ts';
 import { productToolsetPolicy } from './permissions/product-toolsets.ts';
 import { connectedToolRules, productToolRules, toolDecisionStore } from './permissions/tool-rules.ts';
 import type { ConnectOptions } from './connect/domain.ts';
@@ -650,6 +650,10 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       throw error;
     }
     const started = daemon;
+    const permissionsController = createPermissionsController({
+      permissions: permissionsStore(permissions), toolDecisions, productToolsets,
+      connectedServers: () => mcpToolsets.connectedServers(), hostStorageRoot: options.hostStorageRoot, changed,
+    });
     const mcpToolsets = new McpToolsetsController(started, toolsetStore, toolsets, changed, pluginStore,
       [
         ...(options.widgetServer ? [WIDGET_TOOLSET_ID] : []),
@@ -660,7 +664,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...productToolsets.requiredIds,
       ],
       productToolsets.rows.filter(row => row.attachment === 'selectable'), productToolsets.names, productToolsets.defaults,
-      toolConnections);
+      toolConnections, permissionsController);
     const skills = new SkillsController(started, skillStore, library, changed, pluginStore.isDisabled);
     const plugins = new PluginsService({
       store: pluginStore,
@@ -668,6 +672,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       mcpToolsets,
       skills,
       toolConnections,
+      permissions: permissionsController,
       changed,
     });
     const runtime = daemonRuntimeAccess(started, adapters, shutdown.signal);
@@ -701,7 +706,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(options.resolveReadOperationEvidence === undefined ? {} : { resolveReadOperationEvidence: options.resolveReadOperationEvidence }),
       mcpToolAuthorizer,
       bindHeadlessRoutineHost: handle => { headlessRoutineHost = handle; },
-      permissions: permissionsStore(permissions), toolDecisions, sdkHelperHost: options.sdkHosting?.helperHost,
+      permissionsController, toolDecisions, sdkHelperHost: options.sdkHosting?.helperHost,
       ...(widgets ? { widgets } : {}),
       snapshotSources: options.snapshotSources ?? [],
       ...(pages ? { pages } : {}),

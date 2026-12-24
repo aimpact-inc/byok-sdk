@@ -85,6 +85,9 @@
 //                                    process directly (SIGTERM), so no reply
 //                                    to `abort` is required for the cancel
 //                                    path to complete correctly.
+//   FAKE_PI_STEERS_DELIVERED=<n> -> deliver only the first n steers and leave
+//                                    the later ones queued (default: all).
+//   FAKE_PI_ABORT_SILENT=1       -> never answer `abort` and keep running.
 //   FAKE_PI_AUTO_RETRY_FAIL=1    -> emit an exhausted native retry terminal
 //                                    instead of agent_settled.
 //   FAKE_PI_AUTO_RETRY_FINAL_ERROR=<text> -> that terminal's `finalError`.
@@ -207,6 +210,9 @@ async function waitForReplyGate(name) {
   while (!existsSync(path.join(gate, name))) await new Promise(resolve => setTimeout(resolve, 10));
 }
 
+/** Queued steers, and how many steers came in (see FAKE_PI_STEERS_DELIVERED). */
+const steering = [];
+let steersSeen = 0;
 /** id -> resolve function, for extension_ui_request/response correlation (see FAKE_PI_EXTENSION_UI_REQUEST above). */
 const pendingExtensionUiResolvers = new Map();
 /** FAKE_PI_TRAJECTORY=killed: die mid-frame once start() has its session id. */
@@ -439,10 +445,21 @@ async function handleCommand(msg) {
     }
 
     case 'steer':
-      send({ type: 'response', command: 'steer', success: true, id: msg.id });
+      // Real pi's order: the queue, the response, then at delivery the queue
+      // again and the user message.
+      steering.push(msg.message);
+      send({ type: 'queue_update', steering, followUp: [] });
+      send({ type: 'response', command: 'steer', success: true, id: msg.id, data: { disposition: 'queued' } });
+      if (steersSeen++ < Number(process.env.FAKE_PI_STEERS_DELIVERED ?? Infinity)) {
+        const message = { role: 'user', content: [{ type: 'text', text: steering.shift() }] };
+        send({ type: 'queue_update', steering, followUp: [] });
+        send({ type: 'message_start', message });
+        send({ type: 'message_end', message });
+      }
       break;
 
     case 'abort':
+      if (process.env.FAKE_PI_ABORT_SILENT === '1') break;
       send({ type: 'response', command: 'abort', success: true, id: msg.id });
       send({ type: 'agent_end', messages: [], willRetry: false });
       send({ type: 'agent_settled', aborted: true });

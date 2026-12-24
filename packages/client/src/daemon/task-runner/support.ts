@@ -706,6 +706,13 @@ export async function trackOffer(runner: TaskRunner, operation: Promise<void>): 
   finally { offers.delete(operation); }
 }
 
+/**
+ * Offers from their Agent home reservation to the end of `handleOffer`, by task id. Each one holds that
+ * reservation, or the execution lease that replaced it, until `settled` resolves.
+ */
+export const homeAdmissions = new WeakMap<TaskRunner, Map<string, HomeAdmission>>();
+export interface HomeAdmission { readonly reservationKey: string; readonly sessionRef: string | undefined; readonly settled: Promise<void> }
+
 /** True once the task has left the active phases (or has no reducer entry). */
 export function taskTearingDown(runner: TaskRunner, taskId: string): boolean {
   const phase = hostFor(runner).current(taskId)?.phase;

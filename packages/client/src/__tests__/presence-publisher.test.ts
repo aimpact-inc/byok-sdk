@@ -198,7 +198,7 @@ describe('PresencePublisher', () => {
     expect(requests).toBe(1);
   });
 
-  it('stops permanently when a renewed token is still rejected, rather than renewing forever', async () => {
+  it('keeps its cadence when a renewed token is still rejected, and renews once per beat', async () => {
     let requests = 0;
     globalThis.fetch = (async () => {
       requests += 1;
@@ -221,15 +221,16 @@ describe('PresencePublisher', () => {
     publisher.start();
     await vi.advanceTimersByTimeAsync(0);
 
-    // Exactly the original request plus `authedFetch`'s one retry, one
-    // renewal, and one permanent stop — no third attempt, ever.
+    // The original request plus `authedFetch`'s one retry after one renewal;
+    // only `AuthManager` may call the device revoked.
     expect(requests).toBe(2);
     expect(renewals).toBe(1);
-    expect(degraded).toEqual(['presence heartbeat unauthorized after token renewal (HTTP 401)']);
+    expect(degraded).toEqual(['presence heartbeat failed: HTTP 401']);
 
-    await vi.advanceTimersByTimeAsync(300_000);
-    expect(requests).toBe(2);
-    expect(degraded).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(requests).toBe(4);
+    expect(renewals).toBe(2);
+    publisher.stop();
   });
 
   it('records a failed publish and retries on the next beat rather than escalating', async () => {
@@ -439,10 +440,7 @@ describe('presence re-discovery on reconnect', () => {
     presenceRequests: () => number;
   }
 
-  function intercept(opts: {
-    onDiscovery: (attempt: number) => Response;
-    presenceStatus?: number;
-  }): Intercepted {
+  function intercept(opts: { onDiscovery: (attempt: number) => Response }): Intercepted {
     let discoveries = 0;
     let presenceRequests = 0;
     globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -453,7 +451,7 @@ describe('presence re-discovery on reconnect', () => {
       }
       if (url.includes('/byok/presence')) {
         presenceRequests += 1;
-        return new Response('{}', { status: opts.presenceStatus ?? 200, headers: { 'content-type': 'application/json' } });
+        return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
       }
       return originalFetch(input, init);
     }) as typeof globalThis.fetch;
@@ -520,23 +518,5 @@ describe('presence re-discovery on reconnect', () => {
     const settled = seen.presenceRequests();
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(seen.presenceRequests()).toBe(settled);
-  }, 20000);
-
-  it('keeps the permanent stop latched across a reconnect', async () => {
-    server = await TestServer.start();
-    // Every publish is rejected even after renewal — the permanent-stop branch.
-    const seen = intercept({ onDiscovery: () => declarationResponse(['presence.hints']), presenceStatus: 401 });
-    daemon = await startDaemon(server.url);
-
-    await vi.waitFor(() => expect(seen.presenceRequests()).toBe(2), { timeout: 5_000 });
-    server.setFailEventsPolls(true);
-    await vi.waitFor(() => expect(daemon?.status().lifecycle).toEqual({ phase: 'running', connection: 'connecting' }), { timeout: 5_000 });
-    server.setFailEventsPolls(false);
-    await vi.waitFor(() => expect(seen.discoveries()).toBeGreaterThanOrEqual(2), { timeout: 5_000 });
-
-    // The fresh declaration still contains `presence.hints`; the latch, not the
-    // declaration, decides — publishing never resumes.
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(seen.presenceRequests()).toBe(2);
   }, 20000);
 });

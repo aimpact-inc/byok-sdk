@@ -108,8 +108,11 @@ async function device(keyring: SealedScopeKeyring = new GoldenKeyring()) {
   });
   runners.push(runner);
   let seq = 0;
-  /** Offers `payload` as the Host would, on the stub runtime. The AAD does not bind `target`. */
-  const offer = (taskId: string, payload: Payload) =>
+  /**
+   * Offers `payload` as the Host would, on the stub runtime. The AAD binds neither `target` nor `messageEgress`.
+   * The golden lines have a plaintext message beside sealed output, which a device refuses.
+   */
+  const offer = (taskId: string, { messageEgress: _plaintext, ...payload }: Payload) =>
     runner.handleEnvelope(createEnvelope(TYPE, { ...structuredClone(payload), target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } } } as never, { taskId, seq: ++seq }));
   const declines = (taskId: string) => sent.filter((envelope) => envelope.type === 'task.decline' && envelope.task_id === taskId).map((envelope) => envelope.payload);
   return { adapter, offer, declines, sent };

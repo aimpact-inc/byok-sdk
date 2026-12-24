@@ -10,12 +10,13 @@ import type { StartRun } from './start-run.js';
 import type { StartLanes } from './start-lanes.js';
 import type { StartTerminals } from './start-terminals.js';
 import type { StartEnvelopes } from './start-envelopes.js';
+import type { HeldOffers } from './held-offers.js';
 
 /**
  * The last stage of `runStartUnderLease` (#926), synchronous: builds this
  * start's connection manager — its transport, settlement and inbound routing.
  */
-export function createStartConnection(daemonScope: DaemonScope, run: Pick<StartRun & StartLanes & StartTerminals & StartEnvelopes, 'record' | 'capabilities' | 'harnesses' | 'runtimeUnavailable' | 'handleAgentHomeProjectionEnvelope' | 'handleAgentInputPreparationEnvelope' | 'handleProviderProvisioningEnvelope' | 'handleAgentMemoryIntentEnvelope' | 'handleE2eeKeyPackageEnvelope' | 'handleAgentEgressEnvelope' | 'handleAgentContentReadEnvelope' | 'activePressureEngine' | 'journalIdentity' | 'activeJournal' | 'refuseOverBoundEnvelope' | 'resultReplyRecoveryTasks' | 'sendEnvelope' | 'opened' | 'replayRecoveryTerminals' | 'replaceRefusedTerminal' | 'sealedRun' | 'settleClaim'>) {
+export function createStartConnection(daemonScope: DaemonScope, heldOffers: HeldOffers, run: Pick<StartRun & StartLanes & StartTerminals & StartEnvelopes, 'record' | 'capabilities' | 'harnesses' | 'runtimeUnavailable' | 'handleAgentHomeProjectionEnvelope' | 'handleAgentInputPreparationEnvelope' | 'handleProviderProvisioningEnvelope' | 'handleAgentMemoryIntentEnvelope' | 'handleE2eeKeyPackageEnvelope' | 'handleAgentEgressEnvelope' | 'handleAgentContentReadEnvelope' | 'activePressureEngine' | 'journalIdentity' | 'activeJournal' | 'refuseOverBoundEnvelope' | 'resultReplyRecoveryTasks' | 'sendEnvelope' | 'opened' | 'replayRecoveryTerminals' | 'replaceRefusedTerminal' | 'sealedRun' | 'settleClaim'>) {
   const {
     daemonState, config, localAgentRelease, toolsetRegistry, cursorStore, observer, terminalCommits,
     overrides, outbound, setLifecycle, applyCapabilityDeclaration, runPresenceDiscovery, notifyCapabilitySettlement,
@@ -123,6 +124,11 @@ export function createStartConnection(daemonScope: DaemonScope, run: Pick<StartR
           await terminalCommits.retry(envelope.task_id);
           return;
         }
+        if (envelope.payload.sealing !== undefined && heldOffers.undecided()) {
+          // The journal row above is durable, so the mailbox row may go: every start holds the offer again.
+          heldOffers.hold({ offer: envelope, receivedAtMs: Date.parse(task.updatedAt) });
+          return;
+        }
       }
       const runner = daemonState.runner;
       if (envelope.type === 'task.cancel' && envelope.task_id !== undefined && runner !== undefined) {
@@ -131,7 +137,10 @@ export function createStartConnection(daemonScope: DaemonScope, run: Pick<StartR
         // Recheck ownership after the read: its concurrent offer may now be admitted.
         // A pre-cancel for a later offer must retain its ordinary decline path.
         if (task?.localState === 'received' && task.seq < envelope.seq && !offerHasOwner.call(runner, envelope.task_id)
-          && !terminalCommits.hasPending(envelope.task_id)) taskSettlement.cancelledBeforeAdmission(envelope.task_id);
+          && !terminalCommits.hasPending(envelope.task_id)) {
+          taskSettlement.cancelledBeforeAdmission(envelope.task_id);
+          heldOffers.wake(envelope.task_id);
+        }
       }
       if (envelope.type === 'task.cancel' && envelope.task_id !== undefined && resultReplyRecoveryTasks.has(envelope.task_id)) {
         const taskId = envelope.task_id;
@@ -189,7 +198,7 @@ export function createStartConnection(daemonScope: DaemonScope, run: Pick<StartR
         const hash = journalHash(encodeEnvelope(envelope));
         if (settlement.outcome === 'rejected') {
           await activeJournal.rejectTerminal(envelope.task_id, hash, settlement.reason);
-          replaceRefusedTerminal(envelope);
+          replaceRefusedTerminal(envelope, settlement.reason);
         } else {
           overrides.executionRecoveryFault?.('outbound:after-ack');
           await activeJournal.confirmTerminal(envelope.task_id, hash);

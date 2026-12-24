@@ -273,12 +273,16 @@ it('retries a retryable device failure only with an explicit source policy', asy
   expect(host.core.intent('retry-failure')?.attempts).toBe(2);
 });
 
-it('does not retry an untyped decline and never parses its reason', async () => {
-  host = await openHost(); host.adapter.rejectNext = true;
-  await host.core.enqueue(host.intent('decline'));
-  await settled('decline', 'declined');
-  expect(host.core.intent('decline')?.generation).toBe(0);
-  expect(await host.server.tasks.offer(taskId('decline', 1))).toBeUndefined();
+it('runs again after a decline without a code that the device marks retryable', async () => {
+  host = await openHost({ reconcileMs: 20 }); host.adapter.rejectNext = true;
+  const intent = await host.core.enqueue(host.intent('decline', { retry: { maxAttempts: 2, delaysMs: [20], retryFailures: false } }));
+  await vi.waitFor(() => expect(host.core.intent('decline')?.generation).toBe(1), { timeout: 5000 });
+  const { envelope } = (await host.server.tasks.deviceTerminal(intent.taskId))!;
+  expect(envelope).toMatchObject({ type: 'task.decline', payload: { retryable: true } });
+  expect(envelope.payload).not.toHaveProperty('code');
+  (await running('decline')).finish({ text: 'recovered' });
+  await settled('decline');
+  expect(host.core.intent('decline')?.attempts).toBe(2);
 });
 
 it('accepts the deadline/claim race but holds the FIFO until the cancelled terminal', async () => {

@@ -63,3 +63,6 @@ export type { AgentMessageDraftCompositionHandle, AgentMessageDraftCompositionFa
 
 export { runE2eeMemberStoreConformance } from './cloud/e2ee-member';
 export type { E2eeMemberCompositionHandle, E2eeMemberCompositionFactory } from './cloud/e2ee-member';
+
+export { runAttemptRulesConformance } from './rules/attempt-rules';
+export type { AttemptRulesComposition, AttemptRulesFactory } from './rules/attempt-host';

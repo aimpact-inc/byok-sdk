@@ -318,7 +318,8 @@ limit for a task whose offer carries no `limits.maxDurationMs`.
 While the Host is unreachable, the outbound queue keeps at most 8 MiB of
 `task.progress` and `agent.message.draft` envelopes and drops the oldest of
 them beyond that. Terminals, claims, starts and approval requests are never
-dropped. The Host sees a gap in that task's progress seqs. `status` reports
+dropped. The Host sees a gap in that task's progress seqs. A progress or draft
+envelope that the Host refuses on its own with a 4xx is dropped too. `status` reports
 the count as `droppedEphemeral`.
 
 ### Background service
@@ -404,7 +405,7 @@ drain old protocol journals with the writing release when required.
 
 ### Versioned installs
 
-A service installed from a payload upgrades and rolls back through the SDK. A
+The SDK installs a service from a payload and runs one version at a time. A
 payload is a directory plus `byok-payload.json`:
 
 ```
@@ -438,33 +439,30 @@ normalization could store as one, `byok-payload.json` itself included, are
 
 ```sh
 byok-agent install --payload ./payload-0.31.0 --install-root ~/Applications/Acme/agent --config device.json
-byok-agent upgrade apply ./payload-0.32.0 --config device.json
-byok-agent upgrade rollback --config device.json
-byok-agent upgrade status --json --config device.json
+byok-agent uninstall --config device.json
 ```
 
-`upgrade status` prints `current` and the receipt. A `pending` receipt
-written by SDK 0.42 is not read: status exits normally with `receipt: null` and
-`receiptError: { "code": "receipt_upgrade_required", "message": ... }` (in
-text, `receipt: refused code=receipt_upgrade_required`), and the file is
-left as it is.
+To replace an installed version, see
+[Replacing the version](#replacing-the-version).
 
 The install root is yours and lies outside the store. The SDK owns
-`versions/<id>`, the `current` and `previous` pointers (symlinks; directory
-junctions on Windows), `snapshots/` and `upgrade-receipt.json` in it, and
-records the root in `<storeDir>/service/installation.json`. The unit runs
-`current`, so it never changes across upgrades.
+`versions/<id>`, the `current` pointer (a symlink; a directory junction on
+Windows), `snapshots/` and `upgrade-receipt.json` in it, and records the root
+in `<storeDir>/service/installation.json`. The unit runs `current`. An install
+root an upgrade by SDK 0.57 or older switched also has a `previous` pointer,
+the version it names and `snapshots/<id>`: nothing uses them, except
+`recover()` while the receipt is `pending`, and `uninstall` removes them.
 
-`install()` (CLI: `install --payload`) first stages the candidate and runs
-the same store preparation as `upgrade()`: quiesce daemon stores, run the
-candidate `precheck`, snapshot every listed store, run `migrate` for
-`migration-required`, then precheck again. Only after preparation succeeds
+`install()` (CLI: `install --payload`) first stages the candidate and
+prepares the stores: quiesce daemon stores, run the candidate `precheck`,
+snapshot every listed store, run `migrate` for `migration-required`, then
+precheck again. Only after preparation succeeds
 does it write `current` and the installation record, install/start the
 service and run `healthCheck` with `healthTimeoutMs` (default 60000 ms).
 This includes stores kept by an earlier uninstall. This preparation runs
 only when no version is current. A same-id reinstall remains a unit/launcher
 repair with its existing health check: it runs no precheck, snapshot or
-migration and preserves earlier upgrade rollback snapshots.
+migration and leaves `snapshots/` as it is.
 
 With no current version, preparation stops an SDK-marked unit of the
 recorded owner (including a payload-less CLI service) before taking the
@@ -480,7 +478,7 @@ next install writes the unit again. When that removal fails, the error names
 both the unit and the snapshot. Failures after preparation succeeds use the
 installation cleanup below.
 
-Every `install`, `upgrade`, `rollback`, `recover` and `uninstall` holds an
+Every `install`, `recover` and `uninstall` holds an
 install-root gate for its whole run (#2001). A second operation on the same
 install root, from any process of the same user and under any `gateRoot`,
 fails at once with `lifecycle_owner_busy` and writes nothing. The operation
@@ -535,14 +533,14 @@ The temporary snapshot lives at
 after a healthy start or after a restore that completed. Once health passes,
 the install is committed and resolves even if that removal fails; after a
 completed restore, a removal failure does not replace the store error.
-There is no cleanup diagnostic/event hook. Rollback and recover select
+There is no cleanup diagnostic/event hook. Recover selects
 version-named snapshots, never `.install-*` (version ids must start with a
 letter or digit).
 
 A restore that fails renames the snapshot to
 `<installRoot>/snapshots/.install-repair-<uuid>` and the error names that
-path; the error is `upgrade_pending`. The next operation (install, upgrade,
-rollback, `recover` or uninstall) restores it before anything else, while no
+path; the error is `upgrade_pending`. The next operation (install,
+`recover` or uninstall) restores it before anything else, while no
 version is current, under the store leases: the stores return to how they
 were before the failed install, and anything written to them since is
 replaced. It then retires the repair name and continues. When it cannot
@@ -552,7 +550,7 @@ unit; nothing else changes. When more than one repair snapshot exists it restore
 and lists them all: their names do not order them in time, so an operator
 keeps the one to restore and removes the others.
 
-Later upgrades never prune `.install-*` directories, and `uninstall()` keeps
+`recover()` never prunes `.install-*` directories, and `uninstall()` keeps
 them: it removes every other snapshot but leaves `snapshots/` in place while
 one exists. Every operation refuses a symbolic link under `snapshots/` (the directory,
 a snapshot it is about to restore, its `snapshot.json`, or any path segment
@@ -572,7 +570,7 @@ removed by hand.
 
 Only operations that hold the install-root gate write `snapshots/`, so the
 snapshots an operation lists after taking the gate stay as listed.
-Unlike upgrade, install has no write-ahead receipt: if the process dies
+A first install has no write-ahead receipt: if the process dies
 during migration, `recover()` does not complete that install. The next
 install prechecks the stores as migration left them. The Host must make
 `migrate` safe to run again after an interruption.
@@ -583,12 +581,10 @@ or crashed run fails immediately. For the CLI, a service installed before
 pairing must enable `serviceEnrollment: { enabled: true }` in its config;
 otherwise pair first. An embedded Host can instead pass its own
 `healthCheck`. An unpaired daemon without service enrollment halts on start
-and cannot pass the default check. Install, upgrade, rollback and recover
+and cannot pass the default check. Install and recover
 enforce the health-check deadline even if a custom check ignores abort or
-succeeds late: a late upgrade check restores the previous version, and a late
-check of a restored version leaves a `failed` receipt with `rollback_unhealthy`
-(`upgrade()` still throws `health_check_failed`, with that failure in its
-`cause`). `healthTimeoutMs` is an
+succeeds late: in `recover()`, a late check of a restored version leaves a
+`failed` receipt with `rollback_unhealthy`. `healthTimeoutMs` is an
 integer from 1 to 2147483647 ms (another value is a `TypeError` when the
 installation is created) and bounds only the health-check wait after start
 returns. Unit
@@ -615,16 +611,6 @@ One that outlives it is stopped and reported as `ServiceUnitError`
   rewrite is thrown as is, and the pending `repair` receipt stays
   (`recover()` then reports `repair_interrupted`). A timed-out activation or
   start is `install_health_check_failed` with it in `cause`.
-- `upgrade()`: a timed-out stop or store lease before the switch is
-  `upgrade_pending` with it in `cause`. A timed-out start of the candidate is
-  `health_check_failed` with it in `cause`, and the rollback runs; a
-  timed-out stop or lease in that rollback makes it `upgrade_pending`, and a
-  timed-out start of the restored version joins the `cause` of
-  `health_check_failed`. A store refusal whose restart of the previous
-  version times out keeps the refusal's code, with the timeout in `cause`.
-- `rollback()`: a timed-out stop or store lease is thrown as is; only the
-  stop has run. A timed-out start of the restored version is not thrown:
-  `rollback()` resolves with a `failed` receipt, `rollback_unhealthy`.
 - `recover()`: a timed-out stop or store lease before a restore is
   `upgrade_pending` with it in `cause`. A timed-out start is not thrown:
   `recover()` resolves with a `failed` receipt (`switch_unhealthy` or
@@ -662,78 +648,48 @@ and the removal error as `cause`; its message names the artifacts that remain.
 A unit whose removal fails after its stop stays without `current`, so a boot
 or login starts no payload that failed its health check (#2279).
 
-A failed same-id reinstall after an upgrade preserves artifacts belonging to
-other versions: `previous`, `versions/<previous-id>`, `snapshots/` and
-`upgrade-receipt.json` remain. The installation record is gone, so CLI
-`uninstall` can no longer discover this root. To clean it, construct the
-installation with that explicit `installRoot` and call `uninstall()`, or
-reinstall into the same root to record it again before CLI uninstall.
-
-`upgrade apply`:
-
-1. stages and checks the payload in `versions/<id>`;
-2. stops the service, waits until no daemon owns the store, and ends what the
-   stopped run left in the owned-process ledger;
-3. runs the candidate's `upgrade check --store --json`. If a store needs a new
-   path and pairing (`store_repair_required`) or is refused (`store_rejected`),
-   nothing is switched, the old version starts again, and the error carries
-   each store's verdict;
-4. copies every store the precheck listed to `snapshots/<id>`;
-5. points `previous` at the old version and `current` at the new one, starts
-   it and waits for the same live daemon lifecycle on its control endpoint
-   (`running` or `awaiting-enrollment`; the cloud connection is not required);
-6. if that health check fails, stops it, records `health_check_failed` in the
-   `pending` receipt, removes `current`, restores the store snapshot, points
-   `current` back at the old version, starts it and fails with
-   `health_check_failed`.
-
 The service unit and launcher always run `<installRoot>/current`, and
 `current` is absent whenever the stores may be partial, so no payload
-starts on them, after a reboot or login included. A failed snapshot
-restore (after a failed migration or a failed health check) leaves
-`current` absent, keeps the `pending` receipt and `snapshots/<id>`, and the
-error, `upgrade_pending`, names the snapshot path: run `recover()` (CLI:
-`byok-agent upgrade recover`). `byok-agent start` and `createDaemon` refuse
-to start meanwhile (`store_owned`); a Host process that opens the stores
-without them must check the receipt itself. Upgrade and rollback require
-the installed unit to be exactly the one this SDK writes and the service
-program to run from `current`, or fail with `service_program_not_current`
-before anything changes; `install` with the same version id rewrites the
-unit, then retry.
+starts on them, after a reboot or login included. While `recover()` has a
+snapshot left to restore, `current` stays absent, and `byok-agent start` and
+`createDaemon` refuse to start (`store_owned`); a Host process that opens the
+stores without them must check the receipt itself. The service program must run
+from `current`: `createServiceInstallation` throws
+`service_program_not_current` otherwise. `install` with the same version id
+rewrites a unit that is not exactly the one this SDK writes.
 
-While `migrate` runs, it is recorded in the `pending` receipt: on POSIX the
-process group it leads (it runs detached in a group of its own), on Windows
-its pid and start time. Until that group (on Windows, the root) has ended,
-nothing restores or starts on the stores: when the root exits and its group
-still runs, `upgrade apply` fails with `upgrade_pending` and keeps the
-record. When the record itself cannot be written, the group gets SIGTERM,
-then SIGKILL after a second, and nothing is restored until it is proved
-gone; otherwise `upgrade apply` fails with `upgrade_pending`, `current`
-absent. While a recorded group runs, `recover()` changes nothing and says
-so; run it again once the migration has ended. A pgid the system has given to another group since
-also counts as running: when `recover()` keeps refusing and no migration
-process is left, end the group it names or restart the machine. A process
-that leaves the group (`setsid`), and what a Windows migration starts, are
-not tracked: the Host stops them before `recover()`.
+#### Replacing the version
 
-`upgrade rollback` writes a `pending` receipt, then restores `previous` and the
-snapshot taken when `current` was switched to; store writes since then are
-discarded. A failed upgrade keeps
-the earlier one rollbackable. Only the latest switch keeps a snapshot, so one
-rollback is possible after it. After a healthy switch, `upgrade apply`
-removes the older snapshots as cleanup: when one cannot be removed (for
-example `EBUSY`), the upgrade still succeeds with its `switched` receipt and
-the next successful upgrade tries again. A snapshot that keeps failing (for
-example a persistent `EACCES`) stays, and each later successful upgrade
-retries it, until the cause is fixed. Nothing selects it meanwhile. There is no
-cleanup diagnostic hook.
+`install` over another version is refused with `installation_exists` and
+changes nothing. To replace the version, run `uninstall`, then `install` with
+the new payload and the same `--install-root`, `--config` and service flags
+(`--name`, `--node-bin`, `--winsw-bin`, `--winsw-install-dir`):
 
-`upgrade-receipt.json` is what a Host UI reads: `switched`, `rolled-back`,
-`failed` (with `code`, and `stores` for a store refusal) or `pending`. A
-`pending` receipt means an upgrade, a rollback or a same-version reinstall
-stopped part way; every other operation, `install` and `uninstall` included,
-refuses with `upgrade_pending` until `byok-agent upgrade recover` finishes it.
-The receipt's `kind` and where `current` points decide what recover does:
+- `uninstall` keeps the stores, the pairing (the enrollment in the store and in
+  the OS credential store) and the Agent homes. The service runs under the
+  same account afterwards, so nothing is paired again.
+- `uninstall` removes every `versions/<id>` and the snapshot an upgrade by SDK
+  0.57 or older kept in `snapshots/<id>`. Keep the old payload when you may
+  need the old version, and copy that snapshot first when you may need the
+  stores as they were before that upgrade.
+- The new `install` takes its own snapshot of the stores and restores it when
+  the install fails. The old version is not put back: install its payload
+  again. After a healthy install that snapshot is removed, and a store the new
+  version migrated may be refused by the old one.
+- No service is installed between the two commands.
+
+#### Finishing an interrupted operation
+
+`upgrade-receipt.json` records an operation that may stop part way. A
+same-version reinstall writes a `pending` receipt and puts the earlier receipt
+back when it ends. An upgrade or a rollback by SDK 0.57 or older left the
+receipt of its last switch: `switched`, `rolled-back`, `failed` (with `code`,
+and `stores` for a store refusal), or `pending` when it stopped part way.
+`receipt()` and `currentVersion()` read them. While the receipt is `pending`,
+`install` and `uninstall` refuse with `upgrade_pending` until `recover()` (CLI:
+`byok-agent upgrade recover [--json] --config device.json`) finishes the
+operation. The command prints `current` and the receipt it settled. The
+receipt's `kind` and where `current` points decide what recover does:
 
 - `current` absent: no payload ran since the snapshot, so it restores the
   snapshot, points `current` at the receipt's `from` version (for a
@@ -743,13 +699,24 @@ The receipt's `kind` and where `current` points decide what recover does:
   writes the final receipt.
 - `current` at a candidate already found unhealthy: nothing starts, stops or
   is restored, and the receipt becomes `failed` with `switch_unhealthy`. The
-  candidate's store writes and the snapshot are kept; the Host decides
-  between `upgrade rollback` and keeping it.
+  candidate's store writes and the snapshot are kept. The Host decides
+  between keeping that version and [replacing it](#replacing-the-version),
+  which removes the snapshot.
 - an interrupted same-version reinstall: it writes the earlier receipt back
   and fails with `repair_interrupted`; run `install` again. A reinstall
   never removes `current` or snapshots stores.
 - anything no operation leaves (for example `current` at a third version)
   fails with `receipt_state_inconsistent` and changes nothing.
+
+An upgrade by SDK 0.57 or older recorded its running `migrate` program in the
+`pending` receipt: on POSIX the process group it led, on Windows its pid and
+start time. While that group (on Windows, the root) runs, `recover()` changes
+nothing and says so; run it again once the migration has ended. A pgid the
+system has given to another group since also counts as running: when
+`recover()` keeps refusing and no migration process is left, end the group it
+names or restart the machine. A process that left the group (`setsid`), and
+what a Windows migration started, are not tracked: the Host stops them before
+`recover()`.
 
 A snapshot is removed only after the receipt that ends the operation is
 written; when that removal fails, the receipt stands and the snapshot stays.
@@ -757,27 +724,23 @@ A `pending` receipt written by SDK 0.42 (version 1) is refused with
 `receipt_upgrade_required`: recover it with SDK 0.42 before upgrading the
 SDK. A final one reads as version 2, and the next write stores version 2.
 
-The top-level error code follows the outcome. A call that wrote its final
-receipt throws its first failure with that failure's own code; later release
-or restart failures join its `cause`, one flat list with the first failure
-first. A call that leaves its work unfinished (the receipt stays `pending`
-after a failed stop, pointer write, snapshot restore, release or final
-receipt write, or a repair snapshot remains) throws `upgrade_pending`, whose
-`cause` lists every failure in order: run `byok-agent upgrade recover`. A
-lease that failed to release stays held until the process that took it
-exits, so a `recover` in that process can fail with `store_busy` in its
-cause; restart the Host process, then recover. An upgrade refusal points
-`current` back at the old version and starts it before writing its `failed`
-receipt; when that write fails, `recover` starts it again and writes the
-receipt. A preparation error that is not
-the SDK's own (a `precheck` launch that throws, a failed stop)
-is `store_preparation_failed` with the original error as its cause: the
-receipt records it as `failed` and the old version starts again, since the
-stores are intact.
+The top-level error code follows the outcome. An `install` that ends throws its
+first failure with that failure's own code; later release or restart failures
+join its `cause`, one flat list with the first failure first. A call that
+leaves its work unfinished (the receipt stays `pending` after a failed stop,
+pointer write, snapshot restore, release or final receipt write, or a repair
+snapshot remains) throws `upgrade_pending`, whose `cause` lists every failure
+in order: run `byok-agent upgrade recover`. A lease that failed to release
+stays held until the process that took it exits, so a `recover` in that process
+can fail with `store_busy` in its cause; restart the Host process, then
+recover. A preparation error that is not the SDK's own (a `precheck` launch
+that throws, a failed stop) is `store_preparation_failed` with the original
+error as its cause; the stores are intact.
 
-Upgrade, rollback, recover, install and uninstall run only for the store's
-recorded lifecycle owner: another owner gets `lifecycle_owner_conflict`, and
-nothing changes.
+Install, recover and uninstall run only for the store's recorded lifecycle
+owner: another owner gets `lifecycle_owner_conflict`, and nothing changes.
+
+#### Embedded Hosts
 
 An embedded Host uses the same implementation, with its own lifecycle owner:
 
@@ -787,7 +750,7 @@ import { agentServiceInstallation, createServiceInstallation, ServiceInstallatio
 const installation = createServiceInstallation(agentServiceInstallation({
   config, configPath, installRoot, owner: 'app',
 }));
-await installation.upgrade(verifiedPayloadDir); // throws ServiceInstallationError; the receipt says what happened
+await installation.install(verifiedPayloadDir); // throws ServiceInstallationError
 ```
 
 A Host whose service is not `byok-agent` calls `createServiceInstallation`
@@ -803,8 +766,8 @@ directory (compared after resolving links, and without case on macOS and
 Windows): such a store is refused with
 `store_overlaps_service_state` before anything is snapshotted. List
 normalized absolute paths: a path with a `..` segment is
-`precheck_failed`. On an upgrade's first precheck either refusal leaves the
-stores untouched and starts the previous version again. A restore checks
+`precheck_failed`. Either refusal on the first precheck leaves the
+stores untouched and installs nothing. A restore checks
 every snapshot entry the same way before it changes any store (#2102), and a
 snapshot SDK 0.42 took is refused with `snapshot_upgrade_required` (#2106);
 see [the upgrade notes](releases/host-upgrade-0.43.0.md#upgrades-commit-through-current-2011) for how to

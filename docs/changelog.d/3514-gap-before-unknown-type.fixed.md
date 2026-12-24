@@ -1,0 +1,1 @@
+- **Fixed (client).** A device takes the messages around a message type it does not know, also when a cancelled offer leaves a gap in front of it. Before, it refused the whole page again and again and took nothing. The unknown message still holds the cursor.

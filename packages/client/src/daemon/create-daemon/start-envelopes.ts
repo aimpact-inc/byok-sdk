@@ -53,7 +53,7 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
     for (const terminal of await activeJournal.listPendingTerminals(journalIdentity)) {
       if (taskId !== undefined && terminal.taskId !== taskId) continue;
       // A refusal recorded before its replacement committed (#654 §77b).
-      if (terminal.truthState === 'failed' && !terminalCommits.hasPending(terminal.taskId)) replaceRefusedTerminal(decodeEnvelope(terminal.bytes));
+      if (terminal.truthState === 'failed' && !terminalCommits.hasPending(terminal.taskId)) replaceRefusedTerminal(decodeEnvelope(terminal.bytes), terminal.lastError);
       if (terminal.truthState !== 'pending') continue;
       if (daemonState.runner?.hasPendingRecoveredAgentMessage(terminal.taskId)) continue;
       assertJournalEnvelopeProtocol(terminal.bytes, terminal.taskId, 'pending-terminal');
@@ -112,9 +112,9 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
   };
   const handleE2eeKeyPackageEnvelope = async (envelope: Envelope): Promise<boolean> => {
     if (envelope.type !== 'e2ee.key_package.available') return false;
-    // Task-free and never journaled, like provisioning. It throws only while
-    // the member resumes or when a Host read fails or times out, which keeps
-    // the row; a final Host answer is acknowledged.
+    // Task-free and never journaled, like provisioning. It throws only when a
+    // Host read fails or times out, which keeps the row; a final Host answer
+    // is acknowledged.
     await processE2eeKeyPackageNotice(envelope.payload, memberStatus(), logMember);
     return true;
   };

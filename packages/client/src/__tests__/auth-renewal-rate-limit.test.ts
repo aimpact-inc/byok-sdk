@@ -15,7 +15,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthManager } from '../daemon/auth-manager';
+import { AuthManager, TokenRenewalRefusedError } from '../daemon/auth-manager';
 import { TestServer } from './fixtures/test-server';
 
 const MINUTE_MS = 60 * 1000;
@@ -38,11 +38,13 @@ describe('token renewal is rate-limited when the fresh token is already near exp
    * Pairs against the real test server, then moves the device clock
    * `deviceClockAheadMs` ahead of the server and answers challenge/token in
    * process: the server mints tokens valid for `tokenTtlMs`, stamping
-   * `expiresAt` by its own clock.
+   * `expiresAt` by its own clock. The first `refusedChallenges` challenges get
+   * a proxy's HTML 401.
    */
-  async function pairedWithSkewedClock(deviceClockAheadMs: number, tokenTtlMs: number) {
+  async function pairedWithSkewedClock(deviceClockAheadMs: number, tokenTtlMs: number, refusedChallenges = 0) {
     const store = createTestDeviceStore(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-auth-renewal-rate-')));
-    const auth = new AuthManager({ serverUrl: server.url, store });
+    const onRevoked = vi.fn();
+    const auth = new AuthManager({ serverUrl: server.url, store, onRevoked });
     server.setTokenTtlMs(tokenTtlMs);
     await auth.pair('pairing-code');
 
@@ -53,10 +55,15 @@ describe('token renewal is rate-limited when the fresh token is already near exp
       loopLimit: 500,
     });
     let minted = 0;
+    let challenges = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input : input.url);
       const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
-      if (url.pathname === '/byok/challenge') return json({ nonce: `nonce-${minted}` });
+      if (url.pathname === '/byok/challenge') {
+        challenges += 1;
+        if (challenges <= refusedChallenges) return new Response('<html>401 Unauthorized</html>', { status: 401 });
+        return json({ nonce: `nonce-${minted}` });
+      }
       if (url.pathname === '/byok/token') {
         minted += 1;
         const serverNow = Date.now() - deviceClockAheadMs;
@@ -69,7 +76,7 @@ describe('token renewal is rate-limited when the fresh token is already near exp
       throw new Error(`unexpected request ${url.pathname}`);
     });
     const replace = vi.spyOn(store.credentials, 'replace');
-    return { auth, replace, tokenRequests: () => minted };
+    return { auth, onRevoked, replace, tokenRequests: () => minted, challengeRequests: () => challenges };
   }
 
   /**
@@ -163,6 +170,33 @@ describe('token renewal is rate-limited when the fresh token is already near exp
       expect(tokenRequests()).toBe(1);
       expect(await auth.handleUnauthorized()).toBe('token-2');
       expect(tokenRequests()).toBe(2);
+    } finally {
+      await auth.stop();
+    }
+  });
+
+  it('ten HTML 401s in a row back off, and the next answer renews the still paired device', async () => {
+    const { auth, onRevoked, challengeRequests } = await pairedWithSkewedClock(0, HOUR_MS, 10);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const startedAt = performance.now();
+      let token: string | undefined;
+      while (token === undefined && performance.now() - startedAt < 5 * MINUTE_MS) {
+        let settled = false;
+        const attempt = auth.handleUnauthorized().then((renewed) => { token = renewed; }, (error: unknown) => {
+          expect(error).toBeInstanceOf(TokenRenewalRefusedError);
+        }).finally(() => { settled = true; });
+        // Only a refusal's recheck waits on the clock; the good answer does not.
+        while (!settled && challengeRequests() <= 10) await vi.advanceTimersByTimeAsync(1000);
+        await attempt;
+      }
+
+      expect(token).toBe('token-1');
+      expect(challengeRequests()).toBe(11);
+      // Five refused renewals pause 1, 2, 4, 8 and 16 s, however often a caller asks.
+      expect(performance.now() - startedAt).toBeGreaterThanOrEqual(31_000);
+      expect(auth.isRevoked()).toBe(false);
+      expect(onRevoked).not.toHaveBeenCalled();
     } finally {
       await auth.stop();
     }

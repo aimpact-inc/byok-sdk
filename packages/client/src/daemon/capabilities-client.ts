@@ -21,6 +21,7 @@
  */
 import { CapabilityDeclarationSchema, hasCapability, type CapabilityDeclaration } from '@byok-sdk/core';
 import { BYOK_CAPABILITIES_PATH } from '@byok-sdk/protocol';
+import { isFinalRefusal } from './http-client.js';
 import { toHttpBase } from './url.js';
 
 /**
@@ -43,8 +44,12 @@ export const E2EE_MEMBER_KEM_EPOCH_CAPABILITY = 'e2ee.member.kem-epoch';
 
 /** Thrown for every way discovery can fail. One type: a caller only ever needs "no declaration was read". */
 export class CapabilityDiscoveryError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
+  /** The deployment answered, and a later read gets the same: an {@link isFinalRefusal} status or an unusable body. */
+  readonly answered: boolean;
+
+  constructor(message: string, options?: { cause?: unknown; answered?: boolean }) {
     super(message, options);
+    this.answered = options?.answered === true;
     this.name = 'CapabilityDiscoveryError';
   }
 }
@@ -82,6 +87,7 @@ export async function fetchCapabilityDeclaration(
   if (!response.ok) {
     throw new CapabilityDiscoveryError(
       `failed to read the capability declaration from ${url.toString()}: HTTP ${response.status}`,
+      { answered: isFinalRefusal(response.status) },
     );
   }
 
@@ -101,7 +107,7 @@ export async function fetchCapabilityDeclaration(
       `the capability declaration at ${url.toString()} is not a valid ADR-010 declaration: ${parsed.error.issues
         .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)
         .join('; ')}`,
-      { cause: parsed.error },
+      { cause: parsed.error, answered: true },
     );
   }
   return parsed.data;

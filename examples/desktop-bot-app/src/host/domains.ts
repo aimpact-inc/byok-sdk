@@ -29,7 +29,7 @@ import type { DraftUpdate } from './conversation/view.ts';
 import { createUsageDomain } from './usage/domain.ts';
 import { createBrowserDomain } from './browser/domain.ts';
 import type { UsageOptions } from './usage/types.ts';
-import { createPermissionsController, createPermissionsDomain, type PermissionsController, type PermissionsStore } from './permissions/domain.ts';
+import { createPermissionsDomain, type PermissionsController } from './permissions/domain.ts';
 import type { ProductToolsetPolicy } from './permissions/product-toolsets.ts';
 import type { ToolDecisionStore } from './permissions/tool-rules.ts';
 import type { ProductReservedToolsetSpec } from './permissions/types.ts';
@@ -157,7 +157,6 @@ export interface HostContext {
   readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
   readonly mcpToolAuthorizer?: { bind(authorizer: HostMcpToolAuthorizer): void };
   readonly bindHeadlessRoutineHost?: (handle: HeadlessRoutineHostHandle) => void;
-  readonly permissions: PermissionsStore;
   /** The owner's per-tool decisions every offer reads; `permissions.setToolDecision` replaces them. */
   readonly toolDecisions: ToolDecisionStore;
   readonly sdkHelperHost?: SdkHelperHostConfig;
@@ -277,7 +276,7 @@ async function closeAll(domains: readonly { close?(): Promise<void> }[]): Promis
 type OAuthConnectors = Pick<HostContext, 'google' | 'drive' | 'microsoft' | 'onedrive' | 'outlook'>;
 
 export async function composeDomains(
-  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'wecomRobot' | 'imPush' | 'autoSave' | 'permissionsController' | 'standingRules' | 'reportExtensions' | 'conversationPrepare' | 'nextPrompt' | keyof OAuthConnectors>
+  host: Omit<HostContext, 'profiles' | 'tasks' | 'providers' | 'store' | 'cliConnectors' | 'notion' | 'wechat' | 'dingtalkRobot' | 'wecomRobot' | 'imPush' | 'autoSave' | 'standingRules' | 'reportExtensions' | 'conversationPrepare' | 'nextPrompt' | keyof OAuthConnectors>
     & { readonly reportExtensions: ReportExtensionsFactory },
   notionOptions: Omit<ConstructorParameters<typeof NotionService>[0], 'store' | 'changed' | 'shutdownSignal' | 'onConnected' | 'renderBlockMarkdown'>,
   wechatOptions: Omit<ConstructorParameters<typeof WechatService>[0], 'store' | 'changed' | 'shutdownSignal'>,
@@ -367,14 +366,6 @@ export async function composeDomains(
       providers: new LateProviders(),
       conversationPrepare: new LateConversationPrepare(),
       nextPrompt: new LateNextPrompt(),
-      permissionsController: createPermissionsController({
-        permissions: host.permissions,
-        toolDecisions: host.toolDecisions,
-        productToolsets: host.productToolsets,
-        connectedServers: () => host.mcpToolsets.connectedServers(),
-        hostStorageRoot: host.hostStorageRoot,
-        changed: host.changed,
-      }),
       standingRules: new StandingRulesService(store, host.changed),
     };
     const open = async <M extends MethodTable<M>>(create: (context: HostContext) => Promise<HostDomain<M>>) => {

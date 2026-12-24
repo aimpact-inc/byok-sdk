@@ -59,10 +59,14 @@ export class E2eeTestHost {
   failRegistrations = 0;
   /** When set, every registration answers 400 with this error text. */
   rejectRegistrations: string | undefined;
+  /** When set, every registration answers with this status and body. */
+  refuseRegistrations: { readonly status: number; readonly body: unknown } | undefined;
   /** When set, each registration waits for it before it answers. */
   holdRegistrations: Promise<void> | undefined;
   /** Answer this many chain reads with 503 first. */
   failChainReads = 0;
+  /** When set, every chain read answers with this status. */
+  refuseChainReads: number | undefined;
   /** Chain reads answered, for poll and re-walk assertions. */
   chainReads = 0;
   /** When set, every chain read answers with this page as it is. */
@@ -146,6 +150,10 @@ export class E2eeTestHost {
       if (this.failChainReads > 0) {
         this.failChainReads -= 1;
         respond(res, 503, { error: 'unavailable' });
+        return true;
+      }
+      if (this.refuseChainReads !== undefined) {
+        respond(res, this.refuseChainReads, { error: 'forbidden' });
         return true;
       }
       this.chainReads += 1;
@@ -331,6 +339,7 @@ export class E2eeTestHost {
       this.failRegistrations -= 1;
       return respond(res, 503, { error: 'unavailable' });
     }
+    if (this.refuseRegistrations !== undefined) return respond(res, this.refuseRegistrations.status, this.refuseRegistrations.body);
     if (this.rejectRegistrations !== undefined) return respond(res, 400, { error: this.rejectRegistrations });
     await this.holdRegistrations;
     const registration = JSON.parse(body.toString('utf8')) as E2eeRegistration;

@@ -263,6 +263,8 @@ export function crashed(daemonScope: DaemonScope): void {
  */
 function endActiveTasks(daemonScope: DaemonScope, reason: string): void {
   const { daemonState, pendingLateMutationBarriers, config } = daemonScope;
+  // The resume would try for ever. A member that is ready stays: the terminals below seal with it.
+  if (daemonState.memberResuming) daemonState.memberAbort?.abort();
   const runner = daemonState.runner;
   if (runner === undefined) return;
   runner.stopAcceptingOffers();
