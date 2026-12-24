@@ -8,7 +8,7 @@ A Host can no longer publish skills to a device. An Agent's skills come only fro
 - **Host steps:**
   1. Copy each skill you still need into a folder on the device and register it as `{ path }`. While `skills.<id>.pack`, `storage.skillPackDataDirs` or `storage.retention.ttlMs.skill-pack-old` is in the configuration, the config file and `createDaemon` are refused with the issue `unknown_field` at that path.
   2. If your Host stores its own skill library, move a stored `{ pack }` entry before the new version reads it. `new SkillRegistry({ <id>: { pack } })` throws `SkillRegistryError` with code `invalid_config`.
-  3. Delete calls of `installSkillPacks`, the `skillPacks` port and `skills.pack` from your capability declaration. An implementation of `CoreStores` has no `skillPacks` member.
+  3. Delete calls of `installSkillPacks`, the `skillPacks` port and `skills.pack` from your capability declaration. In a declaration that you write by hand, the 0.57 Host refused `skills.pack` without its port; now nothing checks the name, so one that stays is published although no route serves it. An implementation of `CoreStores` has no `skillPacks` member.
   4. Delete branches on `pack_not_installed` and `pack_corrupt`.
-  5. Delete `<storeDir>/skill-packs` on a device if you want the space back. The SDK does not read, clean or delete it. Its bytes count as `store-authority` in the storage status.
+  5. Delete `<storeDir>/skill-packs` and the `skill-packs` folder in each directory of your old `storage.skillPackDataDirs` if you want the space back. The SDK does not read, clean or delete them. The bytes below `<storeDir>` count as `store-authority` in the storage status; the other folders are no longer measured.
   6. No SQL is needed. The tables `skill_pack` and `skill_pack_file` stay, and erasing a tenant still clears them.

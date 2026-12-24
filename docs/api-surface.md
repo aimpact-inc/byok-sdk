@@ -76,7 +76,7 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/protocol/report-layout/testing` | Test-only golden fixtures for dynamic_report.v2 (report-layout); never imported by runtime code | — | forbidden | 17746 B |
 | `@byok-sdk/protocol/watch` | Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract | — | forbidden | 39724 B |
 | `@byok-sdk/server` | Resident Node server | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 878922 B |
-| `@byok-sdk/server/execution-core` | Host execution core: FIFO, ledger, routines, memory restore | `@cfworker/json-schema`, `zod` | allowed | 432914 B |
+| `@byok-sdk/server/execution-core` | Host execution core: FIFO, ledger, routines | `@cfworker/json-schema`, `zod` | allowed | 432914 B |
 | `@byok-sdk/server/execution-core/canonical` | Worker-safe canonical JSON hash | — | forbidden | 632 B |
 | `@byok-sdk/server/package.json` | Package metadata | — | forbidden | 2138 B |
 | `@byok-sdk/server#byok-embedded-blob-storage` | Private embedded blob store composition | `@cfworker/json-schema`, `zod` | allowed | 317553 B |

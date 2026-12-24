@@ -4420,7 +4420,7 @@
   "@byok-sdk/server/execution-core": {
     "kind": "exports",
     "policy": {
-      "purpose": "Host execution core: FIFO, ledger, routines, memory restore",
+      "purpose": "Host execution core: FIFO, ledger, routines",
       "budgetBytes": 432914,
       "zod": true,
       "codegen": true,
