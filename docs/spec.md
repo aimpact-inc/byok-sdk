@@ -4227,12 +4227,15 @@ The skill seam per runtime is in the
 [adapter capability document](adapter-capabilities.md#host-provided-skills-by-runtime-1846).
 
 The [vertical plugin and Creator Mode PRD](researches/2026-12-20-vertical-plugin-creator-mode-prd.md) and three
-proposals, all under review and none decided, describe a declarative plugin
-layer on top of these seams. They are early design for goals that #3161 defers
-this quarter and do not change its scope. None of it is scheduled or released:
+proposals describe a declarative plugin layer on top of these seams. The first
+proposal is replaced. The PRD and the other two are under review and none is
+decided. They are early design for goals that #3161 defers this quarter and do
+not change its scope. None of it is scheduled or released:
 
-- The [plugin manifest and Loader proposal](researches/2026-12-20-plugin-manifest-loader-proposal.md)
-  defines `byok.plugin.json`, the fail-closed Loader and the Host policy projection.
+- **Replaced:** the [plugin manifest and Loader proposal](researches/2026-12-20-plugin-manifest-loader-proposal.md)
+  with its own `byok.plugin.json` format. The desktop example installs packages
+  in the public Agent Plugins 1.1.0 format (`plugin.json`, `mcp.json`,
+  `skills/`) instead, and nothing reads `byok.plugin.json`.
 - The [dev-ui leaf catalog proposal](researches/2026-12-20-dev-ui-leaf-catalog-proposal.md)
   defines the passive components that plugin results can render.
 - The [plugin script runner proposal](researches/2026-12-20-plugin-script-runner-proposal.md)
@@ -6453,7 +6456,10 @@ product meter. Downstream Hosts supply those extensions through
   approvals use the ordinary owner approval path. A tool of a plugin or of a
   server added by address asks unless the owner decided otherwise. Its decision
   is stored under the toolset's definition revision, so it never carries over
-  to another address with the same name.
+  to another address with the same name. Removing a plugin, or an update that
+  drops or moves one of its servers, deletes the decisions on the tools that
+  leave: they ask again if the plugin comes back. Turning a plugin off, or an
+  update that keeps the server's address, keeps them.
 - [#2938](https://github.com/aimpact-inc/byok-sdk/issues/2938) removed request
   origin from K8 input, batching, Turn projections, offer admission and usage
   reports. K8 ledger format 10, hosted scope version 9 and switch export
