@@ -1,12 +1,9 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { ownedProcessGroupRecord } from '../adapters/process-tree';
 import { createHash, randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
 import { existsSync, promises as fs, type BigIntStats, type Stats } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createServiceInstallation,
@@ -15,6 +12,7 @@ import {
   type ServiceInstallation,
   type ServiceInstallationOptions,
 } from '../lifecycle/service-installation';
+import { setInstallPointer } from '../lifecycle/service-installation-receipt';
 import { installationHoldsStart, readServiceInstallationRecord } from '../util/service-installation-record';
 import { collisionKey, SERVICE_PAYLOAD_MANIFEST, sha256File, writeServicePayloadManifest, type ServicePayloadManifest } from '../service-payload-manifest';
 import { createManagedLifecycle, type HeldServiceLifecycle, type ManagedServiceLifecycle, type PlatformUnit } from '../lifecycle/managed-lifecycle';
@@ -249,11 +247,48 @@ async function tree(dir: string): Promise<Record<string, string>> {
   return out;
 }
 
-/** A state recover() leaves: nothing pending, and the store holds the data of the version `current` runs. */
-async function expectConsistent(dataOf: Record<string, string>): Promise<void> {
-  expect((await installation.receipt())?.state).not.toBe('pending');
-  const current = (await pointer('current'))!;
-  expect(await fs.readFile(db, 'utf8')).toBe(dataOf[current]);
+/** A store SDK 0.57's upgrade() listed; `canonical` when its snapshot recorded another spelling than the realpath. */
+interface UpgradedStore { store: string; path: string; kind?: 'directory'; canonical?: string }
+
+/**
+ * What a healthy upgrade by SDK 0.57 left on disk over the installed `from`:
+ * the payload in `versions/`, the pointers, the snapshot of `stores` it took
+ * before the switch and a `switched` receipt. This SDK writes none of it.
+ */
+async function leaveUpgrade(from: string, to: string, stores: UpgradedStore[] = [{ store: 'client-journal', path: db }]): Promise<void> {
+  const versions = path.join(installRoot, 'versions');
+  const snapshot = path.join(installRoot, 'snapshots', to);
+  const previous = await pointer('previous');
+  await fs.cp(await payload(to), path.join(versions, to), { recursive: true });
+  await fs.mkdir(snapshot, { recursive: true });
+  const entries = [];
+  for (const [index, { store, path: at, kind, canonical }] of stores.entries()) {
+    const files: Record<string, string> = {};
+    for (const suffix of kind === 'directory' ? [''] : ['', '-wal', '-journal']) {
+      if (!existsSync(`${at}${suffix}`)) continue;
+      files[suffix] = kind === 'directory' ? `${index}.d` : `${index}${suffix}`;
+      await fs.cp(`${at}${suffix}`, path.join(snapshot, files[suffix]), { recursive: true, verbatimSymlinks: true });
+    }
+    entries.push({ store, path: at, canonical: canonical ?? await fs.realpath(at), ...(kind === undefined ? {} : { kind }), files });
+  }
+  await fs.writeFile(path.join(snapshot, 'snapshot.json'), JSON.stringify({ format: 2, entries }));
+  await setInstallPointer(installRoot, versions, process.platform, 'previous', from);
+  await setInstallPointer(installRoot, versions, process.platform, 'current', to);
+  await fs.writeFile(path.join(installRoot, 'upgrade-receipt.json'), JSON.stringify({
+    format: 'byok-service-upgrade-receipt', version: 2, state: 'switched', from, to, ...(previous === undefined ? {} : { previous }),
+    stores: stores.map(({ store, path: at, kind }) => ({ store, path: at, ...(kind === undefined ? {} : { kind }), verdict: 'accepted', reason: 'accepted' })), at: new Date().toISOString(),
+  }));
+}
+
+/** The receipt of an operation that died part way: SDK 0.57 wrote `kind` upgrade and rollback, every version writes `repair`. */
+async function leavePending(fields: Record<string, unknown>): Promise<void> {
+  await fs.writeFile(path.join(installRoot, 'upgrade-receipt.json'), JSON.stringify({ format: 'byok-service-upgrade-receipt', version: 2, state: 'pending', at: 'now', ...fields }));
+}
+
+/** SDK 0.57 died in a rollback after it removed `current`: recover() has the whole restore of `from` to do. */
+async function leaveRestore(from = '1.0.0', to = '2.0.0'): Promise<void> {
+  await leavePending({ kind: 'rollback', from, to });
+  await fs.rm(path.join(installRoot, 'current'), { force: true });
 }
 
 /** The installation over `lifecycle`, with this suite's health seam. */
@@ -292,18 +327,7 @@ beforeEach(async () => {
   installation = installationOver(fakeLifecycle());
 });
 
-const forkingMigrateGroups = new Set<number>();
 afterEach(async () => {
-  for (const pgid of forkingMigrateGroups) {
-    await expect.poll(() => {
-      try { process.kill(-pgid, 'SIGKILL'); } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
-        throw error;
-      }
-      return true;
-    }, { timeout: 5000, interval: 20 }).toBe(false);
-  }
-  forkingMigrateGroups.clear();
   await fs.rm(root, { recursive: true, force: true });
 });
 
@@ -314,7 +338,7 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
     expect(await fs.readFile(path.join(installRoot, 'versions', '1.0.0', 'host.js'), 'utf8')).toBe('// 1.0.0');
     expect(await readServiceInstallationRecord(storeDir)).toEqual({ format: 'byok-service-installation', version: 1, installRoot });
     expect(events).toEqual(['stop', 'install', 'start', 'health 1.0.0']);
-    // A same-id reinstall stops first and must confirm health too; another version must be upgraded.
+    // A same-id reinstall stops first and must confirm health too; another version is refused.
     await installation.install(await payload('1.0.0'));
     expect(events).toEqual(['stop', 'install', 'start', 'health 1.0.0', 'stop', 'install', 'start', 'health 1.0.0']);
     const refused = await payload('2.0.0');
@@ -322,10 +346,12 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
     expect(await fs.readdir(path.join(installRoot, 'versions'))).toEqual(['1.0.0']);
     expect(await pointer('current')).toBe('1.0.0');
     expect(await readServiceInstallationRecord(storeDir)).toEqual({ format: 'byok-service-installation', version: 1, installRoot });
-    // A corrected payload with the refused id can still be upgraded later.
-    await installation.upgrade(await payload('2.0.0', { 'host.js': '// corrected 2.0.0' }));
+    // The way to another version: uninstall, then install. The store stays, and a corrected payload may reuse the refused id.
+    await installation.uninstall();
+    await installation.install(await payload('2.0.0', { 'host.js': '// corrected 2.0.0' }));
     expect(await pointer('current')).toBe('2.0.0');
     expect(await fs.readFile(path.join(installRoot, 'versions', '2.0.0', 'host.js'), 'utf8')).toBe('// corrected 2.0.0');
+    expect(await fs.readFile(db, 'utf8')).toBe('v1 data');
   });
 
   it.each(['first install', 'activation failure', 'typed activation failure'])('%s removes installation artifacts when startup fails, preserving stores (#1966)', async (mode) => {
@@ -369,7 +395,7 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
     expect(await fs.readFile(hostStore, 'utf8')).toBe('Host data');
   });
 
-  it('a plist an earlier SDK wrote (#2017): upgrade() is refused until install() of the current payload rewrites it', async () => {
+  it('a plist an earlier SDK wrote (#2017): install() of the current payload rewrites it', async () => {
     const calls: string[] = [];
     const run = vi.fn<Runner>().mockImplementation(async (command, args) => {
       calls.push(`${command} ${args.join(' ')}`);
@@ -383,16 +409,9 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
     unitFs.files.set('/h/Library/LaunchAgents/svc.plist', DRIFTED_MARKED_UNIT);
     expect(await installation.lifecycle.inspect()).toMatchObject({ state: 'repairable' });
     calls.length = 0;
-    const candidate = await payload('2.0.0');
-    await expect(installation.upgrade(candidate)).rejects.toMatchObject({ code: 'service_program_not_current', message: expect.stringContaining('Reinstall the payload installed now') });
-    expect([calls, await pointer('current'), await installation.receipt()]).toEqual([[], '1.0.0', undefined]);
     await installation.install(installed);
     expect(calls).toEqual(expect.arrayContaining(['launchctl bootstrap gui/501 /h/Library/LaunchAgents/svc.plist', 'launchctl kickstart -k gui/501/svc']));
     expect(await installation.lifecycle.inspect()).toMatchObject({ state: 'exact' });
-    calls.length = 0;
-    await expect(installation.upgrade(candidate)).resolves.toMatchObject({ state: 'switched', from: '1.0.0', to: '2.0.0' });
-    // Stopped for the switch, then started from `current`: the job had left the domain, so it is bootstrapped again.
-    expect(calls).toEqual(['launchctl bootout gui/501/svc', 'launchctl print gui/501/svc', 'launchctl print gui/501/svc', 'launchctl bootstrap gui/501 /h/Library/LaunchAgents/svc.plist']);
   });
 
   it('a same-version repair stops the service before it rewrites a multi-file unit; an interruption at any write recovers and reruns', async () => {
@@ -491,40 +510,16 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
     }
   });
 
-  it('upgrade, rollback and recover enforce the health-check deadline against a check that ignores abort or succeeds late (#1977)', async () => {
+  it('recover enforces the health-check deadline against a check that ignores abort (#1977)', async () => {
     await installation.install(await payload('1.0.0'));
-    const signals: AbortSignal[] = [];
-    let mode: 'hang' | 'late' | 'ok' = 'hang';
+    let signal: AbortSignal | undefined;
     installation = installationOver(fakeLifecycle(), {
       healthTimeoutMs: 50,
-      healthCheck: async (signal) => {
-        signals.push(signal);
-        if (mode === 'hang') await new Promise<void>(() => undefined);
-        if (mode === 'late') { mode = 'ok'; await new Promise((resolve) => setTimeout(resolve, 100)); }
-      },
+      healthCheck: async (value) => { signal = value; await new Promise<void>(() => undefined); },
     });
-    await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'health_check_failed' });
-    expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
-    expect(await installation.receipt()).toMatchObject({ state: 'failed', from: '1.0.0', to: '2.0.0', code: 'rollback_unhealthy' });
-    expect(await pointer('current')).toBe('1.0.0');
-
-    // A candidate check that succeeds after the deadline fails; the restored version passes.
-    mode = 'late';
-    await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'health_check_failed' });
-    expect(await installation.receipt()).toMatchObject({ state: 'rolled-back', code: 'health_check_failed' });
-
-    // rollback() and recover() called directly.
-    await installation.upgrade(await payload('2.0.0'));
-    mode = 'hang';
-    await expect(installation.rollback()).resolves.toMatchObject({ state: 'failed', code: 'rollback_unhealthy' });
-    // The process dies at the stop: nothing after the pending receipt is written.
-    const killed = new Error('process killed');
-    let writes = 0;
-    const death = failRename((to) => to.endsWith('upgrade-receipt.json') && ++writes === 2);
-    const doomed = installationOver({ ...fakeLifecycle(), stop: async () => { throw killed; } });
-    await expect(doomed.upgrade(await payload('3.0.0'))).rejects.toMatchObject({ code: 'upgrade_pending' });
-    death.restore();
-    await expect(installation.recover()).resolves.toMatchObject({ state: 'failed', code: 'rollback_unhealthy' });
+    await leavePending({ kind: 'upgrade', from: '1.0.0', to: '2.0.0' });
+    await expect(installation.recover()).resolves.toMatchObject({ state: 'failed', from: '1.0.0', to: '2.0.0', code: 'rollback_unhealthy' });
+    expect([signal?.aborted, await pointer('current')]).toEqual([true, '1.0.0']);
   });
 
   it.each([0, -1, 1.5, 2 ** 31, Number.NaN])('healthTimeoutMs %s is a TypeError (#1977)', (healthTimeoutMs) => {
@@ -714,11 +709,11 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
       },
     });
     await installation.install(await payload('1.0.0'));
-    await expect(installation.upgrade(await payload('1.0.0'))).rejects.toMatchObject({ code: 'version_current' });
+    await installation.install(await payload('1.0.0'));
     // A matched existing version is verified on a fresh copy too, never on versions/1.0.0 itself (#1962).
     expect(staged).toEqual(['.staging', '.staging']);
     refuse = true;
-    const error = await installation.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught);
+    const error = await installation.install(await payload('1.0.0')).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ code: 'payload_invalid', cause: { message: 'node too old' } });
     expect(await fs.readdir(path.join(installRoot, 'versions'))).toEqual(['1.0.0']);
   });
@@ -811,119 +806,10 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
     expect(existsSync(path.join(installRoot, 'versions', '1.0.0'))).toBe(false);
   });
 
-  it('upgrade stops, prechecks, snapshots, switches and confirms health', async () => {
-    await installation.install(await payload('1.0.0'));
-    events = [];
-    const receipt = await installation.upgrade(await payload('2.0.0'));
-    expect(receipt).toMatchObject({ state: 'switched', from: '1.0.0', to: '2.0.0' });
-    expect(events).toEqual(['stop', 'start', 'health 2.0.0']);
-    expect([await pointer('current'), await pointer('previous')]).toEqual(['2.0.0', '1.0.0']);
-    expect(await installation.receipt()).toEqual(receipt);
-
-    // A third version prunes the oldest; current and previous stay.
-    await installation.upgrade(await payload('3.0.0'));
-    expect((await fs.readdir(path.join(installRoot, 'versions'))).sort()).toEqual(['2.0.0', '3.0.0']);
-    expect(await fs.readdir(path.join(installRoot, 'snapshots'))).toEqual(['3.0.0']);
-
-    // Pruning after the switch is cleanup (#1986): a removal failure keeps the committed upgrade, and the next prune removes it.
-    const originalRm = fs.rm.bind(fs);
-    const rm = vi.spyOn(fs, 'rm').mockImplementation(async (target, options) => {
-      if (String(target) === path.join(installRoot, 'snapshots', '3.0.0')) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
-      return originalRm(target, options);
-    });
-    const switched = await installation.upgrade(await payload('4.0.0')).finally(() => rm.mockRestore());
-    expect(switched).toMatchObject({ state: 'switched', from: '3.0.0', to: '4.0.0' });
-    expect((await fs.readdir(path.join(installRoot, 'snapshots'))).sort()).toEqual(['3.0.0', '4.0.0']);
-    await installation.upgrade(await payload('5.0.0'));
-    expect((await fs.readdir(path.join(installRoot, 'versions'))).sort()).toEqual(['4.0.0', '5.0.0']);
-    expect(await fs.readdir(path.join(installRoot, 'snapshots'))).toEqual(['5.0.0']);
-  });
-
-  it('stops before the switch when the candidate needs a new store path, and restarts the old version', async () => {
-    await installation.install(await payload('1.0.0'));
-    await verdicts('new-path-repair');
-    events = [];
-    const error = await installation.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(ServiceInstallationError);
-    expect(error).toMatchObject({ code: 'store_repair_required', stores: [{ verdict: 'new-path-repair', path: db }] });
-    expect(events).toEqual(['stop', 'start', 'health 1.0.0']);
-    expect(await pointer('current')).toBe('1.0.0');
-    expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'store_repair_required', from: '1.0.0', to: '2.0.0' });
-  });
-
-  it('a candidate whose precheck gives no verdict is not switched to', async () => {
-    await installation.install(await payload('1.0.0'));
-    await fs.writeFile(path.join(root, 'verdicts.json'), 'not json');
-    await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'precheck_failed' });
-    expect(await pointer('current')).toBe('1.0.0');
-  });
-
-  it('a failed health check restores the old version and its store snapshot together', async () => {
-    await installation.install(await payload('1.0.0'));
-    unhealthy.add('2.0.0');
-    // The candidate rewrites the store and adds a journal before it fails.
-    onHealth = async (version) => {
-      if (version !== '2.0.0') return;
-      await fs.writeFile(db, 'v2 data');
-      await fs.rm(`${db}-wal`);
-      await fs.writeFile(`${db}-journal`, 'v2 journal');
-    };
-    events = [];
-    await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'health_check_failed' });
-    expect(events).toEqual(['stop', 'start', 'health 2.0.0', 'stop', 'start', 'health 1.0.0']);
-    expect(await pointer('current')).toBe('1.0.0');
-    expect(await pointer('previous')).toBeUndefined();
-    expect(await fs.readFile(db, 'utf8')).toBe('v1 data');
-    expect(await fs.readFile(`${db}-wal`, 'utf8')).toBe('v1 wal');
-    await expect(fs.access(`${db}-journal`)).rejects.toThrow();
-    expect(await installation.receipt()).toMatchObject({ state: 'rolled-back', code: 'health_check_failed', from: '1.0.0', to: '2.0.0' });
-  });
-
-  it('a timed-out start of the candidate is health_check_failed with service_command_timeout in cause, and `current` names the restored version once the upgrade has failed (#1971)', async () => {
-    const unitPath = path.join(root, 'unit');
-    let late: (() => Promise<string | undefined>) | undefined;
-    const unit: PlatformUnit = {
-      serviceName: 'svc', unitPath, launcherPath: unitPath,
-      files: () => [{ path: unitPath, content: SERVICE_UNIT_MARKER }],
-      activate: async () => { events.push('install'); }, deactivate: async () => undefined, removeFiles: async () => undefined,
-      start: async () => {
-        if (late !== undefined || (await pointer('current')) !== '2.0.0') { events.push('start'); return; }
-        // A start that lands after upgrade() has failed: the launcher would run what `current` names then.
-        late = () => pointer('current');
-        throw new PlatformCommandTimeoutError('launchctl timed out', false);
-      },
-      stop: async () => { events.push('stop'); },
-      query: async () => ({ running: true, determinate: true, detail: 'fake' }),
-    };
-    const def = { name: 'svc', storeDir, logDir: path.join(storeDir, 'service-logs'), owner: 'app', program: { command: process.execPath, args: [] } };
-    installation = installationOver(createManagedLifecycle(def, unit));
-    await installation.install(await payload('1.0.0'));
-    events = [];
-    const error = await installation.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ code: 'health_check_failed', cause: { code: 'service_command_timeout', exitConfirmed: false } });
-    expect((error as Error).cause).toBeInstanceOf(ServiceUnitError);
-    expect(await late!()).toBe('1.0.0');
-    expect(events).toEqual(['stop', 'stop', 'start', 'health 1.0.0']);
-    expect(await installation.receipt()).toMatchObject({ state: 'rolled-back', code: 'health_check_failed', from: '1.0.0', to: '2.0.0' });
-  });
-
-  it('reports rollback_unhealthy when the restored version fails too', async () => {
-    await installation.install(await payload('1.0.0'));
-    unhealthy.add('2.0.0');
-    unhealthy.add('1.0.0');
-    // The receipt records the double failure; the error keeps the first failure's code (#2010).
-    const error = await installation.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ code: 'health_check_failed' });
-    expect(causes(error)).toEqual([expect.objectContaining({ code: 'health_check_failed' }), expect.any(Error)]);
-    expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'rollback_unhealthy' });
-  });
-
-  it('rollback restores previous and the snapshot once', async () => {
-    await installation.install(await payload('1.0.0'));
-    await installation.upgrade(await payload('2.0.0'));
-    await fs.writeFile(db, 'v2 data');
+  it('a store lease that times out reaches the caller of a first install with the gate release failure, and nothing is installed (#1971, #2002)', async () => {
+    const candidate = await payload('1.0.0');
     // On Windows the real store lease hardens the store with icacls. Its timeout, with the store gate's
-    // release failing too, is public with its exitConfirmed and the release failure, and moves no pointer (#1971, #2002).
+    // release failing too, is public with its exitConfirmed and the release failure.
     const gates = vi.mocked(mutationGate.acquirePathMutationGate);
     const inner = gates.getMockImplementation()!;
     const fault = new Error('injected store gate release failure');
@@ -936,52 +822,30 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
       for (const exitConfirmed of [false, true]) {
         const timeout = new secureDir.SecureDirHardeningError(storeDir, 'icacls timed out', new PlatformCommandTimeoutError('icacls timed out', exitConfirmed));
         const hardening = vi.spyOn(secureDir, 'ensureSecureStoreRoot').mockImplementationOnce(async () => { armed = true; throw timeout; });
-        const error = await installation.rollback().catch((caught: unknown) => caught).finally(() => hardening.mockRestore());
+        const error = await installation.install(candidate).catch((caught: unknown) => caught).finally(() => hardening.mockRestore());
         expect(error).toMatchObject({ name: 'ServiceUnitError', code: 'service_command_timeout', exitConfirmed });
         expect(((error as Error).cause as AggregateError).errors).toEqual([timeout, fault]);
-        expect(await pointer('current')).toBe('2.0.0');
+        expect(await pointer('current')).toBeUndefined();
+        expect(await fs.readdir(path.join(installRoot, 'versions'))).toEqual([]);
       }
     } finally {
       gates.mockImplementation(inner);
     }
-    const receipt = await installation.rollback();
-    expect(receipt).toMatchObject({ state: 'rolled-back', from: '1.0.0', to: '2.0.0' });
-    expect(receipt.code).toBeUndefined();
-    expect(await pointer('current')).toBe('1.0.0');
-    expect(await fs.readFile(db, 'utf8')).toBe('v1 data');
-    await expect(installation.rollback()).rejects.toMatchObject({ code: 'no_rollback' });
-  });
-
-  it('a failed upgrade keeps the earlier upgrade rollbackable: rollback then restores the version before it', async () => {
-    await installation.install(await payload('1.0.0'));
-    await installation.upgrade(await payload('2.0.0'));
-    await fs.writeFile(db, 'v2 data');
-    unhealthy.add('3.0.0');
-    onHealth = async (version) => { if (version === '3.0.0') await fs.writeFile(db, 'v3 data'); };
-    await expect(installation.upgrade(await payload('3.0.0'))).rejects.toMatchObject({ code: 'health_check_failed' });
-    expect(await installation.receipt()).toMatchObject({ state: 'rolled-back', from: '2.0.0', to: '3.0.0', previous: '1.0.0' });
-    expect([await pointer('current'), await pointer('previous')]).toEqual(['2.0.0', '1.0.0']);
-    expect(await fs.readFile(db, 'utf8')).toBe('v2 data');
-    // The rollback goes to 1.0.0 with the snapshot taken when 2.0.0 was switched to.
-    expect(await installation.rollback()).toMatchObject({ state: 'rolled-back', from: '1.0.0', to: '2.0.0' });
-    expect([await pointer('current'), await pointer('previous')]).toEqual(['1.0.0', undefined]);
-    expect(await fs.readFile(db, 'utf8')).toBe('v1 data');
-    expect(await fs.readFile(`${db}-wal`, 'utf8')).toBe('v1 wal');
   });
 
   it('recover completes an interrupted switch deterministically: a crash between the two junction renames', async () => {
     await installation.install(await payload('1.0.0'));
-    await installation.upgrade(await payload('2.0.0'));
+    await leaveUpgrade('1.0.0', '2.0.0');
     // The state a crash leaves mid-switch to 2.0.0 on Windows: `current` moved
     // aside, the new pointer not yet renamed in, the store already written.
-    await fs.writeFile(path.join(installRoot, 'upgrade-receipt.json'), JSON.stringify({
-      format: 'byok-service-upgrade-receipt', version: 2, state: 'pending', kind: 'upgrade', from: '1.0.0', to: '2.0.0', at: new Date().toISOString(),
-    }));
+    await leavePending({ kind: 'upgrade', from: '1.0.0', to: '2.0.0' });
     await fs.rename(path.join(installRoot, 'current'), path.join(installRoot, 'current.old'));
     await fs.symlink(path.join('versions', '2.0.0'), path.join(installRoot, 'current.next'));
     await fs.writeFile(db, 'half-written');
+    await fs.rm(`${db}-wal`);
+    await fs.writeFile(`${db}-journal`, 'v2 journal');
 
-    await expect(installation.upgrade(await payload('3.0.0'))).rejects.toMatchObject({ code: 'upgrade_pending' });
+    await expect(installation.uninstall()).rejects.toMatchObject({ code: 'upgrade_pending' });
     events = [];
     const receipt = await installation.recover();
     expect(receipt).toMatchObject({ state: 'rolled-back', code: 'upgrade_pending', from: '1.0.0', to: '2.0.0' });
@@ -990,49 +854,35 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
     const residue = (await fs.readdir(installRoot)).filter((name) => name.endsWith('.old') || name.endsWith('.next'));
     expect(residue).toEqual([]);
     expect(await fs.readFile(db, 'utf8')).toBe('v1 data');
+    expect(await fs.readFile(`${db}-wal`, 'utf8')).toBe('v1 wal');
+    await expect(fs.access(`${db}-journal`)).rejects.toThrow();
     // Nothing pending is left: recover is a no-op that returns the receipt.
     expect(await installation.recover()).toEqual(receipt);
   });
 
   it('recovers a death between the stop intent and the stop: recover() restarts the known-good version', async () => {
     await installation.install(await payload('1.0.0'));
-    await installation.upgrade(await payload('2.0.0'));
+    await leaveUpgrade('1.0.0', '2.0.0');
     await fs.writeFile(db, 'v2 data');
-    // The process dies at the stop: the intent was already written, and
-    // nothing after it is (the failed receipt write fails), so nothing restarts.
-    const killed = new Error('process killed');
-    const dying: ManagedServiceLifecycle = { ...fakeLifecycle(), stop: async () => { events.push('stop'); throw killed; } };
-    const doomed = installationOver(dying);
-    let writes = 0;
-    const death = failRename((to) => to.endsWith('upgrade-receipt.json') && ++writes === 2);
-    events = [];
-    await expect(doomed.upgrade(await payload('3.0.0'))).rejects.toMatchObject({ code: 'upgrade_pending' });
-    death.restore();
-    expect(events).not.toContain('start');
-    expect(await doomed.receipt()).toMatchObject({ state: 'pending', from: '2.0.0', to: '3.0.0' });
-    expect(await pointer('current')).toBe('2.0.0');
-    expect(await fs.readFile(db, 'utf8')).toBe('v2 data');
-
+    // The write-ahead receipt of an upgrade to 3.0.0 is all that run wrote.
+    await leavePending({ kind: 'upgrade', from: '2.0.0', to: '3.0.0', previous: '1.0.0' });
     events = [];
     const receipt = await installation.recover();
     expect(receipt).toMatchObject({ state: 'rolled-back', code: 'upgrade_pending', from: '2.0.0', to: '3.0.0' });
     // `current` still names 2.0.0, so its stores are its own: recover() starts it as it is (#2011).
     expect(events).toEqual(['start', 'health 2.0.0']);
-    expect(await pointer('current')).toBe('2.0.0');
+    expect([await pointer('current'), await pointer('previous')]).toEqual(['2.0.0', '1.0.0']);
     expect(await fs.readFile(db, 'utf8')).toBe('v2 data');
   });
 
-  it('refuses the running version and a different payload under a staged id', async () => {
+  it('refuses a different payload under the installed id', async () => {
     await installation.install(await payload('1.0.0'));
-    await expect(installation.upgrade(await payload('1.0.0'))).rejects.toMatchObject({ code: 'version_current' });
-    await installation.upgrade(await payload('2.0.0'));
-    await installation.rollback();
-    await expect(installation.upgrade(await payload('2.0.0', { 'host.js': 'other' }))).rejects.toMatchObject({ code: 'version_conflict' });
+    await expect(installation.install(await payload('1.0.0', { 'host.js': 'other' }))).rejects.toMatchObject({ code: 'version_conflict' });
     // The same files under a different manifest (#1842: Host meta) are a different payload too.
-    const relabeled = await payload('2.0.0');
+    const relabeled = await payload('1.0.0');
     const manifest = JSON.parse(await fs.readFile(path.join(relabeled, SERVICE_PAYLOAD_MANIFEST), 'utf8')) as ServicePayloadManifest;
     await fs.writeFile(path.join(relabeled, SERVICE_PAYLOAD_MANIFEST), JSON.stringify({ ...manifest, meta: { build: 2 } }));
-    await expect(installation.upgrade(relabeled)).rejects.toMatchObject({ code: 'version_conflict' });
+    await expect(installation.install(relabeled)).rejects.toMatchObject({ code: 'version_conflict' });
   });
 
   const uninstallVia = (deactivate: () => Promise<void>, removeFiles: () => Promise<void> = async () => undefined) => {
@@ -1046,7 +896,7 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
     const seen: unknown[] = [];
     uninstallVia(async () => { seen.push(await layout()); }, async () => { seen.push(await layout()); });
     await installation.install(await payload('1.0.0'));
-    if (upgraded) await installation.upgrade(await payload('2.0.0'));
+    if (upgraded) await leaveUpgrade('1.0.0', '2.0.0');
     await installation.uninstall();
     const versions = upgraded ? ['1.0.0', '2.0.0'] : ['1.0.0'];
     const previous = upgraded ? '1.0.0' : undefined;
@@ -1062,7 +912,7 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
     const removeFiles = vi.fn(async () => undefined);
     uninstallVia(stop, removeFiles);
     await installation.install(await payload('1.0.0'));
-    await installation.upgrade(await payload('2.0.0'));
+    await leaveUpgrade('1.0.0', '2.0.0');
     const receipt = await installation.receipt();
     await expect(installation.uninstall()).rejects.toBe(failed);
     expect([stop.mock.calls.length, removeFiles.mock.calls.length, ...await layout(), await installation.receipt()]).toEqual([1, 0, '2.0.0', '1.0.0', ['1.0.0', '2.0.0'], receipt]);
@@ -1086,7 +936,7 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
     const failed = new Error('unit removal failed');
     uninstallVia(async () => undefined, vi.fn<() => Promise<void>>().mockRejectedValueOnce(failed).mockResolvedValue(undefined));
     await installation.install(await payload('1.0.0'));
-    await installation.upgrade(await payload('2.0.0'));
+    await leaveUpgrade('1.0.0', '2.0.0');
     await expect(installation.uninstall()).rejects.toBe(failed);
     expect(await layout()).toEqual([undefined, '1.0.0', ['1.0.0', '2.0.0']]);
     await installation.uninstall();
@@ -1238,12 +1088,12 @@ describe('createServiceInstallation (#1097 slice 2)', () => {
       installation = installationOver({ ...ungated(fakeLifecycle()), inspect: async () => {
         const snap = async () => (existsSync(installRoot) ? tree(installRoot) : {});
         const before = await snap();
-        refusals = await Promise.all([b.install(four), b.upgrade(four), b.rollback(), b.recover(), b.uninstall()].map((operation) => operation.catch((caught: unknown) => caught)));
+        refusals = await Promise.all([b.install(four), b.recover(), b.uninstall()].map((operation) => operation.catch((caught: unknown) => caught)));
         expect(await snap()).toEqual(before);
         return { state: 'exact', unitPath: 'unit', launcherPath: 'launcher' };
       } });
       await installation.install(three);
-      expect(refusals).toEqual(Array(5).fill(expect.objectContaining({ code: 'lifecycle_owner_busy' })));
+      expect(refusals).toEqual(Array(3).fill(expect.objectContaining({ code: 'lifecycle_owner_busy' })));
       expect(await pointer('current')).toBe('3.0.0');
 
       // On POSIX an install root another user owns is refused before anything is written, also when
@@ -1453,14 +1303,18 @@ print(json.dumps(result))
       expect(await pointer('current')).toBe('1.0.0');
     });
 
-    it('a later upgrade and uninstall keep install and repair snapshots, and snapshots/ around them', async () => {
+    it('recover() of a switched upgrade prunes older versions and snapshots; it and uninstall keep install and repair snapshots, and snapshots/ around them', async () => {
       await installation.install(await payload('1.0.0'));
       const kept = [`.install-${randomUUID()}`, `.install-repair-${randomUUID()}`].sort();
       for (const name of kept) {
         await fs.mkdir(path.join(installRoot, 'snapshots', name), { recursive: true });
         await fs.writeFile(path.join(installRoot, 'snapshots', name, 'snapshot.json'), name);
       }
-      await expect(installation.upgrade(await payload('2.0.0'))).resolves.toMatchObject({ state: 'switched', from: '1.0.0', to: '2.0.0' });
+      await leaveUpgrade('1.0.0', '2.0.0');
+      for (const older of ['versions', 'snapshots']) await fs.mkdir(path.join(installRoot, older, '0.9.0'));
+      await leavePending({ kind: 'upgrade', from: '1.0.0', to: '2.0.0' });
+      await expect(installation.recover()).resolves.toMatchObject({ state: 'switched', from: '1.0.0', to: '2.0.0' });
+      expect((await fs.readdir(path.join(installRoot, 'versions'))).sort()).toEqual(['1.0.0', '2.0.0']);
       expect((await fs.readdir(path.join(installRoot, 'snapshots'))).sort()).toEqual(['2.0.0', ...kept].sort());
       await installation.uninstall();
       expect(await fs.readdir(installRoot)).toEqual(['snapshots']);
@@ -2010,188 +1864,97 @@ print(json.dumps(result))
       expect(await fs.readFile(db, 'utf8')).toBe('v1 data');
     });
 
-    it('same-id install skips preparation and preserves an earlier upgrade snapshot and rollback', async () => {
+    it('same-id install skips preparation and preserves what an earlier upgrade left', async () => {
       await installation.install(await payload('1.0.0'));
-      await installation.upgrade(await payload('2.0.0'));
-      const before = await tree(path.join(installRoot, 'snapshots', '2.0.0'));
+      await leaveUpgrade('1.0.0', '2.0.0');
+      const left = async () => [await tree(path.join(installRoot, 'snapshots')), await pointer('previous'), await installation.receipt()];
+      const before = await left();
       await fs.writeFile(db, 'v2 data');
       installation = installationOver(fakeLifecycle(), {
         precheck: () => { throw new Error('same-id repair must not prepare stores'); },
         migrate: () => { throw new Error('same-id repair must not migrate stores'); },
       });
       await installation.install(await payload('2.0.0'));
-      expect(await tree(path.join(installRoot, 'snapshots', '2.0.0'))).toEqual(before);
-      expect(await installation.rollback()).toMatchObject({ state: 'rolled-back', from: '1.0.0' });
-      expect(await fs.readFile(db, 'utf8')).toBe('v1 data');
-    });
-  });
-
-  describe('store migration (#1577): migrate runs after the snapshot, and every failure restores it', () => {
-    const migrating = (verdict: string) => installationOver(fakeLifecycle(), {
-      migrate: (versionDir) => ({ command: process.execPath, args: [path.join(versionDir, 'migrate.cjs'), path.join(root, 'verdicts.json'), db, verdict] }),
-    });
-    /** A retry that stops before its own snapshot leaves no snapshot of the failed attempt for recover() to restore. */
-    const expectRetryLeavesNoSnapshot = async (): Promise<void> => {
-      await verdicts('rejected');
-      await expect(installation.upgrade(await payload('2.0.0', { 'migrate.cjs': MIGRATE }))).rejects.toMatchObject({ code: 'store_rejected' });
-      await expect(fs.access(path.join(installRoot, 'snapshots', '2.0.0'))).rejects.toThrow();
-    };
-
-    it('migrates a migration-required store after the snapshot and switches', async () => {
-      installation = migrating('accepted');
-      await installation.install(await payload('1.0.0'));
-      await verdicts('migration-required');
-      events = [];
-      const receipt = await installation.upgrade(await payload('2.0.0', { 'migrate.cjs': MIGRATE }));
-      expect(receipt).toMatchObject({ state: 'switched', from: '1.0.0', to: '2.0.0', stores: [{ verdict: 'accepted', path: db }] });
-      expect(events).toEqual(['stop', 'start', 'health 2.0.0']);
-      expect(await fs.readFile(db, 'utf8')).toBe('migrated data');
-      // The snapshot holds the store as it was before the migration rewrote it.
-      expect(await fs.readFile(path.join(installRoot, 'snapshots', '2.0.0', '0'), 'utf8')).toBe('v1 data');
+      expect(await left()).toEqual(before);
+      expect(await fs.readFile(db, 'utf8')).toBe('v2 data');
     });
 
-    it('without migrate, a migration-required store is store_migration_required and the store is unchanged', async () => {
-      await installation.install(await payload('1.0.0'));
-      await verdicts('migration-required');
-      events = [];
-      await expect(installation.upgrade(await payload('2.0.0', { 'migrate.cjs': MIGRATE }))).rejects.toMatchObject({
-        code: 'store_migration_required', stores: [{ verdict: 'migration-required', path: db }],
-      });
-      expect(events).toEqual(['stop', 'start', 'health 1.0.0']);
-      expect(await pointer('current')).toBe('1.0.0');
-      expect([await fs.readFile(db, 'utf8'), await fs.readFile(`${db}-wal`, 'utf8')]).toEqual(['v1 data', 'v1 wal']);
-      expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'store_migration_required' });
-      await expectRetryLeavesNoSnapshot();
-    });
-
-    it('a migration that leaves a store the candidate does not accept is store_migration_failed, with the snapshot restored', async () => {
-      installation = migrating('migration-required');
-      await installation.install(await payload('1.0.0'));
-      await verdicts('migration-required');
-      events = [];
-      await expect(installation.upgrade(await payload('2.0.0', { 'migrate.cjs': MIGRATE }))).rejects.toMatchObject({ code: 'store_migration_failed' });
-      expect(events).toEqual(['stop', 'start', 'health 1.0.0']);
-      expect(await pointer('current')).toBe('1.0.0');
-      expect([await fs.readFile(db, 'utf8'), await fs.readFile(`${db}-wal`, 'utf8')]).toEqual(['v1 data', 'v1 wal']);
-      expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'store_migration_failed' });
-      await expectRetryLeavesNoSnapshot();
-
-      // A lease release that fails after the restore joins the store error; the receipt keeps its code (#1991).
-      await verdicts('migration-required');
-      const releaseError = new Error('injected release failure');
-      const original = daemonOwner.acquireDaemonOwner;
-      vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementationOnce(async (...args) => {
-        const lease = await original(...args);
-        return { release: async () => { await lease.release(); throw releaseError; } };
-      });
-      const released = await installation.upgrade(await payload('2.0.0', { 'migrate.cjs': MIGRATE })).catch((caught: unknown) => caught);
-      expect(released).toMatchObject({ code: 'store_migration_failed', cause: { errors: [expect.objectContaining({ code: 'store_migration_failed' }), releaseError] } });
-      expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'store_migration_failed' });
-
-      // A migrate callback that throws is store_migration_failed with that cause: a failed receipt, the old version restarted (#1984).
-      await verdicts('migration-required');
-      events = [];
-      const setupError = new Error('no migration program');
-      const throwing = installationOver(fakeLifecycle(), { migrate: () => { throw setupError; } });
-      await expect(throwing.upgrade(await payload('2.0.0', { 'migrate.cjs': MIGRATE }))).rejects.toMatchObject({ code: 'store_migration_failed', cause: setupError });
-      expect(events).toEqual(['stop', 'start', 'health 1.0.0']);
-      expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'store_migration_failed' });
-
-      // A restore that fails may leave partial stores (#1987): nothing starts, the receipt stays pending for recover().
-      await verdicts('migration-required');
-      events = [];
-      const fault = failRestore();
-      const error = await installation.upgrade(await payload('2.0.0', { 'migrate.cjs': MIGRATE })).catch((cause: unknown) => cause).finally(() => fault.restore());
-      expect(error).toMatchObject({ code: 'upgrade_pending' });
-      expect(causes(error)).toEqual([expect.objectContaining({ code: 'store_migration_failed' }), fault.restoreError]);
-      expect((error as Error).message).toContain('recover()');
-      expect(events).toEqual(['stop']);
-      expect(await installation.receipt()).toMatchObject({ state: 'pending', from: '1.0.0', to: '2.0.0' });
-      expect(await installation.recover()).toMatchObject({ state: 'rolled-back', from: '1.0.0', code: 'upgrade_pending' });
-      expect([await fs.readFile(db, 'utf8'), await fs.readFile(`${db}-wal`, 'utf8')]).toEqual(['v1 data', 'v1 wal']);
-
-      // The failed receipt cannot be written, with or without a release failure: the receipt stays pending, so the
-      // previous version stays stopped and recover() restores the snapshot under nothing the service wrote (#1991).
-      const receiptPath = path.join(installRoot, 'upgrade-receipt.json');
-      for (const releaseFails of [false, true]) {
-        await verdicts('migration-required');
-        const written: string[] = [];
-        const base = fakeLifecycle();
-        const writing = installationOver({ ...base, start: async () => {
-          await base.start();
-          written.push(`write ${written.length}`);
-          await fs.appendFile(db, `\n${written.at(-1)!}`);
-        } }, {
-          migrate: (versionDir) => ({ command: process.execPath, args: [path.join(versionDir, 'migrate.cjs'), path.join(root, 'verdicts.json'), db, 'migration-required'] }),
-        });
-        const releaseError = new Error('injected release failure');
-        const original = daemonOwner.acquireDaemonOwner;
-        const leaseFault = releaseFails ? vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementationOnce(async (...args) => {
-          const lease = await original(...args);
-          return { release: async () => { await lease.release(); throw releaseError; } };
-        }) : undefined;
-        // Writes: the pending intent, the migrate group's record (POSIX), then the refusal's pending code.
-        let receiptWrites = 0;
-        const refusalWrite = process.platform === 'win32' ? 2 : 3;
-        const receiptFault = failRename((file) => file === receiptPath && ++receiptWrites === refusalWrite);
+    it('a store that is, holds or lies in the install root or a daemon store\'s service/ directory, through a link or another case, is store_overlaps_service_state (#2011)', async () => {
+      const service = path.join(storeDir, 'service');
+      await fs.mkdir(service);
+      const alias = path.join(root, 'alias');
+      await fs.symlink(service, alias);
+      const cases: [string | undefined, string][] = [['directory', service], ['directory', storeDir], [undefined, path.join(service, 'host.db')],
+        // A link to service/, a store under the install root, and (where names ignore case) another spelling of service/.
+        [undefined, path.join(alias, 'host.db')], ['directory', path.join(installRoot, 'versions')],
+        ...(process.platform === 'darwin' || process.platform === 'win32' ? [['directory', path.join(storeDir, 'SERVICE')] as [string, string]] : [])];
+      const listed = async (at: string, kind?: string) => fs.writeFile(path.join(root, 'verdicts.json'), JSON.stringify([{ store: 'host', path: at, verdict: 'accepted', reason: 'accepted', ...(kind ? { kind } : {}) }]));
+      for (const [kind, at] of cases) {
+        await listed(at, kind);
         events = [];
-        const failed = await writing.upgrade(await payload('2.0.0', { 'migrate.cjs': MIGRATE })).catch((caught: unknown) => caught)
-          .finally(() => { receiptFault.restore(); leaseFault?.mockRestore(); });
-        expect(failed).toMatchObject({ code: 'upgrade_pending' });
-        expect(events).not.toContain('start');
-        expect(await writing.receipt()).toMatchObject({ state: 'pending' });
-        await writing.recover();
-        const data = await fs.readFile(db, 'utf8');
-        for (const line of written) expect(data).toContain(line);
+        await expect(installation.install(await payload('3.0.0'))).rejects.toMatchObject({ code: 'store_overlaps_service_state' });
+        // A precheck refusal: the stores stay as they were, nothing is snapshotted or installed, and the stopped unit starts again.
+        expect([await pointer('current'), existsSync(path.join(installRoot, 'snapshots')), await fs.readFile(db, 'utf8'), events.at(-1)]).toEqual([undefined, false, 'v1 data', 'start']);
       }
-    });
-
-    it('a death after the migration and before the switch leaves recover() the snapshot to restore', async () => {
-      installation = migrating('accepted');
-      await installation.install(await payload('1.0.0'));
-      await verdicts('migration-required');
-      const rename = failRename((destination) => destination === path.join(installRoot, 'previous'));
-      try {
-        const error = await installation.upgrade(await payload('2.0.0', { 'migrate.cjs': MIGRATE })).catch((caught: unknown) => caught);
-        expect(error).toMatchObject({ code: 'upgrade_pending' });
-        expect(String(causes(error)[0])).toContain('injected rename I/O failure');
-      } finally {
-        rename.restore();
+      // A `..` after a link resolves through the link's target; such a path is refused before it is compared.
+      const hop = path.join(root, 'hop');
+      await fs.symlink(path.join(storeDir, 'nested', 'deeper'), hop, 'dir').catch(() => undefined);
+      await fs.mkdir(path.join(storeDir, 'nested', 'deeper'), { recursive: true });
+      for (const at of [`${hop}${path.sep}..${path.sep}..${path.sep}service${path.sep}new.db`, `${hop}${path.sep}..${path.sep}..${path.sep}..${path.sep}${path.basename(installRoot)}${path.sep}new.db`,
+        `${root}${path.sep}.${path.sep}hop${path.sep}..${path.sep}..${path.sep}service${path.sep}new.db`]) {
+        await listed(at);
+        await expect(installation.install(await payload('3.0.0'))).rejects.toMatchObject({ code: 'precheck_failed', message: expect.stringContaining('normalized') });
+        expect(await fs.readFile(db, 'utf8')).toBe('v1 data');
       }
-      expect(rename.fired()).toBe(true);
-      expect(await installation.receipt()).toMatchObject({ state: 'pending', from: '1.0.0', to: '2.0.0' });
-      expect(await fs.readFile(db, 'utf8')).toBe('migrated data');
-      expect(await installation.recover()).toMatchObject({ state: 'rolled-back', code: 'upgrade_pending', from: '1.0.0', to: '2.0.0' });
-      expect(await pointer('current')).toBe('1.0.0');
-      expect([await fs.readFile(db, 'utf8'), await fs.readFile(`${db}-wal`, 'utf8')]).toEqual(['v1 data', 'v1 wal']);
+      // An install root that is a link inside a directory store: a restore of that store would remove the link itself.
+      const holder = path.join(root, 'holder');
+      await fs.mkdir(holder);
+      await fs.symlink(installRoot, path.join(holder, 'app'), 'dir');
+      installation = installationOver(fakeLifecycle(), { installRoot: path.join(holder, 'app') });
+      await listed(holder, 'directory');
+      await expect(installation.install(await payload('3.0.0'))).rejects.toMatchObject({ code: 'store_overlaps_service_state' });
+      expect([await pointer('current'), await fs.readlink(path.join(holder, 'app'))]).toEqual([undefined, installRoot]);
     });
   });
 
   describe('the recover() table and the Host contract checks (#2011)', () => {
     const receiptPath = () => path.join(installRoot, 'upgrade-receipt.json');
-    const journal = async (fields: Record<string, unknown>) => fs.writeFile(receiptPath(), JSON.stringify({ format: 'byok-service-upgrade-receipt', version: 2, state: 'pending', at: 'now', ...fields }));
     beforeEach(async () => {
       await installation.install(await payload('1.0.0'));
-      await installation.upgrade(await payload('2.0.0'));
+      await leaveUpgrade('1.0.0', '2.0.0');
       await fs.writeFile(db, 'v2 data');
       events = [];
     });
 
-    it('a rollback journaled with the candidate still current is switch_unhealthy: nothing starts, the snapshot stays, rollback() works', async () => {
-      await journal({ kind: 'upgrade', from: '1.0.0', to: '2.0.0', code: 'health_check_failed' });
+    it.each([
+      ['an upgrade before its switch', { kind: 'upgrade', at: undefined, state: 'rolled-back', code: 'upgrade_pending', running: '1.0.0', data: 'v1 data' }],
+      ['an upgrade after its switch', { kind: 'upgrade', at: '2.0.0', state: 'switched', code: undefined, running: '2.0.0', data: 'v2 data' }],
+      ['a rollback', { kind: 'rollback', at: undefined, state: 'rolled-back', code: 'upgrade_pending', running: '1.0.0', data: 'v1 data' }],
+    ])('recover() settles %s that SDK 0.57 left pending, and uninstall() works after it', async (_name, { kind, at, state, code, running, data }) => {
+      await leavePending({ kind, from: '1.0.0', to: '2.0.0' });
+      if (at === undefined) await fs.rm(path.join(installRoot, 'current'));
+      await expect(installation.uninstall()).rejects.toMatchObject({ code: 'upgrade_pending' });
+      const receipt = await installation.recover();
+      expect(receipt).toMatchObject({ state, from: '1.0.0', to: '2.0.0' });
+      expect([receipt?.code, await pointer('current'), await fs.readFile(db, 'utf8')]).toEqual([code, running, data]);
+      expect(events).toEqual(at === undefined ? ['stop', 'start', 'health 1.0.0'] : ['start', 'health 2.0.0']);
+      await expect(installation.uninstall()).resolves.toEqual({ keptAgentHomeLeases: 0 });
+      expect([await fs.readdir(installRoot), await readServiceInstallationRecord(storeDir), await fs.readFile(db, 'utf8')]).toEqual([[], undefined, data]);
+    });
+
+    it('a rollback journaled with the candidate still current is switch_unhealthy: nothing starts, the stores and the snapshot stay', async () => {
+      await leavePending({ kind: 'upgrade', from: '1.0.0', to: '2.0.0', code: 'health_check_failed' });
       await expect(installation.recover()).resolves.toMatchObject({ state: 'failed', code: 'switch_unhealthy', from: '1.0.0', to: '2.0.0' });
       expect(events).toEqual([]);
       expect(await pointer('current')).toBe('2.0.0');
-      expect(await fs.readFile(db, 'utf8')).toBe('v2 data');
-      await expect(installation.rollback()).resolves.toMatchObject({ state: 'rolled-back', from: '1.0.0', to: '2.0.0' });
-      expect([await pointer('current'), await fs.readFile(db, 'utf8')]).toEqual(['1.0.0', 'v1 data']);
+      expect([await fs.readFile(db, 'utf8'), existsSync(path.join(installRoot, 'snapshots', '2.0.0', 'snapshot.json'))]).toEqual(['v2 data', true]);
     });
 
     it.each([
       ['a refusal code with the candidate current', { kind: 'upgrade', from: '1.0.0', to: '2.0.0', code: 'store_rejected' }],
       ['a current version that is neither from nor to', { kind: 'upgrade', from: '1.0.0', to: '3.0.0' }],
     ])('%s is receipt_state_inconsistent and changes nothing', async (_name, fields) => {
-      await journal(fields);
+      await leavePending(fields);
       const before = await tree(root);
       await expect(installation.recover()).rejects.toMatchObject({ code: 'receipt_state_inconsistent' });
       expect(events).toEqual([]);
@@ -2200,7 +1963,7 @@ print(json.dumps(result))
 
     it('an interrupted repair puts back the receipt it replaced and is repair_interrupted; the repair then runs again', async () => {
       const prior = await installation.receipt();
-      await journal({ kind: 'repair', from: '2.0.0', to: '2.0.0', prior });
+      await leavePending({ kind: 'repair', from: '2.0.0', to: '2.0.0', prior });
       await expect(installation.install(await payload('2.0.0'))).rejects.toMatchObject({ code: 'upgrade_pending' });
       await expect(installation.recover()).rejects.toMatchObject({ code: 'repair_interrupted' });
       expect(events).toEqual([]);
@@ -2219,61 +1982,6 @@ print(json.dumps(result))
       expect(existsSync(path.join(installRoot, 'versions', '2.0.0'))).toBe(true);
     });
 
-    it.skipIf(process.platform === 'win32')('a migrate whose group outlives its root leaves the stores alone until the group ends', async () => {
-      const lingering = `${MIGRATE}\nrequire('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }).unref();`;
-      installation = installationOver(fakeLifecycle(), { migrate: (versionDir) => ({ command: process.execPath, args: [path.join(versionDir, 'migrate.cjs'), path.join(root, 'verdicts.json'), db, 'accepted'] }) });
-      await verdicts('migration-required');
-      const error = await installation.upgrade(await payload('3.0.0', { 'migrate.cjs': lingering })).catch((caught: unknown) => caught);
-      const { migrate } = JSON.parse(await fs.readFile(receiptPath(), 'utf8')) as { migrate: { pgid: number } };
-      try {
-        expect(error).toMatchObject({ code: 'upgrade_pending', message: expect.stringContaining(`process group ${migrate.pgid}`) });
-        expect([await pointer('current'), await fs.readFile(db, 'utf8'), events.includes('start')]).toEqual([undefined, 'migrated data', false]);
-        // recover() leaves the stores alone while the recorded migration still runs (#2106).
-        await expect(installation.recover()).rejects.toMatchObject({ code: 'upgrade_pending' });
-        expect([await pointer('current'), await fs.readFile(db, 'utf8'), events.includes('start')]).toEqual([undefined, 'migrated data', false]);
-      } finally {
-        process.kill(-migrate.pgid, 'SIGKILL');
-      }
-      await vi.waitFor(async () => expect(await installation.recover()).toMatchObject({ state: 'rolled-back' }));
-      expect([await pointer('current'), await fs.readFile(db, 'utf8')]).toEqual(['2.0.0', 'v2 data']);
-    });
-
-    it('a store that is, holds or lies in the install root or a daemon store\'s service/ directory, through a link or another case, is store_overlaps_service_state (#2011)', async () => {
-      const service = path.join(storeDir, 'service');
-      const alias = path.join(root, 'alias');
-      await fs.symlink(service, alias);
-      const cases: [string | undefined, string][] = [['directory', service], ['directory', storeDir], [undefined, path.join(service, 'host.db')],
-        // A link to service/, a store under the install root, and (where names ignore case) another spelling of service/.
-        [undefined, path.join(alias, 'host.db')], ['directory', path.join(installRoot, 'versions')],
-        ...(process.platform === 'darwin' || process.platform === 'win32' ? [['directory', path.join(storeDir, 'SERVICE')] as [string, string]] : [])];
-      const listed = async (at: string, kind?: string) => fs.writeFile(path.join(root, 'verdicts.json'), JSON.stringify([{ store: 'host', path: at, verdict: 'accepted', reason: 'accepted', ...(kind ? { kind } : {}) }]));
-      for (const [kind, at] of cases) {
-        await listed(at, kind);
-        events = [];
-        await expect(installation.upgrade(await payload('3.0.0'))).rejects.toMatchObject({ code: 'store_overlaps_service_state' });
-        // A precheck refusal: the stores and snapshots stay as they were, and the previous version is current and started again.
-        expect([await pointer('current'), existsSync(path.join(installRoot, 'snapshots', '3.0.0')), await fs.readFile(db, 'utf8'), events.at(-2)]).toEqual(['2.0.0', false, 'v2 data', 'start']);
-      }
-      // A `..` after a link resolves through the link's target; such a path is refused before it is compared.
-      const hop = path.join(root, 'hop');
-      await fs.symlink(path.join(storeDir, 'nested', 'deeper'), hop, 'dir').catch(() => undefined);
-      await fs.mkdir(path.join(storeDir, 'nested', 'deeper'), { recursive: true });
-      for (const at of [`${hop}${path.sep}..${path.sep}..${path.sep}service${path.sep}new.db`, `${hop}${path.sep}..${path.sep}..${path.sep}..${path.sep}${path.basename(installRoot)}${path.sep}new.db`,
-        `${root}${path.sep}.${path.sep}hop${path.sep}..${path.sep}..${path.sep}service${path.sep}new.db`]) {
-        await listed(at);
-        await expect(installation.upgrade(await payload('3.0.0'))).rejects.toMatchObject({ code: 'precheck_failed', message: expect.stringContaining('normalized') });
-        expect(await fs.readFile(db, 'utf8')).toBe('v2 data');
-      }
-      // An install root that is a link inside a directory store: a restore of that store would remove the link itself.
-      const holder = path.join(root, 'holder');
-      await fs.mkdir(holder);
-      await fs.symlink(installRoot, path.join(holder, 'app'), 'dir');
-      installation = installationOver(fakeLifecycle(), { installRoot: path.join(holder, 'app') });
-      await listed(holder, 'directory');
-      await expect(installation.upgrade(await payload('3.0.0'))).rejects.toMatchObject({ code: 'store_overlaps_service_state' });
-      expect([await pointer('current'), await fs.readlink(path.join(holder, 'app'))]).toEqual(['2.0.0', installRoot]);
-    });
-
     it('a snapshot entry that overlaps service/ is refused before a restore changes any store (#2102)', async () => {
       const marker = path.join(storeDir, 'service', 'marker');
       await fs.writeFile(marker, 'live');
@@ -2281,36 +1989,21 @@ print(json.dumps(result))
       const snapshot = JSON.parse(await fs.readFile(index, 'utf8')) as { entries: unknown[] };
       const service = path.join(storeDir, 'service');
       await fs.writeFile(index, JSON.stringify({ ...snapshot, entries: [...snapshot.entries, { store: 'old', path: service, canonical: service, kind: 'directory', files: {} }] }));
-      const error = await installation.rollback().catch((caught: unknown) => caught);
+      await leaveRestore();
+      const error = await installation.recover().catch((caught: unknown) => caught);
       expect(error).toMatchObject({ code: 'upgrade_pending' });
       expect(((error as Error).cause as AggregateError).errors).toContainEqual(expect.objectContaining({ code: 'store_overlaps_service_state', message: expect.stringContaining(path.join(storeDir, 'service')) }));
       expect([await fs.readFile(marker, 'utf8'), await fs.readFile(db, 'utf8'), existsSync(index)]).toEqual(['live', 'v2 data', true]);
     });
 
-    it('a snapshot SDK 0.42 took is snapshot_upgrade_required before rollback() changes anything', async () => {
+    it('a snapshot SDK 0.42 took is snapshot_upgrade_required before recover() changes anything', async () => {
       const index = path.join(installRoot, 'snapshots', '2.0.0', 'snapshot.json');
       const { entries } = JSON.parse(await fs.readFile(index, 'utf8')) as { entries: Array<Record<string, unknown>> };
       await fs.writeFile(index, JSON.stringify({ entries: entries.map(({ canonical: _canonical, ...entry }) => entry) }));
+      await leaveRestore();
       const before = await tree(root);
-      const receipt = await installation.receipt();
-      await expect(installation.rollback()).rejects.toMatchObject({ code: 'snapshot_upgrade_required', message: expect.stringContaining(path.dirname(index)) });
-      expect([await tree(root), await installation.receipt(), events]).toEqual([before, receipt, []]);
-    });
-
-    it('a snapshot record that is not format 2 is snapshot_upgrade_required where a restore reads it, and the restore writes nothing', async () => {
-      // A failed health check restores the upgrade's own snapshot without the rollback()/recover() link check first.
-      const index = path.join(installRoot, 'snapshots', '3.0.0', 'snapshot.json');
-      unhealthy.add('3.0.0');
-      onHealth = async (version) => {
-        if (version !== '3.0.0') return;
-        await fs.writeFile(db, 'v3 data');
-        const { entries } = JSON.parse(await fs.readFile(index, 'utf8')) as { entries: unknown[] };
-        await fs.writeFile(index, JSON.stringify({ entries }));
-      };
-      const error = await installation.upgrade(await payload('3.0.0')).catch((caught: unknown) => caught);
-      expect(error).toMatchObject({ code: 'upgrade_pending' });
-      expect(((error as Error).cause as AggregateError).errors).toContainEqual(expect.objectContaining({ code: 'snapshot_upgrade_required', message: expect.stringContaining(path.dirname(index)) }));
-      expect([await fs.readFile(db, 'utf8'), (await installation.receipt())?.state]).toEqual(['v3 data', 'pending']);
+      await expect(installation.recover()).rejects.toMatchObject({ code: 'snapshot_upgrade_required', message: expect.stringContaining(path.dirname(index)) });
+      expect([await tree(root), events]).toEqual([before, []]);
     });
 
     it.each(['', '/', '/.'])('a directory store root swapped for a link while its realpath still matches, listed as tree%s, is refused before any store is restored', async (spelling) => {
@@ -2327,7 +2020,8 @@ print(json.dumps(result))
       await fs.rm(alias);
       await fs.symlink(b, alias, 'dir');
       await fs.symlink(path.join(a, 'tree'), path.join(b, 'tree'), 'dir');
-      const error = await installation.rollback().catch((caught: unknown) => caught);
+      await leaveRestore();
+      const error = await installation.recover().catch((caught: unknown) => caught);
       expect(((error as Error).cause as AggregateError).errors).toContainEqual(expect.objectContaining({ code: 'precheck_failed', message: expect.stringContaining('must not be a link') }));
       expect([await fs.readFile(db, 'utf8'), await fs.readFile(path.join(a, 'tree', 'marker'), 'utf8')]).toEqual(['v2 data', 'kept']);
     });
@@ -2338,7 +2032,8 @@ print(json.dumps(result))
       const index = path.join(installRoot, 'snapshots', '2.0.0', 'snapshot.json');
       const snapshot = JSON.parse(await fs.readFile(index, 'utf8')) as { entries: unknown[] };
       await fs.writeFile(index, JSON.stringify({ ...snapshot, entries: [...snapshot.entries, { store: 'tree', path: `${tree}${spelling}`, canonical: tree, kind: 'directory', files: {} }] }));
-      const error = await installation.rollback().catch((caught: unknown) => caught);
+      await leaveRestore();
+      const error = await installation.recover().catch((caught: unknown) => caught);
       expect(((error as Error).cause as AggregateError).errors).toContainEqual(expect.objectContaining({ code: 'precheck_failed', message: expect.stringContaining('must not be a link') }));
       expect([await fs.readFile(db, 'utf8'), (await fs.lstat(tree)).isSymbolicLink()]).toEqual(['v2 data', true]);
     });
@@ -2350,18 +2045,20 @@ print(json.dumps(result))
       const index = path.join(installRoot, 'snapshots', '2.0.0', 'snapshot.json');
       const snapshot = JSON.parse(await fs.readFile(index, 'utf8')) as { entries: unknown[] };
       await fs.writeFile(index, JSON.stringify({ ...snapshot, entries: [...snapshot.entries, { store: 'nested', path: path.join(parent, 'db'), canonical: path.join(parent, 'db'), ...(kind === 'directory' ? { kind } : {}), files: {} }] }));
-      const error = await installation.rollback().catch((caught: unknown) => caught);
+      await leaveRestore();
+      const error = await installation.recover().catch((caught: unknown) => caught);
       expect(((error as Error).cause as AggregateError).errors).toContainEqual(expect.objectContaining({ name: 'ServiceInstallationError', code: 'precheck_failed' }));
       expect([await fs.readFile(db, 'utf8'), became === 'a file' ? await fs.readFile(parent, 'utf8') : await fs.readlink(parent)]).toEqual(['v2 data', became === 'a file' ? 'a file now' : parent]);
     });
 
-    it.each([['an array', []], ['an array of names', ['0']], ['an unknown suffix', { '-shm': '0' }], ['another name', { '': '9' }], ['naming a removed copy', undefined]])('snapshot files as %s are snapshot_upgrade_required before rollback() changes anything', async (_label, files) => {
+    it.each([['an array', []], ['an array of names', ['0']], ['an unknown suffix', { '-shm': '0' }], ['another name', { '': '9' }], ['naming a removed copy', undefined]])('snapshot files as %s are snapshot_upgrade_required before recover() changes anything', async (_label, files) => {
       const index = path.join(installRoot, 'snapshots', '2.0.0', 'snapshot.json');
       const snapshot = JSON.parse(await fs.readFile(index, 'utf8')) as { entries: Array<{ files: Record<string, string> }> };
       if (files === undefined) await fs.rm(path.join(path.dirname(index), Object.values(snapshot.entries[0]!.files)[0]!), { recursive: true });
       else await fs.writeFile(index, JSON.stringify({ ...snapshot, entries: snapshot.entries.map((entry, at) => at === 0 ? { ...entry, files } : entry) }));
+      await leaveRestore();
       const before = await tree(root);
-      await expect(installation.rollback()).rejects.toMatchObject({ code: 'snapshot_upgrade_required' });
+      await expect(installation.recover()).rejects.toMatchObject({ code: 'snapshot_upgrade_required' });
       expect(await tree(root)).toEqual(before);
     });
 
@@ -2377,7 +2074,7 @@ print(json.dumps(result))
       const snapshot = JSON.parse(await fs.readFile(index, 'utf8')) as { entries: unknown[] };
       await fs.writeFile(index, JSON.stringify({ ...snapshot, entries: [...snapshot.entries, { store: 'old', path: dotted, canonical: dotted, files: {} }] }));
       await fs.rm(path.join(installRoot, 'current'));
-      await journal({ kind: 'upgrade', from: '1.0.0', to: '2.0.0' });
+      await leavePending({ kind: 'upgrade', from: '1.0.0', to: '2.0.0' });
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const error = await installation.recover().catch((caught: unknown) => caught);
         expect(error).toMatchObject({ code: 'upgrade_pending' });
@@ -2390,12 +2087,12 @@ print(json.dumps(result))
       const [a, b, link] = [path.join(root, 'a'), path.join(root, 'b'), path.join(root, 'link')];
       for (const dir of [a, b]) await fs.mkdir(path.join(dir, 'data'), { recursive: true });
       await fs.symlink(a, link, 'dir');
-      await fs.writeFile(path.join(root, 'verdicts.json'), JSON.stringify([{ store: 'host', path: path.join(link, 'data'), verdict: 'accepted', reason: 'accepted', kind: 'directory' }]));
-      await installation.upgrade(await payload('3.0.0'));
+      await leaveUpgrade('2.0.0', '3.0.0', [{ store: 'host', path: path.join(link, 'data'), kind: 'directory' }]);
       await fs.writeFile(path.join(b, 'data', 'kept'), 'b');
       await fs.rm(link);
       await fs.symlink(b, link, 'dir');
-      const error = await installation.rollback().catch((caught: unknown) => caught);
+      await leaveRestore('2.0.0', '3.0.0');
+      const error = await installation.recover().catch((caught: unknown) => caught);
       expect(error).toMatchObject({ code: 'upgrade_pending' });
       expect(((error as Error).cause as AggregateError).errors).toContainEqual(expect.objectContaining({ code: 'precheck_failed', message: expect.stringContaining('no longer resolves') }));
       expect([await fs.readFile(path.join(b, 'data', 'kept'), 'utf8'), existsSync(path.join(installRoot, 'snapshots', '3.0.0', 'snapshot.json'))]).toEqual(['b', true]);
@@ -2406,16 +2103,16 @@ print(json.dumps(result))
       const [lower, upper, link] = [path.join(root, 'a'), path.join(root, 'A'), path.join(root, 'link')];
       await fs.mkdir(path.join(lower, 'data'), { recursive: true });
       await fs.symlink(lower, link, 'dir');
-      await fs.writeFile(path.join(root, 'verdicts.json'), JSON.stringify([{ store: 'host', path: path.join(link, 'data'), verdict: 'accepted', reason: 'accepted', kind: 'directory' }]));
       installation = installationOver(fakeLifecycle(), { lifecycle: { platform: 'darwin' } });
-      await installation.upgrade(await payload('3.0.0'));
+      await leaveUpgrade('2.0.0', '3.0.0', [{ store: 'host', path: path.join(link, 'data'), kind: 'directory' }]);
       await fs.writeFile(path.join(lower, 'data', 'kept'), 'other store');
+      await leaveRestore('2.0.0', '3.0.0');
       const realpath = fs.realpath.bind(fs);
       const respelled = vi.spyOn(fs, 'realpath').mockImplementation((async (file: string) => {
         const found = await realpath(file);
         return found.startsWith(lower) ? upper + found.slice(lower.length) : found;
       }) as typeof fs.realpath);
-      const error = await installation.rollback().catch((caught: unknown) => caught).finally(() => respelled.mockRestore());
+      const error = await installation.recover().catch((caught: unknown) => caught).finally(() => respelled.mockRestore());
       expect(((error as Error).cause as AggregateError).errors).toContainEqual(expect.objectContaining({ code: 'precheck_failed', message: expect.stringContaining('no longer resolves') }));
       expect([await fs.readFile(path.join(lower, 'data', 'kept'), 'utf8'), existsSync(path.join(installRoot, 'snapshots', '3.0.0', 'snapshot.json'))]).toEqual(['other store', true]);
     });
@@ -2430,16 +2127,15 @@ print(json.dumps(result))
       await fs.symlink(u, path.join(a, 'y'), 'dir');
       await fs.writeFile(path.join(u, 'marker'), 'snapshot');
       await fs.writeFile(path.join(service, 'marker'), 'live');
-      await fs.writeFile(path.join(root, 'verdicts.json'), JSON.stringify([[d, 'directory'], [path.join(alias, 'x', 'y', 'marker')], [a, 'directory']]
-        .map(([at, kind], index) => ({ store: `s${index}`, path: at, verdict: 'accepted', reason: 'accepted', ...(kind ? { kind } : {}) }))));
-      await installation.upgrade(await payload('3.0.0'));
+      await leaveUpgrade('2.0.0', '3.0.0', [{ store: 's0', path: d, kind: 'directory' }, { store: 's1', path: path.join(alias, 'x', 'y', 'marker') }, { store: 's2', path: a, kind: 'directory' }]);
       // The candidate's migration repoints the links inside both directory stores: alias/x/y/marker still resolves to uu/marker.
       await fs.rm(path.join(d, 'x'));
       await fs.symlink(v, path.join(d, 'x'), 'dir');
       await fs.rm(path.join(a, 'y'));
       await fs.symlink(service, path.join(a, 'y'), 'dir');
       await fs.writeFile(path.join(u, 'marker'), 'candidate');
-      await expect(installation.rollback()).resolves.toMatchObject({ state: 'rolled-back' });
+      await leaveRestore('2.0.0', '3.0.0');
+      await expect(installation.recover()).resolves.toMatchObject({ state: 'rolled-back' });
       expect([await fs.readFile(path.join(service, 'marker'), 'utf8'), await fs.readFile(path.join(u, 'marker'), 'utf8'), await fs.readlink(path.join(d, 'x')), await fs.readlink(path.join(a, 'y'))]).toEqual(['live', 'snapshot', a, u]);
     });
 
@@ -2449,10 +2145,10 @@ print(json.dumps(result))
       await fs.writeFile(path.join(dir, 'Store.DB'), 'snapshot');
       // A case-sensitive volume has no such alias; the next case covers it.
       if (!existsSync(path.join(dir, 'store.db'))) return;
-      await fs.writeFile(path.join(root, 'verdicts.json'), JSON.stringify([{ store: 'host', path: path.join(dir, 'store.db'), verdict: 'accepted', reason: 'accepted' }]));
-      await installation.upgrade(await payload('3.0.0'));
+      await leaveUpgrade('2.0.0', '3.0.0', [{ store: 'host', path: path.join(dir, 'store.db') }]);
       await fs.rm(path.join(dir, 'Store.DB'));
-      await expect(installation.rollback()).resolves.toMatchObject({ state: 'rolled-back' });
+      await leaveRestore('2.0.0', '3.0.0');
+      await expect(installation.recover()).resolves.toMatchObject({ state: 'rolled-back' });
       expect([await fs.readdir(dir), await fs.readFile(path.join(dir, 'Store.DB'), 'utf8')]).toEqual([['Store.DB'], 'snapshot']);
     });
 
@@ -2460,21 +2156,17 @@ print(json.dumps(result))
       const [listed, recorded] = [path.join(root, 'r', 'store.db'), path.join(root, 'r', 'Store.DB')];
       await fs.mkdir(path.dirname(listed));
       await fs.writeFile(listed, 'snapshot');
-      await fs.writeFile(path.join(root, 'verdicts.json'), JSON.stringify([{ store: 'host', path: listed, verdict: 'accepted', reason: 'accepted' }]));
       // The snapshot records the spelling a case-insensitive lookup returned; then the two names are two files.
-      const realpath = fs.realpath.bind(fs);
-      const lookup = vi.spyOn(fs, 'realpath').mockImplementation((async (file: string) => {
-        const found = await realpath(file);
-        return found === listed ? recorded : found;
-      }) as typeof fs.realpath);
-      await installation.upgrade(await payload('3.0.0')).finally(() => lookup.mockRestore());
+      await leaveUpgrade('2.0.0', '3.0.0', [{ store: 'host', path: listed, canonical: recorded }]);
       await fs.rm(listed);
       await fs.writeFile(recorded, 'other');
+      await leaveRestore('2.0.0', '3.0.0');
+      const realpath = fs.realpath.bind(fs);
       const missing = vi.spyOn(fs, 'realpath').mockImplementation((async (file: string) => {
         if (file === listed) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
         return realpath(file);
       }) as typeof fs.realpath);
-      const error = await installation.rollback().catch((caught: unknown) => caught).finally(() => missing.mockRestore());
+      const error = await installation.recover().catch((caught: unknown) => caught).finally(() => missing.mockRestore());
       expect(((error as Error).cause as AggregateError).errors).toContainEqual(expect.objectContaining({ code: 'precheck_failed', message: expect.stringContaining('no longer resolves') }));
       expect(await fs.readFile(recorded, 'utf8')).toBe('other');
     });
@@ -2489,72 +2181,12 @@ print(json.dumps(result))
       const index = path.join(installRoot, 'snapshots', '2.0.0', 'snapshot.json');
       const snapshot = JSON.parse(await fs.readFile(index, 'utf8')) as { entries: unknown[] };
       await fs.writeFile(index, JSON.stringify({ ...snapshot, entries: [...snapshot.entries, { store: 'outer', path: outer, canonical: outer, kind: 'directory', files: {} }, { store: 'nested', path: nested, canonical: nested, files: {} }] }));
-      const error = await installation.rollback().catch((caught: unknown) => caught);
+      await leaveRestore();
+      const error = await installation.recover().catch((caught: unknown) => caught);
       expect(error).toMatchObject({ code: 'upgrade_pending' });
       expect(((error as Error).cause as AggregateError).errors).toContainEqual(expect.objectContaining({ code: 'precheck_failed', message: expect.stringContaining(`(${outer}, ${nested})`) }));
       expect([await fs.readFile(db, 'utf8'), await fs.readFile(path.join(inner, 'marker'), 'utf8'), existsSync(path.join(outer, 'x')), existsSync(index)]).toEqual(['v2 data', 'live', true, true]);
     });
-
-    it('a linked snapshots/<version> is refused before it is probed or removed (#2061)', async () => {
-      const elsewhere = path.join(root, 'elsewhere');
-      await fs.mkdir(elsewhere);
-      await fs.writeFile(path.join(elsewhere, 'kept'), 'kept');
-      const ofCurrent = path.join(installRoot, 'snapshots', '2.0.0');
-      await fs.rm(ofCurrent, { recursive: true });
-      await fs.symlink(elsewhere, ofCurrent);
-      await expect(installation.rollback()).rejects.toMatchObject({ code: 'snapshots_symlinked' });
-      await fs.rm(ofCurrent);
-      await fs.symlink(elsewhere, path.join(installRoot, 'snapshots', '3.0.0'));
-      await expect(installation.upgrade(await payload('3.0.0'))).rejects.toMatchObject({ code: 'snapshots_symlinked' });
-      expect([events, await fs.readdir(elsewhere), await installation.receipt()]).toEqual([[], ['kept'], expect.objectContaining({ state: 'switched' })]);
-    });
-
-    it.skipIf(process.platform === 'win32').each([false, true])('when the migrate record cannot be written, nothing restores until the whole group has ended (continuous forks: %s)', async (forks) => {
-      const pidFile = path.join(root, 'member.pid');
-      const member = `const fs = require('node:fs'); ${forks ? `require('node:child_process').spawn('/bin/sh', ['-c', 'trap "" TERM; while :; do sleep 600 & sleep 0.01; done'], { stdio: 'ignore' });` : ''} fs.writeFileSync(process.argv[3], String(process.pid)); setInterval(() => fs.writeFileSync(process.argv[2], 'member'), 20); process.on('SIGTERM', () => setTimeout(() => process.exit(0), 200));`;
-      const lingering = `${MIGRATE}\nrequire('node:child_process').spawn(process.execPath, [require('node:path').join(__dirname, 'member.cjs'), process.argv[3], ${JSON.stringify(pidFile)}], { stdio: 'ignore' }).unref();`;
-      installation = installationOver(fakeLifecycle(), { migrate: (versionDir) => ({ command: process.execPath, args: [path.join(versionDir, 'migrate.cjs'), path.join(root, 'verdicts.json'), db, 'accepted'] }) });
-      const original = fs.rename.bind(fs);
-      // The record write fails once the root has exited and a group member still writes the store.
-      const rename = vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
-        if (String(to) === receiptPath() && (await fs.readFile(from, 'utf8')).includes('"migrate"')) {
-          forkingMigrateGroups.add((JSON.parse(await fs.readFile(from, 'utf8')) as { migrate: { pgid: number } }).migrate.pgid);
-          await vi.waitFor(() => expect(existsSync(pidFile)).toBe(true), { timeout: 5000 });
-          await delay(200);
-          throw Object.assign(new Error('no space left'), { code: 'ENOSPC' });
-        }
-        return original(from, to);
-      });
-      const candidate = await payload('3.0.0', { 'migrate.cjs': lingering, 'member.cjs': member });
-      try {
-        await verdicts('migration-required');
-        await expect(installation.upgrade(candidate)).rejects.toMatchObject({ code: 'store_migration_failed' });
-        const pid = Number(await fs.readFile(pidFile, 'utf8'));
-        expect(() => process.kill(pid, 0)).toThrow();
-        // Restored after the member ended: nothing it wrote survives.
-        expect([await pointer('current'), await fs.readFile(db, 'utf8')]).toEqual(['2.0.0', 'v2 data']);
-
-        // A group that cannot be proved gone fails closed: nothing restores or starts.
-        await fs.rm(pidFile);
-        await verdicts('migration-required');
-        events = [];
-        const kill = process.kill.bind(process);
-        const unproven = vi.spyOn(process, 'kill').mockImplementation(((target: number, signal?: string | number) => {
-          if (signal === 0 && target < 0) throw Object.assign(new Error('not permitted'), { code: 'EPERM' });
-          return kill(target, signal);
-        }) as typeof process.kill);
-        try {
-          await expect(installation.upgrade(candidate)).rejects.toMatchObject({ code: 'upgrade_pending', message: expect.stringContaining('may still run') });
-        } finally {
-          unproven.mockRestore();
-        }
-        expect([await pointer('current'), events.includes('start'), await installation.receipt()]).toEqual([undefined, false, expect.objectContaining({ state: 'pending' })]);
-        expect(await fs.readFile(db, 'utf8')).not.toBe('v2 data');
-      } finally {
-        rename.mockRestore();
-        if (existsSync(pidFile)) try { process.kill(Number(await fs.readFile(pidFile, 'utf8')), 'SIGKILL'); } catch { /* it has ended */ }
-      }
-    }, 30_000);
 
     it('a version 1 receipt: a pending one is refused untouched, a final one is rewritten by recover()', async () => {
       const v1 = { ...(await installation.receipt()), version: 1 };
@@ -2568,18 +2200,12 @@ print(json.dumps(result))
       expect(await installation.receipt()).toMatchObject({ version: 2, state: 'switched' });
     });
 
-    it('a final version 1 receipt is no pending one: upgrade() proceeds and writes version 2', async () => {
-      await fs.writeFile(receiptPath(), JSON.stringify({ ...(await installation.receipt()), version: 1 }));
-      await expect(installation.upgrade(await payload('3.0.0'))).resolves.toMatchObject({ version: 2, state: 'switched', from: '2.0.0', to: '3.0.0' });
-      expect(JSON.parse(await fs.readFile(receiptPath(), 'utf8'))).toMatchObject({ version: 2, state: 'switched' });
-    });
-
     it('a migrate process group that still runs keeps recover() from touching anything (win32: its root)', async () => {
       const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { detached: process.platform !== 'win32', stdio: 'ignore' });
       try {
         await new Promise((resolve) => child.once('spawn', resolve));
         await fs.rm(path.join(installRoot, 'current'));
-        await journal({ kind: 'upgrade', from: '1.0.0', to: '2.0.0', migrate: ownedProcessGroupRecord(child, 'test') });
+        await leavePending({ kind: 'upgrade', from: '1.0.0', to: '2.0.0', migrate: ownedProcessGroupRecord(child, 'test') });
         const before = await tree(root);
         await expect(installation.recover()).rejects.toMatchObject({ code: 'upgrade_pending', message: expect.stringContaining(`process group ${child.pid}`) });
         expect(events).toEqual([]);
@@ -2593,7 +2219,7 @@ print(json.dumps(result))
       expect([await pointer('current'), await fs.readFile(db, 'utf8')]).toEqual(['1.0.0', 'v1 data']);
     });
 
-    it('the program must run from <installRoot>/current, and upgrade() and rollback() need the exact unit', async () => {
+    it('the program must run from <installRoot>/current', async () => {
       const options = (program: string) => ({ service: { name: 'svc', storeDir, logDir: root, owner: 'app' }, productId: 'svc', installRoot,
         program: () => ({ command: process.execPath, args: [program] }), precheck: () => ({ command: process.execPath, args: [] }), releaseStoreLeases: 'no-agent-home' as const });
       for (const program of [path.join(installRoot, 'current-old', 'host.js'), path.join(root, 'elsewhere.js')]) {
@@ -2603,37 +2229,33 @@ print(json.dumps(result))
       const respelled = () => createServiceInstallation(options(path.join(installRoot, 'CURRENT', 'host.js')));
       if (process.platform === 'darwin' || process.platform === 'win32') expect(respelled).not.toThrow();
       else expect(respelled).toThrow(expect.objectContaining({ code: 'service_program_not_current' }));
-      const drifted = installationOver({ ...fakeLifecycle(), inspect: async () => ({ state: 'repairable', unitPath: 'unit', launcherPath: 'launcher' }) });
-      await expect(drifted.rollback()).rejects.toMatchObject({ code: 'service_program_not_current' });
-      await expect(drifted.upgrade(await payload('3.0.0'))).rejects.toMatchObject({ code: 'service_program_not_current' });
-      expect(events).toEqual([]);
     });
 
-    it.each(['snapshots', path.join('snapshots', '2.0.0'), path.join('snapshots', '2.0.0', 'snapshot.json'), path.join('snapshots', '2.0.0', '0')])('rollback() refuses a link at %s before any side effect (#2061)', async (level) => {
+    it.each(['snapshots', path.join('snapshots', '2.0.0'), path.join('snapshots', '2.0.0', 'snapshot.json'), path.join('snapshots', '2.0.0', '0')])('recover() refuses a link at %s before any side effect (#2061)', async (level) => {
+      await leaveRestore();
       const linked = path.join(installRoot, level);
       await fs.rename(linked, `${linked}-moved`);
       await fs.symlink(`${linked}-moved`, linked);
       const before = await tree(root);
-      await expect(installation.rollback()).rejects.toMatchObject({ code: 'snapshots_symlinked', message: expect.stringContaining(linked) });
+      await expect(installation.recover()).rejects.toMatchObject({ code: 'snapshots_symlinked', message: expect.stringContaining(linked) });
       expect(events).toEqual([]);
       expect(await tree(root)).toEqual(before);
     });
 
     it('a snapshot that cannot be removed after the final receipt keeps the outcome (#2062)', async () => {
-      unhealthy.add('3.0.0');
+      await leaveRestore();
       const originalRm = fs.rm.bind(fs);
       const removal = vi.spyOn(fs, 'rm').mockImplementation(async (file, options) => {
-        if (String(file) === path.join(installRoot, 'snapshots', '3.0.0') && (await installation.receipt())?.state === 'rolled-back') throw new Error('cleanup denied');
+        if (String(file) === path.join(installRoot, 'snapshots', '2.0.0')) throw new Error('cleanup denied');
         return originalRm(file, options);
       });
-      const error = await installation.upgrade(await payload('3.0.0')).catch((caught: unknown) => caught).finally(() => removal.mockRestore());
-      expect(error).toMatchObject({ code: 'health_check_failed' });
-      expect(await installation.receipt()).toMatchObject({ state: 'rolled-back', code: 'health_check_failed' });
+      await expect(installation.recover().finally(() => removal.mockRestore())).resolves.toMatchObject({ state: 'rolled-back', code: 'upgrade_pending' });
+      expect([await pointer('current'), existsSync(path.join(installRoot, 'snapshots', '2.0.0'))]).toEqual(['1.0.0', true]);
     });
 
     it('a daemon must not start while its installation is mid-restore', async () => {
       expect(await installationHoldsStart(storeDir)).toBe(false);
-      await journal({ kind: 'upgrade', from: '1.0.0', to: '2.0.0' });
+      await leavePending({ kind: 'upgrade', from: '1.0.0', to: '2.0.0' });
       expect(await installationHoldsStart(storeDir)).toBe(false);
       await fs.rm(path.join(installRoot, 'current'));
       expect(await installationHoldsStart(storeDir)).toBe(true);
@@ -2641,28 +2263,14 @@ print(json.dumps(result))
   });
 
   describe('crash consistency: a process death after any write, then recover() (#2011)', () => {
-    const scenarios = {
-      'a healthy upgrade': { unhealthy: [], run: () => installation.upgrade(path.join(root, 'payloads', '2.0.0')) },
-      'an upgrade whose candidate fails its health check': { unhealthy: ['2.0.0'], run: () => installation.upgrade(path.join(root, 'payloads', '2.0.0')) },
-      'a rollback': { unhealthy: [], run: () => installation.rollback() },
-      'a migrating upgrade': { unhealthy: [], migrate: true, run: () => installation.upgrade(path.join(root, 'payloads', '2.0.0')) },
-      'a same-version repair': { unhealthy: [], run: () => installation.install(path.join(root, 'payloads', '2.0.0')) },
-    } as const;
-    it.each(Object.keys(scenarios) as (keyof typeof scenarios)[])('%s', async (name) => {
-      const scenario = scenarios[name];
-      const migrate: ServiceInstallationOptions['migrate'] = (versionDir) => ({ command: process.execPath, args: [path.join(versionDir, 'migrate.cjs'), path.join(root, 'verdicts.json'), db, 'accepted'] });
-      const over = () => installationOver(crashingLifecycle(), 'migrate' in scenario ? { migrate } : {});
-      onHealth = async (version) => { if (version === '2.0.0') await fs.writeFile(db, 'v2 data'); };
+    it.each(['a restore by recover()', 'a same-version repair'] as const)('%s', async (name) => {
+      const over = () => installationOver(crashingLifecycle());
       // The state before the operation, prepared once and copied back for every crash point.
       installation = over();
       await installation.install(await payload('1.0.0'));
-      await payload('2.0.0', { 'migrate.cjs': MIGRATE });
-      if (name === 'a rollback' || name === 'a same-version repair') {
-        await installation.upgrade(path.join(root, 'payloads', '2.0.0'));
-        await fs.writeFile(db, 'v2 later');
-        onHealth = async () => undefined;
-      }
-      if ('migrate' in scenario) await verdicts('migration-required');
+      await leaveUpgrade('1.0.0', '2.0.0');
+      await fs.writeFile(db, 'v2 later');
+      if (name === 'a restore by recover()') await leaveRestore();
       const template = path.join(root, 'template');
       for (const dir of [installRoot, storeDir]) await fs.cp(dir, path.join(template, path.basename(dir)), { recursive: true, verbatimSymlinks: true });
       for (let n = 1; ; n += 1) {
@@ -2670,14 +2278,12 @@ print(json.dumps(result))
           await fs.rm(dir, { recursive: true, force: true });
           await fs.cp(path.join(template, path.basename(dir)), dir, { recursive: true, verbatimSymlinks: true });
         }
-        unhealthy = new Set(scenario.unhealthy);
         startedWithoutCurrent = false;
         installation = over();
         const crash = crashAt(n);
-        await scenario.run().catch(() => undefined);
+        await (name === 'a same-version repair' ? installation.install(path.join(root, 'payloads', '2.0.0')) : installation.recover()).catch(() => undefined);
         const died = crash.dead();
         await crash.end();
-        unhealthy = new Set();
         installation = over();
         if (name === 'a same-version repair') {
           // Every write of a repair leaves `current` and the stores alone; recover() clears its journal, and the repair runs again.
@@ -2689,173 +2295,19 @@ print(json.dumps(result))
           if (!died) break;
           continue;
         }
-        const settled = await installation.recover();
-        // Never a start with `current` absent, and the stores always belong to the version `current` names.
-        expect(startedWithoutCurrent).toBe(false);
-        expect(settled?.state).not.toBe('pending');
-        const current = await pointer('current');
-        const data = await fs.readFile(db, 'utf8');
-        if (name === 'a rollback') expect(data).toBe(current === '1.0.0' ? 'v1 data' : 'v2 later');
-        else if (current === '1.0.0') expect(data).toBe('v1 data');
-        else expect([current, settled?.state === 'switched' || settled?.code === 'switch_unhealthy']).toEqual(['2.0.0', true]);
+        // Never a start with `current` absent, and the stores belong to the version `current` names.
+        await expect(installation.recover()).resolves.toMatchObject({ state: 'rolled-back', code: 'upgrade_pending', from: '1.0.0', to: '2.0.0' });
+        expect([await pointer('current'), await fs.readFile(db, 'utf8'), startedWithoutCurrent]).toEqual(['1.0.0', 'v1 data', false]);
         if (!died) break;
       }
     }, 120_000);
   });
 
-  // Skipped on win32: a process cannot SIGKILL itself there (signals are
-  // emulated by TerminateProcess), and the child's private gate root is the
-  // POSIX one; the in-process crash harness above covers win32.
-  describe.skipIf(process.platform === 'win32')('a real SIGKILL of the upgrading process after any write, then recover() (#2011)', () => {
-    // The child imports this package's source and SIGKILLs itself once its
-    // n-th file system write (including a FileHandle write or sync) has
-    // completed: no finally, release or exit handler runs, and its leases
-    // and gates die with it.
-    const CHILD = `
-      import { promises as fs, existsSync, writeFileSync, mkdirSync } from 'node:fs';
-      import path from 'node:path';
-      const c = JSON.parse(process.env.BYOK_KILL_CHILD);
-      const { serviceInstallationOver } = await import(c.installation);
-      const { withServiceOwnerGate } = await import(c.unit);
-      mkdirSync(c.gates, { recursive: true, mode: 0o700 });
-      (await import(c.gate)).setPosixGateRootForTests(c.gates);
-      let writes = 0;
-      const counted = (call) => async (...args) => { const result = await call(...args); if (++writes === c.killAt) process.kill(process.pid, 'SIGKILL'); return result; };
-      for (const name of ['rename', 'rm', 'copyFile', 'cp', 'symlink', 'writeFile', 'mkdir', 'unlink']) fs[name] = counted(fs[name].bind(fs));
-      const open = fs.open.bind(fs);
-      fs.open = async (...args) => {
-        const handle = await open(...args);
-        for (const name of ['write', 'writeFile', 'sync']) handle[name] = counted(handle[name].bind(handle));
-        return handle;
-      };
-      const current = path.join(c.installRoot, 'current');
-      const noop = async () => undefined;
-      const lifecycle = {
-        install: noop, uninstall: noop, stop: noop,
-        start: async () => { if (!existsSync(current)) writeFileSync(c.startedWithoutCurrent, ''); },
-        owned: (operation) => withServiceOwnerGate(() => operation({ install: noop, uninstall: noop })),
-        repair: async () => ({ status: 'not-needed', state: 'exact' }),
-        inspect: async () => ({ state: 'exact', unitPath: 'unit', launcherPath: 'launcher' }),
-        status: noop,
-      };
-      const installation = serviceInstallationOver({
-        service: { name: 'svc', storeDir: c.storeDir, logDir: path.join(c.storeDir, 'service-logs'), owner: 'app' },
-        productId: 'svc', installRoot: c.installRoot,
-        program: (versionDir) => ({ command: process.execPath, args: [path.join(versionDir, 'host.js')] }),
-        precheck: (versionDir) => ({ command: process.execPath, args: [path.join(versionDir, 'precheck.cjs'), c.verdicts] }),
-        healthCheck: async () => { if ((await installation.currentVersion()) === '2.0.0') writeFileSync(c.db, 'v2 data'); },
-        ...(c.migrate ? { migrate: (versionDir) => ({ command: process.execPath, args: [path.join(versionDir, 'migrate.cjs'), c.verdicts, c.db, 'accepted'] }) } : {}),
-        healthTimeoutMs: 5000, stopTimeoutMs: 2000,
-      }, lifecycle);
-      await installation.upgrade(c.payload);
-    `;
-    const hook = new URL('./fixtures/ts-source-resolve-hook.mjs', import.meta.url).href;
-    // This source has parameter properties, which type stripping cannot erase,
-    // and Node 26 removed --experimental-transform-types: esbuild transforms it.
-    const esbuild = pathToFileURL(createRequire(import.meta.url).resolve('esbuild')).href;
-    const transform = `data:text/javascript,${encodeURIComponent(`
-      import { registerHooks } from 'node:module';
-      import { readFileSync } from 'node:fs';
-      import { fileURLToPath } from 'node:url';
-      const { transformSync } = (await import(${JSON.stringify(esbuild)})).default;
-      registerHooks({
-        load(url, context, nextLoad) {
-          if (!url.startsWith('file:') || !url.endsWith('.ts')) return nextLoad(url, context);
-          return { format: 'module', source: transformSync(readFileSync(fileURLToPath(url), 'utf8'), { loader: 'ts', format: 'esm' }).code, shortCircuit: true };
-        },
-      });
-    `)}`;
-    const source = (relative: string) => new URL(relative, import.meta.url).href;
-
-    it.each([false, true])('every kill point (migrating: %s) leaves stores that belong to the version current names, and nothing started without current', async (migrate) => {
-      await installation.install(await payload('1.0.0'));
-      const candidate = await payload('2.0.0', { 'migrate.cjs': MIGRATE });
-      const migrateScript = path.join(installRoot, 'versions', '2.0.0', 'migrate.cjs');
-      const startedWithoutCurrent = path.join(root, 'started-without-current');
-      const template = path.join(root, 'template');
-      for (const dir of [installRoot, storeDir]) await fs.cp(dir, path.join(template, path.basename(dir)), { recursive: true, verbatimSymlinks: true });
-      for (let killAt = 1; ; killAt += 1) {
-        for (const dir of [installRoot, storeDir]) {
-          await fs.rm(dir, { recursive: true, force: true });
-          await fs.cp(path.join(template, path.basename(dir)), dir, { recursive: true, verbatimSymlinks: true });
-        }
-        await verdicts(migrate ? 'migration-required' : 'accepted');
-        const config = {
-          migrate,
-          installation: source('../lifecycle/service-installation.ts'), unit: source('../lifecycle/service-unit.ts'), gate: source('../util/path-mutation-gate.ts'),
-          gates: path.join(root, `gates-${killAt}`), killAt, installRoot, storeDir, db, payload: candidate, startedWithoutCurrent, verdicts: path.join(root, 'verdicts.json'),
-        };
-        const child = spawn(process.execPath, ['--no-warnings', '--import', transform, '--import', hook, '--input-type=module', '-e', CHILD], { env: { ...process.env, BYOK_KILL_CHILD: JSON.stringify(config) }, stdio: ['ignore', 'ignore', 'pipe'] });
-        let stderr = '';
-        child.stderr!.on('data', (chunk) => { stderr += String(chunk); });
-        const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((resolve) => child.once('exit', (...result) => resolve(result)));
-        // A migrate killed between spawn and its synced record is the Host's to
-        // stop (the documented residue): it ends by itself here, so wait for it
-        // as an operator would before recover().
-        await vi.waitFor(() => expect(spawnSync('pgrep', ['-f', migrateScript]).status).toBe(1), { timeout: 10_000 });
-        installation = installationOver(fakeLifecycle());
-        const settled = await installation.recover();
-        expect([existsSync(startedWithoutCurrent), settled?.state === 'pending']).toEqual([false, false]);
-        const current = await pointer('current');
-        const data = await fs.readFile(db, 'utf8');
-        if (current === '1.0.0') {
-          // Back on 1.0.0: nothing the candidate or its migration wrote survives.
-          expect(data).toBe('v1 data');
-        } else {
-          // On 2.0.0: the switch is settled, the stores are the candidate's (migrated, or v1 data it accepted, or what it wrote since), and the snapshot holds v1.
-          expect([current, (await installation.receipt())?.state, await fs.readFile(path.join(installRoot, 'snapshots', '2.0.0', '0'), 'utf8')]).toEqual(['2.0.0', 'switched', 'v1 data']);
-          expect(migrate ? ['migrated data', 'v2 data'] : ['v1 data', 'v2 data']).toContain(data);
-        }
-        if (signal !== 'SIGKILL') {
-          expect([code, stderr, current]).toEqual([0, '', '2.0.0']);
-          break;
-        }
-      }
-    }, 600_000);
-  });
-
   describe('crash consistency: every rename may fail, and recover() resolves what it leaves', () => {
-    it('recovery survives an interrupted restore receipt commit', async () => {
-      await installation.install(await payload('1.0.0'));
-      unhealthy.add('2.0.0');
-      let fault = false;
-      const injected = failRename((to) => fault && to === path.join(installRoot, 'upgrade-receipt.json'));
-      onHealth = async (version) => { if (version === '1.0.0') fault = true; };
-      try { expectPendingEio(await installation.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught)); }
-      finally { injected.restore(); }
-      onHealth = async () => undefined;
-      expect(await installation.receipt()).toMatchObject({ state: 'pending', from: '1.0.0', to: '2.0.0' });
-      await expect(installation.recover()).resolves.toMatchObject({ state: 'rolled-back' });
-    });
-
-    it('a healthy upgrade whose switched receipt cannot be written is unfinished (#2010)', async () => {
-      await installation.install(await payload('1.0.0'));
-      let writes = 0;
-      const injected = failRename((to) => to === path.join(installRoot, 'upgrade-receipt.json') && ++writes === 2);
-      try { expectPendingEio(await installation.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught)); }
-      finally { injected.restore(); }
-      expect(await installation.receipt()).toMatchObject({ state: 'pending', from: '1.0.0', to: '2.0.0' });
-    });
-
-    it('rollback journals an interrupted pointer switch', async () => {
-      await installation.install(await payload('1.0.0'));
-      await installation.upgrade(await payload('2.0.0'));
-      await fs.writeFile(db, 'v2 data');
-      const injected = failRename((to) => to === path.join(installRoot, 'current'));
-      try { expectPendingEio(await installation.rollback().catch((caught: unknown) => caught)); }
-      finally { injected.restore(); }
-      expect(await installation.receipt()).toMatchObject({ state: 'pending', from: '1.0.0', to: '2.0.0' });
-      await expect(installation.recover()).resolves.toMatchObject({ state: 'rolled-back', from: '1.0.0', to: '2.0.0' });
-      expect(await pointer('current')).toBe('1.0.0');
-      expect(await fs.readFile(db, 'utf8')).toBe('v1 data');
-    });
-
     it('install and uninstall refuse a pending receipt and change nothing', async () => {
       await installation.install(await payload('1.0.0'));
-      await installation.upgrade(await payload('2.0.0'));
-      await fs.writeFile(path.join(installRoot, 'upgrade-receipt.json'), JSON.stringify({
-        format: 'byok-service-upgrade-receipt', version: 2, state: 'pending', kind: 'upgrade', from: '1.0.0', to: '2.0.0', at: new Date().toISOString(),
-      }));
+      await leaveUpgrade('1.0.0', '2.0.0');
+      await leavePending({ kind: 'upgrade', from: '1.0.0', to: '2.0.0' });
       const reinstall = await payload('2.0.0');
       const before = await tree(root);
       events = [];
@@ -2865,56 +2317,30 @@ print(json.dumps(result))
       expect(await tree(root)).toEqual(before);
     });
 
-    it('rollback: an EIO at each rename, then recover', async () => {
+    it('a restore by recover(): an EIO at each rename is unfinished, and the next recover() completes it', async () => {
       for (let step = 1; ; step += 1) {
         await fs.rm(installRoot, { recursive: true, force: true });
         await fs.writeFile(db, 'v1 data');
         await installation.install(await payload('1.0.0'));
-        await installation.upgrade(await payload('2.0.0'));
+        await leaveUpgrade('1.0.0', '2.0.0');
         await fs.writeFile(db, 'v2 data');
+        await leaveRestore();
         const injected = failRename(step);
-        let outcome: unknown;
-        try { outcome = await installation.rollback().then(() => 'resolved', (error: unknown) => error); }
-        finally { injected.restore(); }
+        const outcome = await installation.recover().catch((caught: unknown) => caught).finally(() => injected.restore());
         if (!injected.fired()) {
-          expect(step).toBeGreaterThan(3);
+          // The pointer switch and the final receipt.
+          expect(step).toBeGreaterThan(2);
           break;
         }
-        // Every injected fault rejects. Rename 1 writes the pending receipt: before it nothing changed, so the EIO is
-        // thrown as it is; after it the work is unfinished: upgrade_pending with the EIO in its cause (#2010).
-        if (step === 1) expect(outcome).toMatchObject({ code: 'EIO' });
-        else expectPendingEio(outcome);
-        await installation.recover();
-        await expectConsistent({ '1.0.0': 'v1 data', '2.0.0': 'v2 data' });
-        // Only an EIO before the pending receipt is written leaves 2.0.0; every later one is completed.
-        expect(await pointer('current')).toBe(step === 1 ? '2.0.0' : '1.0.0');
-      }
-    });
-
-    it('a failed health check: an EIO at each rename, then recover', async () => {
-      unhealthy.add('2.0.0');
-      onHealth = async (version) => { if (version === '2.0.0') await fs.writeFile(db, 'v2 data'); };
-      for (let step = 1; ; step += 1) {
-        await fs.rm(installRoot, { recursive: true, force: true });
-        await fs.writeFile(db, 'v1 data');
-        await installation.install(await payload('1.0.0'));
-        const candidate = await payload('2.0.0');
-        const injected = failRename(step);
-        try { await expect(installation.upgrade(candidate)).rejects.toThrow(); }
-        finally { injected.restore(); }
-        if (!injected.fired()) {
-          expect(step).toBeGreaterThan(5);
-          break;
-        }
-        const settled = await installation.recover();
-        await expectConsistent({ '1.0.0': 'v1 data', '2.0.0': 'v2 data' });
-        // A fault after the rollback is journaled but before `current` is removed leaves 2.0.0 current and unhealthy (#2011).
-        expect(await pointer('current')).toBe(settled?.code === 'switch_unhealthy' ? '2.0.0' : '1.0.0');
+        expectPendingEio(outcome);
+        expect((await installation.receipt())?.state).toBe('pending');
+        await expect(installation.recover()).resolves.toMatchObject({ state: 'rolled-back', from: '1.0.0', to: '2.0.0' });
+        expect([await pointer('current'), await fs.readFile(db, 'utf8')]).toEqual(['1.0.0', 'v1 data']);
       }
     });
   });
 
-  describe('daemon stores (#1328): every store is leased and gated across the switch', () => {
+  describe('daemon stores (#1328): every store is leased and gated until its operation switched', () => {
     let research: string;
     beforeEach(async () => {
       research = path.join(root, 'research', 'device');
@@ -2925,9 +2351,9 @@ print(json.dumps(result))
       ...extra,
     });
 
-    it('stops both stores and holds their leases and gates through the pointer switch', async () => {
+    it('a first install stops the service and holds the leases and gates of both stores until it wrote current', async () => {
       installation = both();
-      await installation.install(await payload('1.0.0'));
+      const candidate = await payload('1.0.0');
       const seen: unknown[] = [];
       const original = fs.rename.bind(fs);
       const spy = vi.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
@@ -2940,45 +2366,27 @@ print(json.dumps(result))
         }
         return original(from, to);
       });
-      try { await expect(installation.upgrade(await payload('2.0.0'))).resolves.toMatchObject({ state: 'switched' }); }
+      try { await installation.install(candidate); }
       finally { spy.mockRestore(); }
       expect(seen).toEqual([['installer', true], ['installer', true]]);
       await expect(fs.access(path.join(research, 'daemon-owner.json'))).rejects.toThrow();
     });
 
-    it('a lease that fails to release does not keep the next store leased', async () => {
+    it('a lease that fails to release keeps recover() unfinished without holding the next store; one left held is store_busy until its process ends (#1991, #2010)', async () => {
       installation = both();
       await installation.install(await payload('1.0.0'));
+      await leaveUpgrade('1.0.0', '2.0.0');
       const original = daemonOwner.acquireDaemonOwner;
-      vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementationOnce(async (...args) => {
+      await leaveRestore();
+      const releaseFault = vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementationOnce(async (...args) => {
         const lease = await original(...args);
         return { release: async () => { await lease.release(); throw new Error('injected release failure'); } };
       });
-      // Before the switched receipt: unfinished, the receipt stays pending (#1991, #2010).
-      const switched = await installation.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught);
-      expect(switched).toBeInstanceOf(ServiceInstallationError);
-      expect(switched).toMatchObject({ code: 'upgrade_pending', cause: { errors: [expect.objectContaining({ message: 'injected release failure' })] } });
-      expect((switched as Error).message).toContain('recover()');
+      const failed = await installation.recover().catch((caught: unknown) => caught).finally(() => releaseFault.mockRestore());
+      expect(failed).toBeInstanceOf(ServiceInstallationError);
+      expect(failed).toMatchObject({ code: 'upgrade_pending', message: expect.stringContaining('recover()'), cause: { errors: [expect.objectContaining({ message: 'injected release failure' })] } });
       expect(await installation.receipt()).toMatchObject({ state: 'pending', from: '1.0.0', to: '2.0.0' });
       await expect(fs.access(path.join(research, 'daemon-owner.json'))).rejects.toThrow();
-
-      // `current` names 2.0.0: the switch is committed, so recover() starts it without a lease or a restore (#2011).
-      await expect(installation.recover()).resolves.toMatchObject({ state: 'switched', from: '1.0.0', to: '2.0.0' });
-      // A rollback journaled with `current` removed: recover() restores under the leases and runs into the same release failure.
-      const journalRollback = async () => {
-        await fs.writeFile(path.join(installRoot, 'upgrade-receipt.json'), JSON.stringify({
-          format: 'byok-service-upgrade-receipt', version: 2, state: 'pending', kind: 'rollback', from: '1.0.0', to: '2.0.0', at: new Date().toISOString(),
-        }));
-        await fs.rm(path.join(installRoot, 'current'), { force: true });
-      };
-      await journalRollback();
-      const recoverFault = vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementationOnce(async (...args) => {
-        const lease = await original(...args);
-        return { release: async () => { await lease.release(); throw new Error('injected recover release failure'); } };
-      });
-      await expect(installation.recover()).rejects.toMatchObject({ code: 'upgrade_pending' });
-      recoverFault.mockRestore();
-      expect(await installation.receipt()).toMatchObject({ state: 'pending' });
 
       // A lease that stays held after its release failed keeps this process store_busy: recover() cannot take it
       // until that process exits, so the Host restarts before recover().
@@ -2988,18 +2396,18 @@ print(json.dumps(result))
         return { release: async () => { throw new Error('lease left held'); } };
       });
       const short = both({ stopTimeoutMs: 100 });
-      await journalRollback();
+      await leaveRestore();
       await expect(short.recover()).rejects.toMatchObject({ code: 'upgrade_pending' });
       holdFault.mockRestore();
-      await journalRollback();
+      await leaveRestore();
       await expect(short.recover()).rejects.toMatchObject({ code: 'upgrade_pending', cause: { errors: [expect.objectContaining({ code: 'store_busy' })] } });
       await stuck!.release();
       await expect(short.recover()).resolves.toMatchObject({ state: 'rolled-back' });
+    });
 
-      // A refusal after both leases whose leases both fail to release carries every release failure (#1991).
-      await installation.recover();
+    it('a refused first install carries the release failure of every lease (#1991)', async () => {
+      installation = both();
       const releaseErrors = [new Error('first release failure'), new Error('second release failure')];
-      vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockRestore();
       const real = daemonOwner.acquireDaemonOwner;
       let taken = 0;
       const leaseFault = vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementation(async (...args) => {
@@ -3008,138 +2416,81 @@ print(json.dumps(result))
         return { release: async () => { await lease.release(); throw releaseError; } };
       });
       const residue = vi.spyOn(OwnedProcessLedger.prototype, 'reconcile').mockRejectedValueOnce(new OwnedProcessResidueError({ survived: 1 } as OwnedProcessReconciliation, ['record']));
-      const error = await installation.upgrade(await payload('3.0.0')).catch((caught: unknown) => caught).finally(() => { leaseFault.mockRestore(); residue.mockRestore(); });
+      const error = await installation.install(await payload('1.0.0')).catch((caught: unknown) => caught).finally(() => { leaseFault.mockRestore(); residue.mockRestore(); });
       expect(error).toBeInstanceOf(ServiceInstallationError);
       expect(error).toMatchObject({ code: 'owned_process_residue', cause: { errors: [expect.objectContaining({ code: 'owned_process_residue' }), ...releaseErrors] } });
-
-      // A failed health check whose rollback then fails to release: upgrade_pending with the health failure in its cause.
-      unhealthy.add('4.0.0');
-      const rollbackRelease = new Error('rollback release failure');
-      let acquired = 0;
-      const rollbackFault = vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementation(async (...args) => {
-        const lease = await real(...args);
-        // Leases 0 and 1 are the upgrade's own; lease 2 is the rollback's first.
-        return acquired++ === 2 ? { release: async () => { await lease.release(); throw rollbackRelease; } } : lease;
-      });
-      const unhealthyError = await installation.upgrade(await payload('4.0.0')).catch((caught: unknown) => caught).finally(() => rollbackFault.mockRestore());
-      expect(unhealthyError).toMatchObject({ code: 'upgrade_pending', cause: { errors: [expect.objectContaining({ code: 'health_check_failed' }), rollbackRelease] } });
-      expect(await installation.receipt()).toMatchObject({ state: 'pending', to: '4.0.0' });
     });
 
-    it('a release failure while the receipt stays pending is upgrade_pending with one flat cause (#1991, #2010)', async () => {
-      installation = both();
-      await installation.install(await payload('1.0.0'));
+    it('a release failure joins the failure before it in one flat cause (#1991, #2010)', async () => {
       const releaseError = new Error('injected release failure');
-      vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockRestore();
       const real = daemonOwner.acquireDaemonOwner;
-      /** Fails the release of the lease taken `at` (0-based) from now on. */
-      const faultAt = (at: number) => {
-        let taken = 0;
-        return vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementation(async (...args) => {
-          const lease = await real(...args);
-          return taken++ === at ? { release: async () => { await lease.release(); throw releaseError; } } : lease;
-        });
-      };
-      const current = path.join(installRoot, 'current');
-      const expectPendingRelease = async (error: unknown, first: object[]) => {
-        expect(error).toBeInstanceOf(ServiceInstallationError);
-        expect(error).toMatchObject({ code: 'upgrade_pending', cause: { errors: [...first.map((item) => expect.objectContaining(item)), releaseError] } });
-        expect(await installation.receipt()).toMatchObject({ state: 'pending' });
-        await installation.recover();
-      };
-
-      // (a) A pointer write fails on upgrade, then on rollback.
-      let leases = faultAt(0);
-      let rename = failRename((file) => file === current);
-      await expectPendingRelease(await installation.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught).finally(() => { rename.restore(); leases.mockRestore(); }), [{ code: 'EIO' }]);
-      await installation.upgrade(await payload('2.0.0'));
-      leases = faultAt(0);
-      rename = failRename((file) => file === current);
-      await expectPendingRelease(await installation.rollback().catch((caught: unknown) => caught).finally(() => { rename.restore(); leases.mockRestore(); }), [{ code: 'EIO' }]);
-
-      // The rollback after a failed health check: health_check_failed first, then its pointer write, then the release.
-      unhealthy.add('3.0.0');
-      let writes = 0;
-      leases = faultAt(2);
-      rename = failRename((file) => file === current && ++writes === 2);
-      await expectPendingRelease(await installation.upgrade(await payload('3.0.0')).catch((caught: unknown) => caught).finally(() => { rename.restore(); leases.mockRestore(); }), [{ code: 'health_check_failed' }, { code: 'EIO' }]);
-
-      // (b) A preparation error that is not ours is store_preparation_failed (#2010): the stores are intact, so the
-      // failed receipt is written and the previous version starts; the release failure joins its cause.
-      const precheckError = new Error('injected precheck setup failure');
-      const raw = installationOver(fakeLifecycle(), {
-        daemonStores: async () => [{ storeDir, productId: 'svc' }, { storeDir: research, productId: 'research' }],
-        precheck: () => { throw precheckError; },
+      const failFirstRelease = () => vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementationOnce(async (...args) => {
+        const lease = await real(...args);
+        return { release: async () => { await lease.release(); throw releaseError; } };
       });
-      leases = faultAt(0);
-      events = [];
-      const typed = await raw.upgrade(await payload('4.0.0')).catch((caught: unknown) => caught).finally(() => leases.mockRestore());
+
+      // A preparation error that is not ours is store_preparation_failed (#2010): the stores are intact, so the stopped unit starts again.
+      const precheckError = new Error('injected precheck setup failure');
+      let leases = failFirstRelease();
+      const typed = await both({ precheck: () => { throw precheckError; } }).install(await payload('1.0.0')).catch((caught: unknown) => caught).finally(() => leases.mockRestore());
       expect(typed).toMatchObject({ code: 'store_preparation_failed' });
       expect(causes(typed)).toEqual([expect.objectContaining({ code: 'store_preparation_failed', cause: precheckError }), releaseError]);
-      expect(await raw.receipt()).toMatchObject({ state: 'failed', code: 'store_preparation_failed' });
-      expect(events.slice(-2)).toEqual(['start', 'health 1.0.0']);
-    });
+      expect([events, await pointer('current')]).toEqual([['stop', 'start'], undefined]);
 
-    it('a store with a live owner is store_busy and nothing is switched', async () => {
+      // A pointer write that fails in recover().
       installation = both();
       await installation.install(await payload('1.0.0'));
-      const live = await acquireDaemonOwner(research, 'daemon');
-      events = [];
-      try { await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'store_busy' }); }
-      finally { await live.release(); }
-      expect(events).toEqual(['stop', 'start', 'health 1.0.0']);
-      expect(await pointer('current')).toBe('1.0.0');
-      expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'store_busy' });
-
-      // The lease already taken that then fails to release joins store_busy; the receipt keeps its code (#1991).
-      const busy = await acquireDaemonOwner(research, 'daemon');
-      const releaseError = new Error('injected release failure');
-      const original = daemonOwner.acquireDaemonOwner;
-      vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementationOnce(async (...args) => {
-        const lease = await original(...args);
-        return { release: async () => { await lease.release(); throw releaseError; } };
-      });
-      const error = await installation.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught).finally(() => busy.release());
-      expect(error).toBeInstanceOf(ServiceInstallationError);
-      expect(error).toMatchObject({ code: 'store_busy', cause: { errors: [expect.objectContaining({ code: 'store_busy' }), releaseError] } });
-      expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'store_busy' });
-
-      // A restart that fails after the refusal joins it; the refusal keeps its class and code (#1991).
-      const startError = new Error('injected start failure');
-      const stillBusy = await acquireDaemonOwner(research, 'daemon');
-      const failingStart = installationOver({ ...fakeLifecycle(), start: async () => { throw startError; } }, {
-        daemonStores: async () => [{ storeDir, productId: 'svc' }, { storeDir: research, productId: 'research' }],
-        stopTimeoutMs: 100,
-      });
-      const restartFailed = await failingStart.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught).finally(() => stillBusy.release());
-      expect(restartFailed).toBeInstanceOf(ServiceInstallationError);
-      expect(restartFailed).toMatchObject({ code: 'store_busy', cause: { errors: [expect.objectContaining({ code: 'store_busy' }), startError] } });
-
-      // (c) store_busy, its lease release fails, then the failed receipt cannot be written: the receipt stays pending.
-      const stuckBusy = await acquireDaemonOwner(research, 'daemon');
-      vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementationOnce(async (...args) => {
-        const lease = await original(...args);
-        return { release: async () => { await lease.release(); throw releaseError; } };
-      });
-      const receiptPath = path.join(installRoot, 'upgrade-receipt.json');
-      let receiptWrites = 0;
-      const receiptFault = failRename((file) => file === receiptPath && ++receiptWrites === 2);
-      const pendingBusy = await installation.upgrade(await payload('2.0.0')).catch((caught: unknown) => caught).finally(() => { receiptFault.restore(); return stuckBusy.release(); });
-      expect(pendingBusy).toBeInstanceOf(ServiceInstallationError);
-      expect(pendingBusy).toMatchObject({ code: 'upgrade_pending', cause: { errors: [expect.objectContaining({ code: 'store_busy' }), releaseError, expect.objectContaining({ code: 'EIO' })] } });
+      await leaveUpgrade('1.0.0', '2.0.0');
+      await leaveRestore();
+      leases = failFirstRelease();
+      const rename = failRename((file) => file === path.join(installRoot, 'current'));
+      const unfinished = await installation.recover().catch((caught: unknown) => caught).finally(() => { rename.restore(); leases.mockRestore(); });
+      expect(unfinished).toMatchObject({ code: 'upgrade_pending', cause: { errors: [expect.objectContaining({ code: 'EIO' }), releaseError] } });
       expect(await installation.receipt()).toMatchObject({ state: 'pending' });
+      await expect(installation.recover()).resolves.toMatchObject({ state: 'rolled-back' });
     });
 
-    it('reclaims what a crashed daemon left (a dead owner and a control.token) and upgrades', async () => {
+    it('a store with a live owner is store_busy and nothing is installed', async () => {
+      const stores = async () => [{ storeDir, productId: 'svc' }, { storeDir: research, productId: 'research' }];
+      installation = both({ stopTimeoutMs: 100 });
+      const candidate = await payload('1.0.0');
+      const original = daemonOwner.acquireDaemonOwner;
+      const live = await acquireDaemonOwner(research, 'daemon');
+      try {
+        await expect(installation.install(candidate)).rejects.toMatchObject({ code: 'store_busy' });
+        expect(events).toEqual(['stop', 'start']);
+
+        // The lease already taken that then fails to release joins store_busy (#1991).
+        const releaseError = new Error('injected release failure');
+        const releaseFault = vi.spyOn(daemonOwner, 'acquireDaemonOwner').mockImplementationOnce(async (...args) => {
+          const lease = await original(...args);
+          return { release: async () => { await lease.release(); throw releaseError; } };
+        });
+        const error = await installation.install(candidate).catch((caught: unknown) => caught).finally(() => releaseFault.mockRestore());
+        expect(error).toBeInstanceOf(ServiceInstallationError);
+        expect(error).toMatchObject({ code: 'store_busy', cause: { errors: [expect.objectContaining({ code: 'store_busy' }), releaseError] } });
+
+        // A restart that fails after the refusal joins it; the refusal keeps its class and code (#1991).
+        const startError = new Error('injected start failure');
+        const failingStart = installationOver({ ...fakeLifecycle(), start: async () => { throw startError; } }, { daemonStores: stores, stopTimeoutMs: 100 });
+        const restartFailed = await failingStart.install(candidate).catch((caught: unknown) => caught);
+        expect(restartFailed).toBeInstanceOf(ServiceInstallationError);
+        expect(restartFailed).toMatchObject({ code: 'store_busy', cause: { errors: [expect.objectContaining({ code: 'store_busy' }), startError] } });
+      } finally {
+        await live.release();
+      }
+      expect([await pointer('current'), await fs.readdir(path.join(installRoot, 'versions')), await installation.receipt()]).toEqual([undefined, [], undefined]);
+    });
+
+    it('reclaims what a crashed daemon left (a dead owner and a control.token) and installs', async () => {
       installation = both();
-      await installation.install(await payload('1.0.0'));
       const dead = spawnSync(process.execPath, ['-e', '']).pid;
       const at = new Date().toISOString();
       await fs.writeFile(path.join(research, 'daemon-owner.json'), JSON.stringify({
         version: 2, pid: dead, nonce: randomUUID(), role: 'daemon', acquiredAt: at, processStartedAt: at, livenessPort: 1,
       }));
       await fs.writeFile(path.join(research, 'control.token'), 'stale');
-      await expect(installation.upgrade(await payload('2.0.0'))).resolves.toMatchObject({ state: 'switched' });
+      await installation.install(await payload('1.0.0'));
       await expect(fs.access(path.join(research, 'control.token'))).rejects.toThrow();
       await expect(fs.access(path.join(research, 'daemon-owner.json'))).rejects.toThrow();
     });
@@ -3160,13 +2511,10 @@ print(json.dumps(result))
       }],
       ['an empty productId', async () => [{ storeDir, productId: '' }]],
       ['a throw', async () => { throw new Error('no session'); }],
-    ])('%s is daemon_stores_invalid and nothing is switched', async (_label, daemonStores) => {
-      await installation.install(await payload('1.0.0'));
-      events = [];
-      await expect(installationOver(fakeLifecycle(), { daemonStores }).upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'daemon_stores_invalid' });
-      expect(events).toEqual(['stop', 'start', 'health 1.0.0']);
-      expect(await pointer('current')).toBe('1.0.0');
-      expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'daemon_stores_invalid' });
+    ])('%s is daemon_stores_invalid and nothing is installed', async (_label, daemonStores) => {
+      await expect(installationOver(fakeLifecycle(), { daemonStores }).install(await payload('1.0.0'))).rejects.toMatchObject({ code: 'daemon_stores_invalid' });
+      expect(events).toEqual(['stop', 'start']);
+      expect([await pointer('current'), await fs.readdir(path.join(installRoot, 'versions'))]).toEqual([undefined, []]);
     });
 
     it('daemonStores without healthCheck is a TypeError', () => {
@@ -3189,45 +2537,26 @@ print(json.dumps(result))
       await verdictsWith({ store: 'research-index', path: index, kind: 'directory', verdict: 'accepted', reason: 'ok' });
     });
 
-    it('a Host directory store enters the receipt and is restored with its snapshot after a failed health check', async () => {
-      await installation.install(await payload('1.0.0'));
-      const switched = await installation.upgrade(await payload('2.0.0'));
-      expect(switched.stores).toContainEqual(expect.objectContaining({ store: 'research-index', kind: 'directory' }));
-      const before = await tree(index);
-      unhealthy.add('3.0.0');
-      onHealth = async (version) => {
-        if (version !== '3.0.0') return;
-        await fs.writeFile(path.join(index, 'shards', 'a'), 'v3 a');
-        await fs.writeFile(path.join(index, 'shards', 'b'), 'v3 b');
-        await fs.rm(path.join(index, 'latest'));
-      };
-      await expect(installation.upgrade(await payload('3.0.0'))).rejects.toMatchObject({ code: 'health_check_failed' });
-      expect(await tree(index)).toEqual(before);
-    });
-
     it.each([['/', false], ['/.', false], ['/./', false], ['/.', true]] as const)('restores a directory store spelled with suffix %j, replaced by a file: %s (#1350)', async (suffix, replaced) => {
       await verdictsWith({ store: 'research-index', path: `${index}${suffix}`, kind: 'directory', verdict: 'accepted', reason: 'ok' });
-      await installation.install(await payload('1.0.0'));
       const before = await tree(index);
-      unhealthy.add('2.0.0');
-      onHealth = async (version) => {
-        if (version !== '2.0.0') return;
+      unhealthy.add('1.0.0');
+      onHealth = async () => {
         await fs.writeFile(db, 'v2 data');
         await fs.rm(index, { recursive: true });
         if (replaced) await fs.writeFile(index, 'v2 file');
         else await fs.mkdir(index);
       };
-      await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'health_check_failed' });
+      await expect(installation.install(await payload('1.0.0'))).rejects.toMatchObject({ code: 'install_health_check_failed' });
       expect(await tree(index)).toEqual(before);
       expect(await fs.readFile(db, 'utf8')).toBe('v1 data');
-      expect(await pointer('current')).toBe('1.0.0');
-      expect(await installation.receipt()).toMatchObject({ state: 'rolled-back', code: 'health_check_failed' });
+      expect(await pointer('current')).toBeUndefined();
     });
 
     it.each([false, true])('recovers an old pending snapshot spelled /., refusing a root symlink first: %s (#1350)', async (symlink) => {
       await installation.install(await payload('1.0.0'));
       const before = await tree(index);
-      await installation.upgrade(await payload('2.0.0'));
+      await leaveUpgrade('1.0.0', '2.0.0', [{ store: 'client-journal', path: db }, { store: 'research-index', path: index, kind: 'directory' }]);
       const snapshotFile = path.join(installRoot, 'snapshots', '2.0.0', 'snapshot.json');
       const snapshot = JSON.parse(await fs.readFile(snapshotFile, 'utf8')) as { entries: Array<{ path: string }> };
       snapshot.entries[1]!.path = `${index}/.`; // The old persisted spelling; path.join would normalize it.
@@ -3253,14 +2582,14 @@ print(json.dumps(result))
 
     it('a directory store absent at the snapshot is removed on restore', async () => {
       await fs.rm(index, { recursive: true });
-      await installation.install(await payload('1.0.0'));
-      unhealthy.add('2.0.0');
-      onHealth = async (version) => { if (version === '2.0.0') await fs.mkdir(index); };
-      await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'health_check_failed' });
+      unhealthy.add('1.0.0');
+      onHealth = async () => { await fs.mkdir(index); };
+      await expect(installation.install(await payload('1.0.0'))).rejects.toMatchObject({ code: 'install_health_check_failed' });
       await expect(fs.lstat(index)).rejects.toThrow();
     });
 
     it.each([
+      ['output that is not JSON', () => fs.writeFile(path.join(root, 'verdicts.json'), 'not json')],
       ['a store id outside the pattern', () => verdictsWith({ store: 'Research', path: index, kind: 'directory', verdict: 'accepted', reason: 'ok' })],
       ['an unknown kind', () => verdictsWith({ store: 'research-index', path: index, kind: 'tree', verdict: 'accepted', reason: 'ok' })],
       ['a repeated path', () => verdictsWith({ store: 'other', path: db, verdict: 'accepted', reason: 'ok' })],
@@ -3289,48 +2618,32 @@ print(json.dumps(result))
         await fs.symlink(db, path.join(root, 'db-link'));
         await fs.writeFile(path.join(root, 'verdicts.json'), JSON.stringify([{ store: 'client-journal', path: path.join(root, 'db-link'), verdict: 'accepted', reason: 'ok' }]));
       }],
-    ])('%s is precheck_failed and nothing is switched', async (_label, write) => {
-      await installation.install(await payload('1.0.0'));
+    ])('%s is precheck_failed and nothing is installed', async (_label, write) => {
       await write();
-      await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'precheck_failed' });
-      expect(await pointer('current')).toBe('1.0.0');
-      expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'precheck_failed' });
+      await expect(installation.install(await payload('1.0.0'))).rejects.toMatchObject({ code: 'precheck_failed' });
+      expect([await pointer('current'), events]).toEqual([undefined, ['stop', 'start']]);
     });
 
-    it.skipIf(process.platform === 'win32' || process.geteuid?.() === 0)('a store path through a directory this user cannot read is precheck_failed and nothing is switched', async () => {
-      await installation.install(await payload('1.0.0'));
+    it.skipIf(process.platform === 'win32' || process.geteuid?.() === 0)('a store path through a directory this user cannot read is precheck_failed and nothing is installed', async () => {
       const locked = path.join(root, 'locked');
       await fs.mkdir(locked, { mode: 0o600 });
       await verdictsWith({ store: 'host', path: path.join(locked, 'host.db'), verdict: 'accepted', reason: 'ok' });
-      await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'precheck_failed', message: expect.stringContaining('cannot read') });
-      expect([await pointer('current'), await fs.readdir(locked)]).toEqual(['1.0.0', []]);
+      await expect(installation.install(await payload('1.0.0'))).rejects.toMatchObject({ code: 'precheck_failed', message: expect.stringContaining('cannot read') });
+      expect([await pointer('current'), await fs.readdir(locked)]).toEqual([undefined, []]);
     });
 
-    it('a failed cleanup of the partial snapshot does not replace snapshot_failed', async () => {
-      await installation.install(await payload('1.0.0'));
-      const partial = path.join(installRoot, 'snapshots', '2.0.0');
+    it.each([false, true])('a copy that fails is snapshot_failed, installs nothing and starts the stopped unit again (its cleanup fails too: %s)', async (cleanupFails) => {
+      const snapshots = path.join(installRoot, 'snapshots');
       const realRm = fs.rm.bind(fs);
       let copied = false;
       const cp = vi.spyOn(fs, 'cp').mockImplementationOnce(async () => { copied = true; throw Object.assign(new Error('injected'), { code: 'ENOSPC' }); });
       const rm = vi.spyOn(fs, 'rm').mockImplementation(async (target, options) => {
-        if (copied && String(target) === partial) throw Object.assign(new Error('injected cleanup'), { code: 'EBUSY' });
+        if (cleanupFails && copied && path.dirname(String(target)) === snapshots) throw Object.assign(new Error('injected cleanup'), { code: 'EBUSY' });
         return realRm(target, options);
       });
-      try { await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'snapshot_failed', cause: { code: 'ENOSPC' } }); }
+      try { await expect(installation.install(await payload('1.0.0'))).rejects.toMatchObject({ code: 'snapshot_failed', cause: { code: 'ENOSPC' } }); }
       finally { cp.mockRestore(); rm.mockRestore(); }
-      expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'snapshot_failed' });
-    });
-
-    it('a copy that fails is snapshot_failed: no partial snapshot, no pending receipt, the old version restarted', async () => {
-      await installation.install(await payload('1.0.0'));
-      const spy = vi.spyOn(fs, 'cp').mockRejectedValueOnce(Object.assign(new Error('injected'), { code: 'ENOSPC' }));
-      events = [];
-      try { await expect(installation.upgrade(await payload('2.0.0'))).rejects.toMatchObject({ code: 'snapshot_failed', cause: { code: 'ENOSPC' } }); }
-      finally { spy.mockRestore(); }
-      expect(events).toEqual(['stop', 'start', 'health 1.0.0']);
-      expect(await pointer('current')).toBe('1.0.0');
-      expect(await installation.receipt()).toMatchObject({ state: 'failed', code: 'snapshot_failed' });
-      await expect(fs.access(path.join(installRoot, 'snapshots', '2.0.0'))).rejects.toThrow();
+      expect([await pointer('current'), events, (await fs.readdir(snapshots)).length]).toEqual([undefined, ['stop', 'start'], cleanupFails ? 1 : 0]);
     });
   });
 
@@ -3343,23 +2656,14 @@ print(json.dumps(result))
       expect(await readServiceInstallationRecord(storeDir)).toEqual(before);
     });
 
-    it('a different owner cannot upgrade the recorded installation', async () => {
+    it.each(['install', 'recover', 'uninstall'] as const)('%s by a different owner leaves every file byte-identical', async (action) => {
       await installation.install(await payload('1.0.0'));
+      await leaveUpgrade('1.0.0', '2.0.0');
       const other = await cliOverAppOwner();
-      const outcome = await other.upgrade(await payload('2.0.0')).then((value) => ({ accepted: value }), (error: unknown) => ({ error }));
-      expect(outcome).toMatchObject({ error: { code: 'lifecycle_owner_conflict' } });
-    });
-
-    it.each(['install', 'upgrade', 'rollback', 'recover', 'uninstall'] as const)('%s by a different owner leaves every file byte-identical', async (action) => {
-      await installation.install(await payload('1.0.0'));
-      await installation.upgrade(await payload('2.0.0'));
-      const other = await cliOverAppOwner();
-      const [first, third] = [await payload('1.0.0'), await payload('3.0.0')];
+      const first = await payload('1.0.0');
       const before = await tree(root);
       const run = {
         install: () => other.install(first),
-        upgrade: () => other.upgrade(third),
-        rollback: () => other.rollback(),
         recover: () => other.recover(),
         uninstall: () => other.uninstall(),
       }[action];
