@@ -21,7 +21,7 @@ import { TaskMcpObservationIndex } from '../task-mcp-observations.js';
 export interface OfferActivationInput
   extends Pick<OfferRequest, 'readerAttempt'>,
     Pick<OfferLimits, 'resolvedMcp'>,
-    Pick<OfferRuntime, 'pick' | 'scratch'>,
+    Pick<OfferRuntime, 'pick' | 'scratch' | 'withoutAsking'>,
     Pick<OfferWorkspace, 'appliedAgentHomeProjection' | 'readerMemoryBaseline'>,
     Pick<OfferManifest, 'preparedObservation' | 'toolAuthorization'>,
     Pick<OfferWorkspace, 'workspaceDir' | 'runtimeCwd'> {
@@ -44,7 +44,7 @@ export async function activateOffer(this: TaskRunner, phase: OfferPhaseContext, 
   const { taskId } = phase;
   const {
     agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation,
-    workspaceDir, runtimeCwd, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp,
+    workspaceDir, runtimeCwd, withoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp,
   } = input;
   const failActivation = (reason: string): Promise<boolean> => {
     hostFor(this).dispatchSync({ type: 'runtime.activation_failed', taskId, atMs: Date.now(), reason });
@@ -144,6 +144,7 @@ export async function activateOffer(this: TaskRunner, phase: OfferPhaseContext, 
         home: agentBinding.resolution.canonicalHome,
         cwd: workspaceDir,
         ...(runtimeCwd === undefined ? {} : { runtimeCwd }),
+        withoutAsking,
         ...(readerAttempt ? { homeAccess: 'memory-reader' as const } : {}),
         leaseId: agentBinding.lease.leaseId,
       }));

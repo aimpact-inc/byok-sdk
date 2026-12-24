@@ -126,7 +126,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
 
   function offer(taskId: string, agentId: string, options: {
     reader?: boolean;
-    coordinator?: true;
+    coordinator?: boolean;
     sessionRef?: string;
     agentMemory?: 'none';
     profileRevision?: string;
@@ -960,6 +960,47 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       task: { sessionRef },
       ctx: { workspaceDir: path.join(home, '.byok', 'runs', 'native-first') },
     });
+  });
+
+  // Codex keeps its sandbox in the session, so a session goes on only under the choice of the user that it began with.
+  it.each([
+    ['a session that ran without asking, once the user turned that off', 'codex', { first: true, then: false }, 'declines'],
+    ['a session under the rules of the user, once they let agents run without asking', 'codex', { first: false, then: true }, 'declines'],
+    ['a session of an older release, which always ran without asking', 'codex', { first: false, then: false, oldRecord: true }, 'declines'],
+    ['a session of an older release while the user lets agents run without asking', 'codex', { first: false, then: true, oldRecord: true }, 'resumes'],
+    ['a session whose choice did not change', 'codex', { first: false, then: false }, 'resumes'],
+    ['a main chat, which is read-only either way', 'codex', { first: true, then: false, coordinator: true }, 'resumes'],
+    ['a Pi session', 'pi', { first: true, then: false }, 'resumes'],
+  ] as const)('%s', async (_name, runtime, turn, outcome) => {
+    const { first, then, coordinator, oldRecord } = { coordinator: false, oldRecord: false, ...turn };
+    const codex = new StubRuntimeAdapter('codex');
+    Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, coordinator: 'tools-off' }) });
+    let consent: boolean = first;
+    const harness = await start({ runWithoutAsking: () => consent }, undefined, [codex]);
+    const adapter = runtime === 'pi' ? harness.pi : codex;
+    const home = await harness.home('choice');
+    offer('choice-first', 'choice', { runtime, coordinator });
+    await claimed('choice-first');
+    const sessionRef = adapter.sessions[0]!.sessionRef;
+    adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await server.waitFor(entry => entry.type === 'task.complete' && entry.task_id === 'choice-first');
+    await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, 'the first task to release');
+    if (oldRecord) {
+      const ledgers = path.join(home, '.byok', 'runtime-sessions');
+      for (const name of await fs.readdir(ledgers)) {
+        const file = path.join(ledgers, name);
+        await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replaceAll(',"withoutAsking":false', ''));
+      }
+    }
+    consent = then;
+
+    offer('choice-resumed', 'choice', { runtime, coordinator, sessionRef });
+    if (outcome === 'resumes') await claimed('choice-resumed');
+    else {
+      expect(await declined('choice-resumed')).toMatchObject({ code: 'reader_session_unavailable', retryable: false });
+      expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === 'choice-resumed')).toBe(false);
+    }
+    expect(adapter.startCalls).toHaveLength(outcome === 'resumes' ? 2 : 1);
   });
 
   it('declines reuse on a different runtime before starting it', async () => {

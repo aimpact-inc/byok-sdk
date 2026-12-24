@@ -26,6 +26,13 @@ export interface AgentSessionHandoff {
    * existed, which then resume unchecked.
    */
   readonly runtimeCwd?: string;
+  /**
+   * Whether the user let the agent run without asking when this session last
+   * started. Codex keeps that in the session, so a resume under the other
+   * value starts fresh. Not part of the identity. Absent on records written
+   * before it existed, when every agent ran without asking.
+   */
+  readonly withoutAsking?: boolean;
   /** Present for a `memory-reader` session only; absent means a writer session. */
   readonly homeAccess?: 'memory-reader';
   readonly leaseId: string;
@@ -203,6 +210,9 @@ function parseEntry(value: unknown): AgentSessionHandoff {
   if (value.runtimeCwd !== undefined && (typeof value.runtimeCwd !== 'string' || !path.isAbsolute(value.runtimeCwd))) {
     throw new AgentSessionHandoffCorruptError('handoff.runtimeCwd must be an absolute path');
   }
+  if (value.withoutAsking !== undefined && typeof value.withoutAsking !== 'boolean') {
+    throw new AgentSessionHandoffCorruptError('handoff.withoutAsking must be a boolean');
+  }
   if (Number.isNaN(Date.parse(value.updatedAt))) {
     throw new AgentSessionHandoffCorruptError('handoff.updatedAt must be an ISO date');
   }
@@ -227,6 +237,7 @@ function parseEntry(value: unknown): AgentSessionHandoff {
     runtimeId: value.runtimeId,
     cwd: path.resolve(value.cwd),
     ...(value.runtimeCwd === undefined ? {} : { runtimeCwd: path.resolve(value.runtimeCwd) }),
+    ...(value.withoutAsking === undefined ? {} : { withoutAsking: value.withoutAsking }),
     ...(value.homeAccess === undefined ? {} : { homeAccess: 'memory-reader' as const }),
     leaseId: value.leaseId,
     ...(value.terminalCause === undefined ? {} : { terminalCause: value.terminalCause }),
@@ -493,6 +504,7 @@ export class AgentSessionHandoffStore {
         runtimeId: input.runtimeId,
         cwd: path.resolve(input.cwd),
         ...(input.runtimeCwd === undefined ? {} : { runtimeCwd: path.resolve(input.runtimeCwd) }),
+        ...(input.withoutAsking === undefined ? {} : { withoutAsking: input.withoutAsking }),
         ...(input.homeAccess === undefined ? {} : { homeAccess: 'memory-reader' as const }),
         leaseId: input.leaseId,
         updatedAt: new Date().toISOString(),

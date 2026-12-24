@@ -18,6 +18,8 @@ export interface OfferWorkspaceInput extends Pick<OfferRequest, 'agentRef' | 're
   readonly pick: OfferRuntime['pick'];
   readonly resourceFolders: OfferRuntime['resourceFolders'];
   readonly prepared: OfferRuntime['prepared'];
+  readonly disableNativeWriteTools: OfferRuntime['disableNativeWriteTools'];
+  readonly withoutAsking: OfferRuntime['withoutAsking'];
   readonly messageRequirement: ActiveTask['messageRequirement'];
   readonly terminalProjection: ActiveTask['terminalProjection'];
 }
@@ -150,6 +152,12 @@ export async function bindOfferWorkspace(this: TaskRunner, phase: OfferPhaseCont
     : undefined;
   if (recorded?.runtimeCwd !== undefined && recorded.runtimeCwd !== runtimeCwd) {
     decline({ reason: `Agent session ${sessionRef} cannot resume: its first Git write folder changed`, retryable: false, code: 'reader_session_unavailable' });
+    return;
+  }
+  // A read-only turn sets its own limits again on each resume, and Pi has no permission mode to keep.
+  if (recorded !== undefined && !input.disableNativeWriteTools && pick.descriptor.id !== 'pi'
+    && (recorded.withoutAsking ?? true) !== input.withoutAsking) {
+    decline({ reason: `Agent session ${sessionRef} cannot resume: the user has changed whether agents run without asking`, retryable: false, code: 'reader_session_unavailable' });
     return;
   }
   try {

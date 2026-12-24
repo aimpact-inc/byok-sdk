@@ -289,6 +289,7 @@ export async function handleOffer(
     stage('workspace');
     const workspace = await bindOfferWorkspace.call(this, phase, held, {
       agentRef, readerAttempt, sessionRef, homeAccess, homeBusyCode, pick, prepared, resourceFolders: runtime.resourceFolders, messageRequirement, terminalProjection,
+      disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking,
     });
     if (workspace === undefined) return;
     stageSucceeded('workspace');
@@ -328,7 +329,7 @@ export async function handleOffer(
       projectedSkills: sealed.projectedSkills, projectedSkillsRoot: sealed.projectedSkillsRoot, scopedReader: sealed.scopedReader,
     }, {
       agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation, toolAuthorization,
-      workspaceDir, runtimeCwd: workspace.runtimeCwd, blobAbort, payload, messageRequirement, terminalProjection, resolvedMcp,
+      workspaceDir, runtimeCwd: workspace.runtimeCwd, withoutAsking: runtime.withoutAsking, blobAbort, payload, messageRequirement, terminalProjection, resolvedMcp,
     });
   } finally {
     clearTimeout(startupTimer);
