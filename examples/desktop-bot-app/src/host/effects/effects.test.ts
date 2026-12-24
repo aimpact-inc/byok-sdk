@@ -326,7 +326,6 @@ it('registers assertion-enabled toolsets and keeps approval prompts in the runne
   const taskServers = Object.values(reserved).flatMap(toolset => Object.keys(toolset.mcpServers));
   expect(taskServers.filter(name => ['agent-browser', 'agent-desktop', 'cua-driver'].includes(name))).toEqual([]);
   expect(reserved[BROWSER_TOOLSET_ID]).toEqual({
-    exposure: 'direct',
     mcpServers: {
       [BROWSER_TOOLSET_ID]: {
         command: '/app/host',
@@ -336,7 +335,6 @@ it('registers assertion-enabled toolsets and keeps approval prompts in the runne
     },
   });
   expect(reserved[DESKTOP_TOOLSET_ID]).toEqual({
-    exposure: 'direct',
     mcpServers: {
       [DESKTOP_TOOLSET_ID]: {
         command: '/app/host',

@@ -585,6 +585,23 @@ describe('Settings › MCP external-effect refusal (ADR-058 D6)', () => {
   });
 });
 
+it('drops the removed exposure setting from a stored MCP registry', async () => {
+  const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'mcp-registry-v2-'));
+  onTestFinished(() => rm(hostStorageRoot, { recursive: true, force: true }));
+  const store = mcpToolsetsStore(mcpToolsetsFile(hostStorageRoot));
+  const config = { mcpServers: { main: { command: '/opt/docs-mcp' } } };
+  const source = { plugin: 'docs-plugin' };
+  await mkdir(path.dirname(store.file), { recursive: true });
+  await writeFile(store.file, JSON.stringify({ schemaVersion: 2, toolsets: {
+    direct: { config: { exposure: 'direct', ...config } },
+    search: { config: { exposure: 'search', ...config }, source },
+    plain: { config },
+  } }));
+  const converted = { schemaVersion: 2, toolsets: { direct: { config }, search: { config, source }, plain: { config } } };
+  await expect(store.read()).resolves.toEqual(converted);
+  expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(converted);
+});
+
 describe('Settings › MCP observed tools', () => {
   it('shows what the servers listed for the committed definition, and null before a task probes them', async () => {
     const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'mcp-observed-tools-'));

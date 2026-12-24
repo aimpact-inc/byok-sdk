@@ -1663,13 +1663,6 @@
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "exposure": {
-            "enum": [
-              "direct",
-              "search"
-            ],
-            "description": "Defaults to direct mounting. Search exposure requires a qualified runtime. Prepared inputs require direct exposure."
-          },
           "mcpServers": {
             "type": "object",
             "additionalProperties": {
@@ -1727,7 +1720,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "Device-local registry behind wire-level `requiredToolsets` ids. Only\nlogical ids cross the SaaS wire; MCP executable definitions stay here.\nToolsets define local stdio servers or embedded Host connections.\nConnections require direct exposure and an ordinary task gateway.\nSearch exposure requires a qualified runtime and an ordinary offer."
+      "description": "Device-local registry behind wire-level `requiredToolsets` ids. Only\nlogical ids cross the SaaS wire; MCP executable definitions stay here.\nToolsets define local stdio servers or embedded Host connections.\nConnections require an ordinary task gateway."
     },
     "resolveMcpConnection": {
       "x-byok-surface": "embedded-only",

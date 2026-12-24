@@ -16,7 +16,6 @@ import { OfferAdmissionTiming } from './offer-admission-timing.js';
 import { hostFor } from './host.js';
 import { sessionFinalizations } from './finish.js';
 import { createOfferFacts, offerSettled } from './state.js';
-import { MCP_HUB_SERVER_NAME } from '../../mcp/hub/protocol.js';
 
 /**
  * Suppress redelivered offers for owned tasks and recently finished tasks.
@@ -291,23 +290,6 @@ export function admitOfferLimits(
   if (resolvedMcp?.connections.size && (payload.nativeSessions !== undefined || offeredPreparation(payload) !== undefined)) {
     decline({ reason: 'Host MCP connections require an ordinary task gateway', retryable: false, code: 'unsupported_input' });
     return undefined;
-  }
-  const searchToolset = requiredToolsets?.find((id) => snapshot?.toolsets.get(id)?.exposure === 'search');
-  if (searchToolset !== undefined && resolvedMcp?.ok) {
-    if (payload.nativeSessions !== undefined || offeredPreparation(payload) !== undefined) {
-      const lane = payload.nativeSessions === undefined ? 'prepared inputs' : 'native-sessions';
-      decline({
-        reason: `${lane} require direct exposure for MCP toolset ${JSON.stringify(searchToolset)}`,
-        retryable: false,
-        code: 'unsupported_input',
-      });
-      return undefined;
-    }
-    const collision = [...resolvedMcp.toolsetIdByServer.keys()].find(name => name.toLowerCase() === MCP_HUB_SERVER_NAME);
-    if (collision !== undefined) {
-      decline({ reason: `MCP server ${JSON.stringify(collision)} conflicts with the search hub name ${MCP_HUB_SERVER_NAME}`, retryable: true });
-      return undefined;
-    }
   }
   return { requiredToolsets, resolvedMcp, requiredSkills, resolvedSkills, localOptions };
 }

@@ -276,8 +276,6 @@ export type McpToolsetConnectionResolver = (
 
 /** A logical group of local MCP servers selectable by a wire-level toolset id. */
 export interface McpToolsetConfig {
-  /** Defaults to direct mounting. Search exposure requires a qualified runtime. Prepared inputs require direct exposure. */
-  exposure?: 'direct' | 'search';
   mcpServers: Readonly<Record<string, McpToolsetConnectionRef | (McpStdioServerConfig & {
     /** Exact Host-approved tool names, granted only to a runtime that declares `mcpToolApprovals`; never an admission requirement. Omitted or empty grants nothing. Local configuration only. */
     readonly approveTools?: readonly string[];
@@ -293,7 +291,6 @@ export type HostReservedToolsetServerConfig =
 
 /** Embedded-only Host-reserved toolset definition (`DaemonConfig.hostReservedToolsets`). */
 export interface HostReservedToolsetConfig {
-  exposure?: 'direct' | 'search';
   mcpServers: Readonly<Record<string, HostReservedToolsetServerConfig>>;
 }
 

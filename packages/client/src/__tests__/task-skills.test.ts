@@ -13,7 +13,6 @@ import { SKILL_PACK_LOCK_FILENAME, SKILL_PACK_LOCK_SCHEMA, skillPacksRoot } from
 import { SkillRegistry } from '../daemon/skill-registry';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import type { RuntimeAdapter } from '../types';
 import { acquirePathMutationGate } from '../util/path-mutation-gate';
 import { acceptClaimSettlement, testHarnesses, testIngressBudget } from './fixtures/activity-ingress';
@@ -208,25 +207,6 @@ describe('TaskRunner task-scoped skills', () => {
     await fixture.offer(target);
     expect(fixture.decline()).toMatchObject({ reason: expect.stringContaining('project required skills'), retryable: false });
     expect(fixture.claims()).toHaveLength(0);
-    expect(detect).not.toHaveBeenCalled();
-  });
-
-  it('declines missing skills support before retryable search availability', async () => {
-    const { registry } = await fileSkill();
-    const toolsets = new McpToolsetRegistry({ host: { exposure: 'search', mcpServers: { host: { command: process.execPath } } } });
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, {
-      steer: false, resume: true, approvalInteractive: false, mcpToolsets: true, skills: false,
-    });
-    const detect = vi.spyOn(adapter, 'detect');
-    for (const target of [
-      { lane: 'auto' },
-      { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } },
-    ] satisfies ExecutionTarget[]) {
-      const fixture = runnerFor([adapter], registry, { getMcpToolsetSnapshot: () => toolsets.snapshot() });
-      await fixture.offer(target, ['host']);
-      expect(fixture.decline()).toMatchObject({ reason: expect.stringContaining('project required skills'), retryable: false });
-      expect(fixture.claims()).toHaveLength(0);
-    }
     expect(detect).not.toHaveBeenCalled();
   });
 

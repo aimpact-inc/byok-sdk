@@ -82,7 +82,6 @@ export interface ToolsetView {
   readonly connection?: boolean;
   readonly source?: PluginEntrySource;
   readonly id: string;
-  readonly exposure: NonNullable<McpToolsetConfig['exposure']>;
   readonly servers: readonly {
     readonly name: string;
     readonly command: string;

@@ -40,7 +40,6 @@ export interface PageServerCommand {
 /** Reserved toolset definition. The daemon appends the task context path after `serverUrl` because of `taskContext`. */
 export function pageToolset({ command, args }: PageServerCommand, serverUrl: string): HostReservedToolsetConfig {
   return {
-    exposure: 'direct',
     mcpServers: {
       [PAGE_TOOLSET_ID]: { command, args: [...args, serverUrl], taskContext: true, approveTools: Object.keys(PAGE_TOOL_ROUTES) },
     },

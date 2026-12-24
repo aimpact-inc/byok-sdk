@@ -132,7 +132,7 @@ Host 绑定组件有四组要求。
   3. `/bindings/<name>` 只存 `snapshotRoot`，不存原始工具结果。
 - **byok-sdk 桌面版的 resolver。** ADR-053 D5 的规则全部移到这里，不进 profile：
   - `snapshotRef` 解析到恰好一个成功、在本 task 范围内的观测，重复调用时按 [ADR-053 D5](./ADR-0053-chat-dynamic-widgets.md) 用临时编号选择；
-  - 单次 task 断言、`isError === false`、`exposure: "direct"`；
+  - 单次 task 断言、`isError === false`、`exposure: "direct"`（#3502 已移除该设置，toolset 一律直接暴露）；
   - 提交前不让出执行；
   - 按 pointer 选值（今天由 `examples/desktop-bot-app/src/host/widgets/snapshot.ts:87-100` 与 `examples/desktop-bot-app/src/widgets/validate.ts:137-162` 完成）。
 - **跨 Turn 编辑。** 已有绑定不重新解析，原样保留（ADR-062）。新绑定只在当前 Turn 解析。
@@ -322,7 +322,7 @@ S4 的内容：
 | D2 transcript 位置、`rev`、固定高度 | 保留。位置与 `rev` 是 Host 规则；固定高度由 `card` 呈现与目录实现保证；换修订时高度不跳（D2） |
 | D3 规格归属在应用内 | 准入与渲染规格移入目录（D5）；`render_widget` 的模型面参数 schema 与翻译器留在桌面 Host，由 CI 漂移检查对齐目录（D5、O1） |
 | D4 bridge 动作 | 保留为 `thread.act`，由 A2UI `action` 映射；重试另走 `thread.retryReportBlock`（D2） |
-| D5 `snapshotRef` 解析、单次 task 断言、提交前不让出执行、观测索引上限、`isError` 与 `exposure` 规则 | 全部保留，归入 byok-sdk 桌面版的 resolver；profile 只检查 resolver 的输出（D3.3） |
+| D5 `snapshotRef` 解析、单次 task 断言、提交前不让出执行、观测索引上限、`isError` 与 `exposure`（#3502 已移除）规则 | 全部保留，归入 byok-sdk 桌面版的 resolver；profile 只检查 resolver 的输出（D3.3） |
 | D6 上限与错误码 | 上限数值与现有错误码均保留；上限按呈现分开为 Host 规则（`examples/desktop-bot-app/src/widgets/limits.ts:7-49`）；每个 gen-ui 准入错误码在翻译器旁的一张映射表里对应一个现有错误码，未映射的错误码视为 Host 缺陷并 fail-closed |
 | D7.1 模型参数与工具结果 | 保留；Host 在准入前把工具参数翻译成组件数组与绑定表 |
 | D7.2 状态与产生者（`partial`、`empty`、`degraded` 由 Host 判定） | 保留：状态推导随领域组件发布（D5），Host 写入 `/status/<componentId>` |

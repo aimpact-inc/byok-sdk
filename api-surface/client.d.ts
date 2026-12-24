@@ -4266,7 +4266,6 @@ export declare function readDeviceEnrollmentIdentity(options: DeviceEnrollmentSt
 // ==== @byok-sdk/client dist/daemon/task-mcp-observations.d.ts ====
 export interface DaemonTaskMcpServerBinding {
     readonly toolsetId: string;
-    readonly exposure: 'direct' | 'search';
 }
 export type DaemonTaskMcpObservation = {
     readonly type: 'tool_use';
@@ -4318,7 +4317,7 @@ export declare class DaemonTaskUnknownError extends Error {
 // ==== @byok-sdk/client dist/daemon/toolset-registry.d.ts ====
 import { type HostReservedToolsetConfig } from '../types.js';
 export type HostReservedToolsetConfigInput = Record<string, HostReservedToolsetConfig> | undefined;
-export declare const MCP_TOOLSET_VALIDATION_ERROR_CODES: readonly ['mcp_toolset_invalid_config', 'mcp_toolset_limit_exceeded', 'mcp_toolset_invalid_id', 'mcp_toolset_forbidden_field', 'mcp_toolset_invalid_exposure', 'mcp_toolset_invalid_server_name', 'mcp_toolset_reserved_server', 'mcp_toolset_invalid_command', 'mcp_toolset_command_option_like', 'mcp_toolset_command_not_absolute', 'mcp_toolset_invalid_args', 'mcp_toolset_invalid_approve_tools', 'mcp_toolset_invalid_expected_revision', 'mcp_toolset_unknown_toolset', 'mcp_toolset_invalid_observation'];
+export declare const MCP_TOOLSET_VALIDATION_ERROR_CODES: readonly ['mcp_toolset_invalid_config', 'mcp_toolset_limit_exceeded', 'mcp_toolset_invalid_id', 'mcp_toolset_forbidden_field', 'mcp_toolset_invalid_server_name', 'mcp_toolset_reserved_server', 'mcp_toolset_invalid_command', 'mcp_toolset_command_option_like', 'mcp_toolset_command_not_absolute', 'mcp_toolset_invalid_args', 'mcp_toolset_invalid_approve_tools', 'mcp_toolset_invalid_expected_revision', 'mcp_toolset_unknown_toolset', 'mcp_toolset_invalid_observation'];
 export type McpToolsetValidationErrorCode = (typeof MCP_TOOLSET_VALIDATION_ERROR_CODES)[number];
 export declare class McpToolsetValidationError extends Error {
     readonly code: McpToolsetValidationErrorCode;
@@ -6472,7 +6471,7 @@ export declare const sdkDistributionManifest: Readonly<{
 }>;
 // ==== @byok-sdk/client dist/sdk-reserved-helper-host.d.ts ====
 export declare const BYOK_SDK_HELPER_SUBCOMMAND = "__byok_sdk_helper";
-export type SdkReservedHelperKind = 'agent-message-mcp' | 'agent-result-mcp' | 'agent-memory-mcp' | 'agent-memory-describe' | 'mcp-hub' | 'pi-rpc' | 'pi-prepared' | 'pi-durable';
+export type SdkReservedHelperKind = 'agent-message-mcp' | 'agent-result-mcp' | 'agent-memory-mcp' | 'agent-memory-describe' | 'pi-rpc' | 'pi-prepared' | 'pi-durable';
 export interface SdkHelperHostConfig {
     readonly mode: 'self-executable';
     readonly executable?: string;
@@ -6811,7 +6810,6 @@ export type McpToolsetConnectionResolver = (input: McpToolsetConnectionRef & {
     readonly serverName: string;
 }) => McpToolsetConnection | undefined;
 export interface McpToolsetConfig {
-    exposure?: 'direct' | 'search';
     mcpServers: Readonly<Record<string, McpToolsetConnectionRef | (McpStdioServerConfig & {
         readonly approveTools?: readonly string[];
         readonly taskContext?: true;
@@ -6824,7 +6822,6 @@ export type HostReservedToolsetServerConfig = (McpStdioServerConfig & {
     readonly approveTools?: readonly string[];
 });
 export interface HostReservedToolsetConfig {
-    exposure?: 'direct' | 'search';
     mcpServers: Readonly<Record<string, HostReservedToolsetServerConfig>>;
 }
 export type McpToolsetLifecycleState = 'installed' | 'unauthorized' | 'starting' | 'ready' | 'degraded' | 'crashed' | 'incompatible';

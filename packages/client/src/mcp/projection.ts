@@ -37,10 +37,7 @@ export function qualifiedMcpToolName(serverName: string, toolName: string): stri
   return `mcp__${serverName}__${toolName}`;
 }
 
-export class McpQualifiedToolNameCollisionError extends McpAuthorityError {}
-
-/** Validate the runtime names shared by Pi direct projection and the hub catalog. */
-export function assertUniqueQualifiedNames(
+function assertUniqueQualifiedNames(
   observation: Iterable<readonly [string, McpServerObservation]>,
 ): void {
   const qualifiedNames = new Set<string>();
@@ -48,7 +45,7 @@ export function assertUniqueQualifiedNames(
     for (const tool of server.tools) {
       const name = qualifiedMcpToolName(serverName, tool.name);
       if (qualifiedNames.has(name)) {
-        throw new McpQualifiedToolNameCollisionError(`duplicate MCP runtime tool name ${JSON.stringify(name)}`);
+        throw new McpAuthorityError(`duplicate MCP runtime tool name ${JSON.stringify(name)}`);
       }
       qualifiedNames.add(name);
     }

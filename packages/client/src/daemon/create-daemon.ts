@@ -380,8 +380,7 @@ export interface DaemonConfig {
    * Device-local registry behind wire-level `requiredToolsets` ids. Only
    * logical ids cross the SaaS wire; MCP executable definitions stay here.
    * Toolsets define local stdio servers or embedded Host connections.
-   * Connections require direct exposure and an ordinary task gateway.
-   * Search exposure requires a qualified runtime and an ordinary offer.
+   * Connections require an ordinary task gateway.
    */
   mcpToolsets?: Record<string, McpToolsetConfig>;
   /** Embedded Host lookup for locally approved toolset connections. Never supplied by the task or CLI. */

@@ -118,7 +118,7 @@ describe('daemon local observability (DaemonObserver)', () => {
       await startTask(['widgets']);
       expect(read()).toMatchObject({
         status: 'active',
-        toolsetServers: { widget: { toolsetId: 'widgets', exposure: 'direct' } },
+        toolsetServers: { widget: { toolsetId: 'widgets' } },
       });
       const hello = await server.waitFor((event) => event.type === 'conn.hello');
       expect(hello).toMatchObject({ payload: { configuredToolsets: [] } });
@@ -142,7 +142,7 @@ describe('daemon local observability (DaemonObserver)', () => {
       expect(restarted.readTaskMcpObservations(taskId)).toEqual(unavailable);
     });
 
-    it('indexes only root direct Host MCP events, copies payloads, and closes before interrupt can yield more events', async () => {
+    it('indexes only root Host MCP events, copies payloads, and closes before interrupt can yield more events', async () => {
       const { d, startTask, wait, read, cancel } = await prepare();
       const observed: DaemonEvent[] = [];
       d.subscribe((event) => observed.push(event));
@@ -157,7 +157,7 @@ describe('daemon local observability (DaemonObserver)', () => {
         nonMcp,
         { ...result, agentPath: ['child'] },
         { ...result, mcp: { server: 'byokagentmemory', tool: 'memory_recall' } },
-        { ...result, mcp: { server: 'byoktools', tool: 'call_tool' } },
+        { ...result, mcp: { server: 'unlisted', tool: 'read' } },
       ];
       for (const event of ignoredResults) session.emit(event);
       session.emit(use);
@@ -167,14 +167,14 @@ describe('daemon local observability (DaemonObserver)', () => {
       input.arg = 2;
       output.nested.size = 2;
       expect(read()).toEqual({
-        status: 'active', revision: 2, toolsetServers: { connector: { toolsetId: 'local', exposure: 'direct' } },
+        status: 'active', revision: 2, toolsetServers: { connector: { toolsetId: 'local' } },
         entries: [
           { type: 'tool_use', mcp, toolCallId: 'call', input: { arg: 1 } },
           { type: 'tool_result', mcp, toolCallId: 'call', isError: false, output: { data: output.data, nested: { size: 1 } } },
         ],
       });
       d.reloadMcpToolsets({ replacement: mcpToolsets.local }, d.status().toolsets.revision);
-      expect(read()).toMatchObject({ toolsetServers: { connector: { toolsetId: 'local', exposure: 'direct' } } });
+      expect(read()).toMatchObject({ toolsetServers: { connector: { toolsetId: 'local' } } });
 
       let duringInterrupt: ReturnType<typeof read> | undefined;
       vi.spyOn(session, 'interrupt').mockImplementationOnce(async () => {

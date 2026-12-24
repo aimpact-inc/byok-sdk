@@ -739,7 +739,6 @@ describe('McpToolsetRegistry validation refusal codes', () => {
     ['toolset id', { CRM: definition(server).crm }, 'mcp_toolset_invalid_id'],
     ['toolset shape', { crm: null }, 'mcp_toolset_invalid_config'],
     ['unknown toolset field', { crm: { ...definition(server).crm, readOnly: true } }, 'mcp_toolset_forbidden_field'],
-    ['exposure', { crm: { ...definition(server).crm, exposure: 'public' } }, 'mcp_toolset_invalid_exposure'],
     ['server map shape', { crm: { mcpServers: [] } }, 'mcp_toolset_invalid_config'],
     ['server count', { crm: { mcpServers: {} } }, 'mcp_toolset_limit_exceeded'],
     ['server id', { crm: { mcpServers: { CRM: server } } }, 'mcp_toolset_invalid_server_name'],
@@ -959,10 +958,10 @@ describe('absolute toolset command, consistently across every runtime', () => {
 describe('DaemonConfig.mcpToolsets field set', () => {
   const servers = { mcpServers: { acme: { command: '/opt/acme/mcp' } } };
 
-  it.each(['mutationTools', 'readOnlyTools'])('rejects the unknown toolset field %s', (field) => {
+  it.each(['mutationTools', 'readOnlyTools', 'exposure'])('rejects the unknown toolset field %s', (field) => {
     expect(() => new McpToolsetRegistry({
       acme: { ...servers, [field]: { acme: ['find_leads'] } } as never,
-    })).toThrow(/accepts only mcpServers and exposure/);
+    })).toThrow(/accepts only mcpServers/);
   });
 
   it.each([

@@ -7,51 +7,38 @@ const definition = (approveTools?: readonly string[]) => ({
   host: { mcpServers: { host: { command: '/opt/host-mcp', ...(approveTools === undefined ? {} : { approveTools }) } } },
 });
 
-describe('Host MCP toolset exposure', () => {
-  const omitted = definition();
-  const direct = { host: { ...omitted.host, exposure: 'direct' as const } };
-  const search = { host: { ...omitted.host, exposure: 'search' as const } };
+describe('Host MCP toolset definition revisions', () => {
+  const first = definition();
+  const second = { host: { mcpServers: { host: { command: '/opt/host-mcp-next' } } } };
   const observation = { state: 'ready', observedAt: '2026-10-28T00:00:00.000Z' } as const;
 
-  it('preserves the pre-exposure digests for omitted and explicit direct', () => {
-    const legacyRegistry = 'sha256:55cdc00045a53e0e39649389abc2e7d5e0dc2041ebf52b2dbec32d7ff27adb6e';
-    const legacyDefinition = 'sha256:8bfeefcefd64c39779c2f125bf29c582ad929920f5178768226b6b5e1a1590ba';
-    const registry = new McpToolsetRegistry(omitted);
-    expect(registry.status()).toMatchObject({ revision: legacyRegistry, toolsets: [{ definitionRevision: legacyDefinition }] });
-    expect(new McpToolsetRegistry(direct).status()).toEqual(registry.status());
-    registry.report('host', legacyDefinition, observation);
-    expect(registry.reload(direct, legacyRegistry)).toMatchObject({ changed: false, toolsets: [{ observation }] });
+  // Prepared records and running daemons compare against these published digests.
+  it('keeps the published digests of an unchanged definition', () => {
+    expect(new McpToolsetRegistry(first).status()).toMatchObject({
+      revision: 'sha256:55cdc00045a53e0e39649389abc2e7d5e0dc2041ebf52b2dbec32d7ff27adb6e',
+      toolsets: [{ definitionRevision: 'sha256:8bfeefcefd64c39779c2f125bf29c582ad929920f5178768226b6b5e1a1590ba' }],
+    });
   });
 
-  it('updates both revisions and clears observations on each exposure switch', () => {
-    const registry = new McpToolsetRegistry(direct);
+  it('updates both revisions and clears observations on each definition change', () => {
+    const registry = new McpToolsetRegistry(first);
     const before = registry.status();
     registry.report('host', before.toolsets[0]!.definitionRevision, observation);
-    const enabled = registry.reload(search, before.revision);
-    expect(enabled.changed).toBe(true);
-    expect(enabled.revision).not.toBe(before.revision);
-    expect(enabled.toolsets[0]!.definitionRevision).not.toBe(before.toolsets[0]!.definitionRevision);
-    expect(enabled.toolsets[0]!.observation).toBeUndefined();
+    const changed = registry.reload(second, before.revision);
+    expect(changed.changed).toBe(true);
+    expect(changed.revision).not.toBe(before.revision);
+    expect(changed.toolsets[0]!.definitionRevision).not.toBe(before.toolsets[0]!.definitionRevision);
+    expect(changed.toolsets[0]!.observation).toBeUndefined();
     const frozen = registry.snapshot().toolsets.get('host')!;
-    expect(frozen.exposure).toBe('search');
+    expect(frozen.mcpServers.host).toMatchObject({ command: '/opt/host-mcp-next' });
     expect(Object.isFrozen(frozen)).toBe(true);
 
-    registry.report('host', enabled.toolsets[0]!.definitionRevision, observation);
-    expect(() => registry.reload(direct, before.revision)).toThrow(McpToolsetRevisionConflictError);
+    registry.report('host', changed.toolsets[0]!.definitionRevision, observation);
+    expect(() => registry.reload(first, before.revision)).toThrow(McpToolsetRevisionConflictError);
     expect(registry.status().toolsets[0]!.observation).toEqual(observation);
-    expect(registry.reload(direct, enabled.revision)).toMatchObject({ changed: true, ...before });
+    expect(registry.reload(first, changed.revision)).toMatchObject({ changed: true, ...before });
     expect(registry.status()).toEqual(before);
-    expect(frozen.exposure).toBe('search');
-  });
-
-  it('rejects an invalid exposure atomically at the registry boundary', () => {
-    const registry = new McpToolsetRegistry(search);
-    registry.report('host', registry.status().toolsets[0]!.definitionRevision, observation);
-    const before = registry.status();
-    const invalid = { host: { ...search.host, exposure: 'auto' } } as unknown as Record<string, McpToolsetConfig>;
-    expect(() => registry.reload(invalid, before.revision)).toThrow(/mcpToolsets\.host\.exposure/);
-    expect(registry.status()).toEqual(before);
-    expect(registry.snapshot().toolsets.get('host')!.exposure).toBe('search');
+    expect(frozen.mcpServers.host).toMatchObject({ command: '/opt/host-mcp-next' });
   });
 });
 

@@ -741,7 +741,7 @@ describe('desktop Host composition', () => {
     const config = { ...options(), onChanged };
     const file = mcpToolsetsFile(config.hostStorageRoot);
     const command = path.join(root, 'mcp-server');
-    const toolset = { exposure: 'search' as const, mcpServers: { local: { command, args: ['a b'], approveTools: ['read'] } } };
+    const toolset = { mcpServers: { local: { command, args: ['a b'], approveTools: ['read'] } } };
     const host = await composeHost(config);
     try {
       const { handlers } = host.domains;
@@ -758,7 +758,7 @@ describe('desktop Host composition', () => {
       const sdkRevision = host.daemon.status().toolsets.revision;
       expect(revision).not.toBe(empty.revision);
       expect(row).toMatchObject({
-        id: 'first', exposure: 'search', lifecycle: 'unobserved',
+        id: 'first', lifecycle: 'unobserved',
         definitionRevision: expect.any(String), observedTools: null, usedByBots: [],
         servers: [{ name: 'local', command, args: ['a b'], approveTools: ['read'] }],
       });
@@ -795,7 +795,7 @@ describe('desktop Host composition', () => {
       expect(onChanged).toHaveBeenCalledTimes(1);
 
       const [edited, stale] = await Promise.all([
-        host.toolsets.saveToolset({ id: 'first', config: { ...toolset, exposure: 'direct' }, expectedRevision: revision }),
+        host.toolsets.saveToolset({ id: 'first', config: { mcpServers: { local: { command, args: ['edited'] } } }, expectedRevision: revision }),
         handlers['settings.removeToolset']({ id: 'first', expectedRevision: revision }),
       ]);
       if (!edited.ok) throw new Error(edited.message);
@@ -823,7 +823,7 @@ describe('desktop Host composition', () => {
     const reopened = await composeHost(config);
     try {
       const { revision, toolsets } = await reopened.domains.handlers['settings.toolsets'](undefined);
-      expect(toolsets).toMatchObject([{ id: 'first', exposure: 'direct' }]);
+      expect(toolsets).toMatchObject([{ id: 'first', servers: [{ args: ['edited'] }] }]);
       await expect(reopened.domains.handlers['settings.removeToolset']({ id: 'first', expectedRevision: revision }))
         .resolves.toMatchObject({ ok: true, registry: { toolsets: [] } });
       expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ schemaVersion: 2, toolsets: {} });

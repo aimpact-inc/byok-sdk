@@ -439,7 +439,6 @@ export class McpToolsetsController {
         const { state, ...details } = observation ?? { state: 'unobserved' as const };
         return {
           id, definitionRevision, lifecycle: state, ...details,
-          exposure: config.exposure ?? 'direct',
           ...(hasConnection(config) ? { connection: true } : {}),
           ...(source === undefined ? {} : { source }),
           servers: Object.entries(config.mcpServers).map(([name, server]) => 'connectionId' in server

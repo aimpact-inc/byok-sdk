@@ -522,7 +522,6 @@ describe.skipIf(SKIP_HOSTED_CLOUD)('W10 live Topology H durable Postgres + S3 mu
           agentEgress: { policy: DEFAULT_EGRESS_POLICY },
           mcpToolsets: {
             [renewals.extensionId]: {
-              exposure: 'direct',
               mcpServers: {
                 crm_renewals: {
                   command: process.execPath,

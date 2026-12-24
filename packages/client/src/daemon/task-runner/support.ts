@@ -10,9 +10,7 @@
 // stub, a test spy or a fixture override still sees every call.
 import type { ToolAuthorizationPolicy } from '../../tool-authorization.js';
 import { servedModelName } from '../../adapters/served-model.js';
-import type { McpHubCatalogBinding } from '../../mcp/hub/catalog.js';
 import type { RuntimeTaskInput } from '../../types.js';
-import type { SearchRuntimeEvidence } from '../search-runtime-qualification.js';
 import { outboundErrorMessage } from '../outbound-error.js';
 import type { ResultReplyFailure } from '../result-reply-failure.js';
 import { AgentMessageDraftPublisher } from '../agent-message-draft.js';
@@ -22,7 +20,7 @@ import { promises as fs, constants as fsConstants } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { createEnvelope, RuntimeIdSchema, TERMINAL_INFERENCE_USAGE_MAX_STEPS, TERMINAL_INFERENCE_USAGE_MAX_TOKENS, type AgentEvent, type AgentMessageEgressRequirement, type AgentEgressPolicy, type Envelope, type PreparedAgentMemoryMode, type RuntimeId, type TerminalAgentHomeProjection, type TerminalAgentHomeMemoryChange, type TerminalInferenceUsageStep, type TerminalResidentMemoryOverLimit, type TerminalProjectionSelection, type TaskDeclineCode, type TaskDeclinePayload, type InputPreparationOfferBinding } from '@byok-sdk/protocol';
-import type { RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeDetectResult, RuntimeOperationStartInput, Session } from '../../types.js';
+import type { RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeDetectResult, Session } from '../../types.js';
 import type { RuntimeUnavailableAdmission } from '../../runtime-unavailable.js';
 import { type AgentHomeExecutionBinding, type AgentRef, validateAgentRef } from '../../agent-home.js';
 import type { AgentHomeAccessMode, AgentHomeMemoryDigest } from '../../agent-home-readers.js';
@@ -124,19 +122,8 @@ export function observePreparedCall(
   return undefined;
 }
 
-/** Private Attempt authority shared by the helper, authorization and event projection. */
-export interface McpHubAttempt {
-  readonly binding: McpHubCatalogBinding;
-  readonly innerAttempts?: true;
-  readonly isActive: () => boolean;
-  beginStart(signal: AbortSignal): void;
-  configureAuthorization(gate: RuntimeOperationStartInput['toolAuthorization']): Promise<void>;
-  closeAuthorization(): void;
-}
-
 export interface ActiveTask {
   mcpObservations?: import('../task-mcp-observations.js').TaskMcpObservationIndex;
-  readonly mcpHub?: McpHubAttempt;
   readonly memoryLane?: typeof import('../../adapters/pi/memory-lane-contract.js').PI_MEMORY_LANE;
   taskId: string;
   /** Cancels every blob transfer owned by this task before its terminal path runs. */
@@ -289,7 +276,7 @@ export interface ClaimedAgentFailureContext {
 }
 
 export type PickResult =
-  | { ok: true; adapter: RuntimeAdapter; descriptor: RuntimeAdapterDescriptor; detected: Extract<RuntimeDetectResult, { kind: 'available' }>; searchEvidence?: SearchRuntimeEvidence }
+  | { ok: true; adapter: RuntimeAdapter; descriptor: RuntimeAdapterDescriptor; detected: Extract<RuntimeDetectResult, { kind: 'available' }> }
   | { ok: false; reason: string; retryable: boolean; code?: TaskDeclineCode; runtimeUnavailable?: RuntimeUnavailableAdmission };
 
 /**

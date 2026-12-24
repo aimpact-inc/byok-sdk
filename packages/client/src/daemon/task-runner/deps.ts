@@ -28,7 +28,6 @@ import type { ResolvedAgentMemoryMcpBin } from '../resolve-agent-memory-mcp-bin.
 import type { ResultReplyFailure } from '../result-reply-failure.js';
 import type { ScratchRoot } from '../retention/scratch.js';
 import type { SealedTasks } from '../sealed-task.js';
-import type { SearchRuntimeQualification } from '../search-runtime-qualification.js';
 import type { SkillRegistrySnapshot } from '../skill-registry.js';
 import type { TaskRuntimeOwnership } from '../task-settlement.js';
 import type { McpToolsetRegistrySnapshot, RecordMcpToolsetObservedTools } from '../toolset-registry.js';
@@ -331,8 +330,6 @@ export interface TaskRunnerDeps {
   agentMessageMcpBin?: Readonly<ResolvedAgentMessageMcpBin>;
   /** SDK-owned, task-scoped `submit_result` helper. Required only for result-document offers. */
   agentResultMcpBin?: Readonly<ResolvedAgentMessageMcpBin>;
-  /** Internal search launch and qualification, set only for SDK-built runtimes. */
-  mcpSearch?: SearchRuntimeQualification;
   /** Pre-runtime handshake gate for the exact result helper config; same contract as `agentMessageMcpPreflight`. */
   agentResultMcpPreflight?: (
     server: Readonly<McpStdioServerConfig>,
