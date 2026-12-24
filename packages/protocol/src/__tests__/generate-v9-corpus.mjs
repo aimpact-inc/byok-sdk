@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Regenerate the synthesized v9 corpus rows, preserving independently appended envelopes. */
+/** Regenerate the synthesized v9 corpus rows, preserving independently appended lines. */
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const golden = name => new URL(`./golden/${name}`, import.meta.url);
@@ -124,11 +124,129 @@ for (const row of [...v8Envelopes.map(envelope), ...agyEnvelopes, ...readerDecli
   envelopes.set(row.id, row);
 }
 writeLines('v9.envelopes.ndjson', [...envelopes.values()]);
-const http = readLines('v8.http.ndjson').map(line => ({
-  ...line,
-  body: JSON.stringify(httpValue(line.surface, JSON.parse(line.body))),
-  value: httpValue(line.surface, line.value),
-}));
-const readerPresence = { level: 'online', ...readerDiscovery };
-http.push({ surface: 'PresencePublishRequest', body: JSON.stringify(readerPresence), value: readerPresence });
-writeLines('v9.http.ndjson', http);
+
+const hex = digit => digit.repeat(64);
+const preparationIds = {
+  requestId: '00000000-0000-4000-8000-000000004301',
+  agentRef: { agentId: 'golden-1', profileRevision: 'golden-1' },
+  profileId: 'profile-golden',
+  policyRevision: 'limits-golden',
+};
+const preparationTarget = { endpoint: 'https://provider.example/v1', modelId: 'model-golden' };
+/** An npm package closure, and a runtime that is one program. */
+const packageRuntime = {
+  packageName: '@earendil-works/pi-coding-agent',
+  packageVersion: '1.9.1',
+  tarballIntegrity: 'sha512-Z29sZGVu',
+  provenanceDigest: hex('a'),
+  closureDigest: hex('b'),
+  upstreamCommit: '1'.repeat(40),
+  envelopeFormat: 'byok.pi.prepared-input',
+  requestFormat: 'byok.pi.openai-completions.request',
+  compilerVersion: 4,
+};
+const programRuntime = { name: 'pi-runtime', version: '0.1.0', commit: '2'.repeat(40) };
+const residual = ['constant', 'boolean', 'bounded_integer', 'bounded_number', 'finite_number', 'closed_enum',
+  'nonempty_string', 'object_shape'].map(valueClass => ({ key: `key_${valueClass}`, valueClass }));
+const rulingFor = ruledRuntime => ({
+  revision: 'ruling-golden', ruledRuntime, ruledTarget: preparationTarget, ruledResidualKeys: residual.map(({ key }) => key),
+});
+const accountingPolicyRef = rulingFor(`${programRuntime.name}@${programRuntime.version}+${programRuntime.commit}`);
+const packageRuling = rulingFor(
+  `${packageRuntime.packageName}@${packageRuntime.packageVersion}+${packageRuntime.closureDigest}.compiler-${packageRuntime.compilerVersion}`,
+);
+const preparedArtifact = {
+  requestDigest: hex('c'), envelopeDigest: hex('d'), toolManifestDigest: hex('e'), requestBytes: 1024, projectionBytes: 1024,
+  projection: { version: 3, kind: 'content_complete', digest: hex('c') },
+  residual: [], observationDigest: hex('e'), toolBindingDigest: hex('e'), toolNames: ['mcp__golden__read'],
+};
+const preparedCounter = {
+  method: 'provider-count', methodVersion: '1', authority: 'provider', value: 256, coverage: { covered: true },
+  providerEvidence: {
+    projectionDigest: hex('c'), ...preparationTarget,
+    asserted: { httpStatus: 200, usageFields: { prompt_tokens: 256 }, responseDigest: hex('f') },
+  },
+  target: preparationTarget, calledAt: '2026-01-02T00:00:01.000Z', completedAt: '2026-01-02T00:00:02.000Z',
+};
+function preparationReceipt({ state = 'prepared', reasons = [], binding = {}, ...rest }) {
+  return {
+    reference: 'preparation-golden',
+    state,
+    binding: {
+      agentMemory: 'none', scopeId: 'scope-golden', deviceId: 'device-golden', agentRef: preparationIds.agentRef.agentId,
+      profileId: preparationIds.profileId, profileRevision: preparationIds.agentRef.profileRevision,
+      source: { revision: 'source-golden', digest: hex('0') }, target: preparationTarget,
+      policyRevision: preparationIds.policyRevision, runtime: programRuntime, requestDigest: hex('9'), ...binding,
+    },
+    ...rest,
+    ready: reasons.length === 0,
+    readinessReasons: reasons,
+    artifactExpiresAt: '2026-01-02T00:10:00.000Z',
+  };
+}
+const projections = [...new Map(v8Envelopes.flatMap(row => row.payload.terminalProjection ?? [])
+  .map(selection => [JSON.stringify(selection), selection])).values()];
+const preparationReceipts = [
+  { binding: { accountingPolicyRef }, artifact: preparedArtifact },
+  {
+    binding: { runtime: packageRuntime, accountingPolicyRef: packageRuling },
+    artifact: { ...preparedArtifact, residual }, counter: preparedCounter,
+  },
+  { state: 'reserved', reasons: ['not_prepared'], binding: { agentMemory: 'read' } },
+  { state: 'counting', reasons: ['not_prepared'], binding: { agentMemory: 'read-write' }, artifact: preparedArtifact },
+  { state: 'cancelled', reasons: ['cancelled'] },
+  { state: 'failed', reasons: ['failed'], detail: 'interrupted_before_counter' },
+  { state: 'counter_interrupted', reasons: ['counter_interrupted'], artifact: preparedArtifact },
+  {
+    reasons: ['counter_authority_not_production', 'counter_coverage_incomplete'], binding: { accountingPolicyRef },
+    artifact: preparedArtifact,
+    counter: { ...preparedCounter, authority: 'test_fixture', coverage: { covered: false, reason: 'fixture' } },
+  },
+  {
+    reasons: ['projection_unknown', 'accounting_policy_missing'],
+    artifact: { ...preparedArtifact, projection: { ...preparedArtifact.projection, kind: 'unknown' } },
+  },
+  {
+    reasons: ['artifact_expired', 'request_content_not_text', 'residual_not_ruled', 'accounting_policy_inapplicable',
+      'runtime_contract_superseded'],
+    binding: { accountingPolicyRef: { ...packageRuling, ruledResidualKeys: ['key_constant'] } },
+    artifact: { ...preparedArtifact, residual },
+  },
+  ...projections.map(terminalProjection => ({
+    binding: { accountingPolicyRef, terminalProjection }, artifact: preparedArtifact,
+  })),
+].map(preparationReceipt);
+const preparationRejections = ['input_preparation_unconfigured', 'bad_request', 'authority_unavailable', 'scope_denied',
+  'policy_revision_mismatch', 'runtime_identity_unavailable', 'unsupported_input', 'limit_exceeded', 'request_conflict',
+  'not_found', 'counter_unavailable', 'counter_interrupted', 'durable_write_failed', 'cancelled', 'context_unresolvable',
+  'context_hash_mismatch', 'toolsets_unobservable', 'deadline_elapsed', 'observation_drift', 'rpc_frame_too_large',
+  'input_preparation_record_log_unsupported'];
+const preparationReadback = { tenantId: 'tenant-golden', deviceId: 'device-golden', ...preparationIds };
+const completedAt = '2026-01-02T00:00:03.000Z';
+
+const http = new Map();
+const addHttp = line => http.set(`${line.surface} ${line.body}`, line);
+const addBody = (surface, value) => addHttp({ surface, body: JSON.stringify(value), value });
+for (const line of readLines('v9.http.ndjson')) addHttp(line);
+for (const line of readLines('v8.http.ndjson')) {
+  addHttp({
+    ...line,
+    body: JSON.stringify(httpValue(line.surface, JSON.parse(line.body))),
+    value: httpValue(line.surface, line.value),
+  });
+}
+addBody('PresencePublishRequest', { level: 'online', ...readerDiscovery });
+for (const receipt of preparationReceipts) {
+  addBody('InputPreparationCompletionRequest', { outcome: 'prepared', ...preparationIds, receipt });
+}
+for (const reason of preparationRejections) {
+  addBody('InputPreparationCompletionRequest', { outcome: 'rejected', ...preparationIds, reason });
+}
+addBody('InputPreparationReadback', { ...preparationReadback, status: 'pending' });
+for (const receipt of preparationReceipts) {
+  addBody('InputPreparationReadback', { ...preparationReadback, status: 'prepared', receipt, completedAt });
+}
+for (const reason of preparationRejections) {
+  addBody('InputPreparationReadback', { ...preparationReadback, status: 'rejected', reason, completedAt });
+}
+writeLines('v9.http.ndjson', [...http.values()]);

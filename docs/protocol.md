@@ -295,7 +295,8 @@ token and reads it as `unknown`.
   with 559 envelope and 45 HTTP lines. It also registers the published
   0.51.0 with 562 envelope and 46 HTTP lines, and the published 0.52.0,
   0.53.0, 0.54.0, 0.55.0, 0.56.0, 0.57.0 and 0.57.1 with the
-  same 562 envelope and 46 HTTP lines. The
+  same 562 envelope and 46 HTTP lines. The later HTTP lines, first of all the
+  bodies about input preparations, have not been published yet. The
   published decoders supply the same-major compatibility baseline.
 - **Published rejection oracle.** `byok-protocol-previous` pins the
   published 0.48.0 registry tarball. Its decoder rejects v9 envelopes,
@@ -440,6 +441,17 @@ envelope was then v1. Binding and observation digests use domain v2. This is a p
 upgrade, with no old reader, mode default or dual token. Drain pre-cut preparation
 requests and prepared Executions first. The exception does not change unrelated
 strict messages; downstream deployment is separate from this source cut.
+
+**The runtime of a preparation receipt.** `binding.runtime` has two strict forms:
+the closure of an npm package (`packageName`, `tarballIntegrity`,
+`closureDigest` and the other digests), and one program (`name`, `version`,
+`commit`), such as pi-runtime, which has no npm closure. The second form was
+added within v9. The owner approved this on 2026-12-24 as an exception to path 1
+([byok-rust ADR-0015](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0015-prepared-input.md)).
+A Host that rules on the second form writes `ruledRuntime` as
+`name@version+commit`. The devices of this SDK keep sending the first form. A
+server from before the addition refuses the completion of a device that sends
+the second form, so upgrade the Host first.
 
 **Unknown observability remains ignorable; unknown executable work is not acknowledged.**
 An unrecognized executable message has no durable disposition, so the daemon

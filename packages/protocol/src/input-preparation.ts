@@ -372,11 +372,8 @@ export const InputPreparationReadinessReasonSchema = z.enum([
 ]);
 export type InputPreparationReadinessReason = z.infer<typeof InputPreparationReadinessReasonSchema>;
 
-/**
- * Runtime/compiler identity derived from the VERIFIED installed package
- * closure on the device. A Host never states it and cannot override it.
- */
-export const InputPreparationRuntimeIdentitySchema = z
+/** The identity of a runtime that is an npm package closure. */
+const InputPreparationPackageIdentitySchema = z
   .object({
     packageName: OPAQUE_ID,
     packageVersion: OPAQUE_ID,
@@ -389,6 +386,28 @@ export const InputPreparationRuntimeIdentitySchema = z
     compilerVersion: z.number().int().nonnegative(),
   })
   .strict();
+
+/**
+ * The identity of a runtime that is one program, such as pi-runtime. It is the
+ * same on every platform: the device checks the digest of its own executable
+ * before it starts it, and the digest differs per platform.
+ */
+const InputPreparationProgramIdentitySchema = z
+  .object({
+    name: OPAQUE_ID,
+    version: OPAQUE_ID,
+    commit: z.string().regex(/^[0-9a-f]{40}$/u, 'a full lowercase Git commit id'),
+  })
+  .strict();
+
+/**
+ * Runtime/compiler identity derived from the VERIFIED installed runtime on the
+ * device. A Host never states it and cannot override it.
+ */
+export const InputPreparationRuntimeIdentitySchema = z.union([
+  InputPreparationPackageIdentitySchema,
+  InputPreparationProgramIdentitySchema,
+]);
 
 export const InputPreparationCounterTargetSchema = z
   .object({ endpoint: OPAQUE_TEXT, modelId: OPAQUE_ID })
