@@ -265,5 +265,8 @@ describe('tool approval standing rules reuse existing per-tool allow rules (#285
     const kept = { [`${'b'.repeat(64)}/docs/search`]: 'allow', 'calendar/create_event': 'allow' };
     expect((await readPermissions(permissionsFile(root))).tools).toEqual(kept);
     expect(toolDecisions.current()).toEqual(kept);
+    // A toolset can name its server otherwise.
+    await controller.forgetToolsets(['mine']);
+    expect(toolDecisions.current()).toEqual({ 'calendar/create_event': 'allow' });
   });
 });

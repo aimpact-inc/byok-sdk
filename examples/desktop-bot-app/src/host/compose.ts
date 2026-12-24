@@ -650,6 +650,10 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       throw error;
     }
     const started = daemon;
+    const permissionsController = createPermissionsController({
+      permissions: permissionsStore(permissions), toolDecisions, productToolsets,
+      connectedServers: () => mcpToolsets.connectedServers(), hostStorageRoot: options.hostStorageRoot, changed,
+    });
     const mcpToolsets = new McpToolsetsController(started, toolsetStore, toolsets, changed, pluginStore,
       [
         ...(options.widgetServer ? [WIDGET_TOOLSET_ID] : []),
@@ -660,12 +664,8 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...productToolsets.requiredIds,
       ],
       productToolsets.rows.filter(row => row.attachment === 'selectable'), productToolsets.names, productToolsets.defaults,
-      toolConnections);
+      toolConnections, permissionsController);
     const skills = new SkillsController(started, skillStore, library, changed, pluginStore.isDisabled);
-    const permissionsController = createPermissionsController({
-      permissions: permissionsStore(permissions), toolDecisions, productToolsets,
-      connectedServers: () => mcpToolsets.connectedServers(), hostStorageRoot: options.hostStorageRoot, changed,
-    });
     const plugins = new PluginsService({
       store: pluginStore,
       copyRoot: pluginsCopyRoot(options.hostStorageRoot),

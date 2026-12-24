@@ -164,7 +164,12 @@ async function setup(
     };
 
     const changed = vi.fn();
-    const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, pStore, [], [], [], [], connections);
+    const saved = await readPermissions(permissionsFile(root));
+    const permissions = createPermissionsController({
+      permissions: permissionsStore(saved), toolDecisions: toolDecisionStore(saved.tools ?? {}), productToolsets: { rows: [], mcpToolRules: [] },
+      connectedServers: () => mcpToolsets.connectedServers(), hostStorageRoot: root, changed,
+    });
+    const mcpToolsets = new McpToolsetsController(mcpDaemon, tStore, initialToolsets, changed, pStore, [], [], [], [], connections, permissions);
     const skills = new SkillsController(skillsDaemon, sStore, initialLibrary, changed, pStore.isDisabled);
     mcpToolsets.bindPolicy({ bots: () => currentStore.bots(), active: () => openToolsets, openTurns: () => openToolsets });
     skills.bindPolicy({ bots: () => currentStore.bots(), active: () => openSkills, openTurns: () => openSkills });
@@ -173,11 +178,6 @@ async function setup(
       supports: (kind, modelId) => MODELS.some(m => m.id === modelId && (kind === 'skills' ? m.skills : m.mcpToolsets)),
       canAddToolset: (current, id) => { try { return mcpToolsets.checkBotToolsets([...current, id]) === undefined; } catch { return false; } },
     };
-    const saved = await readPermissions(permissionsFile(root));
-    const permissions = createPermissionsController({
-      permissions: permissionsStore(saved), toolDecisions: toolDecisionStore(saved.tools ?? {}), productToolsets: { rows: [], mcpToolRules: [] },
-      connectedServers: () => mcpToolsets.connectedServers(), hostStorageRoot: root, changed,
-    });
     const service = new PluginsService({ store: pStore, copyRoot: pluginsCopyRoot(root), mcpToolsets, skills, toolConnections: connections, permissions, changed });
     let k8Filtered: Record<string, { skills: readonly string[]; toolsets: readonly string[] }> = {};
     const pushToK8 = () => {
@@ -880,7 +880,7 @@ describe('PluginsService', () => {
     expect(f.store.bots().find(b => b.id === 'bot-drop')?.toolsets).toBeUndefined();
   });
 
-  it('forgets the decisions on tools that leave with a plugin or an upgrade, and keeps every other decision', async () => {
+  it('forgets the decisions on tools that leave with a plugin, an upgrade or a server added by address, and keeps every other decision', async () => {
     const [DOCS, OLD, OTHER, NOTES] = ['docs', 'old', 'other', 'notes'].map(host => `https://${host}.example/mcp`) as [string, string, string, string];
     const f = await setup();
     const both = await writePluginFolder(f.root, 'both', { name: 'acme', servers: { docs: { url: DOCS }, old: { url: OLD } } });
@@ -888,9 +888,12 @@ describe('PluginsService', () => {
     const second = await writePluginFolder(f.root, 'second', { name: 'beta', servers: { other: { url: OTHER } } });
     await f.live.pluginHandlers['plugins.addFolder']({ path: both });
     await f.live.pluginHandlers['plugins.addFolder']({ path: second });
-    const notes = await f.live.toolHandlers['tools.prepareAddress']({ name: 'notes', address: NOTES });
-    const { key, revision } = (notes as Extract<typeof notes, { ok: true }>).connection;
-    expect(await f.live.toolHandlers['tools.connect']({ key, revision })).toEqual({ ok: true, id: 'notes' });
+    const addNotes = async () => {
+      const notes = await f.live.toolHandlers['tools.prepareAddress']({ name: 'notes', address: NOTES });
+      const { key, revision } = (notes as Extract<typeof notes, { ok: true }>).connection;
+      expect(await f.live.toolHandlers['tools.connect']({ key, revision })).toEqual({ ok: true, id: 'notes' });
+    };
+    await addNotes();
     for (const server of ['docs', 'old', 'other', 'notes']) await f.live.allow(server);
 
     await f.live.pluginHandlers['plugins.addFolder']({ path: one });
@@ -908,6 +911,16 @@ describe('PluginsService', () => {
     expect(await f.live.pluginHandlers['plugins.remove']({ name: 'acme' })).toEqual({ ok: true });
     await f.live.pluginHandlers['plugins.addFolder']({ path: both });
     expect(f.live.decisions()).toEqual({ docs: 'ask', old: 'ask', other: 'allow', notes: 'allow' });
+
+    // A refused removal keeps the decision on the server added by address.
+    const removeNotes = async () => f.live.mcpToolsets.removeToolset({ id: 'notes', expectedRevision: (await f.live.mcpToolsets.toolsets()).revision });
+    f.openToolsets.push({ botId: 'bot-1', toolsets: ['notes'] });
+    expect(await removeNotes()).toMatchObject({ ok: false, code: 'mcp_toolset_in_use' });
+    expect(f.live.decisions()).toMatchObject({ notes: 'allow' });
+    f.openToolsets.length = 0;
+    expect(await removeNotes()).toMatchObject({ ok: true });
+    await addNotes();
+    expect(f.live.decisions()).toEqual({ docs: 'ask', old: 'ask', other: 'allow', notes: 'ask' });
   });
 
   it('forgets decisions before the toolsets leave, and removes nothing when they cannot be forgotten', async () => {

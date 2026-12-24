@@ -6456,10 +6456,11 @@ product meter. Downstream Hosts supply those extensions through
   approvals use the ordinary owner approval path. A tool of a plugin or of a
   server added by address asks unless the owner decided otherwise. Its decision
   is stored under the toolset's definition revision, so it never carries over
-  to another address with the same name. Removing a plugin, or an update that
-  drops or moves one of its servers, deletes the decisions on the tools that
-  leave: they ask again if the plugin comes back. Turning a plugin off, or an
-  update that keeps the server's address, keeps them.
+  to another address with the same name. Removing a plugin or a server added by
+  address, or a plugin update that drops or moves a server, deletes the
+  decisions on the tools that leave: they ask again if the server comes back. A
+  refused removal, turning a plugin off, or an update that keeps the server's
+  address keeps them.
 - [#2938](https://github.com/aimpact-inc/byok-sdk/issues/2938) removed request
   origin from K8 input, batching, Turn projections, offer admission and usage
   reports. K8 ledger format 10, hosted scope version 9 and switch export
