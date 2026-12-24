@@ -11,7 +11,7 @@ import { spawnProcessTreeDescendant } from './process-tree-receipt.mjs';
 const argv = process.argv.slice(2);
 if (argv.includes('--version')) { console.log('2.1.336'); process.exit(0); }
 if (argv.includes('--help')) { console.log('app-server --listen stdio://'); process.exit(0); }
-if (argv[0] === 'auth') { console.log(JSON.stringify({ loggedIn: true })); process.exit(0); }
+if (argv.includes('auth')) { console.log(JSON.stringify({ loggedIn: true })); process.exit(0); }
 if (argv[0] === 'login') { console.log('Logged in using ChatGPT'); process.exit(0); }
 const runtime = argv.includes('app-server') ? 'codex' : argv.includes('--mode') ? 'pi' : 'claude';
 const scenario = process.env.T1_SCENARIO ?? 'stream';

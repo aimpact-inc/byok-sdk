@@ -363,7 +363,9 @@ async function withConfiguredMcpServer(serverName, use) {
 // otherwise treat `--version`/`--json` as an unrecognized option and exit
 // immediately, defeating the hang simulation.
 const isVersionInvocation = argv.includes('--version');
-const isAuthStatusInvocation = argv[0] === 'auth' && argv[1] === 'status';
+// In an Agent home the read names the settings it may use, before the command.
+const command = argv[0] === '--setting-sources=user' ? argv.slice(1) : argv;
+const isAuthStatusInvocation = command[0] === 'auth' && command[1] === 'status';
 if (
   (process.env.FAKE_CLAUDE_VERSION_HANG === '1' && isVersionInvocation) ||
   (process.env.FAKE_CLAUDE_AUTH_HANG === '1' && isAuthStatusInvocation)
@@ -381,7 +383,7 @@ function exitWithStderr(message) {
 }
 
 function runProbeOrTurnFlow() {
-  if (argv.length === 2 && argv[0] === 'auth' && argv[1] === 'status') {
+  if (command.length === 2 && isAuthStatusInvocation) {
     // real invocation is `auth status --json` (3 args) — guard against a
     // future accidental argv-shape drift the same way the strict validator
     // below guards the -p flow. Handled together with the --json variant
@@ -390,8 +392,8 @@ function runProbeOrTurnFlow() {
     process.exit(1);
   }
 
-  if (argv[0] === 'auth' && argv[1] === 'status' && argv[2] === '--json') {
-    if (process.env.FAKE_CLAUDE_AUTH_LOG_FILE) appendFileSync(process.env.FAKE_CLAUDE_AUTH_LOG_FILE, JSON.stringify({ cwd: process.cwd() }) + '\n');
+  if (isAuthStatusInvocation && command[2] === '--json') {
+    if (process.env.FAKE_CLAUDE_AUTH_LOG_FILE) appendFileSync(process.env.FAKE_CLAUDE_AUTH_LOG_FILE, JSON.stringify({ cwd: process.cwd(), args: argv }) + '\n');
     if (process.env.FAKE_CLAUDE_AUTH_STATUS_FAIL === '1') {
       process.stderr.write('error: not logged in\n');
       process.exit(1);

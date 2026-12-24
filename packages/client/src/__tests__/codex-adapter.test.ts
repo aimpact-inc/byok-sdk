@@ -48,9 +48,9 @@ function adapter(options: ConstructorParameters<typeof CodexAdapter>[0] = {}) {
 async function ctx(
   env: NodeJS.ProcessEnv = {},
 ): Promise<PreparedOperationResources> {
-  const workspaceDir = await fs.mkdtemp(
+  const workspaceDir = await fs.realpath(await fs.mkdtemp(
     path.join(os.tmpdir(), 'byok-codex-app-'),
-  );
+  ));
   dirs.push(workspaceDir);
   return {
     workspaceDir,
@@ -666,14 +666,14 @@ describe('Codex persistent app-server adapter', () => {
     expect(captures[0]).not.toContain('--skip-git-repo-check');
   });
   it('makes the Agent home the Codex project root for a memory-reader run directory only (#317)', async () => {
-    // Codex reads AGENTS.md from its project root down to cwd. Without a
-    // marker in an ancestor it reads cwd only, so a reader in
-    // `<home>/.byok/runs/<taskId>/` would miss the home's persona.
+    // Codex looks for `.agents/skills` from its project root down to cwd.
+    // Without a marker in an ancestor it looks in cwd only, so a reader in
+    // `<home>/.byok/runs/<taskId>/` would miss the home's skills.
     const capture = async (reader: boolean): Promise<string[]> => {
       const captures: string[][] = [];
       const resources = await ctx();
       if (reader) {
-        const runDir = path.join(resources.workspaceDir, '.byok', 'runs', 'reader-task');
+        const runDir = path.join(resources.workspaceDir, '.byok', 'runs', 'adapter-unit-test');
         await fs.mkdir(runDir, { recursive: true });
         resources.reader = { canonicalHome: resources.workspaceDir };
         resources.workspaceDir = runDir;
@@ -1496,7 +1496,7 @@ describe('CodexAdapter agentUserContext (#1565)', () => {
     const resources = await ctx({ CODEX_HOME: user, FAKE_CODEX_ACCOUNT_TYPE: accountType, OPENAI_API_KEY: 'host-provider-key',
       FAKE_CODEX_USER_CONFIG: JSON.stringify({ cli_auth_credentials_store: 'file' }) });
     resources.reader = { canonicalHome: resources.workspaceDir };
-    resources.workspaceDir = path.join(resources.workspaceDir, '.byok', 'runs', 'subscription');
+    resources.workspaceDir = path.join(resources.workspaceDir, '.byok', 'runs', 'adapter-unit-test');
     await fs.mkdir(resources.workspaceDir, { recursive: true });
     const launches: Array<{ args: string[]; cwd?: string; env?: NodeJS.ProcessEnv }> = [];
     const a = adapter({ agentUserContext: 'excluded', agentUserMcpServers: 'excluded', sandbox: 'read-only',

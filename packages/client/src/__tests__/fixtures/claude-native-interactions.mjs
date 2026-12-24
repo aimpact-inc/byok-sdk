@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 
 const args = process.argv.slice(2);
 if (args.includes('--version')) { console.log('2.1.336'); process.exit(0); }
-if (args[0] === 'auth') { console.log(JSON.stringify({ loggedIn: true })); process.exit(0); }
+if (args.includes('auth')) { console.log(JSON.stringify({ loggedIn: true })); process.exit(0); }
 const scenario = process.env.CLAUDE_NATIVE_SCENARIO ?? 'questions';
 const transcript = process.env.CLAUDE_NATIVE_TRANSCRIPT;
 const enabled = args.includes('--permission-prompt-tool') && args[args.indexOf('--permission-prompt-tool') + 1] === 'stdio';

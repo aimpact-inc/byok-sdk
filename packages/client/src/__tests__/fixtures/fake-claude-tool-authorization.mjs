@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 if (process.argv.includes('--version')) { process.stdout.write('2.1.336\n'); process.exit(0); }
-if (process.argv[2] === 'auth') { process.stdout.write('{"loggedIn":true,"authMethod":"claude.ai"}\n'); process.exit(0); }
+if (process.argv.includes('auth')) { process.stdout.write('{"loggedIn":true,"authMethod":"claude.ai"}\n'); process.exit(0); }
 const emit = value => process.stdout.write(JSON.stringify(value) + '\n');
 const pending = new Map();
 let hooks;

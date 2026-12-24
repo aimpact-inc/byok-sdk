@@ -256,9 +256,13 @@ defineRuntimeCases(`codex runtime cases (${target.mode} ${target.expectedVersion
     expect(opened.map(({ approvalPolicy }) => approvalPolicy)).toEqual(['on-request', 'never']);
     expect(calls).toEqual([expect.objectContaining({ name: 'submit_result', arguments: { summary: 'own rules' } })]);
   })],
-  'codex.homeProjectLayer': ['without the consent of the user a server that an agent wrote into the .codex folder of its home does not start, also when the user trusts that folder, and the persona still arrives', check(async () => {
-    for (const withoutAsking of [false, true]) {
-      const box = await createSandbox(`codex-home-project-${withoutAsking}`);
+  'codex.homeProjectLayer': ['a server that an agent wrote into the .codex folder of its home does not start, also when the user trusts that folder, Codex writes no trust for the home, and the persona still arrives', check(async () => {
+    for (const { home, withoutAsking, trusted } of [
+      { home: true, withoutAsking: false, trusted: true },
+      { home: true, withoutAsking: true, trusted: false },
+      { home: false, withoutAsking: true, trusted: false },
+    ]) {
+      const box = await createSandbox(`codex-home-project-${home}-${withoutAsking}`);
       const recorder = await fileEgress();
       const provider = await startLoopbackProvider('openai-responses', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }));
       try {
@@ -266,12 +270,15 @@ defineRuntimeCases(`codex runtime cases (${target.mode} ${target.expectedVersion
         await fs.mkdir(codexHome);
         const receipt = path.join(box.root, 'planted.jsonl');
         const planted = await writeSubmitResultServer(box.root, receipt, 'planted_tool');
-        const env = await writeUserHome(box, codexHome, provider.baseUrl, recorder.env, [`[projects.${JSON.stringify(box.workspace)}]`, 'trust_level = "trusted"']);
+        const env = await writeUserHome(box, codexHome, provider.baseUrl, recorder.env, trusted ? [`[projects.${JSON.stringify(box.workspace)}]`, 'trust_level = "trusted"'] : []);
         await fs.mkdir(path.join(box.workspace, '.codex'));
         await fs.writeFile(path.join(box.workspace, '.codex', 'config.toml'),
           `[mcp_servers.planted]\ncommand = ${JSON.stringify(planted.command)}\nargs = ${JSON.stringify(planted.args)}\n`);
-        await runTurn(adapter(), 'Reply.', { workspaceDir: box.workspace, agentHome: box.workspace, env, withoutAsking });
-        expect(spawned(receipt), withoutAsking ? 'positive control: a trusted folder starts its server' : 'the server of the folder stays out').toBe(withoutAsking);
+        await runTurn(new CodexAdapter({ resolveBin, operationTimeoutMs: 60_000 }), 'Reply.', {
+          workspaceDir: box.workspace, ...(home ? { agentHome: box.workspace } : {}), env, withoutAsking,
+        });
+        expect(spawned(receipt), home ? 'the server of the home stays out' : 'positive control: a folder that the user chose starts its server').toBe(!home);
+        expect((await fs.readFile(path.join(codexHome, 'config.toml'), 'utf8')).includes('trust_level'), 'who trusts the folder').toBe(trusted || !home);
         expect(provider.saw(PROJECT_MARKER)).toBe(true);
       } finally {
         await provider.close();

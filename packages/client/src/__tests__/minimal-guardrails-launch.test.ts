@@ -105,13 +105,14 @@ describe('Claude launch', () => {
   ])('reads only the settings of the user in an Agent home and passes its instructions from %s', async (_name, files, text) => {
     const home = await tempDir('byok-minimal-guardrails-claude-home-');
     for (const [name, body] of Object.entries(files)) await fs.writeFile(path.join(home, name), body);
-    const { args } = await launch({ workspaceDir: home, agentHome: home });
-    expect(args[args.indexOf('--setting-sources') + 1]).toBe('user');
-    const at = args.indexOf('--append-system-prompt-file');
-    expect(at === -1 ? undefined : await fs.readFile(args[at + 1]!, 'utf8')).toBe(text);
-    expect(args.includes('--system-prompt-snapshot')).toBe(text !== undefined);
-    expect((await launch({ workspaceDir: home, agentHome: home, withoutAsking: true })).args).not.toContain('--setting-sources');
-    expect((await launch({})).args).not.toContain('--setting-sources');
+    for (const withoutAsking of [false, true]) {
+      const { args } = await launch({ workspaceDir: home, agentHome: home, withoutAsking });
+      expect(args).toContain('--setting-sources=user');
+      const at = args.indexOf('--append-system-prompt-file');
+      expect(at === -1 ? undefined : await fs.readFile(args[at + 1]!, 'utf8')).toBe(text);
+      expect(args.includes('--system-prompt-snapshot')).toBe(text !== undefined);
+    }
+    expect((await launch({})).args).not.toContain('--setting-sources=user');
   });
 
   it('gives a read-only turn the tools it keeps, web pages and every file included', async () => {
@@ -239,7 +240,7 @@ describe('Codex sandbox', () => {
     await drainTurn(session);
     const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { method?: string; params: Record<string, unknown> });
     return {
-      argv: argv[0]!.filter((arg) => /^(?:sandbox_mode|projects)=/u.test(arg)).map((arg) => arg.replaceAll(JSON.stringify(workspaceDir), '<home>')),
+      argv: argv[0]!.filter((arg) => /^(?:sandbox_mode|projects)=/u.test(arg)).map((arg) => arg.replaceAll(JSON.stringify(process.platform === 'win32' ? workspaceDir.toLowerCase() : workspaceDir), '<home>')),
       open: Object.fromEntries(Object.entries(frames.find((frame) => frame.method === (resume ? 'thread/resume' : 'thread/start'))!.params)
         .filter(([key]) => ['sandbox', 'approvalPolicy', 'approvalsReviewer', 'config', 'developerInstructions'].includes(key))),
     };
@@ -278,11 +279,10 @@ describe('Codex sandbox', () => {
   });
 
   it.each<[string, Parameters<typeof launch>[0], Awaited<ReturnType<typeof launch>>]>([
-    ['leaves out what an agent wrote into .codex and hands the persona over', { user: { developer_instructions: 'Of the user.' }, home: { '.codex/config.toml': '', 'AGENTS.md': 'Persona.' } },
+    ['leaves out what an agent wrote there and hands the persona over', { user: { developer_instructions: 'Of the user.' }, home: { 'AGENTS.md': 'Persona.' } },
       { argv: ['projects={<home>={trust_level="untrusted"}}'], open: { ...WORKING_FOLDER, developerInstructions: 'Of the user.\n\nPersona.' } }],
-    ['changes nothing without a .codex folder', { home: { 'AGENTS.md': 'Persona.' } }, { argv: [], open: WORKING_FOLDER }],
-    ['changes nothing when the user lets agents run without asking', { home: { '.codex/config.toml': '' }, turn: { withoutAsking: true } },
-      { argv: ['sandbox_mode="danger-full-access"'], open: { approvalPolicy: 'never' } }],
+    ['does the same when the user lets agents run without asking', { home: { 'AGENTS.md': 'Persona.' }, turn: { withoutAsking: true } },
+      { argv: ['sandbox_mode="danger-full-access"', 'projects={<home>={trust_level="untrusted"}}'], open: { approvalPolicy: 'never', developerInstructions: 'Persona.' } }],
   ])('in an Agent home %s', async (_name, options, expected) => {
     expect(await launch(options)).toEqual(expected);
   });

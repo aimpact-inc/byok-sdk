@@ -382,16 +382,30 @@ Bot no thread on that runtime.
   [permissions](https://opencode.ai/docs/permissions/)).
 - agy cannot refuse a call without ending the turn.
 
-A turn in an Agent home that does not run without asking also loads no settings
-from that home, because another agent can have written them there. Claude starts
-with `--setting-sources user`, and the SDK passes the home's `CLAUDE.md`, or else
+A turn in an Agent home loads no settings from that home, in both positions and
+in a read-only turn too, because another agent can have written them there.
+Claude starts with `--setting-sources=user`, also for the `auth status` before a
+subscription task, because an `apiKeyHelper` of the folder changes that answer.
+The SDK passes the home's `CLAUDE.md`, or else
 its `AGENTS.md`, with `--append-system-prompt-file` and `--system-prompt-snapshot off`.
 That file must be a regular UTF-8 file of at most 64 KiB. Its `@` imports, the
 `.claude/` folder of the home (rules, skills, commands, output style) and the
-instruction files of parent folders do not load. Codex marks the home as
-untrusted if it holds a `.codex/` folder, and gets the home's `AGENTS.md` as
-developer instructions. In a thread that began before that folder existed, the
-developer instructions apply from the next compaction. A `workspaceRoot` that the user chose keeps its settings.
+instruction files of parent folders do not load.
+
+Codex starts with `-c projects={"<home>"={trust_level="untrusted"}}`. Without it
+`thread/start` writes `trust_level = "trusted"` for the folder into the user's
+`config.toml` when the session may write there, and then loads its `.codex/`;
+`config/read` does not show that beforehand (measured with 0.179.0 in
+aimpact-inc/byok-rust#281). An untrusted folder also loses its `AGENTS.md`, so
+the SDK passes it as developer instructions, after the user's own
+`developer_instructions`, under the same file rules as for Claude. A resumed
+thread takes changed developer instructions only when Codex next compacts it, by
+the Codex source. This also holds for a thread that began before the upgrade:
+Codex tells the model that the earlier `AGENTS.md` no longer applies. A Host that
+changes the file should start a fresh session, as K8 does for a new
+`profileRevision`.
+
+A `workspaceRoot` that the user chose keeps its settings in both agents.
 
 A read-only turn (`tools-off` coordinator) is the same in both positions: Claude
 in `default` mode without its write tools, Codex with `approvalPolicy: never` and
@@ -484,7 +498,7 @@ page lists what each setting source loads:
   block wins over that process variable (probed).
 
 Claude's `--setting-sources` flag selects these sources. The SDK passes `user`
-for a turn in an Agent home that does not run without asking. It has no option
+for every turn in an Agent home. It has no option
 to leave out `user`, because a launch without that source keeps the user instructions
 for the usual Host layout and removes guardrails:
 
@@ -545,7 +559,7 @@ parent walk. Under `excluded` an Agent task starts with:
   `outputStyle`, so neither the style file's text nor the system-prompt
   section that refers to an output style reaches the model (probed on
   2.1.319, #1564).
-- `--setting-sources` untouched. The user's settings, deny rules, hooks,
+- The user's settings, deny rules, hooks,
   `apiKeyHelper`, model and env still apply (probed for deny rules, a hook,
   model and env).
 
@@ -579,10 +593,9 @@ Claude declares `userInstructions`, `userOutputStyle` and `userMemory` for
 with a marker that appears when inherited and is absent under `excluded`: a
 user `<config>/CLAUDE.md`, a user `outputStyle`, and auto memory in
 `<config>/projects/<cwd key>/memory/MEMORY.md`. A `CLAUDE.md` in a parent of
-the Agent home is also asserted absent under `excluded`. No case covers the
-user `rules/` directory. The Agent home's own
-`.claude/settings.json` `outputStyle` is kept out too, because the flag
-layer's `outputStyle: "default"` outranks it; the suite pins that.
+the Agent home and the home's own `outputStyle` are absent with and without
+`excluded`, because no turn there loads project settings; the case
+`homeProjectSettings` pins that. No case covers the user `rules/` directory.
 `userSkills` and `userHookContext` are `no`, for the sources listed above.
 
 On Windows the adapter writes the same patterns, and fixture tests cover a

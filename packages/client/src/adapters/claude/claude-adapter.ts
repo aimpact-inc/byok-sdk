@@ -419,10 +419,10 @@ export class ClaudeAdapter implements RuntimeAdapter {
       start: startInput => this.startPrepared(startInput, selection, launched, installationVersion, { effort, serviceTier, serviceTierFallback }, admittedLaunch),
     };
     if (selection.mode === 'subscription') {
-      operation.resolveRuntimeLaunch = async ({ cwd, env, scratch, signal = input.signal }) => {
+      operation.resolveRuntimeLaunch = async ({ cwd, env, scratch, agentHome, signal = input.signal }) => {
         if (admittedLaunch !== undefined) throw invalidClaudeRequest('Claude subscription launch was already resolved');
         const launchEnv = Object.freeze(claudeCredentialEnvironment({ ...env, ...scratch.env }));
-        const auth = await this.#readAuthStatus(launched, launchEnv, cwd, signal);
+        const auth = await this.#readAuthStatus(agentHome === undefined ? launched : { ...launched, args: [...launched.args, ONLY_USER_SETTINGS] }, launchEnv, cwd, signal);
         signal?.throwIfAborted();
         requireClaudeSubscription(auth);
         admittedLaunch = Object.freeze({ cwd, env: launchEnv, scratch, release: () => scratch.release() });
@@ -602,7 +602,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
       const settingsOption = userContextSettings !== undefined || permissions !== undefined || serviceTier !== undefined
         ? { path: path.join(sdkDir, 'claude-settings.json'), values: { ...userContextSettings, ...(permissions === undefined ? {} : { permissions }) } }
         : undefined;
-      const homeArgs = ownRules && startInput.manifest.agentRef !== undefined ? await claudeHomeArgs(startInput.manifest, sdkDir) : [];
+      const homeArgs = startInput.manifest.agentRef === undefined ? [] : await claudeHomeArgs(startInput.manifest, sdkDir);
       let launchModel = manifestModelId;
       if (effort !== undefined) {
         let catalog: RuntimeModelCatalog;
@@ -788,18 +788,24 @@ export class ClaudeAdapter implements RuntimeAdapter {
 }
 
 /**
- * Another agent can have written settings with hooks or an `.mcp.json` into
- * the Agent home, so Claude reads only the user's settings there. That also
- * leaves out the home's instruction file, which the launch passes itself.
- * Without the snapshot a resumed conversation takes the present file.
+ * Another agent can have written settings with hooks, an `apiKeyHelper` or an
+ * `.mcp.json` into the Agent home, so Claude reads only the user's settings
+ * there. The login status depends on them too.
+ */
+const ONLY_USER_SETTINGS = '--setting-sources=user';
+
+/**
+ * {@link ONLY_USER_SETTINGS} also leaves out the home's instruction file, so
+ * the launch passes it itself. Without the snapshot a resumed conversation
+ * takes the present file.
  */
 async function claudeHomeArgs(manifest: RuntimeOperationManifest, sdkDir: string): Promise<string[]> {
   const persona = await agentPersona('claude', manifest, { reappliesOnResume: true, name: 'CLAUDE.md' })
     ?? await agentPersona('claude', manifest, { reappliesOnResume: true });
-  if (persona === undefined) return ['--setting-sources', 'user'];
+  if (persona === undefined) return [ONLY_USER_SETTINGS];
   const file = path.join(sdkDir, 'agent-instructions.md');
   await fs.writeFile(file, persona, { mode: 0o600 });
-  return ['--setting-sources', 'user', '--append-system-prompt-file', file, '--system-prompt-snapshot', 'off'];
+  return [ONLY_USER_SETTINGS, '--append-system-prompt-file', file, '--system-prompt-snapshot', 'off'];
 }
 
 /** A deadline is retryable: the login is unconfirmed, not refused. */

@@ -231,8 +231,10 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     await server.waitFor(e => e.type === 'task.started' && e.task_id === taskId);
     await server.waitFor(e => e.type === 'task.complete' && e.task_id === taskId);
     expect(server.received.some(e => (e.type === 'task.decline' || e.type === 'task.fail') && e.task_id === taskId)).toBe(false);
-    const reads = (await fs.readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { cwd: string });
+    const reads = (await fs.readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { cwd: string; args: string[] });
     expect(reads).toHaveLength(1);
+    // An apiKeyHelper that another agent left in the home would change the answer.
+    expect(reads[0]!.args).toEqual(['--setting-sources=user', 'auth', 'status', '--json']);
     expect(spawnCwds).toHaveLength(1);
     expect(await fs.realpath(reads[0]!.cwd)).toBe(await fs.realpath(spawnCwds[0]!));
   }, 15_000);

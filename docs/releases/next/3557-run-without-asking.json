@@ -2,7 +2,7 @@
   {
     "id": "run-without-asking-default",
     "impact": "breaking",
-    "summary": "@byok-sdk/client: agents follow the user's own rules by default and refuse what they would ask. DaemonConfig.runWithoutAsking, set only by the user of the device, lets them run without asking. While it is off agy, Grok and OpenCode take no offer (tool_authorization_unsupported), except agy for a main chat on macOS, Claude and Codex load no settings from the Agent home, and a session of the other choice is declined on resume with reader_session_unavailable, for writers too. A custom adapter must follow withoutAsking or set onlyWithoutAsking.",
+    "summary": "@byok-sdk/client: agents follow the user's own rules by default and refuse what they would ask. DaemonConfig.runWithoutAsking, set only by the user of the device, lets them run without asking. While it is off agy, Grok and OpenCode take no offer (tool_authorization_unsupported), except agy for a main chat on macOS, and a session of the other choice is declined on resume with reader_session_unavailable, for writers too. With it on or off Claude and Codex load no settings from the Agent home. A custom adapter must follow withoutAsking or set onlyWithoutAsking.",
     "migration": "docs/releases/next/3557-run-without-asking.md#agents-follow-the-users-own-rules-by-default-3557",
     "items": [
       "behavior:run-without-asking-default"

@@ -5999,7 +5999,8 @@ folders and the selected skills. The user's own deny and ask rules win over
 them. A read-only turn starts in `default` mode in both positions of the switch
 and gets plain `Read` and `Skill` in place of the paths; any other tool that is
 neither named nor denied there, such as `RemoteTrigger`, is refused. In an Agent
-home both start with `--setting-sources user`, so no settings, hooks or
+home every turn, and the `auth status` before a subscription task, starts with
+`--setting-sources=user`, so no settings, hooks or
 `.mcp.json` of the home load, and the SDK passes the home's `CLAUDE.md`, or else
 its `AGENTS.md`, with `--append-system-prompt-file`. With
 `runWithoutAsking` on, a turn that may write starts with
@@ -6025,10 +6026,10 @@ names the present approval policy (`on-request` if the user has none), the
 present reviewer (`user` if the user has none) and the present sandbox or
 permission profile, because Codex otherwise restores the saved ones. Only
 `inherit` without a sandbox of the user names none; a resume then keeps the saved
-one. When the Agent home holds a `.codex/` folder and the session does not run
-without asking, Codex starts with the home marked as untrusted
-(`-c projects={...}`). It then loads no configuration, hook or rule from there,
-and the SDK passes the home's `AGENTS.md` as developer instructions. With
+one. In an Agent home Codex always starts with the home marked as untrusted
+(`-c projects={...}`). It then loads no configuration, hook or rule from its
+`.codex/`, does not write trust for it into the user's `config.toml`, and gets
+the home's `AGENTS.md` from the SDK as developer instructions. With
 `DaemonConfig.runWithoutAsking` on, a session uses `approvalPolicy: never` and
 `danger-full-access`. Shared folders keep `workspace-write` on those folders, and
 a read-only turn keeps `approvalPolicy: never` with `read-only`, in both

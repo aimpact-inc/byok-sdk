@@ -156,10 +156,11 @@ export interface CodexAdapterOptions {
 }
 
 /**
- * Codex reads `AGENTS.md` from its project root down to `cwd`, and finds the
- * project root by the `project_root_markers` config (default `[".git"]`).
- * When no ancestor has a marker, it reads `cwd` only. A `memory-reader` cwd is
- * `<home>/.byok/runs/<taskId>/`, so Codex would miss the persona in the home.
+ * Codex looks for `.agents/skills` from its project root down to `cwd`, and
+ * finds the project root by the `project_root_markers` config (default
+ * `[".git"]`). When no ancestor has a marker, it looks in `cwd` only. A
+ * `memory-reader` cwd is `<home>/.byok/runs/<taskId>/`, so Codex would miss
+ * the skills in the home.
  * The home always holds the SDK-owned `.byok/`, so this marker makes the home
  * the project root. The run directory itself has no `.byok/`.
  */
@@ -416,10 +417,9 @@ export class CodexAdapter implements RuntimeAdapter {
     const env = withoutProviderCredentials({ ...resources.env, ...scratch.env });
     if (excludeUserContext) env.CODEX_HOME = await createCodexAgentHome(resources.env, scratch.sdkDir, agentHome.canonicalHome);
     const sandbox = coordinator ? 'read-only' : this.options.sandbox ?? (resources.withoutAsking ? CODEX_SANDBOX_WITHOUT_ASKING : undefined);
-    const homeArgs = resources.withoutAsking || agentHome === undefined ? [] : await untrustedHomeArgs(cwd, agentHome.canonicalHome);
     const launchArgs = [
       ...DISABLE_STATSIG_ARGS,
-      ...homeArgs,
+      ...(agentHome === undefined ? [] : untrustedHomeArgs(cwd, agentHome.canonicalHome)),
       ...(agentHome?.access === 'memory-reader' ? READER_PROJECT_ROOT_ARGS : []),
       // Plugin sync and memory processing can start before the first thread opens.
       ...(excludeUserMcp || excludeUserContext ? DISABLE_PLUGINS_ARGS : []),
@@ -428,7 +428,7 @@ export class CodexAdapter implements RuntimeAdapter {
       ...ENABLE_UPDATE_PLAN_ARGS,
     ];
     return Object.freeze({ cwd, agentHome: agentHome === undefined ? undefined : Object.freeze({ ...agentHome }), scratch,
-      env: Object.freeze(env), sandbox, launchArgs: Object.freeze(launchArgs), untrustedHome: homeArgs.length > 0, excludeUserMcp, excludeUserContext, release: () => scratch.release() });
+      env: Object.freeze(env), sandbox, launchArgs: Object.freeze(launchArgs), excludeUserMcp, excludeUserContext, release: () => scratch.release() });
   }
 
   async #readSubscription(invocation: RuntimeInvocation, env: Readonly<Record<string, string>>, cwd: string | undefined,
@@ -497,7 +497,7 @@ export class CodexAdapter implements RuntimeAdapter {
       const { excludeUserMcp, excludeUserContext } = launch;
       const resourceFolders = input.resourceFolders ?? [];
       const scopedSandbox = input.disableNativeWriteTools ? 'read-only' : resourceFolders.length > 0 ? 'workspace-write' : undefined;
-      const persona = launch.untrustedHome ? await agentPersona('codex', input.manifest, { reappliesOnResume: true }) : undefined;
+      const persona = await agentPersona('codex', input.manifest, { reappliesOnResume: true });
       const sandbox = scopedSandbox ?? launch.sandbox;
       const launchArgs = [
         ...sandboxArgs(sandbox),
@@ -598,8 +598,6 @@ interface CodexAppServerLaunch {
   /** Absent: the user's own Codex configuration decides, see {@link codexUserSandbox}. */
   readonly sandbox: CodexSandbox | undefined;
   readonly launchArgs: readonly string[];
-  /** Codex loads nothing from the Agent home by itself, its AGENTS.md included. */
-  readonly untrustedHome: boolean;
   readonly excludeUserMcp: boolean;
   readonly excludeUserContext: boolean;
   release(): Promise<void>;

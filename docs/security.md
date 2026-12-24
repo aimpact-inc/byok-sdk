@@ -128,10 +128,12 @@ validation errors include Base URLs or credential values.
   writes in the working folder and in folders shared for writing, reads of the Agent home and the shared folders,
   web pages, and the MCP servers of the device.
 - **Settings in an Agent home are not the user's rules.** Several agents can use
-  one Agent home, and a file of one can make the next one run commands. A turn
-  that does not run without asking therefore loads no `.claude/` settings, hooks
-  or `.mcp.json` of the home in Claude, and no `.codex/` configuration, hooks or
-  rules of the home in Codex. A `workspaceRoot` that the user chose keeps its own.
+  one Agent home, and a file of one can make the next one run commands outside
+  of every sandbox. With the setting below on or off, and in a read-only turn,
+  Claude therefore loads no `.claude/` settings, hooks or `.mcp.json` of the home,
+  and Codex no `.codex/` configuration, hooks or rules of it. Codex also no longer
+  writes trust for the home into the user's `config.toml`; an entry that is there
+  from before has no effect in the home. A `workspaceRoot` that the user chose keeps its own.
   Limits: Pi trusts its session folder (ADR-037, D8), so an extension that another
   agent writes to `.pi/extensions` of the home runs at the next Pi turn, unless
   the Host sets `runtimes.pi.agentUserContext: 'excluded'`; #3559 decides about
