@@ -109,7 +109,7 @@ function seedStore(file: string, writerToolsets?: readonly string[]): void {
     store.markRetained('seeded-turn');
   } finally { store.close(); }
 }
-const toolsetsFile = (toolsets: Record<string, string>) => JSON.stringify({ schemaVersion: 3, toolsets: Object.fromEntries(
+const toolsetsFile = (toolsets: Record<string, string>) => JSON.stringify({ schemaVersion: 2, toolsets: Object.fromEntries(
   Object.entries(toolsets).map(([id, server]) => [id, { config: { mcpServers: { [server]: exitingServer } } }])) });
 const toolsetIds = (count: number) => Array.from({ length: count }, (_, index) => `t${String(index + 1).padStart(2, '0')}`);
 
@@ -763,7 +763,7 @@ describe('desktop Host composition', () => {
         servers: [{ name: 'local', command, args: ['a b'], approveTools: ['read'] }],
       });
       const bytes = await readFile(file, 'utf8');
-      expect(JSON.parse(bytes)).toEqual({ schemaVersion: 3, toolsets: { first: { config: toolset } } });
+      expect(JSON.parse(bytes)).toEqual({ schemaVersion: 2, toolsets: { first: { config: toolset } } });
       if (process.platform !== 'win32') {
         expect((await stat(file)).mode & 0o777).toBe(0o600);
         expect((await stat(path.dirname(file))).mode & 0o777).toBe(0o700);
@@ -826,7 +826,7 @@ describe('desktop Host composition', () => {
       expect(toolsets).toMatchObject([{ id: 'first', servers: [{ args: ['edited'] }] }]);
       await expect(reopened.domains.handlers['settings.removeToolset']({ id: 'first', expectedRevision: revision }))
         .resolves.toMatchObject({ ok: true, registry: { toolsets: [] } });
-      expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ schemaVersion: 3, toolsets: {} });
+      expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ schemaVersion: 2, toolsets: {} });
     } finally {
       await reopened.close();
     }
@@ -856,7 +856,7 @@ describe('desktop Host composition', () => {
       expect(removed.registry.revision).not.toBe(expectedRevision);
       expect(host.daemon.status().toolsets.revision).toBe(empty.revision);
       expect(JSON.parse(await readFile(mcpToolsetsFile(optionsForHost.hostStorageRoot), 'utf8'))).toEqual({
-        schemaVersion: 3,
+        schemaVersion: 2,
         toolsets: {},
       });
     } finally {
@@ -867,7 +867,7 @@ describe('desktop Host composition', () => {
   it.each([
     ['malformed JSON', '{'],
     ['earlier schema version', JSON.stringify({ schemaVersion: 1, toolsets: { old: { config: { mcpServers: { old: exitingServer } }, botAdmitted: true } } })],
-    ['invalid SDK config', JSON.stringify({ schemaVersion: 3, toolsets: { bad: { config: {} } } })],
+    ['invalid SDK config', JSON.stringify({ schemaVersion: 2, toolsets: { bad: { config: {} } } })],
   ])('stops instead of starting with %s in the MCP registry', async (_case, text) => {
     await makeRoot();
     const config = options();
@@ -951,7 +951,7 @@ describe('desktop Host composition', () => {
     const file = mcpToolsetsFile(config.hostStorageRoot);
     const fake = fileURLToPath(new URL('./settings/fixtures/fake-mcp-server.mjs', import.meta.url));
     await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify({ schemaVersion: 3, toolsets: {
+    await writeFile(file, JSON.stringify({ schemaVersion: 2, toolsets: {
       docs: { config: { mcpServers: { docs: { command: process.execPath, args: [fake, 'docs'] } } } },
       web: { config: { mcpServers: { web: { command: process.execPath, args: [fake, 'agent-browser'] } } } },
     } }));
@@ -991,7 +991,7 @@ describe('desktop Host composition', () => {
         await writeFile(file, registry(65));
         await expect(handlers['settings.reloadToolsets'](undefined)).rejects.toMatchObject({ code: 'method_failed', message: refused.message });
         const damaged = `MCP toolsets file ${file} is damaged: `;
-        for (const text of ['{', JSON.stringify({ schemaVersion: 3, toolsets: { bad: { config: {} } } })]) {
+        for (const text of ['{', JSON.stringify({ schemaVersion: 2, toolsets: { bad: { config: {} } } })]) {
           await writeFile(file, text);
           await expect(handlers['settings.reloadToolsets'](undefined)).rejects
             .toMatchObject({ code: 'method_failed', message: expect.stringContaining(damaged) });

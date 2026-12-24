@@ -73,7 +73,7 @@ export interface DesktopMcpToolsetEntry {
 }
 
 export interface McpToolsetsFile {
-  readonly schemaVersion: 3;
+  readonly schemaVersion: 2;
   readonly toolsets: Readonly<Record<string, DesktopMcpToolsetEntry>>;
 }
 
