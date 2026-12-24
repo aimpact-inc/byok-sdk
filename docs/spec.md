@@ -3948,8 +3948,9 @@ still has it.
 
 A `bun --compile` binary reads `$cwd/bunfig.toml` and runs its `preload`
 entries first. Same-uid code can put such a file in the session cwd. The SDK
-does not guard this path. In a YOLO session the agent already has same-uid
-write access.
+does not guard this path. An agent that runs without asking can run any command
+anyway. With `runWithoutAsking` off, an agent that may write its cwd but not run
+commands could get code to run at the next start this way.
 
 The daemon does not deny loader environment variables. The runtime
 environment (`buildRuntimeEnvironment`, #1095) is the user's login-shell

@@ -239,6 +239,7 @@ const ownRules = once(async () => {
   const summaries: string[] = [];
   const calls = [
     { name: 'Bash', args: { command: "sh -c 'echo ran > ran.txt'", description: 'runtime contract' } },
+    { name: 'Bash', args: { command: 'node make.cjs', description: 'runtime contract' } },
     { name: 'Write', args: { file_path: path.join(box.workspace, 'written.txt'), content: 'runtime contract' } },
     { name: 'Read', args: { file_path: path.join(home, 'note.txt') } },
   ];
@@ -252,7 +253,9 @@ const ownRules = once(async () => {
     await fs.mkdir(config);
     await fs.mkdir(home);
     await fs.writeFile(path.join(home, 'note.txt'), SHARED_MARKER);
-    const events = await runTurn(adapter(), 'Run the command, write the file and read the note.', {
+    await fs.writeFile(path.join(config, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(node make.cjs)'] } }));
+    await fs.writeFile(path.join(box.workspace, 'make.cjs'), "require('node:fs').writeFileSync('made.txt', '')");
+    const events = await runTurn(adapter(), 'Run the commands, write the file and read the note.', {
       workspaceDir: box.workspace, agentHome: box.workspace, readOnlyFolders: [home], env: runtimeEnv(box.home, config, provider.origin, recorder.env),
       toolAuthorization: createAutoToolAuthorizationGate({ workspace: box.workspace, timeoutMs: 10_000, requestAuthorization: async summary => {
         summaries.push(summary);
@@ -463,12 +466,12 @@ defineRuntimeCases(`claude runtime contract: claude cases (${target.mode} ${targ
       await stream.dispose();
     }
   })],
-  ownRules: ['without the consent of the user a command is refused and the turn goes on: the auto gate allows nothing by itself, a file in the working directory is written and a file of a shared folder is read', check(async () => {
+  ownRules: ['without the consent of the user a command is refused and the turn goes on: the auto gate allows nothing by itself, a command that the user allows runs, a file in the working directory is written and a file of a shared folder is read', check(async () => {
     const { events, summaries, provider, files } = await ownRules();
     expect(summaries).toEqual([]);
     expect(events.at(-1)?.type).toBe('turn_end');
-    expect(provider.requests.some(request => request.toolResults === 3), 'all three calls were answered').toBe(true);
-    expect(files).toContain('written.txt');
+    expect(provider.requests.some(request => request.toolResults === 4), 'all four calls were answered').toBe(true);
+    expect(files).toEqual(expect.arrayContaining(['made.txt', 'written.txt']));
     expect(files).not.toContain('ran.txt');
     expect(provider.saw(SHARED_MARKER)).toBe(true);
   })],

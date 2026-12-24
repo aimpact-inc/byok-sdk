@@ -135,8 +135,8 @@ validation errors include Base URLs or credential values.
   the embedding product. No offer field, no method on the control socket and no
   `resolveOfferOptions` result can set it, because a Host or a process of the
   agent could reach those. A read-only turn (the main chat of a Bot) is the same
-  in both positions. The setting does not cover Pi, which has no permission mode
-  and runs its commands either way (#3559). The offer carries no permission
+  in both positions. The setting does not cover Pi: `toolAuthorization` decides
+  about its commands (#3559). The offer carries no permission
   policy; an adapter still refuses an offer field it cannot honor (for
   example `limits.maxTokens`) instead of dropping it.
 - **The SDK keeps a gate only for an invariant it owns and the agent cannot

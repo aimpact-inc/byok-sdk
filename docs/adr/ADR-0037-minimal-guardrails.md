@@ -55,7 +55,7 @@ Owner 对 open items 的决定（2026-10-07）：
 - **D5 MCP `tools/list` probe**：只为 Pi 保留。
 - **D6 Prepared lane**：保留功能，删除它的 attestation 绑定。
 - **D7 Attestation**：删除整个 stack。
-- **D8 Pi cwd trust**：跟随 OAR。每条 Pi lane（包括 BYOK key lane）都预信任 session cwd，所以项目 `.pi/extensions` 会加载。在 YOLO 下 agent 已经能读取投影的 key，所以 extension 隔离不保护它。
+- **D8 Pi cwd trust**：跟随 OAR。每条 Pi lane（包括 BYOK key lane）都预信任 session cwd，所以项目 `.pi/extensions` 会加载。Pi 没有权限模式，agent 已经能读取投影的 key，所以 extension 隔离不保护它。
 
 每个 agent 的目标形态：
 
@@ -67,7 +67,7 @@ Owner 对 open items 的决定（2026-10-07）：
 | Grok | 默认 `--permission-mode dontAsk`；打开时 `--always-approve` | 用户自己的规则 |
 | dsh | 默认 `workspace-write`；打开时 `danger-full-access` | — |
 | OpenCode | 两档相同：它提出的请求都答 `cancelled` | 用户自己的 `permission` 配置 |
-| agy | 只在 `runWithoutAsking` 打开时使用；关闭时 offer 在 claim 前以 `tool_authorization_unsupported` 拒绝 | — |
+| agy | 只在 `runWithoutAsking` 打开时使用；关闭时 offer 在 claim 前以 `tool_authorization_unsupported` 拒绝，macOS 主对话除外（它有自己的 deny rules） | — |
 | Pi | 预信任 session cwd | agentDir、extensions、skills |
 
 只读 Turn（Bot 主对话）在两档下完全相同：Claude 用 `default` 模式并去掉写工具，Codex 用 `approvalPolicy: never` 加 `read-only`。
@@ -101,7 +101,7 @@ Native-interaction 模式是 Host 显式 opt-in 的本地 seam：只转发结构
 - Input-preparation record 升到 version 10。prepared binding 与 surface digest 升到 v3，Pi MCP fingerprint 升到 v2。在此之前准备的 record 会以 `preparation_tool_binding_digest_mismatch` decline，需要重新准备。
 - `createDaemon` 对已删除的配置键抛错：`permissionDefaults`、`mcpLaunchCwd`、`agentEgress.sanitizer`、`toolImplementationAuthority`。
 - `@byok-sdk/implementation-identity` 退役，后续 train 不再发布它。
-- 去掉 launch-cwd guard 后，同一 uid 的代码可以在 session cwd 放置 `bunfig.toml` preload。在 YOLO 下 agent 已有同一 uid 的写权限，所以这不增加新的权限。
+- 去掉 launch-cwd guard 后，同一 uid 的代码可以在 session cwd 放置 `bunfig.toml` preload。`runWithoutAsking` 打开时 agent 本来就能运行任何命令，这不增加新的权限。关闭时 agent 能写 session cwd，但不能随意运行命令，所以这样一个文件会让它在下一次启动时得到执行；SDK 不防这条路径。
 - 已安装的 Pi closure 只读取，不做哈希 gate（2026-10-07，上游 1.1.0 发布后）。prepared lane 的 runtime identity 来自 SDK pin。release check 只精确检查五个 direct pin，四个 indirect 包只记录版本。
 
 ## Implementation
@@ -129,6 +129,6 @@ Owner 决定跟随 Rust：agent 默认不再绕过用户自己的规则，裁定
 - **为什么能改**：Context 里“没有人回答的审批会让 session 挂起”仍然成立，所以默认档从不等人，agent 要问的调用当场拒绝，Turn 继续。
 - **谁能打开**：只有本机用户。Offer 没有这个字段，control socket 没有这个方法，`resolveOfferOptions` 与 `Daemon` 也没有入口。嵌入 daemon 的产品传一个函数，自己的设置文件仍是唯一保存处。值按 offer 读一次，运行中的任务保持开始时的值。
 - **本机已经给出的东西照常可用**：设备加的 MCP server、Agent home 与共享文件夹的读取、网页，以及工作目录与可写共享文件夹里的写入。用户自己的 deny 与 ask 规则优先。
-- **SDK gate 只会更严**：`auto` 放行的调用仍由 Claude 自己的规则决定；有人刚批准的调用、本机 artifact 规则点名的调用才直接放行。
+- **SDK gate 只会更严**：`auto` 放行的调用仍由 Claude 自己的规则决定；有人刚批准的调用、本机 artifact 规则点名的调用，只免去 Claude 本来要问的那一次，用户的 deny 与 ask 规则照样生效。
 - **续接**：session handoff 记下开始时的值，换了档的续接在 claim 前以 `reader_session_unavailable` 拒绝，由 Host 开新 session。没有记录的旧 session 按“打开”算。只读 Turn 与 Pi 不检查。
-- **不包含 Pi**：Pi 没有权限模式，它的命令由 [#3559](https://github.com/aimpact-inc/byok-sdk/issues/3559) 处理。
+- **不包含 Pi**：Pi 没有权限模式，它的命令目前由 `toolAuthorization` 决定，后续见 [#3559](https://github.com/aimpact-inc/byok-sdk/issues/3559)。

@@ -277,7 +277,7 @@ and a static tool-authorization policy in `toolAuthorization`:
   commands without asking you. It is off by default: each agent then follows your
   own rules for it, and refuses what it would have asked you. The value holds from
   the next start. `config check`, `runtimes` and `doctor` show it. It does not
-  change Pi, which runs its commands either way.
+  change Pi: `toolAuthorization` decides about its commands.
 - `runtimes.pi.agentUserContext`, `runtimes.pi.packageDir`,
   `runtimes.claude.agentUserContext`,
   `runtimes.claude.agentSessionPersistence`,
