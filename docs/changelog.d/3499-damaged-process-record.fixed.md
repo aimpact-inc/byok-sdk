@@ -1,0 +1,1 @@
+- **Fixed (client, #3499).** One damaged record in `owned-processes/` no longer stops the cleanup of the others. Startup first ends the process groups of every readable record, then refuses and names all damaged ones.

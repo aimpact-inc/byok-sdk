@@ -60,7 +60,8 @@ and the `archive-terminal-messages` operator action first end the groups a
 crashed daemon left there; only then can a crashed run's Agent home lease
 marker be reclaimed. If a group survives SIGKILL, start is refused and the
 error names the record file: verify the processes are gone, then delete that
-file.
+file. A record that cannot be read refuses the start in the same way, after the
+groups of all other records are ended.
 
 The Agent home is the only workspace authority. Wire v4 removed Git
 workspace mode and `DaemonConfig.workspaceRoot` (#925); the daemon leaves an

@@ -94,38 +94,54 @@ export class OwnedProcessLedger implements OwnedProcessGroupLedger {
    * confirmed ended; a live writer's records stay. Any group still holding a
    * process at the deadline throws {@link OwnedProcessResidueError} naming the
    * record files, and leaves every record in place for the next attempt.
+   *
+   * A record that cannot be read may name a process that still runs, so it
+   * refuses the start too, but only after the groups of all others are ended.
    */
   async reconcile(): Promise<OwnedProcessReconciliation> {
-    const residue = await this.#residue();
-    if (residue.length === 0) return { recorded: 0, found: 0, terminated: 0, survived: 0, liveWriter: 0 };
-    const { ended, survivors, ...counts } = await this.#reap(residue.map(({ record }) => record));
-    const reconciliation = { recorded: residue.length, ...counts };
+    const { records, damaged } = await this.#residue();
+    if (records.length === 0 && damaged.length === 0) return { recorded: 0, found: 0, terminated: 0, survived: 0, liveWriter: 0 };
+    const { ended, survivors, ...counts } = await this.#reap(records);
+    const reconciliation = { recorded: records.length, ...counts };
     if (survivors.length > 0) throw new OwnedProcessResidueError(reconciliation, survivors.map((record) => this.#file(record)));
     for (const record of ended) await fs.rm(this.#file(record), { force: true });
+    if (damaged.length > 0) throw new Error(damaged.join('; '));
     return reconciliation;
   }
 
-  async #residue(): Promise<Array<{ file: string; record: OwnedProcessGroupRecord }>> {
+  async #residue(): Promise<{ records: OwnedProcessGroupRecord[]; damaged: string[] }> {
+    const records: OwnedProcessGroupRecord[] = [];
+    const damaged: string[] = [];
     let names: string[];
     try {
       names = await fs.readdir(this.#dir);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { records, damaged };
       throw error;
     }
-    const residue: Array<{ file: string; record: OwnedProcessGroupRecord }> = [];
     for (const name of names.sort()) {
       const file = path.join(this.#dir, name);
       // An interrupted atomic write leaves only its temporary sibling; the
       // record it would have published was never one a runtime was told about.
       if (!/^[0-9a-f]{32}\.json$/u.test(name)) continue;
-      const stat = await fs.lstat(file);
-      if (!stat.isFile()) throw new Error(`owned process record ${file} is not a regular file; ${REMEDY} ${file}`);
-      const parsed = parseRecord(await fs.readFile(file, 'utf8'));
-      if (parsed === undefined || this.#file(parsed) !== file) throw new Error(`owned process record ${file} is corrupt; ${REMEDY} ${file}`);
-      residue.push({ file, record: parsed });
+      const read = await this.#read(file);
+      if (typeof read === 'string') damaged.push(`owned process record ${file} ${read}; ${REMEDY} ${file}`);
+      else records.push(read);
     }
-    return residue;
+    return { records, damaged };
+  }
+
+  /** The record, or what is wrong with its file. */
+  async #read(file: string): Promise<OwnedProcessGroupRecord | string> {
+    let raw: string;
+    try {
+      if (!(await fs.lstat(file)).isFile()) return 'is not a regular file';
+      raw = await fs.readFile(file, 'utf8');
+    } catch (error) {
+      return `cannot be read (${(error as NodeJS.ErrnoException).code})`;
+    }
+    const record = parseRecord(raw);
+    return record === undefined || this.#file(record) !== file ? 'is corrupt' : record;
   }
 
   #file(record: OwnedProcessGroupRecord): string {
