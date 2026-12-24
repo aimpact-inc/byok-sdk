@@ -237,7 +237,7 @@ export async function handleOffer(
     this['homeReservations'].set(reservationKey, (this['homeReservations'].get(reservationKey) ?? 0) + 1);
     reservedHome = reservationKey;
     const admissions = homeAdmissions.get(this) ?? new Map();
-    homeAdmissions.set(this, admissions.set(taskId, { reservationKey, settled }));
+    homeAdmissions.set(this, admissions.set(taskId, { reservationKey, sessionRef, settled }));
   };
   const phase: OfferPhaseContext = {
     taskId, decline, admissionWithdrawn, admissionSignal: blobAbort.signal, startupDeadline, releaseReservation, reserveHome, admission,

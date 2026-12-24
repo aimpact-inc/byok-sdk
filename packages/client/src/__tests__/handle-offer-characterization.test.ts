@@ -11,6 +11,7 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
+import { OfferAdmissionTiming } from '../daemon/task-runner/offer-admission-timing';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { RuntimeDisposalFailure } from '../runtime-failure';
 import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '../types';
@@ -62,10 +63,11 @@ function claimed(sent: readonly Envelope[], taskId: string): number {
   return sent.filter((entry) => entry.type === 'task.claim' && entry.task_id === taskId).length;
 }
 
-function agentOffer(taskId: string, seq: number, extra: { sessionRef?: string } = {}): Envelope {
+function agentOffer(taskId: string, seq: number, extra: { sessionRef?: string; homeAccess?: 'memory-reader' } = {}): Envelope {
   return createEnvelope('task.offer', {
     instruction: 'characterized work', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
     ...(extra.sessionRef === undefined ? FRESH_OFFER : resumeSession(extra.sessionRef)),
+    ...(extra.homeAccess === undefined ? {} : { homeAccess: extra.homeAccess }),
   }, { taskId, seq });
 }
 
@@ -659,6 +661,38 @@ describe('same-home admission after a published terminal (#476)', () => {
     await first;
 
     expect(declines(sent, 'first').map((entry) => entry.payload)).toMatchObject([{ retryable: false }]);
+    expect(claimed(sent, 'first')).toBe(0);
+    expect(declines(sent, 'second')).toEqual([]);
+    expect(claimed(sent, 'second')).toBe(1);
+    await completeAdmitted(runner, adapter, sent, 'second');
+  });
+
+  it('a resumed reader below the reader limit waits for a cancelled offer of the same session, then is admitted', async () => {
+    const adapter = new StubRuntimeAdapter('pi');
+    const { runner, agentHome, sent } = await agentRunner(adapter);
+    await runner.handleEnvelope(agentOffer('opens-session', 1, { homeAccess: 'memory-reader' }));
+    const resumed = { homeAccess: 'memory-reader', sessionRef: adapter.sessions[0]!.sessionRef } as const;
+    await completeAdmitted(runner, adapter, sent, 'opens-session');
+
+    // `first` holds the session lease at a step that does not react to the cancel.
+    const hold = gate();
+    const initialize = agentHome.initializeExecution.bind(agentHome);
+    const step = vi.spyOn(agentHome, 'initializeExecution')
+      .mockImplementationOnce(async (binding) => { await hold.promise; return initialize(binding); });
+    const first = runner.handleEnvelope(agentOffer('first', 2, resumed));
+    await vi.waitFor(() => expect(step).toHaveBeenCalledTimes(1));
+    await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'user_input' }, { taskId: 'first', seq: 3 }));
+
+    // Only the admission wait opens the hold, so an offer that does not wait meets the held lease.
+    const time = OfferAdmissionTiming.prototype.time;
+    vi.spyOn(OfferAdmissionTiming.prototype, 'time').mockImplementation(function (this: OfferAdmissionTiming, phase, run) {
+      if (phase === 'agentHomeWaitMs') queueMicrotask(hold.open);
+      return time.call(this, phase, run) as ReturnType<typeof run>;
+    });
+    await runner.handleEnvelope(agentOffer('second', 4, resumed));
+    hold.open();
+    await first;
+
     expect(claimed(sent, 'first')).toBe(0);
     expect(declines(sent, 'second')).toEqual([]);
     expect(claimed(sent, 'second')).toBe(1);
