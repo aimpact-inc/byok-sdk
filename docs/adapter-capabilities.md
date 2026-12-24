@@ -1393,8 +1393,8 @@ dependency.
   trust; canonical Agent-home cwd alone does not establish that trust. For a
   fresh strict-Agent session, the adapter reads only `AGENTS.md` from the sealed
   lease's canonical home and appends it through `session/new._meta.rules`.
-  The file must be a stable regular UTF-8 file, at most 64 KiB; symlinks and
-  unsafe reads fail with a non-retryable authority error. Missing/empty files
+  The file must be a stable UTF-8 file, at most 64 KiB, or a link to one inside
+  the home; other links and unsafe reads fail with a non-retryable authority error. Missing/empty files
   add no rules. Reader sessions keep their sealed run cwd; ancestor and run
   directory instruction files are not scanned by this SDK injection. A fresh
   reader runs in `<home>/.byok/runs/<taskId>` and gets the home `AGENTS.md`.

@@ -270,6 +270,7 @@ describe('Codex sandbox', () => {
   it('gives Codex a Windows sandbox only where the user chose none and has a say', async () => {
     expect(windowsSandboxConfig({}, 'win32')).toEqual({ 'windows.sandbox': 'unelevated' });
     expect(windowsSandboxConfig({ windows: { sandbox: 'elevated' } }, 'win32')).toEqual({});
+    expect(windowsSandboxConfig({ features: { elevated_windows_sandbox: true } }, 'win32')).toEqual({});
     expect(windowsSandboxConfig({}, 'linux')).toEqual({});
     const none = { windows: {} };
     expect((await launch({ user: none })).open).toEqual({ ...WORKING_FOLDER, config: { ...windowsSandboxConfig(none), ...WORKING_FOLDER.config } });

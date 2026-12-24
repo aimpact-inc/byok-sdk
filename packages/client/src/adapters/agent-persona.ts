@@ -30,10 +30,16 @@ export async function agentPersona(runtime: 'claude' | 'codex' | 'grok' | 'agy' 
   let text: string | undefined;
   try {
     if (await fs.realpath(home) !== home || !(await fs.lstat(home)).isDirectory()) throw new Error('invalid home');
-    const file = path.join(home, name);
+    let file = path.join(home, name);
     let before;
     try { before = await fs.lstat(file, { bigint: true }); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw error; }
+    if (before.isSymbolicLink()) {
+      // `CLAUDE.md` is often a link to `AGENTS.md`. A link out of the home could show the runtime any file of the user.
+      file = await fs.realpath(file);
+      if (!file.startsWith(home + path.sep)) throw new Error('persona outside the home');
+      before = await fs.lstat(file, { bigint: true });
+    }
     if (!before.isFile() || before.size > BigInt(MAX_PERSONA_BYTES)) throw new Error('invalid persona');
     const handle = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     try {
@@ -54,7 +60,7 @@ export async function agentPersona(runtime: 'claude' | 'codex' | 'grok' | 'agy' 
     } finally { await handle.close(); }
   } catch {
     // Do not leak file contents or filesystem error details into execution records.
-    throw refuse(`${runtime} Agent persona must be a stable regular UTF-8 ${name} file of at most 65536 bytes in its canonical home`);
+    throw refuse(`${runtime} Agent persona must be a stable UTF-8 ${name} file of at most 65536 bytes in its canonical home`);
   }
   if (text !== undefined && manifest.sessionRef !== undefined && !reappliesOnResume) {
     throw refuse(`${runtime} Agent persona resume is not qualified; append-only rules cannot be safely reapplied to a resumed session`);

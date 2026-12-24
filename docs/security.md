@@ -1326,7 +1326,8 @@ sandbox to rely on as a hard boundary, and the SDK applies none
   `windows.sandbox` in the user's configuration, so it would ask before each
   command. With `runWithoutAsking` off the SDK then chooses `unelevated`. That
   keeps writes inside the working folder, but it does not keep a command from
-  the network. `inherit` adds no such value.
+  the network. `inherit` adds no such value, except for a task with shared
+  folders, which always gets `workspace-write`.
 - **pi** pre-trusts the session cwd and loads the user's extensions and
   skills. It has no sandbox.
 
