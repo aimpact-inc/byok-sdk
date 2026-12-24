@@ -64,6 +64,15 @@ CREATE TABLE IF NOT EXISTS byok_schema_migration (
 const MIGRATION_LEDGER_TABLE = 'byok_schema_migration';
 const LEDGER_READ_SQL = 'SELECT version, checksum FROM byok_schema_migration';
 
+/**
+ * The server quotes the names. The role-in-database scope is the one that
+ * overrides every other stored default, and `session_user` is the login role
+ * whose defaults Postgres applies when a connection opens.
+ */
+const SYNCHRONOUS_COMMIT_READ_SQL = `
+SELECT current_setting('synchronous_commit') AS setting,
+       format('ALTER ROLE %I IN DATABASE %I SET synchronous_commit = on', session_user, current_database()) AS correction`;
+
 /** One file on disk, already ordered and checksummed. */
 export interface MigrationFile {
   /** The filename, e.g. `0001_cloud_local.sql`. This is the ledger's `version`. */
@@ -106,10 +115,17 @@ export type MigrationStateIssue =
   | {
       readonly kind: 'ledger_missing';
       readonly table: 'byok_schema_migration';
+    }
+  | {
+      /** A server crash can lose a commit that Postgres already confirmed. */
+      readonly kind: 'synchronous_commit_off';
+      /** The `ALTER ROLE` statement that corrects it, for connections opened afterwards. */
+      readonly correction: string;
     };
 
 /**
- * The database's migration state does not exactly match this package's files.
+ * The database's migration state does not exactly match this package's files,
+ * or its connections can lose a confirmed commit.
  *
  * This is deliberately aggregate and fail-closed: a host can report every
  * drift fact in one readiness result, but it cannot continue as though a
@@ -130,10 +146,12 @@ export class MigrationStateMismatchError extends Error {
             return `checksum mismatch ${issue.version}`;
           case 'ledger_missing':
             return `ledger table missing ${issue.table}`;
+          case 'synchronous_commit_off':
+            return `synchronous_commit is off, run ${issue.correction}`;
         }
       })
       .join('; ');
-    super(`Migration state does not match package files: ${detail}`, options);
+    super(`Database is not ready for this package: ${detail}`, options);
     this.name = 'MigrationStateMismatchError';
     this.issues = Object.freeze([...issues]);
   }
@@ -240,6 +258,12 @@ async function readLedger(client: PoolClient): Promise<Map<string, string>> {
   return new Map(rows.map((row) => [row.version, row.checksum]));
 }
 
+async function readDurabilityIssues(client: PoolClient): Promise<readonly MigrationStateIssue[]> {
+  const result = await client.query<{ setting: string; correction: string }>(SYNCHRONOUS_COMMIT_READ_SQL);
+  const { setting, correction } = result.rows[0]!;
+  return setting === 'off' ? [{ kind: 'synchronous_commit_off', correction }] : [];
+}
+
 function isMissingLedgerTable(error: unknown): boolean {
   return (
     typeof error === 'object' &&
@@ -257,7 +281,9 @@ function compareVersions(left: string, right: string): number {
 
 /**
  * Reads the package migration files and the existing ledger, then requires an
- * exact version/checksum match.
+ * exact version/checksum match. It also refuses `synchronous_commit = off`,
+ * as read on one connection of `pool`: pass a pool with the role and database
+ * the stores use, because Postgres sets the default for each of those.
  *
  * The default directory is the migration projection shipped by this package.
  * This function only reads state: it never creates the ledger, applies a
@@ -271,13 +297,14 @@ export async function verifyMigrations(
   const client = await pool.connect();
 
   try {
+    const durabilityIssues = await readDurabilityIssues(client);
     let ledgerRows: readonly MigrationLedgerRow[];
     try {
       ledgerRows = await readLedgerRows(client);
     } catch (error) {
       if (!isMissingLedgerTable(error)) throw error;
       throw new MigrationStateMismatchError(
-        [{ kind: 'ledger_missing', table: MIGRATION_LEDGER_TABLE }],
+        [{ kind: 'ledger_missing', table: MIGRATION_LEDGER_TABLE }, ...durabilityIssues],
         { cause: error },
       );
     }
@@ -312,6 +339,7 @@ export async function verifyMigrations(
       issues.push({ kind: 'unexpected', version: row.version, actualChecksum: row.checksum });
     }
 
+    issues.push(...durabilityIssues);
     if (issues.length > 0) throw new MigrationStateMismatchError(issues);
 
     return files.map(({ version, checksum }) => ({ version, checksum }));
