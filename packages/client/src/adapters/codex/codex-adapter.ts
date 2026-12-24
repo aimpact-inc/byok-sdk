@@ -64,6 +64,7 @@ import { assertCodexFileCredentials, createCodexAgentHome } from './agent-user-c
 import { ownedRuntimeHomeLinksAvailable } from '../owned-runtime-home.js';
 import { agentPersona } from '../agent-persona.js';
 import { untrustedHomeArgs } from './home-project-layer.js';
+import { windowsSandboxConfig } from './windows-sandbox.js';
 
 const DETECT_VERSION_TIMEOUT_MS = 10_000;
 const APP_SERVER_HELP_TIMEOUT_MS = 10_000;
@@ -535,12 +536,15 @@ export class CodexAdapter implements RuntimeAdapter {
           const approvalsOfUser = !input.withoutAsking && !input.disableNativeWriteTools;
           // Without a cwd the answer has no project layer: what a folder says is not the user's choice.
           const user = approvalsOfUser || fixedSandbox === undefined || persona !== undefined ? await request('config/read', { includeLayers: true }) : {};
+          const windowsSandbox = approvalsOfUser && sandbox !== 'inherit' ? windowsSandboxConfig(codexUserConfig(user)) : {};
+          const config = Object.keys(windowsSandbox).length === 0 ? params.config : { ...recordOf(params.config), ...windowsSandbox };
           // Each value is named, because Codex otherwise takes it from the project layer, and on a resume from the saved session.
           const scoped = {
             ...params,
+            ...(config === undefined ? {} : { config }),
             ...(persona === undefined ? {} : { developerInstructions: [codexUserConfig(user).developer_instructions, persona].filter(Boolean).join('\n\n') }),
             ...(approvalsOfUser ? codexUserApprovals(user) : {}),
-            ...(fixedSandbox === undefined ? codexUserSandbox(user, params.config, sandbox === undefined)
+            ...(fixedSandbox === undefined ? codexUserSandbox(user, config, sandbox === undefined)
               : scopedSandbox !== undefined || input.manifest.sessionRef !== undefined ? { sandbox: fixedSandbox } : {}),
           };
           return withCodexMcpToolGrants(

@@ -1323,8 +1323,10 @@ sandbox to rely on as a hard boundary, and the SDK applies none
   `danger-full-access`. `DaemonConfig.codexSandbox` can select `read-only` or
   `workspace-write`, or `inherit` to add no sandbox. That sandbox is Codex's own
   mechanism, not one this SDK verifies. On Windows Codex has none without
-  `windows.sandbox` in the user's configuration: it asks before each command and
-  each file change, also in the working folder, and each is refused.
+  `windows.sandbox` in the user's configuration, so it would ask before each
+  command. With `runWithoutAsking` off the SDK then chooses `unelevated`. That
+  keeps writes inside the working folder, but it does not keep a command from
+  the network. `inherit` adds no such value.
 - **pi** pre-trusts the session cwd and loads the user's extensions and
   skills. It has no sandbox.
 

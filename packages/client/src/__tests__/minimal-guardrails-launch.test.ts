@@ -10,6 +10,7 @@ import { createEnvelope } from '@byok-sdk/protocol';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import type { SpawnFn } from '../adapters/claude/claude-adapter';
 import { CodexAdapter, type CodexAdapterOptions } from '../adapters/codex/codex-adapter';
+import { windowsSandboxConfig } from '../adapters/codex/windows-sandbox';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import type { Session } from '../types';
@@ -234,7 +235,7 @@ describe('Codex sandbox', () => {
     const session = await startPreparedOperation(adapter, { target: { lane: 'auto' }, instruction: 'hello', ...(resume ? { sessionRef: 'fake-thread-1' } : {}) }, {
       workspaceDir, ...(home === undefined ? {} : { agentHome: workspaceDir }), ...turn,
       env: { PATH: process.env.PATH, HOME: os.homedir(), FAKE_CODEX_RPC_RECEIPT: receipt,
-        FAKE_CODEX_USER_CONFIG: JSON.stringify(user), FAKE_CODEX_PROJECT_CONFIG: JSON.stringify(project) },
+        FAKE_CODEX_USER_CONFIG: JSON.stringify({ windows: { sandbox: 'elevated' }, ...user }), FAKE_CODEX_PROJECT_CONFIG: JSON.stringify(project) },
     });
     sessions.push(session);
     await drainTurn(session);
@@ -264,6 +265,15 @@ describe('Codex sandbox', () => {
       { argv: ['sandbox_mode="read-only"'], open: { sandbox: 'read-only', approvalPolicy: 'never' } }],
   ])('gives Codex %s', async (_name, options, expected) => {
     expect(await launch(options)).toEqual(expected);
+  });
+
+  it('gives Codex a Windows sandbox only where the user chose none and has a say', async () => {
+    expect(windowsSandboxConfig({}, 'win32')).toEqual({ 'windows.sandbox': 'unelevated' });
+    expect(windowsSandboxConfig({ windows: { sandbox: 'elevated' } }, 'win32')).toEqual({});
+    expect(windowsSandboxConfig({}, 'linux')).toEqual({});
+    const none = { windows: {} };
+    expect((await launch({ user: none })).open).toEqual({ ...WORKING_FOLDER, config: { ...windowsSandboxConfig(none), ...WORKING_FOLDER.config } });
+    expect((await launch({ user: none, sandbox: 'inherit' })).open).toEqual(OF_USER);
   });
 
   // Codex restores each value that a resume does not name from the saved session.
