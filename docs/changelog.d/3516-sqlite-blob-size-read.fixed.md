@@ -1,0 +1,1 @@
+- **Fixed (server, #3516).** The SQLite blob store no longer loads the stored content to report the size of an upload, or to check the size and hash of new bytes.
