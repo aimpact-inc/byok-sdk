@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "packages": {
-    "@byok-sdk/core": { "priorPublication": "existing", "previousLatest": "0.56.0" },
-    "@byok-sdk/protocol": { "priorPublication": "existing", "previousLatest": "0.56.0" },
-    "@byok-sdk/server": { "priorPublication": "existing", "previousLatest": "0.56.0" },
-    "@byok-sdk/cloud": { "priorPublication": "existing", "previousLatest": "0.56.0" },
-    "@byok-sdk/client": { "priorPublication": "existing", "previousLatest": "0.56.0" },
-    "@byok-sdk/cloud-dataplane": { "priorPublication": "existing", "previousLatest": "0.56.0" },
-    "@byok-sdk/market-data": { "priorPublication": "existing", "previousLatest": "0.56.0" },
-    "@byok-sdk/bot-collaboration": { "priorPublication": "existing", "previousLatest": "0.56.0" },
-    "@byok-sdk/watch-worker": { "priorPublication": "existing", "previousLatest": "0.56.0" },
-    "@byok-sdk/keys": { "priorPublication": "existing", "previousLatest": "0.56.0" }
+    "@byok-sdk/core": { "priorPublication": "existing", "previousLatest": "0.57.0" },
+    "@byok-sdk/protocol": { "priorPublication": "existing", "previousLatest": "0.57.0" },
+    "@byok-sdk/server": { "priorPublication": "existing", "previousLatest": "0.57.0" },
+    "@byok-sdk/cloud": { "priorPublication": "existing", "previousLatest": "0.57.0" },
+    "@byok-sdk/client": { "priorPublication": "existing", "previousLatest": "0.57.0" },
+    "@byok-sdk/cloud-dataplane": { "priorPublication": "existing", "previousLatest": "0.57.0" },
+    "@byok-sdk/market-data": { "priorPublication": "existing", "previousLatest": "0.57.0" },
+    "@byok-sdk/bot-collaboration": { "priorPublication": "existing", "previousLatest": "0.57.0" },
+    "@byok-sdk/watch-worker": { "priorPublication": "existing", "previousLatest": "0.57.0" },
+    "@byok-sdk/keys": { "priorPublication": "existing", "previousLatest": "0.57.0" }
   }
 }
