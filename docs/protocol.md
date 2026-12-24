@@ -4244,6 +4244,11 @@ runtime appears in `runtimeUnavailable` with `cause: 'version_blocked'` and
 
 `runtimeUnavailable` carries failure types from `RUNTIME_UNAVAILABLE_CAUSES`
 (§3.2) and the corresponding retryability reported by `task.decline`.
+An installed runtime marked `onlyWithoutAsking` (such as agy, Grok or OpenCode)
+appears in `runtimeUnavailable` with `cause: 'needs_user_consent'` and
+`retryable: false` while `DaemonConfig.runWithoutAsking` is off; an executor
+whose adapter still serves a read-only `tools-off` coordinator (agy on macOS)
+remains in `harnesses` as well so its main chat passes enqueue admission.
 `readRuntimeUnavailableCause` gives an unrecognized cause the `unknown` kind
 and preserves its raw token. Both arrays use `HarnessId` and allow at most
 64 entries with unique IDs. Optional fields are unknown when omitted. The

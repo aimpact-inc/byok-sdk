@@ -17,7 +17,7 @@ import { terminalIdentity } from '../terminal-identity.js';
 import { assertJournalEnvelopeProtocol } from '../daemon-errors.js';
 import { resultReplyFailureFromState } from '../result-reply-failure.js';
 import { loginShellSnapshot, serviceEnvironmentStatus } from '../../login-shell-environment.js';
-import { detectRuntimes } from './support.js';
+import { detectRuntimes, presentRunWithoutAsking } from './support.js';
 import { agentMemoryBackendProof, initializeAgentMemoryBackend } from './services.js';
 import { recordRuntimeVersionChanges } from '../runtime-versions-store.js';
 import { BlobClient } from '../blob-client.js';
@@ -247,8 +247,9 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
   daemonState.blobLifecycleAbort = new AbortController();
   // Configuration errors stay synchronous to start; only the volume barrier is background work.
   await initializeAgentMemoryBackend(daemonScope);
-  const [{ harnesses, observations, runtimeUnavailable }, blobClient] = await Promise.all([
-    detectRuntimes(adapters, config.runtimeAllowlist),
+  const runWithoutAsking = presentRunWithoutAsking(config.runWithoutAsking);
+  const [{ harnesses, observations, runtimeUnavailable, scanned }, blobClient] = await Promise.all([
+    detectRuntimes(adapters, config.runtimeAllowlist, undefined, runWithoutAsking),
     Promise.resolve(new BlobClient(config.serverUrl, daemonState.auth, { signal: daemonState.blobLifecycleAbort.signal })),
   ]);
   // #1103 §2.6: compare this run with the stored baseline before replacing
@@ -267,13 +268,14 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     ...(versionChanges.get(observation.id) === undefined ? {} : { versionChange: versionChanges.get(observation.id)! }),
   }));
   observer.noteRuntimesDetected(daemonState.runtimeObservations.map(observation => ({ ...observation })));
+  daemonState.detectedRuntimeScan = scanned;
   daemonState.detectedHarnessFacts = harnesses;
   daemonState.detectedRuntimeUnavailable = runtimeUnavailable;
   // Startup reads readiness; only the run-owned background scheduler may probe.
   const agentMemoryBackend = agentMemoryBackendProof(daemonScope).backend;
   return {
     record, activeJournal, activePressureEngine, journalIdentity, resultReplyRecoveryTasks,
-    sealedRun, recoveredHeldOffers, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend,
+    sealedRun, recoveredHeldOffers, recordRecoveryFailure, harnesses, runtimeUnavailable, runWithoutAsking, blobClient, agentMemoryBackend,
   };
 }
 

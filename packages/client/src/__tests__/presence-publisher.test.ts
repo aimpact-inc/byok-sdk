@@ -12,6 +12,12 @@ import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { startRealCloud, type RealCloudHandle } from './fixtures/real-cloud';
 import { TestServer } from './fixtures/test-server';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
+import { AgyAdapter } from '../adapters/antigravity/agy-adapter';
+import { GrokAdapter } from '../adapters/grok/grok-adapter';
+import { OpenCodeAdapter } from '../adapters/opencode/opencode-adapter';
+import { freezeRuntimeAdapterDescriptor } from '../types';
+import { AgentExecutionInputSchema } from '../../../cloud/src/index';
+import { freshTestAgentRef } from './fixtures/test-agent';
 
 async function tmpDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -256,6 +262,76 @@ describe('PresencePublisher', () => {
     expect(degraded).toHaveLength(1);
     publisher.stop();
   });
+
+  it('waits only the remaining minimumIntervalMs on restart after a recent beat, and retries 429 at minimumIntervalMs', async () => {
+    let requests = 0;
+    const statusQueue = [200, 429, 200];
+    globalThis.fetch = (async () => {
+      requests += 1;
+      return new Response('{}', { status: statusQueue.shift() ?? 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof globalThis.fetch;
+
+    const degraded: string[] = [];
+    const publisher = new PresencePublisher({
+      serverUrl: 'https://example.test',
+      auth: stubAuth(),
+      intervalMs: 30_000,
+      minimumIntervalMs: 5_000,
+      onDegraded: (reason) => degraded.push(reason),
+    });
+    publisher.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requests).toBe(1);
+
+    // Restarting 1s after a successful publish defers to the 5s throttle floor rather than waiting 30s.
+    await vi.advanceTimersByTimeAsync(1_000);
+    publisher.stop();
+    publisher.start();
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(requests).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(requests).toBe(2);
+    expect(degraded).toEqual(['presence heartbeat failed: HTTP 429']);
+
+    // A 429 retries at minimumIntervalMs (5s) instead of waiting the 30s heartbeat cadence.
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(requests).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(requests).toBe(3);
+    publisher.stop();
+  });
+
+  it('publishes again after an in-flight beat when restarted mid-request', async () => {
+    const firstResponse = Promise.withResolvers<Response>();
+    const bodies: unknown[] = [];
+    let state = 'before';
+    globalThis.fetch = (async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return bodies.length === 1 ? firstResponse.promise : jsonOk();
+    }) as typeof globalThis.fetch;
+
+    const publisher = new PresencePublisher({
+      serverUrl: 'https://example.test',
+      auth: stubAuth(),
+      intervalMs: 30_000,
+      minimumIntervalMs: 5_000,
+      getConfiguredToolsets: () => [state],
+    });
+    publisher.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(bodies).toEqual([{ level: 'online', configuredToolsets: ['before'] }]);
+
+    state = 'after';
+    publisher.stop();
+    publisher.start();
+    firstResponse.resolve(jsonOk());
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(bodies).toEqual([
+      { level: 'online', configuredToolsets: ['before'] },
+      { level: 'online', configuredToolsets: ['after'] },
+    ]);
+    publisher.stop();
+  });
 });
 
 /**
@@ -395,6 +471,116 @@ describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
       expect((await handle.readTaskAttempt(offer.taskId))?.status).toBe('complete');
     });
     expect(presenceRequests).toEqual([]);
+  }, 20000);
+
+  it('reports needs_user_consent while runWithoutAsking is off, keeps macOS agy main chat accepted, and refreshes presence promptly on toggle (#3563)', async () => {
+    cloud = await startRealCloud({
+      productId: 'test-product',
+      longPollHoldMs: 200,
+      mailboxFallbackMs: 20,
+      presenceTtlMs: 90_000,
+      presenceMinimumIntervalMs: 20,
+    });
+    const withDescriptor = (id: string, descriptor: ReturnType<typeof freezeRuntimeAdapterDescriptor>) => {
+      const stub = new StubRuntimeAdapter(id);
+      Object.defineProperty(stub, 'descriptor', { value: descriptor });
+      return stub;
+    };
+    const pi = new StubRuntimeAdapter('pi');
+    const agy = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator: 'tools-off' }));
+    const grok = withDescriptor('grok', freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }));
+    const opencode = withDescriptor('opencode', freezeRuntimeAdapterDescriptor({
+      ...new OpenCodeAdapter({ models: ['fixture/model'] }).descriptor, platforms: [process.platform],
+    }));
+
+    let consent = false;
+    const storeDir = await tmpDir('byok-presence-consent-');
+    daemon = createDaemonWithAdapters(
+      {
+        storage: { scratchRoot: testScratchRoot() },
+        localAgentRelease: { version: '0.0.0-test' },
+        productName: 'Consent Test',
+        productId: 'test-product',
+        serverUrl: cloud.url,
+        agentHome: testAgentHomeConfig(),
+        agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
+        runWithoutAsking: () => consent,
+        storeDir,
+        // Real 30s heartbeat proves toggles refresh promptly rather than waiting for the periodic heartbeat or 60s scan.
+        presence: { intervalMs: 30_000, minimumIntervalMs: 50, ttlMs: 90_000 },
+      },
+      [pi, agy, grok, opencode],
+      { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } },
+    );
+    const pairing = await cloud.createPairingCode();
+    const record = await daemon.pair(pairing.code);
+    await daemon.start();
+
+    const handle = cloud;
+    await vi.waitFor(async () => {
+      const hints = await handle.listPresence();
+      expect(hints).toHaveLength(1);
+      expect(hints[0]?.harnesses?.map(h => h.id)).toEqual(['pi', 'agy']);
+      expect(hints[0]?.runtimeUnavailable).toEqual([
+        { id: 'agy', cause: 'needs_user_consent', retryable: false },
+        { id: 'grok', cause: 'needs_user_consent', retryable: false },
+        { id: 'opencode', cause: 'needs_user_consent', retryable: false },
+      ]);
+    }, { timeout: 5_000 });
+
+    // Negative: agy's read-only main chat on macOS (`coordinator: 'tools-off'`) is still accepted at enqueue and claimed while off.
+    const mainChatTaskId = globalThis.crypto.randomUUID();
+    await handle.cloud.submitAgentExecution(handle.tenant, AgentExecutionInputSchema.parse({
+      taskId: mainChatTaskId,
+      deviceId: record.deviceId,
+      payload: {
+        instruction: 'main chat while consent is off',
+        coordinator: true,
+        target: { lane: 'harness', harnessId: 'agy', selection: { mode: 'device-default' } },
+        agentRef: freshTestAgentRef(),
+        session: { mode: 'fresh' },
+        egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+        terminalProjection: { mode: 'none' },
+      },
+    }));
+    await vi.waitFor(() => expect(agy.sessions).toHaveLength(1), { timeout: 5_000 });
+    agy.sessions[0]!.emit({ type: 'turn_end' });
+    await vi.waitFor(async () => {
+      expect((await handle.readTaskAttempt(mainChatTaskId))?.status).toBe('complete');
+    }, { timeout: 5_000 });
+
+    // Grok is not in harnesses while off, so cloud enqueue rejects it before reaching the device.
+    await expect(handle.submitFreshAgent(record.deviceId, { instruction: 'grok while off', harnessId: 'grok' }))
+      .rejects.toThrow(/does not advertise the requested harness/);
+
+    // Turning the setting on publishes all three as available without restarting the daemon or waiting 30s/60s.
+    consent = true;
+    await vi.waitFor(async () => {
+      const hints = await handle.listPresence();
+      expect(hints).toHaveLength(1);
+      expect(hints[0]?.harnesses?.map(h => h.id)).toEqual(['pi', 'agy', 'grok', 'opencode']);
+      expect(hints[0]?.runtimeUnavailable).toEqual([]);
+    }, { timeout: 5_000 });
+
+    const grokOffer = await handle.submitFreshAgent(record.deviceId, { instruction: 'grok after consent', harnessId: 'grok' });
+    await vi.waitFor(() => expect(grok.sessions).toHaveLength(1), { timeout: 5_000 });
+    grok.sessions[0]!.emit({ type: 'turn_end' });
+    await vi.waitFor(async () => {
+      expect((await handle.readTaskAttempt(grokOffer.taskId))?.status).toBe('complete');
+    }, { timeout: 5_000 });
+
+    // Turning it back off promptly restores needs_user_consent on presence.
+    consent = false;
+    await vi.waitFor(async () => {
+      const hints = await handle.listPresence();
+      expect(hints).toHaveLength(1);
+      expect(hints[0]?.harnesses?.map(h => h.id)).toEqual(['pi', 'agy']);
+      expect(hints[0]?.runtimeUnavailable).toEqual([
+        { id: 'agy', cause: 'needs_user_consent', retryable: false },
+        { id: 'grok', cause: 'needs_user_consent', retryable: false },
+        { id: 'opencode', cause: 'needs_user_consent', retryable: false },
+      ]);
+    }, { timeout: 5_000 });
   }, 20000);
 });
 

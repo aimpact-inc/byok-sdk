@@ -77,6 +77,11 @@ export const RUNTIME_UNAVAILABLE_CAUSES = Object.freeze([
    * (on Windows: no symbolic links without Developer Mode or an administrator).
    */
   'agent_user_context_unavailable',
+  /**
+   * The runtime may run tool calls without asking (`onlyWithoutAsking`), and
+   * the user on this device has not enabled `DaemonConfig.runWithoutAsking`.
+   */
+  'needs_user_consent',
 ] as const);
 
 /** One append-only `runtime_unavailable` cause. */

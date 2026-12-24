@@ -545,10 +545,13 @@ export async function pickAdapter(
     const unmet = unmetRequirements(descriptor, requirements);
 
     const harness = advertised.find(harness => harness.id === requestedRuntime);
-    if (harness?.capabilities.selectionModes.includes(target.selection.mode)
-      && (harnessSelectionNeedsModel(target.selection, harness.capabilities.defaultModelModes)
+    if ((harness?.capabilities.selectionModes ?? descriptor.selectionModes).includes(target.selection.mode)
+      && ((harness !== undefined && harnessSelectionNeedsModel(target.selection, harness.capabilities.defaultModelModes))
         || harnessSelectionNeedsModel(target.selection, descriptor.defaultModelModes))) {
       return { ok: false, code: 'invalid_request', reason: 'the requested harness selection requires a model ID', retryable: false };
+    }
+    if (withheld(descriptor) && descriptorSupportsTarget(descriptor, target) && unmet.length === 0) {
+      return withheldRuntime(requestedRuntime);
     }
     if (harness === undefined || !harnessSupportsTarget(harness, target) || !descriptorSupportsTarget(descriptor, target)) {
       const requested = target.serviceTier === undefined ? 'selection or effort' : 'selection or service tier';
@@ -561,7 +564,6 @@ export async function pickAdapter(
         retryable: false,
       };
     }
-    if (withheld(descriptor)) return withheldRuntime(requestedRuntime);
     const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
     // A Host-configured block is the one diagnostic verdict that changes
     // admission (#1103): decline this runtime non-retryably before claim.

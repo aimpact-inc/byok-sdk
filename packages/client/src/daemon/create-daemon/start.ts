@@ -15,19 +15,36 @@ import { composeStartRunnerDeps } from './start-runner.js';
 import { composeStartEnvelopes } from './start-envelopes.js';
 import { createStartConnection } from './start-connection.js';
 import { composeHeldOffers } from './held-offers.js';
-import { detectRuntimes } from './support.js';
+import { detectRuntimes, presentRunWithoutAsking, projectHarnessInventory } from './support.js';
 import { abortableSleep } from '../../util/timer-delay.js';
 
 const HARNESS_SCAN_INTERVAL_MS = 60_000;
+const RUN_WITHOUT_ASKING_WATCH_INTERVAL_MS = 250;
+
+function applyHarnessInventory(scope: DaemonScope): void {
+  const { config, daemonState } = scope;
+  const connection = daemonState.connection;
+  if (connection === undefined) return;
+  const { harnesses, runtimeUnavailable } = projectHarnessInventory(
+    daemonState.detectedRuntimeScan,
+    presentRunWithoutAsking(config.runWithoutAsking),
+  );
+  daemonState.detectedHarnessFacts = harnesses;
+  daemonState.detectedRuntimeUnavailable = runtimeUnavailable;
+  const imagesChanged = scope.setHelloCapability(INPUT_IMAGES_CAPABILITY, harnesses.some(({ capabilities }) => capabilities.images !== false));
+  const tierChanged = scope.setHelloCapability(HARNESS_SERVICE_TIER_CAPABILITY, harnesses.some(({ capabilities }) => capabilities.serviceTier === true));
+  const accountsChanged = scope.setHelloCapability(RUNTIME_ACCOUNTS_CAPABILITY, harnesses.some(({ capabilities }) => capabilities.accounts === true));
+  const inventoryChanged = connection.updateHarnessInventory(harnesses, runtimeUnavailable);
+  if ((imagesChanged || tierChanged || accountsChanged) && !inventoryChanged) connection.refreshHello();
+}
 
 async function refreshHarnessInventory(scope: DaemonScope, signal: AbortSignal): Promise<void> {
   const { adapters, config, daemonState } = scope;
-  const connection = daemonState.connection!;
   while (!signal.aborted) {
     await abortableSleep(HARNESS_SCAN_INTERVAL_MS, signal);
     if (signal.aborted) return;
     try {
-      const scan = await detectRuntimes(adapters, config.runtimeAllowlist, signal);
+      const scan = await detectRuntimes(adapters, config.runtimeAllowlist, signal, presentRunWithoutAsking(config.runWithoutAsking));
       if (signal.aborted) return;
       const environment = serviceEnvironmentStatus();
       if (environment.source !== daemonState.resolvedEnvironment.source) {
@@ -41,16 +58,28 @@ async function refreshHarnessInventory(scope: DaemonScope, signal: AbortSignal):
         const versionChange = prior?.version === observation.version ? prior?.versionChange : undefined;
         return Object.freeze({ ...observation, ...(versionChange === undefined ? {} : { versionChange }) });
       });
-      daemonState.detectedHarnessFacts = scan.harnesses;
-      daemonState.detectedRuntimeUnavailable = scan.runtimeUnavailable;
-      const imagesChanged = scope.setHelloCapability(INPUT_IMAGES_CAPABILITY, scan.harnesses.some(({ capabilities }) => capabilities.images !== false));
-      const tierChanged = scope.setHelloCapability(HARNESS_SERVICE_TIER_CAPABILITY, scan.harnesses.some(({ capabilities }) => capabilities.serviceTier === true));
-      const accountsChanged = scope.setHelloCapability(RUNTIME_ACCOUNTS_CAPABILITY, scan.harnesses.some(({ capabilities }) => capabilities.accounts === true));
-      const inventoryChanged = connection.updateHarnessInventory(scan.harnesses, scan.runtimeUnavailable);
-      if ((imagesChanged || tierChanged || accountsChanged) && !inventoryChanged) connection.refreshHello();
+      daemonState.detectedRuntimeScan = scan.scanned;
+      applyHarnessInventory(scope);
     } catch {
       if (!signal.aborted) console.warn('[byok/client] executor inventory scan failed');
     }
+  }
+}
+
+/**
+ * Re-project the last runtime scan soon after a dynamic `runWithoutAsking`
+ * callback flips, without waiting for the 60 s executable scan.
+ */
+async function watchRunWithoutAsking(scope: DaemonScope, initial: boolean, signal: AbortSignal): Promise<void> {
+  const { config } = scope;
+  let last = initial;
+  while (!signal.aborted) {
+    const next = presentRunWithoutAsking(config.runWithoutAsking);
+    if (next !== last) {
+      last = next;
+      applyHarnessInventory(scope);
+    }
+    await abortableSleep(RUN_WITHOUT_ASKING_WATCH_INTERVAL_MS, signal);
   }
 }
 
@@ -83,7 +112,7 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   if (run === undefined) return;
   const {
     record, activeJournal, activePressureEngine, journalIdentity, resultReplyRecoveryTasks,
-    sealedRun, recoveredHeldOffers, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend,
+    sealedRun, recoveredHeldOffers, recordRecoveryFailure, harnesses, runtimeUnavailable, runWithoutAsking, blobClient, agentMemoryBackend,
   } = run;
   const {
     capabilities, agentHomeProjectionCompletion, handleRemoteInputPreparation, opened,
@@ -131,6 +160,10 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   }
   await daemonState.connection.start();
   void refreshHarnessInventory(daemonScope, daemonState.blobLifecycleAbort!.signal);
+  if (typeof config.runWithoutAsking === 'function'
+    && daemonScope.adapters.some(adapter => adapter.descriptor.onlyWithoutAsking === true)) {
+    void watchRunWithoutAsking(daemonScope, runWithoutAsking, daemonState.blobLifecycleAbort!.signal);
+  }
   daemonState.daemonStarted = true;
   } catch (err) {
     // A failed start opens no session: its teardown settles a queued

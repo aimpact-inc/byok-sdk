@@ -127,7 +127,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     vi.spyOn(opencode, 'descriptor', 'get').mockReturnValue({ ...descriptor, platforms: [process.platform] });
     vi.spyOn(opencode, 'detect').mockResolvedValue({ kind: 'available' });
     const prepare = vi.spyOn(opencode, 'prepare');
-    await setup([opencode]);
+    await setup([opencode], { runWithoutAsking: true });
     const hello = await server.waitFor(envelope => envelope.type === 'conn.hello');
     expect(hello.payload).toMatchObject({ harnesses: expect.arrayContaining([expect.objectContaining({ id: 'opencode', capabilities: expect.objectContaining({ selectionModes: ['adapter-model'] }) })]) });
     const taskId = 'auto-explicit-model';

@@ -3360,7 +3360,8 @@
             "runtime_not_configured",
             "runtime_not_allowed",
             "none_available",
-            "agent_user_context_unavailable"
+            "agent_user_context_unavailable",
+            "needs_user_consent"
           ]
         },
         {

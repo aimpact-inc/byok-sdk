@@ -52,6 +52,9 @@ const RETRYABLE_BY_CAUSE = Object.freeze({
   none_available: true,
   // Another device may allow the symbolic links the SDK-owned home needs.
   agent_user_context_unavailable: true,
+  // The runtime needs the user on this device to enable `runWithoutAsking`;
+  // re-offering does not change that choice.
+  needs_user_consent: false,
 } satisfies Record<RuntimeUnavailableCause, boolean>);
 
 /** The retryable default for `cause`; the one table every decline path uses. */

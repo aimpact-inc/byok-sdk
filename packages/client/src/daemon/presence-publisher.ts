@@ -114,8 +114,12 @@ export interface PresencePublisherOptions {
 export class PresencePublisher {
   private readonly url: URL;
   private readonly intervalMs: number;
+  private readonly minimumIntervalMs: number;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running = false;
+  private inFlight = false;
+  private pendingRefresh = false;
+  private lastPublishedAt: number | undefined;
   /** Set once a revoked device is observed. Terminal: `start()` will not restart this instance. */
   private stoppedPermanently = false;
 
@@ -128,36 +132,64 @@ export class PresencePublisher {
     // error at the publish site.
     assertPresenceHeartbeatCadence({ intervalMs, ttlMs, minimumIntervalMs });
     this.intervalMs = intervalMs;
+    this.minimumIntervalMs = minimumIntervalMs;
     this.url = new URL(BYOK_PRESENCE_PATH, toHttpBase(opts.serverUrl));
   }
 
-  /** Publishes immediately, then every `intervalMs`. Idempotent; a no-op after a permanent stop. */
+  /** Publishes immediately (or at the throttle boundary after a recent beat), then every `intervalMs`. Idempotent; a no-op after a permanent stop. */
   start(): void {
     if (this.running || this.stoppedPermanently) return;
     this.running = true;
-    void this.beat();
+    this.scheduleSoon();
   }
 
   /** Stops the cadence. Idempotent, and the only "offline" signal this producer emits — the hint's TTL does the rest. */
   stop(): void {
     this.running = false;
+    this.pendingRefresh = false;
     if (this.timer !== undefined) {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
   }
 
-  private schedule(): void {
+  private remainingMinimumIntervalMs(): number {
+    if (this.lastPublishedAt === undefined) return 0;
+    const elapsed = Math.max(0, Date.now() - this.lastPublishedAt);
+    return elapsed >= this.minimumIntervalMs ? 0 : this.minimumIntervalMs - elapsed;
+  }
+
+  private scheduleSoon(): void {
+    if (!this.running) return;
+    if (this.inFlight) {
+      this.pendingRefresh = true;
+      return;
+    }
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+    const waitMs = this.remainingMinimumIntervalMs();
+    if (waitMs === 0) {
+      void this.beat();
+      return;
+    }
+    this.schedule(waitMs);
+  }
+
+  private schedule(delayMs = this.intervalMs): void {
     if (!this.running) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.beat();
-    }, this.intervalMs);
+    }, delayMs);
     this.timer.unref?.();
   }
 
   private async beat(): Promise<void> {
-    if (!this.running) return;
+    if (!this.running || this.inFlight) return;
+    this.inFlight = true;
+    let retryAfterMs: number | undefined;
     try {
       const configuredToolsets = this.opts.getConfiguredToolsets?.();
       const response = await authedFetch(
@@ -185,7 +217,12 @@ export class PresencePublisher {
         },
         this.opts.auth,
       );
-      if (!response.ok) {
+      if (response.ok) {
+        this.lastPublishedAt = Date.now();
+      } else {
+        if (response.status === 429 && this.minimumIntervalMs > 0) {
+          retryAfterMs = this.minimumIntervalMs;
+        }
         // Also a 401 that survived `authedFetch`'s one renewal+retry: only
         // `AuthManager` decides that a device is revoked, and the next beat's
         // renewal finds out. Retried on the next beat rather than escalated.
@@ -197,8 +234,16 @@ export class PresencePublisher {
         return;
       }
       this.opts.onDegraded?.(`presence heartbeat failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      this.inFlight = false;
     }
-    this.schedule();
+    if (!this.running) return;
+    if (this.pendingRefresh) {
+      this.pendingRefresh = false;
+      this.scheduleSoon();
+      return;
+    }
+    this.schedule(retryAfterMs ?? this.intervalMs);
   }
 
   private stopPermanently(reason: string): void {
