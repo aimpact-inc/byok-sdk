@@ -1575,8 +1575,8 @@ constructor.
   option. A writer gets `allow_once`. A `memory-reader` gets `allow_once` for
   reads, `reject_once` for a write below the home outside its run directory,
   and `allow_once` otherwise. agy ends the turn after `reject_once`, so that
-  Attempt fails as non-retryable `semantic`. On agy 1.6.1 (macOS arm64, BYOK
-  lane) a `memory-reader`'s `write_file` below its home sends no request at
+  Attempt fails as non-retryable `semantic`. On agy 1.6.1 and 1.6.3 (macOS
+  arm64, BYOK lane) a `memory-reader`'s `write_file` below its home sends no request at
   all, with or without `--add-dir`, whether or not the home sits in a Git
   repository (`agy.folders.readerHomeWrite`), so the terminal memory audit is
   the control there (ADR-057). `run_command` is never asked. `auto` is declined

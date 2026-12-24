@@ -4,7 +4,9 @@
 
 本记录原先只做资格验证，不改适配器、准入、能力声明、auto、tools-off、原生权限或用户许可。启用改动见文末「2026-12-24 启用」一节。[#2874](https://github.com/aimpact-inc/byok-sdk/issues/2874) 继续跟踪原生权限。
 
-## 结论
+## 结论（2026-12-19 状态）
+
+第 1、6 条已被 #2874 的启用改变，现状见「2026-12-24 启用」。
 
 1. 产品路径今天只给 agy 一个目录：Host 的第一个写入资源目录（投影成本次运行的 Git worktree）就是 agy 的 cwd，argv 里没有 `--add-dir`。实测 `pwd` 等于该目录，路径含空格也成立。
 2. agy 1.5.25（Linux x64 与 macOS arm64）和 1.6.1（macOS arm64，`acp --process-per-session`）在 `--add-dir` 下均保留 `session/new.cwd`，续接也保留。这与 [1.5.30 macOS arm64 记录](2026-12-17-2874-agy-acp-approvals.md)及本次 1.6.0 / 1.6.1 macOS arm64 的 `acp` 单进程、`--process-per-session` 对比一致；OAR 对 1.5.0 的“附加目录替换 cwd”拒绝说明已不适用于最低支持版本。
@@ -128,7 +130,7 @@ acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>
 
 ## 2026-12-24 启用（#2874）
 
-基线 `9b887c7e3`，改动提交 `8b013f7c7`、`2f60a2c31`。环境：`darwin arm64`（`Darwin 25.5.0`）、Node `v24.22.1`、Bun `1.5.0`。agy 经 [安装脚本](../../scripts/ci/runtime-contract-install.mjs) 装入会话临时目录：`minimum` 报告 `1.6.1`（SHA-512 校验归档），`latest` 报告 `1.6.3`。命令同上（`-t 'agy\.folders'`），全部走 loopback Gemini 提供方和合成密钥，无 Google 登录，无费用。
+基线 `9b887c7e3`。环境：`darwin arm64`（`Darwin 25.5.0`）、Node `v24.22.1`、Bun `1.5.0`。agy 经 [安装脚本](../../scripts/ci/runtime-contract-install.mjs) 装入会话临时目录：`minimum` 报告 `1.6.1`（SHA-512 校验归档），`latest` 报告 `1.6.3`。命令同上（`-t 'agy\.folders'`），全部走 loopback Gemini 提供方和合成密钥，无 Google 登录，无费用。
 
 - `latest`（`1.6.3`）：`5 passed | 23 skipped (28)`，耗时 `35.52s`。
 - `minimum`（`1.6.1`）：`5 passed | 23 skipped (28)`，耗时 `36.12s`。
@@ -138,6 +140,7 @@ acp --dangerously-skip-permissions --process-per-session --gemini-dir <agy-home>
 - 第一个投影成运行目录内 worktree 的 Git 写入目录是 cwd，续接因此仍找到会话保存的 cwd。非 Git 目录从不当 cwd（技能暂存在 cwd 的 `.agents/skills`），没有 Git 写入目录时 cwd 是运行目录。
 - 其余写入目录按 Host 顺序经 `--add-dir` 传入。SDK 只用现有准入校验这些值（绝对路径、realpath、目录、不在 Agent home 内也不是它的祖先）；agy 自己仍静默接受不存在、相对和文件路径（见下表）。
 - 写入目录和读目录都不再要求 Git 根，Git 仓库的子目录也可以。读目录与 Claude Code、Codex 一样不传给运行时。
+- 非 Git 写入目录（含 Git 仓库的子目录）不投影，停在原路径，写入直接落到用户文件里，没有 worktree 隔离。Claude Code（`additionalDirectories`）和 Codex（`workspace-write` 可写根目录）对同一目录也拿原路径，由各自的原生沙盒把写入限在「运行目录 + 资源目录」；并发由 `main` 提示词约束为同一时刻只派一个线程修改，不设硬锁（ADR-057 D2）。agy 在 `--dangerously-skip-permissions` 下没有这层沙盒，本来就能写操作系统用户可写的任何路径，所以接受非 Git 目录不扩大它的写入范围，只让它知道这些目录；并发约束与另两个运行时相同。
 - 续接时第一个 Git 写入目录变了，启动以 `non-retryable`、`failure.class: invalid_request` 拒绝，原因固定为 `the session was saved in a different directory and this runtime resumes it only there`，不含路径。该分类在共享的 OAR 启动分类器里，dsh、OpenCode、grok 的同类拒绝也一起去掉了路径。
 
 argv 投影（脱敏，两个版本相同）：
