@@ -2363,6 +2363,7 @@ export declare class AuthManager {
     private lastRenewedAt;
     private nearExpiryRenewals;
     private lastClockSkew;
+    private refusal;
     private readonly credentials;
     private readonly requestDeadlineMs;
     constructor(opts: AuthManagerOptions);
@@ -2383,6 +2384,7 @@ export declare class AuthManager {
     private doRenew;
     private exchangeToken;
     private readUnauthorized;
+    private refuseRenewal;
     private backOff;
     private loseBinding;
     private underEnrollmentGate;

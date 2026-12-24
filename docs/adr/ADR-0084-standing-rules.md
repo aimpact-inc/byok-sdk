@@ -8,6 +8,8 @@ appliesTo:
 
 # ADR-0084：长期免确认规则（Standing Rules）
 
+> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：决策 2，长期免确认规则认什么。改完之前本文仍是现状。
+
 追踪 [#3049](https://github.com/aimpact-inc/byok-sdk/issues/3049)（第 7 项「同类只批一次」）。
 
 ## 决策

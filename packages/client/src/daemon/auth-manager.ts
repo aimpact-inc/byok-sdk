@@ -34,15 +34,16 @@ import {
   PairingSupersededError,
 } from './daemon-errors.js';
 import { generateDeviceKeyPair, exportPrivateKeyPem, importPrivateKeyPem, publicKeyOfPrivateKeyPem, signNonce } from './device-keys.js';
+import { backoffCeilingMs } from './deterministic-jitter.js';
 import { toHttpBase } from './url.js';
 import { MAX_TIMER_DELAY_MS } from '../util/timer-delay.js';
 
 /**
  * Thrown when the server has revoked this device (protocol §6.3): a
  * `/byok/challenge` or `/byok/token` 401 with the typed
- * `device_not_registered` body, or an untyped 401 that one rechecked exchange
- * met again. The only recourse is a fresh `/byok/pair` — callers must surface
- * a clear "re-pair needed" state and must NOT retry the renewal in a loop.
+ * `device_not_registered` body. The only recourse is a fresh `/byok/pair` —
+ * callers must surface a clear "re-pair needed" state and must NOT retry the
+ * renewal in a loop.
  */
 export class DeviceRevokedError extends Error {
   constructor(message = 'device has been revoked by the server; re-pair required') {
@@ -52,9 +53,22 @@ export class DeviceRevokedError extends Error {
 }
 
 /**
+ * Thrown when a renewal, and its one recheck, met a 401 without the typed
+ * `device_not_registered` body. A proxy, a bad signature and a lost nonce race
+ * look the same, so the device stays paired; the caller retries on its own
+ * schedule, and {@link AuthManager} sends nothing before its pause ends.
+ */
+export class TokenRenewalRefusedError extends Error {
+  constructor(readonly route: 'challenge' | 'token') {
+    super(`token renewal (${route}) was refused: HTTP 401 without the device_not_registered code`);
+    this.name = 'TokenRenewalRefusedError';
+  }
+}
+
+/**
  * Thrown when the local AuthManager deadline or shutdown cancels its own
  * in-flight request. This is deliberately distinct from `DeviceRevokedError`:
- * only an actual challenge/token HTTP 401 is server authority for revocation.
+ * only the typed challenge/token 401 is server authority for revocation.
  */
 export class AuthRequestAbortedError extends Error {
   constructor(readonly reason: 'deadline' | 'stopped') {
@@ -134,8 +148,16 @@ const MIN_RENEW_INTERVAL_MS = 30 * 1000;
 const MAX_RENEW_INTERVAL_MS = 30 * 60 * 1000;
 /** A bounded default for every device-auth HTTP exchange, including response-body reads. */
 const DEFAULT_AUTH_REQUEST_DEADLINE_MS = 15_000;
-/** Back-off before the one exchange that confirms an untyped renewal 401 (#1117). */
+/** Wait before the one recheck of an untyped renewal 401, so a single one does not fail the caller. */
 const UNTYPED_401_RECHECK_DELAY_MS = 1_000;
+/**
+ * First pause after a refused renewal; it doubles per refusal in a row up to
+ * 32 s ({@link backoffCeilingMs}). It bounds all callers together. The
+ * refusals of every caller count, so the pause can outlast the next reconnect
+ * wait (2 s doubling to 64 s, ±20%); that handshake then fails without a
+ * request and the loop waits its next step.
+ */
+const REFUSED_RENEWAL_PAUSE_MS = 1_000;
 
 /**
  * One measurement of this device's clock against the server's HTTP `Date`
@@ -248,6 +270,9 @@ export class AuthManager {
   // response carried no parseable Date or the device clock was set back during
   // the request, so a stale or meaningless measurement is never shown.
   private lastClockSkew: ClockSkewObservation | undefined;
+  // The refused renewals in a row and when the next may run, by
+  // performance.now(); undefined after a success, a pairing or a resume.
+  private refusal: { readonly error: TokenRenewalRefusedError; readonly count: number; readonly until: number } | undefined;
 
   private readonly credentials: DeviceCredentialBackend;
   private readonly requestDeadlineMs: number;
@@ -282,9 +307,11 @@ export class AuthManager {
   /**
    * Re-arm after {@link stop}. The daemon calls it inside a start or pair's
    * lifecycle slot, after checking that no later stop cancelled the request.
+   * It ends a renewal pause: a restart by the user tries the server at once.
    */
   resume(): void {
     this.stopped = false;
+    this.refusal = undefined;
   }
 
   /**
@@ -377,6 +404,7 @@ export class AuthManager {
         this.token = { accessToken: body.accessToken, expiresAt: body.expiresAt };
         this.lastClockSkew = body.clockSkew;
         this.revoked = false;
+        this.refusal = undefined;
         return record;
       });
     } finally {
@@ -483,6 +511,7 @@ export class AuthManager {
   private async renew(): Promise<string> {
     if (this.stopped) throw new Error('auth manager is stopped; load existing credentials before renewing');
     if (!this.renewing) {
+      if (this.refusal !== undefined && performance.now() < this.refusal.until) throw this.refusal.error;
       this.renewing = this.runCredentialMutation((signal) => this.doRenew(signal)).finally(() => {
         this.renewing = undefined;
       });
@@ -494,18 +523,16 @@ export class AuthManager {
     if (!this.record) throw new Error('device is not paired yet; call pair(pairingCode) first');
     const record = this.record;
     let body = await this.exchangeToken(record, signal);
-    if (body === undefined) {
-      // An untyped 401 is no revocation authority: a bad signature, a lost
-      // nonce race, or a proxy answer looks the same. Back off, run one fresh
-      // exchange, and halt only when the server rejects that one too.
+    if (body instanceof TokenRenewalRefusedError) {
       await this.backOff(signal);
       body = await this.exchangeToken(record, signal);
-      if (body === undefined) this.markRevoked();
+      if (body instanceof TokenRenewalRefusedError) this.refuseRenewal(body);
     }
     // The token is used only while this store still holds the enrollment it
     // was issued to (#2034); otherwise it is discarded and the binding is lost.
     await this.underEnrollmentGate(signal, () => checkBinding(this, record, signal));
     this.token = { accessToken: body.accessToken, expiresAt: body.expiresAt };
+    this.refusal = undefined;
     this.lastClockSkew = body.clockSkew;
     this.lastRenewedAt = performance.now();
     this.nearExpiryRenewals = msUntilExpiry(body.expiresAt) > RENEW_MARGIN_MS ? 0 : this.nearExpiryRenewals + 1;
@@ -514,10 +541,10 @@ export class AuthManager {
   }
 
   /**
-   * One challenge → token exchange. Resolves `undefined` when either step
+   * One challenge → token exchange. Resolves the refusal when either step
    * answered an untyped 401; a typed revocation 401 halts inside.
    */
-  private async exchangeToken(record: DeviceRecord, signal: AbortSignal): Promise<RenewedToken | undefined> {
+  private async exchangeToken(record: DeviceRecord, signal: AbortSignal): Promise<RenewedToken | TokenRenewalRefusedError> {
     const base = toHttpBase(this.opts.serverUrl);
     const challenge = await this.runRequest(signal, async (requestSignal) => {
       const challengeRes = await fetch(new URL(BYOK_CHALLENGE_PATH, base), {
@@ -526,7 +553,7 @@ export class AuthManager {
         body: JSON.stringify({ deviceId: record.deviceId }),
         signal: requestSignal,
       });
-      if (challengeRes.status === 401) return this.readUnauthorized(challengeRes);
+      if (challengeRes.status === 401) return this.readUnauthorized(challengeRes, 'challenge');
       if (!challengeRes.ok) {
         throw new Error(`token renewal (challenge) failed: HTTP ${challengeRes.status}`);
       }
@@ -534,7 +561,7 @@ export class AuthManager {
       if (!parsed.success) throw new AuthResponseInvalidError('challenge');
       return parsed.data;
     });
-    if (challenge === undefined) return undefined;
+    if (challenge instanceof TokenRenewalRefusedError) return challenge;
     const signature = await signNonce(await importPrivateKeyPem(record.devicePrivateKeyPem), challenge.nonce);
 
     return this.runRequest(signal, async (requestSignal) => {
@@ -546,7 +573,7 @@ export class AuthManager {
         signal: requestSignal,
       });
       const receivedAt = Date.now();
-      if (tokenRes.status === 401) return this.readUnauthorized(tokenRes);
+      if (tokenRes.status === 401) return this.readUnauthorized(tokenRes, 'token');
       if (!tokenRes.ok) {
         throw new Error(`token renewal (token) failed: HTTP ${tokenRes.status}`);
       }
@@ -560,10 +587,20 @@ export class AuthManager {
     });
   }
 
-  /** A typed revocation 401 halts now; any other 401 resolves `undefined` for the one recheck. */
-  private async readUnauthorized(response: Response): Promise<undefined> {
+  /** A typed revocation 401 halts now; any other 401 is a refusal for now. */
+  private async readUnauthorized(response: Response, route: 'challenge' | 'token'): Promise<TokenRenewalRefusedError> {
     if (isDeviceNotRegistered(await response.text())) this.markRevoked();
-    return undefined;
+    return new TokenRenewalRefusedError(route);
+  }
+
+  /** Starts the pause before the next renewal, and warns once per run of refusals by one route. Always throws `error`. */
+  private refuseRenewal(error: TokenRenewalRefusedError): never {
+    if (this.refusal?.error.route !== error.route) {
+      console.warn(`[byok/client] ${error.message}; the device stays paired and tries again`);
+    }
+    const count = (this.refusal?.count ?? 0) + 1;
+    this.refusal = { error, count, until: performance.now() + backoffCeilingMs(count - 1, REFUSED_RENEWAL_PAUSE_MS) };
+    throw error;
   }
 
   private backOff(signal: AbortSignal): Promise<void> {
