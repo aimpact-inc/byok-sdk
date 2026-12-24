@@ -2,8 +2,8 @@
  * The blobs dimension: the two-method grant port, certified across
  * compositions that disagree about almost everything else.
  *
- * What every composition here owes is narrow on purpose. The in-memory
- * reference mints an opaque `blob_<uuid>` and keeps the bytes in a `Map`; the
+ * What every composition here owes is narrow on purpose. The SQLite
+ * composition mints an opaque `blob_<uuid>` and keeps the bytes in its file; the
  * Postgres+R2 composition mints the content hash itself and the bytes live in
  * an object store it never reads. Nothing about ids, URL shapes, or storage is
  * assertable in common — so nothing about them is asserted. What IS common is

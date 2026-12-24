@@ -3,7 +3,7 @@
  * dead after `NONCE_TTL_MS`.
  *
  * `NONCE_TTL_MS` is imported rather than restated because it is the contract
- * (docs/protocol.md §6.2), not an in-memory implementation detail: a
+ * (docs/protocol.md §6.2), not a detail of one store: a
  * composition that outlived it would widen the replay window without anything
  * failing. Expiry is asserted through the injected clock, so a durable
  * composition has to bind its own clock into the predicate instead of letting

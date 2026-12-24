@@ -16,11 +16,12 @@
 import { describe, expect, it } from 'vitest';
 import { contentHash } from '@byok-sdk/core';
 import {
-  AGENT_HOME_CONTRACT_CAPABILITY, capabilityDeclarationForPorts, createByokCloud, createHmacTokenSigner, createInMemoryByokCloud,
+  AGENT_HOME_CONTRACT_CAPABILITY,
   handleInboundEnvelope, tenantStoresFor, terminalReceiptKey, TASK_ATTEMPT_STATUSES,
 } from '@byok-sdk/cloud';
 import { AGENT_MESSAGE_EGRESS_CAPABILITY, createEnvelope } from '@byok-sdk/protocol';
 import { PI_EXECUTOR, registration, TENANT_A, TENANT_B } from './fixtures';
+import { createConformanceHost } from './host';
 import { withCloudComposition, type CloudCompositionFactory } from './harness';
 
 const AGENT_REF = { agentId: 'agent-1', profileRevision: 'rev-1' } as const;
@@ -521,11 +522,11 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
     });
 
     it('before a claim, refuses execution reports from the offered device and every report from another device (#2289)', async () => {
-      await withCloudComposition(factory, async ({ stores }) => {
+      await withCloudComposition(factory, async ({ stores, host }) => {
         // The inbound gate reads this composition's tasks, devices and receipts.
-        const base = createInMemoryByokCloud();
+        const base = createConformanceHost(await host());
         const inbound = tenantStoresFor({ kind: 'control-plane', tenantId: TENANT_A, operatorId: 'unclaimed' },
-          { core: base.core, cloud: { ...base.stores, ...stores }, mailboxWake: base.mailboxWake });
+          base);
         const taskId = 'unclaimed';
         await stores.tasks.reserveAgentOffer(TENANT_A, { taskId, deviceId: 'device-a', agentRef: AGENT_REF });
         for (const deviceId of ['device-a', 'device-b']) {
@@ -574,16 +575,11 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
     });
 
     it('holds an executor to the offer target, and an unclaimed interruption records no claim', async () => {
-      await withCloudComposition(factory, async ({ stores }) => {
-        const base = createInMemoryByokCloud();
-        const cloud = createByokCloud({
-          core: base.core, cloud: { ...base.stores, ...stores }, clock: base.clock, crypto: base.crypto,
-          tokenSigner: createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), { now: () => new Date() }),
-          mailboxWake: base.mailboxWake, proofReceiptRetention: base.proofReceiptRetention,
-          capabilities: capabilityDeclarationForPorts({ blobContentProxy: base.blobContentProxy }), blobContentProxy: base.blobContentProxy,
-        });
+      await withCloudComposition(factory, async ({ stores, host }) => {
+        const base = createConformanceHost(await host());
+        const cloud = base.byok;
         const inbound = tenantStoresFor({ kind: 'control-plane', tenantId: TENANT_A, operatorId: 'executor' },
-          { core: base.core, cloud: { ...base.stores, ...stores }, mailboxWake: base.mailboxWake });
+          base);
         await base.core.quota.writeEntitlement(TENANT_A, { version: 1n, hardLimitBytes: 1_000_000_000n, maxObjectBytes: 100_000_000n,
           maxInlineBytes: 1_000_000n, mailboxLimitBytes: 100_000_000n, retentionPolicyId: 'test' });
         await stores.devices.register(TENANT_A, registration('device-a'));
