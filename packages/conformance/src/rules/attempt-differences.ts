@@ -82,7 +82,7 @@ const cancelling = (reason: string, terminal: boolean) => ({
 export const DIFFERENCES: readonly Difference[] = [
   {
     id: 'decline after the claim',
-    reason: 'inbound.ts takes task.decline in every state and records it as `failed` (recordTerminal). Rust ADR-0003 allows a decline after a claim only once the Host cancelled. The TypeScript device never sends one before that.',
+    reason: 'inbound.ts takes task.decline in every state and records it as `failed` (recordTerminal). Rust ADR-0003 allows a decline after a claim only once the Host cancelled.',
     cases: 12,
     when: (phase, command) => (phase.phase === 'claimed' || phase.phase === 'running') && command.type === 'settle' && command.report.kind === 'declined',
     rust: () => refuses('AlreadyClaimed'),
@@ -149,7 +149,7 @@ export const DIFFERENCES: readonly Difference[] = [
   },
   {
     id: 'completion or failure after a cancel before the claim',
-    reason: 'inbound.ts takes no report of work without a claim (#2289, `task_not_claimed`). Rust ADR-0003 keeps it as the evidence that closed the cancellation.',
+    reason: 'inbound.ts takes no report of work without a claim (`task_not_claimed`). Rust ADR-0003 keeps it as the evidence that closed the cancellation.',
     cases: 26,
     when: (phase, command) => phase.phase === 'cancelling' && phase.executor === null && command.type === 'settle' && needsClaim(command),
     rust: (phase, command) => closed(phase, { report: (command as Settle).report }),
@@ -205,7 +205,7 @@ export const DIFFERENCES: readonly Difference[] = [
   {
     id: 'report after a retirement that closed a cancellation',
     defect: true,
-    reason: 'inbound.ts refuses reports about an attempt that the cloud settled, but not when the Host cancelled it first, so the report is stored as a new terminal receipt. `ByokCloud.abandonTask` promises that later reports are refused, and Rust refuses them.',
+    reason: 'inbound.ts refuses reports about an attempt that the cloud settled, but its guard leaves out an attempt that the Host cancelled first, so the report is stored as a new terminal receipt. `ByokCloud.abandonTask` promises without that exception that later reports are refused, and Rust refuses them.',
     cases: 80,
     when: (phase, command) => phase.phase === 'settled' && phase.settlement.by === 'host' && retiredByCloud(phase)
       && command.type === 'settle' && echoes(phase, command),

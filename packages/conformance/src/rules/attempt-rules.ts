@@ -73,6 +73,10 @@ function expectedOf(table: AttemptTable, decision: Decision): Expected {
   return { decision: 'commit', after: { phase, outcome, terminal: phase.phase === 'settled' }, messages: decision.messages };
 }
 
+/**
+ * Compares decisions, not the word on the wire: Rust answers `duplicate` to a
+ * replay, and TypeScript says that only for the same envelope ID.
+ */
 function agrees(expected: Expected, observed: Observed): boolean {
   if (expected.decision !== 'refuse') return same(expected, observed);
   const { answer, reasons } = SAME_REFUSAL[expected.refusal];

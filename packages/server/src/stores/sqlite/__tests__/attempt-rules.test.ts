@@ -4,10 +4,13 @@ import { join } from 'node:path';
 import { createWebCrypto, fullCapabilityDeclaration } from '@byok-sdk/cloud';
 import { runAttemptRulesConformance } from '@byok-sdk/conformance';
 import { createMutableClock } from '@byok-sdk/core';
+import { describe } from 'vitest';
 import { createSqliteEmbeddedStores } from '..';
 import { isSqliteAvailable } from '../../../sqlite-support';
 
-if (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') {
+const describeSqlite = (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') ? describe : describe.skip;
+
+describeSqlite('SQLite', () => {
   runAttemptRulesConformance('server SQLite embedded', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'byok-attempt-rules-'));
     const clock = createMutableClock();
@@ -32,4 +35,4 @@ if (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') {
       },
     };
   }, console.info);
-}
+});
