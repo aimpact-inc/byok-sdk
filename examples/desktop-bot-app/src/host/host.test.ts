@@ -1794,7 +1794,7 @@ describe('desktop Host composition', () => {
 
   it('holds a wake that is due before the consumers bind, and delivers it once they do', async () => {
     const late = lateServerConsumers();
-    const server = createByokServer({ productId: 'byok-desktop-test', storage: { kind: 'memory' }, wake: late.wake, agentMessage: late.agentMessage });
+    const server = createByokServer({ productId: 'byok-desktop-test', storage: { kind: 'sqlite', path: ':memory:' }, wake: late.wake, agentMessage: late.agentMessage });
     await server.wakes.schedule({ dedupKey: 'due', availableAt: Date.now() });
     await vi.waitFor(async () => expect((await server.wakes.pending())[0]?.state).toBe('delivering'));
     const consume = vi.fn(async () => {});

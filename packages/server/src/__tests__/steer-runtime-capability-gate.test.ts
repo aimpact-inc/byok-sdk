@@ -61,7 +61,7 @@ interface Harness {
  * realistic set purely so the fixture resembles a real device.
  */
 async function startHarness(runtimes: HarnessInfo[] | undefined, harnesses?: HarnessInfo[]): Promise<Harness> {
-  const byok = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+  const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
   const started = await startServer(byok);
   const daemon = await connectFakeDaemonLongPoll(started.baseUrl, byok, { productId: PRODUCT_ID, runtimes, harnesses });
   return { byok, server: started.server, daemon };

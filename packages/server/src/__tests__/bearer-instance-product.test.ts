@@ -79,7 +79,7 @@ describe('S1: a bearer token is only good on the instance serving its product', 
   });
 
   async function startWith() {
-    byok = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     const started = await startServer(byok);
     server = started.server;
     return { byok, ...started };

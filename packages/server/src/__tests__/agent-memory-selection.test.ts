@@ -30,7 +30,7 @@ describe('reference-server per-task Agent memory dispatch (#614)', () => {
   });
 
   async function start(): Promise<{ byok: ByokServer; baseUrl: string }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 200 });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 200 });
     const started = await startServer(instance);
     server = started.server;
     byok = instance;

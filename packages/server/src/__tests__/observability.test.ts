@@ -22,7 +22,7 @@ describe('M4 Phase 4: ByokServer.stats() (part B.1)', () => {
   });
 
   it('starts at zero/empty for a fresh server (no connections, no tasks, no traffic yet)', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     byok = instance;
     const stats = await instance.stats();
 
@@ -44,7 +44,7 @@ describe('M4 Phase 4: ByokServer.stats() (part B.1)', () => {
   });
 
   it('counts closed refusal reasons and still delivers accepted envelopes to the relay', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;
@@ -67,7 +67,7 @@ describe('M4 Phase 4: ByokServer.stats() (part B.1)', () => {
   });
 
   it('reflects connected devices, task counts by state, inbound envelope totals, and dedup drops as real traffic happens', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;
@@ -104,7 +104,7 @@ describe('M4 Phase 4: ByokServer.stats() (part B.1)', () => {
   });
 
   it('is a plain serializable object (round-trips through JSON with nothing lost)', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     byok = instance;
     const stats = await instance.stats();
     expect(JSON.parse(JSON.stringify(stats))).toEqual(stats);
@@ -124,7 +124,7 @@ describe('M4 Phase 4: GET /healthz (part B.2)', () => {
   });
 
   it('is not mounted at all unless opted in', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;
@@ -134,7 +134,7 @@ describe('M4 Phase 4: GET /healthz (part B.2)', () => {
   });
 
   it('once opted in, answers 200 with {ok:true, uptimeMs} and requires no auth', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID, healthzRoute: true });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, healthzRoute: true });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;

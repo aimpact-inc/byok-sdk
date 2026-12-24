@@ -46,6 +46,7 @@ describe('CreateByokServerOptions.publicRouteLimiter', () => {
     opts: Partial<CreateByokServerOptions> = {},
   ): Promise<{ byok: ByokServer; baseUrl: string }> {
     const instance = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: PRODUCT_ID,
       longPollHoldMs: SHORT_HOLD_MS,
       ...opts,
@@ -275,6 +276,7 @@ describe('CreateByokServerOptions.publicRouteLimiter', () => {
 
   it('fails closed (500) when the limiter throws synchronously or rejects asynchronously', async () => {
     const syncThrowServer = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: PRODUCT_ID,
       longPollHoldMs: SHORT_HOLD_MS,
       publicRouteLimiter: () => {
@@ -296,6 +298,7 @@ describe('CreateByokServerOptions.publicRouteLimiter', () => {
     byok = undefined;
 
     const asyncRejectServer = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: PRODUCT_ID,
       longPollHoldMs: SHORT_HOLD_MS,
       publicRouteLimiter: async () => {

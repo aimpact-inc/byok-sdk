@@ -115,6 +115,7 @@ describe('S1: tenant/product isolation at pairing, token, and hello (I2/I5/I9)',
 
   async function startWith(opts: { productId?: string; tokenSigner?: ByokServerFixtureSigner } = {}) {
     byok = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: opts.productId ?? PRODUCT_ID,
       longPollHoldMs: SHORT_HOLD_MS,
       tokenSigner: opts.tokenSigner,

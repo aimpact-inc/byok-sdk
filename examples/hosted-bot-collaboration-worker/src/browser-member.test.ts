@@ -4,10 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createByokCloud, createInMemoryByokCloud, createHmacTokenSigner, fullCapabilityDeclaration,
-  tenantId, type DeviceTerminal, type TaskOfferReadback } from '@byok-sdk/cloud';
+import { fullCapabilityDeclaration, tenantId, type DeviceTerminal, type TaskOfferReadback } from '@byok-sdk/cloud';
+import { createMutableClock } from '@byok-sdk/core';
 import { computeDevicePairingMac, createMemberKeyBundle, parsePairingInput, memberApprovalCode,
   verifyClientPairingMac, openScopeKeyPackage, openSealedContent, sealContent } from '@byok-sdk/core/sealed-payload';
+import { SKIP_DATAPLANE } from '../../../packages/cloud-dataplane/src/__tests__/support/dataplane';
+import { createE2eeComposition } from '../../../packages/cloud-dataplane/src/__tests__/support/e2ee-cloud';
 import { template } from '../../host-execution-core/src/test-support';
 import { BrowserMember, base64Url, memberTransport, sha256 } from './browser-member';
 import { provisionEntitlement } from './operator-provision';
@@ -20,11 +22,9 @@ const hash = () => sha256(new TextEncoder().encode(summary));
 afterEach(() => vi.restoreAllMocks());
 
 async function fixture() {
-  const base = createInMemoryByokCloud({ e2eeMember: true });
-  const store = base.stores.e2eeMember!;
-  const cloud = createByokCloud({ ...base, cloud: base.stores,
-    tokenSigner: createHmacTokenSigner(crypto.getRandomValues(new Uint8Array(32)), base.clock),
-    capabilities: fullCapabilityDeclaration(undefined, { includeE2eeMember: true }) });
+  const base = await createE2eeComposition(createMutableClock(new Date()));
+  const { store } = base;
+  const cloud = base.compose({ capabilities: fullCapabilityDeclaration(undefined, { includeE2eeMember: true }) });
   const terminals = new Map<string, DeviceTerminal>(), offers = new Map<string, TaskOfferReadback>(), objects = new Map<string, Uint8Array>();
   const taskKey = (t: string, task: string) => `${t}/${task}`;
   const reads = {
@@ -121,7 +121,7 @@ it.each([0, 1, 32_768, 262_144])('encodes %s ciphertext bytes in bounded base64 
   expect(base64Url(bytes)).toBe(Buffer.from(bytes).toString('base64url'));
 });
 
-it('adds self at genesis and keeps both private keys non-extractable', async () => {
+it.skipIf(SKIP_DATAPLANE)('adds self at genesis and keeps both private keys non-extractable', async () => {
   const f = await fixture();
   const { entries } = await f.cloud.readMemberChain(tenant);
   expect(entries).toHaveLength(1);
@@ -133,7 +133,7 @@ it('adds self at genesis and keeps both private keys non-extractable', async () 
   await expect(f.browser.start('browser-product')).rejects.toThrow('fresh_tenant_required');
 });
 
-it('verifies pairing in both directions and displays the same 50 digits as the device', async () => {
+it.skipIf(SKIP_DATAPLANE)('verifies pairing in both directions and displays the same 50 digits as the device', async () => {
   const f = await fixture();
   await expect(f.browser.confirmDevice()).rejects.toThrow('compare_code_first');
   const code = await f.browser.verifyDevice(deviceId);
@@ -145,7 +145,7 @@ it('verifies pairing in both directions and displays the same 50 digits as the d
   expect((await f.cloud.readMemberChain(tenant)).entries).toHaveLength(2);
 });
 
-it('refuses a substituted pairing MAC before adding the device', async () => {
+it.skipIf(SKIP_DATAPLANE)('refuses a substituted pairing MAC before adding the device', async () => {
   const f = await fixture();
   await f.register(await computeDevicePairingMac(crypto.getRandomValues(new Uint8Array(16)), { tenantId: tenant, deviceId, member: f.bundle }));
   await expect(f.browser.verifyDevice(deviceId)).rejects.toThrow('device_pairing_mac_invalid');
@@ -153,7 +153,7 @@ it('refuses a substituted pairing MAC before adding the device', async () => {
   expect((await f.cloud.readMemberChain(tenant)).entries).toHaveLength(1);
 });
 
-it.each([false, true])('decrypts C3 with real key packages and reports only a matching canary hash (object=%s)', async ref => {
+it.skipIf(SKIP_DATAPLANE).each([false, true])('decrypts C3 with real key packages and reports only a matching canary hash (object=%s)', async ref => {
   const f = await fixture();
   await f.paired();
   await f.browser.scope(scopeId, 1);
@@ -168,7 +168,7 @@ it.each([false, true])('decrypts C3 with real key packages and reports only a ma
   }
 });
 
-it('generates and submits private C1, then opens the echoed C3 using only the returned task id and hash', async () => {
+it.skipIf(SKIP_DATAPLANE)('generates and submits private C1, then opens the echoed C3 using only the returned task id and hash', async () => {
   const f = await fixture();
   await f.paired(); await f.browser.scope(scopeId, 1);
   const { payload: { instruction: _instruction, ...payload }, ...routing } = template(deviceId, 'agent-browser');
@@ -195,7 +195,7 @@ it('generates and submits private C1, then opens the echoed C3 using only the re
   key.scopeKey.fill(0);
 });
 
-it('removes one tab, rotates the scope, refuses its next decrypt and lets the remaining tab decrypt', async () => {
+it.skipIf(SKIP_DATAPLANE)('removes one tab, rotates the scope, refuses its next decrypt and lets the remaining tab decrypt', async () => {
   const f = await fixture();
   await f.paired();
   const other = await BrowserMember.create(tenant, f.transport);
@@ -214,7 +214,7 @@ it('removes one tab, rotates the scope, refuses its next decrypt and lets the re
   expect((await f.cloud.readScopeKeyPackages(tenant, { scopeId, epoch: 2, recipient: other.member.memberId })).packages).toEqual([]);
 });
 
-it('rejects a chain rollback and a wrong approver before decrypting', async () => {
+it.skipIf(SKIP_DATAPLANE)('rejects a chain rollback and a wrong approver before decrypting', async () => {
   const f = await fixture();
   await f.paired();
   const newcomer = await BrowserMember.create(tenant, f.transport);
@@ -224,7 +224,7 @@ it('rejects a chain rollback and a wrong approver before decrypting', async () =
   rollback.mockRestore();
 });
 
-it('refuses another tenant or task ciphertext and ignores caller-supplied blob ids and URLs', async () => {
+it.skipIf(SKIP_DATAPLANE)('refuses another tenant or task ciphertext and ignores caller-supplied blob ids and URLs', async () => {
   const f = await fixture();
   await f.paired(); await f.browser.scope(scopeId, 1); await f.terminal('task-browser', 1, true);
   for (const [t, task] of [['other-tenant', 'task-browser'], [tenant, 'other-task']]) {

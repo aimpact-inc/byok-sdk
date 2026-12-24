@@ -17,7 +17,7 @@ import { reservedMcpToken } from './fixtures/execution-scratch';
 it('runs two recurring executions through real HTTP and TaskRunner with distinct fresh sessions', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-execution-submit-integration-'));
   const accepted: Array<{ taskId: string; payload: AgentMessagePublishPlainPayload }> = [];
-  const sdk = createByokServer({ productId: 'execution-submit-integration', longPollHoldMs: 50,
+  const sdk = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'execution-submit-integration', longPollHoldMs: 50,
     agentMessage: { consume: async ({ taskId, payload }) => { accepted.push({ taskId, payload }); return { outcome: 'accepted' }; } } });
   const http = await startServer(sdk);
   const adapter = new StubRuntimeAdapter('pi');

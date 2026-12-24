@@ -64,7 +64,7 @@ it('keeps a blocked root reply route until it resumes and replies', () => {
 it.each([{ id: 'owner', kind: 'human' }, { id: 'other-bot', kind: 'bot' }] as const)(
   'audits unsupported group input from a $kind',
   async sender => {
-    const server = createByokServer({ productId: 'group-audit' });
+    const server = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'group-audit' });
     const db = new HostLedger(':memory:', 'product:group-audit', botLedgerOptions);
     const bot = new BotCollaboration(server, db, {
       botId: 'main', execution: template('unused-device'), connector: { start: () => {} }, dreaming: false,
@@ -204,7 +204,7 @@ it('rejects prototype keys as route or delivery identities', () => {
 
 it('keeps persisted pending deliveries dormant when the channel is not configured', async () => {
   vi.useFakeTimers();
-  const server = createByokServer({ productId: 'm3-disabled' });
+  const server = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'm3-disabled' });
   const db = new HostLedger(':memory:', 'product:m3-disabled', botLedgerOptions);
   const bot = new BotCollaboration(server, db, { botId: 'main', execution: template('unused-device'), connector: { start: () => {} }, dreaming: false });
   try {

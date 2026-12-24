@@ -15,7 +15,7 @@ afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await c
 
 async function host() {
   const root = mkdtempSync(join(tmpdir(), 'b2-sdk-')); cleanup.push(() => rmSync(root, { recursive: true, force: true }));
-  const server = createByokServer({ productId: 'beta-b2-test' }); cleanup.push(() => server.close());
+  const server = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'beta-b2-test' }); cleanup.push(() => server.close());
   const device = await createDeviceSimulator({ baseUrl: 'http://127.0.0.1',
     fetch: async (input, init) => server.hono.fetch(new Request(input, init)) });
   const code = await server.pairing.createPairingCode({ productId: 'beta-b2-test' });

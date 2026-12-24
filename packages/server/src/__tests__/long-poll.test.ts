@@ -40,7 +40,7 @@ describe('long-poll transport (§8)', () => {
   });
 
   it('resolves immediately once an event arrives, without waiting out the hold', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;
@@ -80,7 +80,7 @@ describe('long-poll transport (§8)', () => {
   });
 
   it('returns an empty events array once the hold elapses with nothing pending', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;
@@ -101,7 +101,7 @@ describe('long-poll transport (§8)', () => {
   });
 
   it('rejects an unauthenticated poll', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;
@@ -128,7 +128,7 @@ describe('POST /byok/messages (§8, finding F6)', () => {
   });
 
   it('routes a batched task.claim through the inbound gate, advancing real task state', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;
@@ -162,7 +162,7 @@ describe('POST /byok/messages (§8, finding F6)', () => {
   });
 
   it('rejects an unauthenticated send', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;
@@ -176,7 +176,7 @@ describe('POST /byok/messages (§8, finding F6)', () => {
   });
 
   it('rejects a malformed body (messages not an array of envelopes)', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;

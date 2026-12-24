@@ -27,7 +27,7 @@ describe('logical MCP toolset dispatch', () => {
   });
 
   async function start(): Promise<{ byok: ByokServer; baseUrl: string }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     const started = await startServer(instance);
     server = started.server;
     byok = instance;

@@ -69,7 +69,7 @@ export class FakeRuntime implements RuntimeAdapter {
 
 export async function openHost(options: { now?: () => number } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'b3-')); cleanup.push(() => rmSync(root, { recursive: true, force: true }));
-  const server = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 200 });
+  const server = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 200 });
   let mcp: ReturnType<typeof createBetaMcpServer> | undefined;
   const http = serve({ hostname: '127.0.0.1', port: 0,
     fetch: request => {

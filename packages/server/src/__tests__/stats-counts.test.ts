@@ -42,13 +42,9 @@ vi.mock('@byok-sdk/cloud', async (importOriginal) => {
   const original = await importOriginal<typeof import('@byok-sdk/cloud')>();
   return {
     ...original,
-    createInMemoryCloudStores: (...args: Parameters<typeof original.createInMemoryCloudStores>) => {
-      const composition = original.createInMemoryCloudStores(...args);
-      kernelCalls.rawTasks = composition.stores.tasks;
-      return composition;
-    },
     createByokCloud: (...args: Parameters<typeof original.createByokCloud>) => {
       const cloud = original.createByokCloud(...args);
+      kernelCalls.rawTasks = args[0].cloud.tasks;
       return {
         ...cloud,
         countTaskAttempts: async (...call: Parameters<typeof cloud.countTaskAttempts>) => {

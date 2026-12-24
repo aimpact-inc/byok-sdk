@@ -19,7 +19,7 @@ async function dispatch(home, command, runtimeEnvironment, target, model) {
     reliable: { maxPendingEventsPerAgent: 256, maxPendingBytesPerAgent: 4 * 1024 * 1024, maxPendingBytesPerTenant: 16 * 1024 * 1024 },
     transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
   };
-  const server = createByokServer({ productId, storage: { kind: 'memory' }, longPollHoldMs: 100 });
+  const server = createByokServer({ productId, storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 100 });
   let port = null;
   const listener = await listenLoopback({ portStore: { read: async () => port, claim: async p => port ??= p },
     createHandler: () => request => server.hono.fetch(request) });

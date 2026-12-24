@@ -364,7 +364,7 @@ it('registers assertion-enabled toolsets and keeps approval prompts in the runne
 });
 
 it('checks signed reader assertions on the effects routes and refuses writer offers', async () => {
-  const server = createByokServer({ productId: PRODUCT_ID, hostMcpTaskContext: { enabled: true } });
+  const server = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, hostMcpTaskContext: { enabled: true } });
   try {
     const device = await pairEffectsDevice(server);
     await device.startTask('task-main');

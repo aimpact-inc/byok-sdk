@@ -18,7 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const REPO_ROOT = fileURLToPath(new URL('../../../..', import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL('../../../../..', import.meta.url));
 const BUN_BIN = process.platform === 'win32' ? 'bun.exe' : 'bun';
 
 function run(command: string, args: readonly string[], cwd: string): string {
@@ -125,12 +125,15 @@ describe('@byok-sdk/cloud/experimental/saas-host clean-room tarball consumer', (
         `${JSON.stringify({ name: 'clean-room-saas-host-consumer', private: true, type: 'module' }, null, 2)}\n`,
       );
 
-      // 1. Clean-room ESM runtime probe.
+      // 1. Clean-room ESM runtime probe, over the SQLite Host's stores: no package exports them.
+      run(BUN_BIN, ['build', '--target=node', '--external', '@byok-sdk/*',
+        fileURLToPath(new URL('./support/open-sqlite-cloud.ts', import.meta.url)), '--outfile', path.join(consumerDir, 'sqlite-cloud.mjs')], REPO_ROOT);
       writeFileSync(
         path.join(consumerDir, 'consumer.mjs'),
         `import assert from 'node:assert/strict';
 import * as rootCloud from '@byok-sdk/cloud';
 import * as saasHost from '@byok-sdk/cloud/experimental/saas-host';
+import { openSqliteByokCloud } from './sqlite-cloud.mjs';
 import { declareReadToolset } from '@byok-sdk/protocol/extension-preview';
 
 // Root entry must not expose experimental SaaS host symbols.
@@ -156,7 +159,7 @@ const writeEval = saasHost.evaluateSaasHostEnvironment({
 assert.equal(writeEval.supported, false);
 assert.equal(writeEval.blockers[0]?.code, 'write_operation_unsupported');
 
-const { cloud, core, stores } = rootCloud.createInMemoryByokCloud({ longPollHoldMs: 50 });
+const { cloud, core, stores } = openSqliteByokCloud('cloud.sqlite', { longPollHoldMs: 50 });
 const store = saasHost.createInMemorySaasHostStore();
 const host = saasHost.createExperimentalSaasHost({
   cloud,
@@ -234,7 +237,7 @@ console.log('clean-room-esm-ok');
       // 2. Clean-room TypeScript strict (NodeNext, skipLibCheck: false) compilation + negative type control.
       writeFileSync(
         path.join(consumerDir, 'consumer.ts'),
-        `import { createInMemoryByokCloud, tenantId } from '@byok-sdk/cloud';
+        `import { tenantId, type ByokCloud } from '@byok-sdk/cloud';
 import {
   createExperimentalSaasHost,
   createInMemorySaasHostStore,
@@ -248,11 +251,10 @@ import {
 } from '@byok-sdk/cloud/experimental/saas-host';
 import { declareReadToolset } from '@byok-sdk/protocol/extension-preview';
 
-export async function verify(): Promise<string> {
+export async function verify(cloud: ByokCloud): Promise<string> {
   const { mcpToolset: [renewals] } = declareReadToolset({ id: 'example-renewals', mcpToolset: ['renewals_due'] });
   const env = evaluateSaasHostEnvironment(renewals);
   if (!env.supported) throw new Error('unexpected blocker');
-  const { cloud } = createInMemoryByokCloud();
   const store: SaasHostStore = createInMemorySaasHostStore();
   const accounts: SaasHostAccountPort = {
     async getAccount() {

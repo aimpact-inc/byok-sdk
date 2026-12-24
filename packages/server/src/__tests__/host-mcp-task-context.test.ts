@@ -118,6 +118,7 @@ describe('host-mcp-task-context verification (§8.2)', () => {
     opts: Partial<CreateByokServerOptions> = {},
   ): Promise<{ byok: ByokServer; baseUrl: string; issuer: string }> {
     const instance = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: PRODUCT_ID,
       longPollHoldMs: SHORT_HOLD_MS,
       hostMcpTaskContext: { enabled: true },
@@ -242,11 +243,12 @@ describe('host-mcp-task-context verification (§8.2)', () => {
 
   it('refuses invalid hostMcpTaskContext option shapes at construction', () => {
     expect(() =>
-      createByokServer({ productId: PRODUCT_ID, hostMcpTaskContext: { enabled: false } as never }),
+      createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, hostMcpTaskContext: { enabled: false } as never }),
     ).toThrowError(expect.objectContaining({ code: 'coordination_input_invalid' }));
 
     expect(() =>
       createByokServer({
+        storage: { kind: 'sqlite', path: ':memory:' },
         productId: PRODUCT_ID,
         hostMcpTaskContext: { enabled: true, replay: {} as never },
       }),

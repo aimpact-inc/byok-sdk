@@ -85,7 +85,7 @@ describe('M4 Phase 4: per-device inbound rate limiting (part A)', () => {
     byok: ByokServer;
     baseUrl: string;
   }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS, rateLimit });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS, rateLimit });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;

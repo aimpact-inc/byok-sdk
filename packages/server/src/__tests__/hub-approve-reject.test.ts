@@ -66,7 +66,7 @@ describe('TaskHandle.approve/reject (published API + typed errors)', () => {
   });
 
   async function start(): Promise<{ byok: ByokServer; daemon: FakeLongPollDaemon }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;

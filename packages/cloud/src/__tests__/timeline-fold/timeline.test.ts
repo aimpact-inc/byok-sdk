@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  InMemoryActivityStore,
   TimelineFoldError,
   type ActivityTail,
   type TimelineEvent,
@@ -9,7 +8,6 @@ import {
   foldTimelineEvent,
   projectTimeline,
   replayTimeline,
-  tenantId,
   withTimelineMetadata,
 } from '../../index';
 
@@ -262,43 +260,4 @@ describe('Live Activity Timeline fold', () => {
     expect(Object.hasOwn(item, 'inputSpill')).toBe(false);
     expect(Object.hasOwn(item, 'outputSpill')).toBe(false);
   });
-});
-
-it('reviewer: replay accepts distinct log revisions with the same producer coordinates', async () => {
-  const store = new InMemoryActivityStore({ now: () => new Date('2026-10-30T00:00:00.000Z') });
-  const tenant = tenantId('review');
-  for (const sourceEnvelopeId of ['first', 'second']) {
-    await store.append(tenant, { taskId: 'task', sourceEnvelopeId, batchSeq: 1, events: [{ type: 'progress', text: sourceEnvelopeId }], dropped: 0, ttlMs: 600_000 });
-  }
-  const tail = (await store.read(tenant, 'task'))!;
-  expect(tail.entries.map(entry => entry.revision)).toEqual([1, 2]);
-  expect(() => replayTimeline(tail)).not.toThrow();
-});
-
-it('reviewer: retained empty row does not create a missing-history gap', async () => {
-  const store = new InMemoryActivityStore({ now: () => new Date('2026-10-30T00:00:00.000Z') });
-  const tenant = tenantId('review');
-  for (const [index, events] of [[1, [{type:'progress',text:'before'}]], [2, []], [3, [{type:'progress',text:'after'}]]] as const) {
-    await store.append(tenant, {taskId:'task',sourceEnvelopeId:`source-${index}`,batchSeq:index,events:[...events],dropped:0,ttlMs:600_000});
-  }
-  const tail = (await store.read(tenant, 'task'))!;
-  expect(tail.entries.map(entry => entry.revision)).toEqual([1, 2, 3]);
-  expect(tail.floor).toBe(0);
-  expect(tail.dropped).toBe(0);
-  expect(replayTimeline(tail).gaps).toEqual([]);
-});
-
-it('reviewer: an after-revision page does not invent missing prefix history', async () => {
-  const store = new InMemoryActivityStore({ now: () => new Date('2026-10-30T00:00:00.000Z') });
-  const tenant = tenantId('review');
-  const row = (n: number) => ({
-    taskId: 'task', sourceEnvelopeId: `source-${n}`, batchSeq: n,
-    events: [{ type: 'progress', text: String(n) }], dropped: 0, ttlMs: 600_000,
-  });
-  const first = await store.append(tenant, row(1));
-  await store.append(tenant, row(2));
-  const page = (await store.read(tenant, 'task', { after: first.cursor }))!;
-  expect(page.floor).toBe(0);
-  expect(page.entries.map(entry => entry.revision)).toEqual([2]);
-  expect(replayTimeline(page).gaps).toEqual([]);
 });

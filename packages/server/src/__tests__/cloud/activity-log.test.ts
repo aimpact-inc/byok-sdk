@@ -2,6 +2,7 @@ import { createMutableClock } from '@byok-sdk/core';
 import { createEnvelope } from '@byok-sdk/protocol';
 import { describe, expect, it } from 'vitest';
 import { activityEntryBytes, createActivityEntry, MAX_ACTIVITY_BYTES, type ActivityAppendInput } from '../../../../cloud/src/activity';
+import { replayTimeline } from '../../../../cloud/src/index';
 import { createHarness, grantAgentHome, offerPayload, TENANT_A, TEST_AGENT_REF } from './support/harness';
 import { createSqliteStores } from './support/sqlite-cloud';
 
@@ -68,4 +69,40 @@ describe('activity log bounds and authority', () => {
     expect(tail.entries).toEqual([{ taskId: 'artifact-task', sourceEnvelopeId: output.id, kind: 'artifact', artifact, revision: 1, receivedAt: expect.any(String) }]);
     expect((await harness.cloud.readActivity(TENANT_A, 'artifact-task', { after: tail.cursor }))?.entries).toEqual([]);
   });
+});
+
+it('timeline fold: replay accepts distinct log revisions with the same producer coordinates', async () => {
+  const store = createSqliteStores(createMutableClock()).cloud.activity;
+  for (const sourceEnvelopeId of ['first', 'second']) {
+    await store.append(TENANT_A, { taskId: 'task', sourceEnvelopeId, batchSeq: 1, events: [{ type: 'progress', text: sourceEnvelopeId }], dropped: 0, ttlMs: 600_000 });
+  }
+  const tail = (await store.read(TENANT_A, 'task'))!;
+  expect(tail.entries.map(entry => entry.revision)).toEqual([1, 2]);
+  expect(() => replayTimeline(tail)).not.toThrow();
+});
+
+it('timeline fold: retained empty row does not create a missing-history gap', async () => {
+  const store = createSqliteStores(createMutableClock()).cloud.activity;
+  for (const [index, events] of [[1, [{type:'progress',text:'before'}]], [2, []], [3, [{type:'progress',text:'after'}]]] as const) {
+    await store.append(TENANT_A, {taskId:'task',sourceEnvelopeId:`source-${index}`,batchSeq:index,events:[...events],dropped:0,ttlMs:600_000});
+  }
+  const tail = (await store.read(TENANT_A, 'task'))!;
+  expect(tail.entries.map(entry => entry.revision)).toEqual([1, 2, 3]);
+  expect(tail.floor).toBe(0);
+  expect(tail.dropped).toBe(0);
+  expect(replayTimeline(tail).gaps).toEqual([]);
+});
+
+it('timeline fold: an after-revision page does not invent missing prefix history', async () => {
+  const store = createSqliteStores(createMutableClock()).cloud.activity;
+  const row = (n: number) => ({
+    taskId: 'task', sourceEnvelopeId: `source-${n}`, batchSeq: n,
+    events: [{ type: 'progress', text: String(n) }], dropped: 0, ttlMs: 600_000,
+  });
+  const first = await store.append(TENANT_A, row(1));
+  await store.append(TENANT_A, row(2));
+  const page = (await store.read(TENANT_A, 'task', { after: first.cursor }))!;
+  expect(page.floor).toBe(0);
+  expect(page.entries.map(entry => entry.revision)).toEqual([2]);
+  expect(replayTimeline(page).gaps).toEqual([]);
 });
