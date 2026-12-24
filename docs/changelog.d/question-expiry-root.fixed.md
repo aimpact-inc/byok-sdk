@@ -1,1 +1,0 @@
-- **Fixed (bot-collaboration).** When a question expires, the Turn that continues with its default keeps the root, the budget and the authority of the Turn that asked. An answer the owner gives still starts its own root with owner authority.

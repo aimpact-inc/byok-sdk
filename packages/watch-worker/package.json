@@ -1,6 +1,6 @@
 {
   "name": "@byok-sdk/watch-worker",
-  "version": "0.57.0",
+  "version": "0.57.1",
   "description": "BYOK SDK watch Worker template: WatchHub Durable Object alarm scheduling, the watch-inbox.v1 inbox, the Host inbox reader and custody deploy operations",
   "type": "module",
   "license": "Apache-2.0",
