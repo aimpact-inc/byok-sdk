@@ -3960,7 +3960,9 @@ client-side default: a session opens only on an accepted handshake, so work
 never runs before an advertisement. The reference cloud's deployment default is
 50 events and 65536 bytes (`DEFAULT_ACTIVITY_BOUNDS`). The latest advertisement applies to new progress pushes; oversized
 progress text splits at code point boundaries, preserving the concatenated text.
-Non-splittable oversized events fail explicitly. The public Host byte-budget
+An oversized `error` message is redacted and shortened to its start and end around a
+`…[truncated N bytes]` marker. Any other event that does not fit, or a budget too small
+for the marker, fails explicitly. The public Host byte-budget
 option is removed; timing and a smaller event count remain Host choices.
 
 Wire v3 makes `outcomes` and `ingress` required where the server produces them
