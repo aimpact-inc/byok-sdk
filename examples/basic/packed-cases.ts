@@ -96,6 +96,7 @@ it('retry', async () => {
   // The device says that the refusal is temporary, and the user sends the task again.
   expect((await inState(refused, 'Failed')).result).toMatchObject({ state: 'Failed', retryable: true });
   expect(starts(refused)).toBe(0);
+  await vi.waitFor(() => { expect(daemon.status().activeTaskCount).toBe(0); }, WAIT);
   const again = await submit('packed retry');
   await finish(again);
   await completed(again);
