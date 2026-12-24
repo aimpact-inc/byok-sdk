@@ -610,7 +610,11 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
     const oldCommand = before.scripts?.['test:scripts'], newCommand = after.scripts?.['test:scripts'];
     const prefix = 'node --test --test-concurrency=1 ';
     if (!oldCommand?.startsWith(prefix) || !newCommand?.startsWith(prefix)) throw new Error('Unreviewed test command');
-    const oldTests = oldCommand.slice(prefix.length).split(' '), newTests = newCommand.slice(prefix.length).split(' ');
+    const newTests = newCommand.slice(prefix.length).split(' ');
+    // Admit the exact removal of the retired provisioning check while the previous command is the comparison base.
+    const retired = 'scripts/api-surface/check-provisioning-code-alignment.test.mjs';
+    const oldTests = oldCommand.slice(prefix.length).split(' ')
+      .filter(test => test !== retired || newTests.includes(test) || existsSync(resolve(cwd, test)));
     let index = 0;
     for (const test of newTests) {
       if (test === oldTests[index]) { index++; continue; }

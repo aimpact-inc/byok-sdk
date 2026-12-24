@@ -238,7 +238,7 @@ export const familyOwners = Object.freeze({
     /^packages\/server\/src\/execution-core\//,
     /^examples\/basic\/goal-btw\.test-support\.ts$/,
     /^scripts\/ci\/run-windows-bot-tests\.mjs$/,
-    /^packages\/keys\/src\/(?:windows-credential-custody[^/]*|(?:windows-credential-manager|device-sealing-key|sealed-provisioning|pi-provider-launcher-core|provider-profile|provider-profile-binding|secret-store|secret-value|sqlite-profile-store|command-runner)\.ts)$/,
+    /^packages\/keys\/src\/(?:windows-credential-custody[^/]*|(?:windows-credential-manager|registry|pi-provider-launcher-core|provider-profile|provider-profile-binding|secret-store|secret-value|sqlite-profile-store|command-runner)\.ts)$/,
   ],
   'windows-client': [
     // #2286: an existing journal past MAX_PATH reopened through the read-only check and the writable open.
@@ -793,6 +793,8 @@ export function selectImpact(paths, context = {}) {
     if (/^scripts\/api-surface\/(?:check-oar-bridge\.test\.mjs|oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/.test(path)) {
       dirs.add('packages/client'); continue;
     }
+    // The removed provisioning check stays an input of the PR and push that deleted it.
+    if (path === 'scripts/api-surface/check-provisioning-code-alignment.test.mjs') { dirs.add('packages/keys'); dirs.add('packages/protocol'); continue; }
     // #2040: the operator-only OpenCode native canary imports the built client.
     // Build and test its owner without running the credential-dependent canary in CI.
     if (path === 'scripts/qualification/opencode-native-canary.ts') { dirs.add('packages/client'); continue; }
