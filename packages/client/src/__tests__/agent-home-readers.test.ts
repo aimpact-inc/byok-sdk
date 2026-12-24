@@ -382,6 +382,65 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     }
   });
 
+  // agy resumes only in the cwd its session saved: the first Git write folder's
+  // worktree. A resume after that folder changed declines before claim with
+  // `reader_session_unavailable`, which the Host answers with a fresh offer.
+  it.each([
+    ['the first Git write folder removed', ['a'], [], 'declines'],
+    ['a Git write folder added before it', ['a'], ['b', 'a'], 'declines'],
+    ['the Git write folders reordered', ['a', 'b'], ['b', 'a'], 'declines'],
+    ['a later Git write folder added', ['a'], ['a', 'b'], 'resumes'],
+    ['a non-Git write folder added first', ['a'], ['plain', 'a'], 'resumes'],
+    ['a read folder added', ['a'], ['a', 'uploads'], 'resumes'],
+  ] as const)('an agy reader resume with %s (folders %j, then %j) %s', async (_name, before, after, outcome) => {
+    const agy = new StubRuntimeAdapter('agy');
+    Object.defineProperty(agy, 'descriptor', { value: new AgyAdapter().descriptor });
+    const root = await fs.realpath(await temp('byok-agy-resume-cwd-'));
+    const folders = {
+      a: { path: path.join(root, 'repo a'), access: 'write' },
+      b: { path: path.join(root, 'repo b'), access: 'write' },
+      plain: { path: path.join(root, 'plain'), access: 'write' },
+      uploads: { path: path.join(root, 'uploads'), access: 'read' },
+    } as const;
+    let current: readonly (keyof typeof folders)[] = before;
+    const agent = { agentId: 'agy-moves', profileRevision: 'r1' };
+    try {
+      for (const { path: folder } of Object.values(folders)) await fs.mkdir(folder);
+      gitRepository(folders.a.path);
+      gitRepository(folders.b.path);
+      const harness = await start({ resolveOfferOptions: () => ({ resourceFolders: current.map(key => folders[key]) }) },
+        undefined, [agy]);
+      offer('agy-first', agent.agentId, { reader: true, runtime: 'agy' });
+      await claimed('agy-first');
+      const sessionRef = agy.sessions[0]!.sessionRef;
+      harness.daemon.pinReaderSessions(agent, [sessionRef]);
+      agy.sessions[0]!.emit({ type: 'turn_end' });
+      await server.waitFor(entry => entry.type === 'task.complete' && entry.task_id === 'agy-first');
+      await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, 'the reader to release');
+      current = after;
+      offer('agy-resume', agent.agentId, { reader: true, runtime: 'agy', sessionRef });
+      if (outcome === 'resumes') {
+        await claimed('agy-resume');
+        expect(agy.startCalls[1]!.task.sessionRef).toBe(sessionRef);
+        return;
+      }
+      expect(await declined('agy-resume')).toEqual({
+        reason: `Agent session ${sessionRef} cannot resume: its first Git write folder changed`,
+        retryable: false, code: 'reader_session_unavailable',
+      });
+      expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === 'agy-resume')).toBe(false);
+      expect(agy.startCalls).toHaveLength(1);
+      // The Host's fresh re-offer (ADR-057 D4 `resume_failed`) starts in a run directory of its own.
+      await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, 'the declined reader to release');
+      offer('agy-fresh', agent.agentId, { reader: true, runtime: 'agy' });
+      await claimed('agy-fresh');
+      expect(agy.startCalls[1]!.task.sessionRef).toBeUndefined();
+      expect(agy.startCalls[1]!.ctx.workspaceDir).toBe(path.join(await harness.home(agent.agentId), '.byok', 'runs', 'agy-fresh'));
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     ['bare paths', ['/tmp/notes']],
     ['invalid access', [{ path: '/tmp/notes', access: 'edit' }]],
