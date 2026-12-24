@@ -213,5 +213,7 @@ export async function bindOfferWorkspace(this: TaskRunner, phase: OfferPhaseCont
       return;
     }
   }
-  return { agentBinding, sessionLease, workspaceDir, runtimeCwd, resourceFolders, appliedAgentHomeProjection, readerMemoryBaseline };
+  // A read-only turn does not change what the session saved for the next turn that may write.
+  const handoffWithoutAsking = recorded !== undefined && input.disableNativeWriteTools ? recorded.withoutAsking : input.withoutAsking;
+  return { agentBinding, sessionLease, workspaceDir, runtimeCwd, handoffWithoutAsking, resourceFolders, appliedAgentHomeProjection, readerMemoryBaseline };
 }

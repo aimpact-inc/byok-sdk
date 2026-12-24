@@ -1003,6 +1003,27 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(adapter.startCalls).toHaveLength(outcome === 'resumes' ? 2 : 1);
   });
 
+  it('keeps the choice of a session over a read-only turn in it', async () => {
+    const codex = new StubRuntimeAdapter('codex');
+    Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, coordinator: 'tools-off' }) });
+    const harness = await start({ runWithoutAsking: () => true }, undefined, [codex]);
+    offer('kept-first', 'kept', { runtime: 'codex' });
+    await claimed('kept-first');
+    const sessionRef = codex.sessions[0]!.sessionRef;
+    for (const [index, taskId, coordinator] of [[0, 'kept-first', false], [1, 'kept-read-only', true]] as const) {
+      if (index > 0) {
+        offer(taskId, 'kept', { runtime: 'codex', coordinator, sessionRef });
+        await claimed(taskId);
+      }
+      codex.sessions[index]!.emit({ type: 'turn_end' });
+      await server.waitFor(entry => entry.type === 'task.complete' && entry.task_id === taskId);
+      await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, `${taskId} to release`);
+    }
+    offer('kept-writer', 'kept', { runtime: 'codex', sessionRef });
+    await claimed('kept-writer');
+    expect(codex.startCalls.map(call => call.ctx.withoutAsking)).toEqual([true, undefined, true]);
+  });
+
   it('declines reuse on a different runtime before starting it', async () => {
     const codex = new StubRuntimeAdapter('codex');
     const harness = await start({}, undefined, [codex]);
