@@ -149,21 +149,25 @@ export {
   RuntimeExecutionFailure,
   RuntimeStartupDisposalFailure,
   isRuntimeStartupDisposalFailure,
-  RuntimeDisposalFailure,
   RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON,
-  isRuntimeDisposalFailure,
   isRuntimeExecutionFailure,
   projectRuntimeBoundaryFailure,
   projectRuntimeExecutionFailure,
 } from './runtime-failure.js';
 export type {
   RuntimeExecutionFailureInput,
-  RuntimeDisposalFailureInput,
-  RuntimeDisposalStage,
   RuntimeFailurePhase,
   RuntimeFailureProjection,
   RuntimeRetryDisposition,
 } from './runtime-failure.js';
+export {
+  RuntimeDisposalFailure,
+  isRuntimeDisposalFailure,
+} from './platform/disposal-failure.js';
+export type {
+  RuntimeDisposalFailureInput,
+  RuntimeDisposalStage,
+} from './platform/disposal-failure.js';
 
 
 

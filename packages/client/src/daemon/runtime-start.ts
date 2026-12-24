@@ -1,5 +1,6 @@
 import type { RuntimeAdapterDescriptor, RuntimeOperationStartInput, Session } from '../types.js';
-import { isRuntimeExecutionFailure, isRuntimeStartupDisposalFailure, RuntimeDisposalFailure, RuntimeStartupDisposalFailure } from '../runtime-failure.js';
+import { isRuntimeExecutionFailure, isRuntimeStartupDisposalFailure, RuntimeStartupDisposalFailure } from '../runtime-failure.js';
+import { RuntimeDisposalFailure } from '../platform/disposal-failure.js';
 import { bindDeclaredSessionMembers, type DeclaredSessionMembers } from './session-contract.js';
 
 /**

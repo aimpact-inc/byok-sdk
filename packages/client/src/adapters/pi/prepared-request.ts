@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { Message, Model, SimpleStreamOptions, SystemMessage, Tool } from '@earendil-works/pi-ai';
 import type {
   InputPreparationMessageV1,
@@ -7,7 +6,22 @@ import type {
   InputPreparationResidualKeyV1,
   InputPreparationToolV1,
 } from '../../input-preparation.js';
+import {
+  canonicalPreparedDigest,
+  canonicalPreparedValue,
+  sha256Hex,
+  type PreparedRequestOptionsV1,
+  type PreparedTranscriptV1,
+} from '../../runtime-contract/prepared-input.js';
 import { admitHostAssistantContent } from './host-history-admission.js';
+
+export {
+  canonicalPreparedDigest,
+  canonicalPreparedValue,
+  sha256Hex,
+  type PreparedRequestOptionsV1,
+  type PreparedTranscriptV1,
+} from '../../runtime-contract/prepared-input.js';
 
 /**
  * The SDK-owned prepared request compiler (A1', approved 2026-09-25).
@@ -108,43 +122,6 @@ export function preparedSessionErrorCode(error: unknown): PreparedSessionErrorCo
 
 function refuse(code: PreparedRequestRefusalCode, message: string): never {
   throw new PreparedRequestError(code, message);
-}
-
-/** The Host-owned request content: the whole system message, the tools it declares, and the history. */
-export interface PreparedTranscriptV1 {
-  readonly systemPrompt: string;
-  readonly tools: readonly InputPreparationToolV1[];
-  readonly messages: readonly InputPreparationMessageV1[];
-}
-
-/** The body-affecting option set D is compiled from, forced again on every live request. */
-export interface PreparedRequestOptionsV1 extends InputPreparationOptionsV1 {
-  readonly sessionId: string;
-}
-
-// ---------------------------------------------------------------------------
-// Canonical JSON (plain helpers; no Pi request semantics)
-// ---------------------------------------------------------------------------
-
-/** Key-sorted serialization; `undefined` members are omitted. Same rule the retired fork helper used. */
-export function canonicalPreparedValue(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalPreparedValue).join(',')}]`;
-  if (value !== null && typeof value === 'object') {
-    return `{${Object.entries(value)
-      .filter(([, item]) => item !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([key, item]) => `${JSON.stringify(key)}:${canonicalPreparedValue(item)}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
-}
-
-export function sha256Hex(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
-}
-
-export function canonicalPreparedDigest(value: unknown): string {
-  return sha256Hex(canonicalPreparedValue(value));
 }
 
 // ---------------------------------------------------------------------------

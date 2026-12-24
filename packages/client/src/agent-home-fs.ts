@@ -2,15 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { AgentHomeError, AgentHomeResolution, AgentHomeResolutionError } from './agent-home.js';
+import {
+  createDirectoryNoSymlinkWith,
+  ensureDirectoryNoSymlinkWith as ensurePlatformDirectoryNoSymlinkWith,
+  isWithinPath,
+  syncDirectoryParent,
+  syncDirectoryParents,
+  syncExistingDirectoryChain,
+} from './platform/safe-file.js';
 import { type ExistingAncestor, resolveExistingAncestor } from './util/existing-ancestor.js';
+
+export { isWithinPath as isWithin, syncDirectoryParent, syncDirectoryParents, syncExistingDirectoryChain };
 
 export type AgentHomeErrorCtor = new (message: string) => AgentHomeError;
 export type AgentHomeResolutionErrorCtor = new (message: string) => AgentHomeResolutionError;
-
-export function isWithin(root: string, candidate: string): boolean {
-  const relative = path.relative(root, candidate);
-  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
-}
 
 export function assertAbsolutePath(
   value: unknown,
@@ -105,33 +110,6 @@ export async function linkExclusive(
   }
 }
 
-/** Establish each directory entry before a child or ledger can depend on it. */
-export async function syncDirectoryParent(directory: string): Promise<void> {
-  // Node has no Windows directory flush.
-  // Darwin also runs the helper's strict full-sync chain before each open.
-  if (process.platform === 'win32') return;
-  const parent = await fs.open(path.dirname(directory), 'r');
-  try {
-    await parent.sync();
-  } finally {
-    await parent.close();
-  }
-}
-
-/** Retry barriers for ancestors that may be visible after a failed creation. */
-export async function syncExistingDirectoryChain(directory: string): Promise<void> {
-  if (process.platform === 'win32') return;
-  const device = (await fs.stat(directory, { bigint: true })).dev;
-  const chain: string[] = [];
-  for (let cursor = directory; ; cursor = path.dirname(cursor)) {
-    const parent = path.dirname(cursor);
-    if ((await fs.stat(parent, { bigint: true })).dev !== device) break;
-    chain.unshift(cursor);
-    if (parent === cursor) break;
-  }
-  for (const entry of chain) await syncDirectoryParent(entry);
-}
-
 // A concurrent first creator may win the mkdir: accept EEXIST only for a real directory.
 async function mkdirOrAcceptRacedDirectory(
   directory: string,
@@ -187,36 +165,7 @@ export async function createDirectoryNoSymlink(
   target: string,
   ResolutionError: AgentHomeResolutionErrorCtor,
 ): Promise<{ path: string; unsynced: string[] }> {
-  if (!isWithin(root, target)) throw new ResolutionError('Agent home is outside hostStorageRoot');
-  const relative = path.relative(root, target);
-  const components = relative === '' ? [] : relative.split(path.sep);
-  const unsynced: string[] = [];
-  let cursor = root;
-  for (const component of components) {
-    cursor = path.join(cursor, component);
-    try {
-      const stat = await fs.lstat(cursor);
-      if (!stat.isDirectory() || stat.isSymbolicLink()) {
-        throw new ResolutionError(`Agent home path component is not a real directory: ${cursor}`);
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      await mkdirOrAcceptRacedDirectory(cursor, ResolutionError);
-    }
-    // An existing entry owes the barrier too. A prior attempt may have
-    // created it and then failed to sync its parent.
-    unsynced.push(cursor);
-  }
-  const realized = await fs.realpath(target);
-  if (!isWithin(root, realized) || realized !== target) {
-    throw new ResolutionError('Agent home changed through a symlink while it was being prepared');
-  }
-  return { path: realized, unsynced };
-}
-
-/** Parent barriers in creation order, outermost first. */
-export async function syncDirectoryParents(entries: readonly string[]): Promise<void> {
-  for (const entry of entries) await syncDirectoryParent(entry);
+  return createDirectoryNoSymlinkWith(root, target, ResolutionError);
 }
 
 export async function ensureDirectoryNoSymlinkWith(
@@ -224,9 +173,7 @@ export async function ensureDirectoryNoSymlinkWith(
   target: string,
   ResolutionError: AgentHomeResolutionErrorCtor,
 ): Promise<string> {
-  const created = await createDirectoryNoSymlink(root, target, ResolutionError);
-  await syncDirectoryParents(created.unsynced);
-  return created.path;
+  return ensurePlatformDirectoryNoSymlinkWith(root, target, ResolutionError);
 }
 
 export async function ensurePreservedFile(

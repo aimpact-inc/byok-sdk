@@ -48,7 +48,8 @@ import {
   assemblePreparedPiToolSurface,
   type PreparedPiServerBinding,
 } from '../adapters/pi/prepared-tools.js';
-import { McpStdioClient, MCP_OBSERVATION_MAX_STDOUT_BYTES, type McpStdioServerSpec } from '../mcp/client.js';
+import { McpStdioClient } from '../mcp/client.js';
+import { MCP_OBSERVATION_MAX_STDOUT_BYTES, type McpStdioServerSpec } from '../runtime-contract/mcp-types.js';
 import { parseToolAuthorizationIpcConfig, type ToolAuthorizationIpcConfig } from '../tool-authorization-ipc.js';
 import {
   canonicalPreparedAgentMemoryJson,

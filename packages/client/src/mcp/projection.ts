@@ -1,4 +1,9 @@
 import { compareCodeUnits } from '../util/compare-code-units.js';
+import {
+  InputPreparationCompileError,
+  mcpToolObservationFingerprint,
+  nativeToolObservationFingerprint,
+} from '../runtime-contract/prepared-input.js';
 import { McpAuthorityError } from './authority-error.js';
 import {
   GRANTABLE_MCP_SERVER_NAME,
@@ -87,4 +92,60 @@ export function projectMcpTools(
     compareCodeUnits(left.toolsetId, right.toolsetId)
     || compareCodeUnits(left.serverName, right.serverName)
     || compareCodeUnits(left.toolName, right.toolName)));
+}
+
+export interface ToolExecutorsRequest {
+  /** The daemon's frozen observation, keyed by projected server name. */
+  readonly observation: Readonly<Record<string, McpToolsetServerObservation>>;
+  /** `toolsetId` -> the registry's definition revision for it. Every observed toolset must appear. */
+  readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
+  /** Pi's own tools, in the order they are registered. */
+  readonly nativeTools: readonly { readonly name: string; readonly parameters: unknown }[];
+  readonly runtimeIdentity: string;
+}
+
+export interface ToolExecutorsResult {
+  /** Keyed by the model-visible tool name, exactly as the native manifest expects. */
+  readonly toolExecutors: Readonly<Record<string, string>>;
+}
+
+/** Build the `toolExecutors` map a prepared input is compiled with, from one observation. */
+export async function buildToolExecutorsFromObservation(
+  request: ToolExecutorsRequest,
+): Promise<ToolExecutorsResult> {
+  const toolExecutors: Record<string, string> = {};
+  for (const tool of request.nativeTools) {
+    toolExecutors[tool.name] = await nativeToolObservationFingerprint({
+      toolName: tool.name,
+      parameters: tool.parameters,
+      runtimeIdentity: request.runtimeIdentity,
+    });
+  }
+  let projected: readonly McpToolProjection[];
+  try {
+    projected = projectMcpTools(request.observation);
+  } catch (error) {
+    if (error instanceof McpAuthorityError) throw new InputPreparationCompileError(error.message);
+    throw error;
+  }
+  for (const tool of projected) {
+    const server = request.observation[tool.serverName]!;
+    const toolsetDefinitionRevision = request.toolsetDefinitionRevisions[tool.toolsetId];
+    if (toolsetDefinitionRevision === undefined) {
+      throw new InputPreparationCompileError(
+        `toolset ${JSON.stringify(tool.toolsetId)} has no definition revision; its tools cannot be fingerprinted`,
+      );
+    }
+    toolExecutors[qualifiedMcpToolName(tool.serverName, tool.toolName)] = await mcpToolObservationFingerprint({
+      toolsetId: tool.toolsetId,
+      toolsetDefinitionRevision,
+      serverName: tool.serverName,
+      serverInfo: server.serverInfo,
+      protocolVersion: server.protocolVersion,
+      toolName: tool.toolName,
+      inputSchema: tool.inputSchema,
+      runtimeIdentity: request.runtimeIdentity,
+    });
+  }
+  return Object.freeze({ toolExecutors: Object.freeze(toolExecutors) });
 }

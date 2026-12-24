@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
-import { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
 import type { HarnessSelection, ProviderProfileBinding } from '../../runtime-contract/types.js';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
@@ -10,17 +9,16 @@ import type { RuntimeEnvironment } from '../../runtime/environment.js';
 import { RuntimeExecutionFailure, RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure } from '../../runtime-failure.js';
 import { isReservedMcpServerName } from '../../sdk-reserved-mcp.js';
 import type { McpServerConfig, McpToolsetToolObservation, RuntimeInputImage } from '../../types.js';
-import type { PiByokLauncherConfig } from './pi-adapter.js';
+import { PI_PACKAGE_DIR_ENV, validatePiByokLauncherConfig, type PiByokLauncherConfig } from '../../runtime-contract/runtime-config.js';
 import type { ResolvedBin } from './resolve-bin.js';
 import type { PiRpcClient, PiRpcMessage } from './rpc-client.js';
+
+export { PI_PACKAGE_DIR_ENV, validatePiByokLauncherConfig };
 
 const execFileAsync = promisify(execFile);
 export const DETECT_TIMEOUT_MS = 5_000;
 /** The launcher loads the whole Host bundle before it checks the profile; a slow or busy machine needs more than a version probe does. */
 const PROFILE_ADMISSION_TIMEOUT_MS = 30_000;
-
-/** The variable Pi reads its asset root from; the SDK writes it from `PiAdapterOptions.packageDir` only. */
-export const PI_PACKAGE_DIR_ENV = 'PI_PACKAGE_DIR';
 
 function isPiPackageDirName(name: string): boolean {
   return (process.platform === 'win32' ? name.toUpperCase() : name) === PI_PACKAGE_DIR_ENV;
@@ -44,78 +42,6 @@ export function withPiPackageDir(environment: RuntimeEnvironment, packageDir: st
   }
   const byName = (a: { name: string }, b: { name: string }): number => a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
   return { env, report: { names: names.sort(byName), removed: removed.sort(byName) } };
-}
-
-export function validatePiByokLauncherConfig(
-  launcher: PiByokLauncherConfig | undefined,
-): void {
-  if (launcher === undefined) return;
-
-  for (const [field, value] of [
-    ['command', launcher.command],
-    ['profileDbPath', launcher.profileDbPath],
-    ['sessionDir', launcher.sessionDir],
-  ] as const) {
-    if (value.trim().length === 0 || /[\u0000\r\n]/u.test(value)) {
-      throw new Error(`DaemonConfig.piByokLauncher.${field} must be a non-empty single-line string`);
-    }
-  }
-  if (!isAbsolute(launcher.profileDbPath) || !isAbsolute(launcher.sessionDir)) {
-    throw new Error(
-      'DaemonConfig.piByokLauncher profileDbPath and sessionDir must be absolute paths',
-    );
-  }
-  if (launcher.macosKeychainPath !== undefined && (
-    launcher.macosKeychainPath.trim().length === 0 ||
-    /[\u0000\r\n]/u.test(launcher.macosKeychainPath)
-  )) {
-    throw new Error(
-      'DaemonConfig.piByokLauncher.macosKeychainPath must be a non-empty single-line string',
-    );
-  }
-  if (launcher.macosKeychainPath !== undefined && !isAbsolute(launcher.macosKeychainPath)) {
-    throw new Error(
-      'DaemonConfig.piByokLauncher.macosKeychainPath must be an absolute path',
-    );
-  }
-  if (launcher.secretServicePrefix !== undefined && (
-    launcher.secretServicePrefix.trim().length === 0 ||
-    /[\u0000\r\n]/u.test(launcher.secretServicePrefix)
-  )) {
-    throw new Error(
-      'DaemonConfig.piByokLauncher.secretServicePrefix must be a non-empty single-line string',
-    );
-  }
-  const reserved = new Set([
-    '--',
-    '--pi-bin',
-    '--pi-entry',
-    '--pi-cwd',
-    '--pi-fixed-args',
-    '--pi-projection-dir',
-    '--pi-config-digest',
-    '--runtime-entry',
-    '--profile-db',
-    '--session-dir',
-    '--macos-keychain-path',
-    '--secret-service-prefix',
-    '--provider',
-    '--model',
-    '--profile-revision',
-    '--profile-hash',
-    '--required-capabilities',
-    '--validate-only',
-  ]);
-  const conflicting = launcher.args?.find((arg) => reserved.has(arg));
-  if (conflicting !== undefined) {
-    throw new Error(
-      `DaemonConfig.piByokLauncher.args must not override reserved launcher argument ${conflicting}`,
-    );
-  }
-  const invalidArg = launcher.args?.find((arg) => arg.length === 0 || /[\u0000\r\n]/u.test(arg));
-  if (invalidArg !== undefined) {
-    throw new Error('DaemonConfig.piByokLauncher.args must contain only non-empty single-line strings');
-  }
 }
 
 export async function validateProviderProfileBindingWithLauncher(

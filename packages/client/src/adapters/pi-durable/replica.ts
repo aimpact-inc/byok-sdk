@@ -4,9 +4,8 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { ensureSecureDir } from '../../util/secure-dir.js';
+export { DURABLE_REPLICA_DIRNAME } from '../../runtime-contract/durable-replica.js';
 
-/** `<storeDir>/durable-replicas`: the replica root the daemon hands pi-durable. */
-export const DURABLE_REPLICA_DIRNAME = 'durable-replicas';
 const REPLICA_FILE_PREFIX = 'durable-';
 const REPLICA_FILE_SUFFIX = '.sqlite';
 const LOCK_OWNER_SCHEMA = 'owner (slot INTEGER PRIMARY KEY CHECK(slot=1), lease_id TEXT NOT NULL)';

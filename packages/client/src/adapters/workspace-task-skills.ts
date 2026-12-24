@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { ensureDirectoryNoSymlink } from '../agent-home.js';
+import { ensureDirectoryNoSymlink } from '../platform/safe-file.js';
 import type { RuntimeOperationStartInput } from '../types.js';
 
 /** Stage the verified offer projection for runtimes that discover workspace skills. */

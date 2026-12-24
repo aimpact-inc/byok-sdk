@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { AgentHomeBusyError, AgentHomeCommitCopyError, AgentHomeLeaseCorruptError, AgentHomeLeaseManager, AgentHomeManager } from '../agent-home';
 import { acquireDaemonOwner, DaemonOwnerActiveError, DaemonOwnerReclaimingError } from '../util/daemon-owner';
 import * as gates from '../util/path-mutation-gate';
-import * as pi from '../util/pi-session-retention';
+import * as pi from '../platform/pi-session-retention';
 import { resolveStorageConfig } from '../daemon/retention/config';
 import { createRetentionRegistry } from '../daemon/retention/producers';
 import { ScratchRoot } from '../daemon/retention/scratch';

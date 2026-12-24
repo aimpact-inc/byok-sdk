@@ -12,7 +12,7 @@ import { withRelease } from '../../util/with-release.js';
 import { PathMutationGateBusyError, withGateReleaseFailures } from '../../util/path-mutation-gate.js';
 import { LocalStorageConfigError, type ResolvedStorageConfig } from './config.js';
 import { EXPIRING_CLASS_IDS, PROTECTED_CLASS_BOUNDS, PROTECTED_CLASS_IDS, RetentionRegistry, type ClassAuthority, type ProtectedClassId, type ClassUsage, type ExpiringClassId, type RetentionClassId, type SweepBudget } from './registry.js';
-import { heldLogin } from '../../adapters/grok/held-login.js';
+import { heldLogin } from '../../platform/scratch-held-login.js';
 import type { ScratchRoot } from './scratch.js';
 import { authorityBudget, classBudget, registryPassInspections, RETENTION_LIMITS, type RetentionLimits } from './runtime-accounting.js';
 import { TreeCleanup } from './tree-cleanup.js';
@@ -20,8 +20,8 @@ import { removeReaderResourceWorktrees } from '../task-runner/resource-worktrees
 import { selectReaderRuns } from '../../agent-home-reader-retention.js';
 import { agentSessionFileTtlMs, isAgentSessionLedgerName, isAgentTaskTerminalName, codexThreadIdFromRolloutName, isCodexRolloutFileName, isPiSessionFileName, piSessionRefFromFileName, pruneByLastWrite } from './session-ledgers.js';
 import { existingDirectory, measureTree, removeOwnedPath } from './usage.js';
-import { acquireAgySessionRetention, AGY_COORDINATOR_STORE, agySessionPaths, isAgyConversationFileName } from '../../util/agy-session-retention.js';
-import { acquirePiSessionDiscovery, acquirePiSessionRetention, acquirePiSessionWriter, acquirePiSessionRebinding } from '../../util/pi-session-retention.js';
+import { acquireAgySessionRetention, AGY_COORDINATOR_STORE, agySessionPaths, isAgyConversationFileName } from '../../platform/agy-session-retention.js';
+import { acquirePiSessionDiscovery, acquirePiSessionRetention, acquirePiSessionWriter, acquirePiSessionRebinding } from '../../platform/pi-session-retention.js';
 
 interface ProducerOptions {
   readonly storeDir: string;

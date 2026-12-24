@@ -1,6 +1,6 @@
 import type { RuntimeModelCatalog } from './runtime-reader-types.js';
+export { RUNTIME_READ_TIMEOUT_MS } from '../runtime-contract/runtime-read.js';
 
-export const RUNTIME_READ_TIMEOUT_MS = 30_000;
 export const MAX_READER_BYTES = 4 * 1024 * 1024;
 
 /** A cache belongs to one adapter and a single executable/version pair. */

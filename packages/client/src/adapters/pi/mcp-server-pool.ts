@@ -1,6 +1,7 @@
 import { parsePiMcpEnvironment } from './mcp-environment.js';
 import { isAbsolute } from 'node:path';
-import { McpAuthorityError, type McpServerSpec } from '../../mcp/client.js';
+import { McpAuthorityError } from '../../mcp/authority-error.js';
+import type { McpServerSpec } from '../../runtime-contract/mcp-types.js';
 import {
   GRANTABLE_TOOL_NAME,
   type McpToolDescriptor,

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import type { RuntimeUpgradeAdvice } from './runtime/runtime-releases.js';
+import type { RuntimeUpgradeAdvice } from './runtime-contract/types.js';
 import type { RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
 import { RUNTIME_IDS, type ExecutionTarget, type RuntimeId } from './runtime-contract/types.js';
 import { SERVICE_ENVIRONMENT_UNAVAILABLE_CODES, type ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';

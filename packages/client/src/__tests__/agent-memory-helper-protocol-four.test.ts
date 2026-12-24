@@ -94,7 +94,7 @@ import * as helperInternal from '../daemon/agent-memory-fs-helper-internal';
 import { AgentHomeLayout } from '../agent-home';
 import { agentMemoryBackendProof, agentMemoryCommitStore, initializeAgentMemoryBackend, recoverAgentMemoryBackend } from '../daemon/create-daemon/services';
 import { openStartRun } from '../daemon/create-daemon/start-run';
-import * as processTree from '../adapters/process-tree';
+import * as processTree from '../platform/process-tree';
 import * as shellEnvironment from '../login-shell-environment';
 import { composeStartLanes } from '../daemon/create-daemon/start-lanes';
 import { composeStartRunnerDeps } from '../daemon/create-daemon/start-runner';

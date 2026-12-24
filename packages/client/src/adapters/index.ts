@@ -21,14 +21,17 @@ export type {
 export { delegateAdmissionDetection, isWireRuntimeId, observeRuntimeDetection, taskRuntimeTarget, validateRuntimeDetectResult } from '../runtime-detection.js';
 export { projectRuntimeObservationWithUpgrade as projectRuntimeObservation } from '../runtime/runtime-releases.js';
 export type { RuntimeObservation } from '../runtime-detection.js';
-export { RuntimeDisposalFailure, RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '../runtime-failure.js';
+export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '../runtime-failure.js';
 export type {
-  RuntimeDisposalFailureInput,
-  RuntimeDisposalStage,
   RuntimeExecutionFailureInput,
   RuntimeFailurePhase,
   RuntimeRetryDisposition,
 } from '../runtime-failure.js';
+export { RuntimeDisposalFailure } from '../platform/disposal-failure.js';
+export type {
+  RuntimeDisposalFailureInput,
+  RuntimeDisposalStage,
+} from '../platform/disposal-failure.js';
 
 export { createRuntimeAdapters } from './runtime-adapters.js';
 export type { PiRuntimeConfig, RuntimeAdaptersConfig, RuntimeAdaptersRuntimes } from './runtime-adapters.js';

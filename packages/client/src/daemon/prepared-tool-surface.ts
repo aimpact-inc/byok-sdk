@@ -2,8 +2,8 @@ import { RuntimeEnvironmentUnavailableError } from '../login-shell-environment.j
 import { preparedResultProjection } from '../agent-memory/prepared-agent-result.js';
 import type { PreparedAgentMemoryMode } from '@byok-sdk/protocol';
 import { collidingMcpToolsetServerName } from '@byok-sdk/protocol/constants';
-import { observePreparedMemory, preparedMemoryProjection, type PreparedAgentMemoryHelper, type PreparedAgentMemoryState } from '../agent-memory/prepared-agent-memory.js';
-import { projectPiMcpEnvironment } from '../adapters/pi/mcp-environment.js';
+import { preparedMemoryProjection, type PreparedAgentMemoryHelper, type PreparedAgentMemoryState } from '../agent-memory/prepared-agent-memory.js';
+import { observePreparedMemory } from './observe-prepared-memory.js';
 import {
   preparedToolBindingDigest,
   preparedToolSurfaceObservationDigest,
@@ -12,8 +12,8 @@ import {
 import { isMcpHttpServerConfig, type McpStdioServerConfig } from '../types.js';
 import type { McpToolsetServerObservation } from '../mcp/observation.js';
 import { bindMcpToolsetServerObservation } from '../mcp/observation.js';
-import { projectMcpTools, qualifiedMcpToolName, type McpToolProjection } from '../mcp/projection.js';
-import { buildToolExecutorsFromObservation, InputPreparationCompileError } from '../adapters/pi/input-preparation.js';
+import { buildToolExecutorsFromObservation, projectMcpTools, qualifiedMcpToolName, type McpToolProjection } from '../mcp/projection.js';
+import { InputPreparationCompileError } from '../runtime-contract/prepared-input.js';
 import { McpAuthorityError } from '../mcp/client.js';
 import { MCP_TOOLSET_PROBE_ADMISSION_TIMEOUT_MS, probeMcpServer } from './mcp-tools-probe.js';
 import { recordProbedToolsets, type McpToolsetRegistry } from './toolset-registry.js';
@@ -147,6 +147,8 @@ export interface PreparedToolSurfaceDeps {
    * input, and every binding is refused.
    */
   readonly runtimeEnv?: () => Promise<Readonly<Record<string, string>>>;
+  /** Projects the runtime environment for MCP probes, matching `RuntimeAdapter.projectMcpEnvironment`. */
+  readonly projectMcpEnvironment?: (env: Readonly<Record<string, string>>) => Readonly<Record<string, string>>;
   /** Test seam only, the same one `TaskRunnerDeps.mcpToolsetToolsProbe` is. */
   readonly probe?: typeof probeMcpServer;
   readonly probeTimeoutMs?: number;
@@ -271,7 +273,7 @@ export async function resolvePreparedToolBinding(
       toolsetDefinitionRevisions: Object.freeze(toolsetDefinitionRevisions),
       servers: Object.freeze(resolved),
       toolBindingDigest,
-      launchEnv: projectPiMcpEnvironment(runtimeEnv),
+      launchEnv: deps.projectMcpEnvironment ? deps.projectMcpEnvironment(runtimeEnv) : Object.freeze({ ...runtimeEnv }),
     }),
   });
 }

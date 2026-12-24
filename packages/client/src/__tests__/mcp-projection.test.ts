@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { canonicalPreparedValue } from '../adapters/pi/prepared-request';
 import {
-  observeMcpServer,
   type McpToolDescriptor,
   type McpToolsetServerObservation,
 } from '../mcp/observation';
+import { observeMcpServer } from '../mcp/observe-server';
 import { projectMcpTools, qualifiedMcpToolName } from '../mcp/projection';
 import { createPiMcpTools } from '../adapters/pi/mcp-tools';
 import { buildToolExecutorsFromObservation } from '../adapters/pi/input-preparation';

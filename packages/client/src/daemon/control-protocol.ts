@@ -12,7 +12,7 @@ import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import type { RuntimeObservation, RuntimeVersionChange } from '../runtime-detection.js';
 import type { ServiceEnvironmentStatus } from '../login-shell-environment.js';
 import type { ServiceEnvironmentUnavailableCode } from '../service-environment-unavailable.js';
-import type { RuntimeEnvironmentReport } from '../runtime/environment.js';
+import type { RuntimeEnvironmentReport } from '../runtime-contract/environment.js';
 import type { LocalAgentReleaseIdentity } from '../release-identity.js';
 import type {
   ControlSkillEntryStatus,

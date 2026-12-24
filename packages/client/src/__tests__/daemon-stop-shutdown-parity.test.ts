@@ -16,7 +16,7 @@ import { RetentionSweeper } from '../daemon/retention/sweeper';
 import { OperationalHealthTracker } from '../daemon/operational-health';
 import { connectControlClient, isControlDaemonGone } from '../daemon/control-client';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
-import { RuntimeDisposalFailure } from '../runtime-failure';
+import { RuntimeDisposalFailure } from '../platform/disposal-failure';
 import { resolveStorageConfig } from '../daemon/retention/config';
 import { ConfiguredPathLinkError, foldNameAliases } from '../util/fold-name-aliases';
 import { resolveDaemonConfig } from '../daemon/create-daemon/config';

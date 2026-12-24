@@ -2,7 +2,17 @@ import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { readWindowsLogonRegistry, readWindowsRegistryKey, type WindowsLogonRegistry } from './windows-logon-registry.js';
-import type { ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
+
+/** Closed failure reasons of login-shell / Windows logon-registry base capture (mirrors `ServiceEnvironmentUnavailableCode`). */
+export type LoginShellUnavailableCode =
+  | 'account-shell-unavailable'
+  | 'unsupported-shell'
+  | 'spawn-failed'
+  | 'timeout'
+  | 'output-too-large'
+  | 'bad-frame'
+  | 'shell-exit-nonzero'
+  | 'logon-registry-unavailable';
 
 /**
  * Issue #392 (parent #384 item 2): a daemon started by launchd or systemd
@@ -88,7 +98,7 @@ export type ServiceEnvironmentStatus =
   | { source: 'login-shell'; shell: string; durationMs: number }
   | { source: 'inherited' }
   | { source: 'windows-session' }
-  | { source: 'unavailable'; code: ServiceEnvironmentUnavailableCode };
+  | { source: 'unavailable'; code: LoginShellUnavailableCode };
 
 /** One process's login-shell capture. `env` is present exactly when `status.source` is `login-shell`. */
 export interface LoginShellSnapshot {
@@ -182,9 +192,9 @@ export function setWindowsLogonRegistrySource(source: (() => Promise<WindowsLogo
  * environment exists in this process.
  */
 export class RuntimeEnvironmentUnavailableError extends Error {
-  readonly reason: ServiceEnvironmentUnavailableCode;
+  readonly reason: LoginShellUnavailableCode;
   readonly code = 'runtime_environment_unavailable' as const;
-  constructor(reason: ServiceEnvironmentUnavailableCode) {
+  constructor(reason: LoginShellUnavailableCode) {
     super(`runtime environment unavailable: the base capture failed (${reason}); set runtimeEnvironment.base to 'allowlist' to build runtime environments without the login-shell snapshot or the Windows logon registry`);
     this.reason = reason;
     this.name = 'RuntimeEnvironmentUnavailableError';
@@ -283,7 +293,7 @@ function capture(
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
   maxBytes: number,
-): Promise<{ entries: Array<[string, string]> } | { code: ServiceEnvironmentUnavailableCode }> {
+): Promise<{ entries: Array<[string, string]> } | { code: LoginShellUnavailableCode }> {
   const begin = `B${randomBytes(16).toString('hex')}`;
   const end = `E${randomBytes(16).toString('hex')}`;
   const endBytes = Buffer.from(end, 'utf8');
@@ -301,7 +311,7 @@ function capture(
     // `undefined` until the shell itself has exited.
     let exitCode: number | null | undefined;
     let child: ReturnType<typeof spawn> | undefined;
-    const finish = (result: { entries: Array<[string, string]> } | { code: ServiceEnvironmentUnavailableCode }): void => {
+    const finish = (result: { entries: Array<[string, string]> } | { code: LoginShellUnavailableCode }): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);

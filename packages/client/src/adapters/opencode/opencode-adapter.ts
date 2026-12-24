@@ -1,6 +1,7 @@
 import type { RuntimeListModelsOptions, RuntimeModelCatalog } from '../../runtime/runtime-reader-types.js';
 import type { AgentEvent } from '../../runtime-contract/types.js';
-import { RuntimeExecutionFailure, isRuntimeDisposalFailure, isRuntimeExecutionFailure, runtimeFailureClassOf } from '../../runtime-failure.js';
+import { RuntimeExecutionFailure, isRuntimeExecutionFailure, runtimeFailureClassOf } from '../../runtime-failure.js';
+import { isRuntimeDisposalFailure } from '../../platform/disposal-failure.js';
 import { assertRuntimeEnvironmentPolicy, buildRuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { RuntimeInputOptions } from '../../types.js';
 import { SteerUnsupportedError } from '../../types.js';

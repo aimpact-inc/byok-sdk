@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { agySessionStoreOf } from '../util/agy-session-retention.js';
+import { agySessionStoreOf } from '../platform/agy-session-retention.js';
 import { RuntimeAccounts } from '../accounts/runtime-accounts.js';
 import type { OutboundStatus } from './outbound-settlement.js';
 import { TaskSettlementRegistry, type DaemonTaskSettlement } from './task-settlement.js';
@@ -32,8 +32,14 @@ import { agentMemoryCommitStore } from './create-daemon/services.js';
 import {
   type LocalAgentReleaseIdentity,
 } from '../release-identity.js';
-import { assertCodexSandboxSetting, type CodexSandboxSetting } from '../adapters/codex/codex-adapter.js';
-import type { RuntimeEnvironmentPolicy } from '../runtime/environment.js';
+import {
+  assertCodexSandboxSetting,
+  assertRuntimeEnvironmentPolicies,
+  type CodexSandboxSetting,
+  type DaemonRuntimesConfig,
+  type PiByokLauncherConfig,
+} from '../runtime-contract/runtime-config.js';
+import type { RuntimeEnvironmentPolicy } from '../runtime-contract/environment.js';
 import { ApprovalRegistry, type LocalToolApprovalPolicy } from './approvals.js';
 import { AuthManager } from './auth-manager.js';
 import { resolveMachineId } from '../util/machine-id.js';
@@ -64,8 +70,8 @@ import { type AgentEgressReliableAppendResult } from './agent-egress-controller.
 import { type AgentEgressStatus } from './agent-egress-policy.js';
 import type { AgentReliableEgressRecord } from './agent-egress-spool.js';
 import { exportAgentMemoryHome, type AgentMemoryExportOptions } from './agent-memory-export.js';
-import { type SdkHelperHostConfig } from '../sdk-reserved-helper-host.js';
-import { assertRuntimeEnvironmentPolicies, buildRuntimeAdapters, type DaemonRuntimesConfig } from '../adapters/runtime-adapters.js';
+import { type SdkHelperHostConfig } from '../platform/sdk-reserved-helper-host.js';
+import { buildRuntimeAdapters } from '../adapters/runtime-adapters.js';
 import {
   type AgentContentReadRoot,
 } from './agent-content-read.js';
@@ -326,7 +332,7 @@ export interface DaemonConfig {
    * `target` in the `byok` or `byok-profile` lane; subscription runtimes and
    * Pi tasks without a model lane do not invoke it.
    */
-  piByokLauncher?: import('../adapters/pi/pi-adapter.js').PiByokLauncherConfig;
+  piByokLauncher?: PiByokLauncherConfig;
   /**
    * M5 batch-3 (workstream 1): explicit auto-select priority order for
    * `TaskRunner.pickAdapter`'s no-explicit-runtime branch (`task-runner.ts`)

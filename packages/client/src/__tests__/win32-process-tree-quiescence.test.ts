@@ -1,7 +1,7 @@
 import { spawn as realSpawn, type spawn, type ChildProcess } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { disposeOwnedProcessTree, requestOwnedProcessTreeTermination, type OwnedProcessTreeOptions } from '../adapters/process-tree';
-import { isRuntimeDisposalFailure } from '../runtime-failure';
+import { isRuntimeDisposalFailure } from '../platform/disposal-failure';
 import { expectProcessNotLive } from './support/process-liveness';
 
 /**

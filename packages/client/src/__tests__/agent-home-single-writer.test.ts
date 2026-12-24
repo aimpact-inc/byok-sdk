@@ -12,7 +12,7 @@ import {
 import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
 import { SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
 
-import { RuntimeDisposalFailure } from '../runtime-failure';
+import { RuntimeDisposalFailure } from '../platform/disposal-failure';
 import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '../types';
 import { connectControlClient } from '../daemon/control-client';
 import { currentAgentHomeLeaseWriter } from '../agent-home-writer';

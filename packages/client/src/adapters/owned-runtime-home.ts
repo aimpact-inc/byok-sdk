@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AgentHomeResolutionError, ensureDirectoryNoSymlink } from '../agent-home.js';
+import { DirectoryNoSymlinkError, ensureDirectoryNoSymlink } from '../platform/safe-file.js';
 import { RuntimeExecutionFailure } from '../runtime-failure.js';
 import { AGENT_USER_CONTEXT_WINDOWS_REMEDY } from '../runtime-unavailable.js';
 
@@ -52,7 +52,7 @@ async function linkAgentStoreEntry(input: {
   const { agentHome, root, entry, label, targetDir, refuse, platform = process.platform } = input;
   if (agentHome === undefined || agentHome === '') throw refuse(`the task has no sealed Agent home for its ${label}`);
   const target = await ensureDirectoryNoSymlink(agentHome, path.join(agentHome, root, entry)).catch((error: unknown) => {
-    if (error instanceof AgentHomeResolutionError) throw refuse(`the Agent home ${label} is not a real directory inside the Agent home`, error);
+    if (error instanceof DirectoryNoSymlinkError) throw refuse(`the Agent home ${label} is not a real directory inside the Agent home`, error);
     throw error;
   });
   await symlinkOwnedEntry(target, path.join(targetDir, entry), 'dir', platform, refuse);

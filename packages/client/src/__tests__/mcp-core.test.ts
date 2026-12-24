@@ -13,9 +13,9 @@ import { MCP_MAX_FRAME_BYTES } from '../mcp/frame-limit';
 import {
   diffMcpObservation,
   jsonEquals,
-  observeMcpServer,
   type McpServerObservation,
 } from '../mcp/observation';
+import { observeMcpServer } from '../mcp/observe-server';
 
 /**
  * The shared MCP core's contract, against a real child process speaking real

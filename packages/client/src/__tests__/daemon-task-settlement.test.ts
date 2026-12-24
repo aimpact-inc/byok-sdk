@@ -18,7 +18,7 @@ import { CursorStore } from '../daemon/cursor-store';
 import { SealedTasks } from '../daemon/sealed-task';
 import { TaskRunner } from '../daemon/task-runner';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
-import { RuntimeDisposalFailure } from '../runtime-failure';
+import { RuntimeDisposalFailure } from '../platform/disposal-failure';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 

@@ -32,7 +32,7 @@ import { SUPPORTED_PREPARED_COMPILER_VERSION } from '../adapters/pi/input-prepar
 import { createPreparedToolSurfaceAssembler, fingerprintPreparedToolSurface } from '../daemon/prepared-tool-surface';
 import { admitPreparedOffer } from '../daemon/prepared-offer-admission';
 import { preparedMemoryProjection, type PreparedAgentMemoryState } from '../agent-memory/prepared-agent-memory';
-import * as preparedAgentMemory from '../agent-memory/prepared-agent-memory';
+import * as preparedAgentMemory from '../daemon/observe-prepared-memory';
 import * as agentMemory from '../daemon/agent-memory';
 import { createInputPreparationService } from '../daemon/input-preparation-service';
 import {
@@ -49,7 +49,7 @@ import {
   type InputPreparationRuntimeIdentityV1,
 } from '../input-preparation';
 import type { McpToolsetConfig, RuntimeCapabilities } from '../types';
-import { RuntimeDisposalFailure } from '../runtime-failure';
+import { RuntimeDisposalFailure } from '../platform/disposal-failure';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { observationOf } from './fixtures/mcp-observation';
 import { validatePreparedAgentMemoryObservation } from '../agent-memory/prepared-capability';

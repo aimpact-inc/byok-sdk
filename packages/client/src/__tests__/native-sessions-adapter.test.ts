@@ -8,13 +8,13 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { resolveFileScopeGrant } from '../file-scope-guard';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import type { RuntimeAdapter, RuntimeOperationStartInput } from '../types';
-import * as trees from '../adapters/process-tree';
+import * as trees from '../platform/process-tree';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { renderNativeSessions } from '../daemon/native-sessions/renderer';
 import { nativeSessionsIO } from '../daemon/native-sessions/io';
 
 // These transport tests own no OS process. Real-host suites retain process-tree enforcement.
-vi.mock('../adapters/process-tree', () => ({
+vi.mock('../platform/process-tree', () => ({
   withOwnedProcessTree: (options: unknown) => options,
   adoptOwnedProcessTree: vi.fn(async () => {}),
   disposeOwnedProcessTree: vi.fn(async ({ child }) => { child.emit('close', 0, null); }),

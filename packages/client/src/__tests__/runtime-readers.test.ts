@@ -14,7 +14,7 @@ import { createRuntimeReaders } from '../runtime/runtime-readers.js';
 import { npmNodeShim } from './fixtures/npm-node-shim.js';
 import { expectProcessNotLive } from './support/process-liveness.js';
 import { agyModels } from '../adapters/antigravity/readers.js';
-import * as processTree from '../adapters/process-tree.js';
+import * as processTree from '../platform/process-tree.js';
 import { agyAdapterWithEndpoint } from '../adapters/antigravity/agy-endpoint.js';
 import { startLoopbackProvider, CONTRACT_REPLY_CHUNKS } from './runtime-contract/loopback.js';
 

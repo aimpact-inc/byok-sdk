@@ -7,11 +7,11 @@ import type {
   TaskOfferPlainPayload,
 } from '@byok-sdk/protocol';
 import type { AgentHomeManager, AgentRef } from '../../agent-home.js';
-import type { FileScopeAudit } from '../../file-scope-guard.js';
+import type { FileScopeAudit } from '../../file-scope-types.js';
 import type { InputPreparationBindingV1, InputPreparationRuntimeIdentityV1 } from '../../input-preparation.js';
 import type { McpServerObservation } from '../../mcp/observation.js';
 import type { LocalAgentReleaseIdentity } from '../../release-identity.js';
-import type { RuntimeDisposalStage } from '../../runtime-failure.js';
+import type { RuntimeDisposalStage } from '../../platform/disposal-failure.js';
 import type { ToolAuthorizationDecision, ToolAuthorizationResolver, ToolReminder } from '../../tool-authorization.js';
 import type { McpServerConfig, McpStdioServerConfig, RuntimeAdapter } from '../../types.js';
 import type { AgentEgressController } from '../agent-egress-controller.js';

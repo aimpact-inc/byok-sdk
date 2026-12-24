@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/client';
-import { observeMcpServer } from '../mcp/observation';
+import { observeMcpServer } from '../mcp/observe-server';
 import { McpStdioClient, McpTransportError } from '../mcp/client';
 import { probeMcpServer } from '../daemon/mcp-tools-probe';
 import { createPreparedToolSurfaceAssembler } from '../daemon/prepared-tool-surface';

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { PROVIDER_CREDENTIAL_ENV_DENY_NAMES } from '../adapters/provider-credential-environment';
 import { CONTROLLED_PI_DIRECTORY_ENV_NAMES, parsePiMcpEnvironment, projectPiMcpEnvironment } from '../adapters/pi/mcp-environment';
 import { McpServerPool, parseTaskScopedMcpConfig } from '../adapters/pi/mcp-server-pool';
-import { observeMcpServer } from '../mcp/observation';
+import { observeMcpServer } from '../mcp/observe-server';
 
 const fail = (message: string): never => { throw new Error(message); };
 const privateNames = [...PROVIDER_CREDENTIAL_ENV_DENY_NAMES, ...CONTROLLED_PI_DIRECTORY_ENV_NAMES, 'BYOK_PI_MCP_CONFIG_PATH'];

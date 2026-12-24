@@ -16,7 +16,7 @@ import { HOST_MCP_TASK_CONTEXT_CAPABILITY } from '@byok-sdk/protocol';
 import type { DaemonScope } from './scope.js';
 import { RUNTIMES_ENVIRONMENT_METHOD, type ControlRuntimeEnvironment, type ControlRuntimesEnvironmentResult } from '../control-protocol.js';
 import { RUNTIMES_MODELS_METHOD, RUNTIMES_USAGE_METHOD, parseRuntimeReadParams } from '../control-protocol.js';
-import { boundRuntimeRead } from '../../runtime/runtime-readers.js';
+import { boundRuntimeRead } from '../../runtime-contract/runtime-read.js';
 import { RuntimeEnvironmentUnavailableError } from '../../login-shell-environment.js';
 import type { RuntimeAdapter } from '../../types.js';
 import type { RuntimeAccounts } from '../../accounts/runtime-accounts.js';

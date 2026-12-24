@@ -17,9 +17,8 @@ import { scratchRootSocketBudget } from '../retention/scratch.js';
 import { SkillRegistry } from '../skill-registry.js';
 import type { DaemonConfig, DaemonStatus } from '../create-daemon.js';
 import { DAEMON_CONFIG_SCHEMA_VERSION } from './schema.generated.js';
-import { CODEX_SANDBOX_WITHOUT_ASKING } from '../../adapters/sandbox-option.js';
-import { runtimeEnvironmentFor } from '../../adapters/runtime-adapters.js';
-import type { RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+import { CODEX_SANDBOX_WITHOUT_ASKING, runtimeEnvironmentFor } from '../../runtime-contract/runtime-config.js';
+import type { RuntimeEnvironmentPolicy } from '../../runtime-contract/environment.js';
 
 /**
  * How daemon construction resolved the SDK Agent memory filesystem helper

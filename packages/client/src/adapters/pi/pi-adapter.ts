@@ -102,15 +102,9 @@ export interface PiAdapterOptions {
   versionPolicy?: RuntimeVersionPolicy;
 }
 
-export interface PiByokLauncherConfig {
-  command: string;
-  /** Optional fixed launcher arguments, before BYOK's required arguments. */
-  args?: string[];
-  profileDbPath: string;
-  sessionDir: string;
-  macosKeychainPath?: string;
-  secretServicePrefix?: string;
-}
+import type { PiByokLauncherConfig } from '../../runtime-contract/runtime-config.js';
+
+export type { PiByokLauncherConfig } from '../../runtime-contract/runtime-config.js';
 
 export class PiAdapter implements RuntimeAdapter {
   readonly descriptor = freezeRuntimeAdapterDescriptor({

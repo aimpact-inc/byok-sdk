@@ -1,6 +1,6 @@
 import type { TaskRunnerDeps } from '../task-runner/deps.js';
 import { randomUUID } from 'node:crypto';
-import { resolveSdkReservedHelperBin } from '../../sdk-reserved-helper-host.js';
+import { resolveSdkReservedHelperBin } from '../../platform/sdk-reserved-helper-host.js';
 import { preflightAgentMessageMcp, preflightAgentResultMcp } from '../agent-message-mcp-preflight.js';
 import { agentMemoryBackendProof, agentMemoryCommitStore } from './services.js';
 import type { DaemonScope } from './scope.js';

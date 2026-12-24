@@ -2,7 +2,7 @@
 // daemon/ and lifecycle/ so the start check does not import the installer.
 import { promises as fs } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
-import { VERSION_ID } from '../service-payload-manifest.js';
+import { VERSION_ID } from '../platform/version-id.js';
 
 export type InstallPointer = 'current' | 'previous';
 

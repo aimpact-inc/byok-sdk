@@ -11,9 +11,9 @@ import { observeAdmissionDetection } from '../runtime-detection';
 import { createCodexAgentHome } from '../adapters/codex/agent-user-context';
 import * as ownedRuntimeHome from '../adapters/owned-runtime-home';
 import type { Session, MessageDraftDelta } from '../types';
+import { RuntimeDisposalFailure } from '../platform/disposal-failure';
 import {
   RuntimeExecutionFailure,
-  RuntimeDisposalFailure,
   RuntimeStartupDisposalFailure,
   projectRuntimeBoundaryFailure,
 } from '../runtime-failure';
@@ -23,7 +23,7 @@ import {
   type PreparedOperationResources,
 } from './fixtures/prepared-operation';
 import { testExecutionScratch } from './fixtures/execution-scratch';
-import * as processTree from '../adapters/process-tree';
+import * as processTree from '../platform/process-tree';
 import { observationOf } from './fixtures/mcp-observation';
 import { captureProcessIdentity, expectProcessNotLive } from './support/process-liveness';
 import { CodexProjection } from '../adapters/codex/projection';

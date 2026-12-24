@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { ensureDirectoryNoSymlink } from '../../agent-home.js';
+import { ensureDirectoryNoSymlink } from '../../platform/safe-file.js';
 import { AGY_COORDINATOR_STORE } from '../../util/agy-session-retention.js';
 import { atomicWriteFile } from '../../util/atomic-write.js';
 import { isCursorAuthEnvironmentName, withoutProviderCredentials } from '../provider-credential-environment.js';

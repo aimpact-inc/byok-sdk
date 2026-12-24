@@ -70,7 +70,12 @@ export function composeDaemonStores(input: Pick<DaemonInputs & DaemonConfigScope
   const preparedToolSurface = createPreparedToolSurfaceAssembler({
     memoryAvailable: () => agentMemoryMcpEnabled && isAgentMemorySecureFilesystemAvailable(resolveAgentMemoryFilesystemHelperBin !== undefined),
     toolsetRegistry,
-    ...(piAdapter === undefined ? {} : { runtimeEnv: async () => (await piAdapter.runtimeEnvironment()).env }),
+    ...(piAdapter === undefined ? {} : {
+      runtimeEnv: async () => (await piAdapter.runtimeEnvironment()).env,
+      ...(piAdapter.projectMcpEnvironment === undefined ? {} : {
+        projectMcpEnvironment: (env: Readonly<Record<string, string>>) => piAdapter.projectMcpEnvironment!(env),
+      }),
+    }),
     ...(agentMemoryDescribeBin === undefined ? {} : { agentMemoryDescribe: agentMemoryDescribeBin }),
   });
 

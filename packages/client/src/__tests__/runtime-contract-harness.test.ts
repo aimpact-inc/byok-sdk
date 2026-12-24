@@ -40,8 +40,21 @@ import {
 } from '@byok-sdk/protocol/constants';
 import { runtimeTaskInput } from '../daemon/task-runner/support';
 import type { AcceptedOfferPayload } from '../daemon/task-runner/deps';
+import type { FileScopeGuardCode, FileScopeGuardReason } from '../file-scope-types';
+import type { LoginShellUnavailableCode } from '../login-shell-environment';
+import type { ServiceEnvironmentUnavailableCode } from '../service-environment-unavailable';
+import type { SafeFileAccess, SafeFileGuardCode, SafeFileGuardReason } from '../platform/safe-file';
+import type { ExecutionScratch as PlatformExecutionScratch } from '../platform/scratch';
 import { boundRuntimeFailureReason } from '../runtime-contract/failure-reason';
 import { parseTerminalProjectionSelection } from '../runtime-contract/terminal-projection';
+import {
+  parseFileScopeDenial,
+  parseToolAuthorizationCall,
+  parseToolAuthorizationIpcConfig,
+  parseToolAuthorizationVerdict,
+  toolAuthorizationUnavailableVerdict,
+} from '../runtime-contract/tool-authorization-ipc';
+import type { ExecutionScratch as RuntimeExecutionScratch } from '../runtime-contract/types';
 import {
   HARNESS_SERVICE_TIER_MAX_LENGTH,
   HARNESS_SERVICE_TIER_TOKEN,
@@ -389,5 +402,51 @@ describe('runtime contract wire parity and device offer mapping', () => {
     expect(Object.keys(mapped).sort()).toEqual([
       'effort', 'instruction', 'limits', 'serviceTier', 'serviceTierFallback', 'sessionRef', 'target',
     ]);
+  });
+
+  it('keeps platform/runtime split types and tool-authorization IPC wire codec identical across boundaries', () => {
+    expectTypeOf<LoginShellUnavailableCode>().toEqualTypeOf<ServiceEnvironmentUnavailableCode>();
+    expectTypeOf<SafeFileAccess>().toEqualTypeOf<'read' | 'write'>();
+    expectTypeOf<SafeFileGuardCode>().toEqualTypeOf<FileScopeGuardCode>();
+    expectTypeOf<SafeFileGuardReason>().toEqualTypeOf<FileScopeGuardReason>();
+    expectTypeOf<PlatformExecutionScratch>().toEqualTypeOf<RuntimeExecutionScratch>();
+
+    const token = 'a'.repeat(64);
+    const cfg = parseToolAuthorizationIpcConfig({
+      url: 'http://127.0.0.1:43210/authorize-tool',
+      token,
+      timeoutMs: 2500,
+    });
+    expect(cfg).toEqual({ url: 'http://127.0.0.1:43210/authorize-tool', token, timeoutMs: 2500 });
+    expect(parseToolAuthorizationCall({
+      toolCallId: 'call-1',
+      toolName: 'read',
+      input: { path: 'a.txt' },
+      cwd: '/tmp/workspace',
+    })).toEqual({
+      toolCallId: 'call-1',
+      toolName: 'read',
+      input: { path: 'a.txt' },
+      cwd: '/tmp/workspace',
+    });
+    const denial = {
+      toolCallId: 'call-1',
+      toolName: 'read',
+      code: 'file_scope_denied',
+      reason: 'outside_scope',
+      rootId: 'home',
+      access: 'read',
+    };
+    expect(parseFileScopeDenial(denial)).toEqual(denial);
+    expect(parseToolAuthorizationVerdict({ decision: 'deny', code: 'tool_authorization_denied', reason: 'blocked' })).toEqual({
+      decision: 'deny',
+      code: 'tool_authorization_denied',
+      reason: 'blocked',
+    });
+    expect(toolAuthorizationUnavailableVerdict()).toEqual({
+      decision: 'deny',
+      code: 'tool_authorization_unavailable',
+      reason: 'tool authorization is unavailable',
+    });
   });
 });

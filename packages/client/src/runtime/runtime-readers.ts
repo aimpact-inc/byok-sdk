@@ -4,36 +4,12 @@ import type { RuntimeAdapter } from '../types.js';
 import { isRuntimeExecutionFailure } from '../runtime-failure.js';
 import { sessionCredentialRedactor } from './credential-redactor.js';
 import { createOwnedLineProcessSpawn } from './owned-line-process.js';
-import { withQueryDeadline, type OwnQueryProcess } from './query-deadline.js';
+import { accountEnvironment, boundRuntimeRead, RUNTIME_READ_TIMEOUT_MS, withQueryDeadline } from '../runtime-contract/runtime-read.js';
 import type { OwnedReaderOptions, ReaderCommandOptions, ReaderCommandResult, ReaderInstallation, VersionRefusal } from './oar-reader-contract.js';
 import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions } from './runtime-reader-types.js';
-import { modelCatalogCache, RUNTIME_READ_TIMEOUT_MS, MAX_READER_BYTES } from './model-catalog.js';
+import { modelCatalogCache, MAX_READER_BYTES } from './model-catalog.js';
 
-export { RUNTIME_READ_TIMEOUT_MS };
-
-/** Bounds the whole query, including environment resolution and native startup. */
-export async function boundRuntimeRead<T>(caller: AbortSignal | undefined, query: (
-  signal: AbortSignal, stopped: Promise<never>, own: OwnQueryProcess,
-) => Promise<T>): Promise<T> {
-  caller?.throwIfAborted();
-  try {
-    return await withQueryDeadline('runtime read', RUNTIME_READ_TIMEOUT_MS, async (signal, own) => {
-      const stopped = Promise.withResolvers<never>();
-      void stopped.promise.catch(() => {});
-      const abort = () => stopped.reject(signal.reason);
-      signal.addEventListener('abort', abort, { once: true });
-      try {
-        return await query(signal, stopped.promise, own);
-      } finally {
-        signal.removeEventListener('abort', abort);
-      }
-    }, undefined, caller);
-  } catch (error) {
-    if (caller?.aborted) throw new Error('runtime read cancelled');
-    if (error instanceof DOMException && error.name === 'TimeoutError') throw new Error('runtime read timed out');
-    throw error;
-  }
-}
+export { accountEnvironment, boundRuntimeRead, RUNTIME_READ_TIMEOUT_MS };
 
 type ReaderEnv = Readonly<Record<string, string>>;
 interface ReaderEnvironment {
@@ -62,19 +38,6 @@ type AuthenticatedModelReader = (
   installation: ReaderInstallation, reader: ActiveReader,
   withAuthentication: (read: (reader: OwnedReaderOptions) => Promise<RuntimeModelCatalog>) => Promise<RuntimeModelCatalog>,
 ) => Promise<RuntimeModelCatalog>;
-
-/**
- * The runtime environment for one account's configuration directory (ADR-066).
- * Refuses a directory for a runtime that declares no account variable, and a
- * relative one: the runtime would resolve it against its working directory.
- */
-export function accountEnvironment(adapter: RuntimeAdapter, env: Record<string, string>, configDir: string | undefined): Record<string, string> {
-  if (configDir === undefined) return env;
-  const variable = adapter.descriptor.accounts?.configDirEnv;
-  if (variable === undefined) throw new TypeError(`runtime "${adapter.descriptor.id}" does not run several accounts`);
-  if (!path.isAbsolute(configDir)) throw new TypeError('account configuration directory must be an absolute path');
-  return { ...env, [variable]: configDir };
-}
 
 export function createRuntimeReaders(adapter: RuntimeAdapter, config: ReaderConfig) {
   const catalog = modelCatalogCache();

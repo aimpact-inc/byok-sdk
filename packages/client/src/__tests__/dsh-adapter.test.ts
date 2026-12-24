@@ -14,7 +14,7 @@ import { MINIMUM_DSH_VERSION } from '../adapters/dsh/dsh-version';
 import { minVersion as OAR_DSH_MIN_VERSION } from '../adapters/dsh/npm-driver';
 import { PolicyUnsupportedError, type MessageDraftDelta, type RuntimeTaskInput, type Session } from '../types';
 import { RuntimeExecutionFailure } from '../runtime-failure';
-import * as processTree from '../adapters/process-tree';
+import * as processTree from '../platform/process-tree';
 import { startPreparedOperation } from './fixtures/prepared-operation';
 import { testExecutionScratch } from './fixtures/execution-scratch';
 import { captureProcessIdentity, expectProcessNotLive } from './support/process-liveness';

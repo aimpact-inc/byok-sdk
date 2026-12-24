@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import type { ExecutionScratch } from '../../daemon/retention/scratch';
-import { RuntimeDisposalFailure } from '../../runtime-failure';
+import { RuntimeDisposalFailure } from '../../platform/disposal-failure';
 /** Process-ownership unit tests inject an inert resource port; real retention tests own filesystem coverage. */
 export function inertScratch(sdkDir?: string): ExecutionScratch {
  let released=false;

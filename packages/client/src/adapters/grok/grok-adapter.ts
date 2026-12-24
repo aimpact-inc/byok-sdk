@@ -34,7 +34,7 @@ import { bindVerifiedDetection } from '../../runtime-detection.js';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { GrokRequests } from './requests.js';
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
-import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';
+import { createOwnedTerminalSpawn } from '../owned-terminal-spawn.js';
 import type { AcpRecord, RawAcpSession } from '../acp-types.js';
 import { oarCancelSettled } from '../session-kit.js';
 import { AcpBaseSession, startSessionWithCleanup, verifyAdapterDetection } from '../acp-dialect.js';

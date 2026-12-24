@@ -2,7 +2,8 @@ import type { AgentEvent, RuntimeFailureClass } from '../runtime-contract/types.
 import type { ExecutionScratch } from '../daemon/retention/scratch.js';
 import type { McpEventIdentities, McpEventIdentity } from '../mcp/event-identity.js';
 import { takeVerifiedDetection } from '../runtime-detection.js';
-import { RuntimeExecutionFailure, RuntimeStartupDisposalFailure, isRuntimeDisposalFailure, isRuntimeExecutionFailure, runtimeFailureClassOf } from '../runtime-failure.js';
+import { RuntimeExecutionFailure, RuntimeStartupDisposalFailure, isRuntimeExecutionFailure, runtimeFailureClassOf } from '../runtime-failure.js';
+import { isRuntimeDisposalFailure } from '../platform/disposal-failure.js';
 import type { AcpRecord, RawAcpSession } from './acp-types.js';
 import type { MessageDraftDelta, RuntimeAdapter, RuntimeAdapterPrepareResult, RuntimeDetectResult, RuntimeInputImage, Session } from '../types.js';
 import { AsyncQueue } from '../util/async-queue.js';
