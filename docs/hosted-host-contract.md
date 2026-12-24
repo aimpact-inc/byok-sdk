@@ -43,7 +43,7 @@ Rows F, G, H, I, K and L are settled. All other rows are unsettled.
 | E | Claimed or started | `claimed` or `running`, owner set | defined | `undefined` | `undefined` | `running` | Wait for a device terminal. |
 | F | Device completed | `complete` | defined | `task.complete` | `state: 'complete'` | `succeeded` | Apply the outcome. |
 | G | Device failed | `failed` | defined | `task.fail` | `state: 'failed'`, `reason`, `retryable` | `failed` | Retry only when the policy and the terminal permit it. |
-| H | Device declined | `failed` | defined | `task.decline` | `state: 'failed'`, `code`, `retryable` | `failed` | Retry only when the policy permits it and `retryable` is `true`. |
+| H | Device declined | `failed` | defined | `task.decline` | `state: 'failed'`, `code`, `retryable` | `failed` | Retry a decline only before a claim, when the policy permits it and `retryable` is `true`. |
 | I | Host cancel before claim | `cancelled`, marker set, no owner | unchanged | `undefined`, or a late terminal | `state: 'cancelled'` | `cancelled` or `expired` | Settle now. The offer cannot run. |
 | J | Host cancel after claim, no device terminal | `cancel_requested`, marker set | unchanged | `undefined` | `state: 'cancelled'` | `running` | Keep it unsettled. Wait for a device terminal. |
 | K | Host cancel after claim, device terminal stored | `cancelled`, marker set | unchanged | any terminal, also `task.complete` | `state: 'cancelled'` | `cancelled` | Settle. Do not apply a success outcome. |

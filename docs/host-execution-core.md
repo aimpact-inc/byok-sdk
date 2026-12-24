@@ -201,7 +201,7 @@ Keep input, attempt observation and canonical device terminal for each execution
 Give each intent exactly one conclusion.
 Advance generation only after one of these terminals:
 
-- `task.decline` with `retryable: true`, whatever its `code` is. A decline without the field is final.
+- A pre-claim `task.decline` with `retryable: true`, regardless of the code. A decline after a claim or without the flag is final.
 - `task.fail` when the source policy permits retry and the terminal does not prohibit it.
 
 Never decide a retry by `code` or reason text. Permanent declines (including
