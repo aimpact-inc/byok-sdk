@@ -36,7 +36,7 @@ export async function processE2eeKeyPackageNotice(
     const refused = error.status !== undefined && error.status >= 400 && error.status < 500 && error.status !== 429;
     if (!error.final && !refused) throw error;
     // No scope id: the line holds only the checked epoch and client text (a status, a bounded Host code, or a cap).
-    return log(`a key package notice for epoch ${payload.epoch} was acknowledged; the Host's answer is final (${error.message})`);
+    return log(`a key package notice for epoch ${payload.epoch} was acknowledged without its package; the first use fetches it again (${error.message})`);
   }
   if (!result.ok) log(`the key package for ${at} was not opened (${result.reason})`);
 }

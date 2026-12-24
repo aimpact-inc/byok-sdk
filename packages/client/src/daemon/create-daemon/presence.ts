@@ -191,7 +191,7 @@ export function runPresenceDiscovery(daemonScope: DaemonScope, generation: numbe
       pass.outcome = timedOut ? 'timeout' : 'failed';
       pass.answered = !timedOut && err instanceof CapabilityDiscoveryError && err.answered;
       console.warn(
-        `[byok/client] capability discovery ${pass.outcome}; presence publishing and the task assertion lane stay off until the next reconnect: ${err instanceof Error ? err.message : String(err)}`,
+        `[byok/client] capability discovery ${pass.outcome}; presence publishing and the task assertion lane stay off until a later read succeeds: ${err instanceof Error ? err.message : String(err)}`,
       );
     } finally {
       clearTimeout(timer);

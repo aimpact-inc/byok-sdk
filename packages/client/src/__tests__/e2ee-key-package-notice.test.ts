@@ -168,8 +168,8 @@ describe('e2ee.key_package.available (E2d-2)', () => {
     const envelope = notice(server, 'scope-a');
     server.pushLongPollEvent(envelope);
     await vi.waitFor(async () => expect(await cursor(deviceId)).toBe(envelope.seq), { timeout: 5_000 });
-    expect(logged(warn, `the Host's answer is final (key package read failed with HTTP ${status} (forbidden))`)).toBe(true);
-    const final = warn.mock.calls.map((args) => args.map(String).join(' ')).find((line) => line.includes("the Host's answer is final"));
+    expect(logged(warn, `was acknowledged without its package; the first use fetches it again (key package read failed with HTTP ${status} (forbidden))`)).toBe(true);
+    const final = warn.mock.calls.map((args) => args.map(String).join(' ')).find((line) => line.includes('was acknowledged without its package'));
     expect(final).toBeDefined();
     expect(final).not.toContain('scope-a');
   });

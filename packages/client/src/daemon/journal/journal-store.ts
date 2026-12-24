@@ -556,8 +556,8 @@ export class JournalStore {
       JOIN journal_envelope e ON e.envelope_id = t.envelope_id
       LEFT JOIN journal_terminal term ON term.task_id = t.task_id
       WHERE term.task_id IS NULL ORDER BY t.seq, t.task_id`).all() as Record<string, unknown>[];
-    // A re-pair leaves the offers that the earlier enrollment never claimed. Nothing of them ran and the
-    // cloud settled them with that device, so they are no work to recover and must not stop the start.
+    // A re-pair leaves the offers that the earlier enrollment received and never claimed. Nothing of them
+    // ran, and this enrollment may not claim them, so it has no work to recover and must not refuse to start.
     const unclaimedElsewhere = (row: Record<string, unknown>): boolean => row.local_state === 'received' && row.recovery_marker === null
       && (row.tenant_id !== identity.tenantId || row.product_id !== identity.productId || row.device_id !== identity.deviceId);
     return rows.filter((row) => !unclaimedElsewhere(row)).map((row) => { this.#assertIdentity(row, identity); return this.#storedTaskRow(row); });
