@@ -1,6 +1,7 @@
 import { inertScratch } from './fixtures/inert-scratch';
 import { EventEmitter } from 'node:events';
 import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,14 @@ vi.mock('../adapters/process-tree', () => ({
   adoptOwnedProcessTree: tree.adopt, disposeOwnedProcessTree: tree.dispose,
   requestOwnedProcessTreeTermination: tree.terminate, withOwnedProcessTree: (options: unknown) => options,
 }));
+const settingsWrite = vi.hoisted(() => vi.fn());
+vi.mock('node:fs', async load => {
+  const real = await load<typeof import('node:fs')>();
+  return { ...real, writeFileSync: (...args: Parameters<typeof real.writeFileSync>) => {
+    if (path.basename(String(args[0])) === 'claude-settings.json') settingsWrite(args[0]);
+    else real.writeFileSync(...args);
+  } };
+});
 // This suite isolates ownership after admission. Filesystem effects are inert
 // doubles; no real directory is changed.
 
@@ -164,10 +173,13 @@ describe('Claude failed-start resource ownership', () => {
     expect(configRm).toHaveBeenCalledTimes(1);
   });
 
-  it('cleans allocated config on pre-spawn write failure', async () => {
+  it.each([
+    ['MCP config', (original: Error) => { configWriteFile.mockRejectedValueOnce(original); }],
+    ['settings', (original: Error) => { settingsWrite.mockImplementationOnce(() => { throw original; }); }],
+  ])('cleans allocated config when the %s cannot be written before the spawn', async (_name, refuse) => {
     const fixture = childFixture();
     const original = new Error('pre-spawn failure');
-    configWriteFile.mockRejectedValueOnce(original);
+    refuse(original);
     const failure = await start(fixture.spawnFn).catch(error => error);
     expect(failure).toBeInstanceOf(RuntimeExecutionFailure);
     expect(containsCause(failure, original)).toBe(true);

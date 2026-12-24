@@ -173,7 +173,7 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
     const daemon = createDaemon(loadConfig(file));
     const effective = daemon.status().config;
     expect(effective.runtimes).toEqual([{
-      id: 'grok', source: 'sdk-built', toolAuthorizationAuto: false, runtimeEnvironment: { base: 'login-shell' },
+      id: 'grok', source: 'sdk-built', toolAuthorizationAuto: false, onlyWithoutAsking: true, runtimeEnvironment: { base: 'login-shell' },
       isolation: { compatInstructions: 'disabled', agentUserMcpServers: 'excluded', agentUserContext: 'excluded' }, versionPolicy,
     }]);
     expect(effective.toolAuthorization).toEqual({ mode: 'static', byRuntime: { grok: 'all' }, localToolApproval: 'host-only' });

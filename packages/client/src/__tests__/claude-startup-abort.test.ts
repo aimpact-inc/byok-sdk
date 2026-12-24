@@ -2,6 +2,7 @@ import { inertScratch } from './fixtures/inert-scratch';
 import { EventEmitter, getEventListeners } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
 import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClaudeAdapter, type SpawnFn } from '../adapters/claude/claude-adapter';
 import { startOwnedRuntime } from '../daemon/runtime-start';
@@ -17,6 +18,13 @@ vi.mock('../adapters/process-tree', () => ({
   adoptOwnedProcessTree: tree.adopt, requestOwnedProcessTreeTermination: tree.terminate,
   disposeOwnedProcessTree: tree.dispose, withOwnedProcessTree: (options: unknown) => options,
 }));
+// The scratch is inert, so the settings of the launch have no directory to go to.
+vi.mock('node:fs', async load => {
+  const real = await load<typeof import('node:fs')>();
+  return { ...real, writeFileSync: (...args: Parameters<typeof real.writeFileSync>) => {
+    if (path.basename(String(args[0])) !== 'claude-settings.json') real.writeFileSync(...args);
+  } };
+});
 const wait = (assertion: () => void) => vi.waitFor(assertion, { timeout: 5_000 });
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 function deferred() {

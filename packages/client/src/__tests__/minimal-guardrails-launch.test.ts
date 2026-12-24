@@ -262,7 +262,9 @@ describe('Codex sandbox', () => {
     ['the shared folders in both positions', { turn: { withoutAsking: true, resourceFolders: [os.tmpdir()] } },
       { argv: ['sandbox_mode="workspace-write"'], open: { sandbox: 'workspace-write', approvalPolicy: 'never' } }],
     ['reads only for a read-only turn', { turn: { disableNativeWriteTools: true } },
-      { argv: ['sandbox_mode="read-only"'], open: { sandbox: 'read-only', approvalPolicy: 'never' } }],
+      { argv: ['sandbox_mode="read-only"'], open: { sandbox: 'read-only', approvalPolicy: 'never',
+        // Such a turn has only the servers of the task, and no app or plugin of the user.
+        config: { 'features.apps': false, 'features.plugins': false, mcp_servers: {} } } }],
   ])('gives Codex %s', async (_name, options, expected) => {
     expect(await launch(options)).toEqual(expected);
   });

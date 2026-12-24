@@ -64,6 +64,8 @@ function recordingGate(approved: boolean, workspace: string) {
 
 describe('Claude native artifacts (#3384)', () => {
   const URL = 'https://claude.ai/artifact/synthetic';
+  /** The allow rules of the task, then only the settings of the user. */
+  const AGENT_HOME_SETTINGS = ['--settings', expect.stringMatching(/[\\/]sdk[\\/]claude-settings\.json$/), '--setting-sources=user'];
   async function publish(options: {
     readonly input?: Record<string, unknown>;
     readonly refusal?: string;
@@ -104,7 +106,7 @@ describe('Claude native artifacts (#3384)', () => {
     expect(await fs.readFile(page, 'utf8')).not.toBe('<title>Page</title>');
     expect(launch.env.CLAUDE_CODE_ARTIFACT).toBe('1');
     expect(launch.args.slice(launch.args.indexOf('--disallowed-tools'))).toEqual([
-      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck',
+      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck', ...AGENT_HOME_SETTINGS,
     ]);
   });
 
@@ -149,7 +151,7 @@ describe('Claude native artifacts (#3384)', () => {
   it('denies the tool without a claude.ai subscription selection', async () => {
     const { host, launch } = await publish({ mode: 'device-default' });
     expect(launch.args.slice(launch.args.indexOf('--disallowed-tools'))).toEqual([
-      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode', 'Artifact', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck',
+      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode', 'Artifact', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck', ...AGENT_HOME_SETTINGS,
     ]);
     expect(host.admit).not.toHaveBeenCalled();
   });

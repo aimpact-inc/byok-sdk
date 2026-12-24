@@ -759,7 +759,8 @@ describe('Codex persistent app-server adapter', () => {
       return spawn(command, args, options);
     }) as typeof spawn });
     const result = open(a, { ...task, target: SUBSCRIPTION_TARGET }, resources);
-    const executionArgs = ['app-server', '-c', 'features.statsig_gates=false',
+    const home = JSON.stringify(process.platform === 'win32' ? resources.workspaceDir.toLowerCase() : resources.workspaceDir);
+    const executionArgs = ['app-server', '-c', 'features.statsig_gates=false', '-c', `projects={${home}={trust_level="untrusted"}}`,
       '-c', 'tools.update_plan.enabled=true', '--listen', 'stdio://'];
     if (accountType === 'chatgpt') {
       await turn(await result);
