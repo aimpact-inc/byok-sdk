@@ -1,0 +1,1 @@
+- **Fixed (server, #3505).** The tenant readiness of a SQLite Host now carries `runtimeUnavailable`: why a runtime of a device cannot take a task. The Host stored the reasons a device reports but left them out of the answer; a Postgres Host already gave them.
