@@ -8,7 +8,7 @@ appliesTo:
 
 # ADR-0094：TS 版和 Rust 版长期并行，架构、API 和 ADR 以 Rust 版为准
 
-> **来源**：owner 在 2026-12-24 的裁定，记录在 [@@PR@@]。
+> **来源**：owner 在 2026-12-24 的裁定，记录在 [aimpact-inc/byok-sdk#3497](https://github.com/aimpact-inc/byok-sdk/pull/3497)。
 > **修订**：[ADR-0092](ADR-0092-rust-rewrite-first-then-refactor.md) §1 第 2、5 条和 §4，以及第 2 节表里的 ADR。
 > **对应**：`byok-rust` 的 [ADR-0007](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0007-carry-results-back.md)。
 
