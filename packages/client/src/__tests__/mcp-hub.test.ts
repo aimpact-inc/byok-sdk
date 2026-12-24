@@ -413,12 +413,12 @@ it.each(['disconnect', 'inner-oversize', 'outer-oversize', 'invalid-result', 'ha
   await f.configure('alpha', { behavior });
   const failed = await hub.call();
   expect(failed.isError).toBe(true);
-  expect(text(failed)).toMatch(/result unknown/u);
+  expect(text(failed)).toMatch(behavior === 'inner-oversize' ? /The tool ran, but its result/u : /result unknown/u);
   expect(await f.receipts('alpha', 'tools/call')).toHaveLength(1);
   await f.configure('alpha');
   expect((await hub.call()).structuredContent).toEqual({ text: 'hello' });
   expect(await f.receipts('alpha', 'tools/call')).toHaveLength(2);
-  expect(await f.receipts('alpha', 'initialize')).toHaveLength(behavior === 'outer-oversize' ? 2 : 3);
+  expect(await f.receipts('alpha', 'initialize')).toHaveLength(behavior.endsWith('oversize') ? 2 : 3);
 });
 
 it('reaps the dispatched inner tool on outer cancellation without replay', async () => {
