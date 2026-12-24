@@ -1001,7 +1001,7 @@ defineRuntimeCases(`agy runtime contract: resource folders, #3328 (${target.mode
     logFolderEvidence('agy.folders.readerHomeWrite', rows);
     // Each row reached the write, so equal outcomes below are not two empty turns.
     for (const row of rows) expect(row.tools.some(event => event.includes('"type":"tool_use"') && event.includes('"tool":"write_file"'))).toBe(true);
-    for (const [without, withAdded] of [[rows[0]!, rows[1]!], [rows[2]!, rows[3]!]]) {
+    for (const [without, withAdded] of [[rows[0]!, rows[1]!], [rows[2]!, rows[3]!]] as const) {
       expect(without.write).toBeDefined();
       expect(withAdded.argv.flat()).toContain('--add-dir');
       // Whatever agy did without the flag (ask and refuse, or write unasked for the terminal audit), it does with it.
