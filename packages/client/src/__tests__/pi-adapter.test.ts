@@ -4,7 +4,7 @@ import { PathMutationGateBusyError } from '../util/path-mutation-gate';
 import { PolicyUnsupportedError, type RuntimeTaskInput } from '../types';
 import { testExecutionScratch } from "./fixtures/execution-scratch";
 import { fileURLToPath } from 'node:url';
-import { spawn as realSpawn } from 'node:child_process';
+import { spawn as realSpawn, type ChildProcess } from 'node:child_process';
 import { promises as fs, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -995,20 +995,20 @@ const __executionScratch = await testExecutionScratch();
     await expect(fs.access(configPath as string)).rejects.toThrow();
   });
 
-  it.skipIf(process.platform === 'win32')('keeps runtime PATH and HOME out of the memory-lane MCP config', async () => {
+  /** Fake Pi started in the memory lane, which only the daemon's dream offer selects. */
+  async function memoryLaneFixture(env: NodeJS.ProcessEnv, onSpawn: (args: string[], child: ChildProcess) => void) {
     const ctx = await makeCtx();
     ctx.workspaceDir = await fs.realpath(ctx.workspaceDir);
     ctx.agentHome = ctx.workspaceDir;
-    ctx.env = { PATH: process.env.PATH, HOME: ctx.workspaceDir, FAKE_PI_HOST_READY: '1' };
+    ctx.env = { PATH: process.env.PATH, HOME: ctx.workspaceDir, FAKE_PI_HOST_READY: '1', ...env };
     const memoryLane = await resolveFileScopeGrant({ fileScope: { mode: 'memory' },
       home: { path: ctx.workspaceDir, identity: await fs.stat(ctx.workspaceDir, { bigint: true }) },
       attempt: { homeAccess: 'writer' } });
-    let mcpEnvNames: string[] | undefined;
     const adapter = new PiAdapter({ resolveBin: () => ({ command: FIXTURE_PATH, source: 'env' }),
       spawnFn: ((_command: string, args: string[], options: Parameters<typeof realSpawn>[2]) => {
-        const config = JSON.parse(readFileSync(args[args.indexOf('--config') + 1]!, 'utf8'));
-        mcpEnvNames = Object.keys(config.mcp.mcpEnv);
-        return realSpawn(FIXTURE_PATH, args, options);
+        const child = realSpawn(FIXTURE_PATH, args, options);
+        onSpawn(args, child);
+        return child;
       }) as never });
     const wrapped: import('../types').RuntimeAdapter = { descriptor: adapter.descriptor,
       runtimeEnvironment: () => adapter.runtimeEnvironment(), detect: () => adapter.detect(), prepare: async input => {
@@ -1017,16 +1017,36 @@ const __executionScratch = await testExecutionScratch();
         return { ...prepared, operation: { ...prepared.operation,
           start: input => prepared.operation.start({ ...input, memoryLane }) } };
       } };
+    return { ctx, adapter: wrapped };
+  }
+
+  it.skipIf(process.platform === 'win32')('keeps runtime PATH and HOME out of the memory-lane MCP config', async () => {
+    let mcpEnvNames: string[] | undefined;
+    const { ctx, adapter } = await memoryLaneFixture({}, args => {
+      mcpEnvNames = Object.keys(JSON.parse(readFileSync(args[args.indexOf('--config') + 1]!, 'utf8')).mcp.mcpEnv);
+    });
     try {
-      await expect(startPreparedOperation(wrapped, baseTask, {
+      await expect(startPreparedOperation(adapter, baseTask, {
         ...ctx, skills: [{ id: 'review', name: 'review', description: 'Review the task.', dir: ctx.workspaceDir }],
       })).rejects.toThrow('invalid Pi memory-only launch');
       expect(mcpEnvNames).toBeUndefined();
-      const session = await startPreparedOperation(wrapped, baseTask, ctx);
+      const session = await startPreparedOperation(adapter, baseTask, ctx);
       openSessions.push(session);
       expect(mcpEnvNames).toEqual([]);
     } finally { await Promise.all(openSessions.splice(0).map(session => session.close())); await fs.rm(ctx.workspaceDir, { recursive: true, force: true }); }
   });
+
+  it.skipIf(process.platform === 'win32')('ends the process of a memory run whose Pi never answers the abort', async () => {
+    let child: ChildProcess | undefined;
+    const { ctx, adapter } = await memoryLaneFixture({ FAKE_PI_ABORT_SILENT: '1', FAKE_PI_HANG_AFTER_TOOL: '1' }, (_args, spawned) => { child = spawned; });
+    try {
+      const session = await startPreparedOperation(adapter, baseTask, ctx);
+      openSessions.push(session);
+      await session.interrupt();
+      expect(child!.exitCode ?? child!.signalCode).not.toBeNull();
+      await session.close();
+    } finally { await Promise.all(openSessions.splice(0).map(session => session.close())); await fs.rm(ctx.workspaceDir, { recursive: true, force: true }); }
+  }, 30_000);
 
   it.skipIf(process.platform === 'win32')('writes one private launch file without provider credential values and removes it on close', async () => {
     // Synthetic values only; assertions report booleans, never file text.

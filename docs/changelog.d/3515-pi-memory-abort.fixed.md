@@ -1,0 +1,1 @@
+- **Fixed (client, #3515).** Cancelling or closing a Pi memory run no longer waits without a limit. If Pi does not confirm the abort within ten seconds, or refuses it, the client ends the Pi process and everything it started.
