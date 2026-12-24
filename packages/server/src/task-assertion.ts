@@ -1,6 +1,5 @@
 import {
   DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
-  InMemoryDeviceAssertionReplayAuthority,
   parseTaskAssertionEnvelope,
   verifyTaskAssertion,
   type AuthenticatedTaskAssertion,
@@ -34,7 +33,7 @@ export interface HostMcpTaskContextOptions {
    * Single-use JTI replay authority for `byok-task-assertion-v1`.
    *
    * When omitted, defaults to a process-local
-   * {@link InMemoryDeviceAssertionReplayAuthority} paired with a server-start
+   * {@link ProcessLocalDeviceAssertionReplayAuthority} paired with a server-start
    * `issuedAt` floor (`issuedAt <= startInstant` rejected with
    * `assertion_predates_server`). That default covers a single server instance
    * across restarts when the host clock is non-decreasing.
@@ -91,7 +90,7 @@ export class HostMcpTaskAssertionError extends Error {
 export interface ResolvedHostMcpTaskContext {
   readonly enabled: true;
   readonly replay: DeviceAssertionReplayAuthority;
-  /** True only when the default process-local in-memory replay authority is in use. */
+  /** True only when the default process-local replay authority is in use. */
   readonly enforceStartFloor: boolean;
 }
 
@@ -105,7 +104,7 @@ export interface HostMcpTaskContextBinding {
   /**
    * Composition-clock construction instant (ms since epoch) enforced as an
    * inclusive lower bound (`issuedAt <= serverStartedAtMs` rejected) when the
-   * default process-local in-memory replay authority is in use. Omitted when
+   * default process-local replay authority is in use. Omitted when
    * an explicit replay authority is supplied.
    */
   readonly serverStartedAtMs?: number;
@@ -159,7 +158,7 @@ export function resolveHostMcpTaskContext(
   }
   return {
     enabled: true,
-    replay: new InMemoryDeviceAssertionReplayAuthority(),
+    replay: new ProcessLocalDeviceAssertionReplayAuthority(),
     enforceStartFloor: true,
   };
 }
@@ -233,7 +232,7 @@ async function isAudienceMismatchOnly(
  *   `byok-task-assertion-v1` envelope against the current non-revoked device
  *   row, time window/TTL, signature, exact `issuer`, server `productId`, and
  *   required `audience`, then atomically spends `jti` once. When the default
- *   process-local in-memory replay authority is used, an authentic assertion
+ *   process-local replay authority is used, an authentic assertion
  *   whose `issuedAt` is at or before this server instance's construction time
  *   is rejected with `assertion_predates_server`. Replay-store errors reject
  *   with `replay_store_unavailable` and never downgrade to signature-only
@@ -382,7 +381,7 @@ async function verifyAgainstBinding(
     );
   }
 
-  // Default in-memory replay only observes JTIs spent since this server
+  // Default process-local replay only observes JTIs spent since this server
   // instance was constructed; reject authentic assertions minted at or before
   // that instant so a server restart cannot replay a previously spent JTI.
   if (binding.serverStartedAtMs !== undefined) {

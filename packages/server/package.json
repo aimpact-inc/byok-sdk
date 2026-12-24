@@ -1,7 +1,7 @@
 {
   "name": "@byok-sdk/server",
   "version": "0.57.1",
-  "description": "BYOK SDK server: single-product, single-tenant embedded coordinator over @byok-sdk/cloud — wake-driven HTTP long-poll, memory or single-process SQLite storage.",
+  "description": "BYOK SDK server: single-product, single-tenant embedded coordinator over @byok-sdk/cloud — wake-driven HTTP long-poll, single-process SQLite storage.",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {
@@ -34,12 +34,6 @@
       "import": "./dist/execution-core/canonical.js"
     },
     "./package.json": "./package.json"
-  },
-  "imports": {
-    "#byok-embedded-blob-storage": {
-      "types": "./dist/embedded-blob-storage-contract.d.ts",
-      "import": "./dist/embedded-blob-storage.js"
-    }
   },
   "files": [
     "dist",

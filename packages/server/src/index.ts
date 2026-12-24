@@ -427,11 +427,14 @@ export interface ByokServer {
  * one, an in-process notification relay, and the observability an embedder used
  * to get from the hub.
  *
- * State is in-memory by default. Explicit SQLite mode persists approval timelines, request receipts, the device directory and six
+ * The SQLite file of `storage` persists approval timelines, request receipts, the device directory and six
  * coordination interfaces whose contracts cross a process restart; all other
- * ports remain process-local.
+ * ports are process-local, and a restart loses them.
  */
 export function createByokServer(opts: CreateByokServerOptions): ByokServer {
+  if (opts.storage?.kind !== 'sqlite') {
+    throw new TypeError("createByokServer requires the `storage` option: { kind: 'sqlite', path }.");
+  }
   const policy = resolveRetentionPolicy(opts.maintenance?.policy);
   const maintenanceIntervalMs = opts.maintenance?.intervalMs ?? DEFAULT_MAINTENANCE_INTERVAL_MS;
   assertMaintenanceInterval(maintenanceIntervalMs);
@@ -456,7 +459,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
   const composition = composeFacadeStores({
     tenant,
     maxBlobSizeBytes,
-    ...(opts.storage === undefined ? {} : { storage: opts.storage }),
+    storage: opts.storage,
     ...(opts.rateLimit === undefined ? {} : { rateLimit: opts.rateLimit }),
     presenceTtlMs,
     ...(opts.wake === undefined ? {} : { wake: opts.wake }),

@@ -30,7 +30,7 @@ import {
   isCoreError,
   type StorageErrorCode,
 } from '@byok-sdk/core';
-import { BLOB_RESERVATION_TTL_MS } from '../blob-reservation.js';
+import { BLOB_URL_TTL_MS } from '../blob-url-ttl.js';
 import type { BlobContentProxy, BlobReadErrorCode } from '../stores/ports.js';
 import { admitDeviceRequest, cancelBody, readBoundedJsonBody, type DeviceRouteDeps } from './shared.js';
 
@@ -88,7 +88,7 @@ export function createBlobHandler(deps: BlobRouteDeps) {
         expectedBytes: BigInt(parsed.data.size),
         contentHash: contentHash(parsed.data.contentHash),
         contentType: parsed.data.contentType,
-        ttlMs: BLOB_RESERVATION_TTL_MS,
+        ttlMs: BLOB_URL_TTL_MS,
       });
       try {
         const { blobId, uploadUrl } = await authenticated.stores.blobs.createUpload(reservation);

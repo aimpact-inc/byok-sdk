@@ -163,7 +163,7 @@ export async function registerDeviceOnClient(
   now: string,
 ): Promise<DeviceRegistrationResult> {
   // Re-pairing an existing device replaces its registration in place rather
-  // than creating a second row, matching the in-memory reference. `revoked`
+  // than creating a second row, matching the SQLite directory. `revoked`
   // resets because a fresh pairing IS a new grant.
   //
   // With a machine identity present this is SEVERAL statements — delete this

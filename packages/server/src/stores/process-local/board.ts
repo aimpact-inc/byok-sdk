@@ -1,5 +1,22 @@
+import {
+  ByokCoreError,
+  CoreConflictError,
+  isLegalBoardTransition,
+  tenantKey,
+  type BoardClaimInput,
+  type BoardItem,
+  type BoardItemInput,
+  type BoardListQuery,
+  type BoardPage,
+  type BoardStatusUpdateInput,
+  type BoardStore,
+  type BoardUnclaimInput,
+  type Clock,
+  type TenantId,
+} from '@byok-sdk/core';
+
 /**
- * In-memory {@link BoardStore} reference (§12.3).
+ * Process-local {@link BoardStore} (§12.3); a restart loses the board.
  *
  * The claim path is the interesting one: because JavaScript resolves each
  * `await` boundary atomically here, N concurrent `claim` calls serialize and
@@ -11,24 +28,10 @@
  * `list({ afterSeq })` an incremental feed that cannot leak another tenant's
  * write rate.
  */
-import {
-  isLegalBoardTransition,
-  type BoardClaimInput,
-  type BoardItem,
-  type BoardItemInput,
-  type BoardListQuery,
-  type BoardPage,
-  type BoardStatusUpdateInput,
-  type BoardStore,
-  type BoardUnclaimInput,
-} from '../board.js';
-import { ByokCoreError, CoreConflictError } from '../errors.js';
-import type { Clock } from '../stores.js';
-import { tenantKey, type TenantId } from '../tenant.js';
 
 const DEFAULT_LIST_LIMIT = 50;
 
-export class InMemoryBoardStore implements BoardStore {
+export class ProcessLocalBoardStore implements BoardStore {
   readonly #items = new Map<string, BoardItem>();
   readonly #seqByTenant = new Map<string, number>();
   readonly #clock: Clock;

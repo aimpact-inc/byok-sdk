@@ -37,7 +37,7 @@ export interface Clock {
   now(): Date;
 }
 
-/** A clock pinned to a fixed instant, advanced explicitly. Used by tests and the in-memory reference. */
+/** A clock pinned to a fixed instant, advanced explicitly. Used by tests. */
 export interface MutableClock extends Clock {
   advance(ms: number): void;
   set(instant: Date): void;

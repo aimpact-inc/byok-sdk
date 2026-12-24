@@ -65,7 +65,7 @@ import type { BlobObservation, CloudBlobStore } from '@byok-sdk/cloud';
 import { AwsClient } from 'aws4fetch';
 import { XMLParser } from 'fast-xml-parser';
 
-/** 15 minutes, matching the in-memory reference's `BLOB_URL_TTL_MS`. */
+/** 15 minutes, matching `BLOB_URL_TTL_MS` of `@byok-sdk/cloud`. */
 export const DEFAULT_PRESIGN_TTL_SECONDS = 15 * 60;
 
 /** `X-Amz-Expires` floor. Below a second there is no grant, only a signature. */

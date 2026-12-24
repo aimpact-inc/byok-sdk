@@ -19,8 +19,8 @@ interface Coordinator {
   transaction<T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T>;
 }
 
-/** Ephemeral rows that this composition keeps in memory, not in the file. Each returns the rows removed. */
-export interface InMemoryTaskRows {
+/** Rows that this composition keeps in the process, not in the file. Each returns the rows removed. */
+export interface ProcessLocalTaskRows {
   deleteAgentMessageDraft(tenant: TenantId, taskId: string): number;
 }
 
@@ -47,7 +47,7 @@ export class SqliteTaskArchiveStore implements TaskArchiveStore {
   constructor(
     private readonly coordinator: Coordinator,
     private readonly clock: Clock,
-    private readonly ephemeral: InMemoryTaskRows,
+    private readonly processLocal: ProcessLocalTaskRows,
   ) {}
 
   listWork(tenant: TenantId, input: TaskArchiveListInput): Promise<readonly TaskArchiveWork[]> {
@@ -128,7 +128,7 @@ export class SqliteTaskArchiveStore implements TaskArchiveStore {
           .run(tombstone.body, tombstone.bodyHash, String(tombstone.byteSize), tenant, row.device_id, row.seq);
       }
 
-      // The in-memory draft row goes in `settle`: a rollback here could not restore it.
+      // The process-local draft row goes in `settle`: a rollback here could not restore it.
       const ephemeralRowsDeleted = removeActivityContent(db, tenant, taskId) + Number(
         // The closed row stays as the fence; only its observations go.
         db.prepare("UPDATE approval_timeline_tail SET entries_json = '[]' WHERE tenant_id = ? AND task_id = ? AND entries_json <> '[]'")
@@ -160,7 +160,7 @@ export class SqliteTaskArchiveStore implements TaskArchiveStore {
   }
 
   /**
-   * Runs after the archive committed: removes the task's in-memory draft row,
+   * Runs after the archive committed: removes the task's process-local draft row,
    * then records settlement. Both steps are idempotent, so a failure between
    * them is finished by the next run.
    */
@@ -170,7 +170,7 @@ export class SqliteTaskArchiveStore implements TaskArchiveStore {
         'SELECT 1 FROM task_attempt WHERE tenant_id = ? AND task_id = ? AND archived_at IS NOT NULL AND archive_settled_at IS NULL',
       ).get(tenant, taskId);
       if (archived === undefined) return;
-      this.ephemeral.deleteAgentMessageDraft(tenant, taskId);
+      this.processLocal.deleteAgentMessageDraft(tenant, taskId);
       db.prepare(
         `UPDATE task_attempt SET archive_settled_at = ?
           WHERE tenant_id = ? AND task_id = ? AND archived_at IS NOT NULL AND archive_settled_at IS NULL`,

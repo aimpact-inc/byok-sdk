@@ -1,9 +1,14 @@
+import type { AgentEgressRecord, AgentEgressStore } from '@byok-sdk/cloud';
 import { tenantKey, type Clock, type TenantId } from '@byok-sdk/core';
-import { agentReliabilityKey } from '../../agent-reliability.js';
-import type { AgentEgressRecord, AgentEgressStore } from '../ports.js';
 
-/** Reference egress fact store. Duplicate event ids return, never overwrite, the first receipt. */
-export class InMemoryAgentEgressStore implements AgentEgressStore {
+type AgentRef = AgentEgressRecord['payload']['agentRef'];
+
+function recordKey(tenant: TenantId, deviceId: string, agentRef: AgentRef, eventId: string): string {
+  return tenantKey(tenant, JSON.stringify([deviceId, agentRef.agentId, agentRef.profileRevision, eventId]));
+}
+
+/** Agent egress facts of this process; a restart loses them. Duplicate event ids return, never overwrite, the first receipt. */
+export class ProcessLocalAgentEgressStore implements AgentEgressStore {
   readonly #records = new Map<string, AgentEgressRecord>();
   readonly #clock: Clock;
 
@@ -15,10 +20,7 @@ export class InMemoryAgentEgressStore implements AgentEgressStore {
     tenant: TenantId,
     input: Omit<AgentEgressRecord, 'tenantId' | 'recordedAt'>,
   ): Promise<{ readonly record: AgentEgressRecord; readonly created: boolean }> {
-    const key = tenantKey(
-      tenant,
-      agentReliabilityKey('agent-egress', input.deviceId, input.payload.agentRef, input.payload.eventId),
-    );
+    const key = recordKey(tenant, input.deviceId, input.payload.agentRef, input.payload.eventId);
     const existing = this.#records.get(key);
     if (existing !== undefined) return { record: existing, created: false };
     const record: AgentEgressRecord = {
@@ -35,9 +37,9 @@ export class InMemoryAgentEgressStore implements AgentEgressStore {
   async get(
     tenant: TenantId,
     deviceId: string,
-    agentRef: AgentEgressRecord['payload']['agentRef'],
+    agentRef: AgentRef,
     eventId: string,
   ): Promise<AgentEgressRecord | undefined> {
-    return this.#records.get(tenantKey(tenant, agentReliabilityKey('agent-egress', deviceId, agentRef, eventId)));
+    return this.#records.get(recordKey(tenant, deviceId, agentRef, eventId));
   }
 }

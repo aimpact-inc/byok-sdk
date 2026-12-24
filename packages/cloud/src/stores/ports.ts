@@ -16,7 +16,7 @@ import type { HarnessInfo } from '@byok-sdk/protocol';
  * Two rules, same as core's (`stores.ts`):
  *
  * 1. **Async.** Every method returns a `Promise`, so a SQL or KV composition
- *    can implement the same contract the in-memory reference does.
+ *    can implement the same contract a store in one process does.
  * 2. **Tenant-first.** Every method's first parameter is a required
  *    `TenantId` — with one documented lookup exception below. Pairing code
  *    consumption is a separate composition-owned enrollment operation: its
@@ -311,6 +311,9 @@ export interface PairingEnrollment {
 // Challenge nonces
 // ---------------------------------------------------------------------------
 
+/** ~5min (docs/protocol.md §6.2). */
+export const NONCE_TTL_MS = 5 * 60 * 1000;
+
 export interface NonceStore {
   collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
   issue(tenant: TenantId, deviceId: string): Promise<string>;
@@ -327,6 +330,9 @@ export interface NonceStore {
 // ---------------------------------------------------------------------------
 // Inbound envelope dedup (N3)
 // ---------------------------------------------------------------------------
+
+/** Envelope ids retained per physical or Agent-bound key. */
+export const DEDUP_RING_CAPACITY = 1024;
 
 export interface InboundDedupStore {
   /**
@@ -916,7 +922,7 @@ export interface CloudBlobStore {
  * The byte-proxying half: an OPTIONAL composition input, not a port.
  *
  * These three serve the two `/byok/blobs/:id/content` routes, which exist
- * because the in-memory and self-hosted compositions have nowhere else to put
+ * because an embedded composition has nowhere else to put
  * bytes — cloud has to carry them. A composition whose bytes live in object
  * storage (S3/R2) hands the device a presigned URL to the object store itself
  * and never sees a byte, so it cannot implement these at all.
@@ -975,9 +981,8 @@ export type RateLimitDecision =
 /**
  * The one per-device admission budget. Both units debit the same budget; the
  * unit lets a composition count envelopes and requests separately. A refusal
- * answers 429 with `Retry-After` derived from `retryAfterMs`. The in-memory
- * reference is allow-all; the Postgres composition and the embedded server
- * compose token buckets.
+ * answers 429 with `Retry-After` derived from `retryAfterMs`. The Postgres
+ * composition and the embedded server compose token buckets.
  *
  * `count` is how many units one admission charges: 1 for a request, the batch
  * length (0 to `MAX_MESSAGES_PER_BATCH`) for envelopes. A token bucket admits

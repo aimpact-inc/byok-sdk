@@ -1,18 +1,21 @@
-import { assertCollectExpiredInput, type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/core';
+import { NONCE_TTL_MS, type CloudCrypto, type NonceStore } from '@byok-sdk/cloud';
+import {
+  assertCollectExpiredInput,
+  tenantKey,
+  type Clock,
+  type CollectExpiredInput,
+  type CollectExpiredResult,
+  type TenantId,
+} from '@byok-sdk/core';
+
 /**
- * In-memory {@link NonceStore}: single-use challenge nonces, ~5min TTL
- * (docs/protocol.md §6.2).
+ * Process-local {@link NonceStore}: single-use challenge nonces, ~5min TTL
+ * (docs/protocol.md §6.2). A restart loses them, so a device asks for a new one.
  *
  * A nonce is bound to the (tenant, device) it was issued for, so a nonce
  * issued to one tenant's device is not validatable by another's even if the
  * value leaks.
  */
-import { tenantKey, type Clock, type TenantId } from '@byok-sdk/core';
-import type { CloudCrypto } from '../../crypto/port.js';
-import type { NonceStore } from '../ports.js';
-
-/** ~5min, matching the reference server (docs/protocol.md §6.2). */
-export const NONCE_TTL_MS = 5 * 60 * 1000;
 
 const NONCE_BYTES = 24;
 
@@ -22,7 +25,7 @@ interface NonceRecord {
   used: boolean;
 }
 
-export class InMemoryNonceStore implements NonceStore {
+export class ProcessLocalNonceStore implements NonceStore {
   readonly #nonces = new Map<string, NonceRecord>();
   readonly #clock: Clock;
   readonly #crypto: CloudCrypto;

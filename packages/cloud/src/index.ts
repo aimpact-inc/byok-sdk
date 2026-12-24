@@ -72,8 +72,6 @@ export {
   DEFAULT_BOARD_STREAM_QUERY_INTERVAL_MS,
   DEFAULT_BOARD_STREAM_RECONCILIATION_INTERVAL_MS,
 } from './handlers/board.js';
-export { createInMemoryByokCloud } from './composition/in-memory.js';
-export type { InMemoryByokCloud, InMemoryByokCloudOptions } from './composition/in-memory.js';
 
 // Errors
 export { ByokCloudError, CLOUD_ERROR_CODES, DeviceRetiredError, TaskOfferAppendRefusedError, isCloudError } from './errors.js';
@@ -369,34 +367,9 @@ export type {
   TaskCancellationStore,
 } from './stores/ports.js';
 
-// In-memory reference implementations
-export {
-  AllowAllRateLimiter,
-  BLOB_URL_TTL_MS,
-  DEDUP_RING_CAPACITY,
-  InMemoryBlobContentProxy,
-  InMemoryCloudBlobStore,
-  InMemoryActivityStore,
-  InMemoryAgentMessageDraftStore,
-  InMemoryDeviceDirectory,
-  InMemoryInboundDedupStore,
-  InMemoryNonceStore,
-  InMemoryPairingCodeStore,
-  InMemoryRequestReceiptStore,
-  InMemoryAgentEgressStore,
-  InMemoryProofRequestReceiptStore,
-  InMemoryTaskAttemptStore,
-  InMemoryTaskCancellationStore,
-  NONCE_TTL_MS,
-  createInMemoryCloudStores,
-  createInMemoryBlobBytes,
-  InMemoryBlobBytes,
-} from './stores/in-memory/index.js';
-export type {
-  InMemoryBlobStoreOptions,
-  InMemoryBlobs,
-  InMemoryCloudComposition,
-} from './stores/in-memory/index.js';
+// Limits that every composition of these ports shares
+export { DEDUP_RING_CAPACITY, NONCE_TTL_MS } from './stores/ports.js';
+export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
 
 export type { DeviceTerminal } from './terminal-result.js';
 
@@ -425,8 +398,8 @@ export {
   createInProcessTaskEventsWake,
   DEFAULT_MAILBOX_WAKE_FALLBACK_MS,
   DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS,
-} from './stores/in-memory/mailbox-wake.js';
-export type { InProcessMailboxWakeOptions, InProcessTaskEventsWakeOptions } from './stores/in-memory/mailbox-wake.js';
+} from './stores/in-process-wake.js';
+export type { InProcessMailboxWakeOptions, InProcessTaskEventsWakeOptions } from './stores/in-process-wake.js';
 
 export type { AgentMessageDraftStore, AgentMessageDraftRow, AgentMessageDraftCursor, AgentMessageDraftApplyInput, AgentMessageDraftApplyResult, AgentMessageDraftReadback } from './agent-message-draft.js';
 

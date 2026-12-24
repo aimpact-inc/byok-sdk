@@ -2,7 +2,7 @@
  * `@byok-sdk/core` — platform contracts.
  *
  * What this package exports is deliberately narrow: contracts, schemas, errors,
- * one in-memory reference implementation, and the sealed provider-secret byte
+ * the adjustable test clock, and the sealed provider-secret byte
  * authority (one-shot HPKE over WebCrypto only — the browser and the device
  * must run the same code). No HTTP, no node crypto, no SQL, no
  * `@byok-sdk/protocol` (that edge would make a future `keys → core` dependency drag
@@ -289,21 +289,8 @@ export type {
 // surface, and the reference server all sign/verify against.
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
 
-// In-memory reference implementation
-export {
-  IN_MEMORY_CLOCK_EPOCH,
-  InMemoryBoardStore,
-  InMemoryMailboxStore,
-  InMemoryDeviceAssertionReplayAuthority,
-  InMemoryObjectStore,
-  InMemoryPresenceStore,
-  InMemoryQuotaStore,
-  InMemoryTruthStore,
-  createInMemoryCoreStores,
-  createInMemoryCoreCompositionWithClock,
-  createMutableClock,
-} from './in-memory/index.js';
-export type { InMemoryCoreComposition, InMemoryCoreOptions } from './in-memory/index.js';
+// The adjustable clock of tests
+export { createMutableClock } from './clock.js';
 
 export { assertCollectExpiredInput, CollectExpiredFailure } from './retention.js';
 export type { CollectExpiredInput, CollectExpiredCounts, CollectExpiredResult } from './retention.js';
@@ -312,7 +299,3 @@ export type { ObjectCollectExpiredInput } from './blob.js';
 
 // Store compatibility precheck result (#1102)
 export type { LocalStoreId, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
-
-export { InMemoryStorageLedger } from './in-memory/storage-ledger.js';
-export type { InMemoryObjectBytes } from './in-memory/blob.js';
-

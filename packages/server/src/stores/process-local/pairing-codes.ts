@@ -1,6 +1,26 @@
+import type {
+  DeviceDirectory,
+  DeviceRecord,
+  PairingCodeClaims,
+  PairingCodeInfo,
+  PairingCodeIssueInput,
+  PairingCodeStore,
+  PairingEnrollment,
+  PairingEnrollmentInput,
+  PairingEnrollmentResult,
+} from '@byok-sdk/cloud';
+import {
+  assertCollectExpiredInput,
+  type Clock,
+  type CollectExpiredInput,
+  type CollectExpiredResult,
+  type TenantId,
+} from '@byok-sdk/core';
+
 /**
- * In-memory {@link PairingCodeStore}: single-use codes bound to the tenant and
- * product they were minted for.
+ * Process-local {@link PairingCodeStore}: single-use codes bound to the tenant
+ * and product they were minted for. A restart loses the codes, not the devices
+ * they enrolled.
  *
  * Enrollment answers `code_invalid` for unknown, expired, and already-used
  * alike: the code is a bearer credential addressable across every tenant, and
@@ -12,18 +32,6 @@
  * `used` only after its shared device directory has accepted the row; a fence
  * `conflict` from the directory leaves the code unused (#2045).
  */
-import { assertCollectExpiredInput, type CollectExpiredInput, type CollectExpiredResult, type Clock, type TenantId } from '@byok-sdk/core';
-import type {
-  DeviceDirectory,
-  DeviceRecord,
-  PairingEnrollment,
-  PairingEnrollmentInput,
-  PairingEnrollmentResult,
-  PairingCodeClaims,
-  PairingCodeInfo,
-  PairingCodeIssueInput,
-  PairingCodeStore,
-} from '../ports.js';
 
 interface PairingCodeRecord {
   readonly claims: PairingCodeClaims;
@@ -58,7 +66,7 @@ function sameBinding(left: PairingBinding, right: PairingBinding): boolean {
     left.machineId === right.machineId;
 }
 
-export class InMemoryPairingCodeStore implements PairingCodeStore, PairingEnrollment {
+export class ProcessLocalPairingCodeStore implements PairingCodeStore, PairingEnrollment {
   readonly #codes = new Map<string, PairingCodeRecord>();
   readonly #enrollmentTails = new Map<string, Promise<void>>();
   readonly #clock: Clock;

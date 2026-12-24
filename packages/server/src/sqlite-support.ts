@@ -25,8 +25,7 @@ export class SqliteUnavailableError extends Error {
     super(
       'node:sqlite is unavailable in this Node.js runtime. The SQLite-backed reference ' +
         'store composition requires Node.js 22.5+ with the built-in ' +
-        '`node:sqlite` module (no native dependency is used or allowed here). Upgrade Node.js, ' +
-        'or select the default in-memory server storage instead.',
+        '`node:sqlite` module (no native dependency is used or allowed here). Upgrade Node.js.',
     );
     this.name = 'SqliteUnavailableError';
     this.cause = cause;

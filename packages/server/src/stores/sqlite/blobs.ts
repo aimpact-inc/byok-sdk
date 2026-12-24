@@ -9,7 +9,7 @@ import type {
 import { ByokCoreError, type Clock, type StorageReservation, type TenantId } from '@byok-sdk/core';
 import { byokBlobContentPath } from '@byok-sdk/protocol';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EmbeddedBlobAccess } from '../../embedded-blob-storage-contract.js';
+import type { EmbeddedBlobAccess } from '../../embedded-blob-access.js';
 import type { SqliteCoordinator } from './coordinator.js';
 import { putManifest, readManifest } from './objects.js';
 

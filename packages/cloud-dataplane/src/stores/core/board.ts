@@ -13,7 +13,7 @@
  * sessions issue the same `UPDATE ... WHERE holder_id IS NULL`, one wins, and
  * the other two re-evaluate the qual against the winner's committed row and
  * match nothing. The suite asserts the outcome, not the mechanism — the
- * in-memory reference gets the same outcome from its `await` boundaries.
+ * embedded server's store gets the same outcome from its `await` boundaries.
  *
  * **`board_seq` is allocated in its own statement, before the guarded write.**
  * Folding the allocator into a data-modifying CTE would let one session lock

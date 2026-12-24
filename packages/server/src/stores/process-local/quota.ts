@@ -1,13 +1,35 @@
-import { CollectExpiredFailure } from '../retention.js';
-import { InMemoryStorageLedger, type ReservationRecord } from './storage-ledger.js';
-import { assertCollectExpiredInput, type CollectExpiredResult } from '../retention.js';
-import type { QuotaCollectExpiredInput } from '../quota.js';
+import {
+  assertCanonicalTimestamp,
+  assertCollectExpiredInput,
+  ByokCoreError,
+  CollectExpiredFailure,
+  CoreConflictError,
+  tenantKey,
+  type Clock,
+  type CollectExpiredResult,
+  type ObjectStore,
+  type QuotaCollectExpiredInput,
+  type QuotaStore,
+  type StorageFinalizeInput,
+  type StorageFinalizeResult,
+  type StorageReservation,
+  type StorageReservationInput,
+  type StorageStatus,
+  type StorageWritePosture,
+  type TenantId,
+  type TenantStorageEntitlement,
+  type TenantStorageEntitlementInput,
+  type TenantStorageUsage,
+} from '@byok-sdk/core';
+import { ProcessLocalStorageLedger, type ReservationRecord } from './storage-ledger.js';
+
 /**
- * In-memory {@link QuotaStore} reference (§12.7.6-12.7.7).
+ * Process-local {@link QuotaStore} (§12.7.6-12.7.7); a restart loses the
+ * entitlements, reservations and object accounting.
  *
  * The invariant this file exists to hold is
  * `committed + reserved + expected <= hardLimitBytes`, checked inside
- * {@link InMemoryQuotaStore.reserve} before any bytes are handed out. A
+ * {@link ProcessLocalQuotaStore.reserve} before any bytes are handed out. A
  * Postgres composition does the same check inside a row-locked transaction;
  * both must reject the same set of concurrent reservations, which is what the
  * conformance suite asserts.
@@ -19,36 +41,17 @@ import type { QuotaCollectExpiredInput } from '../quota.js';
  * identical: finalizing an already-committed hash releases the reservation and
  * adds nothing.
  */
-import { ByokCoreError, CoreConflictError } from '../errors.js';
-import type { ObjectStore } from '../blob.js';
-import type {
-  StorageFinalizeInput,
-  StorageFinalizeResult,
-  StorageReservation,
-  StorageReservationInput,
-  StorageStatus,
-  StorageWritePosture,
-  QuotaStore,
-  TenantStorageEntitlement,
-  TenantStorageEntitlementInput,
-  TenantStorageUsage,
-} from '../quota.js';
-import type { Clock } from '../stores.js';
-import { tenantKey, type TenantId } from '../tenant.js';
-import { assertCanonicalTimestamp } from '../time.js';
 
 /** Warning threshold from §12.7.8: 80% of the hard limit. */
 const WARNING_NUMERATOR = 80n;
 const WARNING_DENOMINATOR = 100n;
 
-
-
-export class InMemoryQuotaStore implements QuotaStore {
+export class ProcessLocalQuotaStore implements QuotaStore {
   readonly #entitlements = new Map<string, TenantStorageEntitlement>();
   readonly #clock: Clock;
   readonly #objects: ObjectStore;
 
-  constructor(clock: Clock, objects: ObjectStore, private readonly ledger: InMemoryStorageLedger) {
+  constructor(clock: Clock, objects: ObjectStore, private readonly ledger: ProcessLocalStorageLedger) {
     this.#clock = clock;
     this.#objects = objects;
   }

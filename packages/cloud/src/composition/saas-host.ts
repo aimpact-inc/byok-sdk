@@ -2,13 +2,13 @@
  * `@byok-sdk/cloud/experimental/saas-host`
  *
  * @experimental
- * Single-process, default in-memory Topology H SaaS Host entry for integration
+ * Single-process, default process-local Topology H SaaS Host entry for integration
  * testing only. Not a production runtime and not covered by minor-version API
  * stability guarantees. Provides no report UI and no desktop file-save behavior.
  *
  * Pure inspection and orchestration live here without Node built-ins, module-level
  * mutable state, or in-process collections; mutable test state is isolated inside
- * {@link SaasHostStore} (defaulting to {@link InMemorySaasHostStore}), and account
+ * {@link SaasHostStore} (defaulting to {@link ProcessLocalSaasHostStore}), and account
  * credentials stay strictly inside the Host behind {@link SaasHostAccountPort}.
  */
 import { isCoreError, isTenantId, type Clock, type PresenceHint, type TenantId } from '@byok-sdk/core';
@@ -37,7 +37,7 @@ import type {
   TaskOfferReadback,
 } from '../cloud.js';
 import { ByokCloudError, isCloudError } from '../errors.js';
-import { InMemorySaasHostStore, createInMemorySaasHostStore } from '../stores/in-memory/saas-host.js';
+import { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore } from '../stores/process-local-saas-host.js';
 import type { DeviceRecord, TaskAttempt } from '../stores/ports.js';
 import type { TerminalResult } from '../terminal-result.js';
 import type {
@@ -57,7 +57,7 @@ import type {
   TenantExecutionReceipt,
 } from '../stores/saas-host-port.js';
 
-export { InMemorySaasHostStore, createInMemorySaasHostStore };
+export { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore };
 export type {
   CapabilityActor,
   DesensitizedTenantAccount,
@@ -583,12 +583,12 @@ function stableJsonEqual(left: unknown, right: unknown): boolean {
  * Creates a single-process Topology H SaaS Host over `@byok-sdk/cloud`.
  *
  * State is injected via `store` (defaulting to a fresh per-instance
- * {@link InMemorySaasHostStore}), and account availability is queried via the
+ * {@link ProcessLocalSaasHostStore}), and account availability is queried via the
  * desensitized `accounts` port so credentials never enter `@byok-sdk/cloud`.
  */
 export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions): ExperimentalSaasHost {
   const cloud = options.cloud;
-  const store = options.store ?? createInMemorySaasHostStore();
+  const store = options.store ?? createProcessLocalSaasHostStore();
   const accountsPort = options.accounts ?? EMPTY_ACCOUNT_PORT;
   const egressPolicy = options.egressPolicy ?? DEFAULT_SAAS_EGRESS_POLICY;
   const clock = options.clock ?? systemClock();
