@@ -1,6 +1,6 @@
 # Antigravity worker-exit start failure live verification (#3252)
 
-Date: 2026-12-16. SDK base: `6faa8ea07` (`main`, after PR #3282 merged; `release/0.55.0` candidate at `6fe741325`, vendoring OAR `0.154.0` at `packages/client/vendor/oar/6a14c78/`). Test and evidence work only — no production code, vendored OAR bytes, public API, or wire format changed.
+Date: 2026-12-16. SDK base: `6faa8ea07` (`main`, after PR #3282 merged; `release/0.55.0` candidate at `6fe741325`, using the OAR `0.154.0` snapshot `6a14c78`). Test and evidence work only — no production code, vendored OAR bytes, public API, or wire format changed.
 
 ## 1. Existing CI run audit
 
@@ -49,7 +49,7 @@ Live ACP probes confirmed all four worker-exit phases on both `1.5.25` and `1.5.
 
 When `antigravityOpenFailure` matches (Phases B and C), the full path through the SDK and embedded server is:
 
-1. `antigravityOpenFailure` (`packages/client/vendor/oar/6a14c78/runtimes/antigravity/open-failure.ts`) returns `RuntimeFailureError('runtime_exited', boundedReason, { cause: { method, native } })`.
+1. `antigravityOpenFailure` (OAR `6a14c78`, `runtimes/antigravity/open-failure.ts`) returns `RuntimeFailureError('runtime_exited', boundedReason, { cause: { method, native } })`.
 2. `openAcpRuntimeSession` (`shared/acp/session.ts:319-322`) kills the front process (`child.exitedOnItsOwn === false`) and redacts credentials while preserving `RuntimeFailureError`.
 3. `AgyAdapter.start()` (`packages/client/src/adapters/antigravity/agy-adapter.ts:426`) closes the session and loopback Gemini proxy and calls `runtimeStartFailure(..., { classify: oarStartClassifier(acp), exitedOnItsOwn: false, runtime: 'agy' })`, producing `RuntimeExecutionFailure { phase: 'start', retry: 'retryable', failure: { class: 'runtime_exited' }, message }`.
 4. `TaskRunner` (`packages/client/src/daemon/task-runner/offer-launch.ts:858-872`, `finish.ts:410-414`) projects `projectRuntimeBoundaryFailure(err, 'start')` (`contractViolation: false`) and sends wire envelope `task.fail` with `executor: { id: 'agy' }`, `retryable: true`, `failure: { class: 'runtime_exited' }`, and the redacted reason.

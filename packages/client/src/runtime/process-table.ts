@@ -1,4 +1,4 @@
-// Derived from OAR v0.155.2 shared/executable/{process-tree,windows-process-table}.ts (Apache-2.0), modified for BYOK. The vendored runtimes import this module.
+// Derived from OAR v0.155.2 shared/executable/{process-tree,windows-process-table}.ts (Apache-2.0), modified for BYOK.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { asRecord } from "./json-record.js";

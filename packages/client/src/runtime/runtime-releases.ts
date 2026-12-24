@@ -4,7 +4,6 @@ import { MINIMUM_CODEX_VERSION, codexVersionToken } from '../adapters/codex/code
 import { MINIMUM_DSH_VERSION, dshVersionToken } from '../adapters/dsh/dsh-version.js';
 import { MINIMUM_GROK_VERSION, grokVersionToken } from '../adapters/grok/grok-version.js';
 import { MINIMUM_OPENCODE_VERSION, opencodeVersionToken } from '../adapters/opencode/opencode-version.js';
-import { OAR_RUNTIME_IDS } from './oar-runtime-ids.js';
 import { checkSuggestedVersion, type SuggestedRuntimeVersionAdvice, type SuggestedRuntimeVersionsManifest } from './oar-suggested-versions.js';
 import { projectRuntimeObservation, type RuntimeObservation } from '../runtime-detection.js';
 import type { RuntimeAdapterDescriptor, RuntimeDetectResult } from '../types.js';
@@ -18,15 +17,20 @@ export {
   type SuggestedRuntimeVersionAdvice,
 } from './oar-suggested-versions.js';
 
+/** SDK adapter IDs and the @botiverse/oar runtime IDs they run on. */
+const OAR_RUNTIME_IDS: ReadonlyMap<string, string> = new Map([
+  ['claude', 'claude'], ['codex', 'codex'], ['agy', 'antigravity'], ['grok', 'grok'], ['dsh', 'dsh'], ['pi', 'pi'], ['opencode', 'opencode'],
+]);
+
 /** Check the installed version and report advice using the SDK adapter ID. */
 export function checkSuggestedRuntimeVersion(
   runtimeId: string,
   installedVersion: string | undefined,
   manifest?: SuggestedRuntimeVersionsManifest,
 ): SuggestedRuntimeVersionAdvice | null {
-  const ids = OAR_RUNTIME_IDS.get(runtimeId);
-  if (ids === undefined) return null;
-  const advice = checkSuggestedVersion(ids.runtime, installedVersion, manifest);
+  const oarId = OAR_RUNTIME_IDS.get(runtimeId);
+  if (oarId === undefined) return null;
+  const advice = checkSuggestedVersion(oarId, installedVersion, manifest);
   return advice === null ? null : { ...advice, runtime: runtimeId };
 }
 

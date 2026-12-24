@@ -18,7 +18,7 @@ import { AgyProjection, agyMcpEventIdentities } from '../adapters/antigravity/pr
 import { DshProjection } from '../adapters/dsh/projection';
 import { GrokProjection } from '../adapters/grok/projection';
 import { AcpProjection } from '../adapters/acp-dialect';
-import { createSessionKernel } from '../../vendor/oar/shared/session-kernel';
+import { createSessionKernel } from '@botiverse/oar/kernel';
 import { projectMcpTools } from '../mcp/projection';
 
 const identities = mcpEventIdentities({ market__feed: { toolsetId: 'market', serverName: 'market__feed', serverInfo: { name: 'market', version: '1' }, protocolVersion: '2025-03-26', tools: [

@@ -28,7 +28,7 @@ registerHooks({
         // Not a TypeScript sibling; fall through to Node's own answer below.
       }
     }
-    // The vendored OAR source imports its TypeScript siblings as `.js`, the
+    // Package TypeScript sources import their siblings as `.js`, the
     // TypeScript convention; resolve a missing `.js` to its `.ts` sibling.
     if (specifier.startsWith('.') && specifier.endsWith('.js')) {
       try {

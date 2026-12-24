@@ -77,7 +77,7 @@ export type RuntimeVersionVerdict =
   ```
 - 本地 `Daemon.status()`、`runtimes`、`doctor` 为该条目附带升级建议 `{ state: 'required', installedVersion?, minimumVersion, command }`；移除原 `upgrade.state: 'available'`（已满足下限时不提示升级）。
 - `runtimeUnavailableForDetection` 将 `version_unsupported` 映射为 `{ cause: 'version_blocked' }`（`retryable: false`），与 Host `block` 共享同一不可重试的准入拒绝分类。
-- **OAR 内部原生物理下限**：vendored OAR 内的 native floor（如 `ANTIGRAVITY_MINIMUM_VERSION`、`DSH_MINIMUM_VERSION`）保留在 `vendor/oar` 中不改动；`check:version-authority` 强制每个映射的 SDK `MINIMUM_*_VERSION >=` OAR 的 `accepted`/`minimum` 版本，且 adapter 包装 OAR 拒绝时统一向上投影为 `version_unsupported` 并取 `max(policy.minimumVersion, nativeFloor)`，确保默认配置下 Host 仅看到 SDK 单一最低版本。
+- **OAR 内部原生物理下限**：已发布 `@botiverse/oar` 包内声明的 native floor（各 runtime 的 `minVersion`，如 Antigravity `1.5.0`、DSH `0.2.1-rc.5`）保持由上游定义；client 测试 `suggested-runtime-versions.test.ts` 保证 SDK `MINIMUM_*_VERSION >= runtime.minVersion`，且 adapter 包装 OAR 拒绝时统一向上投影为 `version_unsupported` 并取 `max(policy.minimumVersion, nativeFloor)`，确保默认配置下 Host 仅看到 SDK 单一最低版本。
 
 ### D4：`upgradeRuntime` 托管升级策略
 

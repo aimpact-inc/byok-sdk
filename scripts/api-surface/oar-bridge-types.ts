@@ -1,16 +1,42 @@
+// Check published @botiverse/oar types against BYOK runtime adapters and readers.
 import type { OarStartErrorClasses } from '../../packages/client/src/adapters/runtime-start-failure';
-// Check source types across the private JS/declaration boundary.
-// The bridge exposes a smaller surface than the full OAR adapter.
-import type * as HostBridge from '../../packages/client/src/runtime/oar-host.js';
-import type * as VendorHost from '../../packages/client/vendor/oar/shared/byok-host.js';
-import type { AdapterSession, ControlResult, RawEvent, Session, StartSession } from '../../packages/client/vendor/oar/contracts/session.js';
-import type { spawnOwnedLineProcess } from '../../packages/client/src/runtime/owned-line-process.js';
-import type { spawnOwnedTerminalProcess } from '../../packages/client/src/runtime/owned-terminal-process.js';
 import type { buildRuntimeEnvironment } from '../../packages/client/src/runtime/environment.js';
 import type { CodexProjection, CodexRecord } from '../../packages/client/src/adapters/codex/projection.js';
 import type * as NpmCodexDriver from '../../packages/client/src/adapters/codex/npm-driver.js';
-import type { SessionNotFoundError as VendorSessionNotFoundError } from '../../packages/client/vendor/oar/contracts/session-not-found-error.js';
-import type { SessionUnavailableError as VendorSessionUnavailableError } from '../../packages/client/vendor/oar/contracts/session-unavailable-error.js';
+import type { RuntimeInputOptions } from '../../packages/client/src/types.js';
+import type * as AcpTypes from '../../packages/client/src/adapters/acp-types.js';
+import type * as OarStartErrors from '../../packages/client/src/adapters/runtime-start-failure.js';
+import type { RuntimeFailureClass } from '../../packages/protocol/src/index.js';
+import type { ClaudeStreamSessionOptions } from '../../packages/client/src/adapters/claude/stream-session.js';
+import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../../packages/client/src/runtime/runtime-reader-types.js';
+import type { RawDshSession } from '../../packages/client/src/adapters/dsh/npm-driver.js';
+import type { ReaderResults } from '../../packages/client/src/adapters/npm-reader.js';
+import type * as Suggestions from '../../packages/client/src/runtime/oar-suggested-versions.js';
+import type {
+  AccountUsageSnapshot,
+  AdapterSession,
+  antigravityRuntime,
+  AvailableInstallation,
+  claudeRuntime,
+  codexRuntime,
+  ControlResult,
+  dshRuntime,
+  FailureClass,
+  grokRuntime,
+  ListModelsResult,
+  ModelConfirmationError,
+  opencodeRuntime,
+  PublishedSuggestions,
+  RawEvent,
+  Runtime,
+  RuntimeFailureError,
+  Session,
+  SessionCapabilityDeclaration,
+  SessionNotFoundError,
+  SessionUnavailableError,
+  StartSession,
+  UnsupportedOptionError,
+} from '../../packages/client/src/__tests__/support/oar-npm-types.js';
 
 type Assert<T extends true> = T;
 type Equal<A, B> =
@@ -23,28 +49,10 @@ type Flatten<T> = { [K in keyof T]: T[K] };
 type Field<T, K extends PropertyKey> = T extends unknown ? K extends keyof T ? T[K] : never : never;
 type WidenString<T> = T extends string ? string : T;
 
-// Verify the thin-seam host scope bridge matches vendor/oar/shared/byok-host.ts and real SDK transports.
-export type CheckHostExports = Assert<Equal<keyof typeof HostBridge, 'runWithByokOarHost' | 'currentByokHost' | 'requireByokHost'>>;
-export type CheckHostBridgeToVendor = Assert<Assignable<HostBridge.ByokOarHost, VendorHost.ByokOarHost>>;
-export type CheckHostSpawnLine = Assert<Assignable<typeof spawnOwnedLineProcess, NonNullable<VendorHost.ByokOarHost['spawnLineProcess']>>>;
-export type CheckHostSpawnTerminal = Assert<Assignable<typeof spawnOwnedTerminalProcess, NonNullable<VendorHost.ByokOarHost['spawnTerminal']>>>;
-export type CheckHostExitError = Assert<Equal<
-  ReturnType<ReturnType<typeof spawnOwnedLineProcess>['exitError']>,
-  ReturnType<NonNullable<VendorHost.ByokLineProcess['exitError']>>
->>;
-
 // The control view omits record metadata and widens string discriminators.
-// Numeric and null exit codes must still come from the vendor response union.
 type ResponseBody = ControlResult['response']['body'];
-type BridgeControl = {
-  response: { body: {
-    kind: WidenString<ResponseBody['kind']>;
-    code?: WidenString<Field<ResponseBody, 'code'>>;
-    reason?: Field<ResponseBody, 'reason'>;
-  } };
-};
 // The agy adapter reads OAR's class on a refusal (input_too_large past the input bound).
-type AcpBridgeControl = {
+type AcpNpmControl = {
   response: { body: {
     kind: WidenString<ResponseBody['kind']>;
     code?: WidenString<Field<ResponseBody, 'code'>>;
@@ -52,87 +60,60 @@ type AcpBridgeControl = {
     failure?: WidenString<Field<ResponseBody, 'failure'>>;
   } };
 };
-type BridgeRecord = Pick<RawEvent, 'seq' | 'sessionId' | 'agentPath'> & {
+type NpmRecord = Pick<RawEvent, 'seq' | 'sessionId' | 'agentPath'> & {
   readonly kind: WidenString<RawEvent['kind']>;
   readonly body: unknown;
 };
-type BridgeInput<T extends (...args: never[]) => unknown> = [input: Parameters<T>[0], options?: Pick<NonNullable<Parameters<T>[1]>, 'inputId' | 'images'>];
-import type { RuntimeInputOptions } from '../../packages/client/src/types.js';
-export type CheckInputOptions = Assert<Equal<RuntimeInputOptions, NonNullable<BridgeInput<AdapterSession['prompt']>[1]>>>;
+type NpmInput<T extends (...args: never[]) => unknown> = [input: Parameters<T>[0], options?: Pick<NonNullable<Parameters<T>[1]>, 'inputId' | 'images'>];
+
+export type CheckInputOptions = Assert<Equal<RuntimeInputOptions, NonNullable<NpmInput<AdapterSession['prompt']>[1]>>>;
 export type CheckProjectionRecord = Assert<Equal<Parameters<CodexProjection['consume']>[1], CodexRecord>>;
 export type CheckProjectionInput = Assert<Assignable<RawEvent, Parameters<CodexProjection['consume']>[1]>>;
 
-// The ACP structural SPI shared by Grok, Antigravity and OpenCode, plus OAR start-error shapes.
-import type * as AcpBridge from '../../packages/client/src/adapters/acp-types.js';
-import type * as OarStartErrors from '../../packages/client/src/adapters/runtime-start-failure.js';
-import type { RuntimeFailureError as VendorRuntimeFailureError } from '../../packages/client/vendor/oar/contracts/runtime-failure-error.js';
-import type { UnsupportedOptionError as VendorUnsupportedOptionError } from '../../packages/client/vendor/oar/contracts/errors.js';
-import type { ModelConfirmationError as VendorModelConfirmationError } from '../../packages/client/vendor/oar/contracts/model-confirmation-error.js';
-import type { grokSession as vendorGrokSession } from '../../packages/client/vendor/oar/runtimes/grok/session.js';
-import type { antigravitySession as vendorAntigravitySession } from '../../packages/client/vendor/oar/runtimes/antigravity/session.js';
-
-type AcpBridgeArgs = Parameters<AcpBridge.StartAcpSession>;
-
-type AcpBridgeSession = {
+type AcpArgs = Parameters<AcpTypes.StartAcpSession>;
+type AcpNpmSession = {
   readonly capabilities: Pick<Session['capabilities'], 'images'>;
   readonly id: Session['id'];
-  prompt(...args: BridgeInput<Session['prompt']>): Promise<AcpBridge.AcpControl>;
-  queue(...args: BridgeInput<Session['queue']>): Promise<AcpBridge.AcpControl>;
-  withdraw?(...args: Parameters<NonNullable<Session['withdraw']>>): Promise<AcpBridge.AcpControl>;
-  steer?(...args: BridgeInput<NonNullable<Session['steer']>>): Promise<AcpBridge.AcpControl>;
-  abort(...args: Parameters<Session['abort']>): Promise<AcpBridge.AcpControl>;
-  records(): readonly AcpBridge.AcpRecord[];
+  prompt(...args: NpmInput<Session['prompt']>): Promise<AcpTypes.AcpControl>;
+  queue(...args: NpmInput<Session['queue']>): Promise<AcpTypes.AcpControl>;
+  withdraw?(...args: Parameters<NonNullable<Session['withdraw']>>): Promise<AcpTypes.AcpControl>;
+  steer?(...args: NpmInput<NonNullable<Session['steer']>>): Promise<AcpTypes.AcpControl>;
+  abort(...args: Parameters<Session['abort']>): Promise<AcpTypes.AcpControl>;
+  records(): readonly AcpTypes.AcpRecord[];
   dispose: Session['dispose'];
 };
 
-export type CheckAcpRuntimeFailure = Assert<Assignable<VendorRuntimeFailureError, OarStartErrors.OarRuntimeFailureError>>;
-export type CheckAcpRuntimeFailureFields = Assert<Equal<Pick<VendorRuntimeFailureError, 'name'>, Pick<OarStartErrors.OarRuntimeFailureError, 'name'>>>;
-export type CheckAcpUnsupportedOption = Assert<Assignable<VendorUnsupportedOptionError, OarStartErrors.OarUnsupportedOptionError>>;
-export type CheckAcpUnsupportedOptionName = Assert<Equal<Pick<VendorUnsupportedOptionError, 'name'>, Pick<OarStartErrors.OarUnsupportedOptionError, 'name'>>>;
-export type CheckGrokVendor = Assert<Equal<typeof vendorGrokSession, StartSession>>;
-export type CheckAntigravityVendor = Assert<Equal<typeof vendorAntigravitySession, StartSession>>;
-export type CheckAntigravityBridge = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.session>>, AcpBridge.RawAcpSession>>;
-export type CheckAcpNotFound = Assert<Equal<OarStartErrors.OarSessionNotFoundError, VendorSessionNotFoundError>>;
-export type CheckAcpControl = Assert<Equal<AcpBridge.AcpControl, AcpBridgeControl>>;
-export type CheckAcpRecord = Assert<Equal<AcpBridge.AcpRecord, Flatten<BridgeRecord>>>;
-export type CheckAcpSession = Assert<Equal<AcpBridge.RawAcpSession, AcpBridgeSession>>;
-export type CheckAcpVendorSession = Assert<Assignable<Session, AcpBridge.RawAcpSession>>;
-export type CheckAcpReturn = Assert<Equal<ReturnType<AcpBridge.StartAcpSession>, Promise<AcpBridge.RawAcpSession>>>;
-export type CheckAcpVendorStart = Assert<Assignable<StartSession, AcpBridge.StartAcpSession>>;
-export type CheckAcpPermissionHook = Assert<Assignable<
-  (request: AcpBridge.AcpPermissionRequest) => AcpBridge.AcpPermissionResponse,
-  NonNullable<VendorHost.ByokOarHost['onAcpPermission']>
->>;
-export type CheckAcpHookRecord = Assert<Assignable<RawEvent, AcpBridge.AcpRecord>>;
-export type CheckAcpEnv = Assert<Equal<Readonly<Awaited<ReturnType<typeof buildRuntimeEnvironment>>['env']>, AcpBridgeArgs[1]['env']>>;
+export type CheckAcpRuntimeFailure = Assert<Assignable<RuntimeFailureError, OarStartErrors.OarRuntimeFailureError>>;
+export type CheckAcpRuntimeFailureFields = Assert<Equal<Pick<RuntimeFailureError, 'name'>, Pick<OarStartErrors.OarRuntimeFailureError, 'name'>>>;
+export type CheckAcpUnsupportedOption = Assert<Assignable<UnsupportedOptionError, OarStartErrors.OarUnsupportedOptionError>>;
+export type CheckAcpUnsupportedOptionName = Assert<Equal<Pick<UnsupportedOptionError, 'name'>, Pick<OarStartErrors.OarUnsupportedOptionError, 'name'>>>;
+export type CheckAntigravitySession = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.session>>, AcpTypes.RawAcpSession>>;
+export type CheckAcpNotFound = Assert<Equal<OarStartErrors.OarSessionNotFoundError, SessionNotFoundError>>;
+export type CheckAcpControl = Assert<Equal<AcpTypes.AcpControl, AcpNpmControl>>;
+export type CheckAcpRecord = Assert<Equal<AcpTypes.AcpRecord, Flatten<NpmRecord>>>;
+export type CheckAcpSession = Assert<Equal<AcpTypes.RawAcpSession, AcpNpmSession>>;
+export type CheckAcpNpmSession = Assert<Assignable<Session, AcpTypes.RawAcpSession>>;
+export type CheckAcpReturn = Assert<Equal<ReturnType<AcpTypes.StartAcpSession>, Promise<AcpTypes.RawAcpSession>>>;
+export type CheckAcpNpmStart = Assert<Assignable<StartSession, AcpTypes.StartAcpSession>>;
+export type CheckAcpHookRecord = Assert<Assignable<RawEvent, AcpTypes.AcpRecord>>;
+export type CheckAcpEnv = Assert<Equal<Readonly<Awaited<ReturnType<typeof buildRuntimeEnvironment>>['env']>, AcpArgs[1]['env']>>;
 
 // The SDK normalizes OAR's failure classes at the wire boundary.
-import type { FailureClass } from '../../packages/client/vendor/oar/contracts/failure.js';
-import type { RuntimeFailureClass } from '../../packages/protocol/src/index.js';
-
 export type CheckRuntimeFailureClass = Assert<Equal<RuntimeFailureClass, Exclude<FailureClass, 'model_refused'>>>;
-
-export type CheckAcpUnavailable = Assert<Equal<OarStartErrors.OarSessionUnavailableError, VendorSessionUnavailableError>>;
-export type CheckAcpModelConfirmation = Assert<Equal<OarStartErrors.OarModelConfirmationError, VendorModelConfirmationError>>;
+export type CheckAcpUnavailable = Assert<Equal<OarStartErrors.OarSessionUnavailableError, SessionUnavailableError>>;
+export type CheckAcpModelConfirmation = Assert<Equal<OarStartErrors.OarModelConfirmationError, ModelConfirmationError>>;
 
 // Claude sessions run on published `@botiverse/oar/runtimes/claude` via `#byok-npm-claude`.
-import type { ClaudeStreamSessionOptions } from '../../packages/client/src/adapters/claude/stream-session.js';
 type ClaudeExecutionOptions = 'effort' | 'serviceTier' | 'serviceTierFallback';
 export type CheckClaudeExecutionOptions = Assert<Equal<
   Mutable<Pick<ClaudeStreamSessionOptions, ClaudeExecutionOptions>>,
   Mutable<Pick<Parameters<typeof claudeRuntime.session>[1], ClaudeExecutionOptions>>
 >>;
 
-import type { Runtime as VendorRuntime } from '../../packages/client/vendor/oar/contracts/runtime.js';
-export type CheckRuntimeMinVersionOmitted = Assert<Equal<VendorRuntime['minVersion'], string | undefined>>;
-export type CheckRuntimeSessionCapabilitiesOmitted = Assert<Equal<VendorRuntime['sessionCapabilities'], ((installation: import('../../packages/client/vendor/oar/contracts/installation.js').AvailableInstallation) => import('../../packages/client/vendor/oar/contracts/runtime.js').SessionCapabilityDeclaration) | undefined>>;
+export type CheckRuntimeMinVersionOmitted = Assert<Equal<Runtime['minVersion'], string | undefined>>;
+export type CheckRuntimeSessionCapabilitiesOmitted = Assert<Equal<Runtime['sessionCapabilities'], ((installation: AvailableInstallation) => SessionCapabilityDeclaration) | undefined>>;
 
-// Published npm OAR readers and npm DSH session contract.
-import type { ListModelsResult } from '../../packages/client/vendor/oar/contracts/list-models.js';
-import type { AccountUsageSnapshot } from '../../packages/client/vendor/oar/contracts/account-usage.js';
-import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../../packages/client/src/runtime/runtime-reader-types.js';
-import type { RawDshSession } from '../../packages/client/src/adapters/dsh/npm-driver.js';
-import type { antigravityRuntime, claudeRuntime, codexRuntime, dshRuntime, grokRuntime, PublishedSuggestions } from '../../packages/client/src/__tests__/support/oar-npm-types.js';
+// Published npm OAR readers and runtime sessions.
 export type CheckClaudeListModels = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.listModels>>, RuntimeModelCatalog>>;
 export type CheckClaudeAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof claudeRuntime.accountUsage>>, RuntimeAccountUsage>>;
 export type CheckCodexListModels = Assert<Assignable<Awaited<ReturnType<typeof codexRuntime.listModels>>, RuntimeModelCatalog>>;
@@ -146,17 +127,17 @@ export type CheckDshListModels = Assert<Assignable<Awaited<ReturnType<typeof dsh
 export type CheckDshSession = Assert<Assignable<Awaited<ReturnType<typeof dshRuntime.session>>, RawDshSession>>;
 export type CheckDshMinVersion = Assert<Assignable<typeof dshRuntime.minVersion, string>>;
 export type CheckAntigravityListModels = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.listModels>>, RuntimeModelCatalog>>;
-import type { ReaderResults } from '../../packages/client/src/adapters/npm-reader.js';
 export type CheckAntigravityAuth = Assert<Equal<Awaited<ReturnType<typeof antigravityRuntime.authStatus>>['kind'], ReaderResults['agy.auth']>>;
 export type CheckAntigravityUsage = Assert<Assignable<Awaited<ReturnType<typeof antigravityRuntime.accountUsage>>, RuntimeAccountUsage>>;
-export type CheckGrokSession = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.session>>, AcpBridge.RawAcpSession>>;
+export type CheckAntigravityMinVersion = Assert<Assignable<typeof antigravityRuntime.minVersion, string>>;
+export type CheckGrokSession = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.session>>, AcpTypes.RawAcpSession>>;
 export type CheckGrokListModels = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.listModels>>, RuntimeModelCatalog>>;
 export type CheckGrokAccountUsage = Assert<Assignable<Awaited<ReturnType<typeof grokRuntime.accountUsage>>, RuntimeAccountUsage>>;
+export type CheckOpencodeListModels = Assert<Assignable<Awaited<ReturnType<typeof opencodeRuntime.listModels>>, RuntimeModelCatalog>>;
 export type CheckModelCatalog = Assert<Equal<RuntimeModelCatalog, ListModelsResult>>;
 export type CheckUsageSnapshot = Assert<Assignable<AccountUsageSnapshot, RuntimeAccountUsage>>;
 export type CheckUsageKinds = Assert<Equal<AccountUsageSnapshot['kind'], RuntimeAccountUsage['kind']>>;
 
-import type * as Suggestions from '../../packages/client/src/runtime/oar-suggested-versions.js';
 export type CheckSuggestedManifestUrl = Assert<Assignable<typeof PublishedSuggestions.SUGGESTED_VERSIONS_URL, typeof Suggestions.SUGGESTED_RUNTIME_VERSIONS_URL>>;
 export type CheckSuggestedEntry = Assert<Equal<PublishedSuggestions.SuggestedVersionEntry, Suggestions.SuggestedRuntimeVersionEntry>>;
 export type CheckSuggestedManifest = Assert<Equal<PublishedSuggestions.SuggestedVersionsManifest, Suggestions.SuggestedRuntimeVersionsManifest>>;

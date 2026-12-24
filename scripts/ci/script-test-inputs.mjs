@@ -51,7 +51,6 @@ export const scriptTestInputs = Object.freeze({
   'scripts/api-surface/check-oar-bridge.test.mjs': { install: true, inputs: [
     /^packages\/(?:client|core|protocol)\/(?:src\/|package\.json$)/,
     /^bun\.lock$/,
-    /^packages\/client\/vendor\/oar\//,
     /^scripts\/api-surface\/(?:oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/,
     /^tsconfig\.json$/,
   ] },
@@ -59,8 +58,6 @@ export const scriptTestInputs = Object.freeze({
     /^packages\/(?:keys|protocol)\/(?:src\/|package\.json$|tsup\.config\.ts$)/,
   ] },
   'scripts/api-surface/check-version-authority.test.mjs': { inputs: [
-    /^packages\/client\/src\/runtime\/oar-runtime-ids\.ts$/,
-    /^scripts\/ci\/runtime-contract-install\.mjs$/,
     /^scripts\/api-surface\/check-version-authority\.mjs$/,
   ] },
   'scripts/ci/permanent-skips.test.mjs': { inputs: [
