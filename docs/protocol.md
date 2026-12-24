@@ -3330,10 +3330,12 @@ typed body, and on nothing else: a proxy between the device and the Host also
 answers `401`. On an untyped `401` it waits one second and runs the challenge
 once more. If that is refused too, the device stays paired, warns once, and
 sends no renewal for a pause that doubles from 1 s up to 32 s per refusal in a
-row. Its reconnect loop goes on with its own back-off (up to 64 s plus jitter),
-and a renewal that succeeds ends the pause. Until then `lifecycle` is `running` with
-`connection: 'connecting'`, and repeated failures make `operationalHealth`
-`degraded`. A revoked daemon's only recourse is to re-run `/byok/pair` from scratch (a
+row. A successful renewal or a restart of the daemon ends the pause. The
+reconnect loop goes on with its own back-off (up to 64 s plus jitter); meanwhile
+`lifecycle` is `running` with `connection: 'connecting'`, and repeated failures
+make `operationalHealth` `degraded`. A Host must therefore send the typed body
+to stop a revoked device. A revoked daemon's only recourse is to re-run
+`/byok/pair` from scratch (a
 fresh device keypair is not required, but re-registering the existing public
 key is the simplest implementation and is an acceptable choice for M1).
 

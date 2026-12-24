@@ -121,6 +121,36 @@ describe('#1117 renewal 401: only the typed body is revocation', () => {
     await auth.stop();
   });
 
+  it('an untyped 401 whose recheck gets the typed one halts at once', async () => {
+    const onRevoked = vi.fn();
+    const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(await tmpDir('byok-untyped-then-typed-401-')), onRevoked });
+    const record = await auth.pair('pairing-code');
+    server.revokeDevice(record.deviceId);
+    const calls = interceptAuthRoutes((pathname, call) => (pathname === '/byok/challenge' && call === 1 ? untyped401('upstream proxy said no') : undefined));
+
+    await expect(auth.handleUnauthorized()).rejects.toBeInstanceOf(DeviceRevokedError);
+
+    expect(calls.get('/byok/challenge')).toBe(2);
+    expect(auth.isRevoked()).toBe(true);
+    expect(onRevoked).toHaveBeenCalledTimes(1);
+  });
+
+  it('a stop and start during the pause renews immediately', async () => {
+    const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(await tmpDir('byok-401-pause-restart-')) });
+    const record = await auth.pair('pairing-code');
+    const calls = interceptAuthRoutes((pathname, call) => (pathname === '/byok/challenge' && call <= 2 ? untyped401('upstream proxy said no') : undefined));
+    await expect(auth.handleUnauthorized()).rejects.toBeInstanceOf(TokenRenewalRefusedError);
+
+    // The auth steps of a daemon stop and start.
+    await auth.stop();
+    auth.resume();
+    await auth.loadExisting();
+
+    expect(await auth.handleUnauthorized()).toBe(server.currentAccessToken(record.deviceId));
+    expect(calls.get('/byok/challenge')).toBe(3);
+    await auth.stop();
+  });
+
   it('a 401 whose body only resembles the typed one by message text is untyped', async () => {
     const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(await tmpDir('byok-401-text-')) });
     await auth.pair('pairing-code');

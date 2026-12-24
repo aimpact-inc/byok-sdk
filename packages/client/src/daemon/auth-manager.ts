@@ -152,9 +152,10 @@ const DEFAULT_AUTH_REQUEST_DEADLINE_MS = 15_000;
 const UNTYPED_401_RECHECK_DELAY_MS = 1_000;
 /**
  * First pause after a refused renewal; it doubles per refusal in a row up to
- * 32 s ({@link backoffCeilingMs}). At each step it is shorter than the
- * reconnect wait of the same step (2 s doubling to 64 s, less 20% jitter), so
- * during an outage it holds back the other callers and not the reconnect loop.
+ * 32 s ({@link backoffCeilingMs}). It bounds all callers together. The
+ * refusals of every caller count, so the pause can outlast the next reconnect
+ * wait (2 s doubling to 64 s, ±20%); that handshake then fails without a
+ * request and the loop waits its next step.
  */
 const REFUSED_RENEWAL_PAUSE_MS = 1_000;
 
@@ -270,7 +271,7 @@ export class AuthManager {
   // the request, so a stale or meaningless measurement is never shown.
   private lastClockSkew: ClockSkewObservation | undefined;
   // The refused renewals in a row and when the next may run, by
-  // performance.now(); undefined once a renewal or a pairing succeeded.
+  // performance.now(); undefined after a success, a pairing or a resume.
   private refusal: { readonly error: TokenRenewalRefusedError; readonly count: number; readonly until: number } | undefined;
 
   private readonly credentials: DeviceCredentialBackend;
@@ -306,9 +307,11 @@ export class AuthManager {
   /**
    * Re-arm after {@link stop}. The daemon calls it inside a start or pair's
    * lifecycle slot, after checking that no later stop cancelled the request.
+   * It ends a renewal pause: a restart by the user tries the server at once.
    */
   resume(): void {
     this.stopped = false;
+    this.refusal = undefined;
   }
 
   /**

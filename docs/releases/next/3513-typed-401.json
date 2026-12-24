@@ -1,9 +1,16 @@
 [
   {
     "id": "typed-401-revocation",
+    "impact": "breaking",
+    "summary": "@byok-sdk/client Daemon.start: only the typed device_not_registered 401 of /byok/challenge or /byok/token halts a device as device_revoked; an untyped 401 no longer does after one recheck, and the device keeps trying. A custom Host must send the typed body for an unknown or revoked device. Hosts on @byok-sdk/cloud or @byok-sdk/server already do.",
+    "migration": "docs/releases/next/3513-typed-401.md#a-custom-host-sends-the-typed-revocation-401",
+    "items": ["behavior:typed-401-revocation"]
+  },
+  {
+    "id": "typed-401-auth-manager-private-members",
     "impact": "additive",
-    "summary": "@byok-sdk/client: only the typed device_not_registered 401 halts a device as device_revoked. Any other 401 on a token renewal keeps it paired and connecting while it retries with a growing pause. BlobClient and InstallSkillPacksOptions change only through the private members of the type they reference.",
-    "migration": "docs/protocol.md#63-revocation",
+    "summary": "@byok-sdk/client: BlobClient and InstallSkillPacksOptions change only through the private members of the AuthManager type they reference.",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3513",
     "items": [
       "export:@byok-sdk/client#BlobClient",
       "export:@byok-sdk/client#InstallSkillPacksOptions"
