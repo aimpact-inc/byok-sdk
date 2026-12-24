@@ -2200,6 +2200,7 @@ export interface AgentSessionHandoff {
     readonly sessionRef: string;
     readonly runtimeId: string;
     readonly cwd: string;
+    readonly runtimeCwd?: string;
     readonly homeAccess?: 'memory-reader';
     readonly leaseId: string;
     readonly terminalCause?: AgentTerminalCause;
