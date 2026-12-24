@@ -3,6 +3,7 @@ import { createTestDeviceStore } from './fixtures/device-credentials';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope, type Envelope } from '@byok-sdk/protocol';
 import { AuthManager } from '../daemon/auth-manager';
@@ -388,7 +389,8 @@ describe('unknown NEW message type tolerance (M4 Phase 4 version-negotiation dri
     await vi.waitFor(async () => expect(await cursorStore.load(server.url, record.deviceId)).toBe(4));
   });
 
-  it('long-poll (f, finding R1): a persistently-redelivered validation-failed entry is only console.warn\'d ONCE per seq, never once per poll', async () => {
+  it('long-poll (f, finding R1): a persistently-redelivered validation-failed entry is only console.warn\'d ONCE per seq, never once per poll, and without its payload', async () => {
+    const REFUSED_CANARY = 'refused-ciphertext-canary-5b1e';
     const { received } = await startLongPollOnly('byok-r1-warn-once-store-');
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -399,7 +401,7 @@ describe('unknown NEW message type tolerance (M4 Phase 4 version-negotiation dri
       type: 'task.offer',
       task_id: 'r1-poison',
       seq: 1,
-      payload: {}, // never becomes valid in this test — stays stalled the whole time
+      payload: { sealed: { ct: REFUSED_CANARY } }, // never becomes valid in this test — stays stalled the whole time
     };
 
     // TestServer's own long-poll queue is a plain drain-once, not a real
@@ -440,6 +442,7 @@ describe('unknown NEW message type tolerance (M4 Phase 4 version-negotiation dri
 
       const warnCallsForThisSeq = warnCallsForSeq1();
       expect(warnCallsForThisSeq).toHaveLength(1); // exactly once despite many separate redeliveries
+      expect(inspect(warnSpy.mock.calls, { depth: Infinity, maxArrayLength: null, maxStringLength: null })).not.toContain(REFUSED_CANARY);
     } finally {
       keepPoisoning = false;
       clearInterval(poisonTimer);
