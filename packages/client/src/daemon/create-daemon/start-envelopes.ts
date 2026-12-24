@@ -53,7 +53,7 @@ export function composeStartEnvelopes(daemonScope: DaemonScope, run: Pick<StartR
     for (const terminal of await activeJournal.listPendingTerminals(journalIdentity)) {
       if (taskId !== undefined && terminal.taskId !== taskId) continue;
       // A refusal recorded before its replacement committed (#654 §77b).
-      if (terminal.truthState === 'failed' && !terminalCommits.hasPending(terminal.taskId)) replaceRefusedTerminal(decodeEnvelope(terminal.bytes));
+      if (terminal.truthState === 'failed' && !terminalCommits.hasPending(terminal.taskId)) replaceRefusedTerminal(decodeEnvelope(terminal.bytes), terminal.lastError);
       if (terminal.truthState !== 'pending') continue;
       if (daemonState.runner?.hasPendingRecoveredAgentMessage(terminal.taskId)) continue;
       assertJournalEnvelopeProtocol(terminal.bytes, terminal.taskId, 'pending-terminal');

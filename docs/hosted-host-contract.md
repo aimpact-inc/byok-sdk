@@ -345,7 +345,7 @@ Defaults and settings:
 
 | Item | Default | Setting | Source |
 | --- | --- | --- | --- |
-| Long-poll hold | 50 s | Host `longPollHoldMs`. The SDK does not check its range. | `packages/cloud/src/cloud.ts:216`, `packages/cloud/src/cloud.ts:338`, `packages/cloud/src/cloud.ts:900` |
+| Long-poll hold | 50 s | Host `longPollHoldMs`. The SDK does not check its range. Keep it at or below 90 s: the device gives up on a poll after 120 s. | `packages/cloud/src/cloud.ts:216`, `packages/cloud/src/cloud.ts:338`, `packages/cloud/src/cloud.ts:900` |
 | Wake fallback | 1 s on Workers (README). The SDK default is 5 s. | `createInProcessMailboxWake({ fallbackMs })` | `packages/cloud-dataplane/README.md:504-509`, `packages/cloud/src/stores/in-memory/mailbox-wake.ts:4` |
 | Daemon wait after an empty poll | 250 ms | Daemon override `longPoll.idleDelayMs` | `packages/client/src/daemon/long-poll-transport.ts:524-530`, `packages/client/src/daemon/create-daemon.ts:873-877` |
 | Presence heartbeat | 30 s | Daemon `config.presence.intervalMs`. It must stay above the minimum interval and below the TTL. | `packages/client/src/daemon/presence-publisher.ts:45-52`, `packages/client/src/daemon/create-daemon.ts:1454-1459` |

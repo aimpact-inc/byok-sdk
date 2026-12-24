@@ -208,7 +208,8 @@ describe('hosted journal integration (L-002)', () => {
     return { adapter, storeDir, deviceId: record.deviceId };
   }
 
-  it('durably rejects a terminal with its wire reason before publishing status and event', async () => {
+  // `not_permitted`: another device, executor or Agent owns the task. `state_conflict`: it is settled.
+  it.each(['not_permitted', 'state_conflict'] as const)('durably rejects a terminal with its wire reason %s before publishing status and event, and sends no other one', async (reason) => {
     const { LongPollClient } = await import('../daemon/long-poll-transport');
     const original = LongPollClient.prototype.postBatch;
     const journal = new RecordingJournal();
@@ -216,7 +217,7 @@ describe('hosted journal integration (L-002)', () => {
       if (!batch.some((envelope) => envelope.type === 'task.complete')) return original.call(this, batch, signal);
       return { accepted: batch.filter((envelope) => envelope.type !== 'task.complete').length, rejected: 1,
         outcomes: batch.map((envelope) => envelope.type === 'task.complete'
-          ? { id: envelope.id, outcome: 'rejected' as const, reason: 'state_conflict' }
+          ? { id: envelope.id, outcome: 'rejected' as const, reason }
           : { id: envelope.id, outcome: 'accepted' as const }) };
     });
     const { adapter, storeDir } = await startDaemon({}, journal);
@@ -232,8 +233,9 @@ describe('hosted journal integration (L-002)', () => {
     adapter.sessions[0]!.emit({ type: 'progress', text: 'PAYLOAD_SENTINEL' });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     await vi.waitFor(() => expect(rejected).toHaveLength(1));
-    expect(journal.terminals[0]).toMatchObject({ truthState: 'failed', lastError: 'state_conflict' });
-    expect(daemon!.status().outbound).toMatchObject({ rejected: 1, rejectedByReason: { state_conflict: 1 }, rejectedTerminals: 1 });
+    expect(journal.terminals[0]).toMatchObject({ truthState: 'failed', lastError: reason });
+    expect(daemon!.status()).toMatchObject({ pendingTerminalCommits: 0, outbound: { rejected: 1, rejectedByReason: { [reason]: 1 }, rejectedTerminals: 1 } });
+    expect(server.received.some((envelope) => envelope.type === 'task.fail')).toBe(false);
     expect(daemon!.status().operationalHealth).toMatchObject({ availability: 'available', state: 'healthy' });
     expect(daemon!.tasks().find((task) => task.taskId === 'terminal-rejected')).toMatchObject({ state: 'Complete', delivery: 'rejected', summary: 'PAYLOAD_SENTINEL' });
     expect(JSON.stringify(rejected)).not.toContain('PAYLOAD_SENTINEL');
@@ -241,6 +243,22 @@ describe('hosted journal integration (L-002)', () => {
     const connected = await connectControlClient({ storeDir, productId: 'test-product-journal' });
     if (!connected.ok) throw new Error('control unavailable');
     try { expect((await connected.client.request<import('../daemon/control-protocol').ControlStatusResult>('status')).activeTasks).toEqual([]); } finally { connected.client.close(); }
+  });
+
+  it('replaces a terminal the Host refused for good by one failure without content', async () => {
+    const journal = new RecordingJournal();
+    const { adapter } = await startDaemon({}, journal);
+    server.setOutboundRefusal((envelope) => (envelope.type === 'task.complete' ? 'payload_invalid' : undefined));
+    const agentRef = freshTestAgentRef();
+    server.send(createEnvelope('task.offer', { agentRef, ...FRESH_OFFER, instruction: 'go' }, { taskId: 'terminal-replaced', seq: server.nextSeq() }));
+    await server.waitFor((envelope) => envelope.type === 'task.started');
+    adapter.sessions[0]!.emit({ type: 'progress', text: 'PAYLOAD_SENTINEL' });
+    adapter.sessions[0]!.emit({ type: 'turn_end' });
+    const failed = await server.waitFor((envelope) => envelope.type === 'task.fail');
+    expect(failed).toMatchObject({ task_id: 'terminal-replaced' });
+    expect(failed.payload).toEqual({ reason: 'terminal_refused_by_host', retryable: false, failure: { class: 'unknown' }, executor: { id: 'pi' }, agentRef });
+    await vi.waitFor(() => expect(journal.terminals).toEqual([expect.objectContaining({ terminalType: 'failed', bytes: encodeEnvelope(failed), truthState: 'confirmed' })]));
+    await vi.waitFor(() => expect(daemon!.tasks().find((task) => task.taskId === 'terminal-replaced')).toMatchObject({ state: 'Failed' }));
   });
 
   it('keeps exact successful terminal bytes and active ownership through a journal write outage', async () => {

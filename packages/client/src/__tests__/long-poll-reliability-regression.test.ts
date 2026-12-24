@@ -48,6 +48,7 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
   let server: TestServer | undefined;
   let connection: ConnectionManager | undefined;
   let settlements: import('../daemon/connection-manager').OutboundSettlement[] = [];
+  let taken: number[] = [];
 
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -60,6 +61,7 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
 
   async function startConnection(cursorStore: CursorStore): Promise<{ deviceId: string; pollCursors: Array<string | null> }> {
     settlements = [];
+    taken = [];
     server = await TestServer.start();
     const storeDir = await tmpDir('byok-long-poll-reliability-connection-');
     const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(storeDir) });
@@ -82,7 +84,7 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
       harnesses: [],
       auth,
       cursorStore,
-      onEnvelope: () => {},
+      onEnvelope: (envelope) => { taken.push(envelope.seq!); },
       onOutboundSettled: async (batch) => { settlements.push(...batch); },
       longPollRetryDelayMs: 15,
       longPollIdleDelayMs: 15,
@@ -286,7 +288,6 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
     ['unsafe response cursor', { events: [], cursor: Number.MAX_SAFE_INTEGER + 1 }],
     ['negative unknown task seq', { events: [{ type: 'task.future', seq: -1 }], cursor: 0 }],
     ['future unknown task seq', { events: [{ type: 'task.future', seq: 2 }], cursor: 1 }],
-    ['gap-crossing unknown task seq', { events: [{ type: 'task.future', seq: 2 }], cursor: 2 }],
     ['decreasing task page order', {
       events: [
         { v: 2, id: '10000000-0000-4000-8000-000000000135', ts: new Date().toISOString(), type: 'task.offer', task_id: 'known', seq: 1, payload: { instruction: 'known' } },
@@ -325,6 +326,24 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
       expect(new URL(String(input)).searchParams.get('cursor')).toBe('0');
     }
     client.stop();
+  });
+
+  it('takes the messages after a gap and an unknown type, and holds the cursor below that type', async () => {
+    // Seq 1 is an offer that the Host cancelled and no longer sends.
+    const saves: number[] = [];
+    const cursorStore = {
+      load: async () => 0,
+      save: async (_serverUrl: string, _deviceId: string, seq: number) => { saves.push(seq); },
+    } as unknown as CursorStore;
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { pollCursors } = await startConnection(cursorStore);
+    server!.pushRawLongPollEvent({ type: 'task.future', seq: 2 });
+    server!.pushLongPollEvent(offer('after-unknown', 3));
+
+    await vi.waitFor(() => expect(taken).toEqual([3]));
+    await vi.waitFor(() => expect(pollCursors.length).toBeGreaterThanOrEqual(4));
+    expect(saves).toEqual([]);
+    expect(new Set(pollCursors)).toEqual(new Set(['0']));
   });
 
   it('unknown executable work keeps the durable cursor unchanged', async () => {

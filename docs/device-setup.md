@@ -318,7 +318,8 @@ limit for a task whose offer carries no `limits.maxDurationMs`.
 While the Host is unreachable, the outbound queue keeps at most 8 MiB of
 `task.progress` and `agent.message.draft` envelopes and drops the oldest of
 them beyond that. Terminals, claims, starts and approval requests are never
-dropped. The Host sees a gap in that task's progress seqs. `status` reports
+dropped. The Host sees a gap in that task's progress seqs. A progress or draft
+envelope that the Host refuses on its own with a 4xx is dropped too. `status` reports
 the count as `droppedEphemeral`.
 
 ### Background service

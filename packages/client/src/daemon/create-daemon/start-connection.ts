@@ -189,7 +189,7 @@ export function createStartConnection(daemonScope: DaemonScope, run: Pick<StartR
         const hash = journalHash(encodeEnvelope(envelope));
         if (settlement.outcome === 'rejected') {
           await activeJournal.rejectTerminal(envelope.task_id, hash, settlement.reason);
-          replaceRefusedTerminal(envelope);
+          replaceRefusedTerminal(envelope, settlement.reason);
         } else {
           overrides.executionRecoveryFault?.('outbound:after-ack');
           await activeJournal.confirmTerminal(envelope.task_id, hash);

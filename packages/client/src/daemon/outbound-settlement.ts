@@ -15,7 +15,7 @@ export interface OutboundStatus {
   rejected: number;
   rejectedByReason: Partial<Record<OutboundRefusalReason, number>>;
   rejectedTerminals: number;
-  /** `task.progress` / `agent.message.draft` envelopes dropped unsent because the outbox passed its byte cap. */
+  /** `task.progress` / `agent.message.draft` envelopes dropped: the outbox passed its byte cap, or the server refused one alone. */
   droppedEphemeral: number;
   lastRejection?: OutboundRejection;
 }

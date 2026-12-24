@@ -171,6 +171,51 @@ describe('outbound settlement contract #397', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('sends a refused batch one by one, and a message refused for a time holds back only its own task', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const started = (taskId: string) => createEnvelope('task.started', {}, { taskId });
+    const complete = (taskId: string) => createEnvelope('task.complete', { summary: 'done', sessionRef: 'session', executor: { id: 'pi' } }, { taskId });
+    const [first, other, last] = [started('waits'), complete('other'), complete('waits')];
+    const posts: string[][] = [];
+    let entitled = false;
+    const fetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const { messages } = JSON.parse(String(init?.body)) as { messages: Envelope[] };
+      if (messages[0]!.type === 'conn.hello') return Response.json(helloAccepted(messages[0]!));
+      posts.push(messages.map((message) => message.id));
+      if (!entitled && messages.some((message) => message.id === first.id)) return Response.json({ error: 'storage_entitlement_missing' }, { status: 409 });
+      return Response.json({ accepted: messages.length, outcomes: messages.map(({ id }) => ({ id, outcome: 'accepted' })) });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const settled: string[] = [];
+    const connection = await open(async (batch) => { settled.push(...batch.filter((item) => item.envelope.type !== 'conn.hello').map((item) => item.envelope.id)); }, [first, other, last]);
+
+    // The other task ends while the first message is still refused, and the first message is tried again.
+    await vi.waitFor(() => expect(posts.filter(([id]) => id === first.id).length).toBeGreaterThan(3));
+    expect(posts.slice(0, 3)).toEqual([[first.id, other.id, last.id], [first.id], [other.id]]);
+    expect(settled).toEqual([other.id]);
+    expect(connection.outboxLength()).toBe(2);
+    entitled = true;
+    await vi.waitFor(() => expect(connection.outboxLength()).toBe(0));
+    expect(settled).toEqual([other.id, first.id, last.id]);
+    expect(fetch.mock.calls.filter(([, init]) => String(init?.body).includes('conn.hello'))).toHaveLength(1);
+  });
+
+  it('drops a progress that the server refuses alone, so the end of its task goes out', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const progress = createEnvelope('task.progress', { seq: 1, events: [{ type: 'progress', text: 'refused' }] }, { taskId: 'task', seq: 1 });
+    const complete = createEnvelope('task.complete', { summary: 'done', sessionRef: 'session', executor: { id: 'pi' } }, { taskId: 'task' });
+    vi.stubGlobal('fetch', vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const { messages } = JSON.parse(String(init?.body)) as { messages: Envelope[] };
+      if (messages[0]!.type === 'conn.hello') return Response.json(helloAccepted(messages[0]!));
+      if (messages.some((message) => message.id === progress.id)) return new Response('', { status: 400 });
+      return Response.json({ accepted: messages.length, outcomes: messages.map(({ id }) => ({ id, outcome: 'accepted' })) });
+    }));
+    const settled: Envelope[] = [];
+    const connection = await open(async (batch) => { settled.push(...batch.map((item) => item.envelope).filter((envelope) => envelope.type !== 'conn.hello')); }, [progress, complete]);
+    await vi.waitFor(() => expect(connection.outboxLength()).toBe(0));
+    expect(settled).toEqual([complete]);
+  });
+
   it('retries a hello answered HTTP 409 instead of halting', async () => {
     const hello = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
       const { messages } = JSON.parse(String(init?.body)) as { messages: Envelope[] };

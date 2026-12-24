@@ -191,6 +191,38 @@ describe('POST /byok/messages', () => {
     ]);
   });
 
+  it('takes the terminal without content that replaces one it refused as invalid, and names why no other terminal can follow', async () => {
+    const harness = createHarness();
+    const device = await harness.pairDevice(TENANT_A);
+    await grantAgentHome(harness, TENANT_A, device.deviceId);
+    const offered = async (claim: boolean): Promise<string> => {
+      const { taskId } = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload() });
+      if (claim) await send(harness, device.authorization, [createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId })]);
+      return taskId;
+    };
+    const answer = async (message: unknown) => MessagesSendResponseSchema.parse(await (await send(harness, device.authorization, [message])).json()).outcomes[0];
+    const identity = { agentRef: TEST_AGENT_REF, executor: { id: 'pi' } };
+    const bare = { reason: 'terminal_refused_by_host', retryable: false };
+    const failure = { class: 'unknown' as const };
+
+    const claimed = await offered(true);
+    const complete = createEnvelope('task.complete', { summary: 'done', sessionRef: 's', ...identity }, { taskId: claimed });
+    expect(await answer({ ...complete, payload: { ...complete.payload, summary: 42 } })).toMatchObject({ outcome: 'rejected', reason: 'payload_invalid' });
+    expect(await answer(createEnvelope('task.complete', { summary: 'done', sessionRef: 's', ...identity, executor: { id: 'claude' } }, { taskId: claimed }))).toMatchObject({ outcome: 'rejected', reason: 'not_permitted' });
+    expect(await answer(createEnvelope('task.complete', { summary: 'done', sessionRef: 's', ...identity, agentRef: { ...TEST_AGENT_REF, agentId: 'another-agent' } }, { taskId: claimed }))).toMatchObject({ outcome: 'rejected', reason: 'not_permitted' });
+    expect(await answer(createEnvelope('task.fail', { ...bare, failure, ...identity }, { taskId: claimed }))).toMatchObject({ outcome: 'accepted' });
+    expect(await harness.cloud.readTaskAttempt(TENANT_A, claimed)).toMatchObject({ status: 'failed', terminalCause: 'terminal_refused_by_host' });
+
+    // Before a claim the Host takes a decline or a cancel, and no task.fail.
+    const unclaimed = await offered(false);
+    expect(await answer(createEnvelope('task.fail', { ...bare, failure, agentRef: TEST_AGENT_REF }, { taskId: unclaimed }))).toMatchObject({ outcome: 'rejected', reason: 'not_permitted' });
+    expect(await answer(createEnvelope('task.decline', { ...bare, agentRef: TEST_AGENT_REF }, { taskId: unclaimed }))).toMatchObject({ outcome: 'accepted' });
+
+    const settled = await offered(true);
+    await harness.cloud.abandonTask(TENANT_A, settled, 'operator');
+    expect(await answer(createEnvelope('task.complete', { summary: 'done', sessionRef: 's', ...identity }, { taskId: settled }))).toMatchObject({ outcome: 'rejected', reason: 'state_conflict' });
+  });
+
   it('records a task.fail whose failure class this Host does not know (#1121)', async () => {
     const harness = createHarness();
     const device = await harness.pairDevice(TENANT_A);
