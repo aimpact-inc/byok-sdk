@@ -17,6 +17,7 @@ import { resolvePiRuntimeIdentity } from '../adapters/pi/resolve-bin';
 import type { Session, MessageDraftDelta } from '../types';
 import { startPreparedOperation, type PreparedOperationResources } from './fixtures/prepared-operation';
 import { RuntimeExecutionFailure } from '../runtime-failure';
+import { isSteerNotDeliveredError } from '../steer-not-delivered';
 import { setLoginShellSnapshotSource } from '../login-shell-environment';
 import { TEST_LOGIN_SHELL_SNAPSHOT } from './fixtures/runtime-env';
 import { observationOf } from './fixtures/mcp-observation';
@@ -905,6 +906,31 @@ const __executionScratch = await testExecutionScratch();
 
     const postAbort = await takeEvents(session, 2);
     expect(postAbort).toEqual([{ type: 'usage', contextTokens: 0, contextWindow: 1000000, contextSource: 'estimate' }, { type: 'turn_end' }]);
+  });
+
+  it('resolves a steer Pi delivered and rejects the ones the turn leaves behind', async () => {
+    const session = await startAdapter(fakePiAdapter(), baseTask,
+      await makeCtx({ ...process.env, FAKE_PI_HANG_AFTER_TOOL: '1', FAKE_PI_STEERS_DELIVERED: '1' }));
+    openSessions.push(session);
+    const settled: string[] = [];
+    // The same text twice: Pi delivers the older one.
+    const steers = ['first', 'second'].map(name => session.steer('same text')
+      .then(() => settled.push(name), error => settled.push(isSteerNotDeliveredError(error) ? `${name} not delivered` : String(error))));
+    await steers[0];
+    expect(settled).toEqual(['first']);
+    await session.interrupt();
+    await Promise.all(steers);
+    expect(settled).toEqual(['first', 'second not delivered']);
+    await expect(session.steer('after the turn')).rejects.toSatisfy(isSteerNotDeliveredError);
+  });
+
+  it('rejects a waiting steer when the Pi process ends', async () => {
+    const session = await startAdapter(fakePiAdapter(), baseTask,
+      await makeCtx({ ...process.env, FAKE_PI_HANG_AFTER_TOOL: '1', FAKE_PI_STEERS_DELIVERED: '0' }));
+    openSessions.push(session);
+    const steer = expect(session.steer('too late')).rejects.toSatisfy(isSteerNotDeliveredError);
+    await session.close();
+    await steer;
   });
 
   it('surfaces a missing-API-key rejection from the initial prompt as a clean start() failure', async () => {

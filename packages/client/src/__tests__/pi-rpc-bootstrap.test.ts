@@ -6,6 +6,7 @@ import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { resolvePiBin } from '../adapters/pi/resolve-bin';
 import { PiRpcClient, type PiRpcMessage, type SpawnFn } from '../adapters/pi/rpc-client';
 import { RuntimeExecutionFailure } from '../runtime-failure';
+import { isSteerNotDeliveredError } from '../steer-not-delivered';
 import type { Session } from '../types';
 import { baseEnv, createSandbox } from './runtime-contract/contract';
 import { startLoopbackProvider, type LoopbackProvider } from './runtime-contract/loopback';
@@ -233,6 +234,40 @@ ${PROMPT_WATCH}export default function(pi) {
       expect(error).toMatchObject({ phase: 'start', retry: 'retryable' });
       expect((error as Error).message).toContain('the start was aborted before pi answered');
       expect(child!.exitCode !== null || child!.signalCode !== null).toBe(true);
+    } finally { await loopback.close(); }
+  }, 60_000);
+
+  // `steer-delivery.ts` reads Pi's queue from its frame order, which is not a
+  // documented contract either. A Pi that changes it fails here.
+  it('a steer resolves only once pinned Pi has it in the conversation, and one after the turn is rejected', async () => {
+    const steer = 'BYOK-STEER keep it short.';
+    const loopback = await startLoopbackProvider('openai-chat', async request => {
+      const tool = request.toolResults === 0 ? request.tools.find(entry => entry.name === 'hold_steer') : undefined;
+      return tool === undefined ? { kind: 'text', chunks: ['done'] } : { kind: 'tool', tool, args: {} };
+    });
+    try {
+      const { box, session } = await startTask(`import { existsSync, writeFileSync } from 'node:fs';
+import { Type } from 'typebox';
+export default function(pi) {
+  pi.registerTool({ name: 'hold_steer', label: 'hold', description: 'Waits.', parameters: Type.Object({}),
+    async execute() {
+      writeFileSync(process.env.HOME + '/holding', '');
+      while (!existsSync(process.env.HOME + '/release')) await new Promise(resolve => setTimeout(resolve, 5));
+      return { content: [{ type: 'text', text: 'held' }], details: {} };
+    } });
+}\n`, loopback);
+      try {
+        const turn = turnEvents(session);
+        await expect.poll(() => existsSync(path.join(box.home, 'holding')), { timeout: 15_000 }).toBe(true);
+        let delivered = 0;
+        const steers = Promise.all([steer, steer].map(text => session.steer(text).then(() => { delivered += 1; })));
+        await delay(500);
+        expect(delivered).toBe(0);
+        await fs.writeFile(path.join(box.home, 'release'), '');
+        await Promise.all([turn, steers]);
+        expect(loopback.requests.filter(request => request.model).at(-1)!.text.split('BYOK-STEER')).toHaveLength(3);
+        await expect(session.steer(steer)).rejects.toSatisfy(isSteerNotDeliveredError);
+      } finally { await session.close(); }
     } finally { await loopback.close(); }
   }, 60_000);
 

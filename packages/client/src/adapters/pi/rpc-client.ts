@@ -3,6 +3,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { AsyncQueue } from '../../util/async-queue.js';
 import { createJsonlLineDecoder } from '../../util/jsonl-lines.js';
 import { observePiRpcSettlement, closePiRpcSettlement } from './interrupt-settlement.js';
+import { closePiSteers, observePiSteers } from './steer-delivery.js';
 import { adoptOwnedProcessTree, disposeOwnedProcessTree, requestOwnedProcessTreeTermination, withOwnedProcessTree } from '../process-tree.js';
 import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/core/system-tool';
 
@@ -334,6 +335,7 @@ export class PiRpcClient {
     // A prepared run may use a tool before get_state returns. Queue overflow
     // can also prevent a consumer from ever reading this frame.
     if (msg.type === 'tool_execution_start') this.lastToolStartFrame = this.eventFrames;
+    observePiSteers(this, msg, this.eventFrames);
     this.eventFrames += 1;
     this.eventQueue.push(msg);
     observePiRpcSettlement(this, msg.type);
@@ -438,6 +440,7 @@ export class PiRpcClient {
     this.pending.clear();
     for (const reject of this.failedWrites) reject(terminal);
     closePiRpcSettlement(this, terminal);
+    closePiSteers(this, terminal);
     this.eventQueue.end();
   }
 }
