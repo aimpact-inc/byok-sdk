@@ -13,7 +13,7 @@ for (const file of [
   'examples/host-execution-core/src/fixtures/memory-restore-crash.ts',
 ]) {
   test(`${file} requires native restore qualification and aggregate success`, () => {
-    assert.deepEqual(selectImpact([file]).families, ['adapter-lifecycle-smoke', id, 'dataplane']);
+    assert.deepEqual(selectImpact([file]).families, ['adapter-lifecycle-smoke', id, 'dataplane', 'packed-examples']);
     for (const event of ['push', 'pull_request']) {
       const plan = planCi({ event, sha, paths: [file] });
       const required = ['select', 'release-bookkeeping', 'targeted', ...helperArtifactJobs, ...plan.families];
@@ -30,10 +30,10 @@ for (const file of [
 }
 test('unrelated K4 sources do not fan out to Linux memory qualification', () => {
   for (const name of ['index.ts', 'memory-other.ts', 'memory-restore.test-support.ts', 'fixtures/memory-restore-other.ts', 'fixtures/memory-restore-crash-extra.ts', 'fixtures/nested/memory-restore-crash.ts']) {
-    assert.deepEqual(selectImpact([`examples/host-execution-core/src/${name}`]).families, ['adapter-lifecycle-smoke', 'dataplane']);
+    assert.deepEqual(selectImpact([`examples/host-execution-core/src/${name}`]).families, ['adapter-lifecycle-smoke', 'dataplane', 'packed-examples']);
   }
   for (const name of ['index.ts', 'ledger.ts', 'memory-other.ts', 'memory.test.ts']) {
-    assert.deepEqual(selectImpact([`packages/server/src/execution-core/${name}`]).families, ['adapter-lifecycle-smoke', 'dataplane']);
+    assert.deepEqual(selectImpact([`packages/server/src/execution-core/${name}`]).families, ['adapter-lifecycle-smoke', 'dataplane', 'packed-examples']);
   }
 });
 test('selected Linux family forces restore qualification', () => {

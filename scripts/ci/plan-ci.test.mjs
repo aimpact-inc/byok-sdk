@@ -82,15 +82,28 @@ test('renames include both deleted source and destination workspace paths', () =
     } finally { rmSync(cwd, { recursive: true, force: true }); }
   }
 });
-test('the packed examples run for the packages, the two examples and their driver, and in every full run', () => {
-  const packedExamples = file => planCi({ event: 'pull_request', sha, paths: [file] }).packedExamples;
-  for (const file of ['packages/server/src/relay.ts', 'examples/basic/server.ts', 'examples/hosted-bot-collaboration-worker/src/worker.ts',
+test('the packed examples family is required for the packages, the two examples and their driver, and in every full run', () => {
+  const id = 'packed-examples';
+  for (const file of ['packages/server/src/relay.ts', 'examples/basic/server.ts', 'examples/basic/packed-cases.ts',
+    'examples/hosted-bot-collaboration-worker/src/worker.ts', 'examples/hosted-bot-collaboration-worker/src/packed-cases.ts',
     'scripts/release/packed-examples.mjs', 'scripts/release/pack-and-smoke.mjs', 'docker-compose.test.yml', '.github/workflows/ci.yml']) {
-    assert.equal(packedExamples(file), true, file);
+    const plan = planCi({ event: 'pull_request', sha, paths: [file] });
+    assert.equal('packedExamples' in plan, false, file);
+    assert.ok(plan.families.includes(id), file);
+    assert.doesNotThrow(() => requireCiPlan(results(plan), plan, 'pull_request', sha), file);
+    for (const result of ['failure', 'cancelled', 'skipped', undefined]) {
+      assert.throws(() => requireCiPlan({ ...results(plan), [id]: { result } }, plan, 'pull_request', sha), /did not succeed/, `${file}:${String(result)}`);
+    }
   }
-  for (const file of ['README.md', 'examples/codex-interaction-host/fixtures/fake-codex.mjs']) assert.equal(packedExamples(file), false, file);
-  assert.equal(planCi({ event: 'schedule', sha, ref }).packedExamples, true);
-  assert.equal(planCi({ event: 'workflow_dispatch', sha, approvedSha: sha, ref }).packedExamples, true);
+  for (const file of ['README.md', 'examples/codex-interaction-host/fixtures/fake-codex.mjs', 'examples/desktop-bot-app/nsh-app/App.tsx']) {
+    const plan = planCi({ event: 'pull_request', sha, paths: [file] });
+    assert.equal('packedExamples' in plan, false, file);
+    assert.ok(!plan.families.includes(id), file);
+    assert.equal(results(plan)[id].result, 'skipped', file);
+    assert.throws(() => requireCiPlan({ ...results(plan), [id]: { result: 'success' } }, plan, 'pull_request', sha), /Unselected CI job/, file);
+  }
+  assert.ok(planCi({ event: 'schedule', sha, ref }).families.includes(id));
+  assert.ok(planCi({ event: 'workflow_dispatch', sha, approvedSha: sha, ref }).families.includes(id));
 });
 test('CI policy and runbook changes take the contract-only lane', () => {
   const plan = planCi({ event: 'pull_request', sha, paths: ['deploy/runbooks/release-responsibility.md', 'scripts/ci/plan-ci.mjs'] });
@@ -102,7 +115,7 @@ test('a migration PR plans the targeted cloud-dataplane suite, the dataplane job
   assert.equal(plan.mode, 'targeted');
   // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
   assert.deepEqual(plan.dirs, ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane']);
-  assert.deepEqual(plan.families, ['dataplane', 'release-pack-migrate']);
+  assert.deepEqual(plan.families, ['dataplane', 'packed-examples', 'release-pack-migrate']);
   assert.ok(needsBuild(plan));
   assert.ok(!plan.families.includes('build-test'));
 });

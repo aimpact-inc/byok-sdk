@@ -30,7 +30,7 @@ test('version-only changes select packaging; ordinary dependency upgrades qualif
   f.write('packages/client/package.json', { ...f.manifest, version: '0.28.1' });
   f.lock.workspaces['packages/client'].version = '0.28.1'; f.write('bun.lock', f.lock);
   const plan = selectImpact(['packages/client/package.json', 'bun.lock'], f);
-  assert.deepEqual(plan.dirs, []); assert.deepEqual(plan.families, ['npm-release-pack']);
+  assert.deepEqual(plan.dirs, []); assert.deepEqual(plan.families, ['npm-release-pack', 'packed-examples']);
   f.write('packages/client/package.json', { ...f.manifest, version: '0.28.1', dependencies: { x: '2.0.0' } });
   assert.ok(selectImpact(['packages/client/package.json'], f).dirs.includes('packages/client'));
   f.lock.workspaces['packages/client'].dependencies = { x: '2.0.0' };
@@ -181,7 +181,7 @@ test('shared goal fixture selects its consumers without broadening unknown root 
   const plan = selectImpact(['examples/basic/goal-btw.test-support.ts']);
   assert.deepEqual(plan.dirs, ['examples/basic', 'examples/byok-mcp-server', 'examples/desktop-bot-app', 'examples/host-execution-core',
     'examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/bot-collaboration']);
-  assert.deepEqual(plan.families, ['adapter-lifecycle-smoke', 'dataplane']);
+  assert.deepEqual(plan.families, ['adapter-lifecycle-smoke', 'dataplane', 'packed-examples']);
   assert.throws(() => selectImpact(['examples/basic/other.test-support.ts']));
 });
 
@@ -252,9 +252,9 @@ test('the Node floor alignment admits only exact engines.node matching .node-ver
   f.write('package.json', { ...rootBefore, engines });
   assert.deepEqual(selectImpact(['package.json'], f), { dirs: [], files: ['package.json'], families: [], reason: 'root-ci-scripts' });
   f.write(publicPath, { ...before, engines });
-  assert.deepEqual(selectImpact([publicPath], f).families, ['npm-release-pack']);
+  assert.deepEqual(selectImpact([publicPath], f).families, ['npm-release-pack', 'packed-examples']);
   f.write(privatePath, { ...privateManifest, engines });
-  assert.deepEqual(selectImpact([privatePath], f).families, ['npm-release-pack']);
+  assert.deepEqual(selectImpact([privatePath], f).families, ['npm-release-pack', 'packed-examples']);
   f.write(examplePath, { ...exampleManifest, engines });
   assert.ok(selectImpact([examplePath], f).dirs.includes('examples/desktop-bot-app'));
   for (const manifest of [
@@ -284,7 +284,7 @@ test('the GitHub org move selects packaging and admits only the exact public met
   f.write(path, before);
   commit(f, 'previous GitHub owner');
   f.write(path, after);
-  assert.deepEqual(selectImpact([path], f), { dirs: [], files: [path], families: ['npm-release-pack'], reason: 'impacted' });
+  assert.deepEqual(selectImpact([path], f), { dirs: [], files: [path], families: ['npm-release-pack', 'packed-examples'], reason: 'impacted' });
   for (const changes of [
     { bugs: before.bugs },
     { homepage: [after.homepage] },
@@ -313,11 +313,11 @@ test('the Apache-2.0 relicense admits only the exact MIT -> Apache-2.0 transitio
   assert.deepEqual(selectImpact(['package.json'], f), { dirs: [], files: ['package.json'], families: [], reason: 'root-ci-scripts' });
   f.write('packages/client/package.json', { ...pkgBefore, license: 'Apache-2.0' });
   assert.deepEqual(selectImpact(['packages/client/package.json'], f), {
-    dirs: [], files: ['packages/client/package.json'], families: ['npm-release-pack'], reason: 'impacted',
+    dirs: [], files: ['packages/client/package.json'], families: ['npm-release-pack', 'packed-examples'], reason: 'impacted',
   });
   f.write(examplePath, { ...exampleBefore, license: 'Apache-2.0' });
   assert.deepEqual(selectImpact([examplePath], f), {
-    dirs: ['examples/basic'], files: [examplePath], families: ['npm-release-pack'], reason: 'impacted',
+    dirs: ['examples/basic'], files: [examplePath], families: ['npm-release-pack', 'packed-examples'], reason: 'impacted',
   });
   for (const [path, candidate] of [
     ['packages/client/package.json', { ...pkgBefore, license: 'GPL-3.0-only' }],
@@ -986,7 +986,7 @@ test('the client host-layout retains consumer and packed checks', t => {
   const source = 'packages/client/src/host-layout.ts';
   const plan = selectImpact([path, source], f);
   assert.deepEqual(plan.dirs, selectImpact([source], f).dirs);
-  assert.deepEqual(plan.families, ['dataplane', 'npm-release-pack']);
+  assert.deepEqual(plan.families, ['dataplane', 'npm-release-pack', 'packed-examples']);
   for (const invalid of [{ ...entry, types: './dist/other.d.ts' }, { ...entry, import: './dist/other.js' },
     { ...entry, require: './dist/host-layout.cjs' }]) {
     f.write(path, { ...f.manifest, exports: { './host-layout': invalid } });

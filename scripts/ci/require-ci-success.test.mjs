@@ -11,7 +11,7 @@ import { helperArtifactConsumers, helperArtifactJobs } from './select-impact.mjs
 const families = ['build-test', 'macos-client', 'agent-memory-export-linux', 'agent-memory-helper-non-darwin', 'agent-memory-helper',
   'execution-recovery-native', 'adapter-lifecycle-smoke', 'dataplane',
   'windows-client', 'packageability-smoke', 'packaging-consistency', 'npm-release-pack',
-  'release-pack-migrate', 'service-upgrade-smoke', 'linux-systemd-smoke', 'windows-service-smoke', 'ipc-smoke', 'credential-isolation-audit', 'agy-real-windows', 'opencode-real-windows', 'runtime-contract', 'desktop'];
+  'release-pack-migrate', 'packed-examples', 'service-upgrade-smoke', 'linux-systemd-smoke', 'windows-service-smoke', 'ipc-smoke', 'credential-isolation-audit', 'agy-real-windows', 'opencode-real-windows', 'runtime-contract', 'desktop'];
 const successful = () => Object.fromEntries(families.map(id => [id, { result: 'success' }]));
 
 test('aggregate accepts exactly the complete successful matrix', () => {

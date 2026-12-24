@@ -2051,7 +2051,7 @@ jobs:
   # when an example cannot install or run, and when a case is skipped or missing.
   packed-examples:
     needs: select
-    if: ${{ fromJSON(needs.select.outputs.plan).packedExamples }}
+    if: ${{ contains(fromJSON(needs.select.outputs.families), 'packed-examples') }}
     name: packed examples on Node and Workers (fixed Node)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -3033,8 +3033,9 @@ jobs:
             "agent-memory-helper-non-darwin", "agent-memory-helper",
             "execution-recovery-native", "adapter-lifecycle-smoke", "dataplane",
             "windows-client", "packageability-smoke", "packaging-consistency",
-            "npm-release-pack", "release-pack-migrate", "service-upgrade-smoke",
-            "linux-systemd-smoke", "windows-service-smoke", "ipc-smoke",
+            "npm-release-pack", "release-pack-migrate", "packed-examples",
+            "service-upgrade-smoke", "linux-systemd-smoke",
+            "windows-service-smoke", "ipc-smoke",
             "credential-isolation-audit", "agy-real-windows",
             "opencode-real-windows", "runtime-contract", "desktop"]
     runs-on: ubuntu-latest

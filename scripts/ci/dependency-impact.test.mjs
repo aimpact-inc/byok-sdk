@@ -227,7 +227,7 @@ test('unchanged format and dependency-only changes retain their existing scope r
   assert.equal(plan.reason, 'impacted');
   assert.equal(plan.mode, 'targeted');
   assert.deepEqual(plan.dirs, ['examples/desktop-bot-app', 'packages/watch-worker']);
-  assert.deepEqual(plan.families, ['npm-release-pack']);
+  assert.deepEqual(plan.families, ['npm-release-pack', 'packed-examples']);
 });
 
 test('a new external root override is reviewed dependency data, not a mapping failure', t => {
