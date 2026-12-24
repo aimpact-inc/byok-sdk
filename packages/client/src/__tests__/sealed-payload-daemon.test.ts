@@ -1331,7 +1331,7 @@ async function openAtEpoch(member: ScopeMember, envelope: Envelope, deviceId: st
   return openOutput(member, envelope, deviceId, BOTH, key);
 }
 
-describe('a refused terminal sent by ciphertextRef (#654 §77b)', () => {
+describe('a refused terminal of a sealed task (#654 §77b)', () => {
   it.each(['payload_invalid', 'unsupported'])('replaces a result the Host refuses with %s by one sealed failure, in the journal too', async (reason) => {
     const { server, adapter, deviceId, storeDir, member } = await start();
     server.setOutboundRefusal((envelope) => (wireForm(envelope) === 'task.complete_sealed' && byReference(envelope) ? reason : undefined));
@@ -1347,23 +1347,26 @@ describe('a refused terminal sent by ciphertextRef (#654 §77b)', () => {
     expect(daemon!.status().pendingTerminalCommits).toBe(0);
   });
 
-  it('settles a refused replacement once, with no third terminal', async () => {
+  it('settles a refused replacement once, with no third terminal, also after a restart', async () => {
     const { server, adapter, deviceId, storeDir, member } = await start();
     server.setOutboundRefusal((envelope) => {
       if (wireForm(envelope) === 'task.complete_sealed' && byReference(envelope)) return 'payload_invalid';
-      return wireForm(envelope) === 'task.fail_sealed' ? 'not_permitted' : undefined;
+      return wireForm(envelope) === 'task.fail_sealed' ? 'payload_invalid' : undefined;
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await runLargeResult(adapter, member, deviceId, 'refused-twice');
 
     const failed = await server.waitFor((envelope) => wireForm(envelope) === 'task.fail_sealed' && envelope.task_id === 'refused-twice');
     await vi.waitFor(() => expect(journalTerminal(storeDir, 'refused-twice')).toEqual({ bytes: encodeEnvelope(failed), truth_state: 'failed' }), BUDGET_MS);
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
-    expect(terminalTypes('refused-twice')).toEqual(['task.complete_sealed', 'task.fail_sealed']);
-    expect(daemon!.status().pendingTerminalCommits).toBe(0);
-  });
+    for (const restart of [false, true]) {
+      if (restart) { await daemon!.stop(); await daemon!.start(); }
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      expect(terminalTypes('refused-twice')).toEqual(['task.complete_sealed', 'task.fail_sealed']);
+      expect(daemon!.status().pendingTerminalCommits).toBe(0);
+    }
+  }, 15_000);
 
-  it('does not replace a refused inline terminal', async () => {
+  it('replaces a refused inline terminal by one sealed failure', async () => {
     const { server, adapter, deviceId, storeDir, member } = await start();
     server.setOutboundRefusal((envelope) => (wireForm(envelope) === 'task.complete_sealed' ? 'payload_invalid' : undefined));
     server.send(await sealedOffer(member, 'refused-inline', server.nextSeq(), deviceId, 'run'));
@@ -1373,9 +1376,10 @@ describe('a refused terminal sent by ciphertextRef (#654 §77b)', () => {
 
     const complete = await server.waitFor((envelope) => wireForm(envelope) === 'task.complete_sealed' && envelope.task_id === 'refused-inline');
     expect(byReference(complete)).toBe(false);
-    await vi.waitFor(() => expect(journalTerminal(storeDir, 'refused-inline')).toEqual({ bytes: encodeEnvelope(complete), truth_state: 'failed' }), BUDGET_MS);
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
-    expect(terminalTypes('refused-inline')).toEqual(['task.complete_sealed']);
+    const failed = await server.waitFor((envelope) => wireForm(envelope) === 'task.fail_sealed' && envelope.task_id === 'refused-inline');
+    expect(await openOutput(member, failed, deviceId)).toEqual({ reason: 'terminal_refused_by_host' });
+    await vi.waitFor(() => expect(journalTerminal(storeDir, 'refused-inline')).toEqual({ bytes: encodeEnvelope(failed), truth_state: 'confirmed' }), BUDGET_MS);
+    expect(terminalTypes('refused-inline')).toEqual(['task.complete_sealed', 'task.fail_sealed']);
   });
 
   it('keeps a result whose sends fail on the route, and replaces nothing', async () => {

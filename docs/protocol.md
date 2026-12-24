@@ -1415,10 +1415,11 @@ too.
   fails, the device skips the projection, keeps the copy and releases the home;
   the over-limit restore of `MEMORY.md` still runs by its own condition.
 - The terminal in the device journal decides, and the device does not wait for
-  the server to accept it. When the server refuses a `task.complete`, the writes
-  stay and the projection goes out as usual. The exception is a sealed result sent
-  by `ciphertextRef`: the device replaces the refused terminal with `task.fail`,
-  and the journal's `local_state` becomes `terminal:fail`. If that refusal comes
+  the server to accept it. When the server refuses a `task.complete` because
+  another executor or Agent owns the task or the task is settled, the writes
+  stay and the projection goes out as usual. After any other refusal the device
+  replaces the refused terminal with `task.fail` (§2.5),
+  and the journal's `local_state` becomes `terminal:failed`. If that refusal comes
   before the task's end reads the journal, or refuses a resend after a crash,
   memory is restored, which matches the `task.fail` the Host sees. `abandonTask`
   does not tell the device, so its runtime runs on and its `task.complete` is
@@ -2072,19 +2073,36 @@ expire, so the cloud refuses either one with `ciphertextRef`
 (`sealed_payload_unsupported`). The device uploads a ciphertext blob first.
 If the device sends the terminal more than one day after the upload, orphan
 GC may have deleted the blob, and the Host then refuses the terminal.
-When the Host refuses a terminal sent by `ciphertextRef` (a `rejected`
-outcome, for example because orphan GC has deleted the blob after
-the device was offline for more than 24 hours), the daemon replaces that
-terminal once and sends the replacement (owner batch §77b). The Host records
-nothing for a refused terminal, so it receives exactly one terminal for the
-task. The replacement is the sealed `task.fail` with `reason`
-`terminal_result_unsealable` when the member that sealed the refused terminal
-is ready in this run. Otherwise it is the closed plaintext form, `task.fail`
-with `reason` `sealed_key_unavailable`. The journal replaces the refused
+When the Host refuses a terminal, sealed or not (a `rejected` outcome), the
+daemon replaces it once by a terminal without content and sends that (owner
+batch §77b). The `reason` of the outcome decides:
+
+| `reason` | Replaced |
+| --- | --- |
+| `payload_invalid`, `limit_exceeded`, `unsupported`, `type_unsupported`, or one the daemon does not know | Yes |
+| `not_permitted`: another device, executor or Agent owns the task, or it has no claim | No |
+| `state_conflict`: the task is settled | No |
+| `protocol_version_unsupported`: the Host reads nothing of this wire major | No |
+
+The Host records nothing for a refused terminal, so it receives exactly one
+terminal for the task. A refused `task.complete` or `task.fail` becomes a
+`task.fail`; a `task.decline` or a `task.cancelled` keeps its type, because the
+Host takes no `task.fail` before a claim. The replacement carries `executor`,
+`agentRef`, the `retryable` of a refused `task.fail` or `task.decline`, and the
+`reason` `terminal_refused_by_host` (none on a `task.cancelled`). It has no
+`usage` and no memory evidence, because the Host does not say which field it
+refused. A result sent by `ciphertextRef` is refused for its blob, for example
+because orphan GC has deleted it after the device was offline for more than 24
+hours: its replacement keeps those fields, and its `reason` is
+`terminal_result_unsealable`.
+
+The replacement of a task that seals its output is sealed when the member that
+sealed the refused terminal is ready in this run. Otherwise it is the closed
+plaintext form, with `reason` `sealed_key_unavailable`. The journal replaces the refused
 terminal in place, keeps its hash as a transition of the task, and ignores a
 late acknowledgement of the refused bytes. A refusal journaled before a restart
-is replaced after the start and the member resume. The replacement is inline, so a refused
-replacement settles once, and a refused inline terminal is not replaced. No
+is replaced after the start and the member resume. A refused replacement
+settles, and is not replaced again. No
 answer, or a non-2xx answer, of `POST /byok/messages` is not a refusal: the
 daemon sends the same bytes again.
 

@@ -34,6 +34,7 @@ import {
   type BlobRef,
   type Envelope,
   type MessageType,
+  type OutboundRefusalReason,
   type SealableMessageType,
   type SealedSplitEntry,
   type TaskSealing,
@@ -97,6 +98,13 @@ interface SealedTask {
 const SEALED_OUTPUT_TYPES: ReadonlySet<MessageType> = new Set(
   (Object.keys(SEALED_SPLIT_TABLE) as SealableMessageType[]).filter((type) => SEALED_SPLIT_TABLE[type].category === 'task-output'),
 );
+
+/**
+ * The refusals of a terminal that no other terminal can answer: the task
+ * belongs to another device, executor or Agent (`not_permitted`), it is
+ * settled (`state_conflict`), or the Host reads nothing of this wire major.
+ */
+const FINAL_FOR_THE_TASK: ReadonlySet<string> = new Set<OutboundRefusalReason>(['not_permitted', 'state_conflict', 'protocol_version_unsupported']);
 
 /** The terminal types; each must reach the wire in some form, or the task never settles. */
 const TERMINAL_TYPES: ReadonlySet<MessageType> = new Set(['task.complete', 'task.fail', 'task.cancelled', 'task.decline']);
@@ -466,11 +474,23 @@ export class SealedTasks {
     return { reason: 'terminal_result_unsealable', retryable: false, failure: DAEMON_TASK_FAILURE, ...pick(payload, UNSEALABLE_FAIL_FIELDS) };
   }
 
-  /** The failure that replaces a refused terminal sent by `ciphertextRef` (§77b); `undefined` for any other envelope. */
-  refusedReplacement(refused: Envelope): Envelope | undefined {
+  /**
+   * The terminal without content that replaces one the Host refused for
+   * `reason` (§77b), or `undefined` when none can. A decline and a cancel keep
+   * their type, because the Host takes no `task.fail` before a claim. The Host
+   * does not say which field it refused, so only the identity stays; of a
+   * terminal sent by `ciphertextRef` it is the blob, and the rest stays too.
+   */
+  refusedReplacement(refused: Envelope, reason: string | undefined): Envelope | undefined {
+    if (!TERMINAL_TYPES.has(refused.type) || (reason !== undefined && FINAL_FOR_THE_TASK.has(reason))) return undefined;
     const { sealed, ...kept } = refused.payload as JsonObject & { sealed?: { ciphertextRef?: unknown } };
-    if (!TERMINAL_TYPES.has(refused.type) || sealed?.ciphertextRef === undefined) return undefined;
-    return createEnvelope('task.fail', this.#unsealableFailure(kept) as never, { taskId: refused.task_id! });
+    const taskId = refused.task_id!;
+    const identity = pick(kept, ['executor', 'agentRef']);
+    if (refused.type === 'task.cancelled') return createEnvelope('task.cancelled', identity as never, { taskId });
+    const bare = { reason: 'terminal_refused_by_host', retryable: kept.retryable === true, ...identity };
+    if (refused.type === 'task.decline') return createEnvelope('task.decline', bare as never, { taskId });
+    const failure = sealed?.ciphertextRef === undefined ? { ...bare, failure: DAEMON_TASK_FAILURE } : this.#unsealableFailure(kept);
+    return createEnvelope('task.fail', failure as never, { taskId });
   }
 
   /** The closed plaintext form of a terminal that has no sealing key (decision 12d), under the task's frozen categories. */

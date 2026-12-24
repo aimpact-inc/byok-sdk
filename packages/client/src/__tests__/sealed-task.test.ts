@@ -256,6 +256,35 @@ describe('the failure class of a sealed task (#869)', () => {
   });
 });
 
+describe('the replacement of a terminal the Host refused for good', () => {
+  const tasks = new SealedTasks({
+    keyring: new GatedKeyring(), tenantId: 'tenant-test', deviceId: 'dev_1',
+    blobs: { download: async () => { throw new Error('unused'); }, upload: async () => { throw new Error('unused'); } },
+  });
+  const identity = { executor: { id: 'pi' }, agentRef: freshTestAgentRef() };
+  const complete = createEnvelope('task.complete', { summary: 'secret', sessionRef: 'secret-session', ...identity }, { taskId: 'refused' });
+  const refusedByHost = { reason: 'terminal_refused_by_host', retryable: false };
+
+  it.each([
+    ['task.complete', complete, 'task.fail', { ...refusedByHost, failure: { class: 'unknown' }, ...identity }],
+    ['task.fail', createEnvelope('task.fail', { reason: 'secret', retryable: true, ...identity }, { taskId: 'refused' }), 'task.fail', { ...refusedByHost, retryable: true, failure: { class: 'unknown' }, ...identity }],
+    // The Host takes no task.fail for a task without a claim, so these two keep their type.
+    ['task.cancelled', createEnvelope('task.cancelled', { reason: 'secret', ...identity }, { taskId: 'refused' }), 'task.cancelled', identity],
+    ['task.decline', createEnvelope('task.decline', { reason: 'secret', agentRef: identity.agentRef }, { taskId: 'refused' }), 'task.decline', { ...refusedByHost, agentRef: identity.agentRef }],
+  ])('keeps only the identity of a %s', (_type, refused, type, payload) => {
+    const replacement = tasks.refusedReplacement(refused, 'payload_invalid');
+    expect(replacement).toMatchObject({ type, task_id: 'refused' });
+    expect(replacement!.payload).toEqual(payload);
+  });
+
+  it.each([
+    ['payload_invalid', true], ['limit_exceeded', true], ['unsupported', true], ['type_unsupported', true], ['unknown', true],
+    ['not_permitted', false], ['state_conflict', false], ['protocol_version_unsupported', false],
+  ])('answers a refusal for %s: %s', (reason, replaced) => {
+    expect(tasks.refusedReplacement(complete, reason) !== undefined).toBe(replaced);
+  });
+});
+
 describe('a terminal built for a sealed task in a run that may not seal it (#866 R1, R2)', () => {
   const tasks = () => new SealedTasks({
     keyring: new GatedKeyring(), tenantId: 'tenant-test', deviceId: 'dev_1',
