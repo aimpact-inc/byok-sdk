@@ -7,14 +7,14 @@ A Host keeps its tasks in SQLite or in Postgres. The third copy, in memory, is g
 - **Removed from `@byok-sdk/core`:** `createInMemoryCoreStores`, `createInMemoryCoreCompositionWithClock`, every `InMemory*` store and their types, `InMemoryDeviceAssertionReplayAuthority` and `IN_MEMORY_CLOCK_EPOCH`. `createMutableClock` stays.
 - **Renamed in `@byok-sdk/cloud/experimental/saas-host`:** `InMemorySaasHostStore` is `ProcessLocalSaasHostStore`, and `createInMemorySaasHostStore` is `createProcessLocalSaasHostStore`. It is still the default, and a restart still loses it.
 - **Host steps:**
-  1. A test Host that passed `{ kind: 'memory' }`, or no `storage`, takes these two lines. Each server gets a database of its own, and closing it drops the data:
+  1. A test Host that passed `{ kind: 'memory' }`, or no `storage`, takes these two lines, the first where it made the server and the second at the end of the test. Each server gets a database of its own, and closing it drops the data:
 
      ```ts
      const server = createByokServer({ productId, storage: { kind: 'sqlite', path: ':memory:' } });
-     afterEach(() => server.close());
+     await server.close();
      ```
 
-     To test a restart, use a file in a temporary directory and `await server.close()` before you open it again: one file has one owner.
+     To test a restart, use a file in a temporary directory and close the server before you open the file again: one file has one owner.
   2. A product Host that ran without `storage` chooses a file: `storage: { kind: 'sqlite', path: './byok.sqlite' }`. Devices pair once more, because the memory of the old process is gone. From then on enrollments, tasks and the mailbox survive a restart. Pass a stable `tokenSigner` too, or each device renews its token after a restart.
   3. A Host that already uses SQLite changes nothing. The file keeps its schema, and a restart keeps and loses what it did before.
   4. `createInMemoryByokCloud` has no replacement with several tenants in one process. For one tenant, use `createByokServer` with `:memory:`. For several, use the Postgres stores of `@byok-sdk/cloud-dataplane` against a test database.

@@ -19,7 +19,7 @@ Then read the task with these calls:
 
 - `readTaskAttempt(tenant, taskId)` returns the attempt.
   It has `status`, `ownerDeviceId` and the Host `cancellation` marker
-  (`packages/cloud/src/cloud.ts:2340-2342`, `packages/cloud/src/stores/ports.ts:254-266`, `packages/cloud/src/stores/ports.ts:283-336`).
+  (`packages/cloud/src/cloud.ts:2340-2342`, `packages/cloud/src/stores/ports.ts:254-266`, `packages/cloud/src/stores/ports.ts:283-342`).
 - `readTaskOffer(tenant, taskId)` returns the immutable offer and its `delivered` marker.
   It returns `undefined` when the attempt or the offer receipt is missing (`packages/cloud/src/cloud.ts:2317-2338`).
 - `readDeviceTerminal(tenant, taskId)` returns the first device terminal:
