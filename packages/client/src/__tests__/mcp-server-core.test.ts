@@ -465,9 +465,39 @@ describe('T3: bounded frames, both directions', () => {
     harness.handle.close();
   });
 
-  it('(b) writes NOTHING for an over-cap outbound frame and closes fail-closed', async () => {
+  it('answers an over-cap tool result with a tool error and keeps the session', async () => {
     const harness = start({
       maxOutboundFrameBytes: 256,
+      callTool: async () => ({ content: [{ type: 'text', text: 'x'.repeat(4_000) }] }),
+    });
+    harness.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'echo', arguments: {} } });
+    harness.send({ jsonrpc: '2.0', id: 2, method: 'ping' });
+    await harness.expectLines(2);
+    const answers = harness.lines.map((line) => JSON.parse(line));
+    expect(answers.find(({ id }) => id === 2)).toEqual({ jsonrpc: '2.0', id: 2, result: {} });
+    expect(answers.find(({ id }) => id === 1).result).toEqual({
+      isError: true,
+      content: [{ type: 'text', text: expect.stringMatching(/^The tool ran, but its result of 4\d{3} bytes is over the 256-byte limit/u) }],
+    });
+    expect(harness.closes).toEqual([]);
+    harness.handle.close();
+  });
+
+  it('answers any other over-cap reply with an error and keeps the session', async () => {
+    const harness = start({
+      maxOutboundFrameBytes: 256,
+      callTool: async () => { throw new McpServerToolError(-32000, 'x'.repeat(4_000)); },
+    });
+    harness.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'echo', arguments: {} } });
+    await harness.expectLines(1);
+    expect(JSON.parse(harness.lines[0]!)).toMatchObject({ id: 1, error: { code: -32603, message: expect.stringContaining('256-byte limit') } });
+    expect(harness.closes).toEqual([]);
+    harness.handle.close();
+  });
+
+  it('(b) writes NOTHING and closes fail-closed when even the short error is over the cap', async () => {
+    const harness = start({
+      maxOutboundFrameBytes: 64,
       callTool: async () => ({ content: [{ type: 'text', text: 'x'.repeat(4_000) }] }),
     });
     harness.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'echo', arguments: {} } });
@@ -481,12 +511,12 @@ describe('T3: bounded frames, both directions', () => {
     const reason = harness.closes[0];
     expect(reason?.kind).toBe('outbound-frame-limit');
     if (reason?.kind !== 'outbound-frame-limit') throw new Error('expected an outbound-frame-limit close');
-    expect(reason.limitBytes).toBe(256);
-    expect(reason.bytes).toBeGreaterThan(4_000);
+    expect(reason.limitBytes).toBe(64);
+    expect(reason.bytes).toBeGreaterThan(64);
     expect(reason.error).toBeInstanceOf(McpServerFrameTooLargeError);
     expect(reason.error.requestId).toBe(1);
     expect(reason.error.bytes).toBe(reason.bytes);
-    expect(reason.error.limitBytes).toBe(256);
+    expect(reason.error.limitBytes).toBe(64);
 
     // The session is closed: a later request is neither read nor answered.
     harness.send({ jsonrpc: '2.0', id: 2, method: 'ping' });

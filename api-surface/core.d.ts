@@ -363,8 +363,8 @@
 //   SealedBinding -> dist/sealed-payload/sealed-content.d.ts
 //   SealedCategory -> dist/sealed-payload/sealed-content.d.ts
 //   SealedContent -> dist/sealed-payload/sealed-content.d.ts
-//   SealedContentHeaderV1 -> dist/sealed-payload/sealed-content.d.ts
-//   SealedContentHeaderV1Schema -> dist/sealed-payload/sealed-content.d.ts
+//   SealedContentHeaderV2 -> dist/sealed-payload/sealed-content.d.ts
+//   SealedContentHeaderV2Schema -> dist/sealed-payload/sealed-content.d.ts
 //   SealedContentOpenFailure -> dist/sealed-payload/sealed-content.d.ts
 //   UnsignedMemberChainEntryV1 -> dist/sealed-payload/member-chain.d.ts
 //   applyMemberChainEntries -> dist/sealed-payload/member-chain-walk.d.ts
@@ -1957,8 +1957,8 @@ export declare class CollectExpiredFailure extends ByokCoreError {
     constructor(committed: CollectExpiredCounts, failedRows: number, more?: boolean | undefined, options?: ErrorOptions);
 }
 // ==== @byok-sdk/core dist/sealed-payload/index.d.ts ====
-export { SEALED_CATEGORIES, SEALED_CONTENT_SUITE, SEALED_CONTENT_VERSION, SealedContentHeaderV1Schema, openSealedContent, sealContent, } from './sealed-content.js';
-export type { SealedBinding, SealedCategory, SealedContent, SealedContentHeaderV1, SealedContentOpenFailure, } from './sealed-content.js';
+export { SEALED_CATEGORIES, SEALED_CONTENT_SUITE, SEALED_CONTENT_VERSION, SealedContentHeaderV2Schema, openSealedContent, sealContent, } from './sealed-content.js';
+export type { SealedBinding, SealedCategory, SealedContent, SealedContentHeaderV2, SealedContentOpenFailure, } from './sealed-content.js';
 export { deriveScopeKeyId, generateScopeKey, openScopeKeyPackage, sealScopeKeyPackage } from './scope-key.js';
 export type { ScopeKeyPackage, ScopeKeyPackageOpenResult, } from './scope-key.js';
 export { MEMBER_CHAIN_OPS, deriveMemberId, memberChainEntryHash, signMemberChainEntry, verifyMemberChainEntry, } from './member-chain.js';
@@ -2230,7 +2230,9 @@ export declare function openScopeKeyPackage(input: OpenScopeKeyPackageInput): Pr
 // ==== @byok-sdk/core dist/sealed-payload/sealed-content.d.ts ====
 import { z } from 'zod';
 import { type JsonObject } from '../attestation.js';
-export declare const SEALED_CONTENT_VERSION = 1;
+import { type WebCryptoKey } from '../webcrypto.js';
+import { type P256PublicJwk } from './primitives.js';
+export declare const SEALED_CONTENT_VERSION = 2;
 export declare const SEALED_CONTENT_SUITE = "byok-sealed-v1.hkdf-sha256.aes-256-gcm";
 export declare const SEALED_CATEGORIES: readonly ['task-input', 'agent-message', 'task-output', 'memory-projection'];
 export type SealedCategory = (typeof SEALED_CATEGORIES)[number];
@@ -2238,8 +2240,8 @@ export type SealedCategory = (typeof SEALED_CATEGORIES)[number];
 export declare const SEALED_DIRECTIONS: readonly ['server-to-daemon', 'daemon-to-server'];
 // support
 export type SealedDirection = (typeof SEALED_DIRECTIONS)[number];
-export declare const SealedContentHeaderV1Schema: z.ZodObject<{
-    v: z.ZodLiteral<1>;
+export declare const SealedContentHeaderV2Schema: z.ZodObject<{
+    v: z.ZodLiteral<2>;
     suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
     category: z.ZodEnum<{
         "agent-message": "agent-message";
@@ -2261,8 +2263,9 @@ export declare const SealedContentHeaderV1Schema: z.ZodObject<{
     nonce: z.ZodString;
     paddedLength: z.ZodNumber;
     contentMac: z.ZodString;
+    sig: z.ZodString;
 }, z.core.$strict>;
-export type SealedContentHeaderV1 = z.infer<typeof SealedContentHeaderV1Schema>;
+export type SealedContentHeaderV2 = z.infer<typeof SealedContentHeaderV2Schema>;
 export interface SealedBinding {
     readonly tenantId: string;
     readonly family: string;
@@ -2289,14 +2292,17 @@ export interface SealContentInput {
         readonly seq: number;
         readonly hash: string;
     };
-    readonly sender: string;
+    readonly sender: {
+        readonly signingPublicJwk: P256PublicJwk;
+        readonly signingPrivateKey: WebCryptoKey;
+    };
     readonly category: SealedCategory;
     readonly binding: SealedBinding;
     readonly plaintext: JsonObject;
     readonly maxContentLength: number;
 }
 export interface SealedContent {
-    readonly header: SealedContentHeaderV1;
+    readonly header: SealedContentHeaderV2;
     readonly ciphertext: Uint8Array;
 }
 export declare function sealContent(input: SealContentInput): Promise<SealedContent>;
@@ -2305,7 +2311,7 @@ export type SealedContentOpenFailure = 'sealed_key_unavailable' | 'sealed_open_f
 export type SealedContentOpenResult = {
     readonly ok: true;
     readonly plaintext: JsonObject;
-    readonly header: SealedContentHeaderV1;
+    readonly header: SealedContentHeaderV2;
 } | {
     readonly ok: false;
     readonly reason: SealedContentOpenFailure;
@@ -2319,7 +2325,8 @@ export interface SealedScopePolicy {
 export interface OpenSealedContentInput {
     readonly header: unknown;
     readonly ciphertext: Uint8Array;
-    readonly scopeKey: Uint8Array;
+    readonly senderSigningPublicJwk: P256PublicJwk;
+    readonly scopeKey: () => Promise<Uint8Array | undefined>;
     readonly binding: SealedBinding;
     readonly sealing: SealedScopePolicy;
     readonly maxContentLength: number;

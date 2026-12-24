@@ -67,15 +67,18 @@ export const AGENT_INPUT_PREPARATION_CAPABILITY =
   `agent-input-preparation-v${INPUT_PREPARATION_WIRE_VERSION}` as const;
 
 /**
- * Sealed payload v1 (#654). A device advertises it before a Host may send it
- * a sealed offer or steer (`WIRE_ADDITIONS`). The server accepts sealed task
- * output and the sealed decline codes by the task's frozen `sealing`.
+ * Sealed content version 2 (#654): the version of the sealed member of every
+ * category, which carries its sender's signature. A device advertises it
+ * before a Host may send it a sealed offer or steer (`WIRE_ADDITIONS`). The
+ * server accepts sealed task output and the sealed decline codes by the task's
+ * frozen `sealing`.
  */
-export const SEALED_PAYLOAD_CAPABILITY = 'sealed-payload-v1' as const;
+export const SEALED_CONTENT_CAPABILITY = 'sealed-content-v2' as const;
 
 /**
- * Sealed payload v2 (#1045): the `agent-message` and `memory-projection`
- * categories. A device advertises it before a Host may send it an offer whose
+ * The `agent-message` and `memory-projection` categories (#1045). It says
+ * nothing about the version of the sealed content, which is
+ * {@link SEALED_CONTENT_CAPABILITY}. A device advertises it before a Host may send it an offer whose
  * `sealing` names either category, or a sealed message disposition.
  */
 export const SEALED_PAYLOAD_V2_CAPABILITY = 'sealed-payload-v2' as const;

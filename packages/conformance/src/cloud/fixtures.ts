@@ -43,7 +43,7 @@ export function deviceDigest(tenant: TenantId, deviceId: string, productId = 'pr
 export function sealedOutputMember(fill = 1, mac = 'a') {
   const bytes = (length: number) => Buffer.alloc(length, fill).toString('base64url');
   return {
-    v: 1 as const,
+    v: 2 as const,
     suite: 'byok-sealed-v1.hkdf-sha256.aes-256-gcm' as const,
     category: 'task-output' as const,
     scope: { id: 'scope-conformance', epoch: 1, keyId: 'K'.repeat(22) },
@@ -53,6 +53,7 @@ export function sealedOutputMember(fill = 1, mac = 'a') {
     nonce: bytes(12),
     paddedLength: 256,
     contentMac: `hmac-sha256:${mac.repeat(64)}`,
+    sig: bytes(64),
     ciphertext: bytes(256 + 16),
   };
 }

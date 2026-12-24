@@ -415,9 +415,9 @@
 //   RuntimeUnavailableEntry -> dist/messages-conn.d.ts
 //   RuntimeVersionPolicyProjection -> dist/messages-conn.d.ts
 //   RuntimeVersionPolicyProjectionSchema -> dist/messages-conn.d.ts
+//   SEALED_CONTENT_CAPABILITY -> dist/capability-constants.d.ts
 //   SEALED_DECLINE_CODES -> dist/sealed-payload.d.ts
 //   SEALED_INLINE_MAX_PADDED_LENGTH -> dist/sealed-payload.d.ts
-//   SEALED_PAYLOAD_CAPABILITY -> dist/capability-constants.d.ts
 //   SEALED_PAYLOAD_CATEGORIES -> dist/sealed-payload.d.ts
 //   SEALED_PAYLOAD_MAX_CONTENT_LENGTH -> dist/sealed-payload.d.ts
 //   SEALED_PAYLOAD_SUITE -> dist/sealed-payload.d.ts
@@ -619,7 +619,7 @@
 //   RUNTIME_QUOTA_SCOPES -> dist/capability-constants.d.ts
 //   RUNTIME_UNAVAILABLE_CAUSES -> dist/constants.d.ts
 //   RuntimeUnavailableCause -> dist/constants.d.ts
-//   SEALED_PAYLOAD_CAPABILITY -> dist/capability-constants.d.ts
+//   SEALED_CONTENT_CAPABILITY -> dist/capability-constants.d.ts
 //   SEALED_PAYLOAD_V2_CAPABILITY -> dist/capability-constants.d.ts
 //   SKILL_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
 //   TASK_EXECUTION_OPTIONS_CAPABILITY -> dist/capability-constants.d.ts
@@ -1835,7 +1835,7 @@ export declare const AgentMemoryProjectionSealedMutationSchema: z.ZodObject<{
     mutationId: z.ZodUUID;
     policyRevision: z.ZodString;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"memory-projection">;
         scope: z.ZodObject<{
@@ -1852,6 +1852,7 @@ export declare const AgentMemoryProjectionSealedMutationSchema: z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -1906,7 +1907,7 @@ export declare const AgentMemoryProjectionMutationSchema: z.ZodUnion<readonly [z
     mutationId: z.ZodUUID;
     policyRevision: z.ZodString;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"memory-projection">;
         scope: z.ZodObject<{
@@ -1923,6 +1924,7 @@ export declare const AgentMemoryProjectionMutationSchema: z.ZodUnion<readonly [z
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -2320,7 +2322,7 @@ export declare const AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY: 'agent-memory-rea
 export declare const AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY: 'agent-memory-read-write-if-admitted';
 export declare const AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY: 'agent-memory-commit-on-success';
 export declare const AGENT_INPUT_PREPARATION_CAPABILITY: "agent-input-preparation-v9";
-export declare const SEALED_PAYLOAD_CAPABILITY: 'sealed-payload-v1';
+export declare const SEALED_CONTENT_CAPABILITY: 'sealed-content-v2';
 export declare const SEALED_PAYLOAD_V2_CAPABILITY: 'sealed-payload-v2';
 export declare const RUNTIME_FAILURE_CLASSES: readonly ['auth', 'quota', 'rate_limited', 'billing', 'model_unavailable', 'input_too_large', 'invalid_request', 'overloaded', 'provider', 'runtime_exited', 'limit_reached', 'output_schema', 'unknown'];
 export declare const AGENT_MEMORY_START_REFUSALS: readonly ['agent_memory_resident_over_limit', 'agent_memory_resident_multiple_links', 'agent_memory_resident_not_regular_file', 'agent_memory_resident_not_utf8', 'agent_memory_snapshot_over_file_limit', 'agent_memory_snapshot_over_byte_limit', 'agent_memory_snapshot_refused'];
@@ -3074,7 +3076,7 @@ export declare const HostOfferSealedPayloadSchema: z.ZodObject<{
         }>>;
     }, z.core.$strict>;
     sealed: z.ZodOptional<z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-input">;
         scope: z.ZodObject<{
@@ -3091,6 +3093,7 @@ export declare const HostOfferSealedPayloadSchema: z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -3762,7 +3765,7 @@ export declare const AgentMemoryProjectionCommitRequestSchema: z.ZodUnion<readon
     mutationId: z.ZodUUID;
     policyRevision: z.ZodString;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"memory-projection">;
         scope: z.ZodObject<{
@@ -3779,6 +3782,7 @@ export declare const AgentMemoryProjectionCommitRequestSchema: z.ZodUnion<readon
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -4507,7 +4511,7 @@ export declare const AgentMessagePublishSealedPayloadSchema: z.ZodObject<{
         "text/plain": "text/plain";
     }>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"agent-message">;
         scope: z.ZodObject<{
@@ -4524,6 +4528,7 @@ export declare const AgentMessagePublishSealedPayloadSchema: z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -4566,7 +4571,7 @@ export declare const AgentMessagePublishPayloadSchema: z.ZodUnion<readonly [z.Zo
         "text/plain": "text/plain";
     }>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"agent-message">;
         scope: z.ZodObject<{
@@ -4583,6 +4588,7 @@ export declare const AgentMessagePublishPayloadSchema: z.ZodUnion<readonly [z.Zo
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5251,7 +5257,7 @@ export declare const TASK_STEER_TEXT_MAX_BYTES = 65536;
 export declare const TaskSteerSealedPayloadSchema: z.ZodObject<{
     steerId: z.ZodUUID;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-input">;
         scope: z.ZodObject<{
@@ -5268,6 +5274,7 @@ export declare const TaskSteerSealedPayloadSchema: z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5301,7 +5308,7 @@ export declare const TaskSteerPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
 }, z.core.$strip>, z.ZodObject<{
     steerId: z.ZodUUID;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-input">;
         scope: z.ZodObject<{
@@ -5318,6 +5325,7 @@ export declare const TaskSteerPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5578,7 +5586,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         unsupported_input: "unsupported_input";
     }>, z.ZodString]>>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -5595,6 +5603,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5710,7 +5719,7 @@ export declare const TaskProgressPayloadSchema: z.ZodUnion<readonly [z.ZodObject
     sealing: z.ZodOptional<z.ZodNever>;
     seq: z.ZodNumber;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -5727,6 +5736,7 @@ export declare const TaskProgressPayloadSchema: z.ZodUnion<readonly [z.ZodObject
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5755,7 +5765,7 @@ export declare const TaskArtifactPayloadSchema: z.ZodUnion<readonly [z.ZodObject
     contentType: z.ZodString;
     artifactId: z.ZodUUID;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -5772,6 +5782,7 @@ export declare const TaskArtifactPayloadSchema: z.ZodUnion<readonly [z.ZodObject
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5791,7 +5802,7 @@ export declare const TaskAwaitApprovalPayloadSchema: z.ZodUnion<readonly [z.ZodO
     sealing: z.ZodOptional<z.ZodNever>;
     approvalId: z.ZodString;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -5808,6 +5819,7 @@ export declare const TaskAwaitApprovalPayloadSchema: z.ZodUnion<readonly [z.ZodO
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -6266,7 +6278,7 @@ export declare const TaskOfferSealedPayloadSchema: z.ZodObject<{
         }>>;
     }, z.core.$strict>;
     sealed: z.ZodOptional<z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-input">;
         scope: z.ZodObject<{
@@ -6283,6 +6295,7 @@ export declare const TaskOfferSealedPayloadSchema: z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -6579,7 +6592,7 @@ export declare const TaskOfferPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         }>>;
     }, z.core.$strict>;
     sealed: z.ZodOptional<z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-input">;
         scope: z.ZodObject<{
@@ -6596,6 +6609,7 @@ export declare const TaskOfferPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -6849,7 +6863,7 @@ export declare const TaskCompletePayloadSchema: z.ZodUnion<readonly [z.ZodObject
         byteCount: z.ZodNumber;
     }, z.core.$strict>>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -6866,6 +6880,7 @@ export declare const TaskCompletePayloadSchema: z.ZodUnion<readonly [z.ZodObject
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -7159,7 +7174,7 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         byteCount: z.ZodNumber;
     }, z.core.$strict>>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -7176,6 +7191,7 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -7314,7 +7330,7 @@ export declare const TaskCancelledPayloadSchema: z.ZodUnion<readonly [z.ZodObjec
         byteCount: z.ZodNumber;
     }, z.core.$strict>>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -7331,6 +7347,7 @@ export declare const TaskCancelledPayloadSchema: z.ZodUnion<readonly [z.ZodObjec
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -8397,7 +8414,7 @@ export declare function nextRoutineOccurrence(schedule: RoutineSchedule, now: nu
 import { z } from 'zod';
 export { SEALED_SPLIT_TABLE, isSealableMessageType, isSealedPayload, sealedMovedFields } from './sealed-split-table.js';
 export type { SealableMessageType, SealedDigestRule, SealedSplitEntry } from './sealed-split-table.js';
-export declare const SEALED_PAYLOAD_VERSION = 1;
+export declare const SEALED_PAYLOAD_VERSION = 2;
 export declare const SEALED_PAYLOAD_SUITE = "byok-sealed-v1.hkdf-sha256.aes-256-gcm";
 export declare const SEALED_PAYLOAD_CATEGORIES: readonly ['task-input', 'agent-message', 'task-output', 'memory-projection'];
 export type SealedPayloadCategory = (typeof SEALED_PAYLOAD_CATEGORIES)[number];
@@ -8409,7 +8426,7 @@ export declare const SEALED_PAYLOAD_MAX_CONTENT_LENGTH: number;
 export declare function sealedAgentMessageMaxContentLength(maxBytes: number): number;
 export declare function sealedPayloadPaddedLength(frameLength: number): number;
 export declare const SealedPayloadSchema: z.ZodObject<{
-    v: z.ZodLiteral<1>;
+    v: z.ZodLiteral<2>;
     suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
     category: z.ZodEnum<{
         "agent-message": "agent-message";
@@ -8431,6 +8448,7 @@ export declare const SealedPayloadSchema: z.ZodObject<{
     nonce: z.ZodString;
     paddedLength: z.ZodNumber;
     contentMac: z.ZodString;
+    sig: z.ZodString;
     ciphertext: z.ZodOptional<z.ZodString>;
     ciphertextRef: z.ZodOptional<z.ZodObject<{
         blobId: z.ZodString;
@@ -8441,7 +8459,7 @@ export declare const SealedPayloadSchema: z.ZodObject<{
 }, z.core.$strict>;
 export type SealedPayload = z.infer<typeof SealedPayloadSchema>;
 export declare const SealedTaskInputSchema: z.ZodObject<{
-    v: z.ZodLiteral<1>;
+    v: z.ZodLiteral<2>;
     suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
     category: z.ZodLiteral<"task-input">;
     scope: z.ZodObject<{
@@ -8458,6 +8476,7 @@ export declare const SealedTaskInputSchema: z.ZodObject<{
     nonce: z.ZodString;
     paddedLength: z.ZodNumber;
     contentMac: z.ZodString;
+    sig: z.ZodString;
     ciphertext: z.ZodOptional<z.ZodString>;
     ciphertextRef: z.ZodOptional<z.ZodObject<{
         blobId: z.ZodString;
@@ -8467,7 +8486,7 @@ export declare const SealedTaskInputSchema: z.ZodObject<{
     }, z.core.$strict>>;
 }, z.core.$strict>;
 export declare const SealedTaskOutputSchema: z.ZodObject<{
-    v: z.ZodLiteral<1>;
+    v: z.ZodLiteral<2>;
     suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
     category: z.ZodLiteral<"task-output">;
     scope: z.ZodObject<{
@@ -8484,6 +8503,7 @@ export declare const SealedTaskOutputSchema: z.ZodObject<{
     nonce: z.ZodString;
     paddedLength: z.ZodNumber;
     contentMac: z.ZodString;
+    sig: z.ZodString;
     ciphertext: z.ZodOptional<z.ZodString>;
     ciphertextRef: z.ZodOptional<z.ZodObject<{
         blobId: z.ZodString;
@@ -8680,7 +8700,7 @@ export type TerminalProjectionSelection = z.infer<typeof TerminalProjectionSelec
 export declare const MAILBOX_READ_AHEAD_MAX_SEQS = 4096;
 export declare const PROTOCOL_VERSION = 9;
 export declare const AGENT_HOME_READERS_CAPABILITY: 'agent-home-readers';
-export declare const CAPABILITY_FLAGS: readonly ['toolset-selection', "extended-toolset-selection", 'agent-home-contract', "agent-home-readers", "agent-egress-policy", "agent-egress-reliable-ack", "agent-message-egress", "agent-egress-fresh-session", "agent-content-workspace-read", "agent-content-transcript-read", "agent-content-artifact-read", "agent-home-projection", "agent-home-projection-host-revision", "agent-input-preparation-v9", "host-mcp-task-context", "provider-provisioning.v1", "agent-memory-intent.v1", "agent-memory-selection", "agent-memory-read-if-admitted", "agent-memory-read-write-if-admitted", "agent-memory-commit-on-success", "native-sessions", "sealed-payload-v1", "sealed-payload-v2", "input-images", "harness-service-tier", "runtime-accounts", "skill-selection"];
+export declare const CAPABILITY_FLAGS: readonly ['toolset-selection', "extended-toolset-selection", 'agent-home-contract', "agent-home-readers", "agent-egress-policy", "agent-egress-reliable-ack", "agent-message-egress", "agent-egress-fresh-session", "agent-content-workspace-read", "agent-content-transcript-read", "agent-content-artifact-read", "agent-home-projection", "agent-home-projection-host-revision", "agent-input-preparation-v9", "host-mcp-task-context", "provider-provisioning.v1", "agent-memory-intent.v1", "agent-memory-selection", "agent-memory-read-if-admitted", "agent-memory-read-write-if-admitted", "agent-memory-commit-on-success", "native-sessions", "sealed-content-v2", "sealed-payload-v2", "input-images", "harness-service-tier", "runtime-accounts", "skill-selection"];
 export type CapabilityFlag = (typeof CAPABILITY_FLAGS)[number];
 // ==== @byok-sdk/protocol dist/watch.d.ts ====
 import { ProtocolError } from './errors.js';

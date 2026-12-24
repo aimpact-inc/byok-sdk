@@ -129,7 +129,7 @@ Declared length, streamed bytes and the encoded core message are checked before
 MCP dispatch. A JSON number can grow when encoded. An oversized encoded message
 returns 413 for that POST and preserves the session and its other calls.
 The parser rejects invalid UTF-8. `maxOutboundFrameBytes` keeps the core's
-1 MiB default. An oversized result closes its session without a partial frame.
+1 MiB default. An oversized tool result becomes a tool error; the session goes on.
 The inherited core writer also closes a session above 4 MiB or 256 pending frames.
 
 `maxSessions` defaults to 64. At capacity, admission evicts the oldest session

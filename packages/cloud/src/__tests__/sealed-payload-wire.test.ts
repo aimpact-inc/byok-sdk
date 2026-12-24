@@ -5,7 +5,8 @@
  * core. This package depends on both, so it proves the two equal: what core
  * seals, the wire schema accepts; what the wire schema accepts, core reads as
  * a header; a field that one rejects, the other rejects too. It also opens
- * every inline sealed line of the v4 golden corpus with the corpus scope key,
+ * every inline sealed line of the golden corpus with the corpus scope key
+ * and the golden member that signed it,
  * so those lines are real ciphertext under the binding a receiver rebuilds
  * from the split table.
  */
@@ -18,7 +19,7 @@ import {
   SEALED_CATEGORIES,
   SEALED_CONTENT_SUITE,
   SEALED_CONTENT_VERSION,
-  SealedContentHeaderV1Schema,
+  SealedContentHeaderV2Schema,
   openSealedContent,
   sealContent,
   type SealedBinding,
@@ -47,6 +48,9 @@ import type { SealedAgentExecutionInput } from '../index';
 import { handleInboundEnvelope } from '../inbound';
 import { tenantStoresFor } from '../tenant-stores';
 import { TEST_HARNESSES, corpusOfferInventory, PRODUCT_ID, TENANT_A, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload } from './support/harness';
+import { goldenSigningKey, sealSigner } from '../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 type Json = { [key: string]: unknown };
 
@@ -61,7 +65,9 @@ const PI_EXECUTOR = { id: 'pi' } as const;
 const corpus = readFileSync(new URL('../../../protocol/src/__tests__/golden/v9.envelopes.ndjson', import.meta.url), 'utf8')
   .trimEnd()
   .split('\n')
-  .map((raw) => JSON.parse(raw) as { type: MessageType; task_id: string; ts: string; payload: Json });
+  .map((raw) => JSON.parse(raw) as { type: MessageType; task_id: string; ts: string; payload: Json })
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => (line.payload.sealed as Json | undefined)?.v !== 1);
 
 const isSealedLine = (line: (typeof corpus)[number]) => isSealedPayload(line.type, line.payload);
 
@@ -123,7 +129,7 @@ async function sealed(plaintext: JsonObject) {
     scopeKey: GOLDEN_SCOPE_KEY,
     scope: { id: GOLDEN_SCOPE.scopeId, epoch: GOLDEN_SCOPE.epoch },
     chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-    sender: 'A'.repeat(43),
+    sender: SIGNER,
     category: 'task-output',
     binding: { ...bindingOf(corpus.find((line) => line.type === 'task.complete' && isSealedLine(line))!) },
     plaintext,
@@ -131,7 +137,7 @@ async function sealed(plaintext: JsonObject) {
   });
 }
 
-describe('sealed payload v1: protocol and core agree', () => {
+describe('sealed payload: protocol and core agree', () => {
   it('share the version, suite, categories and padded length', () => {
     expect(SEALED_PAYLOAD_VERSION).toBe(SEALED_CONTENT_VERSION);
     expect(SEALED_PAYLOAD_SUITE).toBe(SEALED_CONTENT_SUITE);
@@ -159,14 +165,14 @@ describe('sealed payload v1: protocol and core agree', () => {
       scopeKey: GOLDEN_SCOPE_KEY,
       scope: { id, epoch: GOLDEN_SCOPE.epoch },
       chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-      sender: 'A'.repeat(43),
+      sender: SIGNER,
       category: 'task-output',
       binding: { ...bindingOf(corpus.find((line) => line.type === 'task.complete' && isSealedLine(line))!) },
       plaintext: { summary: 'short' },
       maxContentLength: 2 * 1024 * 1024,
     });
     const member = { ...content.header, ciphertext: Buffer.from(content.ciphertext).toString('base64url') };
-    expect(SealedContentHeaderV1Schema.safeParse(headerOf(member)).success).toBe(true);
+    expect(SealedContentHeaderV2Schema.safeParse(headerOf(member)).success).toBe(true);
     expect(SealedPayloadSchema.safeParse(member).success).toBe(true);
     expect(TaskSealingSchema.safeParse({ scopeId: id, epoch: GOLDEN_SCOPE.epoch, categories: ['task-output'] }).success).toBe(true);
   });
@@ -174,9 +180,9 @@ describe('sealed payload v1: protocol and core agree', () => {
   it('reject the same malformed header fields', async () => {
     const content = await sealed({ summary: 'short' });
     const member = { ...content.header, ciphertext: Buffer.from(content.ciphertext).toString('base64url') };
-    expect(SealedContentHeaderV1Schema.safeParse(headerOf(member)).success).toBe(true);
+    expect(SealedContentHeaderV2Schema.safeParse(headerOf(member)).success).toBe(true);
     const mutations: [string, Json][] = [
-      ['v', { v: 2 }],
+      ['v', { v: 1 }],
       ['suite', { suite: 'x' }],
       ['category', { category: 'task' }],
       ['scope.epoch', { scope: { ...content.header.scope, epoch: 0 } }],
@@ -187,15 +193,16 @@ describe('sealed payload v1: protocol and core agree', () => {
       ['nonce', { nonce: `${content.header.nonce}AA` }],
       ['paddedLength', { paddedLength: 257 }],
       ['contentMac', { contentMac: 'hmac-sha256:00' }],
+      ['sig', { sig: content.header.sig.slice(0, -2) }],
     ];
     for (const [field, change] of mutations) {
       expect(SealedPayloadSchema.safeParse({ ...member, ...change }).success, `protocol ${field}`).toBe(false);
-      expect(SealedContentHeaderV1Schema.safeParse(headerOf({ ...member, ...change })).success, `core ${field}`).toBe(false);
+      expect(SealedContentHeaderV2Schema.safeParse(headerOf({ ...member, ...change })).success, `core ${field}`).toBe(false);
     }
   });
 });
 
-describe('sealed payload v1: the golden corpus lines are real ciphertext', () => {
+describe('sealed payload: the golden corpus lines are real ciphertext', () => {
   const inline = corpus.filter((line) => (line.payload.sealed as Json | undefined)?.ciphertext !== undefined);
 
   it('covers every sealed message type', () => {
@@ -214,7 +221,8 @@ describe('sealed payload v1: the golden corpus lines are real ciphertext', () =>
       const opened = await openSealedContent({
         header: headerOf(member),
         ciphertext,
-        scopeKey: GOLDEN_SCOPE_KEY,
+        senderSigningPublicJwk: goldenSigningKey(member.sender)!,
+        scopeKey: async () => GOLDEN_SCOPE_KEY,
         binding: bindingOf(line),
         sealing: GOLDEN_SCOPE,
         maxContentLength: 2 * 1024 * 1024,
@@ -228,7 +236,8 @@ describe('sealed payload v1: the golden corpus lines are real ciphertext', () =>
       const elsewhere = await openSealedContent({
         header: headerOf(member),
         ciphertext,
-        scopeKey: GOLDEN_SCOPE_KEY,
+        senderSigningPublicJwk: goldenSigningKey(member.sender)!,
+        scopeKey: async () => GOLDEN_SCOPE_KEY,
         binding: { ...bindingOf(line), identity: { taskId: `${line.task_id}-other` } },
         sealing: GOLDEN_SCOPE,
         maxContentLength: 2 * 1024 * 1024,
@@ -238,7 +247,8 @@ describe('sealed payload v1: the golden corpus lines are real ciphertext', () =>
       const underOtherFamily = await openSealedContent({
         header: headerOf(member),
         ciphertext,
-        scopeKey: GOLDEN_SCOPE_KEY,
+        senderSigningPublicJwk: goldenSigningKey(member.sender)!,
+        scopeKey: async () => GOLDEN_SCOPE_KEY,
         binding: { ...bindingOf(line), family: line.type === 'task.steer' ? 'task.offer' : 'task.steer' },
         sealing: GOLDEN_SCOPE,
         maxContentLength: 2 * 1024 * 1024,
@@ -267,7 +277,8 @@ describe('sealed payload v1: the golden corpus lines are real ciphertext', () =>
       const opened = await openSealedContent({
         header: headerOf(member),
         ciphertext: new Uint8Array(Buffer.from(member.ciphertext as string, 'base64url')),
-        scopeKey: GOLDEN_SCOPE_KEY,
+        senderSigningPublicJwk: goldenSigningKey(member.sender)!,
+        scopeKey: async () => GOLDEN_SCOPE_KEY,
         binding: { ...binding, identity: { ...binding.identity, [field]: changed } },
         sealing: GOLDEN_SCOPE,
         maxContentLength: 2 * 1024 * 1024,
@@ -277,14 +288,15 @@ describe('sealed payload v1: the golden corpus lines are real ciphertext', () =>
   );
 });
 
-describe('sealed payload v1: a routine template opens under the binding its routineRef names (#654 E3d)', () => {
+describe('sealed payload: a routine template opens under the binding its routineRef names (#654 E3d)', () => {
   const routineLines = corpus.filter((line) => line.payload.routineRef !== undefined);
   const open = (line: (typeof corpus)[number], binding: SealedBinding) => {
     const member = line.payload.sealed as Json;
     return openSealedContent({
       header: headerOf(member),
       ciphertext: new Uint8Array(Buffer.from(member.ciphertext as string, 'base64url')),
-      scopeKey: GOLDEN_SCOPE_KEY,
+      senderSigningPublicJwk: goldenSigningKey(member.sender)!,
+      scopeKey: async () => GOLDEN_SCOPE_KEY,
       binding,
       sealing: GOLDEN_SCOPE,
       maxContentLength: 2 * 1024 * 1024,
@@ -316,7 +328,7 @@ describe('sealed payload v1: a routine template opens under the binding its rout
       scopeKey: GOLDEN_SCOPE_KEY,
       scope: { id: GOLDEN_SCOPE.scopeId, epoch: GOLDEN_SCOPE.epoch },
       chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-      sender: 'A'.repeat(43),
+      sender: SIGNER,
       category: 'task-input',
       binding: { ...bindingOf(line), notAfter },
       plaintext: { instruction: 'Write the daily digest.' },
@@ -362,7 +374,7 @@ describe('sealed payload v1: a routine template opens under the binding its rout
   });
 });
 
-describe('sealed payload v1: a task without output sealing refuses sealed output (#654)', () => {
+describe('sealed payload: a task without output sealing refuses sealed output (#654)', () => {
   const sealedInbound = corpus.filter((line) => !isServerToDaemonType(line.type)
     && (isSealedLine(line) || (line.type === 'task.decline' && (SEALED_DECLINE_CODES as readonly unknown[]).includes(line.payload.code))));
 
@@ -431,7 +443,7 @@ describe('sealed payload v1: a task without output sealing refuses sealed output
   );
 });
 
-describe('sealed payload v1: the sealed execution lane and the plaintext lanes (#654)', () => {
+describe('sealed payload: the sealed execution lane and the plaintext lanes (#654)', () => {
   type Lane = (harness: ReturnType<typeof createHarness>, deviceId: string, payload: never) => Promise<{ envelope: Envelope }>;
   const CONTEXT = { destinationBinding: 'conversation/654/turn/1' };
   const withContext = (payload: { messageEgress?: unknown }) => (payload.messageEgress === undefined ? {} : { agentMessageContext: CONTEXT });
@@ -478,7 +490,7 @@ describe('sealed payload v1: the sealed execution lane and the plaintext lanes (
       const harness = createHarness({ agentMessage: { consume: async () => ({ outcome: 'accepted' }), consumeSealed: async () => ({ outcome: 'accepted' }) } });
       const device = await harness.pairDevice(TENANT_A);
       const flags = requiredReceiverCapabilities('task.offer', line.payload);
-      await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: corpusOfferInventory(line.payload), capabilities: flags.filter((flag) => flag !== 'sealed-payload-v1') });
+      await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: corpusOfferInventory(line.payload), capabilities: flags.filter((flag) => flag !== 'sealed-content-v2') });
       await expect(sealedLane(harness, device.deviceId, line.payload as never)).rejects.toMatchObject({ code: 'agent_capability_missing' });
 
       await harness.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, harnesses: corpusOfferInventory(line.payload), capabilities: flags });

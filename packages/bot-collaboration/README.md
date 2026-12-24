@@ -677,7 +677,7 @@ which actions the Bot may take.
   content derived from the sealed instruction.
 
 L has no sealed dispatch. Its embedded server declares no `e2ee.member`, so
-no daemon paired to it advertises `sealed-payload-v1`, and its K4 port has no
+no daemon paired to it advertises `sealed-content-v2`, and its K4 port has no
 `submitSealed`: L has no command that creates a sealed routine, and a sealed
 intent would fail with `sealed_dispatch_unavailable` before any submit. H
 runs sealed routines on a cloud tenant.

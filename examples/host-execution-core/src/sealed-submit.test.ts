@@ -27,7 +27,7 @@ const routineRef: RoutineRef = { routineId: 'routine-1', definitionVersion: 1, n
 const scopeKey = Uint8Array.from({ length: 32 }, (_, index) => index + 7);
 
 function template(tenant: string, instruction = 'Check the watchlist.') {
-  return sealRoutineTemplate({ tenantId: tenant, scopeKey, sealing, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, sender: 'A'.repeat(43),
+  return sealRoutineTemplate({ tenantId: tenant, scopeKey, sealing, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
     routineRef, agentRef, instruction });
 }
 async function sealedInput(taskId: string, deviceId: string, tenant = 'tenant-k4'): Promise<SealedAgentExecutionInput> {
