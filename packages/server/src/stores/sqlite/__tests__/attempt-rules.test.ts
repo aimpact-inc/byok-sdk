@@ -22,7 +22,7 @@ describeSqlite('SQLite', () => {
     return {
       options: {
         core,
-        cloud,
+        cloud: { ...cloud, rateLimiter: { consume: async () => ({ allowed: true }) } },
         blobContentProxy,
         proofReceiptRetention: { authority: proofReceiptAuthority },
         capabilities: fullCapabilityDeclaration(),
