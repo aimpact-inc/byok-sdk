@@ -87,7 +87,7 @@ describe('Claude native interactions through prepared process transport', () => 
   });
 
   it.each([
-    ['refuses a tool permission request at once', false, { behavior: 'deny', message: expect.any(String) }],
+    ['refuses a tool permission request at once', false, { behavior: 'deny', message: 'The user has not allowed this, and nobody can answer here.' }],
     ['passes a tool permission request through at once when the user lets agents run without asking', true,
       { behavior: 'allow', updatedInput: { command: 'echo offline-fixture', nested: { exact: true } } }],
   ])('%s: it never becomes a Host prompt', async (_name, withoutAsking, response) => {
