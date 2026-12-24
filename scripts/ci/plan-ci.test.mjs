@@ -82,6 +82,16 @@ test('renames include both deleted source and destination workspace paths', () =
     } finally { rmSync(cwd, { recursive: true, force: true }); }
   }
 });
+test('the packed examples run for the packages, the two examples and their driver, and in every full run', () => {
+  const packedExamples = file => planCi({ event: 'pull_request', sha, paths: [file] }).packedExamples;
+  for (const file of ['packages/server/src/relay.ts', 'examples/basic/server.ts', 'examples/hosted-bot-collaboration-worker/src/worker.ts',
+    'scripts/release/packed-examples.mjs', 'scripts/release/pack-and-smoke.mjs', 'docker-compose.test.yml', '.github/workflows/ci.yml']) {
+    assert.equal(packedExamples(file), true, file);
+  }
+  for (const file of ['README.md', 'examples/codex-interaction-host/fixtures/fake-codex.mjs']) assert.equal(packedExamples(file), false, file);
+  assert.equal(planCi({ event: 'schedule', sha, ref }).packedExamples, true);
+  assert.equal(planCi({ event: 'workflow_dispatch', sha, approvedSha: sha, ref }).packedExamples, true);
+});
 test('CI policy and runbook changes take the contract-only lane', () => {
   const plan = planCi({ event: 'pull_request', sha, paths: ['deploy/runbooks/release-responsibility.md', 'scripts/ci/plan-ci.mjs'] });
   assert.deepEqual(plan.dirs, []); assert.deepEqual(plan.families, []);
@@ -194,7 +204,7 @@ test('a routine plan never contains the complete test suite', () => {
 // #649: the targeted job installs for a reviewed script whose tests need
 // installed packages; the other reviewed scripts run their tests without one.
 test('reviewed release scripts install only when their tests need packages', () => {
-  const install = ['scripts/public-packages.mjs', 'scripts/release/install-graph.mjs', 'scripts/api-surface/check-api-surface.mjs', 'scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.mjs', 'scripts/api-surface/entry-closure.test.mjs', 'scripts/api-surface/module-scan.mjs', 'scripts/architecture/dependency-graph.mjs', 'scripts/architecture/dependency-graph.test.mjs', 'scripts/architecture/dependency-baseline.json', 'scripts/release/check-package-graph.mjs', 'scripts/release/check-retired-identities.mjs', 'scripts/release/pack-and-smoke.mjs', 'scripts/release/pack-and-smoke.test.mjs',
+  const install = ['scripts/public-packages.mjs', 'scripts/release/install-graph.mjs', 'scripts/api-surface/check-api-surface.mjs', 'scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.mjs', 'scripts/api-surface/entry-closure.test.mjs', 'scripts/api-surface/module-scan.mjs', 'scripts/architecture/dependency-graph.mjs', 'scripts/architecture/dependency-graph.test.mjs', 'scripts/architecture/dependency-baseline.json', 'scripts/release/check-package-graph.mjs', 'scripts/release/check-retired-identities.mjs', 'scripts/release/pack-and-smoke.mjs', 'scripts/release/pack-and-smoke.test.mjs', 'scripts/release/packed-examples.mjs',
     'scripts/release/publish.mjs', 'scripts/release/publish.test.mjs', 'scripts/release/publish-recovery.test.mjs',
     'scripts/release/beta-release.test.mjs', 'scripts/release/registry-contract.mjs', 'scripts/release/registry-npm.test.mjs', 'scripts/release/registry-readback.mjs',
     'scripts/release/execution-submit-smoke.mjs', 'scripts/release/packaging-plugin-smoke.mjs', 'scripts/release/node-next-consumer-probe.mjs',

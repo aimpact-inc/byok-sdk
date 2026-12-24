@@ -874,6 +874,7 @@ test('reviewed release scripts select the tests and the jobs that run them', () 
     'scripts/release/pack-and-smoke.mjs',
     'scripts/release/pack-and-smoke.test.mjs',
     'scripts/release/packaging-plugin-smoke.mjs',
+    'scripts/release/packed-examples.mjs',
     'scripts/release/pg-migrate-smoke.mjs',
     'scripts/release/pi-launcher-smoke.mjs',
     'scripts/release/pi-runtime-identity.mjs',

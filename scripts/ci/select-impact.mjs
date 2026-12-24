@@ -447,6 +447,8 @@ export const reviewedScripts = Object.freeze({
     families: ['adapter-lifecycle-smoke', 'agent-memory-helper', 'credential-isolation-audit', 'dataplane', 'npm-release-pack', 'release-pack-migrate', 'runtime-contract'],
   },
   'scripts/release/pack-and-smoke.test.mjs': { tests: ['scripts/release/pack-and-smoke.test.mjs'], install: true },
+  // The packed-examples job runs this driver; selectsPackedExamples in plan-ci.mjs selects the job.
+  'scripts/release/packed-examples.mjs': { tests: ['scripts/release/pack-and-smoke.test.mjs'], install: true },
   // pack-and-smoke.mjs imports this tarball guard and runs it in each of its family jobs.
   'scripts/release/published-store-paths.mjs': {
     tests: ['scripts/release/pack-and-smoke.test.mjs'],
@@ -663,6 +665,7 @@ export function selectImpact(paths, context = {}) {
       || path === 'examples/basic/clarification-store.ts' || path === 'examples/basic/goal-btw-store.ts'
       || path === 'examples/basic/goal-btw.ts' || path === 'examples/basic/goal-btw.test.ts' || path === 'examples/basic/goal-btw-close.test.ts'
       || path === 'examples/basic/quickstart-smoke.test.ts' || path === 'examples/basic/server.ts'
+      || path === 'examples/basic/quickstart-server.test-support.ts' || path === 'examples/basic/packed-cases.ts'
       || path === 'examples/basic/task-events-route.ts' || path === 'examples/basic/task-events-route.test.ts') {
       dirs.add('examples/basic'); continue;
     }

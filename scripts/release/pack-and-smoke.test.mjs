@@ -19,6 +19,7 @@ import { assertNpmCoreClosure, assertSingleVersionSet } from './install-graph.mj
 import { nodeNextConsumerProbe } from './node-next-consumer-probe.mjs';
 import { checkArchcontextModuleParity } from './check-package-graph.mjs';
 import { checkRetiredIdentities } from './check-retired-identities.mjs';
+import { assertEveryCasePassed, assertInstalledFromTarballs, cleanInstallPlan, requiredCases } from './packed-examples.mjs';
 
 const releasePackSource = readFileSync(
   fileURLToPath(new URL('./pack-and-smoke.mjs', import.meta.url)),
@@ -41,6 +42,43 @@ test('installed package graph rejects unexpected, nested, and missing versions',
   assert.throws(() => assertSingleVersionSet(root, { '@byok-sdk/core': '1.0.0' }, 'test'), /nested copies/);
   assert.doesNotThrow(() => assertNpmCoreClosure({ dependencies: { '@byok-sdk/core': { version: '1.0.0' } } }, '1.0.0', 'test'));
   assert.throws(() => assertNpmCoreClosure({ dependencies: { '@byok-sdk/core': { version: '2.0.0' } } }, '1.0.0', 'test'), /expected only/);
+});
+
+test('a clean example install names only packed versions and accepts only the packed tarballs', () => {
+  const packed = { releaseVersion: '1.0.0', packages: [
+    { package: '@byok-sdk/server', file: 'server.tgz', sha512Integrity: 'sha512-server', runtimeDependencies: { dependencies: { '@byok-sdk/core': '1.0.0', hono: '4' } } },
+    { package: '@byok-sdk/core', file: 'core.tgz', sha512Integrity: 'sha512-core', runtimeDependencies: {} },
+    { package: '@byok-sdk/keys', file: 'keys.tgz', sha512Integrity: 'sha512-keys', runtimeDependencies: {} },
+  ] };
+  const manifests = {
+    'examples/a': { name: '@byok-sdk/example-a', version: '0.0.1', dependencies: { '@byok-sdk/example-b': 'workspace:*', hono: '^4' } },
+    'examples/b': { name: '@byok-sdk/example-b', version: '0.0.2', devDependencies: { '@byok-sdk/server': 'workspace:*' } },
+  };
+  const { workspaces, tarballs } = cleanInstallPlan('examples/a', manifests, packed);
+  assert.deepEqual(workspaces['examples/a'].dependencies, { '@byok-sdk/example-b': '0.0.2', hono: '^4' });
+  assert.deepEqual(workspaces['examples/b'].devDependencies, { '@byok-sdk/server': '1.0.0' });
+  assert.deepEqual(Object.keys(tarballs).sort(), ['@byok-sdk/core', '@byok-sdk/server']);
+  assert.throws(() => cleanInstallPlan('examples/b', { 'examples/b': manifests['examples/b'] }, { ...packed, packages: [] }), /neither a packed package/);
+
+  const lock = { packages: { '': {}, 'node_modules/@byok-sdk/example-a': { link: true, resolved: 'examples/a' },
+    'node_modules/@byok-sdk/server': { resolved: 'file:artifacts/server.tgz', integrity: 'sha512-server' },
+    'node_modules/@byok-sdk/core': { resolved: 'file:artifacts/core.tgz', integrity: 'sha512-core' } } };
+  assert.doesNotThrow(() => assertInstalledFromTarballs(lock, tarballs));
+  const published = structuredClone(lock);
+  published.packages['node_modules/@byok-sdk/core'].resolved = 'https://registry.npmjs.org/@byok-sdk/core/-/core-1.0.0.tgz';
+  assert.throws(() => assertInstalledFromTarballs(published, tarballs), /not from the packed tarball/);
+  delete published.packages['node_modules/@byok-sdk/core'];
+  assert.throws(() => assertInstalledFromTarballs(published, tarballs), /not installed: @byok-sdk\/core/);
+});
+
+test('a packed example fails when a case is skipped or missing', () => {
+  const report = statuses => ({ testResults: [{ assertionResults: Object.entries(statuses).map(([title, status]) => ({ title, status })) }] });
+  const passed = Object.fromEntries(requiredCases.map(name => [name, 'passed']));
+  assert.doesNotThrow(() => assertEveryCasePassed(report(passed), 'example'));
+  assert.throws(() => assertEveryCasePassed(report({ ...passed, retry: 'skipped' }), 'example'), /retry=skipped/);
+  const { cancel: _cancel, ...missing } = passed;
+  assert.throws(() => assertEveryCasePassed(report(missing), 'example'), /every case must run and pass/);
+  assert.throws(() => assertEveryCasePassed({ testResults: [] }, 'example'), /\(none\)/);
 });
 
 test('NodeNext probe accepts real declarations and rejects an any-typed consumer', async t => {

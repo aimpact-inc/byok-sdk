@@ -7,19 +7,26 @@ import { LOCKFILE_VERSION_REASON, WORKSPACE_REMOVED_REASON } from './dependency-
 // runs nightly or for a verified lockfile format transition or workspace removal.
 export const isReleaseRef = ref => ref === 'refs/heads/main' || /^refs\/heads\/release\/[A-Za-z0-9._-]+$/.test(ref ?? '');
 
+// The packed-examples job is not a family: the families are the definition of `CI required`. It runs for each input that it
+// packs, installs or runs, and with npm-release-pack, which a manifest, lock or toolchain change selects.
+export const selectsPackedExamples = ({ dirs, files, families }) => families.includes('npm-release-pack')
+  || dirs.some(dir => dir.startsWith('packages/') || dir === 'examples/basic' || dir === 'examples/hosted-bot-collaboration-worker')
+  || files.some(file => file === 'scripts/release/packed-examples.mjs' || file === 'docker-compose.test.yml');
+
 export function planCi({ event, sha, approvedSha, ref, paths, base, cwd }) {
   if (!/^[a-f0-9]{40}$/.test(sha ?? '')) throw new Error('CI requires an exact commit SHA');
   if (event === 'schedule') {
     if (ref !== 'refs/heads/main') throw new Error('Nightly validation runs only on main');
-    return { mode: 'nightly', sha, dirs: [], files: [], families: [...knownFamilies] };
+    return { mode: 'nightly', sha, dirs: [], files: [], families: [...knownFamilies], packedExamples: true };
   }
   if (event === 'workflow_dispatch') {
     if (!isReleaseRef(ref)) throw new Error(`Release validation runs only on main or release/* refs, not ${JSON.stringify(ref)}`);
     if (approvedSha !== sha) throw new Error('Release validation SHA differs from the dispatched commit');
-    return { mode: 'release', sha, dirs: [], files: [], families: [...knownFamilies] };
+    return { mode: 'release', sha, dirs: [], files: [], families: [...knownFamilies], packedExamples: true };
   }
   if (!['pull_request', 'push'].includes(event)) throw new Error('Unsupported CI event');
-  const plan = { ...selectImpact(paths, { base, cwd }), base, mode: 'targeted', sha };
+  const impact = selectImpact(paths, { base, cwd });
+  const plan = { ...impact, packedExamples: selectsPackedExamples(impact), base, mode: 'targeted', sha };
   assertTargetedScope(plan);
   return plan;
 }
