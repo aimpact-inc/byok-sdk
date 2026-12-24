@@ -1,10 +1,11 @@
 // #1097: the installer half of an App that ships the byok-agent bundle as its
 // background service. The App verifies a downloaded payload's signature (not
 // shown: download, channel and signing stay with the Host), then hands the
-// payload directory to the SDK, which stages, prechecks, snapshots, switches,
-// health-checks and rolls back. `byok-agent install --payload` and
-// `byok-agent upgrade` use the same createServiceInstallation; this App only
-// records itself as a different lifecycle owner.
+// payload directory to the SDK, which stages it, prechecks and snapshots the
+// stores, starts the service and checks its health. `byok-agent install
+// --payload` uses the same createServiceInstallation; this App only records
+// itself as a different lifecycle owner. To replace the version, the App runs
+// `uninstall`, then `install` with the new payload: the store stays.
 //
 // On Windows the App either registers a WinSW service (--winsw-bin, needs an
 // administrator) or autostarts at the user's logon (--windows-user, #1337).
@@ -14,7 +15,7 @@
 // clearDeviceEnrollment and prints the status read back; the store directory
 // stays.
 //
-//   node app-installer.ts <install|upgrade|rollback|recover|uninstall|status|stop-daemon|clear-enrollment> --config <path> --install-root <dir>
+//   node app-installer.ts <install|stop|start|recover|uninstall|status|stop-daemon|clear-enrollment> --config <path> --install-root <dir>
 //     [--payload <dir>] [--name <svc>] [--winsw-bin <exe> [--winsw-install-dir <dir>] | --windows-user]
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -108,11 +109,11 @@ try {
     case 'install':
       await installation.install(payload());
       break;
-    case 'upgrade':
-      await installation.upgrade(payload());
+    case 'stop':
+      await installation.lifecycle.stop();
       break;
-    case 'rollback':
-      await installation.rollback();
+    case 'start':
+      await installation.lifecycle.start();
       break;
     case 'recover':
       await installation.recover();

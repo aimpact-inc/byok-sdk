@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { createDaemon, createServiceLifecycle, readServiceInstallationRecord, type ServiceLifecycle } from '../index.js';
+import { createDaemon, createServiceLifecycle, type ServiceLifecycle } from '../index.js';
 import { argValue, ConfigError, hasFlag, loadConfig, positionalArgs, resolveStoreDir } from './config.js';
 import { formatHaltRemedy } from '../diagnostics/format.js';
 import { applyLoginShellEnvironment, SERVICE_FLAG } from '../lifecycle/service-environment.js';
@@ -27,7 +27,7 @@ import { runSupportBundleCommand } from './commands/support-bundle.js';
 import { runTasksFollowCommand, runTasksListCommand } from './commands/tasks.js';
 import { runToolsetsReloadCommand } from './commands/toolsets.js';
 import { runUnpairCommand } from './commands/unpair.js';
-import { runUpgradeFromCheckCommand, runUpgradeInstallationCommand, runUpgradeStatusCommand, runUpgradeStoreCheckCommand, UPGRADE_INSTALLATION_ACTIONS, type UpgradeInstallationAction } from './commands/upgrade.js';
+import { runUpgradeFromCheckCommand, runUpgradeRecoverCommand, runUpgradeStoreCheckCommand } from './commands/upgrade.js';
 import { runVersionCommand } from './version.js';
 
 /**
@@ -105,7 +105,7 @@ function usage(exitCode = 1): never {
       '  byok-agent unpair [--yes] [--force] [--config <path>]',
       '  byok-agent upgrade check --store [--json] [--config <path>]   (read-only; exit 2 when a store would be refused)',
       '  byok-agent upgrade check --from <version> [--json]   (breaking manifest entries since <version> and the @byok-sdk/* train; exit 2 when either needs action)',
-      '  byok-agent upgrade apply <payload-dir> | rollback | recover | status [--json] --config <path>   (an install --payload installation)',
+      '  byok-agent upgrade recover [--json] --config <path>   (finish an interrupted reinstall or upgrade of an install --payload installation)',
       '  byok-agent approvals [--config <path>]                    (list pending approvalIds — see approve/reject below)',
       '  byok-agent approve <approvalId> [--config <path>]',
       '  byok-agent reject <approvalId> [--reason <text>] [--config <path>]',
@@ -304,27 +304,18 @@ async function main(): Promise<void> {
       process.exitCode = await runUpgradeStoreCheckCommand({ storeDir: resolveStoreDir(config), json: hasFlag(rest, '--json') });
       return;
     }
-    const args = operands.filter((operand) => operand !== '--json');
-    if (!UPGRADE_INSTALLATION_ACTIONS.includes(action as UpgradeInstallationAction) || args.length !== (action === 'apply' ? 1 : 0)) usage();
+    if (action !== 'recover' || operands.some((operand) => operand !== '--json')) usage();
     const configPath = configPathFrom(rest);
     if (!configPath) {
-      console.error(`upgrade ${action} requires --config <path> or a BYOK_CONFIG env var`);
+      console.error('upgrade recover requires --config <path> or a BYOK_CONFIG env var');
       process.exit(1);
     }
-    const config = loadConfig(configPath);
-    const noInstallation = (): never => {
+    const installation = await cliServiceInstallation(loadConfig(configPath), configPath, rest, {});
+    if (installation === undefined) {
       console.error('upgrade: no payload installation is recorded for this store (install it with byok-agent install --payload)');
       process.exit(1);
-    };
-    if (action === 'status') {
-      // A status read takes only the recorded install root, never the service definition.
-      const record = (await readServiceInstallationRecord(resolveStoreDir(config))) ?? noInstallation();
-      return runUpgradeStatusCommand(record.installRoot, { json: hasFlag(rest, '--json') });
     }
-    const installation = (await cliServiceInstallation(config, configPath, rest, {})) ?? noInstallation();
-    return runUpgradeInstallationCommand(installation, {
-      action: action as Exclude<UpgradeInstallationAction, 'status'>, ...(action === 'apply' ? { payload: args[0] } : {}), json: hasFlag(rest, '--json'),
-    });
+    return runUpgradeRecoverCommand(installation, { json: hasFlag(rest, '--json') });
   }
 
   if (command === 'approvals') {
