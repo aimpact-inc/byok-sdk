@@ -6,7 +6,10 @@ import { MINIMUM_GROK_VERSION, grokVersionToken } from '../adapters/grok/grok-ve
 import { MINIMUM_OPENCODE_VERSION, opencodeVersionToken } from '../adapters/opencode/opencode-version.js';
 import { checkSuggestedVersion, type SuggestedRuntimeVersionAdvice, type SuggestedRuntimeVersionsManifest } from './oar-suggested-versions.js';
 import { projectRuntimeObservation, type RuntimeObservation } from '../runtime-detection.js';
+import type { RuntimeUpgradeAdvice } from '../runtime-contract/types.js';
 import type { RuntimeAdapterDescriptor, RuntimeDetectResult } from '../types.js';
+
+export type { RuntimeUpgradeAdvice } from '../runtime-contract/types.js';
 
 export {
   SUGGESTED_RUNTIME_VERSIONS_URL,
@@ -58,14 +61,6 @@ export type UpgradeableRuntimeId = keyof typeof RUNTIME_RELEASES;
 
 export function runtimeRelease(id: string): (typeof RUNTIME_RELEASES)[UpgradeableRuntimeId] | undefined {
   return Object.hasOwn(RUNTIME_RELEASES, id) ? RUNTIME_RELEASES[id as UpgradeableRuntimeId] : undefined;
-}
-
-export interface RuntimeUpgradeAdvice {
-  readonly state: 'required';
-  readonly installedVersion?: string;
-  readonly minimumVersion: string;
-  /** A Host SDK call for managed runtimes or the vendor's command. */
-  readonly command: string;
 }
 
 /** Project local upgrade advice when detection refused a version below the minimum (#2772). */

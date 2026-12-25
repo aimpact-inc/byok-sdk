@@ -1,6 +1,5 @@
-import { runtimeVersionPolicyIssues } from './runtime-version-policy.js';
 import { DAEMON_CONFIG_RUNTIME_IDS } from './daemon-config-runtime-ids.generated.js';
-import type { DaemonConfigIssue } from './daemon/config-schema/validate.js';
+import { versionPolicyConfigIssuesFor, type DaemonConfigIssue } from './runtime-contract/runtime-config.js';
 
 /**
  * Semantic checks the generated JSON schema cannot express (#1103): a
@@ -9,23 +8,5 @@ import type { DaemonConfigIssue } from './daemon/config-schema/validate.js';
  * daemon construction share this one function.
  */
 export function versionPolicyConfigIssues(config: unknown): DaemonConfigIssue[] {
-  if (config === null || typeof config !== 'object' || Array.isArray(config)) return [];
-  const runtimes = (config as Record<string, unknown>).runtimes;
-  if (runtimes === null || typeof runtimes !== 'object' || Array.isArray(runtimes)) return [];
-  const issues: DaemonConfigIssue[] = [];
-  for (const id of DAEMON_CONFIG_RUNTIME_IDS) {
-    const runtime = (runtimes as Record<string, unknown>)[id];
-    if (runtime === null || typeof runtime !== 'object' || Array.isArray(runtime)) continue;
-    const policy = (runtime as Record<string, unknown>).versionPolicy;
-    if (policy === undefined) continue;
-    const path = `runtimes.${id}.versionPolicy`;
-    for (const issue of runtimeVersionPolicyIssues(policy, { path, hostLayer: true })) {
-      issues.push({
-        code: 'invalid_version_policy',
-        path: issue.path,
-        message: `DaemonConfig.${issue.message}`,
-      });
-    }
-  }
-  return issues;
+  return versionPolicyConfigIssuesFor(config, DAEMON_CONFIG_RUNTIME_IDS);
 }

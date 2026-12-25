@@ -319,3 +319,21 @@ export type TaskDeclineCode = (typeof TASK_DECLINE_CODES)[number];
 
 /** Version number of the local input-preparation request, receipt, and artifact contract. */
 export const INPUT_PREPARATION_CONTRACT_VERSION = 9 as const;
+
+/** Resources owned by one execution. `release()` is part of its disposal receipt. */
+export interface ExecutionScratch {
+  readonly token: string;
+  readonly sdkDir: string;
+  readonly runtimeDir: string;
+  readonly env: Readonly<{ TMPDIR: string; TEMP: string; TMP: string }>;
+  release(): Promise<void>;
+}
+
+/** Required upgrade advice projected when runtime detection refuses a version below the minimum (#2772). */
+export interface RuntimeUpgradeAdvice {
+  readonly state: 'required';
+  readonly installedVersion?: string;
+  readonly minimumVersion: string;
+  /** A Host SDK call for managed runtimes or the vendor's command. */
+  readonly command: string;
+}

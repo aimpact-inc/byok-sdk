@@ -9,7 +9,7 @@
 // like the dot form, and calls other members through the runner so that a
 // stub, a test spy or a fixture override still sees every call.
 import type { ToolAuthorizationPolicy } from '../../tool-authorization.js';
-import { servedModelName } from '../../adapters/served-model.js';
+import { servedModelName } from '../../runtime-contract/served-model.js';
 import type { RuntimeTaskInput } from '../../types.js';
 import { outboundErrorMessage } from '../outbound-error.js';
 import type { ResultReplyFailure } from '../result-reply-failure.js';

@@ -55,7 +55,7 @@ vi.mock('node:fs', () => ({
   },
 }));
 vi.mock('../adapters/pi-durable/session', () => ({ startDurablePi: () => sandbox.deny('durable launch') }));
-vi.mock('../sdk-reserved-helper-host', () => ({
+vi.mock('../platform/sdk-reserved-helper-host', () => ({
   BYOK_SDK_HELPER_SUBCOMMAND: '__byok_sdk_helper',
   resolveSdkReservedHelperBin: () => sandbox.deny('SDK helper resolution'),
 }));

@@ -19,7 +19,7 @@ import {
   timingSafeEqualHex,
 } from './control-protocol.js';
 import { sameContent } from '../util/file-state.js';
-import { RUNTIME_READ_TIMEOUT_MS } from '../runtime/runtime-readers.js';
+import { RUNTIME_READ_TIMEOUT_MS } from '../runtime-contract/runtime-read.js';
 import type { RuntimeAccountUsage, RuntimeModelCatalog } from '../runtime/runtime-reader-types.js';
 
 /**

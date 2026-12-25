@@ -2,7 +2,7 @@ import { assertDaemonConfigValid } from '../config-schema/errors.js';
 import { DaemonConfigInvalidError } from '../../daemon-config-invalid-error.js';
 import type { DaemonMemoryHelperResolution } from '../config-schema/effective.js';
 import { resolveAgentMemoryFilesystemHelper } from '../../util/agent-memory-helper-release.js';
-import { resolveSdkReservedHelperBin } from '../../sdk-reserved-helper-host.js';
+import { resolveSdkReservedHelperBin } from '../../platform/sdk-reserved-helper-host.js';
 import { isAgentMemoryFilesystemHelperSupported } from '../agent-memory-fs-helper.js';
 import { isAgentMemorySecureFilesystemAvailable } from '../agent-memory.js';
 import { resolveAgentMemoryMcpBin, resolveAgentMemoryDescribeBin } from '../resolve-agent-memory-mcp-bin.js';
@@ -10,7 +10,8 @@ import { resolveLocalAgentReleaseIdentity } from '../../release-identity.js';
 import { LocalStorageConfigError } from '../retention/config.js';
 import type { LocalTaskJournal, RecoverableTask, WithheldOfferTask } from '../journal/journal.js';
 import { McpToolsetRegistry } from '../toolset-registry.js';
-import { resolvePiByokLauncher } from '../../adapters/runtime-adapters.js';
+import { resolvePiByokLauncherWith } from '../../runtime-contract/runtime-config.js';
+import { foldNameAliases } from '../../util/fold-name-aliases.js';
 import { DEFAULT_MAX_TASK_OUTPUT_BYTES, DEFAULT_MAX_CONCURRENT_READER_ATTEMPTS_PER_AGENT_HOME, DEFAULT_MAX_CONCURRENT_TASKS } from '../task-runner/constants.js';
 import { MIN_MAX_INLINE_EVENT_BYTES, DEFAULT_MAX_INLINE_EVENT_BYTES } from '../event-spill.js';
 import { validateProgressBatcherOptions } from '../progress-batcher.js';
@@ -126,7 +127,7 @@ export function resolveDaemonConfig(input: Pick<DaemonInputs, 'overrides' | 'con
       throw new TypeError(`DaemonConfig.readerToolsetDefaults requires a Host-reserved toolset: ${JSON.stringify(id)}`);
     }
   }
-  const piByokLauncher = resolvePiByokLauncher(config);
+  const piByokLauncher = resolvePiByokLauncherWith(config, foldNameAliases);
   if (config.runtimes?.pi?.durableLane === true && (!config.agentHome || !config.piByokLauncher)) throw new Error('runtimes.pi.durableLane requires Agent home and Pi custody launcher');
   if (config.runtimes?.pi?.durableLane === true && process.platform === 'win32') throw new Error('runtimes.pi.durableLane is unavailable on Windows until parent-death Job Object recovery is validated');
   // M5 batch-3 (workstream 2): validated synchronously, up front — see

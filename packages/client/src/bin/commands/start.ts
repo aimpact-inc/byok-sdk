@@ -5,7 +5,7 @@ import { serviceEnvironmentStatus, type ServiceEnvironmentStatus } from '../../l
 import { createAuditAppender } from '../../daemon/audit-log.js';
 import { ConfigError, resolveStoreDir } from '../config.js';
 import { DaemonOwnerActiveError } from '../../util/daemon-owner.js';
-import { isRuntimeDisposalFailure } from '../../runtime-failure.js';
+import { isRuntimeDisposalFailure } from '../../platform/disposal-failure.js';
 import { formatHaltRemedy, formatServiceEnvironment } from '../../diagnostics/format.js';
 
 export interface StartDeps {

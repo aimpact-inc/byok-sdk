@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RuntimeDisposalFailure } from '../runtime-failure';
+import { RuntimeDisposalFailure } from '../platform/disposal-failure';
 import { StartupOwnership, type StartupOwner } from '../daemon/startup-ownership';
 
 afterEach(() => {

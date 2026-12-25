@@ -17,10 +17,24 @@ import {
 } from '@modelcontextprotocol/client';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/client/validators/cf-worker';
 import { McpAuthorityError } from './authority-error.js';
+import {
+  MCP_DEFAULT_REQUEST_TIMEOUT_MS,
+  MCP_OBSERVATION_MAX_STDOUT_BYTES,
+  type McpHttpServerSpec,
+  type McpServerSpec,
+  type McpStdioServerSpec,
+} from '../runtime-contract/mcp-types.js';
 import { MCP_MAX_FRAME_BYTES, MCP_MAX_READ_BYTES, oversizeToolResult } from './frame-limit.js';
 import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/core/system-tool';
 
 export { McpAuthorityError };
+export {
+  MCP_DEFAULT_REQUEST_TIMEOUT_MS,
+  MCP_OBSERVATION_MAX_STDOUT_BYTES,
+  type McpHttpServerSpec,
+  type McpServerSpec,
+  type McpStdioServerSpec,
+} from '../runtime-contract/mcp-types.js';
 
 /**
  * The SDK's single MCP client authority.
@@ -47,24 +61,6 @@ export { McpAuthorityError };
  * The observation stdout budget only applies to stdio: HTTP responses have
  * separate bodies and an SSE session can legitimately outlive many requests.
  */
-
-/**
- * Hard cap on the bytes one server may write to stdout across the whole
- * lifetime of an OBSERVATION client, carried over verbatim from the probe this
- * replaces. The observation reads a fixed handshake, so a server still
- * streaming past this is either broken or hostile; either way it must not grow
- * the daemon's heap while an offer waits on admission.
- *
- * Deliberately NOT a default: a long-lived call client legitimately receives
- * more than this across many `tools/call` answers, and a lifetime cap there
- * would fail a healthy session at an arbitrary point. Callers that have a
- * bounded lifecycle opt in; everyone else is bounded per frame instead.
- */
-export const MCP_OBSERVATION_MAX_STDOUT_BYTES = 1_048_576;
-
-
-/** Default ceiling for one request/response round trip. */
-export const MCP_DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 /** How long a closing child is given to exit on SIGTERM before SIGKILL. */
 const CHILD_TERMINATION_GRACE_MS = 2_000;
@@ -145,27 +141,6 @@ export class McpTransportError extends Error {
     this.name = 'McpTransportError';
   }
 }
-
-/** The exact stdio server this client drives. Command and args only, like the registry. */
-export interface McpStdioServerSpec {
-  readonly command: string;
-  readonly args?: readonly string[];
-  /**
-   * Layered on top of `env` exactly as the runtime path layers it. Only
-   * SDK-reserved servers ever carry one; host toolset configuration rejects
-   * the field outright (`../daemon/toolset-registry.ts`).
-   */
-  readonly env?: Readonly<Record<string, string>>;
-}
-
-/** One Streamable HTTP MCP upstream server spec. */
-export interface McpHttpServerSpec {
-  readonly type?: 'http';
-  readonly url: string;
-  readonly headers?: Readonly<Record<string, string>>;
-}
-
-export type McpServerSpec = McpStdioServerSpec | McpHttpServerSpec;
 
 export interface McpStdioClientOptions {
   /** Prefix on every error message, so a failure names the thing that failed. */

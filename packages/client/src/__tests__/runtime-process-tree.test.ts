@@ -9,11 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import { ClaudeAdapter } from '../adapters/claude/claude-adapter';
 import { CodexAdapter } from '../adapters/codex/codex-adapter';
-import { isRuntimeDisposalFailure } from '../runtime-failure';
+import { isRuntimeDisposalFailure } from '../platform/disposal-failure';
 import { taskRuntimeTarget } from '../runtime-detection';
 import { OWNED_TREE_OBSERVE_MS, adoptOwnedProcessTree, disposeOwnedProcessTree, readOwnedProcessTable, withOwnedProcessTree } from '../adapters/process-tree';
 import { startPreparedOperation } from './fixtures/prepared-operation';
-import * as processTree from '../adapters/process-tree';
+import * as processTree from '../platform/process-tree';
 import { captureProcessIdentity, expectProcessNotLive, isProcessLive, processGroupSnapshotDenied, type ProcessIdentity } from './support/process-liveness';
 
 vi.mock('node:child_process', { spy: true });

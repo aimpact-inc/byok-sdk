@@ -1,6 +1,12 @@
-import { sandboxHint } from '../../adapters/sandbox-option.js';
+import {
+  sandboxHint,
+  type DaemonConfigIssue,
+  type DaemonConfigIssueCode,
+} from '../../runtime-contract/runtime-config.js';
 import { DAEMON_CONFIG_SCHEMA } from './schema.generated.js';
 import type { DaemonConfigJsonSchema } from './schema-types.js';
+
+export type { DaemonConfigIssue, DaemonConfigIssueCode } from '../../runtime-contract/runtime-config.js';
 
 /**
  * Where a `DaemonConfig` comes from (#1094).
@@ -12,27 +18,6 @@ import type { DaemonConfigJsonSchema } from './schema-types.js';
  *   by daemon construction.
  */
 export type DaemonConfigSource = 'cli' | 'embedded';
-
-export type DaemonConfigIssueCode =
-  | 'not_an_object'
-  | 'missing_required'
-  | 'invalid_type'
-  | 'invalid_value'
-  | 'invalid_version_policy'
-  | 'unknown_field'
-  | 'embedded_only'
-  | 'distribution_owned';
-
-/**
- * One finding of {@link validateDaemonConfig}. Messages name the field path
- * and the expected type, never the supplied value.
- */
-export interface DaemonConfigIssue {
-  readonly code: DaemonConfigIssueCode;
-  /** Dotted path from the config root; `''` for the root itself. */
-  readonly path: string;
-  readonly message: string;
-}
 
 export interface DaemonConfigValidation {
   /** No issue. */

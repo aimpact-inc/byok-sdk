@@ -21,14 +21,17 @@ export type {
 export { delegateAdmissionDetection, isWireRuntimeId, observeRuntimeDetection, taskRuntimeTarget, validateRuntimeDetectResult } from '../runtime-detection.js';
 export { projectRuntimeObservationWithUpgrade as projectRuntimeObservation } from '../runtime/runtime-releases.js';
 export type { RuntimeObservation } from '../runtime-detection.js';
-export { RuntimeDisposalFailure, RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '../runtime-failure.js';
+export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '../runtime-failure.js';
 export type {
-  RuntimeDisposalFailureInput,
-  RuntimeDisposalStage,
   RuntimeExecutionFailureInput,
   RuntimeFailurePhase,
   RuntimeRetryDisposition,
 } from '../runtime-failure.js';
+export { RuntimeDisposalFailure } from '../platform/disposal-failure.js';
+export type {
+  RuntimeDisposalFailureInput,
+  RuntimeDisposalStage,
+} from '../platform/disposal-failure.js';
 
 export { createRuntimeAdapters } from './runtime-adapters.js';
 export type { PiRuntimeConfig, RuntimeAdaptersConfig, RuntimeAdaptersRuntimes } from './runtime-adapters.js';
@@ -62,10 +65,10 @@ export { RuntimeEnvironmentUnavailableError } from '../login-shell-environment.j
 export { buildRuntimeEnvironment } from '../runtime/environment.js';
 export type { RuntimeEnvironment, RuntimeEnvironmentConflictRule, RuntimeEnvironmentPolicy, RuntimeEnvironmentRemovalRule, RuntimeEnvironmentReport, RuntimeEnvironmentSource } from '../runtime/environment.js';
 
-export { createExecutionScratch, ScratchRootPathError } from '../daemon/retention/scratch.js';
-export type { ExecutionScratch } from '../daemon/retention/scratch.js';
+export { createExecutionScratch, ScratchRootPathError } from '../platform/scratch.js';
+export type { ExecutionScratch } from '../platform/scratch.js';
 
 export { OpenCodeAdapter, type OpenCodeAdapterOptions } from './opencode/opencode-adapter.js';
 
-export { assignOwnedProcessToJob, Win32JobObjectFailure } from './win32-job-object.js';
-export type { OwnedTreeJob } from './win32-job-object.js';
+export { assignOwnedProcessToJob, Win32JobObjectFailure } from '../platform/win32-job-object.js';
+export type { OwnedTreeJob } from '../platform/win32-job-object.js';

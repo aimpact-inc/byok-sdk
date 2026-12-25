@@ -33,11 +33,11 @@ import {
   preparedRequestContentIsTextOnly,
   SUPPORTED_PREPARED_COMPILER_VERSION,
   type InputPreparationCompiler,
-} from '../adapters/pi/input-preparation.js';
+} from '../runtime-contract/prepared-input.js';
 import {
   buildPreparedPromptCommand,
   PREPARED_PROMPT_COMMAND_ID,
-} from '../adapters/pi/prepared-prompt-frame.js';
+} from '../runtime-contract/prepared-prompt-frame.js';
 // The SDK owns the single-frame bound: official Pi 1.0.4 reads stdin without
 // one, so this send-side check is the only thing that keeps an oversized frame
 // off the peer. `util/rpc-frame.ts` is the one authority for the cap and the

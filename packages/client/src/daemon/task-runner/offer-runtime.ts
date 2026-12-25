@@ -2,7 +2,7 @@
 // operation for an offer (see ./support.ts for how a member module runs).
 import path from 'node:path';
 import { AccountRulesSyncError, syncAccountUserRules } from '../../accounts/account-rules.js';
-import { accountEnvironment } from '../../runtime/runtime-readers.js';
+import { accountEnvironment } from '../../runtime-contract/runtime-read.js';
 import { projectResolvedSkills } from '../skill-projection.js';
 import { awaitAdmission } from '../admission-wait.js';
 import { detectedRuntimeCapabilities, observeAdmissionDetection } from '../../runtime-detection.js';

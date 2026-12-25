@@ -11,11 +11,11 @@ import {
   type FileScopeTargetKind,
 } from './file-scope-guard.js';
 import type { FileScopeGuardCode, FileScopeGuardReason } from './file-scope-guard.js';
-import { isScopedFileToolName, type ScopedFileToolName } from './file-scope-types.js';
+import { isScopedFileToolName, type ScopedFileDenial, type ScopedFileToolName } from './file-scope-types.js';
 import type { ToolFileAccess } from './tool-authorization.js';
 
 export {
-  SCOPED_FILE_TOOL_NAMES, isScopedFileToolName, type ScopedFileToolName,
+  SCOPED_FILE_TOOL_NAMES, isScopedFileToolName, type ScopedFileDenial, type ScopedFileToolName,
 } from './file-scope-types.js';
 
 const MAX_READ_BYTES = 1_000_000;
@@ -35,16 +35,6 @@ const MAX_GREP_LINE_CHARS = 500;
  */
 const MAX_GREP_CONTEXT = 1_000;
 const MAX_GREP_FILE_BYTES = 10_000_000;
-
-/** One per-call denial the scoped tools report; allow is never reported (D12). */
-export interface ScopedFileDenial {
-  readonly toolCallId?: string;
-  readonly toolName: ScopedFileToolName;
-  readonly code: FileScopeGuardCode;
-  readonly reason: FileScopeGuardReason;
-  readonly rootId?: string;
-  readonly access?: ToolFileAccess;
-}
 
 export interface ScopedFileToolHooks {
   /** Called exactly once for a denied call and never for a successful one. */

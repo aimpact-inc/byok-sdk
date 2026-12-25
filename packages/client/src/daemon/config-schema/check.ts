@@ -5,7 +5,8 @@ import { AgentEgressPolicyError, resolveAgentEgressPolicy } from '../agent-egres
 import { resolveDaemonConfig } from '../create-daemon/config.js';
 import { resolveDaemonOperationalConfig } from '../create-daemon/operational-config.js';
 import { duplicateAdapterIdIssues, injectedAdapterConfigConflicts } from '../create-daemon/support.js';
-import { buildRuntimeAdapters, runtimeEnvironmentPolicyIssues } from '../../adapters/runtime-adapters.js';
+import { buildRuntimeAdapters } from '../../adapters/runtime-adapters.js';
+import { runtimeEnvironmentPolicyIssues } from '../../runtime-contract/runtime-config.js';
 import type { DaemonConfig } from '../create-daemon.js';
 import { resolveStorageConfig } from '../retention/config.js';
 import { ScratchRootPathError } from '../retention/scratch.js';

@@ -13,7 +13,8 @@ import { DaemonCrashedError, formatStartErrorReason, runStartCommand } from '../
 import { daemonExitCode } from '../lifecycle/exit-codes';
 import { DaemonHaltError } from '../daemon/daemon-lifecycle';
 import { createSupportBundle } from '../diagnostics/support-bundle';
-import { RuntimeDisposalFailure, RuntimeExecutionFailure } from '../runtime-failure';
+import { RuntimeDisposalFailure } from '../platform/disposal-failure';
+import { RuntimeExecutionFailure } from '../runtime-failure';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
 import { readyGate } from './fixtures/start-ready';

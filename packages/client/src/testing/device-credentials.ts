@@ -1,4 +1,4 @@
-import type { DeviceCredentialBackend, DeviceRecord, PairingAttempt } from '../daemon/device-credential-store.js';
+import type { DeviceCredentialBackend, DeviceRecord, PairingAttempt } from '../platform/os-credential-entry.js';
 
 interface Slot {
   readonly record: DeviceRecord | undefined;

@@ -1,5 +1,5 @@
 import type { HostLayout } from './daemon/host-layout.js';
-import type { SdkHelperHostConfig } from './sdk-reserved-helper-host.js';
+import type { SdkHelperHostConfig } from './platform/sdk-reserved-helper-host.js';
 import type { HostMcpToolRule } from './tool-authorization.js';
 import type { HostReservedToolsetConfig } from './types.js';
 

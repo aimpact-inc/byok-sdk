@@ -1,16 +1,25 @@
 import { OFFICIAL_PI_PROVENANCE } from './official-pi-installation.mjs';
 import type {
   InputPreparationCompiledPromptSnapshotV1,
-  InputPreparationCompiledSnapshotV1,
   InputPreparationModelV1,
-  InputPreparationOptionsV1,
-  InputPreparationProjectionV1,
   InputPreparationResidualKeyV1,
   InputPreparationRuntimeIdentityV1,
 } from '../../input-preparation.js';
-import type { McpToolsetServerObservation } from '../../mcp/observation.js';
-import { McpAuthorityError } from '../../mcp/authority-error.js';
-import { projectMcpTools, qualifiedMcpToolName, type McpToolProjection } from '../../mcp/projection.js';
+import {
+  InputPreparationCompileError,
+  InputPreparationRuntimeIdentityError,
+  PREPARED_ENVELOPE_FORMAT,
+  PREPARED_REQUEST_FORMAT,
+  SUPPORTED_PREPARED_COMPILER_VERSION,
+  type CompiledPreparedInput,
+  type CompilePreparedInputRequest,
+  type InputPreparationCompiler,
+  type PreparedPiBindingV1,
+  type PreparedPiExpectedV1,
+  type PreparedPiInputV1,
+  type PreparedPiProviderRequestV1,
+  type PreparedPiToolManifestV1,
+} from '../../runtime-contract/prepared-input.js';
 import { resolvePiRuntimeIdentity } from './resolve-bin.js';
 import {
   buildPreparedTranscriptMessages,
@@ -27,6 +36,33 @@ import {
   type PreparedRequestOptionsV1,
   type PreparedTranscriptV1,
 } from './prepared-request.js';
+
+export {
+  buildToolExecutorsFromObservation,
+  type ToolExecutorsRequest,
+  type ToolExecutorsResult,
+} from '../../mcp/projection.js';
+
+export {
+  InputPreparationCompileError,
+  InputPreparationRuntimeIdentityError,
+  mcpToolObservationFingerprint,
+  nativeToolObservationFingerprint,
+  PREPARED_ENVELOPE_FORMAT,
+  PREPARED_REQUEST_FORMAT,
+  preparedRequestContentIsTextOnly,
+  SUPPORTED_PREPARED_COMPILER_VERSION,
+  type CompiledPreparedInput,
+  type CompilePreparedInputRequest,
+  type InputPreparationCompiler,
+  type McpToolFingerprintInput,
+  type NativeToolFingerprintInput,
+  type PreparedPiBindingV1,
+  type PreparedPiExpectedV1,
+  type PreparedPiInputV1,
+  type PreparedPiProviderRequestV1,
+  type PreparedPiToolManifestV1,
+} from '../../runtime-contract/prepared-input.js';
 
 /**
  * The prepared-input compiler bound to the official Pi release the SDK pins.
@@ -50,138 +86,7 @@ import {
  * daemon.
  */
 
-/**
- * The ONE prepared-request compiler version this SDK produces and consumes.
- *
- * 4 is the first SDK-owned compiler (A1' on official Pi; unchanged on 1.0.4). Version 3
- * artifacts were compiled by the retired fork and are not read forward.
- */
-export const SUPPORTED_PREPARED_COMPILER_VERSION = 4;
-
-/** The SDK-owned envelope and request format tags this module is the authority for. */
-export const PREPARED_ENVELOPE_FORMAT = 'byok.pi.prepared-input' as const;
-export const PREPARED_REQUEST_FORMAT = 'byok.pi.openai-completions.request' as const;
 const PREPARED_ENVELOPE_VERSION = 4 as const;
-
-
-/** The compile binding the record's request was compiled under. */
-export interface PreparedPiBindingV1 {
-  readonly inputIdentity: string;
-  readonly runtimeIdentity: string;
-  readonly policyIdentity: string;
-  readonly profileRevision: string;
-}
-
-/** Model-visible tool order bound to executor identity. */
-export interface PreparedPiToolManifestV1 {
-  readonly order: readonly string[];
-  readonly executors: readonly string[];
-  /** SHA-256 over the canonical `{ order, executors }`. */
-  readonly digest: string;
-}
-
-/** D and everything the compile proved about it. `digest` binds every other field. */
-export interface PreparedPiProviderRequestV1 {
-  readonly format: typeof PREPARED_REQUEST_FORMAT;
-  readonly compilerVersion: number;
-  readonly model: InputPreparationModelV1;
-  readonly binding: PreparedPiBindingV1;
-  readonly options: PreparedRequestOptionsV1;
-  /** The URL the official client addressed for D; the live gate compares it. */
-  readonly endpoint: string;
-  /** Exact JSON request body D. */
-  readonly body: string;
-  /** P(D): `model`, `messages` and `tools` of D. Not a token count. */
-  readonly counterProjection: string;
-  readonly projection: InputPreparationProjectionV1;
-  readonly residual: readonly InputPreparationResidualKeyV1[];
-  readonly digest: string;
-}
-
-/**
- * The SDK-owned prepared-input envelope. `digest` binds every other field.
- *
- * `transcript` is the Host-owned content in the SDK's own vocabulary. It never
- * carries the A2' sentinel provenance: that exists only inside
- * `buildPreparedTranscriptMessages`' return value.
- */
-export interface PreparedPiInputV1 {
-  readonly format: typeof PREPARED_ENVELOPE_FORMAT;
-  readonly version: typeof PREPARED_ENVELOPE_VERSION;
-  readonly transcript: PreparedTranscriptV1;
-  readonly providerRequest: PreparedPiProviderRequestV1;
-  readonly toolManifest: PreparedPiToolManifestV1;
-  readonly digest: string;
-}
-
-/** Independently trusted expectations, from the durable record, never from the envelope. */
-export interface PreparedPiExpectedV1 {
-  readonly digest: string;
-  readonly model: InputPreparationModelV1;
-  readonly binding: PreparedPiBindingV1;
-  readonly toolManifestDigest: string;
-}
-
-/** The immutable compile output, in this package's own vocabulary. */
-export interface CompiledPreparedInput {
-  /** The exact low-level provider request body D. */
-  readonly requestBody: string;
-  /** P(D): the counted projection. */
-  readonly counterProjection: string;
-  readonly requestBytes: number;
-  readonly projectionBytes: number;
-  /** Digest of the provider request record (D plus what was proved about it). */
-  readonly requestDigest: string;
-  /** Digest of the whole envelope. */
-  readonly envelopeDigest: string;
-  readonly toolManifestDigest: string;
-  readonly projection: InputPreparationProjectionV1;
-  /** Every top-level key of D outside P(D), classified. */
-  readonly residual: readonly InputPreparationResidualKeyV1[];
-  /** The whole envelope, retained verbatim for the durable artifact. */
-  readonly envelope: PreparedPiInputV1;
-}
-
-/** Explicit, already-authorized and already-authority-resolved compile input. */
-export interface CompilePreparedInputRequest {
-  readonly snapshot: InputPreparationCompiledSnapshotV1;
-  readonly model: InputPreparationModelV1;
-  readonly options: InputPreparationOptionsV1;
-  readonly binding: PreparedPiBindingV1;
-  readonly toolExecutors: Readonly<Record<string, string>>;
-}
-
-/**
- * Raised when the compiler refuses the input. The service maps it to the
- * `unsupported_input` wire code: nothing is filled in, defaulted or downgraded.
- */
-export class InputPreparationCompileError extends Error {
-  /** A stable code naming the broken contract, so the durable record says WHICH one. */
-  readonly detail?: string;
-
-  constructor(message: string, options?: { cause?: unknown; detail?: string }) {
-    super(message, options);
-    this.name = 'InputPreparationCompileError';
-    if (options?.detail !== undefined) this.detail = options.detail;
-  }
-}
-
-/** Raised when the installed runtime closure cannot be verified or loaded. */
-export class InputPreparationRuntimeIdentityError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
-    super(message, options);
-    this.name = 'InputPreparationRuntimeIdentityError';
-  }
-}
-
-/**
- * The seam `input-preparation-service.ts` depends on. A test can supply a stub
- * compiler without pulling the official provider graph into its module graph.
- */
-export interface InputPreparationCompiler {
-  readonly runtime: InputPreparationRuntimeIdentityV1;
-  compile(request: CompilePreparedInputRequest): Promise<CompiledPreparedInput>;
-}
 
 // ---------------------------------------------------------------------------
 // Runtime identity
@@ -517,188 +422,4 @@ export async function verifyPreparedPiInput(input: unknown, expectedInput: unkno
     throw new PreparedSessionError('prepared_context_drift', 'Prepared projection does not describe the prepared body');
   }
   return deepFreeze(envelope);
-}
-
-/**
- * Whether the frozen provider request D carries text content parts only.
- *
- * The first bounded-admission release admits text-only D: its size evidence is
- * `requestBytes`, and a non-text part (an image, an audio clip, a file) is
- * priced by the provider in a way no byte length of D describes. The answer is
- * read off D itself — the exact bytes that will be sent — rather than off the
- * caller's snapshot, so nothing the compiler adds can slip past it.
- *
- * The rule is structural and closed, over the `openai-completions` body this
- * compiler produces: every entry of `messages` whose `content` is an array
- * must hold only parts whose `type` is exactly `"text"`. String or absent
- * content is text. Anything this rule cannot read — a body that is not a JSON
- * object, a `messages` that is absent or not an array, an entry or part that
- * is not an object — answers `false`, so an unreadable D stays unready rather
- * than being assumed text. A chat-completions D always carries `messages`; one
- * without it is not a D this rule can vouch for.
- */
-export function preparedRequestContentIsTextOnly(requestBody: string): boolean {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(requestBody);
-  } catch {
-    return false;
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
-  const messages = (parsed as Record<string, unknown>).messages;
-  if (!Array.isArray(messages)) return false;
-  for (const message of messages) {
-    if (message === null || typeof message !== 'object' || Array.isArray(message)) return false;
-    const content = (message as Record<string, unknown>).content;
-    if (content === undefined || content === null || typeof content === 'string') continue;
-    if (!Array.isArray(content)) return false;
-    for (const part of content) {
-      if (part === null || typeof part !== 'object' || Array.isArray(part)) return false;
-      if ((part as Record<string, unknown>).type !== 'text') return false;
-    }
-  }
-  return true;
-}
-
-// ---------------------------------------------------------------------------
-// Tool executor observation fingerprints
-// ---------------------------------------------------------------------------
-
-/**
- * What the native compiler calls a tool "executor identity" is, on this
- * device, an OBSERVATION FINGERPRINT — and the two must not be confused.
- *
- * The fingerprint binds everything that was actually established about a tool:
- * the toolset definition revision the daemon resolved it from, the server's
- * own `serverInfo`, the negotiated protocol version, the tool name, and a
- * digest of the exact schema the model was shown. Change any of those and the
- * fingerprint changes, which is what makes drift between preparation and
- * launch a hard refusal.
- *
- * It binds nothing about the executable itself: the SDK does not measure tool
- * executables.
- */
-
-/**
- * Digest one value with the canonical form the envelope digests use
- * (`./prepared-request.ts`), so a fingerprint and a manifest digest can never
- * disagree about what a value's canonical bytes are.
- */
-async function canonicalDigest(value: unknown): Promise<string> {
-  return canonicalPreparedDigest(value);
-}
-
-/** Everything one MCP tool's fingerprint binds. */
-export interface McpToolFingerprintInput {
-  readonly toolsetId: string;
-  /** `toolset-registry.ts`'s digest of the toolset's canonical server list. */
-  readonly toolsetDefinitionRevision: string;
-  readonly serverName: string;
-  readonly serverInfo: { readonly name: string; readonly version: string };
-  readonly protocolVersion: string;
-  readonly toolName: string;
-  /** The server's own schema; digested, not embedded. */
-  readonly inputSchema: unknown;
-  /** The resolved native runtime identity string the binding already uses. */
-  readonly runtimeIdentity: string;
-}
-
-/** Everything one Pi-native tool's fingerprint binds. */
-export interface NativeToolFingerprintInput {
-  readonly toolName: string;
-  /** The tool's model-visible schema; digested, not embedded. */
-  readonly parameters: unknown;
-  readonly runtimeIdentity: string;
-}
-
-export async function mcpToolObservationFingerprint(input: McpToolFingerprintInput): Promise<string> {
-  return canonicalDigest({
-    v: 3,
-    source: 'mcp',
-    toolsetId: input.toolsetId,
-    toolsetDefinitionRevision: input.toolsetDefinitionRevision,
-    serverName: input.serverName,
-    serverInfo: { name: input.serverInfo.name, version: input.serverInfo.version },
-    protocolVersion: input.protocolVersion,
-    toolName: input.toolName,
-    toolSchemaDigest: await canonicalDigest(input.inputSchema),
-    runtimeIdentity: input.runtimeIdentity,
-  });
-}
-
-export async function nativeToolObservationFingerprint(input: NativeToolFingerprintInput): Promise<string> {
-  return canonicalDigest({
-    v: 2,
-    source: 'pi-native',
-    toolName: input.toolName,
-    toolSchemaDigest: await canonicalDigest(input.parameters),
-    runtimeIdentity: input.runtimeIdentity,
-  });
-}
-
-export interface ToolExecutorsRequest {
-  /** The daemon's frozen observation, keyed by projected server name. */
-  readonly observation: Readonly<Record<string, McpToolsetServerObservation>>;
-  /** `toolsetId` -> the registry's definition revision for it. Every observed toolset must appear. */
-  readonly toolsetDefinitionRevisions: Readonly<Record<string, string>>;
-  /** Pi's own tools, in the order they are registered. */
-  readonly nativeTools: readonly { readonly name: string; readonly parameters: unknown }[];
-  readonly runtimeIdentity: string;
-}
-
-export interface ToolExecutorsResult {
-  /** Keyed by the model-visible tool name, exactly as the native manifest expects. */
-  readonly toolExecutors: Readonly<Record<string, string>>;
-}
-
-/**
- * Build the `toolExecutors` map a prepared input is compiled with, from one
- * observation.
- *
- * Pure: it reads no server, spawns nothing, and touches no filesystem beyond
- * nothing else. Native tools come
- * first, in the order the caller registers them, then the MCP tools in the
- * core's canonical `(toolsetId, serverName, toolName)` order — the same
- * sequence the ordinary extension registers and the model is shown.
- */
-export async function buildToolExecutorsFromObservation(
-  request: ToolExecutorsRequest,
-): Promise<ToolExecutorsResult> {
-  const toolExecutors: Record<string, string> = {};
-  for (const tool of request.nativeTools) {
-    toolExecutors[tool.name] = await nativeToolObservationFingerprint({
-      toolName: tool.name,
-      parameters: tool.parameters,
-      runtimeIdentity: request.runtimeIdentity,
-    });
-  }
-  // Same core, same answer as the ordinary extension's registration: the
-  // manifest is frozen over exactly the tools a prepared session will register.
-  let projected: readonly McpToolProjection[];
-  try {
-    projected = projectMcpTools(request.observation);
-  } catch (error) {
-    if (error instanceof McpAuthorityError) throw new InputPreparationCompileError(error.message);
-    throw error;
-  }
-  for (const tool of projected) {
-    const server = request.observation[tool.serverName]!;
-    const toolsetDefinitionRevision = request.toolsetDefinitionRevisions[tool.toolsetId];
-    if (toolsetDefinitionRevision === undefined) {
-      throw new InputPreparationCompileError(
-        `toolset ${JSON.stringify(tool.toolsetId)} has no definition revision; its tools cannot be fingerprinted`,
-      );
-    }
-    toolExecutors[qualifiedMcpToolName(tool.serverName, tool.toolName)] = await mcpToolObservationFingerprint({
-      toolsetId: tool.toolsetId,
-      toolsetDefinitionRevision,
-      serverName: tool.serverName,
-      serverInfo: server.serverInfo,
-      protocolVersion: server.protocolVersion,
-      toolName: tool.toolName,
-      inputSchema: tool.inputSchema,
-      runtimeIdentity: request.runtimeIdentity,
-    });
-  }
-  return Object.freeze({ toolExecutors: Object.freeze(toolExecutors) });
 }

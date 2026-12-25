@@ -3,7 +3,7 @@ import { inspect } from 'node:util';
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { disposeOwnedProcessTree } from '../adapters/process-tree';
-vi.mock('../adapters/process-tree', async importOriginal => {
+vi.mock('../platform/process-tree', async importOriginal => {
   const actual = await importOriginal<typeof import('../adapters/process-tree')>();
   return { ...actual, disposeOwnedProcessTree: vi.fn(actual.disposeOwnedProcessTree) };
 });

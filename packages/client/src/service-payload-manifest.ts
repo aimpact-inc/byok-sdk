@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { JsonObject } from '@byok-sdk/core';
+import { VERSION_ID } from './platform/version-id.js';
+
+export { VERSION_ID };
 
 /** The manifest every payload directory carries at its root. */
 export const SERVICE_PAYLOAD_MANIFEST = 'byok-payload.json';
@@ -22,7 +25,6 @@ export interface ServicePayloadManifest {
   meta?: JsonObject;
 }
 
-export const VERSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 export const SHA256_HEX = /^[0-9a-f]{64}$/u;
 
 export function isPayloadPath(relative: string): boolean {

@@ -31,7 +31,7 @@ import type { AcpControl, AcpPermissionRequest, AcpPermissionResponse, AcpRecord
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js';
 import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
-import { createOwnedTerminalSpawn } from '../../runtime/owned-terminal-process.js';
+import { createOwnedTerminalSpawn } from '../owned-terminal-spawn.js';
 import { resolveRuntimeVersionPolicy, runtimeNativeVersionRefusal, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
 import { AcpBaseSession, startSessionWithCleanup, verifyAdapterDetection } from '../acp-dialect.js';
 import { objectRecord, toOarMcpServers } from '../shared-rules.js';
@@ -46,7 +46,7 @@ import { classifyDetectError, probeRuntimeVersion, probeTimeouts } from '../dete
 import { bindVerifiedDetection, registerAdmissionDetect } from '../../runtime-detection.js';
 import { resolveRuntimeCommand, runtimeExecutableFields } from '../runtime-executable.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
-import { AgentHomeResolutionError } from '../../agent-home.js';
+import { DirectoryNoSymlinkError } from '../../platform/safe-file.js';
 import { AGY_RUNTIME_CAPABILITIES } from './agy-capabilities.js';
 import { agyEnvironment, agyNativeEnvironment, agyNativeHome, agyStoreDir, ensureAgyHome, prepareAgyCoordinatorDir } from './agy-profile.js';
 import { AGY_VERSION_POLICY, agyVersionToken } from './agy-version.js';
@@ -383,7 +383,7 @@ export class AgyAdapter implements RuntimeAdapter {
         try {
           env.GEMINI_HOME = await prepareAgyCoordinatorDir(coordinatorHome, selection.mode === 'byok');
         } catch (error) {
-          if (error instanceof AgentHomeResolutionError) {
+          if (error instanceof DirectoryNoSymlinkError) {
             throw authority('agy coordinator state is not a real directory inside the Agent home');
           }
           throw error;

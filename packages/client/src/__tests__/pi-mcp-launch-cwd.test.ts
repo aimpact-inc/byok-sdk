@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BYOK_PI_MCP_CONFIG_PATH } from '../adapters/pi/mcp-config';
-import { observeMcpServer } from '../mcp/observation';
+import { observeMcpServer } from '../mcp/observe-server';
 
 /**
  * The Pi MCP server pool starts every server in the `launchCwd` of the

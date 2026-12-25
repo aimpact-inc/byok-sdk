@@ -1,0 +1,16 @@
+[
+  {
+    "id": "client-separate-device-workers-platform",
+    "impact": "additive",
+    "summary": "@byok-sdk/client moves OS primitives into internal platform modules and shared runtime config/IPC contracts into internal runtime-contract modules; exported names, structural types, wire format, and runtime behavior are unchanged.",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3522",
+    "items": [
+      "export:@byok-sdk/client#RuntimeEnvironmentUnavailableError",
+      "export:@byok-sdk/client#RuntimeLaunchResources",
+      "export:@byok-sdk/client#ServiceEnvironmentStatus",
+      "export:@byok-sdk/client/adapters#PiRuntimeConfig",
+      "export:@byok-sdk/client/adapters#RuntimeEnvironmentUnavailableError",
+      "export:@byok-sdk/client/adapters#RuntimeLaunchResources"
+    ]
+  }
+]

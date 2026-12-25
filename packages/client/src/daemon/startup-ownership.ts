@@ -1,5 +1,5 @@
 import type { AbortedStart } from './runtime-start.js';
-import { isRuntimeDisposalFailure, RuntimeDisposalFailure } from '../runtime-failure.js';
+import { isRuntimeDisposalFailure, RuntimeDisposalFailure } from '../platform/disposal-failure.js';
 
 /** Resources owned by startup until synchronous transfer to an active task. */
 export interface StartupOwner {

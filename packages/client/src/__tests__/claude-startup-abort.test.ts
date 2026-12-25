@@ -14,7 +14,7 @@ const tree = vi.hoisted(() => ({
   terminate: vi.fn(async () => {}),
   dispose: vi.fn(async (_options: { isClosed(): boolean; waitClosed(): Promise<void> }) => {}),
 }));
-vi.mock('../adapters/process-tree', () => ({
+vi.mock('../platform/process-tree', () => ({
   adoptOwnedProcessTree: tree.adopt, requestOwnedProcessTreeTermination: tree.terminate,
   disposeOwnedProcessTree: tree.dispose, withOwnedProcessTree: (options: unknown) => options,
 }));

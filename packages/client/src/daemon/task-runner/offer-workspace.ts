@@ -12,7 +12,7 @@ import type { RuntimeSessionLease } from '../../types.js';
 import { projectReaderResourceFolders, reclaimReleasedReaderWorktrees } from './resource-worktrees.js';
 import { PathMutationGateBusyError } from '../../util/path-mutation-gate.js';
 import { AgentSessionHandoffMismatchError, type AgentSessionHandoff } from '../agent-session-handoff-store.js';
-import { agyWorkspaceCwd } from '../../adapters/antigravity/workspace-cwd.js';
+import { agyWorkspaceCwd } from '../../runtime-contract/workspace-cwd.js';
 
 export interface OfferWorkspaceInput extends Pick<OfferRequest, 'agentRef' | 'readerAttempt' | 'sessionRef' | 'homeAccess' | 'homeBusyCode'> {
   readonly pick: OfferRuntime['pick'];

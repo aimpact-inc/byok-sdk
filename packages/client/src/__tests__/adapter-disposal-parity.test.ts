@@ -19,7 +19,7 @@ import { PiRpcClient } from '../adapters/pi/rpc-client';
 
 const RUNTIME_CLIENTS = [
   { runtime: 'pi', file: '../adapters/pi/rpc-client.ts' },
-  { runtime: 'codex', file: '../runtime/owned-line-process.ts' },
+  { runtime: 'codex', file: '../platform/owned-line-process.ts' },
 ];
 
 const REQUIRED_IMPORTS = [

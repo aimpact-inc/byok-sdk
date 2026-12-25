@@ -1,5 +1,5 @@
 import { isLiveProcessState, killProcessGroupsUntilGone, processSignalState, readProcessGroupRows as rows } from '../../util/process-signal-state.js';
-import { RuntimeDisposalFailure } from '../../runtime-failure.js';
+import { RuntimeDisposalFailure } from '../../platform/disposal-failure.js';
 export function assertDurableShellOwner(pid: number, worker: number): void {
   if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) throw new Error('invalid durable shell pid');
   const row = rows().find(([id]) => Number(id) === pid);

@@ -73,8 +73,8 @@ export const homes = {
       'util/rpc-frame.ts',
     ],
     platform: [
-      'adapters/process-tree.ts', 'adapters/taskkill-pid-set.ts', 'adapters/win32-job-object.ts', 'daemon/device-credential-store.ts',
-      'daemon/retention/scratch.ts', 'daemon/win32-credential-api.ts', 'login-shell-environment.ts', 'runtime/owned-line-process.ts',
+      'adapters/process-tree.ts', 'adapters/taskkill-pid-set.ts', 'adapters/win32-job-object.ts',
+      'daemon/retention/scratch.ts', 'daemon/win32-credential-api.ts', 'login-shell-environment.ts', 'platform/', 'runtime/owned-line-process.ts',
       'runtime/owned-terminal-process.ts', 'runtime/pipe-close.ts', 'runtime/process-table.ts', 'sdk-native-assets-pin.ts',
       'sdk-native-assets-runtime.ts', 'testing/device-credentials.ts', 'util/', 'windows-logon-registry.ts',
     ],

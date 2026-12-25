@@ -3,7 +3,7 @@ import { spawn, type SpawnOptions } from 'node:child_process';
 import { createOwnedLineProcessSpawn, spawnOwnedLineProcess } from '../runtime/owned-line-process';
 import { sessionCredentialRedactor } from '../runtime/credential-redactor';
 import { __hostExitBackstopForTests, attachOwnedProcessGroupLedger } from '../adapters/process-tree';
-import { createOwnedTerminalSpawn } from '../runtime/owned-terminal-process';
+import { createOwnedTerminalSpawn } from '../adapters/owned-terminal-spawn';
 import { PiRpcClient } from '../adapters/pi/rpc-client';
 import { McpStdioClient } from '../mcp/client';
 import { spawnStartError } from '@byok-sdk/core/system-tool';

@@ -1,6 +1,7 @@
 import type { McpServerConfig } from '../types.js';
 import { McpAuthorityError } from '../mcp/client.js';
-import { observeMcpServer, type McpServerObservation } from '../mcp/observation.js';
+import { observeMcpServer } from '../mcp/observe-server.js';
+import type { McpServerObservation } from '../mcp/observation.js';
 
 /**
  * The daemon's admission-time use of the shared MCP core (`../mcp/`).

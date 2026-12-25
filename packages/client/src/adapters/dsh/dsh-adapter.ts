@@ -61,25 +61,9 @@ const DSH_PROVIDER_CATALOG_IDS = new Map([
   ['deepseek', 'deepseek'], // The deepseek-official plugin serves pi-ai's deepseek provider.
 ]);
 
-/** Provider and model for dsh. The patch names the route and the SDK's child-only key variable. */
-export interface DshModelSelection {
-  /**
-   * `deepseek` routes through dsh's own DeepSeek API plugin
-   * (`deepseek-official`). `custom` is an OpenAI-compatible endpoint at
-   * `baseUrl`. Any other value is a pi-ai catalog provider id dsh ships, for
-   * example `openai`, `anthropic` or `openrouter`.
-   */
-  readonly provider: string;
-  /** pi-ai id of a Host's custom endpoint. */
-  readonly providerId?: string;
-  /** Default model in the configured route. An offer can select another model on that route. */
-  readonly model?: string;
-  /** Endpoint for `custom` (required) or a catalog provider (optional). Not allowed for `deepseek`. It must not carry credentials. */
-  readonly baseUrl?: string;
-}
+import type { DshModelSelection, DshSandboxMode } from '../../runtime-contract/runtime-config.js';
 
-/** The sandbox modes of dsh (`DSH_PERMISSION_MODE`) that a Host may choose. Both ask, but the bridge has no approval channel, so dsh refuses the request and returns it to the model as a tool error. */
-export type DshSandboxMode = 'workspace-write' | 'read-only';
+export type { DshModelSelection, DshSandboxMode } from '../../runtime-contract/runtime-config.js';
 
 const VERSION_TIMEOUT_MS = 5_000;
 /** `dsh --profile acp --help` boots the launcher and, on a new root, writes the acp profile: about 1.7 s measured. */

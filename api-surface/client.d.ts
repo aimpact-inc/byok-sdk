@@ -81,7 +81,7 @@
 //   ApprovalKind -> dist/daemon/approvals.d.ts
 //   ArchiveAgentTerminalMessagesInput -> dist/diagnostics/operator-actions.d.ts
 //   AuthResponseInvalidError -> dist/daemon/auth-manager.d.ts
-//   BYOK_SDK_HELPER_SUBCOMMAND -> dist/sdk-reserved-helper-host.d.ts
+//   BYOK_SDK_HELPER_SUBCOMMAND -> dist/platform/sdk-reserved-helper-host.d.ts
 //   BlobClient -> dist/daemon/blob-client.d.ts
 //   BlobClientOptions -> dist/daemon/blob-client.d.ts
 //   BlobRequestAbortReason -> dist/daemon/blob-client.d.ts
@@ -93,7 +93,7 @@
 //   ClaudeAdapterOptions -> dist/adapters/claude/claude-adapter.d.ts
 //   CodexAdapter -> dist/adapters/codex/codex-adapter.d.ts
 //   CodexAdapterOptions -> dist/adapters/codex/codex-adapter.d.ts
-//   CodexSandboxSetting -> dist/adapters/codex/codex-adapter.d.ts
+//   CodexSandboxSetting -> dist/runtime-contract/runtime-config.d.ts
 //   CompactOptions -> dist/daemon/journal/journal.d.ts
 //   CompactResult -> dist/daemon/journal/journal.d.ts
 //   ConfirmDeviceMaintenanceInput -> dist/diagnostics/operator-actions.d.ts
@@ -118,9 +118,9 @@
 //   DaemonConfig -> dist/daemon/create-daemon.d.ts
 //   DaemonConfigCheck -> dist/daemon/config-schema/check.d.ts
 //   DaemonConfigCheckOptions -> dist/daemon/config-schema/check.d.ts
-//   DaemonConfigInvalidError -> dist/daemon-config-invalid-error.d.ts
-//   DaemonConfigIssue -> dist/daemon/config-schema/validate.d.ts
-//   DaemonConfigIssueCode -> dist/daemon/config-schema/validate.d.ts
+//   DaemonConfigInvalidError -> dist/runtime-contract/runtime-config.d.ts
+//   DaemonConfigIssue -> dist/runtime-contract/runtime-config.d.ts
+//   DaemonConfigIssueCode -> dist/runtime-contract/runtime-config.d.ts
 //   DaemonConfigSource -> dist/daemon/config-schema/validate.d.ts
 //   DaemonConfigValidation -> dist/daemon/config-schema/validate.d.ts
 //   DaemonDeploymentDiscoveryState -> dist/daemon/daemon-lifecycle.d.ts
@@ -158,12 +158,12 @@
 //   DaemonTurnRecord -> dist/daemon/daemon-record.d.ts
 //   DesktopHostExtensions -> dist/host-extensions.d.ts
 //   DeviceAssertionConfig -> dist/daemon/create-daemon.d.ts
-//   DeviceCredentialBackend -> dist/daemon/device-credential-store.d.ts
-//   DeviceCredentialCommandAbortedError -> dist/daemon/device-credential-store.d.ts
-//   DeviceCredentialConfig -> dist/daemon/device-credential-store.d.ts
-//   DeviceCredentialInteractionRequiredError -> dist/daemon/device-credential-store.d.ts
-//   DeviceCredentialStoreError -> dist/daemon/device-credential-store.d.ts
-//   DeviceCredentialStoreUnavailableError -> dist/daemon/device-credential-store.d.ts
+//   DeviceCredentialBackend -> dist/platform/os-credential-entry.d.ts
+//   DeviceCredentialCommandAbortedError -> dist/platform/os-credential-entry.d.ts
+//   DeviceCredentialConfig -> dist/platform/os-credential-entry.d.ts
+//   DeviceCredentialInteractionRequiredError -> dist/platform/os-credential-entry.d.ts
+//   DeviceCredentialStoreError -> dist/platform/os-credential-entry.d.ts
+//   DeviceCredentialStoreUnavailableError -> dist/platform/os-credential-entry.d.ts
 //   DeviceCursorResetError -> dist/diagnostics/device-doctor.d.ts
 //   DeviceCursorResetErrorCode -> dist/diagnostics/device-doctor.d.ts
 //   DeviceCursorResetResult -> dist/diagnostics/device-doctor.d.ts
@@ -192,8 +192,8 @@
 //   DiagnosticsSnapshot -> dist/diagnostics/types.d.ts
 //   DshAdapter -> dist/adapters/dsh/dsh-adapter.d.ts
 //   DshAdapterOptions -> dist/adapters/dsh/dsh-adapter.d.ts
-//   DshModelSelection -> dist/adapters/dsh/dsh-adapter.d.ts
-//   DshSandboxMode -> dist/adapters/dsh/dsh-adapter.d.ts
+//   DshModelSelection -> dist/runtime-contract/runtime-config.d.ts
+//   DshSandboxMode -> dist/runtime-contract/runtime-config.d.ts
 //   EXIT_CODE_CONTRACT -> dist/lifecycle/exit-codes.d.ts
 //   EmbeddedPairingError -> dist/daemon/daemon-errors.d.ts
 //   EmbeddedPairingServer -> dist/daemon/create-daemon.d.ts
@@ -202,7 +202,7 @@
 //   ExecutionRecordGap -> dist/daemon/execution-record.d.ts
 //   ExecutionRecordStatus -> dist/daemon/execution-record.d.ts
 //   ExecutionRecordUnknown -> dist/daemon/execution-record.d.ts
-//   ExecutionScratch -> dist/daemon/retention/scratch.d.ts
+//   ExecutionScratch -> dist/platform/scratch.d.ts
 //   ExitCode -> dist/lifecycle/exit-codes.d.ts
 //   ExpiringClassId -> dist/daemon/retention/registry.d.ts
 //   ExportDeviceSupportBundleInput -> dist/diagnostics/operator-actions.d.ts
@@ -377,7 +377,7 @@
 //   PairingSupersededError -> dist/daemon/daemon-errors.d.ts
 //   PiAdapter -> dist/adapters/pi/pi-adapter.d.ts
 //   PiAdapterOptions -> dist/adapters/pi/pi-adapter.d.ts
-//   PiByokLauncherConfig -> dist/adapters/pi/pi-adapter.d.ts
+//   PiByokLauncherConfig -> dist/runtime-contract/runtime-config.d.ts
 //   PiRuntimeAssetForm -> dist/adapters/pi/runtime-assets.d.ts
 //   PinnedSkillFile -> dist/daemon/skill-registry.d.ts
 //   PolicyUnsupportedError -> dist/types.d.ts
@@ -403,7 +403,7 @@
 //   RequestTaskAssertionOptions -> dist/daemon/assertion-client.d.ts
 //   RequestTaskAssertionResult -> dist/daemon/assertion-client.d.ts
 //   ResetDeviceCursorInput -> dist/diagnostics/device-doctor.d.ts
-//   ResolvedSdkReservedHelperBin -> dist/sdk-reserved-helper-host.d.ts
+//   ResolvedSdkReservedHelperBin -> dist/platform/sdk-reserved-helper-host.d.ts
 //   ResolvedSkillSnapshot -> dist/daemon/skill-registry.d.ts
 //   RetentionClassId -> dist/daemon/retention/registry.d.ts
 //   RuntimeAccount -> dist/accounts/account-store.d.ts
@@ -421,15 +421,15 @@
 //   RuntimeCapabilities -> dist/types.d.ts
 //   RuntimeDetectResult -> dist/types.d.ts
 //   RuntimeDetectionRefusalReason -> dist/types.d.ts
-//   RuntimeDisposalFailure -> dist/runtime-failure.d.ts
-//   RuntimeDisposalFailureInput -> dist/runtime-failure.d.ts
-//   RuntimeDisposalStage -> dist/runtime-failure.d.ts
-//   RuntimeEnvironment -> dist/runtime/environment.d.ts
-//   RuntimeEnvironmentConflictRule -> dist/runtime/environment.d.ts
-//   RuntimeEnvironmentPolicy -> dist/runtime/environment.d.ts
-//   RuntimeEnvironmentRemovalRule -> dist/runtime/environment.d.ts
-//   RuntimeEnvironmentReport -> dist/runtime/environment.d.ts
-//   RuntimeEnvironmentSource -> dist/runtime/environment.d.ts
+//   RuntimeDisposalFailure -> dist/platform/disposal-failure.d.ts
+//   RuntimeDisposalFailureInput -> dist/platform/disposal-failure.d.ts
+//   RuntimeDisposalStage -> dist/platform/disposal-failure.d.ts
+//   RuntimeEnvironment -> dist/runtime-contract/environment.d.ts
+//   RuntimeEnvironmentConflictRule -> dist/runtime-contract/environment.d.ts
+//   RuntimeEnvironmentPolicy -> dist/runtime-contract/environment.d.ts
+//   RuntimeEnvironmentRemovalRule -> dist/runtime-contract/environment.d.ts
+//   RuntimeEnvironmentReport -> dist/runtime-contract/environment.d.ts
+//   RuntimeEnvironmentSource -> dist/runtime-contract/environment.d.ts
 //   RuntimeEnvironmentUnavailableError -> dist/login-shell-environment.d.ts
 //   RuntimeExecutableSource -> dist/types.d.ts
 //   RuntimeExecutionFailure -> dist/runtime-failure.d.ts
@@ -447,7 +447,7 @@
 //   RuntimeSessionLease -> dist/types.d.ts
 //   RuntimeStartupDisposalFailure -> dist/runtime-failure.d.ts
 //   RuntimeTaskInput -> dist/types.d.ts
-//   RuntimeUpgradeAdvice -> dist/runtime/runtime-releases.d.ts
+//   RuntimeUpgradeAdvice -> dist/runtime-contract/types.d.ts
 //   RuntimeUpgradeOptions -> dist/lifecycle/runtime-installation.d.ts
 //   RuntimeUpgradeResult -> dist/lifecycle/runtime-installation.d.ts
 //   RuntimeVersionChange -> dist/runtime-detection.d.ts
@@ -465,15 +465,15 @@
 //   SKILL_PROJECTION_INTEGRITY_REASONS -> dist/daemon/skill-projection.d.ts
 //   SKILL_REGISTRY_ERROR_CODES -> dist/daemon/skill-registry.d.ts
 //   SUGGESTED_RUNTIME_VERSIONS_URL -> dist/runtime/oar-suggested-versions.d.ts
-//   ScratchRootPathError -> dist/daemon/retention/scratch.d.ts
+//   ScratchRootPathError -> dist/platform/scratch.d.ts
 //   SdkDistributionBin -> dist/sdk-native-assets.d.ts
 //   SdkDistributionBinRole -> dist/sdk-native-assets.d.ts
-//   SdkHelperHostConfig -> dist/sdk-reserved-helper-host.d.ts
+//   SdkHelperHostConfig -> dist/platform/sdk-reserved-helper-host.d.ts
 //   SdkHosting -> dist/sdk-hosting.d.ts
 //   SdkHostingAssetsMissingError -> dist/sdk-hosting.d.ts
 //   SdkHostingOptions -> dist/sdk-hosting.d.ts
 //   SdkPackagingFormat -> dist/sdk-native-assets.d.ts
-//   SdkReservedHelperKind -> dist/sdk-reserved-helper-host.d.ts
+//   SdkReservedHelperKind -> dist/platform/sdk-reserved-helper-host.d.ts
 //   SecureDirHardeningError -> dist/util/secure-dir.d.ts
 //   ServiceDaemonStore -> dist/lifecycle/service-installation.d.ts
 //   ServiceDefinition -> dist/lifecycle/service-types.d.ts
@@ -573,7 +573,7 @@
 //   archiveAgentTerminalMessages -> dist/diagnostics/operator-actions.d.ts
 //   buildIcaclsArgs -> dist/util/secure-dir.d.ts
 //   buildRuntimeEnvironment -> dist/runtime/environment.d.ts
-//   bundledSdkHelperHost -> dist/sdk-reserved-helper-host.d.ts
+//   bundledSdkHelperHost -> dist/platform/sdk-reserved-helper-host.d.ts
 //   checkDaemonConfig -> dist/daemon/config-schema/check.d.ts
 //   checkSuggestedRuntimeVersion -> dist/runtime/runtime-releases.d.ts
 //   checkUpgradeFrom -> dist/lifecycle/upgrade-from.d.ts
@@ -591,7 +591,7 @@
 //   createDaemon -> dist/daemon/create-daemon.d.ts
 //   createDaemonRecordProjector -> dist/daemon/daemon-record.d.ts
 //   createDaemonWithAdapters -> dist/daemon/create-daemon.d.ts
-//   createExecutionScratch -> dist/daemon/retention/scratch.d.ts
+//   createExecutionScratch -> dist/platform/scratch.d.ts
 //   createServiceInstallation -> dist/lifecycle/service-installation.d.ts
 //   createServiceLifecycle -> dist/lifecycle/create-service-lifecycle.d.ts
 //   createStoredDeviceProofSigner -> dist/daemon/device-proof-signer.d.ts
@@ -612,7 +612,7 @@
 //   isDaemonRecordKind -> dist/daemon/daemon-record.d.ts
 //   isMcpHttpServerConfig -> dist/types.d.ts
 //   isReservedMcpServerName -> dist/sdk-reserved-mcp.d.ts
-//   isRuntimeDisposalFailure -> dist/runtime-failure.d.ts
+//   isRuntimeDisposalFailure -> dist/platform/disposal-failure.d.ts
 //   isRuntimeExecutionFailure -> dist/runtime-failure.d.ts
 //   isRuntimeStartupDisposalFailure -> dist/runtime-failure.d.ts
 //   journalHash -> dist/daemon/journal/journal.d.ts
@@ -643,7 +643,7 @@
 //   resetDeviceCursor -> dist/diagnostics/device-doctor.d.ts
 //   resolveLocalAgentReleaseIdentity -> dist/release-identity.d.ts
 //   resolveSdkHosting -> dist/sdk-hosting.d.ts
-//   resolveSdkReservedHelperBin -> dist/sdk-reserved-helper-host.d.ts
+//   resolveSdkReservedHelperBin -> dist/platform/sdk-reserved-helper-host.d.ts
 //   resolveStorageConfig -> dist/daemon/retention/config.d.ts
 //   runSdkReservedHelperCommand -> dist/lifecycle/sdk-reserved-helper-command.d.ts
 //   sanitizeServiceName -> dist/lifecycle/service-types.d.ts
@@ -672,12 +672,12 @@
 //   ClaudeAdapterOptions -> dist/adapters/claude/claude-adapter.d.ts
 //   CodexAdapter -> dist/adapters/codex/codex-adapter.d.ts
 //   CodexAdapterOptions -> dist/adapters/codex/codex-adapter.d.ts
-//   CodexSandboxSetting -> dist/adapters/codex/codex-adapter.d.ts
+//   CodexSandboxSetting -> dist/runtime-contract/runtime-config.d.ts
 //   DshAdapter -> dist/adapters/dsh/dsh-adapter.d.ts
 //   DshAdapterOptions -> dist/adapters/dsh/dsh-adapter.d.ts
-//   DshModelSelection -> dist/adapters/dsh/dsh-adapter.d.ts
-//   DshSandboxMode -> dist/adapters/dsh/dsh-adapter.d.ts
-//   ExecutionScratch -> dist/daemon/retention/scratch.d.ts
+//   DshModelSelection -> dist/runtime-contract/runtime-config.d.ts
+//   DshSandboxMode -> dist/runtime-contract/runtime-config.d.ts
+//   ExecutionScratch -> dist/platform/scratch.d.ts
 //   GrokAdapter -> dist/adapters/grok/grok-adapter.d.ts
 //   GrokAdapterOptions -> dist/adapters/grok/grok-adapter.d.ts
 //   NativeApprovalDecision -> dist/native-interactions.d.ts
@@ -699,12 +699,12 @@
 //   NativeQuestionAnswer -> dist/native-interactions.d.ts
 //   OpenCodeAdapter -> dist/adapters/opencode/opencode-adapter.d.ts
 //   OpenCodeAdapterOptions -> dist/adapters/opencode/opencode-adapter.d.ts
-//   OwnedTreeJob -> dist/adapters/win32-job-object.d.ts
+//   OwnedTreeJob -> dist/platform/win32-job-object.d.ts
 //   PI_PACKAGE_NAME -> dist/adapters/pi/resolve-bin.d.ts
 //   PiAdapter -> dist/adapters/pi/pi-adapter.d.ts
 //   PiAdapterOptions -> dist/adapters/pi/pi-adapter.d.ts
-//   PiByokLauncherConfig -> dist/adapters/pi/pi-adapter.d.ts
-//   PiRuntimeConfig -> dist/adapters/runtime-adapters.d.ts
+//   PiByokLauncherConfig -> dist/runtime-contract/runtime-config.d.ts
+//   PiRuntimeConfig -> dist/runtime-contract/runtime-config.d.ts
 //   PreparedRuntimeOperation -> dist/types.d.ts
 //   RuntimeAccountUsage -> dist/runtime/runtime-reader-types.d.ts
 //   RuntimeAccountUsageOptions -> dist/runtime/runtime-reader-types.d.ts
@@ -717,19 +717,19 @@
 //   RuntimeAdapterPreparedOperation -> dist/types.d.ts
 //   RuntimeAdapterRejectedOperation -> dist/types.d.ts
 //   RuntimeAdaptersConfig -> dist/adapters/runtime-adapters.d.ts
-//   RuntimeAdaptersRuntimes -> dist/adapters/runtime-adapters.d.ts
+//   RuntimeAdaptersRuntimes -> dist/runtime-contract/runtime-config.d.ts
 //   RuntimeCapabilities -> dist/types.d.ts
 //   RuntimeDetectResult -> dist/types.d.ts
 //   RuntimeDetectionRefusalReason -> dist/types.d.ts
-//   RuntimeDisposalFailure -> dist/runtime-failure.d.ts
-//   RuntimeDisposalFailureInput -> dist/runtime-failure.d.ts
-//   RuntimeDisposalStage -> dist/runtime-failure.d.ts
-//   RuntimeEnvironment -> dist/runtime/environment.d.ts
-//   RuntimeEnvironmentConflictRule -> dist/runtime/environment.d.ts
-//   RuntimeEnvironmentPolicy -> dist/runtime/environment.d.ts
-//   RuntimeEnvironmentRemovalRule -> dist/runtime/environment.d.ts
-//   RuntimeEnvironmentReport -> dist/runtime/environment.d.ts
-//   RuntimeEnvironmentSource -> dist/runtime/environment.d.ts
+//   RuntimeDisposalFailure -> dist/platform/disposal-failure.d.ts
+//   RuntimeDisposalFailureInput -> dist/platform/disposal-failure.d.ts
+//   RuntimeDisposalStage -> dist/platform/disposal-failure.d.ts
+//   RuntimeEnvironment -> dist/runtime-contract/environment.d.ts
+//   RuntimeEnvironmentConflictRule -> dist/runtime-contract/environment.d.ts
+//   RuntimeEnvironmentPolicy -> dist/runtime-contract/environment.d.ts
+//   RuntimeEnvironmentRemovalRule -> dist/runtime-contract/environment.d.ts
+//   RuntimeEnvironmentReport -> dist/runtime-contract/environment.d.ts
+//   RuntimeEnvironmentSource -> dist/runtime-contract/environment.d.ts
 //   RuntimeEnvironmentUnavailableError -> dist/login-shell-environment.d.ts
 //   RuntimeExecutionFailure -> dist/runtime-failure.d.ts
 //   RuntimeExecutionFailureInput -> dist/runtime-failure.d.ts
@@ -746,11 +746,11 @@
 //   RuntimeSessionLease -> dist/types.d.ts
 //   RuntimeStartupDisposalFailure -> dist/runtime-failure.d.ts
 //   RuntimeUnsupportedVersion -> dist/runtime/runtime-reader-types.d.ts
-//   ScratchRootPathError -> dist/daemon/retention/scratch.d.ts
-//   Win32JobObjectFailure -> dist/adapters/win32-job-object.d.ts
-//   assignOwnedProcessToJob -> dist/adapters/win32-job-object.d.ts
+//   ScratchRootPathError -> dist/platform/scratch.d.ts
+//   Win32JobObjectFailure -> dist/platform/win32-job-object.d.ts
+//   assignOwnedProcessToJob -> dist/platform/win32-job-object.d.ts
 //   buildRuntimeEnvironment -> dist/runtime/environment.d.ts
-//   createExecutionScratch -> dist/daemon/retention/scratch.d.ts
+//   createExecutionScratch -> dist/platform/scratch.d.ts
 //   createRuntimeAdapters -> dist/adapters/runtime-adapters.d.ts
 //   delegateAdmissionDetection -> dist/runtime-detection.d.ts
 //   isWireRuntimeId -> dist/runtime-detection.d.ts
@@ -770,14 +770,14 @@
 // entry @byok-sdk/client/adapters/codex
 //   CodexAdapter -> dist/adapters/codex/codex-adapter.d.ts
 //   CodexAdapterOptions -> dist/adapters/codex/codex-adapter.d.ts
-//   CodexSandboxSetting -> dist/adapters/codex/codex-adapter.d.ts
-//   assertCodexSandboxSetting -> dist/adapters/codex/codex-adapter.d.ts
+//   CodexSandboxSetting -> dist/runtime-contract/runtime-config.d.ts
+//   assertCodexSandboxSetting -> dist/runtime-contract/runtime-config.d.ts
 //   codexProbeTimeouts -> dist/adapters/codex/codex-adapter.d.ts
 // entry @byok-sdk/client/adapters/dsh
 //   DshAdapter -> dist/adapters/dsh/dsh-adapter.d.ts
 //   DshAdapterOptions -> dist/adapters/dsh/dsh-adapter.d.ts
-//   DshModelSelection -> dist/adapters/dsh/dsh-adapter.d.ts
-//   DshSandboxMode -> dist/adapters/dsh/dsh-adapter.d.ts
+//   DshModelSelection -> dist/runtime-contract/runtime-config.d.ts
+//   DshSandboxMode -> dist/runtime-contract/runtime-config.d.ts
 // entry @byok-sdk/client/adapters/grok
 //   GrokAdapter -> dist/adapters/grok/grok-adapter.d.ts
 //   GrokAdapterOptions -> dist/adapters/grok/grok-adapter.d.ts
@@ -787,11 +787,11 @@
 // entry @byok-sdk/client/adapters/pi
 //   PiAdapter -> dist/adapters/pi/pi-adapter.d.ts
 //   PiAdapterOptions -> dist/adapters/pi/pi-adapter.d.ts
-//   PiByokLauncherConfig -> dist/adapters/pi/pi-adapter.d.ts
+//   PiByokLauncherConfig -> dist/runtime-contract/runtime-config.d.ts
 // entry @byok-sdk/client/agent-memory
 //   AGENT_MEMORY_GUIDANCE -> dist/daemon/memory-guidance.d.ts
-//   AGENT_MEMORY_RECALL_TOOL_NAME -> dist/agent-memory/tool-manifest.d.ts
-//   AGENT_MEMORY_SAVE_TOOL_NAME -> dist/agent-memory/tool-manifest.d.ts
+//   AGENT_MEMORY_RECALL_TOOL_NAME -> dist/runtime-contract/agent-memory-manifest.d.ts
+//   AGENT_MEMORY_SAVE_TOOL_NAME -> dist/runtime-contract/agent-memory-manifest.d.ts
 //   AgentMemoryAuditWarning -> dist/daemon/agent-memory.d.ts
 //   AgentMemoryFileObservation -> dist/daemon/agent-memory-filesystem.d.ts
 //   AgentMemoryFilesystem -> dist/daemon/agent-memory-filesystem.d.ts
@@ -1120,8 +1120,8 @@ export declare const codexProbeTimeouts: {
         authStatus: number;
     }>): void;
 };
-export type CodexSandboxSetting = 'read-only' | 'workspace-write' | 'inherit';
-export declare function assertCodexSandboxSetting(value: unknown, label: string): asserts value is CodexSandboxSetting;
+import { type CodexSandboxSetting } from '../../runtime-contract/runtime-config.js';
+export { assertCodexSandboxSetting, type CodexSandboxSetting } from '../../runtime-contract/runtime-config.js';
 export interface CodexAdapterOptions {
     runtimeInstallRoot?: string;
     nativeAssetRoot?: string;
@@ -1167,13 +1167,8 @@ import { type spawn as nodeSpawn } from 'node:child_process';
 import { type RuntimeAdapter, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult, type RuntimeDetectResult, type RuntimeVersionPolicy } from '../../types.js';
 import { type RuntimeEnvironment, type RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 import type { ResolvedBin } from '../codex/resolve-bin.js';
-export interface DshModelSelection {
-    readonly provider: string;
-    readonly providerId?: string;
-    readonly model?: string;
-    readonly baseUrl?: string;
-}
-export type DshSandboxMode = 'workspace-write' | 'read-only';
+import type { DshModelSelection, DshSandboxMode } from '../../runtime-contract/runtime-config.js';
+export type { DshModelSelection, DshSandboxMode } from '../../runtime-contract/runtime-config.js';
 export interface DshAdapterOptions {
     runtimeInstallRoot?: string;
     home: string;
@@ -1253,8 +1248,10 @@ export type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeAccountUsa
 export { delegateAdmissionDetection, isWireRuntimeId, observeRuntimeDetection, taskRuntimeTarget, validateRuntimeDetectResult } from '../runtime-detection.js';
 export { projectRuntimeObservationWithUpgrade as projectRuntimeObservation } from '../runtime/runtime-releases.js';
 export type { RuntimeObservation } from '../runtime-detection.js';
-export { RuntimeDisposalFailure, RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '../runtime-failure.js';
-export type { RuntimeDisposalFailureInput, RuntimeDisposalStage, RuntimeExecutionFailureInput, RuntimeFailurePhase, RuntimeRetryDisposition, } from '../runtime-failure.js';
+export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '../runtime-failure.js';
+export type { RuntimeExecutionFailureInput, RuntimeFailurePhase, RuntimeRetryDisposition, } from '../runtime-failure.js';
+export { RuntimeDisposalFailure } from '../platform/disposal-failure.js';
+export type { RuntimeDisposalFailureInput, RuntimeDisposalStage, } from '../platform/disposal-failure.js';
 export { createRuntimeAdapters } from './runtime-adapters.js';
 export type { PiRuntimeConfig, RuntimeAdaptersConfig, RuntimeAdaptersRuntimes } from './runtime-adapters.js';
 export { PiAdapter } from './pi/pi-adapter.js';
@@ -1275,11 +1272,11 @@ export type { NativeApprovalDecision, NativeInteractionCapabilities, NativeInter
 export { RuntimeEnvironmentUnavailableError } from '../login-shell-environment.js';
 export { buildRuntimeEnvironment } from '../runtime/environment.js';
 export type { RuntimeEnvironment, RuntimeEnvironmentConflictRule, RuntimeEnvironmentPolicy, RuntimeEnvironmentRemovalRule, RuntimeEnvironmentReport, RuntimeEnvironmentSource } from '../runtime/environment.js';
-export { createExecutionScratch, ScratchRootPathError } from '../daemon/retention/scratch.js';
-export type { ExecutionScratch } from '../daemon/retention/scratch.js';
+export { createExecutionScratch, ScratchRootPathError } from '../platform/scratch.js';
+export type { ExecutionScratch } from '../platform/scratch.js';
 export { OpenCodeAdapter, type OpenCodeAdapterOptions } from './opencode/opencode-adapter.js';
-export { assignOwnedProcessToJob, Win32JobObjectFailure } from './win32-job-object.js';
-export type { OwnedTreeJob } from './win32-job-object.js';
+export { assignOwnedProcessToJob, Win32JobObjectFailure } from '../platform/win32-job-object.js';
+export type { OwnedTreeJob } from '../platform/win32-job-object.js';
 // ==== @byok-sdk/client dist/adapters/managed-runtime-path.d.ts ====
 export type ManagedRuntimeId = 'claude' | 'codex' | 'dsh' | 'opencode';
 // ==== @byok-sdk/client dist/adapters/opencode/opencode-adapter.d.ts ====
@@ -1417,14 +1414,8 @@ export interface PiAdapterOptions {
     validateProviderProfileBinding?: (binding: ProviderProfileBinding, launcher: PiByokLauncherConfig, modelId?: string) => Promise<void>;
     versionPolicy?: RuntimeVersionPolicy;
 }
-export interface PiByokLauncherConfig {
-    command: string;
-    args?: string[];
-    profileDbPath: string;
-    sessionDir: string;
-    macosKeychainPath?: string;
-    secretServicePrefix?: string;
-}
+import type { PiByokLauncherConfig } from '../../runtime-contract/runtime-config.js';
+export type { PiByokLauncherConfig } from '../../runtime-contract/runtime-config.js';
 export declare class PiAdapter implements RuntimeAdapter {
     private readonly options;
     readonly descriptor: import("../index.js").RuntimeAdapterDescriptor;
@@ -1458,66 +1449,11 @@ export interface CopyPiRuntimeAssetsOptions {
 }
 export declare function copyPiRuntimeAssets(options: CopyPiRuntimeAssetsOptions): Promise<readonly string[]>;
 // ==== @byok-sdk/client dist/adapters/runtime-adapters.d.ts ====
-import { type OpenCodeAdapterOptions } from './opencode/opencode-adapter.js';
-import type { RuntimeAdapter, RuntimeVersionPolicy } from '../types.js';
-import { type RuntimeEnvironmentPolicy } from '../runtime/environment.js';
-import type { SdkHelperHostConfig } from '../sdk-reserved-helper-host.js';
-import { type PiAdapterOptions, type PiByokLauncherConfig } from './pi/pi-adapter.js';
-import { type ClaudeAdapterOptions } from './claude/claude-adapter.js';
-import { type CodexAdapterOptions, type CodexSandboxSetting } from './codex/codex-adapter.js';
-import { type GrokAdapterOptions } from './grok/grok-adapter.js';
-import { type DshAdapterOptions } from './dsh/dsh-adapter.js';
-import { type AgyAdapterOptions } from './antigravity/agy-adapter.js';
-export interface PiRuntimeConfig {
-    agentUserContext?: PiAdapterOptions['agentUserContext'];
-    versionPolicy?: RuntimeVersionPolicy;
-    runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    packageDir?: string;
-}
-export interface RuntimeAdaptersRuntimes {
-    pi?: PiRuntimeConfig;
-    claude?: {
-        byok?: ClaudeAdapterOptions['byok'];
-        agentUserContext?: ClaudeAdapterOptions['agentUserContext'];
-        agentSessionPersistence?: ClaudeAdapterOptions['agentSessionPersistence'];
-        versionPolicy?: RuntimeVersionPolicy;
-        runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    };
-    codex?: {
-        agentUserMcpServers?: CodexAdapterOptions['agentUserMcpServers'];
-        agentUserContext?: CodexAdapterOptions['agentUserContext'];
-        versionPolicy?: RuntimeVersionPolicy;
-        runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    };
-    grok?: {
-        compatInstructions?: GrokAdapterOptions['compatInstructions'];
-        agentUserMcpServers?: GrokAdapterOptions['agentUserMcpServers'];
-        agentUserContext?: GrokAdapterOptions['agentUserContext'];
-        versionPolicy?: RuntimeVersionPolicy;
-        runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    };
-    dsh?: {
-        home: DshAdapterOptions['home'];
-        model: DshAdapterOptions['model'];
-        resolveKey: DshAdapterOptions['resolveKey'];
-        sandbox?: DshAdapterOptions['sandbox'];
-        versionPolicy?: RuntimeVersionPolicy;
-        runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    };
-    opencode?: {
-        models?: OpenCodeAdapterOptions['models'];
-        executable?: string;
-        versionPolicy?: RuntimeVersionPolicy;
-        runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    };
-    agy?: {
-        home?: AgyAdapterOptions['home'];
-        resolveKey?: AgyAdapterOptions['resolveKey'];
-        model?: AgyAdapterOptions['model'];
-        versionPolicy?: RuntimeVersionPolicy;
-        runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    };
-}
+import type { RuntimeAdapter } from '../types.js';
+import type { RuntimeEnvironmentPolicy } from '../runtime-contract/environment.js';
+import type { SdkHelperHostConfig } from '../platform/sdk-reserved-helper-host.js';
+import { type CodexSandboxSetting, type PiByokLauncherConfig, type RuntimeAdaptersRuntimes } from '../runtime-contract/runtime-config.js';
+export { type PiRuntimeConfig, type RuntimeAdaptersRuntimes } from '../runtime-contract/runtime-config.js';
 export interface RuntimeAdaptersConfig {
     runtimeInstallRoot?: string;
     nativeAssetRoot?: string;
@@ -1528,35 +1464,7 @@ export interface RuntimeAdaptersConfig {
     piByokLauncher?: PiByokLauncherConfig;
     codexSandbox?: CodexSandboxSetting;
 }
-// support
-export interface DaemonPiRuntimeConfig extends PiRuntimeConfig {
-    durableLane?: PiAdapterOptions['durableLane'];
-}
-// support
-export interface DaemonRuntimesConfig extends RuntimeAdaptersRuntimes {
-    pi?: DaemonPiRuntimeConfig;
-}
 export declare function createRuntimeAdapters(config: RuntimeAdaptersConfig): RuntimeAdapter[];
-// ==== @byok-sdk/client dist/adapters/win32-job-object.d.ts ====
-// support
-export type Win32JobObjectStep = 'loadKoffi' | 'CreateJobObjectW' | 'SetInformationJobObject' | 'OpenProcess' | 'AssignProcessToJobObject';
-// support
-export interface Win32JobObjectFailureInput {
-    step: Win32JobObjectStep;
-    reason: string;
-    win32Code?: number;
-}
-export declare class Win32JobObjectFailure extends Error {
-    readonly step: Win32JobObjectStep;
-    readonly win32Code: number | undefined;
-    constructor(input: Win32JobObjectFailureInput, options?: ErrorOptions);
-}
-export interface OwnedTreeJob {
-    release(): void;
-}
-export declare function assignOwnedProcessToJob(pid: number, options?: {
-    readonly nativeAssetRoot?: string;
-}): Promise<OwnedTreeJob>;
 // ==== @byok-sdk/client dist/agent-home-readers.d.ts ====
 export type AgentHomeAccessMode = 'memory-writer' | 'memory-reader';
 // ==== @byok-sdk/client dist/agent-home-writer.d.ts ====
@@ -1816,7 +1724,7 @@ export interface PreparedAgentMemoryState {
     readonly observation: PreparedAgentMemoryObservation;
 }
 // ==== @byok-sdk/client dist/agent-memory/prepared-capability.d.ts ====
-import { PREPARED_AGENT_MEMORY_OPERATION_META_KEY, type AgentMemoryOperation } from './tool-manifest.js';
+import { PREPARED_AGENT_MEMORY_OPERATION_META_KEY, type AgentMemoryOperation } from '../runtime-contract/agent-memory-manifest.js';
 // support
 export interface PreparedAgentMemoryObservationTool {
     readonly name: string;
@@ -1834,12 +1742,7 @@ export interface PreparedAgentMemoryObservation {
     readonly tools: readonly PreparedAgentMemoryObservationTool[];
 }
 // ==== @byok-sdk/client dist/agent-memory/tool-manifest.d.ts ====
-export declare const AGENT_MEMORY_RECALL_TOOL_NAME = "memory_recall";
-export declare const AGENT_MEMORY_SAVE_TOOL_NAME = "memory_save";
-// support
-export declare const PREPARED_AGENT_MEMORY_OPERATION_META_KEY = "byok.agent-memory.operation";
-// support
-export type AgentMemoryOperation = 'read' | 'write';
+export * from '../runtime-contract/agent-memory-manifest.js';
 // ==== @byok-sdk/client dist/assertion-client/index.d.ts ====
 export { requestTaskAssertion } from '../daemon/assertion-client.js';
 export { requestDeviceAssertion } from '../daemon/assertion-client.js';
@@ -1850,12 +1753,7 @@ export type { RequestDeviceAssertionOptions } from '../daemon/assertion-client.j
 export type { RequestDeviceAssertionErrorCode } from '../daemon/assertion-client.js';
 export type { RequestDeviceAssertionResult } from '../daemon/assertion-client.js';
 // ==== @byok-sdk/client dist/daemon-config-invalid-error.d.ts ====
-import type { DaemonConfigIssue } from './daemon/config-schema/validate.js';
-export declare class DaemonConfigInvalidError extends Error {
-    readonly issues: readonly DaemonConfigIssue[];
-    readonly code: 'daemon_config_invalid';
-    constructor(issues: readonly DaemonConfigIssue[]);
-}
+export { DaemonConfigInvalidError } from './runtime-contract/runtime-config.js';
 // ==== @byok-sdk/client dist/daemon/agent-content-read.d.ts ====
 import { type AgentRef } from '../agent-home.js';
 // support
@@ -2396,7 +2294,7 @@ import type { SkillId } from '@byok-sdk/protocol';
 import { type ToolAuthorizationMode } from '../../tool-authorization.js';
 import type { RuntimeVersionPolicy } from '../../types.js';
 import type { DaemonStatus } from '../create-daemon.js';
-import type { RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
+import type { RuntimeEnvironmentPolicy } from '../../runtime-contract/environment.js';
 export type DaemonMemoryHelperResolution = {
     readonly state: 'not-needed' | 'native' | 'unsupported-platform';
 } | {
@@ -2477,13 +2375,9 @@ export type { DaemonEffectiveConfig, DaemonEffectiveMcpServer, DaemonEffectiveRu
 // ==== @byok-sdk/client dist/daemon/config-schema/schema.generated.d.ts ====
 export declare const DAEMON_CONFIG_SCHEMA_VERSION = 1;
 // ==== @byok-sdk/client dist/daemon/config-schema/validate.d.ts ====
+import { type DaemonConfigIssue } from '../../runtime-contract/runtime-config.js';
+export type { DaemonConfigIssue, DaemonConfigIssueCode } from '../../runtime-contract/runtime-config.js';
 export type DaemonConfigSource = 'cli' | 'embedded';
-export type DaemonConfigIssueCode = 'not_an_object' | 'missing_required' | 'invalid_type' | 'invalid_value' | 'invalid_version_policy' | 'unknown_field' | 'embedded_only' | 'distribution_owned';
-export interface DaemonConfigIssue {
-    readonly code: DaemonConfigIssueCode;
-    readonly path: string;
-    readonly message: string;
-}
 export interface DaemonConfigValidation {
     readonly ok: boolean;
     readonly issues: readonly DaemonConfigIssue[];
@@ -2594,8 +2488,8 @@ import type { RuntimeAdapter, HostReservedToolsetConfig, McpToolsetConfig, McpTo
 import { type AgentHomeExecutionStatus, type AgentHomeProjection } from '../agent-home.js';
 import type { AgentRef } from '../agent-home.js';
 import { type LocalAgentReleaseIdentity } from '../release-identity.js';
-import { type CodexSandboxSetting } from '../adapters/codex/codex-adapter.js';
-import type { RuntimeEnvironmentPolicy } from '../runtime/environment.js';
+import { type CodexSandboxSetting, type DaemonRuntimesConfig, type PiByokLauncherConfig } from '../runtime-contract/runtime-config.js';
+import type { RuntimeEnvironmentPolicy } from '../runtime-contract/environment.js';
 import { type LocalToolApprovalPolicy } from './approvals.js';
 import type { DaemonCapabilitiesSettlement, DaemonLifecycle } from './daemon-lifecycle.js';
 import { type ControlStorageStatus } from './control-protocol.js';
@@ -2610,8 +2504,7 @@ import { type ProgressBatcherOptions } from './progress-batcher.js';
 import { type AgentEgressReliableAppendResult } from './agent-egress-controller.js';
 import { type AgentEgressStatus } from './agent-egress-policy.js';
 import { type AgentMemoryExportOptions } from './agent-memory-export.js';
-import { type SdkHelperHostConfig } from '../sdk-reserved-helper-host.js';
-import { type DaemonRuntimesConfig } from '../adapters/runtime-adapters.js';
+import { type SdkHelperHostConfig } from '../platform/sdk-reserved-helper-host.js';
 import { type AgentContentReadRoot } from './agent-content-read.js';
 import type { ToolAuthorizationPolicy } from '../tool-authorization.js';
 import { type DaemonEffectiveConfig } from './config-schema/effective.js';
@@ -2679,7 +2572,7 @@ export interface DaemonConfig {
     runtimeInstallRoot?: string;
     runtimes?: DaemonRuntimesConfig;
     runtimeEnvironment?: RuntimeEnvironmentPolicy;
-    piByokLauncher?: import('../adapters/pi/pi-adapter.js').PiByokLauncherConfig;
+    piByokLauncher?: PiByokLauncherConfig;
     runtimePreference?: RuntimeId[];
     storeDir?: string;
     serviceEnrollment?: {
@@ -3134,53 +3027,7 @@ export interface DaemonRecordProjector {
 }
 export declare function createDaemonRecordProjector(): DaemonRecordProjector;
 // ==== @byok-sdk/client dist/daemon/device-credential-store.d.ts ====
-// support
-export interface DeviceCredentials {
-    readonly devicePrivateKeyPem: string;
-}
-// support
-export interface DeviceMetadata {
-    readonly deviceId: string;
-    readonly tenantId: string;
-    readonly devicePublicKey: string;
-}
-// support
-export type DeviceRecord = DeviceMetadata & DeviceCredentials;
-// support
-export interface PairingAttempt {
-    readonly kind: 'pairing-attempt-v2';
-    readonly attemptId: string;
-    readonly codeDigest: string;
-    readonly storeIdentity: string;
-    readonly deviceName: string;
-    readonly machineId?: string;
-    readonly devicePrivateKeyPem: string;
-    readonly expectedDeviceDigest: string | null;
-}
-export declare class DeviceCredentialStoreUnavailableError extends Error {
-    constructor(message?: string, options?: ErrorOptions);
-}
-export declare class DeviceCredentialStoreError extends Error {
-    constructor(message: string);
-}
-export declare class DeviceCredentialInteractionRequiredError extends DeviceCredentialStoreError {
-    constructor();
-}
-export declare class DeviceCredentialCommandAbortedError extends DeviceCredentialStoreError {
-    readonly reason: 'deadline' | 'cancelled';
-    constructor(reason: 'deadline' | 'cancelled');
-}
-export interface DeviceCredentialBackend {
-    read(signal?: AbortSignal): Promise<DeviceRecord | undefined>;
-    readPairingAttempt(signal?: AbortSignal): Promise<PairingAttempt | undefined>;
-    savePairingAttempt(attempt: PairingAttempt, signal?: AbortSignal): Promise<void>;
-    replace(record: DeviceRecord, signal?: AbortSignal): Promise<void>;
-    clear(signal?: AbortSignal): Promise<boolean>;
-}
-export interface DeviceCredentialConfig {
-    readonly macosKeychainPath?: string;
-    readonly filePath?: string;
-}
+export { DeviceCredentialCommandAbortedError, DeviceCredentialInteractionRequiredError, DeviceCredentialStoreError, DeviceCredentialStoreUnavailableError, type DeviceCredentialBackend, type DeviceCredentialConfig, type DeviceMetadata, type DeviceRecord } from '../platform/os-credential-entry.js';
 // ==== @byok-sdk/client dist/daemon/device-proof-signer.d.ts ====
 import { type DeviceProofEnvelopeV1 } from '@byok-sdk/core';
 import { type DeviceEnrollmentIdentity } from './store.js';
@@ -3964,24 +3811,7 @@ export interface SweepReport {
     readonly durationMs: number;
 }
 // ==== @byok-sdk/client dist/daemon/retention/scratch.d.ts ====
-export declare class ScratchRootPathError extends Error {
-    constructor(reason: string);
-}
-export interface ExecutionScratch {
-    readonly token: string;
-    readonly sdkDir: string;
-    readonly runtimeDir: string;
-    readonly env: Readonly<{
-        TMPDIR: string;
-        TEMP: string;
-        TMP: string;
-    }>;
-    release(): Promise<void>;
-}
-export declare function createExecutionScratch(options: {
-    root: string;
-    clock?: () => Date;
-}): Promise<ExecutionScratch>;
+export * from '../../platform/scratch.js';
 // ==== @byok-sdk/client dist/daemon/retention/sweeper.d.ts ====
 import { type ClassUsage, type SweepReport } from './registry.js';
 // support
@@ -4485,8 +4315,7 @@ export type OperationalHealthFixResult = {
     sha256: string;
     sizeBytes: number;
 };
-// ==== @byok-sdk/client dist/file-scope-guard.d.ts ====
-import { type ToolFileAccess } from './tool-authorization.js';
+// ==== @byok-sdk/client dist/file-scope-types.d.ts ====
 // support
 export interface FileScopeIdentity {
     readonly dev: bigint;
@@ -4498,7 +4327,7 @@ export interface FileScopeRootGrant {
     readonly path: string;
     readonly lexicalPath: string;
     readonly identity: FileScopeIdentity;
-    readonly access: ToolFileAccess;
+    readonly access: 'read' | 'write';
 }
 // support
 export interface FileScopeGrant {
@@ -4511,7 +4340,7 @@ export interface FileScopeGrant {
 }
 // ==== @byok-sdk/client dist/host-extensions.d.ts ====
 import type { HostLayout } from './daemon/host-layout.js';
-import type { SdkHelperHostConfig } from './sdk-reserved-helper-host.js';
+import type { SdkHelperHostConfig } from './platform/sdk-reserved-helper-host.js';
 import type { HostMcpToolRule } from './tool-authorization.js';
 import type { HostReservedToolsetConfig } from './types.js';
 export interface ProductReservedToolsetSpec {
@@ -4607,8 +4436,10 @@ export type { LocalAgentReleaseIdentity } from './release-identity.js';
 export { BYOK_SDK_HELPER_SUBCOMMAND, bundledSdkHelperHost, resolveSdkReservedHelperBin, } from './sdk-reserved-helper-host.js';
 export { runSdkReservedHelperCommand } from './lifecycle/sdk-reserved-helper-command.js';
 export type { SdkHelperHostConfig, SdkReservedHelperKind, ResolvedSdkReservedHelperBin, } from './sdk-reserved-helper-host.js';
-export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure, RuntimeDisposalFailure, RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON, isRuntimeDisposalFailure, isRuntimeExecutionFailure, projectRuntimeBoundaryFailure, projectRuntimeExecutionFailure, } from './runtime-failure.js';
-export type { RuntimeExecutionFailureInput, RuntimeDisposalFailureInput, RuntimeDisposalStage, RuntimeFailurePhase, RuntimeFailureProjection, RuntimeRetryDisposition, } from './runtime-failure.js';
+export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure, isRuntimeStartupDisposalFailure, RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON, isRuntimeExecutionFailure, projectRuntimeBoundaryFailure, projectRuntimeExecutionFailure, } from './runtime-failure.js';
+export type { RuntimeExecutionFailureInput, RuntimeFailurePhase, RuntimeFailureProjection, RuntimeRetryDisposition, } from './runtime-failure.js';
+export { RuntimeDisposalFailure, isRuntimeDisposalFailure, } from './platform/disposal-failure.js';
+export type { RuntimeDisposalFailureInput, RuntimeDisposalStage, } from './platform/disposal-failure.js';
 export { createDaemon, createDaemonWithAdapters } from './daemon/create-daemon.js';
 export type { DaemonTaskMcpObservation, DaemonTaskMcpObservations, DaemonTaskMcpServerBinding } from './daemon/task-mcp-observations.js';
 export { DEFAULT_MAX_INLINE_EVENT_BYTES, MCP_OBSERVATION_MAX_STRUCTURED_BYTES, MCP_OBSERVATION_INDEX_MAX_ENTRIES, MCP_OBSERVATION_INDEX_MAX_BYTES, } from '@byok-sdk/protocol/constants';
@@ -5495,7 +5326,8 @@ export declare const localStateRelocation: Readonly<{
 }>;
 // ==== @byok-sdk/client dist/login-shell-environment.d.ts ====
 import { type WindowsLogonRegistry } from './windows-logon-registry.js';
-import type { ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
+// support
+export type LoginShellUnavailableCode = 'account-shell-unavailable' | 'unsupported-shell' | 'spawn-failed' | 'timeout' | 'output-too-large' | 'bad-frame' | 'shell-exit-nonzero' | 'logon-registry-unavailable';
 export type ServiceEnvironmentStatus = {
     source: 'login-shell';
     shell: string;
@@ -5506,7 +5338,7 @@ export type ServiceEnvironmentStatus = {
     source: 'windows-session';
 } | {
     source: 'unavailable';
-    code: ServiceEnvironmentUnavailableCode;
+    code: LoginShellUnavailableCode;
 };
 export interface LoginShellSnapshot {
     readonly status: ServiceEnvironmentStatus;
@@ -5520,9 +5352,9 @@ export declare function serviceEnvironmentStatus(): ServiceEnvironmentStatus;
 export declare function setLoginShellSnapshotSource(source: (() => Promise<LoginShellSnapshot>) | undefined): void;
 export declare function setWindowsLogonRegistrySource(source: (() => Promise<WindowsLogonRegistry>) | undefined): void;
 export declare class RuntimeEnvironmentUnavailableError extends Error {
-    readonly reason: ServiceEnvironmentUnavailableCode;
+    readonly reason: LoginShellUnavailableCode;
     readonly code: 'runtime_environment_unavailable';
-    constructor(reason: ServiceEnvironmentUnavailableCode);
+    constructor(reason: LoginShellUnavailableCode);
 }
 // ==== @byok-sdk/client dist/mcp-server/dispatch.d.ts ====
 // support
@@ -5629,20 +5461,7 @@ export interface McpServerToolCall {
 }
 export type McpServerToolHandler = (call: McpServerToolCall) => Promise<Record<string, unknown>>;
 // ==== @byok-sdk/client dist/mcp/client.d.ts ====
-// support
-export interface McpStdioServerSpec {
-    readonly command: string;
-    readonly args?: readonly string[];
-    readonly env?: Readonly<Record<string, string>>;
-}
-// support
-export interface McpHttpServerSpec {
-    readonly type?: 'http';
-    readonly url: string;
-    readonly headers?: Readonly<Record<string, string>>;
-}
-// support
-export type McpServerSpec = McpStdioServerSpec | McpHttpServerSpec;
+export { type McpServerSpec } from '../runtime-contract/mcp-types.js';
 // ==== @byok-sdk/client dist/mcp/frame-limit.d.ts ====
 export declare const MCP_MAX_FRAME_BYTES = 1048576;
 // ==== @byok-sdk/client dist/mcp/loopback-fronts.d.ts ====
@@ -5868,12 +5687,277 @@ export declare class NativeInteractionController {
     private write;
     private settle;
 }
+// ==== @byok-sdk/client dist/platform/disposal-failure.d.ts ====
+export type RuntimeDisposalStage = 'signal' | 'quiescence' | 'cleanup';
+export interface RuntimeDisposalFailureInput {
+    stage: RuntimeDisposalStage;
+    reason: string;
+}
+export declare class RuntimeDisposalFailure extends Error {
+    readonly stage: RuntimeDisposalStage;
+    constructor(input: RuntimeDisposalFailureInput, options?: ErrorOptions);
+}
+export declare function isRuntimeDisposalFailure(value: unknown): value is RuntimeDisposalFailure;
+// ==== @byok-sdk/client dist/platform/os-credential-entry.d.ts ====
+// support
+export interface DeviceCredentials {
+    readonly devicePrivateKeyPem: string;
+}
+// support
+export interface DeviceMetadata {
+    readonly deviceId: string;
+    readonly tenantId: string;
+    readonly devicePublicKey: string;
+}
+// support
+export type DeviceRecord = DeviceMetadata & DeviceCredentials;
+// support
+export interface PairingAttempt {
+    readonly kind: 'pairing-attempt-v2';
+    readonly attemptId: string;
+    readonly codeDigest: string;
+    readonly storeIdentity: string;
+    readonly deviceName: string;
+    readonly machineId?: string;
+    readonly devicePrivateKeyPem: string;
+    readonly expectedDeviceDigest: string | null;
+}
+export declare class DeviceCredentialStoreUnavailableError extends Error {
+    constructor(message?: string, options?: ErrorOptions);
+}
+export declare class DeviceCredentialStoreError extends Error {
+    constructor(message: string);
+}
+export declare class DeviceCredentialInteractionRequiredError extends DeviceCredentialStoreError {
+    constructor();
+}
+export declare class DeviceCredentialCommandAbortedError extends DeviceCredentialStoreError {
+    readonly reason: 'deadline' | 'cancelled';
+    constructor(reason: 'deadline' | 'cancelled');
+}
+export interface DeviceCredentialBackend {
+    read(signal?: AbortSignal): Promise<DeviceRecord | undefined>;
+    readPairingAttempt(signal?: AbortSignal): Promise<PairingAttempt | undefined>;
+    savePairingAttempt(attempt: PairingAttempt, signal?: AbortSignal): Promise<void>;
+    replace(record: DeviceRecord, signal?: AbortSignal): Promise<void>;
+    clear(signal?: AbortSignal): Promise<boolean>;
+}
+export interface DeviceCredentialConfig {
+    readonly macosKeychainPath?: string;
+    readonly filePath?: string;
+}
+// ==== @byok-sdk/client dist/platform/scratch.d.ts ====
+export declare class ScratchRootPathError extends Error {
+    constructor(reason: string);
+}
+export interface ExecutionScratch {
+    readonly token: string;
+    readonly sdkDir: string;
+    readonly runtimeDir: string;
+    readonly env: Readonly<{
+        TMPDIR: string;
+        TEMP: string;
+        TMP: string;
+    }>;
+    release(): Promise<void>;
+}
+export declare function createExecutionScratch(options: {
+    root: string;
+    clock?: () => Date;
+}): Promise<ExecutionScratch>;
+// ==== @byok-sdk/client dist/platform/sdk-reserved-helper-host.d.ts ====
+export declare const BYOK_SDK_HELPER_SUBCOMMAND = "__byok_sdk_helper";
+export type SdkReservedHelperKind = 'agent-message-mcp' | 'agent-result-mcp' | 'agent-memory-mcp' | 'agent-memory-describe' | 'pi-rpc' | 'pi-prepared' | 'pi-durable';
+export interface SdkHelperHostConfig {
+    readonly mode: 'self-executable';
+    readonly executable?: string;
+    readonly entry?: string;
+}
+export interface ResolvedSdkReservedHelperBin {
+    readonly command: string;
+    readonly args: readonly string[];
+    readonly source: 'dist-script' | 'self-executable';
+}
+export declare function resolveSdkReservedHelperBin(kind: SdkReservedHelperKind, host?: SdkHelperHostConfig): ResolvedSdkReservedHelperBin;
+export declare function bundledSdkHelperHost(): SdkHelperHostConfig & {
+    readonly executable: string;
+};
+// ==== @byok-sdk/client dist/platform/win32-job-object.d.ts ====
+// support
+export type Win32JobObjectStep = 'loadKoffi' | 'CreateJobObjectW' | 'SetInformationJobObject' | 'OpenProcess' | 'AssignProcessToJobObject';
+// support
+export interface Win32JobObjectFailureInput {
+    step: Win32JobObjectStep;
+    reason: string;
+    win32Code?: number;
+}
+export declare class Win32JobObjectFailure extends Error {
+    readonly step: Win32JobObjectStep;
+    readonly win32Code: number | undefined;
+    constructor(input: Win32JobObjectFailureInput, options?: ErrorOptions);
+}
+export interface OwnedTreeJob {
+    release(): void;
+}
+export declare function assignOwnedProcessToJob(pid: number, options?: {
+    readonly nativeAssetRoot?: string;
+}): Promise<OwnedTreeJob>;
 // ==== @byok-sdk/client dist/release-identity.d.ts ====
 export interface LocalAgentReleaseIdentity {
     version: string;
     buildId?: string;
 }
 export declare function resolveLocalAgentReleaseIdentity(input: LocalAgentReleaseIdentity | undefined): Readonly<LocalAgentReleaseIdentity>;
+// ==== @byok-sdk/client dist/runtime-contract/agent-memory-manifest.d.ts ====
+export declare const AGENT_MEMORY_RECALL_TOOL_NAME = "memory_recall";
+export declare const AGENT_MEMORY_SAVE_TOOL_NAME = "memory_save";
+// support
+export declare const PREPARED_AGENT_MEMORY_OPERATION_META_KEY = "byok.agent-memory.operation";
+// support
+export type AgentMemoryOperation = 'read' | 'write';
+// ==== @byok-sdk/client dist/runtime-contract/environment.d.ts ====
+export type RuntimeEnvironmentPolicy = {
+    readonly base?: 'login-shell';
+    readonly pass?: readonly string[];
+} | {
+    readonly base: 'allowlist';
+    readonly allow?: readonly string[];
+    readonly pass?: readonly string[];
+};
+export type RuntimeEnvironmentConflictRule = (passed: ReadonlySet<string>) => readonly string[];
+export type RuntimeEnvironmentSource = 'login-shell' | 'windows-session' | 'allowlist' | 'pass' | 'sdk';
+export type RuntimeEnvironmentRemovalRule = 'deny' | 'conflict';
+// support
+export type RuntimeEnvironmentLaneReport = {
+    readonly lane: 'pi-prepared';
+    readonly narrowedBy: 'sdk';
+    readonly removed: readonly string[];
+} | {
+    readonly lane: 'pi-keys-profile';
+    readonly narrowedBy: 'keys-launcher';
+};
+export interface RuntimeEnvironmentReport {
+    readonly names: readonly {
+        readonly name: string;
+        readonly source: RuntimeEnvironmentSource;
+    }[];
+    readonly removed: readonly {
+        readonly name: string;
+        readonly rule: RuntimeEnvironmentRemovalRule;
+    }[];
+    readonly lanes?: readonly RuntimeEnvironmentLaneReport[];
+}
+export interface RuntimeEnvironment {
+    readonly env: Record<string, string>;
+    readonly report: RuntimeEnvironmentReport;
+}
+// ==== @byok-sdk/client dist/runtime-contract/mcp-types.d.ts ====
+// support
+export interface McpStdioServerSpec {
+    readonly command: string;
+    readonly args?: readonly string[];
+    readonly env?: Readonly<Record<string, string>>;
+}
+// support
+export interface McpHttpServerSpec {
+    readonly type?: 'http';
+    readonly url: string;
+    readonly headers?: Readonly<Record<string, string>>;
+}
+// support
+export type McpServerSpec = McpStdioServerSpec | McpHttpServerSpec;
+// ==== @byok-sdk/client dist/runtime-contract/runtime-config.d.ts ====
+import type { RuntimeVersionPolicy } from '../types.js';
+import { type RuntimeEnvironmentPolicy } from './environment.js';
+export type DaemonConfigIssueCode = 'not_an_object' | 'missing_required' | 'invalid_type' | 'invalid_value' | 'invalid_version_policy' | 'unknown_field' | 'embedded_only' | 'distribution_owned';
+export interface DaemonConfigIssue {
+    readonly code: DaemonConfigIssueCode;
+    readonly path: string;
+    readonly message: string;
+}
+export declare class DaemonConfigInvalidError extends Error {
+    readonly issues: readonly DaemonConfigIssue[];
+    readonly code: 'daemon_config_invalid';
+    constructor(issues: readonly DaemonConfigIssue[]);
+}
+export type CodexSandboxSetting = 'read-only' | 'workspace-write' | 'inherit';
+export declare function assertCodexSandboxSetting(value: unknown, label: string): asserts value is CodexSandboxSetting;
+export interface PiByokLauncherConfig {
+    command: string;
+    args?: string[];
+    profileDbPath: string;
+    sessionDir: string;
+    macosKeychainPath?: string;
+    secretServicePrefix?: string;
+}
+export interface DshModelSelection {
+    readonly provider: string;
+    readonly providerId?: string;
+    readonly model?: string;
+    readonly baseUrl?: string;
+}
+export type DshSandboxMode = 'workspace-write' | 'read-only';
+export interface PiRuntimeConfig {
+    agentUserContext?: 'inherit' | 'excluded';
+    versionPolicy?: RuntimeVersionPolicy;
+    runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    packageDir?: string;
+}
+export interface RuntimeAdaptersRuntimes {
+    pi?: PiRuntimeConfig;
+    claude?: {
+        byok?: Readonly<{
+            providerId: string;
+            resolveKey: () => Promise<string>;
+        }>;
+        agentUserContext?: 'inherit' | 'excluded';
+        agentSessionPersistence?: 'enabled' | 'disabled';
+        versionPolicy?: RuntimeVersionPolicy;
+        runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    };
+    codex?: {
+        agentUserMcpServers?: 'inherit' | 'excluded';
+        agentUserContext?: 'inherit' | 'excluded';
+        versionPolicy?: RuntimeVersionPolicy;
+        runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    };
+    grok?: {
+        compatInstructions?: 'inherit' | 'disabled';
+        agentUserMcpServers?: 'inherit' | 'excluded';
+        agentUserContext?: 'inherit' | 'excluded';
+        versionPolicy?: RuntimeVersionPolicy;
+        runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    };
+    dsh?: {
+        home: string;
+        model: DshModelSelection;
+        resolveKey: () => Promise<string>;
+        sandbox?: DshSandboxMode;
+        versionPolicy?: RuntimeVersionPolicy;
+        runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    };
+    opencode?: {
+        models?: readonly string[];
+        executable?: string;
+        versionPolicy?: RuntimeVersionPolicy;
+        runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    };
+    agy?: {
+        home?: string;
+        resolveKey?: () => Promise<string>;
+        model?: string;
+        versionPolicy?: RuntimeVersionPolicy;
+        runtimeEnvironment?: RuntimeEnvironmentPolicy;
+    };
+}
+// support
+export interface DaemonPiRuntimeConfig extends PiRuntimeConfig {
+    durableLane?: boolean;
+}
+// support
+export interface DaemonRuntimesConfig extends RuntimeAdaptersRuntimes {
+    pi?: DaemonPiRuntimeConfig;
+}
 // ==== @byok-sdk/client dist/runtime-contract/types.d.ts ====
 // support
 export interface AgentRef {
@@ -6073,8 +6157,26 @@ export type TerminalProjectionSelection = {
 export declare const TASK_DECLINE_CODES: readonly ['agent_home_writer_busy', 'agent_home_reader_busy', 'sealed_key_unavailable', 'sealed_open_failed', 'sealed_content_mac_mismatch', 'sealing_policy_mismatch', 'native_sessions_unsupported', 'agent_memory_selection_invalid', 'native_sessions_selection_invalid', 'invalid_request', 'model_unavailable', 'runtime_unavailable', 'offer_capability_missing', 'preparation_store_unavailable', 'agent_memory_commit_unavailable', 'agent_memory_unavailable', 'tool_authorization_unsupported', 'file_scope_conflicts_with_all', 'file_scope_unsupported', 'result_contract_unknown', 'preparation_lane_unconfigured', 'preparation_result_schema_mismatch', 'preparation_not_found', 'preparation_not_ready', 'preparation_device_mismatch', 'preparation_agent_mismatch', 'preparation_profile_revision_mismatch', 'preparation_policy_revision_mismatch', 'preparation_request_digest_mismatch', 'preparation_artifact_digest_mismatch', 'agent_memory_mismatch', 'preparation_runtime_identity_mismatch', 'preparation_tool_set_mismatch', 'preparation_tool_binding_digest_mismatch', 'preparation_observation_digest_mismatch', 'preparation_tool_surface_unfingerprintable', 'preparation_already_pinned', 'input_preparation_unconfigured', 'bad_request', 'authority_unavailable', 'scope_denied', 'policy_revision_mismatch', 'runtime_identity_unavailable', 'unsupported_input', 'limit_exceeded', 'request_conflict', 'not_found', 'counter_unavailable', 'counter_interrupted', 'durable_write_failed', 'cancelled', 'context_unresolvable', 'context_hash_mismatch', 'toolsets_unobservable', 'deadline_elapsed', 'observation_drift', 'rpc_frame_too_large', 'input_preparation_record_log_unsupported', 'reader_session_unavailable', 'coordinator_unsupported'];
 // support
 export type TaskDeclineCode = (typeof TASK_DECLINE_CODES)[number];
+// support
+export interface ExecutionScratch {
+    readonly token: string;
+    readonly sdkDir: string;
+    readonly runtimeDir: string;
+    readonly env: Readonly<{
+        TMPDIR: string;
+        TEMP: string;
+        TMP: string;
+    }>;
+    release(): Promise<void>;
+}
+export interface RuntimeUpgradeAdvice {
+    readonly state: 'required';
+    readonly installedVersion?: string;
+    readonly minimumVersion: string;
+    readonly command: string;
+}
 // ==== @byok-sdk/client dist/runtime-detection.d.ts ====
-import type { RuntimeUpgradeAdvice } from './runtime/runtime-releases.js';
+import type { RuntimeUpgradeAdvice } from './runtime-contract/types.js';
 import type { RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
 import { type ExecutionTarget, type RuntimeId } from './runtime-contract/types.js';
 import { type ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
@@ -6116,22 +6218,12 @@ export declare function taskRuntimeTarget(descriptor: Pick<RuntimeAdapterDescrip
 import { type TaskFailure } from './runtime-contract/types.js';
 export type RuntimeFailurePhase = 'start' | 'run';
 export type RuntimeRetryDisposition = 'retryable' | 'non-retryable';
-export type RuntimeDisposalStage = 'signal' | 'quiescence' | 'cleanup';
-export interface RuntimeDisposalFailureInput {
-    stage: RuntimeDisposalStage;
-    reason: string;
-}
 export interface RuntimeExecutionFailureInput {
     phase: RuntimeFailurePhase;
     retry: RuntimeRetryDisposition;
     reason: string;
     failure?: TaskFailure;
 }
-export declare class RuntimeDisposalFailure extends Error {
-    readonly stage: RuntimeDisposalStage;
-    constructor(input: RuntimeDisposalFailureInput, options?: ErrorOptions);
-}
-export declare function isRuntimeDisposalFailure(value: unknown): value is RuntimeDisposalFailure;
 export declare class RuntimeExecutionFailure extends Error {
     readonly phase: RuntimeFailurePhase;
     readonly retry: RuntimeRetryDisposition;
@@ -6158,41 +6250,8 @@ export declare class RuntimeStartupDisposalFailure extends Error {
 }
 export declare function isRuntimeStartupDisposalFailure(value: unknown): value is RuntimeStartupDisposalFailure;
 // ==== @byok-sdk/client dist/runtime/environment.d.ts ====
-export type RuntimeEnvironmentPolicy = {
-    readonly base?: 'login-shell';
-    readonly pass?: readonly string[];
-} | {
-    readonly base: 'allowlist';
-    readonly allow?: readonly string[];
-    readonly pass?: readonly string[];
-};
-export type RuntimeEnvironmentConflictRule = (passed: ReadonlySet<string>) => readonly string[];
-export type RuntimeEnvironmentSource = 'login-shell' | 'windows-session' | 'allowlist' | 'pass' | 'sdk';
-export type RuntimeEnvironmentRemovalRule = 'deny' | 'conflict';
-export interface RuntimeEnvironmentReport {
-    readonly names: readonly {
-        readonly name: string;
-        readonly source: RuntimeEnvironmentSource;
-    }[];
-    readonly removed: readonly {
-        readonly name: string;
-        readonly rule: RuntimeEnvironmentRemovalRule;
-    }[];
-    readonly lanes?: readonly RuntimeEnvironmentLaneReport[];
-}
-// support
-export type RuntimeEnvironmentLaneReport = {
-    readonly lane: 'pi-prepared';
-    readonly narrowedBy: 'sdk';
-    readonly removed: readonly string[];
-} | {
-    readonly lane: 'pi-keys-profile';
-    readonly narrowedBy: 'keys-launcher';
-};
-export interface RuntimeEnvironment {
-    readonly env: Record<string, string>;
-    readonly report: RuntimeEnvironmentReport;
-}
+import { type RuntimeEnvironment, type RuntimeEnvironmentConflictRule, type RuntimeEnvironmentPolicy } from '../runtime-contract/environment.js';
+export { type RuntimeEnvironment, type RuntimeEnvironmentConflictRule, type RuntimeEnvironmentPolicy, type RuntimeEnvironmentRemovalRule, type RuntimeEnvironmentReport, type RuntimeEnvironmentSource } from '../runtime-contract/environment.js';
 export declare function buildRuntimeEnvironment(policy: RuntimeEnvironmentPolicy, conflicts?: RuntimeEnvironmentConflictRule): Promise<RuntimeEnvironment>;
 // ==== @byok-sdk/client dist/runtime/oar-suggested-versions.d.ts ====
 export interface SuggestedRuntimeVersionEntry {
@@ -6325,6 +6384,7 @@ import { grokVersionToken } from '../adapters/grok/grok-version.js';
 import { type SuggestedRuntimeVersionAdvice, type SuggestedRuntimeVersionsManifest } from './oar-suggested-versions.js';
 import { type RuntimeObservation } from '../runtime-detection.js';
 import type { RuntimeAdapterDescriptor, RuntimeDetectResult } from '../types.js';
+export type { RuntimeUpgradeAdvice } from '../runtime-contract/types.js';
 export { SUGGESTED_RUNTIME_VERSIONS_URL, suggestedRuntimeVersions, parseSuggestedRuntimeVersions, type SuggestedRuntimeVersionEntry, type SuggestedRuntimeVersionsManifest, type SuggestedRuntimeVersionAdvice, } from './oar-suggested-versions.js';
 export declare function checkSuggestedRuntimeVersion(runtimeId: string, installedVersion: string | undefined, manifest?: SuggestedRuntimeVersionsManifest): SuggestedRuntimeVersionAdvice | null;
 // support
@@ -6366,12 +6426,6 @@ declare const RUNTIME_RELEASES: {
     };
 };
 export type UpgradeableRuntimeId = keyof typeof RUNTIME_RELEASES;
-export interface RuntimeUpgradeAdvice {
-    readonly state: 'required';
-    readonly installedVersion?: string;
-    readonly minimumVersion: string;
-    readonly command: string;
-}
 export declare function projectRuntimeObservationWithUpgrade(descriptor: RuntimeAdapterDescriptor, detected: RuntimeDetectResult): RuntimeObservation;
 // ==== @byok-sdk/client dist/sdk-hosting.d.ts ====
 import type { SdkHelperHostConfig } from './sdk-reserved-helper-host.js';
@@ -6509,22 +6563,7 @@ export declare const sdkDistributionManifest: Readonly<{
     }>;
 }>;
 // ==== @byok-sdk/client dist/sdk-reserved-helper-host.d.ts ====
-export declare const BYOK_SDK_HELPER_SUBCOMMAND = "__byok_sdk_helper";
-export type SdkReservedHelperKind = 'agent-message-mcp' | 'agent-result-mcp' | 'agent-memory-mcp' | 'agent-memory-describe' | 'pi-rpc' | 'pi-prepared' | 'pi-durable';
-export interface SdkHelperHostConfig {
-    readonly mode: 'self-executable';
-    readonly executable?: string;
-    readonly entry?: string;
-}
-export interface ResolvedSdkReservedHelperBin {
-    readonly command: string;
-    readonly args: readonly string[];
-    readonly source: 'dist-script' | 'self-executable';
-}
-export declare function resolveSdkReservedHelperBin(kind: SdkReservedHelperKind, host?: SdkHelperHostConfig): ResolvedSdkReservedHelperBin;
-export declare function bundledSdkHelperHost(): SdkHelperHostConfig & {
-    readonly executable: string;
-};
+export * from './platform/sdk-reserved-helper-host.js';
 // ==== @byok-sdk/client dist/sdk-reserved-mcp.d.ts ====
 export declare const AGENT_MEMORY_MCP_SERVER_NAME = "byokagentmemory";
 export declare const AGENT_RESULT_MCP_SERVER_NAME = "byokagentresult";
@@ -6549,7 +6588,7 @@ export declare function writeServicePayloadManifest(dir: string, options: {
     meta?: JsonObject;
 }): Promise<Uint8Array>;
 // ==== @byok-sdk/client dist/testing/device-credentials.d.ts ====
-import type { DeviceCredentialBackend, DeviceRecord, PairingAttempt } from '../daemon/device-credential-store.js';
+import type { DeviceCredentialBackend, DeviceRecord, PairingAttempt } from '../platform/os-credential-entry.js';
 export declare class InMemoryDeviceCredentialBackend implements DeviceCredentialBackend {
     #private;
     read(): Promise<DeviceRecord | undefined>;
@@ -6709,10 +6748,10 @@ export interface ToolReminder {
 }
 // ==== @byok-sdk/client dist/types.d.ts ====
 import type { ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
-import type { RuntimeEnvironment } from './runtime/environment.js';
+import type { RuntimeEnvironment } from './runtime-contract/environment.js';
 import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
-import type { ExecutionScratch } from './daemon/retention/scratch.js';
+import type { ExecutionScratch } from './runtime-contract/types.js';
 import type { NativeInteractionCapabilities, NativeInteractionChannel } from './native-interactions.js';
 import type { ToolAuthorizationGate } from './tool-authorization.js';
 import type { PreparedAgentMemoryState } from './agent-memory/prepared-agent-memory.js';
@@ -7099,7 +7138,7 @@ export interface NativeArtifactHost {
 }
 // support
 interface RuntimeOperationStartBase {
-    readonly memoryLane?: import('./file-scope-guard.js').FileScopeGrant;
+    readonly memoryLane?: import('./file-scope-types.js').FileScopeGrant;
     readonly scratch: ExecutionScratch;
     readonly sessionLease?: RuntimeSessionLease;
     readonly durableContext?: {

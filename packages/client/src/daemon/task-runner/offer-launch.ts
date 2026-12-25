@@ -5,9 +5,10 @@ import { requestApproval as requestTaskApproval } from './approvals.js';
 import type { ApprovalKind } from '../approvals.js';
 // `handleOffer` stages from the runtime launch to a started session: seal the
 // manifest, claim, and start (see ./support.ts for how a member module runs).
-import { observePreparedMemory, type PreparedAgentMemoryState } from '../../agent-memory/prepared-agent-memory.js';
+import { type PreparedAgentMemoryState } from '../../agent-memory/prepared-agent-memory.js';
+import { observePreparedMemory } from '../observe-prepared-memory.js';
 import { InputPreparationRequestError } from '../input-preparation-service.js';
-import { DURABLE_REPLICA_DIRNAME } from '../../adapters/pi-durable/replica.js';
+import { DURABLE_REPLICA_DIRNAME } from '../../runtime-contract/durable-replica.js';
 import { claimedExecutorFor, terminalIdentity } from '../terminal-identity.js';
 import { abortedStartOf, startOwnedRuntime } from '../runtime-start.js';
 import type { DeclaredSessionMembers } from '../session-contract.js';
@@ -38,8 +39,9 @@ import {
   createAutoToolAuthorizationGate, toolAuthorizationMode,
   type ToolAuthorizationHomeAccess, type ToolAuthorizationLane, type ToolAuthorizationPolicy,
 } from '../../tool-authorization.js';
-import { FileScopeGuardError, resolveFileScopeGrant, type FileScopeAudit, type FileScopeGrant } from '../../file-scope-guard.js';
-import { bindFileScopeGate } from '../../file-scope-gate-binding.js';
+import type { FileScopeAudit, FileScopeGrant } from '../../file-scope-types.js';
+import { FileScopeGuardError, resolveFileScopeGrant } from '../../platform/safe-file.js';
+import { bindFileScopeGate } from '../../runtime-contract/file-scope-gate-binding.js';
 import { mcpEventIdentities } from '../../mcp/event-identity.js';
 import { DEFAULT_APPROVAL_TIMEOUT_MS } from './constants.js';
 import { hostFor } from './host.js';

@@ -14,7 +14,8 @@ import { resolvePinnedPiRuntimeIdentity, createPiInputPreparationCompiler } from
 import { createPreparedToolSurfaceAssembler } from '../daemon/prepared-tool-surface';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import { McpStdioClient } from '../mcp/client';
-import { bindMcpToolsetServerObservation, observeMcpServer } from '../mcp/observation';
+import { bindMcpToolsetServerObservation } from '../mcp/observation';
+import { observeMcpServer } from '../mcp/observe-server';
 import { INPUT_PREPARATION_ARTIFACT_FORMAT, INPUT_PREPARATION_VERSION } from '../input-preparation';
 import { resolveBunBin } from './support/test-bun-bin';
 import { serializePiHostConfig } from '../adapters/pi/runtime-host-binding';

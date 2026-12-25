@@ -1,8 +1,8 @@
 import type { ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
-import type { RuntimeEnvironment } from './runtime/environment.js';
+import type { RuntimeEnvironment } from './runtime-contract/environment.js';
 import type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions, RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
-import type { ExecutionScratch } from './daemon/retention/scratch.js';
+import type { ExecutionScratch } from './runtime-contract/types.js';
 import type { NativeInteractionCapabilities, NativeInteractionChannel } from './native-interactions.js';
 import type { ToolAuthorizationGate } from './tool-authorization.js';
 import type { PreparedAgentMemoryState } from './agent-memory/prepared-agent-memory.js';
@@ -788,7 +788,7 @@ export interface NativeArtifactHost {
 /** Runtime resources shared by every start variant. */
 interface RuntimeOperationStartBase {
   /** Device-owned memory grant; never sourced from the offer. */
-  readonly memoryLane?: import('./file-scope-guard.js').FileScopeGrant;
+  readonly memoryLane?: import('./file-scope-types.js').FileScopeGrant;
   readonly scratch: ExecutionScratch;
   /** Exact local resource acquired by this operation before resume handoff validation; never serialized. */
   readonly sessionLease?: RuntimeSessionLease;
