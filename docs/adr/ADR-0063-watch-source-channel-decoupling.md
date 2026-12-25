@@ -78,12 +78,12 @@ ADR-059 落地了 v1 数值型监察（`do_alarm_pull` 单路径），其前提�
 
 1. **目录描述符 `WatchSourceDescriptor`（替代 v1 耦合结构）**：
    - **通道无关的数值源身份**：
-     - `id: string`（匹配 `/^[A-Za-z0-9_-]{1,64}$/`，`packages/protocol/src/watch.ts:52`）
+     - `id: string`（匹配 `/^[A-Za-z0-9_-]{1,64}$/`，`@byok-sdk/watch-worker/contract`）
      - `label: string`（1–80 码位，无控制字符）
      - `unit: string`（0–16 码位）
      - `tz: string`（合法 IANA 时区，提升为顶层唯一时区来源，供 `watchTime` 与 `pctMove`/`day` 共用；`WatchSourceCalendar` 不再重复存 `tz`）
      - `params: Readonly<Record<string, WatchParamSpec>>`（封闭参数 schema：仅 `string` 限长/可选 `enum` 或安全整数 `minimum..maximum`，至多 8 个，全部必填、拒绝未知键）
-     - `secrets: readonly string[]`（至多 4 个，均通过 `isWatchSecretName` 且禁止 `BYOK_WATCH_` 前缀；**严格仅列必填 Worker 密钥名**——拉取源声明 API 密钥名，推送源声明必填的 `currentSecret` 或全局公钥的 `recipientBinding.secret`。可选轮换旧槽 `previousSecret` **不放入 `descriptor.secrets`**，确保 `checkedConfig` `packages/bot-collaboration/src/rules/watches.ts:137-139` 与 `analyzeWatchUpgradeImpact` `packages/protocol/src/watch.ts:657-664` 不会因未填轮换旧密钥而阻断建卡或误报缺失；同时由 `@byok-sdk/protocol/watch` 导出单一辅助函数汇总全部可管理密钥名〔必填 `descriptor.secrets` + 可选 `previousSecret`〕，供 custody 准许列表 `WATCH_SOURCE_SECRETS` / `WatchService.#sourceSecrets` / `examples/desktop-bot-app/src/watch/custody/role.ts:48,107` 复用）
+     - `secrets: readonly string[]`（至多 4 个，均通过 `isWatchSecretName` 且禁止 `BYOK_WATCH_` 前缀；**严格仅列必填 Worker 密钥名**——拉取源声明 API 密钥名，推送源声明必填的 `currentSecret` 或全局公钥的 `recipientBinding.secret`。可选轮换旧槽 `previousSecret` **不放入 `descriptor.secrets`**，确保 `validateWatchProposal`（`@byok-sdk/watch-worker/host`）与 `analyzeWatchUpgradeImpact`（`@byok-sdk/watch-worker/contract`）不会因未填轮换旧密钥而阻断建卡或误报缺失；同时由 `@byok-sdk/watch-worker/contract` 导出单一辅助函数 `watchManagedSecrets` 汇总全部可管理密钥名〔必填 `descriptor.secrets` + 可选 `previousSecret`〕，供 custody 准许列表 `WATCH_SOURCE_SECRETS` / `WatchService.#sourceSecrets` / `examples/desktop-bot-app/src/watch/custody/role.ts` 复用）
      - `maxBytes?: number`（响应或入站正文上限，默认 `65_536`，硬顶 `262_144`）
    - **正交通道声明 `channel: WatchChannelDescriptor`**（封闭判别联合，**不留 `kind` 字段，不保留顶层 `cadence`/`calendar`/`release`**）：
      - **拉取通道**：
@@ -129,7 +129,7 @@ ADR-059 落地了 v1 数值型监察（`do_alarm_pull` 单路径），其前提�
    - 共用字段：`title`（≤ 80 码位）、`source: { id, params }`、`condition: WatchCondition`、`sustain`（1–10）、`cooldown`（`15m`–`7d`）。
    - `do_alarm_pull` 源对应的配置必须包含 `every: WatchEvery` 与 `window: 'source' | WatchLocalWindow`（校验规则与 ADR-059 D3 完全一致）。
    - `signed_vendor_push` 源对应的配置**禁止携带 `every` 与 `window`**（由 `checkWatchConfig` 的严格键集合拒收，防止出现「推送 Watch 填了假轮询间隔」的兼容谎言；`watchConfigSchema` 为每个源生成精确的 draft schema 分支）。
-   - `analyzeWatchUpgradeImpact`（`packages/protocol/src/watch.ts:636-686`）对 `signed_vendor_push` 源跳过 `nextWatchCheck`（`:666`，推送源无交易日历，不会触发 `calendar_expired`），同时继续校验配置兼容性（源删除、参数变更、推/拉模式互换均报 `breaking`）与必填 `descriptor.secrets` 就绪态（`:657-664`）。
+   - `analyzeWatchUpgradeImpact`（`@byok-sdk/watch-worker/contract`）对 `signed_vendor_push` 源跳过 `nextWatchCheck`（推送源无交易日历，不会触发 `calendar_expired`），同时继续校验配置兼容性（源删除、参数变更、推/拉模式互换均报 `breaking`）与必填 `descriptor.secrets` 就绪态。
 3. **数值提取与有限数契约**：
    - 两条通道产出的规范读数统一为 `WatchSourceReading = { readonly value: number; readonly asOf: number }`。
    - `value` 必须满足 `typeof value === 'number' && Number.isFinite(value)`；拒绝字符串隐式强转、`NaN`、`Infinity`、`null` 或缺失字段（一律 `source_not_number`）。
@@ -162,7 +162,7 @@ ADR-059 落地了 v1 数值型监察（`do_alarm_pull` 单路径），其前提�
        - 新事件插入 `(dedupe_key, Math.max(receivedAt, verifiedTs) + replayWindowSec * 1000)`，并与 `stepCondition`、`watches` 更新、`inbox` 插入同事务提交。
          - **算术说明**：边缘放行同一签名报文的充要条件是 `now <= verifiedTs + replayWindowSec * 1000`，故令 `expires_at = Math.max(receivedAt, verifiedTs) + replayWindowSec * 1000`（配合存活判据 `expires_at >= receivedAt`）可保证在正向时钟偏斜 `0 < verifiedTs - receivedAt <= maxClockSkewSec * 1000` 下 `expires_at >= verifiedTs + replayWindowSec * 1000` 恒成立，关闭 `receivedAt + replayWindowSec * 1000` 留下的最长 `maxClockSkewSec` 重放空隙，且在 `verifiedTs < receivedAt` 时仍覆盖自收到起的完整重放窗口。
        - 每次新写入前做有界惰性清理（`DELETE FROM push_dedupe WHERE expires_at < ? LIMIT 64`，单次调用行写有上界且绝不早删边界毫秒仍存活的记录）；表上限为 `WATCH_PUSH_DEDUPE_MAX = 2048` 行，清理过期行后仍满则以 `503 push_dedupe_full` 失败关闭，**绝不驱逐未过期的防重放记录**。
-   - **映射至收件箱与 K8 账本身份（零变更）**：通过去重并触发条件后，命中在 `WatchHub` 内获得单调递增的 `seq`（来自 `meta.last_seq`），写入标准 `inbox` 表。出站后其身份仍是 `(bindingId, generation, seq)` → `watchHitId(bindingId, generation, seq)`（`packages/bot-collaboration/src/rules/watches.ts:104,332`）。
+   - **映射至收件箱与插件存储身份（零变更）**：通过去重并触发条件后，命中在 `WatchHub` 内获得单调递增的 `seq`（来自 `meta.last_seq`），写入标准 `inbox` 表。出站后其身份仍是 `(bindingId, generation, seq)` → `watchHitId(bindingId, generation, seq)`（`@byok-sdk/watch-worker/host`）。
 
 ### D2. 第二层：Worker 入站通道（`@byok-sdk/watch-worker`）
 
@@ -199,7 +199,7 @@ export type WatchSourceBinding =
      | 密钥轮换 | `currentSecret` + 可选 `previousSecret` 双槽重叠，退役后经 `deleteWatchSecret` 移除 | `keyScope: 'global'` 在模板钉死新旧 `kid` 走 ADR-059 D5 升级；`per_endpoint` 同双槽轮换 |
      | 免费档开销 | 0 出站子请求，WebCrypto 原生验证 < 0.2 ms CPU | 0 出站子请求，WebCrypto 原生验证 < 0.5 ms CPU |
 
-     - **全局供应商公钥强制收件方绑定**：若供应商用同一把全局私钥给所有客户签名，单靠公钥只能证明「由供应商 X 签发」，不能证明「发给当前用户 Worker」。因此 `keyScope === 'global'` 的源**必须在已签名字段（载荷或签名头）内验证收件方标识**（`signed_binding_url` 校验已签名目标 URL/路径匹配当前 `deployment.bindingId`，或 `{ secret }` 校验已签名 `endpointId`/`accountId` 匹配 custody 写入的必填 `secret`）。未声明收件方绑定的全局公钥源在目录校验（`checkWatchCatalog`）与源构造期（`WatchPushChannel`）直接抛错拒建，且 `{ secret }` 未写入 Worker 时 `checkedConfig`（`packages/bot-collaboration/src/rules/watches.ts:137-139`）在创建/更新 Watch 时即以 `watch_secret_missing:<name>` 拒收；运行时收件方不匹配返边缘 `401 recipient_mismatch`。
+     - **全局供应商公钥强制收件方绑定**：若供应商用同一把全局私钥给所有客户签名，单靠公钥只能证明「由供应商 X 签发」，不能证明「发给当前用户 Worker」。因此 `keyScope === 'global'` 的源**必须在已签名字段（载荷或签名头）内验证收件方标识**（`signed_binding_url` 校验已签名目标 URL/路径匹配当前 `deployment.bindingId`，或 `{ secret }` 校验已签名 `endpointId`/`accountId` 匹配 custody 写入的必填 `secret`）。未声明收件方绑定的全局公钥源在目录校验（`checkWatchCatalog`）与源构造期（`WatchPushChannel`）直接抛错拒建，且 `{ secret }` 未写入 Worker 时 `validateWatchProposal`（`@byok-sdk/watch-worker/host`）在创建/更新 Watch 时即以 `watch_secret_missing:<name>` 拒收；运行时收件方不匹配返边缘 `401 recipient_mismatch`。
      - **明确拒绝无签名及静态 Bearer / Query Token webhook**：静态令牌不保护正文完整性、不绑定时间戳，不做降级放行。
    - **Worker 边缘失败关闭验证管线（在进入 `WatchHub` DO 之前完成，保护 DO 免费额度）**：
      1. 检查部署完整性（`readDeployment(env)`，`packages/watch-worker/src/worker/http.ts:52-66`）→ 缺失报 `503 not_configured`。
@@ -219,7 +219,7 @@ export type WatchSourceBinding =
         - 计算确定性 `dedupeKey` 与 `expiresAt = Math.max(receivedAt, verifiedTs) + replayWindowSec * 1000`，**剥离全部原始报文与其他字段**，仅把已验证的最小内部结构 `{ sourceId, params, value, asOf, dedupeKey, receivedAt, expiresAt }` 通过不暴露在 `matchWatchRoute` 中的内部路径转发给当前代 `WatchHub` DO。
      - **DO 额度保护效果**：任意未授权扫描、伪造签名、跨租户转发、超时重放、超大包、非 JSON 或非数值推送都在无状态 Worker isolate 内拒绝，消耗 **0 次 DO 请求、0 次 DO 行写、0 次出站子请求**。
    - **`WatchHub` DO 写入期扇出校验、`#ingestPush` 与换代封存协同（ADR-059 D5）**：
-     - **写入期扇出上限（`PUT /v1/watches/:id` → `409 watch_push_fanout_limit`）**：在 `WatchHub.#put`（`packages/watch-worker/src/worker/hub.ts:318-356`，紧邻既有 `WATCH_HUB_ROWS_MAX = 256` 的 `409 watch_limit` 检查 `:336-338`）中，对 `signed_vendor_push` Watch 统计同 `(sourceId, canonical params)` 的其他未移除行（排除正在更新的 `watchId` 自身）；若已达 **`WATCH_PUSH_FANOUT_MAX = 32`**，直接以 **`409 watch_push_fanout_limit`** 拒收（扩充 `WatchRouteErrorCode` `packages/protocol/src/watch.ts:895-897`，并同步在 K8 `proposeWatch` `packages/bot-collaboration/src/rules/watches.ts:155-179` 做前置校验）。这保证每条有效推送都能在 10 ms CPU 内完整评估全部匹配 Watch，**杜绝运行时静默截断第 33 条 Watch**。
+     - **写入期扇出上限（`PUT /v1/watches/:id` → `409 watch_push_fanout_limit`）**：在 `WatchHub.#put`（`packages/watch-worker/src/worker/hub.ts`，紧邻既有 `WATCH_HUB_ROWS_MAX = 256` 的 `409 watch_limit` 检查）中，对 `signed_vendor_push` Watch 统计同 `(sourceId, canonical params)` 的其他未移除行（排除正在更新的 `watchId` 自身）；若已达 **`WATCH_PUSH_FANOUT_MAX = 32`**，直接以 **`409 watch_push_fanout_limit`** 拒收（扩充 `@byok-sdk/watch-worker/contract` 的 `WatchRouteErrorCode`，并同步在 `@byok-sdk/watch-worker/host` 的 `validateWatchProposal` 做前置校验）。这保证每条有效推送都能在 10 ms CPU 内完整评估全部匹配 Watch，**杜绝运行时静默截断第 33 条 Watch**。
      - 校验 `#current(deployment.generation)`（`hub.ts:127,428-441`）；退休代返回 `404`（旧代已封存且收件箱为空时，`#current` `:435` 同步执行 `DELETE FROM push_dedupe` 清理去重表）。
      - **封存期严格拒收**：旧代主动封存、新代（`generation > 1`）初始封存，均返回 `503 generation_sealed`（附 `Retry-After: 5`），**不写 `push_dedupe`、不写 `inbox`**。旧代的 `latestSeq` 在读空期间保持冻结；新代等账本中的 Watch 全部恢复后才评估供应商重试。同一封存状态也暂停拉取 alarm。第 1 代初始开放。
      - 单次 `transactionSync`：
@@ -232,14 +232,14 @@ export type WatchSourceBinding =
 3. **凭据隔离与密钥轮换（custody 进程唯一持有 + 补齐 `deleteWatchSecret`）**：
    - 供应商 webhook 验签密钥（及全局公钥的 `recipientBinding.secret`）与拉取源 API 密钥走完全相同的 ADR-058 D5 / ADR-059 D6 路径：Owner 仅在设置页的 custody 表单中输入密钥；custody 进程经已登录的 `cf` CLI 把密钥写成用户 Worker secret（取代今天 `putWatchSecret` 的 REST + 常驻 Editor token 路径，`packages/watch-worker/src/custody.ts:293-304`）；密钥名须通过 `isWatchSecretName` 校验且禁止 `BYOK_WATCH_` 前缀。
    - **双槽平滑轮换与 `deleteWatchSecret`**：
-     - 必填 `currentSecret` 属于 `descriptor.secrets`，可选轮换旧槽 `previousSecret` 独立声明在 `channel.auth` 中（不被 `checkedConfig` `packages/bot-collaboration/src/rules/watches.ts:137-139` 强求）。轮换时 Owner 将旧密钥置于 `previousSecret`、把新密钥写入 `currentSecret`（边缘恒时先验 `currentSecret` 再验 `previousSecret`），在供应商侧切完密钥后再显式删除 `previousSecret`。
+     - 必填 `currentSecret` 属于 `descriptor.secrets`，可选轮换旧槽 `previousSecret` 独立声明在 `channel.auth` 中（不被 `@byok-sdk/watch-worker/host` 的 `validateWatchProposal` 强求）。轮换时 Owner 将旧密钥置于 `previousSecret`、把新密钥写入 `currentSecret`（边缘恒时先验 `currentSecret` 再验 `previousSecret`），在供应商侧切完密钥后再显式删除 `previousSecret`。
      - 因 Worker secret 不能写成空串、模板升级保留 `secret_text` 绑定（`packages/watch-worker/src/custody/cloudflare-api.ts:108`），退役的旧槽不会自动清除，本 ADR 在 custody 中新增 `deleteWatchSecret`（见文首 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856) 对齐说明：Cloudflare 登录、Worker 部署与 secret 写入/删除均已统一走厂商 `cf` CLI custody `@byok-sdk/watch-worker/custody`，取代原直连 Cloudflare REST API Token 路径，仍校验 `isWatchSecretName` 并拒绝 `BYOK_WATCH_` 前缀），同步在桌面 `byok-cloudflare-custody` 增加 `delete_secret`（`examples/desktop-bot-app/src/watch/custody/protocol.ts:41-62`、`role.ts:21-34,106-110`）与 Bridge `watch.deleteSecret`（`examples/desktop-bot-app/src/bridge/domains/watch.ts:13-36`），删除后从 `watch-binding.json` 的 `secretsInWorker` 移除该名称。
    - 验签密钥**永不进入 Host 进程内存、Host SQLite、K8 账本、ContextPack 或模型提示词**。Host 仅知道每个密钥的状态（`in_worker` | `in_custody` | `missing`）以及公开的 Worker 推送 URL（`https://byok-watch-<bindingId>.<subdomain>.workers.dev/v1/push/<sourceId>`），用于在设置界面展示给 Owner 粘贴到供应商控制台。
 
 ### D3. 统一 `WatchHit` 收件箱与不变的 Host 出站拉取（`watch-inbox.v1`）
 
 - **统一收件箱行**：拉取与推送命中写入完全相同的 `inbox (seq, watch_id, version, checked_at, as_of, value, previous)` 表（`packages/watch-worker/src/worker/hub.ts:77`），不新增通道专用列，不把供应商原始字段带入收件箱。推送命中的 `checked_at` 记录 Worker 接收并评估该推送的 epoch ms，`as_of` 记录已验签的数据时间。
-- **`watch-inbox.v1` 线协议零改动**：`WATCH_INBOX_PROTOCOL = 1`（`packages/protocol/src/watch.ts:30`）、`GET /v1/inbox`、`POST /v1/inbox/ack`、`GET /v1/status`（`nextCheckAt` 已允许 `null`，`:834,976`）、`GET /v1/doorbell` 以及换代接口 `POST /v1/generation/seal`、`/v1/generation/resume` 的请求/响应形状与 `parseWatch*` 校验器（`packages/protocol/src/watch.ts:930-996`）**逐字节不变**。推送评估计入 `status.usage.checks`，其 DO 行写计入 `status.usage.rowWrites`，`status.usage.alarms` 保持仅计 DO alarm（见 O5）。
+- **`watch-inbox.v1` 线协议零改动**：`WATCH_INBOX_PROTOCOL = 1`（`@byok-sdk/watch-worker/contract`）、`GET /v1/inbox`、`POST /v1/inbox/ack`、`GET /v1/status`（`nextCheckAt` 已允许 `null`）、`GET /v1/doorbell` 以及换代接口 `POST /v1/generation/seal`、`/v1/generation/resume` 的请求/响应形状与 `parseWatch*` 校验器（`@byok-sdk/watch-worker/contract`）**逐字节不变**。推送评估计入 `status.usage.checks`，其 DO 行写计入 `status.usage.rowWrites`，`status.usage.alarms` 保持仅计 DO alarm（见 O5）。
 - **Host 出站拉取零改动，命中确认改由插件独立承担（#3525）**：`WatchInboxReader`（`packages/watch-worker/src/inbox.ts`）继续纯出站读取 `/v1/inbox` 与 WebSocket 门铃，桌面 Host **不开任何入站端口、不启用 Tunnel**（守住 `docs/spec.md:36-58`）；`@byok-sdk/watch-worker/host` 的 `WatchPluginStore`（`watch.sqlite`）与 `createWatchHitController` 承接按 `(bindingId, generation, seq)` 去重、冻结 `(turn_key, turn_request)` 先落盘再调通用 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot', coalesce: false })` 提交、提交确认后再按连续水位 `ackThrough` ack 的崩溃安全协议。
 
 - **新代恢复完成信号**：新代封存期间接受 `PUT /v1/watches/:id`。Host 在所有未移除的 Watch 恢复后调用现有 `POST /v1/generation/resume { generation }`；账本为空时也要调用。恢复失败时，在同一代重试剩余的写入；收到 resume 回执后才清除恢复记录。
@@ -247,7 +247,7 @@ export type WatchSourceBinding =
 ### D4. 安全边界、红线、残余风险与零兼容切代
 
 1. **外部自由文本硬红线（继承 ADR-059 D2 与 AiphaBee 2026-10-28 禁令）**：
-   - 任何外部自由文本（webhook 告警消息、新闻标题、邮件/帖子正文、自定义备注、URL）**严禁**进入 `WatchHit`、`inbox`、`watchRequest`（`packages/bot-collaboration/src/rules/watches.ts:292-305`）或任何 Turn 提示词。
+   - 任何外部自由文本（webhook 告警消息、新闻标题、邮件/帖子正文、自定义备注、URL）**严禁**进入 `WatchHit`、`inbox`、`watchRequest`（`@byok-sdk/watch-worker/host`）或任何 Turn 提示词。
    - `watchRequest` 只渲染 Owner 确认过的 `watch.config`（`title`、`condition`、`params`）、模板目录静态元数据（`label`、`unit`、`tz`）与有限数值/时间戳（`value`、`previous`、`asOf`、`checkedAt`）。
    - Slack、GitHub、邮件等 IM / 协作平台推送继续永久排除在外，由 Host IM 适配器（`docs/host-im-adapter.md`）作为唯一入口。
 2. **命中 Turn 能力锁定（#3525 修订：送入主线程 `main`）**：
@@ -260,14 +260,14 @@ export type WatchSourceBinding =
      - 单次有效推送的 DO SQLite 行写上界为 `1 (push_dedupe) + ≤64 (过期清理) + k (匹配 watches) + k (命中 inbox) + 1 (meta) ≤ 130`（其中 `k ≤ WATCH_PUSH_FANOUT_MAX = 32`，已于 `PUT /v1/watches/:id` 写入期强校验）；
      - 推送通道明确仅适用于**离散告警 webhook**，不适用于逐笔高频行情流（例如 1 次/秒即 86,400 次/天，`k = 1` 时即使 0 命中、每次也消耗 `1 push_dedupe + 1 watch + 1 meta` 及稳态摊销 `1` 次过期清理，合计 259,200–345,600 次 DO 行写/天，超免费档 10 万行写上限 2.6–3.5 倍）。
    - **公网刷量对 Worker 请求额度的残余风险与重连处置（修订 ADR-059 D10）**：
-     - 边缘验签把未授权公网流量对 DO 的消耗压到 **0 次 DO 请求 / 0 行写**，但 Cloudflare 仍会把每一个抵达 `https://byok-watch-<bindingId>.<subdomain>.workers.dev/v1/push/<sourceId>` 的 HTTP 请求（无论合法、公网扫描、伪造签名、过期重放还是超长正文）计入每日 **100,000 次 Worker 请求**免费额度（`CLOUDFLARE_FREE_TIER.workerRequestsPerDay`，`packages/protocol/src/watch.ts:69`，00:00 UTC 重置，超限返回错误 1027）。
+     - 边缘验签把未授权公网流量对 DO 的消耗压到 **0 次 DO 请求 / 0 行写**，但 Cloudflare 仍会把每一个抵达 `https://byok-watch-<bindingId>.<subdomain>.workers.dev/v1/push/<sourceId>` 的 HTTP 请求（无论合法、公网扫描、伪造签名、过期重放还是超长正文）计入每日 **100,000 次 Worker 请求**免费额度（`CLOUDFLARE_FREE_TIER.workerRequestsPerDay`，`@byok-sdk/watch-worker/contract`，00:00 UTC 重置，超限返回错误 1027）。
      - 若推送 URL 泄漏并遭持续公网刷量，可能耗尽当日 Worker 请求额度并**连带暂停同一 Worker 上的全部拉取与推送监察直至次日 00:00 UTC**（已写入 `inbox` 的命中不丢）。
-     - **处置路径**：Owner 在设置中执行**断开并重连**（`WatchService.disconnect` + `WatchService.connect`，`examples/desktop-bot-app/src/host/watch/service.ts:417-426,255-287`），由 Host 生成全新随机 `bindingId`（`:259`）部署新 Worker 脚本 `byok-watch-<bindingId>`（`packages/watch-worker/src/env.ts:35-38`）获得全新 URL、自动从 K8 账本恢复全部未移除 Watch，并在 Cloudflare 控制台删除已泄漏的旧 Worker（`CLOUDFLARE_DISCONNECT_LINKS.workers`，`packages/watch-worker/src/custody.ts:346-353`）后向供应商更新回调 URL。Cloudflare WAF 规则不在 SDK 自动化管理内（Host 只管理自己部署的 Worker 脚本与 secret），用户可按需在自有 Cloudflare 账号中配置。
-     - **用量估算与透明披露**：`projectWatchUsage`（`packages/protocol/src/watch.ts:543-570`）仅对拉取 Watch 累加确定性每日检查/行写，新增 `pushWatchCount` 标示不可静态预测的推送 Watch（绝不为推送 Watch 捏造预测次数），并在连接卡、推送确认卡与设置页明示上述 Worker 额度、离散告警定位与泄漏重连路径；同时保留 `BOT_WATCH_MAX = 8`（`:32`）、`cooldown >= 15m`（`:84`）与 `WATCH_INBOX_PER_WATCH = 16`（`:36`）对下游模型 Turn 速率的上界保证（每 Bot 每小时仍至多 32 个命中 Turn）。
+     - **处置路径**：Owner 在设置中执行**断开并重连**（`WatchService.disconnect` + `WatchService.connect`，`examples/desktop-bot-app/src/host/watch/service.ts`），由 Host 生成全新随机 `bindingId` 部署新 Worker 脚本 `byok-watch-<bindingId>`（`packages/watch-worker/src/env.ts`）获得全新 URL、自动从插件 `watch.sqlite` 恢复全部未移除 Watch，并在 Cloudflare 控制台删除已泄漏的旧 Worker 后向供应商更新回调 URL。Cloudflare WAF 规则不在 SDK 自动化管理内（Host 只管理自己部署的 Worker 脚本与 secret），用户可按需在自有 Cloudflare 账号中配置。
+     - **用量估算与透明披露**：`projectWatchUsage`（`@byok-sdk/watch-worker/contract`）仅对拉取 Watch 累加确定性每日检查/行写，新增 `pushWatchCount` 标示不可静态预测的推送 Watch（绝不为推送 Watch 捏造预测次数），并在连接卡、推送确认卡与设置页明示上述 Worker 额度、离散告警定位与泄漏重连路径；同时保留 `BOT_WATCH_MAX = 8`、`cooldown >= 15m` 与 `WATCH_INBOX_PER_WATCH = 16` 对下游模型 Turn 速率的上界保证（每 Bot 每小时仍至多 32 个命中 Turn）。
 4. **零稳态 v1 兼容垫片与干净切代**：
    - **不引入 `kind: 'numeric' | 'event'` 双轨字段**；所有 Watch 都是数值型。
    - **不保留 v1 顶层 `cadence`/`calendar`/`release` 或 `WatchConfig` 顶层可选 `every`/`window` 的兼容别名或双形状解析器**。
-   - 签核后的实现 PR 一次性完成切代：更新 `@byok-sdk/protocol/watch`、`@byok-sdk/watch-worker`、`@byok-sdk/bot-collaboration`、`examples/desktop-bot-app` 与 `docs/spec.md`；Worker 模板因 `templateDigest` 变化走 ADR-059 D5 封存切代；K8 账本格式按 ADR-057 D9 升一版且不写迁移器。
+   - 切代后由 `@byok-sdk/watch-worker/contract` 与 `@byok-sdk/watch-worker/host` 承载全部数值源契约与 Host 规则（原 2026-12-07 切代落地于 `@byok-sdk/protocol/watch` 与 `@byok-sdk/bot-collaboration`，#3525 进一步迁出并将 `K8_FORMAT` 升至 `12` 且不写迁移器）；Worker 模板因 `templateDigest` 变化继续走 ADR-059 D5 封存切代。
 
 ### D5. 原则核对、版本影响与实施切片
 
@@ -298,7 +298,7 @@ export type WatchSourceBinding =
 |---|---|---|
 | 所有 `WatchSource` 必须声明封闭 `params` 与有限数值提取契约，禁止把任何外部自由文本写入 `WatchHit`、`inbox` 或 `watchRequest` | 外部不可信文本无法注入 Bot 提示词或驱动设备端工具执行（ADR-059 D2、2026-10-28 红线） | 下游需要把外部文本消息（IM、工单、邮件、评论）接入 Bot 时，走 Host IM 适配器（`docs/host-im-adapter.md`），而不是 Watch 推送通道 |
 | 供应商推送必须先在用户 Worker 边缘完成密码学验签、时间戳窗口校验与（全局公钥的）已签名收件方绑定，再转发至 `WatchHub` DO；禁止跳过验签、禁止无签名/静态令牌、禁止入站拉取远程 JWKS、禁止依赖 URL 保密性、禁止向桌面 Host 开放入站端口 | 未授权互联网流量消耗 0 次 DO 请求/行写与 0 次出站 SSRF 子请求；防止同供应商跨租户重放；桌面端维持零入站端口与 loopback 非认证边界（`docs/spec.md:36-58`） | 下游接入自定义行情或指标供应商时，用 WebCrypto `hmac-sha256` 或 `ed25519`/`ecdsa-p256`（全局公钥在模板静态钉死 `kid` 并强制签入收件方绑定，未绑定在构造/建 Watch 期拒收）实现 `WatchPushChannel` 并注册到 `createWatchWorker`，由 Owner 在供应商后台配置 Worker 的 `https://.../v1/push/<sourceId>` 回调地址；不支持密码学签名的供应商走 `do_alarm_pull` |
-| 供应商验签密钥与收件方绑定密钥只能由 custody 进程经 `cf` 写入或移除，且命名不得以 `BYOK_WATCH_` 开头；必填密钥列在 `descriptor.secrets`，可选 `previousSecret` 槽位独立声明在 `channel.auth`；密钥严禁流入 Host 内存、账本或模型 | Host 或模型受损时无法窃取供应商验签密钥伪造推送，也无法触碰模板系统密钥（ADR-058 D5）；`checkedConfig` 不会因未配置可选轮换旧槽而误拦正常建卡 | 下游在 `descriptor.secrets` 声明必填密钥名、在 `channel.auth.previousSecret` 声明可选轮换槽，由 Settings 页面的 custody 表单收集并下发；密钥轮换结束后调用 `deleteWatchSecret` 清除 `previousSecret` |
+| 供应商验签密钥与收件方绑定密钥只能由 custody 进程经 `cf` 写入或移除，且命名不得以 `BYOK_WATCH_` 开头；必填密钥列在 `descriptor.secrets`，可选 `previousSecret` 槽位独立声明在 `channel.auth`；密钥严禁流入 Host 内存、账本或模型 | Host 或模型受损时无法窃取供应商验签密钥伪造推送，也无法触碰模板系统密钥（ADR-058 D5）；`validateWatchProposal`（`@byok-sdk/watch-worker/host`）不会因未配置可选轮换旧槽而误拦正常建卡 | 下游在 `descriptor.secrets` 声明必填密钥名、在 `channel.auth.previousSecret` 声明可选轮换槽，由 Settings 页面的 custody 表单收集并下发；密钥轮换结束后调用 `deleteWatchSecret` 清除 `previousSecret` |
 | 推送去重必须在 `WatchHub` DO 进入 `stepCondition` 前通过确定性 `dedupeKey` 与有界 `push_dedupe` 表（`expires_at = Math.max(receivedAt, verifiedTs) + replayWindowSec * 1000`）完成，禁止修改 `watch-inbox.v1` 线协议或在 K8 层做推送去重 | 供应商 webhook 重试（含正向时钟偏斜下的重放）不会污染 `sustain`/`previous`/`cooldown` 状态机，且 `watch-inbox.v1` 与 Host `WatchInboxReader` 零破坏 | 下游在 `WatchPushChannel` 中为稳定事件 ID 供应商声明 `vendor_event_id` 并提取签过名的事件 ID；无稳定 ID 时声明 `canonical_payload_hash` 使用规范数值元组哈希 |
 | 同一 `(sourceId, params)` 的推送扇出上限 `WATCH_PUSH_FANOUT_MAX = 32` 必须在 `PUT /v1/watches/:id` 写入期以 `409 watch_push_fanout_limit` 强校验，禁止在推送求值期静默截断 | 单次推送恒在 10 ms CPU 与 ≤ 130 行写内评估全部匹配 Watch，且绝不静默漏报第 33 条 Watch | 下游在建卡期（插件 `validateWatchProposal`）与写入期（Worker `#put`）统一向上限对齐，超限时向 Owner 明确报错而非静默丢弃 |
 | `WatchHub` 在封存或等待恢复时必须以 `503 generation_sealed` 拒收推送且不写 `push_dedupe`/`inbox` | 旧代 `latestSeq` 严格冻结，新代恢复全量 Watch 后才接受事件（ADR-059 D5） | Host 写回全部 Watch 后调用 `resumeWatchGeneration`；供应商按 webhook 5xx 重试策略重投，下游测试覆盖封存、新代恢复和重试送达 |
@@ -313,7 +313,7 @@ export type WatchSourceBinding =
 | **保留 v1 顶层 `cadence`/`calendar`/`every`/`window` 为可选字段以兼容旧配置** | 形成双权威与非法中间态（推送 Watch 带 `every`，或拉取 Watch 漏 `calendar`），违反零稳态兼容垫片原则 |
 | **把供应商验签放进 `WatchHub` DO 内执行** | 互联网任意扫描或伪造请求都会唤起 DO，直接烧光用户每日 100,000 次 DO 请求免费额度；放在 Worker 边缘可在 0 DO 成本下拒收 |
 | **接受无签名、静态 Bearer/Query Token，或在入站时在线拉取远程 JWKS / 放行未绑定收件方的全局供应商公钥** | 静态令牌无正文完整性与防重放；入站拉远程 JWKS 引入 SSRF 与子请求/CPU 放大；未绑定收件方的全局公钥允许同供应商跨租户重放 |
-| **把可选轮换旧槽 `previousSecret` 放进 `descriptor.secrets`，或尝试用空串调用 `putWatchSecret` 清空** | `checkedConfig`（`packages/bot-collaboration/src/rules/watches.ts:137-139`）要求 `source.secrets` 全部就绪，会阻断正常建卡；`putWatchSecret`（`packages/watch-worker/src/custody.ts:301`）拒绝空串且模板升级保留 `secret_text`，必须独立槽位并经 `cf` 补齐 `deleteWatchSecret` |
+| **把可选轮换旧槽 `previousSecret` 放进 `descriptor.secrets`，或尝试用空串调用 `putWatchSecret` 清空** | `validateWatchProposal`（`@byok-sdk/watch-worker/host`；#3525 前为 `checkedConfig`）要求 `source.secrets` 全部就绪，会阻断正常建卡；`putWatchSecret` 拒绝空串且模板升级保留 `secret_text`，必须独立槽位并经 `cf` 补齐 `deleteWatchSecret` |
 | **在 `#ingestPush` 运行时静默截断超过 32 个匹配 Watch 的扇出** | 第 33 条 Watch 会静默漏报；在 `PUT /v1/watches/:id` 写入期以 `409 watch_push_fanout_limit` 失败关闭才是无静默丢失的正确边界 |
 | **在 SDK 中自动化管理 Cloudflare WAF 抵御推送 URL 公网刷量** | WAF 是账号级防护，不属于 Host 管理的 Worker 脚本与 secret，SDK 不代管；改为在用量声明中披露公网请求计入每日 10 万次 Worker 额度，泄漏时通过断开重连更换 `bindingId` URL 处置 |
 | **供应商 webhook 直连桌面 Host 或经云端中继再推给桌面** | 桌面 `listenLoopback` 不是认证（`docs/spec.md:36-58`）；离线时设备不可达；与 ADR-059 D6「仅出站读收件箱」直接冲突 |

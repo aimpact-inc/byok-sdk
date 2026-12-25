@@ -733,8 +733,8 @@ it('preserves ContextPack continuation, Switch v2 round-trip, recovery, format c
     expect(bench.bot.snapshot().turns[turn4Id]?.conclusion).toBe('succeeded');
     await flushAndCompactReportedTurns(bench);
 
-    // Format mismatch refusal: K8_FORMAT stays 11, mismatched versions throw HostStoreFormatError without mutating file bytes.
-    expect(K8_FORMAT).toBe(11);
+    // Format mismatch refusal: K8_FORMAT is 12 (#3525 watch extraction cutover), mismatched versions throw HostStoreFormatError without mutating file bytes.
+    expect(K8_FORMAT).toBe(12);
     const beforeBytes = readFileSync(ledgerPath);
     for (const wrong of [K8_FORMAT - 1, K8_FORMAT + 1]) {
       expect(() => new HostLedger(ledgerPath, tenant, { ...botLedgerOptions, expectedFormats: { k8: wrong } })).toThrow(HostStoreFormatError);

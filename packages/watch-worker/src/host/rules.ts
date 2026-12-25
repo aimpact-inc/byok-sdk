@@ -77,6 +77,8 @@ export interface WatchPendingWrite {
   readonly version: number;
   readonly config: WatchConfig;
   readonly targetState: WatchState;
+  readonly bindingId?: string;
+  readonly generation?: number;
   readonly cardId?: string;
   readonly createdAt: number;
 }

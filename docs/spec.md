@@ -6553,7 +6553,7 @@ never holds the K8 pass ([ADR-058](adr/ADR-0058-external-effect-tools.md) D2, #2
 - A card starts at most once; no exactly-once external effect is claimed. The
   synchronous `connector(id, action, draft, signal)` contract and
   `connectorTimeoutMs` are removed in the local Host and the hosted example.
-- Card run records persist under the current K8 ledger format (`K8_FORMAT = 11`)
+- Card run records persist under the current K8 ledger format (`K8_FORMAT = 12`)
   and hosted example store (`STORE_VERSION = 10`); earlier formats fail closed at
   open with no migrator.
 - The local Host replaces its outcome offer at run time with

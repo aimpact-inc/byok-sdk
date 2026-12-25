@@ -1,5 +1,15 @@
 [
   {
+    "id": "k8-ledger-v12-watch-extraction",
+    "impact": "breaking",
+    "acceptance": "reject",
+    "summary": "K8 ledger format 12 removes CollaborationState.watches and standing watch threads (#3525). Pre-extraction format 11 ledgers are refused at precheck and open with HostStoreFormatError without mutating file bytes and before watch.sqlite or WatchInboxReader starts; there is no migrator. Keep the previous ledger for rollback and open a new ledger path for this release.",
+    "migration": "docs/releases/next/3525-watch-plugin.md#price-watch-extracted-into-a-composable-plugin-3525",
+    "items": [
+      "store:bot-collaboration-ledger"
+    ]
+  },
+  {
     "id": "watch-extracted-from-core-and-protocol",
     "impact": "breaking",
     "summary": "Price watch is extracted from @byok-sdk/bot-collaboration and @byok-sdk/protocol/watch into the composable @byok-sdk/watch-worker plugin (#3525, ADR-0059, ADR-0063, ADR-0094). @byok-sdk/protocol/watch and all core watch types, state, commands, standing watch threads, and rules are removed; watch hits now enter the Bot main thread through the general authority: \"bot\" input API, and ContextBotWorkspace.watchSecrets is renamed to secrets.",

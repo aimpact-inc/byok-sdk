@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS watch_pending_writes (
   version INTEGER NOT NULL CHECK (version >= 1),
   config_json TEXT NOT NULL,
   target_state TEXT NOT NULL CHECK (target_state IN ('active', 'paused', 'removed')),
+  binding_id TEXT,
+  generation INTEGER CHECK (generation IS NULL OR generation >= 1),
   card_id TEXT,
   created_at INTEGER NOT NULL
 ) WITHOUT ROWID;
@@ -189,6 +191,8 @@ interface RawPendingWriteRow {
   version: number;
   config_json: string;
   target_state: WatchState;
+  binding_id: string | null;
+  generation: number | null;
   card_id: string | null;
   created_at: number;
 }
@@ -224,6 +228,8 @@ function toPendingWrite(row: RawPendingWriteRow): WatchPendingWrite {
     version: row.version,
     config: JSON.parse(row.config_json) as WatchConfig,
     targetState: row.target_state,
+    ...(row.binding_id === null ? {} : { bindingId: row.binding_id }),
+    ...(row.generation === null ? {} : { generation: row.generation }),
     ...(row.card_id === null ? {} : { cardId: row.card_id }),
     createdAt: row.created_at,
   };
@@ -469,8 +475,8 @@ export class WatchPluginStore {
     this.#tx(() => {
       this.#db.prepare(`
         INSERT OR REPLACE INTO watch_pending_writes
-          (watch_id, bot_id, action, version, config_json, target_state, card_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          (watch_id, bot_id, action, version, config_json, target_state, binding_id, generation, card_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         write.watchId,
         write.botId,
@@ -478,6 +484,8 @@ export class WatchPluginStore {
         write.version,
         JSON.stringify(write.config),
         write.targetState,
+        write.bindingId ?? null,
+        write.generation ?? null,
         write.cardId ?? null,
         write.createdAt,
       );
