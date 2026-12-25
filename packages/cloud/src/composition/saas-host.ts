@@ -485,9 +485,9 @@ function assertTenant(tenant: TenantId): void {
  * prove zero offer was appended to the device mailbox.
  *
  * Unknown/transport errors (including `TaskOfferAppendRefusedError` with a
- * non-admission cause), `DeviceRetiredError` (settled cancelled in cloud), and
- * post-append or conflict errors return false so freshly claimed task ownership
- * stays fail-closed.
+ * non-admission cause), `DeviceRetiredError` (device retired; offer rolled back
+ * with zero task committed), and post-append or conflict errors return false so
+ * freshly claimed task ownership stays fail-closed.
  */
 function isDeterministicPreCommitOfferRefusal(error: unknown): boolean {
   if (!isCloudError(error)) return false;

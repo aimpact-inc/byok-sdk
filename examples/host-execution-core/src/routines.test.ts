@@ -172,7 +172,7 @@ it('a timed-out hook cannot create a late occurrence and does not block another 
   await host.core.addRoutine(host.routine('held', { rule: { anchorMs: Date.now() + 1, everyMs: 86_400_000 } }));
   await host.core.addRoutine(host.routine('other', { rule: { anchorMs: Date.now() + 2, everyMs: 86_400_000 } }));
   await vi.advanceTimersByTimeAsync(60_001);
-  await host.server.wakes.pending(); await vi.advanceTimersByTimeAsync(0);
+  await host.server.wakes.pending(); await vi.advanceTimersByTimeAsync(1);
   expect(occurrences().map(row => row.routineId)).toEqual(['other']);
   const retryAt = (await host.server.wakes.pending()).find(wake => wake.lastError === 'wake_delivery_deadline_exceeded')!.retryAt!;
   release(); await vi.advanceTimersByTimeAsync(0);

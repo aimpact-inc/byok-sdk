@@ -63,29 +63,30 @@ async function mailboxTypes(harness: CloudHarness, deviceId: string): Promise<st
 
 describe('hosted per-task Agent memory selection (#614)', () => {
   describe.each([
-    ['agentMemoryCommit', 'agent-memory-commit-on-success', { agentMemoryCommit: 'on-success-if-advertised' as const }],
-    ['nativeSessions', 'native-sessions', { nativeSessions: { fromMs: 1, toMs: 2, ifAdvertised: true as const } }],
-  ] as const)('%s recorded retry', (field, capability, conditional) => {
+    ['agentMemoryCommit', 'agent-memory-commit-on-success', { agentMemoryCommit: 'on-success-if-advertised' as const }, 'on-success'],
+    ['nativeSessions', 'native-sessions', { nativeSessions: { fromMs: 1, toMs: 2, ifAdvertised: true as const } }, { fromMs: 1, toMs: 2 }],
+  ] as const)('%s single-commit retry', (field, capability, conditional, expectedValue) => {
     it.each([[false, false], [false, true], [true, false], [true, true]])(
-      'replays first admission (advertised=%s, capability changed=%s)', async (advertised, changed) => {
+      'rolls back failed offer cleanly and resolves retry against current capabilities (advertised=%s, capability changed=%s)', async (advertised, changed) => {
         const capabilities = [...BASE_CAPABILITIES, AGENT_MEMORY_SELECTION_CAPABILITY];
         const { harness, deviceId } = await deviceWith([...capabilities, ...(advertised ? [capability] : [])]);
         const input = { taskId: `conditional-retry-${field}`, deviceId, payload: { instruction: 'dream', target: { lane: 'harness' as const, harnessId: 'pi' as const, selection: { mode: 'device-default' as const } },
           terminalProjection: { mode: 'none' as const }, agentRef: AGENT_REF, session: { mode: 'fresh' as const },
           egressPolicy: POLICY, agentMemory: 'none' as const, ...conditional } };
-        const append = vi.spyOn(harness.core.mailbox, 'append').mockRejectedValueOnce(new Error('injected append failure'));
+        const accept = vi.spyOn(harness.stores.tasks, 'acceptOffer').mockRejectedValueOnce(new Error('injected append failure'));
         await expect(harness.cloud.submitAgentExecution(TENANT_A, input)).rejects.toMatchObject({ code: 'task_offer_append_refused' });
-        const recorded = await harness.cloud.readTaskOffer(TENANT_A, input.taskId);
-        expect(recorded).toMatchObject({ delivered: false });
+        expect(await harness.cloud.readTaskAttempt(TENANT_A, input.taskId)).toBeUndefined();
+        expect(await harness.cloud.readTaskOffer(TENANT_A, input.taskId)).toBeUndefined();
+        const advertisedOnRetry = advertised !== changed;
         await harness.stores.devices.recordCapabilities(TENANT_A, {
-          deviceId, harnesses: TEST_HARNESSES, capabilities: [...capabilities, ...((advertised !== changed) ? [capability] : [])],
+          deviceId, harnesses: TEST_HARNESSES, capabilities: [...capabilities, ...(advertisedOnRetry ? [capability] : [])],
         });
-        const readDevice = vi.spyOn(harness.stores.devices, 'get');
         const retried = await harness.cloud.submitAgentExecution(TENANT_A, input);
-        expect(retried.envelope.payload).toEqual(recorded!.payload);
-        expect((await harness.cloud.readTaskOffer(TENANT_A, input.taskId))!.delivered).toBe(true);
-        expect(append).toHaveBeenCalledTimes(2);
-        expect(readDevice).not.toHaveBeenCalled();
+        const offer = await harness.cloud.readTaskOffer(TENANT_A, input.taskId);
+        expect(offer).toMatchObject({ delivered: true, payload: retried.envelope.payload });
+        if (advertisedOnRetry) expect(offer!.payload[field]).toEqual(expectedValue);
+        else expect(offer!.payload).not.toHaveProperty(field);
+        expect(accept).toHaveBeenCalledTimes(2);
       });
   });
 

@@ -71,17 +71,29 @@ export function createTaskReadsApi({ root, controlPlane, options }: Dependencies
       if (receipt === undefined) return undefined;
       assertTaskContentPresent(taskId, receipt.body);
       const invalid = () => new ByokCloudError('coordination_input_invalid', `Task ${taskId} has an unreadable or mismatched immutable offer receipt.`);
-      let stored: { deviceId?: unknown; type?: unknown; payload?: unknown };
+      let stored: { deviceId?: unknown; type?: unknown; delivery?: unknown; payload?: unknown };
       try { stored = JSON.parse(receipt.body); } catch { throw invalid(); }
       if (stored === null || typeof stored !== 'object' || stored.deviceId !== attempt.deviceId ||
           stored.type !== 'task.offer') throw invalid();
       const parsed = TaskOfferPayloadSchema.safeParse(stored.payload);
       if (!parsed.success || JSON.stringify(parsed.data) !== JSON.stringify(stored.payload)) throw invalid();
       if (!sameAgentRef(parsed.data.agentRef, attempt.agentRef)) throw invalid();
-      const delivered = await stores.receipts.get(`task-offer-delivered:${messageId}`);
-      if (delivered !== undefined && delivered.body !== messageId) throw invalid();
-      return { taskId, deviceId: attempt.deviceId, messageId, type: 'task.offer', payload: parsed.data,
-        recordedAt: receipt.recordedAt, delivered: delivered !== undefined };
+      if (stored.delivery === undefined) {
+        throw new ByokCloudError(
+          'task_offer_receipt_legacy_unsupported',
+          `Task ${taskId} has a legacy pre-single-commit offer receipt whose mailbox delivery cannot be proven; drain or reset legacy pre-single-commit offers before upgrading.`,
+        );
+      }
+      if (stored.delivery !== 'atomic') throw invalid();
+      return {
+        taskId,
+        deviceId: attempt.deviceId,
+        messageId,
+        type: 'task.offer',
+        payload: parsed.data,
+        recordedAt: receipt.recordedAt,
+        delivered: true,
+      };
     },
 
     readTaskAttempt(tenant, taskId) {

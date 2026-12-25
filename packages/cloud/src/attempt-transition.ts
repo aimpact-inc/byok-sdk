@@ -67,7 +67,7 @@ export type StoredAttemptDecision =
       readonly status: TaskAttemptStatus;
       readonly terminalCause: string | null;
     }
-  | { readonly decision: 'replay' }
+  | { readonly decision: 'replay'; readonly redacted?: true }
   | { readonly decision: 'refuse'; readonly refusal: AttemptRefusal }
   | { readonly decision: 'corrupt_receipt' };
 
@@ -272,7 +272,7 @@ function decideRedactedAttempt(
       if (holder !== null && holder !== command.executor && command.report.kind !== 'declined') {
         return { decision: 'refuse', refusal: 'ExecutorMismatch' };
       }
-      return { decision: 'replay' };
+      return { decision: 'replay', redacted: true };
     }
   }
 }

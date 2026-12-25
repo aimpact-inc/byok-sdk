@@ -1575,14 +1575,17 @@ call the same port. Real OS-sleep timing is not measured by the fake-clock test.
 Hosts can pre-persist one execution identity and pass caller taskId with an
 explicit device to ordinary/fresh-Agent dispatch. Concurrent same-id calls are
 excluded within one facade. The kernel readTaskOffer and facade tasks.offer
-validate immutable executable offer receipt and delivered marker; tasks.get
+validate the immutable single-commit executable offer receipt (failing closed on
+pre-single-commit receipts lacking atomic delivery provenance); tasks.get
 already includes canonical terminal results, tasks.cancel invokes kernel cancel.
 A duplicate dispatch remains a conflict and requires exact host-binding readback;
 missing authority is not success. No transport seq, recovered promise, consumer
 ACK or management HTTP endpoint is invented. Hosts separately persist cancellation
-intent and bind host-only message context. A false delivered marker does not
-prove mailbox append never happened. End-to-end consumer/provider recovery and
-Postgres generic receipt retention remain separate boundaries.
+intent and bind host-only message context. Offer acceptance commits attempt,
+receipt, optional sealed blob reference, and mailbox row in one transaction;
+transport or lost-response failures still require authoritative readTaskOffer
+readback. End-to-end consumer/provider recovery and Postgres generic receipt
+retention remain separate boundaries.
 
 This new persistence/API authority belongs to the 0.17.0 MINOR candidate and is
 not part of the published 0.16.0 contract. A version bump is not publication.
@@ -5419,9 +5422,12 @@ any admission side effect; without one the cloud throws `ByokCloudError`
 submission until registration is restored; it does not clear persisted
 cancellation or message evidence. A result-document execution without messageEgress
 needs neither that consumer nor message context. Context without messageEgress is
-rejected. Partial initial admission can recover using exactly the
-persisted input, including any selected server-held context. Changed context cannot reuse
-the execution identity. This does not authorize a new execution after failure.
+rejected. Offer acceptance commits the task attempt, offer receipt, optional
+Agent message binding, sealed ciphertext reference, and mailbox row in one atomic
+store transaction; a failed submission rolls back completely with no partial
+attempt or receipt left behind, so a retry with the persisted input submits
+cleanly without replay-repair. This does not authorize a new execution after an
+already-committed submission.
 
 ### Embedded per-task event feed
 

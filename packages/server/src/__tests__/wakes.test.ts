@@ -100,7 +100,7 @@ describe('embedded wakes', () => {
     await server.wakes.schedule({ dedupKey: 'stuck', availableAt: NOW - 2 });
     await server.wakes.schedule({ dedupKey: 'next', availableAt: NOW - 1 }); await flush(server);
     expect(seen.map(w => w.dedupKey)).toEqual(['stuck']);
-    await vi.advanceTimersByTimeAsync(60000); await flush(server);
+    await vi.advanceTimersByTimeAsync(60000); await vi.advanceTimersByTimeAsync(1); await flush(server);
     expect(signal.aborted).toBe(true); expect(seen.map(w => w.dedupKey)).toEqual(['stuck', 'next']);
     expect(await server.wakes.pending()).toEqual([expect.objectContaining({ dedupKey: 'stuck', state: 'queued', deliveries: 1,
       availableAt: NOW - 2, retryAt: NOW + 120000, lastError: 'wake_delivery_deadline_exceeded' })]);

@@ -216,6 +216,39 @@ export async function pinReferencesInTransaction(
   return Object.freeze(outcomes);
 }
 
+/**
+ * Locks one manifest row `FOR UPDATE` inside the caller's transaction, checks
+ * that it is `committed` with the declared `byteSize` and `contentType`, and
+ * pins one reference. Returns `false` (writing nothing) on any mismatch.
+ */
+export async function pinValidatedReferenceInTransaction(
+  client: PoolClient,
+  tenant: TenantId,
+  ref: {
+    readonly hash: ContentHash;
+    readonly byteSize: bigint;
+    readonly contentType: string;
+    readonly refKind: string;
+  },
+  refId: string,
+  now: string,
+): Promise<boolean> {
+  const row = await lockManifestRow(client, tenant, ref.hash);
+  if (
+    row === undefined ||
+    row.state !== 'committed' ||
+    BigInt(row.byte_size) !== ref.byteSize ||
+    row.content_type !== ref.contentType
+  ) {
+    return false;
+  }
+  const inserted = await insertReferenceRows(client, tenant, ref.hash, [{ refKind: ref.refKind, refId }], now);
+  if (inserted > 0 || !(await refCountMatches(client, tenant, ref.hash, row.ref_count))) {
+    await recountReferences(client, tenant, ref.hash, now);
+  }
+  return true;
+}
+
 export class PostgresObjectStore implements ObjectStore {
   readonly #pool: Pool;
   readonly #clock: Clock;

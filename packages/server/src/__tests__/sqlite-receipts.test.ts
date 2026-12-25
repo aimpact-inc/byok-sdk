@@ -4,11 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createMutableClock, tenantId } from '@byok-sdk/core';
-import { createByokCloud, createHmacTokenSigner, createWebCrypto, fullCapabilityDeclaration, AgentExecutionInputSchema } from '@byok-sdk/cloud';
+import { ByokCoreError, createMutableClock, tenantId } from '@byok-sdk/core';
+import { createByokCloud, createHmacTokenSigner, createWebCrypto, fullCapabilityDeclaration, AgentExecutionInputSchema, TaskOfferAppendRefusedError } from '@byok-sdk/cloud';
 import { createEnvelope } from '@byok-sdk/protocol';
 import { handleInboundEnvelope } from '../../../cloud/src/inbound';
+import { taskOfferMessageId } from '../../../cloud/src/offer-identity';
 import { tenantStoresFor } from '../../../cloud/src/tenant-stores';
+import { submitFrozen } from '../execution-core/submit';
 import { SqliteOwnershipError } from '../sqlite-support';
 import { openSqliteStores } from './cloud/support/open-sqlite-cloud';
 import { TEST_AGENT_REF, TEST_SESSION_REF } from './test-support';
@@ -101,15 +103,19 @@ describe('SQLite receipt recovery', () => {
       faults.push("CREATE TEMP TRIGGER fail_recurring_append BEFORE INSERT ON main.mailbox_message BEGIN SELECT RAISE(ABORT, 'injected recurring append'); END;");
       runtime = open();
       await expect(runtime.cloud.submitAgentExecution(tenant, JSON.parse(persistedInput))).rejects.toThrow('injected recurring append');
-      expect(await runtime.cloud.readTaskOffer(tenant, taskId)).toMatchObject({ delivered: false });
+      // Single-commit rollback: zero partial attempt, offer receipt, message binding, or mailbox row.
+      expect(await runtime.cloud.readTaskAttempt(tenant, taskId)).toBeUndefined();
+      expect(await runtime.cloud.readTaskOffer(tenant, taskId)).toBeUndefined();
+      expect(await runtime.stores.cloud.receipts.get(tenant, `agent-message-offer:${deviceId}:${taskId}`)).toBeUndefined();
+      expect((await runtime.stores.core.mailbox.readAfter(tenant, { deviceId, afterSeq: 0 })).messages).toEqual([]);
       await runtime.stores.close();
       faults.length = 0;
       runtime = open();
-      await expect(runtime.cloud.submitAgentExecution(tenant, { ...execution,
-        agentMessageContext: { destinationBinding: 'different' } })).rejects.toThrow();
       await runtime.cloud.submitAgentExecution(tenant, JSON.parse(persistedInput));
       expect(await runtime.cloud.readTaskOffer(tenant, taskId)).toMatchObject({ delivered: true, payload: execution.payload });
       expect((await runtime.stores.core.mailbox.readAfter(tenant, { deviceId, afterSeq: 0 })).messages).toHaveLength(1);
+      await expect(runtime.cloud.submitAgentExecution(tenant, { ...execution,
+        agentMessageContext: { destinationBinding: 'different' } })).rejects.toMatchObject({ code: 'agent_task_already_exists' });
 
       await runtime.stores.close();
       faults.push("CREATE TEMP TRIGGER fail_message_finalize BEFORE UPDATE OF terminal_body ON main.agent_message_admission BEGIN SELECT RAISE(ABORT, 'injected finalize fault'); END;");
@@ -236,8 +242,8 @@ describe('SQLite receipt recovery', () => {
     check.close();
   });
 
-  it('preserves immutable offer before failed append and resumes only the original payload', async () => {
-    const { open, path } = fixture(); let runtime = open();
+  it('rolls back the entire offer on failed mailbox append and commits cleanly on retry', async () => {
+    const { open } = fixture(); let runtime = open();
     await runtime.stores.close();
     faults.push("CREATE TEMP TRIGGER fail_append BEFORE INSERT ON main.mailbox_message BEGIN SELECT RAISE(ABORT, 'injected append failure'); END;");
     runtime = open();
@@ -247,35 +253,26 @@ describe('SQLite receipt recovery', () => {
         devicePublicKey: 'key', proofKeyId: 'proof', proofKeyEpoch: 1, expectedDeviceDigest: null });
       await runtime.stores.cloud.devices.recordCapabilities(tenant, { deviceId, harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default', 'byok-profile'], effort: false } }, { id: 'codex', capabilities: { selectionModes: ['device-default'], effort: false } }, { id: 'claude', capabilities: { selectionModes: ['device-default'], effort: false } }], capabilities: ['agent-home-contract'] });
       await expect(runtime.cloud.enqueueAgentOffer(tenant, deviceId, input)).rejects.toMatchObject({
-        code: 'task_offer_append_refused', taskId: input.taskId, cause: expect.objectContaining({ message: expect.stringContaining('injected append failure') }) });
-      expect(await runtime.cloud.readTaskOffer(tenant, input.taskId)).toMatchObject({ delivered: false, payload });
+        code: 'task_offer_append_refused',
+        taskId: input.taskId,
+        message: expect.stringContaining('indeterminate'),
+        cause: expect.objectContaining({ message: expect.stringContaining('injected append failure') }),
+      });
+      expect(await runtime.cloud.readTaskAttempt(tenant, input.taskId)).toBeUndefined();
+      expect(await runtime.cloud.readTaskOffer(tenant, input.taskId)).toBeUndefined();
+      expect((await runtime.stores.core.mailbox.readAfter(tenant, { deviceId, afterSeq: 0 })).messages).toEqual([]);
       await runtime.stores.close();
       faults.length = 0;
       runtime = open();
-      await expect(runtime.cloud.enqueueAgentOffer(tenant, deviceId, { ...input, payload: { ...payload, instruction: 'changed' } })).rejects.toMatchObject({ code: 'coordination_input_invalid' });
-      await runtime.cloud.enqueueAgentOffer(tenant, deviceId, input);
+      const committed = await runtime.cloud.enqueueAgentOffer(tenant, deviceId, input);
+      expect(await runtime.cloud.readTaskOffer(tenant, input.taskId)).toMatchObject({
+        delivered: true,
+        messageId: committed.envelope.id,
+        payload,
+      });
+      expect(await runtime.stores.cloud.receipts.get(tenant, `task-offer-delivered:${committed.envelope.id}`)).toBeUndefined();
       expect((await runtime.stores.core.mailbox.readAfter(tenant, { deviceId, afterSeq: 0 })).messages).toHaveLength(1);
-    } finally { await runtime.stores.close(); }
-  });
-
-  it('resumes the same mailbox row after append but before delivered receipt commit', async () => {
-    const { open, path } = fixture(); let runtime = open();
-    await runtime.stores.close();
-    faults.push("CREATE TEMP TRIGGER fail_delivered BEFORE INSERT ON main.request_receipt WHEN NEW.key LIKE 'task-offer-delivered:%' BEGIN SELECT RAISE(ABORT, 'injected delivered failure'); END;");
-    runtime = open();
-    const input = { taskId: 'post-append', payload };
-    try {
-      await runtime.stores.cloud.devices.register(tenant, { deviceId, productId: 'probe', deviceName: 'fixture',
-        devicePublicKey: 'key', proofKeyId: 'proof', proofKeyEpoch: 1, expectedDeviceDigest: null });
-      await runtime.stores.cloud.devices.recordCapabilities(tenant, { deviceId, harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default', 'byok-profile'], effort: false } }, { id: 'codex', capabilities: { selectionModes: ['device-default'], effort: false } }, { id: 'claude', capabilities: { selectionModes: ['device-default'], effort: false } }], capabilities: ['agent-home-contract'] });
-      await expect(runtime.cloud.enqueueAgentOffer(tenant, deviceId, input)).rejects.toThrow('injected delivered failure');
-      const before = (await runtime.stores.core.mailbox.readAfter(tenant, { deviceId, afterSeq: 0 })).messages;
-      expect(before).toHaveLength(1);
-      await runtime.stores.close();
-      faults.length = 0;
-      runtime = open();
-      await runtime.cloud.enqueueAgentOffer(tenant, deviceId, input);
-      expect((await runtime.stores.core.mailbox.readAfter(tenant, { deviceId, afterSeq: 0 })).messages).toEqual(before);
+      await expect(runtime.cloud.enqueueAgentOffer(tenant, deviceId, { ...input, payload: { ...payload, instruction: 'changed' } })).rejects.toMatchObject({ code: 'agent_task_already_exists' });
     } finally { await runtime.stores.close(); }
   });
 
@@ -337,14 +334,93 @@ describe('SQLite receipt recovery', () => {
         await expect(runtime.cloud.readTaskOffer(tenant, taskId)).rejects.toMatchObject({ code: 'coordination_input_invalid' });
         await runtime.stores.close();
       }
-      const reset = new DatabaseSync(path);
-      try {
-        reset.prepare('UPDATE request_receipt SET body = ? WHERE tenant_id = ? AND key = ?').run(body, tenant, key);
-        reset.prepare('UPDATE request_receipt SET body = ? WHERE tenant_id = ? AND key = ?').run('wrong-id', tenant, `task-offer-delivered:${enqueued.envelope.id}`);
-      } finally { reset.close(); }
       runtime = open();
-      await expect(runtime.cloud.readTaskOffer(tenant, taskId)).rejects.toMatchObject({ code: 'coordination_input_invalid' });
     } finally { await runtime.stores.close(); }
+  });
+
+  it('fails closed on legacy pre-single-commit partial offer receipts in readTaskOffer and submitFrozen', async () => {
+    const { open, path } = fixture(); let runtime = open();
+    const taskId = 'legacy-partial-offer';
+    const executionInput = AgentExecutionInputSchema.parse({
+      taskId,
+      deviceId,
+      payload: {
+        agentRef: TEST_AGENT_REF,
+        session: { mode: 'fresh' },
+        instruction: 'legacy partial offer',
+        target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } },
+        egressPolicy: {
+          policyRevision: 'policy-v1',
+          activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 262144 },
+          reliable: { maxPendingEventsPerAgent: 10, maxPendingBytesPerAgent: 4096, maxPendingBytesPerTenant: 8192 },
+          transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
+        },
+        terminalProjection: { mode: 'none' },
+      },
+    });
+    try {
+      await runtime.stores.cloud.devices.register(tenant, { deviceId, productId: 'probe', deviceName: 'fixture',
+        devicePublicKey: 'key', proofKeyId: 'proof', proofKeyEpoch: 1, expectedDeviceDigest: null });
+      await runtime.stores.cloud.devices.recordCapabilities(tenant, {
+        deviceId,
+        harnesses: [{ id: 'claude', capabilities: { selectionModes: ['device-default'], effort: false } }],
+        capabilities: ['agent-home-contract'],
+      });
+      // Construct an exact pre-D2 partial offer: attempt row + legacy `task-offer:`
+      // receipt (lacking `delivery: 'atomic'`) + empty mailbox.
+      await runtime.stores.cloud.tasks.reserveAgentOffer(tenant, { taskId, deviceId, agentRef: TEST_AGENT_REF });
+      const messageId = await taskOfferMessageId(tenant, taskId, deviceId, TEST_AGENT_REF, (bytes) => createWebCrypto().sha256(bytes));
+      const legacyOfferKey = `task-offer:${messageId}`;
+      const legacyReceiptBody = JSON.stringify({
+        deviceId,
+        type: 'task.offer',
+        payload: executionInput.payload,
+      });
+      await runtime.stores.cloud.receipts.record(tenant, { key: legacyOfferKey, body: legacyReceiptBody });
+      expect((await runtime.stores.core.mailbox.readAfter(tenant, { deviceId, afterSeq: 0 })).messages).toEqual([]);
+
+      await expect(runtime.cloud.readTaskOffer(tenant, taskId)).rejects.toMatchObject({
+        code: 'task_offer_receipt_legacy_unsupported',
+      });
+      const beforeSubmit = vi.fn(() => true);
+      await expect(
+        submitFrozen(
+          {
+            submit: (input) => runtime.cloud.submitAgentExecution(tenant, input),
+            offer: (id) => runtime.cloud.readTaskOffer(tenant, id),
+          },
+          executionInput,
+          beforeSubmit,
+        ),
+      ).rejects.toMatchObject({ code: 'task_offer_receipt_legacy_unsupported' });
+      expect(beforeSubmit).not.toHaveBeenCalled();
+
+      // A tampered non-'atomic' delivery value fails closed as corrupt evidence.
+      await runtime.stores.close();
+      const tamper = new DatabaseSync(path);
+      try {
+        tamper
+          .prepare('UPDATE request_receipt SET body = ? WHERE tenant_id = ? AND key = ?')
+          .run(JSON.stringify({ deviceId, type: 'task.offer', delivery: 'legacy', payload: executionInput.payload }), tenant, legacyOfferKey);
+      } finally { tamper.close(); }
+      runtime = open();
+      await expect(runtime.cloud.readTaskOffer(tenant, taskId)).rejects.toMatchObject({
+        code: 'coordination_input_invalid',
+      });
+    } finally { await runtime.stores.close(); }
+  });
+
+  it('distinguishes guaranteed rollback vs indeterminate commit wording in TaskOfferAppendRefusedError', () => {
+    const quotaError = new TaskOfferAppendRefusedError('task-quota', new ByokCoreError('storage_quota_exceeded', 'quota full'));
+    expect(quotaError.message).toContain('no attempt or mailbox row was committed');
+
+    const entitlementError = new TaskOfferAppendRefusedError('task-entitlement', new ByokCoreError('storage_entitlement_missing', 'missing'));
+    expect(entitlementError.message).toContain('no attempt or mailbox row was committed');
+
+    const transportError = new TaskOfferAppendRefusedError('task-transport', new Error('ECONNRESET'));
+    expect(transportError.message).toContain('indeterminate');
+    expect(transportError.message).toContain('readTaskOffer');
+    expect(transportError.message).not.toContain('no attempt or mailbox row was committed');
   });
 
 });

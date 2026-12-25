@@ -401,7 +401,7 @@ describe('hosted Agent-home contract', () => {
     ).rejects.toMatchObject({ name: 'ByokCloudError', code: 'agent_capability_missing' });
   });
 
-  it('keeps a reserved Agent attempt retryable when mailbox append fails', async () => {
+  it('rolls back an offer cleanly when acceptOffer fails so the same taskId stays retryable', async () => {
     const harness = createHarness();
     const device = await harness.pairDevice(TENANT_A);
     await harness.stores.devices.recordCapabilities(TENANT_A, {
@@ -409,7 +409,7 @@ describe('hosted Agent-home contract', () => {
       harnesses: TEST_HARNESSES,
       capabilities: [AGENT_HOME_CONTRACT_CAPABILITY],
     });
-    vi.spyOn(harness.core.mailbox, 'append').mockRejectedValueOnce(new Error('mailbox unavailable'));
+    vi.spyOn(harness.stores.tasks, 'acceptOffer').mockRejectedValueOnce(new Error('mailbox unavailable'));
 
     await expect(
       harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
@@ -421,10 +421,7 @@ describe('hosted Agent-home contract', () => {
       taskId: 'agent-mailbox-failure',
       cause: new Error('mailbox unavailable'),
     });
-    await expect(harness.cloud.readTaskAttempt(TENANT_A, 'agent-mailbox-failure')).resolves.toMatchObject({
-      status: 'offered',
-      agentRef: AGENT_REF,
-    });
+    await expect(harness.cloud.readTaskAttempt(TENANT_A, 'agent-mailbox-failure')).resolves.toBeUndefined();
     await expect(
       harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
         taskId: 'agent-mailbox-failure',

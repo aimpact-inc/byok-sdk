@@ -12,13 +12,24 @@ import {
   type TaskAttemptCounts,
   type TaskAttemptListQuery,
   type TaskAttemptPage,
+  type TaskAttemptSettleInput,
+  type TaskAttemptSettleResult,
   type TaskAttemptStatus,
   type TaskAttemptStore,
+  type TaskOfferAcceptInput,
+  type TaskOfferAcceptResult,
   type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { DatabaseSync } from 'node:sqlite';
 import type { SqliteCoordinator } from './coordinator.js';
+import { appendMailbox, type MailboxQuota } from './mailbox.js';
+import { pinValidatedReferenceInTransaction } from './objects.js';
+
+/** Internal sentinel used inside `coordinator.transaction` to force SQLite ROLLBACK while returning a typed refusal. */
+class RollbackOutcome<T> {
+  constructor(readonly outcome: T) {}
+}
 
 type StoreAgentRef = TaskAttempt['agentRef'];
 type StoredClaimedExecutor = NonNullable<TaskAttempt['claimedExecutor']>;
@@ -89,11 +100,72 @@ export function readTerminalReceiptBody(db: DatabaseSync, tenant: TenantId, task
 }
 
 export class SqliteTaskAttemptStore implements TaskAttemptStore {
+  readonly #deleteAgentMessageDraft: ((tenant: TenantId, taskId: string) => void) | undefined;
+
   constructor(
     private readonly coordinator: SqliteCoordinator,
     private readonly clock: Clock,
+    private readonly quota: MailboxQuota,
     private readonly parseTerminalReceipt?: TerminalReceiptParser,
-  ) {}
+    deleteAgentMessageDraft?: (tenant: TenantId, taskId: string) => void,
+  ) {
+    this.#deleteAgentMessageDraft = deleteAgentMessageDraft;
+  }
+
+  async acceptOffer(tenant: TenantId, input: TaskOfferAcceptInput): Promise<TaskOfferAcceptResult> {
+    try {
+      return await this.coordinator.transaction(async (db): Promise<TaskOfferAcceptResult> => {
+        const now = this.#now();
+        const inserted = db.prepare(
+          `INSERT OR IGNORE INTO task_attempt
+           (tenant_id, task_id, device_id, agent_ref_json, status, offered_at, updated_at)
+           VALUES (?, ?, ?, ?, 'offered', ?, ?)`,
+        ).run(tenant, input.taskId, input.deviceId, JSON.stringify(input.agentRef), now, now);
+        if (Number(inserted.changes) === 0) {
+          const existing = readTask(db, tenant, input.taskId)!;
+          const mismatch =
+            existing.deviceId !== input.deviceId ||
+            existing.agentRef.agentId !== input.agentRef.agentId ||
+            existing.agentRef.profileRevision !== input.agentRef.profileRevision;
+          throw new RollbackOutcome<TaskOfferAcceptResult>({
+            outcome: 'conflict',
+            reason: mismatch ? 'agent_ref_mismatch' : 'already_exists',
+            attempt: existing,
+          });
+        }
+        if (
+          input.ciphertextRef !== undefined &&
+          !pinValidatedReferenceInTransaction(db, tenant, input.ciphertextRef, input.taskId, now)
+        ) {
+          throw new RollbackOutcome<TaskOfferAcceptResult>({ outcome: 'invalid_ciphertext' });
+        }
+        db.prepare(
+          `INSERT INTO request_receipt (tenant_id, key, body, recorded_at) VALUES (?, ?, ?, ?)`,
+        ).run(tenant, input.offerReceipt.key, input.offerReceipt.body, now);
+        if (input.agentMessageOfferReceipt !== undefined) {
+          db.prepare(
+            `INSERT INTO request_receipt (tenant_id, key, body, recorded_at) VALUES (?, ?, ?, ?)`,
+          ).run(tenant, input.agentMessageOfferReceipt.key, input.agentMessageOfferReceipt.body, now);
+        }
+        const existed = db.prepare(
+          `SELECT 1 FROM mailbox_message WHERE tenant_id = ? AND device_id = ? AND message_id = ?`,
+        ).get(tenant, input.deviceId, input.messageId) !== undefined;
+        const message = await appendMailbox(db, this.clock, this.quota, tenant, {
+          admission: 'limited',
+          deviceId: input.deviceId,
+          messageId: input.messageId,
+          materialize: input.materialize,
+        });
+        if (existed) {
+          throw new Error(`Mailbox already holds offer message ${input.messageId} for new task ${input.taskId}.`);
+        }
+        return { outcome: 'accepted', attempt: readTask(db, tenant, input.taskId)!, message };
+      });
+    } catch (error) {
+      if (error instanceof RollbackOutcome) return error.outcome as TaskOfferAcceptResult;
+      throw error;
+    }
+  }
 
   reserveAgentOffer(
     tenant: TenantId,
@@ -264,85 +336,130 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
     });
   }
 
-  applyCommand(
+  async applyCommand(
     tenant: TenantId,
     input: TaskAttemptCommandInput,
   ): Promise<TaskAttemptCommandResult | undefined> {
-    return this.coordinator.transaction((db): TaskAttemptCommandResult | undefined => {
-      const existing = readTask(db, tenant, input.taskId);
-      if (existing === undefined) return undefined;
-      const receiptBody = readTerminalReceiptBody(db, tenant, input.taskId);
-      const parser = input.parseTerminalReceipt ?? this.parseTerminalReceipt;
-      const decisionOptions = {
-        ...(parser === undefined ? {} : { parseTerminalReceipt: parser }),
-        ...(input.type === 'settle'
-          ? {
-              proposedTerminalReceiptBody: input.terminalReceiptBody,
-              ...(input.terminalCause === undefined ? {} : { installationTerminalCause: input.terminalCause }),
-              ...(input.terminalBodySha256 === undefined ? {} : { terminalBodySha256: input.terminalBodySha256 }),
-              ...(input.reportSha256 === undefined ? {} : { reportSha256: input.reportSha256 }),
-            }
-          : {}),
-      };
-      const decided = decideStoredAttempt(existing, receiptBody, input, decisionOptions);
-      if (decided.decision === 'corrupt_receipt') return { decision: 'corrupt_receipt', attempt: existing };
-      if (decided.decision === 'refuse') return { decision: 'refuse', refusal: decided.refusal, attempt: existing };
-      if (decided.decision === 'replay') return { decision: 'replay', attempt: existing };
+    try {
+      return await this.coordinator.transaction(
+        (db): TaskAttemptCommandResult | undefined => {
+          const existing = readTask(db, tenant, input.taskId);
+          if (existing === undefined) return undefined;
+          const receiptBody = readTerminalReceiptBody(db, tenant, input.taskId);
+          const parser = input.parseTerminalReceipt ?? this.parseTerminalReceipt;
+          const decisionOptions = {
+            ...(parser === undefined ? {} : { parseTerminalReceipt: parser }),
+            ...(input.type === 'settle'
+              ? {
+                  proposedTerminalReceiptBody: input.terminalReceiptBody,
+                  ...(input.terminalCause === undefined ? {} : { installationTerminalCause: input.terminalCause }),
+                  ...(input.terminalBodySha256 === undefined ? {} : { terminalBodySha256: input.terminalBodySha256 }),
+                  ...(input.reportSha256 === undefined ? {} : { reportSha256: input.reportSha256 }),
+                }
+              : {}),
+          };
+          const decided = decideStoredAttempt(existing, receiptBody, input, decisionOptions);
+          if (decided.decision === 'corrupt_receipt') return { decision: 'corrupt_receipt', attempt: existing };
+          if (decided.decision === 'refuse') return { decision: 'refuse', refusal: decided.refusal, attempt: existing };
+          if (decided.decision === 'replay') {
+            return {
+              decision: 'replay',
+              attempt: existing,
+              ...(decided.redacted === true ? { redacted: true as const } : {}),
+            };
+          }
 
-      const now = this.#now();
-      switch (input.type) {
-        case 'claim': {
-          const updated = db.prepare(
-            `UPDATE task_attempt SET owner_device_id = ?, claimed_harness_id = ?, claimed_runtime_capabilities_json = ?,
-              status = 'claimed', claimed_at = ?, updated_at = ?
-             WHERE tenant_id = ? AND task_id = ? AND owner_device_id IS NULL AND status = 'offered'`,
-          ).run(
-            input.by,
-            input.executor,
-            input.capabilities === undefined ? null : JSON.stringify(input.capabilities),
-            now,
-            now,
-            tenant,
-            input.taskId,
-          );
-          if (Number(updated.changes) === 0) {
-            return { decision: 'refuse', refusal: 'AlreadyClaimed', attempt: readTask(db, tenant, input.taskId)! };
-          }
-          break;
-        }
-        case 'start':
-          db.prepare(
-            `UPDATE task_attempt SET status = 'running', updated_at = ?
-             WHERE tenant_id = ? AND task_id = ?`,
-          ).run(now, tenant, input.taskId);
-          break;
-        case 'settle': {
-          const inserted = db.prepare(
-            `INSERT INTO request_receipt (tenant_id, key, body, recorded_at) VALUES (?, ?, ?, ?)
-             ON CONFLICT (tenant_id, key) DO NOTHING`,
-          ).run(tenant, terminalReceiptKey(input.taskId), input.terminalReceiptBody, now);
-          let effective = decided;
-          if (receiptBody === undefined && Number(inserted.changes) === 0) {
-            const winningBody = readTerminalReceiptBody(db, tenant, input.taskId);
-            if (winningBody === undefined) return { decision: 'corrupt_receipt', attempt: existing };
-            const redecided = decideStoredAttempt(existing, winningBody, input, decisionOptions);
-            if (redecided.decision === 'corrupt_receipt') return { decision: 'corrupt_receipt', attempt: existing };
-            if (redecided.decision === 'refuse') {
-              return { decision: 'refuse', refusal: redecided.refusal, attempt: existing };
+          const now = this.#now();
+          switch (input.type) {
+            case 'claim': {
+              const updated = db.prepare(
+                `UPDATE task_attempt SET owner_device_id = ?, claimed_harness_id = ?, claimed_runtime_capabilities_json = ?,
+                  status = 'claimed', claimed_at = ?, updated_at = ?
+                 WHERE tenant_id = ? AND task_id = ?
+                   AND owner_device_id IS NULL
+                   AND cancellation_requested_at IS NULL
+                   AND status IN ('offered', 'cancel_requested')`,
+              ).run(
+                input.by,
+                input.executor,
+                input.capabilities === undefined ? null : JSON.stringify(input.capabilities),
+                now,
+                now,
+                tenant,
+                input.taskId,
+              );
+              if (Number(updated.changes) === 0) {
+                return { decision: 'refuse', refusal: 'AlreadyClaimed', attempt: readTask(db, tenant, input.taskId)! };
+              }
+              break;
             }
-            if (redecided.decision === 'replay') return { decision: 'replay', attempt: existing };
-            effective = redecided;
+            case 'start':
+              db.prepare(
+                `UPDATE task_attempt SET status = 'running', updated_at = ?
+                 WHERE tenant_id = ? AND task_id = ?`,
+              ).run(now, tenant, input.taskId);
+              break;
+            case 'settle': {
+              const inserted = db.prepare(
+                `INSERT INTO request_receipt (tenant_id, key, body, recorded_at) VALUES (?, ?, ?, ?)
+                 ON CONFLICT (tenant_id, key) DO NOTHING`,
+              ).run(tenant, terminalReceiptKey(input.taskId), input.terminalReceiptBody, now);
+              let effective = decided;
+              if (receiptBody === undefined && Number(inserted.changes) === 0) {
+                const winningBody = readTerminalReceiptBody(db, tenant, input.taskId);
+                if (winningBody === undefined) return { decision: 'corrupt_receipt', attempt: existing };
+                const redecided = decideStoredAttempt(existing, winningBody, input, decisionOptions);
+                if (redecided.decision === 'corrupt_receipt') return { decision: 'corrupt_receipt', attempt: existing };
+                if (redecided.decision === 'refuse') {
+                  return { decision: 'refuse', refusal: redecided.refusal, attempt: existing };
+                }
+                if (redecided.decision === 'replay') {
+                  return {
+                    decision: 'replay',
+                    attempt: existing,
+                    ...(redecided.redacted === true ? { redacted: true as const } : {}),
+                  };
+                }
+                effective = redecided;
+              }
+              const wroteNewReceipt = receiptBody === undefined && Number(inserted.changes) === 1;
+              if (
+                wroteNewReceipt &&
+                input.ciphertextRef !== undefined &&
+                !pinValidatedReferenceInTransaction(db, tenant, input.ciphertextRef, input.taskId, now)
+              ) {
+                throw new RollbackOutcome<TaskAttemptCommandResult>({
+                  decision: 'invalid_ciphertext',
+                  attempt: existing,
+                });
+              }
+              db.prepare(
+                `UPDATE task_attempt SET status = ?, terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
+                   archive_after = COALESCE(archive_after, terminal_at, ?), updated_at = ?
+                 WHERE tenant_id = ? AND task_id = ?`,
+              ).run(effective.status, effective.terminalCause, now, now, now, tenant, input.taskId);
+              break;
+            }
           }
-          db.prepare(
-            `UPDATE task_attempt SET status = ?, terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
-               archive_after = COALESCE(archive_after, terminal_at, ?), updated_at = ?
-             WHERE tenant_id = ? AND task_id = ?`,
-          ).run(effective.status, effective.terminalCause, now, now, now, tenant, input.taskId);
-          break;
-        }
-      }
-      return { decision: 'commit', attempt: readTask(db, tenant, input.taskId)! };
-    });
+          return { decision: 'commit', attempt: readTask(db, tenant, input.taskId)! };
+        },
+        (result) => {
+          if (input.type === 'settle' && result?.decision === 'commit') {
+            this.#deleteAgentMessageDraft?.(tenant, input.taskId);
+          }
+        },
+      );
+    } catch (error) {
+      if (error instanceof RollbackOutcome) return error.outcome as TaskAttemptCommandResult;
+      throw error;
+    }
+  }
+
+  settleAttempt(
+    tenant: TenantId,
+    input: TaskAttemptSettleInput,
+  ): Promise<TaskAttemptSettleResult | undefined> {
+    return this.applyCommand(tenant, { ...input, type: 'settle' });
   }
 
   async claim(

@@ -78,10 +78,14 @@ import type {
   TaskAbandonRequest,
   TaskAttemptCommandInput,
   TaskAttemptCommandResult,
+  TaskAttemptSettleInput,
+  TaskAttemptSettleResult,
   TaskCancellationMutation,
   TaskCancellationRequest,
   TaskAttempt,
   TaskAttemptStatus,
+  TaskOfferAcceptInput,
+  TaskOfferAcceptResult,
 } from './stores/ports.js';
 
 export interface TenantBoundMailbox {
@@ -136,6 +140,7 @@ export interface TenantBoundDevices {
 }
 
 export interface TenantBoundTaskAttempts {
+  acceptOffer(input: TaskOfferAcceptInput): Promise<TaskOfferAcceptResult>;
   reserveAgentOffer(input: {
     readonly taskId: string;
     readonly deviceId: string;
@@ -169,6 +174,7 @@ export interface TenantBoundTaskAttempts {
     query: import('./stores/ports.js').TaskAttemptListQuery,
   ): Promise<import('./stores/ports.js').TaskAttemptPage>;
   applyCommand(input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
+  settleAttempt(input: TaskAttemptSettleInput): Promise<TaskAttemptSettleResult | undefined>;
   claim(input: {
     readonly taskId: string;
     readonly deviceId: string;
@@ -342,6 +348,16 @@ export function tenantStoresFor(principal: Principal, root: CloudRootStores): Te
       readiness: () => cloud.devices.readiness(tenant, core.presence),
     },
     tasks: {
+      acceptOffer: async (input) => {
+        const accepted = await cloud.tasks.acceptOffer(tenant, input).catch((refusal: unknown) => {
+          if (refusal instanceof MailboxStreamClosedError) {
+            throw new DeviceRetiredError(refusal.deviceId, refusal.closeCause, { cause: refusal });
+          }
+          throw refusal;
+        });
+        if (accepted.outcome === 'accepted') mailboxWake.appended(tenant, accepted.message.deviceId);
+        return accepted;
+      },
       reserveAgentOffer: (input) => cloud.tasks.reserveAgentOffer(tenant, input),
       reserveAgentMessage: (input) => cloud.tasks.reserveAgentMessage(tenant, input),
       recordFirstOutput: (input) => cloud.tasks.recordFirstOutput(tenant, input),
@@ -353,6 +369,7 @@ export function tenantStoresFor(principal: Principal, root: CloudRootStores): Te
       list: (query) => cloud.tasks.list(tenant, query),
       countByStatus: () => cloud.tasks.countByStatus(tenant),
       applyCommand: (input) => cloud.tasks.applyCommand(tenant, input),
+      settleAttempt: (input) => cloud.tasks.settleAttempt(tenant, input),
       claim: (input) => cloud.tasks.claim(tenant, input),
       recordStatus: (input) => cloud.tasks.recordStatus(tenant, input),
     },

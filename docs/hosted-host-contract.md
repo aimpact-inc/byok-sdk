@@ -20,8 +20,8 @@ Then read the task with these calls:
 - `readTaskAttempt(tenant, taskId)` returns the attempt.
   It has `status`, `ownerDeviceId` and the Host `cancellation` marker
   (`packages/cloud/src/cloud.ts:2340-2342`, `packages/cloud/src/stores/ports.ts:254-266`, `packages/cloud/src/stores/ports.ts:283-342`).
-- `readTaskOffer(tenant, taskId)` returns the immutable offer and its `delivered` marker.
-  It returns `undefined` when the attempt or the offer receipt is missing (`packages/cloud/src/cloud.ts:2317-2338`).
+- `readTaskOffer(tenant, taskId)` returns the immutable offer (`delivered: true` once committed).
+  It returns `undefined` when the attempt or the offer receipt is missing (`packages/cloud/src/api/task-reads.ts`).
 - `readDeviceTerminal(tenant, taskId)` returns the first device terminal:
   `task.complete`, `task.fail`, `task.decline` or `task.cancelled`.
   A Host cancellation never creates it (`packages/cloud/src/cloud.ts:758-759`, `packages/cloud/src/cloud.ts:2356-2359`, `packages/cloud/src/terminal-result.ts:16-30`).
@@ -36,9 +36,7 @@ Rows F, G, H, I, K and L are settled. All other rows are unsettled.
 
 | Row | Case | `readTaskAttempt` | `readTaskOffer` | `readDeviceTerminal` | `readTaskResult` | Intent state | Host action |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| A | Submit did not reach the store | `undefined` | `undefined` | `undefined` | `undefined` | `pending` | Resubmit the same input with the same taskId. |
-| B | Attempt open, offer receipt missing | `offered` | `undefined` | `undefined` | `undefined` | `pending` | Resubmit the same input. |
-| C | Offer receipt, delivered marker missing | `offered` | `delivered: false` | `undefined` | `undefined` | `pending` | Resubmit the same input. |
+| A | Submit did not commit (rolled back or never reached store) | `undefined` | `undefined` | `undefined` | `undefined` | `pending` | Resubmit the same input with the same taskId. |
 | D | Offer in the mailbox, not claimed | `offered` | `delivered: true` | `undefined` | `undefined` | `delivered` | Wait. At the waiting deadline, cancel. |
 | E | Claimed or started | `claimed` or `running`, owner set | defined | `undefined` | `undefined` | `running` | Wait for a device terminal. |
 | F | Device completed | `complete` | defined | `task.complete` | `state: 'complete'` | `succeeded` | Apply the outcome. |
@@ -51,19 +49,18 @@ Rows F, G, H, I, K and L are settled. All other rows are unsettled.
 
 Evidence for each row:
 
-- **A.** Each read returns `undefined` for an unknown taskId
-  (`packages/cloud/src/cloud.ts:2319-2320`, `packages/cloud/src/cloud.ts:2357-2358`, `packages/cloud/src/cloud.ts:2378-2397`).
-  `cancelTask` throws `task_not_found` (`packages/cloud/src/api/task-cancellation.ts:40-42`).
-- **B and C.** Submit opens the attempt first (`packages/cloud/src/cloud.ts:1148-1154`).
-  Then it records the offer receipt (`packages/cloud/src/cloud.ts:1187-1201`) and appends to the mailbox (`packages/cloud/src/cloud.ts:1206-1225`).
-  It writes the delivered marker last (`packages/cloud/src/cloud.ts:1239`).
-  A retry with the same input finds the same offer. It does not make a second offer
-  (`packages/cloud/src/cloud.ts:1144-1147`, `packages/cloud/src/cloud.ts:1170-1173`).
-  `delivered: false` does not prove that the append did not happen (`packages/cloud/src/cloud.ts:499`).
-  If the status is `claimed` or `running`, use row E.
-- **Resubmit errors.** A different offer body fails with `coordination_input_invalid` (`packages/cloud/src/cloud.ts:1196-1201`).
-  An Agent offer with a delivered marker fails with `agent_task_already_exists` (`packages/cloud/src/cloud.ts:1174-1181`).
-  Then read the offer back and compare it with the frozen input (`docs/host-execution-core.md:109-115`).
+- **A.** Each read returns `undefined` for an unknown or rolled-back taskId
+  (`packages/cloud/src/api/task-reads.ts`).
+  Offer acceptance (`acceptOffer`) commits the task attempt, optional sealed
+  ciphertext reference, `task-offer:` receipt, optional `agent-message-offer:`
+  receipt, and mailbox row in one atomic store transaction; any refusal or
+  failure rolls back all of them, leaving no partial `offered` attempt or
+  undelivered offer receipt.
+  `cancelTask` throws `task_not_found` (`packages/cloud/src/api/task-cancellation.ts`).
+- **Resubmit errors.** Resubmitting a committed `taskId` fails with
+  `agent_task_already_exists` (or `agent_ref_mismatch` if the target device or
+  Agent identity differs). Read the offer back and compare it with the frozen
+  input (`docs/host-execution-core.md:109-115`).
 - **D.** `delivered` means that the offer is in the device mailbox. It does not mean claimed (`docs/host-execution-core.md:111`).
   Use the waiting deadline steps in `docs/host-execution-core.md:123-131`.
   The `cancelTask` return value is the attempt readback. Then use row I or row J.
@@ -82,8 +79,9 @@ Evidence for each row:
 - **L.** See [revokeDevice](#revokedevice) and [abandonTask](#abandontask). A cancellation marker set before the
   retirement still answers `readTaskResult`, as in rows I to K.
 
-Corrupt evidence throws. `readTaskOffer` throws `coordination_input_invalid` for an unreadable or mismatched offer receipt
-(`packages/cloud/src/cloud.ts:2324-2335`).
+Corrupt evidence throws. `readTaskOffer` throws `coordination_input_invalid` for an unreadable or mismatched offer receipt,
+and throws `task_offer_receipt_legacy_unsupported` for a pre-single-commit offer receipt lacking `delivery: 'atomic'`
+(`packages/cloud/src/api/task-reads.ts`).
 `readTaskResult` throws `terminal_receipt_unreadable` for a body that is not a terminal envelope
 (`packages/cloud/src/terminal-result.ts:111-121`, `packages/cloud/src/terminal-result.ts:195-199`).
 `readDeviceTerminal` throws `terminal_receipt_unreadable` for a wrong taskId or type (`packages/cloud/src/terminal-result.ts:24-28`).
@@ -175,8 +173,8 @@ inbound ack or dead-letter replay whose check ran before the retirement commits 
 is `mailbox_stream_closed` in core and `device_retired` (`DeviceRetiredError`, with `deviceId` and
 `retirementCause`) at the `ByokCloud` surface, and it refuses a known `messageId` too:
 
-- An offer whose attempt was reserved after the retirement settles that attempt `cancelled` with the retirement cause
-  in the same call; the error names the `taskId`, and `readTaskResult` reports it.
+- An offer whose device was retired before `acceptOffer` commits rolls back the entire offer transaction with zero
+  attempt, receipt, blob reference, or mailbox row written, throwing `DeviceRetiredError`.
 - A scope-key notice skips a recipient device that was retired after the recipient list was read.
 - A `/byok/messages` batch whose reply append is refused answers `401 unauthorized`, as the device's authentication
   now would.
@@ -430,9 +428,8 @@ What the kept rows hold:
 
 | Row | Content | Source |
 | --- | --- | --- |
-| `task-offer:<messageId>` receipt | `{ deviceId, type, payload }`: the full offer payload | `packages/cloud/src/cloud.ts:1187-1195` |
-| `task-offer-delivered:<messageId>` receipt | The message id | `packages/cloud/src/cloud.ts:1239` |
-| `task:<taskId>:terminal` receipt | The first terminal envelope, with summary, final message, document and usage | `packages/cloud/src/inbound.ts:359-362`, `packages/cloud/src/inbound.ts:866-874`, `packages/cloud/src/terminal-result.ts:61-90` |
+| `task-offer:<messageId>` receipt | `{ deviceId, type, delivery: 'atomic', payload }`: the full offer payload with atomic provenance | `packages/cloud/src/api/enqueue.ts` |
+| `task:<taskId>:terminal` receipt | The first terminal envelope, with summary, final message, document and usage | `packages/cloud/src/inbound.ts`, `packages/cloud/src/terminal-result.ts` |
 | `agent-message-offer:<deviceId>:<taskId>` receipt | AgentRef, session, message requirement and the Host message context | `packages/cloud/src/cloud.ts:1921-1928` |
 | `agent_message_admission` row | The full publish payload, with the message `body`, in `payload_body` (`NOT NULL`). The payload again in `terminal_body`, with the disposition. | `deploy/sql/0017_agent_message_admission.sql:16-17`, `packages/cloud/src/inbound.ts:262-268`, `packages/cloud/src/inbound.ts:289-296`, `packages/protocol/src/messages.ts:488-499` |
 | `task` row | Status, owner, claim snapshot and cancel marker | `packages/cloud-dataplane/src/stores/task-attempts.ts:53` |
@@ -477,7 +474,7 @@ Deletion paths:
   Backup copies of the packages stay openable until each member rotates its KEM key and deletes the old private key.
   The limits are in [security.md](security.md) (Scope shred).
 - `PostgresTenantErasure` is the only path that deletes task receipt rows
-  (`task-offer:`, `task-offer-delivered:`, `task:` and `agent-message-offer:`), `task` rows and `agent_message_admission` rows.
+  (`task-offer:`, `task:` and `agent-message-offer:`, plus any legacy `task-offer-delivered:` rows), `task` rows and `agent_message_admission` rows.
   It deletes the whole tenant (`packages/cloud-dataplane/src/tenant-erasure.ts:24-67`).
 - The only other receipt delete removes a `pairing-completion:v1:` receipt when a pairing code is issued again
   (`packages/cloud-dataplane/src/stores/pairing-codes.ts:145-151`).

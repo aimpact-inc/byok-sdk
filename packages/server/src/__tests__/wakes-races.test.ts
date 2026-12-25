@@ -149,4 +149,27 @@ describe('wake coordination', () => {
     expect(pending[0]).toMatchObject({ wakeId: first.wakeId, availableAt: NOW, retryAt: NOW + 60_000 });
     expect((await store.pending()).map(row => row.dedupKey)).toEqual(['later', 'first']);
   });
+
+  it('yields between past-due wakes so a microtask-only rescheduling loop never starves timers or I/O', async () => {
+    vi.useRealTimers();
+    let seq = 0;
+    let unblocked = false;
+    let scheduler!: WakeScheduler;
+    const opened = open(async () => {
+      if (unblocked) return;
+      seq += 1;
+      await scheduler.schedule({ dedupKey: `spin-${seq}`, availableAt: Date.now() - 1_000 });
+    });
+    scheduler = opened.scheduler;
+    await scheduler.schedule({ dedupKey: 'spin-0', availableAt: Date.now() - 1_000 });
+    await new Promise<void>(resolve => {
+      setTimeout(() => {
+        unblocked = true;
+        resolve();
+      }, 20);
+    });
+    expect(unblocked).toBe(true);
+    expect(seq).toBeGreaterThan(0);
+    await scheduler.close();
+  });
 });

@@ -597,6 +597,44 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         attempt: { status: 'cancelled', cancellation: { reason: 'real-pg-cancel' }, terminalAt: expect.any(String) },
       });
 
+      // 6b. D1-017: an unowned markerless `cancel_requested` row still commits a
+      //     valid claim, while a durably cancelled row refuses with `Cancelled`.
+      await tasks.reserveAgentOffer(TENANT_A, { taskId: 'task-markerless-claim', deviceId: 'guard-device', agentRef });
+      await scope.pool.query(
+        `UPDATE task SET status = 'cancel_requested', cancel_requested_at = NULL WHERE tenant_id = $1 AND task_id = $2`,
+        [TENANT_A, 'task-markerless-claim'],
+      );
+      expect(await tasks.applyCommand(TENANT_A, {
+        taskId: 'task-markerless-claim',
+        type: 'claim',
+        by: 'guard-device',
+        executor: 'pi',
+      })).toMatchObject({
+        decision: 'commit',
+        attempt: { taskId: 'task-markerless-claim', status: 'claimed', ownerDeviceId: 'guard-device', claimedExecutor: { id: 'pi' } },
+      });
+      await tasks.reserveAgentOffer(TENANT_A, { taskId: 'task-durable-cancel-claim', deviceId: 'guard-device', agentRef });
+      await cancellations.request(TENANT_A, {
+        taskId: 'task-durable-cancel-claim',
+        proposedMessageId: 'msg-durable-cancel-claim',
+        reason: 'host-stop',
+        materialize: async () => ({
+          body: '{"type":"task.cancel"}',
+          bodyHash: contentHash(`sha256:${'c'.repeat(64)}`),
+          byteSize: 22n,
+        }),
+      });
+      expect(await tasks.applyCommand(TENANT_A, {
+        taskId: 'task-durable-cancel-claim',
+        type: 'claim',
+        by: 'guard-device',
+        executor: 'pi',
+      })).toMatchObject({
+        decision: 'refuse',
+        refusal: 'Cancelled',
+        attempt: { taskId: 'task-durable-cancel-claim', status: 'cancel_requested' },
+      });
+
       // Revoke on bare device directory first against a second device holding
       // a malformed receipt (proving zero shadow fallback without per-call parser).
       await bareDevices.register(TENANT_A, {
@@ -708,5 +746,371 @@ describe('PostgresTaskAttemptStore receipt conflict & settle validation (unit)',
     expect(outcome).toMatchObject({ decision: 'refuse', refusal: 'AlreadySettled', attempt: { status: 'claimed' } });
     expect(receiptSelectCount).toBe(2);
     expect(sqlLog.some((sql) => sql.includes('UPDATE task'))).toBe(false);
+  });
+
+  it('rolls back acceptOffer on failure at every write point and on invalid ciphertext without committing', async () => {
+    const clock = createMutableClock();
+    const agentRef = { agentId: 'agent-1', profileRevision: 'rev-1' } as const;
+    const taskId = 'task-pg-atomic-offer';
+    const messageId = 'msg-pg-atomic-offer';
+    const blobHash = contentHash(`sha256:${'d'.repeat(64)}`);
+    const taskRow = {
+      tenant_id: TENANT_A,
+      task_id: taskId,
+      device_id: 'dev-1',
+      agent_id: agentRef.agentId,
+      agent_profile_revision: agentRef.profileRevision,
+      owner_device_id: null,
+      status: 'offered',
+      terminal_cause: null,
+      cancel_requested_at: null,
+      cancel_reason: null,
+      cancel_message_id: null,
+      claimed_harness_id: null,
+      claimed_runtime_capabilities: null,
+      offered_at: new Date('2026-01-01T00:00:00.000Z'),
+      claimed_at: null,
+      first_output_at: null,
+      terminal_at: null,
+      archived_at: null,
+      updated_at: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    const outboxRow = {
+      tenant_id: TENANT_A,
+      device_id: 'dev-1',
+      seq: 1n,
+      message_id: messageId,
+      body: '{"v":9}',
+      body_hash: `sha256:${'e'.repeat(64)}`,
+      byte_size: 7n,
+      state: 'pending',
+      appended_at: '2026-01-01T00:00:00.000Z',
+      replay_source_seq: null,
+    };
+    const input = {
+      taskId,
+      deviceId: 'dev-1',
+      agentRef,
+      messageId,
+      offerReceipt: { key: `task-offer:${messageId}`, body: '{"offer":true}' },
+      agentMessageOfferReceipt: { key: `agent-message-offer:dev-1:${taskId}`, body: '{"ctx":true}' },
+      ciphertextRef: { hash: blobHash, byteSize: 64n, contentType: 'application/octet-stream', refKind: 'sealed-task' },
+      materialize: async () => ({
+        body: '{"v":9}',
+        bodyHash: contentHash(`sha256:${'e'.repeat(64)}`),
+        byteSize: 7n,
+      }),
+    };
+
+    const failMatchers: readonly (readonly [string, (sql: string, params?: unknown[]) => boolean])[] = [
+      ['INSERT INTO task', (sql) => sql.includes('INSERT INTO task')],
+      ['INSERT INTO object_reference', (sql) => sql.includes('INSERT INTO object_reference')],
+      ['task-offer receipt', (sql, params) => sql.includes('INSERT INTO device_request_receipts') && params?.[1] === `task-offer:${messageId}`],
+      ['agent-message-offer receipt', (sql, params) => sql.includes('INSERT INTO device_request_receipts') && params?.[1] === `agent-message-offer:dev-1:${taskId}`],
+      ['INSERT INTO outbox', (sql) => sql.includes('INSERT INTO outbox')],
+      ['UPDATE device_stream', (sql) => sql.includes('UPDATE device_stream SET next_seq')],
+    ];
+
+    for (const [label, shouldFail] of failMatchers) {
+      const sqlLog: string[] = [];
+      let released = false;
+      const fakeClient = {
+        async query(sql: string, params?: unknown[]) {
+          sqlLog.push(sql);
+          if (shouldFail(sql, params)) throw new Error(`injected:${label}`);
+          if (sql.includes("current_setting('transaction_isolation')")) return { rows: [{ level: 'read committed' }] };
+          if (sql.includes('INSERT INTO task')) return { rows: [taskRow] };
+          if (sql.includes('FROM object_manifest')) {
+            return {
+              rows: [{
+                tenant_id: TENANT_A,
+                hash: blobHash,
+                byte_size: 64n,
+                content_type: 'application/octet-stream',
+                state: 'committed',
+                ref_count: 0,
+                created_at: '2026-01-01T00:00:00.000Z',
+                updated_at: '2026-01-01T00:00:00.000Z',
+                delete_pending_at: null,
+              }],
+            };
+          }
+          if (sql.includes('INSERT INTO object_reference')) return { rows: [], rowCount: 1 };
+          if (sql.includes('INSERT INTO device_stream')) return { rows: [{ next_seq: 1n, closed_cause: null }] };
+          if (sql.includes('INSERT INTO outbox')) return { rows: [outboxRow] };
+          if (sql.includes('FROM outbox')) return { rows: [] };
+          return { rows: [], rowCount: 0 };
+        },
+        release() {
+          released = true;
+        },
+      };
+      const store = new PostgresTaskAttemptStore({ connect: async () => fakeClient } as unknown as ByokPool, clock, parseCanonicalTerminalReceipt);
+      await expect(store.acceptOffer(TENANT_A, input), label).rejects.toThrow(`injected:${label}`);
+      expect(sqlLog[0], label).toBe('BEGIN ISOLATION LEVEL READ COMMITTED');
+      expect(sqlLog, label).toContain('ROLLBACK');
+      expect(sqlLog, label).not.toContain('COMMIT');
+      expect(released, label).toBe(true);
+    }
+
+    // Invalid ciphertext rolls back immediately before inserting receipts or outbox.
+    const invalidSqlLog: string[] = [];
+    let invalidReleased = false;
+    const invalidClient = {
+      async query(sql: string) {
+        invalidSqlLog.push(sql);
+        if (sql.includes('INSERT INTO task')) return { rows: [taskRow] };
+        if (sql.includes('FROM object_manifest')) {
+          return {
+            rows: [{
+              tenant_id: TENANT_A,
+              hash: blobHash,
+              byte_size: 999n,
+              content_type: 'application/octet-stream',
+              state: 'committed',
+              ref_count: 0,
+              created_at: '2026-01-01T00:00:00.000Z',
+              updated_at: '2026-01-01T00:00:00.000Z',
+              delete_pending_at: null,
+            }],
+          };
+        }
+        return { rows: [], rowCount: 0 };
+      },
+      release() {
+        invalidReleased = true;
+      },
+    };
+    const invalidStore = new PostgresTaskAttemptStore({ connect: async () => invalidClient } as unknown as ByokPool, clock, parseCanonicalTerminalReceipt);
+    await expect(invalidStore.acceptOffer(TENANT_A, input)).resolves.toEqual({ outcome: 'invalid_ciphertext' });
+    expect(invalidSqlLog).toContain('ROLLBACK');
+    expect(invalidSqlLog).not.toContain('COMMIT');
+    expect(invalidSqlLog.some((sql) => sql.includes('INSERT INTO device_request_receipts'))).toBe(false);
+    expect(invalidSqlLog.some((sql) => sql.includes('INSERT INTO outbox'))).toBe(false);
+    expect(invalidReleased).toBe(true);
+  });
+
+  it('rolls back settleAttempt on failure at every write point and on invalid ciphertext, and deletes draft on commit', async () => {
+    const clock = createMutableClock();
+    const agentRef = { agentId: 'agent-1', profileRevision: 'rev-1' } as const;
+    const taskId = 'task-pg-atomic-settle';
+    const blobHash = contentHash(`sha256:${'f'.repeat(64)}`);
+    const body = encodeEnvelope(
+      createEnvelope('task.complete', { summary: 'done', sessionRef: 's', agentRef, executor: { id: 'pi' } }, { taskId }),
+    );
+    const parsed = parseCanonicalTerminalReceipt(taskId, body)!;
+    const claimedRow = {
+      tenant_id: TENANT_A,
+      task_id: taskId,
+      device_id: 'dev-1',
+      agent_id: agentRef.agentId,
+      agent_profile_revision: agentRef.profileRevision,
+      owner_device_id: 'dev-1',
+      status: 'claimed',
+      terminal_cause: null,
+      cancel_requested_at: null,
+      cancel_reason: null,
+      cancel_message_id: null,
+      claimed_harness_id: 'pi',
+      claimed_runtime_capabilities: null,
+      offered_at: new Date('2026-01-01T00:00:00.000Z'),
+      claimed_at: new Date('2026-01-01T00:00:01.000Z'),
+      first_output_at: null,
+      terminal_at: null,
+      archived_at: null,
+      updated_at: new Date('2026-01-01T00:00:01.000Z'),
+    };
+    const settledRow = {
+      ...claimedRow,
+      status: 'complete',
+      terminal_at: new Date('2026-01-01T00:00:02.000Z'),
+      updated_at: new Date('2026-01-01T00:00:02.000Z'),
+    };
+    const settleInput = {
+      taskId,
+      by: 'dev-1',
+      executor: parsed.executor,
+      report: parsed.report,
+      terminalReceiptBody: body,
+      ciphertextRef: { hash: blobHash, byteSize: 80n, contentType: 'application/octet-stream', refKind: 'sealed-task' },
+      parseTerminalReceipt: parseCanonicalTerminalReceipt,
+    };
+
+    const failMatchers: readonly (readonly [string, (sql: string) => boolean])[] = [
+      ['terminal receipt', (sql) => sql.includes('INSERT INTO device_request_receipts')],
+      ['object_reference pin', (sql) => sql.includes('INSERT INTO object_reference')],
+      ['UPDATE task', (sql) => sql.includes('UPDATE task')],
+      ['DELETE draft', (sql) => sql.includes('DELETE FROM agent_message_draft')],
+    ];
+
+    for (const [label, shouldFail] of failMatchers) {
+      const sqlLog: string[] = [];
+      let released = false;
+      const fakeClient = {
+        async query(sql: string) {
+          sqlLog.push(sql);
+          if (shouldFail(sql)) throw new Error(`injected:${label}`);
+          if (sql.startsWith('SELECT') && sql.includes('FROM task')) return { rows: [claimedRow] };
+          if (sql.includes('FROM device_request_receipts')) return { rows: [] };
+          if (sql.includes('INSERT INTO device_request_receipts')) return { rows: [{ key: terminalReceiptKey(taskId) }] };
+          if (sql.includes('FROM object_manifest')) {
+            return {
+              rows: [{
+                tenant_id: TENANT_A,
+                hash: blobHash,
+                byte_size: 80n,
+                content_type: 'application/octet-stream',
+                state: 'committed',
+                ref_count: 0,
+                created_at: '2026-01-01T00:00:00.000Z',
+                updated_at: '2026-01-01T00:00:00.000Z',
+                delete_pending_at: null,
+              }],
+            };
+          }
+          if (sql.includes('INSERT INTO object_reference')) return { rows: [], rowCount: 1 };
+          if (sql.includes('UPDATE task')) return { rows: [settledRow] };
+          return { rows: [], rowCount: 0 };
+        },
+        release() {
+          released = true;
+        },
+      };
+      const store = new PostgresTaskAttemptStore({ connect: async () => fakeClient } as unknown as ByokPool, clock, parseCanonicalTerminalReceipt);
+      await expect(store.settleAttempt(TENANT_A, settleInput), label).rejects.toThrow(`injected:${label}`);
+      expect(sqlLog, label).toContain('ROLLBACK');
+      expect(sqlLog, label).not.toContain('COMMIT');
+      expect(released, label).toBe(true);
+    }
+
+    // Invalid ciphertext rolls back the terminal receipt insert without updating task or deleting draft.
+    const invalidSqlLog: string[] = [];
+    const invalidClient = {
+      async query(sql: string) {
+        invalidSqlLog.push(sql);
+        if (sql.startsWith('SELECT') && sql.includes('FROM task')) return { rows: [claimedRow] };
+        if (sql.includes('FROM device_request_receipts')) return { rows: [] };
+        if (sql.includes('INSERT INTO device_request_receipts')) return { rows: [{ key: terminalReceiptKey(taskId) }] };
+        if (sql.includes('FROM object_manifest')) return { rows: [] };
+        return { rows: [], rowCount: 0 };
+      },
+      release() {},
+    };
+    const invalidStore = new PostgresTaskAttemptStore({ connect: async () => invalidClient } as unknown as ByokPool, clock, parseCanonicalTerminalReceipt);
+    await expect(invalidStore.settleAttempt(TENANT_A, settleInput)).resolves.toMatchObject({
+      decision: 'invalid_ciphertext',
+      attempt: { status: 'claimed' },
+    });
+    expect(invalidSqlLog).toContain('ROLLBACK');
+    expect(invalidSqlLog).not.toContain('COMMIT');
+    expect(invalidSqlLog.some((sql) => sql.includes('UPDATE task'))).toBe(false);
+    expect(invalidSqlLog.some((sql) => sql.includes('DELETE FROM agent_message_draft'))).toBe(false);
+
+    // D1-017: Postgres claim SQL allows unowned markerless cancel_requested while guarding cancel_requested_at IS NULL.
+    const claimSqlLog: string[] = [];
+    const markerlessRow = { ...claimedRow, owner_device_id: null, claimed_harness_id: null, claimed_at: null, status: 'cancel_requested' };
+    const claimClient = {
+      async query(sql: string) {
+        claimSqlLog.push(sql);
+        if (sql.startsWith('SELECT') && sql.includes('FROM task')) return { rows: [markerlessRow] };
+        if (sql.includes('FROM device_request_receipts')) return { rows: [] };
+        if (sql.includes('UPDATE task')) return { rows: [claimedRow] };
+        return { rows: [], rowCount: 0 };
+      },
+      release() {},
+    };
+    const claimStore = new PostgresTaskAttemptStore({ connect: async () => claimClient } as unknown as ByokPool, clock, parseCanonicalTerminalReceipt);
+    await expect(claimStore.applyCommand(TENANT_A, {
+      taskId,
+      type: 'claim',
+      by: 'dev-1',
+      executor: 'pi',
+    })).resolves.toMatchObject({ decision: 'commit', attempt: { status: 'claimed', ownerDeviceId: 'dev-1' } });
+    const updateSql = claimSqlLog.find((sql) => sql.includes('UPDATE task')) ?? '';
+    expect(updateSql).toContain('owner_device_id IS NULL');
+    expect(updateSql).toContain('cancel_requested_at IS NULL');
+    expect(updateSql).toContain("status IN ('offered', 'cancel_requested')");
+
+    // Dekker barrier: on commit, Postgres settleAttempt deletes drafts both
+    // inside the transaction and again after COMMIT so a racing draft that
+    // committed under READ COMMITTED between the in-tx DELETE and COMMIT cannot
+    // survive settlement; a post-COMMIT delete failure never issues ROLLBACK.
+    const commitSqlLog: string[] = [];
+    let draftDeletes = 0;
+    const commitClient = {
+      async query(sql: string) {
+        commitSqlLog.push(sql);
+        if (sql.startsWith('SELECT') && sql.includes('FROM task')) return { rows: [claimedRow] };
+        if (sql.includes('FROM device_request_receipts')) return { rows: [] };
+        if (sql.includes('INSERT INTO device_request_receipts')) return { rows: [{ key: terminalReceiptKey(taskId) }] };
+        if (sql.includes('FROM object_manifest')) {
+          return {
+            rows: [{
+              tenant_id: TENANT_A,
+              hash: blobHash,
+              byte_size: 80n,
+              content_type: 'application/octet-stream',
+              state: 'committed',
+              ref_count: 0,
+              created_at: '2026-01-01T00:00:00.000Z',
+              updated_at: '2026-01-01T00:00:00.000Z',
+              delete_pending_at: null,
+            }],
+          };
+        }
+        if (sql.includes('INSERT INTO object_reference')) return { rows: [], rowCount: 1 };
+        if (sql.includes('UPDATE task')) return { rows: [settledRow] };
+        if (sql.includes('DELETE FROM agent_message_draft')) {
+          draftDeletes += 1;
+          return { rows: [], rowCount: 0 };
+        }
+        return { rows: [], rowCount: 0 };
+      },
+      release() {},
+    };
+    const commitStore = new PostgresTaskAttemptStore({ connect: async () => commitClient } as unknown as ByokPool, clock, parseCanonicalTerminalReceipt);
+    await expect(commitStore.settleAttempt(TENANT_A, settleInput)).resolves.toMatchObject({
+      decision: 'commit',
+      attempt: { status: 'complete' },
+    });
+    const commitIndex = commitSqlLog.indexOf('COMMIT');
+    const deleteIndices = commitSqlLog
+      .map((sql, index) => (sql.includes('DELETE FROM agent_message_draft') ? index : -1))
+      .filter((index) => index >= 0);
+    expect(draftDeletes).toBe(2);
+    expect(commitIndex).toBeGreaterThan(0);
+    expect(deleteIndices[0]).toBeLessThan(commitIndex);
+    expect(deleteIndices[1]).toBeGreaterThan(commitIndex);
+
+    // Failure on the post-COMMIT sweep must NOT issue ROLLBACK on the committed tx.
+    const postCommitFailLog: string[] = [];
+    let failOnSecondDelete = 0;
+    const postCommitFailClient = {
+      async query(sql: string) {
+        postCommitFailLog.push(sql);
+        if (sql.startsWith('SELECT') && sql.includes('FROM task')) return { rows: [claimedRow] };
+        if (sql.includes('FROM device_request_receipts')) return { rows: [] };
+        if (sql.includes('INSERT INTO device_request_receipts')) return { rows: [{ key: terminalReceiptKey(taskId) }] };
+        if (sql.includes('UPDATE task')) return { rows: [settledRow] };
+        if (sql.includes('DELETE FROM agent_message_draft')) {
+          failOnSecondDelete += 1;
+          if (failOnSecondDelete === 2) throw new Error('post-commit draft sweep fault');
+          return { rows: [], rowCount: 0 };
+        }
+        return { rows: [], rowCount: 0 };
+      },
+      release() {},
+    };
+    const postCommitFailStore = new PostgresTaskAttemptStore(
+      { connect: async () => postCommitFailClient } as unknown as ByokPool,
+      clock,
+      parseCanonicalTerminalReceipt,
+    );
+    await expect(postCommitFailStore.settleAttempt(TENANT_A, {
+      ...settleInput,
+      ciphertextRef: undefined,
+    })).rejects.toThrow('post-commit draft sweep fault');
+    expect(postCommitFailLog).toContain('COMMIT');
+    expect(postCommitFailLog).not.toContain('ROLLBACK');
   });
 });

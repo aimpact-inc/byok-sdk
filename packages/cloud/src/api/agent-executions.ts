@@ -14,14 +14,14 @@ interface Dependencies {
   options: ByokCloudOptions;
   resolveOfferPayload: EnqueuePaths['resolveOfferPayload'];
   enqueueTaskEnvelope: EnqueuePaths['enqueueTaskEnvelope'];
-  agentMessageOfferWriter: EnqueuePaths['agentMessageOfferWriter'];
+  resolveAgentMessageOfferBody: EnqueuePaths['resolveAgentMessageOfferBody'];
 }
 
 export function createAgentExecutionsApi({
   options,
   resolveOfferPayload,
   enqueueTaskEnvelope,
-  agentMessageOfferWriter,
+  resolveAgentMessageOfferBody,
 }: Dependencies): Pick<ByokCloud,
   | 'submitAgentExecution'
   | 'submitSealedAgentExecution'
@@ -47,22 +47,21 @@ export function createAgentExecutionsApi({
     validated: AgentExecutionInput | SealedAgentExecutionInput,
   ): Promise<EnqueuedOffer> {
     const { deviceId, payload: requested } = validated;
-    // A task that seals its message needs `consumeSealed` instead; agentMessageOfferWriter checks it.
+    // A task that seals its message needs `consumeSealed` instead; resolveAgentMessageOfferBody checks it.
     const sealsMessage = requested.sealing?.categories.includes('agent-message') === true;
     if (requested.messageEgress !== undefined && !sealsMessage && typeof options.agentMessage?.consume !== 'function') {
       throw new ByokCloudError('agent_message_consumer_missing', 'Agent execution with messageEgress requires a registered Agent message consumer.');
     }
-    const beforeMailbox = agentMessageOfferWriter(deviceId, requested, validated.agentMessageContext);
+    const agentMessageOfferBody = resolveAgentMessageOfferBody(requested, validated.agentMessageContext);
     const payload = await resolveOfferPayload(tenant, deviceId, requested, validated.taskId);
-    const enqueued = await enqueueTaskEnvelope(
+    return enqueueTaskEnvelope(
       tenant,
       deviceId,
       validated.taskId,
       payload.agentRef,
       (taskId, seq, messageId) => createEnvelope('task.offer', payload, { id: messageId, taskId, seq }),
-      beforeMailbox,
+      agentMessageOfferBody,
     );
-    return enqueued;
   }
 
   return { submitAgentExecution, submitSealedAgentExecution };

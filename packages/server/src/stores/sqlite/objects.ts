@@ -60,6 +60,44 @@ export function readManifest(db: DatabaseSync, tenant: TenantId, hash: ContentHa
   return row === undefined ? undefined : manifestRow(row);
 }
 
+/**
+ * Validates that a committed manifest row matches the declared byte size and
+ * content type and pins one object reference inside the caller's transaction.
+ * Returns `false` (writing nothing) when the object is absent, not committed,
+ * or mismatched.
+ */
+export function pinValidatedReferenceInTransaction(
+  db: DatabaseSync,
+  tenant: TenantId,
+  ref: {
+    readonly hash: ContentHash;
+    readonly byteSize: bigint;
+    readonly contentType: string;
+    readonly refKind: string;
+  },
+  refId: string,
+  now: string,
+): boolean {
+  const current = readManifest(db, tenant, ref.hash);
+  if (
+    current === undefined ||
+    current.state !== 'committed' ||
+    current.byteSize !== ref.byteSize ||
+    current.contentType !== ref.contentType
+  ) {
+    return false;
+  }
+  const inserted = db.prepare(
+    `INSERT OR IGNORE INTO object_reference (tenant_id, hash, ref_kind, ref_id, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+  ).run(tenant, ref.hash, ref.refKind, refId, now);
+  if (Number(inserted.changes) > 0) {
+    db.prepare('UPDATE object_manifest SET updated_at = ? WHERE tenant_id = ? AND hash = ?')
+      .run(now, tenant, ref.hash);
+  }
+  return true;
+}
+
 function requireManifest(db: DatabaseSync, tenant: TenantId, hash: ContentHash): ObjectManifestEntry {
   const entry = readManifest(db, tenant, hash);
   if (entry === undefined) {

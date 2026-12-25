@@ -10,7 +10,7 @@
  * means a retired device, so it surfaces as `device_retired`.
  */
 
-import type { MailboxStreamCloseCause } from '@byok-sdk/core';
+import { isCoreError, type MailboxStreamCloseCause } from '@byok-sdk/core';
 
 export const CLOUD_ERROR_CODES = {
   activity_history_gap: 'activity_history_gap',
@@ -115,13 +115,25 @@ export const CLOUD_ERROR_CODES = {
   /** A strict Agent task id already names a durable attempt and cannot be re-enqueued. */
   agent_task_already_exists: 'agent_task_already_exists',
   /**
-   * A task attempt was opened but the mailbox refused its offer append, so the
-   * device never saw it. Raised as {@link TaskOfferAppendRefusedError}, which
-   * names the task so the Host can retry with that `taskId` (the retry
-   * converges on the one offer) or cancel it; `cause` is the store's refusal,
-   * e.g. a core `storage_quota_exceeded`.
+   * An offer acceptance failed in the store. Raised as
+   * {@link TaskOfferAppendRefusedError}, which names the `taskId` and keeps the
+   * store failure in `cause`. Deterministic admission refusals (such as
+   * `storage_quota_exceeded`, `storage_entitlement_missing`,
+   * `storage_write_suspended`, or `storage_object_too_large`) rolled back before
+   * commit with no attempt or mailbox row; transport or lost-response failures
+   * leave commit state indeterminate, so callers must check `readTaskOffer`
+   * before retrying.
    */
   task_offer_append_refused: 'task_offer_append_refused',
+  /**
+   * A stored `task-offer:` receipt lacks single-commit atomic delivery
+   * provenance (`delivery: 'atomic'`), meaning it was written before
+   * single-commit offer acceptance. Because a pre-upgrade receipt does not prove
+   * a mailbox row committed, `readTaskOffer` fails closed instead of reporting
+   * `delivered: true`. Drain or reset legacy pre-single-commit offers before
+   * upgrading.
+   */
+  task_offer_receipt_legacy_unsupported: 'task_offer_receipt_legacy_unsupported',
   /** A first-write-wins Agent control record was replayed with a different body. */
   agent_content_request_mismatch: 'agent_content_request_mismatch',
   /**
@@ -175,30 +187,44 @@ export class ByokCloudError extends Error {
   }
 }
 
+function isDeterministicOfferAdmissionRefusal(cause: unknown): boolean {
+  return (
+    isCoreError(cause, 'storage_entitlement_missing') ||
+    isCoreError(cause, 'storage_quota_exceeded') ||
+    isCoreError(cause, 'storage_write_suspended') ||
+    isCoreError(cause, 'storage_object_too_large')
+  );
+}
+
 /**
- * The one cloud error that carries a task identity: a refused offer append
- * after the attempt opened. Without `taskId` a Host that let cloud allocate the
- * id could neither retry nor cancel the attempt it now owns.
+ * An offer acceptance failure from the store. Carries the `taskId` so a Host
+ * that let cloud allocate the id knows which id was attempted.
+ *
+ * Deterministic pre-commit admission refusals (`storage_entitlement_missing`,
+ * `storage_quota_exceeded`, `storage_write_suspended`,
+ * `storage_object_too_large`) guarantee the single offer transaction rolled
+ * back with zero attempt or mailbox row committed. Transport or lost-response
+ * failures leave commit state indeterminate — check `readTaskOffer` before
+ * retrying.
  */
 export class TaskOfferAppendRefusedError extends ByokCloudError {
   public readonly taskId: string;
 
   constructor(taskId: string, cause: unknown) {
-    super(
-      'task_offer_append_refused',
-      `Task ${taskId} is open but its offer append was refused (${cause instanceof Error ? cause.message : String(cause)}); retry with this taskId or cancel it.`,
-      { cause },
-    );
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    const message = isDeterministicOfferAdmissionRefusal(cause)
+      ? `Task ${taskId} offer append was refused (${detail}); no attempt or mailbox row was committed.`
+      : `Task ${taskId} offer append failed (${detail}); commit outcome is indeterminate — check readTaskOffer before retrying.`;
+    super('task_offer_append_refused', message, { cause });
     this.name = 'TaskOfferAppendRefusedError';
     this.taskId = taskId;
   }
 }
 
 /**
- * An append for a device whose retirement closed its mailbox stream. A refused
- * task offer also names its task, which cloud settled `cancelled` with the
- * retirement's cause in the same call, so the Host reads the outcome with
- * `readTaskResult` and has nothing to retry or cancel.
+ * An append for a device whose retirement closed its mailbox stream. Because
+ * offer acceptance commits in one transaction, a retired device rolls back the
+ * offer cleanly without leaving an attempt or mailbox row behind.
  */
 export class DeviceRetiredError extends ByokCloudError {
   public readonly deviceId: string;
@@ -209,7 +235,7 @@ export class DeviceRetiredError extends ByokCloudError {
     super(
       'device_retired',
       `Device ${deviceId} is retired (${retirementCause}); its mailbox accepts no new rows` +
-        (options?.taskId === undefined ? '.' : `, so task ${options.taskId} was settled cancelled.`),
+        (options?.taskId === undefined ? '.' : `, so task ${options.taskId} was not committed.`),
       options,
     );
     this.name = 'DeviceRetiredError';

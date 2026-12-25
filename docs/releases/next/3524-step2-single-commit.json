@@ -1,0 +1,24 @@
+[
+  {
+    "id": "single-commit-offer-and-settle",
+    "impact": "breaking",
+    "summary": "@byok-sdk/cloud, @byok-sdk/server, and @byok-sdk/cloud-dataplane now commit offer acceptance (attempt row, optional sealed ciphertext pin, offer receipt(s) tagged with delivery:'atomic', and limited mailbox append) in one atomic store transaction via TaskAttemptStore.acceptOffer and commit terminal settlement (decideAttempt, terminal receipt, optional sealed ciphertext pin, attempt update, and Agent message draft cleanup) in one atomic transaction via TaskAttemptStore.settleAttempt. A deterministic pre-commit refusal rolls back completely with no partial 'offered' attempt, no 'delivered: false' offer receipt, and no 'task-offer-delivered:' marker; a retired device during offer acceptance rolls back cleanly and throws DeviceRetiredError without abandoning a task. Transport or lost-response failures leave commit state indeterminate and require authoritative readTaskOffer readback. Legacy pre-single-commit 'task-offer:' receipts lacking delivery:'atomic' fail closed in readTaskOffer with CLOUD_ERROR_CODES.task_offer_receipt_legacy_unsupported — operators must drain or reset legacy pre-single-commit offers before upgrading. Custom TaskAttemptStore implementations must implement acceptOffer and settleAttempt.",
+    "migration": "docs/releases/next/3524-step2-single-commit.md#single-commit-offer-acceptance-and-terminal-settlement",
+    "items": [
+      "behavior:single-commit-offer-and-settle"
+    ]
+  },
+  {
+    "id": "single-commit-attempt-exports",
+    "impact": "additive",
+    "summary": "@byok-sdk/cloud exports TaskOfferAcceptInput, TaskOfferAcceptResult, TaskAttemptSettleInput, TaskAttemptSettleResult, and TaskCiphertextRefInput for single-commit offer acceptance and terminal settlement, and adds CLOUD_ERROR_CODES.task_offer_receipt_legacy_unsupported (#3524).",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3524",
+    "items": [
+      "export:@byok-sdk/cloud#TaskAttemptSettleInput",
+      "export:@byok-sdk/cloud#TaskAttemptSettleResult",
+      "export:@byok-sdk/cloud#TaskCiphertextRefInput",
+      "export:@byok-sdk/cloud#TaskOfferAcceptInput",
+      "export:@byok-sdk/cloud#TaskOfferAcceptResult"
+    ]
+  }
+]

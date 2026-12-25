@@ -39,6 +39,7 @@ import { MAILBOX_STREAM_CLOSE_CAUSES, type CollectExpiredInput, type CollectExpi
 import type {
   AttemptRefusal,
   AttemptReport,
+  ContentHash,
   MailboxBody,
   MailboxMessage,
   PresenceStore,
@@ -632,6 +633,62 @@ export interface TaskAttemptPage {
   readonly nextCursor?: string;
 }
 
+/** Committed ciphertext blob reference pinned inside an attempt commit transaction. */
+export interface TaskCiphertextRefInput {
+  readonly hash: ContentHash;
+  readonly byteSize: bigint;
+  readonly contentType: string;
+  readonly refKind: string;
+}
+
+export interface TaskOfferAcceptInput {
+  readonly taskId: string;
+  readonly deviceId: string;
+  readonly agentRef: StoreAgentRef;
+  readonly messageId: string;
+  /** Immutable `task-offer:<messageId>` receipt written in the same transaction. */
+  readonly offerReceipt: {
+    readonly key: string;
+    readonly body: string;
+  };
+  /** Optional immutable `agent-message-offer:<deviceId>:<taskId>` receipt written in the same transaction. */
+  readonly agentMessageOfferReceipt?: {
+    readonly key: string;
+    readonly body: string;
+  };
+  /** Optional committed sealed ciphertext blob pinned in the same transaction. */
+  readonly ciphertextRef?: TaskCiphertextRefInput;
+  readonly materialize: (seq: number) => MailboxBody | Promise<MailboxBody>;
+}
+
+export type TaskOfferAcceptResult =
+  | { readonly outcome: 'accepted'; readonly attempt: TaskAttempt; readonly message: MailboxMessage }
+  | {
+      readonly outcome: 'conflict';
+      readonly reason: 'already_exists' | 'agent_ref_mismatch';
+      readonly attempt?: TaskAttempt;
+    }
+  | { readonly outcome: 'invalid_ciphertext' };
+
+export interface TaskAttemptSettleInput {
+  readonly taskId: string;
+  readonly by: string;
+  readonly executor: string | null;
+  readonly report: AttemptReport;
+  /** Canonical encoded terminal envelope stored under `task:<taskId>:terminal` when committing. */
+  readonly terminalReceiptBody: string;
+  /** Optional wire terminal reason/code persisted in `terminal_cause` on installation settlement. */
+  readonly terminalCause?: string;
+  /** Optional committed sealed ciphertext blob pinned atomically when a new terminal receipt commits. */
+  readonly ciphertextRef?: TaskCiphertextRefInput;
+  /** Optional authoritative wire-layer validator for stored terminal receipts. */
+  readonly parseTerminalReceipt?: TerminalReceiptParser;
+  /** Optional SHA-256 digest of `terminalReceiptBody` for redacted tombstone comparison. */
+  readonly terminalBodySha256?: string;
+  /** Optional SHA-256 digest of the canonical `report` for redacted tombstone comparison. */
+  readonly reportSha256?: string;
+}
+
 export type TaskAttemptCommandInput =
   | {
       readonly taskId: string;
@@ -649,31 +706,28 @@ export type TaskAttemptCommandInput =
       /** Optional authoritative wire-layer validator for stored terminal receipts. */
       readonly parseTerminalReceipt?: TerminalReceiptParser;
     }
-  | {
-      readonly taskId: string;
-      readonly type: 'settle';
-      readonly by: string;
-      readonly executor: string | null;
-      readonly report: AttemptReport;
-      /** Canonical encoded terminal envelope stored under `task:<taskId>:terminal` when committing. */
-      readonly terminalReceiptBody: string;
-      /** Optional wire terminal reason/code persisted in `terminal_cause` on installation settlement. */
-      readonly terminalCause?: string;
-      /** Optional authoritative wire-layer validator for stored terminal receipts. */
-      readonly parseTerminalReceipt?: TerminalReceiptParser;
-      /** Optional SHA-256 digest of `terminalReceiptBody` for redacted tombstone comparison. */
-      readonly terminalBodySha256?: string;
-      /** Optional SHA-256 digest of the canonical `report` for redacted tombstone comparison. */
-      readonly reportSha256?: string;
-    };
+  | (TaskAttemptSettleInput & { readonly type: 'settle' });
 
 export type TaskAttemptCommandResult =
   | { readonly decision: 'commit'; readonly attempt: TaskAttempt }
-  | { readonly decision: 'replay'; readonly attempt: TaskAttempt }
+  | { readonly decision: 'replay'; readonly attempt: TaskAttempt; readonly redacted?: true }
   | { readonly decision: 'refuse'; readonly refusal: AttemptRefusal; readonly attempt: TaskAttempt }
-  | { readonly decision: 'corrupt_receipt'; readonly attempt: TaskAttempt };
+  | { readonly decision: 'corrupt_receipt'; readonly attempt: TaskAttempt }
+  | { readonly decision: 'invalid_ciphertext'; readonly attempt: TaskAttempt };
+
+export type TaskAttemptSettleResult = TaskAttemptCommandResult;
 
 export interface TaskAttemptStore {
+  /**
+   * Atomically accept one strict Agent offer in a single transaction: insert the
+   * attempt row, pin any sealed ciphertext reference, record the immutable offer
+   * receipt (and optional Agent message binding receipt), and append the limited
+   * `task.offer` mailbox row. Any refusal or failure rolls back every write.
+   */
+  acceptOffer(
+    tenant: TenantId,
+    input: TaskOfferAcceptInput,
+  ): Promise<TaskOfferAcceptResult>;
   /**
    * Atomically reserve one strict Agent offer. `created: false` means the task
    * id already had durable authority and no caller may append another offer.
@@ -767,6 +821,16 @@ export interface TaskAttemptStore {
     tenant: TenantId,
     input: TaskAttemptCommandInput,
   ): Promise<TaskAttemptCommandResult | undefined>;
+  /**
+   * Settle an attempt in one transaction: decide through `@byok-sdk/core`'s
+   * `decideAttempt`, record the winning terminal receipt, pin any new sealed
+   * ciphertext reference, update the attempt row, and clear any message draft.
+   * Returns `undefined` when `taskId` does not exist in `tenant`.
+   */
+  settleAttempt(
+    tenant: TenantId,
+    input: TaskAttemptSettleInput,
+  ): Promise<TaskAttemptSettleResult | undefined>;
   /**
    * First claim wins the ownership; a later claim by the same device is
    * idempotent. No-op (returns `undefined`) for a task this tenant never

@@ -248,12 +248,12 @@ describe('host task cancellation', () => {
       ...stores,
       tasks: {
         ...stores.tasks,
-        applyCommand: async (input: Parameters<typeof stores.tasks.applyCommand>[0]) => {
+        settleAttempt: async (input: Parameters<typeof stores.tasks.settleAttempt>[0]) => {
           // Pause immediately before the attempt's single-tx read-decide-write.
           // Cancellation now lands before the settle command is allowed to run.
           statusMutationEntered();
           await statusMutationHeld;
-          return stores.tasks.applyCommand(input);
+          return stores.tasks.settleAttempt(input);
         },
       },
     };

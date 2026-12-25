@@ -1581,13 +1581,18 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	TaskAttemptCounts	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptListQuery	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptPage	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskAttemptSettleInput	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskAttemptSettleResult	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptStatus	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptStore	interface	store	byok_store::AttemptStore	all	-	behavior first	-	ADR-0003/0009: atomic attempt store (Stage D)
 @byok-sdk/cloud	TaskCancellationMutation	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskCancellationRequest	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskCancellationStore	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskCiphertextRefInput	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskEventsWake	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskEventsWakeSubscription	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskOfferAcceptInput	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskOfferAcceptResult	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskOfferAppendRefusedError	class	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskOfferReadback	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskRedactionCodec	interface	store	-	-	-	internal	-	-

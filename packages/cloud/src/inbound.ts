@@ -51,7 +51,6 @@ import {
   AgentContentReadPayloadSchema,
   AgentMessageDraftPayloadSchema,
   DAEMON_TO_SERVER_TYPES,
-  decodeEnvelope,
   encodeEnvelope,
   harnessSupportsTarget,
   PROTOCOL_VERSION,
@@ -68,7 +67,6 @@ import {
   type AgentMessageDispositionPayload,
   type AgentMessagePublishPayload,
   type AgentMessageServerContext,
-  type BlobRef,
   type ClaimedExecutor,
   type Envelope,
   type ExecutionTarget,
@@ -76,7 +74,7 @@ import {
   type SealedSplitEntry,
   type TaskSealing,
 } from '@byok-sdk/protocol';
-import type { AttemptRefusal, TenantId } from '@byok-sdk/core';
+import type { AttemptRefusal, ContentHash, TenantId } from '@byok-sdk/core';
 import {
   validateActivityAppend,
   type ActivityAppendInput,
@@ -103,10 +101,10 @@ export { terminalReceiptKey };
 import { parseCanonicalTerminalReceipt } from './terminal-result.js';
 import { isTaskRedactionTombstone, sameTaskBody, taskRedactionReceiptKey } from './task-redaction.js';
 import {
+  SEALED_TASK_REFERENCE_KIND,
   releaseSealedCiphertext,
   retainSealedCiphertext,
   sealedCiphertextCommitted,
-  sealedCiphertextHeld,
   sealedCiphertextRef,
 } from './sealed-ciphertext.js';
 
@@ -1093,77 +1091,41 @@ async function recordTerminal(
     hashOfferBytes(activityEncoder.encode(body)),
     hashOfferBytes(activityEncoder.encode(canonicalReportJson(report))),
   ]);
-  // The task holds a sealed terminal's blob before any receipt names it,
-  // except on a content-removed terminal task whose blobs were already deleted.
-  const ciphertextRef = contentRemovedTerminal ? undefined : sealedCiphertextRef(envelope.payload);
-  const heldBefore = ciphertextRef !== undefined && await sealedCiphertextHeld(stores.objects, ciphertextRef);
-  if (ciphertextRef !== undefined) await retainSealedCiphertext(stores.objects, taskId, ciphertextRef);
-  const applied = await stores.tasks.applyCommand({
+  const sealedRef = contentRemovedTerminal ? undefined : sealedCiphertextRef(envelope.payload);
+  const ciphertextRef = sealedRef === undefined
+    ? undefined
+    : {
+        hash: sealedRef.contentHash as ContentHash,
+        byteSize: BigInt(sealedRef.size),
+        contentType: sealedRef.contentType,
+        refKind: SEALED_TASK_REFERENCE_KIND,
+      };
+  const applied = await stores.tasks.settleAttempt({
     taskId,
-    type: 'settle',
     by: deviceId,
     executor,
     report,
     terminalReceiptBody: body,
     ...(cause === undefined ? {} : { terminalCause: cause }),
+    ...(ciphertextRef === undefined ? {} : { ciphertextRef }),
     parseTerminalReceipt: parseCanonicalTerminalReceipt,
     terminalBodySha256,
     reportSha256,
   });
-  if (applied === undefined) {
-    if (ciphertextRef !== undefined) await releaseUnusedSealedCiphertext(stores, taskId, body, ciphertextRef, heldBefore);
-    return refuse('task_not_found_for_device');
-  }
-  if (applied.decision === 'corrupt_receipt') {
-    if (ciphertextRef !== undefined) await releaseUnusedSealedCiphertext(stores, taskId, body, ciphertextRef, heldBefore);
-    return refuse('terminal_receipt_not_canonical');
-  }
-  if (applied.decision === 'refuse') {
-    if (ciphertextRef !== undefined) await releaseUnusedSealedCiphertext(stores, taskId, body, ciphertextRef, heldBefore);
-    return refuse(refusalReasonFor(applied.refusal, envelope.type));
-  }
-  if (applied.decision === 'replay') {
-    const existing = await stores.receipts.get(terminalReceiptKey(taskId));
-    if (ciphertextRef !== undefined) {
-      await releaseUnusedSealedCiphertext(stores, taskId, body, ciphertextRef, heldBefore, existing);
-    }
-    if (existing !== undefined && isTaskRedactionTombstone(existing.body)) return;
-  }
+  if (applied === undefined) return refuse('task_not_found_for_device');
+  if (applied.decision === 'invalid_ciphertext') return refuse('sealed_ciphertext_invalid');
+  if (applied.decision === 'corrupt_receipt') return refuse('terminal_receipt_not_canonical');
+  if (applied.decision === 'refuse') return refuse(refusalReasonFor(applied.refusal, envelope.type));
+  if (applied.decision === 'replay' && applied.redacted === true) return undefined;
+  // Post-commit Dekker barrier paired with `agent.message.draft`'s post-apply
+  // receipt recheck (`T_commit < T_delete_post`), ensuring a racing draft that
+  // committed before `settleAttempt` committed cannot outlive settlement.
   await stores.agentMessageDraft.delete(taskId);
   if (applied.attempt.cancellation === undefined) {
     await projectTerminalToReview(stores.board, taskId);
   }
   return undefined;
 }
-
-/**
- * Releases a sealed terminal's blob hold when the terminal did not become the
- * stored receipt: after redaction a task holds nothing, while a losing retry
- * releases only a blob that nothing held before (leaving offer/steer holds intact).
- */
-async function releaseUnusedSealedCiphertext(
-  stores: TenantStores,
-  taskId: string,
-  body: string,
-  ciphertextRef: BlobRef,
-  heldBefore: boolean,
-  loadedExisting?: { readonly body: string } | undefined,
-): Promise<void> {
-  const existing = loadedExisting === undefined
-    ? await stores.receipts.get(terminalReceiptKey(taskId))
-    : loadedExisting;
-  if (
-    existing === undefined
-      ? !heldBefore
-      : existing.body !== body &&
-        storedCiphertextHash(existing.body) !== ciphertextRef.contentHash &&
-        (isTaskRedactionTombstone(existing.body) || !heldBefore)
-  ) {
-    await releaseSealedCiphertext(stores.objects, taskId, ciphertextRef);
-  }
-}
-
-/** The ciphertext blob hash a stored terminal names; none for a plaintext terminal or a tombstone. */
 /** Redaction writes an audit receipt; the archive step (#1120) sets `archivedAt`. Either removed the task's content. */
 async function taskContentRemoved(stores: TenantStores, attempt: TaskAttempt): Promise<boolean> {
   return attempt.archivedAt !== undefined || await taskRedacted(stores, attempt.taskId);
@@ -1212,7 +1174,11 @@ async function checkOfferBinding(
   if (envelope.type === 'task.claim') {
     const executor = envelope.payload.executor;
     if (!offerAllowsExecutor(target, executor)) return refuse(reason);
-    if (attempt.status === 'offered') {
+    const firstClaim =
+      attempt.ownerDeviceId === undefined &&
+      attempt.cancellation === undefined &&
+      (attempt.status === 'offered' || attempt.status === 'cancel_requested');
+    if (firstClaim) {
       const device = await stores.devices.get(deviceId);
       const harness = device?.harnesses?.find(harness => harness.id === executor.id);
       if (harness === undefined || !harnessSupportsTarget(harness, target)) {
@@ -1238,12 +1204,4 @@ function offerAllowsExecutor(target: ExecutionTarget, executor: ClaimedExecutor)
 /** The archive (#1120) removed the content, and no explicit redaction did: redaction's refusals take precedence. */
 async function archivedWithoutRedaction(stores: TenantStores, attempt: TaskAttempt): Promise<boolean> {
   return attempt.archivedAt !== undefined && !(await taskRedacted(stores, attempt.taskId));
-}
-
-function storedCiphertextHash(body: string): string | undefined {
-  try {
-    return sealedCiphertextRef(decodeEnvelope(body).payload)?.contentHash;
-  } catch {
-    return undefined;
-  }
 }

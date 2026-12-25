@@ -133,7 +133,9 @@ describe('mailbox admission at the cloud surface', () => {
     );
     const orphan = expectQuotaRefusal(blocked).taskId;
     expect(orphan).not.toBe(offer.taskId);
-    await expect(harness.cloud.readTaskAttempt(TENANT_A, orphan)).resolves.toMatchObject({ status: 'offered' });
+    // Single-commit rollback leaves no partial attempt or offer receipt behind.
+    await expect(harness.cloud.readTaskAttempt(TENANT_A, orphan)).resolves.toBeUndefined();
+    await expect(harness.cloud.readTaskOffer(TENANT_A, orphan)).resolves.toBeUndefined();
 
     const cancelled = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'full mailbox');
     expect(cancelled).toMatchObject({ taskId: offer.taskId, status: 'cancel_requested' });
@@ -142,32 +144,26 @@ describe('mailbox admission at the cloud surface', () => {
     expect(page.events.map((event) => event.type)).toEqual(['task.cancel']);
   });
 
-  it('names a cloud-allocated task on refusal so the Host can retry it into one offer or cancel it', async () => {
+  it('names a cloud-allocated task on refusal, rolls back cleanly, and commits on retry', async () => {
     const harness = createHarness();
     const device = await harness.pairDevice(TENANT_A);
     await grantAgentHome(harness, TENANT_A, device.deviceId);
     await limitMailbox(harness, TENANT_A, 2n, 0n);
 
-    // No taskId: the cloud allocates one and opens its attempt before the append.
+    // No taskId: cloud allocates one, rolls back the whole offer on quota refusal,
+    // and names the allocated id so the Host can retry once quota opens up.
     const refusedRetry = expectQuotaRefusal(
       await captureError(harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload('retry me') })),
     );
-    const refusedCancel = expectQuotaRefusal(
-      await captureError(harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload('cancel me') })),
+    const refusedOther = expectQuotaRefusal(
+      await captureError(harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload('other') })),
     );
-    expect(refusedRetry.taskId).not.toBe(refusedCancel.taskId);
-    for (const taskId of [refusedRetry.taskId, refusedCancel.taskId]) {
-      await expect(harness.cloud.readTaskAttempt(TENANT_A, taskId)).resolves.toMatchObject({ taskId, status: 'offered' });
+    expect(refusedRetry.taskId).not.toBe(refusedOther.taskId);
+    for (const taskId of [refusedRetry.taskId, refusedOther.taskId]) {
+      await expect(harness.cloud.readTaskAttempt(TENANT_A, taskId)).resolves.toBeUndefined();
+      await expect(harness.cloud.readTaskOffer(TENANT_A, taskId)).resolves.toBeUndefined();
     }
     expect((await harness.core.mailbox.readUsage(TENANT_A)).bytes).toBe(0n);
-
-    // Cancellation is exempt from the limit, so the Host settles one while the mailbox is still full.
-    const cancelled = await harness.cloud.cancelTask(TENANT_A, refusedCancel.taskId, 'mailbox full');
-    expect(cancelled).toMatchObject({ taskId: refusedCancel.taskId, status: 'cancel_requested' });
-
-    // The refused offer reserved its body and message identity but was never delivered.
-    const reserved = await harness.cloud.readTaskOffer(TENANT_A, refusedRetry.taskId);
-    expect(reserved).toMatchObject({ taskId: refusedRetry.taskId, delivered: false });
 
     await limitMailbox(harness, TENANT_A, 3n, 100_000_000n);
     const retried = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
@@ -176,16 +172,13 @@ describe('mailbox admission at the cloud surface', () => {
     });
     expect(retried.taskId).toBe(refusedRetry.taskId);
     expect(retried.attempt).toMatchObject({ taskId: refusedRetry.taskId, status: 'offered' });
-    // The retry converges on that one offer rather than allocating a second.
-    expect(retried.envelope.id).toBe(reserved?.messageId);
     await expect(harness.cloud.readTaskOffer(TENANT_A, refusedRetry.taskId)).resolves.toMatchObject({
-      messageId: reserved?.messageId,
+      messageId: retried.envelope.id,
       delivered: true,
     });
 
     const page = await poll(harness, device);
     expect(page.events.map((event) => [event.type, event.task_id])).toEqual([
-      ['task.cancel', refusedCancel.taskId],
       ['task.offer', refusedRetry.taskId],
     ]);
   });
@@ -313,28 +306,32 @@ describe('mailbox admission at the cloud surface', () => {
     expect(await response.json()).toEqual({ error: 'storage_entitlement_missing' });
   });
 
-  // #1160: every check a writer makes is a separate read from its append, so
-  // the closed stream is what refuses an append that lost a race to a revoke.
-  it('settles an offer whose device was revoked between its admission check and its attempt', async () => {
+  // #1160 / #3524: the closed stream refuses the offer inside the single
+  // acceptOffer transaction and rolls everything back with zero attempt or mail.
+  it('rolls back an offer whose device was revoked between its admission check and acceptOffer', async () => {
     const harness = createHarness();
     const device = await harness.pairDevice(TENANT_A);
     await grantAgentHome(harness, TENANT_A, device.deviceId);
-    const reserve = harness.stores.tasks.reserveAgentOffer.bind(harness.stores.tasks);
-    harness.stores.tasks.reserveAgentOffer = async (...args) => {
+    const acceptOffer = harness.stores.tasks.acceptOffer.bind(harness.stores.tasks);
+    harness.stores.tasks.acceptOffer = async (...args) => {
       await harness.cloud.revokeDevice(TENANT_A, device.deviceId);
-      return reserve(...args);
+      return acceptOffer(...args);
     };
 
-    const refused = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload('too late') })
-      .then(() => undefined, (caught: unknown) => caught);
+    const refused = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
+      taskId: 'revoked-mid-offer',
+      payload: offerPayload('too late'),
+    }).then(() => undefined, (caught: unknown) => caught);
 
     expect(refused).toBeInstanceOf(DeviceRetiredError);
-    const { taskId } = refused as DeviceRetiredError;
-    expect(refused).toMatchObject({ code: 'device_retired', deviceId: device.deviceId, retirementCause: 'device_revoked' });
-    expect(taskId).toEqual(expect.any(String));
-    await expect(harness.cloud.readTaskAttempt(TENANT_A, taskId!)).resolves.toMatchObject({
-      status: 'cancelled', terminalCause: 'device_revoked',
+    expect(refused).toMatchObject({
+      code: 'device_retired',
+      deviceId: device.deviceId,
+      retirementCause: 'device_revoked',
+      taskId: undefined,
     });
+    await expect(harness.cloud.readTaskAttempt(TENANT_A, 'revoked-mid-offer')).resolves.toBeUndefined();
+    await expect(harness.cloud.readTaskOffer(TENANT_A, 'revoked-mid-offer')).resolves.toBeUndefined();
     const page = await harness.core.mailbox.readAfter(TENANT_A, { deviceId: device.deviceId, afterSeq: 0 });
     expect(page.messages).toEqual([]);
     expect((await harness.core.mailbox.readUsage(TENANT_A)).bytes).toBe(0n);

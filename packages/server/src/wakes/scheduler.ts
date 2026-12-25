@@ -103,9 +103,10 @@ export class WakeScheduler {
       if (error === undefined) await this.store.complete(token.row.wakeId, Date.now());
       else await this.store.reject(token.row.wakeId, Date.now() + WAKE_WAIT_MS, error);
       await this.store.collectExpired(Date.now(), 100);
-      // Continue this due batch directly after the settled write commits.
-      // tick queues behind this storage operation and never awaits the hook.
-      this.#tick();
+      // Yield through the timer phase before the next due wake so a
+      // microtask-only consumer rescheduling past-due wakes cannot starve I/O
+      // or other timers on the event loop.
+      await this.#arm();
     }));
   }
   schedule(input: WakeScheduleInput): Promise<WakeScheduleResult> {
