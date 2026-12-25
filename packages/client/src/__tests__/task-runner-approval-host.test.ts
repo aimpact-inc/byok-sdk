@@ -344,6 +344,61 @@ describe('TaskRunner approval host wiring (S5)', () => {
     expect(approvalsOf(hostFor(runner).current(taskId))).toEqual([]);
     forgetHost(runner);
   });
+
+  it('#529-2a: concurrent redelivered task.approve during async host_decided persist joins cleanly without ApprovalNotFoundError', async () => {
+    const adapter = new StubRuntimeAdapter();
+    const sent: Envelope[] = [];
+    let releasePersist!: () => void;
+    let enteredPersist!: () => void;
+    const persistEntered = new Promise<void>((resolve) => { enteredPersist = resolve; });
+    const persistGate = new Promise<void>((resolve) => { releasePersist = resolve; });
+    const { runner, approvalRegistry } = makeRunner(adapter, sent, {
+      persistExecution: async ({ input }) => {
+        if (input.kind === 'host_decided') {
+          enteredPersist();
+          await persistGate;
+        }
+      },
+    });
+    const taskId = 'task-s5-concurrent-approve';
+    await runner.handleEnvelope(offerEnvelope(taskId));
+
+    const outcome = runner.requestApproval(taskId, 'Continue?', undefined, 'tool-authorization');
+    await vi.waitFor(() => expect(awaitApprovals(sent)).toHaveLength(1));
+    const approvalId = awaitApprovals(sent)[0]!.payload.approvalId;
+
+    const first = runner.handleEnvelope(createEnvelope('task.approve', { approvalId }, { taskId, seq: 2 }));
+    await persistEntered;
+    const redelivered = runner.handleEnvelope(createEnvelope('task.approve', { approvalId }, { taskId, seq: 3 }));
+    releasePersist();
+    await expect(Promise.all([first, redelivered])).resolves.toEqual([undefined, undefined]);
+    await expect(outcome).resolves.toEqual({ approved: true, reason: undefined });
+    expect(approvalRegistry.list()).toEqual([]);
+    forgetHost(runner);
+  });
+
+  it('#529-2b: task-terminal reject propagates follow-up fail persist failure instead of resolving cleanly', async () => {
+    const adapter = new StubRuntimeAdapter();
+    const sent: Envelope[] = [];
+    const { runner } = makeRunner(adapter, sent, {
+      persistExecution: async ({ input }) => {
+        if (input.kind === 'fail') throw new Error('reject follow-up fail persist failed');
+      },
+    });
+    const taskId = 'task-s5-reject-fail-persist';
+    await runner.handleEnvelope(offerEnvelope(taskId));
+
+    const outcome = runner.requestApproval(taskId, 'Continue?', undefined, 'task-terminal');
+    await vi.waitFor(() => expect(awaitApprovals(sent)).toHaveLength(1));
+    const approvalId = awaitApprovals(sent)[0]!.payload.approvalId;
+
+    await expect(
+      runner.handleEnvelope(createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 2 })),
+    ).rejects.toThrow('reject follow-up fail persist failed');
+    await expect(outcome).resolves.toEqual({ approved: false, reason: 'denied' });
+    expect(wireTypes(sent, taskId)).not.toContain('task.fail');
+    forgetHost(runner);
+  });
 });
 
 /* ------------------------- host-level FIFO (#1218) ------------------------- */

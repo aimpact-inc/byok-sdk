@@ -861,15 +861,10 @@ async function startAndActivateRuntime(
     if (failure.contractViolation) {
       console.error(`[byok/client] runtime adapter ${pick.descriptor.id} start() returned an untyped failure for task ${taskId}`);
     }
-    await host.dispatch(
-      taskId,
-      { kind: 'fail', reason: failure.reason, retryable: failure.retryable },
-      { suppressWireSettle: true },
-    );
-    await failClaimedAgent(ctx, taskId, failure.reason, failure.retryable, {
+    await failBeforeStart(ctx, taskId, failure.reason, failure.retryable, {
       binding: agentBinding,
       runtimeId: pick.descriptor.id,
-    }, failure.failure);
+    }, input.cancelBarrier, failure.failure);
     return;
   }
 

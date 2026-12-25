@@ -181,7 +181,6 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     const { agentRef } = offer.payload as { agentRef?: AgentRef };
     const executor = execution.phase.phase === 'ending' ? execution.phase.executor : (task.claimedRuntime ?? null);
     let plain: Envelope;
-    let terminalType: 'failed' | 'cancelled' | 'declined';
     let recoveryReason: string;
     if (report.kind === 'cancelled') {
       if (executor === null) {
@@ -191,14 +190,12 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
           retryable: false,
           ...(agentRef === undefined ? {} : { agentRef }),
         }, { taskId: task.taskId });
-        terminalType = 'declined';
         recoveryReason = reason;
       } else {
         plain = createEnvelope('task.cancelled', {
           ...(persisted?.cancelReason === undefined ? {} : { reason: persisted.cancelReason }),
           ...terminalIdentity(task.claimedRuntime ?? executor, agentRef),
         }, { taskId: task.taskId });
-        terminalType = 'cancelled';
         recoveryReason = persisted?.cancelReason ?? 'cancelled';
       }
     } else if (report.kind === 'declined') {
@@ -208,7 +205,6 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
         ...(persisted?.declineCode === undefined ? {} : { code: persisted.declineCode }),
         ...(agentRef === undefined ? {} : { agentRef }),
       }, { taskId: task.taskId });
-      terminalType = 'declined';
       recoveryReason = report.reason;
     } else if (report.kind === 'failed') {
       plain = createEnvelope('task.fail', {
@@ -217,7 +213,6 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
         failure: DAEMON_TASK_FAILURE,
         ...terminalIdentity(task.claimedRuntime ?? executor ?? undefined, agentRef),
       }, { taskId: task.taskId });
-      terminalType = 'failed';
       recoveryReason = report.reason;
     } else {
       await recordRecoveryFailure(task, 'daemon_interrupted', true);
@@ -229,9 +224,14 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     }
     const envelope = sealedRun.sealedTasks === undefined ? plain : await sealedRun.sealedTasks.sealRecovered(offer, plain);
     const bytes = encodeEnvelope(envelope);
+    const recordedTerminalType = envelope.type === 'task.cancelled'
+      ? 'cancelled'
+      : envelope.type === 'task.decline'
+        ? 'declined'
+        : 'failed';
     await activeJournal.recordTerminal({
       taskId: task.taskId,
-      terminalType,
+      terminalType: recordedTerminalType,
       bytes,
       payloadHash: journalHash(bytes),
       truthState: 'pending',

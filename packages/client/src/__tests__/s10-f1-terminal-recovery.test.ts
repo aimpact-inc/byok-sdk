@@ -812,3 +812,109 @@ it('D5B-106 & D5B-107: say persist precedes agent.message.publish and failed mes
     h.runner.stopAcceptingOffers();
   }
 });
+
+it('#529-1: worker_stopped persist failure inside commit retry marks workerStoppedFailed, clears expectRelease, and succeeds on next retry', async () => {
+  let failCommitOnce = true;
+  let failWorkerStoppedOnce = true;
+  const h = await cancellationFixture({
+    awaitTerminalCommit: async () => {
+      if (failCommitOnce) {
+        failCommitOnce = false;
+        throw new Error('terminal commit transient failure');
+      }
+    },
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'worker_stopped' && failWorkerStoppedOnce) {
+        failWorkerStoppedOnce = false;
+        throw new Error('worker_stopped persist failed during commit retry');
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    }, { taskId: TASK, seq: 1 }));
+    // Trigger `turn_end` -> `task.complete` sent, close succeeds, `awaitTerminalCommit` fails (`commitFailed = true`).
+    h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await vi.waitFor(() => expect(hostFor(h.runner).terminalSettled(TASK)).toBe(true));
+    expect(terminals(h.sent)).toHaveLength(1);
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.complete' });
+    expect(h.runner.activeTaskCount).toBe(1);
+
+    // Retry commit: `awaitTerminalCommit` succeeds, then `worker_stopped` persist rejects -> must stay retryable!
+    await expect(h.runner.shutdownActiveTasks('retry commit hits worker_stopped persist failure'))
+      .rejects.toThrow('worker_stopped persist failed during commit retry');
+    expect(h.runner.activeTaskCount).toBe(1);
+    expect(hostFor(h.runner).terminalIntent(TASK)?.workerStoppedFailed).toBe(true);
+    expect(contextFor(h.runner).homeHolders.get(TASK)?.expectRelease).toBe(false);
+
+    // Next retry finishes `worker_stopped` without sending a second terminal and releases the home lease.
+    await h.runner.shutdownActiveTasks('retry worker_stopped after commit');
+    expect(h.runner.activeTaskCount).toBe(0);
+    expect(terminals(h.sent)).toHaveLength(1);
+    const binding = await h.deps.agentHome!.acquire(AGENT);
+    await binding.lease.release();
+  } finally {
+    failCommitOnce = false;
+    failWorkerStoppedOnce = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('#529-3: ordinary adapter.start() failure whose fail persist rejects retains startup ownership until task.fail persists and delivers once', async () => {
+  let blockFailPersist = true;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'fail' && blockFailPersist) {
+        throw new Error('start fail persist unavailable');
+      }
+    },
+  });
+  const origPrepare = h.adapter.prepare.bind(h.adapter);
+  h.adapter.prepare = async (input) => {
+    const prepared = await origPrepare(input);
+    if (prepared.kind !== 'prepared') return prepared;
+    return {
+      kind: 'prepared',
+      operation: {
+        ...prepared.operation,
+        start: async () => {
+          throw new RuntimeExecutionFailure({
+            phase: 'start',
+            retry: 'non-retryable',
+            failure: { class: 'provider' },
+            reason: 'ordinary adapter start failure',
+          });
+        },
+      },
+    };
+  };
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    }, { taskId: TASK, seq: 1 }));
+
+    expect(terminals(h.sent)).toHaveLength(0);
+    expect(h.runner.activeTaskCount).toBe(1);
+    expect(h.runner.getStuckStartups().map((record) => record.taskId)).toContain(TASK);
+    expect(hostFor(h.runner).offerSettled(TASK)).toBe(false);
+    await expect(h.deps.agentHome!.acquire(AGENT)).rejects.toThrow();
+
+    blockFailPersist = false;
+    await h.runner.shutdownActiveTasks('retry ordinary start failure settlement');
+    expect(h.runner.activeTaskCount).toBe(0);
+    expect(h.runner.getStuckStartups()).toEqual([]);
+    expect(hostFor(h.runner).offerSettled(TASK)).toBe(true);
+    expect(terminals(h.sent)).toHaveLength(1);
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.fail', payload: { retryable: false } });
+    const binding = await h.deps.agentHome!.acquire(AGENT);
+    await binding.lease.release();
+  } finally {
+    blockFailPersist = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});

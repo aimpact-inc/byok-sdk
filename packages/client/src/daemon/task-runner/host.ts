@@ -68,10 +68,10 @@ export interface HostApprovalRequest {
   terminatesOnDeny?: boolean;
   /** True when approval timeout fails the task without calling `interruptBounded`. */
   skipInterruptOnReject?: boolean;
-  /** Optional waiter notified with the terminal finalization receipt when a task-terminal reject dispatches. */
-  onTerminalDispatch?: (receipt: Promise<boolean>) => void;
-  /** Optional waiter notified with the decision dispatch promise so wire callers propagate persist failures. */
-  onDecisionDispatch?: (dispatched: Promise<unknown>) => void;
+  /** In-flight approval decision (or terminal rejection) promise coalescing concurrent callers. */
+  inFlightDecision?: Promise<unknown>;
+  /** Error recorded when a task-terminal reject's follow-up `fail` completion fails persistence. */
+  failCompletionError?: unknown;
   timer?: ReturnType<typeof setTimeout>;
   detach?: () => void;
 }

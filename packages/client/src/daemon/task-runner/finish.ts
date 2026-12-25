@@ -51,6 +51,18 @@ export interface TerminalPlan {
   readonly prepare: () => Promise<Envelope>;
 }
 
+function markWorkerStoppedFailed(
+  ctx: TaskRunnerContext,
+  host: TaskRunnerHost,
+  taskId: string,
+  intent: HostTerminalIntent | undefined,
+  error: unknown,
+): void {
+  expectHomeRelease(ctx, taskId, false);
+  if (intent !== undefined) intent.workerStoppedFailed = true;
+  host.rejectTerminal(taskId, error);
+}
+
 /** True when a terminal intent stalled on prepare/send, worker interrupt/close, worker_stopped persist, or journal commit. */
 export function hasRetryableTerminalFailure(intent: HostTerminalIntent | undefined): boolean {
   return intent?.sendFailed === true
@@ -217,9 +229,7 @@ export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
         completion: {
           input: { kind: 'worker_stopped' as const },
           onReject: (error) => {
-            expectHomeRelease(ctx, taskId, false);
-            if (intent !== undefined) intent.workerStoppedFailed = true;
-            host.rejectTerminal(taskId, error);
+            markWorkerStoppedFailed(ctx, host, taskId, intent, error);
           },
         },
       };
@@ -381,9 +391,7 @@ export function retryTerminalFinalization(ctx: TaskRunnerContext, taskId: string
     const retryStopped = host.dispatch(taskId, { kind: 'worker_stopped' }).then(
       () => { intent.workerStoppedFailed = false; },
       (error) => {
-        expectHomeRelease(ctx, taskId, false);
-        intent.workerStoppedFailed = true;
-        host.rejectTerminal(taskId, error);
+        markWorkerStoppedFailed(ctx, host, taskId, intent, error);
       },
     );
     return Promise.all([retryStopped, receipt ?? Promise.resolve(true)]).then(([, ok]) => ok);
@@ -401,7 +409,10 @@ export function retryTerminalFinalization(ctx: TaskRunnerContext, taskId: string
     }
     const latest = host.current(taskId);
     if (latest?.phase.phase === 'ending' && (latest.phase.open === 'worker_and_answer' || latest.phase.open === 'worker')) {
-      void host.dispatchOrReject(taskId, { kind: 'worker_stopped' });
+      void host.dispatch(taskId, { kind: 'worker_stopped' }).then(
+        () => { intent.workerStoppedFailed = false; },
+        (error) => { markWorkerStoppedFailed(ctx, host, taskId, intent, error); },
+      );
       return;
     }
     const ok = await finishOnce(ctx, taskId, intent.envelope);
