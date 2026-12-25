@@ -182,7 +182,7 @@ describe.skipIf(SKIP_DATAPLANE)(`Postgres task cancellation — ${SKIP_REASON}`,
       if (first === undefined) throw new Error('task vanished during cancellation');
       expect(second).toEqual(first);
       expect(first.attempt).toMatchObject({
-        status: 'cancelled',
+        status: 'cancel_requested',
         cancellation: { reason: 'first reason' },
       });
       const rows = await scope.pool.query<{ readonly count: string }>(
@@ -209,7 +209,7 @@ describe.skipIf(SKIP_DATAPLANE)(`Postgres task cancellation — ${SKIP_REASON}`,
         reason: 'retain tombstone',
         materialize: materializeCancellation('task-retained', 'retain tombstone'),
       });
-      expect(first?.attempt.status).toBe('cancelled');
+      expect(first?.attempt.status).toBe('cancel_requested');
       await scope.pool.query(
         "UPDATE outbox SET state = 'acked' WHERE tenant_id = $1 AND device_id = $2",
         [TENANT, 'device-retained'],
@@ -255,7 +255,10 @@ describe.skipIf(SKIP_DATAPLANE)(`Postgres task cancellation — ${SKIP_REASON}`,
         }),
       });
 
-      expect(mutation).toMatchObject({ attempt: { taskId: 'task-succeeded', status: 'complete' } });
+      expect(mutation).toMatchObject({
+        attempt: { taskId: 'task-succeeded', status: 'complete' },
+        refusal: 'AlreadySettled',
+      });
       expect(mutation?.attempt.cancellation).toBeUndefined();
       expect(mutation?.message).toBeUndefined();
       expect(materializations).toBe(0);
@@ -296,7 +299,7 @@ describe.skipIf(SKIP_DATAPLANE)(`Postgres task cancellation — ${SKIP_REASON}`,
       expect(first).toMatchObject({
         attempt: {
           taskId: 'task-concurrent',
-          status: 'cancelled',
+          status: 'cancel_requested',
           cancellation: { reason: 'concurrent stop' },
         },
       });

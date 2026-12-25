@@ -164,7 +164,13 @@ export { createWebCrypto } from './auth/web-crypto.js';
 export type { CloudCrypto } from './crypto/port.js';
 
 // Inbound gate
-export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope, terminalReceiptKey } from './inbound.js';
+export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope } from './inbound.js';
+export {
+  attemptReportFromEnvelopeJson,
+  decideStoredAttempt,
+  terminalReceiptKey,
+} from './attempt-transition.js';
+export type { StoredAttemptDecision } from './attempt-transition.js';
 export type {
   ByokCloudObserver,
   InboundCommitted,
@@ -351,6 +357,8 @@ export type {
   SteerRefusalRecord,
   TaskSteerRefusalStore,
   TaskAttempt,
+  TaskAttemptCommandInput,
+  TaskAttemptCommandResult,
   TaskAttemptListQuery,
   TaskAttemptCounts,
   TaskAttemptPage,

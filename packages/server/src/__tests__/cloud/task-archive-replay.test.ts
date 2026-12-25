@@ -71,7 +71,11 @@ describe('replays across the terminal-task archive', () => {
       return result;
     };
     const before = await answers();
-    expect(before[0]).toEqual({ outcome: 'duplicate' });
+    expect(before[0]).toEqual(
+      scenario === 'unclaimed-recovery'
+        ? { outcome: 'duplicate' }
+        : { outcome: 'rejected', reason: 'attempt_already_settled' },
+    );
     await archive();
     expect(await answers()).toEqual(before);
   });

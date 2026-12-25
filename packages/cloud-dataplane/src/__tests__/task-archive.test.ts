@@ -153,7 +153,11 @@ describe.skipIf(SKIP_DATAPLANE)(`terminal-task archive on Postgres — ${SKIP_RE
 
       // Every answer is what it was before the archive, and nothing new is
       // stored. The winning claim is answered from the task's claim snapshot.
-      expect(before[3]).toMatchObject({ accepted: 1 });
+      expect(before[3]).toMatchObject({
+        accepted: 0,
+        rejected: 1,
+        outcomes: [{ outcome: 'rejected', reason: 'state_conflict' }],
+      });
       expect(await replays()).toEqual(before);
       expect(await resubmit()).toBe(resubmitBefore);
       expect(await rowsMarkedBy(scope.pool, [canaryA.core])).toEqual([]);
@@ -202,8 +206,9 @@ describe.skipIf(SKIP_DATAPLANE)(`terminal-task archive on Postgres — ${SKIP_RE
           { deviceId: device.deviceId, agentRef: AGENT_REF, executor: { id: 'codex' } }, { taskId }))).body as { outcomes: { id: string }[] };
         return { ...counts, outcomes: outcomes.map(({ id: _id, ...outcome }) => outcome) };
       };
+      const settled = { accepted: 0, rejected: 1, outcomes: [{ outcome: 'rejected', reason: 'state_conflict' }] };
       const refused = { accepted: 0, rejected: 1, outcomes: [{ outcome: 'rejected', reason: 'not_permitted' }] };
-      expect(await claim()).toMatchObject({ accepted: 1 });
+      expect(await claim()).toEqual(settled);
       const redact = async () => { await host.cloud.redactTasks(TENANT, { taskIds: [taskId] }); };
       const archive = async () => {
         await age(scope.pool, taskId, 91);
@@ -215,7 +220,7 @@ describe.skipIf(SKIP_DATAPLANE)(`terminal-task archive on Postgres — ${SKIP_RE
         await archive();
       } else {
         await archive();
-        expect(await claim()).toMatchObject({ accepted: 1 });
+        expect(await claim()).toEqual(settled);
         await redact();
       }
       expect(await claim()).toEqual(refused);

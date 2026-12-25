@@ -37,6 +37,8 @@ import { MAILBOX_STREAM_CLOSE_CAUSES, type CollectExpiredInput, type CollectExpi
  * bytes (see the blobs section below).
  */
 import type {
+  AttemptRefusal,
+  AttemptReport,
   MailboxBody,
   MailboxMessage,
   PresenceStore,
@@ -621,6 +623,37 @@ export interface TaskAttemptPage {
   readonly nextCursor?: string;
 }
 
+export type TaskAttemptCommandInput =
+  | {
+      readonly taskId: string;
+      readonly type: 'claim';
+      readonly by: string;
+      readonly executor: string;
+      readonly capabilities?: StoredRuntimeCapabilities;
+    }
+  | {
+      readonly taskId: string;
+      readonly type: 'start';
+      readonly by: string;
+    }
+  | {
+      readonly taskId: string;
+      readonly type: 'settle';
+      readonly by: string;
+      readonly executor: string | null;
+      readonly report: AttemptReport;
+      /** Canonical encoded terminal envelope stored under `task:<taskId>:terminal` when committing. */
+      readonly terminalReceiptBody: string;
+      /** Optional wire terminal reason/code persisted in `terminal_cause` on installation settlement. */
+      readonly terminalCause?: string;
+    };
+
+export type TaskAttemptCommandResult =
+  | { readonly decision: 'commit'; readonly attempt: TaskAttempt }
+  | { readonly decision: 'replay'; readonly attempt: TaskAttempt }
+  | { readonly decision: 'refuse'; readonly refusal: AttemptRefusal; readonly attempt: TaskAttempt }
+  | { readonly decision: 'corrupt_receipt'; readonly attempt: TaskAttempt };
+
 export interface TaskAttemptStore {
   /**
    * Atomically reserve one strict Agent offer. `created: false` means the task
@@ -706,6 +739,16 @@ export interface TaskAttemptStore {
   /** One aggregate over this tenant's stored rows, never an application-side page walk. */
   countByStatus(tenant: TenantId): Promise<TaskAttemptCounts>;
   /**
+   * Read the current attempt and its terminal receipt inside one transaction,
+   * decide the transition through `@byok-sdk/core`'s `decideAttempt`, and write
+   * the resulting attempt state (and terminal receipt on `settle`) atomically.
+   * Returns `undefined` when `taskId` does not exist in `tenant`.
+   */
+  applyCommand(
+    tenant: TenantId,
+    input: TaskAttemptCommandInput,
+  ): Promise<TaskAttemptCommandResult | undefined>;
+  /**
    * First claim wins the ownership; a later claim by the same device is
    * idempotent. No-op (returns `undefined`) for a task this tenant never
    * offered.
@@ -753,6 +796,8 @@ export interface TaskCancellationMutation {
   readonly attempt: TaskAttempt;
   /** Absent when the task was terminal before cancellation, or once the delivery row is gone. */
   readonly message?: MailboxMessage;
+  /** Present when `decideAttempt` refused the cancellation because the attempt already settled without a Host cancellation. */
+  readonly refusal?: Extract<AttemptRefusal, 'AlreadySettled'>;
 }
 
 export interface TaskAbandonRequest {

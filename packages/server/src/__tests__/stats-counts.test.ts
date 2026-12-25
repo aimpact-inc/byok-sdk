@@ -197,7 +197,7 @@ describe('store-aggregated stats()', () => {
     expect(await sendOne(daemon, claim))
       .toEqual({ status: 200, body: { accepted: 1, outcomes: [{ id: claim.id, outcome: 'accepted' }] } });
     const complete = await runToTerminal(started.byok, daemon, 'complete');
-    await started.byok.tasks.cancel(complete, 'too late');
+    await expect(started.byok.tasks.cancel(complete, 'too late')).rejects.toMatchObject({ code: 'task_already_settled' });
     expect(await started.byok.tasks.get(complete)).toMatchObject({ state: 'Complete' });
     await runToTerminal(started.byok, daemon, 'fail');
     const ownedCancel = await runToTerminal(started.byok, daemon, 'cancel');

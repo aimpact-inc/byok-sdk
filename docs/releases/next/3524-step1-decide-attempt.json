@@ -1,0 +1,43 @@
+[
+  {
+    "id": "attempt-decide-alignment",
+    "impact": "breaking",
+    "summary": "@byok-sdk/cloud, @byok-sdk/server, and @byok-sdk/cloud-dataplane now run every task-attempt transition through the pure @byok-sdk/core decideAttempt kernel inside a single store transaction, closing all attempt.json differences with byok-rust: cancelTask throws ByokCloudError('task_already_settled') when a task already settled by the installation or retirement; cancelling an unclaimed task stays in status 'cancel_requested' until a device report or retirement settles it (while readTaskResult still reports 'cancelled'); conflicting second terminals, post-claim task.decline, and post-cancel/post-settlement task.claim or task.started are refused with wire state_conflict; and custom TaskAttemptStore implementations must implement applyCommand.",
+    "migration": "docs/releases/next/3524-step1-decide-attempt.md#attempt-transitions-follow-decideattempt",
+    "items": [
+      "behavior:attempt-decide-alignment"
+    ]
+  },
+  {
+    "id": "attempt-kernel-exports",
+    "impact": "additive",
+    "summary": "@byok-sdk/core exports the pure decideAttempt state machine (Attempt, AttemptPhase, AttemptSettlement, AttemptClosing, AttemptReport, AttemptOutcome, AttemptCommand, AttemptMessage, AttemptRefusal, AttemptDecision, AttemptAdmission, ATTEMPT_MAX_COMMITS, offerAttempt, decideAttempt, attemptOutcome, attemptAdmitsOutput, attemptAdmitsCalls), and @byok-sdk/cloud exports the store-layer bridge (TaskAttemptCommandInput, TaskAttemptCommandResult, StoredAttemptDecision, attemptReportFromEnvelopeJson, decideStoredAttempt), adds refusal reasons to INBOUND_REFUSAL_REASONS, and adds optional refusal to TaskCancellationMutation (#3524).",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3524",
+    "items": [
+      "export:@byok-sdk/cloud#INBOUND_REFUSAL_REASONS",
+      "export:@byok-sdk/cloud#StoredAttemptDecision",
+      "export:@byok-sdk/cloud#TaskAttemptCommandInput",
+      "export:@byok-sdk/cloud#TaskAttemptCommandResult",
+      "export:@byok-sdk/cloud#TaskCancellationMutation",
+      "export:@byok-sdk/cloud#attemptReportFromEnvelopeJson",
+      "export:@byok-sdk/cloud#decideStoredAttempt",
+      "export:@byok-sdk/core#ATTEMPT_MAX_COMMITS",
+      "export:@byok-sdk/core#Attempt",
+      "export:@byok-sdk/core#AttemptAdmission",
+      "export:@byok-sdk/core#AttemptClosing",
+      "export:@byok-sdk/core#AttemptCommand",
+      "export:@byok-sdk/core#AttemptDecision",
+      "export:@byok-sdk/core#AttemptMessage",
+      "export:@byok-sdk/core#AttemptOutcome",
+      "export:@byok-sdk/core#AttemptPhase",
+      "export:@byok-sdk/core#AttemptRefusal",
+      "export:@byok-sdk/core#AttemptReport",
+      "export:@byok-sdk/core#AttemptSettlement",
+      "export:@byok-sdk/core#attemptAdmitsCalls",
+      "export:@byok-sdk/core#attemptAdmitsOutput",
+      "export:@byok-sdk/core#attemptOutcome",
+      "export:@byok-sdk/core#decideAttempt",
+      "export:@byok-sdk/core#offerAttempt"
+    ]
+  }
+]

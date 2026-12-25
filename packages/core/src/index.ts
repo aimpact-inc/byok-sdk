@@ -46,6 +46,29 @@ export {
   isCanonicalTimestamp,
 } from './time.js';
 
+// Attempt lifecycle kernel (mirrors byok-rust crates/byok-kernel/src/attempt.rs)
+export {
+  ATTEMPT_MAX_COMMITS,
+  attemptAdmitsCalls,
+  attemptAdmitsOutput,
+  attemptOutcome,
+  decideAttempt,
+  offerAttempt,
+} from './attempt.js';
+export type {
+  Attempt,
+  AttemptAdmission,
+  AttemptClosing,
+  AttemptCommand,
+  AttemptDecision,
+  AttemptMessage,
+  AttemptOutcome,
+  AttemptPhase,
+  AttemptRefusal,
+  AttemptReport,
+  AttemptSettlement,
+} from './attempt.js';
+
 // Mailbox (§12.7.3)
 export {
   MAILBOX_STREAM_CLOSE_CAUSES,

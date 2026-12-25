@@ -112,6 +112,8 @@ export interface HostOptions {
 }
 
 const isClaimed = (attempt: Attempt | undefined): boolean => !!(attempt?.claimedExecutor || attempt?.ownerDeviceId);
+const isTaskAlreadySettledError = (error: unknown): boolean =>
+  error !== null && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 'task_already_settled';
 
 function scanDue(
   state: LedgerState,
@@ -797,7 +799,11 @@ export class HostExecutionCore {
     }
     if (!terminal && !imageRefused && !intent.cancelReason && !execution.started && execution.submission === 'delivered') {
       const reason = this.options.yieldUnclaimed?.(this.ledger.snapshot(), intent);
-      if (reason !== undefined) await this.server.tasks.cancel(intent.taskId, reason, { ifUnclaimed: true });
+      if (reason !== undefined) {
+        await this.server.tasks.cancel(intent.taskId, reason, { ifUnclaimed: true }).catch(error => {
+          if (!isTaskAlreadySettledError(error)) throw error;
+        });
+      }
     }
     let attempt = await this.server.tasks.attempt(intent.taskId);
     this.verifyAttempt(intent, attempt);
@@ -805,7 +811,9 @@ export class HostExecutionCore {
     const stopped = imageRefused ? 'failed' : intent.cancelReason === 'expired' ? 'expired' : 'cancelled';
     if (cancellation && !terminal) {
       if (attempt) {
-        await this.server.tasks.cancel(intent.taskId, cancellation);
+        await this.server.tasks.cancel(intent.taskId, cancellation).catch(error => {
+          if (!isTaskAlreadySettledError(error)) throw error;
+        });
         attempt = await this.server.tasks.attempt(intent.taskId);
         this.verifyAttempt(intent, attempt);
         if (!attempt) throw new Error('Attempt disappeared after cancellation');
@@ -827,11 +835,14 @@ export class HostExecutionCore {
       });
     }
     // An attempt that cloud settled itself (device revoked or superseded, task abandoned) carries its `terminalCause` and gets
-    // no device terminal, claimed or not (#2335). No device can report it any more, so it settles like an unclaimed cancel.
-    // A device's own task.cancelled also sets `terminalCause`. Cloud stores its receipt before the attempt status, so read the
-    // terminal again once the attempt reads cancelled: one that landed between the two reads is finished, not settled past.
-    if (attempt?.status === 'cancelled' && !terminal) terminal = await this.server.tasks.deviceTerminal(intent.taskId);
-    if (attempt?.status === 'cancelled' && !terminal && (attempt.terminalCause !== undefined || !isClaimed(attempt))) {
+    // no device terminal, claimed or not (#2335). An unclaimed Host cancellation stays in `cancel_requested` with `cancellation`
+    // and no claim; its outcome is already final, so settle it without waiting for a device terminal.
+    const unclaimedCancel = attempt?.status === 'cancel_requested' && attempt.cancellation !== undefined && !isClaimed(attempt);
+    if ((attempt?.status === 'cancelled' || unclaimedCancel) && !terminal) terminal = await this.server.tasks.deviceTerminal(intent.taskId);
+    if (
+      (attempt?.status === 'cancelled' && !terminal && (attempt.terminalCause !== undefined || !isClaimed(attempt))) ||
+      (unclaimedCancel && !terminal)
+    ) {
       this.ledger.transaction(state => settle(state, state.intents[intent.id]!, stopped));
       return true;
     }

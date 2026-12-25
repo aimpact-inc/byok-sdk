@@ -37,6 +37,9 @@ export function createTaskCancellationApi({ root, controlPlane, options }: Depen
       if (mutation === undefined) {
         throw new ByokCloudError('task_not_found', `Task ${taskId} was not found for this tenant.`);
       }
+      if (mutation.refusal === 'AlreadySettled') {
+        throw new ByokCloudError('task_already_settled', `Task ${taskId} is already settled and cannot be cancelled.`);
+      }
       // A redacted task keeps its cancellation row with a tombstone body.
       if (mutation.message !== undefined && !isTaskRedactionTombstone(mutation.message.body)) {
         const envelope = decodeEnvelope(mutation.message.body);

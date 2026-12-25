@@ -339,12 +339,13 @@ describe('ByokCloud.redactTasks', () => {
     const device = await fixture.pair(TENANT_A);
     await fixture.cloud.submitAgentExecution(TENANT_A, executionInput('task-1', device.deviceId));
     await fixture.cloud.cancelTask(TENANT_A, 'task-1', `reason ${SECRET}`);
+    await fixture.cloud.abandonTask(TENANT_A, 'task-1', 'operator');
     expect(await fixture.cloud.readTerminalReceipt(TENANT_A, 'task-1')).toBeUndefined();
     await fixture.cloud.redactTasks(TENANT_A, { taskIds: ['task-1'] });
 
     const decline = createEnvelope('task.decline', { reason: `late ${SECRET}`, agentRef: AGENT_REF }, { taskId: 'task-1' });
     const cancelled = createEnvelope('task.cancelled', { reason: `late ${SECRET}`, agentRef: AGENT_REF }, { taskId: 'task-1' });
-    expect(await fixture.send(device, decline, cancelled)).toMatchObject({ status: 200, body: { accepted: 2 } });
+    expect(await fixture.send(device, decline, cancelled)).toMatchObject({ status: 200, body: { accepted: 0, rejected: 2 } });
     const stored = await fixture.base.stores.receipts.get(TENANT_A, 'task:task-1:terminal');
     expect(stored?.body).toBe(codec.absent);
     expect(isTaskRedactionTombstone(codec.absent)).toBe(true);

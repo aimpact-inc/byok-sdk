@@ -81,12 +81,21 @@ describe('the inbound gate', () => {
       ],
     });
     const accepted: string[] = [];
-    // One task carries every type, so its terminals come last: a terminal
-    // closes the task's output, and later output is refused (#1113 A3).
+    // A single attempt admits at most one terminal, and `task.decline` is only
+    // valid before claim, so each terminal type runs against a fresh task in
+    // its legal phase while non-terminals share `taskId`.
     const terminal = (type: string) => ['task.decline', 'task.complete', 'task.fail', 'task.cancelled'].includes(type);
     const sent = [...DAEMON_TO_SERVER_TYPES.filter((type) => !terminal(type)), ...DAEMON_TO_SERVER_TYPES.filter(terminal)];
     for (const type of sent) {
-      const envelope = envelopeOfType(type, taskId, deviceId);
+      let targetTaskId = taskId;
+      if (terminal(type)) {
+        const offered = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload() });
+        targetTaskId = offered.taskId;
+        if (type !== 'task.decline') {
+          expect(await handleInboundEnvelope(stores, deviceId, claim(targetTaskId, deviceId)).then((result) => result.outcome)).toBe('accepted');
+        }
+      }
+      const envelope = envelopeOfType(type, targetTaskId, deviceId);
       if (envelope.type === 'agent.content.receipt') {
         await stores.receipts.record({
           key: agentReliabilityKey(
@@ -310,8 +319,13 @@ describe('the inbound gate', () => {
     await handleInboundEnvelope(stores, deviceId, claim(taskId, deviceId)).then((result) => result.outcome);
 
     expect(await handleInboundEnvelope(stores, deviceId, complete(taskId, 'first')).then((result) => result.outcome)).toBe('accepted');
-    // A retry with a NEW envelope id: dedup does not catch it, the receipt does.
-    expect(await handleInboundEnvelope(stores, deviceId, complete(taskId, 'second')).then((result) => result.outcome)).toBe('accepted');
+    // A replay of the exact same terminal under a new envelope id is accepted;
+    // a conflicting second terminal is refused with `attempt_already_settled`.
+    expect(await handleInboundEnvelope(stores, deviceId, complete(taskId, 'first')).then((result) => result.outcome)).toBe('accepted');
+    expect(await handleInboundEnvelope(stores, deviceId, complete(taskId, 'second'))).toEqual({
+      outcome: 'rejected',
+      reason: 'attempt_already_settled',
+    });
 
     const receipt = await harness.cloud.readTerminalReceipt(TENANT_A, taskId);
     expect(receipt?.key).toBe(terminalReceiptKey(taskId));

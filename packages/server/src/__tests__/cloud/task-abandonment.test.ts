@@ -74,7 +74,7 @@ describe('host task abandonment', () => {
 
     for (const report of reports) {
       await expect(handleInboundEnvelope(stores, device.deviceId, report), report.type)
-        .resolves.toEqual({ outcome: 'rejected', reason: 'task_settled_by_cloud' });
+        .resolves.toEqual({ outcome: 'rejected', reason: 'attempt_already_settled' });
     }
     await expect(harness.cloud.readTaskAttempt(TENANT_A, offer.taskId)).resolves.toEqual(attempt);
     await expect(harness.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({ terminalCause: 'operator' });
@@ -129,7 +129,7 @@ describe('host task abandonment', () => {
 
     for (const report of reports) {
       await expect(handleInboundEnvelope(stores, device.deviceId, report), report.type)
-        .resolves.toEqual({ outcome: 'rejected', reason: 'task_settled_by_cloud' });
+        .resolves.toEqual({ outcome: 'rejected', reason: 'attempt_already_settled' });
     }
     await expect(harness.cloud.readTerminalReceipt(TENANT_A, offer.taskId)).resolves.toBeUndefined();
     await expect(harness.cloud.readDeviceTerminal(TENANT_A, offer.taskId)).resolves.toBeUndefined();
@@ -146,7 +146,7 @@ describe('host task abandonment', () => {
     const { harness, device, offer } = await offered();
     const stores = deviceStores(harness, device.deviceId);
     const cancelled = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'operator stopped it');
-    expect(cancelled).toMatchObject({ status: 'cancelled' });
+    expect(cancelled).toMatchObject({ status: 'cancel_requested' });
     expect(cancelled.terminalCause).toBeUndefined();
 
     await expect(handleInboundEnvelope(

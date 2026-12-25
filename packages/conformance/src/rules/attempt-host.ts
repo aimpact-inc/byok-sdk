@@ -9,6 +9,7 @@ import {
   createByokCloud,
   createHmacTokenSigner,
   createInProcessMailboxWake,
+  isCloudError,
   type ByokCloud,
   type ByokCloudOptions,
   type InboundRefusalReason,
@@ -183,7 +184,17 @@ export class AttemptHost {
 
   async #command(offered: Offered, command: Command): Promise<Exclude<Observed, { decision: 'commit' | 'replay' }> | undefined> {
     const { taskId } = offered;
-    if (command.type === 'cancel') return void (await this.cloud.cancelTask(this.tenant, taskId, command.reason));
+    if (command.type === 'cancel') {
+      try {
+        await this.cloud.cancelTask(this.tenant, taskId, command.reason);
+        return undefined;
+      } catch (caught) {
+        if (isCloudError(caught, 'task_already_settled')) {
+          return { decision: 'refuse', reason: 'attempt_already_settled', answer: 'state_conflict' };
+        }
+        throw caught;
+      }
+    }
     if (command.type === 'retire') return void (await this.cloud.abandonTask(this.tenant, taskId, CAUSES[command.cause]!));
     const device = this.devices.get(command.by)!;
     const agentRef = { agentId: this.names.agent, profileRevision: AGENT_REVISION };
@@ -309,7 +320,7 @@ function phaseOf(attempt: TaskAttempt, evidence: Report | undefined): Phase {
     const { reason } = attempt.cancellation;
     if (reason === undefined) throw undescribed();
     if (evidence === undefined && cause === undefined) {
-      if (attempt.status !== (executor === null ? 'cancelled' : 'cancel_requested')) throw undescribed();
+      if (attempt.status !== 'cancel_requested') throw undescribed();
       return { phase: 'cancelling', executor, reason };
     }
     if (attempt.status !== 'cancelled') throw undescribed();

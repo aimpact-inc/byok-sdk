@@ -75,6 +75,8 @@ import type {
   RateLimitUnit,
   RequestReceipt,
   TaskAbandonRequest,
+  TaskAttemptCommandInput,
+  TaskAttemptCommandResult,
   TaskCancellationMutation,
   TaskCancellationRequest,
   TaskAttempt,
@@ -162,6 +164,7 @@ export interface TenantBoundTaskAttempts {
   list(
     query: import('./stores/ports.js').TaskAttemptListQuery,
   ): Promise<import('./stores/ports.js').TaskAttemptPage>;
+  applyCommand(input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
   claim(input: {
     readonly taskId: string;
     readonly deviceId: string;
@@ -344,6 +347,7 @@ export function tenantStoresFor(principal: Principal, root: CloudRootStores): Te
       getMany: (taskIds) => cloud.tasks.getMany(tenant, taskIds),
       list: (query) => cloud.tasks.list(tenant, query),
       countByStatus: () => cloud.tasks.countByStatus(tenant),
+      applyCommand: (input) => cloud.tasks.applyCommand(tenant, input),
       claim: (input) => cloud.tasks.claim(tenant, input),
       recordStatus: (input) => cloud.tasks.recordStatus(tenant, input),
     },

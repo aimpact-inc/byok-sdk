@@ -176,18 +176,22 @@ describe('POST /byok/messages', () => {
     const device = await harness.pairDevice(TENANT_A);
     await grantAgentHome(harness, TENANT_A, device.deviceId);
     const { taskId } = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload() });
+    const healthy = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload('healthy') });
     const claim = createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId });
-    await send(harness, device.authorization, [claim]);
+    const healthyClaim = createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: healthy.taskId });
+    await send(harness, device.authorization, [claim, healthyClaim]);
     await harness.stores.receipts.record(TENANT_A, { key: terminalReceiptKey(taskId), body: 'not an envelope' });
     const fail = createEnvelope('task.fail', { reason: 'boom', retryable: false, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId });
-    const started = createEnvelope('task.started', {}, { taskId });
+    const startedCorrupt = createEnvelope('task.started', {}, { taskId });
+    const startedHealthy = createEnvelope('task.started', {}, { taskId: healthy.taskId });
 
-    const response = await send(harness, device.authorization, [fail, started]);
+    const response = await send(harness, device.authorization, [fail, startedCorrupt, startedHealthy]);
 
     expect(response.status).toBe(200);
     expect(MessagesSendResponseSchema.parse(await response.json()).outcomes).toEqual([
       { id: fail.id, outcome: 'rejected', reason: 'state_conflict' },
-      { id: started.id, outcome: 'accepted' },
+      { id: startedCorrupt.id, outcome: 'rejected', reason: 'state_conflict' },
+      { id: startedHealthy.id, outcome: 'accepted' },
     ]);
   });
 

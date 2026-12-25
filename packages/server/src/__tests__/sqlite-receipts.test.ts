@@ -208,7 +208,7 @@ describe('SQLite receipt recovery', () => {
         await expect(runtime.cloud.enqueueAgentOffer(tenant, deviceId, retry)).rejects.toMatchObject({ code: 'agent_task_already_exists' });
       }
       expect((await runtime.stores.core.mailbox.readAfter(tenant, { deviceId, afterSeq: 0 })).messages).toEqual([]);
-      expect(await handleInboundEnvelope(runtime.bound, deviceId, createEnvelope('task.complete', { executor: CLAUDE, agentRef: TEST_AGENT_REF, summary: 'conflict', sessionRef: 'session-other' }, { taskId })).then((result) => result.outcome)).toBe('accepted');
+      expect(await handleInboundEnvelope(runtime.bound, deviceId, createEnvelope('task.complete', { executor: CLAUDE, agentRef: TEST_AGENT_REF, summary: 'conflict', sessionRef: 'session-other' }, { taskId })).then((result) => result.outcome)).toBe('rejected');
       expect(await runtime.cloud.readTerminalReceipt(tenant, taskId)).toEqual(receipt);
       expect(await runtime.cloud.readTaskResult(tenant, taskId)).toEqual(result);
     } finally { await runtime.stores.close(); }

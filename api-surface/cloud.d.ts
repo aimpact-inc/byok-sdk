@@ -220,6 +220,7 @@
 //   SteerRefusalRecord -> dist/stores/ports.d.ts
 //   SteerRejectedError -> dist/steer-control.d.ts
 //   SteerRejectionCode -> dist/steer-control.d.ts
+//   StoredAttemptDecision -> dist/attempt-transition.d.ts
 //   TASK_ABANDON_CAUSES -> dist/stores/ports.d.ts
 //   TASK_ATTEMPT_ACTIVE_STATUSES -> dist/stores/ports.d.ts
 //   TASK_ATTEMPT_STATUSES -> dist/stores/ports.d.ts
@@ -244,6 +245,8 @@
 //   TaskArchiveStoreResult -> dist/task-archive.d.ts
 //   TaskArchiveWork -> dist/task-archive.d.ts
 //   TaskAttempt -> dist/stores/ports.d.ts
+//   TaskAttemptCommandInput -> dist/stores/ports.d.ts
+//   TaskAttemptCommandResult -> dist/stores/ports.d.ts
 //   TaskAttemptCounts -> dist/stores/ports.d.ts
 //   TaskAttemptListQuery -> dist/stores/ports.d.ts
 //   TaskAttemptPage -> dist/stores/ports.d.ts
@@ -321,6 +324,7 @@
 //   approvalTimelineCursor -> dist/approval-timeline.d.ts
 //   assertCommittedInputImages -> dist/input-images.d.ts
 //   assertTaskAttemptListLimit -> dist/coordination.d.ts
+//   attemptReportFromEnvelopeJson -> dist/attempt-transition.d.ts
 //   authenticateBearer -> dist/auth/bearer.d.ts
 //   authenticateDeviceProof -> dist/auth/device-proof.d.ts
 //   authenticateHostedDeviceAssertion -> dist/auth/device-assertion.d.ts
@@ -334,6 +338,7 @@
 //   createInProcessTaskEventsWake -> dist/stores/in-process-wake.d.ts
 //   createTimelineState -> dist/timeline-fold/timeline.d.ts
 //   createWebCrypto -> dist/auth/web-crypto.d.ts
+//   decideStoredAttempt -> dist/attempt-transition.d.ts
 //   declares -> dist/capabilities.d.ts
 //   extractBearerToken -> dist/auth/bearer.d.ts
 //   foldApprovalObservation -> dist/timeline-fold/approval-timeline.d.ts
@@ -368,7 +373,7 @@
 //   taskArchiveInput -> dist/api/task-archive.d.ts
 //   tenantId -> @byok-sdk/core#tenantId
 //   tenantStoresFor -> dist/tenant-stores.d.ts
-//   terminalReceiptKey -> dist/inbound.d.ts
+//   terminalReceiptKey -> dist/attempt-transition.d.ts
 //   todoProgress -> dist/timeline-fold/todo-progress.d.ts
 //   truthManifestMetadata -> dist/truth/contract.d.ts
 //   truthRecordMetadata -> dist/truth/contract.d.ts
@@ -1328,6 +1333,25 @@ export declare function retainApprovalObservations(entries: readonly ApprovalObs
     readonly entries: readonly ApprovalObservation[];
     readonly evicted: number;
 };
+// ==== @byok-sdk/cloud dist/attempt-transition.d.ts ====
+import { type Attempt, type AttemptCommand, type AttemptRefusal, type AttemptReport } from '@byok-sdk/core';
+import type { TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
+export declare function terminalReceiptKey(taskId: string): string;
+export declare function attemptReportFromEnvelopeJson(body: string): AttemptReport | undefined;
+export type StoredAttemptDecision = {
+    readonly decision: 'commit';
+    readonly next: Attempt;
+    readonly status: TaskAttemptStatus;
+    readonly terminalCause: string | null;
+} | {
+    readonly decision: 'replay';
+} | {
+    readonly decision: 'refuse';
+    readonly refusal: AttemptRefusal;
+} | {
+    readonly decision: 'corrupt_receipt';
+};
+export declare function decideStoredAttempt(attempt: TaskAttempt, terminalReceiptBody: string | undefined, command: AttemptCommand, installationTerminalCause?: string): StoredAttemptDecision;
 // ==== @byok-sdk/cloud dist/auth/bearer.d.ts ====
 import { type DevicePrincipal } from '@byok-sdk/core';
 import type { DeviceDirectory } from '../stores/ports.js';
@@ -2063,6 +2087,7 @@ export declare const CLOUD_ERROR_CODES: {
     readonly terminal_receipt_unreadable: 'terminal_receipt_unreadable';
     readonly activity_batch_too_large: 'activity_batch_too_large';
     readonly task_not_found: 'task_not_found';
+    readonly task_already_settled: 'task_already_settled';
     readonly task_content_redacted: 'task_content_redacted';
     readonly task_redaction_unavailable: 'task_redaction_unavailable';
     readonly e2ee_member_store_unavailable: 'e2ee_member_store_unavailable';
@@ -2139,7 +2164,7 @@ import type { TenantId } from '@byok-sdk/core';
 import { type ActivityBounds } from './coordination.js';
 import type { TenantStores } from './tenant-stores.js';
 export type InboundOutcome = 'accepted' | 'duplicate' | 'rejected';
-export declare const INBOUND_REFUSAL_REASONS: readonly ['protocol_version_unsupported', 'type_not_allowed', 'sealed_payload_unsupported', 'sealed_output_required', 'sealed_ciphertext_invalid', 'task_id_missing', 'device_not_eligible', 'hello_device_mismatch', 'hello_protocol_version_unsupported', 'hello_product_mismatch', 'hello_capabilities_not_recorded', 'agent_message_draft_invalid', 'agent_message_attempt_mismatch', 'agent_message_offer_binding_missing', 'agent_message_binding_corrupt', 'agent_message_binding_mismatch', 'agent_message_too_large', 'agent_message_already_deduplicated', 'agent_message_reservation_conflict', 'agent_message_admission_unconfirmed', 'egress_conflict', 'content_receipt_event_request_mismatch', 'content_receipt_request_unknown', 'content_receipt_request_mismatch', 'content_receipt_conflict', 'task_not_found_for_device', 'task_owned_by_other_device', 'task_not_claimed', 'agent_identity_mismatch', 'terminal_executor_mismatch', 'claim_device_mismatch', 'claim_executor_mismatch', 'claim_harness_unavailable', 'claim_offer_mismatch', 'claim_not_won', 'task_settled_by_cloud', 'recovery_report_invalid', 'recovery_offer_mismatch', 'activity_batch_too_large', 'activity_batch_invalid', 'approval_event_invalid', 'terminal_receipt_not_canonical', 'steer_refusal_id_mismatch', 'steer_refusal_unknown_steer'];
+export declare const INBOUND_REFUSAL_REASONS: readonly ['protocol_version_unsupported', 'type_not_allowed', 'sealed_payload_unsupported', 'sealed_output_required', 'sealed_ciphertext_invalid', 'task_id_missing', 'device_not_eligible', 'hello_device_mismatch', 'hello_protocol_version_unsupported', 'hello_product_mismatch', 'hello_capabilities_not_recorded', 'agent_message_draft_invalid', 'agent_message_attempt_mismatch', 'agent_message_offer_binding_missing', 'agent_message_binding_corrupt', 'agent_message_binding_mismatch', 'agent_message_too_large', 'agent_message_already_deduplicated', 'agent_message_reservation_conflict', 'agent_message_admission_unconfirmed', 'egress_conflict', 'content_receipt_event_request_mismatch', 'content_receipt_request_unknown', 'content_receipt_request_mismatch', 'content_receipt_conflict', 'task_not_found_for_device', 'task_owned_by_other_device', 'task_not_claimed', 'agent_identity_mismatch', 'terminal_executor_mismatch', 'claim_device_mismatch', 'claim_executor_mismatch', 'claim_harness_unavailable', 'claim_offer_mismatch', 'claim_not_won', 'attempt_already_claimed', 'attempt_cancelled', 'attempt_already_settled', 'task_settled_by_cloud', 'recovery_report_invalid', 'recovery_offer_mismatch', 'activity_batch_too_large', 'activity_batch_invalid', 'approval_event_invalid', 'terminal_receipt_not_canonical', 'steer_refusal_id_mismatch', 'steer_refusal_unknown_steer'];
 export type InboundRefusalReason = (typeof INBOUND_REFUSAL_REASONS)[number];
 // support
 interface Refused {
@@ -2173,7 +2198,6 @@ export declare function handleAgentMessagePublish(stores: TenantStores, deviceId
     readonly outcome: Exclude<InboundOutcome, 'rejected'>;
     readonly disposition?: AgentMessageDispositionPayload;
 }>;
-export declare function terminalReceiptKey(taskId: string): string;
 export declare function handleInboundEnvelope(stores: TenantStores, deviceId: string, envelope: Envelope, activityBounds?: ActivityBounds, agentMessageConsume?: Parameters<typeof handleAgentMessagePublish>[4], observer?: ByokCloudObserver, now?: string): Promise<InboundResult>;
 // ==== @byok-sdk/cloud dist/index.d.ts ====
 export { isTenantId, tenantId } from '@byok-sdk/core';
@@ -2213,7 +2237,9 @@ export type { HostedDeviceAssertionAuthDeps, HostedTaskAssertionAuthDeps } from 
 export { DEVICE_IDENTITY_PROOF_KEY_EPOCH, DEVICE_IDENTITY_PROOF_KEY_ID, PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, PAIRING_CODE_TTL_MS, } from './auth/plane.js';
 export { createWebCrypto } from './auth/web-crypto.js';
 export type { CloudCrypto } from './crypto/port.js';
-export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope, terminalReceiptKey } from './inbound.js';
+export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope } from './inbound.js';
+export { attemptReportFromEnvelopeJson, decideStoredAttempt, terminalReceiptKey, } from './attempt-transition.js';
+export type { StoredAttemptDecision } from './attempt-transition.js';
 export type { ByokCloudObserver, InboundCommitted, InboundOutcome, InboundRefusalReason, InboundResult, InboundRefused, } from './inbound.js';
 export { projectTerminalResult } from './terminal-result.js';
 export type { TerminalResult } from './terminal-result.js';
@@ -2236,7 +2262,7 @@ export { TruthCommitError, isTruthCommitError } from './truth/errors.js';
 export type { TruthCommitErrorCode } from './truth/errors.js';
 export { BLOB_READ_ERROR_CODES, CLOUD_STORE_NAMES, TASK_ABANDON_CAUSES, TASK_ATTEMPT_STATUSES, TASK_ATTEMPT_ACTIVE_STATUSES, TASK_ATTEMPT_UNFINISHED_STATUSES, } from './stores/ports.js';
 export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';
-export type { BlobContent, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, BlobReadResult, BlobWriteResult, CloudBlobStore, CloudStoreName, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult, InboundDedupStore, DeviceScopedStores, InboundRateLimiter, NonceStore, PairingCodeClaims, PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollment, PairingEnrollmentInput, PairingEnrollmentResult, ProofRequestReceipt, ProofRequestReceiptInput, ProofRequestReceiptStore, RateLimitDecision, RateLimitUnit, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskSteerRefusalStore, TaskAttempt, TaskAttemptListQuery, TaskAttemptCounts, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, AgentEgressRecord, AgentEgressStore, AgentMessageAdmission, TaskAbandonCause, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskCancellationStore, } from './stores/ports.js';
+export type { BlobContent, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, BlobReadResult, BlobWriteResult, CloudBlobStore, CloudStoreName, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult, InboundDedupStore, DeviceScopedStores, InboundRateLimiter, NonceStore, PairingCodeClaims, PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollment, PairingEnrollmentInput, PairingEnrollmentResult, ProofRequestReceipt, ProofRequestReceiptInput, ProofRequestReceiptStore, RateLimitDecision, RateLimitUnit, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskSteerRefusalStore, TaskAttempt, TaskAttemptCommandInput, TaskAttemptCommandResult, TaskAttemptListQuery, TaskAttemptCounts, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, AgentEgressRecord, AgentEgressStore, AgentMessageAdmission, TaskAbandonCause, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskCancellationStore, } from './stores/ports.js';
 export type { AgentRef } from '@byok-sdk/protocol';
 export { DEDUP_RING_CAPACITY, NONCE_TTL_MS } from './stores/ports.js';
 export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
@@ -2409,7 +2435,7 @@ import type { AgentMessageDraftStore } from '../agent-message-draft.js';
 import type { TaskArchiveStore } from '../task-archive.js';
 import type { E2eeMemberStore } from '../e2ee-member.js';
 import { type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/core';
-import type { MailboxBody, MailboxMessage, PresenceStore, StorageReservation, TenantId, TenantReadiness } from '@byok-sdk/core';
+import type { AttemptRefusal, AttemptReport, MailboxBody, MailboxMessage, PresenceStore, StorageReservation, TenantId, TenantReadiness } from '@byok-sdk/core';
 import type { ActivityStore } from '../activity.js';
 import type { ApprovalTimelineStore } from '../approval-timeline.js';
 // support
@@ -2630,6 +2656,39 @@ export interface TaskAttemptPage {
     readonly attempts: readonly TaskAttempt[];
     readonly nextCursor?: string;
 }
+export type TaskAttemptCommandInput = {
+    readonly taskId: string;
+    readonly type: 'claim';
+    readonly by: string;
+    readonly executor: string;
+    readonly capabilities?: StoredRuntimeCapabilities;
+} | {
+    readonly taskId: string;
+    readonly type: 'start';
+    readonly by: string;
+} | {
+    readonly taskId: string;
+    readonly type: 'settle';
+    readonly by: string;
+    readonly executor: string | null;
+    readonly report: AttemptReport;
+    readonly terminalReceiptBody: string;
+    readonly terminalCause?: string;
+};
+export type TaskAttemptCommandResult = {
+    readonly decision: 'commit';
+    readonly attempt: TaskAttempt;
+} | {
+    readonly decision: 'replay';
+    readonly attempt: TaskAttempt;
+} | {
+    readonly decision: 'refuse';
+    readonly refusal: AttemptRefusal;
+    readonly attempt: TaskAttempt;
+} | {
+    readonly decision: 'corrupt_receipt';
+    readonly attempt: TaskAttempt;
+};
 export interface TaskAttemptStore {
     reserveAgentOffer(tenant: TenantId, input: {
         readonly taskId: string;
@@ -2670,6 +2729,7 @@ export interface TaskAttemptStore {
     getMany(tenant: TenantId, taskIds: readonly string[]): Promise<readonly TaskAttempt[]>;
     list(tenant: TenantId, query: TaskAttemptListQuery): Promise<TaskAttemptPage>;
     countByStatus(tenant: TenantId): Promise<TaskAttemptCounts>;
+    applyCommand(tenant: TenantId, input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
     claim(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;
@@ -2693,6 +2753,7 @@ export interface TaskCancellationRequest {
 export interface TaskCancellationMutation {
     readonly attempt: TaskAttempt;
     readonly message?: MailboxMessage;
+    readonly refusal?: Extract<AttemptRefusal, 'AlreadySettled'>;
 }
 export interface TaskAbandonRequest {
     readonly taskId: string;
@@ -3101,7 +3162,7 @@ import { type BoardClaimInput, type BoardItem, type BoardItemInput, type BoardLi
 import type { MailboxWake, MailboxWakeSubscription } from './mailbox-wake.js';
 import type { ActivityAppendInput, ActivityTail, ActivityReadOptions } from './activity.js';
 import type { ApprovalTimelineAppendInput, ApprovalTimelineTail } from './approval-timeline.js';
-import type { BlobObservation, CloudStores, DeviceRecord, AgentEgressRecord, SteerRefusalRecord, StoreAgentRef, StoredClaimedExecutor, StoredHarnessInfo, StoredRuntimeCapabilities, TaskSteerRefusalStore, RateLimitDecision, RateLimitUnit, RequestReceipt, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
+import type { BlobObservation, CloudStores, DeviceRecord, AgentEgressRecord, SteerRefusalRecord, StoreAgentRef, StoredClaimedExecutor, StoredHarnessInfo, StoredRuntimeCapabilities, TaskSteerRefusalStore, RateLimitDecision, RateLimitUnit, RequestReceipt, TaskAbandonRequest, TaskAttemptCommandInput, TaskAttemptCommandResult, TaskCancellationMutation, TaskCancellationRequest, TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
 export interface TenantBoundMailbox {
     watch(deviceId: string, signal: AbortSignal): MailboxWakeSubscription;
     append(input: MailboxAppendInput): Promise<MailboxMessage>;
@@ -3186,6 +3247,7 @@ export interface TenantBoundTaskAttempts {
     getMany(taskIds: readonly string[]): Promise<readonly TaskAttempt[]>;
     countByStatus(): Promise<import('./stores/ports.js').TaskAttemptCounts>;
     list(query: import('./stores/ports.js').TaskAttemptListQuery): Promise<import('./stores/ports.js').TaskAttemptPage>;
+    applyCommand(input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
     claim(input: {
         readonly taskId: string;
         readonly deviceId: string;

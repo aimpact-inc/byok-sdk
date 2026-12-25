@@ -2,8 +2,12 @@ import {
   TASK_ATTEMPT_ACTIVE_STATUSES,
   TASK_ATTEMPT_STATUSES,
   assertTaskAttemptListLimit,
+  decideStoredAttempt,
+  terminalReceiptKey,
   type AgentMessageAdmission,
   type TaskAttempt,
+  type TaskAttemptCommandInput,
+  type TaskAttemptCommandResult,
   type TaskAttemptCounts,
   type TaskAttemptListQuery,
   type TaskAttemptPage,
@@ -74,6 +78,12 @@ export function readTask(db: DatabaseSync, tenant: TenantId, taskId: string): Ta
     | TaskRow
     | undefined;
   return row === undefined ? undefined : taskRow(row);
+}
+
+export function readTerminalReceiptBody(db: DatabaseSync, tenant: TenantId, taskId: string): string | undefined {
+  const row = db.prepare('SELECT body FROM request_receipt WHERE tenant_id = ? AND key = ?')
+    .get(tenant, terminalReceiptKey(taskId)) as { body: string } | undefined;
+  return row?.body;
 }
 
 function sameAgentRef(left: StoreAgentRef, right: StoreAgentRef): boolean {
@@ -252,29 +262,75 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
     });
   }
 
-  claim(
+  applyCommand(
+    tenant: TenantId,
+    input: TaskAttemptCommandInput,
+  ): Promise<TaskAttemptCommandResult | undefined> {
+    return this.coordinator.transaction((db): TaskAttemptCommandResult | undefined => {
+      const existing = readTask(db, tenant, input.taskId);
+      if (existing === undefined) return undefined;
+      const receiptBody = readTerminalReceiptBody(db, tenant, input.taskId);
+      const decided = decideStoredAttempt(
+        existing,
+        receiptBody,
+        input,
+        input.type === 'settle' ? input.terminalCause : undefined,
+      );
+      if (decided.decision === 'corrupt_receipt') return { decision: 'corrupt_receipt', attempt: existing };
+      if (decided.decision === 'refuse') return { decision: 'refuse', refusal: decided.refusal, attempt: existing };
+      if (decided.decision === 'replay') return { decision: 'replay', attempt: existing };
+
+      const now = this.#now();
+      switch (input.type) {
+        case 'claim':
+          db.prepare(
+            `UPDATE task_attempt SET owner_device_id = ?, claimed_harness_id = ?, claimed_runtime_capabilities_json = ?,
+              status = 'claimed', claimed_at = ?, updated_at = ?
+             WHERE tenant_id = ? AND task_id = ?`,
+          ).run(
+            input.by,
+            input.executor,
+            input.capabilities === undefined ? null : JSON.stringify(input.capabilities),
+            now,
+            now,
+            tenant,
+            input.taskId,
+          );
+          break;
+        case 'start':
+          db.prepare(
+            `UPDATE task_attempt SET status = 'running', updated_at = ?
+             WHERE tenant_id = ? AND task_id = ?`,
+          ).run(now, tenant, input.taskId);
+          break;
+        case 'settle':
+          db.prepare(
+            `INSERT INTO request_receipt (tenant_id, key, body, recorded_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (tenant_id, key) DO NOTHING`,
+          ).run(tenant, terminalReceiptKey(input.taskId), input.terminalReceiptBody, now);
+          db.prepare(
+            `UPDATE task_attempt SET status = ?, terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
+               archive_after = COALESCE(archive_after, terminal_at, ?), updated_at = ?
+             WHERE tenant_id = ? AND task_id = ?`,
+          ).run(decided.status, decided.terminalCause, now, now, now, tenant, input.taskId);
+          break;
+      }
+      return { decision: 'commit', attempt: readTask(db, tenant, input.taskId)! };
+    });
+  }
+
+  async claim(
     tenant: TenantId,
     input: { taskId: string; deviceId: string; executor: StoredClaimedExecutor; capabilities?: StoredRuntimeCapabilities },
   ): Promise<TaskAttempt | undefined> {
-    return this.coordinator.run((db) => {
-      const now = this.#now();
-      db.prepare(
-        `UPDATE task_attempt SET owner_device_id = ?, claimed_harness_id = ?, claimed_runtime_capabilities_json = ?,
-          status = 'claimed', claimed_at = ?, updated_at = ?
-         WHERE tenant_id = ? AND task_id = ? AND device_id = ? AND owner_device_id IS NULL
-           AND cancellation_requested_at IS NULL AND status = 'offered'`,
-      ).run(
-        input.deviceId,
-        input.executor.id,
-        input.capabilities === undefined ? null : JSON.stringify(input.capabilities),
-        now,
-        now,
-        tenant,
-        input.taskId,
-        input.deviceId,
-      );
-      return readTask(db, tenant, input.taskId);
+    const result = await this.applyCommand(tenant, {
+      taskId: input.taskId,
+      type: 'claim',
+      by: input.deviceId,
+      executor: input.executor.id,
+      ...(input.capabilities === undefined ? {} : { capabilities: input.capabilities }),
     });
+    return result?.attempt;
   }
 
   recordStatus(

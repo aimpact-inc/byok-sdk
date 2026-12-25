@@ -215,6 +215,7 @@ describe.skipIf(SKIP_DATAPLANE)(`task redaction on Postgres — ${SKIP_REASON}`,
       const runOther = await runTask(host, other, taskA, canaryOther);
       await host.cloud.submitAgentExecution(TENANT_1, executionInput(taskD, device.deviceId, `instruction ${canaryD.text}`));
       await host.cloud.cancelTask(TENANT_1, taskD, `reason ${canaryD.text}`);
+      await host.cloud.abandonTask(TENANT_1, taskD, 'operator');
       await expect(host.cloud.readTaskAttempt(TENANT_1, taskD)).resolves.toMatchObject({ status: 'cancelled' });
       await device.poll();
       await device.poll();
@@ -290,7 +291,7 @@ describe.skipIf(SKIP_DATAPLANE)(`task redaction on Postgres — ${SKIP_REASON}`,
       // D had no terminal receipt. A late device terminal finds the fence and stores nothing.
       for (const type of ['task.decline', 'task.cancelled'] as const) {
         expect(await device.send(createEnvelope(type, { reason: `late ${canaryD.text}`, agentRef: AGENT_REF }, { taskId: taskD })))
-          .toMatchObject({ status: 200, body: { accepted: 1 } });
+          .toMatchObject({ status: 200, body: { accepted: 0, rejected: 1 } });
       }
       expect(await errorCode(host.cloud.readTerminalReceipt(TENANT_1, taskD))).toBe('task_content_redacted');
       expect(await errorCode(host.cloud.readDeviceTerminal(TENANT_1, taskD))).toBe('task_content_redacted');

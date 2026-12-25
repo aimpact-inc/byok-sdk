@@ -45,7 +45,7 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
             materialize: async () => ({ body: 'cancel', bodyHash: contentHash(`sha256:${'a'.repeat(64)}`), byteSize: 6n }),
           });
           const late = await stores.tasks.recordStatus(TENANT_A, { taskId, status: 'complete', agentRef: AGENT_REF });
-          expect(late?.status).toBe(owned ? 'cancel_requested' : 'cancelled');
+          expect(late?.status).toBe('cancel_requested');
         }
         await stores.tasks.reserveAgentOffer(TENANT_B, { taskId: 'status-complete', deviceId: 'other', agentRef: AGENT_REF });
         expect(await stores.tasks.countByStatus(TENANT_A)).toEqual({
@@ -494,7 +494,7 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
       });
     });
 
-    it('stamps terminalAt when cancellation ends an unclaimed attempt, and at the terminal of a claimed one', async () => {
+    it('keeps cancel_requested open without terminalAt until settlement, claimed or unclaimed', async () => {
       await withCloudComposition(factory, async (handle) => {
         const { stores } = handle;
         const cancel = (taskId: string) => stores.cancellations.request(TENANT_A, {
@@ -506,18 +506,20 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
         await stores.tasks.claim(TENANT_A, { taskId: 'claimed', deviceId: 'device-1', executor: PI_EXECUTOR });
 
         await handle.advanceTime(1_000);
-        expect((await cancel('unclaimed'))?.attempt).toMatchObject({ status: 'cancelled', terminalAt: handle.now() });
-        expect((await cancel('claimed'))?.attempt).not.toHaveProperty('terminalAt');
-        const cancelledAt = handle.now();
+        expect((await cancel('unclaimed'))?.attempt).toMatchObject({ status: 'cancel_requested' });
+        expect((await stores.tasks.get(TENANT_A, 'unclaimed'))).not.toHaveProperty('terminalAt');
+        expect((await cancel('claimed'))?.attempt).toMatchObject({ status: 'cancel_requested' });
+        expect((await stores.tasks.get(TENANT_A, 'claimed'))).not.toHaveProperty('terminalAt');
 
         await handle.advanceTime(1_000);
+        const settledAt = handle.now();
         await cancel('unclaimed');
         await stores.tasks.recordStatus(TENANT_A, { taskId: 'unclaimed', status: 'cancelled', agentRef: AGENT_REF });
-        expect(await stores.tasks.get(TENANT_A, 'unclaimed')).toMatchObject({ terminalAt: cancelledAt });
+        expect(await stores.tasks.get(TENANT_A, 'unclaimed')).toMatchObject({ status: 'cancelled', terminalAt: settledAt });
         await stores.tasks.recordStatus(TENANT_A, { taskId: 'claimed', status: 'complete', agentRef: AGENT_REF });
         expect(await stores.tasks.get(TENANT_A, 'claimed')).not.toHaveProperty('terminalAt');
         await stores.tasks.recordStatus(TENANT_A, { taskId: 'claimed', status: 'cancelled', agentRef: AGENT_REF });
-        expect(await stores.tasks.get(TENANT_A, 'claimed')).toMatchObject({ status: 'cancelled', terminalAt: handle.now() });
+        expect(await stores.tasks.get(TENANT_A, 'claimed')).toMatchObject({ status: 'cancelled', terminalAt: settledAt });
       });
     });
 

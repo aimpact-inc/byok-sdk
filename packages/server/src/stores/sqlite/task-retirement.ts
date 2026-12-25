@@ -1,6 +1,12 @@
-import { TASK_ATTEMPT_UNFINISHED_STATUSES, type TaskAbandonCause } from '@byok-sdk/cloud';
+import {
+  TASK_ATTEMPT_UNFINISHED_STATUSES,
+  decideStoredAttempt,
+  type TaskAbandonCause,
+  type TaskAttempt,
+} from '@byok-sdk/cloud';
 import type { MailboxStreamCloseCause, TenantId } from '@byok-sdk/core';
 import type { DatabaseSync } from 'node:sqlite';
+import { readTask, readTerminalReceiptBody } from './task-attempts.js';
 
 /**
  * The SQLite transitions device retirement and task abandonment share. Both
@@ -54,23 +60,23 @@ export function reopenMailboxStream(db: DatabaseSync, tenant: TenantId, deviceId
   ).run(tenant, deviceId);
 }
 
-/**
- * Settles the unfinished attempts the filter selects; terminal attempts and tombstones are left as they are.
- * `archive_after` takes the terminal instant in the same UPDATE, as every terminal transition sets it.
- */
-function abandonAttempts(
+/** Decides retirement for one task row via `decideAttempt`, writing only on commit. */
+function retireAttemptIfOpen(
   db: DatabaseSync,
   tenant: TenantId,
+  attempt: TaskAttempt,
   cause: TaskAbandonCause,
   now: string,
-  filter: string,
-  parameters: readonly string[],
-): void {
+): boolean {
+  const receiptBody = readTerminalReceiptBody(db, tenant, attempt.taskId);
+  const decided = decideStoredAttempt(attempt, receiptBody, { type: 'retire', cause });
+  if (decided.decision !== 'commit') return false;
   db.prepare(
-    `UPDATE task_attempt SET status = 'cancelled', terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
+    `UPDATE task_attempt SET status = ?, terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
        archive_after = COALESCE(archive_after, terminal_at, ?), updated_at = ?
-     WHERE tenant_id = ? AND status IN (${UNFINISHED}) AND (${filter})`,
-  ).run(cause, now, now, now, tenant, ...TASK_ATTEMPT_UNFINISHED_STATUSES, ...parameters);
+     WHERE tenant_id = ? AND task_id = ?`,
+  ).run(decided.status, decided.terminalCause, now, now, now, tenant, attempt.taskId);
+  return true;
 }
 
 /** Device retirement: the device's unfinished attempts, then its stream, closed with every pending row expired. */
@@ -81,7 +87,15 @@ export function retireDevice(
   cause: Extract<TaskAbandonCause, 'device_revoked' | 'device_superseded'>,
   now: string,
 ): void {
-  abandonAttempts(db, tenant, cause, now, 'device_id = ? OR owner_device_id = ?', [deviceId, deviceId]);
+  const candidates = db.prepare(
+    `SELECT task_id FROM task_attempt
+     WHERE tenant_id = ? AND status IN (${UNFINISHED}) AND (device_id = ? OR owner_device_id = ?)
+     ORDER BY task_id`,
+  ).all(tenant, ...TASK_ATTEMPT_UNFINISHED_STATUSES, deviceId, deviceId) as unknown as { task_id: string }[];
+  for (const { task_id: taskId } of candidates) {
+    const attempt = readTask(db, tenant, taskId);
+    if (attempt !== undefined) retireAttemptIfOpen(db, tenant, attempt, cause, now);
+  }
   closeMailboxStream(db, tenant, deviceId, cause, now);
 }
 
@@ -96,11 +110,11 @@ export function retireDevice(
 export function abandonTask(
   db: DatabaseSync,
   tenant: TenantId,
-  task: { readonly taskId: string; readonly deviceId: string; readonly ownerDeviceId?: string },
+  task: TaskAttempt,
   cause: TaskAbandonCause,
   now: string,
 ): void {
-  abandonAttempts(db, tenant, cause, now, 'task_id = ?', [task.taskId]);
+  if (!retireAttemptIfOpen(db, tenant, task, cause, now)) return;
   const devices = task.ownerDeviceId === undefined || task.ownerDeviceId === task.deviceId
     ? [task.deviceId]
     : [task.deviceId, task.ownerDeviceId];

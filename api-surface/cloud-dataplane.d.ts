@@ -807,7 +807,7 @@ export declare class PostgresStoreEpochUnsupportedError extends Error {
     constructor(foundEpoch: number | undefined);
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/task-attempts.d.ts ====
-import { type AgentMessageAdmission, type TaskAttempt, type TaskAttemptCounts, type TaskAttemptListQuery, type TaskAttemptPage, type TaskAttemptStatus, type TaskAttemptStore } from '@byok-sdk/cloud';
+import { type AgentMessageAdmission, type TaskAttempt, type TaskAttemptCommandInput, type TaskAttemptCommandResult, type TaskAttemptCounts, type TaskAttemptListQuery, type TaskAttemptPage, type TaskAttemptStatus, type TaskAttemptStore } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { ByokPool } from '../pool.js';
 // support
@@ -858,6 +858,7 @@ export declare class PostgresTaskAttemptStore implements TaskAttemptStore {
     getMany(tenant: TenantId, taskIds: readonly string[]): Promise<readonly TaskAttempt[]>;
     list(tenant: TenantId, query: TaskAttemptListQuery): Promise<TaskAttemptPage>;
     countByStatus(tenant: TenantId): Promise<TaskAttemptCounts>;
+    applyCommand(tenant: TenantId, input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
     claim(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;
@@ -872,7 +873,7 @@ export declare class PostgresTaskAttemptStore implements TaskAttemptStore {
     }): Promise<TaskAttempt | undefined>;
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/task-cancellations.d.ts ====
-import type { TaskAbandonRequest, TaskAttempt, TaskCancellationMutation, TaskCancellationRequest, TaskCancellationStore } from '@byok-sdk/cloud';
+import { type TaskAbandonRequest, type TaskAttempt, type TaskCancellationMutation, type TaskCancellationRequest, type TaskCancellationStore } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { ByokPool } from '../pool.js';
 export declare class PostgresTaskCancellationStore implements TaskCancellationStore {

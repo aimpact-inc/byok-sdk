@@ -19,8 +19,12 @@ import {
   TASK_ATTEMPT_ACTIVE_STATUSES,
   TASK_ATTEMPT_STATUSES,
   assertTaskAttemptListLimit,
+  decideStoredAttempt,
+  terminalReceiptKey,
   type AgentMessageAdmission,
   type TaskAttempt,
+  type TaskAttemptCommandInput,
+  type TaskAttemptCommandResult,
   type TaskAttemptCounts,
   type TaskAttemptListQuery,
   type TaskAttemptPage,
@@ -30,6 +34,7 @@ import {
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';
+import { BEGIN_OUTBOX_WRITE } from './core/outbox-writer.js';
 
 type StoreAgentRef = TaskAttempt['agentRef'];
 type StoredClaimedExecutor = NonNullable<TaskAttempt['claimedExecutor']>;
@@ -353,6 +358,119 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
     return { byStatus, cancellationRequested };
   }
 
+  async applyCommand(
+    tenant: TenantId,
+    input: TaskAttemptCommandInput,
+  ): Promise<TaskAttemptCommandResult | undefined> {
+    const client = await this.#pool.connect();
+    try {
+      await client.query(BEGIN_OUTBOX_WRITE);
+      const selected = await client.query<TaskRow>(
+        `SELECT ${TASK_SELECT_COLUMNS} FROM task
+          WHERE tenant_id = $1 AND task_id = $2
+          FOR UPDATE`,
+        [tenant, input.taskId],
+      );
+      const current = selected.rows[0];
+      if (current === undefined) {
+        await client.query('ROLLBACK');
+        return undefined;
+      }
+      const existing = taskRowToAttempt(current);
+      const receiptResult = await client.query<{ readonly body: string }>(
+        `SELECT body FROM device_request_receipts
+          WHERE tenant_id = $1 AND key = $2`,
+        [tenant, terminalReceiptKey(input.taskId)],
+      );
+      const decided = decideStoredAttempt(
+        existing,
+        receiptResult.rows[0]?.body,
+        input,
+        input.type === 'settle' ? input.terminalCause : undefined,
+      );
+      if (decided.decision === 'corrupt_receipt') {
+        await client.query('COMMIT');
+        return { decision: 'corrupt_receipt', attempt: existing };
+      }
+      if (decided.decision === 'refuse') {
+        await client.query('COMMIT');
+        return { decision: 'refuse', refusal: decided.refusal, attempt: existing };
+      }
+      if (decided.decision === 'replay') {
+        await client.query('COMMIT');
+        return { decision: 'replay', attempt: existing };
+      }
+
+      const now = this.#now();
+      let updated: TaskRow;
+      switch (input.type) {
+        case 'claim': {
+          const result = await client.query<TaskRow>(
+            `UPDATE task
+                SET owner_device_id = $3,
+                    status = 'claimed',
+                    claimed_harness_id = $5,
+                    claimed_runtime_capabilities = $6::jsonb,
+                    claimed_at = $4,
+                    updated_at = $4
+              WHERE tenant_id = $1 AND task_id = $2
+            RETURNING ${TASK_SELECT_COLUMNS}`,
+            [
+              tenant,
+              input.taskId,
+              input.by,
+              now,
+              input.executor,
+              input.capabilities === undefined ? null : JSON.stringify(input.capabilities),
+            ],
+          );
+          updated = result.rows[0]!;
+          break;
+        }
+        case 'start': {
+          const result = await client.query<TaskRow>(
+            `UPDATE task
+                SET status = 'running',
+                    updated_at = $3
+              WHERE tenant_id = $1 AND task_id = $2
+            RETURNING ${TASK_SELECT_COLUMNS}`,
+            [tenant, input.taskId, now],
+          );
+          updated = result.rows[0]!;
+          break;
+        }
+        case 'settle': {
+          await client.query(
+            `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (tenant_id, key) DO NOTHING`,
+            [tenant, terminalReceiptKey(input.taskId), input.terminalReceiptBody, now],
+          );
+          const result = await client.query<TaskRow>(
+            `UPDATE task
+                SET status = $3,
+                    terminal_cause = $4,
+                    terminal_at = COALESCE(terminal_at, $5),
+                    archive_after = COALESCE(archive_after, terminal_at, $5),
+                    updated_at = $5
+              WHERE tenant_id = $1 AND task_id = $2
+            RETURNING ${TASK_SELECT_COLUMNS}`,
+            [tenant, input.taskId, decided.status, decided.terminalCause, now],
+          );
+          updated = result.rows[0]!;
+          break;
+        }
+      }
+      await client.query('COMMIT');
+      return { decision: 'commit', attempt: taskRowToAttempt(updated) };
+    } catch (cause) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw cause;
+    } finally {
+      client.release();
+    }
+  }
+
   async claim(
     tenant: TenantId,
     input: {
@@ -362,37 +480,14 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
       readonly capabilities?: StoredRuntimeCapabilities;
     },
   ): Promise<TaskAttempt | undefined> {
-    // The claim snapshot rides the SAME guarded statement as the ownership CAS,
-    // so it is written exactly when (and only when) this claim wins. A losing
-    // or retried claim never reaches the SET clause and therefore cannot
-    // restamp the snapshot with a stale or absent value.
-    const claimed = await this.#pool.query<TaskRow>(
-      `UPDATE task
-          SET owner_device_id = $3,
-              status = 'claimed',
-              claimed_harness_id = $5,
-              claimed_runtime_capabilities = $6::jsonb,
-              claimed_at = $4,
-              updated_at = $4
-        WHERE tenant_id = $1 AND task_id = $2 AND device_id = $3 AND owner_device_id IS NULL
-          AND cancel_requested_at IS NULL AND status = 'offered'
-      RETURNING ${TASK_SELECT_COLUMNS}`,
-      [
-        tenant,
-        input.taskId,
-        input.deviceId,
-        this.#now(),
-        input.executor.id,
-        input.capabilities === undefined ? null : JSON.stringify(input.capabilities),
-      ],
-    );
-    const won = claimed.rows[0];
-    if (won !== undefined) return taskRowToAttempt(won);
-
-    // Either the task is already owned, or this tenant never offered it. The
-    // re-read tells those apart without a second guard, and returns
-    // `undefined` for the guess.
-    return this.get(tenant, input.taskId);
+    const result = await this.applyCommand(tenant, {
+      taskId: input.taskId,
+      type: 'claim',
+      by: input.deviceId,
+      executor: input.executor.id,
+      ...(input.capabilities === undefined ? {} : { capabilities: input.capabilities }),
+    });
+    return result?.attempt;
   }
 
   async recordStatus(

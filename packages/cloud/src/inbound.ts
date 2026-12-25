@@ -68,6 +68,7 @@ import {
   type AgentMessageDispositionPayload,
   type AgentMessagePublishPayload,
   type AgentMessageServerContext,
+  type BlobRef,
   type ClaimedExecutor,
   type Envelope,
   type ExecutionTarget,
@@ -75,7 +76,7 @@ import {
   type SealedSplitEntry,
   type TaskSealing,
 } from '@byok-sdk/protocol';
-import type { TenantId } from '@byok-sdk/core';
+import type { AttemptRefusal, TenantId } from '@byok-sdk/core';
 import {
   validateActivityAppend,
   type ActivityAppendInput,
@@ -94,6 +95,8 @@ import { projectTerminalToReview } from './board-projection.js';
 import { agentReliabilityKey } from './offer-identity.js';
 import type { TenantBoundActivity, TenantStores } from './tenant-stores.js';
 import type { TaskAttempt } from './stores/ports.js';
+import { attemptReportFromEnvelopeJson, terminalReceiptKey } from './attempt-transition.js';
+export { terminalReceiptKey };
 import { isTaskRedactionTombstone, sameTaskBody, taskRedactionReceiptKey } from './task-redaction.js';
 import {
   releaseSealedCiphertext,
@@ -159,6 +162,9 @@ export const INBOUND_REFUSAL_REASONS = [
   'claim_harness_unavailable',
   'claim_offer_mismatch',
   'claim_not_won',
+  'attempt_already_claimed',
+  'attempt_cancelled',
+  'attempt_already_settled',
   'task_settled_by_cloud',
   // task.fail recovery
   'recovery_report_invalid',
@@ -398,11 +404,6 @@ export async function readAgentMessageDisposition(
   return admission?.terminalBody === undefined ? undefined : parseAgentMessageDisposition(payload, admission.terminalBody);
 }
 
-/** Receipt key a task's terminal is recorded under — the idempotency seam S3b's journal will share. */
-export function terminalReceiptKey(taskId: string): string {
-  return `task:${taskId}:terminal`;
-}
-
 function sameReliableEgress(
   expected: AgentEgressReliablePayload,
   actual: AgentEgressReliablePayload,
@@ -487,10 +488,30 @@ function inboundAgentRef(envelope: Envelope): AgentRef | undefined {
   }
 }
 
-/** The reports an offered device may send before its claim (#2289). */
-function isUnclaimedTaskReport(envelope: Envelope): boolean {
-  return envelope.type === 'task.claim' || envelope.type === 'task.decline' || envelope.type === 'task.cancelled'
-    || (envelope.type === 'task.fail' && envelope.payload.recovery !== undefined);
+const ATTEMPT_COMMAND_TYPES: readonly MessageType[] = [
+  'task.claim',
+  'task.started',
+  'task.decline',
+  'task.complete',
+  'task.fail',
+  'task.cancelled',
+];
+
+function refusalReasonFor(refusal: AttemptRefusal, type: Envelope['type']): InboundRefusalReason {
+  switch (refusal) {
+    case 'WrongInstallation':
+      return 'task_not_found_for_device';
+    case 'ExecutorMismatch':
+      return type === 'task.claim' ? 'claim_executor_mismatch' : 'terminal_executor_mismatch';
+    case 'NotClaimed':
+      return 'task_not_claimed';
+    case 'AlreadyClaimed':
+      return 'attempt_already_claimed';
+    case 'Cancelled':
+      return 'attempt_cancelled';
+    case 'AlreadySettled':
+      return 'attempt_already_settled';
+  }
 }
 
 function agentRefEchoRequired(envelope: Envelope): boolean {
@@ -718,34 +739,21 @@ async function applyInboundGate(
   if (taskId === undefined) return refuse('task_id_missing');
 
   const attempt = await stores.tasks.get(taskId);
-  // The offered target is immutable for every execution kind. This check is
-  // repeated inside the claim store's ownership CAS so a stale pre-read cannot
-  // authorize a claim, while all other lifecycle writes remain fenced by this
-  // immutable attempt binding.
+  // The offered target is immutable for every execution kind. Attempt-lifecycle
+  // commands (`task.claim`, `task.started`, terminals) defer phase/claim/executor
+  // rules to `decideAttempt` inside one store transaction; non-command reports
+  // (progress, artifact, approvals, steer_refused) remain fenced here.
   if (attempt === undefined || attempt.deviceId !== deviceId) return refuse('task_not_found_for_device');
-  if (attempt?.ownerDeviceId !== undefined && attempt.ownerDeviceId !== deviceId) return refuse('task_owned_by_other_device');
-  // The cloud settled this attempt itself (`abandonTask`, device revocation or
-  // machine supersession): `cancelled` with a `terminalCause` and no device
-  // terminal receipt, whether or not the Host cancelled it first. A Host
-  // cancel before a claim is also `cancelled` without a receipt, but carries
-  // no `terminalCause`, so its device's own report is still taken. A still-
-  // registered device keeps reading the task's rows, so any later report about
-  // a cloud-settled attempt is refused, never recorded. A refusal settles the
-  // envelope and ends nothing.
-  if (
-    attempt.status === 'cancelled' && attempt.terminalCause !== undefined
-    && await stores.receipts.get(terminalReceiptKey(taskId)) === undefined
-  ) return refuse('task_settled_by_cloud');
-  // #2289: execution starts at the claim. Before one, the offered device may
-  // only claim, decline, acknowledge a cancel, or report an interruption; any
-  // other report would skip the claim's checks and leave an ownerless task
-  // Running, awaiting approval or terminal.
-  if (attempt.ownerDeviceId === undefined && !isUnclaimedTaskReport(envelope)) return refuse('task_not_claimed');
+  if (attempt.ownerDeviceId !== undefined && attempt.ownerDeviceId !== deviceId) return refuse('task_owned_by_other_device');
+  if (!ATTEMPT_COMMAND_TYPES.includes(envelope.type)) {
+    if (
+      attempt.status === 'cancelled' && attempt.terminalCause !== undefined
+      && await stores.receipts.get(terminalReceiptKey(taskId)) === undefined
+    ) return refuse('task_settled_by_cloud');
+    if (attempt.ownerDeviceId === undefined) return refuse('task_not_claimed');
+  }
   if (envelope.type === 'task.claim' && envelope.payload.deviceId !== deviceId) return refuse('claim_device_mismatch');
   if (envelope.type === 'task.claim') {
-    const executor = envelope.payload.executor;
-    // A replay by the owner names the executor it already claimed with.
-    if (attempt.ownerDeviceId !== undefined && !sameExecutor(executor, attempt.claimedExecutor)) return refuse('claim_executor_mismatch');
     const rejected = await checkOfferBinding(stores, deviceId, attempt, envelope, 'claim_offer_mismatch');
     if (rejected !== undefined) return rejected;
   }
@@ -759,15 +767,6 @@ async function applyInboundGate(
     const rejected = await checkOfferBinding(stores, deviceId, attempt, envelope, 'recovery_offer_mismatch');
     if (rejected !== undefined) return rejected;
   }
-  // Wire v7 (§3.1): after a claim every terminal echoes exactly the claimed
-  // executor; before one, a cancel carries none. A complete needs a claim, so an
-  // unclaimed complete fails here too. An unclaimed interruption may name the
-  // executor its device admitted before a claim that never reached the cloud:
-  // `checkOfferBinding` held it to the offer, and it records no ownership.
-  const unclaimedRecovery = envelope.type === 'task.fail' && envelope.payload.recovery !== undefined
-    && attempt.ownerDeviceId === undefined;
-  if ((envelope.type === 'task.complete' || envelope.type === 'task.fail' || envelope.type === 'task.cancelled')
-    && !unclaimedRecovery && !sameExecutor(envelope.payload.executor, attempt.claimedExecutor)) return refuse('terminal_executor_mismatch');
 
   // Agent identity is an exact-match boundary. A missing echo is a mismatch
   // just like a different id or profile revision; accepting it would let an
@@ -819,7 +818,7 @@ async function applyInboundGate(
 
   let settled: InboundResult | undefined;
   try {
-    settled = await applyLifecycle(stores, deviceId, taskId, envelope, activityBounds, attempt.agentRef);
+    settled = await applyLifecycle(stores, deviceId, taskId, envelope, activityBounds);
   } catch (caught) {
     if (isCloudError(caught, 'activity_batch_too_large')) return refuse('activity_batch_too_large');
     if (isCloudError(caught, 'activity_task_settled') || isCloudError(caught, 'approval_timeline_settled')) return refuse('task_settled_by_cloud');
@@ -857,44 +856,39 @@ async function applyLifecycle(
   taskId: string,
   envelope: Envelope,
   activityBounds: ActivityBounds,
-  persistedAgentRef: AgentRef,
 ): Promise<InboundResult | undefined> {
   switch (envelope.type) {
     case 'task.claim': {
       // The claiming adapter's own self-report, carried straight through as
-      // the write-once claim snapshot. Nothing is read from the durable
-      // connection-level capability list here (`DeviceRecord.capabilities`,
-      // written by `conn.hello` above): that describes a device build, not the
-      // adapter that took THIS task, and letting it reach the snapshot is the
-      // exact scope defect the steer gate exists to forbid.
-      const claimed = await stores.tasks.claim({
+      // the write-once claim snapshot. Nothing is read from `DeviceRecord.capabilities`
+      // (`conn.hello`), which describes a device build rather than this adapter.
+      const applied = await stores.tasks.applyCommand({
         taskId,
-        deviceId,
-        executor: envelope.payload.executor,
+        type: 'claim',
+        by: deviceId,
+        executor: envelope.payload.executor.id,
         ...(envelope.payload.capabilities === undefined
           ? {}
           : { capabilities: envelope.payload.capabilities }),
       });
-      // The pre-read may be stale. Only the store's atomic result proves
-      // this execution won ownership (or is an exact-identity replay).
-      if (claimed === undefined || claimed.ownerDeviceId !== deviceId
-        || !sameExecutor(claimed.claimedExecutor, envelope.payload.executor)) return refuse('claim_not_won');
+      if (applied === undefined) return refuse('task_not_found_for_device');
+      if (applied.decision === 'corrupt_receipt') return refuse('terminal_receipt_not_canonical');
+      if (applied.decision === 'refuse') return refuse(refusalReasonFor(applied.refusal, envelope.type));
       return undefined;
     }
-    case 'task.started':
-      await stores.tasks.recordStatus({
+    case 'task.started': {
+      const applied = await stores.tasks.applyCommand({
         taskId,
-        status: 'running',
-        agentRef: persistedAgentRef,
+        type: 'start',
+        by: deviceId,
       });
-      return;
+      if (applied === undefined) return refuse('task_not_found_for_device');
+      if (applied.decision === 'corrupt_receipt') return refuse('terminal_receipt_not_canonical');
+      if (applied.decision === 'refuse') return refuse(refusalReasonFor(applied.refusal, envelope.type));
+      return undefined;
+    }
     case 'task.decline':
-      // A decline is a terminal (§3.2, `Offered -> Failed`), so it takes the
-      // same path as complete/fail/cancelled: one terminal receipt under the
-      // same key, first-terminal-wins, and therefore a readable result.
-      // Recording only the coarse `failed` status here left an attempt that a
-      // reader could see reach a terminal and then find no result to read.
-      return recordTerminal(stores, taskId, envelope);
+      return recordTerminal(stores, deviceId, taskId, envelope);
     case 'task.progress': {
       const batch = activityBatchOf(taskId, envelope);
       if (batch !== undefined) await appendActivityEvents(stores.activity, batch, activityBounds);
@@ -907,11 +901,11 @@ async function applyLifecycle(
       await stores.approvals.append(approvalTimelineAppendInput(taskId, envelope)!);
       return;
     case 'task.complete':
-      return recordTerminal(stores, taskId, envelope);
+      return recordTerminal(stores, deviceId, taskId, envelope);
     case 'task.fail':
-      return recordTerminal(stores, taskId, envelope);
+      return recordTerminal(stores, deviceId, taskId, envelope);
     case 'task.cancelled':
-      return recordTerminal(stores, taskId, envelope);
+      return recordTerminal(stores, deviceId, taskId, envelope);
     case 'task.artifact': {
       const activity = activityBatchOf(taskId, envelope);
       if (activity !== undefined) await appendActivityEvents(stores.activity, activity, activityBounds);
@@ -1076,71 +1070,79 @@ function approvalTimelineAppendInput(
  */
 async function recordTerminal(
   stores: TenantStores,
+  deviceId: string,
   taskId: string,
-  envelope: Envelope,
+  envelope: Extract<Envelope, { type: 'task.complete' | 'task.fail' | 'task.decline' | 'task.cancelled' }>,
 ): Promise<Refused | undefined> {
   const body = encodeEnvelope(envelope);
+  const report = attemptReportFromEnvelopeJson(body);
+  if (report === undefined) return refuse('terminal_receipt_not_canonical');
+  const executor = envelope.type === 'task.decline' ? null : (envelope.payload.executor?.id ?? null);
+  const cause = terminalCauseOf(envelope);
   // The task holds a sealed terminal's blob before any receipt names it.
   const ciphertextRef = sealedCiphertextRef(envelope.payload);
   const heldBefore = ciphertextRef !== undefined && await sealedCiphertextHeld(stores.objects, ciphertextRef);
   if (ciphertextRef !== undefined) await retainSealedCiphertext(stores.objects, taskId, ciphertextRef);
-  const receipt = await stores.receipts.record({ key: terminalReceiptKey(taskId), body });
-  // A terminal that lost, or one that arrived after redaction, keeps nothing.
-  // A redacted task holds nothing, so after redaction it always releases. A
-  // terminal that lost releases only a blob that nothing held before: one
-  // reference per (blob, task) cannot tell whose hold it is, and one that
-  // names the task's offer or steer blob leaves that hold in place.
-  if (ciphertextRef !== undefined && receipt.receipt.body !== body
-    && storedCiphertextHash(receipt.receipt.body) !== ciphertextRef.contentHash
-    && (isTaskRedactionTombstone(receipt.receipt.body) || !heldBefore)) {
+  const applied = await stores.tasks.applyCommand({
+    taskId,
+    type: 'settle',
+    by: deviceId,
+    executor,
+    report,
+    terminalReceiptBody: body,
+    ...(cause === undefined ? {} : { terminalCause: cause }),
+  });
+  if (applied === undefined) {
+    if (ciphertextRef !== undefined) await releaseUnusedSealedCiphertext(stores, taskId, body, ciphertextRef, heldBefore);
+    return refuse('task_not_found_for_device');
+  }
+  if (applied.decision === 'corrupt_receipt') {
+    if (ciphertextRef !== undefined) await releaseUnusedSealedCiphertext(stores, taskId, body, ciphertextRef, heldBefore);
+    return refuse('terminal_receipt_not_canonical');
+  }
+  if (applied.decision === 'refuse') {
+    if (ciphertextRef !== undefined) await releaseUnusedSealedCiphertext(stores, taskId, body, ciphertextRef, heldBefore);
+    return refuse(refusalReasonFor(applied.refusal, envelope.type));
+  }
+  if (applied.decision === 'replay') {
+    const existing = await stores.receipts.get(terminalReceiptKey(taskId));
+    if (ciphertextRef !== undefined) {
+      await releaseUnusedSealedCiphertext(stores, taskId, body, ciphertextRef, heldBefore, existing);
+    }
+    if (existing !== undefined && isTaskRedactionTombstone(existing.body)) return;
+  }
+  await stores.agentMessageDraft.delete(taskId);
+  if (applied.attempt.cancellation === undefined) {
+    await projectTerminalToReview(stores.board, taskId);
+  }
+  return undefined;
+}
+
+/**
+ * Releases a sealed terminal's blob hold when the terminal did not become the
+ * stored receipt: after redaction a task holds nothing, while a losing retry
+ * releases only a blob that nothing held before (leaving offer/steer holds intact).
+ */
+async function releaseUnusedSealedCiphertext(
+  stores: TenantStores,
+  taskId: string,
+  body: string,
+  ciphertextRef: BlobRef,
+  heldBefore: boolean,
+  loadedExisting?: { readonly body: string } | undefined,
+): Promise<void> {
+  const existing = loadedExisting === undefined
+    ? await stores.receipts.get(terminalReceiptKey(taskId))
+    : loadedExisting;
+  if (
+    existing === undefined
+      ? !heldBefore
+      : existing.body !== body &&
+        storedCiphertextHash(existing.body) !== ciphertextRef.contentHash &&
+        (isTaskRedactionTombstone(existing.body) || !heldBefore)
+  ) {
     await releaseSealedCiphertext(stores.objects, taskId, ciphertextRef);
   }
-  // Redaction runs only on a terminal task, so its status and projections are
-  // already settled. A later terminal is a replay with nothing to record.
-  if (isTaskRedactionTombstone(receipt.receipt.body)) return;
-  // Receipt insertion and the status/board projections are separate durable
-  // writes. A retry resumes from the winning receipt instead of returning just
-  // because the receipt was already present.
-  const winner = terminalReceiptBinding(taskId, receipt.receipt.body);
-  // A stored receipt nothing can read back is this task's fault, not the
-  // batch's: refuse this terminal and let the rest of the batch apply (#1121).
-  if (winner === undefined) return refuse('terminal_receipt_not_canonical');
-  await stores.agentMessageDraft.delete(taskId);
-  const attempt = await stores.tasks.get(taskId);
-  if (attempt === undefined) return;
-  if (attempt.cancellation !== undefined) {
-    // A cancellation tombstone is the effective product authority even when
-    // the immutable terminal receipt contains the original completion/failure.
-    // Persist the cancelled status through the store CAS: if cancellation lands
-    // after this read, the same CAS observes it and converges; the original
-    // receipt bytes remain untouched and no review projection is emitted.
-    await stores.tasks.recordStatus({
-      taskId,
-      status: 'cancelled',
-      agentRef: attempt.agentRef,
-    });
-    return;
-  }
-  const recordedAttempt = await stores.tasks.recordStatus({
-    taskId,
-    status: winner.status,
-    agentRef: attempt.agentRef,
-    ...(winner.cause === undefined ? {} : { terminalCause: winner.cause }),
-  });
-  // The attempt mutation is the ordering CAS. Cancellation may have landed
-  // after the read above but before this write; in that race the store returns
-  // the cancellation-bearing attempt and no business projection is allowed.
-  if (recordedAttempt?.cancellation !== undefined || recordedAttempt?.status !== winner.status) {
-    if (recordedAttempt?.cancellation !== undefined) {
-      await stores.tasks.recordStatus({
-        taskId,
-        status: 'cancelled',
-        agentRef: recordedAttempt.agentRef,
-      });
-    }
-    return;
-  }
-  await projectTerminalToReview(stores.board, taskId);
 }
 
 /** The ciphertext blob hash a stored terminal names; none for a plaintext terminal or a tombstone. */
@@ -1152,11 +1154,6 @@ async function taskContentRemoved(stores: TenantStores, attempt: TaskAttempt): P
 /** An explicit redaction's audit receipt; the archive writes none. */
 async function taskRedacted(stores: TenantStores, taskId: string): Promise<boolean> {
   return await stores.receipts.get(taskRedactionReceiptKey(taskId)) !== undefined;
-}
-
-/** Exact executor identity; two absent executors are equal. */
-function sameExecutor(left: ClaimedExecutor | undefined, right: ClaimedExecutor | undefined): boolean {
-  return left?.id === right?.id;
 }
 
 /**
@@ -1194,7 +1191,7 @@ async function checkOfferBinding(
   if (envelope.type === 'task.claim') {
     const executor = envelope.payload.executor;
     if (!offerAllowsExecutor(target, executor)) return refuse(reason);
-    if (attempt.ownerDeviceId === undefined) {
+    if (attempt.status === 'offered') {
       const device = await stores.devices.get(deviceId);
       const harness = device?.harnesses?.find(harness => harness.id === executor.id);
       if (harness === undefined || !harnessSupportsTarget(harness, target)) {
@@ -1204,9 +1201,9 @@ async function checkOfferBinding(
     return;
   }
   // An unclaimed interruption may name the executor its device admitted. It is
-  // only compared here; after a claim the caller requires the claimed one.
+  // only compared here before claim; later phases are decided by `decideAttempt`.
   const reported = envelope.payload.executor;
-  return attempt.ownerDeviceId !== undefined || reported === undefined || offerAllowsExecutor(target, reported)
+  return attempt.status !== 'offered' || reported === undefined || offerAllowsExecutor(target, reported)
     ? undefined : refuse('terminal_executor_mismatch');
 }
 
@@ -1228,41 +1225,10 @@ function storedCiphertextHash(body: string): string | undefined {
   }
 }
 
-function terminalStatus(envelope: Envelope): 'complete' | 'failed' | 'cancelled' | undefined {
-  switch (envelope.type) {
-    case 'task.complete':
-      return 'complete';
-    case 'task.fail':
-    case 'task.decline':
-      return 'failed';
-    case 'task.cancelled':
-      return 'cancelled';
-    default:
-      return undefined;
-  }
-}
-
-function terminalReceiptBinding(
-  taskId: string,
-  body: string,
-): { readonly status: 'complete' | 'failed' | 'cancelled'; readonly cause?: string } | undefined {
-  let envelope: Envelope;
-  try {
-    envelope = decodeEnvelope(body);
-  } catch {
-    return undefined;
-  }
-  const status = terminalStatus(envelope);
-  if (status === undefined || envelope.task_id !== taskId || encodeEnvelope(envelope) !== body) return undefined;
-  // A sealed terminal keeps its reason in the ciphertext. Only a closed code
-  // stays plaintext (§9.3).
-  const cause =
-    envelope.type !== 'task.fail' && envelope.type !== 'task.cancelled' && envelope.type !== 'task.decline'
-      ? undefined
-      : envelope.payload.sealed === undefined
-        ? envelope.payload.reason
-        : envelope.type === 'task.decline'
-          ? envelope.payload.code
-          : undefined;
-  return { status, ...(cause === undefined ? {} : { cause }) };
+function terminalCauseOf(
+  envelope: Extract<Envelope, { type: 'task.complete' | 'task.fail' | 'task.decline' | 'task.cancelled' }>,
+): string | undefined {
+  if (envelope.type === 'task.complete') return undefined;
+  if (envelope.payload.sealed === undefined) return envelope.payload.reason;
+  return envelope.type === 'task.decline' ? envelope.payload.code : undefined;
 }

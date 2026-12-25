@@ -36,6 +36,7 @@ export const CLOUD_PORT_METHODS: Readonly<Record<CloudStoreName, readonly string
     'getMany',
     'list',
     'countByStatus',
+    'applyCommand',
     'claim',
     'recordStatus',
   ],

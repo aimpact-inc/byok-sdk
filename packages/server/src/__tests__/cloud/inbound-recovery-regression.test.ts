@@ -88,13 +88,13 @@ describe('inbound lifecycle recovery', () => {
       ...stores,
       tasks: {
         ...stores.tasks,
-        claim: async (input) => {
-          const claimed = await stores.tasks.claim(input);
-          if (fault) {
+        applyCommand: async (input) => {
+          const applied = await stores.tasks.applyCommand(input);
+          if (input.type === 'claim' && fault) {
             fault = false;
             throw new Error('fault after claim');
           }
-          return claimed;
+          return applied;
         },
       },
     };
@@ -133,13 +133,13 @@ describe('inbound lifecycle recovery', () => {
       ...stores,
       tasks: {
         ...stores.tasks,
-        recordStatus: async (input) => {
-          const recorded = await stores.tasks.recordStatus(input);
-          if (input.status === 'running' && faults.status) {
+        applyCommand: async (input) => {
+          const applied = await stores.tasks.applyCommand(input);
+          if (input.type === 'start' && faults.status) {
             faults.status = false;
             throw new Error('fault after status');
           }
-          return recorded;
+          return applied;
         },
       },
       activity: {
@@ -304,7 +304,7 @@ describe('inbound lifecycle recovery', () => {
     });
   });
 
-  it.each(['receipt', 'status', 'board'] as const)(
+  it.each(['attempt', 'board'] as const)(
     'resumes the winning terminal receipt through the %s projection fault',
     async (faultPoint) => {
       const { harness, device, stores, taskId } = await offeredTask();
@@ -318,26 +318,15 @@ describe('inbound lifecycle recovery', () => {
       let fault = true;
       const recoveryStores: TenantStores = {
         ...stores,
-        receipts: {
-          ...stores.receipts,
-          record: async (input) => {
-            const receipt = await stores.receipts.record(input);
-            if (faultPoint === 'receipt' && fault && input.key === terminalReceiptKey(taskId)) {
-              fault = false;
-              throw new Error('fault after terminal receipt');
-            }
-            return receipt;
-          },
-        },
         tasks: {
           ...stores.tasks,
-          recordStatus: async (input) => {
-            const attempt = await stores.tasks.recordStatus(input);
-            if (faultPoint === 'status' && fault && input.status === 'complete') {
+          applyCommand: async (input) => {
+            const applied = await stores.tasks.applyCommand(input);
+            if (faultPoint === 'attempt' && fault && input.type === 'settle') {
               fault = false;
-              throw new Error('fault after terminal status');
+              throw new Error('fault after terminal attempt');
             }
-            return attempt;
+            return applied;
           },
         },
         board: {
@@ -368,10 +357,13 @@ describe('inbound lifecycle recovery', () => {
     const { harness, device, stores, taskId } = await offeredTask();
     await handleInboundEnvelope(stores, device.deviceId, claim(taskId, device.deviceId)).then((result) => result.outcome);
     const winning = complete(taskId);
-    await stores.receipts.record({ key: terminalReceiptKey(taskId), body: encodeEnvelope(winning) });
+    await expect(handleInboundEnvelope(stores, device.deviceId, winning).then((result) => result.outcome)).resolves.toBe('accepted');
     const losing = createEnvelope('task.fail', { reason: 'must not win', agentRef: TEST_AGENT_REF, executor: EXECUTOR }, { taskId });
 
-    await expect(handleInboundEnvelope(stores, device.deviceId, losing).then((result) => result.outcome)).resolves.toBe('accepted');
+    await expect(handleInboundEnvelope(stores, device.deviceId, losing)).resolves.toEqual({
+      outcome: 'rejected',
+      reason: 'attempt_already_settled',
+    });
     expect((await harness.cloud.readTaskAttempt(TENANT_A, taskId))?.status).toBe('complete');
     expect((await harness.cloud.readTaskResult(TENANT_A, taskId))?.state).toBe('complete');
 

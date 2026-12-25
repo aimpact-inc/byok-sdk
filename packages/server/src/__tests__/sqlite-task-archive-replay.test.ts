@@ -67,7 +67,7 @@ describeSqlite('SQLite terminal-task archive replays (#1120)', () => {
       const replays = async () => [await send(claim), await send(recovery)];
       const before = await replays();
       expect(before).toEqual([
-        expect.objectContaining({ outcomes: [{ id: claim.id, outcome: 'duplicate' }] }),
+        expect.objectContaining({ outcomes: [{ id: claim.id, outcome: 'rejected', reason: 'state_conflict' }] }),
         expect.objectContaining({ outcomes: [{ id: recovery.id, outcome: 'duplicate' }] }),
       ]);
 
