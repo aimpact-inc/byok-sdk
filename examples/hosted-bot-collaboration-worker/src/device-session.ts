@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createAgentHomeProjectionConsumer, createDaemonWithAdapters, type DaemonConfig, type DaemonOverrides,
   type RuntimeAdapter, type RuntimeOperationStartInput } from '@byok-sdk/client';
 import { createRuntimeAdapters } from '@byok-sdk/client/adapters';
-import { policy } from '@byok-sdk/example-host-execution-core/test-support';
+import { policy } from '@byok-sdk/bot-collaboration/testing';
 import { BotStubAdapter } from '../../basic/goal-btw.test-support';
 import { ZeroHitAdapter } from '../../hosted-bot-collaboration/src/zero-hit-runtime.test-support';
 
@@ -221,10 +221,14 @@ export function createDeviceSession(config: DaemonConfig, runtime: RuntimeMode, 
       comparedKey = signingPublicJwk;
       send({ type: 'approval-code', code });
     },
-    async finish(taskId: string, document: unknown) {
+    async finish(taskId: string, document: unknown, artifact?: { name: string; content: string }) {
       if (!stub) throw new Error('finish is only available with the stub runtime');
       const session = stub.sessions.get(taskId);
       if (!session) throw new Error(`no runtime session for ${taskId}`);
+      if (artifact !== undefined) {
+        await writeFile(path.join(session.workspaceDir, artifact.name), artifact.content);
+        session.emit({ type: 'artifact', name: artifact.name, contentType: 'text/plain' });
+      }
       await session.finish(document);
       send({ type: 'finished', taskId });
     },

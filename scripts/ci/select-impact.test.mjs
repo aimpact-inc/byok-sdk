@@ -133,7 +133,7 @@ test('shared device credential fixtures select client consumers and native smoke
     'examples/hosted-bot-collaboration-worker', 'examples/packaging']) {
     assert.ok(impact.dirs.includes(dir), dir);
   }
-  assert.deepEqual(impact.families, ['adapter-lifecycle-smoke', 'dataplane', 'packageability-smoke']);
+  assert.deepEqual(impact.families, ['adapter-lifecycle-smoke', 'dataplane', 'packageability-smoke', 'packed-examples']);
   for (const path of ['scripts/testing/sdk-koffi-asset-root.mjs', 'scripts/testing/sdk-koffi-asset-root.d.mts']) {
     const families = ['execution-recovery-native', 'service-upgrade-smoke', 'windows-client'];
     assert.deepEqual(families.filter(id => selectImpact([path]).families.includes(id)), families);
@@ -273,11 +273,12 @@ test('docs/security.md selects the dataplane job that checks its plaintext inven
   assert.deepEqual(selectImpact(['docs/hosted-host-contract.md']).families, []);
 });
 
-test('docker-compose.test.yml selects the dataplane job, the only job that starts it', () => {
-  const ci = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8');
-  assert.equal(ci.match(/docker compose -f docker-compose\.test\.yml up/g)?.length, 1);
+test('docker-compose.test.yml selects the dataplane and packed-examples jobs that start the file', () => {
+  const jobs = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8').split(/^  (?=[a-z][a-z0-9-]*:$)/m);
+  assert.deepEqual(jobs.filter(job => job.includes('docker compose -f docker-compose.test.yml up')).map(job => job.split(':')[0]),
+    ['dataplane', 'packed-examples']);
   assert.deepEqual(selectImpact(['docker-compose.test.yml']), {
-    dirs: [], files: ['docker-compose.test.yml'], families: ['dataplane'], reason: 'impacted',
+    dirs: [], files: ['docker-compose.test.yml'], families: ['dataplane', 'packed-examples'], reason: 'impacted',
   });
 });
 
@@ -288,7 +289,7 @@ test('a deploy/sql migration selects cloud-dataplane, its Postgres suites and th
   for (const path of ['deploy/sql/0026_agent_message_draft.sql', 'deploy/sql/0027_e2ee_member.sql']) {
     // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
     assert.deepEqual(selectImpact([path]), {
-      dirs: ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane'], files: [path], families: ['dataplane', 'release-pack-migrate'], reason: 'impacted',
+      dirs: ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane'], files: [path], families: ['dataplane', 'packed-examples', 'release-pack-migrate'], reason: 'impacted',
     });
   }
   for (const path of ['deploy/sql/README.md', 'deploy/sql/0027.sql', 'deploy/sql/0027_e2ee.sh', 'deploy/sql/sub/0027_e2ee.sql']) {
@@ -301,7 +302,7 @@ test('the control-plane SQL invariants select the cloud-dataplane suites that ru
   assert.match(readFileSync(new URL('packages/cloud-dataplane/src/__tests__/invariants.test.ts', root), 'utf8'), /tests\/sql\/control_plane_invariants\.sql/);
   // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
   assert.deepEqual(selectImpact([path]), {
-    dirs: ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane'], files: [path], families: ['dataplane'], reason: 'impacted',
+    dirs: ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane'], files: [path], families: ['dataplane', 'packed-examples'], reason: 'impacted',
   });
   assert.throws(() => selectImpact(['tests/sql/other.sql']), /reviewed CI mapping required/i);
 });
@@ -310,12 +311,12 @@ test('the worker-smoke fixture selects cloud-dataplane and the dataplane job tha
   for (const path of ['packages/cloud-dataplane/worker-smoke/src.ts', 'packages/cloud-dataplane/worker-smoke/wrangler.jsonc']) {
     const impact = selectImpact([path]);
     assert.ok(impact.dirs.includes('packages/cloud-dataplane'), path);
-    assert.deepEqual(impact.families, ['dataplane'], path);
+    assert.deepEqual(impact.families, ['dataplane', 'packed-examples'], path);
   }
   assert.throws(() => selectImpact(['packages/cloud-dataplane/worker-smoke/other.ts']), /reviewed CI mapping required/i);
 });
 
-test('client source/deleted tests select reverse dependents and only the dataplane family', () => {
+test('client source/deleted tests select reverse dependents and only the dataplane and packed-examples families', () => {
   for (const path of [
     'packages/client/src/daemon/task-runner.ts', 'packages/client/src/__tests__/deleted.test.ts', 'api-surface/client.d.ts',
     'packages/client/src/__tests__/native-sessions.test.ts',
@@ -325,7 +326,7 @@ test('client source/deleted tests select reverse dependents and only the datapla
     const impact = selectImpact([path]);
     assert.ok(impact.dirs.includes('packages/client'));
     assert.ok(impact.dirs.includes('examples/host-execution-core'));
-    assert.deepEqual(impact.families, ['dataplane'], path);
+    assert.deepEqual(impact.families, ['dataplane', 'packed-examples'], path);
   }
 });
 
@@ -355,7 +356,7 @@ test('the desktop report-check harness selects its owner and unknown files there
 
 test('the two-user install-root test selects its macOS/Linux service matrix (#2153)', () => {
   const impact = selectImpact(['packages/client/src/__tests__/lifecycle-installation.test.ts']);
-  assert.deepEqual(impact.families, ['dataplane', 'service-upgrade-smoke']);
+  assert.deepEqual(impact.families, ['dataplane', 'packed-examples', 'service-upgrade-smoke']);
 });
 
 test('the two-user CI evidence gate refuses missing, skipped or failed cases (#2153)', t => {
@@ -569,9 +570,9 @@ test('versioned HostStore fixtures select the desktop suite and WAL sidecars fai
 });
 
 test('shared Windows filesystem helpers select their real Windows consumers', () => {
-  assert.deepEqual(selectImpact(['packages/client/src/util/secure-dir.ts']).families, ['dataplane', 'linux-systemd-smoke', 'windows-client', 'windows-service-smoke']);
-  assert.deepEqual(selectImpact(['packages/client/src/util/atomic-write.ts']).families, ['dataplane', 'ipc-smoke', 'windows-client']);
-  assert.deepEqual(selectImpact(['packages/client/src/daemon/operational-health.ts']).families, ['dataplane', 'service-upgrade-smoke', 'windows-service-smoke']);
+  assert.deepEqual(selectImpact(['packages/client/src/util/secure-dir.ts']).families, ['dataplane', 'linux-systemd-smoke', 'packed-examples', 'windows-client', 'windows-service-smoke']);
+  assert.deepEqual(selectImpact(['packages/client/src/util/atomic-write.ts']).families, ['dataplane', 'ipc-smoke', 'packed-examples', 'windows-client']);
+  assert.deepEqual(selectImpact(['packages/client/src/daemon/operational-health.ts']).families, ['dataplane', 'packed-examples', 'service-upgrade-smoke', 'windows-service-smoke']);
 });
 
 test('service enrollment handover paths select the WinSW control socket check and the Windows client suite (#1165)', () => {
@@ -860,6 +861,7 @@ test('reviewed release scripts select the tests and the jobs that run them', () 
     'scripts/release/pack-and-smoke.mjs',
     'scripts/release/pack-and-smoke.test.mjs',
     'scripts/release/packaging-plugin-smoke.mjs',
+    'scripts/release/packed-examples.mjs',
     'scripts/release/pg-migrate-smoke.mjs',
     'scripts/release/pi-launcher-smoke.mjs',
     'scripts/release/pi-runtime-identity.mjs',
@@ -892,21 +894,23 @@ test('reviewed release scripts select the tests and the jobs that run them', () 
   assert.deepEqual(selectImpact(['scripts/api-surface/entry-closure.mjs']).families, ['npm-release-pack']);
   assert.deepEqual(selectImpact(['scripts/api-surface/entry-closure.test.mjs']).families, []);
   assert.deepEqual(reviewedScripts['scripts/api-surface/module-scan.mjs'], {
-    tests: ['scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'release-pack-migrate'],
+    tests: ['scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'packed-examples', 'release-pack-migrate'],
   });
   assert.deepEqual(reviewedScripts['scripts/api-surface/entry-closure.test.mjs'], { tests: ['scripts/api-surface/entry-closure.test.mjs'], install: true });
-  // pack-and-smoke.mjs selects exactly the family jobs that run it.
+  // pack-and-smoke.mjs selects exactly the family jobs that run it (directly, or via packed-examples.mjs --pack-only).
   assert.equal(scripts['check:release-pack'], 'node scripts/release/pack-and-smoke.mjs');
+  assert.match(readFileSync(new URL('scripts/release/packed-examples.mjs', root), 'utf8'), /scripts\/release\/pack-and-smoke\.mjs/);
   const workflow = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8');
   const runners = knownFamilies.filter(family => {
     const start = workflow.indexOf(`\n  ${family}:\n`);
     assert.ok(start >= 0, family);
     const next = workflow.slice(start + 1).search(/\n  [a-z0-9-]+:\n/);
-    return /(?:bun run check:release-pack|node scripts\/release\/pack-and-smoke\.mjs)(?:\s|$)/.test(workflow.slice(start, next < 0 ? undefined : start + 1 + next));
+    return /(?:bun run check:release-pack|node scripts\/release\/(?:pack-and-smoke|packed-examples)\.mjs)(?:\s|$)/.test(workflow.slice(start, next < 0 ? undefined : start + 1 + next));
   });
   assert.deepEqual(selectImpact(['scripts/release/pack-and-smoke.mjs']).families, sorted(runners));
   assert.deepEqual(selectImpact(['scripts/release/node-next-consumer-probe.mjs']).families, sorted(runners));
   assert.ok(runners.includes('npm-release-pack'));
+  assert.ok(runners.includes('packed-examples'));
   // Its store-path guard runs inside those same jobs.
   assert.deepEqual(selectImpact(['scripts/release/published-store-paths.mjs']).families, sorted(runners));
 });
@@ -958,7 +962,7 @@ test('selection is deterministic, deduplicated, and uses only known family IDs',
   const selection = selectImpact(paths);
   assert.deepEqual(selection, selectImpact([...paths].reverse().concat(paths)));
   assert.ok(selection.families.every(id => knownFamilies.includes(id)));
-  assert.equal(knownFamilies.length, 22);
+  assert.equal(knownFamilies.length, 23);
 });
 
 test('CLI accepts JSON stdin and fails closed without an output selection on bad JSON', () => {
@@ -984,7 +988,7 @@ test('actual exported migration runner selects installed-tarball upgrade validat
   const plan = JSON.parse(result.stdout);
   // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
   assert.deepEqual(plan.dirs, ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane']);
-  assert.deepEqual(plan.families, ['dataplane', 'release-pack-migrate']);
+  assert.deepEqual(plan.families, ['dataplane', 'packed-examples', 'release-pack-migrate']);
 });
 
 
@@ -1045,17 +1049,17 @@ test('gate packaging fixtures select only their reviewed packaging owner (#1149)
   assert.throws(() => selectImpact(['examples/packaging/gate-unknown.ts']), /reviewed CI mapping required/i);
 });
 
-test('#793 O5: a direct hosted example path selects that example, its Worker composition (#794 D3) and the dataplane family', () => {
+test('#793 O5: a direct hosted example path selects that example, its Worker composition (#794 D3) and the dataplane/packed-examples families', () => {
   for (const path of ['examples/hosted-bot-collaboration/src/k8-entry.test.ts', 'examples/hosted-bot-collaboration/vitest.config.ts']) {
     assert.deepEqual(selectImpact([path]), { dirs: ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker'], files: [path],
-      families: ['dataplane'], reason: 'impacted' });
+      families: ['dataplane', 'packed-examples'], reason: 'impacted' });
   }
 });
 
-test('#794 D3: a direct Worker example path selects only that example and the dataplane family', () => {
+test('#794 D3: a direct Worker example path selects only that example and the dataplane/packed-examples families', () => {
   for (const path of ['examples/hosted-bot-collaboration-worker/src/worker.ts', 'examples/hosted-bot-collaboration-worker/src/wrangler.json',
     'examples/hosted-bot-collaboration-worker/vitest.config.ts']) {
-    assert.deepEqual(selectImpact([path]), { dirs: ['examples/hosted-bot-collaboration-worker'], files: [path], families: ['dataplane'], reason: 'impacted' });
+    assert.deepEqual(selectImpact([path]), { dirs: ['examples/hosted-bot-collaboration-worker'], files: [path], families: ['dataplane', 'packed-examples'], reason: 'impacted' });
   }
   assert.throws(() => selectImpact(['examples/hosted-bot-collaboration-worker/wrangler.json']), /reviewed CI mapping required/i);
 });
@@ -1110,7 +1114,7 @@ test('scripts/vitest/tmp-root.mjs selects every workspace that uses it and every
   const plan = selectImpact(['scripts/vitest/tmp-root.mjs']);
   for (const dir of consumers) assert.ok(plan.dirs.includes(dir), dir);
   assert.deepEqual(plan.families, ['adapter-lifecycle-smoke', 'agent-memory-helper', 'dataplane', 'ipc-smoke',
-    'npm-release-pack', 'packageability-smoke', 'windows-client']);
+    'npm-release-pack', 'packageability-smoke', 'packed-examples', 'windows-client']);
   assert.deepEqual(selectImpact(['scripts/vitest/tmp-root.test.mjs']),
     { dirs: [], files: ['scripts/vitest/tmp-root.test.mjs'], families: [], reason: 'root-ci-scripts' });
   assert.match(readFileSync(new URL('scripts/ci/run-targeted.mjs', root), 'utf8'), /extraTests\.push\('scripts\/vitest\/tmp-root\.test\.mjs'\)/);
@@ -1120,7 +1124,7 @@ test('scripts/vitest/tmp-root.mjs selects every workspace that uses it and every
 // #1030: only the Windows client job exercises the 8.3, letter-case and junction branches of the path fold.
 test('the configured path fold selects the client suite and the Windows client job', () => {
   // dataplane comes from cloud-dataplane depending on the client.
-  assert.deepEqual(selectImpact(['packages/client/src/util/fold-name-aliases.ts']).families, ['dataplane', 'windows-client']);
+  assert.deepEqual(selectImpact(['packages/client/src/util/fold-name-aliases.ts']).families, ['dataplane', 'packed-examples', 'windows-client']);
   assert.ok(selectImpact(['packages/client/src/util/fold-name-aliases.ts']).dirs.includes('packages/client'));
 });
 

@@ -316,7 +316,7 @@ async function admin(request: Request, env: Env): Promise<boolean> {
 
 /** The product side: the operator routes and the owner's command entry. */
 async function serveHost(request: Request, env: Env, ctx: ExecutionContext, route: string): Promise<Response> {
-  if (route === '/host/input' || route === '/host/sealed-routine' || route === '/host/sealed-routine/reseal') {
+  if (route === '/host/input' || route === '/host/cancel' || route === '/host/sealed-routine' || route === '/host/sealed-routine/reseal') {
     return serveOwner(request, env, ctx, route);
   }
   if (!await admin(request, env)) return new Response('unauthorized\n', { status: 401 });
@@ -343,7 +343,7 @@ async function serveHost(request: Request, env: Env, ctx: ExecutionContext, rout
 
 /**
  * The owner's routes of H's authenticated command entry, with the owner's session bearer: `POST /host/input {threadId, key,
- * request}` (every input names its thread, ADR-057), and the member endpoint's sealed routine calls (#953): `POST /host/sealed-routine {botId, action}` is
+ * request}` (every input names its thread, ADR-057), `POST /host/cancel {turnId}` is `cancelTurn`, and the member endpoint's sealed routine calls (#953): `POST /host/sealed-routine {botId, action}` is
  * `createSealedRoutine`, and `POST /host/sealed-routine/reseal {botId, action}` is `resealRoutine`, which a sealed routine
  * needs after its Bot's Agent changed.
  */
@@ -371,6 +371,13 @@ async function serveOwner(request: Request, env: Env, ctx: ExecutionContext, rou
         if (route === '/host/sealed-routine') await entry.createSealedRoutine(credential, body.botId, body.action);
         else await entry.resealRoutine(credential, body.botId, body.action);
         return Response.json({ routineId: body.action.routineId });
+      }
+      if (route === '/host/cancel') {
+        const { turnId } = await request.json() as { turnId: string };
+        const cancelled = await entry.cancelTurn(credential, turnId);
+        // The commit stored the cancel of an offered Turn. The notified pass sends it to the device; the next alarm pass would too.
+        notify();
+        return Response.json(cancelled);
       }
       const body = await request.json() as { threadId: string; key: string; request: string };
       const turnId = await entry.input(credential, body.threadId, body.key, body.request);
@@ -405,7 +412,7 @@ export default {
     } catch (error) {
       return Response.json({ error: text(error) }, { status: 500 });
     }
-    return new Response('routes: /byok/* (device surface); POST /host/input /host/sealed-routine /host/sealed-routine/reseal /host/passes /host/pairing-code /host/board-item\n',
+    return new Response('routes: /byok/* (device surface); POST /host/input /host/cancel /host/sealed-routine /host/sealed-routine/reseal /host/passes /host/pairing-code /host/board-item\n',
       { status: 404 });
   },
   /** The cron trigger arms the clock and runs no pass. */

@@ -11,7 +11,9 @@ runtimes it detects (`pi`, `claude`, `codex`).
 `server.ts` runs with the SDK defaults and is meant to be copied as is: do not
 shorten `longPollHoldMs` to work around a readiness problem.
 `quickstart-smoke.test.ts` starts the unmodified file and runs this loop with a
-stub runtime on every CI run.
+stub runtime on every CI run. `packed-cases.ts` runs it with a SQLite file on the
+packed npm packages, outside the repository; `scripts/release/packed-examples.mjs`
+installs and starts it.
 
 Not published — this package is `private` and lives under `examples/`.
 

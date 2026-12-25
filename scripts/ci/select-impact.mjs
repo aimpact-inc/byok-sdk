@@ -188,7 +188,7 @@ export const knownFamilies = Object.freeze([
   'build-test', 'macos-client', 'agent-memory-export-linux', 'agent-memory-helper-non-darwin', 'agent-memory-helper',
   'execution-recovery-native', 'adapter-lifecycle-smoke', 'dataplane',
   'windows-client', 'packageability-smoke', 'packaging-consistency', 'npm-release-pack',
-  'release-pack-migrate', 'service-upgrade-smoke', 'linux-systemd-smoke', 'windows-service-smoke', 'ipc-smoke', 'credential-isolation-audit',
+  'release-pack-migrate', 'packed-examples', 'service-upgrade-smoke', 'linux-systemd-smoke', 'windows-service-smoke', 'ipc-smoke', 'credential-isolation-audit',
   'agy-real-windows', 'opencode-real-windows', 'runtime-contract', 'desktop',
 ]);
 // The process, terminal, redaction and query helpers every runtime shares (ADR-0092).
@@ -387,7 +387,7 @@ export const reviewedScripts = Object.freeze({
   'scripts/architecture/package-directions.mjs': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
   'scripts/architecture/package-homes.mjs': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
   'scripts/public-packages.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs', 'scripts/release/check-upgrade-manifest.test.mjs'], install: true, families: ['npm-release-pack'] },
-  'scripts/release/install-graph.mjs': { tests: ['scripts/release/pack-and-smoke.test.mjs'], install: true, families: ['npm-release-pack'] },
+  'scripts/release/install-graph.mjs': { tests: ['scripts/release/pack-and-smoke.test.mjs'], install: true, families: ['npm-release-pack', 'packed-examples'] },
   'scripts/docs/device-setup.mjs': { tests: ['scripts/docs/device-setup.test.mjs'] },
   'scripts/docs/device-setup.test.mjs': { tests: ['scripts/docs/device-setup.test.mjs'] },
   // #1387: the test imports acorn (module-scan.mjs), and install also selects the
@@ -395,12 +395,12 @@ export const reviewedScripts = Object.freeze({
   'scripts/api-surface/check-api-surface.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs'], install: true },
   'scripts/api-surface/check-api-surface.test.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs'], install: true },
   'scripts/api-surface/entry-closure.mjs': { tests: ['scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['npm-release-pack'] },
-  'scripts/api-surface/module-scan.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'release-pack-migrate'] },
+  'scripts/api-surface/module-scan.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'packed-examples', 'release-pack-migrate'] },
   'scripts/api-surface/entry-closure.test.mjs': { tests: ['scripts/api-surface/entry-closure.test.mjs'], install: true },
   'scripts/api-surface/check-version-authority.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'] },
   'scripts/api-surface/check-version-authority.test.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'] },
   'scripts/release/beta-release.test.mjs': { tests: ['scripts/release/beta-release.test.mjs'] },
-  // pack-and-smoke.mjs runs this check after building in each of its 4 family
+  // pack-and-smoke.mjs runs this check after building in each of its 5 family
   // jobs; #702 selects npm-release-pack alone. With the install, the targeted
   // job also runs it directly (check:release-graph).
   'scripts/release/check-package-graph.mjs': {
@@ -414,11 +414,11 @@ export const reviewedScripts = Object.freeze({
   'scripts/release/check-retired-identities.mjs': { tests: [], install: true, families: ['npm-release-pack'] },
   'scripts/release/pack-and-smoke.mjs': {
     tests: ['scripts/release/pack-and-smoke.test.mjs', 'scripts/release/agent-memory-helper-source.test.mjs'],
-    install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'release-pack-migrate'],
+    install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'packed-examples', 'release-pack-migrate'],
   },
   // #1828: each of the same families runs pack-and-smoke.mjs, which runs this NodeNext probe on the installed tarballs.
   'scripts/release/node-next-consumer-probe.mjs': {
-    tests: [], families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'release-pack-migrate'],
+    tests: [], families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'packed-examples', 'release-pack-migrate'],
   },
   // #1378: the shared Secret Service wrapper that these family jobs run their
   // suites under. build-test also runs it, but plan-ci never lets a routine
@@ -441,13 +441,15 @@ export const reviewedScripts = Object.freeze({
   'scripts/release/pi-runtime-identity.mjs': {
     tests: ['scripts/release/pack-and-smoke.test.mjs'],
     install: true,
-    families: ['adapter-lifecycle-smoke', 'agent-memory-helper', 'credential-isolation-audit', 'dataplane', 'npm-release-pack', 'release-pack-migrate', 'runtime-contract'],
+    families: ['adapter-lifecycle-smoke', 'agent-memory-helper', 'credential-isolation-audit', 'dataplane', 'npm-release-pack', 'packed-examples', 'release-pack-migrate', 'runtime-contract'],
   },
   'scripts/release/pack-and-smoke.test.mjs': { tests: ['scripts/release/pack-and-smoke.test.mjs'], install: true },
+  // The packed-examples job runs this driver.
+  'scripts/release/packed-examples.mjs': { tests: ['scripts/release/pack-and-smoke.test.mjs'], install: true, families: ['packed-examples'] },
   // pack-and-smoke.mjs imports this tarball guard and runs it in each of its family jobs.
   'scripts/release/published-store-paths.mjs': {
     tests: ['scripts/release/pack-and-smoke.test.mjs'],
-    install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'release-pack-migrate'],
+    install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'packed-examples', 'release-pack-migrate'],
   },
   'scripts/release/publish.test.mjs': { tests: ['scripts/release/publish.test.mjs'], install: true },
   'scripts/release/publish-recovery.test.mjs': { tests: ['scripts/release/publish-recovery.test.mjs'], install: true },
@@ -625,11 +627,13 @@ export function selectImpact(paths, context = {}) {
         if (impact.toolchain) for (const id of knownFamilies) if (id !== 'build-test' && id !== 'macos-client') families.add(id);
         continue;
       }
-      if (path === 'bun.lock') { families.add('npm-release-pack'); continue; }
+      if (path === 'bun.lock') { families.add('npm-release-pack'); families.add('packed-examples'); continue; }
       const dir = path.slice(0, -'/package.json'.length);
       if (!workspaceGraph[dir]) requireMapping(path);
       if (dir.startsWith('examples/')) dirs.add(dir);
-      families.add('npm-release-pack'); continue;
+      families.add('npm-release-pack');
+      if (dir.startsWith('packages/')) families.add('packed-examples');
+      continue;
     }
     // These root-level fixtures are executed by the relocated native SEA smoke.
     if (path === 'examples/packaging/native-assets-fixture.ts' || path === 'examples/packaging/native-assets-smoke.mjs') {
@@ -660,6 +664,7 @@ export function selectImpact(paths, context = {}) {
       || path === 'examples/basic/clarification-store.ts' || path === 'examples/basic/goal-btw-store.ts'
       || path === 'examples/basic/goal-btw.ts' || path === 'examples/basic/goal-btw.test.ts' || path === 'examples/basic/goal-btw-close.test.ts'
       || path === 'examples/basic/quickstart-smoke.test.ts' || path === 'examples/basic/server.ts'
+      || path === 'examples/basic/quickstart-server.test-support.ts' || path === 'examples/basic/packed-cases.ts'
       || path === 'examples/basic/task-events-route.ts' || path === 'examples/basic/task-events-route.test.ts') {
       dirs.add('examples/basic'); continue;
     }
@@ -825,8 +830,8 @@ export function selectImpact(paths, context = {}) {
     // checks the inventory table in this doc against real Postgres and S3.
     if (path === 'docs/device-setup.md') { dirs.add('packages/client'); continue; }
     if (path === 'docs/security.md') { families.add('dataplane'); continue; }
-    // The dataplane job is the only one that brings this substrate up (`docker compose -f docker-compose.test.yml up`).
-    if (path === 'docker-compose.test.yml') { families.add('dataplane'); continue; }
+    // Both dataplane and packed-examples bring this substrate up (`docker compose -f docker-compose.test.yml up`).
+    if (path === 'docker-compose.test.yml') { families.add('dataplane'); families.add('packed-examples'); continue; }
     // Shared cargo-nextest config consumed by the desktop job's Rust crate test steps.
     if (path === '.config/nextest.toml') { families.add('desktop'); continue; }
     // #654 E2c: `deploy/sql` is the only authored copy of the Postgres
@@ -992,6 +997,11 @@ export function selectImpact(paths, context = {}) {
   // without touching any owned source path. Qualify its routine platform legs.
   if (dependencyDirs.size && dirs.has('packages/client')) {
     for (const family of knownFamilies) if (family !== 'build-test' && family !== 'macos-client') families.add(family);
+  }
+  // #3511: packed-examples packs the public packages and installs/runs examples/basic and
+  // examples/hosted-bot-collaboration-worker outside the repository.
+  if ([...dirs].some(dir => dir.startsWith('packages/') || dir === 'examples/basic' || dir === 'examples/hosted-bot-collaboration-worker')) {
+    families.add('packed-examples');
   }
   // #3087: core's isolated NSH suite imports built keys and protocol entries.
   // This is test coverage only, not a reverse runtime dependency.

@@ -6,16 +6,15 @@ import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 // anything that waits on a returned poll instead of the accepted `conn.hello`
 // misses a 5s deadline on every run. Linux CI only (the `build-test` job); the
 // ipc-smoke job covers the CLI on all three OSes.
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createDaemonWithAdapters, type AgentEgressConfig, type Daemon } from '@byok-sdk/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BotStubAdapter } from './goal-btw.test-support';
+import { startExampleServer, stopExampleServer } from './quickstart-server.test-support';
 
-const exampleDir = path.dirname(fileURLToPath(import.meta.url));
 // The README's daemon config uses this product id; `server.ts` defaults to it too.
 const PRODUCT_ID = 'byok-example-basic';
 // Every deadline is at most a tenth of the 50s default hold, so a dependence on
@@ -23,49 +22,6 @@ const PRODUCT_ID = 'byok-example-basic';
 const DEADLINE_MS = 5_000;
 const START_DEADLINE_MS = 2_000;
 const OPEN = { phase: 'running', connection: 'open' } as const;
-
-/** Start the unmodified `server.ts` with the example's tsx and resolve its listening URL. */
-function startExampleServer(storage: { BYOK_SQLITE_PATH: string }): Promise<{ child: ChildProcess; url: string }> {
-  // PORT 0 is ephemeral, so parallel CI runs never collide on 8787.
-  // tsx is loaded with --import rather than through its CLI wrapper: the wrapper
-  // re-sends a signal when the child does not confirm it within 30 ms, which
-  // kills a server that is shutting down gracefully (exit 143) on a loaded runner.
-  const child = spawn(process.execPath, ['--import', 'tsx', 'server.ts'], {
-    cwd: exampleDir,
-    env: { ...process.env, PORT: '0', BYOK_EXAMPLE_PRODUCT_ID: undefined, ...storage },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  return new Promise((resolve, reject) => {
-    let output = '';
-    const onData = (chunk: Buffer) => {
-      output += chunk.toString();
-      const match = /listening on http:\/\/localhost:(\d+)/.exec(output);
-      if (match) resolve({ child, url: `http://127.0.0.1:${match[1]}` });
-    };
-    child.stdout!.on('data', onData);
-    child.stderr!.on('data', onData);
-    child.once('exit', (code) => reject(new Error(`example server exited early (${code}):\n${output}`)));
-  });
-}
-
-/** SIGTERM the server and resolve with how it ended; kill it if it ignores the signal. */
-function stopExampleServer(child: ChildProcess): Promise<{ code: number | null; signal: NodeJS.Signals | null; forced: boolean }> {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return Promise.resolve({ code: child.exitCode, signal: child.signalCode, forced: false });
-  }
-  return new Promise((resolve) => {
-    let forced = false;
-    const force = setTimeout(() => {
-      forced = true;
-      child.kill('SIGKILL');
-    }, DEADLINE_MS);
-    child.once('exit', (code, signal) => {
-      clearTimeout(force);
-      resolve({ code, signal, forced });
-    });
-    child.kill('SIGTERM');
-  });
-}
 
 describe('examples/basic quickstart with default settings', () => {
   let server: { child: ChildProcess; url: string } | undefined;

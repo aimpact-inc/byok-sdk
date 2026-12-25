@@ -59,6 +59,10 @@ const requestedOut = outArgIndex >= 0 ? process.argv[outArgIndex + 1] : undefine
 if (outArgIndex >= 0 && (!requestedOut || requestedOut.startsWith('--'))) {
   throw new Error('--out-dir requires a path');
 }
+// The Linux job of the packed examples needs only the tarballs. It has no Agent memory helper inputs: the helper has no
+// Linux binary, so its client tarball lacks only the macOS and Windows ones. It is not a release artifact.
+const packOnly = process.argv.includes('--pack-only');
+if (packOnly && !requestedOut) throw new Error('--pack-only requires --out-dir');
 const ephemeralRoot = requestedOut ? undefined : mkdtempSync(path.join(os.tmpdir(), 'byok-release-pack-'));
 const outDir = path.resolve(repoRoot, requestedOut ?? path.join(ephemeralRoot, 'artifacts'));
 
@@ -247,7 +251,8 @@ try {
     throw new Error(`release output directory must be empty: ${outDir}`);
   }
   mkdirSync(outDir, { recursive: true });
-  run(bunBin, ['run', 'build:release']);
+  if (packOnly) run(bunBin, ['run', 'build']);
+  else run(bunBin, ['run', 'build:release']);
   run(nodeBin, ['scripts/release/check-package-graph.mjs']);
   run(nodeBin, ['scripts/api-surface/check-api-surface.mjs']);
   const smokeImports = await runtimeSmokeImports(repoRoot);
@@ -278,6 +283,12 @@ try {
         `${packageName} packed manifest`,
       ),
     });
+  }
+
+  if (packOnly) {
+    // publish.mjs reads only release-manifest.json, so it cannot take these tarballs.
+    writeFileSync(path.join(outDir, 'pack-manifest.json'), `${JSON.stringify({ releaseVersion, packages: tarballs }, null, 2)}\n`);
+    process.exit(0);
   }
 
   const smokeDir = mkdtempSync(path.join(os.tmpdir(), 'byok-release-install-'));
