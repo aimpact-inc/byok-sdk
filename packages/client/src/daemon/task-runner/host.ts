@@ -64,7 +64,8 @@ export interface HostApprovalRequest {
   readonly kind: 'tool-authorization' | 'task-terminal';
   readonly resolve: (outcome: { readonly approved: boolean; readonly reason?: string }) => void;
   dispatched?: boolean;
-  withdrawn?: boolean;
+  /** True only for deliberate reject (`wire`/`in-process`/`control`) or expiry, never withdrawal or registry eviction. */
+  terminatesOnDeny?: boolean;
   timer?: ReturnType<typeof setTimeout>;
   detach?: () => void;
 }
@@ -523,6 +524,7 @@ export class TaskRunnerHost {
    */
   endOffer(taskId: string): void {
     const execution = this.executions.get(taskId);
+    const offer = this.offers.get(taskId);
     if (execution !== undefined) {
       this.archive(taskId, execution);
       const report = executionReport(execution);
@@ -531,7 +533,7 @@ export class TaskRunnerHost {
         || execution.phase.phase === 'starting'
         || execution.phase.phase === 'running'
         || (execution.phase.phase === 'ended' && report?.kind !== 'declined');
-      if (wasClaimed) this.markFinished(taskId);
+      if (wasClaimed || offer?.strict === true) this.markFinished(taskId);
     }
     this.executions.delete(taskId);
     this.offers.delete(taskId);

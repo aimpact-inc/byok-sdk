@@ -55,6 +55,19 @@ describe('TaskRunnerHost: offer/admission decideDevice wiring', () => {
     expect(host.current('t1')?.phase.phase).toBe('received');
   });
 
+  it('endOffer marks strict declines finished so redeliveries are deduplicated', () => {
+    const { host } = makeHost();
+    const sent: string[] = [];
+    begin(host, 't-strict', { strict: true, sendDecline: (d) => { sent.push(d.reason); } });
+    receive(host, 't-strict');
+    host.dispatchSync('t-strict', { kind: 'fail', reason: 'missing cap', retryable: false }, { strict: true });
+    host.endOffer('t-strict');
+
+    expect(sent).toEqual(['missing cap']);
+    expect(host.offerSettled('t-strict')).toBe(true);
+    expect(host.current('t-strict')).toBeUndefined();
+  });
+
   it('fail in received sends exactly one decline with reason, retryable, code and agentRef', () => {
     const sent: Array<{ reason: string; retryable: boolean; code?: unknown; agentRef?: unknown }> = [];
     const { host } = makeHost();

@@ -244,6 +244,33 @@ describe('TaskRunner approval host wiring (S5)', () => {
     expect(approvalsOf(hostFor(runner).archivedTask(taskId))).toEqual([]);
     forgetHost(runner);
   });
+
+  it('fail-closed eviction of a task-terminal approval denies the call without failing the task', async () => {
+    const adapter = new StubRuntimeAdapter();
+    const sent: Envelope[] = [];
+    const { runner, approvalRegistry } = makeRunner(adapter, sent);
+    const taskId = 'task-s5-eviction';
+    await runner.handleEnvelope(offerEnvelope(taskId));
+
+    const outcome = runner.requestApproval(taskId, 'Continue?');
+    const approvalId = awaitApprovals(sent)[0]!.payload.approvalId;
+    approvalRegistry.resolve(approvalId, 'reject', 'evicted: approval registry exceeded 200 pending entries', 'fail-closed');
+    await expect(outcome).resolves.toEqual({
+      approved: false,
+      reason: 'evicted: approval registry exceeded 200 pending entries',
+    });
+
+    const current = hostFor(runner).current(taskId);
+    expect(current?.phase.phase).toBe('running');
+    expect(executionReport(current!)).toBeNull();
+    expect(approvalsOf(current)).toEqual([]);
+    expect(wireTypes(sent, taskId)).not.toContain('task.fail');
+    const resolved = sent.find(envelope => envelope.type === 'task.approval_resolved');
+    expect(resolved?.type === 'task.approval_resolved' && resolved.payload).toMatchObject({
+      approvalId, decision: 'reject', resolvedBy: 'local',
+    });
+    forgetHost(runner);
+  });
 });
 
 /* ------------------------- host-level FIFO (#1218) ------------------------- */

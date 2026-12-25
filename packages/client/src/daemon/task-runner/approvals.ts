@@ -73,6 +73,9 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
         createdAt: new Date().toISOString(),
       },
       (decision: ApprovalDecision, reason: string | undefined, origin: ApprovalOrigin) => {
+        if (decision === 'reject' && origin !== 'fail-closed') {
+          request.terminatesOnDeny = true;
+        }
         const verdict: DeviceVerdict = decision === 'approve'
           ? { kind: 'allow' }
           : { kind: 'deny', reason: reason ?? '' };
@@ -82,7 +85,7 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
         // A task-terminal reject continues into terminal barrier effects, so it
         // enters through the mailbox; every other decision stays synchronous on
         // an idle mailbox so a throwing dispatch callback reaches the caller.
-        if (decision === 'reject' && request.kind === 'task-terminal') {
+        if (decision === 'reject' && request.kind === 'task-terminal' && request.terminatesOnDeny === true) {
           void host.dispatchOrReject(taskId, input);
           return;
         }
@@ -99,6 +102,7 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
       const reason = `approval timed out after ${timeoutMs}ms with no decision`;
       const active = ctx.tasks.get(taskId);
       if (active !== undefined && request.kind === 'task-terminal') {
+        request.terminatesOnDeny = true;
         beginTerminal(ctx, active, {
           kind: 'failed',
           cause: 'rejected',
@@ -155,7 +159,7 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
     } catch {
       // Already resolved (normal path via registry callback or not yet registered).
     }
-    if (!approved && request.kind === 'task-terminal' && request.withdrawn !== true) {
+    if (!approved && request.kind === 'task-terminal' && request.terminatesOnDeny === true) {
       const failReason = reason ?? 'rejected';
       const active = ctx.tasks.get(taskId);
       if (active !== undefined && host.terminalIntent(taskId) === undefined) {
@@ -223,7 +227,6 @@ export async function requestApproval(
 
   return new Promise((resolve) => {
     const onAbort = (): void => {
-      request.withdrawn = true;
       void host.dispatchOrReject(taskId, {
         kind: 'device_decided',
         approval: approvalId,
