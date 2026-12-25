@@ -36,11 +36,25 @@ if (POSTGRES_URL === undefined) {
     const scope = await createDataplaneScope();
     await migrate(scope.pool, DEPLOY_SQL);
     const clock = createMutableClock();
+    const ensureEntitlement = async (tenant: TenantId) => {
+      await scope.pool.query(
+        `INSERT INTO storage_entitlement
+           (tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id, downgrade_grace_until)
+         VALUES ($1, 1, 1073741824, 16777216, 65536, 67108864, 'default', NULL)
+         ON CONFLICT (tenant_id) DO NOTHING`,
+        [tenant],
+      );
+    };
     const store = new PostgresRunStore(scope.pool, {
       clock,
       deliverMailbox: true,
       requireRegisteredDevice: false,
     });
+    const baseCommit = store.commit.bind(store);
+    store.commit = async (tenant, commit) => {
+      await ensureEntitlement(tenant);
+      return baseCommit(tenant, commit);
+    };
 
     const insertRun = async (tenant: TenantId, run: RunState['run'], requestBody?: string) => {
       const key = runQueueKey(run.submission);
@@ -125,6 +139,13 @@ if (POSTGRES_URL === undefined) {
           requireRegisteredDevice: false,
         });
         const tenant = tenantId('pg-fault-tenant');
+        await scope.pool.query(
+          `INSERT INTO storage_entitlement
+             (tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id, downgrade_grace_until)
+           VALUES ($1, 1, 1073741824, 16777216, 65536, 67108864, 'default', NULL)
+           ON CONFLICT (tenant_id) DO NOTHING`,
+          [tenant],
+        );
         const submission: RunSubmission = {
           id: 'pg-run-atomic-1',
           installation: 'dev-1',

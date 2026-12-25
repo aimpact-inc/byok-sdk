@@ -18,7 +18,9 @@ import {
   StoreNotRegisteredError,
   validateRunCommit,
   type Clock,
+  type ContentHash,
   type DueRun,
+  type MailboxAdmission,
   type RowChange,
   type Run,
   type RunAttempt,
@@ -35,6 +37,7 @@ import {
 } from '@byok-sdk/core';
 import type { PoolClient } from 'pg';
 import type { ByokPool } from '../pool.js';
+import { BEGIN_OUTBOX_WRITE, insertOutboxRow } from './core/outbox-writer.js';
 import {
   loadExtensionRow,
   PostgresExtensionRowStore,
@@ -193,61 +196,57 @@ async function putRunInTx(
 }
 
 async function postOutboxRowInTx(
-  client: Querier,
+  client: PoolClient,
   tenant: TenantId,
   installation: string,
   messageId: string,
   body: string,
+  admission: MailboxAdmission,
   nowIso: string,
 ): Promise<void> {
-  await client.query(
-    `INSERT INTO device_stream (tenant_id, device_id, next_seq, acked_seq, delivered_seq)
-     VALUES ($1, $2, 1, 0, 0) ON CONFLICT (tenant_id, device_id) DO NOTHING`,
-    [tenant, installation],
-  );
-  const streamRes = await client.query<{ readonly next_seq: bigint | string }>(
-    'SELECT next_seq FROM device_stream WHERE tenant_id = $1 AND device_id = $2 FOR UPDATE',
-    [tenant, installation],
-  );
-  const existing = await client.query(
-    'SELECT 1 FROM outbox WHERE tenant_id = $1 AND device_id = $2 AND message_id = $3',
-    [tenant, installation, messageId],
-  );
-  if ((existing.rowCount ?? existing.rows.length) > 0) return;
-
-  const seq = asBigInt(streamRes.rows[0]!.next_seq);
-  await client.query(
-    'UPDATE device_stream SET next_seq = $3::bigint WHERE tenant_id = $1 AND device_id = $2',
-    [tenant, installation, (seq + 1n).toString()],
-  );
-  const { hash, byteSize } = await sha256HexPortable(body);
-  await client.query(
-    `INSERT INTO outbox
-       (tenant_id, device_id, seq, message_id, body, body_hash, byte_size, state, appended_at)
-     VALUES ($1, $2, $3::bigint, $4, $5, $6, $7::bigint, 'pending', $8)`,
-    [tenant, installation, seq.toString(), messageId, body, hash, byteSize.toString(), nowIso],
-  );
+  await insertOutboxRow(client, tenant, {
+    deviceId: installation,
+    messageId,
+    admission,
+    now: nowIso,
+    materialize: async () => {
+      const { hash, byteSize } = await sha256HexPortable(body);
+      return {
+        body,
+        bodyHash: hash as ContentHash,
+        byteSize: BigInt(byteSize),
+      };
+    },
+  });
 }
 
 async function deliverRunMessagesInTx(
-  client: Querier,
+  client: PoolClient,
   tenant: TenantId,
   installation: string,
   messages: readonly RunMessage[],
   nowIso: string,
 ): Promise<void> {
   for (const msg of messages) {
-    await postOutboxRowInTx(client, tenant, installation, `run:${msg.type}:${msg.attempt}`, JSON.stringify(msg), nowIso);
+    await postOutboxRowInTx(
+      client,
+      tenant,
+      installation,
+      `run:${msg.type}:${msg.attempt}`,
+      JSON.stringify(msg),
+      msg.type === 'cancel' ? 'cancellation' : 'limited',
+      nowIso,
+    );
   }
 }
 
 async function postRunMailInTx(
-  client: Querier,
+  client: PoolClient,
   tenant: TenantId,
   mail: RunMail,
   nowIso: string,
 ): Promise<void> {
-  await postOutboxRowInTx(client, tenant, mail.installation, mail.messageId, mail.body, nowIso);
+  await postOutboxRowInTx(client, tenant, mail.installation, mail.messageId, mail.body, 'limited', nowIso);
 }
 
 /**
@@ -352,7 +351,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     validateRunCommit(commit);
     const client = await this.pool.connect();
     try {
-      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await client.query(BEGIN_OUTBOX_WRITE);
       const nowIso = this.#clock ? this.#clock.now().toISOString() : new Date(0).toISOString();
       if (commit.mail !== undefined && this.#requireRegisteredDevice) {
         await lockRegisteredDeviceInTx(client, tenant, commit.mail.installation);
@@ -459,7 +458,7 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     const body = serializeRun(run);
     const client = await this.pool.connect();
     try {
-      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await client.query(BEGIN_OUTBOX_WRITE);
       const res = await client.query(
         `UPDATE runs SET ended = NULL, body = $3
          WHERE tenant_id = $1 AND id = $2 AND ended IS NOT NULL`,
