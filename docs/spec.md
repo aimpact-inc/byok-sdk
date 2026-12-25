@@ -2799,11 +2799,13 @@ mailbox delivery identity.
 Both an unleased offer and a leased attempt move to `cancel_requested` on
 cancellation acceptance, while `readTaskResult` immediately reports the
 cancelled Host outcome (and an unleased offer envelope is suppressed from later
-long-poll delivery). The attempt remains `cancel_requested` until a device
-terminal report (`task.cancelled`, `task.decline`, an unclaimed
-`daemon_interrupted` `task.fail`, or a late claimed terminal) or Host
-retirement (`abandonTask` / device revocation / supersession) settles it to
-`cancelled`. Cancelling an attempt that has already settled without a Host
+long-poll delivery). The attempt remains `cancel_requested` until any
+admissible device terminal report (including `task.cancelled`, `task.decline`,
+an unclaimed `daemon_interrupted` `task.fail`, or a late `task.complete` or
+ordinary `task.fail`, with or without a claim as permitted by the attempt
+rules) or Host retirement (`abandonTask` / device revocation / supersession)
+settles it to `cancelled`, while preserving the authoritative cancelled Host
+outcome. Cancelling an attempt that has already settled without a Host
 cancellation fails closed with `task_already_settled`. The cancellation
 tombstone remains authoritative while a device is offline, so reconnect cannot
 claim or start cancelled work.

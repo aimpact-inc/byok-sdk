@@ -6,6 +6,10 @@
  * then become a duplicate; it must never be stranded behind an early dedup
  * marker.
  */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createMutableClock, type TenantId } from '@byok-sdk/core';
 import { createEnvelope, encodeEnvelope, PROTOCOL_VERSION, type Envelope } from '@byok-sdk/protocol';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +19,7 @@ import { attemptReportFromEnvelopeJson } from '../../../../cloud/src/terminal-re
 import { isCloudError } from '../../../../cloud/src/errors';
 import { tenantStoresFor, type TenantStores } from '../../../../cloud/src/tenant-stores';
 import { createSqliteEmbeddedStores } from '../../stores/sqlite/index';
+import { openSqliteByokCloud } from './support/open-sqlite-cloud';
 import { TENANT_A, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload, TEST_HARNESSES } from './support/harness';
 
 function devicePrincipal(tenant: TenantId, deviceId: string) {
@@ -730,6 +735,94 @@ describe('inbound lifecycle recovery', () => {
       ).resolves.toEqual({ outcome: 'rejected', reason: 'terminal_receipt_not_canonical' });
       expect(await receiptless.harness.cloud.readTaskResult(TENANT_A, receiptless.taskId)).toBeUndefined();
       expect(await receiptless.harness.cloud.readTerminalReceipt(TENANT_A, receiptless.taskId)).toBeUndefined();
+    }
+
+    // Markerless `cancel_requested`: `recordStatus` refuses creating one without
+    // a cancellation marker, and a pre-existing markerless `cancel_requested`
+    // row in SQLite still lets the first `cancelTask` commit the cancellation
+    // marker + `task.cancel` mailbox row, then settle cleanly on late `task.complete`.
+    const dir = mkdtempSync(join(tmpdir(), 'byok-markerless-cancel-'));
+    const dbPath = join(dir, 'stores.sqlite');
+    const clock = createMutableClock();
+    try {
+      const firstOpen = openSqliteByokCloud(dbPath, { clock });
+      await firstOpen.core.quota.writeEntitlement(TENANT_A, {
+        version: 1n,
+        hardLimitBytes: 1_000_000_000n,
+        maxObjectBytes: 100_000_000n,
+        maxInlineBytes: 100_000_000n,
+        mailboxLimitBytes: 100_000_000n,
+        retentionPolicyId: 'test',
+      });
+      await firstOpen.stores.devices.register(TENANT_A, {
+        productId: 'test-product',
+        deviceId: 'dev-markerless',
+        deviceName: 'dev-markerless',
+        devicePublicKey: 'pk-markerless',
+        proofKeyId: 'identity',
+        proofKeyEpoch: 0,
+        expectedDeviceDigest: null,
+      });
+      await firstOpen.stores.devices.recordCapabilities(TENANT_A, {
+        deviceId: 'dev-markerless',
+        capabilities: ['agent-home-contract'],
+        harnesses: TEST_HARNESSES,
+      });
+      const offer = await firstOpen.cloud.enqueueAgentOffer(TENANT_A, 'dev-markerless', { payload: offerPayload() });
+      const devStores1 = tenantStoresFor(devicePrincipal(TENANT_A, 'dev-markerless'), {
+        core: firstOpen.core,
+        cloud: firstOpen.stores,
+        mailboxWake: firstOpen.mailboxWake,
+      });
+      await expect(handleInboundEnvelope(devStores1, 'dev-markerless', claim(offer.taskId, 'dev-markerless'))).resolves.toEqual({
+        outcome: 'accepted',
+      });
+      // `recordStatus` refuses transitioning to markerless `cancel_requested`.
+      expect(await firstOpen.stores.tasks.recordStatus(TENANT_A, {
+        taskId: offer.taskId,
+        status: 'cancel_requested',
+        agentRef: TEST_AGENT_REF,
+      })).toMatchObject({ status: 'claimed' });
+      await firstOpen.close();
+
+      // Plant a markerless `cancel_requested` row directly in SQLite.
+      const db = new DatabaseSync(dbPath);
+      db.prepare(
+        `UPDATE task_attempt SET status = 'cancel_requested', cancellation_requested_at = NULL WHERE tenant_id = ? AND task_id = ?`,
+      ).run(TENANT_A, offer.taskId);
+      db.close();
+
+      const reopened = openSqliteByokCloud(dbPath, { clock });
+      try {
+        const cancelled = await reopened.cloud.cancelTask(TENANT_A, offer.taskId, 'real-cancel');
+        expect(cancelled).toMatchObject({
+          status: 'cancel_requested',
+          cancellation: { reason: 'real-cancel' },
+        });
+        const mailboxPage = await reopened.core.mailbox.readAfter(TENANT_A, { deviceId: 'dev-markerless', afterSeq: 0 });
+        expect(mailboxPage.messages.some((m) => m.body.includes('"type":"task.cancel"'))).toBe(true);
+        const devStores2 = tenantStoresFor(devicePrincipal(TENANT_A, 'dev-markerless'), {
+          core: reopened.core,
+          cloud: reopened.stores,
+          mailboxWake: reopened.mailboxWake,
+        });
+        await expect(handleInboundEnvelope(devStores2, 'dev-markerless', complete(offer.taskId))).resolves.toEqual({
+          outcome: 'accepted',
+        });
+        await expect(reopened.cloud.readTaskAttempt(TENANT_A, offer.taskId)).resolves.toMatchObject({
+          status: 'cancelled',
+          cancellation: { reason: 'real-cancel' },
+          terminalAt: expect.any(String),
+        });
+        await expect(reopened.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
+          state: 'cancelled',
+          reason: 'real-cancel',
+        });
+      } finally {
+        await reopened.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
 
     let dedupCalls = 0;

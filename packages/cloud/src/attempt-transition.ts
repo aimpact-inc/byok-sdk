@@ -187,7 +187,11 @@ function reconstructPhase(
     case 'running':
       return executor === null ? { phase: 'offered' } : { phase: 'running', executor };
     case 'cancel_requested':
-      return { phase: 'cancelling', executor, reason: '' };
+      // Only a durable cancellation marker (`attempt.cancellation !== undefined`,
+      // handled above) authorizes `cancelling`. A markerless `cancel_requested`
+      // row falls back to its real claim state so the first `cancelTask` commits
+      // the marker and `task.cancel` mailbox delivery atomically.
+      return executor === null ? { phase: 'offered' } : { phase: 'claimed', executor };
     case 'cancelled':
       return {
         phase: 'settled',
@@ -420,6 +424,8 @@ export function decideStoredRecordStatus(
   }
   if (attempt.cancellation !== undefined) {
     if (input.status !== 'cancelled' || attempt.status === 'cancelled') return { decision: 'noop' };
+  } else if (input.status === 'cancel_requested') {
+    return { decision: 'noop' };
   } else if (['complete', 'failed', 'cancelled'].includes(attempt.status)) {
     return { decision: 'noop' };
   } else if (input.status === 'offered' && (attempt.status !== 'offered' || attempt.ownerDeviceId !== undefined)) {

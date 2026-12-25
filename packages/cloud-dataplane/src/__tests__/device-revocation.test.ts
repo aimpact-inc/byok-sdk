@@ -19,7 +19,7 @@ import { createObjectStorageScope } from './support/dataplane';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { DEVICE_ASSERTION_SCHEMA_ID, createMutableClock, tenantId } from '@byok-sdk/core';
+import { contentHash, DEVICE_ASSERTION_SCHEMA_ID, createMutableClock, tenantId } from '@byok-sdk/core';
 import { createWebCrypto, parseCanonicalTerminalReceipt, terminalReceiptKey } from '@byok-sdk/cloud';
 import { createEnvelope, encodeEnvelope, pairDeviceDigest, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import { migrate } from '../migrate';
@@ -550,6 +550,52 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         );
         expect(receiptRow.rows).toHaveLength(0);
       }
+
+      // 6. Markerless `cancel_requested`: `recordStatus` refuses writing one,
+      //    and a pre-existing markerless `cancel_requested` row still commits
+      //    the first real cancellation + mailbox row and settles cleanly on late
+      //    `task.complete`.
+      await tasks.reserveAgentOffer(TENANT_A, { taskId: 'task-markerless-cancel', deviceId: 'guard-device', agentRef });
+      await tasks.claim(TENANT_A, { taskId: 'task-markerless-cancel', deviceId: 'guard-device', executor: { id: 'pi' } });
+      expect(await tasks.recordStatus(TENANT_A, {
+        taskId: 'task-markerless-cancel',
+        status: 'cancel_requested',
+        agentRef,
+      })).toMatchObject({ status: 'claimed' });
+      await scope.pool.query(
+        `UPDATE task SET status = 'cancel_requested', cancel_requested_at = NULL WHERE tenant_id = $1 AND task_id = $2`,
+        [TENANT_A, 'task-markerless-cancel'],
+      );
+      const markerlessCancel = await cancellations.request(TENANT_A, {
+        taskId: 'task-markerless-cancel',
+        proposedMessageId: 'msg-markerless-cancel',
+        reason: 'real-pg-cancel',
+        materialize: async () => ({
+          body: '{"type":"task.cancel"}',
+          bodyHash: contentHash(`sha256:${'b'.repeat(64)}`),
+          byteSize: 22n,
+        }),
+      });
+      expect(markerlessCancel?.attempt).toMatchObject({
+        status: 'cancel_requested',
+        cancellation: { reason: 'real-pg-cancel' },
+      });
+      expect(markerlessCancel?.message?.messageId).toBe('msg-markerless-cancel');
+      const lateCompleteBody = encodeEnvelope(
+        createEnvelope('task.complete', { summary: 'done', sessionRef: 's', agentRef, executor: { id: 'pi' } }, { taskId: 'task-markerless-cancel' }),
+      );
+      const parsedLateComplete = parseCanonicalTerminalReceipt('task-markerless-cancel', lateCompleteBody)!;
+      expect(await tasks.applyCommand(TENANT_A, {
+        taskId: 'task-markerless-cancel',
+        type: 'settle',
+        by: 'guard-device',
+        executor: parsedLateComplete.executor,
+        report: parsedLateComplete.report,
+        terminalReceiptBody: lateCompleteBody,
+      })).toMatchObject({
+        decision: 'commit',
+        attempt: { status: 'cancelled', cancellation: { reason: 'real-pg-cancel' }, terminalAt: expect.any(String) },
+      });
 
       // Revoke on bare device directory first against a second device holding
       // a malformed receipt (proving zero shadow fallback without per-call parser).
