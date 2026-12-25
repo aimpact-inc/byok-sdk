@@ -5,6 +5,7 @@
  * ordering, `wakingRows`, and conflict rollback checks.
  */
 import { isDeepStrictEqual as same } from 'node:util';
+import { createEnvelope, encodeEnvelope } from '@byok-sdk/protocol';
 import {
   decideRun,
   executeRunStep,
@@ -388,7 +389,7 @@ export function runRunStoreConformance(
             installation: submission.installation,
             messageId: 'mail-atomic-1',
             kind: 'row',
-            body: JSON.stringify({ type: 'row', area: 'bot.thread', key: 't1' }),
+            body: encodeEnvelope(createEnvelope('task.cancel', { reason: 'atomic-mail' }, { taskId: 'atomic-run-1.1', seq: 1 })),
           },
         }),
       });

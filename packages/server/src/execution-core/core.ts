@@ -196,6 +196,9 @@ function decideIntentTerminalWithKernel(
     if (nextRun?.phase.phase === 'waiting' && !row.cancelReason) {
       return { kind: 'backoff', notBefore: Number(nextRun.phase.until) };
     }
+    if (nextRun?.phase.phase === 'offered' && !row.cancelReason) {
+      return { kind: 'backoff', notBefore: now };
+    }
     if (nextRun?.phase.phase === 'ended') {
       return {
         kind: 'settle',

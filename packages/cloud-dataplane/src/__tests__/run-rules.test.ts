@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { runRunStoreConformance } from '@byok-sdk/conformance';
+import { createEnvelope, decodeEnvelope, encodeEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import {
   createMutableClock,
   RUN_ATTEMPT_EXTENSION_AREA,
@@ -121,7 +122,17 @@ if (POSTGRES_URL === undefined) {
            ORDER BY seq`,
           [tenant, installation],
         );
-        return res.rows.map((row) => JSON.parse(row.body));
+        return res.rows.map((row) => {
+          const env = decodeEnvelope(row.body);
+          expect(env.v).toBe(PROTOCOL_VERSION);
+          if (env.type === 'task.offer') {
+            return { type: 'offer' as const, attempt: env.task_id, agent: env.payload.agentRef.agentId };
+          }
+          if (env.type === 'task.cancel') {
+            return { type: 'cancel' as const, attempt: env.task_id, reason: env.payload.reason ?? '' };
+          }
+          throw new Error(`unexpected envelope type ${env.type}`);
+        });
       },
       dispose: () => scope.dispose(),
     };
@@ -177,7 +188,7 @@ if (POSTGRES_URL === undefined) {
             installation: 'dev-1',
             messageId: 'run:pg-fault:1',
             kind: 'offer' as const,
-            body: JSON.stringify({ kind: 'run.offer', id: 'pg-run-atomic-1' }),
+            body: encodeEnvelope(createEnvelope('task.cancel', { reason: 'pg-fault-check' }, { taskId: 'pg-run-atomic-1.1', seq: 1 })),
           },
         };
 

@@ -85,7 +85,10 @@ export class LiveProgressBuffer {
   readonly #maxTotalBytes: number;
   readonly #maxTasks: number;
   readonly #tasks = new Map<string, TaskRing>();
-  #generation = globalThis.crypto.randomUUID();
+  #baseId = globalThis.crypto.randomUUID();
+  #epoch = 0;
+  #minExactEpoch = 0;
+  readonly #evictedAt = new Map<string, number>();
   #totalBytes = 0;
 
   constructor(options: LiveProgressBufferOptions = {}) {
@@ -99,7 +102,7 @@ export class LiveProgressBuffer {
   }
 
   get generation(): string {
-    return this.#generation;
+    return `${this.#baseId}:${this.#epoch}`;
   }
 
   get totalBytes(): number {
@@ -128,13 +131,17 @@ export class LiveProgressBuffer {
     if (ring === undefined) return;
     this.#totalBytes -= ring.bytes;
     this.#tasks.delete(taskId);
+    this.#recordEviction(taskId);
   }
 
   /** Releases all retained live buffers on shutdown. */
   clear(): void {
     this.#tasks.clear();
+    this.#evictedAt.clear();
     this.#totalBytes = 0;
-    this.#generation = globalThis.crypto.randomUUID();
+    this.#baseId = globalThis.crypto.randomUUID();
+    this.#epoch = 0;
+    this.#minExactEpoch = 0;
   }
 
   read(taskId: string, after?: LiveProgressPosition): LiveProgressReadResult {
@@ -143,8 +150,13 @@ export class LiveProgressBuffer {
       if (ring === undefined) return { status: 'empty' };
       return { status: 'ok', snapshot: this.#snapshot(ring) };
     }
-    if (after.generation === this.#generation) {
-      if (after.revision > 0) return { status: 'cursor_invalid' };
+    const instanceEpoch = this.#parseInstanceGeneration(after.generation);
+    if (instanceEpoch !== undefined) {
+      if (after.revision > 0 || instanceEpoch > this.#epoch) return { status: 'cursor_invalid' };
+      const evictedEpoch = this.#evictedAt.get(taskId);
+      if (instanceEpoch < this.#minExactEpoch || (evictedEpoch !== undefined && evictedEpoch > instanceEpoch)) {
+        return ring === undefined ? { status: 'gap' } : { status: 'gap', snapshot: this.#snapshot(ring) };
+      }
       if (ring === undefined) return { status: 'empty' };
       if (ring.floor > 0) return { status: 'gap', snapshot: this.#snapshot(ring) };
       return { status: 'ok', snapshot: this.#snapshot(ring) };
@@ -255,6 +267,29 @@ export class LiveProgressBuffer {
       }
       if (victimKey === undefined) break;
       this.delete(victimKey);
+    }
+  }
+
+  #parseInstanceGeneration(generation: string): number | undefined {
+    const prefix = `${this.#baseId}:`;
+    if (!generation.startsWith(prefix)) return undefined;
+    const raw = generation.slice(prefix.length);
+    if (!/^\d+$/.test(raw)) return undefined;
+    const parsed = Number(raw);
+    return Number.isSafeInteger(parsed) ? parsed : undefined;
+  }
+
+  #recordEviction(taskId: string): void {
+    this.#epoch += 1;
+    // Refresh insertion order so oldest evicted task falls out first under cap.
+    this.#evictedAt.delete(taskId);
+    this.#evictedAt.set(taskId, this.#epoch);
+    const maxTracked = Math.max(this.#maxTasks * 4, 64);
+    while (this.#evictedAt.size > maxTracked) {
+      const oldest = this.#evictedAt.entries().next().value;
+      if (oldest === undefined) break;
+      this.#evictedAt.delete(oldest[0]);
+      if (oldest[1] > this.#minExactEpoch) this.#minExactEpoch = oldest[1];
     }
   }
 }

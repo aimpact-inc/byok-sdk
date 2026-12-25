@@ -3,6 +3,7 @@ import {
   assertNoNulText,
   StoreConflictError,
   tenantId as makeTenantId,
+  validateRunCommit,
   type RowChange,
   type RowCheck,
   type RowKey,
@@ -274,6 +275,31 @@ export interface LedgerDump {
     wake: string | null;
     body: string;
     places: { index: string; group: string; at: string }[];
+  }[];
+  /** Unified Step 4 `runs` rows of this tenant carried across switches. */
+  runs?: {
+    id: string;
+    installation: string;
+    agent: string;
+    lane: string;
+    queuedAt: string | null;
+    wake: string | null;
+    ended: string | null;
+    body: string;
+  }[];
+  /** Unified Step 4 `requests` rows of this tenant carried across switches. */
+  requests?: {
+    run: string;
+    body: string;
+  }[];
+  /** Unified Step 4 `queues` rows of this tenant carried across switches. */
+  queues?: {
+    installation: string;
+    agent: string;
+    lane: string;
+    revision: string;
+    last: string;
+    holder: string | null;
   }[];
 }
 
@@ -716,19 +742,27 @@ export class HostLedger {
       }
       this.db.exec('PRAGMA journal_mode=WAL');
 
+      let serialTail: Promise<void> = Promise.resolve();
+      const serialize = <T>(fn: () => Promise<T>): Promise<T> => {
+        const next = serialTail.then(fn, fn);
+        serialTail = next.then(() => undefined, () => undefined);
+        return next;
+      };
       const runner: SqliteRowRunner = {
-        run: async <T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T> => operation(this.db),
-        transaction: async <T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T> => {
-          this.db.exec('BEGIN IMMEDIATE');
-          try {
-            const value = await operation(this.db);
-            this.db.exec('COMMIT');
-            return value;
-          } catch (error) {
-            if (this.db.isTransaction) this.db.exec('ROLLBACK');
-            throw error;
-          }
-        },
+        run: <T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T> =>
+          serialize(async () => operation(this.db)),
+        transaction: <T>(operation: (db: DatabaseSync) => T | Promise<T>): Promise<T> =>
+          serialize(async () => {
+            this.db.exec('BEGIN IMMEDIATE');
+            try {
+              const value = await operation(this.db);
+              this.db.exec('COMMIT');
+              return value;
+            } catch (error) {
+              if (this.db.isTransaction) this.db.exec('ROLLBACK');
+              throw error;
+            }
+          }),
       };
       this.extensionRows = new SqliteExtensionRowStore(runner, this.metrics);
       this.runs = new SqliteRunStore(runner, {
@@ -922,15 +956,12 @@ export class HostLedger {
       },
       checkRow: (check) => {
         assertOpen();
-        assertNoNulText(check.area, 'check.area');
-        assertNoNulText(check.key, 'check.key');
+        validateRunCommit({ runs: [], checks: [check], rows: [] });
         checkRowInTx(this.db, this.#tenantId, check, this.metrics);
       },
       putRow: (row) => {
         assertOpen();
-        assertNoNulText(row.area, 'row.area');
-        assertNoNulText(row.key, 'row.key');
-        assertNoNulText(row.body, 'row.body');
+        validateRunCommit({ runs: [], checks: [], rows: [row] });
         putRowInTx(this.db, this.#tenantId, row, this.metrics);
       },
       publishProjection: (id, value) => {
@@ -1401,6 +1432,59 @@ export class HostLedger {
       })),
     }));
 
+    const runsStmt = this.db.prepare(
+      `SELECT id, installation, agent, lane, queued_at, wake, ended, body FROM runs
+       WHERE tenant_id = ? ORDER BY id`,
+    );
+    runsStmt.setReadBigInts(true);
+    const runs = (runsStmt.all(this.tenant) as {
+      id: string;
+      installation: string;
+      agent: string;
+      lane: string;
+      queued_at: bigint | null;
+      wake: bigint | null;
+      ended: bigint | null;
+      body: string;
+    }[]).map((row) => ({
+      id: String(row.id),
+      installation: String(row.installation),
+      agent: String(row.agent),
+      lane: String(row.lane),
+      queuedAt: row.queued_at === null ? null : row.queued_at.toString(),
+      wake: row.wake === null ? null : row.wake.toString(),
+      ended: row.ended === null ? null : row.ended.toString(),
+      body: String(row.body),
+    }));
+
+    const requests = (this.db.prepare(
+      'SELECT run, body FROM requests WHERE tenant_id = ? ORDER BY run',
+    ).all(this.tenant) as { run: string; body: string }[]).map((row) => ({
+      run: String(row.run),
+      body: String(row.body),
+    }));
+
+    const queuesStmt = this.db.prepare(
+      `SELECT installation, agent, lane, revision, last, holder FROM queues
+       WHERE tenant_id = ? ORDER BY installation, agent, lane`,
+    );
+    queuesStmt.setReadBigInts(true);
+    const queues = (queuesStmt.all(this.tenant) as {
+      installation: string;
+      agent: string;
+      lane: string;
+      revision: bigint;
+      last: bigint;
+      holder: string | null;
+    }[]).map((row) => ({
+      installation: String(row.installation),
+      agent: String(row.agent),
+      lane: String(row.lane),
+      revision: row.revision.toString(),
+      last: row.last.toString(),
+      holder: row.holder === null ? null : String(row.holder),
+    }));
+
     return {
       version: 2,
       body,
@@ -1408,6 +1492,9 @@ export class HostLedger {
       rows,
       memoryTombstones: [],
       ...(extensionRows.length === 0 ? {} : { extensionRows }),
+      ...(runs.length === 0 ? {} : { runs }),
+      ...(requests.length === 0 ? {} : { requests }),
+      ...(queues.length === 0 ? {} : { queues }),
     };
   }
 
@@ -1472,8 +1559,11 @@ export class HostLedger {
       const existingNonMeta = this.db.prepare(
         `SELECT 1 FROM extension_rows WHERE tenant_id = ? AND NOT (area = '${AREA_META}' AND key = '${META_KEY}') LIMIT 1`,
       ).get(this.tenant);
+      const existingNonExt = (['runs', 'requests', 'queues', 'extension_places', 'actions'] as const).some(
+        (table) => this.db.prepare(`SELECT 1 FROM ${table} WHERE tenant_id = ? LIMIT 1`).get(this.tenant) !== undefined,
+      );
       const currentState = this.#readFullState().state;
-      if (existingNonMeta !== undefined || hash(currentState) !== hash(emptyState())) {
+      if (existingNonMeta !== undefined || existingNonExt || hash(currentState) !== hash(emptyState())) {
         throw new Error('A switch dump loads only into an empty tenant');
       }
       const nextMeta: StoredMeta = {
@@ -1531,6 +1621,13 @@ export class HostLedger {
       if (Array.isArray(dump.extensionRows)) {
         for (const ext of dump.extensionRows) {
           if (isK4ManagedArea(ext.area, this.applicationCodec)) throw new Error(`Invalid switch dump extension row area ${ext.area}`);
+          const wake = ext.wake === null ? null : BigInt(ext.wake);
+          const places = ext.places.map((p) => ({ index: p.index, group: p.group, at: BigInt(p.at) }));
+          validateRunCommit({
+            runs: [],
+            checks: [],
+            rows: [{ area: ext.area, key: ext.key, expected: null, wake, body: ext.body, places }],
+          });
           this.db.prepare(
             `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
              VALUES (?, ?, ?, ?, ?, ?)`,
@@ -1539,15 +1636,55 @@ export class HostLedger {
             ext.area,
             ext.key,
             ext.revision,
-            ext.wake === null ? null : BigInt(ext.wake),
+            wake,
             ext.body,
           );
-          for (const place of ext.places) {
+          for (const place of places) {
             this.db.prepare(
               `INSERT INTO extension_places (tenant_id, area, name, grp, at, key)
                VALUES (?, ?, ?, ?, ?, ?)`,
-            ).run(this.tenant, ext.area, place.index, place.group, BigInt(place.at), ext.key);
+            ).run(this.tenant, ext.area, place.index, place.group, place.at, ext.key);
           }
+        }
+      }
+      const importedRunIds = new Set<string>();
+      if (Array.isArray(dump.runs)) {
+        const insertRun = this.db.prepare(
+          `INSERT INTO runs (tenant_id, id, installation, agent, lane, queued_at, wake, ended, body)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const r of dump.runs) {
+          const queuedAt = r.queuedAt === null ? null : BigInt(r.queuedAt);
+          const wake = r.wake === null ? null : BigInt(r.wake);
+          const ended = r.ended === null ? null : BigInt(r.ended);
+          if ((queuedAt !== null && queuedAt < 0n) || (wake !== null && wake < 0n) || (ended !== null && ended < 0n)) {
+            throw new RangeError(`Negative timestamp in switch dump run ${r.id}`);
+          }
+          importedRunIds.add(r.id);
+          insertRun.run(this.tenant, r.id, r.installation, r.agent, r.lane, queuedAt, wake, ended, r.body);
+        }
+      }
+      if (Array.isArray(dump.requests)) {
+        const insertReq = this.db.prepare('INSERT INTO requests (tenant_id, run, body) VALUES (?, ?, ?)');
+        for (const req of dump.requests) {
+          if (!importedRunIds.has(req.run)) {
+            throw new Error(`Switch dump request references missing run ${req.run}`);
+          }
+          insertReq.run(this.tenant, req.run, req.body);
+        }
+      }
+      if (Array.isArray(dump.queues)) {
+        const insertQueue = this.db.prepare(
+          `INSERT INTO queues (tenant_id, installation, agent, lane, revision, last, holder)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const q of dump.queues) {
+          const revision = BigInt(q.revision);
+          const last = BigInt(q.last);
+          if (revision < 0n || last < 0n) {
+            throw new RangeError(`Negative revision/last in switch dump queue ${q.installation}/${q.agent}/${q.lane}`);
+          }
+          insertQueue.run(this.tenant, q.installation, q.agent, q.lane, revision, last, q.holder);
         }
       }
       verify(this.#readDump());

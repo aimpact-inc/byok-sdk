@@ -709,4 +709,26 @@ describe('LiveProgressBuffer (ADR-0018)', () => {
     expect(buffer.read('o1').status).toBe('ok');
     expect(buffer.read('o3').status).toBe('ok');
   });
+
+  it('detects same-process maxTasks eviction on an initial cursor without false truncation on unaffected tasks (GK4B-016)', () => {
+    const buffer = new LiveProgressBuffer({ maxTasks: 2 });
+    const initialGen = buffer.generation;
+
+    buffer.pushProgress('t1', [text('one')]);
+    buffer.pushProgress('t2', [text('two')]);
+    // Adding t3 evicts t1 (oldest LRU) while t2 remains intact.
+    buffer.pushProgress('t3', [text('three')]);
+
+    // Pre-eviction initial cursor on t1 MUST observe a gap (events_truncated), never silent empty!
+    expect(buffer.read('t1', { generation: initialGen, revision: 0 })).toEqual({ status: 'gap' });
+    // Even if t1 receives fresh progress later, the pre-eviction initial cursor still observes gap + new snapshot.
+    buffer.pushProgress('t1', [text('after-evict')]);
+    expect(buffer.read('t1', { generation: initialGen, revision: 0 }).status).toBe('gap');
+
+    // A fresh initial cursor opened AFTER eviction does not falsely truncate t3 (unaffected).
+    const postEvictGen = buffer.generation;
+    expect(buffer.read('t3', { generation: postEvictGen, revision: 0 }).status).toBe('ok');
+    // An initial cursor on an untouched task with no ring stays empty (no false truncation).
+    expect(buffer.read('never-pushed', { generation: initialGen, revision: 0 })).toEqual({ status: 'empty' });
+  });
 });

@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
 import {
+  createEnvelope,
+  decodeEnvelope,
+  encodeEnvelope,
+  TaskOfferPayloadSchema,
+  type TaskOfferPayload,
+} from '@byok-sdk/protocol';
+import {
   deserializeRun,
   MailboxStreamClosedError,
   RUN_ATTEMPT_EXTENSION_AREA,
@@ -213,12 +220,70 @@ function sha256Prefixed(body: string): string {
   return `sha256:${createHash('sha256').update(body, 'utf8').digest('hex')}`;
 }
 
+function deterministicUuid(seed: string): string {
+  const bytes = createHash('sha256').update(seed, 'utf8').digest().subarray(0, 16);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+function runIdFromAttemptId(attemptId: string): string {
+  const dot = attemptId.lastIndexOf('.');
+  return dot > 0 ? attemptId.slice(0, dot) : attemptId;
+}
+
+function buildOfferPayload(agent: string, requestBody: string | null): TaskOfferPayload {
+  if (requestBody !== null) {
+    try {
+      const parsed: unknown = JSON.parse(requestBody);
+      const checked = TaskOfferPayloadSchema.safeParse(parsed);
+      if (checked.success) return checked.data;
+    } catch {
+      // Non-JSON opaque request body falls through to minimal valid protocol v9 offer payload.
+    }
+  }
+  return {
+    instruction: requestBody ?? '',
+    agentRef: { agentId: agent, profileRevision: 'v1' },
+    session: { mode: 'fresh' },
+    target: { lane: 'auto' },
+    terminalProjection: { mode: 'none' },
+    egressPolicy: {
+      policyRevision: 'run-default',
+      activity: { delivery: 'latest-value', maxCoalesceMs: 1_000, maxEventBytes: 65_536 },
+      reliable: { maxPendingEventsPerAgent: 64, maxPendingBytesPerAgent: 262_144, maxPendingBytesPerTenant: 1_048_576 },
+      transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
+    },
+  };
+}
+
+function materializeRunMessageEnvelope(
+  db: DatabaseSync,
+  tenant: TenantId,
+  installation: string,
+  messageId: string,
+  msg: RunMessage,
+  seq: number,
+  nowIso: string,
+): string {
+  const id = deterministicUuid(`${tenant}\0${installation}\0${messageId}`);
+  if (msg.type === 'cancel') {
+    return encodeEnvelope(createEnvelope('task.cancel', { reason: msg.reason }, { id, ts: nowIso, taskId: msg.attempt, seq }));
+  }
+  const runId = runIdFromAttemptId(msg.attempt);
+  const reqRow = db.prepare('SELECT body FROM requests WHERE tenant_id = ? AND run = ?')
+    .get(tenant, runId) as { body: string } | undefined;
+  const payload = buildOfferPayload(msg.agent, reqRow?.body ?? null);
+  return encodeEnvelope(createEnvelope('task.offer', payload, { id, ts: nowIso, taskId: msg.attempt, seq }));
+}
+
 function postMailboxRowInTx(
   db: DatabaseSync,
   tenant: TenantId,
   installation: string,
   messageId: string,
-  body: string,
+  materialize: (seq: number) => string,
   nowIso: string,
 ): void {
   db.prepare(
@@ -236,6 +301,9 @@ function postMailboxRowInTx(
   ).get(tenant, installation, messageId);
   if (existing !== undefined) return;
   const seq = Number(stream.next_seq);
+  const body = materialize(seq);
+  // Fail closed unless the serialized row is a valid current-protocol wire envelope (survives SqliteCoordinator reopen).
+  decodeEnvelope(body);
   db.prepare(
     'UPDATE mailbox_cursor SET next_seq = ?, updated_at = ? WHERE tenant_id = ? AND device_id = ?',
   ).run(seq + 1, nowIso, tenant, installation);
@@ -256,12 +324,29 @@ function deliverRunMessagesInTx(
 ): void {
   for (const msg of messages) {
     const messageId = `run:${msg.type}:${msg.attempt}`;
-    postMailboxRowInTx(db, tenant, installation, messageId, JSON.stringify(msg), nowIso);
+    postMailboxRowInTx(
+      db,
+      tenant,
+      installation,
+      messageId,
+      (seq) => materializeRunMessageEnvelope(db, tenant, installation, messageId, msg, seq, nowIso),
+      nowIso,
+    );
   }
 }
 
 function postRunMailInTx(db: DatabaseSync, tenant: TenantId, mail: RunMail, nowIso: string): void {
-  postMailboxRowInTx(db, tenant, mail.installation, mail.messageId, mail.body, nowIso);
+  postMailboxRowInTx(
+    db,
+    tenant,
+    mail.installation,
+    mail.messageId,
+    (seq) => {
+      const parsed = decodeEnvelope(mail.body);
+      return parsed.seq === seq ? mail.body : encodeEnvelope({ ...parsed, seq } as Parameters<typeof encodeEnvelope>[0]);
+    },
+    nowIso,
+  );
 }
 
 function readDueRunsFromDb(
@@ -360,6 +445,10 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
 
   async commit(tenant: TenantId, commit: RunCommit): Promise<void> {
     validateRunCommit(commit);
+    const hasDelivery = commit.mail !== undefined || commit.runs.some((write) => write.change.messages.length > 0);
+    if (hasDelivery && !this.#deliverMailbox) {
+      throw new Error('SqliteRunStore commit carries mail or run messages while deliverMailbox is disabled');
+    }
     return this.runner.transaction((db) => {
       const nowIso = this.#clock ? this.#clock.now().toISOString() : new Date(0).toISOString();
       if (commit.mail !== undefined && this.#requireRegisteredDevice) {
@@ -403,6 +492,7 @@ export class SqliteRunStore extends SqliteExtensionRowStore implements RunStore 
   }
 
   forgetRun(tenant: TenantId, run: Run, rows: readonly RowChange[] = []): Promise<void> {
+    validateRunCommit({ runs: [], checks: [], rows });
     return this.runner.transaction((db) => {
       const id = run.submission.id;
       const res = db.prepare(

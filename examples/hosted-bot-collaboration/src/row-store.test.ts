@@ -137,7 +137,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
     expect(afterPlaces).toEqual(beforePlaces);
   });
 
-  it('commits runs + requests + queues + bot rows atomically via bot.start(..., { runChange }) against Step 4 DDL', async () => {
+  it('commits runs + requests + queues + bot rows atomically via bot.start(..., { runChange }) and fails closed on undeliverable mail (GK4B-004)', async () => {
     const { bot, runs } = opened!.store.rowStore();
     const t = tenantId(`pg-runs-link-${randomUUID()}`);
     await bot.createBot(t, { botId: 'b1', mainThreadId: 'm1', now: 1_000 });
@@ -152,9 +152,30 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       wait: 60_000n,
       retry: { delays: [], failures: false },
     };
-    const decision = submitRun(submission, { holder: null, last: 0n }, 1_011n);
-    if (decision.decision !== 'commit') throw new Error('expected commit');
+    // 1. GK4B-004: An immediate offer produces RunMessage[] while deliverMailbox is disabled -> fails closed with 0 partial writes!
+    const immediateDecision = submitRun(submission, { holder: null, last: 0n }, 1_011n);
+    if (immediateDecision.decision !== 'commit') throw new Error('expected commit');
+    await expect(bot.start(t, {
+      threadId: 'w1',
+      expectedTurnId: 't1',
+      runId: 'run-linked-1',
+      deviceId: 'dev1',
+      setup: SETUP,
+      now: 1_011,
+      runChange: {
+        key: runQueueKey(submission),
+        change: immediateDecision.change,
+        expectedQueue: null,
+        expectedAttempt: null,
+        request: '{"turn":"t1"}',
+      },
+    })).rejects.toThrow(/deliverMailbox is disabled/i);
+    expect(await runs.loadRun(t, 'run-linked-1')).toBeNull();
+    expect((await bot.loadThread(t, 'w1'))!.value.running).toBeNull();
 
+    // 2. A queued run (holder already busy -> messages: []) commits atomically into runs + requests + queues + extension_rows!
+    const queuedDecision = submitRun(submission, { holder: 'busy-run', last: 1n }, 1_011n);
+    if (queuedDecision.decision !== 'commit') throw new Error('expected queued commit');
     await bot.start(t, {
       threadId: 'w1',
       expectedTurnId: 't1',
@@ -164,7 +185,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       now: 1_011,
       runChange: {
         key: runQueueKey(submission),
-        change: decision.change,
+        change: queuedDecision.change,
         expectedQueue: null,
         expectedAttempt: null,
         request: '{"turn":"t1"}',

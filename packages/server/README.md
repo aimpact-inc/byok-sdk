@@ -479,7 +479,7 @@ fake timers.
 
 ## SQLite schema version
 
-The current schema is v12 (wire v7). It holds the task, enrollment, receipt,
+The current schema is v12 (wire v9). It holds the task, enrollment, receipt,
 wake, steer refusal, inline `object_manifest` blob, `HeadApproval`
 (`extension_rows`), and unified row-store (`runs`, `requests`, `queues`,
 `extension_rows`, `extension_places`, `actions`) authorities. A new database and
