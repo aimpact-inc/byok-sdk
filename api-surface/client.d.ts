@@ -1272,11 +1272,11 @@ export type { NativeApprovalDecision, NativeInteractionCapabilities, NativeInter
 export { RuntimeEnvironmentUnavailableError } from '../login-shell-environment.js';
 export { buildRuntimeEnvironment } from '../runtime/environment.js';
 export type { RuntimeEnvironment, RuntimeEnvironmentConflictRule, RuntimeEnvironmentPolicy, RuntimeEnvironmentRemovalRule, RuntimeEnvironmentReport, RuntimeEnvironmentSource } from '../runtime/environment.js';
-export { createExecutionScratch, ScratchRootPathError } from '../daemon/retention/scratch.js';
-export type { ExecutionScratch } from '../daemon/retention/scratch.js';
+export { createExecutionScratch, ScratchRootPathError } from '../platform/scratch.js';
+export type { ExecutionScratch } from '../platform/scratch.js';
 export { OpenCodeAdapter, type OpenCodeAdapterOptions } from './opencode/opencode-adapter.js';
-export { assignOwnedProcessToJob, Win32JobObjectFailure } from './win32-job-object.js';
-export type { OwnedTreeJob } from './win32-job-object.js';
+export { assignOwnedProcessToJob, Win32JobObjectFailure } from '../platform/win32-job-object.js';
+export type { OwnedTreeJob } from '../platform/win32-job-object.js';
 // ==== @byok-sdk/client dist/adapters/managed-runtime-path.d.ts ====
 export type ManagedRuntimeId = 'claude' | 'codex' | 'dsh' | 'opencode';
 // ==== @byok-sdk/client dist/adapters/opencode/opencode-adapter.d.ts ====
@@ -1465,8 +1465,6 @@ export interface RuntimeAdaptersConfig {
     codexSandbox?: CodexSandboxSetting;
 }
 export declare function createRuntimeAdapters(config: RuntimeAdaptersConfig): RuntimeAdapter[];
-// ==== @byok-sdk/client dist/adapters/win32-job-object.d.ts ====
-export * from '../platform/win32-job-object.js';
 // ==== @byok-sdk/client dist/agent-home-readers.d.ts ====
 export type AgentHomeAccessMode = 'memory-writer' | 'memory-reader';
 // ==== @byok-sdk/client dist/agent-home-writer.d.ts ====
