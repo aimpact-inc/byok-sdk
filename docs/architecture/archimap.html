@@ -68,12 +68,12 @@ svg.edges { left: 0; top: 0; overflow: visible; pointer-events: none; }
 .elabel { font-size: 13px; line-height: 16px; color: var(--ink-2); white-space: nowrap; }
 
 /* Matrix */
-.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 24px; }
-table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; }
-.matrix th { font: 600 12px var(--mono); color: var(--ink-2); padding: 6px 8px; text-align: center; }
-.matrix th.row { text-align: right; }
-.matrix td { width: 120px; height: 44px; white-space: nowrap; text-align: center; border-radius: 6px; font: 600 13px var(--mono); background: #F2F2EE; color: var(--ink-4); }
-.matrix td small { display: block; font: 400 11px var(--sans); }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 20px; }
+table.matrix { border-collapse: separate; border-spacing: 3px; font-size: 11.5px; }
+.matrix th { font: 600 10.5px/13px var(--mono); color: var(--ink-2); padding: 4px 3px; text-align: center; }
+.matrix th.row { text-align: right; padding-right: 6px; white-space: nowrap; }
+.matrix td { width: 64px; height: 38px; white-space: nowrap; text-align: center; border-radius: 6px; font: 600 11.5px var(--mono); background: #F2F2EE; color: var(--ink-4); }
+.matrix td small { display: block; font: 400 9.5px var(--sans); }
 .h1 { background: #E6F2EF !important; color: #16332F !important; }
 .h2 { background: #BFE0D9 !important; color: #16332F !important; }
 .h3 { background: #7FC1B4 !important; color: #10302B !important; }
@@ -90,15 +90,6 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
 .phase.dashed { border-style: dashed; }
 .phase-label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 
-/* Dark strip and file tree */
-.dark { background: #16181D; color: #E6E7EA; border-radius: 12px; padding: 24px; }
-.dark h3 { margin: 0 0 16px; font-size: 15px; }
-.chip { display: inline-block; background: #262A31; border-radius: 8px; padding: 8px 12px; font: 12px/16px var(--mono); }
-.chip b { color: #FFFFFF; margin-right: 6px; }
-.sep { color: #6B7079; margin: 0 8px; }
-.tree { font: 12.5px/20px var(--mono); white-space: pre; }
-.tree i { color: #8A8F98; font-style: normal; }
-
 /* Remarks */
 .remarks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
 .remark { background: var(--panel); border: 1px solid var(--rule); border-left: 4px solid var(--ink-4); border-radius: 12px; padding: 20px; }
@@ -109,6 +100,12 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
 .remark p { margin: 0 0 8px; font-size: 13px; line-height: 20px; color: var(--ink-2); }
 .remark .ref { font: 12px var(--mono); color: var(--ink-3); }
 .tag { display: inline-block; font: 600 11px var(--sans); background: #FFF4D6; color: #5C3D0A; border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+
+/* Module documents */
+.docs-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.doc-card { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; font-size: 13px; line-height: 20px; }
+.doc-card b { display: block; font-size: 14px; }
+.doc-card span.foot { display: block; margin-bottom: 6px; }
 </style>
 </head>
 <body>
@@ -118,7 +115,7 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
 <section>
 <h2 class="caption">1 · Layered overview</h2>
 <div class="board" style="height:1456px">
-  <div class="kicker">BYOK SDK · ARCHITECTURE · 346fdc4</div>
+  <div class="kicker">BYOK SDK · ARCHITECTURE · e876f64b3</div>
   <div class="title">Layered overview</div>
   <div class="legend">Thick line: value import, number = measured edge count<br>Orange dashed line: network boundary (model relation) · Dashed box: not provided by the SDK<br>Orange zone: the separately deployed device side</div>
 
@@ -131,57 +128,61 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
   <div class="band" style="left:64px;top:832px;width:1104px;height:160px"></div>
   <div class="band" style="left:64px;top:1024px;width:1104px;height:160px"></div>
   <div class="band" style="left:64px;top:1216px;width:1104px;height:160px"></div>
-  <div class="layer" style="left:88px;top:328px"><b>L4</b> Host apps<small class="mono">examples/ · not modeled</small></div>
-  <div class="layer" style="left:88px;top:504px"><b>L3</b> Composition<small>embedded and hosted</small></div>
+  <div class="layer" style="left:88px;top:328px"><b>L4</b> Host apps<small>modeled desktop + external</small></div>
+  <div class="layer" style="left:88px;top:504px"><b>L3</b> Composition<small>embedded, hosted, Bots</small></div>
   <div class="layer" style="left:88px;top:696px"><b>L2</b> Kernel<small>the single authority</small></div>
   <div class="layer" style="left:88px;top:888px"><b>L1</b> Contracts<small>shared by every side</small></div>
   <div class="layer" style="left:88px;top:1080px"><b>Side</b><small>off the dispatch path</small></div>
   <div class="layer" style="left:88px;top:1272px"><b>Verification</b><small>private, never published</small></div>
 
-  <div class="node k-external" style="left:296px;top:320px;width:272px;height:72px">
-    <span><b>Topology L Host</b></span><small>device-local Host product</small></div>
+  <a class="node k-app" data-module="desktop-bot-app" href="modules/desktop/desktop-bot-app.md" style="left:296px;top:320px;width:272px;height:72px">
+    <span><b>Desktop Bot app</b> <span class="loc">124.7k</span></span><small>NSH shell + stdio Host</small><span class="id">desktop-bot-app</span></a>
   <div class="node k-external" style="left:584px;top:320px;width:272px;height:72px">
     <span><b>Topology H Host</b></span><small>hosted Host service</small></div>
   <div class="node k-external" style="left:872px;top:320px;width:272px;height:72px">
     <span><b>Host UI</b></span><small>browser</small></div>
 
   <a class="node k-compose" data-module="server" href="modules/sdk/sdk-root.md" style="left:296px;top:476px;width:272px;height:104px">
-    <span><b>Embedded server</b> <span class="loc">9.7k</span></span><small>Node composition · memory or SQLite</small><span class="id">server</span></a>
+    <span><b>Embedded server</b> <span class="loc">11.0k</span></span><small>Node composition · memory or SQLite</small><span class="id">server</span></a>
   <a class="node k-compose" data-module="cloud-dataplane" href="modules/sdk/sdk-root.md" style="left:584px;top:476px;width:272px;height:104px">
-    <span><b>Hosted data plane</b> <span class="loc">11.8k</span></span><small>Postgres + R2 stores · LISTEN wake</small><span class="id">cloud-dataplane</span></a>
-  <a class="node k-compose" data-module="ui-runtime" href="modules/sdk/sdk-root.md" style="left:872px;top:476px;width:272px;height:104px">
-    <span><b>Timeline projection</b> <span class="loc">1.0k</span></span><small>Live Activity Timeline</small><span class="id">ui-runtime</span></a>
+    <span><b>Hosted data plane</b> <span class="loc">12.8k</span></span><small>Postgres + R2 stores · LISTEN wake</small><span class="id">cloud-dataplane</span></a>
+  <a class="node k-compose" data-module="bot-collaboration" href="modules/sdk/sdk-root.md" style="left:872px;top:476px;width:272px;height:104px">
+    <span><b>Bot collaboration</b> <span class="loc">19.2k</span></span><small>Host Bot threads, turns, cards, rules</small><span class="id">bot-collaboration</span></a>
 
   <a class="node k-kernel" data-module="cloud" href="modules/sdk/sdk-root.md" style="left:296px;top:668px;width:720px;height:104px">
-    <span><b>Coordination kernel</b> <span class="loc">16.1k</span></span><small>auth · route registry · inbound gate · mailbox · attempts · terminal authority</small><span class="id">cloud</span></a>
+    <span><b>Coordination kernel</b> <span class="loc">19.1k</span></span><small>auth · route registry · inbound gate · mailbox · attempts · terminal authority</small><span class="id">cloud</span></a>
 
   <a class="node k-contract" data-module="protocol" href="modules/sdk/sdk-root.md" style="left:296px;top:860px;width:416px;height:104px">
-    <span><b>Wire protocol</b> <span class="loc">7.5k</span></span><small>wire v5 envelopes · codec · HTTP paths</small><span class="id">protocol</span></a>
+    <span><b>Wire protocol</b> <span class="loc">11.8k</span></span><small>wire v9 envelopes · codec · HTTP paths</small><span class="id">protocol</span></a>
   <a class="node k-contract" data-module="core" href="modules/sdk/sdk-root.md" style="left:728px;top:860px;width:416px;height:104px">
-    <span><b>Platform contracts</b> <span class="loc">9.2k</span></span><small>tenant identity · store ports · device proof</small><span class="id">core</span></a>
+    <span><b>Platform contracts</b> <span class="loc">14.4k</span></span><small>tenant identity · store ports · device proof</small><span class="id">core</span></a>
 
+  <a class="node k-app" data-module="watch-worker" href="modules/sdk/sdk-root.md" style="left:296px;top:1052px;width:200px;height:104px">
+    <span><b>Watch Worker</b> <span class="loc">2.6k</span></span><small>DO alarm · inbox · custody</small><span class="id">watch-worker</span></a>
+  <a class="node k-app" data-module="market-data" href="modules/sdk/sdk-root.md" style="left:512px;top:1052px;width:200px;height:104px">
+    <span><b>Market data</b> <span class="loc">0.9k</span></span><small>device-local fin-ui snapshots</small><span class="id">market-data</span></a>
   <a class="node k-app" data-module="keys" href="modules/sdk/sdk-root.md" style="left:728px;top:1052px;width:416px;height:104px">
-    <span><b>Provider key custody</b> <span class="loc">9.4k</span></span><small>provider profiles · key custody · Pi launcher</small><span class="id">keys</span></a>
+    <span><b>Provider key custody</b> <span class="loc">10.1k</span></span><small>provider profiles · key custody · Pi launcher</small><span class="id">keys</span></a>
 
   <a class="node k-app" data-module="conformance" href="modules/sdk/sdk-root.md" style="left:296px;top:1244px;width:416px;height:104px">
-    <span><b>Composition conformance</b> <span class="loc">6.5k</span></span><small>one assertion source per composition</small><span class="id">conformance</span></a>
+    <span><b>Composition conformance</b> <span class="loc">7.3k</span></span><small>one assertion source per composition</small><span class="id">conformance</span></a>
   <a class="node k-app" data-module="testkit" href="modules/sdk/sdk-root.md" style="left:728px;top:1244px;width:416px;height:104px">
     <span><b>Device simulator</b> <span class="loc">0.8k</span></span><small>headless pairing, renewal and presence</small><span class="id">testkit</span></a>
 
   <div class="zone" style="left:1224px;top:448px;width:392px;height:928px"></div>
   <div class="zone-label" style="left:1248px;top:464px"><b>Device side · @byok-sdk/client</b></div>
   <a class="node k-remote" data-module="client-service" href="modules/sdk/sdk-root.md" style="left:1248px;top:504px;width:344px;height:96px">
-    <span><b>Install, service, diagnostics</b> <span class="loc">10.3k</span></span><small>byok-agent CLI · services · doctor</small><span class="id">client-service</span></a>
+    <span><b>Install, service, diagnostics</b> <span class="loc">12.6k</span></span><small>byok-agent CLI · services · doctor</small><span class="id">client-service</span></a>
   <a class="node k-remote" data-module="client-daemon" href="modules/sdk/sdk-root.md" style="left:1248px;top:640px;width:344px;height:96px">
-    <span><b>Device daemon</b> <span class="loc">68.0k</span></span><small>createDaemon · stores · Agent memory · MCP</small><span class="id">client-daemon</span></a>
+    <span><b>Device daemon</b> <span class="loc">99.1k</span></span><small>createDaemon · stores · Agent memory · MCP</small><span class="id">client-daemon</span></a>
   <a class="node k-remote" data-module="client-session" href="modules/sdk/sdk-root.md" style="left:1248px;top:776px;width:344px;height:96px">
-    <span><b>Device access and session</b> <span class="loc">5.1k</span></span><small>pairing · long-poll · cursor · journal</small><span class="id">client-session</span></a>
+    <span><b>Device access and session</b> <span class="loc">6.5k</span></span><small>pairing · long-poll · cursor · journal</small><span class="id">client-session</span></a>
   <a class="node k-remote" data-module="client-execution" href="modules/sdk/sdk-root.md" style="left:1248px;top:912px;width:344px;height:96px">
-    <span><b>Execution and adapters</b> <span class="loc">27.2k</span></span><small>offer admission · adapters · process groups</small><span class="id">client-execution</span></a>
+    <span><b>Execution and adapters</b> <span class="loc">38.2k</span></span><small>offer admission · adapters · process groups</small><span class="id">client-execution</span></a>
   <a class="node k-remote" data-module="client-approvals" href="modules/sdk/sdk-root.md" style="left:1248px;top:1048px;width:344px;height:96px">
-    <span><b>Approvals, tool authorization</b> <span class="loc">1.1k</span></span><small>approval registry · auto tool gate</small><span class="id">client-approvals</span></a>
+    <span><b>Approvals, tool authorization</b> <span class="loc">1.2k</span></span><small>approval registry · auto tool gate</small><span class="id">client-approvals</span></a>
   <a class="node k-remote" data-module="client-agent-home" href="modules/sdk/sdk-root.md" style="left:1248px;top:1184px;width:344px;height:96px">
-    <span><b>Agent home, local storage</b> <span class="loc">3.5k</span></span><small>storeDir · Agent home · scratch · retention</small><span class="id">client-agent-home</span></a>
+    <span><b>Agent home, local storage</b> <span class="loc">3.2k</span></span><small>storeDir · Agent home · scratch · retention</small><span class="id">client-agent-home</span></a>
 
   <svg class="edges" width="1680" height="1456">
     <defs>
@@ -190,58 +191,57 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
     </defs>
     <path class="e-import" d="M432 580 V664" marker-end="url(#a-import)"/>
     <path class="e-import" d="M720 580 V664" marker-end="url(#a-import)"/>
-    <path class="e-import" d="M984 580 V664" marker-end="url(#a-import)"/>
     <path class="e-import" d="M504 772 V856" marker-end="url(#a-import)"/>
     <path class="e-import" d="M936 772 V856" marker-end="url(#a-import)"/>
     <path class="e-import" d="M936 1052 V968" marker-end="url(#a-import)"/>
     <path class="e-remote e-dash" d="M1248 824 H1120 V720 H1020" marker-end="url(#a-remote)"/>
   </svg>
-  <div class="badge" style="left:444px;top:612px">11</div>
-  <div class="badge" style="left:732px;top:612px">13</div>
-  <div class="badge" style="left:996px;top:612px">2</div>
-  <div class="badge" style="left:516px;top:804px">35</div>
-  <div class="badge" style="left:948px;top:804px">41</div>
-  <div class="badge" style="left:948px;top:996px">4</div>
+  <div class="badge" style="left:444px;top:612px">17</div>
+  <div class="badge" style="left:732px;top:612px">12</div>
+  <div class="badge" style="left:516px;top:804px">38</div>
+  <div class="badge" style="left:948px;top:804px">42</div>
+  <div class="badge" style="left:948px;top:996px">3</div>
   <div class="elabel" style="left:1028px;top:696px">HTTPS long-poll</div>
-  <div class="foot" style="left:64px;top:1400px;width:1552px">Size: non-test LOC from measure.ts at 346fdc4. Drawn: value imports between Host-side packages with their counts, and relation.sdk.client-session-to-cloud, the only channel between the device and the Host side. Left out: imports of server and cloud-dataplane into protocol and core, conformance and testkit imports, device imports of protocol and core, and every edge inside the device zone. Board 2 has all of them. Every node links to its capability page.</div>
+  <div class="foot" style="left:64px;top:1400px;width:1552px">Size: non-test LOC from measure.ts at e876f64b3. Drawn: direct value imports into cloud, protocol and core, plus relation.sdk.client-session-to-cloud, the only channel between the device and the Host side. Left out: desktop-bot-app, bot-collaboration (imports server, protocol and client-daemon), server and cloud-dataplane edges into protocol and core, watch-worker and market-data subpath edges, conformance and testkit imports, device edges into protocol and core, and every edge inside the device zone. Board 2 has all measured edges. Every node links to its capability page.</div>
 </div>
 </section>
 
 <!-- Board 2: dependency direction (measured) -->
 <section>
 <h2 class="caption">2 · Dependency direction (measured)</h2>
-<div class="board" style="height:1112px">
-  <div class="kicker">BYOK SDK · DEPENDENCIES · 346fdc4</div>
+<div class="board" style="height:1060px">
+  <div class="kicker">BYOK SDK · DEPENDENCIES · e876f64b3</div>
   <div class="title">Dependency direction (measured)</div>
   <div class="legend"><span class="swatch h1"></span>1–5<span class="swatch h2"></span>6–20<span class="swatch h3"></span>21–50<span class="swatch h4"></span>51+ value imports<br><span class="swatch attn"></span>two-way import between two map modules</div>
-  <div class="panel" style="left:64px;top:184px;width:1104px">
+  <div class="panel" style="left:64px;top:184px;width:1184px">
     <table class="matrix">
-      <tr><th></th><th>cloud</th><th>protocol</th><th>core</th><th>testkit</th><th>client-<br>daemon</th><th>client-<br>session</th><th>client-<br>execution</th><th>client-<br>approvals</th><th>client-<br>agent-home</th><th>client-<br>service</th></tr>
-      <tr><th class="row">server</th><td class="h2" style="width:80px">11</td><td class="h2" style="width:80px">8</td><td class="h2" style="width:80px">7</td><td style="width:80px">—</td><td style="width:80px">—</td><td style="width:80px">—</td><td style="width:80px">—</td><td style="width:80px">—</td><td style="width:80px">—</td><td style="width:80px">—</td></tr>
-      <tr><th class="row">cloud-dataplane</th><td class="h2">13</td><td class="h1">4</td><td class="h3">21</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-      <tr><th class="row">ui-runtime</th><td class="h1">2</td><td class="h1">1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-      <tr><th class="row">cloud</th><td>·</td><td class="h3">35</td><td class="h3">41</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-      <tr><th class="row">keys</th><td>—</td><td>—</td><td class="h1">4</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-      <tr><th class="row">conformance</th><td class="h2">8</td><td class="h1">2</td><td class="h2">20</td><td class="h1">1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-      <tr><th class="row">testkit</th><td>—</td><td class="h1">2</td><td class="h1">1</td><td>·</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-      <tr><th class="row">client-service</th><td>—</td><td class="h1">3</td><td class="h1">2</td><td>—</td><td class="attn">96<small>R-A1</small></td><td class="h2">7</td><td class="attn">46<small>R-A1</small></td><td class="h2">7</td><td class="h2">13</td><td>·</td></tr>
-      <tr><th class="row">client-daemon</th><td>—</td><td class="h3">37</td><td class="h2">9</td><td>—</td><td>·</td><td class="attn">34<small>R-A1</small></td><td class="attn">42<small>R-A1</small></td><td class="attn">7<small>R-A1</small></td><td class="attn">34<small>R-A1</small></td><td class="attn">20<small>R-A1</small></td></tr>
-      <tr><th class="row">client-session</th><td>—</td><td class="h1">5</td><td class="h1">4</td><td>—</td><td class="attn">12<small>R-A1</small></td><td>·</td><td>—</td><td>—</td><td class="attn">2<small>R-A1</small></td><td>—</td></tr>
-      <tr><th class="row">client-execution</th><td>—</td><td class="h2">13</td><td>—</td><td>—</td><td class="attn">164<small>R-A1</small></td><td>—</td><td>·</td><td class="h2">9</td><td class="attn">8<small>R-A1</small></td><td class="attn">1<small>R-A1</small></td></tr>
-      <tr><th class="row">client-approvals</th><td>—</td><td>—</td><td>—</td><td>—</td><td class="attn">3<small>R-A1</small></td><td>—</td><td>—</td><td>·</td><td>—</td><td>—</td></tr>
-      <tr><th class="row">client-agent-home</th><td>—</td><td class="h1">2</td><td class="h1">1</td><td>—</td><td class="attn">18<small>R-A1</small></td><td class="attn">1<small>R-A1</small></td><td class="attn">1<small>R-A1</small></td><td>—</td><td>·</td><td>—</td></tr>
+      <tr><th></th><th>cloud</th><th>proto-<br>col</th><th>core</th><th>server</th><th>keys</th><th>bot-<br>collab</th><th>market-<br>data</th><th>watch-<br>worker</th><th>testkit</th><th>client-<br>daemon</th><th>client-<br>session</th><th>client-<br>exec</th><th>client-<br>approv</th><th>client-<br>home</th><th>client-<br>service</th></tr>
+      <tr><th class="row">desktop-bot-app</th><td>—</td><td class="h2">12</td><td class="h1">2</td><td class="h2">11</td><td class="h2">9</td><td class="h1">3</td><td class="h1">1</td><td class="h1">2</td><td>—</td><td class="h2">19</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><th class="row">bot-collaboration</th><td>—</td><td class="h3">23</td><td>—</td><td class="h1">3</td><td>—</td><td>·</td><td>—</td><td>—</td><td>—</td><td class="h2">6</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><th class="row">server</th><td class="h2">17</td><td class="h2">11</td><td class="h2">16</td><td>·</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><th class="row">cloud-dataplane</th><td class="h2">12</td><td class="h1">5</td><td class="h3">22</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><th class="row">cloud</th><td>·</td><td class="h3">38</td><td class="h3">42</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><th class="row">keys</th><td>—</td><td>—</td><td class="h1">3</td><td>—</td><td>·</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><th class="row">conformance</th><td class="h2">9</td><td class="h1">4</td><td class="h2">20</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="h1">1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><th class="row">testkit</th><td>—</td><td class="h1">2</td><td class="h1">1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>·</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><th class="row">client-service</th><td>—</td><td class="h1">3</td><td class="h1">2</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="attn">112<small>R-A1</small></td><td class="h2">7</td><td class="attn">57<small>R-A1</small></td><td class="h2">8</td><td class="h2">14</td><td>·</td></tr>
+      <tr><th class="row">client-daemon</th><td>—</td><td class="h3">41</td><td class="h2">10</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>·</td><td class="attn">39<small>R-A1</small></td><td class="attn">60<small>R-A1</small></td><td class="attn">9<small>R-A1</small></td><td class="attn">39<small>R-A1</small></td><td class="attn">25<small>R-A1</small></td></tr>
+      <tr><th class="row">client-session</th><td>—</td><td class="h2">7</td><td class="h1">4</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="attn">18<small>R-A1</small></td><td>·</td><td>—</td><td>—</td><td class="attn">2<small>R-A1</small></td><td>—</td></tr>
+      <tr><th class="row">client-execution</th><td>—</td><td class="h2">14</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="attn">237<small>R-A1</small></td><td>—</td><td>·</td><td class="h2">13</td><td class="attn">11<small>R-A1</small></td><td class="attn">4<small>R-A1</small></td></tr>
+      <tr><th class="row">client-approvals</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="attn">3<small>R-A1</small></td><td>—</td><td>—</td><td>·</td><td>—</td><td>—</td></tr>
+      <tr><th class="row">client-agent-home</th><td>—</td><td class="h1">2</td><td class="h1">1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="attn">28<small>R-A1</small></td><td class="attn">3<small>R-A1</small></td><td class="attn">4<small>R-A1</small></td><td>—</td><td>·</td><td>—</td></tr>
     </table>
-    <p class="foot">Rows import, columns are imported. Value imports only, tests excluded, tracked files only (measure.ts at 346fdc4). Rows sdk-root and columns server, cloud-dataplane, ui-runtime, keys and conformance are left out: no module imports them and sdk-root imports nothing. 23 workspace subpath imports (for example @byok-sdk/protocol/constants and @byok-sdk/core/sealed-payload) do not resolve because their exports point at untracked dist/ files, so their edges are missing. 1 file did not parse: packages/client/src/adapters/pi/official-pi-installation.d.mts. Every model relation except the HTTPS long-poll has a value-import count here.</p>
+    <p class="foot" style="margin:12px 0 0">Rows import, columns are imported. Value imports only, tests excluded, tracked files only (measure.ts at e876f64b3). Rows sdk-root, protocol, core, watch-worker and market-data, and columns sdk-root, cloud-dataplane and conformance, are left out because they have no measured row/column edges here. 252 workspace subpath imports (for example @byok-sdk/protocol/watch and @byok-sdk/core/sqlite-node) do not resolve without built dist/ files, so their edges (including watch-worker outgoing edges) are missing. 2 files did not parse: packages/client/src/adapters/pi/jiti-seed.d.mts, packages/client/src/adapters/pi/official-pi-installation.d.mts.</p>
   </div>
-  <div class="panel" style="left:1200px;top:184px;width:416px">
+  <div class="panel" style="left:1272px;top:184px;width:344px">
     <div class="mono" style="font-size:12px;color:#5A5F68">R-A1 · Medium</div>
     <h3 style="margin:8px 0;font-size:17px">Two-way imports in the device side</h3>
-    <p class="mono" style="margin:0;font-size:12px;line-height:22px;color:#4A4F57">execution ↔ daemon 164 / 42<br>service ↔ daemon 96 / 20<br>agent-home ↔ daemon 18 / 34<br>session ↔ daemon 12 / 34<br>approvals ↔ daemon 3 / 7<br>service ↔ execution 46 / 1<br>execution ↔ agent-home 8 / 1<br>session ↔ agent-home 2 / 1</p>
-    <p class="foot" style="margin:12px 0 0">No two-way import between packages. Every Host-side edge points down the layers.</p>
+    <p class="mono" style="margin:0;font-size:12px;line-height:22px;color:#4A4F57">execution ↔ daemon 237 / 60<br>service ↔ daemon 112 / 25<br>agent-home ↔ daemon 28 / 39<br>session ↔ daemon 18 / 39<br>approvals ↔ daemon 3 / 9<br>service ↔ execution 57 / 4<br>execution ↔ agent-home 11 / 4<br>session ↔ agent-home 2 / 3</p>
+    <p class="foot" style="margin:12px 0 0">No two-way import between packages. Note bot-collaboration imports client-daemon (6), tracked in #3523.</p>
   </div>
-  <div class="panel" style="left:1200px;top:640px;width:416px">
+  <div class="panel" style="left:1272px;top:604px;width:344px">
     <h3 style="margin:0 0 8px;font-size:15px">Who guards these directions</h3>
-    <p style="margin:0;font-size:13px;line-height:22px;color:#4A4F57">Package edges: checked by <span class="mono">scripts/architecture/dependency-graph.mjs</span> against <span class="mono">dependency-baseline.json</span> (bun run test:scripts)<br>Private packages stay unpublished: checked by <span class="mono">bun run check:release-graph</span><br>Edges inside the client package: not checked</p>
+    <p style="margin:0;font-size:13px;line-height:22px;color:#4A4F57">Package edges: checked by <span class="mono">scripts/architecture/dependency-graph.mjs</span> against <span class="mono">dependency-baseline.json</span> (bun run test:scripts)<br>Private packages stay unpublished: checked by <span class="mono">bun run check:release-graph</span><br>Edges inside the client package: not checked (tracked in #3507)</p>
   </div>
 </div>
 </section>
@@ -250,7 +250,7 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
 <section>
 <h2 class="caption">4 · Key sequence</h2>
 <div class="board" style="height:800px">
-  <div class="kicker">BYOK SDK · SEQUENCE · 346fdc4</div>
+  <div class="kicker">BYOK SDK · SEQUENCE · e876f64b3</div>
   <div class="title">Offer admission into the Agent home</div>
   <div class="legend">flow.sdk.offer-home-admission · 4 of 4 selectors proven<br>Orange: device side call · Amber note: side effect or decision</div>
   <div class="lifehead" style="left:224px;top:184px">Execution and<br>runtime adapters</div>
@@ -276,10 +276,10 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
   <div class="elabel" style="left:336px;top:524px">Acquire the execution lease,<br>bind the offer workspace</div>
   <div class="elabel" style="left:336px;top:668px">Count the active Attempts;<br>at the limit, decline</div>
 
-  <div class="note" style="left:704px;top:328px;width:480px">offeredAgentRef → validateAgentRef · <span class="mono">support.ts:404</span></div>
-  <div class="note" style="left:704px;top:400px;width:480px">reserveOfferHome → canonicalHomePath · <span class="mono">offer-admission.ts:88</span></div>
-  <div class="note" style="left:704px;top:544px;width:480px">bindOfferWorkspace → acquireExecution · <span class="mono">offer-workspace.ts:44</span></div>
-  <div class="note" style="left:704px;top:688px;width:480px">countHome → activeAttemptCount · <span class="mono">offer-admission.ts:101</span></div>
+  <div class="note" style="left:704px;top:328px;width:480px">offeredAgentRef → validateAgentRef · <span class="mono">support.ts:483</span></div>
+  <div class="note" style="left:704px;top:400px;width:480px">reserveOfferHome → canonicalHomePath · <span class="mono">offer-admission.ts:107</span></div>
+  <div class="note" style="left:704px;top:544px;width:480px">bindOfferWorkspace → acquireExecution · <span class="mono">offer-workspace.ts:55</span></div>
+  <div class="note" style="left:704px;top:688px;width:480px">countHome → activeAttemptCount · <span class="mono">offer-admission.ts:121</span></div>
   <div class="foot" style="left:1208px;top:552px;width:392px">Then manifest sealing, claim and runtime start.</div>
   <div class="foot" style="left:1208px;top:696px;width:392px">task.decline with agent_home_writer_busy or agent_home_reader_busy, before claim.</div>
   <div class="foot" style="left:64px;top:760px;width:1552px">Step labels are the model flow labels, shortened. Each step is a direct CodeGraph call from the source symbol to the sink symbol. Paths are under packages/client/src/daemon/task-runner/.</div>
@@ -289,19 +289,21 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
 <!-- Board 5: interfaces -->
 <section>
 <h2 class="caption">5 · Interfaces</h2>
-<div class="board" style="height:856px">
-  <div class="kicker">BYOK SDK · PUBLIC SURFACE · 346fdc4</div>
+<div class="board" style="height:880px">
+  <div class="kicker">BYOK SDK · PUBLIC SURFACE · e876f64b3</div>
   <div class="title">Public surface by package</div>
   <div class="legend">Package export subpaths and bins, from each package.json<br>API reports: api-surface/*.d.ts, checked by bun run check:api-surface</div>
-  <div class="panel" style="left:64px;top:184px;width:496px;height:136px"><b>@byok-sdk/protocol</b> <span class="mono foot">protocol</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./constants · ./agent-memory</p></div>
-  <div class="panel" style="left:592px;top:184px;width:496px;height:136px"><b>@byok-sdk/core</b> <span class="mono foot">core</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./sealed-payload</p></div>
-  <div class="panel" style="left:1120px;top:184px;width:496px;height:136px"><b>@byok-sdk/cloud</b> <span class="mono foot">cloud</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">.</p></div>
+  <div class="panel" style="left:64px;top:184px;width:496px;height:136px"><b>@byok-sdk/protocol</b> <span class="mono foot">protocol</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./constants · ./agent-memory · ./extension-preview · ./report-layout · ./report-layout/testing · ./watch</p></div>
+  <div class="panel" style="left:592px;top:184px;width:496px;height:136px"><b>@byok-sdk/core</b> <span class="mono foot">core</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./crypto · ./direct-channel · ./sealed-payload · ./provider-model · ./sqlite-node · ./system-tool</p></div>
+  <div class="panel" style="left:1120px;top:184px;width:496px;height:136px"><b>@byok-sdk/cloud</b> <span class="mono foot">cloud</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./experimental/saas-host</p></div>
   <div class="panel" style="left:64px;top:344px;width:496px;height:136px"><b>@byok-sdk/server</b> <span class="mono foot">server</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./execution-core · ./execution-core/canonical</p></div>
   <div class="panel" style="left:592px;top:344px;width:496px;height:136px"><b>@byok-sdk/cloud-dataplane</b> <span class="mono foot">cloud-dataplane</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. (Node: migrate, Postgres wake) · ./runtime (Worker-safe stores)</p></div>
-  <div class="panel" style="left:1120px;top:344px;width:496px;height:136px"><b>@byok-sdk/ui-runtime</b> <span class="mono foot">ui-runtime</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">.</p></div>
+  <div class="panel" style="left:1120px;top:344px;width:496px;height:136px"><b>@byok-sdk/bot-collaboration</b> <span class="mono foot">bot-collaboration</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./host-kit · ./personal-host · ./rules · ./testing · ./testing/host</p></div>
   <div class="panel" style="left:64px;top:504px;width:496px;height:136px"><b>@byok-sdk/keys</b> <span class="mono foot">keys</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./pi-catalog · ./model-route<br>bin: byok-pi-provider-launcher</p></div>
+  <div class="panel" style="left:592px;top:504px;width:240px;height:136px"><b>@byok-sdk/watch-worker</b> <span class="mono foot">watch-worker</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./inbox · ./custody</p></div>
+  <div class="panel" style="left:848px;top:504px;width:240px;height:136px"><b>@byok-sdk/market-data</b> <span class="mono foot">market-data</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">.</p></div>
   <div class="panel" style="left:1120px;top:504px;width:496px;height:136px"><b>Private, never published</b><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">@byok-sdk/conformance · @byok-sdk/testkit</p></div>
-  <div class="panel" style="left:64px;top:664px;width:1552px;height:136px"><b>@byok-sdk/client</b> <span class="mono foot">client-daemon (exports) · client-service (bins)</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./adapters · ./agent-memory · ./assertion-client · ./mcp-server · ./mcp-server/http · ./packaging · ./testing<br>bins: byok-agent · byok-agent-message-mcp · byok-agent-result-mcp · byok-agent-memory-mcp · byok-agent-team-mcp · byok-pi-durable · byok-pi-prepared · byok-pi-rpc</p></div>
+  <div class="panel" style="left:64px;top:664px;width:1552px;height:152px"><b>@byok-sdk/client</b> <span class="mono foot">client-daemon (exports) · client-service (bins)</span><p class="mono" style="margin:8px 0 0;font-size:12px;line-height:20px">. · ./host-layout · ./adapters · ./adapters/claude · ./adapters/codex · ./adapters/pi · ./adapters/agy · ./adapters/opencode · ./adapters/dsh · ./adapters/grok · ./agent-memory · ./assertion-client · ./mcp-server · ./mcp-server/http · ./packaging · ./testing<br>bins: byok-agent · byok-agent-message-mcp · byok-agent-result-mcp · byok-agent-memory-mcp · byok-mcp-hub · byok-pi-durable · byok-pi-prepared · byok-pi-rpc</p></div>
 </div>
 </section>
 
@@ -309,21 +311,21 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
 <section>
 <h2 class="caption">6 · Remarks</h2>
 <div class="board" style="height:792px">
-  <div class="kicker">BYOK SDK · REMARKS · 346fdc4 · observations only; not scheduled work</div>
+  <div class="kicker">BYOK SDK · REMARKS · e876f64b3 · observations only; not scheduled work</div>
   <div class="title">Remarks · 4</div>
   <div class="legend"><span class="swatch" style="background:#B42318"></span>High · correctness or security boundary<span class="swatch" style="background:#B7791F"></span>Medium · structural burden<span class="swatch" style="background:#9AA0A8"></span>Low · naming and cleanup</div>
   <div class="remarks" style="left:64px;top:184px;width:1552px">
     <div class="remark medium">
       <div class="meta">R-A1 · Medium · structure <span class="tag">#1099</span></div>
       <h3>The device daemon remainder is a two-way import hub</h3>
-      <p>client-daemon holds 68.0k LOC in 375 files. It imports and is imported by every client component: execution 164 / 42, service 96 / 20, Agent home 18 / 34, session 12 / 34. No component builds or tests without it. Direction: continue the client layering and the TaskRunner reducer split in <a href="https://github.com/Ancienttwo/byok-sdk/issues/1099">#1099</a>.</p>
-      <div class="ref">packages/client/src/daemon/create-daemon.ts:850</div>
+      <p>client-daemon holds 99.1k LOC in 366 files. It imports and is imported by every client component: execution 237 / 60, service 112 / 25, Agent home 28 / 39, session 18 / 39. No component builds or tests without it. Direction: continue the client layering and the TaskRunner reducer split in <a href="https://github.com/aimpact-inc/byok-sdk/issues/1099">#1099</a> and <a href="https://github.com/aimpact-inc/byok-sdk/issues/3522">#3522</a>.</p>
+      <div class="ref">packages/client/src/daemon/create-daemon.ts:1</div>
     </div>
     <div class="remark medium">
       <div class="meta">R-A2 · Medium · coverage <span class="tag">needs owner decision</span></div>
-      <h3>74.0k LOC outside packages/** has no model owner</h3>
-      <p>212 tracked code files are unassigned: the api-surface/*.d.ts API reports (client.d.ts alone is 14.4k), the examples/ reference Hosts, and the scripts/ release, CI and API-surface checks. Direction: decide whether examples and release tooling become capabilities with their own contract files, or stay outside the model.</p>
-      <div class="ref">api-surface/client.d.ts:1</div>
+      <h3>64.9k LOC outside modeled packages has no model owner</h3>
+      <p>200 tracked code files are unassigned: the api-surface/*.d.ts API reports (protocol.d.ts alone is 9.1k), the non-desktop examples/ reference Hosts, and the scripts/ release, CI and API-surface checks. Direction: decide whether remaining examples and release tooling become capabilities with their own contract files, or stay outside the model.</p>
+      <div class="ref">api-surface/protocol.d.ts:1</div>
     </div>
     <div class="remark">
       <div class="meta">R-A4 · Low · projection <span class="tag">needs owner decision</span></div>
@@ -341,106 +343,393 @@ table.matrix { border-collapse: separate; border-spacing: 4px; font-size: 13px; 
 </div>
 </section>
 
+<!-- Board 8: module documents -->
+<section>
+<h2 class="caption">8 · Module documents</h2>
+<div class="board" style="height:820px">
+  <div class="kicker">BYOK SDK · DOCUMENTS · e876f64b3</div>
+  <div class="title">Module documents · 19</div>
+  <div class="legend">Every capability document covered by each map module<br>Relative links from docs/architecture/</div>
+  <div class="docs-grid" style="left:64px;top:184px;width:1552px">
+    <div class="doc-card" data-module="sdk-root"><b>SDK Root</b><span class="mono foot">sdk-root</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="desktop-bot-app"><b>Desktop Bot app</b><span class="mono foot">desktop-bot-app</span><div><a href="modules/desktop/desktop-bot-app.md">desktop/desktop-bot-app.md</a></div></div>
+    <div class="doc-card" data-module="server"><b>Embedded server</b><span class="mono foot">server</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="cloud-dataplane"><b>Hosted data plane</b><span class="mono foot">cloud-dataplane</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="bot-collaboration"><b>Bot collaboration</b><span class="mono foot">bot-collaboration</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="cloud"><b>Coordination kernel</b><span class="mono foot">cloud</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="protocol"><b>Wire protocol</b><span class="mono foot">protocol</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="core"><b>Platform contracts</b><span class="mono foot">core</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="watch-worker"><b>Watch Worker template</b><span class="mono foot">watch-worker</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="market-data"><b>Device-local market data</b><span class="mono foot">market-data</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="keys"><b>Provider key custody</b><span class="mono foot">keys</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="conformance"><b>Composition conformance</b><span class="mono foot">conformance</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="testkit"><b>Device simulator</b><span class="mono foot">testkit</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="client-service"><b>Install, service, diagnostics</b><span class="mono foot">client-service</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="client-daemon"><b>Device daemon</b><span class="mono foot">client-daemon</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="client-session"><b>Device access and session</b><span class="mono foot">client-session</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="client-execution"><b>Execution and adapters</b><span class="mono foot">client-execution</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="client-approvals"><b>Approvals, tool authorization</b><span class="mono foot">client-approvals</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+    <div class="doc-card" data-module="client-agent-home"><b>Agent home, local storage</b><span class="mono foot">client-agent-home</span><div><a href="modules/sdk/sdk-root.md">sdk/sdk-root.md</a></div></div>
+  </div>
+</div>
+</section>
+
 </main>
 <script type="application/json" id="archimap-meta">
 {
   "schema": "archimap/v1",
   "project": "BYOK SDK",
-  "base": "346fdc4",
-  "generated": "2026-11-02",
-  "sources": [".archcontext/model", "docs/architecture/.projection-manifest.json", "measure.ts archimap-measure/v1", "packages/*/package.json"],
-  "boards": ["overview", "dependencies", "sequence", "interfaces", "remarks"],
+  "base": "e876f64b3",
+  "generated": "2026-12-24",
+  "sources": [
+    ".archcontext/model",
+    "docs/architecture/.projection-manifest.json",
+    "measure.ts archimap-measure/v1",
+    "packages/*/package.json"
+  ],
+  "boards": [
+    "overview",
+    "dependencies",
+    "sequence",
+    "interfaces",
+    "remarks",
+    "documents"
+  ],
   "modules": [
-    { "id": "sdk-root", "label": "SDK Root", "include": ["packages/*"], "exclude": [], "nodes": ["capability.sdk.sdk-root"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "protocol", "label": "Wire protocol", "include": ["packages/protocol/**"], "exclude": [], "nodes": ["module.sdk.protocol"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "core", "label": "Platform contracts", "include": ["packages/core/**"], "exclude": [], "nodes": ["module.sdk.core"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "cloud", "label": "Coordination kernel", "include": ["packages/cloud/**"], "exclude": [], "nodes": ["module.sdk.cloud"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "server", "label": "Embedded server", "include": ["packages/server/**"], "exclude": [], "nodes": ["module.sdk.server"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "cloud-dataplane", "label": "Hosted data plane", "include": ["packages/cloud-dataplane/**"], "exclude": [], "nodes": ["module.sdk.cloud-dataplane"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "ui-runtime", "label": "Timeline projection", "include": ["packages/ui-runtime/**"], "exclude": [], "nodes": ["module.sdk.ui-runtime"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "keys", "label": "Provider key custody", "include": ["packages/keys/**"], "exclude": [], "nodes": ["module.sdk.keys"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "conformance", "label": "Composition conformance", "include": ["packages/conformance/**"], "exclude": [], "nodes": ["module.sdk.conformance"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "testkit", "label": "Device simulator", "include": ["packages/testkit/**"], "exclude": [], "nodes": ["module.sdk.testkit"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "client-session", "label": "Device access and session", "include": [
-      "packages/client/src/daemon/auth-manager.ts",
-      "packages/client/src/daemon/connection-manager.ts",
-      "packages/client/src/daemon/long-poll-transport.ts",
-      "packages/client/src/daemon/http-client.ts",
-      "packages/client/src/daemon/cursor-store.ts",
-      "packages/client/src/daemon/replay-cursor.ts",
-      "packages/client/src/daemon/journal/**",
-      "packages/client/src/daemon/presence-publisher.ts",
-      "packages/client/src/daemon/deterministic-jitter.ts",
-      "packages/client/src/daemon/device-credential-store.ts",
-      "packages/client/src/daemon/device-credential-provider.ts",
-      "packages/client/src/daemon/device-keys.ts",
-      "packages/client/src/daemon/device-proof-signer.ts",
-      "packages/client/src/daemon/device-assertion-signer.ts"
-    ], "exclude": [], "nodes": ["component.sdk.client-session"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "client-execution", "label": "Execution and runtime adapters", "include": [
-      "packages/client/src/daemon/task-runner.ts",
-      "packages/client/src/daemon/task-runner/**",
-      "packages/client/src/daemon/runtime-start.ts",
-      "packages/client/src/daemon/startup-ownership.ts",
-      "packages/client/src/daemon/owned-process-ledger.ts",
-      "packages/client/src/adapters/**",
-      "packages/client/src/runtime/**"
-    ], "exclude": [], "nodes": ["component.sdk.client-execution"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "client-approvals", "label": "Approvals and tool authorization", "include": [
-      "packages/client/src/daemon/approvals.ts",
-      "packages/client/src/tool-authorization.ts",
-      "packages/client/src/tool-authorization-ipc.ts"
-    ], "exclude": [], "nodes": ["component.sdk.client-approvals"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "client-agent-home", "label": "Agent home and local storage", "include": [
-      "packages/client/src/agent-home.ts",
-      "packages/client/src/agent-home-readers.ts",
-      "packages/client/src/agent-home-reader-retention.ts",
-      "packages/client/src/daemon/store.ts",
-      "packages/client/src/daemon/host-layout.ts",
-      "packages/client/src/daemon/retention/**"
-    ], "exclude": [], "nodes": ["component.sdk.client-agent-home"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "client-service", "label": "Install, service and diagnostics", "include": [
-      "packages/client/src/bin/**",
-      "packages/client/src/lifecycle/**",
-      "packages/client/src/diagnostics/**",
-      "packages/client/src/login-shell-environment.ts"
-    ], "exclude": [], "nodes": ["component.sdk.client-service"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] },
-    { "id": "client-daemon", "label": "Device daemon", "include": ["packages/client/**"], "exclude": [
-      "packages/client/src/daemon/auth-manager.ts",
-      "packages/client/src/daemon/connection-manager.ts",
-      "packages/client/src/daemon/long-poll-transport.ts",
-      "packages/client/src/daemon/http-client.ts",
-      "packages/client/src/daemon/cursor-store.ts",
-      "packages/client/src/daemon/replay-cursor.ts",
-      "packages/client/src/daemon/journal/**",
-      "packages/client/src/daemon/presence-publisher.ts",
-      "packages/client/src/daemon/deterministic-jitter.ts",
-      "packages/client/src/daemon/device-credential-store.ts",
-      "packages/client/src/daemon/device-credential-provider.ts",
-      "packages/client/src/daemon/device-keys.ts",
-      "packages/client/src/daemon/device-proof-signer.ts",
-      "packages/client/src/daemon/device-assertion-signer.ts",
-      "packages/client/src/daemon/task-runner.ts",
-      "packages/client/src/daemon/task-runner/**",
-      "packages/client/src/daemon/runtime-start.ts",
-      "packages/client/src/daemon/startup-ownership.ts",
-      "packages/client/src/daemon/owned-process-ledger.ts",
-      "packages/client/src/adapters/**",
-      "packages/client/src/runtime/**",
-      "packages/client/src/daemon/approvals.ts",
-      "packages/client/src/tool-authorization.ts",
-      "packages/client/src/tool-authorization-ipc.ts",
-      "packages/client/src/agent-home.ts",
-      "packages/client/src/agent-home-readers.ts",
-      "packages/client/src/agent-home-reader-retention.ts",
-      "packages/client/src/daemon/store.ts",
-      "packages/client/src/daemon/host-layout.ts",
-      "packages/client/src/daemon/retention/**",
-      "packages/client/src/bin/**",
-      "packages/client/src/lifecycle/**",
-      "packages/client/src/diagnostics/**",
-      "packages/client/src/login-shell-environment.ts"
-    ], "nodes": ["module.sdk.client"], "docs": ["docs/architecture/modules/sdk/sdk-root.md"] }
+    {
+      "id": "sdk-root",
+      "label": "SDK Root",
+      "include": [
+        "packages/*"
+      ],
+      "exclude": [],
+      "nodes": [
+        "capability.sdk.sdk-root"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "protocol",
+      "label": "Wire protocol",
+      "include": [
+        "packages/protocol/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.protocol"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "core",
+      "label": "Platform contracts",
+      "include": [
+        "packages/core/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.core"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "cloud",
+      "label": "Coordination kernel",
+      "include": [
+        "packages/cloud/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.cloud"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "server",
+      "label": "Embedded server",
+      "include": [
+        "packages/server/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.server"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "cloud-dataplane",
+      "label": "Hosted data plane",
+      "include": [
+        "packages/cloud-dataplane/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.cloud-dataplane"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "keys",
+      "label": "Provider key custody",
+      "include": [
+        "packages/keys/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.keys"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "conformance",
+      "label": "Composition conformance",
+      "include": [
+        "packages/conformance/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.conformance"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "testkit",
+      "label": "Device simulator",
+      "include": [
+        "packages/testkit/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.testkit"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "client-session",
+      "label": "Device access and session",
+      "include": [
+        "packages/client/src/daemon/auth-manager.ts",
+        "packages/client/src/daemon/connection-manager.ts",
+        "packages/client/src/daemon/long-poll-transport.ts",
+        "packages/client/src/daemon/http-client.ts",
+        "packages/client/src/daemon/cursor-store.ts",
+        "packages/client/src/daemon/replay-cursor.ts",
+        "packages/client/src/daemon/journal/**",
+        "packages/client/src/daemon/presence-publisher.ts",
+        "packages/client/src/daemon/deterministic-jitter.ts",
+        "packages/client/src/daemon/device-credential-store.ts",
+        "packages/client/src/daemon/device-credential-provider.ts",
+        "packages/client/src/daemon/device-keys.ts",
+        "packages/client/src/daemon/device-proof-signer.ts",
+        "packages/client/src/daemon/device-assertion-signer.ts"
+      ],
+      "exclude": [],
+      "nodes": [
+        "component.sdk.client-session"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "client-execution",
+      "label": "Execution and runtime adapters",
+      "include": [
+        "packages/client/src/daemon/task-runner.ts",
+        "packages/client/src/daemon/task-runner/**",
+        "packages/client/src/daemon/runtime-start.ts",
+        "packages/client/src/daemon/startup-ownership.ts",
+        "packages/client/src/daemon/owned-process-ledger.ts",
+        "packages/client/src/adapters/**",
+        "packages/client/src/runtime/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "component.sdk.client-execution"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "client-approvals",
+      "label": "Approvals and tool authorization",
+      "include": [
+        "packages/client/src/daemon/approvals.ts",
+        "packages/client/src/tool-authorization.ts",
+        "packages/client/src/tool-authorization-ipc.ts"
+      ],
+      "exclude": [],
+      "nodes": [
+        "component.sdk.client-approvals"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "client-agent-home",
+      "label": "Agent home and local storage",
+      "include": [
+        "packages/client/src/agent-home.ts",
+        "packages/client/src/agent-home-readers.ts",
+        "packages/client/src/agent-home-reader-retention.ts",
+        "packages/client/src/daemon/store.ts",
+        "packages/client/src/daemon/host-layout.ts",
+        "packages/client/src/daemon/retention/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "component.sdk.client-agent-home"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "client-service",
+      "label": "Install, service and diagnostics",
+      "include": [
+        "packages/client/src/bin/**",
+        "packages/client/src/lifecycle/**",
+        "packages/client/src/diagnostics/**",
+        "packages/client/src/login-shell-environment.ts"
+      ],
+      "exclude": [],
+      "nodes": [
+        "component.sdk.client-service"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "client-daemon",
+      "label": "Device daemon",
+      "include": [
+        "packages/client/**"
+      ],
+      "exclude": [
+        "packages/client/src/daemon/auth-manager.ts",
+        "packages/client/src/daemon/connection-manager.ts",
+        "packages/client/src/daemon/long-poll-transport.ts",
+        "packages/client/src/daemon/http-client.ts",
+        "packages/client/src/daemon/cursor-store.ts",
+        "packages/client/src/daemon/replay-cursor.ts",
+        "packages/client/src/daemon/journal/**",
+        "packages/client/src/daemon/presence-publisher.ts",
+        "packages/client/src/daemon/deterministic-jitter.ts",
+        "packages/client/src/daemon/device-credential-store.ts",
+        "packages/client/src/daemon/device-credential-provider.ts",
+        "packages/client/src/daemon/device-keys.ts",
+        "packages/client/src/daemon/device-proof-signer.ts",
+        "packages/client/src/daemon/device-assertion-signer.ts",
+        "packages/client/src/daemon/task-runner.ts",
+        "packages/client/src/daemon/task-runner/**",
+        "packages/client/src/daemon/runtime-start.ts",
+        "packages/client/src/daemon/startup-ownership.ts",
+        "packages/client/src/daemon/owned-process-ledger.ts",
+        "packages/client/src/adapters/**",
+        "packages/client/src/runtime/**",
+        "packages/client/src/daemon/approvals.ts",
+        "packages/client/src/tool-authorization.ts",
+        "packages/client/src/tool-authorization-ipc.ts",
+        "packages/client/src/agent-home.ts",
+        "packages/client/src/agent-home-readers.ts",
+        "packages/client/src/agent-home-reader-retention.ts",
+        "packages/client/src/daemon/store.ts",
+        "packages/client/src/daemon/host-layout.ts",
+        "packages/client/src/daemon/retention/**",
+        "packages/client/src/bin/**",
+        "packages/client/src/lifecycle/**",
+        "packages/client/src/diagnostics/**",
+        "packages/client/src/login-shell-environment.ts"
+      ],
+      "nodes": [
+        "module.sdk.client"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "bot-collaboration",
+      "label": "Bot collaboration",
+      "include": [
+        "packages/bot-collaboration/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.bot-collaboration"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "market-data",
+      "label": "Device-local market data",
+      "include": [
+        "packages/market-data/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.market-data"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "watch-worker",
+      "label": "Watch Worker template",
+      "include": [
+        "packages/watch-worker/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "module.sdk.watch-worker"
+      ],
+      "docs": [
+        "docs/architecture/modules/sdk/sdk-root.md"
+      ]
+    },
+    {
+      "id": "desktop-bot-app",
+      "label": "Desktop Bot app",
+      "include": [
+        "examples/desktop-bot-app/**"
+      ],
+      "exclude": [],
+      "nodes": [
+        "capability.desktop.desktop-bot-app",
+        "component.desktop.bridge",
+        "component.desktop.host",
+        "component.desktop.nsh-app",
+        "component.desktop.shell"
+      ],
+      "docs": [
+        "docs/architecture/modules/desktop/desktop-bot-app.md"
+      ]
+    }
   ]
 }
 </script>

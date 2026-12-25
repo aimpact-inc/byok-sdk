@@ -104,9 +104,8 @@ const SELECT_COLUMNS =
  *   availability risk. Retirement moves the pending rows to `expired` and
  *   leaves the stream row, so the dead-letter floor keeps its meaning.
  * - `agent_memory_projection_head` / `…_metering_receipt` — keyed by
- *   `(tenant_id, agent_id)`; `device_id` is provenance, not identity. Erasing
- *   a head has its OWN protocol (0014's epoch fence), and bypassing it would
- *   let a stale writer re-enter under a lower epoch.
+ *   `(tenant_id, agent_id)`; `device_id` is provenance, not identity. Nothing
+ *   writes them any more, and tenant erasure deletes what is left.
  * - `device_assertion_replay` — the single-use ledger for device and task
  *   assertions. It is a deny-list: deleting an entry can only re-admit an
  *   assertion that was already spent, and re-registering the same id with the
@@ -164,7 +163,7 @@ export async function registerDeviceOnClient(
   now: string,
 ): Promise<DeviceRegistrationResult> {
   // Re-pairing an existing device replaces its registration in place rather
-  // than creating a second row, matching the in-memory reference. `revoked`
+  // than creating a second row, matching the SQLite directory. `revoked`
   // resets because a fresh pairing IS a new grant.
   //
   // With a machine identity present this is SEVERAL statements — delete this
@@ -355,7 +354,7 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
   async readiness(tenant: TenantId, _presence: PresenceStore): Promise<TenantReadiness> {
     // One tenant-scoped aggregate over durable devices and the latest live
     // presence row. The presence parameter keeps the port shape identical to
-    // the reference implementation; SQL is the set-wise authority here.
+    // the SQLite directory; SQL is the set-wise authority here.
     const result = await this.#pool.query<{
       device_id: string;
       product_id: string;

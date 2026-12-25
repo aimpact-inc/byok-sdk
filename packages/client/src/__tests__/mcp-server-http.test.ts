@@ -275,14 +275,14 @@ describe('HTTP admission, bounds and cleanup', () => {
     expect(callTool).not.toHaveBeenCalled();
   });
 
-  it('closes the session instead of sending a partial oversized response', async () => {
+  it('answers an oversized result with a tool error and keeps the session', async () => {
     const server = await host({ maxOutboundFrameBytes: 1024,
       callTool: async () => ({ content: [{ type: 'text', text: 'x'.repeat(2048) }] }) });
     const session = await initialize(server);
     const response = await post(server, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'echo' } }, session);
-    expect(response.status).toBe(503);
-    expect(await response.text()).toBe('MCP session closed');
-    expect((await post(server, { jsonrpc: '2.0', id: 2, method: 'ping' }, session)).status).toBe(404);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id: 1, result: { isError: true, content: [{ text: expect.stringContaining('1024-byte limit') }] } });
+    expect((await post(server, { jsonrpc: '2.0', id: 2, method: 'ping' }, session)).status).toBe(200);
   });
 
   it('keeps an in-flight response bound to its original call on duplicate IDs', async () => {

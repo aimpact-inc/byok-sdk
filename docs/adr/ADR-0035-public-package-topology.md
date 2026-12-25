@@ -10,6 +10,7 @@ appliesTo:
 > **来源**：owner 于 2026-09-05 追问 WP3B 为何没有减少 package，并批准独立的 `public package topology` 裁决；事实基线为 `main@f1eed3d3227c20f057111e27c459d2dda2175879`。
 > **关联**：ADR-032、`docs/researches/2026-09-03_architecture-review.md` §6/§8、`docs/researches/evidence/2026-09-03-architecture-review/track-opus.md` O1、`docs/researches/2026-09-03_wp3b-coordination-kernel-design-packet.md`。
 > **范围**：本 ADR 只决定 steady-state public package topology；不授权删除目录、改 manifest/lockfile、发布、下游迁移或 npm registry mutation。
+> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：决定 1，`server` 要不要独立成包。改完之前本文仍是现状。
 
 ## Context
 

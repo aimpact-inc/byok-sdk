@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   ByokCloudError,
-  createInMemoryByokCloud,
   createInProcessTaskEventsWake,
   isCloudError,
   replayApprovalTimeline,
@@ -17,6 +16,7 @@ import {
 import { tenantId } from '@byok-sdk/core';
 import { createEnvelope, PROTOCOL_VERSION, type AgentEventOrUnknown, type Envelope } from '@byok-sdk/protocol';
 import { TaskEventRelay } from '../relay';
+import { createSqliteByokCloud } from './cloud/support/sqlite-cloud';
 import { readTaskEvents, type ActivityLogPosition, type TaskEventFacts, type TaskEventSources } from '../task-events';
 import {
   createByokServer,
@@ -104,7 +104,7 @@ describe('ByokServer.tasks.events', () => {
   });
 
   async function start(options: Partial<CreateByokServerOptions> = {}): Promise<{ byok: ByokServer; daemon: FakeLongPollDaemon }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 150, ...options });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 150, ...options });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;
@@ -174,12 +174,13 @@ describe('ByokServer.tasks.events', () => {
 
   it('preserves exact cloud.read* -> replay* snapshot semantics for empty, bounded-eviction, and settled approval tasks', async () => {
     const instance = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: PRODUCT_ID,
       longPollHoldMs: 50,
       rateLimit: { messagesPerSecond: 1000, burst: 500 },
     });
     byok = instance;
-    const { cloud, core } = createInMemoryByokCloud({ instanceProductId: PRODUCT_ID });
+    const { cloud, core } = createSqliteByokCloud({ instanceProductId: PRODUCT_ID });
     const cloudTenant = tenantId(`product:${PRODUCT_ID}`);
     await core.quota.writeEntitlement(cloudTenant, {
       version: 1n,
@@ -443,7 +444,7 @@ describe('ByokServer.tasks.events', () => {
   });
 
   it('releases a pending read on return(), for tasks.events and TaskHandle.events()', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 150 });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 150 });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;
@@ -490,7 +491,7 @@ describe('ByokServer.tasks.events', () => {
   });
 
   it('relays child attribution and lifecycle unchanged through both task event feeds', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 150 });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 150 });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;

@@ -25,9 +25,9 @@ const server = createByokServer({
 await server.close();
 ```
 
-Omit `storage` for process-local memory. Explicit SQLite storage fails closed
-if the file cannot be opened; it does not fall back to memory. The Host closes
-its HTTP listener separately.
+`storage` is required, and `sqlite` is its only kind. Construction fails if the
+file cannot be opened. A test that needs no restart can pass `path: ':memory:'`.
+The Host closes its HTTP listener separately.
 
 ## Identity-stable loopback listener
 
@@ -156,8 +156,8 @@ Devices send envelopes to `POST /byok/messages` and receive them through
 A held poll subscribes to a `MailboxWake` before reading the durable mailbox.
 A committed append wakes the poll so it can read and return available
 envelopes. With nothing to deliver, it waits up to `longPollHoldMs` (default
-50 seconds). The server composes the in-process wake automatically for both
-memory and SQLite; `createByokServer` needs no mailbox-wake option.
+50 seconds). The server composes the in-process wake itself; `createByokServer`
+needs no mailbox-wake option.
 
 Hints do not carry message authority. Lost hints trigger another read after the
 wake port's default five-second fallback, bounded by the remaining hold time.
@@ -209,7 +209,7 @@ if a task accepted it but the device has yet to download it.
 
 ## Storage
 
-State is in memory by default. `storage: { kind: 'sqlite', path }` persists:
+`storage: { kind: 'sqlite', path }` persists:
 
 - the device directory (enrollment and authenticated capabilities);
 - request receipts;
@@ -220,10 +220,10 @@ State is in memory by default. `storage: { kind: 'sqlite', path }` persists:
 - each task's activity log (progress and plaintext artifacts), bounded at 1,000
   entries and 4 MiB per task, so a `readActivity` or `tasks.events` cursor
   resumes after a restart;
+- one-shot wakes (`server.wakes`);
 - objects and blobs.
 
-Everything else stays in the process and is lost on restart, in SQLite mode as
-well: device presence, `TaskHandle` promises and the task-event wake-ups, the
+Everything else stays in the process and is lost on restart: device presence, `TaskHandle` promises and the task-event wake-ups, the
 inbound dedup, nonces, Agent egress receipt readback
 (`egress.get`), unredeemed pairing codes, storage quota accounting,
 and the token signing key when you do not pass `tokenSigner`.
@@ -277,25 +277,22 @@ owners have stopped. The current SDK neither opens nor deletes that file.
 A restart is `await server.close()`, or a crash, followed by `createByokServer`
 on the same file (see [Shutdown](#shutdown)).
 
-With SQLite storage and no stable `tokenSigner`, a restart makes every
+With no stable `tokenSigner`, a restart makes every
 outstanding access token invalid. Each daemon gets one `401`, renews its token
 through `POST /byok/challenge` and `POST /byok/token` against the persisted
 device directory, and continues; no re-pairing is needed. A device reads as
 connected again at its next poll.
 
-SQLite also keeps unexpired approval requests and resolutions. Reopening does
+The file also keeps unexpired approval requests and resolutions. Reopening does
 not extend their expiry (default ten minutes since the last new observation).
 `tasks.get`, stats and `tasks.events(taskId, { from: 'state' })` read the same
 stored timeline. Expired requests are not restored or silently approved.
 
-What a restart does not keep:
-
-- `TaskHandle` promises and event subscriptions. Provider processes run on
-  devices; recover server coordination after restart with `tasks.offer(taskId)`
-  and `tasks.get(taskId)` (see
-  [Persistent host request identity](#persistent-host-request-identity));
-- with memory storage, everything, including enrollment: devices must pair
-  again.
+A restart does not keep `TaskHandle` promises and event subscriptions, or the
+other process state listed under [Storage](#storage). Provider processes run on
+devices; recover server coordination after restart with `tasks.offer(taskId)`
+and `tasks.get(taskId)` (see
+[Persistent host request identity](#persistent-host-request-identity)).
 
 ## Device presence
 
@@ -328,8 +325,7 @@ returns thirteen ordered step results and emits `maintenance.completed`, or
 step results; one with `errorCode` means the pass itself could not return a report.
 
 The `proofReceipts` step deletes used device-proof request ids recorded more
-than 24 hours ago, with SQLite and memory storage alike; within that window a
-`requestId` stays single-use.
+than 24 hours ago; within that window a `requestId` stays single-use.
 
 The `tasks` step archives a terminal task 90 days after it ended
 (`terminalTaskArchiveMs`, at least the unacked plus dead-letter mailbox
@@ -377,7 +373,7 @@ is off by default.
   pending approvals keep their AwaitApproval projection until resolution or
   expiry. Nothing is scanned at startup.
 - `envelopesIn`, `dedupDrops`, `rateLimitEvents`: counted since this server
-  instance was created. They reset on every reopen, SQLite mode included.
+  instance was created. They reset on every reopen.
 - `inboundRefusals`: one counter per reason in `INBOUND_REFUSAL_REASONS`
   (exported by `@byok-sdk/cloud`), all present and zero-filled. Each inbound
   envelope the gate refuses increments its reason. Counted since creation and
@@ -431,7 +427,7 @@ releases held HTTP polls.
 
 Only the embedded server has this queue; hosted `@byok-sdk/cloud` has no routine
 timer. Cron/periodic rules and execution/occurrence ledgers remain Host-owned.
-Memory storage loses wakes on exit; use SQLite for restart-safe routines.
+Queued wakes are in the SQLite file and survive a restart.
 
 ```ts
 const server = createByokServer({

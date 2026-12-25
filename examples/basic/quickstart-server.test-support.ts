@@ -7,14 +7,14 @@ const exampleDir = path.dirname(fileURLToPath(import.meta.url));
 const STOP_DEADLINE_MS = 5_000;
 
 /** Start the unmodified `server.ts` with the example's tsx and resolve its listening URL. */
-export function startExampleServer(storage: { BYOK_STORE?: string; BYOK_SQLITE_PATH?: string } = {}): Promise<{ child: ChildProcess; url: string }> {
+export function startExampleServer(storage: { BYOK_SQLITE_PATH: string }): Promise<{ child: ChildProcess; url: string }> {
   // PORT 0 is ephemeral, so parallel CI runs never collide on 8787.
   // tsx is loaded with --import rather than through its CLI wrapper: the wrapper
   // re-sends a signal when the child does not confirm it within 30 ms, which
   // kills a server that is shutting down gracefully (exit 143) on a loaded runner.
   const child = spawn(process.execPath, ['--import', 'tsx', 'server.ts'], {
     cwd: exampleDir,
-    env: { ...process.env, PORT: '0', BYOK_STORE: undefined, BYOK_EXAMPLE_PRODUCT_ID: undefined, ...storage },
+    env: { ...process.env, PORT: '0', BYOK_EXAMPLE_PRODUCT_ID: undefined, ...storage },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   return new Promise((resolve, reject) => {

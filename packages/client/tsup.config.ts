@@ -55,8 +55,6 @@ export default defineConfig({
     'src/bin/byok-agent-result-mcp.ts',
     'src/bin/byok-agent-memory-mcp.ts',
     'src/bin/byok-agent-memory-describe.ts',
-    'src/bin/byok-mcp-hub.ts',
-    'src/bin/mcp-hub-runtime.ts',
     'src/runtime-detection.ts',
     'src/login-shell-environment.ts',
   ],
@@ -126,7 +124,7 @@ export default defineConfig({
   // non-win32 install (where the addon may be absent) never has it inlined,
   // and so the win32 branch loads the host's own prebuilt addon.
   external: [
-    'koffi', '#byok-mcp-hub-runtime', '#byok-npm-acp', '#byok-npm-child', '#byok-npm-claude', '#byok-npm-codex', '#byok-npm-dsh', '#byok-npm-opencode', '#byok-pi-runtime-host', '#byok-pi-todo-runtime',
+    'koffi', '#byok-npm-acp', '#byok-npm-child', '#byok-npm-claude', '#byok-npm-codex', '#byok-npm-dsh', '#byok-npm-opencode', '#byok-pi-runtime-host', '#byok-pi-todo-runtime',
     /^typebox(?:\/|$)/,
     'undici',
   ],

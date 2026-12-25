@@ -14,6 +14,7 @@ appliesTo:
 >
 > **状态图例**：`Accepted (owner-delegated 2026-09-03)` = 裁决已定，实施进度看各 WP；`Supersedes ADR-0NN` = 同一议题上取代既有 Accepted 裁定，取代理由必须给出审查报告出处。
 > **本文件不改变**：`docs/spec.md`（WP0 并发持有），也不宣称任何条款已在代码里落地。所有 `file:line` 是 `main@4cc765f` 树上复核过的当前状态，用来标定「今天违反本裁定的位置」，不是实施说明。
+> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：ADR-026，Agent、Run、Attempt 和 Installation 的叫法。改完之前本文仍是现状。
 
 ---
 
@@ -139,7 +140,7 @@ appliesTo:
 **Context**　review §2、§7 V4、§8 WP3B、§13：`packages/server/src/hub.ts` 2,639 行自带 pairing / auth / task / terminal / cancellation 状态机，零处 import `@byok-sdk/cloud`（`packages/server/src/index.ts:139` 的注释本身承认 production durability 属于 cloud stores），公开工厂是 `packages/server/src/index.ts:203` 的 `createByokServer`。WS 只有 server 与 daemon 两处引用（`packages/server/src/ws-server.ts:9`、`packages/client/src/daemon/url.ts:15`）。
 
 **Decision**
-- `@byok-sdk/server` 必须成为 `@byok-sdk/cloud` 同一 async domain kernel 的 embedded façade，附带 in-memory/SQLite 异步 stores。pairing、capability admission、offer reservation、inbound ownership、cancellation、first-terminal-wins、message side-effect admission 这七项语义必须只有一份实现。
+- `@byok-sdk/server` 必须成为 `@byok-sdk/cloud` 同一 async domain kernel 的 embedded façade，附带 SQLite 异步 stores（内存版已由 [#3505](https://github.com/aimpact-inc/byok-sdk/issues/3505) 删除）。pairing、capability admission、offer reservation、inbound ownership、cancellation、first-terminal-wins、message side-effect admission 这七项语义必须只有一份实现。
 - `hub.ts` 的独立状态机必须删除；`TaskHandle` 必须降为对统一 store / read model 的便利 façade，禁止持有第二套 task state。
 - WS server 与 daemon WS transport 必须删除（消费者审计已回证无消费者，review §13）。低延迟需求只允许另加非权威的 SSE wake hint，不得成为第二条语义通道。
 - 这一收敛必须先于任何 v2 代码落地；v1 characterization tests 必须在收敛前后全过。

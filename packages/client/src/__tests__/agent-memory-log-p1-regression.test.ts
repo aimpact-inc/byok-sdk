@@ -9,11 +9,8 @@ import { AgentHomeManager } from '../agent-home';
 import {
   AGENT_MEMORY_AUDIT_FILENAME,
   AGENT_MEMORY_MAX_LOCAL_LOG_BYTES,
-  AGENT_MEMORY_OUTBOX_FILENAME,
-  AgentMemoryRedactedOutbox,
   AgentMemoryService,
   isAgentMemorySecureFilesystemAvailable,
-  snapshotAndProjectAgentMemory,
   type AgentMemoryTaskContext,
 } from '../daemon/agent-memory';
 import type { AgentMemoryFilesystem, AgentMemoryFilesystemFileState, AgentMemoryWalk } from '../daemon/agent-memory-filesystem';
@@ -100,15 +97,6 @@ describe('Agent memory local log P1 regressions', () => {
     } finally { await release(); }
   });
 
-  itWithNativeDescriptors('rejects a concurrently replaced native redacted outbox state', async () => {
-    const { context, release } = await memory();
-    try {
-      const outbox = await AgentMemoryRedactedOutbox.open(context, { grantRef: 'grant-native-p1', writerEpoch: 1, policyRevision: 'policy-native-p1' });
-      await fs.writeFile(path.join(context.canonicalHome, '.byok', AGENT_MEMORY_OUTBOX_FILENAME), 'x'.repeat(MAX_LOCAL_LOG_BYTES), { mode: 0o600 });
-      await expect(outbox.append(new Uint8Array([1]))).rejects.toThrow('revision conflict');
-    } finally { await release(); }
-  });
-
   it('returns a metadata-only warning when audit persistence fails after a source replacement', async () => {
     const filesystem = new BoundedFilesystem({
       filePath: `.byok/${AGENT_MEMORY_AUDIT_FILENAME}`,
@@ -123,27 +111,6 @@ describe('Agent memory local log P1 regressions', () => {
         auditWarning: { code: 'agent_memory_audit_unavailable' },
       });
       expect(filesystem.files.get('MEMORY.md')).toBe('must remain absent without audit');
-    } finally { await release(); }
-  });
-
-  it('keeps local save independent when a full/failed outbox blocks only projection', async () => {
-    const filesystem = new BoundedFilesystem({
-      filePath: `.byok/${AGENT_MEMORY_OUTBOX_FILENAME}`,
-      error: new AgentMemoryError('outbox state exceeds its bounded size'),
-    });
-    const { context, release } = await memory(filesystem);
-    try {
-      const saved = await new AgentMemoryService(context).save({
-        op: 'replace', path: 'MEMORY.md', expectedRevision: revision(''), content: 'local authority survives projection pressure',
-      });
-      expect(saved.auditWarning).toBeUndefined();
-      await expect(snapshotAndProjectAgentMemory(context, {
-        capability: 'agent.memory.projection',
-        grant: { grantRef: 'grant-p1', writerEpoch: 1, policyRevision: 'policy-p1' },
-        redactor: { redact: () => new TextEncoder().encode('{"summary":"redacted"}') },
-        port: { publish: async () => ({ accepted: true }) },
-      })).rejects.toThrow('outbox state exceeds its bounded size');
-      expect(filesystem.files.get('MEMORY.md')).toBe('local authority survives projection pressure');
     } finally { await release(); }
   });
 });

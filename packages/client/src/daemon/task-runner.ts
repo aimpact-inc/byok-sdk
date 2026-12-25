@@ -43,7 +43,7 @@ import {
   agentMemoryMcpAdmitted,
   bindAgentMemoryFilesystem,
   closeAgentMemoryFilesystem,
-  quiesceAndSnapshotAgentMemory,
+  quiesceAgentMemory,
   recallAgentMemory,
   revokeAgentMemoryContext,
   runMemoryOperation,
@@ -114,11 +114,9 @@ import {
   closeTaskMcpGateway,
   deleteHostToolsetContexts,
   hostToolsetContext,
-  isMcpHubContextActive,
   resolveMcpServers,
   revokeAllHostToolsetContexts,
   revokeHostToolsetContexts,
-  revokeMcpHubContext,
   withAgentMemoryMcp,
   withAgentMessageMcp,
   withAgentResultMcp,
@@ -140,7 +138,6 @@ import type {
   AgentResultContext,
   ClaimedAgentFailureContext,
   HostToolsetContextEntry,
-  McpHubAttempt,
   OfferPhaseContext,
   OfferRuntimeInput,
   PendingMessageTask,
@@ -187,8 +184,6 @@ export class TaskRunner {
   // Host toolset nonce registry (contract §8.1): entries stay revoked until task cleanup so refusals distinguish context_revoked from context_token_invalid.
   private readonly hostToolsetContextByToken = new Map<string, HostToolsetContextEntry>();
   private readonly hostToolsetContextTokensByTask = new Map<string, Set<string>>();
-  private readonly mcpHubContextByToken = new Map<string, McpHubAttempt>();
-  private readonly mcpHubContextByTask = new Map<string, string>();
   private readonly mcpGatewaysByTask = new Map<string, McpLoopbackGateway>();
   private readonly recoveredMessageOutboxes = new Map<string, AgentMessageOutbox>();
   private readonly cancelledRecoveredMessages = new Set<string>();
@@ -484,8 +479,8 @@ export class TaskRunner {
     return (runMemoryOperation<T>).call(this, contextToken, required, operation);
   }
 
-  private quiesceAndSnapshotAgentMemory(active: ActiveTask): Promise<void> {
-    return quiesceAndSnapshotAgentMemory.call(this, active);
+  private quiesceAgentMemory(active: ActiveTask): Promise<void> {
+    return quiesceAgentMemory.call(this, active);
   }
 
   private bindAgentMemoryFilesystem(context: AgentMemoryTaskContext): Promise<AgentMemoryTaskContext> {
@@ -506,9 +501,8 @@ export class TaskRunner {
     agentRef: AgentRef,
     scratch: ExecutionScratch,
     prepared: boolean,
-    search?: { readonly names: ReadonlySet<string>; readonly nonces: string[] },
   ): Promise<Readonly<Record<string, McpServerConfig>>> {
-    return withHostToolsetContext.call(this, resolved, taskId, agentRef, scratch, prepared, search);
+    return withHostToolsetContext.call(this, resolved, taskId, agentRef, scratch, prepared);
   }
 
   private closeTaskMcpGateway(taskId: string): void {
@@ -529,14 +523,6 @@ export class TaskRunner {
 
   hostToolsetContext(contextToken: string): HostToolsetContextLookup {
     return hostToolsetContext.call(this, contextToken);
-  }
-
-  private revokeMcpHubContext(taskId: string): void {
-    return revokeMcpHubContext.call(this, taskId);
-  }
-
-  isMcpHubContextActive(token: string): boolean {
-    return isMcpHubContextActive.call(this, token);
   }
 
   private async resolveInstruction(instruction: RuntimeTaskInput['instruction'], signal: AbortSignal): Promise<string> {
@@ -717,8 +703,7 @@ export class TaskRunner {
     target: ExecutionTarget,
     requirements: RuntimeRequirements,
     signal: AbortSignal,
-    searchExposure = false,
   ): Promise<PickResult> {
-    return pickAdapter.call(this, target, requirements, signal, searchExposure);
+    return pickAdapter.call(this, target, requirements, signal);
   }
 }

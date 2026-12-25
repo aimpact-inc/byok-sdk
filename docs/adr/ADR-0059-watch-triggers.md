@@ -10,6 +10,7 @@ appliesTo:
 # ADR-059：监察触发（watch）
 
 > **来源与追踪**：[#2710](https://github.com/Ancienttwo/byok-sdk/issues/2710)，总 issue [#2707](https://github.com/Ancienttwo/byok-sdk/issues/2707) 阶段 5。
+> **待改成插件**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：盯盘整个移出 `bot-collaboration` 和 `protocol`；D7，命中送到主线程。改完之前本文仍是现状。
 > **承接**：[ADR-057](./ADR-0057-bot-threads.md)（线程、`threadStatus`、D8 的 routine 时间点模型不变）；[ADR-058](./ADR-0058-external-effect-tools.md)（#2709，外部操作工具）定 Cloudflare 接入与凭据边界（预装 `cf` CLI，默认经 `cf auth login --no-browser` 的 device-code 流程登录、无用户 API token，`Settings › Connectors › Cloudflare` 显示 `cf auth whoami`；数据源 API 密钥与 Worker admin key 经 custody 进程通过 `cf` 写成 Worker secret，不进 Host 内存与模型；写操作默认 `ask` 走现有确认卡；K8 connector 为 `start` + `settleCard` 两段）。本 ADR 引用它，不重复。
 > **修订 2026-12-07（[#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)）**：依据 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)（R2c 及 Owner 2026-12-07 决定）支持命中 Turn 执行 `open_thread`，并将 Cloudflare 登录与写操作权限对齐 [ADR-058](./ADR-0058-external-effect-tools.md) 的 `cf` CLI 与单层权限模型；不设本地轮询。
 > **修订 2026-12-11（[#3021](https://github.com/aimpact-inc/byok-sdk/issues/3021)）**：澄清 D9 中「连接状态不是 `connected` 时不提供」仅约束 K8 的 `watch_*` 分支与依赖 Cloudflare 的 Host 分支；Host 自有的非 watch 分支（如桌面端的 `create_bot`）不受 watch 连接状态约束，可按 Host 规则在线程 Turn 持续提供。

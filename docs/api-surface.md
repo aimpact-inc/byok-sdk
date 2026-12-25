@@ -34,7 +34,6 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/client/package.json` | Package metadata | — | forbidden | 7982 B |
 | `@byok-sdk/client/packaging` | Single-file Host build: esbuild packaging plugin and SDK asset copy | — | forbidden | 38704 B |
 | `@byok-sdk/client/testing` | Runtime adapter and device credential test doubles and runtime-environment source setters | — | forbidden | 890904 B |
-| `@byok-sdk/client#byok-mcp-hub-runtime` | Private MCP hub runtime for SDK helper dispatch | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 79338 B |
 | `@byok-sdk/client#byok-mcp-server` | Private subpath sharing the tools-only MCP server core across root and gateway entries | — | forbidden | 14999 B |
 | `@byok-sdk/client#byok-mcp-server-http` | Private subpath sharing the MCP Streamable HTTP framing with the loopback gateway | — | forbidden | 31861 B |
 | `@byok-sdk/client#byok-npm-acp` | Private npm OAR sessions for Grok and Antigravity, loaded on first use | `@agentclientprotocol/sdk`, `@botiverse/oar`, `cross-spawn`, `isexe`, `path-key`, `shebang-command`, `shebang-regex`, `which`, `zod` | allowed | 9030 B |
@@ -77,10 +76,9 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/protocol/report-layout/testing` | Test-only golden fixtures for dynamic_report.v2 (report-layout); never imported by runtime code | — | forbidden | 17746 B |
 | `@byok-sdk/protocol/watch` | Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract | — | forbidden | 39724 B |
 | `@byok-sdk/server` | Resident Node server | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 878922 B |
-| `@byok-sdk/server/execution-core` | Host execution core: FIFO, ledger, routines, memory restore | `@cfworker/json-schema`, `zod` | allowed | 432914 B |
+| `@byok-sdk/server/execution-core` | Host execution core: FIFO, ledger, routines | `@cfworker/json-schema`, `zod` | allowed | 432914 B |
 | `@byok-sdk/server/execution-core/canonical` | Worker-safe canonical JSON hash | — | forbidden | 632 B |
 | `@byok-sdk/server/package.json` | Package metadata | — | forbidden | 2138 B |
-| `@byok-sdk/server#byok-embedded-blob-storage` | Private embedded blob store composition | `@cfworker/json-schema`, `zod` | allowed | 317553 B |
 | `@byok-sdk/watch-worker` | Watch Worker template for workerd: createWatchWorker, WatchHub, pull channels and signed vendor ingress | — | forbidden | 101140 B |
 | `@byok-sdk/watch-worker/custody` | Watch Worker admin-route operations for the custody role process | — | forbidden | 44867 B |
 | `@byok-sdk/watch-worker/inbox` | Host outbound watch-inbox.v1 reader | — | forbidden | 48714 B |
@@ -89,7 +87,6 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `bin:byok-agent-memory-mcp` | Agent memory MCP helper | — | forbidden | 49485 B |
 | `bin:byok-agent-message-mcp` | Agent message MCP helper | — | forbidden | 49489 B |
 | `bin:byok-agent-result-mcp` | Task-bound structured outcome MCP helper | — | forbidden | 49485 B |
-| `bin:byok-mcp-hub` | Task-bound MCP discovery and dispatch helper | `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 79686 B |
 | `bin:byok-pi-durable` | Pi durable launcher; host loads lazily | — | forbidden | 446 B |
 | `bin:byok-pi-prepared` | Pi prepared launcher; host loads lazily | — | forbidden | 517 B |
 | `bin:byok-pi-provider-launcher` | Provider credential custody launcher | `zod` | allowed | 243265 B |

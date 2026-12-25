@@ -175,7 +175,10 @@ export type McpServerCloseReason =
    * replies are discarded. Already-submitted stream writes may still finish.
    */
   | { readonly kind: 'outbound-buffer-limit'; readonly limitBytes: number; readonly limitFrames: number }
-  /** A single outbound frame exceeded `maxOutboundFrameBytes`; nothing was written for it. */
+  /**
+   * A notification, or the short error in place of an answer, exceeded
+   * `maxOutboundFrameBytes`; nothing was written for it.
+   */
   | { readonly kind: 'outbound-frame-limit'; readonly limitBytes: number; readonly bytes: number; readonly error: McpServerFrameTooLargeError };
 
 export interface McpServerOptions {
@@ -194,7 +197,11 @@ export interface McpServerOptions {
   readonly toolsListChanged?: McpServerToolsListChangedEmitter;
   /** Default {@link MCP_SERVER_MAX_LINE_BYTES}. Fail closed and close on exceed. */
   readonly maxLineBytes?: number;
-  /** Default `MCP_SERVER_MAX_FRAME_BYTES`. Outbound cap; an over-cap frame is never partially written. */
+  /**
+   * Default `MCP_SERVER_MAX_FRAME_BYTES`. Outbound cap; an over-cap frame is
+   * never partially written. An over-cap tool result becomes a tool error, any
+   * other over-cap answer a JSON-RPC error, and the session goes on.
+   */
   readonly maxOutboundFrameBytes?: number;
   /** Default {@link MCP_SERVER_MAX_IN_FLIGHT}. Over-limit `tools/call` requests get a typed `-32000` refusal. */
   readonly maxInFlight?: number;
@@ -259,11 +266,17 @@ export function serveMcpOverStdio(options: McpServerOptions): McpServerHandle {
 
   const writer = createBoundedFrameWriter({ output, maxFrameBytes: maxOutboundFrameBytes });
 
-  function sendFrame(frame: string, requestId?: McpServerRequestId): void {
+  function sendFrame(frame: string, requestId?: McpServerRequestId, isRefusal = false): void {
     if (closed) return;
     const oversize = writer.write(frame);
+    if (oversize === undefined) return;
     if (oversize === 'pending-limit') closeOutboundBufferLimit();
-    else if (oversize !== undefined) closeOutboundLimit(oversize, requestId);
+    else if (requestId === undefined || isRefusal) closeOutboundLimit(oversize, requestId);
+    else {
+      // Only this request fails. If even this short answer does not fit, the session ends.
+      const message = `the answer of ${oversize} bytes is over the ${maxOutboundFrameBytes}-byte limit`;
+      sendFrame(`${JSON.stringify({ jsonrpc: '2.0', id: requestId, error: { code: INTERNAL_ERROR, message } })}\n`, requestId, true);
+    }
   }
 
   function send(message: Record<string, unknown>, requestId?: McpServerRequestId): void {

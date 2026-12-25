@@ -903,12 +903,12 @@ message consumer tests (`messages.test.ts`, `retention.test.ts`) build `hostedMe
 ## Shared extension operations (#3167, #3218)
 
 The Topology H SaaS Host test harness lives at `@byok-sdk/cloud/experimental/saas-host` (`@experimental`, single-process,
-default in-memory, read-only operations only, test-only). It registers the same `@byok-sdk/protocol/extension-preview`
+default process-local, read-only operations only, test-only). It registers the same `@byok-sdk/protocol/extension-preview`
 operation that a Personal Host loads (verified by identical `operationDigest(operation)`) and adds only Host-specific
 requirements: an active tenant account binding, device capabilities, and harness capabilities. The operation key is
 `<extensionId>/<id>`. An MCP operation runs in the device toolset that carries its extension id.
 
-Each tenant has its own grants, task ownership, and receipts in `SaasHostStore` (default `InMemorySaasHostStore`). Account
+Each tenant has its own grants, task ownership, and receipts in `SaasHostStore` (default `ProcessLocalSaasHostStore`). Account
 bindings and credentials stay inside the Host: the SaaS Host reads only desensitized availability through
 `SaasHostAccountPort` and exposes no credential-resolution API. Operations requiring a desktop renderer, local CLI login,
 Personal Host filesystem, device credential custody, or write effects (`effect !== 'read'`) are refused deterministically
@@ -920,7 +920,7 @@ account id, and the paired device uses the credential of its own toolset. Accoun
 closed (`tenant_account_unverified` / `tenant_account_mismatch`) without accepting the outcome if a completed document
 omits or disagrees with that account. Because the wire carries logical toolset ids only, this checks account consistency
 on outcome reconciliation rather than pre-execution device-account attestation. This experimental entry provides no report
-UI, no desktop file saving, no durable persistence, and no cross-instance recovery; resetting its in-memory store fails
+UI, no desktop file saving, no durable persistence, and no cross-instance recovery; resetting its process-local store fails
 closed (`task_not_found`) instead of claiming recovery.
 
 ## Tests
@@ -942,7 +942,7 @@ three and runs these suites.
   environment refusals, dry-run zero-dispatch, tenant isolation, account consistency reconciliation, grant/account/device
   revocation, active task cancellation, lost-notification `syncTenantOutcome` reconciliation, and post-memory-reset
   fail-closed behavior. Simulated-port unit tests live separately in
-  `packages/cloud/src/__tests__/experimental-saas-host.test.ts`.
+  `packages/server/src/__tests__/cloud/experimental-saas-host.test.ts`.
 - The D1 commit vectors run on the store and on a reference subject (the pure rules in memory).
 - The D2b sync vectors run on the store.
 - The message consumer tests port the K4 Host-side message vectors (`host-execution-core/src/message.test.ts`).

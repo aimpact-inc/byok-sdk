@@ -217,9 +217,22 @@ export function createTaskHandle(taskId: string, deps: TaskHandleDeps): TaskHand
       const changes = deps.wake.subscribe(deps.tenant, taskId, deps.shutdown);
       try {
         for (;;) {
-          const result = await deps.readResult(taskId);
+          let result: TaskResult | undefined;
+          let cause: unknown;
+          try {
+            result = await deps.readResult(taskId);
+          } catch (error) {
+            // The shutdown that ends the wait also closes the store under this read.
+            if (!deps.shutdown.aborted) throw error;
+            cause = error;
+          }
           if (result !== undefined) return result;
-          if (deps.relay.stopped || deps.shutdown.aborted) throw new Error(`server closed before task ${taskId} reached a terminal`);
+          if (deps.relay.stopped || deps.shutdown.aborted) {
+            // A failed read does not say whether the task ended.
+            throw cause === undefined
+              ? new Error(`server closed before task ${taskId} reached a terminal`)
+              : new Error(`server closed before the result of task ${taskId} could be read`, { cause });
+          }
           await changes.next(Number.MAX_SAFE_INTEGER);
         }
       } finally {

@@ -1,10 +1,11 @@
 /**
  * Fresh Agent execution packed smoke, run against INSTALLED tarballs from an isolated npm
- * install (see pack-and-smoke.mjs, which copies this file next to
- * `node_modules`). Two legs, and neither is allowed to silently stand in for
+ * install (see pack-and-smoke.mjs, which puts this file and the bundled SQLite
+ * composition next to `node_modules`). Two legs, and neither is allowed to silently stand in for
  * the other (issue #196):
  *
- * - **In-memory leg (always runs).** Strict fresh-submission admission, offer
+ * - **SQLite leg (always runs).** The cloud is the installed one; the stores are
+ *   the SQLite Host's, bundled from source because no package exports them. Strict fresh-submission admission, offer
  *   read-back, duplicate rejection, cancel-vs-device-terminal separation —
  *   plus, since #196, REAL message resolution through the supported
  *   authenticated inbound path: a paired device publishes
@@ -57,10 +58,11 @@ import { fileURLToPath } from 'node:url';
 import { tenantId } from '@byok-sdk/core';
 import {
   CLOUD_CAPABILITIES, createInProcessMailboxWake, createByokCloud, createHmacTokenSigner, createWebCrypto,
-  fullCapabilityDeclaration, createInMemoryByokCloud, AgentExecutionInputSchema,
+  fullCapabilityDeclaration, AgentExecutionInputSchema,
 } from '@byok-sdk/cloud';
 import { createEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import { createByokServer } from '@byok-sdk/server';
+import { openSqliteByokCloud } from './sqlite-cloud.mjs';
 
 const CLOUD_ORIGIN = 'http://cloud.test';
 const AGENT_MESSAGE_CAPABILITIES = [
@@ -132,7 +134,7 @@ const CODEX_INVENTORY = [{ id: 'codex', capabilities: { selectionModes: ['device
 
 async function pairCapableDevice(composition, tenant, deviceName) {
   // The pairing route is the supported way to mint a device bearer token; the
-  // harness idiom (packages/cloud/src/__tests__/support/harness.ts) needs a
+  // harness idiom (packages/server/src/__tests__/cloud/support/harness.ts) needs a
   // quota entitlement first. The ed25519 keypair plays the device role.
   await composition.core.quota.writeEntitlement(tenant, {
     version: 1n,
@@ -400,12 +402,13 @@ if (crashReplayHandoffPath !== undefined) {
 }
 
 // ---------------------------------------------------------------------------
-// In-memory leg (always). The original strict-submission assertions stay
+// SQLite leg (always). The original strict-submission assertions stay
 // verbatim; the message round-trips are appended below them.
 // ---------------------------------------------------------------------------
 const tenant = tenantId('packed-recurring');
 const deviceId = 'packed-device';
-const { cloud, stores, core } = createInMemoryByokCloud({ agentMessage: { consume: async () => ({ outcome: 'accepted' }) } });
+const sqliteDir = mkdtempSync(path.join(os.tmpdir(), 'byok-execution-submit-sqlite-'));
+const { cloud, stores, core, close } = openSqliteByokCloud(path.join(sqliteDir, 'cloud.sqlite'), { agentMessage: { consume: async () => ({ outcome: 'accepted' }) } });
 // Limited mailbox appends are admitted against the tenant entitlement (#411).
 await core.quota.writeEntitlement(tenant, {
   version: 1n,
@@ -432,7 +435,8 @@ assert.equal(await cloud.readDeviceTerminal(tenant, input.taskId), undefined);
 assert.equal(typeof cloud.readAgentMessageDisposition, 'function');
 assert.equal(typeof cloud.readTaskAgentMessage, 'function');
 assert.equal(await cloud.readTaskAgentMessage(tenant, deviceId, input.taskId, input.payload.agentRef), undefined);
-const server = createByokServer({ productId: 'packed-recurring' });
+await close();
+const server = createByokServer({ productId: 'packed-recurring', storage: { kind: 'sqlite', path: path.join(sqliteDir, 'server.sqlite') } });
 try {
   assert.equal(typeof server.executions.submit, 'function');
   assert.equal(typeof server.tasks.messageDisposition, 'function');
@@ -452,7 +456,7 @@ console.log('[release-pack] recurring public imports, strict submission and inde
   const consumer = createProductConsumer({
     'packed-held-task': { outcome: 'held', reasonCode: 'product_queue_full' },
   });
-  const composition = createInMemoryByokCloud({ agentMessage: { consume: consumer.consume } });
+  const composition = openSqliteByokCloud(path.join(sqliteDir, 'messages.sqlite'), { agentMessage: { consume: consumer.consume } });
   const device = await pairCapableDevice(composition, msgTenant, 'packed-msg-device');
   const submit = (taskId) => composition.cloud.submitAgentExecution(msgTenant, recurringInput(taskId, device.deviceId, `resolve ${taskId}`, agentRef));
   const readDisposition = (t, taskId, payload) => composition.cloud.readAgentMessageDisposition(t, device.deviceId, taskId, payload);
@@ -572,7 +576,10 @@ console.log('[release-pack] recurring public imports, strict submission and inde
   const embeddedConsumer = createProductConsumer({
     'packed-embedded-held': { outcome: 'held', reasonCode: 'product_queue_full' },
   });
-  const embedded = createByokServer({ productId: 'packed-recurring', agentMessage: { consume: embeddedConsumer.consume } });
+  const embedded = createByokServer({
+    productId: 'packed-recurring', agentMessage: { consume: embeddedConsumer.consume },
+    storage: { kind: 'sqlite', path: path.join(sqliteDir, 'embedded.sqlite') },
+  });
   try {
     const { publicKey } = generateKeyPairSync('ed25519');
     const devicePublicKey = publicKey.export({ format: 'jwk' }).x;
@@ -646,7 +653,9 @@ console.log('[release-pack] recurring public imports, strict submission and inde
   } finally {
     await embedded.close();
   }
+  await composition.close();
 }
+rmSync(sqliteDir, { recursive: true, force: true });
 
 // ---------------------------------------------------------------------------
 // Durable restart leg — only on a configured dataplane substrate, fail-closed
@@ -660,7 +669,7 @@ const s3Endpoint = process.env[S3_ENDPOINT_ENV];
 const dataplaneRequired = process.env[REQUIRE_DATAPLANE_ENV] === '1';
 const substrateConfigured = Boolean(postgresUrl) && Boolean(s3Endpoint);
 if (Boolean(postgresUrl) !== Boolean(s3Endpoint)) {
-  throw new Error(`${POSTGRES_URL_ENV} and ${S3_ENDPOINT_ENV} are one substrate and must be configured together; a half-configured dataplane is a hard failure, not an in-memory fallback.`);
+  throw new Error(`${POSTGRES_URL_ENV} and ${S3_ENDPOINT_ENV} are one substrate and must be configured together; a half-configured dataplane is a hard failure, not a SQLite fallback.`);
 }
 if (dataplaneRequired && !substrateConfigured) {
   throw new Error(

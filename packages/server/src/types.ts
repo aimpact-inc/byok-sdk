@@ -40,16 +40,14 @@ export interface UploadInputImage {
   readonly contentType: InputImageBlobRef['mediaType'];
 }
 
-/** Mutually-exclusive storage authority for the embedded reference server. */
-export type ByokServerStorage =
-  | { readonly kind: 'memory' }
-  | {
-      readonly kind: 'sqlite';
-      /** File-backed SQLite database. `:memory:` is accepted for tests only. */
-      readonly path: string;
-      /** Lifetime of signed blob upload/download URLs. Default 15 minutes. */
-      readonly urlTtlMs?: number;
-    };
+/** Storage authority of the embedded server. */
+export interface ByokServerStorage {
+  readonly kind: 'sqlite';
+  /** File-backed SQLite database. `:memory:` is accepted for tests only. */
+  readonly path: string;
+  /** Lifetime of signed blob upload/download URLs. Default 15 minutes. */
+  readonly urlTtlMs?: number;
+}
 
 /** Options for {@link createByokServer}. */
 export interface CreateByokServerOptions {
@@ -61,12 +59,8 @@ export interface CreateByokServerOptions {
    * mismatched daemon is rejected at handshake time.
    */
   productId: string;
-  /**
-   * Embedded storage authority. Defaults to process-local memory. SQLite is
-   * selected explicitly and fails closed if it cannot be opened; it never
-   * falls back to memory.
-   */
-  storage?: ByokServerStorage;
+  /** Embedded storage authority: one SQLite file. Construction fails if it cannot be opened. */
+  storage: ByokServerStorage;
   /** Device-side one-shot wakes, at least once. Host must durably deduplicate even overlapping retries. */
   wake?: WakeConsumer;
   /** How long `GET /byok/events` holds an empty poll open before returning, ms (§8). Default ~50s; override for tests. */

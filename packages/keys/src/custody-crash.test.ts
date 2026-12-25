@@ -1,8 +1,8 @@
 /**
- * D5 crash safety, proven with real process death.
+ * Custody crash safety, proven with real process death.
  *
- * A child `node` process applies a provider change that moves a bot from one
- * vendor (zai, key A) to another (openai, key B) and SIGKILLs itself at each
+ * A child `node` process configures a profile that moves from one vendor
+ * (zai, key A) to another (openai, key B) and SIGKILLs itself at each
  * persistence cut point. The parent then reads exactly what the launcher
  * reads — a read-only SQLite store plus the credential store, through
  * `readProviderCustodySnapshot` — and asserts that "old profile + new key" is
@@ -13,25 +13,31 @@
  * killed child stays observable, as it would in the OS credential store.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { DeviceSealingKeyStore } from './device-sealing-key';
+import type { ConfigureArgs, CustodyCutPoint } from './fixtures/custody-child';
 import { FileSecretStore } from './fixtures/file-secret-store';
-import { DEVICE, NOW, PROFILE_REF, TENANT, configureRequest, placedIdentity, replaceSecretRequest } from './fixtures/provisioning-requests';
 import { readProviderCustodySnapshot } from './pi-provider-launcher-core';
-import { exactProviderProfileBinding } from './provider-profile-binding';
-import { modelProviderSecretName } from './secret-store';
-import { applySealedProviderProvisioning, type ProviderProvisioningCutPoint } from './sealed-provisioning';
+import { ProviderRegistry, type ProviderConfiguration } from './registry';
 import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { isSqliteAvailable } from './sqlite-support';
 
 const KEY_OLD = 'sk-crash-canary-old-1c9e';
 const KEY_NEW = 'sk-crash-canary-new-7d42';
+const KEY_RECOVERED = 'sk-crash-canary-recovered-3f08';
+const PROFILE_REF = 'writer';
+const ZAI: ProviderConfiguration = {
+  profile_ref: PROFILE_REF, provider_kind: 'zai', adapter: 'openai_compatible', auth_mode: 'bearer',
+  base_url: 'https://api.z.ai/api/coding/paas/v4', display_name: 'Z.AI', model: 'glm-5.3-flash', capabilities: [],
+};
+const OPENAI: ProviderConfiguration = {
+  ...ZAI, provider_kind: 'openai', base_url: 'https://api.openai.com/v1', display_name: 'OpenAI', model: 'gpt-5.2',
+};
 const HOOK = fileURLToPath(new URL('./fixtures/register-ts-hook.mjs', import.meta.url));
 const CHILD = fileURLToPath(new URL('./fixtures/custody-child.ts', import.meta.url));
 const NODE_ARGS = ['--experimental-strip-types', '--no-warnings', '--import', HOOK, CHILD];
@@ -80,33 +86,11 @@ afterEach(() => {
   rmSync(directory, { force: true, recursive: true });
 });
 
-async function seedOldVendor(): Promise<string> {
-  const profileStore = new SqliteProviderProfileStore({ path: dbPath });
-  const secretStore = new FileSecretStore(secretPath);
-  const enrollment = { tenantId: TENANT, deviceId: DEVICE };
-  const sealingKey = await new DeviceSealingKeyStore({ secretStore }).loadOrCreate(enrollment);
-  const seeded = await applySealedProviderProvisioning({
-    request: await configureRequest(sealingKey, KEY_OLD, { requestId: 'seed', generation: 1 }),
-    profileStore,
-    secretStore,
-    sealingKey,
-    resolveProfileRef: () => PROFILE_REF,
-    readIdentity: async () => placedIdentity(),
-    now: () => new Date(NOW),
+async function withRegistry<T>(use: (registry: ProviderRegistry) => Promise<T>): Promise<T> {
+  const registry = new ProviderRegistry({
+    profileStore: new SqliteProviderProfileStore({ path: dbPath }), secretStore: new FileSecretStore(secretPath),
   });
-  expect(seeded.outcome).toBe('applied');
-  const binding = exactProviderProfileBinding((await profileStore.get(PROFILE_REF))!, []);
-  const moveRequest = await configureRequest(sealingKey, KEY_NEW, {
-    requestId: 'move',
-    generation: 2,
-    expected: { profileRef: binding.profileRef, profileRevision: binding.profileRevision, profileHash: binding.profileHash },
-    providerKind: 'openai',
-    modelId: 'gpt-5.2',
-  });
-  await profileStore.close();
-  const requestPath = join(directory, 'move.json');
-  writeFileSync(requestPath, JSON.stringify(moveRequest));
-  return requestPath;
+  try { return await use(registry); } finally { await registry.close(); }
 }
 
 /** What the launcher can read after the crash: a refusal or a consistent pair. */
@@ -126,128 +110,37 @@ async function launcherView(): Promise<{ refused: string } | { vendor: string; k
 }
 
 for (const runtime of RUNTIMES) {
-describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') || runtime.command === undefined)(`custody under SIGKILL (D5), child on ${runtime.name}`, () => {
+describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') || runtime.command === undefined)(`custody under SIGKILL, child on ${runtime.name}`, () => {
   function runChild(mode: string, args: object): ReturnType<typeof spawnSync> {
     return spawnSync(runtime.command!, [...runtime.args, mode, JSON.stringify(args)], { encoding: 'utf8', timeout: 60_000 });
   }
 
-  const expectations: Record<ProviderProvisioningCutPoint, 'refused' | 'new'> = {
+  const expectations: Record<CustodyCutPoint, 'refused' | 'new'> = {
     'after-pending': 'refused',
     'after-secret-write': 'refused',
     'after-commit': 'new',
   };
 
-  for (const [cutPoint, expected] of Object.entries(expectations) as Array<[ProviderProvisioningCutPoint, 'refused' | 'new']>) {
+  for (const [cutPoint, expected] of Object.entries(expectations) as Array<[CustodyCutPoint, 'refused' | 'new']>) {
     it(`killed ${cutPoint}: never old profile + new key`, async () => {
-      const requestPath = await seedOldVendor();
-      const child = runChild('apply', {
-        dbPath, secretPath, requestPath, cutPoint, now: NOW, tenantId: TENANT, deviceId: DEVICE, profileRef: PROFILE_REF,
-      });
+      await withRegistry((registry) => registry.configure(ZAI, KEY_OLD));
+      const args: ConfigureArgs = { dbPath, secretPath, cutPoint, configuration: OPENAI, secret: KEY_NEW };
+      const child = runChild('configure', args);
       expect(child.signal, String(child.stderr)).toBe('SIGKILL');
 
-      const view = await launcherView();
-      expect(view).not.toEqual({ vendor: 'zai', key: KEY_NEW });
-      if (expected === 'refused') {
-        expect(view).toEqual({ refused: 'PROVIDER_CONFIGURATION_PENDING' });
-      } else {
-        expect(view).toEqual({ vendor: 'openai', key: KEY_NEW });
+      if (expected === 'new') {
+        expect(await launcherView()).toEqual({ vendor: 'openai', key: KEY_NEW });
+        return;
       }
-
-      // A re-delivered copy of the interrupted request never resumes it.
-      const profileStore = new SqliteProviderProfileStore({ path: dbPath });
-      const secretStore = new FileSecretStore(secretPath);
-      const enrollment = { tenantId: TENANT, deviceId: DEVICE };
-      const sealingKey = await new DeviceSealingKeyStore({ secretStore }).loadOrCreate(enrollment);
-      const again = await applySealedProviderProvisioning({
-        request: JSON.parse(readFileSync(requestPath, 'utf8')),
-        profileStore, secretStore, sealingKey,
-        resolveProfileRef: () => PROFILE_REF, readIdentity: async () => placedIdentity(), now: () => new Date(NOW),
-      });
-      if (expected === 'refused') {
-        expect(again).toMatchObject({ outcome: 'rejected', code: 'local_commit_interrupted' });
-        expect(await launcherView()).toEqual({ refused: 'PROVIDER_CONFIGURATION_PENDING' });
-      } else {
-        // Applied before the kill: the same request reads back its stored result.
-        expect(again).toMatchObject({ outcome: 'applied', requestId: 'move' });
-      }
-      await profileStore.close();
-    });
-  }
-
-  for (const cutPoint of ['after-pending', 'after-secret-write'] as const) {
-    it(`F1 killed ${cutPoint}: an older generation stays fenced after restart; only a higher generation with a key recovers`, async () => {
-      const requestPath = await seedOldVendor();
-      const enrollment = { tenantId: TENANT, deviceId: DEVICE };
-      let profileStore = new SqliteProviderProfileStore({ path: dbPath });
-      const secretStore = new FileSecretStore(secretPath);
-      const sealingKey = await new DeviceSealingKeyStore({ secretStore }).loadOrCreate(enrollment);
-      const binding = exactProviderProfileBinding((await profileStore.get(PROFILE_REF))!, []);
-      const expected = { profileRef: binding.profileRef, profileRevision: binding.profileRevision, profileHash: binding.profileHash };
-      const older = await replaceSecretRequest(sealingKey, 'sk-crash-older-2', { requestId: 'older', generation: 2, expected });
-      const newer = await replaceSecretRequest(sealingKey, 'sk-crash-newer-3', { requestId: 'newer', generation: 3, expected });
-      await profileStore.close();
-      writeFileSync(requestPath, JSON.stringify(newer));
-
-      const child = runChild('apply', {
-        dbPath, secretPath, requestPath, cutPoint, now: NOW, tenantId: TENANT, deviceId: DEVICE, profileRef: PROFILE_REF,
-      });
-      expect(child.signal, String(child.stderr)).toBe('SIGKILL');
-
-      // A fresh process view (restart): new store handles over the same files.
-      profileStore = new SqliteProviderProfileStore({ path: dbPath });
-      const apply = (request: unknown) => applySealedProviderProvisioning({
-        request, profileStore, secretStore, sealingKey,
-        resolveProfileRef: () => PROFILE_REF, readIdentity: async () => placedIdentity(), now: () => new Date(NOW),
-      });
-      const keyBefore = await secretStore.scope(profileStore.credentialNamespaceId).get(modelProviderSecretName(PROFILE_REF));
-      expect(await apply(older)).toMatchObject({ outcome: 'rejected', code: 'operation_generation_stale' });
-      expect(await apply(newer)).toMatchObject({ outcome: 'rejected', code: 'local_commit_interrupted' });
-      await expect(secretStore.scope(profileStore.credentialNamespaceId).get(modelProviderSecretName(PROFILE_REF))).resolves.toBe(keyBefore);
       expect(await launcherView()).toEqual({ refused: 'PROVIDER_CONFIGURATION_PENDING' });
-
-      const recovery = await replaceSecretRequest(sealingKey, 'sk-crash-recovered-4', { requestId: 'recover', generation: 4, expected });
-      expect(await apply(recovery)).toMatchObject({ outcome: 'applied' });
-      await profileStore.close();
-      expect(await launcherView()).toEqual({ vendor: 'zai', key: 'sk-crash-recovered-4' });
+      // A restart never resumes or guesses: only a call that supplies a key recovers.
+      await withRegistry(async (registry) => {
+        await expect(registry.configure(ZAI)).rejects.toMatchObject({ code: 'PROVIDER_CONFIGURATION_PENDING' });
+        await registry.replaceSecret(PROFILE_REF, KEY_RECOVERED);
+      });
+      expect(await launcherView()).toEqual({ vendor: 'zai', key: KEY_RECOVERED });
     });
   }
-
-  it('F6 killed after-secret-write: a same-id different-digest request (same and other profile) is a conflict after restart', async () => {
-    const requestPath = await seedOldVendor();
-    const enrollment = { tenantId: TENANT, deviceId: DEVICE };
-    let profileStore = new SqliteProviderProfileStore({ path: dbPath });
-    const secretStore = new FileSecretStore(secretPath);
-    const sealingKey = await new DeviceSealingKeyStore({ secretStore }).loadOrCreate(enrollment);
-    const binding = exactProviderProfileBinding((await profileStore.get(PROFILE_REF))!, []);
-    const expected = { profileRef: binding.profileRef, profileRevision: binding.profileRevision, profileHash: binding.profileHash };
-    const original = await replaceSecretRequest(sealingKey, 'sk-f6-original', { requestId: 'dup', generation: 2, expected });
-    await profileStore.close();
-    writeFileSync(requestPath, JSON.stringify(original));
-    const child = runChild('apply', {
-      dbPath, secretPath, requestPath, cutPoint: 'after-secret-write', now: NOW, tenantId: TENANT, deviceId: DEVICE, profileRef: PROFILE_REF,
-    });
-    expect(child.signal, String(child.stderr)).toBe('SIGKILL');
-
-    profileStore = new SqliteProviderProfileStore({ path: dbPath });
-    const otherAgent = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
-    const otherRef = 'acme-9a8b7c6d5e4f4a3b8c2d1e0f9a8b7c6d';
-    const apply = (request: unknown) => applySealedProviderProvisioning({
-      request, profileStore, secretStore, sealingKey,
-      resolveProfileRef: (agentId) => (agentId === otherAgent ? otherRef : PROFILE_REF),
-      readIdentity: async (agentId) => ({ ...placedIdentity(), placement: { agentId, placementRevision: 'placement-1' } }),
-      now: () => new Date(NOW),
-    });
-    const keyBefore = await secretStore.scope(profileStore.credentialNamespaceId).get(modelProviderSecretName(PROFILE_REF));
-    const sameProfile = await replaceSecretRequest(sealingKey, 'sk-f6-same', { requestId: 'dup', generation: 3, expected });
-    const otherProfile = await configureRequest(sealingKey, 'sk-f6-other', { requestId: 'dup', generation: 1, agentId: otherAgent });
-    expect(await apply(sameProfile)).toMatchObject({ outcome: 'rejected', code: 'request_conflict' });
-    expect(await apply(otherProfile)).toMatchObject({ outcome: 'rejected', code: 'request_conflict' });
-    await expect(secretStore.scope(profileStore.credentialNamespaceId).has(modelProviderSecretName(otherRef))).resolves.toBe(false);
-    await expect(secretStore.scope(profileStore.credentialNamespaceId).get(modelProviderSecretName(PROFILE_REF))).resolves.toBe(keyBefore);
-    expect(await apply(original)).toMatchObject({ outcome: 'rejected', code: 'local_commit_interrupted', requestId: 'dup' });
-    await profileStore.close();
-    expect(await launcherView()).toEqual({ refused: 'PROVIDER_CONFIGURATION_PENDING' });
-  });
 
   it('the configuration lock is cross-process and released by process death', async () => {
     await new SqliteProviderProfileStore({ path: dbPath }).close();

@@ -64,7 +64,7 @@ describe('support bundle privacy and bounds', () => {
     const bundle = await createSupportBundle(config(dir), dir, { adapters: [], connectControl: unreachable });
     expect(bundle.recentEvents.facts.map(fact => fact.kind)).toEqual([...DAEMON_RECORD_KINDS]);
     for (const fact of bundle.recentEvents.facts) expect(DAEMON_RECORD_KINDS).toContain(fact.kind);
-    for (const kind of ['device-assertion', 'runtime-disposal-failed', 'agent-memory-intent-integrity', 'environment-resolved']) {
+    for (const kind of ['device-assertion', 'runtime-disposal-failed', 'environment-resolved']) {
       expect(bundle.recentEvents.facts.map(fact => fact.kind)).toContain(kind);
     }
   });

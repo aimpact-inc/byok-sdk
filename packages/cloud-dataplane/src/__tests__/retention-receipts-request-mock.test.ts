@@ -9,6 +9,7 @@ import { describe } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { createWebCrypto } from '@byok-sdk/cloud';
 import { createDataplaneScope, createObjectStorageScope, SKIP_DATAPLANE } from './support/dataplane';
+import { postgresHost } from './support/host';
 import { migrate } from '../migrate';
 import { createPostgresCloudStores } from '../stores';
 import { createPostgresCoreStores } from '../stores/core/index';
@@ -26,7 +27,7 @@ const factory: CloudCompositionFactory = {
       return {
         presence: core.presence,
         replay: new PostgresDeviceAssertionReplayAuthority(scope.pool),
-        stores, now: () => clock.now().toISOString(), advanceTime: ms => clock.advance(ms),
+        stores, host: () => postgresHost(scope.pool, clock), now: () => clock.now().toISOString(), advanceTime: ms => clock.advance(ms),
         landBlobBytes: async ({ grant, bytes, reservation }) => { const response = await fetch(grant.uploadUrl, { method: 'PUT', headers: { 'content-type': reservation.contentType, 'content-length': String(bytes.byteLength) }, body: bytes as unknown as BodyInit }); if (!response.ok) throw new Error('PUT refused'); },
         commitBlob: async () => { throw new Error('Receipt/TTL retention does not commit blobs.'); },
         retireCancellationDelivery: async () => { throw new Error('Receipt/TTL retention does not retire cancellations.'); },

@@ -2,7 +2,7 @@
  * Canonical-instant conformance.
  *
  * This is the one conformance file that exists because two compositions would
- * otherwise *silently* disagree rather than fail. The in-memory reference
+ * otherwise *silently* disagree rather than fail. The SQLite composition
  * compares caller-supplied deadlines as strings; a Postgres composition
  * compares them as `timestamptz`. Those two agree only on the canonical
  * `YYYY-MM-DDTHH:mm:ss.sssZ` form — feed either one `2026-08-08T00:00:00+08:00`

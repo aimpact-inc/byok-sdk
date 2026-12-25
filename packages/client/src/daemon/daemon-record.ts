@@ -76,7 +76,6 @@ export type DaemonRecord =
   | { kind: 'runtime-disposal-failed'; ts: string; taskId: string; runtimeId: string; stage: 'signal' | 'quiescence' | 'cleanup'; reasonBytes: number }
   /** Already content-free: counts and closed codes (`execution-record.ts`). */
   | Extract<DaemonEvent, { kind: 'execution-record' }>
-  | { kind: 'agent-memory-intent-integrity'; ts: string; intentId: string; disposition: 'conflict' | 'host_terminal' }
   | { kind: 'device-assertion'; ts: string; result: 'issued'; lane: AssertionLane; taskId?: string; audience: string; jti: string; expiresAt: string }
   | { kind: 'device-assertion'; ts: string; result: 'denied'; lane: AssertionLane; taskId?: string; reason: string; audienceBytes?: number }
   /** Written by the process hosting the daemon (`byok-agent start`): where its environment came from (issue #392). */
@@ -135,7 +134,6 @@ const KIND_SET: Record<DaemonRecordKind, true> = {
   'stale-approval-decision': true,
   'runtime-disposal-failed': true,
   'execution-record': true,
-  'agent-memory-intent-integrity': true,
   'device-assertion': true,
   'environment-resolved': true,
   'daemon-started': true,
@@ -392,8 +390,6 @@ function recordOf(event: Exclude<DaemonEvent, { kind: 'progress' }>): DaemonReco
         gaps: event.gaps.map(({ reason, count }) => ({ reason, count })),
         ...(event.unknownReason === undefined ? {} : { unknownReason: event.unknownReason }),
       };
-    case 'agent-memory-intent-integrity':
-      return { kind: 'agent-memory-intent-integrity', ts, intentId: event.intentId, disposition: event.disposition };
     case 'device-assertion':
       // The issued audience comes from the configured allowlist; the denied
       // reason is an `ASSERTION_ISSUE_ERROR_CODES` code. A denied caller's raw

@@ -39,8 +39,7 @@ This example has no listener, admin route or default key (`README.md:10`). The H
 owner must supply these before Hermes can connect:
 
 1. Compose the endpoint as in `README.md:14-34`, plus `createRoutineTools`
-   (`README.md:224-228`) and `createMemoryTools` (`README.md:286-289`) when the key
-   gets routine and memory scopes.
+   (`README.md:224-228`) when the key gets routine scopes.
 2. Use a loopback `origin`, for example `http://127.0.0.1:<port>`. `createBetaMcpServer`
    accepts only one canonical HTTPS or loopback HTTP origin (`src/http.ts:27-31`).
    A request that sends an `Origin` header must match it, or it gets 403
@@ -62,10 +61,10 @@ Issue it from trusted in-process Host code with `ledger.issueKey` (`README.md:56
 const { token, key } = ledger.issueKey({
   label: 'hermes:<bot>',
   scopes: ['tasks.dispatch', 'tasks.read', 'tasks.cancel', 'artifacts.read',
-    'routines.read', 'routines.write', 'memory.read'],
+    'routines.read', 'routines.write'],
   deviceIds: ['<paired device id>'],
   runtimes: ['pi', 'codex', 'claude'],   // subset you allow
-  agentRef: <the byok Agent this Bot may schedule and read memory for>,
+  agentRef: <the byok Agent this Bot may schedule>,
 });
 ```
 
@@ -73,7 +72,7 @@ const { token, key } = ledger.issueKey({
 - Dispatch, routine and memory scopes need an `agentRef`. A spec with those scopes and no
   `agentRef` is refused (`src/model.ts:96`, `src/model.ts:118`). Hermes scheduled work
   moves to `byok_routine_*` (§6), so a Hermes key binds an `agentRef` (plan H2).
-- Leave out `memory.write`. Beta v1 has no memory-write tool (`README.md:69-71`).
+- Leave out `memory.read` and `memory.write`. No tool uses them.
 - Default quota (`src/model.ts:9`): 4 occupied task slots, 60 new tasks per rolling
   hour, 8 routines, 120 status reads per rolling minute.
 - Grants never change. To change one, revoke the key and issue a new one. Old tasks do
@@ -213,9 +212,8 @@ system prompt or persona setting.
    allow-list). Use `byok_routine_create`, `byok_routine_list`, `byok_routine_cancel`.
    A routine never changes: cancel it and create one with a new `localId`.
 6. **References-only memory.** Save task ids, routine ids and one-line summaries in
-   Hermes memory. Do not copy result documents, artifact contents or byok memory text
-   into it. Hermes `memory` is the Bot's own notes. `byok_memory_read` is a read-only
-   view of the byok Agent's `MEMORY.md`, not the Bot's memory.
+   Hermes memory. Do not copy result documents or artifact contents
+   into it. Hermes `memory` is the Bot's own notes.
 7. **Refusals.** On `quota_exceeded` or `rate_limited`, wait `retryAfterSeconds` before
    trying again. The hint is advisory (`README.md:136`). On `not_found`, check the id.
 
@@ -224,14 +222,12 @@ system prompt or persona setting.
 The Host page that issues a Hermes key must show this (beta plan §9 Q10, Hermes form
 in the Hermes plan §5):
 
-- Every tool result Hermes reads — task states, final messages, routine result documents,
-  artifact URLs and redacted byok memory text — enters Hermes storage: the profile's
+- Every tool result Hermes reads — task states, final messages, routine result documents
+  and artifact URLs — enters Hermes storage: the profile's
   session store, Hermes memory, any external Hermes memory provider, and any messaging
   platform the profile posts to. byok cannot see or recall it after the tool returns.
 - Artifact URLs expire with the SDK blob grant, 15 minutes by default (`README.md:201`).
   That limits the exposure but does not remove it.
-- `byok_memory_read` returns only the text that the device's Host-owned redactor
-  projected (`README.md:298-299`, `:317-318`).
 - The byok bot key stays in the profile `.env` on the user's machine. byok model-provider
   keys never go to Hermes, and Hermes provider keys never go to byok.
 
@@ -249,7 +245,7 @@ Shape from `src/tools.ts:130-135` and `src/model.ts:68-73`:
   "keyId": "byok_bot_<32 hex>",
   "label": "hermes:<bot>",
   "scopes": ["tasks.dispatch", "tasks.read", "tasks.cancel", "artifacts.read",
-             "routines.read", "routines.write", "memory.read"],
+             "routines.read", "routines.write"],
   "runtimes": ["pi", "codex", "claude"],
   "devices": [{ "deviceId": "<id>", "name": "<device name>", "registered": true, "connected": true }],
   "quota": {
@@ -262,10 +258,9 @@ Shape from `src/tools.ts:130-135` and `src/model.ts:68-73`:
 Check:
 
 - `keyId` matches the key the owner issued for this profile, and no other profile uses it.
-- `scopes` contains `routines.write` and `memory.read`. That proves the key has an
-  `agentRef`, because the ledger refuses those scopes without one (`src/model.ts:118`).
+- `scopes` contains `routines.write`. That proves the key has an
+  `agentRef`, because the ledger refuses that scope without one (`src/model.ts:118`).
   `whoami` does not print the `agentRef` itself.
-- `scopes` has no `memory.write`.
 - Each device shows `registered: true`. A device that is not registered shows
   `{ "deviceId": "<id>", "registered": false }` and submit gives `unavailable`
   (`src/tools.ts:46`).
@@ -280,7 +275,7 @@ hermes -p <bot> tools list --platform <platform>
 Expected: enabled toolsets are exactly `mcp-byok`, `web`, `vision`, `todo`, `clarify`
 and `memory`. `terminal`, `file`, `code_execution`, `delegation`, `browser`,
 `computer_use`, `kanban`, `cronjob` and `skills` are disabled or absent. With
-the scopes in §3, `mcp-byok` holds these 11 tools:
+the scopes in §3, `mcp-byok` holds these 10 tools:
 
 ```
 mcp__byok__byok_whoami          mcp__byok__byok_runtimes
@@ -288,7 +283,6 @@ mcp__byok__byok_task_submit     mcp__byok__byok_task_status
 mcp__byok__byok_task_cancel     mcp__byok__byok_task_list
 mcp__byok__byok_artifact_url    mcp__byok__byok_routine_create
 mcp__byok__byok_routine_list    mcp__byok__byok_routine_cancel
-mcp__byok__byok_memory_read
 ```
 
 The exact print format of `hermes tools list`, and whether it lists MCP tools without

@@ -188,18 +188,14 @@ The routine instruction must treat the body as a pointer: read `taskId`, call
 ## 6. Memory boundary (plan §9 Q1, Q9)
 
 - Grok Bot keeps its own conversation memory. byok does not read or write it.
-- byok owns tasks, artifacts and its own Agent-home memory. `byok_memory_read`
-  reads the redacted `MEMORY.md` projection of the key's byok Agent. Its
-  description says first that it is not the Bot's own memory
-  ([`src/memory.ts:26-28`](../src/memory.ts)).
-- Beta v1 is read-only. There is no `byok_memory_propose` or other memory write
-  ([`README.md` Keys and ownership](../README.md#keys-and-ownership)).
+- byok owns tasks, artifacts and its own Agent-home memory. No tool reads or
+  writes that memory.
 
 ## 7. Data disclosure (plan §9 Q10)
 
 Every tool result the Grok Bot receives enters xAI/Cursor storage. That includes
 task instructions the Bot wrote, `finalMessage`, structured `document` results,
-artifact URLs, routine outcomes and redacted memory text. A key's scopes bound
+artifact URLs and routine outcomes. A key's scopes bound
 what can leave; artifact URLs expire with the SDK blob grant (15 minutes by
 default, [`README.md` Task tools](../README.md#task-tools-b3)). The Host page that
 issues a key must tell the owner this before the key is shown.

@@ -21,8 +21,7 @@ import { DEVICE_SWITCHING } from './rules/sync.js';
  * - an intent's `agent`, K4 `agentKey(domain, execution)` (`transitions.ts`, H `intents.ts` with its scope). It names the
  *   source's tenant or scope, and K4 `loadForSwitch` refuses another tenant's, so each target derives it with its domain;
  * - the K4 execution input of an earlier generation, and K4 `intent.execution`: `input` with that generation's task id, and
- *   `input` without `taskId`. That holds while K4 runs without its memory option, which rewrites the frozen instruction
- *   (`core.ts` begin); K8 passes none;
+ *   `input` without `taskId`;
  * - K4 `applied`: the current task id exactly when `conclusion` is `succeeded`, which K4 sets only with that settle
  *   (`core.ts` terminal);
  * - a K4 occurrence's wake key and slot, K4 `routineWakeKey(routineId, definitionVersion, trigger.plannedAt)` and its hash. K4 records

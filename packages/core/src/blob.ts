@@ -6,7 +6,7 @@ import type { CollectExpiredInput, CollectExpiredResult } from './retention.js';
  * hashing: R2/S3 URL signing and digest computation are composition concerns
  * that need platform crypto, and core stays Node-free. What core owns is the
  * shape everyone must agree on — the hash format, the manifest state machine,
- * and reference counting — so that Postgres, D1, and the in-memory reference
+ * and reference counting — so that Postgres and SQLite
  * cannot disagree about when an object is safe to delete.
  *
  * Object keys are tenant-scoped by construction ({@link tenantObjectKey}).
@@ -189,7 +189,7 @@ export interface ObjectListQuery {
    *
    * Must be a **canonical ISO-8601 UTC instant** (`YYYY-MM-DDTHH:mm:ss.sssZ`);
    * anything else is rejected with `timestamp_not_canonical`, because the
-   * in-memory composition compares it as a string and a SQL composition
+   * SQLite composition compares it as a string and the Postgres composition
    * compares it as a `timestamptz` — see `time.ts`.
    */
   readonly deletePendingBefore?: string;

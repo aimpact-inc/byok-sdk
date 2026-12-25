@@ -16,9 +16,8 @@ import { ResultStubAdapter } from '@byok-sdk/bot-collaboration/testing/host';
 import * as runtimeAdapters from '@byok-sdk/client/adapters';
 import { requestDeviceAssertion, requestTaskAssertion } from '@byok-sdk/client/assertion-client';
 import * as client from '@byok-sdk/client';
-import { SkillRegistry, type DeviceCredentialBackend } from '@byok-sdk/client';
+import type { DeviceCredentialBackend } from '@byok-sdk/client';
 import { fakeRuntimeAdapter, InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
-import { contentHash, skillPackContentHashInput } from '@byok-sdk/core';
 import { readSqliteFileUnchanged } from '@byok-sdk/core/sqlite-node';
 import { inspectProviderProfileStore, parseModelProviderProfile, SqliteProviderProfileStore } from '@byok-sdk/keys';
 import { createByokServer } from '@byok-sdk/server';
@@ -741,7 +740,7 @@ describe('desktop Host composition', () => {
     const config = { ...options(), onChanged };
     const file = mcpToolsetsFile(config.hostStorageRoot);
     const command = path.join(root, 'mcp-server');
-    const toolset = { exposure: 'search' as const, mcpServers: { local: { command, args: ['a b'], approveTools: ['read'] } } };
+    const toolset = { mcpServers: { local: { command, args: ['a b'], approveTools: ['read'] } } };
     const host = await composeHost(config);
     try {
       const { handlers } = host.domains;
@@ -758,7 +757,7 @@ describe('desktop Host composition', () => {
       const sdkRevision = host.daemon.status().toolsets.revision;
       expect(revision).not.toBe(empty.revision);
       expect(row).toMatchObject({
-        id: 'first', exposure: 'search', lifecycle: 'unobserved',
+        id: 'first', lifecycle: 'unobserved',
         definitionRevision: expect.any(String), observedTools: null, usedByBots: [],
         servers: [{ name: 'local', command, args: ['a b'], approveTools: ['read'] }],
       });
@@ -795,7 +794,7 @@ describe('desktop Host composition', () => {
       expect(onChanged).toHaveBeenCalledTimes(1);
 
       const [edited, stale] = await Promise.all([
-        host.toolsets.saveToolset({ id: 'first', config: { ...toolset, exposure: 'direct' }, expectedRevision: revision }),
+        host.toolsets.saveToolset({ id: 'first', config: { mcpServers: { local: { command, args: ['edited'] } } }, expectedRevision: revision }),
         handlers['settings.removeToolset']({ id: 'first', expectedRevision: revision }),
       ]);
       if (!edited.ok) throw new Error(edited.message);
@@ -823,7 +822,7 @@ describe('desktop Host composition', () => {
     const reopened = await composeHost(config);
     try {
       const { revision, toolsets } = await reopened.domains.handlers['settings.toolsets'](undefined);
-      expect(toolsets).toMatchObject([{ id: 'first', exposure: 'direct' }]);
+      expect(toolsets).toMatchObject([{ id: 'first', servers: [{ args: ['edited'] }] }]);
       await expect(reopened.domains.handlers['settings.removeToolset']({ id: 'first', expectedRevision: revision }))
         .resolves.toMatchObject({ ok: true, registry: { toolsets: [] } });
       expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ schemaVersion: 2, toolsets: {} });
@@ -1725,25 +1724,12 @@ describe('desktop Host composition', () => {
     } finally { await restored.close(); }
   });
 
-  it('admits a folder, displays the installed pack as missing, and declines a Turn after the folder breaks', { timeout: 60_000 }, async () => {
+  it('admits a folder, keeps a removed pack entry as one invalid row, and declines a Turn after the folder breaks', { timeout: 60_000 }, async () => {
     await makeRoot();
     const config = options(), folder = await reviewSkillFolder();
     const entry = path.join(folder, 'SKILL.md');
-    const bytes = await readFile(entry);
-    const hash = (data: Buffer | string) => contentHash(`sha256:${createHash('sha256').update(data).digest('hex')}`);
-    const name = 'review', version = '1.0.0', description = 'Review changes';
-    const packEntry = { path: 'SKILL.md', contentHash: hash(bytes), byteSize: bytes.length };
-    const packHash = hash(skillPackContentHashInput({ name, version, description, files: [packEntry] }));
-    const packRoot = path.join(config.storeDir, 'skill-packs', name);
-    const revisionDir = path.join(packRoot, packHash.slice('sha256:'.length));
-    await mkdir(revisionDir, { recursive: true, mode: 0o700 });
-    await writeFile(path.join(revisionDir, packEntry.path), bytes, { mode: 0o600 });
-    await writeFile(path.join(packRoot, 'lock.json'), JSON.stringify({
-      schema: 'byok-skill-pack-lock-v1', name, version, description, content_hash: packHash,
-      files: [{ path: packEntry.path, sha256: packEntry.contentHash, bytes: packEntry.byteSize }],
-    }), { mode: 0o600 });
-    const pack = { pack: name };
-    expect(new SkillRegistry({ pack }, { dataDir: config.storeDir }).status().configuredSkills).toEqual(['pack']);
+    // An entry kind this SDK no longer accepts stays one broken row; it does not refuse the library.
+    const pack = { pack: 'review' } as unknown as { path: string };
     await skillsStore(skillsFile(config.hostStorageRoot)).write({ schemaVersion: 1, skills: { review: { path: folder }, pack } });
     const runtime = skillTestRuntime('pi', true);
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
@@ -1754,10 +1740,7 @@ describe('desktop Host composition', () => {
       await daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
       const before = await client.call('settings.skills', undefined);
       expect(before.skills).toHaveLength(2);
-      const missingPack = before.skills.find(skill => skill.id === 'pack');
-      expect(missingPack).toMatchObject({
-        status: 'missing', code: 'pack_not_installed', message: 'Skill packs are unavailable in the desktop Skills library.',
-      });
+      expect(before.skills.find(skill => skill.id === 'pack')).toMatchObject({ status: 'invalid', code: 'invalid_config' });
       expect(before.skills.find(skill => skill.id === 'review')).toMatchObject({ status: 'verified' });
       expect(daemon.status().skills.configuredSkills).toEqual(['review']);
       await expect(client.call('settings.addSkillFolder', { id: 'file', path: entry, expectedRevision: before.revision }))
@@ -1768,7 +1751,7 @@ describe('desktop Host composition', () => {
       const reload = await client.call('settings.reloadSkills', undefined);
       if (!reload.ok) throw new Error(reload.message);
       expect(reload.library.skills).toHaveLength(2);
-      expect(reload.library.skills.find(skill => skill.id === 'pack')).toMatchObject({ status: 'missing', code: 'pack_not_installed' });
+      expect(reload.library.skills.find(skill => skill.id === 'pack')).toMatchObject({ status: 'invalid', code: 'invalid_config' });
       expect(reload.library.skills.find(skill => skill.id === 'review')).toMatchObject({ status: 'invalid', code: 'entry_missing' });
       expect(daemon.status().skills.configuredSkills).toEqual([]);
       await client.call('settings.setProviders', PI_PROVIDER_CONFIG);
@@ -1811,7 +1794,7 @@ describe('desktop Host composition', () => {
 
   it('holds a wake that is due before the consumers bind, and delivers it once they do', async () => {
     const late = lateServerConsumers();
-    const server = createByokServer({ productId: 'byok-desktop-test', storage: { kind: 'memory' }, wake: late.wake, agentMessage: late.agentMessage });
+    const server = createByokServer({ productId: 'byok-desktop-test', storage: { kind: 'sqlite', path: ':memory:' }, wake: late.wake, agentMessage: late.agentMessage });
     await server.wakes.schedule({ dedupKey: 'due', availableAt: Date.now() });
     await vi.waitFor(async () => expect((await server.wakes.pending())[0]?.state).toBe('delivering'));
     const consume = vi.fn(async () => {});

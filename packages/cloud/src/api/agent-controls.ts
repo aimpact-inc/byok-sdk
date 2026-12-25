@@ -1,5 +1,4 @@
 import type { ByokCloud, ByokCloudOptions, EnqueuedAgentControl } from '../cloud.js';
-import { uuidFromSha256 } from '@byok-sdk/protocol';
 import { requiredReceiverCapabilities } from '@byok-sdk/protocol';
 import { type ControlPlanePrincipal, type TenantId } from '@byok-sdk/core';
 import {
@@ -8,7 +7,6 @@ import {
   AgentContentReadPayloadSchema,
   AgentHomeProjectionPayloadSchema,
   AgentInputPreparationPayloadSchema,
-  AgentMemoryIntentAvailablePayloadSchema,
   type AgentRef,
 } from '@byok-sdk/protocol';
 import { ByokCloudError } from '../errors.js';
@@ -41,7 +39,6 @@ export function createAgentControlsApi({
   | 'enqueueAgentContentRead'
   | 'enqueueAgentHomeProjection'
   | 'enqueueInputPreparation'
-  | 'enqueueAgentMemoryIntentNotice'
 > {
   return {
     async enqueueAgentContentRead(tenant, deviceId, input) {
@@ -184,41 +181,6 @@ export function createAgentControlsApi({
         );
       }
       return { ...control, status };
-    },
-
-    async enqueueAgentMemoryIntentNotice(tenant, deviceId, input) {
-      // Strict two-field body first: an extra field (path, operation,
-      // revision, content) is a validation failure here, before any admission
-      // read or mailbox allocation, never a stripped-and-sent notice.
-      const payload = AgentMemoryIntentAvailablePayloadSchema.parse(input);
-      await assertAgentCapabilities(tenant, deviceId, requiredReceiverCapabilities('agent.memory.intent.available', payload));
-      const messageId = uuidFromSha256(
-        await options.crypto.sha256(
-          new TextEncoder().encode(
-            JSON.stringify({
-              domain: 'byok:agent-memory-intent-notice',
-              tenant,
-              deviceId,
-              intentId: payload.intentId,
-            }),
-          ),
-        ),
-      );
-      const control = await enqueueAgentControlEnvelope(tenant, deviceId, messageId, (seq) =>
-        createEnvelope('agent.memory.intent.available', payload, { id: messageId, seq }),
-      );
-      if (
-        control.envelope.type !== 'agent.memory.intent.available' ||
-        control.envelope.payload.intentId !== payload.intentId ||
-        control.envelope.payload.agentRef.agentId !== payload.agentRef.agentId ||
-        control.envelope.payload.agentRef.profileRevision !== payload.agentRef.profileRevision
-      ) {
-        throw new ByokCloudError(
-          'mailbox_receipt_mismatch',
-          `Mailbox message ${messageId} does not carry Agent memory intent notice ${payload.intentId} for this Agent.`,
-        );
-      }
-      return control;
     },
   };
 }

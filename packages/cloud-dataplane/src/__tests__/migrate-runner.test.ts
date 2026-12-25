@@ -47,14 +47,20 @@ interface LedgerRow {
 interface VerificationPoolState {
   readonly rows?: readonly LedgerRow[];
   readonly error?: unknown;
+  readonly synchronousCommit?: string;
   readonly queries: string[];
 }
+
+const CORRECTION = 'ALTER ROLE host IN DATABASE byok SET synchronous_commit = on';
 
 /** A query-only pool for the package-owned ledger readback guard. */
 function verificationPool(state: VerificationPoolState): Pool {
   const client = {
     async query<T>(sql: string): Promise<{ rows: T[] }> {
       state.queries.push(sql);
+      if (sql.includes("current_setting('synchronous_commit')")) {
+        return { rows: [{ setting: state.synchronousCommit ?? 'on', correction: CORRECTION }] as T[] };
+      }
       if (sql !== 'SELECT version, checksum FROM byok_schema_migration') {
         throw new Error(`unexpected verification query: ${sql}`);
       }
@@ -198,6 +204,7 @@ describe('package-owned migration verification', () => {
         { version: '0002_unexpected.sql', checksum: 'unexpected-checksum-2' },
         { version: files[0]!.version, checksum: 'changed-checksum' },
       ],
+      synchronousCommit: 'off',
       queries: [],
     });
 
@@ -225,6 +232,7 @@ describe('package-owned migration verification', () => {
         version: '0004_unexpected.sql',
         actualChecksum: 'unexpected-checksum-4',
       },
+      { kind: 'synchronous_commit_off', correction: CORRECTION },
     ]);
   });
 
@@ -244,7 +252,11 @@ describe('package-owned migration verification', () => {
     expect((error as MigrationStateMismatchError).issues).toEqual([
       { kind: 'ledger_missing', table: 'byok_schema_migration' },
     ]);
-    expect(state.queries).toEqual(['SELECT version, checksum FROM byok_schema_migration']);
+    // Two reads and nothing else: no DDL.
+    expect(state.queries).toEqual([
+      expect.stringMatching(/^\s*SELECT current_setting/),
+      'SELECT version, checksum FROM byok_schema_migration',
+    ]);
   });
 });
 
@@ -283,6 +295,36 @@ describe.skipIf(SKIP_DATAPLANE)('migrate runner against Postgres', () => {
       'SELECT version FROM byok_schema_migration ORDER BY version',
     );
     expect(ledger.rows.map((row) => row.version)).toEqual(['0001_first.sql', '0002_second.sql']);
+  });
+
+  it('refuses synchronous_commit = off, and the statement it names corrects it for new connections', async () => {
+    const directory = await directoryOf({ '0001_first.sql': 'SELECT 1;' });
+    await migrate(scope.pool, directory);
+    const verifyOnNewConnection = async () => {
+      const pool = scope.openRestartPool(1);
+      try {
+        return await verifyMigrations(pool, directory);
+      } finally {
+        await pool.end();
+      }
+    };
+
+    for (const setting of ['on', 'local', 'remote_write', 'remote_apply']) {
+      await scope.pool.query(`ALTER ROLE CURRENT_USER SET synchronous_commit = ${setting}`);
+      await expect(verifyOnNewConnection(), setting).resolves.toHaveLength(1);
+    }
+
+    await scope.pool.query('ALTER ROLE CURRENT_USER SET synchronous_commit = off');
+    const error = await verifyOnNewConnection().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(MigrationStateMismatchError);
+    const { issues, message } = error as MigrationStateMismatchError;
+    expect(issues).toEqual([{ kind: 'synchronous_commit_off', correction: expect.any(String) }]);
+    const [issue] = issues;
+    if (issue?.kind !== 'synchronous_commit_off') throw new Error('expected the synchronous_commit issue');
+    expect(message).toContain(issue.correction);
+
+    await scope.pool.query(issue.correction);
+    await expect(verifyOnNewConnection()).resolves.toHaveLength(1);
   });
 
   it('is idempotent: a second run applies nothing', async () => {

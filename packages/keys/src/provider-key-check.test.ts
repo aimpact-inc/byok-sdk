@@ -99,13 +99,18 @@ describe('checkProviderKey reasoning probe', () => {
   });
 
   it.each([[false, 'zai'], [true, 'zai'], [false, 'opencode-go'], [true, 'opencode-go']] as const)('keeps HTTP failure outcomes (on retry=%s, kind=%s)', async (onRetry, provider_kind) => {
-    for (const [status, expected] of [[401, 'credential_rejected'], [403, 'model_not_permitted'],
-      [429, 'rate_limited'], [500, 'provider_error']] as const) {
+    for (const [status, expected] of [[401, 'credential_rejected'], [402, 'quota_or_billing'],
+      [403, 'model_not_permitted'], [404, 'model_not_permitted'], [429, 'rate_limited'], [500, 'provider_error']] as const) {
       const fetchImpl = vi.fn<ProviderFetch>(async () => response({}, status));
       if (onRetry) fetchImpl.mockImplementationOnce(async () => response(reasoningOnly));
       await expect(checkProviderKey(profile({ provider_kind }), 'inert-fixture', { fetchImpl })).resolves.toBe(expected);
       expect(fetchImpl).toHaveBeenCalledTimes(onRetry ? 2 : 1);
     }
+  });
+
+  it('reports a network failure as unreachable', async () => {
+    const fetchImpl = vi.fn<ProviderFetch>(async () => { throw new TypeError('fetch failed'); });
+    await expect(checkProviderKey(profile(), 'inert-fixture', { fetchImpl })).resolves.toBe('unreachable');
   });
 
   it.each([

@@ -1,0 +1,9 @@
+[
+  {
+    "id": "decline-retryable-decides",
+    "impact": "breaking",
+    "summary": "HostExecutionCore in @byok-sdk/server/execution-core retries every pre-claim task.decline that the device marks retryable: true, whatever its code is, within the retry policy and waitUntil of the intent; before, it retried only agent_home_writer_busy and agent_home_reader_busy. A decline without the field is final. A Host that wants one attempt sets retry.maxAttempts to 1.",
+    "migration": "docs/releases/next/3512.md#retryable-refusals-run-again",
+    "items": ["behavior:decline-retryable-decides"]
+  }
+]

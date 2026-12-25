@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEVICE_ASSERTION_SCHEMA_ID,
-  InMemoryDeviceAssertionReplayAuthority,
   TASK_ASSERTION_SCHEMA_ID,
   deviceAssertionSigningInput,
   taskAssertionSigningInput,
@@ -24,6 +23,7 @@ import {
 } from '../index';
 import { resolveHostMcpTaskContext } from '../task-assertion';
 import { isSqliteAvailable } from '../sqlite-support';
+import { ProcessLocalDeviceAssertionReplayAuthority } from '../stores/process-local/device-assertion-replay';
 import {
   connectFakeDaemonLongPoll,
   generateFakeDeviceIdentity,
@@ -118,6 +118,7 @@ describe('host-mcp-task-context verification (§8.2)', () => {
     opts: Partial<CreateByokServerOptions> = {},
   ): Promise<{ byok: ByokServer; baseUrl: string; issuer: string }> {
     const instance = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: PRODUCT_ID,
       longPollHoldMs: SHORT_HOLD_MS,
       hostMcpTaskContext: { enabled: true },
@@ -242,11 +243,12 @@ describe('host-mcp-task-context verification (§8.2)', () => {
 
   it('refuses invalid hostMcpTaskContext option shapes at construction', () => {
     expect(() =>
-      createByokServer({ productId: PRODUCT_ID, hostMcpTaskContext: { enabled: false } as never }),
+      createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, hostMcpTaskContext: { enabled: false } as never }),
     ).toThrowError(expect.objectContaining({ code: 'coordination_input_invalid' }));
 
     expect(() =>
       createByokServer({
+        storage: { kind: 'sqlite', path: ':memory:' },
         productId: PRODUCT_ID,
         hostMcpTaskContext: { enabled: true, replay: {} as never },
       }),
@@ -254,14 +256,7 @@ describe('host-mcp-task-context verification (§8.2)', () => {
   });
 
   it('accepts a valid assertion for an active claimed or running task with the toolset in its frozen offer', async () => {
-    const storage: CreateByokServerOptions['storage'] = isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
-      ? (() => {
-          const dir = mkdtempSync(join(tmpdir(), 'byok-task-ctx-'));
-          directories.push(dir);
-          return { kind: 'sqlite', path: join(dir, 'server.sqlite') };
-        })()
-      : undefined;
-    const started = await boot(storage === undefined ? {} : { storage });
+    const started = await boot();
     const daemon = await connectDaemon(started);
 
     const dispatchedTaskId = await startActiveTask(started, daemon, {
@@ -894,7 +889,7 @@ describe('host-mcp-task-context verification (§8.2)', () => {
     directories.push(dir);
     const storage: CreateByokServerOptions['storage'] = { kind: 'sqlite', path: join(dir, 'server.sqlite') };
 
-    const backing = new InMemoryDeviceAssertionReplayAuthority();
+    const backing = new ProcessLocalDeviceAssertionReplayAuthority();
     let consumeCalls = 0;
     let collectExpiredCalls = 0;
     const sharedReplay: DeviceAssertionReplayAuthority = {
@@ -975,8 +970,8 @@ describe('host-mcp-task-context verification (§8.2)', () => {
   });
 
   it('reuses an existing cloud composition replay authority when present and lets explicit replay win', () => {
-    const cloudReplay = new InMemoryDeviceAssertionReplayAuthority();
-    const explicitReplay = new InMemoryDeviceAssertionReplayAuthority();
+    const cloudReplay = new ProcessLocalDeviceAssertionReplayAuthority();
+    const explicitReplay = new ProcessLocalDeviceAssertionReplayAuthority();
 
     const defaultResolved = resolveHostMcpTaskContext({ enabled: true });
     expect(defaultResolved?.enforceStartFloor).toBe(true);

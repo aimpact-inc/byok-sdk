@@ -3,9 +3,8 @@
  * wire level: no such blob (404, `undefined` from the proxy — unchanged), and
  * the two upstream failures that used to be indistinguishable from it.
  *
- * A stub `BlobContentProxy` rather than the in-memory one on purpose: the
- * in-memory composition holds the bytes in-process and can therefore never
- * produce either failure code (see `InMemoryBlobContentProxy.readContent`), so
+ * A stub `BlobContentProxy` rather than the SQLite one on purpose: that one
+ * has the bytes in its own file and never produces either failure code, so
  * only a stub can exercise the branch a real object-storage proxy would take.
  */
 import { Hono } from 'hono';

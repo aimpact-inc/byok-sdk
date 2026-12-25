@@ -74,11 +74,13 @@ export function memberClient(daemonScope: DaemonScope, record: DeviceRecord, sig
  */
 /** Resume this enrollment's member off the start path; shutdown and re-pair abort it. */
 export function startDeviceMember(daemonScope: DaemonScope, record: DeviceRecord): void {
-  const { daemonState, memberRecords, memberClient, logMember, applyCapabilityDeclaration } = daemonScope;
+  const { daemonState, memberRecords, memberClient, logMember, applyCapabilityDeclaration, notifyCapabilitySettlement } = daemonScope;
   // Points pass to the immediately next run only, even when its resume finds no member.
   const carried = daemonState.carriedFreshness;
   daemonState.carriedFreshness = undefined;
   if (memberRecords === undefined) return;
+  // A resume has no time limit of its own, so a start without a stop ends the one before it.
+  if (daemonState.memberResuming) daemonState.memberAbort?.abort();
   const abort = new AbortController();
   const options = {
     // A running daemon writes the shared member entries only under the enrollment gate while its enrollment holds (#2055).
@@ -91,7 +93,7 @@ export function startDeviceMember(daemonScope: DaemonScope, record: DeviceRecord
   daemonState.memberResume = resumeDeviceMember(options).then((session) => {
     if (abort.signal.aborted) return;
     daemonState.memberResuming = false;
-    if (session === undefined) return;
+    if (session === undefined) return notifyCapabilitySettlement();
     const member = new DeviceMemberKeyring(session, {
       ...options,
       carried,
@@ -103,10 +105,12 @@ export function startDeviceMember(daemonScope: DaemonScope, record: DeviceRecord
     daemonState.deviceMember = member;
     daemonState.activateSealedTasks?.(member);
     applyCapabilityDeclaration(daemonState.deploymentDeclaration);
+    notifyCapabilitySettlement();
     logMember(`E2EE member ${session.member.memberId} verified at chain seq ${session.state.head!.seq}`);
   }, (error: unknown) => {
     if (abort.signal.aborted) return;
     daemonState.memberResuming = false;
+    notifyCapabilitySettlement();
     logMember(`E2EE member resume failed; E2EE stays off: ${error instanceof Error ? error.message : String(error)}`);
   });
 }

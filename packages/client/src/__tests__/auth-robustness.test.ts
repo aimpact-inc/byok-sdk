@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthManager, DeviceRevokedError } from '../daemon/auth-manager';
+import { AuthManager, DeviceRevokedError, TokenRenewalRefusedError } from '../daemon/auth-manager';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import {
   DeviceCredentialCommandAbortedError,
@@ -104,18 +104,51 @@ describe('#1117 renewal 401: only the typed body is revocation', () => {
     await auth.stop();
   });
 
-  it('an untyped 401 that the recheck meets again halts as revoked', async () => {
+  it('an untyped 401 that the recheck meets again is a refusal with a pause, not a revocation', async () => {
     const onRevoked = vi.fn();
     const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(await tmpDir('byok-untyped-401-twice-')), onRevoked });
     await auth.pair('pairing-code');
     const calls = interceptAuthRoutes((pathname) => (pathname === '/byok/token' ? untyped401('invalid signature') : undefined));
 
-    await expect(auth.handleUnauthorized()).rejects.toBeInstanceOf(DeviceRevokedError);
+    await expect(auth.handleUnauthorized()).rejects.toBeInstanceOf(TokenRenewalRefusedError);
+    // Inside the pause a second caller gets the same answer without a request.
+    await expect(auth.handleUnauthorized()).rejects.toBeInstanceOf(TokenRenewalRefusedError);
 
     expect(calls.get('/byok/challenge')).toBe(2);
     expect(calls.get('/byok/token')).toBe(2);
+    expect(auth.isRevoked()).toBe(false);
+    expect(onRevoked).not.toHaveBeenCalled();
+    await auth.stop();
+  });
+
+  it('an untyped 401 whose recheck gets the typed one halts at once', async () => {
+    const onRevoked = vi.fn();
+    const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(await tmpDir('byok-untyped-then-typed-401-')), onRevoked });
+    const record = await auth.pair('pairing-code');
+    server.revokeDevice(record.deviceId);
+    const calls = interceptAuthRoutes((pathname, call) => (pathname === '/byok/challenge' && call === 1 ? untyped401('upstream proxy said no') : undefined));
+
+    await expect(auth.handleUnauthorized()).rejects.toBeInstanceOf(DeviceRevokedError);
+
+    expect(calls.get('/byok/challenge')).toBe(2);
     expect(auth.isRevoked()).toBe(true);
     expect(onRevoked).toHaveBeenCalledTimes(1);
+  });
+
+  it('a stop and start during the pause renews immediately', async () => {
+    const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(await tmpDir('byok-401-pause-restart-')) });
+    const record = await auth.pair('pairing-code');
+    const calls = interceptAuthRoutes((pathname, call) => (pathname === '/byok/challenge' && call <= 2 ? untyped401('upstream proxy said no') : undefined));
+    await expect(auth.handleUnauthorized()).rejects.toBeInstanceOf(TokenRenewalRefusedError);
+
+    // The auth steps of a daemon stop and start.
+    await auth.stop();
+    auth.resume();
+    await auth.loadExisting();
+
+    expect(await auth.handleUnauthorized()).toBe(server.currentAccessToken(record.deviceId));
+    expect(calls.get('/byok/challenge')).toBe(3);
+    await auth.stop();
   });
 
   it('a 401 whose body only resembles the typed one by message text is untyped', async () => {
@@ -164,7 +197,7 @@ describe('#1117 renewal 401: only the typed body is revocation', () => {
   });
 });
 
-describe('#1117 typed revocation end to end against the reference server', () => {
+describe('#1117 renewal 401 end to end against the reference server', () => {
   let real: RealServerHandle;
   let daemon: Daemon | undefined;
 
@@ -191,6 +224,32 @@ describe('#1117 typed revocation end to end against the reference server', () =>
     expect(calls.get('/byok/token')).toBeUndefined();
     expect(auth.isRevoked()).toBe(true);
   });
+
+  it('a daemon whose renewals a proxy answers with 401 stays paired and opens once the proxy recovers', async () => {
+    const storeDir = await tmpDir('byok-real-proxy-401-');
+    const makeDaemon = () => createDaemonWithAdapters(
+      { storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' }, productName: 'Test', productId: 'test-product', serverUrl: real.url, storeDir },
+      [new StubRuntimeAdapter()],
+      { longPoll: { retryDelayMs: 100, idleDelayMs: 20 } },
+    );
+    daemon = makeDaemon();
+    const record = await daemon.pair((await real.createPairingCode()).code);
+    // A fresh instance holds no token, so its first handshake renews.
+    daemon = makeDaemon();
+    let proxyDown = true;
+    const calls = interceptAuthRoutes((pathname) => (proxyDown && pathname === '/byok/challenge'
+      ? new Response('<html><body>401 Unauthorized</body></html>', { status: 401, headers: { 'content-type': 'text/html' } })
+      : undefined));
+
+    await daemon.start();
+    // The third request is the first after a renewal and its recheck were both refused.
+    await vi.waitFor(() => expect(calls.get('/byok/challenge')).toBeGreaterThanOrEqual(3), { timeout: 10_000 });
+    expect(daemon.status().lifecycle).toEqual({ phase: 'running', connection: 'connecting' });
+    proxyDown = false;
+
+    await waitForDaemonOpen(daemon);
+    expect(daemon.status().deviceId).toBe(record.deviceId);
+  }, 30_000);
 
   it('a running daemon whose device is revoked halts as device_revoked with no recheck', async () => {
     daemon = createDaemonWithAdapters(

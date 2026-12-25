@@ -220,6 +220,8 @@ K7 子集没有 `pattern`、`format`、`uniqueItems`、`$ref`。schedule 用结�
 
 #### 5.3.2 记忆页
 
+> **已移除**：[#3503](https://github.com/aimpact-inc/byok-sdk/issues/3503) 删掉了 Host 的记忆投影、intent 和 restore，SDK 不再提供本节的记忆页，§3 的「记忆页」和 M2、M3 随之失效。记忆只由 Agent 自己的 task 和 dreaming 修改。
+
 看：`agent.memory.projection` 的脱敏快照。它不是 authoring 路径。
 
 改、删、forget：Host 铸 `intentId`，释放 `agent.memory.intent`（`replace` 带全文和 `targetRevision`，`delete` 不带内容），设备在 task-free home lease 下做一次 CAS，回 `applied | conflict | rejected | uncertain`。规则：

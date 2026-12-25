@@ -200,13 +200,6 @@
           ],
           "additionalProperties": false
         },
-        "skillPackDataDirs": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Exact SDK skill-pack dataDir roots used by installSkillPacks."
-        },
         "retention": {
           "type": "object",
           "properties": {
@@ -265,9 +258,6 @@
                   "type": "number"
                 },
                 "session-ledger": {
-                  "type": "number"
-                },
-                "skill-pack-old": {
                   "type": "number"
                 },
                 "terminal-evidence": {
@@ -345,66 +335,11 @@
         "auto",
         "off"
       ],
-      "description": "Task memory MCP admission. Absent/auto preserves platform-based admission; off disables both ordinary and prepared memory tools,\nand drops the Agent memory guidance from Agent task instructions. `status().agentMemoryMcp` reports the effective admission.\nThis does not disable explicit hosted projection/intent transports, and is not a filesystem sandbox."
-    },
-    "agentMemory": {
-      "type": "object",
-      "properties": {
-        "capability": {
-          "const": "agent.memory.projection"
-        },
-        "grant": {
-          "type": "object",
-          "properties": {
-            "grantRef": {
-              "type": "string"
-            },
-            "writerEpoch": {
-              "type": "number"
-            },
-            "policyRevision": {
-              "type": "string"
-            },
-            "sealing": {
-              "type": "object",
-              "properties": {
-                "scopeId": {
-                  "type": "string"
-                },
-                "epoch": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "scopeId",
-                "epoch"
-              ],
-              "additionalProperties": false,
-              "description": "The Agent scope this writer epoch seals its snapshots under (#1045 C4).\nIt is fixed for the epoch: the Host issues a higher epoch to change it.\nWith it, a snapshot is only ever sent sealed."
-            }
-          },
-          "required": [
-            "grantRef",
-            "writerEpoch",
-            "policyRevision"
-          ],
-          "additionalProperties": false
-        },
-        "redactor": {
-          "x-byok-surface": "embedded-only",
-          "not": {}
-        },
-        "port": {
-          "x-byok-surface": "embedded-only",
-          "not": {}
-        }
-      },
-      "additionalProperties": false,
-      "description": "Optional, one-way hosted projection. Without all guards it has zero network activity."
+      "description": "Task memory MCP admission. Absent/auto preserves platform-based admission; off disables both ordinary and prepared memory tools,\nand drops the Agent memory guidance from Agent task instructions. `status().agentMemoryMcp` reports the effective admission.\nThis is not a filesystem sandbox."
     },
     "agentMemoryExport": {
       "const": true,
-      "description": "Explicit raw local Host export opt-in. No control/wire endpoint, upload, or projection callback. Requires agentHome and the admitted Linux, macOS or Windows x64 memory backend."
+      "description": "Explicit raw local Host export opt-in. No control/wire endpoint or upload. Requires agentHome and the admitted Linux, macOS or Windows x64 memory backend."
     },
     "agentMemoryHelperAssetRoot": {
       "type": "string",
@@ -1663,13 +1598,6 @@
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "exposure": {
-            "enum": [
-              "direct",
-              "search"
-            ],
-            "description": "Defaults to direct mounting. Search exposure requires a qualified runtime. Prepared inputs require direct exposure."
-          },
           "mcpServers": {
             "type": "object",
             "additionalProperties": {
@@ -1727,7 +1655,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "Device-local registry behind wire-level `requiredToolsets` ids. Only\nlogical ids cross the SaaS wire; MCP executable definitions stay here.\nToolsets define local stdio servers or embedded Host connections.\nConnections require direct exposure and an ordinary task gateway.\nSearch exposure requires a qualified runtime and an ordinary offer."
+      "description": "Device-local registry behind wire-level `requiredToolsets` ids. Only\nlogical ids cross the SaaS wire; MCP executable definitions stay here.\nToolsets define local stdio servers or embedded Host connections.\nConnections require an ordinary task gateway."
     },
     "resolveMcpConnection": {
       "x-byok-surface": "embedded-only",
@@ -1747,34 +1675,18 @@
     "skills": {
       "type": "object",
       "additionalProperties": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "path": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "path"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "pack": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "pack"
-            ],
-            "additionalProperties": false
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
           }
-        ]
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
       },
-      "description": "Device-local skill registry behind wire-level `requiredSkills` ids. Only\nlogical ids cross the SaaS wire; local paths, installed pack names, and\nskill file bytes stay on the device. Each entry is `{ path }` (an absolute\n`SKILL.md` file or skill directory) or `{ pack }` (an installed skill pack\nname pinned to its locked content hash)."
+      "description": "Device-local skill registry behind wire-level `requiredSkills` ids. Only\nlogical ids cross the SaaS wire; local paths and skill file bytes\nstay on the device. Each entry is `{ path }`: an absolute `SKILL.md` file or\nskill directory."
     },
     "dangerouslyAllowInsecureRemote": {
       "type": "boolean",
@@ -1872,16 +1784,6 @@
       "x-byok-surface": "embedded-only",
       "not": {},
       "description": "B-P2 local primitive: the task-free `input_preparation.*` control surface\n(`docs/researches/runtime-input-preparation-contract.md` §10.3).\n\nOFF by default. An absent section keeps the whole feature disabled and\nmakes all three methods answer `input_preparation_unconfigured` — there is\nno default limits policy and no default authority, by the Owner-approved\nlimits boundary of 2026-09-14. The counter inside the section is\nOPTIONAL: without one, preparations settle on the compiler's own byte\nevidence. A PRESENT section with an\ninvalid policy is a construction error, the same discipline\n`deviceAssertion` and the presence cadence already follow: a daemon that\nstarts with an allowance nobody validated is a daemon whose operator\nbelieves a limit is in force."
-    },
-    "providerProvisioning": {
-      "x-byok-surface": "embedded-only",
-      "not": {},
-      "description": "Host consumer for the task-free `provider.provisioning.available` notice\n(sealed provider provisioning). See ProviderProvisioningHandler.\n\nOFF by default, and the `provider-provisioning.v1` capability is advertised\nonly while a handler is present, so a Host never enqueues a notice this\ndaemon cannot consume. A notice that arrives anyway (a stale row, or a\nsender that ignored the capability) is NOT acknowledged: the daemon throws,\nthe mailbox row is retained and the cursor stays behind it.\n\nThe handler receives only `{ requestId }` and resolves with the Host's\ndurable terminal readback; the cursor advances only after that readback\nvalidates against this tenant, device and request."
-    },
-    "agentMemoryIntents": {
-      "x-byok-surface": "embedded-only",
-      "not": {},
-      "description": "Host transport for the task-free `agent.memory.intent.available` notice\n(Host-approved Agent memory intents). See AgentMemoryIntentTransport.\n\nOFF by default. The `agent-memory-intent.v1` capability is advertised only\nwhile this transport is present AND `agentHome` is configured AND the\nsecure memory filesystem is available AND that backend's ledger write is\na proven durable barrier (temp sync, rename, directory sync). Linux uses\nnative descriptors. macOS uses the verified SDK helper after a strict\nfull-sync volume probe. Windows does not advertise: its helper has no\nOS-crash or power-loss proof. A notice that arrives without the capability is NOT\nacknowledged: it fails `transport_unconfigured` or\n`filesystem_unavailable` before any fetch. There is no control-socket\nmethod for intents; the only entry is the mailbox notice."
     }
   },
   "required": [

@@ -1,8 +1,8 @@
 import type { Server as HttpServer } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { InMemoryPresenceStore } from '@byok-sdk/core';
 import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, createEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import { composeFacadeStores, serverTenantId } from '../stores';
+import { ProcessLocalPresenceStore } from '../stores/process-local/presence';
 import { createByokServer, type ByokServer } from '../index';
 import { connectFakeDaemonLongPoll, nextEnvelope, sendOne, startServer, stopServer, waitFor, TEST_AGENT_DISPATCH } from './test-support';
 
@@ -18,7 +18,7 @@ describe('single TTL presence lease', () => {
     if (server) await stopServer(server);
   });
   async function start(options: { longPollHoldMs?: number; presenceTtlMs?: number } = {}) {
-    byok = createByokServer({ productId: PRODUCT_ID, ...options });
+    byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, ...options });
     const started = await startServer(byok);
     server = started.server;
     return { byok, baseUrl: started.baseUrl };
@@ -100,7 +100,7 @@ describe('single TTL presence lease', () => {
   });
 
   it('rejects a TTL that cannot outlast a held poll', () => {
-    expect(() => createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 1_000, presenceTtlMs: 1_000 })).toThrow(/presenceTtlMs must be an integer greater than longPollHoldMs/);
+    expect(() => createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 1_000, presenceTtlMs: 1_000 })).toThrow(/presenceTtlMs must be an integer greater than longPollHoldMs/);
   });
 
   it('projects durable conn.hello capabilities onto MachineInfo, filters unknown flags, and updates on refreshed conn.hello (#2471)', async () => {
@@ -138,13 +138,13 @@ describe('concurrent lease observations', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0);
     const tenant = serverTenantId(PRODUCT_ID);
-    const composition = composeFacadeStores({ tenant, maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000, onRateLimited: () => {} });
+    const composition = composeFacadeStores({ tenant, storage: { kind: 'sqlite', path: ':memory:' }, maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000, onRateLimited: () => {} });
     let release!: () => void;
     let enter!: () => void;
     const entered = new Promise<void>(resolve => { enter = resolve; });
     const gate = new Promise<void>(resolve => { release = resolve; });
-    const collect = InMemoryPresenceStore.prototype.collectExpired;
-    const spy = vi.spyOn(InMemoryPresenceStore.prototype, 'collectExpired').mockImplementationOnce(async function (this: InMemoryPresenceStore, tenant, input) {
+    const collect = ProcessLocalPresenceStore.prototype.collectExpired;
+    const spy = vi.spyOn(ProcessLocalPresenceStore.prototype, 'collectExpired').mockImplementationOnce(async function (this: ProcessLocalPresenceStore, tenant, input) {
       enter(); await gate;
       return collect.call(this, tenant, input);
     });
@@ -162,16 +162,16 @@ describe('concurrent lease observations', () => {
 
   it('does not overwrite newer heartbeat facts with a concurrent transport renewal', async () => {
     const tenant = serverTenantId(PRODUCT_ID);
-    const composition = composeFacadeStores({ tenant, maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000,
+    const composition = composeFacadeStores({ tenant, storage: { kind: 'sqlite', path: ':memory:' }, maxBlobSizeBytes: 1_000, presenceTtlMs: 1_000,
       onRateLimited: () => {} });
     let enter!: () => void;
     let release!: () => void;
     const entered = new Promise<void>(resolve => { enter = resolve; });
     const gate = new Promise<void>(resolve => { release = resolve; });
-    const read = InMemoryPresenceStore.prototype.read;
+    const read = ProcessLocalPresenceStore.prototype.read;
     await composition.core.presence.publish(tenant, { deviceId: 'concurrent-device', level: 'online',
       clientVersion: 'old', ttlMs: 1_000, minimumIntervalMs: 0 });
-    const spy = vi.spyOn(InMemoryPresenceStore.prototype, 'read').mockImplementationOnce(async function(this: InMemoryPresenceStore, tenant, deviceId) {
+    const spy = vi.spyOn(ProcessLocalPresenceStore.prototype, 'read').mockImplementationOnce(async function(this: ProcessLocalPresenceStore, tenant, deviceId) {
       const current = await read.call(this, tenant, deviceId);
       enter();
       await gate;

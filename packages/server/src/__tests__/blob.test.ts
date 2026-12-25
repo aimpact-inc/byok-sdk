@@ -20,7 +20,7 @@ describe('blob flows (§7)', () => {
   });
 
   it('round-trips content: declare -> upload -> fetch download url -> download', async () => {
-    const byok = createByokServer({ productId: PRODUCT_ID });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const started = await startServer(byok);
     server = started.server;
     const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
@@ -105,7 +105,7 @@ describe('blob flows (§7)', () => {
    * latitude is gone.
    */
   it('rejects a declare request whose contentHash is not the canonical "sha256:<64 lowercase hex>" form', async () => {
-    const byok = createByokServer({ productId: PRODUCT_ID });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const started = await startServer(byok);
     server = started.server;
     const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
@@ -133,7 +133,7 @@ describe('blob flows (§7)', () => {
   });
 
   it('GET .../url 404s before anything has been uploaded', async () => {
-    const byok = createByokServer({ productId: PRODUCT_ID });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const started = await startServer(byok);
     server = started.server;
     const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
@@ -154,7 +154,7 @@ describe('blob flows (§7)', () => {
   });
 
   it('rejects an upload whose bytes do not match the declared contentHash', async () => {
-    const byok = createByokServer({ productId: PRODUCT_ID });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const started = await startServer(byok);
     server = started.server;
     const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
@@ -181,7 +181,7 @@ describe('blob flows (§7)', () => {
   });
 
   it('rejects an upload whose byte length does not match the declared size', async () => {
-    const byok = createByokServer({ productId: PRODUCT_ID });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const started = await startServer(byok);
     server = started.server;
     const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
@@ -200,7 +200,7 @@ describe('blob flows (§7)', () => {
   });
 
   it('rejects a blob declaration exceeding the per-product size cap', async () => {
-    const byok = createByokServer({ productId: PRODUCT_ID, maxBlobSizeBytes: 1024 });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, maxBlobSizeBytes: 1024 });
     const started = await startServer(byok);
     server = started.server;
     const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
@@ -219,7 +219,7 @@ describe('blob flows (§7)', () => {
   });
 
   it('defaults the per-product cap to 100MB when not configured', async () => {
-    const byok = createByokServer({ productId: PRODUCT_ID });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const started = await startServer(byok);
     server = started.server;
     const { code } = await byok.pairing.createPairingCode(testPairingClaims(PRODUCT_ID));
@@ -242,7 +242,7 @@ describe('blob flows (§7)', () => {
   });
 
   it('rejects blob POST/GET-url routes without a bearer token', async () => {
-    const byok = createByokServer({ productId: PRODUCT_ID });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const started = await startServer(byok);
     server = started.server;
 
@@ -255,7 +255,7 @@ describe('blob flows (§7)', () => {
   });
 
   it('rejects the content routes when the signature is invalid or expired', async () => {
-    const byok = createByokServer({ productId: PRODUCT_ID });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const started = await startServer(byok);
     server = started.server;
 

@@ -507,7 +507,6 @@
   "mcp.refusal.mcp_toolset_invalid_command": "請為每個伺服器選擇有效的執行檔。",
   "mcp.refusal.mcp_toolset_invalid_config": "工具集設定無效。",
   "mcp.refusal.mcp_toolset_invalid_expected_revision": "登錄表修訂版本無效。請重新載入登錄表後重試。",
-  "mcp.refusal.mcp_toolset_invalid_exposure": "請選擇有效的公開方式。",
   "mcp.refusal.mcp_toolset_invalid_id": "請輸入有效的工具集 ID。",
   "mcp.refusal.mcp_toolset_invalid_observation": "工具集回報的狀態無法讀取。請重新載入後重試。",
   "mcp.refusal.mcp_toolset_invalid_server_name": "請輸入有效的伺服器名稱。",

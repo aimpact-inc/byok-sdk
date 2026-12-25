@@ -20,7 +20,6 @@ import { boundRuntimeRead } from '../../runtime/runtime-readers.js';
 import { RuntimeEnvironmentUnavailableError } from '../../login-shell-environment.js';
 import type { RuntimeAdapter } from '../../types.js';
 import type { RuntimeAccounts } from '../../accounts/runtime-accounts.js';
-import { MCP_HUB_CONTEXT_ACTIVE_METHOD } from '../../sdk-reserved-helper-context.js';
 
 /** The control-socket methods of one daemon (#926). */
 
@@ -312,11 +311,6 @@ function operationControlMethods(daemonScope: DaemonScope): ControlMethods['unar
       if (!parsed) throw new ControlError('bad_request', 'agent_messages.publish requires exactly {contextToken,body}');
       if (!daemonState.runner) throw new ControlError('not_found', 'daemon is not started');
       return daemonState.runner.publishAgentMessage(parsed);
-    },
-    [MCP_HUB_CONTEXT_ACTIVE_METHOD]: (params) => {
-      const parsed = parseMcpContextTokenParams(params);
-      if (!parsed) throw new ControlError('bad_request', 'The MCP hub proof requires exactly {contextToken}');
-      return !daemonState.shuttingDown && daemonState.runner?.isMcpHubContextActive(parsed.contextToken) === true;
     },
     'agent_results.describe': (params) => {
       const parsed = parseMcpContextTokenParams(params);

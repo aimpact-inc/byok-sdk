@@ -3,8 +3,7 @@
  *
  * One canary text runs through the hosted wire on the real Postgres and S3
  * substrate: pairing (in the device name), task dispatch, progress, an Agent
- * message, a memory projection and result return (with a result document and
- * an artifact blob). Then the test reads every column of every row in every
+ * message and result return (with a result document and an artifact blob). Then the test reads every column of every row in every
  * tenant table, every object in the bucket and the console output of the run,
  * and records each place that holds the canary.
  *
@@ -32,9 +31,7 @@ import {
   createWebCrypto,
   fullCapabilityDeclaration,
 } from '@byok-sdk/cloud';
-import { InMemoryAgentMemoryProjectionAuthorizer } from '../../../cloud/src/__tests__/support/agent-memory-projection';
 import {
-  BYOK_AGENT_MEMORY_PROJECTIONS_PATH,
   BYOK_BLOBS_PATH,
   BYOK_EVENTS_PATH,
   BYOK_MESSAGES_PATH,
@@ -50,7 +47,6 @@ import {
 import { createDeviceSimulator } from '../../../testkit/src/index';
 import { migrate } from '../migrate';
 import { createPostgresCloudStores } from '../stores';
-import { PostgresAgentMemoryProjectionStore } from '../stores/agent-memory-projection';
 import { createPostgresCoreStores } from '../stores/core';
 import {
   createDataplaneScope,
@@ -79,7 +75,6 @@ const INVENTORY_END = '<!-- hosted-plaintext-inventory:end -->';
  */
 const EXPECTED_PLAINTEXT = [
   'activity_log_entry.body',
-  'agent_memory_projection_head.redacted_snapshot',
   'agent_message_admission.payload_body',
   'agent_message_admission.terminal_body',
   'device.device_name',
@@ -154,9 +149,8 @@ describe.skipIf(SKIP_DATAPLANE)(`hosted plaintext inventory — ${SKIP_REASON}`,
         crypto,
         objectStorage: objectStorage.config,
       });
-      const authorizer = new InMemoryAgentMemoryProjectionAuthorizer();
       const consumed: string[] = [];
-      const full = fullCapabilityDeclaration(undefined, { includeAgentMemoryProjection: true });
+      const full = fullCapabilityDeclaration();
       const cloud = createByokCloud({
         proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(scope.pool) },
         mailboxWake: createInProcessMailboxWake(),
@@ -175,8 +169,6 @@ describe.skipIf(SKIP_DATAPLANE)(`hosted plaintext inventory — ${SKIP_REASON}`,
             return { outcome: 'accepted' };
           },
         },
-        agentMemoryProjectionAuthorizer: authorizer,
-        agentMemoryProjectionStore: new PostgresAgentMemoryProjectionStore({ pool: scope.pool, clock, crypto }),
       });
       await core.quota.writeEntitlement(TENANT, {
         version: 1n,
@@ -288,34 +280,6 @@ describe.skipIf(SKIP_DATAPLANE)(`hosted plaintext inventory — ${SKIP_REASON}`,
       );
       expect(consumed).toEqual([messageBody]);
       expect((await poll()).map((event) => event.type)).toEqual(['agent.message.disposition']);
-
-      // Memory projection: the canary is in the redacted snapshot.
-      const snapshot = Buffer.from(`# Memory\n\n- ${CANARY}\n`, 'utf8');
-      const mutation = {
-        taskId,
-        agentRef,
-        sessionRef: SESSION_REF,
-        runtimeId: 'codex',
-        grantRef: 'grant-inventory',
-        writerEpoch: 1,
-        policyRevision: EGRESS_POLICY.policyRevision,
-      } as const;
-      authorizer.grant({ tenantId: TENANT, deviceId, ...mutation });
-      const projected = await deviceFetch(BYOK_AGENT_MEMORY_PROJECTIONS_PATH, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          ...mutation,
-          sourceSeq: 1,
-          mutationId: randomUUID(),
-          snapshot: {
-            redactedHash: await crypto.sha256(snapshot),
-            redactedByteCount: snapshot.byteLength,
-            redactedBytes: snapshot.toString('base64url'),
-          },
-        }),
-      });
-      expect(projected.status, await projected.clone().text()).toBe(200);
 
       // Result return: an artifact blob, then the terminal with a summary, a
       // final message and a result document. Each carries the canary.

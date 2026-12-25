@@ -4,7 +4,7 @@ import {
   applyMemberChainEntries, emptyMemberChainState, createMemberKeyBundle, signMemberChainEntry,
   computeClientPairingMac, generatePairingVerificationSecret, formatPairingInput, verifyDevicePairingMac,
   parseMemberKeyBundle, memberApprovalCode, generateScopeKey, sealScopeKeyPackage, openScopeKeyPackage,
-  openSealedContent, sealContent, SealedContentHeaderV1Schema, memberChainEntryHash, verifyMemberChainFromAnchor,
+  openSealedContent, sealContent, SealedContentHeaderV2Schema, memberChainEntryHash, verifyMemberChainFromAnchor,
   type MemberKeyBundleV1, type MemberChainState, type MemberChainOp, type MemberChainEntryV1,
 } from '@byok-sdk/core/sealed-payload';
 import type { ByokCloud } from '@byok-sdk/cloud';
@@ -188,7 +188,8 @@ export class BrowserMember {
     try {
       const sealing = { scopeId, epoch, categories: ['task-input', 'task-output'] as const };
       const { header, ciphertext } = await sealContent({ scopeKey: key, scope: { id: scopeId, epoch }, chainHead: state.head!,
-        sender: this.member.memberId, category: 'task-input', binding: { tenantId: this.tenant, family: 'task.offer',
+        sender: { signingPublicJwk: this.signing.publicJwk, signingPrivateKey: this.signing.privateKey },
+        category: 'task-input', binding: { tenantId: this.tenant, family: 'task.offer',
           direction: 'server-to-daemon', identity: { taskId }, deviceId: template.deviceId, agentRef: template.payload.agentRef,
           categories: sealing.categories, notAfter: null }, plaintext: { instruction: canary }, maxContentLength: 2 * 1024 * 1024 });
       await this.host.submitSealedAgentExecution(this.tenant, { deviceId: template.deviceId, taskId, payload: { ...template.payload,
@@ -219,7 +220,7 @@ export class BrowserMember {
     const wire = terminal.envelope.payload;
     if (!('sealed' in wire) || !wire.sealed) refuse('sealed_terminal_required');
     const { ciphertext, ciphertextRef, ...rawHeader } = wire.sealed;
-    const header = SealedContentHeaderV1Schema.parse(rawHeader);
+    const header = SealedContentHeaderV2Schema.parse(rawHeader);
     if (header.category !== 'task-output' || header.scope.id !== payload.sealing.scopeId || header.scope.epoch !== payload.sealing.epoch) refuse('sealed_offer_scope_mismatch');
     if (!state.members.has(this.member.memberId)) {
       const { packages } = await this.host.readScopeKeyPackages(this.tenant, {
@@ -233,12 +234,14 @@ export class BrowserMember {
       || !policy.members.includes(header.sender) || !state.members.has(header.sender) || state.shredded.has(header.scope.id)) refuse('scope_not_authorized');
     const chainEntry = (await this.#entries())[header.chainHead.seq - 1];
     if (!chainEntry || await chainHash(chainEntry) !== header.chainHead.hash) refuse('terminal_chain_head_invalid');
-    const scopeKey = await this.#scopeKey(state, header.scope.id, header.scope.epoch, header.scope.keyId);
+    let scopeKey: Uint8Array | undefined;
     try {
       const bytes = ciphertext === undefined ? await this.host.ciphertext(this.tenant, taskId)
         : Uint8Array.from(atob(ciphertext.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
       if (ciphertextRef && `sha256:${await sha256(bytes)}` !== ciphertextRef.contentHash) refuse('ciphertext_hash_invalid');
-      const opened = await openSealedContent({ header, ciphertext: bytes, scopeKey,
+      const opened = await openSealedContent({ header, ciphertext: bytes,
+        senderSigningPublicJwk: state.members.get(header.sender)!.signingPublicJwk,
+        scopeKey: async () => scopeKey = await this.#scopeKey(state, header.scope.id, header.scope.epoch, header.scope.keyId),
         sealing: { scopeId: payload.sealing.scopeId, epoch: payload.sealing.epoch }, maxContentLength: 2 * 1024 * 1024,
         binding: { tenantId: this.tenant, family: 'task.complete', direction: 'daemon-to-server', identity: { taskId },
           deviceId: offer.deviceId, agentRef: payload.agentRef, categories: payload.sealing.categories, notAfter: null } });
@@ -248,6 +251,6 @@ export class BrowserMember {
       const hash = await sha256(new TextEncoder().encode(document.text));
       if (hash !== expectedHash) refuse('canary_hash_mismatch');
       return { result: 'PASS', sha256: hash, chainLength: this.chainLength };
-    } finally { scopeKey.fill(0); }
+    } finally { scopeKey?.fill(0); }
   }
 }

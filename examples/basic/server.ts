@@ -54,19 +54,9 @@ const EGRESS_POLICY: AgentExecutionInput['payload']['egressPolicy'] = {
   transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
 };
 
-const storageMode = process.env.BYOK_STORE ?? 'memory';
-if (storageMode !== 'memory' && storageMode !== 'sqlite') {
-  throw new Error(`BYOK_STORE must be "memory" or "sqlite"; received ${JSON.stringify(storageMode)}`);
-}
 const byok = createByokServer({
   productId: PRODUCT_ID,
-  storage:
-    storageMode === 'sqlite'
-      ? {
-          kind: 'sqlite',
-          path: process.env.BYOK_SQLITE_PATH ?? path.join(exampleDir, 'data', 'byok.sqlite'),
-        }
-      : { kind: 'memory' },
+  storage: { kind: 'sqlite', path: process.env.BYOK_SQLITE_PATH ?? path.join(exampleDir, 'data', 'byok.sqlite') },
 });
 
 // `TaskSnapshot` no longer carries `instruction`/`runtime`: the
@@ -248,7 +238,7 @@ app.route('/', byok.hono);
 const server = serve({ fetch: app.fetch, port: PORT }, (info) => {
   console.log(
     `byok example server listening on http://localhost:${info.port} ` +
-      `(productId=${PRODUCT_ID}, storage=${storageMode})`,
+      `(productId=${PRODUCT_ID})`,
   );
 });
 

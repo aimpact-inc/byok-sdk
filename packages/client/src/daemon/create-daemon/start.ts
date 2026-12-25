@@ -14,6 +14,7 @@ import { composeStartTerminals } from './start-terminals.js';
 import { composeStartRunnerDeps } from './start-runner.js';
 import { composeStartEnvelopes } from './start-envelopes.js';
 import { createStartConnection } from './start-connection.js';
+import { composeHeldOffers } from './held-offers.js';
 import { detectRuntimes } from './support.js';
 import { abortableSleep } from '../../util/timer-delay.js';
 
@@ -58,7 +59,7 @@ async function refreshHarnessInventory(scope: DaemonScope, signal: AbortSignal):
 export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch: number): Promise<void> {
   const {
     terminalCommits, daemonState, setLifecycle, storeDir, config, startPresenceProducer,
-    startDeviceMember, startupHaltReason, operationalHealth, halted, runShutdownSequence,
+    startDeviceMember, startupHaltReason, operationalHealth, halted, runShutdownSequence, observer,
   } = daemonScope;
   terminalCommits.resume();
   // A new run begins; a previous run's halt or crash no longer describes it.
@@ -82,12 +83,11 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   if (run === undefined) return;
   const {
     record, activeJournal, activePressureEngine, journalIdentity, resultReplyRecoveryTasks,
-    sealedRun, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend, agentMemoryIntentBackend,
+    sealedRun, recoveredHeldOffers, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend,
   } = run;
   const {
-    capabilities, agentHomeProjectionCompletion, processProviderProvisioningNotice,
-    processAgentMemoryIntentNotice, handleRemoteInputPreparation, opened,
-  } = composeStartLanes(daemonScope, { agentMemoryBackend, agentMemoryIntentBackend, record, blobClient, sealedRun, harnesses });
+    capabilities, agentHomeProjectionCompletion, handleRemoteInputPreparation, opened,
+  } = composeStartLanes(daemonScope, { agentMemoryBackend, record, blobClient, sealedRun, harnesses });
 
   const {
     sendEnvelope, replaceRefusedTerminal, refuseOverBoundEnvelope, withReplyTransition,
@@ -105,27 +105,30 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   }
   const {
     replayRecoveryTerminals, handleAgentHomeProjectionEnvelope, handleAgentInputPreparationEnvelope,
-    handleAgentMemoryIntentEnvelope, handleProviderProvisioningEnvelope,
     handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope, handleAgentContentReadEnvelope,
   } = composeStartEnvelopes(daemonScope, {
     resultReplyRecoveryTasks, activeJournal, journalIdentity, recordRecoveryFailure,
     replaceRefusedTerminal, agentHomeProjectionCompletion, handleRemoteInputPreparation,
-    processAgentMemoryIntentNotice, processProviderProvisioningNotice, record, capabilities,
-    blobClient,
+    record, capabilities, blobClient,
   });
 
-  daemonState.connection = createStartConnection(daemonScope, {
+  const heldOffers = composeHeldOffers(daemonScope, { activeJournal, journalIdentity, sealedRun });
+  daemonState.connection = createStartConnection(daemonScope, heldOffers, {
     record, capabilities, harnesses, runtimeUnavailable, handleAgentHomeProjectionEnvelope,
-    handleAgentInputPreparationEnvelope, handleProviderProvisioningEnvelope,
-    handleAgentMemoryIntentEnvelope, handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope,
+    handleAgentInputPreparationEnvelope,
+    handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope,
     handleAgentContentReadEnvelope, activePressureEngine, journalIdentity, activeJournal,
     refuseOverBoundEnvelope, resultReplyRecoveryTasks, sendEnvelope, opened, replayRecoveryTerminals,
     replaceRefusedTerminal, sealedRun, settleClaim,
   });
   await replayRecoveryTerminals();
   startPresenceProducer();
-  // Before the connection, so a key package notice in the first poll waits for the resume.
+  // Before the connection, so a sealed offer in the first poll finds the resume under way and waits for it.
   startDeviceMember(record);
+  for (const held of recoveredHeldOffers) {
+    observer.handleInboundEnvelope(held.offer);
+    heldOffers.hold(held);
+  }
   await daemonState.connection.start();
   void refreshHarnessInventory(daemonScope, daemonState.blobLifecycleAbort!.signal);
   daemonState.daemonStarted = true;

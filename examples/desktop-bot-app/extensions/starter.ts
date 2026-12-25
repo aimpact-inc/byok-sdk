@@ -32,7 +32,7 @@ const extension = {
   createExtensions({ helperHost: { executable, entry } }: { readonly helperHost: Pick<HostExtensionContext['helperHost'], 'executable' | 'entry'> }) {
     return { productToolsets: [{
       id: server, label: 'Renewal demo', description: tool.description, attachment: 'selectable' as const, defaultSelected: false,
-      config: { exposure: 'direct' as const, mcpServers: {
+      config: { mcpServers: {
         [server]: { command: executable, args: [...(entry === undefined ? [] : [entry]), role], approveTools: [tool.name] },
       } },
     }] };

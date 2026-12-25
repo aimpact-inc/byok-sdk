@@ -504,10 +504,9 @@ export interface SkillsReloadParams {
 function toControlSkillEntryStatus(entry: Readonly<SkillEntryStatus>): Readonly<ControlSkillEntryStatus> {
   return Object.freeze({
     id: entry.id,
-    sourceKind: 'path' in entry.source ? 'path' : 'pack',
+    sourceKind: 'path',
     name: entry.name,
     contentHash: entry.contentHash,
-    ...(entry.packVersion === undefined ? {} : { packVersion: entry.packVersion }),
     status: entry.status,
   });
 }

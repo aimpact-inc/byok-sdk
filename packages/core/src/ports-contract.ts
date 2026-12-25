@@ -61,5 +61,4 @@ export const CORE_PORT_METHODS: Readonly<Record<CoreStoreName, readonly string[]
     'abortReservation',
     'collectExpired',
   ],
-  skillPacks: ['publish', 'get', 'list', 'readFile'],
 };

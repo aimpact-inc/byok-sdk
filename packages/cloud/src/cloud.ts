@@ -8,7 +8,6 @@ import { createAgentControlsApi } from './api/agent-controls.js';
 import { createOffersApi } from './api/offers.js';
 import { createMaintenanceApi } from './api/maintenance.js';
 import { createAgentExecutionsApi } from './api/agent-executions.js';
-import { createAgentMemoryApi } from './api/agent-memory.js';
 import { createApprovalsApi } from './api/approvals.js';
 import { createEnqueuePaths } from './api/enqueue.js';
 import { createProjectionReceiptsApi } from './api/projection-receipts.js';
@@ -59,7 +58,6 @@ import {
   type CoreStores,
   type DevicePrincipal,
   type PresenceHint,
-  type SkillPackStore,
   type TenantId,
   type TenantReadiness,
 } from '@byok-sdk/core';
@@ -68,7 +66,6 @@ import type { ApprovalTimelineTail } from './approval-timeline.js';
 import type { StaleApprovalError } from './approval-control.js';
 import {
   BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE,
-  BYOK_AGENT_MEMORY_PROJECTIONS_PATH,
   BYOK_INPUT_PREPARATION_COMPLETION_ROUTE,
   BYOK_INPUT_PREPARATION_STATUS_ROUTE,
   BYOK_BLOB_CONTENT_ROUTE,
@@ -92,8 +89,6 @@ import {
   BYOK_E2EE_KEY_PACKAGES_PATH,
   BYOK_E2EE_MEMBER_KEY_PATH,
   BYOK_E2EE_PAIRING_MAC_PATH,
-  BYOK_SKILL_PACK_FILE_ROUTE,
-  BYOK_SKILL_PACKS_PATH,
   BYOK_TOKEN_PATH,
   type Envelope,
   type AgentEgressPolicy,
@@ -108,10 +103,8 @@ import {
   type AgentHomeProjectionPayload,
   type AgentHomeProjectionReadback,
   type AgentInputPreparationPayload,
-  type AgentMemoryIntentAvailablePayload,
   type InputPreparationCompletionRequest,
   type InputPreparationReadback,
-  type AgentMemoryProjectionEraseResult,
   type TaskSteerSealedPayload,
   type E2eeClientPairingMac,
   type E2eeKeyPackageAvailablePayload,
@@ -149,7 +142,6 @@ import {
   inputPreparationCompletionHandler,
   inputPreparationStatusHandler,
 } from './handlers/input-preparations.js';
-import { agentMemoryProjectionHandler } from './handlers/agent-memory-projections.js';
 import {
   boardClaimHandler,
   boardListHandler,
@@ -162,11 +154,6 @@ import {
   DEFAULT_BOARD_STREAM_RECONCILIATION_INTERVAL_MS,
 } from './handlers/board.js';
 import { presencePublishHandler } from './handlers/presence.js';
-import {
-  DEFAULT_SKILL_PACK_PAGE_LIMIT,
-  skillPackFileHandler,
-  skillPackListHandler,
-} from './handlers/skill-packs.js';
 import {
   DEFAULT_MAX_E2EE_REQUEST_BYTES,
   e2eeMemberChainAppendHandler,
@@ -192,10 +179,6 @@ import {
   readInputPreparationStatus,
   type InputPreparationReceiptInput,
 } from './input-preparations.js';
-import type {
-  AgentMemoryProjectionAuthorizer,
-  AgentMemoryProjectionStore,
-} from './agent-memory-projection.js';
 import type {
   BlobContentProxy,
   CloudStores,
@@ -251,13 +234,6 @@ export interface ByokCloudOptions {
   readonly truthCommitter?: TruthCommitter;
   /** Content-hash keyed object GET grants for object-backed truth bodies. */
   readonly truthObjectDownloads?: TruthObjectDownloads;
-  /**
-   * Tenant-scoped skill pack catalogue. OPTIONAL, and absent is a first-class
-   * answer: a deployment that distributes no declarative content supplies
-   * nothing here and declares no `skills.pack`. Supplied exactly when the
-   * deployment declares the capability (ADR-010), like the byte proxy above.
-   */
-  readonly skillPacks?: SkillPackStore;
   readonly crypto: CloudCrypto;
   readonly tokenSigner: TokenSigner;
   readonly clock: Clock;
@@ -307,10 +283,6 @@ export interface ByokCloudOptions {
    * `InboundRateLimiter`.
    */
   readonly publicRouteLimiter?: PublicRouteLimiter;
-  /** Embedder-owned grant and consent authority for optional hosted Agent-memory projection. */
-  readonly agentMemoryProjectionAuthorizer?: AgentMemoryProjectionAuthorizer;
-  /** Durable snapshot + immutable metering receipt authority for optional hosted Agent-memory projection. */
-  readonly agentMemoryProjectionStore?: AgentMemoryProjectionStore;
   /** Durable authority for {@link ByokCloud.redactTasks}. Without it, `redactTasks` fails closed. */
   readonly taskRedactionStore?: TaskRedactionStore;
   readonly maxBlobSizeBytes?: number;
@@ -333,7 +305,6 @@ export interface ByokCloudOptions {
   readonly maxTruthRequestBytes?: number;
   /** Byte cap of one E2EE member device write. The default fits one full chain append (64 entries of 64 KiB). */
   readonly maxE2eeRequestBytes?: number;
-  readonly skillPackPageLimit?: number;
 }
 
 /** The unauthenticated routes {@link ByokCloudOptions.publicRouteLimiter} guards. */
@@ -409,14 +380,6 @@ export interface AgentContentReadInput {
 
 /** Task-free exact-device projection desired state, intentionally unrelated to TaskAttempt. */
 export type AgentHomeProjectionInput = AgentHomeProjectionPayload;
-
-/**
- * Task-free Host-approved Agent memory intent notice: exactly
- * `{ intentId, agentRef }`. The immutable intent, and any memory content it
- * carries, stays in the Host's own store and is fetched by the device over
- * Host routes; nothing else can be carried by this input.
- */
-export type AgentMemoryIntentNoticeInput = AgentMemoryIntentAvailablePayload;
 
 /** Exact request identity a host must echo to read back durable projection status. */
 export type AgentHomeProjectionStatusInput = AgentHomeProjectionReceiptInput;
@@ -540,7 +503,7 @@ export interface ByokCloud {
    * Sealed fresh-execution lane (#654): the sealed branch of
    * {@link ByokCloud.submitAgentExecution}'s `task.offer` with the same rules,
    * needing every flag that `requiredReceiverCapabilities` names for it,
-   * `sealed-payload-v1` among them. The plaintext lanes refuse `sealing` and
+   * `sealed-content-v2` among them. The plaintext lanes refuse `sealing` and
    * `sealed` with `coordination_input_invalid`.
    */
   submitSealedAgentExecution(tenant: TenantId, input: SealedAgentExecutionInput): Promise<EnqueuedOffer>;
@@ -574,33 +537,8 @@ export interface ByokCloud {
     input: InputPreparationInput,
   ): Promise<EnqueuedInputPreparation>;
   /**
-   * Durable, task-free `agent.memory.intent.available` notice for precisely
-   * one device that durably advertised `agent-memory-intent.v1`. The payload
-   * is validated strictly before admission, and admission happens before the
-   * mailbox append, so a refused call leaves no delivery row behind.
-   *
-   * Idempotent per (tenant, device, intentId) while the original mailbox row
-   * is retained: the mailbox message id is derived from that identity, so a
-   * retried enqueue returns the existing row and its seq instead of appending
-   * a second notice, and a retry naming a different `agentRef` for the same
-   * intent fails `mailbox_receipt_mismatch`. After acked-row retention cleanup
-   * a retry appends a new row with a new seq and `agentRef` is no longer
-   * compared, so the Host must keep `agentRef` fixed per `intentId`. The
-   * device fails closed (`fetch_invalid`/`readback_invalid`) on a mismatched
-   * `agentId`, or on a mismatched `profileRevision` once its ledger row is
-   * pruned; while the row is live it replays its stored completion without
-   * comparing the notice's `profileRevision` (no memory write, no second CAS).
-   * Approval, release, completion and readback are Host authority on Host
-   * routes; this plane records no intent receipt of its own.
-   */
-  enqueueAgentMemoryIntentNotice(
-    tenant: TenantId,
-    deviceId: string,
-    input: AgentMemoryIntentNoticeInput,
-  ): Promise<EnqueuedAgentControl>;
-  /**
    * Durable, task-free `e2ee.key_package.available` notice (#654 E2c-3) for
-   * one device that durably advertised `sealed-payload-v1`; otherwise it
+   * one device that durably advertised `sealed-content-v2`; otherwise it
    * throws `agent_capability_missing` before the mailbox append. The payload
    * is exactly `{ scopeId, epoch }`; the device fetches the package from its
    * device route. Idempotent per (tenant, device, scopeId, epoch) while the
@@ -618,11 +556,6 @@ export interface ByokCloud {
     deviceId: string,
     input: InputPreparationStatusInput,
   ): Promise<InputPreparationReadback | undefined>;
-  /**
-   * Server-side consent revocation and hosted projection erasure. It does not
-   * depend on a device being online and never imports anything back locally.
-   */
-  eraseAgentMemoryProjection(tenant: TenantId, agentId: string): Promise<AgentMemoryProjectionEraseResult>;
   /**
    * Host control plane: replace the stored content of terminal tasks with
    * body-free tombstones (#654 E5a). Status, digests and identity fences stay,
@@ -663,7 +596,7 @@ export interface ByokCloud {
    *
    * After the commit, each recipient that is a registered device gets one
    * `e2ee.key_package.available` notice per scope epoch, also on a replay.
-   * A recipient device without `sealed-payload-v1` gets no notice and is
+   * A recipient device without `sealed-content-v2` gets no notice and is
    * listed in `skippedDeviceIds`; its packages are stored all the same.
    */
   putScopeKeyPackages(
@@ -704,7 +637,8 @@ export interface ByokCloud {
    * no longer registered are dead-lettered, so they stop holding mailbox
    * quota; a registered device keeps them pending (its replay floor never
    * passes a row it has not read), acks them as usual, and has its later
-   * reports for the task refused. Nothing is sent to a device, so this does
+   * reports for the task refused, also when {@link ByokCloud.cancelTask} ran
+   * earlier. Nothing is sent to a device, so this does
    * not stop a runtime still working on the task: {@link ByokCloud.cancelTask}
    * does. A terminal attempt is returned unchanged. `cause` must be one of
    * `TASK_ABANDON_CAUSES` (`coordination_input_invalid` otherwise); an
@@ -794,7 +728,7 @@ export interface ByokCloud {
   /**
    * The sealed lane of {@link steerTask} (#654): the sealed `task.steer`, with the
    * same gates in the same order, and then the device's durable
-   * `sealed-payload-v1` (`agent_capability_missing`). `steerTask` refuses
+   * `sealed-content-v2` (`agent_capability_missing`). `steerTask` refuses
    * `sealed` and `steerId`.
    */
   steerSealedTask(
@@ -856,18 +790,22 @@ export interface ByokCloud {
    * Host control plane: the same first terminal, decoded into the typed read
    * model ({@link TerminalResult}) so a host reads result fields, not envelope
    * prose. An accepted host cancellation tombstone outranks a later device
-   * receipt; the raw receipt remains readable as device evidence through
-   * {@link ByokCloud.readTerminalReceipt}. `undefined` means neither fact
-   * exists. An absent `document` means the winning terminal carried none (a
-   * non-complete terminal, or an offer with no `result-document` terminal
-   * projection); a
-   * receipt whose body is not a terminal envelope throws rather than
-   * returning a best-effort shape. After {@link ByokCloud.redactTasks} the
-   * receipt read throws `task_content_redacted`; a Host cancellation still
-   * returns `state: 'cancelled'`, with its reason cleared. With neither fact,
-   * an attempt cloud settled itself — {@link ByokCloud.abandonTask}, device
-   * revocation or machine supersession — returns `state: 'cancelled'` with
-   * that `terminalCause` and the attempt's `terminalAt` as `recordedAt`.
+   * receipt; while the cancellation has not been closed by cloud settlement, a
+   * device terminal that arrives after it is still recorded and readable as
+   * device evidence through {@link ByokCloud.readTerminalReceipt}. Once the
+   * cloud settles the attempt itself — {@link ByokCloud.abandonTask}, device
+   * revocation or machine supersession — later device reports are refused and
+   * record no receipt, also after {@link ByokCloud.cancelTask}. `undefined`
+   * means none of these facts exists. An absent `document` means the winning
+   * terminal carried none (a non-complete terminal, or an offer with no
+   * `result-document` terminal projection); a receipt whose body is not a
+   * terminal envelope throws rather than returning a best-effort shape. After
+   * {@link ByokCloud.redactTasks} the receipt read throws
+   * `task_content_redacted`; a Host cancellation still returns
+   * `state: 'cancelled'`, with its reason cleared. With neither a cancellation
+   * tombstone nor a device receipt, a cloud-settled attempt returns
+   * `state: 'cancelled'` with that `terminalCause` and the attempt's
+   * `terminalAt` as `recordedAt`.
    */
   readTaskResult(tenant: TenantId, taskId: string): Promise<TerminalResult | undefined>;
   listDevices(tenant: TenantId): Promise<readonly DeviceRecord[]>;
@@ -943,7 +881,6 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
     getInputPreparationStatus: projectionReceiptsApi.getInputPreparationStatus,
   });
 
-  const agentMemoryApi = createAgentMemoryApi({ options });
 
   const e2eeApi = createE2eeApi({ options, ...enqueue });
 
@@ -998,17 +935,6 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
     { method: 'GET', path: BYOK_CAPABILITIES_PATH, class: 'public' },
     capabilitiesHandler({ declaration }),
   );
-
-  if (declares(declaration, CLOUD_CAPABILITIES.agentMemoryProjection)) {
-    registry.register(
-      { method: 'POST', path: BYOK_AGENT_MEMORY_PROJECTIONS_PATH, class: 'device' },
-      agentMemoryProjectionHandler({
-        ...deviceRouteDeps,
-        commit: (stores, deviceId, submission) =>
-          agentMemoryApi.commitAgentMemoryProjectionFromStores(stores, deviceId, submission),
-      }),
-    );
-  }
 
   if (declares(declaration, CLOUD_CAPABILITIES.eventsLongPoll)) {
     registry.register(
@@ -1170,25 +1096,6 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
     registry.register({ method: 'GET', path: BYOK_E2EE_PAIRING_MAC_PATH, class: 'device' }, e2eePairingMacReadHandler(e2eeDeps));
   }
 
-  // Skill packs: the store and the declaration come together; either without
-  // the other is refused at construction (`assertDeclarationMatchesPorts`).
-  const skillPacks = options.skillPacks;
-  if (skillPacks !== undefined && declares(declaration, CLOUD_CAPABILITIES.skillPacks)) {
-    const skillPackDeps = {
-      ...deviceRouteDeps,
-      skillPacks,
-      pageLimit: options.skillPackPageLimit ?? DEFAULT_SKILL_PACK_PAGE_LIMIT,
-    };
-    registry.register(
-      { method: 'GET', path: BYOK_SKILL_PACKS_PATH, class: 'device' },
-      skillPackListHandler(skillPackDeps),
-    );
-    registry.register(
-      { method: 'GET', path: BYOK_SKILL_PACK_FILE_ROUTE, class: 'device' },
-      skillPackFileHandler(skillPackDeps),
-    );
-  }
-
   if (declares(declaration, CLOUD_CAPABILITIES.blobsPresigned)) {
     const blobDeps = {
       ...deviceRouteDeps,
@@ -1272,9 +1179,7 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
     getInputPreparationStatus: projectionReceiptsApi.getInputPreparationStatus,
 
 
-    enqueueAgentMemoryIntentNotice: agentControlsApi.enqueueAgentMemoryIntentNotice,
 
-    eraseAgentMemoryProjection: agentMemoryApi.eraseAgentMemoryProjection,
     redactTasks: taskRedactionsApi.redactTasks,
 
     appendMemberChainEntries: e2eeApi.appendMemberChainEntries,

@@ -186,14 +186,9 @@ export class PresencePublisher {
         this.opts.auth,
       );
       if (!response.ok) {
-        // A 401 that survived `authedFetch`'s one renewal+retry is not a
-        // transient failure this loop can outlast; every other status (a 429
-        // from the store's own throttle, a 5xx) is, and is retried on the next
-        // beat rather than escalated.
-        if (response.status === 401) {
-          this.stopPermanently(`presence heartbeat unauthorized after token renewal (HTTP 401)`);
-          return;
-        }
+        // Also a 401 that survived `authedFetch`'s one renewal+retry: only
+        // `AuthManager` decides that a device is revoked, and the next beat's
+        // renewal finds out. Retried on the next beat rather than escalated.
         this.opts.onDegraded?.(`presence heartbeat failed: HTTP ${response.status}`);
       }
     } catch (err) {

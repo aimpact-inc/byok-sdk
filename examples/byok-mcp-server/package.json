@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "Copy-and-own external-Bot MCP authorization ledger, task tools, routine tools and memory read tool",
+  "description": "Copy-and-own external-Bot MCP authorization ledger, task tools and routine tools",
   "license": "Apache-2.0",
   "engines": { "node": ">=24.22.3" },
   "exports": { ".": "./src/index.ts" },

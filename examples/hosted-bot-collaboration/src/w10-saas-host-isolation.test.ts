@@ -25,20 +25,20 @@ import {
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 import {
   ByokCloudError,
-  createInMemoryByokCloud,
   createInProcessMailboxWake,
   fullCapabilityDeclaration,
   tenantId,
   type ByokCloud,
   type TenantId,
 } from '@byok-sdk/cloud';
+import { createSqliteByokCloud } from '../../../packages/server/src/__tests__/cloud/support/sqlite-cloud';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { waitForReady } from '../../basic/goal-btw.test-support';
 import { inspectOperation, logicalId, type Operation } from '@byok-sdk/protocol/extension-preview';
 import {
   SaasHostRefusalError,
   createExperimentalSaasHost,
-  createInMemorySaasHostStore,
+  createProcessLocalSaasHostStore,
   operationDigest,
   operationKey,
   type DesensitizedTenantAccount,
@@ -497,7 +497,7 @@ interface SaaSHarness {
 }
 
 async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
-  const { cloud, core } = createInMemoryByokCloud({
+  const { cloud, core } = createSqliteByokCloud({
     longPollHoldMs: 100,
     mailboxWake: createInProcessMailboxWake({ fallbackMs: 10 }),
     presenceTtlMs: 30_000,
@@ -510,7 +510,7 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
   if (!addr || typeof addr === 'string') throw new Error('Expected TCP address');
   const url = `http://127.0.0.1:${addr.port}`;
 
-  const store = createInMemorySaasHostStore();
+  const store = createProcessLocalSaasHostStore();
   const accounts = new ExampleHostAccountStore();
   const declarations: readonly SaasHostCapability[] = [
     RENEWALS,
@@ -569,7 +569,6 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
             : {
                 mcpToolsets: {
                   [renewals.extensionId]: {
-                    exposure: 'direct',
                     mcpServers: {
                       crm_renewals: {
                         command: process.execPath,
@@ -1992,7 +1991,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
     // 3. Resetting the in-memory SaasHostStore MUST fail closed and NEVER claim recovery succeeded or re-dispatch.
     const resetHost = createExperimentalSaasHost({
       cloud: h.cloud,
-      store: createInMemorySaasHostStore(),
+      store: createProcessLocalSaasHostStore(),
       accounts: h.accounts.asPort(),
       egressPolicy: DEFAULT_EGRESS_POLICY,
       declarations: h.declarations,

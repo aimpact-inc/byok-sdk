@@ -2,28 +2,23 @@
  * Test-only child process for the custody crash and lock suites. Run as
  * `node --import fixtures/register-ts-hook.mjs fixtures/custody-child.ts <mode> <json-args>`.
  *
- * - `apply`: apply one provisioning request and SIGKILL itself at the named
- *   persistence cut point (or print the result if it never reaches it).
+ * - `configure`: configure one provider with a key and SIGKILL itself right
+ *   after the named persistence step.
  * - `hold-lock`: take the configuration lock, print `locked`, and wait to be
  *   killed.
  */
-import { readFileSync } from 'node:fs';
-
-import { DeviceSealingKeyStore } from '../device-sealing-key';
-import { applySealedProviderProvisioning } from '../sealed-provisioning';
+import { ProviderRegistry, type ProviderConfiguration } from '../registry';
 import { SqliteProviderProfileStore } from '../sqlite-profile-store';
 import { FileSecretStore } from './file-secret-store';
-import { placedIdentity } from './provisioning-requests';
 
-interface ApplyArgs {
+export type CustodyCutPoint = 'after-pending' | 'after-secret-write' | 'after-commit';
+
+export interface ConfigureArgs {
   dbPath: string;
   secretPath: string;
-  requestPath: string;
-  cutPoint: string;
-  now: string;
-  tenantId: string;
-  deviceId: string;
-  profileRef: string;
+  cutPoint: CustodyCutPoint;
+  configuration: ProviderConfiguration;
+  secret: string;
 }
 
 async function main(): Promise<void> {
@@ -39,27 +34,28 @@ async function main(): Promise<void> {
     setInterval(() => {}, 1000);
     return;
   }
-  if (mode !== 'apply') throw new Error(`unknown mode ${mode}`);
-  const args = JSON.parse(raw!) as ApplyArgs;
+  if (mode !== 'configure') throw new Error(`unknown mode ${mode}`);
+  const args = JSON.parse(raw!) as ConfigureArgs;
+  const killAt = (point: CustodyCutPoint): void => {
+    if (point === args.cutPoint) process.kill(process.pid, 'SIGKILL');
+  };
+
   const profileStore = new SqliteProviderProfileStore({ path: args.dbPath });
+  const markPending = profileStore.markPending.bind(profileStore);
+  profileStore.markPending = async (pending) => { await markPending(pending); killAt('after-pending'); };
+  const commitCustody = profileStore.commitCustody.bind(profileStore);
+  profileStore.commitCustody = async (commit) => { await commitCustody(commit); killAt('after-commit'); };
+
   const secretStore = new FileSecretStore(args.secretPath);
-  const enrollment = { tenantId: args.tenantId, deviceId: args.deviceId };
-  const sealingKey = await new DeviceSealingKeyStore({ secretStore }).loadOrCreate(enrollment);
-  const result = await applySealedProviderProvisioning({
-    request: JSON.parse(readFileSync(args.requestPath, 'utf8')),
-    profileStore,
-    secretStore,
-    sealingKey,
-    resolveProfileRef: () => args.profileRef,
-    readIdentity: async () => placedIdentity(),
-    now: () => new Date(args.now),
-    faults: {
-      onCutPoint(point) {
-        if (point === args.cutPoint) process.kill(process.pid, 'SIGKILL');
-      },
-    },
-  });
-  process.stdout.write(`${JSON.stringify(result)}\n`);
+  const scope = secretStore.scope.bind(secretStore);
+  secretStore.scope = (namespace) => {
+    const scoped = scope(namespace);
+    const set = scoped.set.bind(scoped);
+    scoped.set = async (name, secret) => { await set(name, secret); killAt('after-secret-write'); };
+    return scoped;
+  };
+
+  await new ProviderRegistry({ profileStore, secretStore }).configure(args.configuration, args.secret);
 }
 
 main().catch((error: unknown) => {

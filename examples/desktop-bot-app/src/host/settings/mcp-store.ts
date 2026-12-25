@@ -23,6 +23,21 @@ export function isPluginEntrySource(value: unknown): value is PluginEntrySource 
   return isRecord(value) && Object.keys(value).length === 1 && typeof value.plugin === 'string' && value.plugin.length > 0;
 }
 
+/**
+ * Drops the toolset setting `exposure`, which earlier versions stored and the SDK now refuses. The file stays
+ * version 2, because a config without the field was always valid: an earlier app version still reads it.
+ */
+function withoutExposure(file: McpToolsetsFile): McpToolsetsFile {
+  const stored = Object.entries(file.toolsets);
+  const toolsets = stored.map(([id, entry]): typeof stored[number] => {
+    // The SDK reports a config that is not an object.
+    if (!isRecord(entry.config) || !Object.hasOwn(entry.config, 'exposure')) return [id, entry];
+    const { exposure: _exposure, ...config } = entry.config as McpToolsetConfig & { readonly exposure?: unknown };
+    return [id, { ...entry, config }];
+  });
+  return toolsets.every(([, entry], index) => entry === stored[index]![1]) ? file : { ...file, toolsets: Object.fromEntries(toolsets) };
+}
+
 function parse(file: string, text: string): McpToolsetsFile {
   let value: unknown;
   try {
@@ -71,7 +86,10 @@ export function mcpToolsetsStore(file: string) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { schemaVersion: MCP_TOOLSETS_SCHEMA_VERSION, toolsets: {} };
         throw error;
       }
-      return parse(file, text);
+      const stored = parse(file, text);
+      const toolsets = withoutExposure(stored);
+      if (toolsets !== stored) await writeJsonAtomically(file, toolsets);
+      return toolsets;
     },
     async write(next: McpToolsetsFile): Promise<void> {
       await writeJsonAtomically(file, next);

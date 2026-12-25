@@ -35,9 +35,9 @@ describe('examples/basic quickstart with default settings', () => {
   });
 
   it('pairs, reports ready, delivers a task, and stops cleanly', async () => {
-    server = await startExampleServer();
     // Under the per-run TMPDIR root of scripts/vitest/tmp-root.mjs.
     root = await mkdtemp(path.join(tmpdir(), 'qs-'));
+    server = await startExampleServer({ BYOK_SQLITE_PATH: path.join(root, 'byok.sqlite') });
     const adapter = new BotStubAdapter();
     // The README daemon config; no network or lifecycle overrides.
     daemon = createDaemonWithAdapters({

@@ -4,7 +4,6 @@ import { readNpmRuntime } from '../npm-reader.js';
 import { createRuntimeReaders } from '../../runtime/runtime-readers.js';
 import type { RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeReadOptions, RuntimeAccountUsage, RuntimeAccountUsageOptions } from '../../runtime/runtime-reader-types.js';
 import { CODEX_MCP_TOOL_ALLOWLIST_REFUSAL, supportsCodexMcpToolAllowlist, withCodexMcpToolGrants } from './reserved-mcp-tool-grants.js';
-import { assertCodexMcpHubQualified } from './hub-tool-grants.js';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import { requireImageInput } from '../input-images.js';
 import type { RuntimeInputImage, RuntimeInputOptions } from '../../types.js';
@@ -450,7 +449,6 @@ export class CodexAdapter implements RuntimeAdapter {
   ): Promise<Session> {
     if (input.kind !== 'instruction' || typeof input.instruction !== 'string')
       throw authority('codex requires a resolved instruction');
-    assertCodexMcpHubQualified(input);
     const { effort, serviceTier, serviceTierFallback } = executionOptions;
     if (subscriptionModel(input.manifest.selection) !== model || input.manifest.effort !== effort
       || input.manifest.serviceTier !== serviceTier || input.manifest.serviceTierFallback !== serviceTierFallback)

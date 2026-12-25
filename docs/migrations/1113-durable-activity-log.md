@@ -162,8 +162,7 @@ The approval timeline's retention changes with it:
 
 The built-in compositions do this at the storage boundary:
 - Postgres: the trigger that migration 0035 adds on `task`;
-- SQLite: the same trigger, created with the v8 schema;
-- in-memory: the attempt state.
+- SQLite: the same trigger, created with the v8 schema.
 
 So every lifecycle path closes the log, bulk retirement included. Under that
 trigger, Postgres locks the task row before its head, the same order as
@@ -204,8 +203,6 @@ hint can cause an extra read, never a new event. Subscribe before the first
 read, so a commit between the read and `next()` is kept.
 
 Which wake a composition uses:
-- **In-memory:** `createInMemoryCloudStores(...).taskEventsWake`. Every write to
-  the task, activity and approval maps signals it, module helpers included.
 - **Embedded SQLite:** `SqliteEmbeddedStores.taskEventsWake`. Connection-local
   temp triggers on `task_attempt`, `activity_log_head` and
   `approval_timeline_tail` collect the tasks each transaction changed; they are

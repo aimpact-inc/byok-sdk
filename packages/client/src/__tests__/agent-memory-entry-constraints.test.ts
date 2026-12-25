@@ -225,25 +225,6 @@ describe('the embedded agent-memory public surface', () => {
     ]);
   });
 
-  it('exposes no hosted-projection surface', () => {
-    // Projection is a network surface and its credential-blind transport does
-    // not exist yet. An embedded host gets `captureAgentMemorySnapshot` and no
-    // way to send the result anywhere from this package.
-    const entrySource = code(readFileSync(ENTRY, 'utf8'));
-    for (const symbol of [
-      'snapshotAndProjectAgentMemory',
-      'AgentMemoryRedactedOutbox',
-      'AgentMemoryHostedProjection',
-      'AgentMemoryProjectionPort',
-      'AgentMemoryProjectionGrant',
-      'AgentMemoryRedactor',
-      'AGENT_MEMORY_OUTBOX_FILENAME',
-    ]) {
-      expect(Object.keys(agentMemoryEntry), symbol).not.toContain(symbol);
-      expect(entrySource, symbol).not.toContain(symbol);
-    }
-  });
-
   it('touches no provider credential surface', () => {
     // The credential-isolation invariant, restated where it is cheapest to
     // check: the memory surface never had a provider credential in it, and

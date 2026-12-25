@@ -26,7 +26,6 @@ describe('Host-managed MCP toolset connections', () => {
     const result = resolveMcpServers(['docs'], snapshot);
     if (!result.ok) throw new Error(result.reason);
     expect(result.servers).toEqual({});
-    expect(result.searchServers).toEqual({});
     expect(result.toolsetIdByServer.get('search')).toBe('docs');
     expect(result.connections.get('search')).toBe(binding);
     expect(resolve).toHaveBeenCalledTimes(2);
@@ -44,8 +43,6 @@ describe('Host-managed MCP toolset connections', () => {
     for (const id of ['', 'a/b', ' ', 'x'.repeat(129)]) {
       expect(() => new McpToolsetRegistry(config(id), undefined, resolve)).toThrow(/approved Host connection/);
     }
-    expect(() => new McpToolsetRegistry({ docs: { ...config().docs, exposure: 'search' } }, undefined, resolve))
-      .toThrow(/direct exposure/);
     const registry = new McpToolsetRegistry(config(), undefined, resolve);
     resolve.mockImplementation(() => { throw new Error('private service detail'); });
     const denied = resolveMcpServers(['docs'], registry.snapshot());

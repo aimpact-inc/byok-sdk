@@ -9,8 +9,7 @@ import { assertCollectExpiredInput, type CollectExpiredInput, type CollectExpire
  * clock, and the conformance suite's TTL dimension would have to sleep — which
  * is how a replay-window regression ships unnoticed.
  *
- * `issue` sweeps this device's spent and expired rows inline, same posture as
- * the in-memory reference and the reference server: a long-lived deployment
+ * `issue` sweeps this device's spent and expired rows inline: a long-lived deployment
  * never calls a sweep on a timer, and the sweep is bounded to one (tenant,
  * device) so it stays proportional to the caller that triggered it.
  */

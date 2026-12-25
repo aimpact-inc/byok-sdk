@@ -1,8 +1,7 @@
 /**
  * #654 E2d-2: the daemon consumes `e2ee.key_package.available` before the
- * journal, like `provider.provisioning.available`. It keeps the row while
- * the member resumes or a Host read fails, and acknowledges every other end,
- * a final Host answer included.
+ * journal. It keeps the row while the member resumes or a Host read fails,
+ * and acknowledges every other end, a final Host answer included.
  */
 import { testScratchRoot } from './fixtures/execution-scratch';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   HOST_MCP_TASK_CONTEXT_CAPABILITY,
-  SEALED_PAYLOAD_CAPABILITY,
+  SEALED_CONTENT_CAPABILITY,
   createEnvelope,
   type Envelope,
 } from '@byok-sdk/protocol';
@@ -64,7 +63,7 @@ function notice(server: TestServer, scopeId: string, epoch = 1) {
 }
 
 /**
- * Wait until the daemon advertises `sealed-payload-v1`: `applyCapabilityDeclaration`
+ * Wait until the daemon advertises `sealed-content-v2`: `applyCapabilityDeclaration`
  * only enables it after `startDeviceMember` clears `memberResuming` and installs
  * the live `DeviceMemberKeyring`. Persisted custody `member-state` anchors earlier
  * (before `deletePending` and `entryHashes` finish), so awaiting custody leaves a
@@ -72,7 +71,7 @@ function notice(server: TestServer, scopeId: string, epoch = 1) {
  */
 function memberReady(server: TestServer): Promise<Envelope> {
   return server.waitFor(
-    (envelope) => envelope.type === 'conn.hello' && envelope.payload.capabilities.includes(SEALED_PAYLOAD_CAPABILITY),
+    (envelope) => envelope.type === 'conn.hello' && envelope.payload.capabilities.includes(SEALED_CONTENT_CAPABILITY),
   );
 }
 
@@ -96,25 +95,18 @@ describe('e2ee.key_package.available (E2d-2)', () => {
     expect(logged(warn, 'was not opened')).toBe(false);
   });
 
-  it('keeps the notice while the member resumes, and acknowledges its redelivery once the member is ready', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  // The resume has no time limit, so a kept notice would hold the cursor of every other task.
+  it('acknowledges a notice while the member resumes, and reads no package', async () => {
+    const warn = vi.spyOn(console, 'warn');
     const { server, daemon, web, cursor } = await setup();
     const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
     await daemon.start();
     const envelope = notice(server, 'scope-a');
     server.pushLongPollEvent(envelope);
-    await vi.waitFor(() => expect(logged(error, `e2ee.key_package.available (seq=${envelope.seq})`)).toBe(true), { timeout: 5_000 });
-    expect(logged(error, 'still resuming')).toBe(true);
-    expect(await cursor(deviceId)).toBe(0);
-
-    const device = await web.approve(deviceId);
-    await web.putScope('scope-a', [device]);
-    await memberReady(server);
-    // The mailbox kept the row; TestServer scripts the redelivery.
-    server.pushLongPollEvent(envelope);
     await vi.waitFor(async () => expect(await cursor(deviceId)).toBe(envelope.seq), { timeout: 5_000 });
-    expect(server.e2ee.packageReads).toBe(1);
-  }, 15_000);
+    expect(logged(warn, 'came while the E2EE member resumes')).toBe(true);
+    expect(server.e2ee.packageReads).toBe(0);
+  });
 
   it('acknowledges a notice on a device that is no member, and reads no package', async () => {
     const warn = vi.spyOn(console, 'warn');
@@ -162,7 +154,8 @@ describe('e2ee.key_package.available (E2d-2)', () => {
     expect(server.e2ee.packageReads).toBe(1);
   });
 
-  it('acknowledges a notice whose package read the Host refuses for good (#863 M2)', async () => {
+  // A 401 may pass, but a kept notice would hold the cursor of every other task.
+  it.each([401, 403])('acknowledges a notice whose package read the Host refuses with %i (#863 M2)', async (status) => {
     const warn = vi.spyOn(console, 'warn');
     const { server, daemon, web, cursor } = await setup();
     const { deviceId } = await daemon.pair('pair-code', { verificationSecret: web.verificationSecret });
@@ -170,12 +163,12 @@ describe('e2ee.key_package.available (E2d-2)', () => {
     await daemon.start();
     await memberReady(server);
     await web.putScope('scope-a', [device]);
-    server.e2ee.rejectPackageReads = 403;
+    server.e2ee.rejectPackageReads = status;
     const envelope = notice(server, 'scope-a');
     server.pushLongPollEvent(envelope);
     await vi.waitFor(async () => expect(await cursor(deviceId)).toBe(envelope.seq), { timeout: 5_000 });
-    expect(logged(warn, "the Host's answer is final (key package read failed with HTTP 403 (forbidden))")).toBe(true);
-    const final = warn.mock.calls.map((args) => args.map(String).join(' ')).find((line) => line.includes("the Host's answer is final"));
+    expect(logged(warn, `was acknowledged without its package; the first use fetches it again (key package read failed with HTTP ${status} (forbidden))`)).toBe(true);
+    const final = warn.mock.calls.map((args) => args.map(String).join(' ')).find((line) => line.includes('was acknowledged without its package'));
     expect(final).toBeDefined();
     expect(final).not.toContain('scope-a');
   });

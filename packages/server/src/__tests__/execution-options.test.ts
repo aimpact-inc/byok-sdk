@@ -47,8 +47,8 @@ describe('embedded execution options and images (#2383)', () => {
     vi.restoreAllMocks();
   });
 
-  async function start(capabilities: string[], storage?: ByokServerStorage, executionOptions = true) {
-    const instance = byok = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 20, ...(storage === undefined ? {} : { storage }) });
+  async function start(capabilities: string[], storage: ByokServerStorage = { kind: 'sqlite', path: ':memory:' }, executionOptions = true) {
+    const instance = byok = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 20, storage });
     const http = await startServer(instance);
     server = http.server;
     const daemon = await connectFakeDaemonLongPoll(http.baseUrl, instance, {
@@ -147,7 +147,7 @@ describe('embedded execution options and images (#2383)', () => {
     const compose = stores.composeFacadeStores;
     let composition!: ReturnType<typeof compose>;
     vi.spyOn(stores, 'composeFacadeStores').mockImplementation(options => (composition = compose(options)));
-    const instance = byok = createByokServer({ productId: PRODUCT_ID });
+    const instance = byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const [first, second] = await Promise.all([instance.blobs.uploadInputImage(IMAGE), instance.blobs.uploadInputImage(IMAGE)]);
     expect(first).toEqual(second);
     expect(await composition.core.quota.readUsage(stores.serverTenantId(PRODUCT_ID)))
@@ -155,7 +155,7 @@ describe('embedded execution options and images (#2383)', () => {
   });
 
   it('retries lazy uploader initialization after a failed module load', async () => {
-    const instance = byok = createByokServer({ productId: PRODUCT_ID });
+    const instance = byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     vi.doMock('../input-image-upload.js', () => { throw new Error('uploader load failed'); });
     try {
       await expect(instance.blobs.uploadInputImage(IMAGE)).rejects.toMatchObject({ code: 'blob_upload_failed' });
@@ -169,7 +169,7 @@ describe('embedded execution options and images (#2383)', () => {
     const compose = stores.composeFacadeStores;
     let composition!: ReturnType<typeof compose>;
     vi.spyOn(stores, 'composeFacadeStores').mockImplementation(options => (composition = compose(options)));
-    const instance = byok = createByokServer({ productId: PRODUCT_ID });
+    const instance = byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     vi.spyOn(composition.embeddedBlobs, 'writeReserved').mockRejectedValueOnce(new Error('write failed'));
     await expect(instance.blobs.uploadInputImage(IMAGE)).rejects.toMatchObject({ code: 'blob_upload_failed' });
     expect(await composition.core.quota.readUsage(stores.serverTenantId(PRODUCT_ID)))
@@ -181,7 +181,7 @@ describe('embedded execution options and images (#2383)', () => {
     const compose = stores.composeFacadeStores;
     let composition!: ReturnType<typeof compose>;
     vi.spyOn(stores, 'composeFacadeStores').mockImplementation(options => (composition = compose(options)));
-    const instance = byok = createByokServer({ productId: PRODUCT_ID });
+    const instance = byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const image = await instance.blobs.uploadInputImage(IMAGE);
     await composition.core.objects.markDeletePending(stores.serverTenantId(PRODUCT_ID), contentHash(image.blob.contentHash));
     await expect(instance.blobs.uploadInputImage(IMAGE)).rejects.toMatchObject({ code: 'object_state_invalid' });
@@ -203,7 +203,7 @@ describe('embedded execution options and images (#2383)', () => {
       });
       return composition;
     });
-    const instance = byok = createByokServer({ productId: PRODUCT_ID });
+    const instance = byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     const upload = instance.blobs.uploadInputImage(IMAGE);
     await started;
     const closed = vi.fn();
@@ -223,12 +223,12 @@ describe('embedded execution options and images (#2383)', () => {
     { bytes: PNG, contentType: 'image/jpeg', code: 'storage_integrity_mismatch' },
     { bytes: new Uint8Array(INPUT_IMAGE_MAX_BYTES + 1), contentType: 'image/png', code: 'storage_object_too_large' },
   ])('rejects invalid uploads ($contentType, $code)', async ({ code, ...image }) => {
-    const instance = byok = createByokServer({ productId: PRODUCT_ID });
+    const instance = byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID });
     await expect(instance.blobs.uploadInputImage(image as UploadInputImage)).rejects.toMatchObject({ code });
   });
 
   it('accepts the configured byte ceiling and refuses one byte more', async () => {
-    const instance = byok = createByokServer({ productId: PRODUCT_ID, maxBlobSizeBytes: PNG.length });
+    const instance = byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, maxBlobSizeBytes: PNG.length });
     await expect(instance.blobs.uploadInputImage(IMAGE)).resolves.toMatchObject({ blob: { size: PNG.length } });
     await expect(instance.blobs.uploadInputImage({ ...IMAGE, bytes: Buffer.concat([PNG, Buffer.alloc(1)]) }))
       .rejects.toMatchObject({ code: 'storage_object_too_large' });
@@ -244,7 +244,7 @@ describe('embedded execution options and images (#2383)', () => {
 
   it('refuses a different product’s image ref', async () => {
     const { instance, input } = await start([INPUT_IMAGES_CAPABILITY]);
-    const foreign = createByokServer({ productId: 'other-product' });
+    const foreign = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'other-product' });
     try {
       const image = await foreign.blobs.uploadInputImage(IMAGE);
       await expect(instance.dispatch({ ...input, images: [image] })).rejects.toMatchObject({ code: 'coordination_input_invalid' });

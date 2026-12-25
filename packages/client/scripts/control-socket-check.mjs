@@ -89,7 +89,7 @@ const productId = `ctlsocket-check-${randomUUID()}`;
 // Step 2 removed the WS attachment), so the service-launched daemon runs the
 // protocol §8 long-poll transport. Stopping the daemon aborts its in-flight
 // `GET /byok/events`, so teardown does not wait for the ~50s hold.
-const byok = createByokServer({ productId });
+const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId });
 let httpServer;
 let lifecycle;
 let failed = false;

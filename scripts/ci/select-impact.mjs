@@ -203,11 +203,6 @@ const sharedRuntimeHelpers = /^packages\/client\/src\/runtime\/(?:acp-terminal(?
 // selects that family.
 export const familyOwners = Object.freeze({
   'agent-memory-export-linux': [
-    /^examples\/host-execution-core\/src\/fixtures\/memory-restore-crash\.ts$/,
-    // #1106: the K4 memory source now lives in the server execution core.
-    /^packages\/server\/src\/execution-core\/memory(?:-restore)?\.ts$/,
-    /^examples\/host-execution-core\/src\/memory-restore\.test\.ts$/,
-    /^examples\/host-execution-core\/src\/memory-linux\.test\.ts$/,
     /^packages\/client\/src\/daemon\/agent-memory-(?:export|filesystem|fs-helper)\.ts$/,
     /^packages\/client\/src\/__tests__\/agent-memory-export[^/]*$/,
   ],
@@ -224,8 +219,6 @@ export const familyOwners = Object.freeze({
     /^packages\/client\/src\/__tests__\/(?:agent-memory|agent-home-directory-barrier|daemon-conn-hello-capabilities)[^/]*$/,
     // daemon-conn-hello-capabilities' win32 branch spawns through this fixture; only this Windows leg runs it.
     /^packages\/client\/src\/__tests__\/fixtures\/script-command\.ts$/,
-    // #605 W5: the power-cut harness modules live in their own directory.
-    /^packages\/client\/src\/__tests__\/agent-memory-powercut\//,
   ],
   'execution-recovery-native': [
     /^packages\/client\/src\/(?:daemon\/journal|util\/sqlite-support\.ts)/,
@@ -245,7 +238,7 @@ export const familyOwners = Object.freeze({
     /^packages\/server\/src\/execution-core\//,
     /^examples\/basic\/goal-btw\.test-support\.ts$/,
     /^scripts\/ci\/run-windows-bot-tests\.mjs$/,
-    /^packages\/keys\/src\/(?:windows-credential-custody[^/]*|(?:windows-credential-manager|device-sealing-key|sealed-provisioning|pi-provider-launcher-core|provider-profile|provider-profile-binding|secret-store|secret-value|sqlite-profile-store|command-runner)\.ts)$/,
+    /^packages\/keys\/src\/(?:windows-credential-custody[^/]*|(?:windows-credential-manager|registry|pi-provider-launcher-core|provider-profile|provider-profile-binding|secret-store|secret-value|sqlite-profile-store|command-runner)\.ts)$/,
   ],
   'windows-client': [
     // #2286: an existing journal past MAX_PATH reopened through the read-only check and the writable open.
@@ -389,6 +382,10 @@ export const reviewedScripts = Object.freeze({
   'scripts/architecture/dependency-graph.mjs': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
   'scripts/architecture/dependency-graph.test.mjs': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
   'scripts/architecture/dependency-baseline.json': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
+  'scripts/architecture/byok-rust-architecture.toml': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
+  'scripts/architecture/package-directions-baseline.json': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
+  'scripts/architecture/package-directions.mjs': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
+  'scripts/architecture/package-homes.mjs': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
   'scripts/public-packages.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs', 'scripts/release/check-upgrade-manifest.test.mjs'], install: true, families: ['npm-release-pack'] },
   'scripts/release/install-graph.mjs': { tests: ['scripts/release/pack-and-smoke.test.mjs'], install: true, families: ['npm-release-pack', 'packed-examples'] },
   'scripts/docs/device-setup.mjs': { tests: ['scripts/docs/device-setup.test.mjs'] },
@@ -403,7 +400,7 @@ export const reviewedScripts = Object.freeze({
   'scripts/api-surface/check-version-authority.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'] },
   'scripts/api-surface/check-version-authority.test.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'] },
   'scripts/release/beta-release.test.mjs': { tests: ['scripts/release/beta-release.test.mjs'] },
-  // pack-and-smoke.mjs runs this check after building in each of its 4 family
+  // pack-and-smoke.mjs runs this check after building in each of its 5 family
   // jobs; #702 selects npm-release-pack alone. With the install, the targeted
   // job also runs it directly (check:release-graph).
   'scripts/release/check-package-graph.mjs': {
@@ -740,8 +737,7 @@ export function selectImpact(paths, context = {}) {
     if (path === 'packages/client/scripts/packed-cli-mcp-smoke.mjs' || path === 'packages/client/scripts/fixtures/packed-cli-mcp-codex.mjs') {
       dirs.add('packages/client'); families.add('npm-release-pack'); continue;
     }
-    // #605 L2: the standalone verifier builds its pinned fixture itself.
-    // run-targeted executes it with Node in the existing targeted job.
+    // The removed A7 harness stays an input of the PR and push that deleted it.
     if (/^scripts\/agent-memory-a7\/(?:(?:bridge|evidence|run|verify|verifier\.test)\.mjs|result\.schema\.json)$/.test(path)) {
       scripts = true; continue;
     }
@@ -806,10 +802,13 @@ export function selectImpact(paths, context = {}) {
     if (/^scripts\/api-surface\/(?:check-oar-bridge\.test\.mjs|oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/.test(path)) {
       dirs.add('packages/client'); continue;
     }
+    // The removed provisioning check stays an input of the PR and push that deleted it.
+    if (path === 'scripts/api-surface/check-provisioning-code-alignment.test.mjs') { dirs.add('packages/keys'); dirs.add('packages/protocol'); continue; }
     // #2040: the operator-only OpenCode native canary imports the built client.
     // Build and test its owner without running the credential-dependent canary in CI.
     if (path === 'scripts/qualification/opencode-native-canary.ts') { dirs.add('packages/client'); continue; }
     // Opt-in Codex probes select their client runtime owner; CI does not invoke the probes.
+    // The removed hub comparison stays an input of the PR and push that deleted it.
     if (path === 'packages/client/scripts/codex-app-server-real.mjs'
       || path === 'packages/client/scripts/codex-reserved-mcp-loopback.mjs'
       || path === 'packages/client/scripts/codex-mcp-hub-comparison.mjs') { dirs.add('packages/client'); continue; }

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createByokServer, WakeClosedError, WakeConflictError, WakeHookMissingError, WAKE_MAX_FUTURE_MS, type ByokServer, type DueWake } from '../index';
-import { MemoryWakeStore, type WakeStore } from '../wakes/store';
 import { createSqliteEmbeddedStores } from '../stores/sqlite';
 import { createWebCrypto } from '@byok-sdk/cloud';
 import { tenantId } from '@byok-sdk/core';
@@ -8,12 +7,12 @@ import { WAKE_RETENTION_MS } from '../wakes/types';
 
 const NOW = Date.UTC(2026, 0, 1);
 const deferred = () => { let resolve!: () => void; const promise = new Promise<void>(r => { resolve = r; }); return { promise, resolve }; };
-describe.each(['memory', 'sqlite'] as const)('embedded wakes (%s)', kind => {
+describe('embedded wakes', () => {
   const servers: ByokServer[] = [];
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); });
   afterEach(async () => { for (const server of servers.splice(0)) await server.close(); vi.useRealTimers(); });
   const open = (consume?: (wake: DueWake, signal: AbortSignal) => Promise<void>) => {
-    const server = createByokServer({ productId: 'wakes', storage: kind === 'sqlite' ? { kind, path: ':memory:' } : { kind }, ...(consume ? { wake: { consume } } : {}) });
+    const server = createByokServer({ productId: 'wakes', storage: { kind: 'sqlite', path: ':memory:' }, ...(consume ? { wake: { consume } } : {}) });
     servers.push(server); return server;
   };
   const flush = async (server: ByokServer) => { await server.wakes.pending(); await vi.advanceTimersByTimeAsync(0); await server.wakes.pending(); };
@@ -165,10 +164,10 @@ describe.each(['memory', 'sqlite'] as const)('embedded wakes (%s)', kind => {
   });
 });
 
-describe.each(['memory', 'sqlite'] as const)('bounded wake collection (%s)', kind => {
+describe('bounded wake collection', () => {
   it('deletes only done rows strictly older than seven days, bounded by limit', async () => {
-    const sqlite = kind === 'sqlite' ? createSqliteEmbeddedStores({ path: ':memory:' }, { clock: { now: () => new Date(NOW) }, crypto: createWebCrypto(), wake: { consume: async () => {} } }) : undefined;
-    const store: WakeStore = sqlite?.wakes(tenantId('collection')) ?? new MemoryWakeStore();
+    const sqlite = createSqliteEmbeddedStores({ path: ':memory:' }, { clock: { now: () => new Date(NOW) }, crypto: createWebCrypto(), wake: { consume: async () => {} } });
+    const store = sqlite.wakes(tenantId('collection'));
     try {
       for (let i = 0; i < 3; i++) { const row = await store.schedule({ dedupKey: `done-${i}`, availableAt: NOW }, NOW); await store.complete(row.wakeId, NOW); }
       await store.schedule({ dedupKey: 'queued', availableAt: 0 }, NOW);
@@ -178,6 +177,6 @@ describe.each(['memory', 'sqlite'] as const)('bounded wake collection (%s)', kin
       expect(await store.collectExpired(NOW + WAKE_RETENTION_MS + 1, 2)).toBe(0);
       expect(await store.pending()).toEqual([expect.objectContaining({ dedupKey: 'queued' })]);
       await expect(store.collectExpired(NOW, 0)).rejects.toThrow('Invalid wake collection bounds');
-    } finally { await sqlite?.close(); }
+    } finally { await sqlite.close(); }
   });
 });

@@ -55,7 +55,7 @@ The Bot mode PRD (`docs/adr/ADR-0039-bot-mode-product-prd.md`) does not change. 
 | Memory | `enqueueAgentHomeProjection`, `readAgentHomeProjection`, `requestAgentContentRead`; hosted redacted `agent.memory.projection`; `agent.memory.intent` (device CAS) | No `ByokServer` method for memory intents was found; the Host half is PRD P5 work. UNVERIFIED: the cloud-side intent surface. |
 | Limits | `rateLimit` option: per-device token bucket on inbound daemon envelopes, 50/s, burst 100 (`server/src/rate-limiter.ts:38-60`) | No limit on Host calls. No per-caller accounting anywhere. |
 
-`packages/keys` manages model-provider credentials on the device (keystores, sealed provisioning, Pi projection). It has no API key for external callers. Per-Bot MCP keys are new Host-side state (§4).
+`packages/keys` manages model-provider credentials on the device (keystores, Pi projection). It has no API key for external callers. Per-Bot MCP keys are new Host-side state (§4).
 
 ### 1.3 OAR (`c264f17`)
 
@@ -134,6 +134,8 @@ Each occurrence runs one `byok_task_submit` equivalent. Its `taskId` derives fro
 ### 3.3 Memory (byok side only)
 
 These tools touch byok's Agent-home memory, not the external Bot's own memory. Each description says so in its first sentence (#539 ask d). They need the key to map to one `AgentRef` (§9 Q4).
+
+> **Removed**: [#3503](https://github.com/aimpact-inc/byok-sdk/issues/3503) removed the hosted memory projection and the memory intent, so the server has no `byok_memory_*` tool. The `memory.*` scopes stay valid in stored keys and grant nothing.
 
 | Tool | Input | Result | API | Scope |
 | --- | --- | --- | --- | --- |

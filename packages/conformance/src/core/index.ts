@@ -3,7 +3,7 @@
  *
  * S4A story O-005 answered the question the previous version of this header
  * left open: the suite is a private workspace package, not a subpath export of
- * `@byok-sdk/core`. Every composition it certifies (in-memory, Postgres + R2,
+ * `@byok-sdk/core`. Every composition it certifies (SQLite, Postgres + R2,
  * self-hosted server) lives in this repo, so publishing test machinery in a
  * shipped package would serve a consumer that does not exist.
  *

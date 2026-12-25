@@ -3,7 +3,6 @@ import type { ByokServer } from '../index.js';
 import { isInputImageRefError } from '../input-image-ref-error.js';
 import type { ByokServerEvent, CreateByokServerOptions } from '../types.js';
 import type { DueWake } from '../wakes/types.js';
-import { MemoryBlockedError, type HostMemoryPage, type MemoryBinding } from './memory.js';
 import { HostLedger, OutboxFullError, type ApplicationRows } from './ledger.js';
 import { canonical, frozenInput, hash, isSealed, project, taskId, time, validateJson, type FrozenExecutionInput, type HostJobHandler, type HostOccurrenceRun, type Attempt,
   type Intent, type IntentInput, type Json, type LedgerState, type Occurrence, type Routine, type RoutineDefinition, type SealedAgentExecutionInput, type Terminal } from './model.js';
@@ -82,15 +81,14 @@ export interface HostOptions {
    */
   executionRoutines?: 'allow' | 'refuse';
   occurrenceHooks?: Readonly<Record<string, OccurrenceHook>>;
-  memory?: HostMemoryPage;
   now?: () => number;
   reconcileMs?: number;
   nextOccurrence?: NextOccurrence;
   /** Coalesced post-commit hint. May enqueue/flush reentrantly; failures retain projections. */
   onOutbox?: (signal: AbortSignal) => void | Promise<void>;
   /**
-   * Coalesced post-commit hint that one or more intents settled. Called synchronously, at most once per drain cycle and once
-   * per memory reconciliation, outside any transaction, and never after `close()` begins. The return value is ignored and a
+   * Coalesced post-commit hint that one or more intents settled. Called synchronously, at most once per drain cycle,
+   * outside any transaction, and never after `close()` begins. The return value is ignored and a
    * throw is swallowed; the ledger stays the authority. Only schedule work here: awaiting a core call from it can deadlock.
    */
   onSettled?: () => void;
@@ -113,6 +111,8 @@ export interface HostOptions {
   yieldUnclaimed?: (state: Readonly<LedgerState>, intent: Readonly<Intent>) => string | undefined;
 }
 
+const isClaimed = (attempt: Attempt | undefined): boolean => !!(attempt?.claimedExecutor || attempt?.ownerDeviceId);
+
 function scanDue(
   state: LedgerState,
   readyAt: number,
@@ -130,7 +130,6 @@ function scanDue(
   // at `now + 1` while it stays held. An admission that throws counts as held: the begin records its error.
   const held = (intent: Intent) => { try { return !admits(intent, state); } catch { return true; } };
   const due = Math.max(now + 1, notBefore, Math.min(...open.map(intent => {
-    if (intent.phase === 'memory_blocked') return Math.min(intent.waitUntil, intent.retryUntil ?? Infinity);
     if (intent.phase === 'queued' || intent.phase === 'backoff') {
       const expiresAt = Math.min(intent.waitUntil, intent.retryUntil ?? Infinity);
       if (!heads.has(intent) || held(intent)) return expiresAt;
@@ -154,9 +153,6 @@ export class HostExecutionCore {
   private draining?: Promise<void>;
   private again = false;
   private stopped = false;
-  private stopMemoryUpdates?: () => void;
-  private stopMemoryLedgerBinding?: () => void;
-  private memoryWaking: Promise<void> = Promise.resolve();
   private eventIterator?: AsyncIterator<ByokServerEvent>;
   private eventPump?: Promise<void>;
   private eventsActive = false;
@@ -187,45 +183,18 @@ export class HostExecutionCore {
       if (held) throw new Error(`Execution routine ${held.definition.id} is refused by this Host`);
     }
     this.occurrenceHooks = new Map(Object.entries(options.occurrenceHooks ?? {}));
-    if (options.memory && options.memory.ledger.tenant !== ledger.tenant) throw new Error('Memory tenant must match execution tenant');
     this.now = () => time((options.now ?? Date.now)());
     this.nextTime = options.nextOccurrence ?? nextIntervalOccurrence;
     this.reconcileMs = time(options.reconcileMs ?? 1000);
     if (this.reconcileMs < 1) throw new Error('Reconciliation interval must be positive');
-    this.stopMemoryLedgerBinding = options.memory?.bindExecutionLedger(ledger);
+    this.resumeMemoryBlocked();
     this.stopOutboxUpdates = ledger.onOutbox(() => this.notifyOutbox());
     if (server.events) {
       this.eventIterator = server.events.subscribe()[Symbol.asyncIterator]();
-      if (!this.eventIterator.return) { this.stopOutboxUpdates(); this.stopMemoryLedgerBinding?.(); throw new Error('Host event subscription must support return()'); }
+      if (!this.eventIterator.return) { this.stopOutboxUpdates(); throw new Error('Host event subscription must support return()'); }
       this.eventsActive = true;
       this.eventPump = this.watchEvents();
     }
-    this.stopMemoryUpdates = options.memory?.onChange(binding => {
-      const wake = this.memoryWaking.then(async () => {
-        if (this.stopped) return;
-        const concluded = this.concluded();
-        this.resumeMemory(binding);
-        this.noticeSettled(concluded);
-        this.switchVersions();
-        this.armScan(this.now() + this.reconcileMs);
-        const result = await this.flushWakes();
-        if (result.failures.length) {
-          // The earlier deadline wake may already be cancelled. Make one bounded
-          // attempt to restore deadline coverage, without an immediate retry loop.
-          const scan = this.ledger.snapshot().scanWake;
-          if (scan && result.failedKeys.has(`schedule:${scan.dedupKey}`)) {
-            this.ledger.transaction(state => { cancelWake(state, scan.dedupKey); state.scanWake = null; });
-            this.armScan(Infinity);
-            const fallback = await this.flushWakes(result.failedKeys);
-            result.failures.push(...fallback.failures);
-          }
-          this.armWakeRetry();
-          throw new AggregateError(result.failures, 'Memory reconciliation wake failed');
-        }
-      });
-      this.memoryWaking = wake.catch(() => {});
-      return wake;
-    });
   }
   intent(key: string): Intent | undefined { return this.ledger.snapshot().intents[hash(key)]; }
   /** Install directly as agentMessage.consume; SDK owns payload/schema admission. */
@@ -366,9 +335,6 @@ export class HostExecutionCore {
         } else if (routine.next && !pending.has(routine.next.dedupKey)) scheduleNext(state, routine, this.now());
       }
     });
-    const concluded = this.concluded();
-    this.resumeMemory();
-    this.noticeSettled(concluded);
     this.notifyOutbox();
     await this.drain();
   }
@@ -394,15 +360,15 @@ export class HostExecutionCore {
     return this.draining;
   }
   async close(): Promise<void> {
-    this.stopped = true; this.stopMemoryUpdates?.(); this.stopMemoryLedgerBinding?.(); this.stopOutboxUpdates?.();
+    this.stopped = true; this.stopOutboxUpdates?.();
     clearTimeout(this.scheduleRetryTimer); clearTimeout(this.liveScanTimer); clearTimeout(this.cancelProbeTimer);
     for (const retry of this.wakeRetries.values()) clearTimeout(retry.timer);
     this.outboxAbort.abort(); this.jobAbort.abort();
     await this.eventIterator?.return?.();
-    await Promise.all([this.draining, this.memoryWaking, this.eventPump, this.cancelProbing,
+    await Promise.all([this.draining, this.eventPump, this.cancelProbing,
       ...(this.outboxContext.getStore() ? [] : [this.outboxNotifying])]);
   }
-  /** The concluded intent ids before one drain cycle or one memory reconciliation. Only read when a Host takes `onSettled`. */
+  /** The concluded intent ids before one drain cycle. Only read when a Host takes `onSettled`. */
   private concluded(state?: LedgerState): Set<string> | undefined {
     if (!this.options.onSettled) return undefined;
     return new Set(Object.values((state ?? this.ledger.snapshot()).intents).flatMap(intent => intent.conclusion ? [intent.id] : []));
@@ -523,11 +489,11 @@ export class HostExecutionCore {
         if (pass > 0 || stateStale) { state = this.ledger.snapshot(); stateStale = false; }
         const expiryNow = this.now();
         if (Object.values(state.intents).some(intent =>
-          (intent.phase === 'queued' || intent.phase === 'memory_blocked' || intent.phase === 'backoff')
+          (intent.phase === 'queued' || intent.phase === 'backoff')
           && queuedExpiry(intent, expiryNow) !== undefined)) {
           this.ledger.transaction(draft => {
             for (const intent of Object.values(draft.intents)) {
-              if (intent.phase !== 'queued' && intent.phase !== 'memory_blocked' && intent.phase !== 'backoff') continue;
+              if (intent.phase !== 'queued' && intent.phase !== 'backoff') continue;
               const conclusion = queuedExpiry(intent, this.now());
               if (conclusion) settle(draft, intent, conclusion);
             }
@@ -762,7 +728,6 @@ export class HostExecutionCore {
         }
         // The admission can change between the begin and the SDK call, so it is read again here.
         if (!this.admits(latest, snapshot)) return false;
-        this.options.memory?.refreshExecution({ deviceId: input.deviceId, agentRef: input.payload.agentRef }, input.taskId);
         return true;
       });
       if (outcome === 'delivered') this.ledger.transaction(state => { state.executions[intent.taskId]!.submission = 'delivered'; });
@@ -774,64 +739,30 @@ export class HostExecutionCore {
       return true;
     }
   }
-  private assertMemoryDispatchable(intent: Intent): void {
-    this.options.memory?.assertDispatchable({ deviceId: intent.execution.deviceId, agentRef: intent.execution.payload.agentRef });
-  }
-  private resumeMemory(binding?: MemoryBinding, snapshot?: LedgerState): boolean {
-    const current = snapshot ?? this.ledger.snapshot();
-    const hasBlocked = Object.values(current.intents).some(intent =>
-      intent.phase === 'memory_blocked' && (!binding || (intent.execution.deviceId === binding.deviceId
-        && canonical(intent.execution.payload.agentRef) === canonical(binding.agentRef))));
-    if (!hasBlocked) return false;
-    return this.ledger.transaction(state => {
-      let changed = false;
+  /** An earlier release could hold an intent for its Agent's memory. Nothing releases such a hold now, so it ends here. */
+  private resumeMemoryBlocked(): void {
+    if (!Object.values(this.ledger.snapshot().intents).some(intent => intent.phase === 'memory_blocked')) return;
+    this.ledger.transaction(state => {
       for (const intent of Object.values(state.intents)) {
-        if (intent.phase !== 'memory_blocked' || binding && (intent.execution.deviceId !== binding.deviceId
-          || canonical(intent.execution.payload.agentRef) !== canonical(binding.agentRef))) continue;
-        try { this.assertMemoryDispatchable(intent); }
-        catch (error) {
-          this.memoryFailure(state, intent, error);
-          changed = intent.phase !== 'memory_blocked' || changed;
-          continue;
-        }
+        if (intent.phase !== 'memory_blocked') continue;
         intent.phase = intent.memoryBlocked!.resume;
         delete intent.memoryBlocked;
         const outbox = state.outbox[`intent:${intent.id}`];
         if (outbox) delete outbox.lastError;
-        changed = true;
       }
-      return changed;
     });
-  }
-  private memoryFailure(state: LedgerState, intent: Intent, error: unknown): void {
-    const reason = String(error instanceof Error ? error.message : error).slice(0, 1024);
-    if (!(error instanceof MemoryBlockedError)) {
-      intent.preparationError = reason;
-      delete intent.memoryBlocked;
-      settle(state, intent, 'failed');
-      return;
-    }
-    intent.memoryBlocked = { resume: intent.memoryBlocked?.resume ?? (intent.phase === 'backoff' ? 'backoff' : 'queued'), reason };
-    intent.phase = 'memory_blocked';
-    const outbox = state.outbox[`intent:${intent.id}`];
-    if (outbox) outbox.lastError = reason;
   }
   private begin(intent: Intent): Intent | undefined {
     return this.ledger.transaction(state => {
       const row = state.intents[intent.id]!;
       if (row.conclusion || row.cancelReason || this.now() >= row.waitUntil
-        || this.now() >= (row.retryUntil ?? Infinity) || row.phase === 'inflight' || row.phase === 'memory_blocked') return undefined;
+        || this.now() >= (row.retryUntil ?? Infinity) || row.phase === 'inflight') return undefined;
       // A held intent keeps its phase and generation, so a backoff intent gets no new task id.
       if (!this.admits(row, state)) return undefined;
       if (isSealed(row.execution) && !this.server.executions.submitSealed) {
         // Fail before any submit, as a refused preparation does, so the drain never retries a submit that cannot exist.
         row.preparationError = new SealedDispatchUnavailableError().code;
         settle(state, row, 'failed');
-        return undefined;
-      }
-      try { this.assertMemoryDispatchable(row); }
-      catch (error) {
-        this.memoryFailure(state, row, error);
         return undefined;
       }
       if (row.phase === 'backoff') {
@@ -846,12 +777,6 @@ export class HostExecutionCore {
     });
   }
   private async reconcile(intent: Intent, snapshot?: LedgerState): Promise<boolean> {
-    if (intent.phase === 'memory_blocked') {
-      if (!this.resumeMemory({ deviceId: intent.execution.deviceId, agentRef: intent.execution.payload.agentRef }, snapshot)) return false;
-      intent = this.intent(intent.key)!;
-      if (intent.conclusion) return true;
-      snapshot = undefined;
-    }
     if (intent.phase === 'backoff' && this.now() < intent.notBefore) return false;
     if (intent.phase === 'queued' || intent.phase === 'backoff') {
       const begun = this.begin(intent);
@@ -892,13 +817,13 @@ export class HostExecutionCore {
       }
       terminal = await this.server.tasks.deviceTerminal(intent.taskId);
     }
-    const nextStarted = execution.started || !!(attempt?.claimedExecutor || attempt?.ownerDeviceId);
+    const nextStarted = execution.started || isClaimed(attempt);
     const attemptChanged = !!attempt && canonical(execution.attempt) !== canonical(attempt);
     if (attemptChanged || nextStarted !== execution.started) {
       this.ledger.transaction(state => {
         const row = state.executions[intent.taskId]!;
         if (attempt) row.attempt = attempt;
-        if (attempt?.claimedExecutor || attempt?.ownerDeviceId) row.started = true;
+        if (isClaimed(attempt)) row.started = true;
       });
     }
     // An attempt that cloud settled itself (device revoked or superseded, task abandoned) carries its `terminalCause` and gets
@@ -906,7 +831,7 @@ export class HostExecutionCore {
     // A device's own task.cancelled also sets `terminalCause`. Cloud stores its receipt before the attempt status, so read the
     // terminal again once the attempt reads cancelled: one that landed between the two reads is finished, not settled past.
     if (attempt?.status === 'cancelled' && !terminal) terminal = await this.server.tasks.deviceTerminal(intent.taskId);
-    if (attempt?.status === 'cancelled' && !terminal && (attempt.terminalCause !== undefined || (!attempt.claimedExecutor && !attempt.ownerDeviceId))) {
+    if (attempt?.status === 'cancelled' && !terminal && (attempt.terminalCause !== undefined || !isClaimed(attempt))) {
       this.ledger.transaction(state => settle(state, state.intents[intent.id]!, stopped));
       return true;
     }
@@ -945,9 +870,10 @@ export class HostExecutionCore {
         settle(state, row, 'succeeded'); return;
       }
       if (imageRefused) { settle(state, row, 'failed'); return; }
-      const busy = envelope.type === 'task.decline'
-        && (envelope.payload.code === 'agent_home_writer_busy' || envelope.payload.code === 'agent_home_reader_busy');
-      const retryable = busy || envelope.type === 'task.fail' && envelope.payload.retryable !== false && row.retry.retryFailures;
+      // Nothing ran before the claim, so the device alone decides. Cloud also accepts a decline from the owner of a claimed task:
+      // that run may have had effects and is not repeated. After a failed run the source policy decides too.
+      const retryable = envelope.type === 'task.decline' ? envelope.payload.retryable === true && !isClaimed(attempt)
+        : envelope.type === 'task.fail' && envelope.payload.retryable !== false && row.retry.retryFailures;
       const retryAt = this.now() + (row.retry.delaysMs[row.attempts - 1] ?? Infinity);
       if (retryable && !row.cancelReason && row.attempts < row.retry.maxAttempts && retryAt < Math.min(row.waitUntil, row.retryUntil ?? Infinity)) {
         row.phase = 'backoff'; row.notBefore = retryAt;

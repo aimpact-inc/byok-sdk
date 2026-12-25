@@ -283,19 +283,19 @@ everything it opened, leaves both stores unchanged, and throws
 For `byok-agent`-packaged services, use `createServiceInstallation` from
 `@byok-sdk/client` (demonstrated in
 [`examples/service-upgrade`](../examples/service-upgrade/README.md) and used by
-`byok-agent install --payload` and `byok-agent upgrade`). See
+`byok-agent install --payload`). It runs one version at a time: to replace it,
+`uninstall`, then `install` the new payload. See
 [device setup: Versioned installs](device-setup.md#versioned-installs) and the
 [upgrade manifest](upgrade-manifest.md) for payload structure (`byok-payload.json`
-with SHA-256 digests), `upgrade-receipt.json`, `ServiceInstallationError`, and
-rollback rules:
+with SHA-256 digests), what `uninstall` removes, and `ServiceInstallationError`:
 
 - **`precheck` stores:** the precheck program reports
   `{ "stores": ServiceStoreVerdict[] }` listing every store the candidate
   rewrites (both SDK `daemon.db` and Host SQLite stores). The installation
-  snapshots those stores before switching and restores them alongside the
-  previous version on rollback or failed health check.
+  snapshots those stores before it starts the service and restores them when
+  the install fails.
 - **Multi-store services:** provide `daemonStores()` and `healthCheck` so the
-  installation verifies no live owner holds any store before switching.
+  installation verifies no live owner holds any store before it installs.
 - **Enrollment cleanup:** `uninstall` preserves stores and enrollment; use
   `clearDeviceEnrollment` explicitly when retiring a device.
 

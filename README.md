@@ -141,7 +141,7 @@ To embed your own runtime, implement the `RuntimeAdapter` interface and pass the
 | [External Bot MCP](examples/byok-mcp-server/README.md) | Compose Host-side authorization and task, routine, and memory tools |
 | [Codex interaction Host](examples/codex-interaction-host/README.md) | Exercise native interactions with an offline app-server fixture |
 | [Packaging](examples/packaging/README.md) | Bundle a daemon and verify the external Pi sidecar boundary |
-| [Service upgrade](examples/service-upgrade/README.md) | Install, upgrade, and roll back a background daemon |
+| [Service upgrade](examples/service-upgrade/README.md) | Install, stop, start, and uninstall a background daemon |
 
 - [Device setup](docs/device-setup.md) and [diagnostics integration](docs/agent-diagnostics-integration.md)
 - [Hosted Host contract](docs/hosted-host-contract.md) and [Host execution core](docs/host-execution-core.md)

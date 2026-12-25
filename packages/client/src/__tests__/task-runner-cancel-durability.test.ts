@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AGENT_MEMORY_PROJECTION_CAPABILITY, createEnvelope, type Envelope } from '@byok-sdk/protocol';
+import { createEnvelope, type Envelope } from '@byok-sdk/protocol';
 import { AgentHomeBusyError, AgentHomeManager } from '../agent-home';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
@@ -122,38 +122,30 @@ describe('Octop F1 cancel write failures (#554, plan gaps 1a-1d)', () => {
   });
 
   const helperBin = builtAgentMemoryFilesystemHelperBin();
-  // Snapshot needs Linux descriptors or the verified macOS SDK helper. Windows
+  // The quiescence step needs Linux descriptors or the verified macOS SDK helper. Windows
   // has no admitted backend. A normal JS build has no macOS helper assets.
-  it.skipIf(!isAgentMemorySecureFilesystemAvailable(helperBin !== undefined))('1b: logs snapshot failure and releases ownership after cancel', async () => {
-    const redacting = deferred();
-    const failSnapshot = deferred();
-    const redact = vi.fn(async () => { redacting.resolve(); await failSnapshot.promise; throw new Error('cancel snapshot failed'); });
-    const publish = vi.fn();
+  it.skipIf(!isAgentMemorySecureFilesystemAvailable(helperBin !== undefined))('1b: logs a memory quiescence failure and releases ownership after cancel', async () => {
+    const settling = deferred();
+    const failSettlement = deferred();
     const log = vi.spyOn(console, 'error');
-    const h = await fixture({
-      ...(helperBin === undefined ? {} : { resolveAgentMemoryFilesystemHelperBin: () => helperBin }),
-      agentMemoryHostedProjection: {
-        capability: AGENT_MEMORY_PROJECTION_CAPABILITY,
-        grant: { grantRef: 'cancel-grant', writerEpoch: 1, policyRevision: '1' },
-        redactor: { redact }, port: { publish },
-      },
-    });
+    const h = await fixture(helperBin === undefined ? {} : { resolveAgentMemoryFilesystemHelperBin: () => helperBin });
+    const bind = vi.spyOn(h.runner as unknown as { bindAgentMemoryFilesystem(context: unknown): Promise<unknown> }, 'bindAgentMemoryFilesystem')
+      .mockImplementation(async () => { settling.resolve(); await failSettlement.promise; throw new Error('cancel quiescence failed'); });
     try {
       const cancelling = h.cancel();
       await h.committing.promise;
       await h.held();
       h.committed.resolve();
-      await redacting.promise;
+      await settling.promise;
       await h.held();
       expect(h.close).toHaveBeenCalledTimes(1);
       expect(h.terminals().map(event => event.type)).toEqual(['task.cancelled']);
-      failSnapshot.resolve();
+      failSettlement.resolve();
       await cancelling;
-      expect(redact).toHaveBeenCalledTimes(1);
-      expect(publish).not.toHaveBeenCalled();
-      expect(log).toHaveBeenCalledWith(expect.stringContaining(`Agent memory quiescent snapshot failed for ${TASK}: cancel snapshot failed`));
+      expect(bind).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(`Agent memory quiescence failed for ${TASK}: cancel quiescence failed`));
       await h.released();
-    } finally { failSnapshot.resolve(); await h.cleanup(); }
+    } finally { failSettlement.resolve(); await h.cleanup(); }
   });
 
   it('1c: bounds permanent terminal evidence failure, reports once and releases ownership', async () => {

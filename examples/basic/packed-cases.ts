@@ -23,7 +23,7 @@ let daemon: Daemon;
 let deviceId: string;
 
 async function startServer(): Promise<void> {
-  server = await startExampleServer({ BYOK_STORE: 'sqlite', BYOK_SQLITE_PATH: path.join(root, 'byok.sqlite') });
+  server = await startExampleServer({ BYOK_SQLITE_PATH: path.join(root, 'byok.sqlite') });
   endpoint.connect(Number(new URL(server.url).port));
 }
 

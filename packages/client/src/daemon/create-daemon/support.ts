@@ -1,7 +1,7 @@
 import type { Envelope, CapabilityFlag, AgentEgressPolicy, ContentReadPolicy, RuntimeUnavailableEntry } from '@byok-sdk/protocol';
 import { EXTENDED_TOOLSET_SELECTION_CAPABILITY } from '@byok-sdk/protocol/constants';
 import { type JournalIdentity, type ReceivedEnvelopeRecord, journalHash } from '../journal/journal.js';
-import { encodeEnvelope, SKILL_SELECTION_CAPABILITY, AGENT_HOME_READERS_CAPABILITY, AGENT_MEMORY_SELECTION_CAPABILITY, AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY, AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY, AGENT_HOME_PROJECTION_CAPABILITY, AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY, AGENT_INPUT_PREPARATION_CAPABILITY, PROVIDER_PROVISIONING_CAPABILITY, AGENT_MEMORY_INTENT_CAPABILITY, AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, AGENT_EGRESS_POLICY_CAPABILITY, AGENT_EGRESS_RELIABLE_ACK_CAPABILITY, AGENT_EGRESS_FRESH_SESSION_CAPABILITY, AGENT_MESSAGE_EGRESS_CAPABILITY } from '@byok-sdk/protocol';
+import { encodeEnvelope, SKILL_SELECTION_CAPABILITY, AGENT_HOME_READERS_CAPABILITY, AGENT_MEMORY_SELECTION_CAPABILITY, AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY, AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY, AGENT_HOME_PROJECTION_CAPABILITY, AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY, AGENT_INPUT_PREPARATION_CAPABILITY, AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY, AGENT_EGRESS_POLICY_CAPABILITY, AGENT_EGRESS_RELIABLE_ACK_CAPABILITY, AGENT_EGRESS_FRESH_SESSION_CAPABILITY, AGENT_MESSAGE_EGRESS_CAPABILITY } from '@byok-sdk/protocol';
 import type { RuntimeAdapter } from '../../types.js';
 import type { DaemonConfigIssue } from '../config-schema/validate.js';
 import { type HarnessInfo, HarnessIdSchema } from '@byok-sdk/protocol';
@@ -176,8 +176,6 @@ export function computeCapabilities(
   agentEgressConfigured = false,
   contentReadPolicies?: Readonly<Record<AgentContentReadSurface, AgentContentReadPolicySelection>>,
   inputPreparationConfigured = false,
-  providerProvisioningConfigured = false,
-  agentMemoryIntentsProven = false,
   agentMemoryBackendProven = false,
   nativeSessions?: { enabled?: boolean; platform?: NodeJS.Platform; sessionDir?: string },
 ): CapabilityFlag[] {
@@ -210,14 +208,9 @@ export function computeCapabilities(
   // allocates a receipt, so an unconfigured device is refused at the Host
   // rather than handed a row it can only answer with a rejection.
   if (inputPreparationConfigured) flags.push(AGENT_INPUT_PREPARATION_CAPABILITY);
-  // Advertised only while the Host injected a handler: the Host's enqueue
-  // gate reads this flag, so an unconfigured device is never sent a notice.
-  if (providerProvisioningConfigured) flags.push(PROVIDER_PROVISIONING_CAPABILITY);
-  // Advertised only with a Host transport, an Agent home, a secure memory
-  // filesystem, and a backend whose ledger write is a proven durable barrier.
-  if (agentMemoryIntentsProven) flags.push(AGENT_MEMORY_INTENT_CAPABILITY);
-  // The same proof without the transport: a restore and a crash recovery write
-  // through the same durable barrier.
+  // Advertised only with an Agent home, a secure memory filesystem, and a
+  // backend whose ledger write is a proven durable barrier: a restore and a
+  // crash recovery write through it.
   if (agentMemoryBackendProven) flags.push(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
   if (agentEgressConfigured) {
     flags.push(

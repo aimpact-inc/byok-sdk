@@ -54,7 +54,7 @@ describe('Host clarification: real HTTP daemon, SQLite CAS, injected clock', () 
   }
   beforeEach(async () => {
     root = await mkdtemp(path.join(tmpdir(),'cq-')); db = path.join(root,'host.sqlite'); now = 1_000_000; extraStores = [];
-    byok = createByokServer({ productId: 'clarification-test', longPollHoldMs: 100 });
+    byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'clarification-test', longPollHoldMs: 100 });
     const listening = await new Promise<{ url: string;close: () => Promise<void> }>(resolve => {
       const http = serve({ fetch: byok.hono.fetch,port: 0,hostname: '127.0.0.1' },info => resolve({ url: `http://127.0.0.1:${info.port}`,
         close: () => new Promise<void>(done => { http.close(() => done()); if ('closeAllConnections' in http) http.closeAllConnections(); }) }));

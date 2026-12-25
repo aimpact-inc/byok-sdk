@@ -29,7 +29,6 @@ const CORE_PORT_INTERFACES: Readonly<Record<CoreStoreName, string>> = {
   presence: 'PresenceStore',
   objects: 'ObjectStore',
   quota: 'QuotaStore',
-  skillPacks: 'SkillPackStore',
 };
 
 const SRC_URL = new URL('../', import.meta.url);
@@ -167,19 +166,16 @@ describe('public API surface', () => {
     './device-assertion.js',
     './pairing.js',
     './capabilities.js',
-    './skill-pack.js',
+    './local-skill.js',
     './stores.js',
     './ports-contract.js',
     './sealed-provider-secret.js',
-    './agent-memory-intent.js',
     './retention.js',
     './store-compatibility.js',
-    './in-memory/index.js',
-    './in-memory/storage-ledger.js',
-    './in-memory/blob.js',
+    './clock.js',
   ];
 
-  it('re-exports only contract, schema, error, and in-memory reference modules', () => {
+  it('re-exports only contract, schema, error, and test clock modules', () => {
     const sources = [...read('index.ts').matchAll(/from '([^']+)'/g)].map((match) => match[1]!);
     expect([...new Set(sources)].sort()).toEqual([...ALLOWED_INDEX_MODULES].sort());
   });
@@ -253,7 +249,7 @@ describe('public API surface', () => {
       'SEALED_CATEGORIES',
       'SEALED_CONTENT_SUITE',
       'SEALED_CONTENT_VERSION',
-      'SealedContentHeaderV1Schema',
+      'SealedContentHeaderV2Schema',
       'applyMemberChainEntries',
       'beginMemberKemRotation',
       'computeClientPairingMac',
@@ -375,16 +371,6 @@ describe('public API surface', () => {
       'DEVICE_PROOF_SCHEMA_ID',
       'DeviceAssertionClaimsSchema',
       'DeviceProofProtectedClaimsSchema',
-      'IN_MEMORY_CLOCK_EPOCH',
-      'InMemoryBoardStore',
-      'InMemoryDeviceAssertionReplayAuthority',
-      'InMemoryMailboxStore',
-      'InMemoryObjectStore',
-      'InMemoryPresenceStore',
-      'InMemoryQuotaStore',
-      'InMemorySkillPackStore',
-      'InMemoryStorageLedger',
-      'InMemoryTruthStore',
       'MAILBOX_STREAM_CLOSE_CAUSES',
       'MailboxStreamClosedError',
       'NONCE_SIGNING_DOMAIN',
@@ -395,8 +381,6 @@ describe('public API surface', () => {
       'SKILL_PACK_ENTRY_PATH',
       'SKILL_PACK_FILE_MAX_BYTES',
       'SKILL_PACK_FILE_PATH_PATTERN',
-      'SKILL_PACK_FORBIDDEN_FIELDS',
-      'SKILL_PACK_MANIFEST_SCHEMA_ID',
       'SKILL_PACK_MAX_BYTES',
       'SKILL_PACK_MAX_FILES',
       'STORAGE_ERROR_CODES',
@@ -408,7 +392,6 @@ describe('public API surface', () => {
       'TRUTH_RECORD_KINDS',
       'TaskAssertionAgentRefSchema',
       'TaskAssertionClaimsSchema',
-      'agentMemoryIntentOperationDigest',
       'assertCanonicalTimestamp',
       'assertCapability',
       'assertCollectExpiredInput',
@@ -417,12 +400,8 @@ describe('public API surface', () => {
       'authenticateTaskAssertion',
       'canonicalizeJson',
       'canonicalizeJsonBytes',
-      'checkSkillPackEntry',
       'checkSkillPackFileContent',
-      'checkSkillPackManifest',
       'contentHash',
-      'createInMemoryCoreCompositionWithClock',
-      'createInMemoryCoreStores',
       'createMutableClock',
       'deriveSealingKeyId',
       'deviceAssertionSigningInput',
@@ -447,8 +426,6 @@ describe('public API surface', () => {
       'parseDeviceProofEnvelope',
       'parseLocalSkillEntry',
       'parseProviderProvisioningRequest',
-      'parseSkillFrontmatter',
-      'parseSkillPackManifest',
       'parseTaskAssertionEnvelope',
       'principalTenant',
       'providerProvisioningRequestDigest',
@@ -556,7 +533,6 @@ const PORT_SOURCE_FILES: Readonly<Record<string, string>> = {
   PresenceStore: 'presence.ts',
   ObjectStore: 'blob.ts',
   QuotaStore: 'quota.ts',
-  SkillPackStore: 'skill-pack.ts',
 };
 
 /**
@@ -632,33 +608,25 @@ describe('vocabulary isolation', () => {
   const BOARD_STATUSES = /\b(todo|in_progress|in_review|done|closed)\b/;
 
   it('keeps wire execution state names out of the board modules', () => {
-    for (const path of ['board.ts', 'in-memory/board.ts']) {
-      expect(stripComments(read(path))).not.toMatch(WIRE_STATES);
-    }
+    expect(stripComments(read('board.ts'))).not.toMatch(WIRE_STATES);
   });
 
   it('keeps board and wire state names out of the presence modules', () => {
-    for (const path of ['presence.ts', 'in-memory/presence.ts']) {
-      const code = stripComments(read(path));
-      expect(code).not.toMatch(BOARD_STATUSES);
-      expect(code).not.toMatch(WIRE_STATES);
-    }
+    const code = stripComments(read('presence.ts'));
+    expect(code).not.toMatch(BOARD_STATUSES);
+    expect(code).not.toMatch(WIRE_STATES);
   });
 
   it('keeps presence level names out of the board modules', () => {
     const levels = /\b(online|thinking|offline)\b/;
-    for (const path of ['board.ts', 'in-memory/board.ts']) {
-      expect(stripComments(read(path))).not.toMatch(levels);
-    }
+    expect(stripComments(read('board.ts'))).not.toMatch(levels);
   });
 });
 
 describe('quota contract vocabulary', () => {
   it('accepts numeric entitlements only, never plan names or prices', () => {
     const commercial = /\b(free|pro|premium|basic|starter|enterprise|tier|price|pricing|usd|cents|billing|subscription)\b/i;
-    for (const path of ['quota.ts', 'in-memory/quota.ts']) {
-      expect(stripComments(read(path))).not.toMatch(commercial);
-    }
+    expect(stripComments(read('quota.ts'))).not.toMatch(commercial);
   });
 
   it('keeps every entitlement and usage byte field on bigint', () => {

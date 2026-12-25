@@ -67,8 +67,8 @@ export interface TenantStorageEntitlementInput {
    * Deadline after which an over-limit tenant is suspended rather than blocked.
    *
    * Must be a **canonical ISO-8601 UTC instant** (`YYYY-MM-DDTHH:mm:ss.sssZ`);
-   * anything else is rejected with `timestamp_not_canonical`. The in-memory
-   * composition compares this deadline as a string and a SQL composition
+   * anything else is rejected with `timestamp_not_canonical`. The embedded
+   * composition compares this deadline as a string and the Postgres composition
    * compares it as a `timestamptz`, and those two agree only on the canonical
    * form — see `time.ts`.
    */

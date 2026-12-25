@@ -5,16 +5,14 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AGENT_MEMORY_PROJECTION_CAPABILITY, createEnvelope, type Envelope } from '@byok-sdk/protocol';
+import { createEnvelope, type Envelope } from '@byok-sdk/protocol';
 
 import { AgentHomeManager } from '../agent-home';
 import {
-  AgentMemoryRedactedOutbox,
   AgentMemoryRevisionConflictError,
   AgentMemoryService,
   captureAgentMemorySnapshot,
   cleanupAgentMemoryHomeForRestore,
-  snapshotAndProjectAgentMemory,
   type AgentMemoryTaskContext,
 } from '../daemon/agent-memory';
 import { AGENT_MEMORY_TOOLS, handleAgentMemoryToolCall } from '../agent-memory/mcp-server';
@@ -423,20 +421,7 @@ describe('Agent memory MCP local authority', () => {
     },
   );
 
-  it('does zero capture, audit, or network work when projection authority is incomplete', async () => {
-    const { context, release } = await memory();
-    let networkCalls = 0;
-    try {
-      await snapshotAndProjectAgentMemory(context, {
-        capability: AGENT_MEMORY_PROJECTION_CAPABILITY,
-        port: { publish: async () => { networkCalls += 1; return { accepted: true }; } },
-      });
-      expect(networkCalls).toBe(0);
-      await expect(fs.readFile(path.join(context.canonicalHome, '.byok', 'agent-memory-audit-v1.jsonl'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-    } finally { await release(); }
-  });
-
-  itWithSecureDescriptors('captures direct writes at quiescence and permits no hosted network without every authority', async () => {
+  itWithSecureDescriptors('captures direct writes at quiescence', async () => {
     const { context, release } = await memory();
     try {
       await fs.writeFile(path.join(context.canonicalHome, 'MEMORY.md'), 'native file tool final value', 'utf8');
@@ -446,47 +431,6 @@ describe('Agent memory MCP local authority', () => {
       const snapshot = await captureAgentMemorySnapshot(context);
       expect(snapshot.files.map((file) => file.path)).toEqual(['MEMORY.md', 'notes/nested/topic.md', 'notes/topic.md']);
       expect(snapshot.files.find((file) => file.path === 'MEMORY.md')?.content).toBe('native file tool final value');
-      let networkCalls = 0;
-      await snapshotAndProjectAgentMemory(context, { capability: AGENT_MEMORY_PROJECTION_CAPABILITY, port: { publish: async () => { networkCalls += 1; return { accepted: true }; } } });
-      await snapshotAndProjectAgentMemory(context, {
-        grant: { grantRef: 'grant', writerEpoch: 1, policyRevision: 'policy-1' },
-        redactor: { redact: () => new TextEncoder().encode('{"summary":"[redacted]"}') },
-        port: { publish: async () => { networkCalls += 1; return { accepted: true }; } },
-      });
-      await expect(snapshotAndProjectAgentMemory(context, {
-        capability: AGENT_MEMORY_PROJECTION_CAPABILITY,
-        grant: { grantRef: 'grant', writerEpoch: 1, policyRevision: 'policy-1' },
-        redactor: { redact: (value) => new TextEncoder().encode(JSON.stringify({ files: value.files.map((file) => ({ path: file.path, revision: file.revision, byteCount: file.byteCount, content: file.content })) })) },
-        port: { publish: async () => { networkCalls += 1; return { accepted: true }; } },
-      })).rejects.toBeInstanceOf(AgentMemoryError);
-      expect(networkCalls).toBe(0);
-      await snapshotAndProjectAgentMemory(context, {
-        capability: AGENT_MEMORY_PROJECTION_CAPABILITY,
-        grant: { grantRef: 'grant', writerEpoch: 1, policyRevision: 'policy-1' },
-        redactor: { redact: () => new TextEncoder().encode('{"summary":"[redacted]"}') },
-        port: { publish: async ({ mutation }) => {
-          if (mutation.sealed !== undefined) throw new Error("plaintext projection expected");
-          networkCalls += 1;
-          expect(Buffer.from(mutation.snapshot.redactedBytes, 'base64url').toString('utf8')).toContain('[redacted]');
-          expect(JSON.stringify(mutation)).not.toContain('native file tool final value');
-          expect(JSON.stringify(mutation)).not.toContain('notes/topic.md');
-          expect(mutation.sourceSeq).toBe(1);
-          return { accepted: true };
-        } },
-      });
-      expect(networkCalls).toBe(1);
-      const outbox = await AgentMemoryRedactedOutbox.open(context, { grantRef: 'grant', writerEpoch: 1, policyRevision: 'policy-1' });
-      expect(outbox.pending()).toEqual([]);
-      const rawOutbox = await fs.readFile(path.join(context.canonicalHome, '.byok', 'agent-memory-redacted-outbox-v2.json'), 'utf8');
-      expect(rawOutbox).toContain('"version":3');
-      expect(rawOutbox).not.toContain('eyJzdW1tYXJ5IjoiW3JlZGFjdGVkXSJ9');
-      expect(rawOutbox).not.toContain('native file tool final value');
-      expect(JSON.parse(rawOutbox)).toMatchObject({
-        currentWriterEpoch: 1,
-        sealing: null,
-        highWater: [{ writerEpoch: 1, sourceSeq: 1 }],
-        pending: [],
-      });
     } finally { await release(); }
   });
 

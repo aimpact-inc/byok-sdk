@@ -11,12 +11,14 @@ import {
   type Session,
   type SessionEvidence,
 } from '../../types.js';
+import { SteerNotDeliveredError } from '../../steer-not-delivered.js';
 import { requireImageInput } from '../input-images.js';
 import { isPiModelUnavailable, mapPiContextUsage, mapPiMessageToAgentEvent, piAssistantError, PI_MODEL_UNAVAILABLE_REASON, ROUTINE_PI_EVENT_TYPES } from './events.js';
 import { abortPiRpcAndSettle } from './interrupt-settlement.js';
 import { authorityFailure, errorMessage, piImageFields, piPromptDisposition, samePiProfile, startupExit } from './pi-config.js';
 import type { PiRpcClient, PiRpcMessage } from './rpc-client.js';
 import { untilStartAborted } from './start-signal.js';
+import { newestPiSteer, piSettledSince, type QueuedPiSteer } from './steer-delivery.js';
 import { PI_SUBAGENTS_TOOL_CONFLICT_PREFIX } from './subagent-tool-ownership.js';
 
 function extractPiSubagentsToolConflict(message: string): string | undefined {
@@ -122,6 +124,8 @@ export class PiSession implements Session {
   /** Keep each prompt's first frame until settlement so unread events have the same owner. */
   private readonly turnStarts: number[] = [];
   private framesRead = 0;
+  /** Settles once Pi has answered every steer sent so far, delivered or not. */
+  private steersAnswered: Promise<unknown> = Promise.resolve();
   /** Tool calls that started inside the current turn. */
   private readonly turnToolCalls = new Set<string>();
 
@@ -263,11 +267,48 @@ export class PiSession implements Session {
     };
   }
 
+  /** Resolves once the text is in the conversation; rejects with `SteerNotDeliveredError` when the turn ends first. */
   async steer(text: string, options?: RuntimeInputOptions): Promise<void> {
     if (this.abortMemoryLane !== undefined) throw authorityFailure('memory lane cannot steer');
     requireImageInput(options?.images, this.capabilities.images);
-    const response = await this.rpc.send({ type: 'steer', message: text, ...await piImageFields(options?.images) });
+    const command = { type: 'steer', message: text, ...await piImageFields(options?.images) };
+    // One at a time up to Pi's answer: Pi handles input lines concurrently, and
+    // only the order of its frames tells which queued text a response is for.
+    const answered = this.steersAnswered.then(() => this.queueSteer(command));
+    this.steersAnswered = answered.catch(() => undefined);
+    await (await answered)?.delivery.promise;
+  }
+
+  /** The queued steer, or nothing when an extension's input handler consumed the text. */
+  private async queueSteer(command: { type: string; message: string }): Promise<QueuedPiSteer | undefined> {
+    // An idle Pi also queues a steer, for a run that never comes.
+    if (!this.turnOpen()) throw new SteerNotDeliveredError();
+    const before = newestPiSteer(this.rpc);
+    let queued: QueuedPiSteer | undefined;
+    // Read with the response: the delivery and the settle can follow in the same chunk.
+    let openWhenQueued = false;
+    let response: PiRpcMessage;
+    try {
+      response = await this.rpc.send(command, () => {
+        queued = newestPiSteer(this.rpc);
+        openWhenQueued = this.turnOpen();
+      });
+    } catch (cause) {
+      throw new SteerNotDeliveredError({ cause });
+    }
     if (response.success === false) throw new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'pi rejected the steer' });
+    const disposition = piPromptDisposition(response);
+    if (disposition === 'handled') return undefined;
+    if (disposition !== 'queued' || queued === undefined || queued === before) {
+      throw new RuntimeExecutionFailure({ phase: 'run', retry: 'non-retryable', reason: 'pi accepted the steer without queueing it' });
+    }
+    if (!openWhenQueued) throw new SteerNotDeliveredError();
+    return queued;
+  }
+
+  /** Is a run of this task still to settle? Read from the decoded frames, which the `events` consumer can be behind. */
+  private turnOpen(): boolean {
+    return this.turnStarts.some(start => !piSettledSince(this.rpc, start));
   }
 
   async followUp(task: RuntimeTaskInput): Promise<void> {

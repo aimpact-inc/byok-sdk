@@ -18,6 +18,9 @@ import { serializePiHostConfig } from './runtime-host-binding.js';
 import { piLaunchCommand, type PiRuntimeLaunchResources } from './runtime-launch.js';
 import { startAborted } from './start-signal.js';
 
+/** How long Pi may take to stop a memory run before its process tree is ended. */
+const MEMORY_LANE_ABORT_TIMEOUT_MS = 10_000;
+
 export interface PiRpcLaunchInput {
   readonly startInput: Extract<RuntimeOperationStartInput, { readonly kind: 'instruction' }>;
   readonly runtimeLaunch: PiRuntimeLaunchResources;
@@ -188,13 +191,21 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Sess
   let readyCount = 0;
   let readySessionId: string | undefined;
   let readiness: Promise<void> = Promise.resolve();
-  let abortReceipt: Promise<void> | undefined;
-  const abortMemoryLane = (): Promise<void> => rpc.processExited ? Promise.resolve() : abortReceipt ??= (async () => {
+  // Whether Pi stopped the run itself. Never rejects: `rpc.dispose()` awaits it
+  // before it ends the process tree, so a failure here would keep the process.
+  let abortReceipt: Promise<boolean> | undefined;
+  const requestMemoryLaneAbort = (): Promise<boolean> => abortReceipt ??= (async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const response = await rpc.send({ type: 'abort' });
-      if (response.success === false) throw authorityFailure('Pi memory lane refused abort');
-    } catch (error) { if (!rpc.processExited) throw error; }
+      return await Promise.race([
+        rpc.send({ type: 'abort' }).then(response => response.success !== false, () => false),
+        new Promise<boolean>(resolve => { timer = setTimeout(resolve, MEMORY_LANE_ABORT_TIMEOUT_MS, false); }),
+      ]);
+    } finally { clearTimeout(timer); }
   })();
+  const abortMemoryLane = async (): Promise<void> => {
+    if (!rpc.processExited && !await requestMemoryLaneAbort()) await rpc.dispose();
+  };
   try {
     rpc = new PiRpcClient({
       command: launch.command,
@@ -202,7 +213,7 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Sess
       cwd: runtimeLaunch.cwd,
       env: runtimeEnv,
       nativeAssetRoot: input.nativeAssetRoot, spawnFn: input.spawnFn,
-      ...(memoryLane ? { beforeDispose: abortMemoryLane } : {}),
+      ...(memoryLane ? { beforeDispose: async () => { await requestMemoryLaneAbort(); } } : {}),
       onFrame: frame => {
         if (frame.type === 'byok_host_diagnostic') { warnPiHostDiagnostic(frame); return; }
         if (!memoryLane || frame.type !== 'byok_host_ready') return;

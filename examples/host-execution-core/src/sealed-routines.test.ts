@@ -1,10 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  HostLedger,
-  HostMemoryPage,
   hash,
   nextIntervalOccurrence,
   promoteOccurrence,
@@ -22,6 +17,7 @@ import {
 } from '@byok-sdk/server/execution-core';
 import { sealContent } from '@byok-sdk/core/sealed-payload';
 import { openHost, sealRoutineTemplate, template, type TestHost } from './test-support';
+import { sealSigner } from '../../../packages/core/src/__tests__/support/seal-signer';
 
 let host: TestHost | undefined;
 afterEach(async () => { vi.useRealTimers(); await host?.close(); host = undefined; });
@@ -38,7 +34,7 @@ async function sealedTemplate(deviceId: string, routineRef: RoutineRef, taskSeal
   const { instruction: _, ...plain } = payload;
   // The member seals only `['task-input']`, so another `taskSealing` is a payload that skipped `sealRoutineTemplate`.
   const sealed = await sealRoutineTemplate({ tenantId: 'product:host-core-test', scopeKey, sealing,
-    chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, sender: 'A'.repeat(43), routineRef, agentRef, instruction: 'Check the watchlist.' });
+    chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, routineRef, agentRef, instruction: 'Check the watchlist.' });
   return { deviceId, payload: { ...plain, sealing: taskSealing, sealed, routineRef } };
 }
 const watch = { routineId: 'watch', definitionVersion: 1, notAfter };
@@ -73,7 +69,7 @@ function sealedLane(options: { declineOnce?: boolean } = {}) {
       deviceTerminal: async taskId => {
         if (!submitted.some(row => row.taskId === taskId) || declined) return server.tasks.deviceTerminal(taskId);
         declined = true;
-        return { envelope: { type: 'task.decline', task_id: taskId, payload: { code: 'agent_home_writer_busy', reason: 'busy' } } } as never;
+        return { envelope: { type: 'task.decline', task_id: taskId, payload: { code: 'agent_home_writer_busy', reason: 'busy', retryable: true } } } as never;
       },
     } });
   return { submitted, wrap };
@@ -110,7 +106,7 @@ describe('a sealed routine on the K4 core (#953)', () => {
     const inline = await sealedTemplate(host.deviceId, { routineId: 'watch', definitionVersion: 1, notAfter });
     // A template above the inline limit travels by ciphertextRef, which no task holds between occurrences.
     const large = await sealContent({ scopeKey, scope: { id: sealing.scopeId, epoch: sealing.epoch }, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
-      sender: 'A'.repeat(43), category: 'task-input', plaintext: { instruction: 'x'.repeat(300 * 1024) }, maxContentLength: 2 * 1024 * 1024,
+      sender: await sealSigner(), category: 'task-input', plaintext: { instruction: 'x'.repeat(300 * 1024) }, maxContentLength: 2 * 1024 * 1024,
       binding: routineTemplateBinding('product:host-core-test', { routineId: 'watch', definitionVersion: 1, notAfter }, agentRef, sealing.categories) });
     const byReference = { ...inline, payload: { ...inline.payload, sealed: { ...large.header, ciphertextRef: { blobId: 'blob-1',
       contentHash: `sha256:${'b'.repeat(64)}`, size: large.ciphertext.byteLength, contentType: 'application/octet-stream' } } } };
@@ -191,24 +187,6 @@ describe('a sealed routine on the K4 core (#953)', () => {
     await vi.waitFor(async () => { await host!.core.drain(); expect(intents()[0]).toMatchObject({ conclusion: 'failed', preparationError: 'sealed_dispatch_unavailable' }); },
       { timeout: 5000 });
     expect(await host.server.tasks.offer(intents()[0]!.taskId)).toBeUndefined();
-  });
-
-  it('runs a sealed occurrence with memory on, and writes no instruction next to the sealed one', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'sealed-memory-'));
-    const ledger = new HostLedger(path.join(root, 'ledger.sqlite'), 'product:host-core-test');
-    try {
-      const page = new HostMemoryPage(ledger, { now: () => Date.now(), isCurrent: () => true, notify: async () => {}, authorizeProjection: () => true });
-      const lane = sealedLane();
-      host = await openHost({ memory: page, wrapServer: lane.wrap });
-      await host.core.addRoutine(await sealedRoutine(host.deviceId));
-      await vi.waitFor(async () => { await host!.core.drain(); expect(lane.submitted).toHaveLength(1); }, { timeout: 5000 });
-      expect(intents()[0]!.preparationError).toBeUndefined();
-      const { input } = Object.values(host.ledger.snapshot().executions)[0]!;
-      expect(input.payload).not.toHaveProperty('instruction');
-    } finally {
-      await host?.close(); host = undefined;
-      ledger.close(); await rm(root, { recursive: true, force: true });
-    }
   });
 });
 

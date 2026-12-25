@@ -35,7 +35,7 @@ describe('ByokServer.tasks.approve/reject', () => {
   });
 
   async function start(): Promise<{ byok: ByokServer; daemon: FakeLongPollDaemon }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 150 });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 150 });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;

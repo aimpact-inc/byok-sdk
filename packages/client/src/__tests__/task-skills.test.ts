@@ -1,21 +1,16 @@
 import { spawn, type SpawnOptions } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { contentHash, skillPackContentHashInput } from '@byok-sdk/core';
 import { createEnvelope, decodeEnvelope, type Envelope, type ExecutionTarget } from '@byok-sdk/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import type { PiRpcHostConfig } from '../bin/pi-rpc-host';
 import { ApprovalRegistry } from '../daemon/approvals';
-import { SKILL_PACK_LOCK_FILENAME, SKILL_PACK_LOCK_SCHEMA, skillPacksRoot } from '../daemon/skill-pack-installer';
 import { SkillRegistry } from '../daemon/skill-registry';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
-import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import type { RuntimeAdapter } from '../types';
-import { acquirePathMutationGate } from '../util/path-mutation-gate';
 import { acceptClaimSettlement, testHarnesses, testIngressBudget } from './fixtures/activity-ingress';
 import { testScratchOwner, testScratchRoot } from './fixtures/execution-scratch';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
@@ -26,7 +21,6 @@ const FAKE_PI = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url)
 const SKILL_ID = 'review';
 const TASK_ID = 'review-task';
 const skillText = (body: string) => `---\nname: review\ndescription: Review the task.\n---\n${body}\n`;
-const sha256 = (text: string) => contentHash(`sha256:${createHash('sha256').update(text).digest('hex')}`);
 
 function runnerFor(adapters: RuntimeAdapter[], registry: SkillRegistry, extra: Partial<TaskRunnerDeps> = {}) {
   const sent: Envelope[] = [];
@@ -63,32 +57,6 @@ async function fileSkill() {
   const entry = path.join(await fs.realpath(testScratchRoot()), 'SKILL.md');
   await fs.writeFile(entry, skillText('Snapshot A'));
   return { entry, registry: new SkillRegistry({ [SKILL_ID]: { path: entry } }) };
-}
-
-/** Publish a local revision while the test owns the same gate as the installer. */
-async function publishRevision(dataDir: string, version: string, body: string) {
-  const name = SKILL_ID;
-  const description = 'Review the task.';
-  const text = skillText(body);
-  const file = { path: 'SKILL.md', byteSize: Buffer.byteLength(text), contentHash: sha256(text) };
-  const content_hash = sha256(skillPackContentHashInput({ name, version, description, files: [file] }));
-  const packRoot = path.join(skillPacksRoot(dataDir), name);
-  const revision = path.join(packRoot, content_hash.slice('sha256:'.length));
-  await fs.mkdir(revision, { recursive: true, mode: 0o700 });
-  await fs.writeFile(path.join(revision, file.path), text, { mode: 0o600 });
-  await fs.writeFile(path.join(packRoot, SKILL_PACK_LOCK_FILENAME), JSON.stringify({
-    schema: SKILL_PACK_LOCK_SCHEMA, name, version, description, content_hash,
-    source: 'https://skills.example', installed_at: new Date().toISOString(),
-    files: [{ path: file.path, sha256: file.contentHash, bytes: file.byteSize }],
-  }), { mode: 0o600 });
-}
-
-async function packSkill() {
-  const dataDir = await fs.realpath(testScratchRoot());
-  await publishRevision(dataDir, '1.0.0', 'Snapshot A');
-  const config = { [SKILL_ID]: { pack: SKILL_ID } };
-  return { dataDir, config, registry: new SkillRegistry(config, { dataDir }),
-    lock: () => acquirePathMutationGate({ scope: 'skill-pack-store', targetPath: skillPacksRoot(dataDir) }) };
 }
 
 interface PiLaunch {
@@ -211,25 +179,6 @@ describe('TaskRunner task-scoped skills', () => {
     expect(detect).not.toHaveBeenCalled();
   });
 
-  it('declines missing skills support before retryable search availability', async () => {
-    const { registry } = await fileSkill();
-    const toolsets = new McpToolsetRegistry({ host: { exposure: 'search', mcpServers: { host: { command: process.execPath } } } });
-    const adapter = new StubRuntimeAdapter('claude', { kind: 'available' }, {
-      steer: false, resume: true, approvalInteractive: false, mcpToolsets: true, skills: false,
-    });
-    const detect = vi.spyOn(adapter, 'detect');
-    for (const target of [
-      { lane: 'auto' },
-      { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } },
-    ] satisfies ExecutionTarget[]) {
-      const fixture = runnerFor([adapter], registry, { getMcpToolsetSnapshot: () => toolsets.snapshot() });
-      await fixture.offer(target, ['host']);
-      expect(fixture.decline()).toMatchObject({ reason: expect.stringContaining('project required skills'), retryable: false });
-      expect(fixture.claims()).toHaveLength(0);
-    }
-    expect(detect).not.toHaveBeenCalled();
-  });
-
   it('rejects prepared offers at wire admission before the runner can claim them', () => {
     const envelope = createEnvelope('task.offer', {
       target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } },
@@ -255,27 +204,16 @@ describe('TaskRunner task-scoped skills', () => {
     expect(fixture.claims()).toHaveLength(0);
   });
 
-  it('waits before claim, then launches the original snapshot in the scoped Pi RPC lane', async () => {
-    const { dataDir, config, registry, lock } = await packSkill();
-    const gate = await lock();
+  it('launches the admitted snapshot in the scoped Pi RPC lane', async () => {
+    const { registry } = await fileSkill();
     const launches: PiLaunch[] = [];
     const pi = capturingPi(launches);
     const unsupported = new StubRuntimeAdapter('claude');
     const fixture = runnerFor([unsupported, pi], registry, {
       runtimePreference: ['claude', 'pi'],
     });
-    const scratch = vi.spyOn(fixture.scratchRoot, 'create');
-    const active = fixture.offer(undefined, undefined, true);
     try {
-      try {
-        await vi.waitFor(() => expect(scratch).toHaveBeenCalledTimes(1));
-        expect(fixture.claims()).toHaveLength(0);
-        await publishRevision(dataDir, '2.0.0', 'Snapshot B');
-        registry.reload(config, registry.status().revision);
-      } finally {
-        await gate.release();
-        await active;
-      }
+      await fixture.offer(undefined, undefined, true);
       expect(fixture.claims()).toHaveLength(1);
       expect(fixture.snapshots).toHaveBeenCalledTimes(1);
       expect(unsupported.startCalls).toHaveLength(0);
@@ -287,36 +225,6 @@ describe('TaskRunner task-scoped skills', () => {
       expect(text).toBe(skillText('Snapshot A'));
     } finally {
       await fixture.cancel();
-    }
-  });
-
-  it('declines retryably without claiming when the pack store stays busy through the deadline', async () => {
-    const { registry, lock } = await packSkill();
-    const fixture = runnerFor([capturingPi([])], registry, { startupTimeoutMs: 500 });
-    const gate = await lock();
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const wallClock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
-    const polling = Promise.withResolvers<void>();
-    const schedule = setTimeout;
-    const timers = vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback, delay, ...args) => {
-      const timer = schedule(callback, delay, ...args);
-      if (delay === 10) polling.resolve();
-      return timer;
-    });
-    try {
-      const offer = fixture.offer();
-      await Promise.race([polling.promise, offer.then(() => { throw new Error('offer settled before polling the held gate'); })]);
-      expect(fixture.claims()).toHaveLength(0);
-      // Fire the startup timer before the polling continuation, while Date.now() still reads before the deadline.
-      vi.advanceTimersByTime(500);
-      await offer;
-      expect(fixture.decline()).toMatchObject({ reason: 'skill pack store is busy', retryable: true });
-      expect(fixture.claims()).toHaveLength(0);
-    } finally {
-      timers.mockRestore();
-      wallClock.mockRestore();
-      vi.useRealTimers();
-      await gate.release();
     }
   });
 });

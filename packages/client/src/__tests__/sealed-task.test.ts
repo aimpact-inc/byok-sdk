@@ -26,6 +26,9 @@ import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtu
 import { testScratchOwner } from './fixtures/execution-scratch';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { advertiseEveryDeviceFlag } from './support/advertised-capabilities';
+import { sealSigner } from '../../../core/src/__tests__/support/seal-signer';
+
+const SIGNER = await sealSigner();
 
 // A sessionless v3 Agent offer is a fresh one in v4, and a fresh offer carries the egress policy.
 const FRESH_OFFER = { session: { mode: 'fresh' as const }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY };
@@ -39,11 +42,12 @@ class GatedKeyring implements SealedScopeKeyring {
   constructor(private readonly policy: readonly SealedCategory[] = []) {}
   async scopeCategories() { return this.policy; }
   async openingKey() { return this.scopeKey; }
+  async senderKey() { return SIGNER.signingPublicJwk; }
   async acceptHeader() { return true; }
   async sealingKey() {
     await this.gate;
     if (this.lost) return undefined;
-    return { scopeKey: this.scopeKey, epoch: 1, sender: 'm'.repeat(43), chainHead: { seq: 1, hash: `sha256:${'0'.repeat(64)}` } };
+    return { scopeKey: this.scopeKey, epoch: 1, sender: SIGNER, chainHead: { seq: 1, hash: `sha256:${'0'.repeat(64)}` } };
   }
 }
 
@@ -168,13 +172,14 @@ describe('Agent message drafts of a sealed task (#654 D9)', () => {
   });
 
   it('creates no draft publisher for a task with sealing', async () => {
-    const { sent } = await runEgressTask({ scopeId: 'scope-a', epoch: 1, categories: ['task-output'] });
+    const { sent } = await runEgressTask({ scopeId: 'scope-a', epoch: 1, categories: ['agent-message', 'task-output'] });
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(sent.filter((envelope) => envelope.type === 'agent.message.draft')).toEqual([]);
   });
 
   it.each(['task-output', 'agent-message'] as const)('keeps the MCP index unavailable for %s sealing', async (category) => {
-    const { sent, runner, session } = await runEgressTask({ scopeId: 'scope-a', epoch: 1, categories: [category] }, ['local']);
+    const categories: TaskSealing['categories'] = category === 'task-output' ? ['agent-message', 'task-output'] : ['agent-message'];
+    const { sent, runner, session } = await runEgressTask({ scopeId: 'scope-a', epoch: 1, categories }, ['local']);
     const output = 'x'.repeat(category === 'task-output' ? 72 * 1024 : 10);
     session.emit({ type: 'tool_result', tool: 'read', mcp: { server: 'connector', tool: 'read' }, output });
     await vi.waitFor(() => {
@@ -256,6 +261,35 @@ describe('the failure class of a sealed task (#869)', () => {
   });
 });
 
+describe('the replacement of a terminal the Host refused for good', () => {
+  const tasks = new SealedTasks({
+    keyring: new GatedKeyring(), tenantId: 'tenant-test', deviceId: 'dev_1',
+    blobs: { download: async () => { throw new Error('unused'); }, upload: async () => { throw new Error('unused'); } },
+  });
+  const identity = { executor: { id: 'pi' }, agentRef: freshTestAgentRef() };
+  const complete = createEnvelope('task.complete', { summary: 'secret', sessionRef: 'secret-session', ...identity }, { taskId: 'refused' });
+  const refusedByHost = { reason: 'terminal_refused_by_host', retryable: false };
+
+  it.each([
+    ['task.complete', complete, 'task.fail', { ...refusedByHost, failure: { class: 'unknown' }, ...identity }],
+    ['task.fail', createEnvelope('task.fail', { reason: 'secret', retryable: true, ...identity }, { taskId: 'refused' }), 'task.fail', { ...refusedByHost, retryable: true, failure: { class: 'unknown' }, ...identity }],
+    // The Host takes no task.fail for a task without a claim, so these two keep their type.
+    ['task.cancelled', createEnvelope('task.cancelled', { reason: 'secret', ...identity }, { taskId: 'refused' }), 'task.cancelled', identity],
+    ['task.decline', createEnvelope('task.decline', { reason: 'secret', agentRef: identity.agentRef }, { taskId: 'refused' }), 'task.decline', { ...refusedByHost, agentRef: identity.agentRef }],
+  ])('keeps only the identity of a %s', (_type, refused, type, payload) => {
+    const replacement = tasks.refusedReplacement(refused, 'payload_invalid');
+    expect(replacement).toMatchObject({ type, task_id: 'refused' });
+    expect(replacement!.payload).toEqual(payload);
+  });
+
+  it.each([
+    ['payload_invalid', true], ['limit_exceeded', true], ['unsupported', true], ['type_unsupported', true], ['unknown', true],
+    ['not_permitted', false], ['state_conflict', false], ['protocol_version_unsupported', false],
+  ])('answers a refusal for %s: %s', (reason, replaced) => {
+    expect(tasks.refusedReplacement(complete, reason) !== undefined).toBe(replaced);
+  });
+});
+
 describe('a terminal built for a sealed task in a run that may not seal it (#866 R1, R2)', () => {
   const tasks = () => new SealedTasks({
     keyring: new GatedKeyring(), tenantId: 'tenant-test', deviceId: 'dev_1',
@@ -306,6 +340,17 @@ describe('sealed payload v2 on the device (#1045 S2)', () => {
     } as never, { taskId, seq: 1 }))).ok).toBe(true);
     return { tasks, agentRef };
   }
+  it.each([
+    ['refuses', 'sealed output with a plaintext message', ['task-output'], true, { ok: false, code: 'sealing_policy_mismatch' }],
+    ['opens', 'sealed output with a sealed message', ['agent-message', 'task-output'], true, { ok: true }],
+    ['opens', 'sealed output without a message', ['task-output'], false, { ok: true }],
+  ] as const)('%s an offer that has %s', async (_verb, _label, categories, message, expected) => {
+    expect(await sealedTasks(new GatedKeyring()).openOffer(createEnvelope('task.offer', {
+      target: { lane: 'auto' }, agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'plain instruction',
+      ...(message ? { messageEgress: requirement } : {}), sealing: { scopeId: 'scope-a', epoch: 1, categories },
+    } as never, { taskId: 'plain-message', seq: 1 }))).toMatchObject(expected);
+  });
+
   const dirs: string[] = [];
   afterEach(async () => { for (const dir of dirs.splice(0)) await fs.rm(dir, { recursive: true, force: true }); });
   async function outbox() {
@@ -334,7 +379,7 @@ describe('sealed payload v2 on the device (#1045 S2)', () => {
     if (payload.sealed === undefined) throw new Error('sealed publish expected');
     const { ciphertext, ciphertextRef: _ref, ...header } = payload.sealed;
     const opened = await openSealedContent({
-      header, ciphertext: Buffer.from(ciphertext!, 'base64url'), scopeKey: keyring.scopeKey,
+      header, ciphertext: Buffer.from(ciphertext!, 'base64url'), senderSigningPublicJwk: SIGNER.signingPublicJwk, scopeKey: () => keyring.openingKey(),
       binding: {
         tenantId: 'tenant-test', family: 'agent.message.publish', direction: 'daemon-to-server',
         identity: { taskId: 'message', messageId: draft.messageId, cursor: draft.cursor }, deviceId: 'dev_1', agentRef, categories: MESSAGE.categories, notAfter: null,
@@ -375,25 +420,5 @@ describe('sealed payload v2 on the device (#1045 S2)', () => {
     const cancelled = createEnvelope('task.cancelled', { reason: 'operator', ...evidence } as never, { taskId: 'memory' });
     expect(tasks.unsealable(cancelled, MESSAGE.categories)!.payload).toEqual({});
     expect(tasks.unsealable(cancelled, ['task-output'])!.payload).toEqual(evidence);
-  });
-
-  it.each([
-    ['seals a memory projection under an Agent scope whose policy is memory-projection', ['memory-projection'], true],
-    ['seals no memory projection under a scope whose policy names another category', ['task-output', 'memory-projection'], false],
-  ] as const)('%s', async (_label, policy, seals) => {
-    const keyring = new GatedKeyring(policy);
-    const agentRef = freshTestAgentRef();
-    const identity = { agentId: agentRef.agentId, writerEpoch: 2, sourceSeq: 1, mutationId: '10000000-0000-4000-8000-000000000002' };
-    const sealed = await sealedTasks(keyring).sealMemoryProjection({ sealing: { scopeId: 'scope-agent', epoch: 1 }, agentRef, identity, redactedBytes: 'cmVkYWN0ZWQ' });
-    if (!seals) return expect(sealed).toBeUndefined();
-    const { ciphertext, ...header } = sealed!;
-    expect(await openSealedContent({
-      header, ciphertext: Buffer.from(ciphertext!, 'base64url'), scopeKey: keyring.scopeKey,
-      binding: {
-        tenantId: 'tenant-test', family: 'agent.memory.projection', direction: 'daemon-to-server', identity,
-        deviceId: 'dev_1', agentRef, categories: ['memory-projection'], notAfter: null,
-      },
-      sealing: { scopeId: 'scope-agent', epoch: 1 }, maxContentLength: 262_140,
-    })).toMatchObject({ ok: true, plaintext: { redactedBytes: 'cmVkYWN0ZWQ' } });
   });
 });

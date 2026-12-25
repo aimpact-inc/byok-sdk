@@ -7,7 +7,6 @@ import {
   type Clock,
   type CollectExpiredResult,
   type ContentHash,
-  type InMemoryStorageLedger,
   type ObjectCollectExpiredInput,
   type ObjectCommitInput,
   type ObjectListQuery,
@@ -18,6 +17,7 @@ import {
   type TenantId,
 } from '@byok-sdk/core';
 import type { DatabaseSync } from 'node:sqlite';
+import type { ProcessLocalStorageLedger } from '../process-local/storage-ledger.js';
 import type { SqliteCoordinator } from './coordinator.js';
 
 const DEFAULT_OBJECT_LIST_LIMIT = 100;
@@ -85,7 +85,7 @@ export function putManifest(db: DatabaseSync, clock: Clock, tenant: TenantId, in
 }
 
 export class SqliteObjectStore implements ObjectStore {
-  constructor(private readonly coordinator: SqliteCoordinator, private readonly clock: Clock, private readonly ledger: InMemoryStorageLedger) {}
+  constructor(private readonly coordinator: SqliteCoordinator, private readonly clock: Clock, private readonly ledger: ProcessLocalStorageLedger) {}
   readonly #deleteCursor = new Map<TenantId, string>();
 
   async collectExpired(tenant: TenantId, input: ObjectCollectExpiredInput): Promise<CollectExpiredResult> {

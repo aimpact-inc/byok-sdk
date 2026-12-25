@@ -169,9 +169,8 @@ export interface CreateStoredDeviceProofSignerOptions {
    */
   readonly identity: Pick<DeviceEnrollmentIdentity, 'tenantId' | 'deviceId' | 'proofKeyId' | 'proofKeyEpoch'>;
   /**
-   * Host-defined device-proof operations this signer may sign (for example
-   * `provider-secret-sealing-key.register`). Any other operation is refused
-   * before the enrollment key is read.
+   * Host-defined device-proof operations this signer may sign. Any other
+   * operation is refused before the enrollment key is read.
    */
   readonly operations: readonly string[];
   readonly clock?: () => Date;

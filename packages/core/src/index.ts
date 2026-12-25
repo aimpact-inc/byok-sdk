@@ -2,7 +2,7 @@
  * `@byok-sdk/core` — platform contracts.
  *
  * What this package exports is deliberately narrow: contracts, schemas, errors,
- * one in-memory reference implementation, and the sealed provider-secret byte
+ * the adjustable test clock, and the sealed provider-secret byte
  * authority (one-shot HPKE over WebCrypto only — the browser and the device
  * must run the same code). No HTTP, no node crypto, no SQL, no
  * `@byok-sdk/protocol` (that edge would make a future `keys → core` dependency drag
@@ -171,36 +171,19 @@ export {
 } from './capabilities.js';
 export type { CapabilityDeclaration } from './capabilities.js';
 
-// Skill packs (plan `skill-pack-delivery-channel`): the declarative content
-// channel a deployment declares as `skills.pack` (ADR-010) and a paired device
-// installs. Schema, limits, and the evaluation point for every one of them.
+// The rules of a skill folder, shared by the local skill library and a Host that reads one.
 export {
   SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_MAX_BYTES,
   SKILL_PACK_FILE_PATH_PATTERN,
-  SKILL_PACK_FORBIDDEN_FIELDS,
-  SKILL_PACK_MANIFEST_SCHEMA_ID,
   SKILL_PACK_MAX_BYTES,
   SKILL_PACK_MAX_FILES,
-  checkSkillPackEntry,
   checkSkillPackFileContent,
-  checkSkillPackManifest,
   isSkillPackPathSafe,
   parseLocalSkillEntry,
-  parseSkillFrontmatter,
-  parseSkillPackManifest,
   skillPackContentHashInput,
-} from './skill-pack.js';
-export type {
-  LocalSkillEntry,
-  SkillPackCheck,
-  SkillPackFile,
-  SkillPackFileContent,
-  SkillPackListQuery,
-  SkillPackManifest,
-  SkillPackPublishInput,
-  SkillPackStore,
-} from './skill-pack.js';
+} from './local-skill.js';
+export type { LocalSkillEntry, SkillPackCheck, SkillPackFile } from './local-skill.js';
 
 // Composition contract
 export { CORE_STORE_NAMES } from './stores.js';
@@ -301,32 +284,13 @@ export type {
   WebCryptoKey,
 } from './sealed-provider-secret.js';
 
-// Host-approved Agent memory intent identity digest
-export {
-  agentMemoryIntentOperationDigest,
-} from './agent-memory-intent.js';
-
 
 // Nonce signing domain (§6.2) — the one authority the daemon, the hosted
 // surface, and the reference server all sign/verify against.
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
 
-// In-memory reference implementation
-export {
-  IN_MEMORY_CLOCK_EPOCH,
-  InMemoryBoardStore,
-  InMemoryMailboxStore,
-  InMemoryDeviceAssertionReplayAuthority,
-  InMemoryObjectStore,
-  InMemoryPresenceStore,
-  InMemoryQuotaStore,
-  InMemorySkillPackStore,
-  InMemoryTruthStore,
-  createInMemoryCoreStores,
-  createInMemoryCoreCompositionWithClock,
-  createMutableClock,
-} from './in-memory/index.js';
-export type { InMemoryCoreComposition, InMemoryCoreOptions } from './in-memory/index.js';
+// The adjustable clock of tests
+export { createMutableClock } from './clock.js';
 
 export { assertCollectExpiredInput, CollectExpiredFailure } from './retention.js';
 export type { CollectExpiredInput, CollectExpiredCounts, CollectExpiredResult } from './retention.js';
@@ -335,7 +299,3 @@ export type { ObjectCollectExpiredInput } from './blob.js';
 
 // Store compatibility precheck result (#1102)
 export type { LocalStoreId, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
-
-export { InMemoryStorageLedger } from './in-memory/storage-ledger.js';
-export type { InMemoryObjectBytes } from './in-memory/blob.js';
-

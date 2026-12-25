@@ -67,7 +67,6 @@ export interface WidgetServerCommand {
 /** The reserved toolset definition. The daemon appends the context path after `serverUrl`, because of `taskContext`. */
 export function widgetToolset({ command, args }: WidgetServerCommand, serverUrl: string): HostReservedToolsetConfig {
   return {
-    exposure: 'direct',
     mcpServers: {
       [WIDGET_TOOLSET_ID]: { command, args: [...args, serverUrl], taskContext: true, approveTools: Object.keys(WIDGET_TOOL_ROUTES) },
     },

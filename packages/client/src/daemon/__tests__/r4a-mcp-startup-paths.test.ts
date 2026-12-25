@@ -1,5 +1,3 @@
-import { Client } from '@modelcontextprotocol/client';
-import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import {
   CONFIGURED_TOOLSETS_MAX_ITEMS,
   EXTENDED_TOOLSET_SELECTION_CAPABILITY,
@@ -9,12 +7,10 @@ import {
   type Envelope,
   type TaskOfferPlainPayload,
 } from '@byok-sdk/protocol';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { PassThrough } from 'node:stream';
-import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { testHarnesses, acceptClaimSettlement, testIngressBudget } from '../../__tests__/fixtures/activity-ingress.js';
 import { testScratchOwner } from '../../__tests__/fixtures/execution-scratch.js';
 import { FRESH_OFFER, freshOfferEgressDeps } from '../../__tests__/fixtures/fresh-offer.js';
@@ -22,7 +18,6 @@ import { StubRuntimeAdapter } from '../../__tests__/fixtures/stub-adapter.js';
 import { freshTestAgentRef, testAgentHomeDeps } from '../../__tests__/fixtures/test-agent.js';
 import { advertiseEveryDeviceFlag } from '../../__tests__/support/advertised-capabilities.js';
 import { McpStdioClient } from '../../mcp/client.js';
-import { HUB_CALL_TOOL, HUB_SEARCH_TOOL, serveMcpHub, type McpHubCatalogBinding } from '../../mcp/hub/index.js';
 import { startMcpLoopbackGateway, type McpLoopbackGateway } from '../../mcp/loopback-gateway.js';
 import {
   freezeRuntimeAdapterDescriptor,
@@ -33,24 +28,9 @@ import {
   type RuntimeDetectResult,
 } from '../../types.js';
 import { ApprovalRegistry } from '../approvals.js';
-import { createControlMethods } from '../create-daemon/control-methods.js';
-import type { DaemonScope } from '../create-daemon/scope.js';
-import { startControlServer } from '../control-server.js';
-import { exportPrivateKeyPem, generateDeviceKeyPair } from '../device-keys.js';
-import type { DaemonEffectiveRuntime } from '../config-schema/effective.js';
-import { SEARCH_RUNTIME_EVIDENCE } from '../search-runtime-evidence.js';
-import {
-  matchSearchRuntimeEvidence,
-  projectSearchMcpEnvironment,
-  searchRuntimeCandidates,
-  type SearchRuntimeEvidence,
-} from '../search-runtime-qualification.js';
 import { TaskRunner } from '../task-runner.js';
 import type { TaskRunnerDeps } from '../task-runner/deps.js';
 import { McpToolsetRegistry, McpToolsetValidationError } from '../toolset-registry.js';
-
-const SEARCH_UNAVAILABLE_REASON = 'MCP search exposure is unavailable on this device for the requested runtime or version';
-const HUB_BIN = fileURLToPath(new URL('../../../dist/bin/byok-mcp-hub.js', import.meta.url));
 
 const FIXTURE_SERVER_SOURCE = `
 import { appendFileSync } from 'node:fs';
@@ -283,72 +263,6 @@ function makeOffer(taskId: string, harnessId: string, requiredToolsets: readonly
     requiredToolsets: [...requiredToolsets],
   };
   return createEnvelope('task.offer', payload, { taskId, seq });
-}
-
-interface NdjsonHubClient {
-  callTool(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>>;
-  close(): Promise<void>;
-}
-
-function createInProcessHubClient(binding: McpHubCatalogBinding): NdjsonHubClient {
-  const toHub = new PassThrough();
-  const fromHub = new PassThrough();
-  const hub = serveMcpHub({
-    binding,
-    input: toHub,
-    output: fromHub,
-    isActive: () => true,
-  });
-
-  let nextId = 1;
-  let buffer = '';
-  const pending = new Map<number, { resolve(value: Record<string, unknown>): void; reject(reason: unknown): void }>();
-
-  fromHub.on('data', (chunk: Buffer) => {
-    buffer += chunk.toString('utf8');
-    let idx: number;
-    while ((idx = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, idx).trim();
-      buffer = buffer.slice(idx + 1);
-      if (!line) continue;
-      const msg = JSON.parse(line) as { id?: number; result?: Record<string, unknown>; error?: { message: string } };
-      if (msg.id === undefined) continue;
-      const waiter = pending.get(msg.id);
-      if (!waiter) continue;
-      pending.delete(msg.id);
-      if (msg.error) waiter.reject(new Error(msg.error.message));
-      else waiter.resolve(msg.result ?? {});
-    }
-  });
-
-  const request = (method: string, params?: Record<string, unknown>) =>
-    new Promise<Record<string, unknown>>((resolve, reject) => {
-      const id = nextId++;
-      pending.set(id, { resolve, reject });
-      toHub.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-
-  const ready = request('initialize', {
-    protocolVersion: '2025-11-25',
-    capabilities: {},
-    clientInfo: { name: 'r4a-hub-client', version: '1.0.0' },
-  }).then(() => {
-    toHub.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-  });
-
-  return {
-    async callTool(name, args) {
-      await ready;
-      return await request('tools/call', { name, arguments: args });
-    },
-    async close() {
-      for (const waiter of pending.values()) waiter.reject(new Error('hub client closed'));
-      pending.clear();
-      toHub.end();
-      await hub.close();
-      fromHub.destroy();
-    },
-  };
 }
 
 describe('R4a MCP startup paths: spawn counts and first tools/call latency', () => {
@@ -746,210 +660,6 @@ describe('R4a MCP startup paths: spawn counts and first tools/call latency', () 
     }
     await waitForAllExited(logFile);
   }, 30_000);
-
-  it('measures MCP Hub lazy discovery (tool_search) and pooled call_tool across multiple toolsets', async () => {
-    const HUB_SERVERS = ['alpha', 'beta', 'gamma', 'delta'] as const;
-    const logFile = newLogFile('mcp-hub-inprocess');
-
-    const searchMs: number[] = [];
-    const firstCallMs: number[] = [];
-    const warmCallMs: number[] = [];
-    const searchToCallMs: number[] = [];
-
-    for (let i = 0; i < ITERATIONS; i++) {
-      const attemptDir = path.join(fixtureDir, `hub-attempt-${i}-${crypto.randomUUID()}`);
-      await mkdir(attemptDir, { recursive: true });
-      const binding: McpHubCatalogBinding = {
-        catalogPath: path.join(attemptDir, 'catalog.json'),
-        attemptId: `r4a-hub-${i}`,
-        launchCwd: attemptDir,
-        mcpEnv: { R4A_FILTERED: 'yes' },
-        mcpServers: Object.fromEntries(HUB_SERVERS.map((name) => [name, {
-          command: process.execPath,
-          args: [fixtureScript, logFile, name, '4'],
-        }])),
-      };
-      const hubClient = createInProcessHubClient(binding);
-      try {
-        // Before tool_search, zero inner children are spawned.
-        expect((await readReceipts(logFile)).filter((r) => r.event === 'start')).toHaveLength(i * (HUB_SERVERS.length + 1));
-
-        const searchStart = performance.now();
-        const searchRes = await hubClient.callTool(HUB_SEARCH_TOOL, { query: 'alpha echo' });
-        searchMs.push(performance.now() - searchStart);
-        expect(searchRes.isError).not.toBe(true);
-        const hits = JSON.parse((searchRes.content as Array<{ text: string }>)[0]!.text) as Array<{ server: string; tool: string }>;
-        expect(hits.some((h) => h.server === 'alpha' && h.tool === 'echo')).toBe(true);
-
-        // Repeat search hits the cached catalog with zero extra spawns.
-        const spawnsAfterFirstSearch = (await readReceipts(logFile)).filter((r) => r.event === 'start').length;
-        expect(spawnsAfterFirstSearch).toBe(i * (HUB_SERVERS.length + 1) + HUB_SERVERS.length);
-        const repeatSearch = await hubClient.callTool(HUB_SEARCH_TOOL, { query: 'beta' });
-        expect(repeatSearch.isError).not.toBe(true);
-        expect((await readReceipts(logFile)).filter((r) => r.event === 'start')).toHaveLength(spawnsAfterFirstSearch);
-
-        // Lazy first call_tool spawns only alpha (leaving beta/gamma/delta unspawned at call time).
-        const callStart = performance.now();
-        const callRes = await hubClient.callTool(HUB_CALL_TOOL, {
-          server: 'alpha',
-          tool: 'echo',
-          arguments: { value: `hub-${i}-0` },
-        });
-        firstCallMs.push(performance.now() - callStart);
-        searchToCallMs.push(performance.now() - searchStart);
-        expect(callRes.isError).not.toBe(true);
-        expect((await readReceipts(logFile)).filter((r) => r.event === 'start')).toHaveLength(spawnsAfterFirstSearch + 1);
-
-        // Second call_tool to alpha reuses the pooled child in McpServerPool.
-        const warmStart = performance.now();
-        const warmRes = await hubClient.callTool(HUB_CALL_TOOL, {
-          server: 'alpha',
-          tool: 'tool_1',
-          arguments: { value: `hub-${i}-1` },
-        });
-        warmCallMs.push(performance.now() - warmStart);
-        expect(warmRes.isError).not.toBe(true);
-        expect((await readReceipts(logFile)).filter((r) => r.event === 'start')).toHaveLength(spawnsAfterFirstSearch + 1);
-      } finally {
-        await hubClient.close();
-      }
-    }
-
-    const receipts = await readReceipts(logFile);
-    const starts = receipts.filter((r) => r.event === 'start');
-    const calls = receipts.filter((r) => r.event === 'tools/call');
-    // Per attempt: S discovery children + K=1 lazy call child for alpha.
-    expect(starts).toHaveLength(ITERATIONS * (HUB_SERVERS.length + 1));
-    expect(starts.filter((r) => r.serverName === 'alpha')).toHaveLength(ITERATIONS * 2);
-    for (const untouched of ['beta', 'gamma', 'delta']) {
-      expect(starts.filter((r) => r.serverName === untouched)).toHaveLength(ITERATIONS);
-      expect(calls.filter((r) => r.serverName === untouched)).toHaveLength(0);
-    }
-    expect(calls).toHaveLength(ITERATIONS * 2);
-    await waitForAllExited(logFile);
-
-    logMetrics('mcp-hub-inprocess', {
-      servers: HUB_SERVERS.length,
-      calledServers: 1,
-      offers: ITERATIONS,
-      innerSpawns: starts.length,
-      innerSpawnsPerOffer: starts.length / ITERATIONS,
-      totalCalls: calls.length,
-      toolSearchColdMs: summarizeMs(searchMs),
-      firstCallToolMs: summarizeMs(firstCallMs),
-      searchPlusFirstCallMs: summarizeMs(searchToCallMs),
-      warmCallToolMs: summarizeMs(warmCallMs),
-    });
-  }, 30_000);
-
-  it('measures end-to-end byok-mcp-hub.js OS process spawn count (1 hub + S discovery + K lazy call)', async () => {
-    const HUB_SERVERS = ['alpha', 'beta', 'gamma', 'delta'] as const;
-    const logFile = newLogFile('mcp-hub-e2e');
-    const registry = new McpToolsetRegistry(
-      Object.fromEntries(HUB_SERVERS.map((name) => [name, { exposure: 'search', ...makeServerConfig(logFile, name, 4, ['echo']) }])),
-    );
-    const qualifiedRow: SearchRuntimeEvidence = {
-      runtimeId: 'pi',
-      variant: 'r4a-fixture',
-      lane: 'ordinary',
-      platform: process.platform,
-      arch: process.arch,
-      helper: 'dist-script',
-      version: '1.9.1',
-      executableSource: 'sdk-entry',
-      receipt: 'r4a-test-fixture',
-      innerAttempts: true,
-    };
-    const adapter = new ConfigurableAdapter('pi', { kind: 'available', version: '1.9.1' }, {
-      requiresObservation: true,
-      loopbackGateway: true,
-      mcpToolApprovals: true,
-    });
-    const probe = vi.fn(async () => { throw new Error('search toolsets must not be probed during admission'); });
-    const { runner, sent, storeDir } = makeRunner([adapter], registry, {
-      mcpToolsetToolsProbe: probe,
-      mcpSearch: { bin: { command: process.execPath, args: [HUB_BIN] }, candidates: () => [qualifiedRow] },
-    });
-
-    const { publicKeyBase64Url, privateKey } = await generateDeviceKeyPair();
-    const devicePrivateKeyPem = await exportPrivateKeyPem(privateKey);
-    const controlMethods = createControlMethods({
-      daemonState: {
-        runner,
-        shuttingDown: false,
-        auth: {
-          isRevoked: () => false,
-          readCurrent: async () => ({
-            deviceId: 'r4a-device',
-            tenantId: 'r4a-tenant',
-            devicePublicKey: publicKeyBase64Url,
-            devicePrivateKeyPem,
-          }),
-        },
-      },
-      adapters: [adapter],
-      config: { serverUrl: 'https://fixture.example', productId: 'r4a-mcp-measurement' },
-      observer: { noteDeviceAssertion() {} },
-      taskContextCapabilityAvailable: () => false,
-      deviceAssertionAudiences: new Set(),
-      deviceAssertionTtlMs: 60_000,
-    } as unknown as DaemonScope);
-    const control = await startControlServer({ storeDir, productId: 'r4a-mcp-measurement', methods: controlMethods });
-    cleanupTasks.push(() => control.close());
-
-    const offerStart = performance.now();
-    await runner.handleEnvelope(makeOffer('hub-e2e-0', 'pi', HUB_SERVERS, 1));
-    expect(probe).not.toHaveBeenCalled();
-    expect(adapter.startCalls.length, JSON.stringify(sent)).toBe(1);
-
-    const hubSpec = adapter.startCalls[0]!.ctx.mcpServers!.byoktools!;
-    expect('url' in hubSpec).toBe(false);
-    if ('url' in hubSpec) throw new Error('expected stdio hub spec');
-    expect(hubSpec.args).toEqual([HUB_BIN, expect.stringContaining('byoktools-context.json')]);
-
-    const transport = new StdioClientTransport({ command: hubSpec.command, args: [...hubSpec.args!], stderr: 'pipe' });
-    const client = new Client({ name: 'r4a-hub-e2e', version: '1.0.0' });
-    cleanupTasks.push(() => client.close());
-    await client.connect(transport, { timeout: 8_000 });
-    const hubConnectMs = performance.now() - offerStart;
-
-    try {
-      const searchStart = performance.now();
-      const searchRes = await client.callTool({ name: HUB_SEARCH_TOOL, arguments: { query: 'alpha echo' } }, { timeout: 8_000 });
-      const searchMs = performance.now() - searchStart;
-      expect(searchRes.isError).not.toBe(true);
-
-      const callStart = performance.now();
-      const callRes = await client.callTool({
-        name: HUB_CALL_TOOL,
-        arguments: { server: 'alpha', tool: 'echo', arguments: { value: 'e2e' } },
-      }, { timeout: 8_000 });
-      const firstCallMs = performance.now() - callStart;
-      const totalOfferToFirstCallMs = performance.now() - offerStart;
-      expect(callRes.isError).not.toBe(true);
-
-      const receipts = await readReceipts(logFile);
-      const innerStarts = receipts.filter((r) => r.event === 'start').length;
-      // 1 outer byok-mcp-hub process + 4 discovery children + 1 lazy call child = 6 OS processes total.
-      expect(innerStarts).toBe(HUB_SERVERS.length + 1);
-      logMetrics('mcp-hub-e2e-binary', {
-        servers: HUB_SERVERS.length,
-        calledServers: 1,
-        outerHubSpawns: 1,
-        innerSpawns: innerStarts,
-        totalOsSpawns: 1 + innerStarts,
-        admissionProbes: 0,
-        hubConnectMs: roundMs(hubConnectMs),
-        toolSearchColdMs: roundMs(searchMs),
-        firstCallToolMs: roundMs(firstCallMs),
-        offerToFirstCallMs: roundMs(totalOfferToFirstCallMs),
-      });
-    } finally {
-      await client.close();
-      await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId: 'hub-e2e-0', seq: 2 }));
-    }
-    await waitForAllExited(logFile);
-  }, 20_000);
 });
 
 describe('R4a toolset 16-slot budget accounting', () => {
@@ -1019,149 +729,4 @@ describe('R4a toolset 16-slot budget accounting', () => {
     expect((await readReceipts(logFile)).filter((r) => r.event === 'start')).toHaveLength(spawnsBefore17);
     expect(adapter.startCalls).toHaveLength(1);
   }, 20_000);
-});
-
-describe('R4b per-runtime search qualification (SEARCH_RUNTIME_EVIDENCE)', () => {
-  it('admits only evidenced (runtimeId, variant, version, platform, arch) tuples and projects clean MCP env', () => {
-    const dshRow = SEARCH_RUNTIME_EVIDENCE.find((row) => row.runtimeId === 'dsh')!;
-    const piRow = SEARCH_RUNTIME_EVIDENCE.find((row) => row.runtimeId === 'pi')!;
-    expect(dshRow).toMatchObject({
-      runtimeId: 'dsh',
-      variant: 'sandbox=danger-full-access',
-      version: '0.2.2-rc.1',
-      platform: 'darwin',
-      arch: 'arm64',
-      helper: 'dist-script',
-      executableSource: 'env',
-    });
-    expect(piRow).toMatchObject({
-      runtimeId: 'pi',
-      variant: 'agentUserContext=inherit,launcher=sdk',
-      version: '1.9.1',
-      platform: 'darwin',
-      arch: 'arm64',
-      helper: 'dist-script',
-      executableSource: 'sdk-entry',
-      innerAttempts: true,
-    });
-
-    // Direct matchSearchRuntimeEvidence checks version + executableSource fail-closed.
-    expect(matchSearchRuntimeEvidence([dshRow], { kind: 'available', version: '0.2.2-rc.1', executableSource: 'env' })).toBe(dshRow);
-    expect(matchSearchRuntimeEvidence([dshRow], { kind: 'available', version: '0.2.2-rc.1', executableSource: 'path' })).toBeUndefined();
-    expect(matchSearchRuntimeEvidence([dshRow], { kind: 'available', version: '0.2.1', executableSource: 'env' })).toBeUndefined();
-
-    expect(matchSearchRuntimeEvidence([piRow], { kind: 'available', version: '1.9.1' })).toBe(piRow);
-    expect(matchSearchRuntimeEvidence([piRow], { kind: 'available', version: '1.9.1', executableSource: 'path' })).toBeUndefined();
-    expect(matchSearchRuntimeEvidence([piRow], { kind: 'available', version: '1.9.1', executableSource: 'env' })).toBeUndefined();
-    expect(matchSearchRuntimeEvidence([piRow], { kind: 'available', version: '1.8.0' })).toBeUndefined();
-
-    // searchRuntimeCandidates checks variant, platform, arch, and helper mode.
-    const runtimes: DaemonEffectiveRuntime[] = [
-      { id: 'dsh', source: 'sdk-built', toolAuthorizationAuto: false, isolation: { sandbox: 'danger-full-access' } } as DaemonEffectiveRuntime,
-      { id: 'pi', source: 'sdk-built', toolAuthorizationAuto: true, isolation: { agentUserContext: 'inherit' } } as DaemonEffectiveRuntime,
-    ];
-    const candidates = searchRuntimeCandidates({}, runtimes);
-    const onDarwinArm64 = process.platform === 'darwin' && process.arch === 'arm64';
-    const dshDescriptor = freezeRuntimeAdapterDescriptor({
-      id: 'dsh',
-      selectionModes: ['device-default'],
-      capabilities: { steer: false, resume: true, approvalInteractive: false, mcpToolsets: true },
-    });
-    const piDescriptor = freezeRuntimeAdapterDescriptor({
-      id: 'pi',
-      selectionModes: ['device-default'],
-      capabilities: { steer: false, resume: true, approvalInteractive: false, mcpToolsets: true },
-    });
-    const codexDescriptor = freezeRuntimeAdapterDescriptor({
-      id: 'codex',
-      selectionModes: ['device-default'],
-      capabilities: { steer: false, resume: true, approvalInteractive: false, mcpToolsets: true },
-    });
-
-    expect(candidates(codexDescriptor)).toEqual([]);
-    expect(candidates(dshDescriptor)).toHaveLength(onDarwinArm64 ? 1 : 0);
-    expect(candidates(piDescriptor)).toHaveLength(onDarwinArm64 ? 1 : 0);
-
-    // Mismatched variant and non-dist helper must fail closed even on darwin/arm64.
-    const wrongVariant = searchRuntimeCandidates(
-      {},
-      [{ id: 'dsh', source: 'sdk-built', toolAuthorizationAuto: false, isolation: { sandbox: 'workspace-write' } } as DaemonEffectiveRuntime],
-    );
-    expect(wrongVariant(dshDescriptor)).toEqual([]);
-    const seaHelper = searchRuntimeCandidates({ sdkHelperHost: { mode: 'self-executable' } }, runtimes);
-    expect(seaHelper(piDescriptor)).toEqual([]);
-
-    // projectSearchMcpEnvironment strips BYOK_*, CLAUDECODE, and provider credentials and freezes the result.
-    const projected = projectSearchMcpEnvironment({
-      PATH: '/usr/bin',
-      CUSTOM_SAFE_FLAG: 'ok',
-      BYOK_CONTROL_TOKEN: 'secret-1',
-      byok_lowercase: 'secret-2',
-      CLAUDECODE: '1',
-      OPENAI_API_KEY: 'sk-synthetic',
-      ANTHROPIC_API_KEY: 'ant-synthetic',
-      CODEX_API_KEY: 'cx-synthetic',
-      CURSOR_API_KEY: 'cur-synthetic',
-      PI_PROVIDER_API_KEY: 'pi-synthetic',
-      AWS_SECRET_ACCESS_KEY: 'aws-synthetic',
-      CLAUDE_CODE_OAUTH_TOKEN: 'oauth-synthetic',
-    });
-    expect(Object.isFrozen(projected)).toBe(true);
-    expect(projected).toEqual({ PATH: '/usr/bin', CUSTOM_SAFE_FLAG: 'ok' });
-  });
-
-  it('declines unqualified runtimes/versions fail-closed with SEARCH_UNAVAILABLE_REASON', async () => {
-    const logFile = newLogFile('search-gating');
-    const registry = new McpToolsetRegistry({ host: { exposure: 'search', ...makeServerConfig(logFile, 'host', 2) } });
-    const runtimes: DaemonEffectiveRuntime[] = [
-      { id: 'dsh', source: 'sdk-built', toolAuthorizationAuto: false, isolation: { sandbox: 'danger-full-access' } } as DaemonEffectiveRuntime,
-      { id: 'pi', source: 'sdk-built', toolAuthorizationAuto: true, isolation: { agentUserContext: 'inherit' } } as DaemonEffectiveRuntime,
-    ];
-    const candidates = searchRuntimeCandidates({}, runtimes);
-    const mcpSearch = { bin: { command: process.execPath, args: [HUB_BIN] }, candidates };
-
-    const unqualifiedRuntime = new ConfigurableAdapter('claude', { kind: 'available', version: '2.1.326' }, {
-      requiresObservation: false,
-      loopbackGateway: true,
-    });
-    const detectClaude = vi.spyOn(unqualifiedRuntime, 'detect');
-    const oldPi = new ConfigurableAdapter('pi', { kind: 'available', version: '1.8.0' }, {
-      requiresObservation: true,
-      loopbackGateway: true,
-    });
-    const wrongSourcePi = new ConfigurableAdapter('pi', { kind: 'available', version: '1.9.1', executableSource: 'env' }, {
-      requiresObservation: true,
-      loopbackGateway: true,
-    });
-
-    for (const [taskId, adapter, targetId] of [
-      ['deny-claude', unqualifiedRuntime, 'claude'],
-      ['deny-pi-version', oldPi, 'pi'],
-      ['deny-pi-source', wrongSourcePi, 'pi'],
-    ] as const) {
-      const { runner, sent } = makeRunner([adapter], registry, { mcpSearch });
-      await runner.handleEnvelope(makeOffer(taskId, targetId, ['host'], 1));
-      expect(sent.map((e) => e.type)).toEqual(['task.decline']);
-      expect(sent[0]!.payload).toMatchObject({ reason: SEARCH_UNAVAILABLE_REASON, retryable: true });
-      expect(adapter.startCalls).toHaveLength(0);
-    }
-    expect(detectClaude).not.toHaveBeenCalled();
-    expect((await readReceipts(logFile)).filter((r) => r.event === 'start')).toHaveLength(0);
-
-    // Qualified pi 1.9.1 admits on darwin/arm64 and fails closed on other platforms/architectures.
-    const qualifiedPi = new ConfigurableAdapter('pi', { kind: 'available', version: '1.9.1' }, {
-      requiresObservation: true,
-      loopbackGateway: true,
-    });
-    const { runner, sent } = makeRunner([qualifiedPi], registry, { mcpSearch });
-    await runner.handleEnvelope(makeOffer('check-qualified-pi', 'pi', ['host'], 1));
-    if (process.platform === 'darwin' && process.arch === 'arm64') {
-      expect(sent.map((e) => e.type), JSON.stringify(sent)).toEqual(['task.claim', 'task.started']);
-      expect(Object.keys(qualifiedPi.startCalls[0]!.ctx.mcpServers!)).toEqual(['byoktools']);
-      await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId: 'check-qualified-pi', seq: 2 }));
-    } else {
-      expect(sent.map((e) => e.type)).toEqual(['task.decline']);
-      expect(sent[0]!.payload).toMatchObject({ reason: SEARCH_UNAVAILABLE_REASON, retryable: true });
-    }
-  });
 });

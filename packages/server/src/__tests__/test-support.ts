@@ -116,7 +116,7 @@ export const CODEX_RUNTIME_INFO: HarnessInfo = {
  * exactly one tenant, derived from its own `productId` (`stores.ts`'s
  * `serverTenantId`), so a fixture cannot name one. `productId` stays a
  * parameter because it must agree with the server instance under test
- * (`createByokServer({ productId })`) AND with the `conn.hello.productId` the
+ * (`createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId })`) AND with the `conn.hello.productId` the
  * fake daemon announces — the hello gate compares the announced product
  * against the DEVICE ROW, so a fixture that quietly defaulted it would make
  * every hello a coin flip.

@@ -1,9 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { InMemoryAgentMessageDraftStore } from '@byok-sdk/cloud';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope, type AgentMessagePublishPlainPayload } from '@byok-sdk/protocol';
 import { createByokServer, createHmacTokenSigner, type ByokServer } from '../index';
 import { TaskEventRelay } from '../relay';
+import { ProcessLocalAgentMessageDraftStore } from '../stores/process-local/agent-message-draft';
 import { connectFakeDaemonLongPoll, startServer, stopServer, type FakeLongPollDaemon } from './test-support';
 
 const agentRef = { agentId: 'draft-agent', profileRevision: '1' };
@@ -32,7 +32,7 @@ async function send(envelope: Parameters<FakeLongPollDaemon['send']>[0]) {
 beforeEach(async () => {
   disposition = 'accepted';
   abort = new AbortController();
-  instance = createByokServer({ productId: 'draft-tests', storage: { kind: 'memory' }, longPollHoldMs: 20,
+  instance = createByokServer({ productId: 'draft-tests', storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 20,
     tokenSigner: createHmacTokenSigner(randomBytes(32), { now: () => new Date() }),
     agentMessage: { consume: async () => ({ outcome: disposition }) } });
   http = await startServer(instance);
@@ -77,11 +77,11 @@ describe('tasks.messageDraft through real HTTP inbound', () => {
       contentHash: `sha256:${createHash('sha256').update(body).digest('hex')}`,
     }, { taskId });
     await send(frame('hello'));
-    const originalRead = InMemoryAgentMessageDraftStore.prototype.read;
+    const originalRead = ProcessLocalAgentMessageDraftStore.prototype.read;
     // This fails with the old row-first order: it pairs "hello" with ended
     // and exits before it can emit " world". The wrapper returns the real row.
-    const read = vi.spyOn(InMemoryAgentMessageDraftStore.prototype, 'read').mockImplementationOnce(
-      async function (this: InMemoryAgentMessageDraftStore, tenant, id) {
+    const read = vi.spyOn(ProcessLocalAgentMessageDraftStore.prototype, 'read').mockImplementationOnce(
+      async function (this: ProcessLocalAgentMessageDraftStore, tenant, id) {
         const row = await originalRead.call(this, tenant, id);
         expect(row).toMatchObject({ taskId, text: 'hello', byteCount: 5 });
         await send(frame(' world', 5));

@@ -42,7 +42,7 @@ describe('server integration (in-process http, fake long-poll daemon client)', (
   });
 
   async function start(): Promise<{ byok: ByokServer; baseUrl: string }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     const started = await startServer(instance);
     server = started.server;
     byok = instance;
@@ -133,6 +133,7 @@ describe('server integration (in-process http, fake long-poll daemon client)', (
   it('events() ends at the terminal', async () => {
     // Nothing but the terminal can end either iteration below.
     const instance = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: PRODUCT_ID,
       longPollHoldMs: SHORT_HOLD_MS,
     });
@@ -284,7 +285,7 @@ describe('redelivery from a stale cursor (§9)', () => {
   });
 
   async function start(): Promise<{ byok: ByokServer; baseUrl: string }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     const started = await startServer(instance);
     server = started.server;
     byok = instance;
@@ -355,7 +356,7 @@ describe('task lifecycle: task.started / task.decline / task.cancelled + idempot
   });
 
   async function startWithDaemon(): Promise<{ byok: ByokServer; daemon: FakeLongPollDaemon }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     const started = await startServer(instance);
     server = started.server;
     byok = instance;
@@ -460,7 +461,7 @@ describe('unknown AgentEvent forwarding (pre-freeze tolerance, @byok-sdk/protoco
   });
 
   it('forwards an unknown-type event alongside a known one instead of dropping it or throwing, with no spurious state change', async () => {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     const started = await startServer(instance);
     server = started.server;
     byok = instance;

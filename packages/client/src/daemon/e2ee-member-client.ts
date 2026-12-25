@@ -19,6 +19,7 @@ import {
   BYOK_E2EE_KEY_PACKAGES_PATH,
   BYOK_E2EE_MEMBER_KEY_PATH,
   BYOK_E2EE_PAIRING_MAC_PATH,
+  DeviceNotRegisteredResponseSchema,
   E2EE_MEMBER_CHAIN_APPEND_OPERATION,
   E2EE_MEMBER_CHAIN_ENTRY_MAX_BYTES,
   E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES,
@@ -29,7 +30,7 @@ import {
 } from '@byok-sdk/protocol';
 import type { AuthManager } from './auth-manager.js';
 import type { DeviceProofSigner } from './device-proof-signer.js';
-import { authedFetch } from './http-client.js';
+import { authedFetch, isFinalRefusal } from './http-client.js';
 import { toHttpBase } from './url.js';
 
 /**
@@ -65,15 +66,16 @@ const HOST_ERROR_CODE = /^[a-z0-9_]{1,64}$/u;
 
 export class E2eeMemberClientError extends Error {
   /**
-   * `final` is the Host's answer, so a retry would get the same: a 4xx other
-   * than 429, a chain past {@link MEMBER_CHAIN_MAX_ENTRIES}, a body past its
-   * byte cap, or more than one key package.
+   * `final` is the Host's answer, so a retry would get the same: an
+   * {@link isFinalRefusal} status, the typed `device_not_registered` 401, a
+   * chain past {@link MEMBER_CHAIN_MAX_ENTRIES}, a body past its byte cap, or
+   * more than one key package.
    */
   constructor(
     message: string,
     readonly status?: number,
     readonly code?: string,
-    readonly final = status !== undefined && status >= 400 && status < 500 && status !== 429,
+    readonly final = status !== undefined && isFinalRefusal(status),
   ) {
     super(message);
     this.name = 'E2eeMemberClientError';
@@ -119,13 +121,15 @@ async function boundedJson(response: Response, maxBytes: number, what: string): 
 
 async function errorOf(response: Response, what: string): Promise<E2eeMemberClientError> {
   let code: string | undefined;
+  let revoked = false;
   try {
     const body = await boundedJson(response, MEMBER_ERROR_BODY_MAX_BYTES, what);
     if (isRecord(body) && typeof body.error === 'string' && HOST_ERROR_CODE.test(body.error)) code = body.error;
+    revoked = response.status === 401 && DeviceNotRegisteredResponseSchema.safeParse(body).success;
   } catch {
     // No JSON error body, or a longer one: the status alone names the failure.
   }
-  return new E2eeMemberClientError(`${what} failed with HTTP ${response.status}${code === undefined ? '' : ` (${code})`}`, response.status, code);
+  return new E2eeMemberClientError(`${what} failed with HTTP ${response.status}${code === undefined ? '' : ` (${code})`}`, response.status, code, revoked || undefined);
 }
 
 async function jsonOf(response: Response, what: string, maxBytes: number): Promise<Record<string, unknown>> {

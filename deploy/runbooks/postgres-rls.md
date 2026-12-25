@@ -30,8 +30,8 @@ guarantees above; turning it on changes nothing either. That is the point of wri
 A second enforcement authority is worse than one, not better:
 
 - **Two authorities disagree silently.** If RLS is what stops a cross-tenant read, then the
-  conformance suite — which runs the same assertions against an in-memory composition that has
-  no database at all — is testing a different isolation model than production uses. The suite
+  conformance suite — which runs the same assertions against a SQLite composition that has
+  no policies at all — is testing a different isolation model than production uses. The suite
   would go green on a port contract that leaks, and the leak would only appear the day someone
   runs the same code against a database without the policies.
 - **It cannot be tested where it matters.** The catalog assertion is deterministic and

@@ -43,7 +43,7 @@ export interface SealedMember {
 export class HostedMember {
   readonly pv: Uint8Array = generatePairingVerificationSecret();
   #head: { seq: number; hash: string } | undefined;
-  #scope: { readonly sealing: TaskSealing; readonly key: Uint8Array } | undefined;
+  #scope: { readonly sealing: TaskSealing; readonly key: Uint8Array; readonly device: MemberKeyBundleV1 } | undefined;
 
   private constructor(private readonly cloud: MemberCloud, private readonly tenant: Tenant, readonly keys: MemberKeys,
     readonly member: MemberKeyBundleV1) {}
@@ -100,14 +100,14 @@ export class HostedMember {
       recipient: { memberId: recipient.memberId, kemPublicJwk: recipient.kemPublicJwk, kemEpoch: recipient.kemEpoch },
     })));
     await this.cloud.putScopeKeyPackages(this.tenant, { packages });
-    this.#scope = { sealing: { scopeId, epoch, categories: [...categories] }, key };
+    this.#scope = { sealing: { scopeId, epoch, categories: [...categories] }, key, device };
   }
 
   /** One `task-input` member for the device, in the inline wire form. */
   async seal(family: string, identity: SealedBinding['identity'], deviceId: string, agentRef: AgentRef, plaintext: object) {
     const { header, ciphertext } = await sealContent({
       scopeKey: this.#scope!.key, scope: { id: this.sealing.scopeId, epoch: this.sealing.epoch }, chainHead: this.#head!,
-      sender: this.member.memberId, category: 'task-input', binding: this.#binding(family, 'server-to-daemon', identity, deviceId, agentRef),
+      sender: { signingPublicJwk: this.keys.signing.publicJwk, signingPrivateKey: this.keys.signing.privateKey }, category: 'task-input', binding: this.#binding(family, 'server-to-daemon', identity, deviceId, agentRef),
       plaintext: plaintext as never, maxContentLength: FRAME_MAX_CONTENT_LENGTH,
     });
     return { ...header, category: 'task-input' as const, ciphertext: Buffer.from(ciphertext).toString('base64url') };
@@ -116,7 +116,8 @@ export class HostedMember {
   /** Open a member that the device sealed for `family`; it throws when the member does not open. */
   async open(family: string, identity: SealedBinding['identity'], deviceId: string, agentRef: AgentRef, sealed: SealedMember): Promise<unknown> {
     const opened = await openSealedContent({
-      header: sealed.header as never, ciphertext: sealed.ciphertext, scopeKey: this.#scope!.key,
+      header: sealed.header as never, ciphertext: sealed.ciphertext,
+      senderSigningPublicJwk: this.#scope!.device.signingPublicJwk, scopeKey: async () => this.#scope!.key,
       binding: this.#binding(family, 'daemon-to-server', identity, deviceId, agentRef),
       // The padded length bounds the content, so it is a limit the member's own check never trips.
       sealing: { scopeId: this.sealing.scopeId, epoch: this.sealing.epoch }, maxContentLength: sealed.header.paddedLength as number,

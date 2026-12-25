@@ -17,6 +17,7 @@ import {
   AGENT_HOME_READER_RUN_MAX_AGE_MS,
   compareAgentHomeMemory,
   digestAgentHomeMemory,
+  isReaderRunName,
 } from '../agent-home-readers';
 import { McpStdioClient } from '../mcp/client';
 import { AgyAdapter } from '../adapters/antigravity/agy-adapter';
@@ -59,6 +60,15 @@ async function age(dir: string, ms: number): Promise<void> {
   const when = new Date(Date.now() - ms);
   await fs.utimes(dir, when, when);
 }
+
+// A known difference to byok-rust: there a run ID has at most 480 bytes of any characters but NUL, and the
+// attempt, which wire v9 calls taskId, is `<run>.<number>`. The cloud takes them all, a reader directory does not.
+it('takes only the plain and short part of the task IDs that byok-rust allows', () => {
+  expect(isReaderRunName(`${'r'.repeat(126)}.1`)).toBe(true);
+  expect(isReaderRunName(`${'r'.repeat(127)}.1`)).toBe(false);
+  expect(isReaderRunName(`${'r'.repeat(480)}.1`)).toBe(false);
+  expect(isReaderRunName('\u00e9.1')).toBe(false);
+});
 
 describe('memory-reader Attempts in one Agent home (#317)', () => {
   let server: TestServer;
@@ -685,13 +695,13 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     await fs.writeFile(memory, 'x'.repeat(8193));
 
     const prototype = TaskRunner.prototype as unknown as {
-      quiesceAndSnapshotAgentMemory(active: unknown): Promise<void>;
+      quiesceAgentMemory(active: unknown): Promise<void>;
     };
-    const snapshot = prototype.quiesceAndSnapshotAgentMemory;
-    vi.spyOn(prototype, 'quiesceAndSnapshotAgentMemory').mockImplementation(async function (this: typeof prototype, active) {
+    const quiesce = prototype.quiesceAgentMemory;
+    vi.spyOn(prototype, 'quiesceAgentMemory').mockImplementation(async function (this: typeof prototype, active) {
       // Hold the real restore after Session.close(), without changing its writes.
       await new Promise(resolve => setTimeout(resolve, 250));
-      await snapshot.call(this, active);
+      await quiesce.call(this, active);
     });
     const stamp = () => {
       const { ino, size, mtimeNs } = statSync(memory, { bigint: true });

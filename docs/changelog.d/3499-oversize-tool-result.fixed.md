@@ -1,0 +1,1 @@
+- **Fixed (client, #3499).** One MCP tool result over the 1 MiB limit no longer ends the MCP session. The call gets a tool error that says the tool ran and its result was dropped, and the other calls go on. This covers `@byok-sdk/client/mcp-server` over stdio and HTTP, and tools of other MCP servers up to 8 MiB; a larger frame still ends the connection.

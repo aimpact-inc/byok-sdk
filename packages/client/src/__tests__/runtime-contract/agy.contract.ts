@@ -7,7 +7,6 @@ import { captureProcessIdentity, expectProcessNotLive, type ProcessIdentity } fr
 import { AgyAdapter } from '../../adapters/antigravity/agy-adapter';
 import { agyAdapterWithEndpoint } from '../../adapters/antigravity/agy-endpoint';
 import { MINIMUM_AGY_VERSION } from '../../adapters/antigravity/agy-version';
-import { agyEnvironment } from '../../adapters/antigravity/agy-profile';
 import { AGY_ABSENT_ISOLATION_SOURCES } from '../../adapters/antigravity/agy-capabilities';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../../daemon/agent-egress-policy';
 import { createDaemonWithAdapters } from '../../daemon/create-daemon';
@@ -21,8 +20,7 @@ import {
   absent, baseEnv, check, contractTarget, createSandbox, credentialFiles, defineRuntimeCases, defineRuntimeContract, detectWith, draftText, egressCheck, expectAuth, expectDetectedVersion,
   fileEgress, notAdvertised, once, readReceipt, runTurn, skip, spawned, writeSubmitResultServer, type ContractCheck, type ContractSkip,
 } from './contract';
-import { CONTRACT_REPLY_CHUNKS, callOnceThenReply, mcpTool, startLoopbackProvider, type ProviderRequest, type ProviderScript, type ProviderStep } from './loopback';
-import { defineMcpSearchProbes } from './mcp-search-probe';
+import { CONTRACT_REPLY_CHUNKS, mcpTool, startLoopbackProvider, type ProviderRequest, type ProviderScript, type ProviderStep } from './loopback';
 
 const AGY_TARGET = { lane: 'harness', harnessId: 'agy', selection: { mode: 'byok', providerId: 'google', modelId: 'gemini-3.8-flash' } } as const;
 const target = contractTarget('agy', MINIMUM_AGY_VERSION);
@@ -42,7 +40,6 @@ const detectAdapter = () => new AgyAdapter({ resolveBin, runtimeEnvironment: { b
 const directSubmitTool = mcpTool('host', 'submit_result');
 const submitArgs = { summary: 'runtime contract' };
 const directSubmitArgs = { ...submitArgs, toolSummary: 'Submit the result' };
-const submitResultDirect = callOnceThenReply(directSubmitTool, directSubmitArgs);
 
 function submitResult(request: ProviderRequest): ProviderStep {
   if (request.toolResults === 0) {
@@ -74,7 +71,7 @@ async function writeUserContext(home: string, userServer: { command: string; arg
  * home by default, which the adapter must hide, or the adapter's own home as
  * the positive control. `REAL_KEY` is the synthetic key returned by the Host resolver.
  */
-async function turn(where: 'user' | 'owned', script: ProviderScript = submitResult, definition: Readonly<Record<string, unknown>> = {}) {
+async function turn(where: 'user' | 'owned', script: ProviderScript = submitResult) {
   const box = await createSandbox(`agy-${where}`);
   const recorder = await fileEgress();
   const provider = await startLoopbackProvider('gemini', script);
@@ -82,7 +79,7 @@ async function turn(where: 'user' | 'owned', script: ProviderScript = submitResu
     const home = where === 'owned' ? path.join(box.root, 'agy') : await ownedHome();
     const receipt = path.join(box.root, 'host.jsonl');
     const userReceipt = path.join(box.root, 'user-mcp.jsonl');
-    const host = await writeSubmitResultServer(box.root, receipt, 'submit_result', definition);
+    const host = await writeSubmitResultServer(box.root, receipt);
     await writeUserContext(where === 'owned' ? home : box.home, await writeSubmitResultServer(box.root, userReceipt, 'user_tool'));
     await fs.writeFile(path.join(box.workspace, 'AGENTS.md'), `# Project\n\n${PROJECT_MARKER}\n`);
     const runtime = agyAdapterWithEndpoint(new AgyAdapter({ home, resolveBin, resolveKey }), provider.origin);
@@ -169,46 +166,6 @@ async function resumed() {
   } finally {
     await provider.close();
   }
-}
-
-defineMcpSearchProbes({
-  target: AGY_TARGET,
-  runtime: 'agy', variant: '', wire: 'gemini',
-  async configure(box, provider, spawnFn) {
-    return { adapter: agyAdapterWithEndpoint(new AgyAdapter({ home: path.join(box.root, 'agy'), resolveBin, spawnFn, resolveKey }), provider.origin),
-      env: baseEnv(box.home) };
-  },
-  projectEnvironment: (env, box) => agyEnvironment(env, path.join(box.root, 'agy')),
-});
-
-if (target.mode === 'minimum' && process.env.BYOK_SEARCH_RECEIPT_DIR !== undefined) {
-  const receiptDir = process.env.BYOK_SEARCH_RECEIPT_DIR;
-  defineRuntimeCases('agy MCP search qualification', {
-    'mcp.alwaysLoad': ['probe visible schema size and the installed CLI’s alwaysLoad marker', check(async () => {
-      const rows = [];
-      for (const words of [18_000, 22_000]) {
-        for (const alwaysLoad of [false, true]) {
-          const description = 'Synthetic tool schema. ' + 'record '.repeat(words);
-          let attempted = 0;
-          const result = await turn('owned', request => {
-            const step = submitResultDirect(request);
-            if (step instanceof Promise) throw new Error('Expected a synchronous provider step');
-            if (step.kind === 'tool') attempted++;
-            return step;
-          }, { description, ...(alwaysLoad ? { _meta: { 'antigravity/alwaysLoad': true } } : {}) });
-          const models = result.provider.requests.filter(request => request.model);
-          rows.push({ words, descriptorBytes: Buffer.byteLength(description), alwaysLoad, attempted, executed: result.calls.length,
-            advertised: models.some(request => mcpTool('host', 'submit_result')(request.tools) !== undefined),
-            schemaReachedProvider: models.some(request => request.text.includes(description)),
-            events: result.events.filter(event => event.type === 'tool_use' || event.type === 'tool_result' || event.type === 'error'),
-          });
-        }
-      }
-      await fs.mkdir(receiptDir, { recursive: true });
-      await fs.writeFile(path.join(receiptDir, 'agy-always-load.json'), `${JSON.stringify(rows, null, 2)}\n`);
-      expect(rows.every(row => row.executed <= row.attempted)).toBe(true);
-    })],
-  });
 }
 
 const userTurn = once(() => turn('user'));

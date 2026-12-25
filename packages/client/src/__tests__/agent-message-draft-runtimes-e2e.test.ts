@@ -86,7 +86,7 @@ async function setup(runtime: RuntimeCase) {
   const adapter = runtime.adapter(await launcher(root, fixture(runtime.fixture), runtime.env(gate)));
   const accepted: AgentMessagePublishPlainPayload[] = [];
   const sent: Envelope[] = [];
-  real = await startRealServer({ productId, storage: { kind: 'memory' }, longPollHoldMs: 30,
+  real = await startRealServer({ productId, storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 30,
     agentMessage: { consume: async ({ payload }) => { accepted.push(payload); return { outcome: 'accepted' }; } },
   });
   const server = real;

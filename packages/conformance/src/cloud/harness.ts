@@ -27,6 +27,7 @@ import {
   type StorageReservation,
   type TenantId,
 } from '@byok-sdk/core';
+import type { ConformanceHostOptions } from './host';
 import { runCloudPortInventoryConformance } from './port-inventory';
 import { runPairingConformance } from './pairing';
 import { runNonceConformance } from './nonces';
@@ -57,13 +58,13 @@ import { runTaskOutputClosureConformance } from './task-output-closure';
  * the silent downgrade this suite exists to prevent. Narrowed, it is something
  * every composition can honestly implement — so every composition owes it, and
  * the assertions in `blobs.ts` are the ones that mean the same thing whether
- * the bytes live in a `Map` or in an object store nobody here can reach.
+ * the bytes live in a SQLite file or in an object store nobody here can reach.
  *
  * `rateLimiter` IS here, and no composition backs it with a table (§5): a
  * per-request write would cost more than the flood it refuses. Method presence
  * is all this suite asserts of it — budgets are composition policy (allow-all
- * in memory, token buckets in the embedded server and the Postgres data
- * plane), each tested where it is composed.
+ * in the bare SQLite composition, token buckets in the embedded server and the
+ * Postgres data plane), each tested where it is composed.
  */
 export const CLOUD_CONFORMANCE_PORTS = [
   'activity',
@@ -93,6 +94,8 @@ export type CloudConformanceStores = Pick<CloudStores, CloudConformancePortName>
 /** One live composition under test. Same shape as `CoreCompositionHandle`. */
 export interface CloudCompositionHandle {
   readonly stores: CloudConformanceStores;
+  /** The Host options of the same composition. */
+  host(): ConformanceHostOptions | Promise<ConformanceHostOptions>;
   /** This composition's core presence authority, sharing its storage and clock. */
   readonly presence: PresenceStore;
   /**
@@ -222,59 +225,6 @@ export interface CloudConformanceMailbox {
     readonly recoverableFrom: number;
     readonly usageBytes: bigint;
   }>;
-}
-
-/**
- * {@link CloudCompositionHandle.failMailboxExpiry} and
- * {@link CloudCompositionHandle.holdMailboxExpiry} for a composition whose
- * core mailbox object is the one its device directory expires through.
- */
-export function mailboxExpiryFaults(mailbox: Pick<CoreStores['mailbox'], 'closeStream'>): Pick<
-  CloudCompositionHandle,
-  'failMailboxExpiry' | 'holdMailboxExpiry'
-> {
-  const original = mailbox.closeStream.bind(mailbox);
-  return {
-    async failMailboxExpiry() {
-      mailbox.closeStream = async () => {
-        throw new Error('injected mailbox expiry failure');
-      };
-      return async () => {
-        mailbox.closeStream = original;
-      };
-    },
-    async holdMailboxExpiry() {
-      let release!: () => void;
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      mailbox.closeStream = async (...args) => {
-        mailbox.closeStream = original;
-        await held;
-        return original(...args);
-      };
-      return async () => release();
-    },
-  };
-}
-
-/** {@link CloudCompositionHandle.holdMailboxAppend} for a composition whose writers append through this core mailbox object. */
-export function mailboxAppendHold(mailbox: Pick<CoreStores['mailbox'], 'append'>): Pick<CloudCompositionHandle, 'holdMailboxAppend'> {
-  return {
-    async holdMailboxAppend() {
-      const original = mailbox.append.bind(mailbox);
-      let release!: () => void;
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      mailbox.append = async (...args) => {
-        mailbox.append = original;
-        await held;
-        return original(...args);
-      };
-      return async () => release();
-    },
-  };
 }
 
 /** {@link CloudCompositionHandle.mailbox} over a composition's core mailbox and quota ports. */

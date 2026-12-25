@@ -3,12 +3,11 @@ import { createWebCrypto } from '@byok-sdk/cloud';
 import { tenantId } from '@byok-sdk/core';
 import { createSqliteEmbeddedStores, type SqliteEmbeddedStores } from '../stores/sqlite';
 import { WakeScheduler } from '../wakes/scheduler';
-import { MemoryWakeStore, type WakeStore } from '../wakes/store';
 import { WakeClosedError, type WakeConsumer } from '../wakes/types';
 
 const NOW = Date.UTC(2026, 0, 1);
 
-describe.each(['memory', 'sqlite'] as const)('wake coordination (%s)', kind => {
+describe('wake coordination', () => {
   const schedulers: WakeScheduler[] = [];
   const compositions: SqliteEmbeddedStores[] = [];
   const releases: (() => void)[] = [];
@@ -21,12 +20,12 @@ describe.each(['memory', 'sqlite'] as const)('wake coordination (%s)', kind => {
   }
 
   function open(consume: WakeConsumer['consume']) {
-    const sqlite = kind === 'sqlite' ? createSqliteEmbeddedStores(
+    const sqlite = createSqliteEmbeddedStores(
       { path: ':memory:' },
       { clock: { now: () => new Date(NOW) }, crypto: createWebCrypto(), wake: { consume } },
-    ) : undefined;
-    if (sqlite) compositions.push(sqlite);
-    const store: WakeStore = sqlite ? sqlite.wakes(tenantId('wake-races')) : new MemoryWakeStore();
+    );
+    compositions.push(sqlite);
+    const store = sqlite.wakes(tenantId('wake-races'));
     const scheduler = new WakeScheduler(store, { consume });
     schedulers.push(scheduler);
     return { scheduler, store };

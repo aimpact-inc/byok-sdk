@@ -1,5 +1,5 @@
 /**
- * Runs the sealed-payload v1 vectors on local workerd (#654 E1b), the runtime
+ * Runs the sealed-payload vectors on local workerd (#654 E1b), the runtime
  * of the hosted Host. The Node and Bun legs live in core; this leg lives here
  * because this package already pins wrangler.
  *
@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   checkSealedPayloadVectors,
+  type SealedContentVectors,
   type SealedPayloadVectors,
   type VectorCheckCounts,
 } from '../../../core/src/__tests__/support/sealed-payload-vectors';
@@ -31,8 +32,11 @@ const WORKER_DIR = path.join(PACKAGE_DIR, 'src', '__tests__', 'fixtures', 'seale
 const golden = JSON.parse(
   readFileSync(new URL('../../../core/src/__tests__/golden/sealed-payload-v1.json', import.meta.url), 'utf8'),
 ) as SealedPayloadVectors;
+const contents = JSON.parse(
+  readFileSync(new URL('../../../core/src/__tests__/golden/sealed-content-v2.json', import.meta.url), 'utf8'),
+) as SealedContentVectors;
 
-describe.skipIf(!RUN)('sealed-payload v1 vectors on workerd', () => {
+describe.skipIf(!RUN)('sealed-payload vectors on workerd', () => {
   let worker: WranglerDev;
 
   beforeAll(async () => {
@@ -46,6 +50,6 @@ describe.skipIf(!RUN)('sealed-payload v1 vectors on workerd', () => {
   it('run every check that the Node leg runs', async () => {
     const response = await fetch(`${worker.base}/vectors`);
     const report = await response.json() as { ok: boolean; counts?: VectorCheckCounts; error?: string };
-    expect(report, worker.output()).toEqual({ ok: true, counts: await checkSealedPayloadVectors(golden) });
+    expect(report, worker.output()).toEqual({ ok: true, counts: await checkSealedPayloadVectors(golden, contents) });
   }, 120_000);
 });

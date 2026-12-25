@@ -195,8 +195,8 @@ export class PostgresTruthStore implements TruthStore {
     // bodies to fetch is a local decision (§S6.4), and an unbounded response
     // would defeat it.
     //
-    // `COLLATE "C"` pins the order to byte order, which is what the in-memory
-    // reference's `localeCompare` produces for these keys and, unlike the
+    // `COLLATE "C"` pins the order to byte order, which is what the embedded
+    // server's `localeCompare` produces for these keys and, unlike the
     // database's default collation, does not depend on how the server was
     // initialized.
     const result = await this.#pool.query<ManifestRow>(

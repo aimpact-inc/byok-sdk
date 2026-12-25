@@ -38,7 +38,7 @@ describe('Issues #112/#114/#115/#116/#117/#118/#120 reference-server regressions
   async function start(
     opts: Partial<Parameters<typeof createByokServer>[0]> = {},
   ): Promise<{ byok: ByokServer; baseUrl: string }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS, ...opts });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS, ...opts });
     const started = await startServer(instance);
     server = started.server;
     byok = instance;

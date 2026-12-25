@@ -82,7 +82,7 @@ export function runDeviceAssertionReplayConformance(
     /**
      * Contract §8.2(2) / AC11: the two envelope kinds share this authority but
      * not its key slots. Asserted at the PORT level so every implementation —
-     * the in-memory reference and the Postgres primary key alike — has to
+     * the process-local ledger and the Postgres primary key alike — has to
      * carry the discriminator; an implementation that dropped the `schema`
      * segment would still pass the tests above and fail here.
      */

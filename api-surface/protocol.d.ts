@@ -20,14 +20,10 @@
 //   AGENT_INPUT_PREPARATION_CAPABILITY -> dist/capability-constants.d.ts
 //   AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY -> dist/capability-constants.d.ts
 //   AGENT_MEMORY_INTENT_CAPABILITY -> dist/capability-constants.d.ts
-//   AGENT_MEMORY_INTENT_REJECTION_CODES -> dist/agent-memory-intent.d.ts
 //   AGENT_MEMORY_MAX_FILE_BYTES -> dist/constants.d.ts
 //   AGENT_MEMORY_MAX_SNAPSHOT_BYTES -> dist/constants.d.ts
 //   AGENT_MEMORY_MAX_SNAPSHOT_ENTRIES -> dist/constants.d.ts
 //   AGENT_MEMORY_MAX_SNAPSHOT_FILES -> dist/constants.d.ts
-//   AGENT_MEMORY_PROJECTION_CAPABILITY -> dist/capability-constants.d.ts
-//   AGENT_MEMORY_PROJECTION_MAX_ORDERING_VALUE -> dist/agent-memory-projection.d.ts
-//   AGENT_MEMORY_PROJECTION_MAX_REDACTED_BYTES -> dist/agent-memory-projection.d.ts
 //   AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY -> dist/capability-constants.d.ts
 //   AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY -> dist/capability-constants.d.ts
 //   AGENT_MEMORY_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
@@ -82,39 +78,8 @@
 //   AgentInputPreparationPayloadSchema -> dist/messages-agent.d.ts
 //   AgentMemoryCommit -> dist/messages-task-offer.d.ts
 //   AgentMemoryCommitSchema -> dist/messages-task-offer.d.ts
-//   AgentMemoryIntentApprovalRefSchema -> dist/agent-memory-intent.d.ts
 //   AgentMemoryIntentAvailablePayload -> dist/messages-agent.d.ts
 //   AgentMemoryIntentAvailablePayloadSchema -> dist/messages-agent.d.ts
-//   AgentMemoryIntentCompletion -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentCompletionSchema -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentFetchRequestSchema -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentFetchResponse -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentFileObservation -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentHostTerminalCode -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentOperation -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentOperationDigestSchema -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentPathSchema -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentReadback -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentReadbackDisposition -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentReadbackSchema -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentRejectionCode -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentReservation -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentRevisionSchema -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentV1 -> dist/agent-memory-intent.d.ts
-//   AgentMemoryIntentV1Schema -> dist/agent-memory-intent.d.ts
-//   AgentMemoryProjectionCommitRequest -> dist/http-api.d.ts
-//   AgentMemoryProjectionCommitRequestSchema -> dist/http-api.d.ts
-//   AgentMemoryProjectionCommitResponse -> dist/http-api.d.ts
-//   AgentMemoryProjectionEraseResult -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionEraseResultSchema -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionMeteringReceipt -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionMutation -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionMutationSchema -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionPlainMutation -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionPlainMutationSchema -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionReceipt -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionReceiptSchema -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionSealedMutation -> dist/agent-memory-projection.d.ts
 //   AgentMemorySelection -> dist/messages-task-offer.d.ts
 //   AgentMemoryStartRefusal -> dist/capability-constants.d.ts
 //   AgentMessageContentType -> dist/agent-egress.d.ts
@@ -139,7 +104,6 @@
 //   BOT_TURN_OUTCOME_CONTRACT -> dist/bot-turn-outcome-contract.d.ts
 //   BOT_TURN_OUTCOME_LIMITS -> dist/bot-turn-outcome.d.ts
 //   BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE -> dist/http-api.d.ts
-//   BYOK_AGENT_MEMORY_PROJECTIONS_PATH -> dist/http-api.d.ts
 //   BYOK_BLOBS_PATH -> dist/http-api.d.ts
 //   BYOK_BLOB_CONTENT_ROUTE -> dist/http-api.d.ts
 //   BYOK_BLOB_FINALIZE_ROUTE -> dist/http-api.d.ts
@@ -163,8 +127,6 @@
 //   BYOK_PRESENCE_PATH -> dist/http-api.d.ts
 //   BYOK_RECORDS_PATH -> dist/http-api.d.ts
 //   BYOK_RECORD_ROUTE -> dist/http-api.d.ts
-//   BYOK_SKILL_PACKS_PATH -> dist/http-api.d.ts
-//   BYOK_SKILL_PACK_FILE_ROUTE -> dist/http-api.d.ts
 //   BYOK_TOKEN_PATH -> dist/http-api.d.ts
 //   BlobDownloadUrlResponse -> dist/http-api.d.ts
 //   BlobRef -> dist/blob.d.ts
@@ -335,11 +297,6 @@
 //   PROVIDER_ENUM_MAX -> dist/bot-turn-outcome.d.ts
 //   PROVIDER_MODEL_CAPABILITIES -> dist/provider-profile-binding.d.ts
 //   PROVIDER_PROVISIONING_CAPABILITY -> dist/capability-constants.d.ts
-//   PROVIDER_PROVISIONING_HOST_TERMINAL_CODES -> dist/provider-provisioning.d.ts
-//   PROVIDER_PROVISIONING_KEY_CHECK_RESULTS -> dist/provider-provisioning.d.ts
-//   PROVIDER_PROVISIONING_OPERATIONS -> dist/provider-provisioning.d.ts
-//   PROVIDER_PROVISIONING_REJECTION_CODES -> dist/provider-provisioning.d.ts
-//   PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION -> dist/provider-provisioning.d.ts
 //   PairDeviceDigestInput -> dist/pair-device-digest.d.ts
 //   PairDeviceDigestSchema -> dist/pair-device-digest.d.ts
 //   PairRequest -> dist/http-api.d.ts
@@ -368,10 +325,6 @@
 //   ProviderProfileRefSchema -> dist/provider-profile-binding.d.ts
 //   ProviderProvisioningAvailablePayload -> dist/provider-provisioning.d.ts
 //   ProviderProvisioningAvailablePayloadSchema -> dist/provider-provisioning.d.ts
-//   ProviderProvisioningCompletion -> dist/provider-provisioning.d.ts
-//   ProviderProvisioningOperation -> dist/provider-provisioning.d.ts
-//   ProviderProvisioningReadback -> dist/provider-provisioning.d.ts
-//   ProviderProvisioningReadbackSchema -> dist/provider-provisioning.d.ts
 //   QUOTA_ACCOUNTS -> dist/model-profiles.d.ts
 //   QuotaAccount -> dist/model-profiles.d.ts
 //   REACTION_EMOJI_MAX_BYTES -> dist/reaction-emoji.d.ts
@@ -415,9 +368,9 @@
 //   RuntimeUnavailableEntry -> dist/messages-conn.d.ts
 //   RuntimeVersionPolicyProjection -> dist/messages-conn.d.ts
 //   RuntimeVersionPolicyProjectionSchema -> dist/messages-conn.d.ts
+//   SEALED_CONTENT_CAPABILITY -> dist/capability-constants.d.ts
 //   SEALED_DECLINE_CODES -> dist/sealed-payload.d.ts
 //   SEALED_INLINE_MAX_PADDED_LENGTH -> dist/sealed-payload.d.ts
-//   SEALED_PAYLOAD_CAPABILITY -> dist/capability-constants.d.ts
 //   SEALED_PAYLOAD_CATEGORIES -> dist/sealed-payload.d.ts
 //   SEALED_PAYLOAD_MAX_CONTENT_LENGTH -> dist/sealed-payload.d.ts
 //   SEALED_PAYLOAD_SUITE -> dist/sealed-payload.d.ts
@@ -506,8 +459,6 @@
 //   UnknownMessageTypeError -> dist/errors.d.ts
 //   UpdateRoutineAction -> dist/bot-turn-outcome.d.ts
 //   WIRE_ADDITIONS -> dist/wire-additions.d.ts
-//   agentMemoryIntentFetchResponseSchemaFor -> dist/agent-memory-intent.d.ts
-//   agentMemoryProjectionBase64UrlByteLength -> dist/agent-memory-projection.d.ts
 //   botTurnOutcomeFragments -> dist/bot-turn-outcome.d.ts
 //   boundFailureReason -> dist/failure-reason.d.ts
 //   buildDreamInstruction -> dist/dream.d.ts
@@ -519,7 +470,6 @@
 //   byokInputPreparationCompletionPath -> dist/http-api.d.ts
 //   byokInputPreparationStatusPath -> dist/http-api.d.ts
 //   byokRecordPath -> dist/http-api.d.ts
-//   byokSkillPackFilePath -> dist/http-api.d.ts
 //   checkResultDocument -> dist/messages-task-terminal.d.ts
 //   checkResultSchema -> dist/result-schema.d.ts
 //   checkRoutineSchedule -> dist/routine-schedule.d.ts
@@ -564,9 +514,6 @@
 //   AgentMemoryError -> dist/agent-memory.d.ts
 //   AgentMemoryExport -> dist/agent-memory.d.ts
 //   AgentMemoryFile -> dist/agent-memory.d.ts
-//   AgentMemoryIntentFetchInput -> dist/agent-memory.d.ts
-//   AgentMemoryIntentTransport -> dist/agent-memory.d.ts
-//   AgentMemoryProjectionPort -> dist/agent-memory.d.ts
 //   AgentMemorySnapshot -> dist/agent-memory.d.ts
 //   AgentMemoryValidationError -> dist/agent-memory.d.ts
 //   validateAgentMemoryPath -> dist/agent-memory.d.ts
@@ -587,7 +534,6 @@
 //   AGENT_MEMORY_MAX_SNAPSHOT_BYTES -> dist/constants.d.ts
 //   AGENT_MEMORY_MAX_SNAPSHOT_ENTRIES -> dist/constants.d.ts
 //   AGENT_MEMORY_MAX_SNAPSHOT_FILES -> dist/constants.d.ts
-//   AGENT_MEMORY_PROJECTION_CAPABILITY -> dist/capability-constants.d.ts
 //   AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY -> dist/capability-constants.d.ts
 //   AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY -> dist/capability-constants.d.ts
 //   AGENT_MEMORY_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
@@ -619,7 +565,7 @@
 //   RUNTIME_QUOTA_SCOPES -> dist/capability-constants.d.ts
 //   RUNTIME_UNAVAILABLE_CAUSES -> dist/constants.d.ts
 //   RuntimeUnavailableCause -> dist/constants.d.ts
-//   SEALED_PAYLOAD_CAPABILITY -> dist/capability-constants.d.ts
+//   SEALED_CONTENT_CAPABILITY -> dist/capability-constants.d.ts
 //   SEALED_PAYLOAD_V2_CAPABILITY -> dist/capability-constants.d.ts
 //   SKILL_SELECTION_CAPABILITY -> dist/capability-constants.d.ts
 //   TASK_EXECUTION_OPTIONS_CAPABILITY -> dist/capability-constants.d.ts
@@ -1185,833 +1131,7 @@ export type AgentHomeProjectionValue = string | number | boolean | null | AgentH
     [key: string]: AgentHomeProjectionValue;
 };
 export declare const AgentHomeProjectionValueSchema: z.ZodType<AgentHomeProjectionValue>;
-// ==== @byok-sdk/protocol dist/agent-memory-intent.d.ts ====
-import { z } from 'zod';
-export declare const AgentMemoryIntentRevisionSchema: z.ZodString;
-export declare const AgentMemoryIntentOperationDigestSchema: z.ZodString;
-export declare const AgentMemoryIntentPathSchema: z.ZodString;
-export declare const AgentMemoryIntentApprovalRefSchema: z.ZodString;
-// support
-export declare const AgentMemoryIntentOperationSchema: z.ZodEnum<{
-    delete: "delete";
-    replace: "replace";
-}>;
-export type AgentMemoryIntentOperation = z.infer<typeof AgentMemoryIntentOperationSchema>;
-export declare const AgentMemoryIntentV1Schema: z.ZodObject<{
-    intentId: z.ZodUUID;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    path: z.ZodString;
-    operation: z.ZodEnum<{
-        delete: "delete";
-        replace: "replace";
-    }>;
-    baseRevision: z.ZodString;
-    targetRevision: z.ZodNullable<z.ZodString>;
-    content: z.ZodOptional<z.ZodString>;
-    approvalRef: z.ZodString;
-    operationDigest: z.ZodString;
-}, z.core.$strict>;
-export type AgentMemoryIntentV1 = z.infer<typeof AgentMemoryIntentV1Schema>;
-// support
-export declare const AgentMemoryIntentHostTerminalCodeSchema: z.ZodEnum<{
-    intent_expired: "intent_expired";
-    intent_revoked: "intent_revoked";
-    placement_changed: "placement_changed";
-    profile_revision_changed: "profile_revision_changed";
-}>;
-export type AgentMemoryIntentHostTerminalCode = z.infer<typeof AgentMemoryIntentHostTerminalCodeSchema>;
-export declare const AGENT_MEMORY_INTENT_REJECTION_CODES: readonly ["intent_invalid", "path_invalid", "memory_md_not_deletable", "content_invalid", "intent_digest_mismatch", "agent_ref_mismatch", "agent_home_unavailable", "intent_revoked", "intent_expired", "placement_changed", "profile_revision_changed"];
-// support
-export declare const AgentMemoryIntentRejectionCodeSchema: z.ZodEnum<{
-    agent_home_unavailable: "agent_home_unavailable";
-    agent_ref_mismatch: "agent_ref_mismatch";
-    content_invalid: "content_invalid";
-    intent_digest_mismatch: "intent_digest_mismatch";
-    intent_expired: "intent_expired";
-    intent_invalid: "intent_invalid";
-    intent_revoked: "intent_revoked";
-    memory_md_not_deletable: "memory_md_not_deletable";
-    path_invalid: "path_invalid";
-    placement_changed: "placement_changed";
-    profile_revision_changed: "profile_revision_changed";
-}>;
-export type AgentMemoryIntentRejectionCode = z.infer<typeof AgentMemoryIntentRejectionCodeSchema>;
-// support
-export declare const AgentMemoryIntentFileObservationSchema: z.ZodObject<{
-    exists: z.ZodBoolean;
-    revision: z.ZodString;
-}, z.core.$strict>;
-export type AgentMemoryIntentFileObservation = z.infer<typeof AgentMemoryIntentFileObservationSchema>;
-export declare const AgentMemoryIntentCompletionSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
-    intentId: z.ZodUUID;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    path: z.ZodString;
-    operation: z.ZodEnum<{
-        delete: "delete";
-        replace: "replace";
-    }>;
-    operationDigest: z.ZodString;
-    outcome: z.ZodLiteral<"applied">;
-    result: z.ZodObject<{
-        exists: z.ZodBoolean;
-        revision: z.ZodString;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    intentId: z.ZodUUID;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    path: z.ZodString;
-    operation: z.ZodEnum<{
-        delete: "delete";
-        replace: "replace";
-    }>;
-    operationDigest: z.ZodString;
-    outcome: z.ZodLiteral<"conflict">;
-    observed: z.ZodObject<{
-        exists: z.ZodBoolean;
-        revision: z.ZodString;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    intentId: z.ZodUUID;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    path: z.ZodString;
-    operation: z.ZodEnum<{
-        delete: "delete";
-        replace: "replace";
-    }>;
-    operationDigest: z.ZodString;
-    outcome: z.ZodLiteral<"rejected">;
-    code: z.ZodEnum<{
-        agent_home_unavailable: "agent_home_unavailable";
-        agent_ref_mismatch: "agent_ref_mismatch";
-        content_invalid: "content_invalid";
-        intent_digest_mismatch: "intent_digest_mismatch";
-        intent_expired: "intent_expired";
-        intent_invalid: "intent_invalid";
-        intent_revoked: "intent_revoked";
-        memory_md_not_deletable: "memory_md_not_deletable";
-        path_invalid: "path_invalid";
-        placement_changed: "placement_changed";
-        profile_revision_changed: "profile_revision_changed";
-    }>;
-}, z.core.$strict>, z.ZodObject<{
-    intentId: z.ZodUUID;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    path: z.ZodString;
-    operation: z.ZodEnum<{
-        delete: "delete";
-        replace: "replace";
-    }>;
-    operationDigest: z.ZodString;
-    outcome: z.ZodLiteral<"uncertain">;
-    observed: z.ZodObject<{
-        exists: z.ZodBoolean;
-        revision: z.ZodString;
-    }, z.core.$strict>;
-}, z.core.$strict>], "outcome">;
-export type AgentMemoryIntentCompletion = z.infer<typeof AgentMemoryIntentCompletionSchema>;
-// support
-export declare const AgentMemoryIntentReadbackDispositionSchema: z.ZodEnum<{
-    conflict: "conflict";
-    host_terminal: "host_terminal";
-    idempotent: "idempotent";
-    recorded: "recorded";
-}>;
-export type AgentMemoryIntentReadbackDisposition = z.infer<typeof AgentMemoryIntentReadbackDispositionSchema>;
-export declare const AgentMemoryIntentReadbackSchema: z.ZodObject<{
-    tenantId: z.ZodString;
-    deviceId: z.ZodString;
-    intentId: z.ZodUUID;
-    disposition: z.ZodEnum<{
-        conflict: "conflict";
-        host_terminal: "host_terminal";
-        idempotent: "idempotent";
-        recorded: "recorded";
-    }>;
-    completion: z.ZodDiscriminatedUnion<[z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        operationDigest: z.ZodString;
-        outcome: z.ZodLiteral<"applied">;
-        result: z.ZodObject<{
-            exists: z.ZodBoolean;
-            revision: z.ZodString;
-        }, z.core.$strict>;
-    }, z.core.$strict>, z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        operationDigest: z.ZodString;
-        outcome: z.ZodLiteral<"conflict">;
-        observed: z.ZodObject<{
-            exists: z.ZodBoolean;
-            revision: z.ZodString;
-        }, z.core.$strict>;
-    }, z.core.$strict>, z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        operationDigest: z.ZodString;
-        outcome: z.ZodLiteral<"rejected">;
-        code: z.ZodEnum<{
-            agent_home_unavailable: "agent_home_unavailable";
-            agent_ref_mismatch: "agent_ref_mismatch";
-            content_invalid: "content_invalid";
-            intent_digest_mismatch: "intent_digest_mismatch";
-            intent_expired: "intent_expired";
-            intent_invalid: "intent_invalid";
-            intent_revoked: "intent_revoked";
-            memory_md_not_deletable: "memory_md_not_deletable";
-            path_invalid: "path_invalid";
-            placement_changed: "placement_changed";
-            profile_revision_changed: "profile_revision_changed";
-        }>;
-    }, z.core.$strict>, z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        operationDigest: z.ZodString;
-        outcome: z.ZodLiteral<"uncertain">;
-        observed: z.ZodObject<{
-            exists: z.ZodBoolean;
-            revision: z.ZodString;
-        }, z.core.$strict>;
-    }, z.core.$strict>], "outcome">;
-    recordedAt: z.ZodISODateTime;
-}, z.core.$strict>;
-export type AgentMemoryIntentReadback = z.infer<typeof AgentMemoryIntentReadbackSchema>;
-// support
-export declare const AgentMemoryIntentReservationSchema: z.ZodEnum<{
-    held: "held";
-    none: "none";
-}>;
-export type AgentMemoryIntentReservation = z.infer<typeof AgentMemoryIntentReservationSchema>;
-export declare const AgentMemoryIntentFetchRequestSchema: z.ZodObject<{
-    intentId: z.ZodUUID;
-    reservation: z.ZodEnum<{
-        held: "held";
-        none: "none";
-    }>;
-}, z.core.$strict>;
-// support
-export declare const AgentMemoryIntentFetchResponseSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
-    disposition: z.ZodLiteral<"release">;
-    intent: z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        baseRevision: z.ZodString;
-        targetRevision: z.ZodNullable<z.ZodString>;
-        content: z.ZodOptional<z.ZodString>;
-        approvalRef: z.ZodString;
-        operationDigest: z.ZodString;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    disposition: z.ZodLiteral<"withheld">;
-    intent: z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        baseRevision: z.ZodString;
-        targetRevision: z.ZodNullable<z.ZodString>;
-        content: z.ZodOptional<z.ZodString>;
-        approvalRef: z.ZodString;
-        operationDigest: z.ZodString;
-    }, z.core.$strict>;
-    code: z.ZodEnum<{
-        intent_expired: "intent_expired";
-        intent_revoked: "intent_revoked";
-        placement_changed: "placement_changed";
-        profile_revision_changed: "profile_revision_changed";
-    }>;
-}, z.core.$strict>, z.ZodObject<{
-    disposition: z.ZodLiteral<"terminal">;
-    intent: z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        baseRevision: z.ZodString;
-        targetRevision: z.ZodNullable<z.ZodString>;
-        content: z.ZodOptional<z.ZodString>;
-        approvalRef: z.ZodString;
-        operationDigest: z.ZodString;
-    }, z.core.$strict>;
-    readback: z.ZodObject<{
-        tenantId: z.ZodString;
-        deviceId: z.ZodString;
-        intentId: z.ZodUUID;
-        disposition: z.ZodEnum<{
-            conflict: "conflict";
-            host_terminal: "host_terminal";
-            idempotent: "idempotent";
-            recorded: "recorded";
-        }>;
-        completion: z.ZodDiscriminatedUnion<[z.ZodObject<{
-            intentId: z.ZodUUID;
-            agentRef: z.ZodObject<{
-                agentId: z.ZodString;
-                profileRevision: z.ZodString;
-            }, z.core.$strict>;
-            path: z.ZodString;
-            operation: z.ZodEnum<{
-                delete: "delete";
-                replace: "replace";
-            }>;
-            operationDigest: z.ZodString;
-            outcome: z.ZodLiteral<"applied">;
-            result: z.ZodObject<{
-                exists: z.ZodBoolean;
-                revision: z.ZodString;
-            }, z.core.$strict>;
-        }, z.core.$strict>, z.ZodObject<{
-            intentId: z.ZodUUID;
-            agentRef: z.ZodObject<{
-                agentId: z.ZodString;
-                profileRevision: z.ZodString;
-            }, z.core.$strict>;
-            path: z.ZodString;
-            operation: z.ZodEnum<{
-                delete: "delete";
-                replace: "replace";
-            }>;
-            operationDigest: z.ZodString;
-            outcome: z.ZodLiteral<"conflict">;
-            observed: z.ZodObject<{
-                exists: z.ZodBoolean;
-                revision: z.ZodString;
-            }, z.core.$strict>;
-        }, z.core.$strict>, z.ZodObject<{
-            intentId: z.ZodUUID;
-            agentRef: z.ZodObject<{
-                agentId: z.ZodString;
-                profileRevision: z.ZodString;
-            }, z.core.$strict>;
-            path: z.ZodString;
-            operation: z.ZodEnum<{
-                delete: "delete";
-                replace: "replace";
-            }>;
-            operationDigest: z.ZodString;
-            outcome: z.ZodLiteral<"rejected">;
-            code: z.ZodEnum<{
-                agent_home_unavailable: "agent_home_unavailable";
-                agent_ref_mismatch: "agent_ref_mismatch";
-                content_invalid: "content_invalid";
-                intent_digest_mismatch: "intent_digest_mismatch";
-                intent_expired: "intent_expired";
-                intent_invalid: "intent_invalid";
-                intent_revoked: "intent_revoked";
-                memory_md_not_deletable: "memory_md_not_deletable";
-                path_invalid: "path_invalid";
-                placement_changed: "placement_changed";
-                profile_revision_changed: "profile_revision_changed";
-            }>;
-        }, z.core.$strict>, z.ZodObject<{
-            intentId: z.ZodUUID;
-            agentRef: z.ZodObject<{
-                agentId: z.ZodString;
-                profileRevision: z.ZodString;
-            }, z.core.$strict>;
-            path: z.ZodString;
-            operation: z.ZodEnum<{
-                delete: "delete";
-                replace: "replace";
-            }>;
-            operationDigest: z.ZodString;
-            outcome: z.ZodLiteral<"uncertain">;
-            observed: z.ZodObject<{
-                exists: z.ZodBoolean;
-                revision: z.ZodString;
-            }, z.core.$strict>;
-        }, z.core.$strict>], "outcome">;
-        recordedAt: z.ZodISODateTime;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    disposition: z.ZodLiteral<"deferred">;
-    intent: z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        baseRevision: z.ZodString;
-        targetRevision: z.ZodNullable<z.ZodString>;
-        content: z.ZodOptional<z.ZodString>;
-        approvalRef: z.ZodString;
-        operationDigest: z.ZodString;
-    }, z.core.$strict>;
-}, z.core.$strict>], "disposition">;
-export type AgentMemoryIntentFetchResponse = z.infer<typeof AgentMemoryIntentFetchResponseSchema>;
-export declare function agentMemoryIntentFetchResponseSchemaFor(reservation: AgentMemoryIntentReservation): z.ZodDiscriminatedUnion<[z.ZodObject<{
-    disposition: z.ZodLiteral<"release">;
-    intent: z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        baseRevision: z.ZodString;
-        targetRevision: z.ZodNullable<z.ZodString>;
-        content: z.ZodOptional<z.ZodString>;
-        approvalRef: z.ZodString;
-        operationDigest: z.ZodString;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    disposition: z.ZodLiteral<"withheld">;
-    intent: z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        baseRevision: z.ZodString;
-        targetRevision: z.ZodNullable<z.ZodString>;
-        content: z.ZodOptional<z.ZodString>;
-        approvalRef: z.ZodString;
-        operationDigest: z.ZodString;
-    }, z.core.$strict>;
-    code: z.ZodEnum<{
-        intent_expired: "intent_expired";
-        intent_revoked: "intent_revoked";
-        placement_changed: "placement_changed";
-        profile_revision_changed: "profile_revision_changed";
-    }>;
-}, z.core.$strict>, z.ZodObject<{
-    disposition: z.ZodLiteral<"terminal">;
-    intent: z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        baseRevision: z.ZodString;
-        targetRevision: z.ZodNullable<z.ZodString>;
-        content: z.ZodOptional<z.ZodString>;
-        approvalRef: z.ZodString;
-        operationDigest: z.ZodString;
-    }, z.core.$strict>;
-    readback: z.ZodObject<{
-        tenantId: z.ZodString;
-        deviceId: z.ZodString;
-        intentId: z.ZodUUID;
-        disposition: z.ZodEnum<{
-            conflict: "conflict";
-            host_terminal: "host_terminal";
-            idempotent: "idempotent";
-            recorded: "recorded";
-        }>;
-        completion: z.ZodDiscriminatedUnion<[z.ZodObject<{
-            intentId: z.ZodUUID;
-            agentRef: z.ZodObject<{
-                agentId: z.ZodString;
-                profileRevision: z.ZodString;
-            }, z.core.$strict>;
-            path: z.ZodString;
-            operation: z.ZodEnum<{
-                delete: "delete";
-                replace: "replace";
-            }>;
-            operationDigest: z.ZodString;
-            outcome: z.ZodLiteral<"applied">;
-            result: z.ZodObject<{
-                exists: z.ZodBoolean;
-                revision: z.ZodString;
-            }, z.core.$strict>;
-        }, z.core.$strict>, z.ZodObject<{
-            intentId: z.ZodUUID;
-            agentRef: z.ZodObject<{
-                agentId: z.ZodString;
-                profileRevision: z.ZodString;
-            }, z.core.$strict>;
-            path: z.ZodString;
-            operation: z.ZodEnum<{
-                delete: "delete";
-                replace: "replace";
-            }>;
-            operationDigest: z.ZodString;
-            outcome: z.ZodLiteral<"conflict">;
-            observed: z.ZodObject<{
-                exists: z.ZodBoolean;
-                revision: z.ZodString;
-            }, z.core.$strict>;
-        }, z.core.$strict>, z.ZodObject<{
-            intentId: z.ZodUUID;
-            agentRef: z.ZodObject<{
-                agentId: z.ZodString;
-                profileRevision: z.ZodString;
-            }, z.core.$strict>;
-            path: z.ZodString;
-            operation: z.ZodEnum<{
-                delete: "delete";
-                replace: "replace";
-            }>;
-            operationDigest: z.ZodString;
-            outcome: z.ZodLiteral<"rejected">;
-            code: z.ZodEnum<{
-                agent_home_unavailable: "agent_home_unavailable";
-                agent_ref_mismatch: "agent_ref_mismatch";
-                content_invalid: "content_invalid";
-                intent_digest_mismatch: "intent_digest_mismatch";
-                intent_expired: "intent_expired";
-                intent_invalid: "intent_invalid";
-                intent_revoked: "intent_revoked";
-                memory_md_not_deletable: "memory_md_not_deletable";
-                path_invalid: "path_invalid";
-                placement_changed: "placement_changed";
-                profile_revision_changed: "profile_revision_changed";
-            }>;
-        }, z.core.$strict>, z.ZodObject<{
-            intentId: z.ZodUUID;
-            agentRef: z.ZodObject<{
-                agentId: z.ZodString;
-                profileRevision: z.ZodString;
-            }, z.core.$strict>;
-            path: z.ZodString;
-            operation: z.ZodEnum<{
-                delete: "delete";
-                replace: "replace";
-            }>;
-            operationDigest: z.ZodString;
-            outcome: z.ZodLiteral<"uncertain">;
-            observed: z.ZodObject<{
-                exists: z.ZodBoolean;
-                revision: z.ZodString;
-            }, z.core.$strict>;
-        }, z.core.$strict>], "outcome">;
-        recordedAt: z.ZodISODateTime;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    disposition: z.ZodLiteral<"deferred">;
-    intent: z.ZodObject<{
-        intentId: z.ZodUUID;
-        agentRef: z.ZodObject<{
-            agentId: z.ZodString;
-            profileRevision: z.ZodString;
-        }, z.core.$strict>;
-        path: z.ZodString;
-        operation: z.ZodEnum<{
-            delete: "delete";
-            replace: "replace";
-        }>;
-        baseRevision: z.ZodString;
-        targetRevision: z.ZodNullable<z.ZodString>;
-        content: z.ZodOptional<z.ZodString>;
-        approvalRef: z.ZodString;
-        operationDigest: z.ZodString;
-    }, z.core.$strict>;
-}, z.core.$strict>], "disposition">;
-// ==== @byok-sdk/protocol dist/agent-memory-projection.d.ts ====
-import { z } from 'zod';
-export declare const AGENT_MEMORY_PROJECTION_MAX_REDACTED_BYTES: number;
-export declare const AGENT_MEMORY_PROJECTION_MAX_ORDERING_VALUE = 2147483647;
-export declare function agentMemoryProjectionBase64UrlByteLength(value: string): number | undefined;
-export declare const AgentMemoryProjectionPlainMutationSchema: z.ZodObject<{
-    taskId: z.ZodString;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    sessionRef: z.ZodString;
-    runtimeId: z.ZodEnum<{
-        agy: "agy";
-        claude: "claude";
-        codex: "codex";
-        pi: "pi";
-    }>;
-    grantRef: z.ZodString;
-    writerEpoch: z.ZodNumber;
-    sourceSeq: z.ZodNumber;
-    mutationId: z.ZodUUID;
-    policyRevision: z.ZodString;
-    snapshot: z.ZodObject<{
-        redactedHash: z.ZodString;
-        redactedByteCount: z.ZodNumber;
-        redactedBytes: z.ZodString;
-    }, z.core.$strict>;
-    sealed: z.ZodOptional<z.ZodNever>;
-}, z.core.$strict>;
-export type AgentMemoryProjectionPlainMutation = z.infer<typeof AgentMemoryProjectionPlainMutationSchema>;
-// support
-export declare const AgentMemoryProjectionSealedMutationSchema: z.ZodObject<{
-    taskId: z.ZodString;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    sessionRef: z.ZodString;
-    runtimeId: z.ZodEnum<{
-        agy: "agy";
-        claude: "claude";
-        codex: "codex";
-        pi: "pi";
-    }>;
-    grantRef: z.ZodString;
-    writerEpoch: z.ZodNumber;
-    sourceSeq: z.ZodNumber;
-    mutationId: z.ZodUUID;
-    policyRevision: z.ZodString;
-    sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
-        suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
-        category: z.ZodLiteral<"memory-projection">;
-        scope: z.ZodObject<{
-            id: z.ZodString;
-            epoch: z.ZodNumber;
-            keyId: z.ZodString;
-        }, z.core.$strict>;
-        chainHead: z.ZodObject<{
-            seq: z.ZodNumber;
-            hash: z.ZodString;
-        }, z.core.$strict>;
-        sender: z.ZodString;
-        salt: z.ZodString;
-        nonce: z.ZodString;
-        paddedLength: z.ZodNumber;
-        contentMac: z.ZodString;
-        ciphertext: z.ZodOptional<z.ZodString>;
-        ciphertextRef: z.ZodOptional<z.ZodObject<{
-            blobId: z.ZodString;
-            contentHash: z.ZodString;
-            size: z.ZodNumber;
-            contentType: z.ZodString;
-        }, z.core.$strict>>;
-    }, z.core.$strict>;
-    snapshot: z.ZodOptional<z.ZodNever>;
-}, z.core.$strict>;
-export type AgentMemoryProjectionSealedMutation = z.infer<typeof AgentMemoryProjectionSealedMutationSchema>;
-export declare const AgentMemoryProjectionMutationSchema: z.ZodUnion<readonly [z.ZodObject<{
-    taskId: z.ZodString;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    sessionRef: z.ZodString;
-    runtimeId: z.ZodEnum<{
-        agy: "agy";
-        claude: "claude";
-        codex: "codex";
-        pi: "pi";
-    }>;
-    grantRef: z.ZodString;
-    writerEpoch: z.ZodNumber;
-    sourceSeq: z.ZodNumber;
-    mutationId: z.ZodUUID;
-    policyRevision: z.ZodString;
-    snapshot: z.ZodObject<{
-        redactedHash: z.ZodString;
-        redactedByteCount: z.ZodNumber;
-        redactedBytes: z.ZodString;
-    }, z.core.$strict>;
-    sealed: z.ZodOptional<z.ZodNever>;
-}, z.core.$strict>, z.ZodObject<{
-    taskId: z.ZodString;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    sessionRef: z.ZodString;
-    runtimeId: z.ZodEnum<{
-        agy: "agy";
-        claude: "claude";
-        codex: "codex";
-        pi: "pi";
-    }>;
-    grantRef: z.ZodString;
-    writerEpoch: z.ZodNumber;
-    sourceSeq: z.ZodNumber;
-    mutationId: z.ZodUUID;
-    policyRevision: z.ZodString;
-    sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
-        suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
-        category: z.ZodLiteral<"memory-projection">;
-        scope: z.ZodObject<{
-            id: z.ZodString;
-            epoch: z.ZodNumber;
-            keyId: z.ZodString;
-        }, z.core.$strict>;
-        chainHead: z.ZodObject<{
-            seq: z.ZodNumber;
-            hash: z.ZodString;
-        }, z.core.$strict>;
-        sender: z.ZodString;
-        salt: z.ZodString;
-        nonce: z.ZodString;
-        paddedLength: z.ZodNumber;
-        contentMac: z.ZodString;
-        ciphertext: z.ZodOptional<z.ZodString>;
-        ciphertextRef: z.ZodOptional<z.ZodObject<{
-            blobId: z.ZodString;
-            contentHash: z.ZodString;
-            size: z.ZodNumber;
-            contentType: z.ZodString;
-        }, z.core.$strict>>;
-    }, z.core.$strict>;
-    snapshot: z.ZodOptional<z.ZodNever>;
-}, z.core.$strict>]>;
-export type AgentMemoryProjectionMutation = z.infer<typeof AgentMemoryProjectionMutationSchema>;
-// support
-export declare const AgentMemoryProjectionMeteringReceiptSchema: z.ZodObject<{
-    meteringReceiptId: z.ZodUUID;
-    acceptedRedactedBytes: z.ZodNumber;
-    recordedAt: z.ZodISODateTime;
-}, z.core.$strict>;
-export type AgentMemoryProjectionMeteringReceipt = z.infer<typeof AgentMemoryProjectionMeteringReceiptSchema>;
-export declare const AgentMemoryProjectionReceiptSchema: z.ZodUnion<readonly [z.ZodObject<{
-    taskId: z.ZodString;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    sessionRef: z.ZodString;
-    runtimeId: z.ZodEnum<{
-        agy: "agy";
-        claude: "claude";
-        codex: "codex";
-        pi: "pi";
-    }>;
-    grantRef: z.ZodString;
-    writerEpoch: z.ZodNumber;
-    sourceSeq: z.ZodNumber;
-    mutationId: z.ZodUUID;
-    policyRevision: z.ZodString;
-    outcome: z.ZodEnum<{
-        accepted: "accepted";
-        idempotent: "idempotent";
-    }>;
-    tenantId: z.ZodString;
-    deviceId: z.ZodString;
-    redactedHash: z.ZodString;
-    redactedByteCount: z.ZodNumber;
-    metering: z.ZodObject<{
-        meteringReceiptId: z.ZodUUID;
-        acceptedRedactedBytes: z.ZodNumber;
-        recordedAt: z.ZodISODateTime;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    taskId: z.ZodString;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    sessionRef: z.ZodString;
-    runtimeId: z.ZodEnum<{
-        agy: "agy";
-        claude: "claude";
-        codex: "codex";
-        pi: "pi";
-    }>;
-    grantRef: z.ZodString;
-    writerEpoch: z.ZodNumber;
-    sourceSeq: z.ZodNumber;
-    mutationId: z.ZodUUID;
-    policyRevision: z.ZodString;
-    outcome: z.ZodEnum<{
-        accepted: "accepted";
-        idempotent: "idempotent";
-    }>;
-    tenantId: z.ZodString;
-    deviceId: z.ZodString;
-    contentMac: z.ZodString;
-    paddedLength: z.ZodNumber;
-    metering: z.ZodObject<{
-        meteringReceiptId: z.ZodUUID;
-        acceptedPaddedBytes: z.ZodNumber;
-        recordedAt: z.ZodISODateTime;
-    }, z.core.$strict>;
-}, z.core.$strict>]>;
-export type AgentMemoryProjectionReceipt = z.infer<typeof AgentMemoryProjectionReceiptSchema>;
-export declare const AgentMemoryProjectionEraseResultSchema: z.ZodObject<{
-    nextWriterEpoch: z.ZodNumber;
-}, z.core.$strict>;
-export type AgentMemoryProjectionEraseResult = z.infer<typeof AgentMemoryProjectionEraseResultSchema>;
 // ==== @byok-sdk/protocol dist/agent-memory.d.ts ====
-import type { AgentMemoryIntentCompletion, AgentMemoryIntentReservation } from './agent-memory-intent.js';
-import type { AgentMemoryProjectionMutation } from './agent-memory-projection.js';
 import type { AgentRef } from './messages-common.js';
 export declare class AgentMemoryError extends Error {
     constructor(message: string);
@@ -2035,22 +1155,6 @@ export interface AgentMemoryExport extends AgentMemorySnapshot {
     readonly snapshotDigest: string;
 }
 export declare function validateAgentMemoryPath(value: unknown): string;
-export interface AgentMemoryIntentFetchInput {
-    readonly intentId: string;
-    readonly agentRef: AgentRef;
-    readonly reservation: AgentMemoryIntentReservation;
-}
-export interface AgentMemoryIntentTransport {
-    fetch(request: AgentMemoryIntentFetchInput): Promise<unknown>;
-    complete(completion: AgentMemoryIntentCompletion): Promise<unknown>;
-}
-export interface AgentMemoryProjectionPort {
-    publish(input: Readonly<{
-        mutation: AgentMemoryProjectionMutation;
-    }>): Promise<{
-        readonly accepted: boolean;
-    }>;
-}
 // ==== @byok-sdk/protocol dist/blob.d.ts ====
 import { z } from 'zod';
 export declare const CONTENT_HASH_RE: RegExp;
@@ -2314,13 +1418,12 @@ export declare const AGENT_HOME_PROJECTION_HOST_REVISION_CAPABILITY: 'agent-home
 export declare const HOST_MCP_TASK_CONTEXT_CAPABILITY: 'host-mcp-task-context';
 export declare const PROVIDER_PROVISIONING_CAPABILITY: 'provider-provisioning.v1';
 export declare const AGENT_MEMORY_INTENT_CAPABILITY: 'agent-memory-intent.v1';
-export declare const AGENT_MEMORY_PROJECTION_CAPABILITY: 'agent.memory.projection';
 export declare const AGENT_MEMORY_SELECTION_CAPABILITY: 'agent-memory-selection';
 export declare const AGENT_MEMORY_READ_IF_ADMITTED_CAPABILITY: 'agent-memory-read-if-admitted';
 export declare const AGENT_MEMORY_READ_WRITE_IF_ADMITTED_CAPABILITY: 'agent-memory-read-write-if-admitted';
 export declare const AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY: 'agent-memory-commit-on-success';
 export declare const AGENT_INPUT_PREPARATION_CAPABILITY: "agent-input-preparation-v9";
-export declare const SEALED_PAYLOAD_CAPABILITY: 'sealed-payload-v1';
+export declare const SEALED_CONTENT_CAPABILITY: 'sealed-content-v2';
 export declare const SEALED_PAYLOAD_V2_CAPABILITY: 'sealed-payload-v2';
 export declare const RUNTIME_FAILURE_CLASSES: readonly ['auth', 'quota', 'rate_limited', 'billing', 'model_unavailable', 'input_too_large', 'invalid_request', 'overloaded', 'provider', 'runtime_exited', 'limit_reached', 'output_schema', 'unknown'];
 export declare const AGENT_MEMORY_START_REFUSALS: readonly ['agent_memory_resident_over_limit', 'agent_memory_resident_multiple_links', 'agent_memory_resident_not_regular_file', 'agent_memory_resident_not_utf8', 'agent_memory_snapshot_over_file_limit', 'agent_memory_snapshot_over_byte_limit', 'agent_memory_snapshot_refused'];
@@ -3074,7 +2177,7 @@ export declare const HostOfferSealedPayloadSchema: z.ZodObject<{
         }>>;
     }, z.core.$strict>;
     sealed: z.ZodOptional<z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-input">;
         scope: z.ZodObject<{
@@ -3091,6 +2194,7 @@ export declare const HostOfferSealedPayloadSchema: z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -3401,7 +2505,7 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
                 modelId: z.ZodString;
             }, z.core.$strict>;
             policyRevision: z.ZodString;
-            runtime: z.ZodObject<{
+            runtime: z.ZodUnion<readonly [z.ZodObject<{
                 packageName: z.ZodString;
                 packageVersion: z.ZodString;
                 tarballIntegrity: z.ZodString;
@@ -3411,7 +2515,11 @@ export declare const InputPreparationCompletionRequestSchema: z.ZodDiscriminated
                 envelopeFormat: z.ZodString;
                 requestFormat: z.ZodString;
                 compilerVersion: z.ZodNumber;
-            }, z.core.$strict>;
+            }, z.core.$strict>, z.ZodObject<{
+                name: z.ZodString;
+                version: z.ZodString;
+                commit: z.ZodString;
+            }, z.core.$strict>]>;
             requestDigest: z.ZodString;
             accountingPolicyRef: z.ZodOptional<z.ZodObject<{
                 revision: z.ZodString;
@@ -3588,7 +2696,7 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
                 modelId: z.ZodString;
             }, z.core.$strict>;
             policyRevision: z.ZodString;
-            runtime: z.ZodObject<{
+            runtime: z.ZodUnion<readonly [z.ZodObject<{
                 packageName: z.ZodString;
                 packageVersion: z.ZodString;
                 tarballIntegrity: z.ZodString;
@@ -3598,7 +2706,11 @@ export declare const InputPreparationReadbackSchema: z.ZodObject<{
                 envelopeFormat: z.ZodString;
                 requestFormat: z.ZodString;
                 compilerVersion: z.ZodNumber;
-            }, z.core.$strict>;
+            }, z.core.$strict>, z.ZodObject<{
+                name: z.ZodString;
+                version: z.ZodString;
+                commit: z.ZodString;
+            }, z.core.$strict>]>;
             requestDigest: z.ZodString;
             accountingPolicyRef: z.ZodOptional<z.ZodObject<{
                 revision: z.ZodString;
@@ -3719,142 +2831,6 @@ export declare const InputPreparationStatusQuerySchema: z.ZodObject<{
     agentId: z.ZodString;
     profileRevision: z.ZodString;
 }, z.core.$strict>;
-export declare const AgentMemoryProjectionCommitRequestSchema: z.ZodUnion<readonly [z.ZodObject<{
-    taskId: z.ZodString;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    sessionRef: z.ZodString;
-    runtimeId: z.ZodEnum<{
-        agy: "agy";
-        claude: "claude";
-        codex: "codex";
-        pi: "pi";
-    }>;
-    grantRef: z.ZodString;
-    writerEpoch: z.ZodNumber;
-    sourceSeq: z.ZodNumber;
-    mutationId: z.ZodUUID;
-    policyRevision: z.ZodString;
-    snapshot: z.ZodObject<{
-        redactedHash: z.ZodString;
-        redactedByteCount: z.ZodNumber;
-        redactedBytes: z.ZodString;
-    }, z.core.$strict>;
-    sealed: z.ZodOptional<z.ZodNever>;
-}, z.core.$strict>, z.ZodObject<{
-    taskId: z.ZodString;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    sessionRef: z.ZodString;
-    runtimeId: z.ZodEnum<{
-        agy: "agy";
-        claude: "claude";
-        codex: "codex";
-        pi: "pi";
-    }>;
-    grantRef: z.ZodString;
-    writerEpoch: z.ZodNumber;
-    sourceSeq: z.ZodNumber;
-    mutationId: z.ZodUUID;
-    policyRevision: z.ZodString;
-    sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
-        suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
-        category: z.ZodLiteral<"memory-projection">;
-        scope: z.ZodObject<{
-            id: z.ZodString;
-            epoch: z.ZodNumber;
-            keyId: z.ZodString;
-        }, z.core.$strict>;
-        chainHead: z.ZodObject<{
-            seq: z.ZodNumber;
-            hash: z.ZodString;
-        }, z.core.$strict>;
-        sender: z.ZodString;
-        salt: z.ZodString;
-        nonce: z.ZodString;
-        paddedLength: z.ZodNumber;
-        contentMac: z.ZodString;
-        ciphertext: z.ZodOptional<z.ZodString>;
-        ciphertextRef: z.ZodOptional<z.ZodObject<{
-            blobId: z.ZodString;
-            contentHash: z.ZodString;
-            size: z.ZodNumber;
-            contentType: z.ZodString;
-        }, z.core.$strict>>;
-    }, z.core.$strict>;
-    snapshot: z.ZodOptional<z.ZodNever>;
-}, z.core.$strict>]>;
-export type AgentMemoryProjectionCommitRequest = z.infer<typeof AgentMemoryProjectionCommitRequestSchema>;
-// support
-export declare const AgentMemoryProjectionCommitResponseSchema: z.ZodUnion<readonly [z.ZodObject<{
-    taskId: z.ZodString;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    sessionRef: z.ZodString;
-    runtimeId: z.ZodEnum<{
-        agy: "agy";
-        claude: "claude";
-        codex: "codex";
-        pi: "pi";
-    }>;
-    grantRef: z.ZodString;
-    writerEpoch: z.ZodNumber;
-    sourceSeq: z.ZodNumber;
-    mutationId: z.ZodUUID;
-    policyRevision: z.ZodString;
-    outcome: z.ZodEnum<{
-        accepted: "accepted";
-        idempotent: "idempotent";
-    }>;
-    tenantId: z.ZodString;
-    deviceId: z.ZodString;
-    redactedHash: z.ZodString;
-    redactedByteCount: z.ZodNumber;
-    metering: z.ZodObject<{
-        meteringReceiptId: z.ZodUUID;
-        acceptedRedactedBytes: z.ZodNumber;
-        recordedAt: z.ZodISODateTime;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    taskId: z.ZodString;
-    agentRef: z.ZodObject<{
-        agentId: z.ZodString;
-        profileRevision: z.ZodString;
-    }, z.core.$strict>;
-    sessionRef: z.ZodString;
-    runtimeId: z.ZodEnum<{
-        agy: "agy";
-        claude: "claude";
-        codex: "codex";
-        pi: "pi";
-    }>;
-    grantRef: z.ZodString;
-    writerEpoch: z.ZodNumber;
-    sourceSeq: z.ZodNumber;
-    mutationId: z.ZodUUID;
-    policyRevision: z.ZodString;
-    outcome: z.ZodEnum<{
-        accepted: "accepted";
-        idempotent: "idempotent";
-    }>;
-    tenantId: z.ZodString;
-    deviceId: z.ZodString;
-    contentMac: z.ZodString;
-    paddedLength: z.ZodNumber;
-    metering: z.ZodObject<{
-        meteringReceiptId: z.ZodUUID;
-        acceptedPaddedBytes: z.ZodNumber;
-        recordedAt: z.ZodISODateTime;
-    }, z.core.$strict>;
-}, z.core.$strict>]>;
-export type AgentMemoryProjectionCommitResponse = z.infer<typeof AgentMemoryProjectionCommitResponseSchema>;
 export declare const BYOK_PAIR_PATH = "/byok/pair";
 export declare const BYOK_CHALLENGE_PATH = "/byok/challenge";
 export declare const BYOK_TOKEN_PATH = "/byok/token";
@@ -3867,7 +2843,6 @@ export declare const BYOK_INPUT_PREPARATION_COMPLETION_ROUTE = "/byok/input-prep
 export declare const BYOK_INPUT_PREPARATION_STATUS_ROUTE = "/byok/input-preparations/:requestId";
 export declare function byokInputPreparationCompletionPath(requestId: string): string;
 export declare function byokInputPreparationStatusPath(requestId: string): string;
-export declare const BYOK_AGENT_MEMORY_PROJECTIONS_PATH = "/byok/agent-memory-projections";
 export declare const BYOK_PRESENCE_PATH = "/byok/presence";
 export declare const BYOK_BOARD_PATH = "/byok/board";
 export declare const BYOK_BOARD_STREAM_PATH = "/byok/board/stream";
@@ -3881,9 +2856,6 @@ export declare const BYOK_E2EE_MEMBER_KEY_PATH = "/byok/e2ee/member-key";
 export declare const BYOK_E2EE_CHAIN_PATH = "/byok/e2ee/chain";
 export declare const BYOK_E2EE_KEY_PACKAGES_PATH = "/byok/e2ee/key-packages";
 export declare const BYOK_E2EE_PAIRING_MAC_PATH = "/byok/e2ee/pairing-mac";
-export declare const BYOK_SKILL_PACKS_PATH = "/byok/skill-packs";
-export declare const BYOK_SKILL_PACK_FILE_ROUTE = "/byok/skill-packs/:name/files/:path";
-export declare function byokSkillPackFilePath(name: string, path: string): string;
 export declare const BYOK_BLOBS_PATH = "/byok/blobs";
 export declare const BYOK_BLOB_FINALIZE_ROUTE = "/byok/blobs/:id/finalize";
 export declare const BYOK_BLOB_URL_ROUTE = "/byok/blobs/:id/url";
@@ -3904,10 +2876,8 @@ export { SEALED_DECLINE_CODES, SEALED_INLINE_MAX_PADDED_LENGTH, SEALED_PAYLOAD_C
 export type { SealedDeclineCode, SealedDigestRule, SealableMessageType, SealedPayload, SealedPayloadCategory, SealedSplitEntry, TaskSealing, } from './sealed-payload.js';
 export { PROVIDER_MODEL_CAPABILITIES, ProviderProfileRefSchema, ProviderModelCapabilitySchema, ProviderProfileBindingSchema, } from './provider-profile-binding.js';
 export type { ProviderProfileRef, ProviderModelCapability, ProviderProfileBinding, } from './provider-profile-binding.js';
-export { PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION, PROVIDER_PROVISIONING_OPERATIONS, PROVIDER_PROVISIONING_REJECTION_CODES, PROVIDER_PROVISIONING_KEY_CHECK_RESULTS, PROVIDER_PROVISIONING_HOST_TERMINAL_CODES, ProviderProvisioningAvailablePayloadSchema, ProviderProvisioningReadbackSchema, } from './provider-provisioning.js';
-export type { ProviderProvisioningAvailablePayload, ProviderProvisioningOperation, ProviderProvisioningCompletion, ProviderProvisioningReadback, } from './provider-provisioning.js';
-export { AGENT_MEMORY_INTENT_REJECTION_CODES, AgentMemoryIntentRevisionSchema, AgentMemoryIntentOperationDigestSchema, AgentMemoryIntentPathSchema, AgentMemoryIntentApprovalRefSchema, AgentMemoryIntentV1Schema, AgentMemoryIntentCompletionSchema, AgentMemoryIntentReadbackSchema, AgentMemoryIntentFetchRequestSchema, agentMemoryIntentFetchResponseSchemaFor, } from './agent-memory-intent.js';
-export type { AgentMemoryIntentOperation, AgentMemoryIntentV1, AgentMemoryIntentHostTerminalCode, AgentMemoryIntentRejectionCode, AgentMemoryIntentFileObservation, AgentMemoryIntentCompletion, AgentMemoryIntentReadbackDisposition, AgentMemoryIntentReadback, AgentMemoryIntentReservation, AgentMemoryIntentFetchResponse, } from './agent-memory-intent.js';
+export { ProviderProvisioningAvailablePayloadSchema } from './provider-provisioning.js';
+export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
 export { AgentEventSchema, AgentEventOrUnknownSchema, HARNESS_TODO_TOOLS, isKnownAgentEvent, partitionAgentEvents, } from './agent-event.js';
 export type { AgentEvent, HarnessTodoTool, AgentEventSpill, AgentEventOrUnknown, } from './agent-event.js';
 export { AgentEgressPolicySchema, ContentReadPolicySchema, AgentContentReadSurfaceSchema, AgentContentActorSchema, AgentContentDecodeAsSchema, AgentContentMimeTypeSchema, AgentContentReadDenialReasonSchema, AgentEgressContentHashSchema, AgentEgressPolicyRevisionSchema, AgentMessageContractSchema, AgentMessageContentTypeSchema, AgentMessageServerContextSchema, AgentMessageEgressRequirementSchema, AGENT_MESSAGE_MAX_BYTES, AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES, } from './agent-egress.js';
@@ -3916,8 +2886,6 @@ export { AGENT_HOME_PROJECTION_PROFILE_REVISION_MAXIMUM, AgentHomeProjectionProf
 export type { AgentHomeProjectionOutcome, AgentHomeProjectionValue, } from './agent-home-projection.js';
 export { InputPreparationContentHashSchema, InputPreparationPolicyRevisionSchema, InputPreparationProfileIdSchema, InputPreparationSourceSchema, InputPreparationModelSchema, InputPreparationOptionsSchema, InputPreparationSelectionSchema, InputPreparationContextDocumentSchema, InputPreparationAccountingPolicyRefSchema, InputPreparationArtifactSummarySchema, InputPreparationBindingSchema, InputPreparationReceiptSummarySchema, InputPreparationOfferBindingSchema, InputPreparationRejectionReasonSchema, PREPARED_OFFER_DECLINE_CODES, } from './input-preparation.js';
 export type { InputPreparationSelection, InputPreparationMessage, InputPreparationContextDocument, InputPreparationReadinessReason, InputPreparationReceiptSummary, InputPreparationOfferBinding, InputPreparationRejectionReason, PreparedOfferDeclineCode, } from './input-preparation.js';
-export { AGENT_MEMORY_PROJECTION_MAX_REDACTED_BYTES, AGENT_MEMORY_PROJECTION_MAX_ORDERING_VALUE, AgentMemoryProjectionMutationSchema, AgentMemoryProjectionPlainMutationSchema, AgentMemoryProjectionReceiptSchema, AgentMemoryProjectionEraseResultSchema, agentMemoryProjectionBase64UrlByteLength, } from './agent-memory-projection.js';
-export type { AgentMemoryProjectionMeteringReceipt, AgentMemoryProjectionMutation, AgentMemoryProjectionPlainMutation, AgentMemoryProjectionSealedMutation, AgentMemoryProjectionReceipt, AgentMemoryProjectionEraseResult, } from './agent-memory-projection.js';
 export { TerminalProjectionSelectionSchema, } from './terminal-projection.js';
 export type { TerminalProjectionSelection } from './terminal-projection.js';
 export { RESULT_SCHEMA_MAX_BYTES, RESULT_OUTCOME_MAX_BYTES, RESULT_ISSUES_MAX_COUNT, checkResultSchema, validateResultOutcome, } from './result-schema.js';
@@ -3944,8 +2912,8 @@ export { EnvelopeSchema, isServerToDaemonType } from './envelope.js';
 export type { Envelope } from './envelope.js';
 export { ProtocolError, EnvelopeParseError, UnknownMessageTypeError, EnvelopeValidationError, ProtocolNegotiationError, } from './errors.js';
 export { encodeEnvelope, decodeEnvelope, createEnvelope, parseMessage } from './codec.js';
-export { PairRequestSchema, PairResponseTenantIdSchema, PAIR_RESPONSE_TENANT_ID_MAX_LENGTH, PairResponseSchema, ChallengeRequestSchema, ChallengeResponseSchema, TokenRequestSchema, TokenResponseSchema, DEVICE_NOT_REGISTERED_CODE, DeviceNotRegisteredResponseSchema, PresencePublishRequestSchema, CreateBlobRequestSchema, OUTBOUND_REFUSAL_REASONS, EventsPollResponseSchema, MessagesSendRequestSchema, MessagesSendResponseSchema, AgentHomeProjectionCompletionRequestSchema, AgentHomeProjectionReadbackSchema, AgentMemoryProjectionCommitRequestSchema, MAX_MESSAGES_PER_BATCH, MESSAGES_SEND_MAX_BODY_BYTES, BYOK_PAIR_PATH, BYOK_CHALLENGE_PATH, BYOK_TOKEN_PATH, BYOK_CAPABILITIES_PATH, BYOK_EVENTS_PATH, BYOK_MESSAGES_PATH, BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE, byokAgentHomeProjectionCompletionPath, BYOK_AGENT_MEMORY_PROJECTIONS_PATH, BYOK_PRESENCE_PATH, BYOK_BOARD_PATH, BYOK_BOARD_STREAM_PATH, BYOK_BOARD_CLAIM_ROUTE, BYOK_BOARD_UNCLAIM_ROUTE, BYOK_BOARD_STATUS_ROUTE, BYOK_RECORDS_PATH, BYOK_RECORD_ROUTE, byokRecordPath, BYOK_E2EE_MEMBER_KEY_PATH, BYOK_E2EE_CHAIN_PATH, BYOK_E2EE_KEY_PACKAGES_PATH, BYOK_E2EE_PAIRING_MAC_PATH, BYOK_SKILL_PACKS_PATH, BYOK_SKILL_PACK_FILE_ROUTE, byokSkillPackFilePath, BYOK_BLOBS_PATH, BYOK_BLOB_FINALIZE_ROUTE, BYOK_BLOB_URL_ROUTE, BYOK_BLOB_CONTENT_ROUTE, byokBlobFinalizePath, byokBlobUrlPath, byokBlobContentPath, BYOK_INPUT_PREPARATION_COMPLETION_ROUTE, BYOK_INPUT_PREPARATION_STATUS_ROUTE, byokInputPreparationCompletionPath, byokInputPreparationStatusPath, InputPreparationCompletionRequestSchema, InputPreparationReadbackSchema, InputPreparationStatusQuerySchema, PAIRING_CODE_INVALID_CODE, PAIRING_SUPERSEDED_CODE, PairingCodeInvalidResponseSchema, PairSupersededResponseSchema, PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH, isPairingText, } from './http-api.js';
-export type { PairRequest, PairResponse, PairingCodeInvalidResponse, PairSupersededResponse, ChallengeRequest, ChallengeResponse, TokenResponse, DeviceNotRegisteredResponse, CreateBlobResponse, BlobDownloadUrlResponse, ActivityIngress, OutboundRefusalReason, EventsPollResponse, MessagesSendResponse, AgentHomeProjectionCompletionRequest, AgentHomeProjectionReadback, AgentMemoryProjectionCommitRequest, AgentMemoryProjectionCommitResponse, InputPreparationCompletionRequest, InputPreparationReadback, } from './http-api.js';
+export { PairRequestSchema, PairResponseTenantIdSchema, PAIR_RESPONSE_TENANT_ID_MAX_LENGTH, PairResponseSchema, ChallengeRequestSchema, ChallengeResponseSchema, TokenRequestSchema, TokenResponseSchema, DEVICE_NOT_REGISTERED_CODE, DeviceNotRegisteredResponseSchema, PresencePublishRequestSchema, CreateBlobRequestSchema, OUTBOUND_REFUSAL_REASONS, EventsPollResponseSchema, MessagesSendRequestSchema, MessagesSendResponseSchema, AgentHomeProjectionCompletionRequestSchema, AgentHomeProjectionReadbackSchema, MAX_MESSAGES_PER_BATCH, MESSAGES_SEND_MAX_BODY_BYTES, BYOK_PAIR_PATH, BYOK_CHALLENGE_PATH, BYOK_TOKEN_PATH, BYOK_CAPABILITIES_PATH, BYOK_EVENTS_PATH, BYOK_MESSAGES_PATH, BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE, byokAgentHomeProjectionCompletionPath, BYOK_PRESENCE_PATH, BYOK_BOARD_PATH, BYOK_BOARD_STREAM_PATH, BYOK_BOARD_CLAIM_ROUTE, BYOK_BOARD_UNCLAIM_ROUTE, BYOK_BOARD_STATUS_ROUTE, BYOK_RECORDS_PATH, BYOK_RECORD_ROUTE, byokRecordPath, BYOK_E2EE_MEMBER_KEY_PATH, BYOK_E2EE_CHAIN_PATH, BYOK_E2EE_KEY_PACKAGES_PATH, BYOK_E2EE_PAIRING_MAC_PATH, BYOK_BLOBS_PATH, BYOK_BLOB_FINALIZE_ROUTE, BYOK_BLOB_URL_ROUTE, BYOK_BLOB_CONTENT_ROUTE, byokBlobFinalizePath, byokBlobUrlPath, byokBlobContentPath, BYOK_INPUT_PREPARATION_COMPLETION_ROUTE, BYOK_INPUT_PREPARATION_STATUS_ROUTE, byokInputPreparationCompletionPath, byokInputPreparationStatusPath, InputPreparationCompletionRequestSchema, InputPreparationReadbackSchema, InputPreparationStatusQuerySchema, PAIRING_CODE_INVALID_CODE, PAIRING_SUPERSEDED_CODE, PairingCodeInvalidResponseSchema, PairSupersededResponseSchema, PAIR_REQUEST_DEVICE_NAME_MAX_LENGTH, PAIR_RESPONSE_DEVICE_ID_MAX_LENGTH, isPairingText, } from './http-api.js';
+export type { PairRequest, PairResponse, PairingCodeInvalidResponse, PairSupersededResponse, ChallengeRequest, ChallengeResponse, TokenResponse, DeviceNotRegisteredResponse, CreateBlobResponse, BlobDownloadUrlResponse, ActivityIngress, OutboundRefusalReason, EventsPollResponse, MessagesSendResponse, AgentHomeProjectionCompletionRequest, AgentHomeProjectionReadback, InputPreparationCompletionRequest, InputPreparationReadback, } from './http-api.js';
 export type { HarnessInfo, } from './messages-conn.js';
 export { PreparedAgentMemoryModeSchema, type PreparedAgentMemoryMode } from './input-preparation.js';
 export { E2EE_MEMBER_CHAIN_APPEND_MAX_ENTRIES, E2EE_MEMBER_CHAIN_APPEND_OPERATION, E2EE_MEMBER_CHAIN_ENTRY_MAX_BYTES, E2EE_MEMBER_CHAIN_OPS, E2EE_MEMBER_CHAIN_READ_MAX_ENTRIES, E2EE_MEMBER_KEY_REGISTER_OPERATION, E2EE_SCOPE_ID_MAX_LENGTH, E2EE_SCOPE_KEY_PACKAGE_PAGE_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_MAX, E2EE_SCOPE_KEY_PACKAGE_PUT_OPERATION, E2eeClientPairingMacSchema, E2eeMemberChainEntrySchema, E2eeMemberKeyBundleSchema, E2eeMemberKeyRegisterRequestSchema, E2eeKeyPackageAvailablePayloadSchema, E2eeScopeKeyPackageSchema, } from './e2ee-member.js';
@@ -4240,7 +3208,7 @@ export declare const InputPreparationBindingSchema: z.ZodObject<{
         modelId: z.ZodString;
     }, z.core.$strict>;
     policyRevision: z.ZodString;
-    runtime: z.ZodObject<{
+    runtime: z.ZodUnion<readonly [z.ZodObject<{
         packageName: z.ZodString;
         packageVersion: z.ZodString;
         tarballIntegrity: z.ZodString;
@@ -4250,7 +3218,11 @@ export declare const InputPreparationBindingSchema: z.ZodObject<{
         envelopeFormat: z.ZodString;
         requestFormat: z.ZodString;
         compilerVersion: z.ZodNumber;
-    }, z.core.$strict>;
+    }, z.core.$strict>, z.ZodObject<{
+        name: z.ZodString;
+        version: z.ZodString;
+        commit: z.ZodString;
+    }, z.core.$strict>]>;
     requestDigest: z.ZodString;
     accountingPolicyRef: z.ZodOptional<z.ZodObject<{
         revision: z.ZodString;
@@ -4299,7 +3271,7 @@ export declare const InputPreparationReceiptSummarySchema: z.ZodObject<{
             modelId: z.ZodString;
         }, z.core.$strict>;
         policyRevision: z.ZodString;
-        runtime: z.ZodObject<{
+        runtime: z.ZodUnion<readonly [z.ZodObject<{
             packageName: z.ZodString;
             packageVersion: z.ZodString;
             tarballIntegrity: z.ZodString;
@@ -4309,7 +3281,11 @@ export declare const InputPreparationReceiptSummarySchema: z.ZodObject<{
             envelopeFormat: z.ZodString;
             requestFormat: z.ZodString;
             compilerVersion: z.ZodNumber;
-        }, z.core.$strict>;
+        }, z.core.$strict>, z.ZodObject<{
+            name: z.ZodString;
+            version: z.ZodString;
+            commit: z.ZodString;
+        }, z.core.$strict>]>;
         requestDigest: z.ZodString;
         accountingPolicyRef: z.ZodOptional<z.ZodObject<{
             revision: z.ZodString;
@@ -4507,7 +3483,7 @@ export declare const AgentMessagePublishSealedPayloadSchema: z.ZodObject<{
         "text/plain": "text/plain";
     }>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"agent-message">;
         scope: z.ZodObject<{
@@ -4524,6 +3500,7 @@ export declare const AgentMessagePublishSealedPayloadSchema: z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -4566,7 +3543,7 @@ export declare const AgentMessagePublishPayloadSchema: z.ZodUnion<readonly [z.Zo
         "text/plain": "text/plain";
     }>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"agent-message">;
         scope: z.ZodObject<{
@@ -4583,6 +3560,7 @@ export declare const AgentMessagePublishPayloadSchema: z.ZodUnion<readonly [z.Zo
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5251,7 +4229,7 @@ export declare const TASK_STEER_TEXT_MAX_BYTES = 65536;
 export declare const TaskSteerSealedPayloadSchema: z.ZodObject<{
     steerId: z.ZodUUID;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-input">;
         scope: z.ZodObject<{
@@ -5268,6 +4246,7 @@ export declare const TaskSteerSealedPayloadSchema: z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5301,7 +4280,7 @@ export declare const TaskSteerPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
 }, z.core.$strip>, z.ZodObject<{
     steerId: z.ZodUUID;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-input">;
         scope: z.ZodObject<{
@@ -5318,6 +4297,7 @@ export declare const TaskSteerPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5578,7 +4558,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         unsupported_input: "unsupported_input";
     }>, z.ZodString]>>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -5595,6 +4575,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5710,7 +4691,7 @@ export declare const TaskProgressPayloadSchema: z.ZodUnion<readonly [z.ZodObject
     sealing: z.ZodOptional<z.ZodNever>;
     seq: z.ZodNumber;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -5727,6 +4708,7 @@ export declare const TaskProgressPayloadSchema: z.ZodUnion<readonly [z.ZodObject
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5755,7 +4737,7 @@ export declare const TaskArtifactPayloadSchema: z.ZodUnion<readonly [z.ZodObject
     contentType: z.ZodString;
     artifactId: z.ZodUUID;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -5772,6 +4754,7 @@ export declare const TaskArtifactPayloadSchema: z.ZodUnion<readonly [z.ZodObject
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -5791,7 +4774,7 @@ export declare const TaskAwaitApprovalPayloadSchema: z.ZodUnion<readonly [z.ZodO
     sealing: z.ZodOptional<z.ZodNever>;
     approvalId: z.ZodString;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -5808,6 +4791,7 @@ export declare const TaskAwaitApprovalPayloadSchema: z.ZodUnion<readonly [z.ZodO
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -6266,7 +5250,7 @@ export declare const TaskOfferSealedPayloadSchema: z.ZodObject<{
         }>>;
     }, z.core.$strict>;
     sealed: z.ZodOptional<z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-input">;
         scope: z.ZodObject<{
@@ -6283,6 +5267,7 @@ export declare const TaskOfferSealedPayloadSchema: z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -6579,7 +5564,7 @@ export declare const TaskOfferPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         }>>;
     }, z.core.$strict>;
     sealed: z.ZodOptional<z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-input">;
         scope: z.ZodObject<{
@@ -6596,6 +5581,7 @@ export declare const TaskOfferPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -6849,7 +5835,7 @@ export declare const TaskCompletePayloadSchema: z.ZodUnion<readonly [z.ZodObject
         byteCount: z.ZodNumber;
     }, z.core.$strict>>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -6866,6 +5852,7 @@ export declare const TaskCompletePayloadSchema: z.ZodUnion<readonly [z.ZodObject
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -7159,7 +6146,7 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         byteCount: z.ZodNumber;
     }, z.core.$strict>>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -7176,6 +6163,7 @@ export declare const TaskFailPayloadSchema: z.ZodUnion<readonly [z.ZodObject<{
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -7314,7 +6302,7 @@ export declare const TaskCancelledPayloadSchema: z.ZodUnion<readonly [z.ZodObjec
         byteCount: z.ZodNumber;
     }, z.core.$strict>>;
     sealed: z.ZodObject<{
-        v: z.ZodLiteral<1>;
+        v: z.ZodLiteral<2>;
         suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
         category: z.ZodLiteral<"task-output">;
         scope: z.ZodObject<{
@@ -7331,6 +6319,7 @@ export declare const TaskCancelledPayloadSchema: z.ZodUnion<readonly [z.ZodObjec
         nonce: z.ZodString;
         paddedLength: z.ZodNumber;
         contentMac: z.ZodString;
+        sig: z.ZodString;
         ciphertext: z.ZodOptional<z.ZodString>;
         ciphertextRef: z.ZodOptional<z.ZodObject<{
             blobId: z.ZodString;
@@ -7516,188 +6505,10 @@ export declare const ProviderProfileBindingSchema: z.ZodObject<{
 export type ProviderProfileBinding = z.infer<typeof ProviderProfileBindingSchema>;
 // ==== @byok-sdk/protocol dist/provider-provisioning.d.ts ====
 import { z } from 'zod';
-export declare const PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION: 'provider-secret-sealing-key.register';
 export declare const ProviderProvisioningAvailablePayloadSchema: z.ZodObject<{
     requestId: z.ZodUUID;
 }, z.core.$strict>;
 export type ProviderProvisioningAvailablePayload = z.infer<typeof ProviderProvisioningAvailablePayloadSchema>;
-export declare const PROVIDER_PROVISIONING_OPERATIONS: readonly ['configure', 'update_model', 'replace_secret', 'delete'];
-// support
-export declare const ProviderProvisioningOperationSchema: z.ZodEnum<{
-    configure: "configure";
-    delete: "delete";
-    replace_secret: "replace_secret";
-    update_model: "update_model";
-}>;
-export type ProviderProvisioningOperation = z.infer<typeof ProviderProvisioningOperationSchema>;
-export declare const PROVIDER_PROVISIONING_REJECTION_CODES: readonly ['request_invalid', 'request_conflict', 'request_expired', 'request_not_yet_valid', 'request_window_invalid', 'sealing_key_rotated', 'enrollment_mismatch', 'agent_not_placed', 'config_digest_mismatch', 'operation_generation_stale', 'profile_changed', 'profile_not_found', 'credential_scope_mismatch', 'provider_kind_unsupported', 'pi_model_invalid', 'capabilities_invalid', 'seal_open_failed', 'secret_invalid', 'local_commit_interrupted', 'secret_store_unavailable'];
-export declare const PROVIDER_PROVISIONING_HOST_TERMINAL_CODES: readonly ["request_expired", "sealing_key_rotated"];
-export declare const PROVIDER_PROVISIONING_KEY_CHECK_RESULTS: readonly ['ok', 'credential_rejected', 'rate_limited', 'quota_or_billing', 'model_not_permitted', 'provider_error', 'unreachable', 'timeout', 'not_run'];
-// support
-export declare const ProviderProvisioningCompletionSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
-    requestId: z.ZodUUID;
-    operation: z.ZodEnum<{
-        configure: "configure";
-        delete: "delete";
-        replace_secret: "replace_secret";
-        update_model: "update_model";
-    }>;
-    operationGeneration: z.ZodString;
-    operationDigest: z.ZodString;
-    outcome: z.ZodLiteral<"applied">;
-    providerStatus: z.ZodNullable<z.ZodObject<{
-        profileRef: z.ZodString;
-        providerKind: z.ZodString;
-        modelId: z.ZodString;
-        capabilities: z.ZodArray<z.ZodEnum<{
-            "image-input": "image-input";
-        }>>;
-        secretConfigured: z.ZodBoolean;
-    }, z.core.$strict>>;
-    binding: z.ZodNullable<z.ZodObject<{
-        profileRef: z.ZodString;
-        profileRevision: z.ZodString;
-        profileHash: z.ZodString;
-        requiredCapabilities: z.ZodArray<z.ZodEnum<{
-            "image-input": "image-input";
-        }>>;
-    }, z.core.$strict>>;
-    keyCheck: z.ZodObject<{
-        result: z.ZodEnum<{
-            credential_rejected: "credential_rejected";
-            model_not_permitted: "model_not_permitted";
-            not_run: "not_run";
-            ok: "ok";
-            provider_error: "provider_error";
-            quota_or_billing: "quota_or_billing";
-            rate_limited: "rate_limited";
-            timeout: "timeout";
-            unreachable: "unreachable";
-        }>;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    requestId: z.ZodUUID;
-    operation: z.ZodEnum<{
-        configure: "configure";
-        delete: "delete";
-        replace_secret: "replace_secret";
-        update_model: "update_model";
-    }>;
-    operationGeneration: z.ZodString;
-    operationDigest: z.ZodString;
-    outcome: z.ZodLiteral<"rejected">;
-    code: z.ZodEnum<{
-        agent_not_placed: "agent_not_placed";
-        capabilities_invalid: "capabilities_invalid";
-        config_digest_mismatch: "config_digest_mismatch";
-        credential_scope_mismatch: "credential_scope_mismatch";
-        enrollment_mismatch: "enrollment_mismatch";
-        local_commit_interrupted: "local_commit_interrupted";
-        operation_generation_stale: "operation_generation_stale";
-        pi_model_invalid: "pi_model_invalid";
-        profile_changed: "profile_changed";
-        profile_not_found: "profile_not_found";
-        provider_kind_unsupported: "provider_kind_unsupported";
-        request_conflict: "request_conflict";
-        request_expired: "request_expired";
-        request_invalid: "request_invalid";
-        request_not_yet_valid: "request_not_yet_valid";
-        request_window_invalid: "request_window_invalid";
-        seal_open_failed: "seal_open_failed";
-        sealing_key_rotated: "sealing_key_rotated";
-        secret_invalid: "secret_invalid";
-        secret_store_unavailable: "secret_store_unavailable";
-    }>;
-}, z.core.$strict>], "outcome">;
-export type ProviderProvisioningCompletion = z.infer<typeof ProviderProvisioningCompletionSchema>;
-export declare const ProviderProvisioningReadbackSchema: z.ZodObject<{
-    tenantId: z.ZodString;
-    deviceId: z.ZodString;
-    requestId: z.ZodUUID;
-    disposition: z.ZodEnum<{
-        conflict: "conflict";
-        host_terminal: "host_terminal";
-        idempotent: "idempotent";
-        recorded: "recorded";
-    }>;
-    completion: z.ZodDiscriminatedUnion<[z.ZodObject<{
-        requestId: z.ZodUUID;
-        operation: z.ZodEnum<{
-            configure: "configure";
-            delete: "delete";
-            replace_secret: "replace_secret";
-            update_model: "update_model";
-        }>;
-        operationGeneration: z.ZodString;
-        operationDigest: z.ZodString;
-        outcome: z.ZodLiteral<"applied">;
-        providerStatus: z.ZodNullable<z.ZodObject<{
-            profileRef: z.ZodString;
-            providerKind: z.ZodString;
-            modelId: z.ZodString;
-            capabilities: z.ZodArray<z.ZodEnum<{
-                "image-input": "image-input";
-            }>>;
-            secretConfigured: z.ZodBoolean;
-        }, z.core.$strict>>;
-        binding: z.ZodNullable<z.ZodObject<{
-            profileRef: z.ZodString;
-            profileRevision: z.ZodString;
-            profileHash: z.ZodString;
-            requiredCapabilities: z.ZodArray<z.ZodEnum<{
-                "image-input": "image-input";
-            }>>;
-        }, z.core.$strict>>;
-        keyCheck: z.ZodObject<{
-            result: z.ZodEnum<{
-                credential_rejected: "credential_rejected";
-                model_not_permitted: "model_not_permitted";
-                not_run: "not_run";
-                ok: "ok";
-                provider_error: "provider_error";
-                quota_or_billing: "quota_or_billing";
-                rate_limited: "rate_limited";
-                timeout: "timeout";
-                unreachable: "unreachable";
-            }>;
-        }, z.core.$strict>;
-    }, z.core.$strict>, z.ZodObject<{
-        requestId: z.ZodUUID;
-        operation: z.ZodEnum<{
-            configure: "configure";
-            delete: "delete";
-            replace_secret: "replace_secret";
-            update_model: "update_model";
-        }>;
-        operationGeneration: z.ZodString;
-        operationDigest: z.ZodString;
-        outcome: z.ZodLiteral<"rejected">;
-        code: z.ZodEnum<{
-            agent_not_placed: "agent_not_placed";
-            capabilities_invalid: "capabilities_invalid";
-            config_digest_mismatch: "config_digest_mismatch";
-            credential_scope_mismatch: "credential_scope_mismatch";
-            enrollment_mismatch: "enrollment_mismatch";
-            local_commit_interrupted: "local_commit_interrupted";
-            operation_generation_stale: "operation_generation_stale";
-            pi_model_invalid: "pi_model_invalid";
-            profile_changed: "profile_changed";
-            profile_not_found: "profile_not_found";
-            provider_kind_unsupported: "provider_kind_unsupported";
-            request_conflict: "request_conflict";
-            request_expired: "request_expired";
-            request_invalid: "request_invalid";
-            request_not_yet_valid: "request_not_yet_valid";
-            request_window_invalid: "request_window_invalid";
-            seal_open_failed: "seal_open_failed";
-            sealing_key_rotated: "sealing_key_rotated";
-            secret_invalid: "secret_invalid";
-            secret_store_unavailable: "secret_store_unavailable";
-        }>;
-    }, z.core.$strict>], "outcome">;
-    completedAt: z.ZodISODateTime;
-}, z.core.$strict>;
-export type ProviderProvisioningReadback = z.infer<typeof ProviderProvisioningReadbackSchema>;
 // ==== @byok-sdk/protocol dist/reaction-emoji.d.ts ====
 export declare const REACTION_EMOJI_MAX_BYTES = 32;
 export declare function isReactionEmoji(emoji: unknown): emoji is string;
@@ -8397,7 +7208,7 @@ export declare function nextRoutineOccurrence(schedule: RoutineSchedule, now: nu
 import { z } from 'zod';
 export { SEALED_SPLIT_TABLE, isSealableMessageType, isSealedPayload, sealedMovedFields } from './sealed-split-table.js';
 export type { SealableMessageType, SealedDigestRule, SealedSplitEntry } from './sealed-split-table.js';
-export declare const SEALED_PAYLOAD_VERSION = 1;
+export declare const SEALED_PAYLOAD_VERSION = 2;
 export declare const SEALED_PAYLOAD_SUITE = "byok-sealed-v1.hkdf-sha256.aes-256-gcm";
 export declare const SEALED_PAYLOAD_CATEGORIES: readonly ['task-input', 'agent-message', 'task-output', 'memory-projection'];
 export type SealedPayloadCategory = (typeof SEALED_PAYLOAD_CATEGORIES)[number];
@@ -8409,7 +7220,7 @@ export declare const SEALED_PAYLOAD_MAX_CONTENT_LENGTH: number;
 export declare function sealedAgentMessageMaxContentLength(maxBytes: number): number;
 export declare function sealedPayloadPaddedLength(frameLength: number): number;
 export declare const SealedPayloadSchema: z.ZodObject<{
-    v: z.ZodLiteral<1>;
+    v: z.ZodLiteral<2>;
     suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
     category: z.ZodEnum<{
         "agent-message": "agent-message";
@@ -8431,6 +7242,7 @@ export declare const SealedPayloadSchema: z.ZodObject<{
     nonce: z.ZodString;
     paddedLength: z.ZodNumber;
     contentMac: z.ZodString;
+    sig: z.ZodString;
     ciphertext: z.ZodOptional<z.ZodString>;
     ciphertextRef: z.ZodOptional<z.ZodObject<{
         blobId: z.ZodString;
@@ -8441,7 +7253,7 @@ export declare const SealedPayloadSchema: z.ZodObject<{
 }, z.core.$strict>;
 export type SealedPayload = z.infer<typeof SealedPayloadSchema>;
 export declare const SealedTaskInputSchema: z.ZodObject<{
-    v: z.ZodLiteral<1>;
+    v: z.ZodLiteral<2>;
     suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
     category: z.ZodLiteral<"task-input">;
     scope: z.ZodObject<{
@@ -8458,6 +7270,7 @@ export declare const SealedTaskInputSchema: z.ZodObject<{
     nonce: z.ZodString;
     paddedLength: z.ZodNumber;
     contentMac: z.ZodString;
+    sig: z.ZodString;
     ciphertext: z.ZodOptional<z.ZodString>;
     ciphertextRef: z.ZodOptional<z.ZodObject<{
         blobId: z.ZodString;
@@ -8467,7 +7280,7 @@ export declare const SealedTaskInputSchema: z.ZodObject<{
     }, z.core.$strict>>;
 }, z.core.$strict>;
 export declare const SealedTaskOutputSchema: z.ZodObject<{
-    v: z.ZodLiteral<1>;
+    v: z.ZodLiteral<2>;
     suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
     category: z.ZodLiteral<"task-output">;
     scope: z.ZodObject<{
@@ -8484,6 +7297,7 @@ export declare const SealedTaskOutputSchema: z.ZodObject<{
     nonce: z.ZodString;
     paddedLength: z.ZodNumber;
     contentMac: z.ZodString;
+    sig: z.ZodString;
     ciphertext: z.ZodOptional<z.ZodString>;
     ciphertextRef: z.ZodOptional<z.ZodObject<{
         blobId: z.ZodString;
@@ -8680,7 +7494,7 @@ export type TerminalProjectionSelection = z.infer<typeof TerminalProjectionSelec
 export declare const MAILBOX_READ_AHEAD_MAX_SEQS = 4096;
 export declare const PROTOCOL_VERSION = 9;
 export declare const AGENT_HOME_READERS_CAPABILITY: 'agent-home-readers';
-export declare const CAPABILITY_FLAGS: readonly ['toolset-selection', "extended-toolset-selection", 'agent-home-contract', "agent-home-readers", "agent-egress-policy", "agent-egress-reliable-ack", "agent-message-egress", "agent-egress-fresh-session", "agent-content-workspace-read", "agent-content-transcript-read", "agent-content-artifact-read", "agent-home-projection", "agent-home-projection-host-revision", "agent-input-preparation-v9", "host-mcp-task-context", "provider-provisioning.v1", "agent-memory-intent.v1", "agent-memory-selection", "agent-memory-read-if-admitted", "agent-memory-read-write-if-admitted", "agent-memory-commit-on-success", "native-sessions", "sealed-payload-v1", "sealed-payload-v2", "input-images", "harness-service-tier", "runtime-accounts", "skill-selection"];
+export declare const CAPABILITY_FLAGS: readonly ['toolset-selection', "extended-toolset-selection", 'agent-home-contract', "agent-home-readers", "agent-egress-policy", "agent-egress-reliable-ack", "agent-message-egress", "agent-egress-fresh-session", "agent-content-workspace-read", "agent-content-transcript-read", "agent-content-artifact-read", "agent-home-projection", "agent-home-projection-host-revision", "agent-input-preparation-v9", "host-mcp-task-context", "provider-provisioning.v1", "agent-memory-intent.v1", "agent-memory-selection", "agent-memory-read-if-admitted", "agent-memory-read-write-if-admitted", "agent-memory-commit-on-success", "native-sessions", "sealed-content-v2", "sealed-payload-v2", "input-images", "harness-service-tier", "runtime-accounts", "skill-selection"];
 export type CapabilityFlag = (typeof CAPABILITY_FLAGS)[number];
 // ==== @byok-sdk/protocol dist/watch.d.ts ====
 import { ProtocolError } from './errors.js';

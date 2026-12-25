@@ -36,7 +36,8 @@ const corpusOfferLines = readFileSync(new URL('golden/v9.envelopes.ndjson', impo
   .trimEnd()
   .split('\n')
   .map((raw) => JSON.parse(raw) as OfferLine)
-  .filter((line) => line.type === 'task.offer');
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => line.type === 'task.offer' && (line.payload.sealed as { v?: unknown } | undefined)?.v !== 1);
 const corpusOffers = corpusOfferLines.map((line) => line.payload);
 /**
  * The v8 offer lines the oracle's release shipped: the corpus prefix its
@@ -52,7 +53,8 @@ const v8OfferLines = readFileSync(new URL('golden/v8.envelopes.ndjson', import.m
   .split('\n')
   .slice(0, oracleLines)
   .map((raw) => JSON.parse(raw) as OfferLine)
-  .filter((line) => line.type === 'task.offer');
+  // Version 1 sealed contents are release evidence that no decoder reads.
+  .filter((line) => line.type === 'task.offer' && (line.payload.sealed as { v?: unknown } | undefined)?.v !== 1);
 
 // compat.test.ts checks array-length gates separately.
 const offerRows = WIRE_ADDITIONS.filter((entry): entry is OfferRow =>
@@ -110,10 +112,13 @@ describe('task.offer gates: an unknown gated field stops the daemon (Q4)', () =>
 describe('task.offer gates: parity with the published v8 oracle (Q2)', () => {
   it('needs exactly the flags the oracle derived for every offer line it shipped', () => {
     expect(v8OfferLines.length).toBeGreaterThan(0);
+    // The flag of the sealed content version is the one name that differs.
+    const renamed: Record<string, string> = { 'sealed-payload-v1': 'sealed-content-v2' };
     for (const v8Line of v8OfferLines) {
       const v9Line = corpusOfferLines.find((line) => line.id === v8Line.id)!;
       expect(MESSAGE_PAYLOAD_SCHEMAS['task.offer'].safeParse(v9Line.payload).success).toBe(true);
-      const expected = v8Release.requiredReceiverCapabilities('task.offer', v8Line.payload as never);
+      const expected = v8Release.requiredReceiverCapabilities('task.offer', v8Line.payload as never)
+        .map((flag) => renamed[flag] ?? flag);
       expect(new Set(requiredReceiverCapabilities('task.offer', v9Line.payload)), v8Line.id).toEqual(new Set(expected));
     }
   });

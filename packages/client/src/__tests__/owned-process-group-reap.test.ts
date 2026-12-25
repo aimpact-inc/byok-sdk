@@ -407,14 +407,25 @@ describe.skipIf(process.platform === 'win32')('owned runtime process groups afte
     expect(await ledgerFiles()).toEqual([]);
   });
 
-  it('a corrupt record fails closed', async () => {
-    const ledger = new OwnedProcessLedger(root);
+  it('damaged records fail closed, after the groups of all others are ended', async () => {
+    const reaped: Array<readonly OwnedProcessGroupRecord[]> = [];
+    const ledger = new OwnedProcessLedger(root, {
+      reap: async (groups) => { reaped.push(groups); return { ...NOTHING, ended: [...groups] }; },
+    });
     await ledger.adopted(synthetic(4242, 'Tue Oct 13 10:00:00 2026'));
-    const [name] = await ledgerFiles();
-    const file = path.join(root, OWNED_PROCESSES_DIRECTORY, name!);
+    const [corrupt] = await ledgerFiles();
+    const file = path.join(root, OWNED_PROCESSES_DIRECTORY, corrupt!);
     await fs.writeFile(file, '{"pgid":4242}');
-    await expect(ledger.reconcile()).rejects.toThrow(`${file} is corrupt; verify the recorded processes are gone, then delete ${file}`);
-    expect(await ledgerFiles()).toEqual([name]);
+    const folder = path.join(root, OWNED_PROCESSES_DIRECTORY, `${'0'.repeat(32)}.json`);
+    await fs.mkdir(folder);
+    const readable = synthetic(4343, 'Tue Oct 13 10:00:01 2026');
+    await ledger.adopted(readable);
+
+    const refusal = await ledger.reconcile().catch((error: unknown) => error as Error);
+    expect((refusal as Error).message).toContain(`${file} is corrupt; verify the recorded processes are gone, then delete ${file}`);
+    expect((refusal as Error).message).toContain(`${folder} is not a regular file`);
+    expect(reaped).toEqual([[readable]]);
+    expect((await ledgerFiles()).sort()).toEqual([path.basename(folder), corrupt].sort());
   });
 
   nativeTest('win32 is unchanged: adoption records nothing and the reaper signals nothing', async () => {

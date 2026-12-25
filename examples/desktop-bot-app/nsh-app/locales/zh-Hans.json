@@ -507,7 +507,6 @@
   "mcp.refusal.mcp_toolset_invalid_command": "请为每个服务器选择有效的可执行文件。",
   "mcp.refusal.mcp_toolset_invalid_config": "工具集配置无效。",
   "mcp.refusal.mcp_toolset_invalid_expected_revision": "注册表修订版本无效。请重新加载注册表后重试。",
-  "mcp.refusal.mcp_toolset_invalid_exposure": "请选择有效的公开方式。",
   "mcp.refusal.mcp_toolset_invalid_id": "请输入有效的工具集 ID。",
   "mcp.refusal.mcp_toolset_invalid_observation": "工具集报告的状态无法读取。请重新加载后重试。",
   "mcp.refusal.mcp_toolset_invalid_server_name": "请输入有效的服务器名称。",

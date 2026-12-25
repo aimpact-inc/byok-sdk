@@ -66,7 +66,7 @@ import {
   type ScopeKeyPackage,
   type ScopeKeyPackageOpenResult,
   type SealedCategory,
-  type SealedContentHeaderV1,
+  type SealedContentHeaderV2,
 } from '@byok-sdk/core/sealed-payload';
 import type { DeviceMemberRecords, MemberChainPoint } from './device-member-custody.js';
 import { MEMBER_REQUEST_TIMEOUT_MS, entryHashes, type DeviceMemberLog, type DeviceMemberSession } from './device-member.js';
@@ -159,6 +159,11 @@ interface PolicyVersion {
 
 function keyOf(scopeId: string, epoch: number): string {
   return `${epoch}\0${scopeId}`;
+}
+
+/** The member's signing key pair, as core signs with it. */
+function signingKey({ keys }: DeviceMemberSession): SealingKey['sender'] {
+  return { signingPublicJwk: keys.signing.publicJwk, signingPrivateKey: keys.signing.privateKey };
 }
 
 export class DeviceMemberKeyring implements SealedScopeKeyring {
@@ -286,24 +291,23 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
   }
 
   /**
-   * The sender-view check of opened content (§7.3): its chain head must be
-   * on the verified chain (caught up when it is ahead), and its sender a
-   * current member in the scope's policy at that head. Accepted content
-   * records its head as the freshness point of its scope epoch.
+   * The signing key of a received header's sender, or `undefined` when the
+   * sender-view check refuses it. The header is still untrusted: the caller
+   * verifies the content's signature under this key before it reads anything
+   * else of the content.
    */
-  async acceptHeader(header: SealedContentHeaderV1): Promise<boolean> {
-    const { scope, chainHead, sender } = header;
-    if (this.#session !== undefined && chainHead.seq > this.#session.state.head!.seq) await this.catchUp();
-    const session = this.#session;
-    const refusal = session === undefined ? 'the member is lost'
-      : session.hashes[chainHead.seq - 1] !== chainHead.hash ? 'its chain head is not on the verified chain'
-      : !session.state.members.has(sender) ? 'its sender is no current member'
-      : this.#policyAt(scope.id, chainHead.seq)?.members.includes(sender) !== true ? 'its sender is not in the scope policy at its chain head'
-      : undefined;
-    if (refusal !== undefined) {
-      this.options.log(`sealed content at epoch ${scope.epoch} of scope ${JSON.stringify(scope.id)} refused: ${refusal}`);
-      return false;
-    }
+  async senderKey(header: SealedContentHeaderV2): Promise<P256PublicJwk | undefined> {
+    return (await this.#checkSender(header))?.signingPublicJwk;
+  }
+
+  /**
+   * The sender-view check again, on the header of content that opened: a key
+   * read may have moved the chain view since {@link senderKey}. Accepted
+   * content records its head as the freshness point of its scope epoch.
+   */
+  async acceptHeader(header: SealedContentHeaderV2): Promise<boolean> {
+    if (await this.#checkSender(header) === undefined) return false;
+    const { scope, chainHead } = header;
     const points = this.#fresh.get(scope.id) ?? new Map<number, MemberChainPoint>();
     this.#fresh.set(scope.id, points);
     if ((points.get(scope.epoch)?.seq ?? 0) < chainHead.seq) points.set(scope.epoch, { seq: chainHead.seq, hash: chainHead.hash });
@@ -311,10 +315,30 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
   }
 
   /**
+   * The sender-view check (§7.3): the chain head must be on the verified chain
+   * (caught up when it is ahead), and the sender a current member that is in
+   * the scope's policy both at that head and now.
+   */
+  async #checkSender(header: SealedContentHeaderV2): Promise<{ readonly signingPublicJwk: P256PublicJwk } | undefined> {
+    const { scope, chainHead, sender } = header;
+    if (this.#session !== undefined && chainHead.seq > this.#session.state.head!.seq) await this.catchUp();
+    const session = this.#session;
+    const refusal = session === undefined ? 'the member is lost'
+      : session.hashes[chainHead.seq - 1] !== chainHead.hash ? 'its chain head is not on the verified chain'
+      : !session.state.members.has(sender) ? 'its sender is no current member'
+      : this.#policyAt(scope.id, chainHead.seq)?.members.includes(sender) !== true ? 'its sender is not in the scope policy at its chain head'
+      : session.state.scopes.get(scope.id)?.members.includes(sender) !== true ? 'its sender is not in the scope policy now'
+      : undefined;
+    if (refusal === undefined) return session!.state.members.get(sender)!;
+    this.options.log(`sealed content at epoch ${scope.epoch} of scope ${JSON.stringify(scope.id)} refused: ${refusal}`);
+    return undefined;
+  }
+
+  /**
    * The newest epoch at `minEpoch` or later with a freshness point and no
    * `remove` of a scope member, or member-dropping `scope-policy`, after it
-   * (§50d). With none, the device rotates first (E2d-4). Its header names
-   * this member and the verified head.
+   * (§50d). With none, the device rotates first (E2d-4). It comes with this
+   * member's signing key and the verified head, for the header.
    */
   async sealingKey(scopeId: string, minEpoch: number): Promise<SealingKey | undefined> {
     const session = this.#session;
@@ -359,7 +383,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
       return undefined;
     }
     const now = current.state.head!;
-    return { scopeKey: key, epoch, sender: current.member.memberId, chainHead: { seq: now.seq, hash: now.hash } };
+    return { scopeKey: key, epoch, sender: signingKey(current), chainHead: { seq: now.seq, hash: now.hash } };
   }
 
   /**
@@ -385,7 +409,7 @@ export class DeviceMemberKeyring implements SealedScopeKeyring {
     }
     const epoch = await this.#nextEpoch(scopeId, minEpoch);
     if (epoch === undefined) return;
-    const sender = { signingPublicJwk: session.keys.signing.publicJwk, signingPrivateKey: session.keys.signing.privateKey };
+    const sender = signingKey(session);
     const scopeKey = generateScopeKey();
     try {
       const packages = await Promise.all(recipients.map((recipient) => sealScopeKeyPackage({

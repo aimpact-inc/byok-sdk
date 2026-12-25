@@ -51,7 +51,7 @@ export function fifoHeads<T extends Pick<Intent, 'agent' | 'sequence'>>(open: It
   return [...writers.values(), ...readers];
 }
 
-/** The conclusion of an intent that has no submit in flight (queued, memory-blocked or in backoff), or nothing while it can still start. */
+/** The conclusion of an intent that has no submit in flight (queued or in backoff), or nothing while it can still start. */
 export function queuedExpiry(intent: Pick<Intent, 'cancelReason' | 'waitUntil' | 'retryUntil'>, now: number): Conclusion | undefined {
   if (!intent.cancelReason && now < intent.waitUntil && now < (intent.retryUntil ?? Infinity)) return undefined;
   return intent.cancelReason === 'cancelled' ? 'cancelled' : now >= intent.waitUntil ? 'expired' : 'superseded';

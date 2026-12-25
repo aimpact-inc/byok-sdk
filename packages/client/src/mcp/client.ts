@@ -17,7 +17,7 @@ import {
 } from '@modelcontextprotocol/client';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/client/validators/cf-worker';
 import { McpAuthorityError } from './authority-error.js';
-import { MCP_MAX_FRAME_BYTES } from './frame-limit.js';
+import { MCP_MAX_FRAME_BYTES, MCP_MAX_READ_BYTES, oversizeToolResult } from './frame-limit.js';
 import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/core/system-tool';
 
 export { McpAuthorityError };
@@ -198,9 +198,9 @@ class BoundedStdioTransport implements Transport {
   onmessage?: (message: JSONRPCMessage) => void;
 
   private child?: ChildProcessWithoutNullStreams;
-  private readonly readBuffer = new ReadBuffer({ maxBufferSize: MCP_MAX_FRAME_BYTES });
+  private readonly readBuffer = new ReadBuffer({ maxBufferSize: MCP_MAX_READ_BYTES });
   private stdoutBytes = 0;
-  private maxStdoutBytes: number | undefined;
+  private readonly maxStdoutBytes: number | undefined;
   private stderrText = '';
   private closed = false;
   private closing?: Promise<void>;
@@ -349,11 +349,6 @@ class BoundedStdioTransport implements Transport {
     return this.closing;
   }
 
-  /** The initial exchange is complete. Only the per-frame ceiling applies from here. */
-  finishObservation(): void {
-    this.maxStdoutBytes = undefined;
-  }
-
   private async terminate(): Promise<void> {
     this.closed = true;
     const child = this.child;
@@ -388,7 +383,6 @@ class BoundedStdioTransport implements Transport {
 interface ManagedMcpTransport extends Transport {
   readonly failure?: Error;
   readonly stderr: string;
-  finishObservation(): void;
 }
 
 function createHttpMcpTransport(server: McpHttpServerSpec, authProvider?: AuthProvider): ManagedMcpTransport {
@@ -414,7 +408,7 @@ function createHttpMcpTransport(server: McpHttpServerSpec, authProvider?: AuthPr
                 continue;
               }
               previousCR = byte === 13;
-              if (++bytes > MCP_MAX_FRAME_BYTES) break;
+              if (++bytes > MCP_MAX_READ_BYTES) break;
               if (byte === 10 || byte === 13) {
                 if (!lineHasData) bytes = 0;
                 lineHasData = false;
@@ -425,8 +419,8 @@ function createHttpMcpTransport(server: McpHttpServerSpec, authProvider?: AuthPr
           } else {
             bytes += chunk.byteLength;
           }
-          if (bytes > MCP_MAX_FRAME_BYTES) {
-            failure = new McpAuthorityError(`MCP HTTP frame exceeds ${MCP_MAX_FRAME_BYTES} bytes`);
+          if (bytes > MCP_MAX_READ_BYTES) {
+            failure = new McpAuthorityError(`MCP HTTP frame exceeds ${MCP_MAX_READ_BYTES} bytes`);
             controller.error(failure);
             void inner.close();
             return;
@@ -437,9 +431,13 @@ function createHttpMcpTransport(server: McpHttpServerSpec, authProvider?: AuthPr
       return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
     },
   });
-  return Object.defineProperty(Object.assign(inner, { stderr: '', finishObservation() {} }), 'failure', {
+  return Object.defineProperty(Object.assign(inner, { stderr: '' }), 'failure', {
     get: () => failure,
   });
+}
+
+function encodedBytes(result: object): number {
+  return Buffer.byteLength(JSON.stringify(result), 'utf8');
 }
 
 function isCancelledNotification(message: JSONRPCMessage): boolean {
@@ -607,21 +605,14 @@ export class McpStdioClient {
         timeout: this.timeoutMs,
         ...(signal === undefined ? {} : { signal }),
       });
+      const bytes = encodedBytes(result);
+      if (bytes > MCP_MAX_FRAME_BYTES) {
+        throw new McpAuthorityError(`${this.label} tools/list of ${bytes} bytes is over the ${MCP_MAX_FRAME_BYTES}-byte limit`);
+      }
       return Object.freeze([...result.tools]);
     } catch (cause) {
       throw this.classify(cause, 'tools/list');
     }
-  }
-
-  /** A pool can discard a connection that failed while idle before dispatching work to it. */
-  get isConnected(): boolean {
-    return this.connected && this.transport.failure === undefined;
-  }
-
-  /** Switch an observation connection to normal call framing after verification. */
-  finishObservation(): void {
-    this.deadline = undefined;
-    this.transport.finishObservation();
   }
 
   /**
@@ -635,7 +626,7 @@ export class McpStdioClient {
     options?: { readonly signal?: AbortSignal; readonly timeoutMs?: number; readonly toolDefinition?: Tool },
   ): Promise<CallToolResult> {
     try {
-      return await this.client.callTool(
+      const result = await this.client.callTool(
         { name, ...(args === undefined ? {} : { arguments: { ...args } }) },
         {
           timeout: options?.timeoutMs ?? this.timeoutMs,
@@ -644,6 +635,8 @@ export class McpStdioClient {
           ...(options?.toolDefinition === undefined ? {} : { toolDefinition: options.toolDefinition }),
         },
       );
+      const bytes = encodedBytes(result);
+      return bytes > MCP_MAX_FRAME_BYTES ? oversizeToolResult(bytes, MCP_MAX_FRAME_BYTES) : result;
     } catch (cause) {
       throw this.classify(cause, `tools/call ${name}`);
     }

@@ -53,20 +53,6 @@ export const CLOUD_CAPABILITIES = {
   /** Request-bound device proof record manifest/read/write surface (S6). */
   truthRecords: 'truth.records',
   /**
-   * Tenant-scoped skill pack distribution: the manifest list plus the per-file
-   * content route a paired device installs from.
-   *
-   * Hosted HTTP on purpose. A pack is DECLARATIVE CONTENT a device pulls after
-   * reading this declaration — not a message — so `@byok-sdk/protocol` gains
-   * nothing from it and the frozen v1 envelope stays untouched. Composition-
-   * bound like `truth.records`: a deployment that declares it without supplying
-   * a `SkillPackStore` is refused at construction rather than publishing two
-   * routes it would then 404.
-   */
-  skillPacks: 'skills.pack',
-  /** Optional, one-way redacted Agent-memory snapshot mutation route. */
-  agentMemoryProjection: 'agent.memory.projection',
-  /**
    * Remote authenticated runtime input preparation (C07 G4): the host control
    * plane enqueues `agent.input.preparation` and the device discharges it
    * through the completion/status pair.
@@ -124,22 +110,10 @@ export type CloudCapability = (typeof CLOUD_CAPABILITIES)[keyof typeof CLOUD_CAP
 export interface FullCapabilityDeclarationOptions {
   /**
    * Composition-bound capabilities require an explicit application authority.
-   * `truth.records` is omitted by default because the standard in-memory
+   * `truth.records` is omitted by default because the embedded
    * composition cannot truthfully promise a cross-store atomic commit.
    */
   readonly includeTruthRecords?: boolean;
-  /**
-   * `skills.pack` is omitted for the same reason: the standard composition is
-   * given no `SkillPackStore`, and a default-on declaration would make every
-   * existing deployment refuse to construct.
-   */
-  readonly includeSkillPacks?: boolean;
-  /**
-   * Hosted Agent memory is default-off: a composition needs both an embedder
-   * grant authorizer and a durable projection store before it may declare the
-   * mutation route.
-   */
-  readonly includeAgentMemoryProjection?: boolean;
   /**
    * Contract §8.2(1): the task lane is declared only by a deployment whose host
    * side verifies task assertions end to end. There is nothing this package can
@@ -165,8 +139,6 @@ export interface FullCapabilityDeclarationOptions {
 export const CAPABILITY_PORTS = {
   [CLOUD_CAPABILITIES.blobsContentProxy]: ['blobContentProxy'],
   [CLOUD_CAPABILITIES.truthRecords]: ['truthCommitter', 'truthObjectDownloads'],
-  [CLOUD_CAPABILITIES.skillPacks]: ['skillPacks'],
-  [CLOUD_CAPABILITIES.agentMemoryProjection]: ['agentMemoryProjectionAuthorizer', 'agentMemoryProjectionStore'],
   [CLOUD_CAPABILITIES.e2eeMember]: ['cloud.e2eeMember'],
 } as const satisfies Partial<Record<CloudCapability, readonly (keyof ByokCloudOptions | 'cloud.e2eeMember')[]>>;
 
@@ -202,8 +174,6 @@ export function capabilityDeclarationForPorts(
 ): CapabilityDeclaration {
   const full = fullCapabilityDeclaration(version, {
     includeTruthRecords: portsServe(ports, CLOUD_CAPABILITIES.truthRecords),
-    includeSkillPacks: portsServe(ports, CLOUD_CAPABILITIES.skillPacks),
-    includeAgentMemoryProjection: portsServe(ports, CLOUD_CAPABILITIES.agentMemoryProjection),
     includeE2eeMember: portsServe(ports, CLOUD_CAPABILITIES.e2eeMember),
     ...(options.includeHostMcpTaskContext === true ? { includeHostMcpTaskContext: true } : {}),
   });
@@ -222,10 +192,6 @@ export function fullCapabilityDeclaration(
     version,
     capabilities: Object.values(CLOUD_CAPABILITIES).filter((capability) => {
       if (capability === CLOUD_CAPABILITIES.truthRecords) return options.includeTruthRecords === true;
-      if (capability === CLOUD_CAPABILITIES.skillPacks) return options.includeSkillPacks === true;
-      if (capability === CLOUD_CAPABILITIES.agentMemoryProjection) {
-        return options.includeAgentMemoryProjection === true;
-      }
       if (capability === CLOUD_CAPABILITIES.hostMcpTaskContext) {
         return options.includeHostMcpTaskContext === true;
       }

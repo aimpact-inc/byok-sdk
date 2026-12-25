@@ -720,13 +720,16 @@ async function applyInboundGate(
   // immutable attempt binding.
   if (attempt === undefined || attempt.deviceId !== deviceId) return refuse('task_not_found_for_device');
   if (attempt?.ownerDeviceId !== undefined && attempt.ownerDeviceId !== deviceId) return refuse('task_owned_by_other_device');
-  // #1119: the cloud settled this attempt without its device (`abandonTask`
-  // while the device stays registered): terminal, yet with neither a device
-  // terminal receipt nor a Host cancellation. That device still reads the
-  // task's rows, so any later report about it is refused, never recorded: the
-  // attempt row is the result. A refusal settles the envelope and ends nothing.
+  // The cloud settled this attempt itself (`abandonTask`, device revocation or
+  // machine supersession): `cancelled` with a `terminalCause` and no device
+  // terminal receipt, whether or not the Host cancelled it first. A Host
+  // cancel before a claim is also `cancelled` without a receipt, but carries
+  // no `terminalCause`, so its device's own report is still taken. A still-
+  // registered device keeps reading the task's rows, so any later report about
+  // a cloud-settled attempt is refused, never recorded. A refusal settles the
+  // envelope and ends nothing.
   if (
-    TERMINAL_TASK_STATUSES.includes(attempt.status) && attempt.cancellation === undefined
+    attempt.status === 'cancelled' && attempt.terminalCause !== undefined
     && await stores.receipts.get(terminalReceiptKey(taskId)) === undefined
   ) return refuse('task_settled_by_cloud');
   // #2289: execution starts at the claim. Before one, the offered device may

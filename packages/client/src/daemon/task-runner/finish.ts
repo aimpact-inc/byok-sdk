@@ -472,10 +472,10 @@ async function finishTaskCleanup(this: TaskRunner, taskId: string, envelope: Env
   active.messageDraft?.stop();
   const agentRef = active.agentRef;
   const handoff = active.agentHandoff;
-  // Session.close() is the adapter quiescence receipt. Capture only after it,
-  // while this exact Agent-home writer lease is still held, so direct runtime
-  // file-tool writes cannot escape the deterministic snapshot.
-  await this['quiesceAndSnapshotAgentMemory'](active);
+  // Session.close() is the adapter quiescence receipt. Settle the memory only
+  // after it, while this exact Agent-home writer lease is still held, so a late
+  // file-tool write of the runtime cannot land after the settlement.
+  await this['quiesceAgentMemory'](active);
   if (!active.agentTerminalPersisted) {
     const terminal = hostFor(this).current(taskId)?.terminal;
     const cause = terminal === undefined ? 'failed'

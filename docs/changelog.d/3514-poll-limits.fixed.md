@@ -1,0 +1,1 @@
+- **Fixed (client).** A device gives up on a poll whose answer takes more than 120 s or is over 64 MiB, and connects again. Before, an answer that never ended kept the device from taking messages. A Host with `longPollHoldMs` above 90 s must lower it: see the [Host steps](docs/releases/next/3514-poll-limits.md#limits-on-the-answer-of-a-poll).

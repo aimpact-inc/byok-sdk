@@ -3,7 +3,7 @@
  * projection, not by their bytes. A sender may seal the same content again,
  * with a new salt and nonce, when it retries. The projection keeps every
  * plaintext field and the stable outer fields of `sealed`. It drops `salt`,
- * `nonce`, `ciphertext`, `ciphertextRef` and `sender`. The content MAC binds
+ * `nonce`, `sig`, `ciphertext`, `ciphertextRef` and `sender`. The content MAC binds
  * the scope, the epoch, the category, the family, the identity and the
  * plaintext, so an equal projection names the same content.
  */

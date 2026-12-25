@@ -22,7 +22,6 @@ import type { BoardStore } from './board.js';
 import type { MailboxStore } from './mailbox.js';
 import type { ObjectStore } from './blob.js';
 import type { QuotaStore } from './quota.js';
-import type { SkillPackStore } from './skill-pack.js';
 import type { TenantId } from './tenant.js';
 import type { TruthStore } from './truth.js';
 
@@ -38,7 +37,7 @@ export interface Clock {
   now(): Date;
 }
 
-/** A clock pinned to a fixed instant, advanced explicitly. Used by tests and the in-memory reference. */
+/** A clock pinned to a fixed instant, advanced explicitly. Used by tests. */
 export interface MutableClock extends Clock {
   advance(ms: number): void;
   set(instant: Date): void;
@@ -52,14 +51,6 @@ export interface CoreStores {
   readonly presence: PresenceStore;
   readonly objects: ObjectStore;
   readonly quota: QuotaStore;
-  /**
-   * Skill-pack storage is a MANDATORY member: every composition creates the
-   * tables and supplies the port (Phase 2 of `skill-pack-delivery-channel`).
-   * Storage presence is not capability advertisement — the wire route/capability
-   * stays optional in `@byok-sdk/cloud` (`includeSkillPacks`), and a deployment
-   * that never declares `skills.pack` simply keeps the tables empty.
-   */
-  readonly skillPacks: SkillPackStore;
 }
 
 /** Names of the ports in {@link CoreStores}, in contract order. */
@@ -70,7 +61,6 @@ export const CORE_STORE_NAMES = [
   'presence',
   'objects',
   'quota',
-  'skillPacks',
 ] as const;
 
 export type CoreStoreName = (typeof CORE_STORE_NAMES)[number];

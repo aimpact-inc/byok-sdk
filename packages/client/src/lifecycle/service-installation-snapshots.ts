@@ -3,20 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { StoreCompatibilityVerdict } from '@byok-sdk/core';
-import { ownedProcessGroupRecord, ownedProcessGroupRuns, type OwnedProcessGroupRecord } from '../adapters/process-tree.js';
-import { killProcessGroupsUntilGone } from '../util/process-signal-state.js';
-import type { InstallPointer } from '../util/service-installation-record.js';
 import type { HeldServiceLifecycle, ManagedServiceLifecycle } from './managed-lifecycle.js';
-import type { ServiceInstallationOptions, ServiceStoreVerdict, ServiceUpgradeReceipt } from './service-installation.js';
+import type { ServiceInstallationOptions, ServiceStoreVerdict } from './service-installation.js';
 import {
-  delay,
   exists,
   FailureList,
   INSTALL_SNAPSHOT_PREFIX,
   joinLater,
   listDir,
-  migrateNote,
-  MigrateRunning,
   PreparationFailure,
   REPAIR_SNAPSHOT_PREFIX,
   storePathError,
@@ -25,7 +19,6 @@ import {
   writeFileAtomic,
   type ServiceInstallationErrorCtor,
 } from './service-installation-errors.js';
-import type { Journal } from './service-installation-receipt.js';
 import type { ServiceProgram } from './service-types.js';
 import {
   canonical,
@@ -57,8 +50,6 @@ export interface SnapshotOpsContext {
   readonly Err: ServiceInstallationErrorCtor;
   getServiceDirs(): readonly string[];
   currentVersion(): Promise<string | undefined>;
-  setPointer(name: InstallPointer, id: string | undefined): Promise<void>;
-  writePending(journal: Journal): Promise<ServiceUpgradeReceipt>;
   stopQuiescent(stopService?: boolean): Promise<() => Promise<unknown[]>>;
   removeUnit(held: HeldServiceLifecycle): Promise<void>;
 }
@@ -84,8 +75,8 @@ export function createSnapshotOps(ctx: SnapshotOpsContext) {
     return stores.map((store) => store.kind === 'directory' ? { ...store, path: directoryStorePath(store.path, platform) } : store);
   }
 
-  /** One candidate store preparation sequence for install and upgrade, retaining the quiescent leases until the caller switches. */
-  async function prepareStores(candidate: string, snapshotId: string, installing = false, stopService = !installing, journal?: Journal): Promise<{ stores: ServiceStoreVerdict[]; release: () => Promise<unknown[]> }> {
+  /** A first install's store preparation, retaining the quiescent leases until the caller points `current` at the candidate. */
+  async function prepareStores(candidate: string, snapshotId: string, stopService: boolean): Promise<{ release: () => Promise<unknown[]> }> {
     // A first install stops only a marked unit of our owner. Absent and
     // allowed-unmarked units rely on the store lease alone.
     let release: () => Promise<unknown[]>;
@@ -96,9 +87,7 @@ export function createSnapshotOps(ctx: SnapshotOpsContext) {
     }
     let restoreOnFailure = false;
     try {
-      // An upgrade removes `current` before the snapshot: from here no unit starts a payload (#2011).
-      if (journal !== undefined) await ctx.setPointer('current', undefined);
-      let stores = await precheck(candidate);
+      const stores = await precheck(candidate);
       const refused = stores.find(isRefused);
       if (refused !== undefined) {
         throw new Err(refused.verdict === 'new-path-repair' ? 'store_repair_required' : 'store_rejected', stores);
@@ -106,22 +95,21 @@ export function createSnapshotOps(ctx: SnapshotOpsContext) {
       await snapshot(snapshotId, stores);
       if (stores.some((store) => store.verdict === 'migration-required')) {
         restoreOnFailure = opts.migrate !== undefined;
-        stores = await migrateStores(candidate, stores, journal);
+        await migrateStores(candidate, stores);
       }
-      return { stores, release };
+      return { release };
     } catch (error) {
       const errors = typedParts(error, Err);
       let unfinished: string | undefined;
-      if (error instanceof MigrateRunning) unfinished = error.message;
-      else if (restoreOnFailure) {
-        const failed = installing ? await restoreInstallSnapshot(snapshotId) : await restoreSnapshot(snapshotId).then(() => undefined, (restoreError: unknown) => ({ errors: [restoreError], kept: path.join(snapshotsDir, snapshotId) }));
+      if (restoreOnFailure) {
+        const failed = await restoreInstallSnapshot(snapshotId);
         if (failed !== undefined) {
           errors.push(...failed.errors);
           unfinished = `Store preparation failed and its stores could not be restored; the snapshot is retained at ${failed.kept}. Nothing was restarted.`;
         }
       }
       // A leftover is kept and never restored; its removal error must not replace the store code.
-      if (installing && unfinished === undefined) await fs.rm(path.join(snapshotsDir, snapshotId), { recursive: true, force: true }).catch(() => undefined);
+      if (unfinished === undefined) await fs.rm(path.join(snapshotsDir, snapshotId), { recursive: true, force: true }).catch(() => undefined);
       errors.push(...await release());
       throw new PreparationFailure(errors, unfinished);
     }
@@ -131,65 +119,30 @@ export function createSnapshotOps(ctx: SnapshotOpsContext) {
    * Runs the Host's migration of the candidate's stores, after the snapshot
    * and while every writer is stopped, then the precheck again.
    */
-  async function migrateStores(to: string, stores: readonly ServiceStoreVerdict[], journal?: Journal): Promise<ServiceStoreVerdict[]> {
+  async function migrateStores(to: string, stores: readonly ServiceStoreVerdict[]): Promise<void> {
     if (opts.migrate === undefined) throw new Err('store_migration_required', stores);
     let code: number | null;
     let migrated: ServiceStoreVerdict[];
     try {
-      code = await runMigrate(opts.migrate(path.join(versionsDir, to)), journal);
+      code = await runMigrate(opts.migrate(path.join(versionsDir, to)));
       if (code !== 0) throw new Err('store_migration_failed', stores);
       migrated = await precheck(to);
     } catch (error) {
-      if (error instanceof MigrateRunning || (error instanceof Err && error.code === 'store_migration_failed')) throw error;
+      if (error instanceof Err && error.code === 'store_migration_failed') throw error;
       throw new Err('store_migration_failed', stores, { cause: error });
     }
     if (!migrated.every((store) => store.verdict === 'accepted' || store.verdict === 'absent')) {
       throw new Err('store_migration_failed', migrated);
     }
-    return migrated;
   }
 
-  /**
-   * Runs `migrate` and resolves to its exit code (`null` when it cannot
-   * start). Under an upgrade's journal (#2011) it is recorded in the pending
-   * receipt (written and synced) before the wait.
-   */
-  async function runMigrate(program: ServiceProgram, journal?: Journal): Promise<number | null> {
-    const tracked = journal !== undefined;
-    const child = spawn(program.command, program.args, { cwd: program.cwd, stdio: 'ignore', detached: tracked && platform !== 'win32', windowsHide: true });
-    const exit = new Promise<number | null>((resolve) => {
+  /** Runs `migrate` and resolves to its exit code, or `null` when it cannot start. */
+  function runMigrate(program: ServiceProgram): Promise<number | null> {
+    return new Promise((resolve) => {
+      const child = spawn(program.command, program.args, { cwd: program.cwd, stdio: 'ignore', windowsHide: true });
       child.once('error', () => resolve(null));
       child.once('exit', (code) => resolve(code));
     });
-    let migrate: OwnedProcessGroupRecord | undefined;
-    if (tracked && child.pid !== undefined) {
-      try {
-        migrate = ownedProcessGroupRecord(child, 'migrate', undefined, platform);
-        if (migrate !== undefined) await ctx.writePending({ ...journal, migrate });
-      } catch (error) {
-        // Nothing unrecorded may outlive this call, and nothing restores until
-        // the whole group is gone (#2011). win32 ends only the root.
-        if (platform === 'win32') child.kill('SIGKILL');
-        else {
-          const pgid = child.pid;
-          const signal = (name: NodeJS.Signals): void => {
-            try {
-              process.kill(-pgid, name);
-            } catch {
-              // The group already ended.
-            }
-          };
-          signal('SIGTERM');
-          if (!(await groupGone(pgid, 1000))) signal('SIGKILL');
-          if (!(await killProcessGroupsUntilGone(() => signal('SIGKILL'), () => migrateGroupGone(pgid), Date.now() + 5000, 50))) throw new MigrateRunning(migrateNote(pgid));
-        }
-        await exit;
-        throw error;
-      }
-    }
-    const code = await exit;
-    if (migrate !== undefined && ownedProcessGroupRuns(migrate, platform)) throw new MigrateRunning(migrateNote(migrate.pgid));
-    return code;
   }
 
   /**
@@ -386,27 +339,6 @@ export function createSnapshotOps(ctx: SnapshotOpsContext) {
 }
 
 /**
- * POSIX: whether process group `pgid` ends within `timeoutMs`. Only ESRCH
- * proves it; any other answer is asked again (darwin answers EPERM while the
- * group's last process exits).
- */
-function migrateGroupGone(pgid: number): boolean {
-  try {
-    process.kill(-pgid, 0);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return true;
-  }
-  return false;
-}
-
-async function groupGone(pgid: number, timeoutMs = 5000): Promise<boolean> {
-  for (const until = Date.now() + timeoutMs; Date.now() < until; await delay(50)) {
-    if (migrateGroupGone(pgid)) return true;
-  }
-  return false;
-}
-
-/**
  * The suffixes of a store that exist now: a file store's regular files, or a
  * directory store's real directory under `''`. Anything else at a store path
  * (a symlink, a directory for a file store, a file for a directory store) is
@@ -436,7 +368,7 @@ function isServiceStoreVerdict(value: unknown): value is ServiceStoreVerdict {
     && STORE_KINDS.has(store.kind) && typeof store.reason === 'string' && VERDICTS.has(store.verdict as StoreCompatibilityVerdict);
 }
 
-/** A verdict that stops the upgrade before the snapshot; `migration-required` is not one. */
+/** A verdict that stops the install before the snapshot; `migration-required` is not one. */
 function isRefused(store: ServiceStoreVerdict): boolean {
   return store.verdict === 'new-path-repair' || store.verdict === 'rejected';
 }

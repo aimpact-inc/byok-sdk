@@ -71,6 +71,21 @@ fn run_before_connect_hello(inner: &SupervisorInner) {
 #[cfg(not(test))]
 fn run_before_connect_hello(_inner: &SupervisorInner) {}
 
+#[cfg(test)]
+fn run_before_install_client(inner: &SupervisorInner) {
+    let hook = inner
+        .before_install_client
+        .lock()
+        .expect("test hook lock poisoned")
+        .clone();
+    if let Some(hook) = hook {
+        hook();
+    }
+}
+
+#[cfg(not(test))]
+fn run_before_install_client(_inner: &SupervisorInner) {}
+
 fn reserve_and_spawn(guard: &mut SupervisorState, inner: &SupervisorInner) -> LaunchDecision {
     if guard.destroyed || guard.paused || guard.stopping || guard.client.is_some() {
         return LaunchDecision::RetryWait;
@@ -164,8 +179,6 @@ pub(super) fn supervisor_loop(inner: Arc<SupervisorInner>) {
     while let Some(launch) = wait_for_next_launch(&inner) {
         let run_id = launch.run_id;
         let started_at = Instant::now();
-        let state_inner = Arc::clone(&inner);
-        let on_host_event = Arc::clone(&inner.config.on_host_event);
         let connect_result = launch
             .spawn_result
             .map_err(|err| {
@@ -181,15 +194,12 @@ pub(super) fn supervisor_loop(inner: Arc<SupervisorInner>) {
                     permit,
                     launch.expected_version,
                     Some(launch.hello_timeout),
-                    move |host_state| {
-                        state_inner.publish_host_state(run_id, host_state);
-                    },
-                    move |event| on_host_event(event),
                 )
             });
 
         match connect_result {
-            Ok(client) => {
+            Ok((client, push_dispatch)) => {
+                run_before_install_client(&inner);
                 let client = Arc::new(client);
                 let mut should_shutdown_immediately = false;
                 {
@@ -204,6 +214,7 @@ pub(super) fn supervisor_loop(inner: Arc<SupervisorInner>) {
                 }
 
                 if should_shutdown_immediately {
+                    drop(push_dispatch);
                     let res = client.shutdown_and_wait(inner.config.shutdown_grace);
                     inner.power.release_through(run_id);
                     let mut guard = inner.state.lock().expect("supervisor lock poisoned");
@@ -215,6 +226,17 @@ pub(super) fn supervisor_loop(inner: Arc<SupervisorInner>) {
                     inner.cv.notify_all();
                     continue;
                 }
+
+                // Start push dispatch only after `guard.client` is installed so no subscriber or
+                // `last_state()` reader can observe `Running` before RPC calls can reach the Host.
+                let state_inner = Arc::clone(&inner);
+                let on_host_event = Arc::clone(&inner.config.on_host_event);
+                push_dispatch.start(
+                    move |host_state| {
+                        state_inner.publish_host_state(run_id, host_state);
+                    },
+                    move |event| on_host_event(event),
+                );
 
                 let exit_code = loop {
                     if let Some(code) = client.wait_exit(Duration::from_secs(3600)) {

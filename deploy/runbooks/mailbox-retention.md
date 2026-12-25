@@ -76,7 +76,7 @@ skimmed:
 
 Concretely in this SDK:
 
-- `InMemoryInboundDedupStore` (and `PostgresInboundDedupStore`'s reclaim) is
+- The dedup of the embedded server (and `PostgresInboundDedupStore`'s reclaim) is
   count-bounded: `DEDUP_RING_CAPACITY = 1024` ids per device, oldest evicted
   first. Its window in *time* is whatever 1024 envelopes happens to span — an
   hour for a chatty device, a month for a quiet one.

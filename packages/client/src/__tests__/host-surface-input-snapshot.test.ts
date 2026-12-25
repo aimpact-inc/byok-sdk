@@ -4,7 +4,6 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { inspect } from 'node:util';
-import { PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION } from '@byok-sdk/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createStoredDeviceProofSigner,
@@ -27,7 +26,7 @@ import { clearDeviceEnrollment, seedDeviceEnrollment } from './fixtures/device-e
 
 const PRODUCT = 'input-snapshot-product';
 const TENANT = 'tenant-input-snapshot';
-const ALLOWED = PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION;
+const ALLOWED = 'host-key.register';
 const OUTSIDE = 'probe.outside-list';
 const MARKER = 'SYNTHETIC-DIAGNOSTIC-MARKER-7f3a';
 const cleanups: (() => Promise<void>)[] = [];
@@ -58,9 +57,9 @@ function markerError(): Error {
 function plainRequest(): DeviceProofRequest {
   return {
     method: 'PUT',
-    path: '/api/agent/devices/device-snapshot/provider-sealing-key',
+    path: '/api/agent/devices/device-snapshot/host-key',
     operation: ALLOWED,
-    resource: 'provider-sealing-key',
+    resource: 'host-key',
     requestId: 'snapshot-1',
     body: new TextEncoder().encode('{"claim":1}'),
   };

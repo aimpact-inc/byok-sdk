@@ -74,7 +74,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
         "#byok-npm-claude",
@@ -184,12 +183,8 @@
         "packages/bot-collaboration/dist/host-kit.d.ts"
       ],
       "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
-        "@byok-sdk/protocol/agent-memory",
-        "@byok-sdk/protocol/constants",
         "@byok-sdk/protocol/watch",
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
@@ -293,7 +288,6 @@
       ],
       "bareImports": [
         "#byok-core-errors",
-        "#byok-embedded-blob-storage",
         "#byok-mcp-server",
         "#byok-mcp-server-http",
         "#byok-runtime-detection",
@@ -347,7 +341,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
         "#byok-npm-claude",
@@ -532,12 +525,8 @@
         "packages/bot-collaboration/dist/testing.d.ts"
       ],
       "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
-        "@byok-sdk/protocol/agent-memory",
-        "@byok-sdk/protocol/constants",
         "@byok-sdk/protocol/watch",
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
@@ -612,7 +601,6 @@
       ],
       "bareImports": [
         "#byok-core-errors",
-        "#byok-embedded-blob-storage",
         "#byok-mcp-server",
         "#byok-mcp-server-http",
         "#byok-runtime-detection",
@@ -665,7 +653,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
         "#byok-npm-claude",
@@ -827,7 +814,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-mcp-hub-runtime",
         "#byok-npm-acp",
         "#byok-npm-child",
         "#byok-npm-claude",
@@ -1849,101 +1835,6 @@
       "codegen": []
     }
   },
-  "@byok-sdk/client#byok-mcp-hub-runtime": {
-    "kind": "imports",
-    "policy": {
-      "purpose": "Private MCP hub runtime for SDK helper dispatch",
-      "budgetBytes": 79338,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": true,
-        "thirdParty": true
-      },
-      "thirdParty": [
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/client/dist/bin/mcp-hub-runtime.js",
-      "conditions": [
-        "default"
-      ],
-      "types": [
-        "packages/client/dist/bin/mcp-hub-runtime.d.ts"
-      ],
-      "bareImports": [
-        "@byok-sdk/core/system-tool",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/client/validators/cf-worker",
-        "fs",
-        "node:child_process",
-        "node:crypto",
-        "node:events",
-        "node:fs",
-        "node:fs/promises",
-        "node:net",
-        "node:path",
-        "node:stream/promises",
-        "path"
-      ],
-      "lazyImports": [],
-      "thirdParty": [
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [
-          "fs",
-          "node:child_process",
-          "node:crypto",
-          "node:events",
-          "node:fs",
-          "node:fs/promises",
-          "node:net",
-          "node:path",
-          "node:stream/promises",
-          "path"
-        ],
-        "thirdParty": [
-          "node:crypto"
-        ]
-      },
-      "codegen": [
-        {
-          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
-          "line": 2594,
-          "rule": "Function constructor"
-        },
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
-    }
-  },
   "@byok-sdk/client#byok-mcp-server": {
     "kind": "imports",
     "policy": {
@@ -2643,7 +2534,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-mcp-hub-runtime",
         "#byok-npm-child",
         "#byok-pi-runtime-host",
         "#byok-pi-todo-runtime",
@@ -3837,9 +3727,6 @@
         "packages/keys/dist/index.d.ts"
       ],
       "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
-        "@byok-sdk/core/crypto",
         "@byok-sdk/core/provider-model",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/core/system-tool",
@@ -4458,7 +4345,6 @@
       ],
       "bareImports": [
         "#byok-core-errors",
-        "#byok-embedded-blob-storage",
         "@byok-sdk/cloud",
         "@byok-sdk/core",
         "@byok-sdk/core/crypto",
@@ -4528,7 +4414,7 @@
   "@byok-sdk/server/execution-core": {
     "kind": "exports",
     "policy": {
-      "purpose": "Host execution core: FIFO, ledger, routines, memory restore",
+      "purpose": "Host execution core: FIFO, ledger, routines",
       "budgetBytes": 432914,
       "zod": true,
       "codegen": true,
@@ -4550,12 +4436,8 @@
         "packages/server/dist/execution-core/index.d.ts"
       ],
       "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
-        "@byok-sdk/protocol/agent-memory",
-        "@byok-sdk/protocol/constants",
         "@cfworker/json-schema",
         "async_hooks",
         "crypto",
@@ -4658,67 +4540,6 @@
         "thirdParty": []
       },
       "codegen": []
-    }
-  },
-  "@byok-sdk/server#byok-embedded-blob-storage": {
-    "kind": "imports",
-    "policy": {
-      "purpose": "Private embedded blob store composition",
-      "budgetBytes": 317553,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": false,
-        "thirdParty": false
-      },
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/server/dist/embedded-blob-storage.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/server/dist/embedded-blob-storage-contract.d.ts"
-      ],
-      "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
-        "@byok-sdk/protocol",
-        "@cfworker/json-schema",
-        "zod"
-      ],
-      "lazyImports": [],
-      "thirdParty": [
-        "@cfworker/json-schema",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [],
-        "thirdParty": []
-      },
-      "codegen": [
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
     }
   },
   "@byok-sdk/watch-worker": {
@@ -5023,7 +4844,6 @@
         "node:path"
       ],
       "lazyImports": [
-        "#byok-mcp-hub-runtime",
         "#byok-pi-runtime-host"
       ],
       "thirdParty": [],
@@ -5066,7 +4886,6 @@
         "node:path"
       ],
       "lazyImports": [
-        "#byok-mcp-hub-runtime",
         "#byok-pi-runtime-host"
       ],
       "thirdParty": [],
@@ -5109,7 +4928,6 @@
         "node:path"
       ],
       "lazyImports": [
-        "#byok-mcp-hub-runtime",
         "#byok-pi-runtime-host"
       ],
       "thirdParty": [],
@@ -5125,98 +4943,6 @@
         "thirdParty": []
       },
       "codegen": []
-    }
-  },
-  "bin:byok-mcp-hub": {
-    "kind": "bin",
-    "policy": {
-      "purpose": "Task-bound MCP discovery and dispatch helper",
-      "budgetBytes": 79686,
-      "zod": true,
-      "codegen": true,
-      "nodeBuiltins": {
-        "workspace": true,
-        "thirdParty": true
-      },
-      "thirdParty": [
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ]
-    },
-    "facts": {
-      "target": "packages/client/dist/bin/byok-mcp-hub.js",
-      "conditions": [],
-      "types": [],
-      "bareImports": [
-        "#byok-mcp-hub-runtime",
-        "@byok-sdk/core/system-tool",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/client/validators/cf-worker",
-        "fs",
-        "node:child_process",
-        "node:crypto",
-        "node:events",
-        "node:fs",
-        "node:fs/promises",
-        "node:net",
-        "node:path",
-        "node:stream/promises",
-        "path"
-      ],
-      "lazyImports": [],
-      "thirdParty": [
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/core",
-        "eventsource",
-        "eventsource-parser",
-        "pkce-challenge",
-        "zod"
-      ],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [
-          "fs",
-          "node:child_process",
-          "node:crypto",
-          "node:events",
-          "node:fs",
-          "node:fs/promises",
-          "node:net",
-          "node:path",
-          "node:stream/promises",
-          "path"
-        ],
-        "thirdParty": [
-          "node:crypto"
-        ]
-      },
-      "codegen": [
-        {
-          "file": "@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs",
-          "line": 2594,
-          "rule": "Function constructor"
-        },
-        {
-          "file": "zod/v4/core/compile.js",
-          "line": 180,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/doc.js",
-          "line": 33,
-          "rule": "Function reference"
-        },
-        {
-          "file": "zod/v4/core/util.js",
-          "line": 228,
-          "rule": "Function reference"
-        }
-      ]
     }
   },
   "bin:byok-pi-durable": {
@@ -5301,8 +5027,6 @@
       "conditions": [],
       "types": [],
       "bareImports": [
-        "#byok-core-errors",
-        "@byok-sdk/core",
         "@byok-sdk/core/provider-model",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/core/system-tool",

@@ -8,24 +8,19 @@ import path from 'node:path';
 import { inspect } from 'node:util';
 import { serve } from '@hono/node-server';
 import {
-  deriveSealingKeyId,
   deviceProofSigningInput,
   parseDeviceProofEnvelope,
-  sealingKeyClaimCanonicalBytes,
-  type SealingPublicJwk,
 } from '@byok-sdk/core';
-import { PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION } from '@byok-sdk/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 // Sibling source by relative path, test-only (see fixtures/real-cloud.ts): the
 // client package gains no dependency on the hosted surface.
 import {
   authenticateDeviceProof,
-  createInMemoryByokCloud,
   DEVICE_IDENTITY_PROOF_KEY_EPOCH,
   DEVICE_IDENTITY_PROOF_KEY_ID,
   tenantId,
-  type InMemoryByokCloud,
 } from '../../../cloud/src/index';
+import { createSqliteByokCloud, type SqliteByokCloud } from '../../../server/src/__tests__/cloud/support/sqlite-cloud';
 import {
   createStoredDeviceProofSigner,
   DeviceProofSignerError,
@@ -60,12 +55,12 @@ async function tmpDir(prefix: string): Promise<string> {
 }
 
 interface HostedCloud {
-  readonly hosted: InMemoryByokCloud;
+  readonly hosted: SqliteByokCloud;
   readonly url: string;
 }
 
 async function startCloud(): Promise<HostedCloud> {
-  const hosted = createInMemoryByokCloud({ longPollHoldMs: 50, mailboxWake: createInProcessMailboxWake({ fallbackMs: 10 }) });
+  const hosted = createSqliteByokCloud({ longPollHoldMs: 50, mailboxWake: createInProcessMailboxWake({ fallbackMs: 10 }) });
   const server = await new Promise<{ http: HttpServer; url: string }>((resolve) => {
     const http = serve({ fetch: (request: Request) => hosted.cloud.fetch(request), port: 0, hostname: '127.0.0.1' }, (info) => {
       resolve({ http: http as unknown as HttpServer, url: `http://127.0.0.1:${info.port}` });
@@ -84,13 +79,6 @@ async function pairAgainst(cloud: HostedCloud, storeDir: string): Promise<Device
   const record = await auth.pair(code.code);
   await auth.stop();
   return record;
-}
-
-async function sealingClaimBody(): Promise<Uint8Array> {
-  const pair = await globalThis.crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
-  const jwk = await globalThis.crypto.subtle.exportKey('jwk', pair.publicKey);
-  const publicJwk: SealingPublicJwk = { kty: 'EC', crv: 'P-256', x: jwk.x as string, y: jwk.y as string };
-  return sealingKeyClaimCanonicalBytes({ version: 1, keyId: await deriveSealingKeyId(publicJwk), epoch: 1, publicJwk });
 }
 
 function pairedIdentity(status: Awaited<ReturnType<typeof readDeviceEnrollmentIdentity>>): DeviceEnrollmentIdentity {
@@ -114,14 +102,16 @@ async function seedLocal(storeDir: string, overrides: Partial<DeviceRecord> = {}
   return { record, publicKey: keys.publicKey };
 }
 
-const REGISTER_PATH = '/api/agent/devices/device-local/provider-sealing-key';
+const REGISTER_OPERATION = 'host-key.register';
+const REGISTER_BODY = new TextEncoder().encode('{"keyId":"key-1"}');
+const REGISTER_PATH = '/api/agent/devices/device-local/host-key';
 
 function registerRequest(body: Uint8Array, overrides: Partial<DeviceProofRequest> = {}): DeviceProofRequest {
   return {
     method: 'PUT',
     path: REGISTER_PATH,
-    operation: PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION,
-    resource: 'provider-sealing-key',
+    operation: REGISTER_OPERATION,
+    resource: 'host-key',
     requestId: 'register-1',
     body,
     ...overrides,
@@ -140,7 +130,7 @@ describe('readDeviceEnrollmentIdentity', () => {
     expect(DEVICE_ENROLLMENT_PROOF_KEY_EPOCH).toBe(DEVICE_IDENTITY_PROOF_KEY_EPOCH);
   });
 
-  it('matches the real cloud device row after pairing; enrollmentRevision is the decimal proof key epoch', async () => {
+  it('matches the real cloud device row after pairing', async () => {
     const cloud = await startCloud();
     const storeDir = await tmpDir('byok-host-identity-pair-');
     const record = await pairAgainst(cloud, storeDir);
@@ -154,9 +144,7 @@ describe('readDeviceEnrollmentIdentity', () => {
       deviceId: row.deviceId,
       proofKeyId: row.proofKeyId,
       proofKeyEpoch: row.proofKeyEpoch,
-      enrollmentRevision: String(row.proofKeyEpoch),
     });
-    expect(identity.enrollmentRevision).toMatch(/^(0|[1-9][0-9]*)$/);
     expect(await readDeviceEnrollmentStatus({ productId: PRODUCT, storeDir })).toEqual({ state: 'paired', deviceId: row.deviceId });
 
     // Re-pair on the same machine mints a new device id, so the identity tuple changes.
@@ -180,7 +168,6 @@ describe('readDeviceEnrollmentIdentity', () => {
       deviceId: 'device-local',
       proofKeyId: 'identity',
       proofKeyEpoch: 0,
-      enrollmentRevision: '0',
     });
     const serialized = JSON.stringify(paired);
     expect(serialized).not.toContain(record.devicePrivateKeyPem);
@@ -198,7 +185,7 @@ describe('readDeviceEnrollmentIdentity', () => {
 });
 
 describe('createStoredDeviceProofSigner', () => {
-  it('signs a sealing-key registration that the real cloud verifier accepts against the paired device row', async () => {
+  it('signs a host-defined operation that the real cloud verifier accepts against the paired device row', async () => {
     const cloud = await startCloud();
     const storeDir = await tmpDir('byok-host-signer-cloud-');
     const record = await pairAgainst(cloud, storeDir);
@@ -207,10 +194,10 @@ describe('createStoredDeviceProofSigner', () => {
       productId: PRODUCT,
       storeDir,
       identity,
-      operations: [PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION],
+      operations: [REGISTER_OPERATION],
     });
-    const body = await sealingClaimBody();
-    const request = registerRequest(body, { path: `/api/agent/devices/${record.deviceId}/provider-sealing-key` });
+    const body = REGISTER_BODY;
+    const request = registerRequest(body, { path: `/api/agent/devices/${record.deviceId}/host-key` });
     const envelope = await signer.sign(request);
 
     const deps = { devices: cloud.hosted.stores.devices, crypto: cloud.hosted.crypto, clock: cloud.hosted.clock };
@@ -218,7 +205,7 @@ describe('createStoredDeviceProofSigner', () => {
     const authenticated = await authenticateDeviceProof(envelope, binding, deps);
     expect(authenticated).toMatchObject({
       device: { tenantId: TENANT, productId: PRODUCT, deviceId: record.deviceId },
-      operation: PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION,
+      operation: REGISTER_OPERATION,
       keyId: identity.proofKeyId,
       keyEpoch: identity.proofKeyEpoch,
     });
@@ -239,10 +226,10 @@ describe('createStoredDeviceProofSigner', () => {
       productId: PRODUCT,
       storeDir,
       identity,
-      operations: [PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION],
+      operations: [REGISTER_OPERATION],
       clock: () => new Date('2026-09-28T08:00:00.000Z'),
     });
-    const body = await sealingClaimBody();
+    const body = REGISTER_BODY;
     const envelope = parseDeviceProofEnvelope(await signer.sign(registerRequest(body)));
 
     expect(envelope.protected).toMatchObject({
@@ -253,8 +240,8 @@ describe('createStoredDeviceProofSigner', () => {
       keyEpoch: 0,
       method: 'PUT',
       path: REGISTER_PATH,
-      operation: PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION,
-      resource: 'provider-sealing-key',
+      operation: REGISTER_OPERATION,
+      resource: 'host-key',
       bodySize: body.byteLength,
       issuedAt: '2026-09-28T08:00:00.000Z',
     });
@@ -265,7 +252,7 @@ describe('createStoredDeviceProofSigner', () => {
     // The signer object is only its frozen allowlist and a sign function.
     expect(Object.isFrozen(signer)).toBe(true);
     expect(Object.keys(signer).sort()).toEqual(['operations', 'sign']);
-    expect(signer.operations).toEqual([PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION]);
+    expect(signer.operations).toEqual([REGISTER_OPERATION]);
     expect(Object.isFrozen(signer.operations)).toBe(true);
     const pemBody = record.devicePrivateKeyPem.split('\n').filter((line) => line.length > 0 && !line.startsWith('-----')).join('');
     for (const surface of [
@@ -281,7 +268,7 @@ describe('createStoredDeviceProofSigner', () => {
     const storeDir = await tmpDir('byok-host-signer-allowlist-');
     await seedLocal(storeDir);
     const identity = pairedIdentity(await readDeviceEnrollmentIdentity({ productId: PRODUCT, storeDir }));
-    const signer = createStoredDeviceProofSigner({ productId: PRODUCT, storeDir, identity, operations: [PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION] });
+    const signer = createStoredDeviceProofSigner({ productId: PRODUCT, storeDir, identity, operations: [REGISTER_OPERATION] });
     const body = new TextEncoder().encode('{}');
 
     expect(await signerFailure(signer.sign(registerRequest(body, { operation: 'truth.write' })))).toBe('operation_not_allowed');
@@ -295,7 +282,7 @@ describe('createStoredDeviceProofSigner', () => {
     const storeDir = await tmpDir('byok-host-signer-fence-');
     await seedLocal(storeDir);
     const identity = pairedIdentity(await readDeviceEnrollmentIdentity({ productId: PRODUCT, storeDir }));
-    const operations = [PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION];
+    const operations = [REGISTER_OPERATION];
     const body = new TextEncoder().encode('{}');
 
     const stale = createStoredDeviceProofSigner({ productId: PRODUCT, storeDir, identity, operations });
@@ -323,7 +310,7 @@ describe('createStoredDeviceProofSigner', () => {
     const storeDir = await tmpDir('byok-host-signer-invalid-');
     await seedLocal(storeDir);
     const identity = pairedIdentity(await readDeviceEnrollmentIdentity({ productId: PRODUCT, storeDir }));
-    const operations = [PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION];
+    const operations = [REGISTER_OPERATION];
     const invalid = (build: () => unknown): string => {
       try {
         build();

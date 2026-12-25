@@ -25,7 +25,7 @@ assert.deepEqual(Object.fromEntries(Object.entries(sdkDistributionManifest.bins)
   Object.fromEntries(Object.entries(installedBins).sort()), 'every published bin has a role in sdkDistributionManifest.bins');
 console.log(`[release-pack] all ${Object.keys(installedBins).length} installed SDK bins are classified`);
 
-async function smokeMcpHub(command, args, context) {
+async function smokeMemoryMcp(command, args, context) {
   const child = spawn(command, [...args, context], { stdio: ['pipe', 'pipe', 'inherit'], timeout: 10_000 });
   const closed = once(child, 'close');
   // Observe a spawn failure even if stdout ends before the first request returns.
@@ -41,21 +41,18 @@ async function smokeMcpHub(command, args, context) {
     try {
       frame = JSON.parse(reply.value);
     } catch (cause) {
-      throw new Error(`byok-mcp-hub returned an invalid JSON-RPC frame for ${method}`, { cause });
+      throw new Error(`byok-agent-memory-mcp returned an invalid JSON-RPC frame for ${method}`, { cause });
     }
     assert.equal(frame.id, id);
-    return frame.result;
+    return frame;
   }
   try {
-    const initialized = await request(1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'packaging-smoke', version: '1' } });
-    assert.equal(initialized.serverInfo.name, 'byoktools');
+    const { result: initialized } = await request(1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'packaging-smoke', version: '1' } });
+    assert.equal(initialized.serverInfo.name, 'byok-agent-memory-mcp');
     child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-    assert.deepEqual((await request(2, 'tools/list')).tools.map(tool => tool.name), ['tool_search', 'call_tool']);
-    const search = await request(3, 'tools/call', { name: 'tool_search', arguments: { query: 'echo' } });
-    assert.equal(search.isError, true);
-    assert.match(search.content[0].text, /Attempt is inactive/);
-    const call = await request(4, 'tools/call', { name: 'call_tool', arguments: { server: 'fixture', tool: 'echo', arguments: {} } });
-    assert.equal(call.isError, true);
+    assert.deepEqual((await request(2, 'tools/list')).result.tools.map(tool => tool.name), ['memory_recall']);
+    const recall = await request(3, 'tools/call', { name: 'memory_recall', arguments: { path: 'notes.md' } });
+    assert.match(recall.error.message, /daemon is not running/);
     child.stdin.end();
     assert.deepEqual(await closed, [0, null]);
     assert.equal((await lines.next()).done, true, 'EOF must end protocol output');
@@ -85,14 +82,13 @@ writeFileSync(entry, [
 ].join('\n'));
 const work = realpathSync(mkdtempSync(path.join(tmpdir(), 'byok-packed-plugin-')));
 try {
-  const context = path.join(work, 'private hub context.json');
-  writeFileSync(context, JSON.stringify({ storeDir: work, productId: 'packaging-smoke', contextToken: 'synthetic-token', authorization: 'all',
-    binding: { catalogPath: path.join(work, 'catalog.json'), attemptId: 'fixture', launchCwd: work, mcpEnv: {}, mcpServers: {} },
-  }), { mode: 0o600 });
-  const installed = resolveSdkReservedHelperBin('mcp-hub');
-  await smokeMcpHub(installed.command, installed.args, context);
-  if (process.platform !== 'win32') await smokeMcpHub(path.resolve('node_modules/.bin/byok-mcp-hub'), [], context);
-  console.log('[release-pack] installed byok-mcp-hub handshakes, rejects calls without a catalog or proof, and exits at EOF');
+  const context = path.join(work, 'private helper context.json');
+  writeFileSync(context, JSON.stringify({ storeDir: work, productId: 'packaging-smoke', contextToken: 'synthetic-token',
+    mode: 'read', toolList: 'granted' }), { mode: 0o600 });
+  const installed = resolveSdkReservedHelperBin('agent-memory-mcp');
+  await smokeMemoryMcp(installed.command, installed.args, context);
+  if (process.platform !== 'win32') await smokeMemoryMcp(path.resolve('node_modules/.bin/byok-agent-memory-mcp'), [], context);
+  console.log('[release-pack] installed byok-agent-memory-mcp handshakes, rejects calls without a daemon, and exits at EOF');
   for (const format of ['esm', 'cjs']) {
     const outfile = path.join(work, format === 'esm' ? 'host.mjs' : 'host.cjs');
     const result = await build({ entryPoints: [entry], bundle: true, platform: 'node', format, target: 'node24', outfile,
@@ -111,8 +107,8 @@ try {
     const line = run.stdout.split('\n').find(row => row.startsWith(MARKER));
     assert.deepEqual(JSON.parse(line.slice(MARKER.length)), { server: 'function', paired: false, helperHost: true }, format);
     rmSync(scratch, { recursive: true, force: true });
-    const hosted = resolveSdkReservedHelperBin('mcp-hub', { mode: 'self-executable', executable: process.execPath, entry: outfile });
-    await smokeMcpHub(hosted.command, hosted.args, context);
+    const hosted = resolveSdkReservedHelperBin('agent-memory-mcp', { mode: 'self-executable', executable: process.execPath, entry: outfile });
+    await smokeMemoryMcp(hosted.command, hosted.args, context);
     console.log(`[release-pack] installed byokSdkPackaging ${format} bundle builds and runs (${sites.size} reviewed import.meta exemptions)`);
   }
 } finally {

@@ -3,7 +3,7 @@ dist/
 .turbo/
 .gstack/
 
-# examples/basic BYOK_STORE=sqlite persisted data (M3)
+# examples/basic persisted data
 examples/basic/data/
 
 # Local generated image assets

@@ -13,6 +13,7 @@ import {
   SKIP_DATAPLANE,
   SKIP_REASON,
 } from './support/dataplane';
+import { postgresHost } from './support/host';
 
 const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
 
@@ -35,6 +36,7 @@ if (SKIP_DATAPLANE) {
         const clock = createMutableClock();
         return {
           store: new PostgresActivityStore(scope.pool, clock),
+          host: () => postgresHost(scope.pool, clock),
           advanceTime: (ms) => clock.advance(ms),
         };
       },

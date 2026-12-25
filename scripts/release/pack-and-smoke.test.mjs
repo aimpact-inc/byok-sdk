@@ -160,7 +160,7 @@ test('release graph rejects dev-only declaration dependencies and off-train keys
     for (const name of readdirSync(path.join(repoRoot, '.archcontext/model/nodes'))) {
       if (name.endsWith('.yaml')) copy(`.archcontext/model/nodes/${name}`);
     }
-    copy('scripts/architecture/dependency-graph.mjs');
+    for (const name of ['dependency-graph.mjs', 'package-directions.mjs', 'package-homes.mjs', 'byok-rust-architecture.toml']) copy(`scripts/architecture/${name}`);
     copy('scripts/api-surface/module-scan.mjs');
     for (const name of ['official-pi-installation.mjs', 'official-pi-closure.json']) copy(`packages/client/src/adapters/pi/${name}`);
     copy('packages/client/src/lifecycle/upgrade-from.ts');

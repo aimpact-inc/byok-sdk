@@ -41,7 +41,7 @@ describe('dispatch target authority', () => {
   async function start() {
     const cloudFactory = vi.spyOn(cloudModule, 'createByokCloud');
     const storeFactory = vi.spyOn(storeModule, 'composeFacadeStores');
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS });
     const started = await startServer(instance);
     server = started.server;
     byok = instance;

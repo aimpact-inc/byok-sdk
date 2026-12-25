@@ -47,7 +47,7 @@ const codec: TaskRedactionCodec = {
   blobHashes: () => [],
 };
 
-describeSqlite('SQLite terminal-task archive, its activity log and its in-memory rows (#1120, #1113)', () => {
+describeSqlite('SQLite terminal-task archive, its activity log and its process-local rows (#1120, #1113)', () => {
   const directories: string[] = [];
   afterEach(() => {
     for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });

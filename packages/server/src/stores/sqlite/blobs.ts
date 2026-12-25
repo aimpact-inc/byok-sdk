@@ -9,7 +9,7 @@ import type {
 import { ByokCoreError, type Clock, type StorageReservation, type TenantId } from '@byok-sdk/core';
 import { byokBlobContentPath } from '@byok-sdk/protocol';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EmbeddedBlobAccess } from '../../embedded-blob-storage-contract.js';
+import type { EmbeddedBlobAccess } from '../../embedded-blob-access.js';
 import type { SqliteCoordinator } from './coordinator.js';
 import { putManifest, readManifest } from './objects.js';
 
@@ -80,12 +80,16 @@ export class SqliteCloudBlobStore implements CloudBlobStore {
 
   observeUpload(tenant: TenantId, blobId: string, reservation: StorageReservation): Promise<BlobObservation | undefined> {
     return this.registry.coordinator.run((db) => {
-      const row = db.prepare('SELECT * FROM blob WHERE blob_id = ?').get(blobId) as BlobRow | undefined;
+      // `length` of a stored BLOB comes from the row header: SQLite does not read the content.
+      const row = db.prepare(`SELECT tenant_id, reservation_id, content_hash, content_type, uploaded,
+        length(data) AS stored_bytes FROM blob WHERE blob_id = ?`).get(blobId) as
+        | Pick<BlobRow, 'tenant_id' | 'reservation_id' | 'content_hash' | 'content_type' | 'uploaded'> & { stored_bytes: number | null }
+        | undefined;
       if (
         row === undefined || row.tenant_id !== tenant || reservation.tenantId !== tenant ||
         row.reservation_id !== reservation.reservationId || row.content_hash !== reservation.contentHash || !row.uploaded
       ) return undefined;
-      return { observedByteSize: BigInt(row.data?.byteLength ?? 0), observedContentType: row.content_type };
+      return { observedByteSize: BigInt(row.stored_bytes ?? 0), observedContentType: row.content_type };
     });
   }
 
@@ -122,7 +126,9 @@ export class SqliteBlobContentProxy implements BlobContentProxy {
 
   writeContent(blobId: string, data: Uint8Array): Promise<BlobWriteResult> {
     return this.registry.coordinator.run(async (db) => {
-      const row = db.prepare('SELECT * FROM blob WHERE blob_id = ?').get(blobId) as BlobRow | undefined;
+      const row = db.prepare('SELECT content_hash, byte_size FROM blob WHERE blob_id = ?').get(blobId) as
+        | Pick<BlobRow, 'content_hash' | 'byte_size'>
+        | undefined;
       if (row === undefined) return { ok: false, reason: 'unknown blobId' };
       if (BigInt(data.length) !== BigInt(row.byte_size)) {
         return { ok: false, reason: `size mismatch: declared ${row.byte_size}, received ${data.length}` };

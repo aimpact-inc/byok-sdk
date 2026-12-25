@@ -9,7 +9,8 @@ import { randomUUID } from 'node:crypto';
 import { createTestKeychain } from '../../../scripts/testing/macos-keychain.mjs';
 const installRoot = path.resolve(process.argv[process.argv.indexOf('--install-root') + 1]);
 const load = (pkg, entry = 'index.js') => import(pathToFileURL(path.join(installRoot, 'node_modules', '@byok-sdk', pkg, 'dist', entry)).href);
-const { createInMemoryByokCloud, tenantId } = await load('cloud');
+const { tenantId } = await load('cloud');
+const { openSqliteByokCloud } = await import(pathToFileURL(path.join(installRoot, 'sqlite-cloud.mjs')).href);
 const client = await load('client');
 const adapters = await load('client', 'adapters/index.js');
 const root = realpathSync(mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'byok-pm-')));
@@ -18,7 +19,7 @@ const fixture = fileURLToPath(new URL('./fixtures/packed-cli-mcp-codex.mjs', imp
 const built = spawnSync('bun', ['build', '--compile', fixture, '--outfile', fakeCodex], { encoding: 'utf8' });
 assert.equal(built.status, 0, built.stderr);
 const tenant = tenantId('packed-cli-mcp');
-const { cloud, core } = createInMemoryByokCloud();
+const { cloud, core, close: closeStores } = openSqliteByokCloud(path.join(root, 'cloud.sqlite'));
 await core.quota.writeEntitlement(tenant, { version: 1n, hardLimitBytes: 10000000n, maxObjectBytes: 1000000n,
   maxInlineBytes: 1000000n, mailboxLimitBytes: 10000000n, retentionPolicyId: 'test' });
 const server = createServer(async (req, res) => {
@@ -113,5 +114,6 @@ try {
 } finally {
   if (previous.bin === undefined) delete process.env.BYOK_CODEX_BIN; else process.env.BYOK_CODEX_BIN = previous.bin;
   await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+  await closeStores();
   rmSync(root, { recursive: true, force: true });
 }

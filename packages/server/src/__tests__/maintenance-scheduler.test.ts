@@ -68,7 +68,7 @@ describe('maintenance scheduler', () => {
     vi.spyOn(storeModule, 'composeFacadeStores').mockImplementation(options => (composition = compose(options)));
     const productId = 'maintenance-one-day';
     const tenant = storeModule.serverTenantId(productId);
-    const server = createByokServer({ productId, longPollHoldMs: 10 });
+    const server = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId, longPollHoldMs: 10 });
     const records = vi.spyOn(composition.cloud.receipts, 'record');
     const http = await startServer(server);
     try {
@@ -126,7 +126,7 @@ describe('maintenance scheduler', () => {
     vi.restoreAllMocks();
   });
   it('emits a counts-only maintenance report and exposes no separate mailbox GC', async () => {
-    const server = createByokServer({ productId: 'maintenance-server' });
+    const server = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'maintenance-server' });
     const events = server.events.subscribe()[Symbol.asyncIterator]();
     const event = events.next();
     try {
@@ -146,6 +146,6 @@ describe('maintenance scheduler', () => {
     } finally { await server.close(); rmSync(path, { recursive: true, force: true }); }
   });
   it.each([{ intervalMs: 0 }, { policy: { mailboxAckedRetentionMs: 0n } }, { limit: 0 }])('rejects invalid construction before creating storage %s', maintenance => {
-    expect(() => createByokServer({ productId: 'invalid-maintenance', maintenance })).toThrow();
+    expect(() => createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'invalid-maintenance', maintenance })).toThrow();
   });
 });

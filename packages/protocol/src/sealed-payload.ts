@@ -1,15 +1,14 @@
 /**
- * Sealed payload on the hosted wire: v1 (#654 design §8.1, §8.3, §8.6) and
- * the v2 categories (#1045).
+ * Sealed payload on the hosted wire (#654 design §8.1, §8.3, §8.6; #1045).
  *
  * Sealed is a property of the payload, not a message type: each sealable
  * type's payload is a plaintext branch or a sealed branch. The sealed branch is
  * the plaintext fields without the ones one data category moves into the
  * ciphertext, plus a sealed member; its marker field is gated on
- * `sealed-payload-v1`, and the payload is strict, so a decoder that does not
+ * `sealed-content-v2`, and the payload is strict, so a decoder that does not
  * know the branch refuses the whole message. The Host reads only the sealed
  * member's outer fields. It checks the shape here:
- * version, suite, encodings, a legal padded length, and exactly one of inline
+ * version, suite, encodings, the length of the signature, a legal padded length, and exactly one of inline
  * `ciphertext` and `ciphertextRef`. Inline is the only legal form up to
  * {@link SEALED_INLINE_MAX_PADDED_LENGTH}; above it, the ciphertext is a blob.
  * So one content has one legal wire form, and two submissions compare by
@@ -30,8 +29,12 @@ import { SEALED_SPLIT_TABLE, isSealableMessageType, sealedMovedFields, type Seal
 export { SEALED_SPLIT_TABLE, isSealableMessageType, isSealedPayload, sealedMovedFields } from './sealed-split-table.js';
 export type { SealableMessageType, SealedDigestRule, SealedSplitEntry } from './sealed-split-table.js';
 
-export const SEALED_PAYLOAD_VERSION = 1;
-/** The only suite v1 admits. A new suite is a new constant and a new capability, never a parser branch. */
+/**
+ * The version of a sealed content. It is its own number, not the wire major:
+ * a new version replaces the old one together with its capability flag.
+ */
+export const SEALED_PAYLOAD_VERSION = 2;
+/** The only suite this version admits. A new suite is a new constant and a new capability, never a parser branch. */
 export const SEALED_PAYLOAD_SUITE = 'byok-sealed-v1.hkdf-sha256.aes-256-gcm';
 
 /**
@@ -45,7 +48,7 @@ export type SealedPayloadCategory = (typeof SEALED_PAYLOAD_CATEGORIES)[number];
  * Closed `task.decline` codes of a receiver that refuses sealed task input
  * (§8.3). They are plaintext: a device without the scope key cannot seal a
  * reason. A device sends them only to a server that advertised
- * `sealed-payload-v1`.
+ * `sealed-content-v2`.
  */
 export const SEALED_DECLINE_CODES = [
   'sealed_key_unavailable',
@@ -135,6 +138,7 @@ const ALIGNED_FRAME_LIMIT = 16 * 1024;
 const FRAME_ALIGNMENT = 256;
 const SALT_BYTES = 32;
 const NONCE_BYTES = 12;
+const SIGNATURE_BYTES = 64;
 
 function floorLog2(value: number): number {
   let exponent = 0;
@@ -177,10 +181,9 @@ const PositiveIntegerSchema = z.number().int().positive().max(Number.MAX_SAFE_IN
 /**
  * One sealed content (§8.1) of one category. The outer fields are what the
  * Host reads; the ciphertext is the padded frame plus the 16-byte AES-GCM tag.
- * A message type fixes its category, so its schema names it as a literal. An
- * inline-only content refuses a padded length above the inline maximum.
+ * A message type fixes its category, so its schema names it as a literal.
  */
-function sealedPayloadSchema<Category extends z.ZodType<SealedPayloadCategory>>(category: Category, inlineOnly = false) {
+function sealedPayloadSchema<Category extends z.ZodType<SealedPayloadCategory>>(category: Category) {
   return z
     .object({
       v: z.literal(SEALED_PAYLOAD_VERSION),
@@ -202,8 +205,10 @@ function sealedPayloadSchema<Category extends z.ZodType<SealedPayloadCategory>>(
       sender: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
       salt: base64UrlOf(SALT_BYTES),
       nonce: base64UrlOf(NONCE_BYTES),
-      paddedLength: PositiveIntegerSchema.refine(isLegalPaddedLength, 'must be a legal padded frame length within the v1 limit'),
+      paddedLength: PositiveIntegerSchema.refine(isLegalPaddedLength, 'must be a legal padded frame length within the limit'),
       contentMac: z.string().regex(/^hmac-sha256:[0-9a-f]{64}$/u),
+      /** The sender's ECDSA P-256 signature over the content. The receiver verifies it; the Host does not. */
+      sig: base64UrlOf(SIGNATURE_BYTES),
       ciphertext: z.string().optional(),
       /** The ciphertext blob. A presigned `url` is transport detail and never part of a sealed member. */
       ciphertextRef: BlobRefSchema.omit({ url: true }).strict().optional(),
@@ -212,10 +217,6 @@ function sealedPayloadSchema<Category extends z.ZodType<SealedPayloadCategory>>(
     .superRefine((sealed, ctx) => {
       const ciphertextLength = sealed.paddedLength + AEAD_TAG_BYTES;
       const inline = sealed.paddedLength <= SEALED_INLINE_MAX_PADDED_LENGTH;
-      if (inlineOnly && !inline) {
-        ctx.addIssue({ code: 'custom', path: ['paddedLength'], message: `an inline-only content has a padded length up to ${SEALED_INLINE_MAX_PADDED_LENGTH}` });
-        return;
-      }
       if (inline) {
         if (sealed.ciphertextRef !== undefined || sealed.ciphertext === undefined) {
           ctx.addIssue({ code: 'custom', path: ['ciphertext'], message: `a padded length up to ${SEALED_INLINE_MAX_PADDED_LENGTH} carries inline ciphertext only` });
@@ -241,12 +242,6 @@ export const SealedTaskInputSchema = sealedPayloadSchema(z.literal('task-input')
 export const SealedTaskOutputSchema = sealedPayloadSchema(z.literal('task-output'));
 /** The sealed member of an `agent.message.publish` (#1045 C2). */
 export const SealedAgentMessageSchema = sealedPayloadSchema(z.literal('agent-message'));
-/**
- * The sealed member of a memory projection (#1045 C4). It is inline only
- * (owner decision O2): the Host keeps one latest snapshot per Agent and holds
- * no ciphertext blob for it.
- */
-export const SealedMemoryProjectionSchema = sealedPayloadSchema(z.literal('memory-projection'), true);
 
 function isCanonicalCategoryList(categories: readonly string[]): boolean {
   return categories.every((category, index) => index === 0

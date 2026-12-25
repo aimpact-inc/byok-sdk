@@ -8,14 +8,10 @@ import { isMcpHttpServerConfig, type McpServerConfig, type McpToolsetConnection 
 import { lookupMcpConnection } from '../toolset-registry.js';
 import type { AgentRef } from '../../agent-home.js';
 import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_MESSAGE_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '../../sdk-reserved-mcp.js';
-import type { AgentMemoryMcpContext, McpHubContext, SdkReservedMcpContext } from '../../sdk-reserved-helper-context.js';
-import { MCP_HUB_SERVER_NAME } from '../../mcp/hub/protocol.js';
-import type { McpHubCatalogBinding } from '../../mcp/hub/catalog.js';
-import type { ToolAuthorizationGate } from '../../tool-authorization.js';
-import { startToolAuthorizationIpc } from '../../tool-authorization-ipc.js';
+import type { AgentMemoryMcpContext, SdkReservedMcpContext } from '../../sdk-reserved-helper-context.js';
 import { atomicWriteFile } from '../../util/atomic-write.js';
 import type { ExecutionScratch } from '../retention/scratch.js';
-import { freshHostToolsetContextToken, taskTearingDown, type AgentResultContext, type McpHubAttempt } from './support.js';
+import { freshHostToolsetContextToken, type AgentResultContext } from './support.js';
 import type { TaskRunner } from '../task-runner.js';
 import type { HostToolsetContextLookup, TaskRunnerDeps } from './deps.js';
 
@@ -123,13 +119,12 @@ export async function withHostToolsetContext(
   agentRef: AgentRef,
   scratch: ExecutionScratch,
   prepared: boolean,
-  search?: { readonly names: ReadonlySet<string>; readonly nonces: string[] },
 ): Promise<Readonly<Record<string, McpServerConfig>>> {
   // A re-offer of the same taskId must not leave the previous attempt's
   // nonces mintable: the old child is gone, so its tokens are authority
   // nobody holds any more.
   this['deleteHostToolsetContexts'](taskId);
-  const { servers, searchServers, toolsetIdByServer, taskContextServers } = resolved;
+  const { servers, toolsetIdByServer, taskContextServers } = resolved;
   // A declared server still gets a path when the device cannot serve the
   // lane. It names no file so requestTaskAssertion refuses explicitly.
   const available = this['deps'].hostTaskContextAvailable?.() === true;
@@ -147,13 +142,12 @@ export async function withHostToolsetContext(
     });
     tokens.add(contextToken);
     tokenByServer.set(serverName, contextToken);
-    if (search?.names.has(serverName)) search.nonces.push(contextToken);
   }
   // Every nonce is registered before the first write, so a cancel landing
   // during one revokes them all.
   if (tokens.size > 0) this['hostToolsetContextTokensByTask'].set(taskId, tokens);
   const injected: Record<string, McpServerConfig> = {};
-  for (const [serverName, server] of Object.entries({ ...servers, ...searchServers })) {
+  for (const [serverName, server] of Object.entries(servers)) {
     if (!taskContextServers.has(serverName) || isMcpHttpServerConfig(server)) {
       injected[serverName] = server;
       continue;
@@ -177,63 +171,10 @@ export async function withHostToolsetContext(
   return Object.freeze(injected);
 }
 
-export function mcpHubContextFile(scratch: ExecutionScratch): string {
-  return mcpContextFile(scratch, MCP_HUB_SERVER_NAME);
-}
-
-export async function sealMcpHub(
-  this: TaskRunner,
-  taskId: string,
-  scratch: ExecutionScratch,
-  launchCwd: string,
-  mcpServers: Readonly<Record<string, McpServerConfig>>,
-  mcpEnv: Readonly<Record<string, string>>,
-  innerNonces: readonly string[],
-  innerAttempts: true | undefined,
-): Promise<McpHubAttempt> {
-  const binding: McpHubCatalogBinding = Object.freeze({
-    attemptId: scratch.token,
-    catalogPath: path.join(scratch.sdkDir, 'mcp-hub-catalog.json'),
-    launchCwd, mcpServers, mcpEnv,
-  });
-  const file = mcpHubContextFile(scratch);
-  let authorization: Awaited<ReturnType<typeof startToolAuthorizationIpc>> | undefined;
-  let startupSignal: AbortSignal | undefined;
-  const contextToken = freshHostToolsetContextToken();
-  const isCurrent = (): boolean => this['mcpHubContextByToken'].get(contextToken) === attempt;
-  const attempt: McpHubAttempt = Object.freeze({
-    binding, innerAttempts,
-    isActive: () => this['mcpHubContextByToken'].get(contextToken) === attempt
-      && (startupSignal?.aborted === false || this['tasks'].get(taskId)?.mcpHub === attempt)
-      && !this['stoppingOffers'] && !taskTearingDown(this, taskId),
-    beginStart(signal: AbortSignal) { startupSignal = signal; },
-    async configureAuthorization(gate: ToolAuthorizationGate | undefined) {
-      authorization = gate === undefined ? undefined : await startToolAuthorizationIpc(gate);
-      if (!isCurrent()) {
-        attempt.closeAuthorization();
-        return;
-      }
-      const launchContext: McpHubContext = { ...context, authorization: authorization?.config ?? 'all' };
-      await writeMcpContextFile(file, launchContext);
-    },
-    closeAuthorization() {
-      void authorization?.close().catch(() => undefined);
-    },
-  });
-  this['mcpHubContextByToken'].set(contextToken, attempt);
-  this['mcpHubContextByTask'].set(taskId, contextToken);
-  const context: McpHubContext = {
-    storeDir: this['deps'].storeDir, productId: this['deps'].productId, contextToken, binding, innerNonces,
-  };
-  await writeMcpContextFile(file, context);
-  return attempt;
-}
-
 export type ResolvedMcpServers =
   | {
       ok: true;
       servers: Readonly<Record<string, McpServerConfig>>;
-      searchServers: Readonly<Record<string, McpServerConfig>>;
       connections: ReadonlyMap<string, McpToolsetConnection>;
       toolsetIdByServer: ReadonlyMap<string, string>;
       taskContextServers: ReadonlySet<string>;
@@ -250,7 +191,6 @@ export function resolveMcpServers(
     return { ok: false, reason: 'offer requires MCP toolsets, but this device has no local mcpToolsets registry' };
   }
   const servers = Object.create(null) as Record<string, McpServerConfig>;
-  const searchServers: Record<string, McpServerConfig> = Object.create(null);
   const toolsetIdByServer = new Map<string, string>();
   const connections = new Map<string, McpToolsetConnection>();
   const taskContextServers = new Set<string>();
@@ -266,8 +206,6 @@ export function resolveMcpServers(
     }
     const revision = snapshot.definitionRevisions.get(toolsetId);
     if (revision !== undefined) definitions[toolsetId] = revision;
-    const search = toolset.exposure === 'search';
-    const destination = search ? searchServers : servers;
     declaredServerNames.push(Object.keys(toolset.mcpServers));
     const collidingServerName = collidingMcpToolsetServerName(declaredServerNames);
     if (collidingServerName !== undefined) {
@@ -279,7 +217,7 @@ export function resolveMcpServers(
     for (const [serverName, server] of Object.entries(toolset.mcpServers)) {
       if ('connectionId' in server) {
         const connection = lookupMcpConnection(snapshot.resolveMcpConnection, toolsetId, serverName, server.connectionId);
-        if (!connection || search) {
+        if (!connection) {
           return { ok: false, reason: `required MCP toolset "${toolsetId}" has an unavailable Host connection` };
         }
         connections.set(serverName, connection);
@@ -287,20 +225,20 @@ export function resolveMcpServers(
         continue;
       }
       if (isMcpHttpServerConfig(server)) {
-        destination[serverName] = Object.freeze({
+        servers[serverName] = Object.freeze({
           type: 'http' as const,
           url: server.url,
           ...(server.headers ? { headers: Object.freeze({ ...server.headers }) } : {}),
         });
       } else {
         const env = 'env' in server && server.env !== undefined ? Object.freeze({ ...server.env }) : undefined;
-        destination[serverName] = Object.freeze({
+        servers[serverName] = Object.freeze({
           command: server.command,
           ...(server.args ? { args: Object.freeze([...server.args]) } : {}),
           ...(env ? { env } : {}),
         });
       }
-      if (!search && server.approveTools?.length) approvals[serverName] = Object.freeze([...server.approveTools]);
+      if (server.approveTools?.length) approvals[serverName] = Object.freeze([...server.approveTools]);
       toolsetIdByServer.set(serverName, toolsetId);
       if (!isMcpHttpServerConfig(server) && server.taskContext === true) taskContextServers.add(serverName);
     }
@@ -308,7 +246,7 @@ export function resolveMcpServers(
   if (toolsetIdByServer.size === 0) {
     return { ok: false, reason: 'required MCP toolsets resolved to no servers; refusing to run without tools' };
   }
-  return { ok: true, connections, servers: Object.freeze(servers), searchServers: Object.freeze(searchServers), toolsetIdByServer, taskContextServers,
+  return { ok: true, connections, servers: Object.freeze(servers), toolsetIdByServer, taskContextServers,
     definitionRevisions: Object.freeze(definitions),
     ...(Object.keys(approvals).length > 0 ? { mcpToolApprovals: Object.freeze(approvals) } : {}),
   };
@@ -338,7 +276,6 @@ export function closeTaskMcpGateway(this: TaskRunner, taskId: string): void {
  * refuses one.
  */
 export function revokeHostToolsetContexts(this: TaskRunner, taskId: string): void {
-  this['revokeMcpHubContext'](taskId);
   this['closeTaskMcpGateway'](taskId);
   const tokens = this['hostToolsetContextTokensByTask'].get(taskId);
   if (tokens === undefined) return;
@@ -350,9 +287,6 @@ export function revokeHostToolsetContexts(this: TaskRunner, taskId: string): voi
 
 /** Shutdown (contract §8.2(1)): no task on this device keeps a mintable context across it. */
 export function revokeAllHostToolsetContexts(this: TaskRunner): void {
-  for (const attempt of this['mcpHubContextByToken'].values()) attempt.closeAuthorization();
-  this['mcpHubContextByToken'].clear();
-  this['mcpHubContextByTask'].clear();
   for (const gateway of this['mcpGatewaysByTask'].values()) void gateway.close().catch(() => {});
   this['mcpGatewaysByTask'].clear();
   for (const entry of this['hostToolsetContextByToken'].values()) entry.state = 'revoked';
@@ -360,7 +294,6 @@ export function revokeAllHostToolsetContexts(this: TaskRunner): void {
 
 /** Task resource cleanup: drop the entries entirely, after which the refusal is `context_token_invalid`. */
 export function deleteHostToolsetContexts(this: TaskRunner, taskId: string): void {
-  this['revokeMcpHubContext'](taskId);
   this['closeTaskMcpGateway'](taskId);
   const tokens = this['hostToolsetContextTokensByTask'].get(taskId);
   if (tokens === undefined) return;
@@ -381,18 +314,4 @@ export function hostToolsetContext(this: TaskRunner, contextToken: string): Host
   if (entry === undefined) return { status: 'unknown' };
   if (entry.state !== 'active') return { status: 'revoked' };
   return { status: 'active', taskId: entry.taskId, agentRef: entry.agentRef, toolsetId: entry.toolsetId };
-}
-
-export function revokeMcpHubContext(this: TaskRunner, taskId: string): void {
-  const token = this['mcpHubContextByTask'].get(taskId);
-  if (token !== undefined) {
-    this['mcpHubContextByToken'].get(token)?.closeAuthorization();
-    this['mcpHubContextByToken'].delete(token);
-  }
-  this['mcpHubContextByTask'].delete(taskId);
-}
-
-/** Internal control socket proof. The token grants only this boolean read. */
-export function isMcpHubContextActive(this: TaskRunner, token: string): boolean {
-  return this['mcpHubContextByToken'].get(token)?.isActive() === true;
 }

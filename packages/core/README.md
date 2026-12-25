@@ -1,30 +1,32 @@
 # @byok-sdk/core
 
 Tenant-first platform contracts, branded identity types, store ports, device
-proof canonicalization, object/quota contracts, and in-memory reference stores.
+proof canonicalization, and object/quota contracts.
 This package is runtime-neutral: it has no Node built-in or protocol dependency.
 
 ```ts
-import { tenantId, InMemoryCoreStores } from '@byok-sdk/core';
+import { tenantId, type CoreStores } from '@byok-sdk/core';
 ```
 
 For connector setup, `authenticateDeviceAssertion()` verifies exact trusted
 issuer/product/audience bindings, derives the principal from the current device
 row, and consumes the JTI through an injected `DeviceAssertionReplayAuthority`.
-`InMemoryDeviceAssertionReplayAuthority` is the reference implementation; a
-hosted production composition must inject durable atomic storage. The assertion
+A hosted production composition must inject durable atomic storage, such as
+`PostgresDeviceAssertionReplayAuthority` of `@byok-sdk/cloud-dataplane`. The assertion
 authorizes one exchange only and is not a connector session or refresh token.
 
-Sealed payload v1 (#654) has its own subpath, so the root entry does not grow:
+Sealed payload (#654) has its own subpath, so the root entry does not grow:
 
 ```ts
 import { openSealedContent, sealContent } from '@byok-sdk/core/sealed-payload';
 ```
 
-It seals and opens one category of a payload, wraps a scope key to one member
+It seals, signs and opens one category of a payload, wraps a scope key to one member
 as a signed key package, and signs and verifies one member chain entry. The
-receivers return a typed failure for hostile input and do not throw. The wire
-does not carry sealed content yet; later #654 slices add it.
+receivers return a typed failure for hostile input and do not throw. A sealed
+content carries the signature of the member that sealed it. `openSealedContent`
+takes that member's signing key from the caller's verified member chain, and
+asks for the scope key only after the signature verified.
 
 ## SQLite snapshots
 

@@ -1,7 +1,8 @@
 /**
- * The runtime-neutral checks of the sealed-payload v1 vectors (#654 E1a).
+ * The runtime-neutral checks of the sealed-payload vectors (#654 E1a) and of
+ * the sealed contents, version 2.
  *
- * The caller passes the parsed golden file. Every vector goes through the core
+ * The caller passes the two parsed golden files. Every vector goes through the core
  * modules: byte outputs must equal the golden bytes, and each receiver must
  * return the expected typed failure for each hostile input. This file imports
  * nothing from `node:`, so the Node suite, the Bun probe and a later workerd
@@ -38,7 +39,7 @@ import {
   type OpenSealedContentInput,
   type SealedBinding,
   type SealedCategory,
-  type SealedContentHeaderV1,
+  type SealedContentHeaderV2,
   type SealedContentOpenFailure,
   type SealedScopePolicy,
 } from '../../sealed-payload/sealed-content';
@@ -82,10 +83,10 @@ export interface SealedVector {
   readonly maxContentLength: number;
   readonly salt: string;
   readonly nonce: string;
-  readonly header: SealedContentHeaderV1;
-  readonly aad: string;
-  readonly macInput: string;
-  /** Hex of the whole ciphertext, or only its SHA-256 for a large content. */
+  readonly header: SealedContentHeaderV2;
+  /** Hex of what the sender signs after the domain: AAD, salt, nonce and the SHA-256 of the ciphertext. */
+  readonly signed: string;
+  /** Base64url of the whole ciphertext, or only the hex of its SHA-256 for a large content. */
   readonly ciphertext?: string;
   readonly ciphertextSha256?: string;
 }
@@ -106,16 +107,17 @@ export interface BlobVector {
   readonly salt: string;
   readonly nonce: string;
   readonly params: SealedBlobParamsV1;
-  readonly aad: string;
+  /** `sha256:<hex>` of the ciphertext. */
+  readonly contentHash: string;
+  /** Base64url. A large blob has only its hash. */
   readonly ciphertext?: string;
-  readonly ciphertextSha256?: string;
 }
 
 /** A ciphertext that decrypts, but fails one receiver check after the AEAD. */
 export interface CraftedOpenVector {
   readonly name: string;
   readonly defect: 'content-mac' | 'padding-byte' | 'padded-length' | 'length-overflow' | 'non-canonical-json';
-  readonly header: SealedContentHeaderV1;
+  readonly header: SealedContentHeaderV2;
   readonly binding: SealedBinding;
   readonly sealing: SealedScopePolicy;
   readonly ciphertext: string;
@@ -131,7 +133,7 @@ export interface CraftedOpenVector {
 export interface PolicyOpenVector {
   readonly name: string;
   readonly defect: 'key-id' | 'category-not-sealed' | 'scope-id' | 'epoch-below' | 'categories-order' | 'not-after-format';
-  readonly header: SealedContentHeaderV1;
+  readonly header: SealedContentHeaderV2;
   readonly binding: SealedBinding;
   readonly sealing: SealedScopePolicy;
   readonly ciphertext: string;
@@ -189,13 +191,22 @@ export interface SealedPayloadVectors {
     readonly contentKeys: readonly { readonly salt: string; readonly contentKey: string }[];
   };
   readonly members: readonly VectorMember[];
+  readonly chain: readonly ChainVector[];
+  readonly chainFailures: readonly ChainFailureVector[];
+  readonly keyPackages: readonly KeyPackageVector[];
+}
+
+/**
+ * The parts of `golden/sealed-content-v2.json` that use the scope key and the
+ * members of {@link SealedPayloadVectors}. byok-rust owns that file
+ * (`crates/byok-wire/tests/golden/`); the copy here is byte-identical.
+ */
+export interface SealedContentVectors {
+  readonly note: string;
   readonly sealed: readonly SealedVector[];
   readonly blobs: readonly BlobVector[];
   readonly craftedOpenFailures: readonly CraftedOpenVector[];
   readonly policyOpenFailures: readonly PolicyOpenVector[];
-  readonly chain: readonly ChainVector[];
-  readonly chainFailures: readonly ChainFailureVector[];
-  readonly keyPackages: readonly KeyPackageVector[];
 }
 
 export interface VectorCheckCounts {
@@ -253,6 +264,16 @@ export async function importVectorPrivateKey(pair: VectorKeyPair, use: 'sign' | 
   );
 }
 
+/** The signature of a vector member over a header, binding and ciphertext, made without core's own signing. */
+export async function signVectorContent(
+  signer: VectorKeyPair, header: SealedContentHeaderV2, binding: SealedBinding, ciphertext: Uint8Array, domain = 'byok-sealed-content-v2\n',
+): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(ciphertext)));
+  const parts = [new TextEncoder().encode(domain), sealedContentAad(header, binding), decodeBase64Url(header.salt, 'salt'), decodeBase64Url(header.nonce, 'nonce'), hash];
+  const input = Uint8Array.from(parts.flatMap((part) => [...part]));
+  return encodeBase64Url(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, await importVectorPrivateKey(signer, 'sign') as Awaited<ReturnType<typeof crypto.subtle.importKey>>, input)));
+}
+
 function expectEqual(label: string, actual: unknown, expected: unknown): void {
   const a = typeof actual === 'string' ? actual : canonicalizeSealedJson(actual as JsonObject);
   const b = typeof expected === 'string' ? expected : canonicalizeSealedJson(expected as JsonObject);
@@ -261,6 +282,12 @@ function expectEqual(label: string, actual: unknown, expected: unknown): void {
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))));
+}
+
+function memberById(vectors: SealedPayloadVectors, memberId: string): VectorMember {
+  const found = vectors.members.find((candidate) => candidate.memberId === memberId);
+  if (found === undefined) throw new Error(`no vector member ${memberId}`);
+  return found;
 }
 
 function member(vectors: SealedPayloadVectors, name: string): VectorMember {
@@ -294,14 +321,15 @@ function flipByte(bytes: Uint8Array, index: number): Uint8Array {
   return out;
 }
 
-function headerRejections(header: SealedContentHeaderV1, binding: SealedBinding, otherMemberId: string): Rejection[] {
+function headerRejections(header: SealedContentHeaderV2, binding: SealedBinding, otherMemberId: string): Rejection[] {
   const failed = (label: string, value: unknown): Rejection => ({ label: `header ${label}`, header: value, expect: 'sealed_open_failed' });
   const listedOther = binding.categories.find((category) => category !== header.category);
   return [
-    failed('version', { ...header, v: 2 }),
+    failed('version', { ...header, v: 1 }),
     failed('suite', { ...header, suite: 'byok-sealed-v1.hkdf-sha256.aes-128-gcm' }),
     failed('extra field', { ...header, ciphertextRef: 'blob-1' }),
     failed('missing field', { ...header, contentMac: undefined }),
+    failed('missing signature', { ...header, sig: undefined }),
     failed('not an object', null),
     {
       label: 'header scope id',
@@ -445,17 +473,48 @@ async function checkScopeKey(vectors: SealedPayloadVectors): Promise<Uint8Array>
   return scopeKey;
 }
 
-async function checkSealed(vectors: SealedPayloadVectors, scopeKey: Uint8Array): Promise<number> {
+async function keyNotAskedFor(): Promise<never> {
+  throw new Error('a scope key was asked for before the signature verified');
+}
+
+/** The header of `input` signed by `signer`, or `undefined` when the header or the binding has no valid form. */
+async function resigned(input: OpenSealedContentInput, signer: VectorMember): Promise<SealedContentHeaderV2 | undefined> {
+  const header = input.header as SealedContentHeaderV2;
+  try {
+    return { ...header, sig: await signVectorContent(signer.signing, header, input.binding, input.ciphertext) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Everything but the signature or the sender's key is in order. */
+async function checkSignature(label: string, base: OpenSealedContentInput, vector: SealedVector, sender: VectorMember, other: VectorMember): Promise<number> {
+  const sign = (signer: VectorMember, domain?: string) => signVectorContent(signer.signing, vector.header, vector.binding, base.ciphertext, domain);
+  const flipped = encodeBase64Url(flipByte(decodeBase64Url(vector.header.sig, 'sig'), 63));
+  const cases: readonly (readonly [string, Partial<OpenSealedContentInput>])[] = [
+    ['signature byte', { header: { ...vector.header, sig: flipped } }],
+    ['signature of another member', { header: { ...vector.header, sig: await sign(other) } }],
+    ['signature without the domain', { header: { ...vector.header, sig: await sign(sender, '') } }],
+    ['key of another member', { senderSigningPublicJwk: publicJwk(other.signing) }],
+    ['signature and key of another member', { header: { ...vector.header, sig: await sign(other) }, senderSigningPublicJwk: publicJwk(other.signing) }],
+  ];
+  for (const [what, change] of cases) await expectOpenFailure(`${label} ${what}`, { ...base, ...change, scopeKey: keyNotAskedFor }, 'sealed_open_failed');
+  await expectOpenFailure(`${label} no scope key`, { ...base, scopeKey: async () => undefined }, 'sealed_key_unavailable');
+  return cases.length + 1;
+}
+
+async function checkSealed(vectors: SealedPayloadVectors, contents: SealedContentVectors, scopeKey: Uint8Array): Promise<number> {
   let rejections = 0;
-  for (const vector of vectors.sealed) {
+  for (const vector of contents.sealed) {
     const label = `sealed ${vector.name}`;
     const plaintext = vectorPlaintext(vector);
+    const sender = memberById(vectors, vector.sender);
     const sealed = await sealContentWithRandomness(
       {
         scopeKey,
         scope: vector.scope,
         chainHead: vector.chainHead,
-        sender: vector.sender,
+        sender: { signingPublicJwk: publicJwk(sender.signing), signingPrivateKey: await importVectorPrivateKey(sender.signing, 'sign') },
         category: vector.category,
         binding: vector.binding,
         plaintext,
@@ -463,10 +522,15 @@ async function checkSealed(vectors: SealedPayloadVectors, scopeKey: Uint8Array):
       },
       { salt: fromHex(vector.salt), nonce: fromHex(vector.nonce) },
     );
-    expectEqual(`${label} header`, sealed.header, vector.header);
-    if (vector.ciphertext !== undefined) expectEqual(`${label} ciphertext`, toHex(sealed.ciphertext), vector.ciphertext);
+    // WebCrypto draws a random ECDSA nonce, so only the signature differs from the vector.
+    expectEqual(`${label} header`, { ...sealed.header, sig: vector.header.sig }, vector.header);
+    if (vector.ciphertext !== undefined) expectEqual(`${label} ciphertext`, encodeBase64Url(sealed.ciphertext), vector.ciphertext);
     else expectEqual(`${label} ciphertext sha256`, await sha256Hex(sealed.ciphertext), vector.ciphertextSha256);
-    expectEqual(`${label} aad`, toHex(sealedContentAad(vector.header, vector.binding)), vector.aad);
+    expectEqual(
+      `${label} signed bytes`,
+      `${toHex(sealedContentAad(vector.header, vector.binding))}${vector.salt}${vector.nonce}${await sha256Hex(sealed.ciphertext)}`,
+      vector.signed,
+    );
     expectEqual(
       `${label} content mac`,
       await sealedContentMac({ scopeKey, category: vector.category, binding: vector.binding, plaintext }),
@@ -476,7 +540,8 @@ async function checkSealed(vectors: SealedPayloadVectors, scopeKey: Uint8Array):
     const base: OpenSealedContentInput = {
       header: vector.header,
       ciphertext: sealed.ciphertext,
-      scopeKey,
+      senderSigningPublicJwk: publicJwk(sender.signing),
+      scopeKey: async () => scopeKey,
       binding: vector.binding,
       sealing: vector.sealing,
       maxContentLength: vector.maxContentLength,
@@ -485,23 +550,39 @@ async function checkSealed(vectors: SealedPayloadVectors, scopeKey: Uint8Array):
     if (!opened.ok) throw new Error(`${label}: open failed with ${opened.reason}`);
     expectEqual(`${label} plaintext`, opened.plaintext, plaintext);
     expectEqual(`${label} verified header`, opened.header, vector.header);
+    const resealed = await openSealedContent({ ...base, header: sealed.header });
+    if (!resealed.ok) throw new Error(`${label}: a fresh signature does not verify`);
 
-    const otherMemberId = vectors.members.find((candidate) => candidate.memberId !== vector.sender)!.memberId;
+    const other = vectors.members.find((candidate) => candidate.memberId !== vector.sender)!;
+    rejections += await checkSignature(label, base, vector, sender, other);
     const contentLength = new TextEncoder().encode(canonicalizeSealedJson(plaintext)).byteLength;
     for (const rejection of [
-      ...headerRejections(vector.header, vector.binding, otherMemberId),
+      ...headerRejections(vector.header, vector.binding, other.memberId),
       ...bindingRejections(vector.category, vector.binding),
       ...sealingRejections(vector.sealing),
       ...ciphertextRejections(sealed.ciphertext, scopeKey, contentLength),
     ]) {
-      await expectOpenFailure(`${label} ${rejection.label}`, {
+      const { scopeKey: otherKey } = rejection;
+      const input: OpenSealedContentInput = {
+        ...base,
         header: 'header' in rejection ? rejection.header : base.header,
         ciphertext: rejection.ciphertext ?? base.ciphertext,
-        scopeKey: rejection.scopeKey ?? base.scopeKey,
+        scopeKey: otherKey === undefined ? base.scopeKey : async () => otherKey,
         binding: 'binding' in rejection ? rejection.binding as SealedBinding : base.binding,
         sealing: rejection.sealing ?? base.sealing,
         maxContentLength: rejection.maxContentLength ?? base.maxContentLength,
-      }, rejection.expect);
+      };
+      const signedPart = 'header' in rejection || 'binding' in rejection || rejection.ciphertext !== undefined;
+      // The sender signed none of these changes, so what the policy admits fails on the signature, before any key is asked for.
+      if (signedPart) {
+        const expected = rejection.expect === 'sealing_policy_mismatch' ? rejection.expect : 'sealed_open_failed';
+        await expectOpenFailure(`${label} ${rejection.label}`, { ...input, scopeKey: keyNotAskedFor }, expected);
+        rejections += 1;
+      }
+      // The sender signed the change too, so the later checks refuse it. A value with no canonical AAD cannot be signed.
+      const header = signedPart ? await resigned(input, sender) : input.header;
+      if (header === undefined) continue;
+      await expectOpenFailure(`${label} ${rejection.label}, signed`, { ...input, header }, rejection.expect);
       rejections += 1;
     }
   }
@@ -561,7 +642,7 @@ function blobRejections(vector: BlobVector, outer: SealedVector, otherMemberId: 
 
 interface BlobRejection {
   readonly label: string;
-  readonly header?: SealedContentHeaderV1;
+  readonly header?: SealedContentHeaderV2;
   readonly binding?: SealedBinding;
   readonly fieldPath?: string;
   readonly params?: unknown;
@@ -571,11 +652,11 @@ interface BlobRejection {
   readonly expect: SealedContentOpenFailure;
 }
 
-async function checkBlobs(vectors: SealedPayloadVectors, scopeKey: Uint8Array): Promise<number> {
+async function checkBlobs(vectors: SealedPayloadVectors, contents: SealedContentVectors, scopeKey: Uint8Array): Promise<number> {
   let rejections = 0;
-  for (const vector of vectors.blobs) {
+  for (const vector of contents.blobs) {
     const label = `blob ${vector.name}`;
-    const outer = vectors.sealed.find((candidate) => candidate.name === vector.outer);
+    const outer = contents.sealed.find((candidate) => candidate.name === vector.outer);
     if (outer === undefined) throw new Error(`${label}: no outer vector ${vector.outer}`);
     const bytes = vectorBlobBytes(vector);
     const sealed = await sealBlobWithRandomness(
@@ -593,9 +674,8 @@ async function checkBlobs(vectors: SealedPayloadVectors, scopeKey: Uint8Array): 
       { salt: fromHex(vector.salt), nonce: fromHex(vector.nonce) },
     );
     expectEqual(`${label} params`, sealed.params, vector.params);
-    if (vector.ciphertext !== undefined) expectEqual(`${label} ciphertext`, toHex(sealed.ciphertext), vector.ciphertext);
-    else expectEqual(`${label} ciphertext sha256`, await sha256Hex(sealed.ciphertext), vector.ciphertextSha256);
-    expectEqual(`${label} aad`, toHex(sealedBlobAad(outer.header, outer.binding, vector.params.paddedLength, vector.fieldPath)), vector.aad);
+    if (vector.ciphertext !== undefined) expectEqual(`${label} ciphertext`, encodeBase64Url(sealed.ciphertext), vector.ciphertext);
+    expectEqual(`${label} content hash`, sealed.contentHash, vector.contentHash);
 
     const base: OpenSealedBlobInput = {
       header: outer.header,
@@ -603,6 +683,7 @@ async function checkBlobs(vectors: SealedPayloadVectors, scopeKey: Uint8Array): 
       scopeKey,
       fieldPath: vector.fieldPath,
       params: vector.params,
+      contentHash: vector.contentHash,
       ciphertext: sealed.ciphertext,
       maxContentLength: vector.maxContentLength,
     };
@@ -630,13 +711,20 @@ async function checkBlobs(vectors: SealedPayloadVectors, scopeKey: Uint8Array): 
       list.push({ label: 'crafted padding byte', ciphertext: await craftedBlobCiphertext(scopeKey, vector, outer, padding), expect: 'sealed_open_failed' });
     }
     if (bytes.byteLength > 0) list.push({ label: 'content limit', maxContentLength: bytes.byteLength - 1, expect: 'sealed_open_failed' });
+    await expectBlobOpenFailure(`${label} other content hash`, { ...base, contentHash: `sha256:${'0'.repeat(64)}` }, 'sealed_open_failed');
+    rejections += 1;
     for (const rejection of list) {
+      if (rejection.ciphertext !== undefined) {
+        await expectBlobOpenFailure(`${label} ${rejection.label}, not the named ciphertext`, { ...base, ciphertext: rejection.ciphertext }, 'sealed_open_failed');
+        rejections += 1;
+      }
       await expectBlobOpenFailure(`${label} ${rejection.label}`, {
         header: 'header' in rejection ? rejection.header! : base.header,
         binding: 'binding' in rejection ? rejection.binding! : base.binding,
         scopeKey: rejection.scopeKey ?? base.scopeKey,
         fieldPath: 'fieldPath' in rejection ? rejection.fieldPath! : base.fieldPath,
         params: 'params' in rejection ? rejection.params : base.params,
+        contentHash: rejection.ciphertext === undefined ? base.contentHash : `sha256:${await sha256Hex(rejection.ciphertext)}`,
         ciphertext: rejection.ciphertext ?? base.ciphertext,
         maxContentLength: rejection.maxContentLength ?? base.maxContentLength,
       }, rejection.expect);
@@ -644,10 +732,13 @@ async function checkBlobs(vectors: SealedPayloadVectors, scopeKey: Uint8Array): 
     }
 
     // Domain separation: the blob does not open as an outer content, and an outer content does not open as a blob.
+    const asOuter = { ...outer.header, salt: vector.params.salt, nonce: vector.params.nonce, paddedLength: vector.params.paddedLength };
+    const sender = memberById(vectors, outer.sender);
     await expectOpenFailure(`${label} opened as an outer content`, {
-      header: { ...outer.header, salt: vector.params.salt, nonce: vector.params.nonce, paddedLength: vector.params.paddedLength },
+      header: { ...asOuter, sig: await signVectorContent(sender.signing, asOuter, outer.binding, sealed.ciphertext) },
       ciphertext: sealed.ciphertext,
-      scopeKey,
+      senderSigningPublicJwk: publicJwk(sender.signing),
+      scopeKey: async () => scopeKey,
       binding: outer.binding,
       sealing: outer.sealing,
       maxContentLength: vector.maxContentLength,
@@ -657,7 +748,8 @@ async function checkBlobs(vectors: SealedPayloadVectors, scopeKey: Uint8Array): 
       await expectBlobOpenFailure(`${label} outer content opened as a blob`, {
         ...base,
         params: { salt: outer.header.salt, nonce: outer.header.nonce, paddedLength: outer.header.paddedLength },
-        ciphertext: fromHex(outer.ciphertext),
+        contentHash: `sha256:${outer.signed.slice(-64)}`,
+        ciphertext: decodeBase64Url(outer.ciphertext, 'ciphertext'),
         maxContentLength: outer.maxContentLength,
       }, 'sealed_open_failed');
       rejections += 1;
@@ -666,12 +758,13 @@ async function checkBlobs(vectors: SealedPayloadVectors, scopeKey: Uint8Array): 
   return rejections;
 }
 
-async function checkOpenFailures(vectors: SealedPayloadVectors, scopeKey: Uint8Array): Promise<void> {
-  for (const vector of [...vectors.craftedOpenFailures, ...vectors.policyOpenFailures]) {
+async function checkOpenFailures(vectors: SealedPayloadVectors, contents: SealedContentVectors, scopeKey: Uint8Array): Promise<void> {
+  for (const vector of [...contents.craftedOpenFailures, ...contents.policyOpenFailures]) {
     await expectOpenFailure(`open failure ${vector.name}`, {
       header: vector.header,
-      ciphertext: fromHex(vector.ciphertext),
-      scopeKey,
+      ciphertext: decodeBase64Url(vector.ciphertext, 'ciphertext'),
+      senderSigningPublicJwk: publicJwk(memberById(vectors, vector.header.sender).signing),
+      scopeKey: async () => scopeKey,
       binding: vector.binding,
       sealing: vector.sealing,
       maxContentLength: vector.maxContentLength,
@@ -752,7 +845,7 @@ async function checkKeyPackages(vectors: SealedPayloadVectors, scopeKey: Uint8Ar
 }
 
 /** Run every vector check. Throws on the first mismatch. */
-export async function checkSealedPayloadVectors(vectors: SealedPayloadVectors): Promise<VectorCheckCounts> {
+export async function checkSealedPayloadVectors(vectors: SealedPayloadVectors, contents: SealedContentVectors): Promise<VectorCheckCounts> {
   checkNumbers(vectors);
   for (const { frameLength, paddedLength } of vectors.padding) {
     expectEqual(`padded length of ${frameLength}`, String(sealedPaddedLength(frameLength)), String(paddedLength));
@@ -767,9 +860,9 @@ export async function checkSealedPayloadVectors(vectors: SealedPayloadVectors): 
     expectEqual(`member id ${entry.name}`, await deriveMemberId(publicJwk(entry.signing)), entry.memberId);
   }
   const scopeKey = await checkScopeKey(vectors);
-  const sealedRejections = await checkSealed(vectors, scopeKey);
-  const blobRejectionCount = await checkBlobs(vectors, scopeKey);
-  await checkOpenFailures(vectors, scopeKey);
+  const sealedRejections = await checkSealed(vectors, contents, scopeKey);
+  const blobRejectionCount = await checkBlobs(vectors, contents, scopeKey);
+  await checkOpenFailures(vectors, contents, scopeKey);
   await checkChain(vectors);
   await checkChainFailures(vectors);
   await checkKeyPackages(vectors, scopeKey);
@@ -780,12 +873,12 @@ export async function checkSealedPayloadVectors(vectors: SealedPayloadVectors): 
     frames: vectors.frames.length,
     contentKeys: vectors.scopeKey.contentKeys.length,
     members: vectors.members.length,
-    sealed: vectors.sealed.length,
+    sealed: contents.sealed.length,
     sealedRejections,
-    blobs: vectors.blobs.length,
+    blobs: contents.blobs.length,
     blobRejections: blobRejectionCount,
-    craftedOpenFailures: vectors.craftedOpenFailures.length,
-    policyOpenFailures: vectors.policyOpenFailures.length,
+    craftedOpenFailures: contents.craftedOpenFailures.length,
+    policyOpenFailures: contents.policyOpenFailures.length,
     chain: vectors.chain.length,
     chainFailures: vectors.chainFailures.length,
     keyPackages: vectors.keyPackages.length,

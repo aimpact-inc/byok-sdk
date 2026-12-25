@@ -326,7 +326,6 @@ it('registers assertion-enabled toolsets and keeps approval prompts in the runne
   const taskServers = Object.values(reserved).flatMap(toolset => Object.keys(toolset.mcpServers));
   expect(taskServers.filter(name => ['agent-browser', 'agent-desktop', 'cua-driver'].includes(name))).toEqual([]);
   expect(reserved[BROWSER_TOOLSET_ID]).toEqual({
-    exposure: 'direct',
     mcpServers: {
       [BROWSER_TOOLSET_ID]: {
         command: '/app/host',
@@ -336,7 +335,6 @@ it('registers assertion-enabled toolsets and keeps approval prompts in the runne
     },
   });
   expect(reserved[DESKTOP_TOOLSET_ID]).toEqual({
-    exposure: 'direct',
     mcpServers: {
       [DESKTOP_TOOLSET_ID]: {
         command: '/app/host',
@@ -366,7 +364,7 @@ it('registers assertion-enabled toolsets and keeps approval prompts in the runne
 });
 
 it('checks signed reader assertions on the effects routes and refuses writer offers', async () => {
-  const server = createByokServer({ productId: PRODUCT_ID, hostMcpTaskContext: { enabled: true } });
+  const server = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, hostMcpTaskContext: { enabled: true } });
   try {
     const device = await pairEffectsDevice(server);
     await device.startTask('task-main');

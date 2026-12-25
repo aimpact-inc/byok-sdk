@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { createInMemoryByokCloud, tenantId } from '@byok-sdk/cloud';
+import { tenantId } from '@byok-sdk/cloud';
+import { createSqliteByokCloud } from '../../../packages/server/src/__tests__/cloud/support/sqlite-cloud';
 import { requiredReceiverCapabilities } from '@byok-sdk/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -27,7 +28,7 @@ const routineRef: RoutineRef = { routineId: 'routine-1', definitionVersion: 1, n
 const scopeKey = Uint8Array.from({ length: 32 }, (_, index) => index + 7);
 
 function template(tenant: string, instruction = 'Check the watchlist.') {
-  return sealRoutineTemplate({ tenantId: tenant, scopeKey, sealing, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` }, sender: 'A'.repeat(43),
+  return sealRoutineTemplate({ tenantId: tenant, scopeKey, sealing, chainHead: { seq: 1, hash: `sha256:${'a'.repeat(64)}` },
     routineRef, agentRef, instruction });
 }
 async function sealedInput(taskId: string, deviceId: string, tenant = 'tenant-k4'): Promise<SealedAgentExecutionInput> {
@@ -113,7 +114,7 @@ describe('a sealed frozen input (#953)', () => {
 
 describe('a sealed frozen input on the cloud (#953)', () => {
   async function sealedDevice() {
-    const { cloud, core, stores } = createInMemoryByokCloud();
+    const { cloud, core, stores } = createSqliteByokCloud();
     const tenant = tenantId('tenant-k4');
     await core.quota.writeEntitlement(tenant, { version: 1n, hardLimitBytes: 1_000_000_000n, maxObjectBytes: 100_000_000n, maxInlineBytes: 1_000_000n,
       mailboxLimitBytes: 100_000_000n, retentionPolicyId: 'test' });

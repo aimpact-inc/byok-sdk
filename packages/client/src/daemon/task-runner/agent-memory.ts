@@ -3,7 +3,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { RESIDENT_MEMORY_MAX_BYTES } from '@byok-sdk/protocol/constants';
-import { AgentMemoryService, appendAgentMemoryHomeAudit, compareAndSwapAgentMemoryHomeFile, isAgentMemorySecureFilesystemAvailable, observeAgentMemoryHomeFile, snapshotAndProjectAgentMemory, type AgentMemoryAuditWarning, type AgentMemoryTaskContext } from '../agent-memory.js';
+import { AgentMemoryService, appendAgentMemoryHomeAudit, compareAndSwapAgentMemoryHomeFile, isAgentMemorySecureFilesystemAvailable, observeAgentMemoryHomeFile, type AgentMemoryAuditWarning, type AgentMemoryTaskContext } from '../agent-memory.js';
 import type { AgentMemoryCommitHome } from '../agent-memory-commit.js';
 import { openAgentMemoryFilesystemHelper } from '../agent-memory-fs-helper.js';
 import type { ActiveTask } from './support.js';
@@ -99,19 +99,17 @@ export async function runMemoryOperation<T>(this: TaskRunner, contextToken: stri
   }
 }
 
-export async function quiesceAndSnapshotAgentMemory(this: TaskRunner, active: ActiveTask): Promise<void> {
+export async function quiesceAgentMemory(this: TaskRunner, active: ActiveTask): Promise<void> {
   if (!isAgentMemorySecureFilesystemAvailable(this['deps'].resolveAgentMemoryFilesystemHelperBin !== undefined)) return;
   if (this['deps'].tenantId === undefined) {
-    console.error(`[byok/client] Agent memory quiescent snapshot skipped for ${active.taskId}: exact tenant context is unavailable`);
+    console.error(`[byok/client] Agent memory quiescence skipped for ${active.taskId}: exact tenant context is unavailable`);
     return;
   }
   this['memoryClosingTasks'].add(active.taskId);
   try {
     await Promise.allSettled([...this['memoryInFlightByTask'].get(active.taskId) ?? []]);
-    // A failure skips the projection, so a failed task's writes never reach the
-    // Host. The lease still goes, and the next one settles the copy.
-    const settled = active.agentMemoryCommit !== true
-      || await settleAgentMemoryCommitCopy.call(this, active.taskId, active.agentBinding.lease);
+    // After a failure the lease still goes, and the next one settles the copy.
+    if (active.agentMemoryCommit === true) await settleAgentMemoryCommitCopy.call(this, active.taskId, active.agentBinding.lease);
     const context = await this['bindAgentMemoryFilesystem']({
       taskId: active.taskId,
       tenantId: this['deps'].tenantId,
@@ -124,12 +122,10 @@ export async function quiesceAndSnapshotAgentMemory(this: TaskRunner, active: Ac
       homeIdentity: active.agentBinding.lease.homeIdentity,
     });
     await restoreResidentMemory(context, active.residentMemoryStart);
-    if (settled) await snapshotAndProjectAgentMemory(context, this['deps'].agentMemoryHostedProjection, this['deps'].sealedTasks);
   } catch (error) {
-    // Projection never becomes a second task-terminal authority. A failed
-    // snapshot/upload is observable locally and preserves the raw home plus
-    // any already-appended redacted outbox record for later replay.
-    console.error(`[byok/client] Agent memory quiescent snapshot failed for ${active.taskId}: ${errorMessage(error)}`);
+    // Memory never becomes a second task-terminal authority: a failure is
+    // observable locally and leaves the raw home as it is.
+    console.error(`[byok/client] Agent memory quiescence failed for ${active.taskId}: ${errorMessage(error)}`);
   } finally {
     await this['closeAgentMemoryFilesystem'](active.taskId);
   }
@@ -138,8 +134,7 @@ export async function quiesceAndSnapshotAgentMemory(this: TaskRunner, active: Ac
 /**
  * The one memory write the SDK makes itself (#1439): a writer Attempt that left
  * `MEMORY.md` over the limit gets that file back as it started. The runtime has
- * stopped and in-flight memory operations have drained, so the projection after
- * this sees the restored file; the terminal already reported the written size.
+ * stopped and in-flight memory operations have drained; the terminal already reported the written size.
  * `notes/` stay as they are. A failed compare-and-swap leaves the file for the
  * next fresh task to refuse, and is audited, not retried.
  */

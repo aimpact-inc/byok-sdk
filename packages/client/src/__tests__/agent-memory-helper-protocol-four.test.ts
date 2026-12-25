@@ -101,8 +101,7 @@ import { composeStartRunnerDeps } from '../daemon/create-daemon/start-runner';
 import { setHelloCapability } from '../daemon/create-daemon/presence';
 import type { DaemonScope } from '../daemon/create-daemon/scope';
 import type { StartRun } from '../daemon/create-daemon/start-run';
-import type { AgentMemoryIntentTransport } from '@byok-sdk/protocol/agent-memory';
-import { AGENT_MEMORY_INTENT_CAPABILITY, AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/protocol';
+import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/protocol';
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
 const arch = Object.getOwnPropertyDescriptor(process, 'arch')!;
@@ -261,14 +260,10 @@ describe('recoverable daemon memory proof (#2200)', () => {
     if (existingRoot === undefined) roots.push(root);
     const abort = new AbortController();
     const refreshHello = vi.fn();
-    const acquire = vi.fn(async () => { throw new Error('controlled home unavailable'); });
-    const fetch = vi.fn(async () => { throw new Error('controlled Host unavailable'); });
-    // SAFETY: these tests reject before a Host response or acquired home is needed.
-    const transport = { fetch } as unknown as AgentMemoryIntentTransport;
     // SAFETY: each test supplies the scope members its composition paths read.
     const selected = {
-      config: { agentHome: { hostStorageRoot: root }, agentMemoryIntents: transport, serverUrl: 'http://localhost', productId: 'proof-test' },
-      agentHomeManager: { layout: { hostRootInput: () => root }, supportsTaskFreeProjection: () => false, acquire },
+      config: { agentHome: { hostStorageRoot: root }, serverUrl: 'http://localhost', productId: 'proof-test' },
+      agentHomeManager: { layout: { hostRootInput: () => root }, supportsTaskFreeProjection: () => false },
       resolveAgentMemoryFilesystemHelperBin: () => path.resolve('helper'),
       daemonState: { blobLifecycleAbort: abort, helloCapabilities: [], connection: { refreshHello } },
       effectiveConfig: { runtimes: [] },
@@ -276,11 +271,11 @@ describe('recoverable daemon memory proof (#2200)', () => {
     } as unknown as DaemonScope;
     Object.assign(selected, { setHelloCapability: (flag: Parameters<typeof setHelloCapability>[1], wanted: boolean) => setHelloCapability(selected, flag, wanted) });
     await initializeAgentMemoryBackend(selected);
-    return { selected, abort, refreshHello, fetch, acquire, root };
+    return { selected, abort, refreshHello, root };
   }
   function lanes(selected: DaemonScope) {
     // SAFETY: only the fields used by lane composition and the supplied runner callbacks are needed.
-    const run = { record: { tenantId: 'tenant', deviceId: 'device' }, sealedRun: {}, runtimes: [], harnesses: [], agentMemoryBackend: undefined, agentMemoryIntentBackend: undefined } as unknown as StartRun;
+    const run = { record: { tenantId: 'tenant', deviceId: 'device' }, sealedRun: {}, runtimes: [], harnesses: [], agentMemoryBackend: undefined } as unknown as StartRun;
     const result = composeStartLanes(selected, run);
     const { deps } = composeStartRunnerDeps(selected, { ...run, ...result, sendEnvelope: vi.fn(), withReplyTransition: async work => work(), recordReplyState: vi.fn(), awaitClaimSettlement: vi.fn() });
     return { ...result, deps };
@@ -301,8 +296,8 @@ describe('recoverable daemon memory proof (#2200)', () => {
     expect(agentMemoryBackendProof(selected).backend).toBeUndefined();
     expect(wire.budgets).toEqual([60_000]);
   }
-  it.each(['root', 'open'] as const)('keeps a %s timeout unproven, then recovers both live lanes and refreshes hello', async kind => {
-    const { selected, abort, refreshHello, fetch, acquire } = await scope();
+  it.each(['root', 'open'] as const)('keeps a %s timeout unproven, then recovers the live lane and refreshes hello', async kind => {
+    const { selected, abort, refreshHello } = await scope();
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     wire.deferBarrier = kind === 'root';
     wire.hangOpen = kind === 'open';
@@ -311,22 +306,15 @@ describe('recoverable daemon memory proof (#2200)', () => {
     await vi.waitFor(() => expect(kind === 'root' ? wire.barriers.length : wire.requests.length).toBeGreaterThan(0));
     await vi.advanceTimersByTimeAsync(60_000);
     expect(agentMemoryBackendProof(selected).status).toBe('unproven');
-    const notice = { intentId: 'intent', agentRef: { agentId: 'agent', profileRevision: 'p1' } };
     expect(live.deps.agentMemoryCommit).toBeUndefined();
-    await expect(live.processAgentMemoryIntentNotice(notice)).rejects.toMatchObject({ reason: 'filesystem_unavailable' });
-    expect(fetch).not.toHaveBeenCalled();
-    expect(acquire).not.toHaveBeenCalled();
-    expect(live.capabilities).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
+    expect(live.capabilities).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
     wire.deferBarrier = false;
     wire.hangOpen = false;
     await vi.advanceTimersByTimeAsync(1_000);
     await vi.waitFor(() => expect(agentMemoryBackendProof(selected).status).toBe('proven'));
     expect(live.deps.agentMemoryCommit).toBeDefined();
-    expect(live.capabilities).toContain(AGENT_MEMORY_INTENT_CAPABILITY);
     expect(live.capabilities).toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
     expect(refreshHello).toHaveBeenCalledTimes(1);
-    await expect(live.processAgentMemoryIntentNotice(notice)).rejects.toMatchObject({ reason: 'local_io_failed' });
-    expect(acquire).toHaveBeenCalledTimes(1);
     expect(log.mock.calls).toEqual([['[byok/client] agent memory backend unproven'], ['[byok/client] agent memory backend recovered']]);
     abort.abort();
     expect(vi.getTimerCount()).toBe(0);
@@ -532,28 +520,25 @@ describe('recoverable daemon memory proof (#2200)', () => {
     return fixture;
   }
 
-  it.each(['ENOENT', 'EACCES'])('configured intents preserve the original startup helper error %s', async code => {
-    const { selected } = await startupScope();
-    const failure = Object.assign(new Error('helper configuration invalid'), { code });
-    Object.assign(selected, { resolveAgentMemoryFilesystemHelperBin: () => { throw failure; } });
-    await expect(openStartRun(selected, 0)).rejects.toBe(failure);
-    expect(wire.commands).toEqual([]);
-    expect(agentMemoryBackendProof(selected).backend).toBeUndefined();
-  });
-
-  it('configured intents fail startup when a verified helper is not executable', async () => {
+  it('a start withholds the proof when a verified helper is not executable', async () => {
     const { selected } = await startupScope();
     const failure = Object.assign(new Error('helper executable permission denied'), { code: 'EACCES' });
     vi.mocked(fs.access).mockRejectedValueOnce(failure);
-    await expect(openStartRun(selected, 0)).rejects.toBe(failure);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await openStartRun(selected, 0))?.agentMemoryBackend).toBeUndefined();
+    expect(agentMemoryBackendProof(selected).status).toBe('refused');
+    expect(log).toHaveBeenCalledWith('[byok/client] agent memory backend refused: EACCES');
     expect(fs.access).toHaveBeenLastCalledWith(path.resolve('helper'), constants.X_OK);
     expect(wire.commands).toEqual([]);
   });
 
-  it('configured intents fail startup on an invalid canonical helper root', async () => {
+  it('a start withholds the proof on an invalid canonical helper root', async () => {
     const { selected, root } = await startupScope();
     Object.assign(selected.agentHomeManager!.layout, { hostRootInput: () => path.join(root, 'missing') });
-    await expect(openStartRun(selected, 0)).rejects.toMatchObject({ code: 'ENOENT' });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await openStartRun(selected, 0))?.agentMemoryBackend).toBeUndefined();
+    expect(agentMemoryBackendProof(selected).status).toBe('refused');
+    expect(log).toHaveBeenCalledWith('[byok/client] agent memory backend refused: ENOENT');
     expect(wire.commands).toEqual([]);
   });
 
@@ -564,15 +549,15 @@ describe('recoverable daemon memory proof (#2200)', () => {
     await openStartRun(selected, 0);
     const first = lanes(selected);
     await vi.waitFor(() => expect(agentMemoryBackendProof(selected).status).toBe('refused'));
-    expect(first.capabilities).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
+    expect(first.capabilities).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
     selected.daemonState.blobLifecycleAbort!.abort();
     expect(agentMemoryBackendProof(selected).status).toBeUndefined();
     wire.barrierError = null; wire.barrierStderr = '';
     const restarted = await openStartRun(selected, 0);
     expect(restarted?.agentMemoryBackend).toBeUndefined();
     const second = lanes(selected);
-    expect(second.capabilities).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
-    await vi.waitFor(() => expect(second.capabilities).toContain(AGENT_MEMORY_INTENT_CAPABILITY));
+    expect(second.capabilities).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
+    await vi.waitFor(() => expect(second.capabilities).toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY));
     expect(agentMemoryBackendProof(selected).status).toBe('proven');
     expect(wire.barriers).toHaveLength(2);
     selected.daemonState.blobLifecycleAbort!.abort();
@@ -583,15 +568,15 @@ describe('recoverable daemon memory proof (#2200)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await openStartRun(selected, 0);
     const first = lanes(selected);
-    await vi.waitFor(() => expect(first.capabilities).toContain(AGENT_MEMORY_INTENT_CAPABILITY));
+    await vi.waitFor(() => expect(first.capabilities).toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY));
     selected.daemonState.blobLifecycleAbort!.abort();
     wire.barrierError = new Error('new volume unsupported'); wire.barrierStderr = 'root_barrier_unsupported';
     const restarted = await openStartRun(selected, 0);
     expect(restarted?.agentMemoryBackend).toBeUndefined();
     const second = lanes(selected);
-    expect(second.capabilities).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
+    expect(second.capabilities).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
     await vi.waitFor(() => expect(agentMemoryBackendProof(selected).status).toBe('refused'));
-    expect(second.capabilities).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
+    expect(second.capabilities).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
     expect(wire.barriers).toHaveLength(2);
     selected.daemonState.blobLifecycleAbort!.abort();
   });
@@ -601,12 +586,12 @@ describe('recoverable daemon memory proof (#2200)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await openStartRun(selected, 0);
     const first = lanes(selected);
-    await vi.waitFor(() => expect(first.capabilities).toContain(AGENT_MEMORY_INTENT_CAPABILITY));
+    await vi.waitFor(() => expect(first.capabilities).toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY));
     selected.daemonState.blobLifecycleAbort!.abort();
     const failure = Object.assign(new Error('helper removed'), { code: 'ENOENT' });
     Object.assign(selected, { resolveAgentMemoryFilesystemHelperBin: () => { throw failure; } });
-    await expect(openStartRun(selected, 0)).rejects.toBe(failure);
-    expect(agentMemoryBackendProof(selected).backend).toBeUndefined();
+    expect((await openStartRun(selected, 0))?.agentMemoryBackend).toBeUndefined();
+    expect(agentMemoryBackendProof(selected)).toMatchObject({ status: 'refused', backend: undefined });
   });
 
   it.each(['SIGTERM', 'SIGKILL'] as const)('root-barrier external %s stays unproven and reports its signal', async signal => {
@@ -711,7 +696,6 @@ describe('recoverable daemon memory proof (#2200)', () => {
     expect(run?.agentMemoryBackend).toBeUndefined();
     const live = lanes(selected);
     await vi.waitFor(() => expect(wire.barriers).toHaveLength(1));
-    expect(live.capabilities).not.toContain(AGENT_MEMORY_INTENT_CAPABILITY);
     expect(live.capabilities).not.toContain(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(opened).toBe(true);

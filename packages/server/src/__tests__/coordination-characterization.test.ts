@@ -130,11 +130,11 @@ describe('WP3B Step 0: coordination characterization (public surface, long-poll 
     server = undefined;
   });
 
-  async function start(opts: Parameters<typeof createByokServer>[0] = { productId: PRODUCT_ID }): Promise<{
+  async function start(opts: Omit<Parameters<typeof createByokServer>[0], 'storage'> = { productId: PRODUCT_ID }): Promise<{
     byok: ByokServer;
     baseUrl: string;
   }> {
-    const instance = createByokServer({ longPollHoldMs: SHORT_HOLD_MS, ...opts });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: SHORT_HOLD_MS, ...opts });
     const started = await startHttpOnlyServer(instance);
     server = started.server;
     byok = instance;

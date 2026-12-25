@@ -1,9 +1,9 @@
 /** Both the SDK contract and the npm comparison write this into a disposable OpenCode home. */
-export function openCodeFixtureConfig(baseURL: string, model: string, bash: 'allow' | 'ask' | 'deny', denyMcp = false) {
+export function openCodeFixtureConfig(baseURL: string, model: string, bash: 'allow' | 'ask' | 'deny') {
   return {
     $schema: 'https://opencode.ai/config.json',
     autoupdate: false,
-    permission: { bash, edit: bash, ...(denyMcp ? { alpha_submit_result: 'deny', 'alpha.submit_result': 'deny' } : {}) },
+    permission: { bash, edit: bash },
     share: 'disabled',
     model: `loopback/${model}`,
     small_model: `loopback/${model}`,

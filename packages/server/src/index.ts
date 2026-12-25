@@ -31,8 +31,6 @@ import {
   replayTimeline,
   type ByokCloud,
   type AgentExecutionInput,
-  type AgentMemoryIntentNoticeInput,
-  type EnqueuedAgentControl,
   type EnqueuedOffer,
   type InboundRefusalReason,
   type PairingCodeInfo,
@@ -255,8 +253,6 @@ export interface ByokServer {
   requestAgentContentRead(input: AgentContentReadRequest): Promise<void>;
   /** Enqueue one task-free, exact-device Agent-home projection. */
   enqueueAgentHomeProjection(input: AgentHomeProjectionRequest): Promise<AgentHomeProjectionStatusReadback>;
-  /** Enqueue a content-free, capability-gated memory intent notice for this server's tenant. Approval and completion remain Host-owned. */
-  enqueueAgentMemoryIntentNotice(deviceId: string, input: AgentMemoryIntentNoticeInput): Promise<EnqueuedAgentControl>;
   /** Durable desired-state and terminal-outcome readback for one exact device-and-Agent request. */
   readAgentHomeProjection(
     deviceId: string,
@@ -431,11 +427,14 @@ export interface ByokServer {
  * one, an in-process notification relay, and the observability an embedder used
  * to get from the hub.
  *
- * State is in-memory by default. Explicit SQLite mode persists approval timelines, request receipts, the device directory and six
+ * The SQLite file of `storage` persists approval timelines, request receipts, the device directory and six
  * coordination interfaces whose contracts cross a process restart; all other
- * ports remain process-local.
+ * ports are process-local, and a restart loses them.
  */
 export function createByokServer(opts: CreateByokServerOptions): ByokServer {
+  if (opts.storage?.kind !== 'sqlite') {
+    throw new TypeError("createByokServer requires the `storage` option: { kind: 'sqlite', path }.");
+  }
   const policy = resolveRetentionPolicy(opts.maintenance?.policy);
   const maintenanceIntervalMs = opts.maintenance?.intervalMs ?? DEFAULT_MAINTENANCE_INTERVAL_MS;
   assertMaintenanceInterval(maintenanceIntervalMs);
@@ -460,7 +459,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
   const composition = composeFacadeStores({
     tenant,
     maxBlobSizeBytes,
-    ...(opts.storage === undefined ? {} : { storage: opts.storage }),
+    storage: opts.storage,
     ...(opts.rateLimit === undefined ? {} : { rateLimit: opts.rateLimit }),
     presenceTtlMs,
     ...(opts.wake === undefined ? {} : { wake: opts.wake }),
@@ -726,7 +725,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
       cloud,
       readInputImages,
       readState: readTaskState,
-      readResult: async (id) => toTaskResult(await readTerminal(id)),
+      readResult: (id) => track(readTerminal(id).then(toTaskResult)),
     });
   }
 
@@ -811,10 +810,6 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
     ): Promise<AgentHomeProjectionStatusReadback> {
       const payload = AgentHomeProjectionPayloadSchema.parse(input.payload);
       return (await cloud.enqueueAgentHomeProjection(tenant, input.deviceId, payload)).status;
-    },
-
-    enqueueAgentMemoryIntentNotice(deviceId, input) {
-      return cloud.enqueueAgentMemoryIntentNotice(tenant, deviceId, input);
     },
 
     readAgentHomeProjection,
@@ -948,7 +943,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
 
     egress: {
       async get(deviceId: string, agentRef: AgentRef, eventId: string): Promise<AgentEgressReceipt | undefined> {
-        const record = await cloud.readAgentEgress(tenant, deviceId, agentRef, eventId);
+        const record = await cloud.readAgentEgress(tenant, deviceId, AgentRefSchema.parse(agentRef), eventId);
         return record === undefined
           ? undefined
           : {

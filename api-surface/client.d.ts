@@ -8,9 +8,7 @@
 //   AGENT_CONTENT_READ_CAPABILITIES -> dist/daemon/agent-content-read.d.ts
 //   AGENT_HOME_PROJECTION_STATE_FILE -> dist/agent-home.d.ts
 //   AGENT_MEMORY_AUDIT_FILENAME -> dist/daemon/agent-memory.d.ts
-//   AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS -> dist/daemon/agent-memory-intent.d.ts
 //   AGENT_MEMORY_MCP_SERVER_NAME -> dist/sdk-reserved-mcp.d.ts
-//   AGENT_MEMORY_OUTBOX_FILENAME -> dist/daemon/agent-memory.d.ts
 //   AGENT_PAYLOAD_ENTRY -> dist/lifecycle/agent-service.d.ts
 //   AGENT_RESULT_MCP_SERVER_NAME -> dist/sdk-reserved-mcp.d.ts
 //   AGENT_RESULT_TOOL_NAME -> dist/sdk-reserved-mcp.d.ts
@@ -61,12 +59,6 @@
 //   AgentHomeResolution -> dist/agent-home.d.ts
 //   AgentHomeResolutionError -> dist/agent-home.d.ts
 //   AgentMemoryExportOptions -> dist/daemon/agent-memory-export.d.ts
-//   AgentMemoryHostedProjection -> dist/daemon/agent-memory.d.ts
-//   AgentMemoryIntentNoticeError -> dist/daemon/agent-memory-intent.d.ts
-//   AgentMemoryIntentNoticeFailureReason -> dist/daemon/agent-memory-intent.d.ts
-//   AgentMemoryOutboxVersionUnsupportedError -> dist/daemon/agent-memory.d.ts
-//   AgentMemoryProjectionGrant -> dist/daemon/agent-memory.d.ts
-//   AgentMemoryRedactor -> dist/daemon/agent-memory.d.ts
 //   AgentMemoryRevisionConflictError -> dist/daemon/agent-memory.d.ts
 //   AgentMemorySnapshotLimitError -> dist/daemon/agent-memory.d.ts
 //   AgentRef -> @byok-sdk/protocol#AgentRef
@@ -285,8 +277,6 @@
 //   InputPreparationToolV1 -> dist/input-preparation.d.ts
 //   InputPreparationUserMessageV1 -> dist/input-preparation.d.ts
 //   InspectDaemonStoresInput -> dist/diagnostics/store-compatibility.d.ts
-//   InstallSkillPacksOptions -> dist/daemon/skill-pack-installer.d.ts
-//   InstalledSkillPack -> dist/daemon/skill-pack-installer.d.ts
 //   JOURNAL_DB_FILENAME -> dist/daemon/journal/sqlite-journal.d.ts
 //   JOURNAL_QUARANTINE_DIRNAME -> dist/daemon/journal/sqlite-journal.d.ts
 //   JournalClosedError -> dist/daemon/journal/journal.d.ts
@@ -380,7 +370,6 @@
 //   OutboundRejection -> dist/daemon/outbound-settlement.d.ts
 //   OutboundStatus -> dist/daemon/outbound-settlement.d.ts
 //   PI_PACKAGE_NAME -> dist/adapters/pi/resolve-bin.d.ts
-//   PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS -> dist/daemon/provider-provisioning.d.ts
 //   PairingAttemptRefusedError -> dist/daemon/daemon-errors.d.ts
 //   PairingBusyError -> dist/daemon/daemon-errors.d.ts
 //   PairingCodeRejectedError -> dist/daemon/daemon-errors.d.ts
@@ -397,10 +386,6 @@
 //   ProgressBatcherOptions -> dist/daemon/progress-batcher.d.ts
 //   ProjectedSkill -> dist/types.d.ts
 //   ProtectedClassId -> dist/daemon/retention/registry.d.ts
-//   ProviderProvisioningHandler -> dist/daemon/provider-provisioning.d.ts
-//   ProviderProvisioningNotice -> dist/daemon/provider-provisioning.d.ts
-//   ProviderProvisioningNoticeError -> dist/daemon/provider-provisioning.d.ts
-//   ProviderProvisioningNoticeFailureReason -> dist/daemon/provider-provisioning.d.ts
 //   RESULT_NOT_SUBMITTED_REASON_PREFIX -> dist/daemon/task-runner/result-reason-prefixes.d.ts
 //   RESULT_UNREADABLE_REASON_PREFIX -> dist/daemon/task-runner/result-reason-prefixes.d.ts
 //   RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON -> dist/runtime-failure.d.ts
@@ -477,13 +462,6 @@
 //   SIGN_IN_ARGS -> dist/accounts/account-sign-in.d.ts
 //   SIGN_IN_ORIGINS -> dist/accounts/account-sign-in.d.ts
 //   SIGN_IN_TIMEOUT_MS -> dist/accounts/account-sign-in.d.ts
-//   SKILL_PACKS_CAPABILITY -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACKS_DIRNAME -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACK_AUDIT_FILENAME -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACK_INSTALL_ERROR_CODES -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACK_LOCK_FILENAME -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACK_LOCK_SCHEMA -> dist/daemon/skill-pack-installer.d.ts
-//   SKILL_PACK_RESPONSE_MAX_BYTES -> dist/daemon/skill-pack-installer.d.ts
 //   SKILL_PROJECTION_INTEGRITY_REASONS -> dist/daemon/skill-projection.d.ts
 //   SKILL_REGISTRY_ERROR_CODES -> dist/daemon/skill-registry.d.ts
 //   SUGGESTED_RUNTIME_VERSIONS_URL -> dist/runtime/oar-suggested-versions.d.ts
@@ -534,16 +512,11 @@
 //   SignInView -> dist/accounts/account-sign-in.d.ts
 //   SkillConfigInput -> dist/daemon/skill-registry.d.ts
 //   SkillEntryStatus -> dist/types.d.ts
-//   SkillPackInstallError -> dist/daemon/skill-pack-installer.d.ts
-//   SkillPackInstallErrorCode -> dist/daemon/skill-pack-installer.d.ts
-//   SkillPackInstallResult -> dist/daemon/skill-pack-installer.d.ts
-//   SkillPackLock -> dist/daemon/skill-pack-installer.d.ts
 //   SkillProjectionIntegrityError -> dist/daemon/skill-projection.d.ts
 //   SkillProjectionIntegrityReason -> dist/daemon/skill-projection.d.ts
 //   SkillRegistry -> dist/daemon/skill-registry.d.ts
 //   SkillRegistryError -> dist/daemon/skill-registry.d.ts
 //   SkillRegistryErrorCode -> dist/daemon/skill-registry.d.ts
-//   SkillRegistryOptions -> dist/daemon/skill-registry.d.ts
 //   SkillRegistrySnapshot -> dist/daemon/skill-registry.d.ts
 //   SkillRegistryStatus -> dist/types.d.ts
 //   SkillReloadReceipt -> dist/types.d.ts
@@ -634,7 +607,6 @@
 //   inspectDeviceEnrollmentClear -> dist/daemon/enrollment-clear.d.ts
 //   inspectServiceLogs -> dist/lifecycle/service-log.d.ts
 //   inspectStoreServiceState -> dist/lifecycle/store-service-state.d.ts
-//   installSkillPacks -> dist/daemon/skill-pack-installer.d.ts
 //   isAgentMemorySecureFilesystemAvailable -> dist/daemon/agent-memory.d.ts
 //   isDaemonHaltReason -> dist/daemon/daemon-lifecycle.d.ts
 //   isDaemonRecordKind -> dist/daemon/daemon-record.d.ts
@@ -682,7 +654,6 @@
 //   sealRuntimeOperationManifest -> dist/types.d.ts
 //   serviceEnvironmentStatus -> dist/login-shell-environment.d.ts
 //   signInUrl -> dist/accounts/account-sign-in.d.ts
-//   skillPacksRoot -> dist/daemon/skill-pack-installer.d.ts
 //   stableAgentHomeOwnerId -> dist/agent-home.d.ts
 //   startMcpLoopbackFrontHost -> dist/mcp/loopback-fronts.d.ts
 //   startMcpLoopbackGateway -> dist/mcp/loopback-gateway.d.ts
@@ -2101,29 +2072,14 @@ export declare function checkAgentMemoryHome(home: string, options?: {
         readonly filesystem?: AgentMemoryFilesystem;
     };
 }): Promise<AgentMemoryHomeCheck>;
-// ==== @byok-sdk/client dist/daemon/agent-memory-intent.d.ts ====
-export declare const AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS: readonly ['transport_unconfigured', 'filesystem_unavailable', 'home_busy', 'fetch_failed', 'fetch_invalid', 'complete_failed', 'readback_invalid', 'readback_mismatch', 'local_io_failed', 'ledger_full', 'ledger_invalid'];
-export type AgentMemoryIntentNoticeFailureReason = (typeof AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS)[number];
-export declare class AgentMemoryIntentNoticeError extends Error {
-    #private;
-    constructor(reason: AgentMemoryIntentNoticeFailureReason, intentId: string);
-    get reason(): AgentMemoryIntentNoticeFailureReason;
-    get intentId(): string;
-}
 // ==== @byok-sdk/client dist/daemon/agent-memory.d.ts ====
-import { AGENT_MEMORY_PROJECTION_CAPABILITY, type AgentMemoryProjectionMutation } from '@byok-sdk/protocol';
 import { type AgentHomeLease, type AgentRef } from '../agent-home.js';
 import type { AgentMemoryFilesystem } from './agent-memory-filesystem.js';
-import { AgentMemoryError, AgentMemoryValidationError, type AgentMemoryProjectionPort, type AgentMemorySnapshot } from '@byok-sdk/protocol/agent-memory';
+import { AgentMemoryError, AgentMemoryValidationError, type AgentMemorySnapshot } from '@byok-sdk/protocol/agent-memory';
 export declare const AGENT_MEMORY_AUDIT_FILENAME = "agent-memory-audit-v1.jsonl";
-export declare const AGENT_MEMORY_OUTBOX_FILENAME = "agent-memory-redacted-outbox-v2.json";
 export declare class AgentMemorySnapshotLimitError extends AgentMemoryValidationError {
     readonly limit: 'files' | 'bytes' | 'entries' | 'manifest';
     constructor(limit: 'files' | 'bytes' | 'entries' | 'manifest', message: string);
-}
-export declare class AgentMemoryOutboxVersionUnsupportedError extends AgentMemoryError {
-    readonly stateVersion: unknown;
-    constructor(stateVersion: unknown);
 }
 export declare class AgentMemoryRevisionConflictError extends AgentMemoryError {
     readonly expectedRevision: string;
@@ -2141,24 +2097,6 @@ export interface AgentMemoryTaskContext {
     readonly leaseId: string;
     readonly homeIdentity: AgentHomeLease['homeIdentity'];
     readonly filesystem?: AgentMemoryFilesystem;
-}
-export interface AgentMemoryRedactor {
-    redact(input: Readonly<AgentMemorySnapshot>): Promise<Uint8Array> | Uint8Array;
-}
-export interface AgentMemoryProjectionGrant {
-    readonly grantRef: AgentMemoryProjectionMutation['grantRef'];
-    readonly writerEpoch: AgentMemoryProjectionMutation['writerEpoch'];
-    readonly policyRevision: AgentMemoryProjectionMutation['policyRevision'];
-    readonly sealing?: {
-        readonly scopeId: string;
-        readonly epoch: number;
-    };
-}
-export interface AgentMemoryHostedProjection {
-    readonly capability?: typeof AGENT_MEMORY_PROJECTION_CAPABILITY;
-    readonly grant?: AgentMemoryProjectionGrant;
-    readonly redactor?: AgentMemoryRedactor;
-    readonly port?: AgentMemoryProjectionPort;
 }
 export declare function isAgentMemorySecureFilesystemAvailable(externalHelperConfigured?: boolean): boolean;
 export interface AgentMemoryAuditWarning {
@@ -2363,6 +2301,7 @@ export declare class AuthManager {
     private lastRenewedAt;
     private nearExpiryRenewals;
     private lastClockSkew;
+    private refusal;
     private readonly credentials;
     private readonly requestDeadlineMs;
     constructor(opts: AuthManagerOptions);
@@ -2383,6 +2322,7 @@ export declare class AuthManager {
     private doRenew;
     private exchangeToken;
     private readUnauthorized;
+    private refuseRenewal;
     private backOff;
     private loseBinding;
     private underEnrollmentGate;
@@ -2473,10 +2413,9 @@ export interface DaemonEffectiveMcpServer {
 }
 export interface DaemonEffectiveSkill {
     readonly id: SkillId;
-    readonly sourceKind: 'path' | 'pack';
+    readonly sourceKind: 'path';
     readonly name: string;
     readonly contentHash: ContentHash;
-    readonly packVersion?: string;
 }
 export interface DaemonEffectiveSkills {
     readonly revision: string;
@@ -2667,15 +2606,13 @@ import { type RetentionTimers } from './retention/sweeper.js';
 import { type ProgressBatcherOptions } from './progress-batcher.js';
 import { type AgentEgressReliableAppendResult } from './agent-egress-controller.js';
 import { type AgentEgressStatus } from './agent-egress-policy.js';
-import { type ProviderProvisioningHandler } from './provider-provisioning.js';
 import { type AgentMemoryExportOptions } from './agent-memory-export.js';
 import { type SdkHelperHostConfig } from '../sdk-reserved-helper-host.js';
 import { type DaemonRuntimesConfig } from '../adapters/runtime-adapters.js';
-import { type AgentMemoryHostedProjection } from './agent-memory.js';
 import { type AgentContentReadRoot } from './agent-content-read.js';
 import type { ToolAuthorizationPolicy } from '../tool-authorization.js';
 import { type DaemonEffectiveConfig } from './config-schema/effective.js';
-import type { AgentMemoryExport, AgentMemoryIntentTransport } from '@byok-sdk/protocol/agent-memory';
+import type { AgentMemoryExport } from '@byok-sdk/protocol/agent-memory';
 export interface DaemonBranding {
     displayName?: string;
     supportUrl?: string;
@@ -2727,7 +2664,6 @@ export interface DaemonConfig {
         projection?: AgentHomeProjection;
     };
     agentMemoryMcp?: 'auto' | 'off';
-    agentMemory?: AgentMemoryHostedProjection;
     agentMemoryExport?: true;
     agentMemoryHelperAssetRoot?: string;
     sdkHelperHost?: SdkHelperHostConfig;
@@ -2765,8 +2701,6 @@ export interface DaemonConfig {
     presence?: PresenceConfig;
     deviceAssertion?: DeviceAssertionConfig;
     inputPreparation?: InputPreparationDaemonConfig;
-    providerProvisioning?: ProviderProvisioningHandler;
-    agentMemoryIntents?: AgentMemoryIntentTransport;
 }
 export interface InputPreparationDaemonConfig {
     limits: InputPreparationLimitsPolicyV1;
@@ -3140,11 +3074,6 @@ export type DaemonRecord = Extract<DaemonEvent, {
  | Extract<DaemonEvent, {
     kind: 'execution-record';
 }> | {
-    kind: 'agent-memory-intent-integrity';
-    ts: string;
-    intentId: string;
-    disposition: 'conflict' | 'host_terminal';
-} | {
     kind: 'device-assertion';
     ts: string;
     result: 'issued';
@@ -3732,12 +3661,6 @@ export type DaemonEvent = ({
     ts: string;
 } & ExecutionRecord)
  | {
-    kind: 'agent-memory-intent-integrity';
-    ts: string;
-    intentId: string;
-    disposition: 'conflict' | 'host_terminal';
-}
- | {
     kind: 'device-assertion';
     ts: string;
     result: 'issued';
@@ -3809,10 +3732,6 @@ export declare class DaemonObserver {
         kind: 'file-scope';
     }>, 'kind' | 'ts'>): void;
     noteStaleApprovalDecision(taskId: string, decision: 'approve' | 'reject', reason?: string): void;
-    noteAgentMemoryIntentIntegrity(event: {
-        intentId: string;
-        disposition: 'conflict' | 'host_terminal';
-    }): void;
     noteRuntimeDisposalFailure(event: {
         taskId: string;
         runtimeId: string;
@@ -3891,20 +3810,6 @@ export interface ProgressBatcherOptions {
     maxBatchSize?: number;
     flushIntervalMs?: number;
 }
-// ==== @byok-sdk/client dist/daemon/provider-provisioning.d.ts ====
-import { type ProviderProvisioningReadback } from '@byok-sdk/protocol';
-export interface ProviderProvisioningNotice {
-    readonly requestId: string;
-}
-export type ProviderProvisioningHandler = (notice: ProviderProvisioningNotice) => Promise<ProviderProvisioningReadback>;
-export declare const PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS: readonly ['handler_unconfigured', 'handler_failed', 'readback_invalid', 'readback_mismatch'];
-export type ProviderProvisioningNoticeFailureReason = (typeof PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS)[number];
-export declare class ProviderProvisioningNoticeError extends Error {
-    #private;
-    constructor(reason: ProviderProvisioningNoticeFailureReason, requestId: string);
-    get reason(): ProviderProvisioningNoticeFailureReason;
-    get requestId(): string;
-}
 // ==== @byok-sdk/client dist/daemon/remote-mcp-oauth.d.ts ====
 import type { McpHttpServerConfig, McpRemoteClient, McpStdioServerConfig } from '../types.js';
 import { type DeviceCredentialConfig } from './device-credential-store.js';
@@ -3972,7 +3877,6 @@ export interface StorageBudgetInput {
 export interface StorageConfig {
     scratchRoot?: string;
     budget?: StorageBudgetInput;
-    skillPackDataDirs?: readonly string[];
     retention?: {
         sweepIntervalMs?: number;
         pressureSweepIntervalMs?: number;
@@ -3998,7 +3902,6 @@ export declare const DEFAULT_RETENTION_TTL_MS: Readonly<Record<ExpiringClassId, 
 export declare function resolveStorageConfig(storeDir: string, input?: StorageConfig): Readonly<{
     scratchRoot: string;
     budget: StorageBudget | undefined;
-    skillPackDataDirs: readonly string[];
     sweepIntervalMs: number;
     pressureSweepIntervalMs: number;
     maxDeletionsPerPass: number;
@@ -4018,7 +3921,6 @@ export declare function resolveStorageConfig(storeDir: string, input?: StorageCo
         "pi-session-dir": number;
         "reader-run": number;
         "session-ledger": number;
-        "skill-pack-old": number;
         "terminal-evidence": number;
     }>;
 }>;
@@ -4029,9 +3931,9 @@ export declare class LocalStorageEmergencyError extends Error {
 }
 // ==== @byok-sdk/client dist/daemon/retention/registry.d.ts ====
 // support
-export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'agent-result', 'home-temp', 'skill-pack-old', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store'];
+export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'agent-result', 'home-temp', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store'];
 // support
-export declare const PROTECTED_CLASS_IDS: readonly ['journal', 'quarantine', 'owned-processes', 'durable-replica-live', 'agent-content', 'byok-authority', 'agent-home-lease', 'skill-pack-current', 'store-authority', 'runtime-session-external'];
+export declare const PROTECTED_CLASS_IDS: readonly ['journal', 'quarantine', 'owned-processes', 'durable-replica-live', 'agent-content', 'byok-authority', 'agent-home-lease', 'store-authority', 'runtime-session-external'];
 export type ExpiringClassId = typeof EXPIRING_CLASS_IDS[number];
 export type ProtectedClassId = typeof PROTECTED_CLASS_IDS[number];
 export type RetentionClassId = ExpiringClassId | ProtectedClassId;
@@ -4090,57 +3992,6 @@ export interface RetentionSnapshot {
     readonly classes: readonly ClassUsage[];
     readonly lastSweep: SweepReport | null;
 }
-// ==== @byok-sdk/client dist/daemon/skill-pack-installer.d.ts ====
-import { type CapabilityDeclaration } from '@byok-sdk/core';
-import type { AuthManager } from './auth-manager.js';
-export declare const SKILL_PACKS_CAPABILITY = "skills.pack";
-export declare const SKILL_PACKS_DIRNAME = "skill-packs";
-export declare const SKILL_PACK_LOCK_FILENAME = "lock.json";
-export declare const SKILL_PACK_AUDIT_FILENAME = "audit.jsonl";
-export declare const SKILL_PACK_LOCK_SCHEMA = "byok-skill-pack-lock-v1";
-export declare const SKILL_PACK_RESPONSE_MAX_BYTES: number;
-export declare const SKILL_PACK_INSTALL_ERROR_CODES: readonly ['capability_unavailable', 'transport_failed', 'response_invalid', 'response_too_large', 'manifest_invalid', 'content_rejected', 'store_unsafe'];
-export type SkillPackInstallErrorCode = (typeof SKILL_PACK_INSTALL_ERROR_CODES)[number];
-export declare class SkillPackInstallError extends Error {
-    readonly code: SkillPackInstallErrorCode;
-    readonly packName: string | undefined;
-    constructor(code: SkillPackInstallErrorCode, message: string, options?: {
-        cause?: unknown;
-        packName?: string;
-    });
-}
-export interface SkillPackLock {
-    readonly schema: typeof SKILL_PACK_LOCK_SCHEMA;
-    readonly name: string;
-    readonly version: string;
-    readonly description: string;
-    readonly content_hash: string;
-    readonly source: string;
-    readonly installed_at: string;
-    readonly files: readonly {
-        readonly path: string;
-        readonly sha256: string;
-        readonly bytes: number;
-    }[];
-}
-export interface InstalledSkillPack {
-    readonly name: string;
-    readonly lock: SkillPackLock;
-    readonly directory: string;
-}
-export interface InstallSkillPacksOptions {
-    readonly dataDir: string;
-    readonly serverUrl: string;
-    readonly auth: AuthManager;
-    readonly declaration: CapabilityDeclaration;
-    readonly signal?: AbortSignal;
-}
-export interface SkillPackInstallResult {
-    readonly installed: readonly InstalledSkillPack[];
-    readonly unchanged: readonly string[];
-}
-export declare function skillPacksRoot(dataDir: string): string;
-export declare function installSkillPacks(options: InstallSkillPacksOptions): Promise<SkillPackInstallResult>;
 // ==== @byok-sdk/client dist/daemon/skill-projection.d.ts ====
 export declare const SKILL_PROJECTION_INTEGRITY_REASONS: readonly ['target_unsafe', 'root_missing', 'root_unsafe', 'symlink_detected', 'hardlink_detected', 'unexpected_entry', 'unexpected_file', 'file_missing', 'file_size_mismatch', 'file_hash_mismatch', 'file_changed_during_read', 'path_unsafe'];
 export type SkillProjectionIntegrityReason = (typeof SKILL_PROJECTION_INTEGRITY_REASONS)[number];
@@ -4157,7 +4008,7 @@ export declare class SkillProjectionIntegrityError extends Error {
 import { type ContentHash } from '@byok-sdk/core';
 import { type SkillId } from '@byok-sdk/protocol';
 import type { SkillRegistryStatus, SkillReloadReceipt, SkillSource } from '../types.js';
-export declare const SKILL_REGISTRY_ERROR_CODES: readonly ['invalid_config', 'invalid_skill_id', 'invalid_revision', 'path_not_absolute', 'path_not_found', 'path_unsafe', 'symlink_forbidden', 'hardlink_forbidden', 'unsupported_file_type', 'entry_missing', 'frontmatter_invalid', 'file_count_over_cap', 'file_over_cap', 'pack_over_cap', 'pack_not_installed', 'pack_corrupt', 'io_error'];
+export declare const SKILL_REGISTRY_ERROR_CODES: readonly ['invalid_config', 'invalid_skill_id', 'invalid_revision', 'path_not_absolute', 'path_not_found', 'path_unsafe', 'symlink_forbidden', 'hardlink_forbidden', 'unsupported_file_type', 'entry_missing', 'frontmatter_invalid', 'file_count_over_cap', 'file_over_cap', 'pack_over_cap', 'io_error'];
 export type SkillRegistryErrorCode = (typeof SKILL_REGISTRY_ERROR_CODES)[number];
 export declare class SkillRegistryError extends Error {
     readonly code: SkillRegistryErrorCode;
@@ -4173,9 +4024,6 @@ export declare class SkillRevisionConflictError extends Error {
     constructor(expectedRevision: string, actualRevision: string);
 }
 export type SkillConfigInput = Record<string, SkillSource> | undefined;
-export interface SkillRegistryOptions {
-    readonly dataDir?: string;
-}
 export interface PinnedSkillFile {
     readonly path: string;
     readonly sha256: ContentHash;
@@ -4184,12 +4032,10 @@ export interface PinnedSkillFile {
 export interface ResolvedSkillSnapshot {
     readonly id: SkillId;
     readonly source: SkillSource;
-    readonly sourceKind: 'file' | 'directory' | 'pack';
+    readonly sourceKind: 'file' | 'directory';
     readonly name: string;
     readonly description: string;
     readonly rootDir: string;
-    readonly packStoreRoot?: string;
-    readonly packVersion?: string;
     readonly files: readonly Readonly<PinnedSkillFile>[];
     readonly contentHash: ContentHash;
 }
@@ -4200,10 +4046,8 @@ export interface SkillRegistrySnapshot {
 }
 export declare class SkillRegistry {
     private state;
-    private readonly dataDir;
-    constructor(configured?: SkillConfigInput, options?: SkillRegistryOptions);
+    constructor(configured?: SkillConfigInput);
     snapshot(): SkillRegistrySnapshot;
-    pinnedPackDirectories(): ReadonlySet<string>;
     status(): SkillRegistryStatus;
     reload(skills: SkillConfigInput, expectedRevision: string): SkillReloadReceipt;
     private statusRows;
@@ -4234,7 +4078,6 @@ export interface DeviceEnrollmentIdentity {
     readonly deviceId: string;
     readonly proofKeyId: string;
     readonly proofKeyEpoch: number;
-    readonly enrollmentRevision: string;
 }
 export type DeviceEnrollmentIdentityStatus = {
     readonly state: 'unpaired';
@@ -4264,7 +4107,6 @@ export declare function readDeviceEnrollmentIdentity(options: DeviceEnrollmentSt
 // ==== @byok-sdk/client dist/daemon/task-mcp-observations.d.ts ====
 export interface DaemonTaskMcpServerBinding {
     readonly toolsetId: string;
-    readonly exposure: 'direct' | 'search';
 }
 export type DaemonTaskMcpObservation = {
     readonly type: 'tool_use';
@@ -4316,7 +4158,7 @@ export declare class DaemonTaskUnknownError extends Error {
 // ==== @byok-sdk/client dist/daemon/toolset-registry.d.ts ====
 import { type HostReservedToolsetConfig } from '../types.js';
 export type HostReservedToolsetConfigInput = Record<string, HostReservedToolsetConfig> | undefined;
-export declare const MCP_TOOLSET_VALIDATION_ERROR_CODES: readonly ['mcp_toolset_invalid_config', 'mcp_toolset_limit_exceeded', 'mcp_toolset_invalid_id', 'mcp_toolset_forbidden_field', 'mcp_toolset_invalid_exposure', 'mcp_toolset_invalid_server_name', 'mcp_toolset_reserved_server', 'mcp_toolset_invalid_command', 'mcp_toolset_command_option_like', 'mcp_toolset_command_not_absolute', 'mcp_toolset_invalid_args', 'mcp_toolset_invalid_approve_tools', 'mcp_toolset_invalid_expected_revision', 'mcp_toolset_unknown_toolset', 'mcp_toolset_invalid_observation'];
+export declare const MCP_TOOLSET_VALIDATION_ERROR_CODES: readonly ['mcp_toolset_invalid_config', 'mcp_toolset_limit_exceeded', 'mcp_toolset_invalid_id', 'mcp_toolset_forbidden_field', 'mcp_toolset_invalid_server_name', 'mcp_toolset_reserved_server', 'mcp_toolset_invalid_command', 'mcp_toolset_command_option_like', 'mcp_toolset_command_not_absolute', 'mcp_toolset_invalid_args', 'mcp_toolset_invalid_approve_tools', 'mcp_toolset_invalid_expected_revision', 'mcp_toolset_unknown_toolset', 'mcp_toolset_invalid_observation'];
 export type McpToolsetValidationErrorCode = (typeof MCP_TOOLSET_VALIDATION_ERROR_CODES)[number];
 export declare class McpToolsetValidationError extends Error {
     readonly code: McpToolsetValidationErrorCode;
@@ -4774,18 +4616,13 @@ export { APPROVAL_REQUIRES_HOST } from './daemon/approvals.js';
 export type { ApprovalKind, LocalToolApprovalPolicy } from './daemon/approvals.js';
 export { RESULT_NOT_SUBMITTED_REASON_PREFIX, RESULT_UNREADABLE_REASON_PREFIX } from './daemon/task-runner/result-reason-prefixes.js';
 export type { Daemon, EmbeddedPairingServer, DaemonConfig, DaemonOfferOptions, HostMcpToolAuthorizer, HostMcpToolCallContext, DaemonStatus, DaemonOverrides, DaemonBranding, DeviceAssertionConfig, InputPreparationDaemonConfig, AgentEgressConfig, AgentContentReadConfig, AgentContentReadSurfaceConfig, AgentReliableEgressInput, } from './daemon/create-daemon.js';
-export { ProviderProvisioningNoticeError, PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS, } from './daemon/provider-provisioning.js';
-export type { ProviderProvisioningHandler, ProviderProvisioningNotice, ProviderProvisioningNoticeFailureReason, } from './daemon/provider-provisioning.js';
-export { AgentMemoryIntentNoticeError, AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS, } from './daemon/agent-memory-intent.js';
-export type { AgentMemoryIntentNoticeFailureReason, } from './daemon/agent-memory-intent.js';
-export { AgentMemorySnapshotLimitError, AgentMemoryOutboxVersionUnsupportedError, AgentMemoryRevisionConflictError, isAgentMemorySecureFilesystemAvailable, AGENT_MEMORY_AUDIT_FILENAME, AGENT_MEMORY_OUTBOX_FILENAME, } from './daemon/agent-memory.js';
-export type { AgentMemoryRedactor, AgentMemoryProjectionGrant, AgentMemoryHostedProjection, } from './daemon/agent-memory.js';
+export { AgentMemorySnapshotLimitError, AgentMemoryRevisionConflictError, isAgentMemorySecureFilesystemAvailable, AGENT_MEMORY_AUDIT_FILENAME, } from './daemon/agent-memory.js';
 export type { AgentEgressLaneStatus, AgentEgressStatus, } from './daemon/agent-egress-policy.js';
 export { AGENT_CONTENT_READ_CAPABILITIES, } from './daemon/agent-content-read.js';
 export type { AgentContentReadSurface, AgentContentReadDecision, AgentContentReadReason, AgentContentReadRoot, AgentContentReadPolicy, AgentContentReadPolicySelection, AgentContentReadRequest, AgentContentReadResult, AgentContentReadAllowed, AgentContentReadDenied, AgentContentSessionIdentity, AgentContentAuditReceipt, } from './daemon/agent-content-read.js';
 export { MCP_TOOLSET_VALIDATION_ERROR_CODES, McpToolsetValidationError, McpToolsetRevisionConflictError, McpToolsetDefinitionRevisionConflictError, type HostReservedToolsetConfigInput, type McpToolsetValidationErrorCode, type McpToolsetRefusalCode, } from './daemon/toolset-registry.js';
 export { SKILL_REGISTRY_ERROR_CODES, SkillRegistry, SkillRegistryError, SkillRevisionConflictError, } from './daemon/skill-registry.js';
-export type { PinnedSkillFile, ResolvedSkillSnapshot, SkillConfigInput, SkillRegistryErrorCode, SkillRegistryOptions, SkillRegistrySnapshot, } from './daemon/skill-registry.js';
+export type { PinnedSkillFile, ResolvedSkillSnapshot, SkillConfigInput, SkillRegistryErrorCode, SkillRegistrySnapshot, } from './daemon/skill-registry.js';
 export { SKILL_PROJECTION_INTEGRITY_REASONS, SkillProjectionIntegrityError, } from './daemon/skill-projection.js';
 export type { SkillProjectionIntegrityReason } from './daemon/skill-projection.js';
 export type { ProgressBatcherOptions } from './daemon/progress-batcher.js';
@@ -4818,8 +4655,6 @@ export type { DeviceCredentialBackend, DeviceCredentialConfig } from './daemon/d
 export type { DeviceEnrollment, DeviceEnrollmentIdentity, DeviceEnrollmentIdentityStatus, DeviceEnrollmentStatus, DeviceEnrollmentStatusOptions, } from './daemon/store.js';
 export { createStoredDeviceProofSigner, DeviceProofSignerError } from './daemon/device-proof-signer.js';
 export type { CreateStoredDeviceProofSignerOptions, DeviceProofRequest, DeviceProofSigner, DeviceProofSignerErrorCode, HostDeviceProofSigner, } from './daemon/device-proof-signer.js';
-export { SKILL_PACKS_CAPABILITY, SKILL_PACKS_DIRNAME, SKILL_PACK_AUDIT_FILENAME, SKILL_PACK_INSTALL_ERROR_CODES, SKILL_PACK_LOCK_FILENAME, SKILL_PACK_LOCK_SCHEMA, SKILL_PACK_RESPONSE_MAX_BYTES, SkillPackInstallError, installSkillPacks, skillPacksRoot, } from './daemon/skill-pack-installer.js';
-export type { InstallSkillPacksOptions, InstalledSkillPack, SkillPackInstallErrorCode, SkillPackInstallResult, SkillPackLock, } from './daemon/skill-pack-installer.js';
 export type { ConnectionState } from './daemon/connection-manager.js';
 export { DaemonTaskUnknownError, type DaemonTaskSettlement, type DaemonTaskTerminal } from './daemon/task-settlement.js';
 export { DAEMON_HALT_REASONS, DaemonHaltError, DaemonNotOpenError, isDaemonHaltReason } from './daemon/daemon-lifecycle.js';
@@ -5364,8 +5199,6 @@ export interface ServiceUpgradeReceipt {
 export interface ServiceInstallation {
     readonly lifecycle: ServiceLifecycle;
     install(payloadDir: string, opts?: ServiceInstallOptions): Promise<void>;
-    upgrade(payloadDir: string): Promise<ServiceUpgradeReceipt>;
-    rollback(): Promise<ServiceUpgradeReceipt>;
     recover(): Promise<ServiceUpgradeReceipt | undefined>;
     uninstall(): Promise<ServiceUninstallResult>;
     receipt(): Promise<ServiceUpgradeReceipt | undefined>;
@@ -5373,11 +5206,9 @@ export interface ServiceInstallation {
 }
 // support
 declare const ERROR_MESSAGES: {
-    readonly installation_absent: 'No version is installed under this install root. Install a payload first.';
-    readonly installation_exists: 'A version is already installed under this install root. Upgrade it instead.';
+    readonly installation_exists: 'Another version is installed under this install root. Nothing was changed. To replace it, run uninstall() (CLI: byok-agent uninstall), then install this payload: the stores and the pairing stay, the installed version and its snapshots are removed.';
     readonly payload_invalid: 'The payload manifest is missing, malformed, or does not match the payload files.';
     readonly payload_name_collision: 'Two payload paths differ only in letter case or Unicode normalization, so a volume that ignores either stores them as one. Nothing was changed; rename one of';
-    readonly version_current: 'The payload is the version already running.';
     readonly version_conflict: 'A different payload with the same version id is already staged.';
     readonly upgrade_pending: 'An earlier upgrade, rollback or install was interrupted or left its stores unrestored. Run recover() (CLI: byok-agent upgrade recover) first.';
     readonly store_preparation_failed: 'Store preparation failed with an error of its own (the cause). Nothing was switched; the stores are as before.';
@@ -5393,14 +5224,13 @@ declare const ERROR_MESSAGES: {
     readonly install_health_check_failed: 'The service failed to install, activate or pass its health check; the installation was removed.';
     readonly health_check_failed: 'The new version failed its health check; the previous version and its store snapshot were restored.';
     readonly rollback_unhealthy: 'The previous version was restored but failed its health check too.';
-    readonly no_rollback: 'There is no previous version with a store snapshot to roll back to.';
     readonly install_snapshot_leftover: 'An install snapshot from an earlier call remains under snapshots/ and may hold the only copy of the stores. Nothing was installed or started; compare its snapshot.json with the stores, remove it, then retry.';
     readonly receipt_upgrade_required: 'Pending SDK 0.42 receipt: run recover() with SDK 0.42 first.';
-    readonly snapshot_upgrade_required: 'A snapshot SDK 0.42 took would be restored. Nothing was changed; with SDK 0.42, finish or abandon that upgrade (recover() or rollback()), then upgrade with this version.';
+    readonly snapshot_upgrade_required: 'A snapshot SDK 0.42 took would be restored. Nothing was changed; with SDK 0.42, finish or abandon that upgrade (recover() or rollback()), then retry with this version.';
     readonly receipt_state_inconsistent: 'The receipt does not match the version pointers. Nothing was changed.';
-    readonly switch_unhealthy: 'The new version stays current but is unhealthy. Call rollback(), or keep it.';
+    readonly switch_unhealthy: 'The new version stays current but is unhealthy. Its stores and the snapshot taken before it are kept; uninstall() removes that snapshot.';
     readonly repair_interrupted: 'A same-version reinstall was interrupted. Run install() again.';
-    readonly service_program_not_current: 'The service unit must be the one this SDK writes, running from <installRoot>/current. Reinstall the payload installed now (install() with the current version id) to rewrite the unit, then retry.';
+    readonly service_program_not_current: 'The service program must run from <installRoot>/current: its command or an argument must lie under that directory.';
     readonly install_root_foreign_owner: 'The install root belongs to another user. Nothing was changed; run the operation as that user or choose an install root this user owns.';
     readonly install_root_ancestor_unsafe: 'Another user could replace the install root. Nothing was changed; move it, or fix the owner or mode of';
     readonly snapshots_symlinked: 'A path under the install root\'s snapshots/ is a symbolic link. Nothing changed; replace the link, then retry.';
@@ -6475,7 +6305,7 @@ export declare const sdkDistributionManifest: Readonly<{
 }>;
 // ==== @byok-sdk/client dist/sdk-reserved-helper-host.d.ts ====
 export declare const BYOK_SDK_HELPER_SUBCOMMAND = "__byok_sdk_helper";
-export type SdkReservedHelperKind = 'agent-message-mcp' | 'agent-result-mcp' | 'agent-memory-mcp' | 'agent-memory-describe' | 'mcp-hub' | 'pi-rpc' | 'pi-prepared' | 'pi-durable';
+export type SdkReservedHelperKind = 'agent-message-mcp' | 'agent-result-mcp' | 'agent-memory-mcp' | 'agent-memory-describe' | 'pi-rpc' | 'pi-prepared' | 'pi-durable';
 export interface SdkHelperHostConfig {
     readonly mode: 'self-executable';
     readonly executable?: string;
@@ -6814,7 +6644,6 @@ export type McpToolsetConnectionResolver = (input: McpToolsetConnectionRef & {
     readonly serverName: string;
 }) => McpToolsetConnection | undefined;
 export interface McpToolsetConfig {
-    exposure?: 'direct' | 'search';
     mcpServers: Readonly<Record<string, McpToolsetConnectionRef | (McpStdioServerConfig & {
         readonly approveTools?: readonly string[];
         readonly taskContext?: true;
@@ -6827,7 +6656,6 @@ export type HostReservedToolsetServerConfig = (McpStdioServerConfig & {
     readonly approveTools?: readonly string[];
 });
 export interface HostReservedToolsetConfig {
-    exposure?: 'direct' | 'search';
     mcpServers: Readonly<Record<string, HostReservedToolsetServerConfig>>;
 }
 export type McpToolsetLifecycleState = 'installed' | 'unauthorized' | 'starting' | 'ready' | 'degraded' | 'crashed' | 'incompatible';
@@ -6860,8 +6688,6 @@ export interface McpToolsetReloadReceipt {
 }
 export type SkillSource = {
     readonly path: string;
-} | {
-    readonly pack: string;
 };
 export interface SkillEntryStatus {
     readonly id: SkillId;
@@ -6869,7 +6695,6 @@ export interface SkillEntryStatus {
     readonly name: string;
     readonly description: string;
     readonly contentHash: ContentHash;
-    readonly packVersion?: string;
     readonly status: 'verified';
 }
 export interface SkillRegistryStatus {
@@ -6886,10 +6711,9 @@ export interface SkillReloadReceipt {
 }
 export interface ControlSkillEntryStatus {
     readonly id: SkillId;
-    readonly sourceKind: 'path' | 'pack';
+    readonly sourceKind: 'path';
     readonly name: string;
     readonly contentHash: ContentHash;
-    readonly packVersion?: string;
     readonly status: 'verified';
 }
 export interface ControlSkillRegistryStatus {
