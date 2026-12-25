@@ -1704,6 +1704,199 @@ describe('WatchService', () => {
     expect(watches2.watchStore.hits(createdId)[1]).toMatchObject({ seq: 2, version: 2, disposition: 'turn', turnCommitted: true });
     await watches2.close();
   });
+
+  it('auto-reconciles lost custody receipts in a live session with backoff retry (no restart/refresh) and unblocks Worker acks for all watches (#469 P1)', async () => {
+    const k8 = fakeK8();
+    const otherWatch: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const doorbellListeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+    const ringDoorbell = (latestSeq: number) => {
+      for (const fn of doorbellListeners.get('message') ?? []) fn({ data: JSON.stringify({ latestSeq }) });
+    };
+    const realFetch = world.fetch;
+    const createdId = newWatchId('live-reconcile-create');
+    let dropPut = true;
+    let statusFailuresRemaining = 0;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const url = new URL(String(input));
+      if (dropPut && init?.method === 'PUT' && url.pathname === `/v1/watches/${createdId}`) {
+        dropPut = false;
+        await realFetch(input, init);
+        // Hit seq 1 for the new watch (awaiting_write) + hit seq 2 for the other active watch.
+        world.hit(1, createdId, 1);
+        world.hit(2, WATCH_ID, 1);
+        statusFailuresRemaining = 1; // First background /v1/status retry fails transiently to prove backoff retry!
+        throw new TypeError('socket hang up');
+      }
+      if (statusFailuresRemaining > 0 && url.pathname === '/v1/status') {
+        statusFailuresRemaining -= 1;
+        throw new TypeError('transient status failure');
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const store = watchBindingStore(watchBindingFile(root));
+    const watches = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+      reconcileBackoffMs: 25, changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+      openDoorbell: () => ({
+        addEventListener: (type, listener) => {
+          const list = doorbellListeners.get(type) ?? [];
+          list.push(listener as (event: { data?: unknown }) => void);
+          doorbellListeners.set(type, list);
+        },
+        close: () => { doorbellListeners.clear(); },
+      }),
+    });
+    watches.watchStore.applyWatchWrite(otherWatch.botId, { watchId: otherWatch.id, version: 1, config: otherWatch.config, state: 'active' }, 1);
+    await watches.bind(k8);
+    await watches.connect(ACCOUNT);
+
+    const settled = new Map<string, unknown>();
+    const start = watches.connector({
+      owner: () => ({ botId: 'b', turnId: 't' }),
+      settle: async (id, outcome) => { settled.set(id, outcome); },
+    });
+
+    expect(start({ id: 'live-reconcile-create', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    await vi.waitFor(() => expect(settled.has('live-reconcile-create')).toBe(true));
+    ringDoorbell(2);
+
+    // Without any manual refresh() or restart, background reconciliation retries past the transient status error,
+    // commits createdId, delivers both Turns, and advances Worker ack through seq 2!
+    await vi.waitFor(() => expect(world.events).toContain('ack 2'), { timeout: 5_000 });
+    expect(watches.watchStore.pendingWrites()).toEqual([]);
+    expect(watches.watchStore.watch(createdId)).toMatchObject({ id: createdId, version: 1, state: 'active' });
+    expect(k8.turns).toHaveLength(2);
+    expect(watches.watchStore.hits().map(h => [h.seq, h.disposition, h.turnCommitted, h.ackedAt !== undefined])).toEqual([
+      [1, 'turn', true, true],
+      [2, 'turn', true, true],
+    ]);
+    await watches.close();
+  });
+
+  it('reconciles or fails closed before mutating a watch with an unresolved pending write, and counts pending writes in reservations (#469 P1)', async () => {
+    const existing: Watch[] = Array.from({ length: 7 }, (_, i) => ({
+      id: String(i + 1).repeat(64).slice(0, 64),
+      botId: 'b',
+      version: 1,
+      config: { ...CONFIG, title: `Watch ${i + 1}` },
+      state: 'active',
+      createdAt: i + 1,
+    }));
+    const w1 = existing[0]!.id;
+    const k8 = fakeK8();
+    const store = watchBindingStore(watchBindingFile(root));
+    const watches = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+      changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+    });
+    for (const row of existing) {
+      watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: row.version, config: row.config, state: row.state }, row.createdAt);
+    }
+    await watches.bind(k8);
+    await watches.connect(ACCOUNT);
+
+    const realFetch = world.fetch;
+    let failStatus = false;
+    let dropNextPut = false;
+    const putVersions: { watchId: string; version: number; state: string }[] = [];
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const url = new URL(String(input));
+      if (failStatus && url.pathname === '/v1/status') throw new TypeError('status down');
+      if (init?.method === 'PUT' && url.pathname.startsWith('/v1/watches/')) {
+        const body = JSON.parse(String(init.body)) as { version: number; state: string };
+        putVersions.push({ watchId: url.pathname.split('/').pop()!, version: body.version, state: body.state });
+        if (dropNextPut) {
+          dropNextPut = false;
+          await realFetch(input, init);
+          throw new TypeError('socket hang up');
+        }
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const settled = new Map<string, unknown>();
+    const start = watches.connector({
+      owner: () => ({ botId: 'b', turnId: 't' }),
+      settle: async (id, outcome) => { settled.set(id, outcome); },
+    });
+
+    // 1. Lost receipt on watch_create #8: card settled (not in openCards), yet watch_pending_writes reserves slot #8!
+    const w8 = newWatchId('pending-slot-8');
+    failStatus = true;
+    dropNextPut = true;
+    expect(start({ id: 'pending-slot-8', action: 'watch_create', draft: { config: { ...CONFIG, title: 'Watch 8' } } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    await vi.waitFor(() => expect(settled.has('pending-slot-8')).toBe(true));
+    expect(watches.watchStore.pendingWrite(w8)).toBeDefined();
+    expect(watches.validateDraft('watch_create', { config: { ...CONFIG, title: 'Watch 9' } } as never, 'b')).toBe('watch_limit');
+
+    // 2. Lost receipt on watch_update (v1 -> v2) for w1 while /v1/status is down:
+    // setWatchState(w1, 'paused') MUST fail closed instead of clobbering watch_pending_writes or sending stale v1!
+    failStatus = false;
+    await watches.refresh(); // reconcile w8 first so w1 update starts cleanly
+    expect(watches.watchStore.watch(w8)).toBeDefined();
+    dropNextPut = true;
+    failStatus = true;
+    const updatedCfg: WatchConfig = { ...CONFIG, title: 'Watch 1 v2', condition: { op: 'gt', value: 1.3 } };
+    expect(start({ id: 'pending-update-w1', action: 'watch_update', draft: { watchId: w1, config: updatedCfg } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    await vi.waitFor(() => expect(settled.has('pending-update-w1')).toBe(true));
+    expect(watches.watchStore.pendingWrite(w1)).toMatchObject({ watchId: w1, version: 2, targetState: 'active' });
+
+    putVersions.length = 0;
+    await expect(watches.setWatchState(w1, 'paused')).rejects.toMatchObject({ code: 'watch_unreachable' });
+    expect(putVersions).toEqual([]); // Zero stale v1 write sent!
+    expect(watches.watchStore.pendingWrite(w1)).toMatchObject({ watchId: w1, version: 2, targetState: 'active' });
+
+    // Once /v1/status recovers, setWatchState reconciles v2 first and writes version 2 (never stale version 1)!
+    failStatus = false;
+    await watches.setWatchState(w1, 'paused');
+    expect(putVersions).toEqual([{ watchId: w1, version: 2, state: 'paused' }]);
+    expect(watches.watchStore.watch(w1)).toMatchObject({ id: w1, version: 2, state: 'paused' });
+    await watches.close();
+  });
+
+  it('fails closed in guidance/validateDraft when boot /v1/status is unverified and skips redundant idle acks after restart (#469 P2)', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    world.hit(1);
+    const k8 = fakeK8();
+    const { watches } = await connected(k8, [row]);
+    await vi.waitFor(() => expect(world.events).toContain('ack 1'));
+    await watches.close();
+
+    // Restart while /v1/status is unreachable: unverified compatibility must hide active-create guidance and fail validateDraft closed.
+    const realFetch = world.fetch;
+    let statusDown = true;
+    let ackPosts = 0;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const url = new URL(String(input));
+      if (statusDown && url.pathname === '/v1/status') throw new TypeError('status offline');
+      if (url.pathname === '/v1/inbox/ack') ackPosts += 1;
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const store = watchBindingStore(watchBindingFile(root));
+    const restarted = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+      changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+    });
+    await restarted.prepare({ enabledBots: () => ['b'] });
+    expect(restarted.connected()).toBe(false);
+    expect(restarted.guidance('b')).toBeUndefined();
+    expect(restarted.validateDraft('watch_create', { config: CONFIG } as never, 'b')).toBe('watch_unreachable');
+    expect(restarted.validateDraft(CLOUDFLARE_PUT_SECRET, { name: DATA_SECRET } as never, 'b')).toBe('watch_unreachable');
+
+    // Bring /v1/status back, bind, and confirm repeated idle drainPendingHits() sends ZERO redundant acks for already-acked seq 1!
+    statusDown = false;
+    await restarted.bind(k8);
+    expect(restarted.connected()).toBe(true);
+    expect(restarted.guidance('b')).toContain('watch_create');
+    ackPosts = 0;
+    restarted.drainPendingHits();
+    restarted.drainPendingHits();
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(ackPosts).toBe(0);
+    await restarted.close();
+  });
 });
 
 const runFileAsync = promisify(execFile);

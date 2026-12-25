@@ -111,6 +111,8 @@ export interface WatchServiceOptions {
   readonly onAuthEvent?: (event: CloudflareLoginEvent) => void;
   /** How long `login()` waits for the initial device-code URL and code before returning `starting`. */
   readonly loginChallengeWaitMs?: number;
+  /** Base backoff (ms) for background `/v1/status` reconciliation of unresolved `watch_pending_writes` (default 1000 ms). */
+  readonly reconcileBackoffMs?: number;
   changed(): void;
   /** The tests inject the Worker. */
   readonly fetch?: typeof fetch;
@@ -160,6 +162,8 @@ export class WatchService {
   #cfHooked = false;
   #inFlightConfigWrite: Promise<void> | undefined;
   #activeConfigWriteIds = new Set<string>();
+  #reconcileTimer: ReturnType<typeof setTimeout> | undefined;
+  #reconcileFailures = 0;
   #drainingPendingHits = false;
   #drainPendingAgain = false;
   #lastError: { readonly code: string; readonly message: string; readonly at: number } | undefined;
@@ -210,6 +214,7 @@ export class WatchService {
   guidance(botId?: string): string | undefined {
     const ctx = this.context();
     if (botId !== undefined && !ctx.bots.includes(botId)) return undefined;
+    if (ctx.connection === 'connected' && !this.connected()) return undefined;
     return watchPromptGuidance(ctx.connection);
   }
 
@@ -379,8 +384,15 @@ export class WatchService {
   validateDraft(action: string, draft: Json, botId?: string, openCards?: readonly WatchOpenCard[]): string | undefined {
     const ctx = this.context();
     if (isWatchAction(action)) {
+      if (ctx.connection === 'none') return 'watch_not_connected';
+      if (ctx.connection === 'upgrade_needed') return 'watch_upgrade_needed';
+      if (!this.connected()) return 'watch_unreachable';
       const targetBot = botId ?? '';
-      const { pendingCreates, pendingPushPeers } = this.#pendingReservations(targetBot, undefined, openCards);
+      const targetWatchId = action === 'watch_update' && draft !== null && typeof draft === 'object' && !Array.isArray(draft)
+        && typeof (draft as { watchId?: unknown }).watchId === 'string'
+        ? (draft as { watchId: string }).watchId
+        : undefined;
+      const { pendingCreates, pendingPushPeers } = this.#pendingReservations(targetBot, undefined, openCards, targetWatchId);
       try {
         validateWatchProposal({
           watches: this.#watchStore.watchRows(),
@@ -397,7 +409,9 @@ export class WatchService {
       }
     }
     if (action === CLOUDFLARE_PUT_SECRET) {
-      if (ctx.connection !== 'connected') return 'watch_not_connected';
+      if (ctx.connection === 'none') return 'watch_not_connected';
+      if (ctx.connection === 'upgrade_needed') return 'watch_upgrade_needed';
+      if (!this.connected()) return 'watch_unreachable';
       if (botId !== undefined && !ctx.bots.includes(botId)) return 'watch_not_enabled';
       const name = (draft as { name?: unknown } | null)?.name;
       if (typeof name !== 'string' || ctx.secrets[name] !== 'in_custody') return 'watch_secret_missing';
@@ -494,6 +508,7 @@ export class WatchService {
     // K8 built its offer before this presence was read: a secret waiting in custody adds `cloudflare_put_secret` now.
     await port.offerChanged();
     this.#startReader();
+    if (this.#watchStore.pendingWrites().length > 0) this.#schedulePendingWriteReconcile();
     // A restart after a template switch finishes writing its watches back (D5 step 4).
     if (this.#binding?.state === 'connected' && this.#binding.restoring) void this.restoreWatches().catch(error => this.#failed(error));
   }
@@ -505,10 +520,11 @@ export class WatchService {
       this.#drainPendingAgain = true;
       return;
     }
-    const hasPending = this.#watchStore.pendingTurnGroups().length > 0;
+    const hasPending = this.#watchStore.hasPendingTurnGroups();
     const binding = this.#binding;
-    const canSyncAck = binding?.state === 'connected' && this.#reader !== undefined;
-    if (!hasPending && !canSyncAck) return;
+    const hasUnacked = binding?.state === 'connected' && this.#reader !== undefined
+      && this.#watchStore.hasUnackedCommittedHits(binding.bindingId, binding.generation);
+    if (!hasPending && !hasUnacked) return;
     this.#drainingPendingHits = true;
     this.#drainPendingAgain = false;
     void (async () => {
@@ -921,6 +937,7 @@ export class WatchService {
    */
   disconnect(): Promise<void> {
     return this.#serial(async () => {
+      this.#clearPendingWriteReconcile();
       await this.#stopReader();
       await this.#options.custody({ op: 'disconnect' });
       await this.#write(null);
@@ -934,9 +951,13 @@ export class WatchService {
   setWatchState(watchId: string, state: WatchState): Promise<void> {
     return this.#serial(async () => {
       const port = this.#bound();
+      if (!this.#watchStore.watch(watchId) && !this.#watchStore.pendingWrite(watchId)) {
+        throw new CloudflareCustodyError('watch_not_found', 'No such watch');
+      }
+      const binding = await this.#requireVerifiedConnected();
+      await this.#reconcileBeforeWrite(watchId);
       const row = this.#watchStore.watch(watchId);
       if (!row || row.state === 'removed') throw new CloudflareCustodyError('watch_not_found', 'No such watch');
-      const binding = await this.#requireVerifiedConnected();
       const action: WatchAction = state === 'removed' ? 'watch_remove' : state === 'paused' ? 'watch_pause' : 'watch_resume';
       await this.#withConfigWrite(watchId, async () => {
         this.#watchStore.putPendingWrite({
@@ -948,6 +969,8 @@ export class WatchService {
         } catch (error) {
           if (DEFINITE_WRITE_REFUSALS.has(errorCode(error))) {
             this.#watchStore.clearPendingWrite(watchId, this.#reconcileInput());
+          } else {
+            this.#schedulePendingWriteReconcile();
           }
           throw error;
         }
@@ -969,7 +992,7 @@ export class WatchService {
       const failures = this.#port ? await this.#restore() : [];
       await this.#refreshStatus();
       if (this.#controller) {
-        if (this.#watchStore.pendingTurnGroups().length > 0) {
+        if (this.#watchStore.hasPendingTurnGroups()) {
           await this.#controller.recover().catch(error => this.#failed(error));
         }
         await this.#syncAckThrough().catch(error => this.#failed(error));
@@ -980,6 +1003,7 @@ export class WatchService {
 
   async close(): Promise<void> {
     this.#closed = true;
+    this.#clearPendingWriteReconcile();
     this.#activeLogin?.cancel();
     await this.#activeLogin?.finished.catch(() => {});
     await this.#stopReader();
@@ -992,12 +1016,22 @@ export class WatchService {
     if (!owner) throw new CloudflareCustodyError('watch_not_found', `Card ${card.id} has no active Bot owner`);
     const binding = await this.#requireVerifiedConnected();
     const action = card.action as WatchAction;
+    const draftObj = card.draft !== null && typeof card.draft === 'object' && !Array.isArray(card.draft)
+      ? card.draft as { watchId?: unknown }
+      : {};
+    const targetWatchId = action === 'watch_create'
+      ? newWatchId(card.id)
+      : typeof draftObj.watchId === 'string' ? draftObj.watchId : undefined;
+    await this.#reconcileBeforeWrite(targetWatchId);
+    const { pendingCreates, pendingPushPeers } = this.#pendingReservations(owner.botId, card.id, undefined, targetWatchId);
     const write = validateWatchProposal({
       watches: this.#watchStore.watchRows(),
       botId: owner.botId,
       action,
       draft: card.draft,
       context: this.context(),
+      pendingCreates,
+      pendingPushPeers,
       newIdSeed: card.id,
     });
     const result = await this.#withConfigWrite(write.watchId, async () => {
@@ -1014,6 +1048,8 @@ export class WatchService {
       } catch (error) {
         if (DEFINITE_WRITE_REFUSALS.has(errorCode(error))) {
           this.#watchStore.clearPendingWrite(write.watchId, this.#reconcileInput());
+        } else {
+          this.#schedulePendingWriteReconcile();
         }
         throw error;
       }
@@ -1075,6 +1111,7 @@ export class WatchService {
       commit: async hits => {
         await this.#waitForConfigWrites();
         const result = await controller.ingestPage(binding.bindingId, hits);
+        if (this.#watchStore.pendingWrites().length > 0) this.#schedulePendingWriteReconcile();
         this.#options.changed();
         return { ackThrough: result.ackThrough };
       },
@@ -1129,9 +1166,52 @@ export class WatchService {
       resolved += 1;
     }
     if (resolved > 0) {
+      if (this.#watchStore.pendingWrites().length === 0) this.#clearPendingWriteReconcile();
       void this.#port?.offerChanged().catch(error => this.#failed(error));
       this.drainPendingHits();
     }
+  }
+
+  async #reconcileBeforeWrite(targetWatchId?: string): Promise<void> {
+    if (this.#watchStore.pendingWrites().length === 0) return;
+    await this.#refreshStatus();
+    if (targetWatchId !== undefined && this.#watchStore.pendingWrite(targetWatchId) !== undefined) {
+      this.#schedulePendingWriteReconcile();
+      throw new CloudflareCustodyError('watch_unreachable', 'Previous write to this watch is still pending Worker reconciliation');
+    }
+  }
+
+  #schedulePendingWriteReconcile(): void {
+    if (this.#closed || this.#binding?.state !== 'connected' || this.#reconcileTimer !== undefined) return;
+    if (this.#watchStore.pendingWrites().length === 0) return;
+    const base = this.#options.reconcileBackoffMs ?? 1_000;
+    const delay = Math.min(base * 2 ** this.#reconcileFailures, 60_000);
+    this.#reconcileTimer = setTimeout(() => {
+      this.#reconcileTimer = undefined;
+      if (this.#closed || this.#binding?.state !== 'connected') return;
+      if (this.#watchStore.pendingWrites().length === 0) {
+        this.#reconcileFailures = 0;
+        return;
+      }
+      void this.#refreshStatus().finally(() => {
+        if (this.#closed) return;
+        if (this.#watchStore.pendingWrites().length === 0) {
+          this.#reconcileFailures = 0;
+        } else {
+          this.#reconcileFailures += 1;
+          this.#schedulePendingWriteReconcile();
+        }
+      });
+    }, delay);
+    this.#reconcileTimer.unref();
+  }
+
+  #clearPendingWriteReconcile(): void {
+    if (this.#reconcileTimer !== undefined) {
+      clearTimeout(this.#reconcileTimer);
+      this.#reconcileTimer = undefined;
+    }
+    this.#reconcileFailures = 0;
   }
 
   async #probeStatus(): Promise<void> {
@@ -1168,6 +1248,7 @@ export class WatchService {
     const reader = this.#reader;
     const controller = this.#controller;
     if (!reader || !controller || binding?.state !== 'connected') return;
+    if (!this.#watchStore.hasUnackedCommittedHits(binding.bindingId, binding.generation)) return;
     const through = controller.contiguousAckThrough(binding.bindingId, binding.generation);
     if (through > 0) await reader.ackThrough(through);
   }
@@ -1254,25 +1335,43 @@ export class WatchService {
     botId: string,
     excludeCardId?: string,
     explicitOpenCards?: readonly WatchOpenCard[],
+    excludeWatchId?: string,
   ): {
     readonly pendingCreates: number;
     readonly pendingPushPeers: readonly { readonly watchId: string; readonly config: WatchConfig }[];
   } {
     let pendingCreates = 0;
     const pendingPushPeers: { readonly watchId: string; readonly config: WatchConfig }[] = [];
+    const countedWatchIds = new Set<string>();
     const cards = explicitOpenCards ?? this.#openCards?.() ?? [];
     for (const card of cards) {
       if (card.id === excludeCardId) continue;
       if (card.action !== 'watch_create' && card.action !== 'watch_update') continue;
-      if (card.action === 'watch_create' && card.botId === botId) pendingCreates += 1;
       const draft = (card.draft !== null && typeof card.draft === 'object' && !Array.isArray(card.draft)
         ? card.draft : {}) as { watchId?: unknown; config?: unknown };
+      const watchId = card.action === 'watch_create'
+        ? newWatchId(card.id)
+        : typeof draft.watchId === 'string' ? draft.watchId : undefined;
+      if (watchId && watchId === excludeWatchId) continue;
+      if (watchId) countedWatchIds.add(watchId);
+      if (card.action === 'watch_create' && card.botId === botId) pendingCreates += 1;
       const checked = checkWatchConfig(draft.config, this.#options.catalog);
-      if (checked.ok && checked.source.channel.mode === 'signed_vendor_push') {
-        const watchId = card.action === 'watch_create'
-          ? newWatchId(card.id)
-          : typeof draft.watchId === 'string' ? draft.watchId : undefined;
-        if (watchId) pendingPushPeers.push({ watchId, config: checked.config });
+      if (checked.ok && checked.source.channel.mode === 'signed_vendor_push' && watchId) {
+        pendingPushPeers.push({ watchId, config: checked.config });
+      }
+    }
+    for (const pw of this.#watchStore.pendingWrites()) {
+      if (pw.targetState === 'removed') continue;
+      if (pw.watchId === excludeWatchId || (excludeCardId !== undefined && pw.cardId === excludeCardId)) continue;
+      if (countedWatchIds.has(pw.watchId)) continue;
+      if (pw.action === 'watch_create' && pw.botId === botId && !this.#watchStore.watch(pw.watchId)) {
+        pendingCreates += 1;
+      }
+      if (pw.action === 'watch_create' || pw.action === 'watch_update') {
+        const checked = checkWatchConfig(pw.config, this.#options.catalog);
+        if (checked.ok && checked.source.channel.mode === 'signed_vendor_push') {
+          pendingPushPeers.push({ watchId: pw.watchId, config: checked.config });
+        }
       }
     }
     return { pendingCreates, pendingPushPeers };

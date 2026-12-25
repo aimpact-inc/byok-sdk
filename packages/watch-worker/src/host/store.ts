@@ -123,6 +123,9 @@ CREATE INDEX IF NOT EXISTS idx_watch_hits_watch
 
 CREATE INDEX IF NOT EXISTS idx_watch_hits_binding_commit
   ON watch_hits (binding_id, generation, turn_committed, seq);
+
+CREATE INDEX IF NOT EXISTS idx_watch_hits_unacked
+  ON watch_hits (binding_id, generation, turn_committed, acked_at);
 `;
 
 export interface WatchCursor {
@@ -756,6 +759,17 @@ export class WatchPluginStore {
     });
   }
 
+  /** Fast indexed check for any uncommitted pending hit group (`disposition = 'pending' AND turn_committed = 0`). */
+  hasPendingTurnGroups(): boolean {
+    const row = this.#db.prepare(`
+      SELECT 1 AS found
+        FROM watch_hits
+       WHERE disposition = 'pending' AND turn_committed = 0
+       LIMIT 1
+    `).get() as { found: number } | undefined;
+    return row !== undefined;
+  }
+
   /** Reads all uncommitted pending hit groups (`disposition = 'pending' AND turn_committed = 0`), oldest first. */
   pendingTurnGroups(): PendingWatchTurnGroup[] {
     const rows = this.#db.prepare(`
@@ -830,6 +844,17 @@ export class WatchPluginStore {
       `).run(disposition, turnKey);
       return Number(res.changes);
     });
+  }
+
+  /** Fast indexed check for any committed/terminal hit awaiting Worker ack (`turn_committed = 1 AND acked_at IS NULL`). */
+  hasUnackedCommittedHits(bindingId: string, generation: number): boolean {
+    const row = this.#db.prepare(`
+      SELECT 1 AS found
+        FROM watch_hits
+       WHERE binding_id = ? AND generation = ? AND turn_committed = 1 AND acked_at IS NULL
+       LIMIT 1
+    `).get(bindingId, generation) as { found: number } | undefined;
+    return row !== undefined;
   }
 
   /**

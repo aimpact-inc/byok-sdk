@@ -913,10 +913,12 @@ export declare class WatchPluginStore {
     clearPendingWrite(watchId: string, input: RecordInboxPageInput): number;
     cursor(bindingId: string): WatchCursor | undefined;
     recordInboxPage(bindingId: string, hits: readonly WatchInboxHit[], input: RecordInboxPageInput): RecordInboxPageResult;
+    hasPendingTurnGroups(): boolean;
     pendingTurnGroups(): PendingWatchTurnGroup[];
     markTurnAttemptStarted(turnKey: string): number;
     commitTurnGroup(turnKey: string, turnId: string): number;
     abandonTurnGroup(turnKey: string, disposition: Exclude<WatchHitDisposition, 'pending' | 'awaiting_write' | 'turn'>): number;
+    hasUnackedCommittedHits(bindingId: string, generation: number): boolean;
     contiguousCommittedSeq(bindingId: string, generation: number): number;
     markAcked(bindingId: string, generation: number, through: number, now: number): number;
     hits(watchId?: string): WatchHit[];
