@@ -8,8 +8,6 @@ import {
 } from '@byok-sdk/cloud';
 import type { ByokPool } from '../pool.js';
 
-const CLOSED_TASK_STATUSES: ReadonlySet<string> = new Set(['complete', 'failed', 'cancelled']);
-
 type DraftRow = {
   task_id: string;
   device_id: string;
@@ -49,19 +47,18 @@ export class PostgresAgentMessageDraftStore implements AgentMessageDraftStore {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      // Serialize draft writes with terminal settlement / cancellation at the
-      // `task`-row boundary (`FOR SHARE` vs `FOR UPDATE` on `task`) so a
-      // concurrent settlement cannot leave a resurrected draft row behind.
+      // Serialize draft writes with terminal settlement at the `task`-row
+      // boundary (`FOR SHARE` vs `FOR UPDATE` on `task`) so a concurrent
+      // terminal settlement cannot leave a resurrected draft row behind. Host
+      // cancellation (`cancel_requested`) alone is not a device terminal and
+      // keeps the draft open until `terminal_at` is recorded.
       const taskRow = (
-        await client.query<{ readonly status: string; readonly cancel_requested_at: Date | null }>(
-          'SELECT status, cancel_requested_at FROM task WHERE tenant_id = $1 AND task_id = $2 FOR SHARE',
+        await client.query<{ readonly terminal_at: Date | null }>(
+          'SELECT terminal_at FROM task WHERE tenant_id = $1 AND task_id = $2 FOR SHARE',
           [tenant, input.taskId],
         )
       ).rows[0];
-      if (
-        taskRow !== undefined &&
-        (CLOSED_TASK_STATUSES.has(taskRow.status) || taskRow.cancel_requested_at !== null)
-      ) {
+      if (taskRow !== undefined && taskRow.terminal_at !== null) {
         await client.query('COMMIT');
         return 'stale';
       }

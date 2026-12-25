@@ -12,7 +12,7 @@ BEGIN
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
    WHERE n.nspname = current_schema()
-     AND c.relkind IN ('r', 'p', 'v', 'm')
+     AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
      AND c.relname <> 'byok_schema_migration'
    ORDER BY c.relname
    LIMIT 1;

@@ -14,6 +14,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -478,5 +479,23 @@ describe.skipIf(SKIP_DATAPLANE)('migrate runner against Postgres', () => {
     await expect(migrate(scope.pool, fixed)).resolves.toMatchObject({
       applied: ['0001_broken.sql'],
     });
+  });
+
+  it('rejects 0001_schema.sql when the target schema already holds a standalone sequence (GK-004)', async () => {
+    const deploySql = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
+    await scope.pool.query('CREATE SEQUENCE pre_existing_seq');
+    await expect(migrate(scope.pool, deploySql)).rejects.toThrow(/0001_schema: fresh empty database required/);
+    const seqs = await scope.pool.query<{ relname: string }>(
+      `SELECT c.relname
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = $1 AND c.relkind = 'S'`,
+      [scope.schema],
+    );
+    expect(seqs.rows.map((row) => row.relname)).toEqual(['pre_existing_seq']);
+    const ledger = await scope.pool.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM byok_schema_migration',
+    );
+    expect(ledger.rows[0]?.count).toBe('0');
   });
 });

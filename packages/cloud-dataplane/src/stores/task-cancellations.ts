@@ -123,10 +123,6 @@ export class PostgresTaskCancellationStore implements TaskCancellationStore {
         [tenant, input.taskId, now, input.reason ?? null, messageId, decided.status],
       );
       await closeHeadApprovalInTx(client, tenant, input.taskId);
-      await client.query(
-        'DELETE FROM agent_message_draft WHERE tenant_id = $1 AND task_id = $2',
-        [tenant, input.taskId],
-      );
       await client.query('COMMIT');
       return {
         attempt: taskRowToAttempt(updated.rows[0]!),

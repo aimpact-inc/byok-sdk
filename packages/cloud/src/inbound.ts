@@ -83,6 +83,7 @@ import { validateApprovalAwaitInput } from './head-approval.js';
 import { ByokCloudError, isCloudError } from './errors.js';
 import { projectTerminalToReview } from './board-projection.js';
 import { agentReliabilityKey } from './offer-identity.js';
+import { liveDedupFor } from './tenant-stores.js';
 import type { TenantStores } from './tenant-stores.js';
 import type { TaskAttempt } from './stores/ports.js';
 import {
@@ -841,6 +842,24 @@ async function completeInboundEnvelope(
 }
 
 /**
+ * Deduplicates live-only frames (`task.progress` and plaintext `task.artifact`)
+ * in bounded process-local memory so accepted and repeated live frames perform
+ * zero database writes (ADR-0018).
+ */
+function completeLiveInboundEnvelope(
+  stores: TenantStores,
+  deviceId: string,
+  envelopeId: string,
+  agentRef: AgentRef | undefined,
+): InboundResult {
+  const scopeKey = agentRef === undefined
+    ? `${stores.tenant}\0${deviceId}`
+    : `${stores.tenant}\0${deviceId}\0${agentRef.agentId}\0${agentRef.profileRevision}`;
+  const duplicate = liveDedupFor(stores).checkAndRecord(scopeKey, envelopeId);
+  return { outcome: duplicate ? 'duplicate' : 'accepted' };
+}
+
+/**
  * The lifecycle half. Deliberately thin: S3a records ownership, the coarse
  * attempt status, the terminal receipt, and bounded activity/approval
  * observations. Plaintext artifacts share the activity log; task results and
@@ -894,7 +913,7 @@ async function applyLifecycle(
       if (attempt.cancellation !== undefined || TERMINAL_TASK_STATUSES.includes(attempt.status)) {
         return refuse('task_settled_by_cloud');
       }
-      return;
+      return completeLiveInboundEnvelope(stores, deviceId, envelope.id, attempt.agentRef);
     }
     case 'task.await_approval': {
       const result = await stores.approvals.awaitApproval({
@@ -945,11 +964,11 @@ async function applyLifecycle(
         return;
       }
       // Plaintext live artifact (ADR-0018): output closes at first terminal or
-      // accepted Host cancellation (#1113 A3).
+      // accepted Host cancellation (#1113 A3); admitted frames perform zero DB writes.
       if (attempt.cancellation !== undefined || TERMINAL_TASK_STATUSES.includes(attempt.status)) {
         return refuse('task_settled_by_cloud');
       }
-      return;
+      return completeLiveInboundEnvelope(stores, deviceId, envelope.id, attempt.agentRef);
     }
     case 'task.steer_refused':
       return recordSteerRefusal(stores, deviceId, taskId, envelope);

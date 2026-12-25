@@ -166,12 +166,21 @@ async function rollback(client: PoolClient): Promise<void> {
 
 const MAX_MACHINE_CONFLICT_RETRIES = 32;
 
+class ActiveMachineConflictError extends Error {
+  constructor() {
+    super('Concurrent active-machine device registration conflict.');
+    this.name = 'ActiveMachineConflictError';
+  }
+}
+
 /**
  * Whether Postgres rejected a concurrent active-machine registration via the
- * partial unique index `device_active_machine_key` (`23505`). Cross-tenant
+ * partial unique index `device_active_machine_key` (`23505`) or via the
+ * guarded same-`device_id` `ON CONFLICT DO UPDATE` fence. Cross-tenant
  * `device_id` collisions (`device_device_id_key`) are never retried.
  */
 export function isActiveMachineConflict(cause: unknown): boolean {
+  if (cause instanceof ActiveMachineConflictError) return true;
   return (
     typeof cause === 'object' &&
     cause !== null &&
@@ -221,6 +230,7 @@ export async function registerDeviceOnClient(
   // snapshot from the start of the statement, so the INSERT could not observe
   // the DELETE's effect and the unique index would reject exactly the
   // supersession this exists to perform.
+  let lockedCurrentId: string | undefined;
   if (input.machineId !== undefined) {
     // T48: serialize machine supersession without transaction advisory locks.
     // Under READ COMMITTED, EvalPlanQual drops a row we waited on if a
@@ -261,6 +271,7 @@ export async function registerDeviceOnClient(
     if (!settled) {
       throw new Error('Concurrent machine registration contention exceeded retry budget.');
     }
+    lockedCurrentId = currentId;
     const currentDeviceDigest = currentId === undefined
       ? null
       : await deviceFenceDigest({ tenantId: tenant, productId: input.productId, deviceId: currentId });
@@ -294,6 +305,11 @@ export async function registerDeviceOnClient(
       input.parseTerminalReceipt ?? parseTerminalReceipt,
     );
   }
+  // When registering with a machine fence and we did not lock `input.deviceId`
+  // as the authorized current incumbent, refuse to overwrite an unobserved
+  // active row on the same `(product_id, machine_id)` via `ON CONFLICT DO UPDATE`;
+  // returning 0 rows triggers a clean rollback + fence retry.
+  const guardSameMachineActive = input.machineId !== undefined && lockedCurrentId !== input.deviceId;
   const result = await client.query<DeviceRow>(
     `INSERT INTO device (
        tenant_id, device_id, product_id, device_name, device_public_key,
@@ -309,6 +325,9 @@ export async function registerDeviceOnClient(
            revoked = false,
            machine_id = EXCLUDED.machine_id,
            capabilities = NULL, harnesses = NULL
+     ${guardSameMachineActive
+       ? 'WHERE device.revoked OR device.product_id IS DISTINCT FROM EXCLUDED.product_id OR device.machine_id IS DISTINCT FROM EXCLUDED.machine_id'
+       : ''}
      RETURNING ${SELECT_COLUMNS}`,
     [
       tenant,
@@ -321,6 +340,9 @@ export async function registerDeviceOnClient(
       input.machineId ?? null,
     ],
   );
+  if (result.rows.length === 0) {
+    throw new ActiveMachineConflictError();
+  }
   // A fresh grant for an id that was retired reopens its stream; the rows,
   // cursor and seq it kept stay as they are.
   await reopenDeviceStream(client, tenant, input.deviceId);

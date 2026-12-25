@@ -243,6 +243,88 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       await scope.dispose();
     }
   });
+
+  it('never lets a concurrent same-deviceId expectedDeviceDigest:null registration overwrite an active winner (GK-002)', async () => {
+    const scope = await createDataplaneScope(6);
+    try {
+      await migrate(scope.pool, DEPLOY_SQL);
+      const clock = createMutableClock();
+      const winnerDir = new PostgresDeviceDirectory(scope.pool, clock);
+      let pausedOnInsert!: () => void;
+      const reachedInsert = new Promise<void>((resolve) => { pausedOnInsert = resolve; });
+      let releaseLoser!: () => void;
+      const allowLoserInsert = new Promise<void>((resolve) => { releaseLoser = resolve; });
+      let pausedOnce = false;
+      const interceptedPool = {
+        async connect() {
+          const client = await scope.pool.connect();
+          const origQuery = client.query.bind(client);
+          const wrapped = Object.create(client) as typeof client;
+          wrapped.query = (async (...args: unknown[]) => {
+            const first = args[0] as string | { readonly text?: string } | undefined;
+            const sql = typeof first === 'string' ? first : first?.text ?? '';
+            if (!pausedOnce && sql.includes('INSERT INTO device')) {
+              pausedOnce = true;
+              pausedOnInsert();
+              await allowLoserInsert;
+            }
+            return (origQuery as (...queryArgs: unknown[]) => Promise<unknown>)(...args);
+          }) as typeof client.query;
+          wrapped.release = (...args: Parameters<typeof client.release>) => client.release(...args);
+          return wrapped;
+        },
+      } as unknown as ByokPool;
+      const loserDir = new PostgresDeviceDirectory(interceptedPool, clock);
+
+      // Loser observes 0 rows, passes expectedDeviceDigest === null, and pauses before INSERT.
+      const loserPromise = loserDir.register(TENANT, {
+        productId: 'product-same-id',
+        deviceId: 'device-same-id',
+        deviceName: 'loser-name',
+        devicePublicKey: 'pk-loser',
+        proofKeyId: 'identity',
+        proofKeyEpoch: 0,
+        machineId: MACHINE_ID,
+        expectedDeviceDigest: null,
+      });
+      await reachedInsert;
+
+      // Winner registers the exact same deviceId and commits first.
+      const winnerResult = await winnerDir.register(TENANT, {
+        productId: 'product-same-id',
+        deviceId: 'device-same-id',
+        deviceName: 'winner-name',
+        devicePublicKey: 'pk-winner',
+        proofKeyId: 'identity',
+        proofKeyEpoch: 0,
+        machineId: MACHINE_ID,
+        expectedDeviceDigest: null,
+      });
+      expect(winnerResult).toMatchObject({
+        outcome: 'registered',
+        device: { deviceId: 'device-same-id', deviceName: 'winner-name', devicePublicKey: 'pk-winner' },
+      });
+
+      // Releasing loser must NOT overwrite winner via ON CONFLICT DO UPDATE;
+      // it rolls back, retries the fence, and reports conflict with digest(winner).
+      releaseLoser();
+      const loserResult = await loserPromise;
+      const winnerDigest = await pairDeviceDigest({
+        tenantId: TENANT,
+        productId: 'product-same-id',
+        deviceId: 'device-same-id',
+      });
+      expect(loserResult).toEqual({ outcome: 'conflict', currentDeviceDigest: winnerDigest });
+      const stored = await winnerDir.get(TENANT, 'device-same-id');
+      expect(stored).toMatchObject({
+        deviceId: 'device-same-id',
+        deviceName: 'winner-name',
+        devicePublicKey: 'pk-winner',
+      });
+    } finally {
+      await scope.dispose();
+    }
+  });
 });
 
 describe('Postgres device fence digest parity (substrate-free)', () => {
