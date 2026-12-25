@@ -23,8 +23,6 @@ export interface ThreadActionState extends TurnsState, ThreadsState {
   team: { bots: Readonly<Record<string, { readonly name: string }>> };
   replies: Record<string, AcceptedReply>;
   cards: Record<string, Card>; questions: Record<string, Question>; sequence: number;
-  /** ADR-059: a watch's thread closes only with its removal. */
-  watches?: { readonly rows: Readonly<Record<string, { readonly threadId: string; readonly state: string }>> };
 }
 
 /** A Turn whose thread the owner closed takes no new Turn, thread, forward, question or card (D4a). */
@@ -53,7 +51,7 @@ function spendThreadMessageBudget(state: Pick<ThreadActionState, 'budgets'>, roo
 export type ResolveProvider = (botId: string, providerKey: string) => { readonly fallback?: ThreadProviderFallback } | undefined;
 /**
  * D5 / D9 / D10: the `open_thread` items of one outcome, in index order, so a limit refuses from the last index. Allowed
- * only on `main` Turns and `watch` hit Turns. Rechecks provider availability via `resolveProvider` (refuses with
+ * only on `main` Turns. Rechecks provider availability via `resolveProvider` (refuses with
  * `provider_unavailable` without substitution, and records any returned `fallback` on the new thread). Enforces
  * `BOT_ACTIVE_THREADS_MAX = 16` (open non-`main` threads with `working`/`waiting`/`needs_you`) and per-root
  * `THREAD_OPEN_LIMIT = 4`. In `observe`, owner-input-triggered `open_thread` (`user` or an owner's `answer`, with
@@ -62,11 +60,11 @@ export type ResolveProvider = (botId: string, providerKey: string) => { readonly
 export function applyOpenThread(state: ThreadActionState, turn: Turn, taskId: string, outcome: BotTurnOutcome, now: number,
   accept: ThreadAccept, gate: AutonomyGate, resolveProvider?: ResolveProvider,
   runtimeOf?: (threadId: string) => ThreadRuntimeFacts | undefined, rootBudget?: RootBudgetPolicy): void {
-  const allowedRole = isMainThread(state, turn.botId, turn.threadId) || turn.source === 'watch';
+  const allowedRole = isMainThread(state, turn.botId, turn.threadId);
   const ownerTriggered = (turn.source === 'user' || isOwnerAnswer(turn)) && turn.authority === 'owner';
   outcome.open_thread?.forEach((action, index) => {
     if (!allowedRole) {
-      accept('open_thread', () => { throw new ThreadError('not_main_thread', 'Only main or watch hit Turns can open threads'); });
+      accept('open_thread', () => { throw new ThreadError('not_main_thread', 'Only main Turns can open threads'); });
       return;
     }
     if (observes(gate) && !ownerTriggered) { gate.record('open_thread', index, json(action)); return; }
@@ -113,7 +111,7 @@ export function applyMessageThread(state: ThreadActionState, turn: Turn, taskId:
 }
 /**
  * ADR-0083: executor self-continuation (`continue_thread`). Starts one new `continuation` Turn in the same thread on
- * the same root, inheriting authority. Refuses coordinator `main` and `watch` hit Turns, closed threads, per-thread
+ * the same root, inheriting authority. Refuses coordinator `main` Turns, closed threads, per-thread
  * (`THREAD_CONTINUATION_LIMIT = 4`) / per-root (`ROOT_CONTINUATION_LIMIT = 16`) continuation caps, and exhausted
  * per-root duration/cost/token budgets (`rootBudget` merged with the root's override, ADR-0085).
  */
@@ -129,9 +127,8 @@ export function applyContinueThread(
   const action = outcome.continue_thread;
   if (!action) return;
   accept('continue_thread', () => {
-    const main = isMainThread(state, turn.botId, turn.threadId);
-    if (main || turn.source === 'watch') {
-      throw new Error(main ? 'Coordinator main Turn cannot continue its thread' : 'This Turn cannot continue its thread');
+    if (isMainThread(state, turn.botId, turn.threadId)) {
+      throw new Error('Coordinator main Turn cannot continue its thread');
     }
     refuseClosedThread(state, turn);
     const id = hash([taskId, 'continue_thread']);
@@ -331,17 +328,13 @@ export interface CloseFacts {
  * intent ends `cancelled` here, and one whose intent was not submitted is in `cancel` for the Host's K4 cancel. A Turn
  * already running finishes. Pending cards expire, the external action of a confirmed card ends as cancelled (ADR-058 D4),
  * open questions close, and the thread's open batch is discarded. `main` refuses, and so does a routine thread whose routine
- * is open (`routineOpen`) and a watch thread whose watch is not removed (ADR-059 D1: removing the watch closes it). A closed
- * thread is a no-op.
+ * is open (`routineOpen`). A closed thread is a no-op.
  */
 export function closeThread(state: ThreadActionState, threadId: string, now: number, facts: CloseFacts, publish: Publish, routineOpen: boolean): { cancel: string[] } {
   const thread = threadOf(state, threadId);
   if (thread.origin === 'main') throw new ThreadError('main_thread', 'The main thread never closes');
   if (thread.state === 'closed') return { cancel: [] };
   if (thread.origin === 'routine' && routineOpen) throw new ThreadError('routine_open', 'End the routine before its thread closes');
-  if (thread.origin === 'watch' && Object.values(state.watches?.rows ?? {}).some(row => row.threadId === threadId && row.state !== 'removed')) {
-    throw new ThreadError('watch_open', 'Remove the watch before its thread closes');
-  }
   thread.state = 'closed'; thread.closedAt = now;
   delete thread.reopened;
   delete thread.review;
@@ -439,7 +432,7 @@ export function renameThread(state: Pick<ThreadsState, 'threads'>, threadId: str
   thread.title = threadTitle(title);
   return thread;
 }
-/** ADR-057 D9: thread origins eligible for 7-day idle auto-close (`main`, `routine`, `watch` never auto-close). */
+/** ADR-057 D9: thread origins eligible for 7-day idle auto-close (`main` and `routine` never auto-close). */
 const AUTO_CLOSE_ORIGINS: ReadonlySet<ThreadOrigin> = new Set(['owner', 'bot']);
 const DAY_MS = 86_400_000;
 

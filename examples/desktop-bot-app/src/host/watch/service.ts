@@ -4,14 +4,18 @@
  * `byok-cloudflare-custody` role; the Host holds only its inbox key (D6).
  */
 import { randomBytes } from 'node:crypto';
-import type { WatchOptions } from '@byok-sdk/bot-collaboration';
-import type { CardConnector, CardStart, ConfirmableSpec, Watch, WatchFacts, WatchSecretState, WatchState } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Card, CardStart, ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
 import type { Json } from '@byok-sdk/server/execution-core';
 import {
   analyzeWatchUpgradeImpact, checkWatchConfig, CLOUDFLARE_FREE_TIER, projectWatchUsage, WATCH_ACTIONS, WATCH_ROUTES,
-  watchManagedSecrets, type WatchCatalog, type WatchInboxHit, type WatchStatus,
-} from '@byok-sdk/protocol/watch';
+  watchManagedSecrets, type WatchAction, type WatchCatalog, type WatchStatus,
+} from '@byok-sdk/watch-worker/contract';
 import { watchScriptName, watchTemplateDigest, type WatchTemplate } from '@byok-sdk/watch-worker/custody';
+import {
+  createWatchHitController, isWatchAction, newWatchId, validateWatchProposal, watchBranches, WatchError,
+  WatchPluginStore, watchPromptGuidance, watchUsage,
+  type Watch, type WatchContext, type WatchFacts, type WatchHitController, type WatchHitDisposition, type WatchSecretState, type WatchState,
+} from '@byok-sdk/watch-worker/host';
 import { createWatchInboxReader, generateWatchInboxKey, watchInboxKeyHash, type WatchConnection as ReaderConnection, type WatchInboxReader,
   type WebSocketLike } from '@byok-sdk/watch-worker/inbox';
 import {
@@ -19,6 +23,7 @@ import {
   type CfCommand, type CloudflareLoginHandle,
 } from '../../watch/cf-cli.ts';
 import { ACCOUNT_ID, CloudflareCustodyError, type CloudflareCustodyResults, type CredentialPresence } from '../../watch/custody/protocol.ts';
+import type { WatchSubject } from '../conversation/card-types.ts';
 import type { CardPort } from '../k8/conversation.ts';
 import type { ConnectedBinding, WatchBinding, WatchBindingStore } from './binding.ts';
 import type { AskCustody } from './custody-process.ts';
@@ -43,22 +48,31 @@ export const CLOUDFLARE_RUN_DEADLINE_MS = 120_000;
 export const WORKER_READY_POLL_MS = 2_000;
 export const WORKER_READY_TIMEOUT_MS = 60_000;
 
-/** K8's side, bound once K8 is open. */
+/** Narrow Host port injected into the watch plugin (zero watch methods on `@byok-sdk/bot-collaboration`). */
 export interface WatchK8Port {
-  recordWatchHits(bindingId: string, hits: readonly WatchInboxHit[]): Promise<number>;
-  watchRows(): Watch[];
-  /** The owner's pause, resume or remove (ADR-059 D9), after the Worker write succeeded. */
-  setWatchState(watchId: string, state: WatchState): Promise<void>;
-  /** The Worker copy a confirmed watch card writes, or undefined when the card is not a watch card. */
-  watchCard(cardId: string): { watchId: string; version: number; config: Json; state: WatchState } | undefined;
-  /** The number of hit Turns in a watch's thread. */
-  hitTurns(threadId: string): number;
+  /** Starts a `bot`-authority Turn on `botId`'s `main` thread, idempotent on `(botId, key)`. */
+  startBotTurn(input: {
+    readonly botId: string;
+    readonly key: string;
+    readonly request: string;
+    readonly authority: 'bot';
+  }): Promise<string>;
+  /** Whether `botId` is active (exists, not archived, not suspended). */
+  isBotActive(botId: string): boolean;
+  /** The `main` thread id of `botId` (hits are delivered to `main`, ADR-059 D7). */
+  mainThreadId(botId: string): string;
+  /** Bots permitted by the owner to use the Cloudflare connection (ADR-059 D14). */
+  enabledBots?(): readonly string[];
+  /** Optional classifier for permanent Host turn-start refusals (e.g. archived/suspended Bot). */
+  classifyPermanentRefusal?(error: unknown): Exclude<WatchHitDisposition, 'pending' | 'turn'> | undefined;
   /** The offer changed: Turns frozen after it take the new one. */
   offerChanged(): Promise<void>;
 }
 
 export interface WatchServiceOptions {
   readonly store: WatchBindingStore;
+  /** Plugin-owned SQLite database path (`<hostStorageRoot>/host/watch.sqlite`). Defaults to `:memory:` in isolated tests. */
+  readonly dbPath?: string;
   /** The record read at Host start. */
   readonly binding: WatchBinding | null;
   /** The template this Host ships; its SHA-256 is the digest a connected Worker must report (D5). */
@@ -96,6 +110,7 @@ const errorText = (error: unknown): string => (error instanceof Error ? error.me
 
 export class WatchService {
   readonly #options: WatchServiceOptions;
+  readonly #watchStore: WatchPluginStore;
   readonly #digest: string;
   readonly #sourceSecrets: readonly string[];
   readonly #optionalSecrets: ReadonlySet<string>;
@@ -106,6 +121,7 @@ export class WatchService {
   #activeLogin: CloudflareLoginHandle | undefined;
   #status: { readonly status: WatchStatus; readonly connection: ReaderConnection; readonly readAt: number } | undefined;
   #reader: WatchInboxReader | undefined;
+  #controller: WatchHitController | undefined;
   /**
    * The Worker serves a later generation than the binding record names: a switch landed and its receipt was lost. Until
    * an upgrade writes the record, the Host is `upgrade_needed`, so the owner's Update finishes that switch (D5).
@@ -119,6 +135,7 @@ export class WatchService {
 
   private constructor(options: WatchServiceOptions, digest: string) {
     this.#options = options;
+    this.#watchStore = new WatchPluginStore(options.dbPath ?? ':memory:');
     this.#digest = digest;
     this.#binding = options.binding;
     this.#sourceSecrets = [...new Set(options.catalog.flatMap(watchManagedSecrets))];
@@ -132,24 +149,29 @@ export class WatchService {
   }
 
   get catalog(): WatchCatalog { return this.#options.catalog; }
+  /** Plugin-owned SQLite store (`watch.sqlite`). */
+  get watchStore(): WatchPluginStore { return this.#watchStore; }
 
-  /**
-   * K8's `watches` option (ADR-059 D9). `bots` reads the Bots whose Cloudflare switch is on (D14) from the Host store;
-   * `cloudflare_put_secret` is offered to those Bots only.
-   */
-  k8Options(bots: () => readonly string[]): WatchOptions {
+  watchRows(botId?: string): Watch[] { return this.#watchStore.watchRows(botId); }
+  liveWatches(botId?: string): Watch[] { return this.#watchStore.liveWatches(botId); }
+  hasHitTurn(turnId: string): boolean { return this.#watchStore.hasHitTurn(turnId); }
+
+  /** Full plugin watch context for rule checks, card validation, and guidance. */
+  context(): WatchContext {
     return {
+      ...this.facts(),
+      bots: this.#port?.enabledBots?.() ?? [],
       catalog: this.#options.catalog,
-      facts: () => ({ ...this.facts(), bots: bots() }),
       hostBranches: [CLOUDFLARE_PUT_SECRET],
-      dryRun: async config => {
-        if (!this.#reader) throw Object.assign(new Error('This device is not connected to Cloudflare'), { code: 'watch_not_connected' });
-        return this.#reader.dryRun(config);
-      },
     };
   }
 
-  /** The Host's facts of this moment, without the per-Bot switches (`k8Options` adds them). K8 never stores them (D7, D9). */
+  /** Prompt guidance lines appended to Bot instructions while the watch plugin is composed (ADR-059 D9). */
+  guidance(): string {
+    return watchPromptGuidance(this.facts().connection);
+  }
+
+  /** The Host's facts of this moment, without the per-Bot switches. */
   facts(): Omit<WatchFacts, 'bots'> {
     const binding = this.#binding;
     const connected = binding?.state === 'connected';
@@ -164,28 +186,111 @@ export class WatchService {
     };
   }
 
-  /** The branches this Host adds to K8's offer: `cloudflare_put_secret` while connected and custody holds a secret not yet in the Worker. */
+  /**
+   * The branches this plugin adds to K8's offer while connected: `watch_*` branches plus `cloudflare_put_secret`
+   * when custody holds a secret not yet in the Worker (ADR-059 D9).
+   */
   confirmable(): ConfirmableSpec[] {
     if (this.facts().connection !== 'connected') return [];
+    const liveIds = this.#watchStore.liveWatches().map(row => row.id);
+    const branches: ConfirmableSpec[] = watchBranches(this.#options.catalog, liveIds) as ConfirmableSpec[];
     const names = Object.entries(this.facts().secrets).filter(([, state]) => state === 'in_custody').map(([name]) => name);
-    if (!names.length) return [];
-    return [{
-      action: CLOUDFLARE_PUT_SECRET, runDeadlineMs: CLOUDFLARE_RUN_DEADLINE_MS,
-      draft: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string', enum: names } } },
-    }];
+    if (names.length) {
+      branches.push({
+        action: CLOUDFLARE_PUT_SECRET, runDeadlineMs: CLOUDFLARE_RUN_DEADLINE_MS,
+        draft: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string', enum: names } } },
+      });
+    }
+    return branches;
   }
 
-  /** Whether K8 may offer `confirmable_action` for watches: the watch branches exist only while connected (D9). */
+  /** Synchronous pre-staging draft validator for `watch_*` and `cloudflare_put_secret` cards. */
+  validateDraft(action: string, draft: Json, botId?: string): string | undefined {
+    const ctx = this.context();
+    if (isWatchAction(action)) {
+      try {
+        validateWatchProposal({
+          watches: this.#watchStore.watchRows(),
+          botId: botId ?? '',
+          action,
+          draft,
+          context: ctx,
+        });
+        return undefined;
+      } catch (error) {
+        return error instanceof WatchError ? error.reason : errorText(error);
+      }
+    }
+    if (action === CLOUDFLARE_PUT_SECRET) {
+      if (ctx.connection !== 'connected') return 'watch_not_connected';
+      if (botId !== undefined && !ctx.bots.includes(botId)) return 'watch_not_enabled';
+      const name = (draft as { name?: unknown } | null)?.name;
+      if (typeof name !== 'string' || ctx.secrets[name] !== 'in_custody') return 'watch_secret_missing';
+    }
+    return undefined;
+  }
+
+  /** Projects a `watch_*` K8 confirmation card into a structured `WatchSubject` without K8 storing `card.watch`. */
+  previewCard(card: Card): WatchSubject | undefined {
+    const action = card.action.action;
+    if (!isWatchAction(action)) return undefined;
+    const draft = (card.action.draft !== null && typeof card.action.draft === 'object' && !Array.isArray(card.action.draft)
+      ? card.action.draft : {}) as { watchId?: unknown; config?: unknown };
+    if (action === 'watch_create' || action === 'watch_update') {
+      const check = checkWatchConfig(draft.config, this.#options.catalog);
+      if (!check.ok) return undefined;
+      const watchId = action === 'watch_create'
+        ? newWatchId(card.id)
+        : typeof draft.watchId === 'string' ? draft.watchId : undefined;
+      if (!watchId) return undefined;
+      const cached = this.#watchStore.watchCheckByCard(card.id)?.preview;
+      const preview = cached ?? (check.source.channel.mode === 'signed_vendor_push'
+        ? {
+            pushPath: `${WATCH_ROUTES.push}/${check.source.id}`,
+            vendor: check.source.channel.vendor,
+            usage: watchUsage(this.#watchStore.watchRows(), this.#options.catalog, watchId, check.config),
+          }
+        : undefined);
+      return {
+        kind: 'watch',
+        action,
+        watchId,
+        config: check.config,
+        source: { label: check.source.label, unit: check.source.unit },
+        ...(preview === undefined ? {} : { preview }),
+      };
+    }
+    const row = typeof draft.watchId === 'string' ? this.#watchStore.watch(draft.watchId) : undefined;
+    if (!row) return undefined;
+    const source = this.#options.catalog.find(entry => entry.id === row.config.source.id);
+    return {
+      kind: 'watch',
+      action,
+      watchId: row.id,
+      config: row.config,
+      ...(source ? { source: { label: source.label, unit: source.unit } } : {}),
+    };
+  }
+
+  /** Whether the watch plugin is connected and offering `watch_*` confirmable branches (D9). */
   connected(): boolean { return this.facts().connection === 'connected'; }
 
-  /** Binds K8, reads the credential presence and `cf auth whoami`, and starts the reader of a connected binding. */
+  /** Binds the Host turn port, drains uncommitted hits from `watch.sqlite`, and starts the inbox reader. */
   async bind(port: WatchK8Port): Promise<void> {
     if (this.#port) throw new Error('Watches are already bound');
     this.#port = port;
+    this.#controller = createWatchHitController({
+      store: this.#watchStore,
+      catalog: this.#options.catalog,
+      host: port,
+      now: () => this.#now(),
+    });
     await Promise.all([this.#refreshPresence(), this.#refreshAuth()]);
     void this.#options.cfProvisioned?.then(async () => {
       if (!this.#closed) await this.#refreshAuth();
     }).catch(error => this.#failed(error));
+    // Drain any uncommitted pending hits persisted before an earlier crash before pulling new pages.
+    await this.#controller.recover().catch(error => this.#failed(error));
     // K8 built its offer before this presence was read: a secret waiting in custody adds `cloudflare_put_secret` now.
     await port.offerChanged();
     this.#startReader();
@@ -197,7 +302,7 @@ export class WatchService {
   connector(port: CardPort): (card: CardStart, signal: AbortSignal) => boolean {
     return (card, signal) => {
       if (!(WATCH_ACTIONS as readonly string[]).includes(card.action) && card.action !== CLOUDFLARE_PUT_SECRET) return false;
-      const run = card.action === CLOUDFLARE_PUT_SECRET ? this.#putSecretCard(card) : this.#watchCard(card);
+      const run = card.action === CLOUDFLARE_PUT_SECRET ? this.#putSecretCard(card) : this.#watchCard(card, port);
       void run.then(result => ({ result }), (error: unknown) => ({ error: `${errorCode(error)}: ${errorText(error)}` }))
         .then(async outcome => {
           if (this.#closed || signal.aborted) return;
@@ -213,15 +318,15 @@ export class WatchService {
   view(): WatchView {
     const binding = this.#binding;
     const facts = this.facts();
-    const rows = this.#port?.watchRows().filter((row): row is Watch & { state: 'active' | 'paused' } => row.state !== 'removed') ?? [];
+    const rows = this.#watchStore.liveWatches() as (Watch & { state: 'active' | 'paused' })[];
     const runs = new Map(this.#status?.status.watches.map(run => [run.watchId, run]));
     const watches: WatchRowView[] = rows.map(row => {
       const run = runs.get(row.id);
       return {
-        id: row.id, botId: row.botId, threadId: row.threadId, title: row.config.title, version: row.version, state: row.state,
+        id: row.id, botId: row.botId, threadId: this.#port?.mainThreadId(row.botId) ?? row.botId, title: row.config.title, version: row.version, state: row.state,
         health: run?.health ?? null, lastCheckedAt: run?.lastCheckedAt ?? null, nextCheckAt: run?.nextCheckAt ?? null,
         lastValue: run?.lastValue ?? null, lastAsOf: run?.lastAsOf ?? null, lastError: run?.lastError ?? null,
-        pendingHits: run?.pendingHits ?? 0, hitTurns: this.#port?.hitTurns(row.threadId) ?? 0,
+        pendingHits: run?.pendingHits ?? 0, hitTurns: this.#watchStore.countHitTurns(row.id),
         restoring: binding?.state === 'connected' && binding.restoring?.includes(row.id) === true,
         unit: this.#options.catalog.find(source => source.id === row.config.source.id)?.unit ?? '',
       };
@@ -403,9 +508,9 @@ export class WatchService {
       } finally {
         await this.#refreshPresence();
       }
-      // A new Worker starts with an empty hub; the ledger still holds the watches of an earlier connection, and they are
-      // written back exactly as after a template switch (D5 step 4), so a failed write is retried on refresh and restart.
-      const ids = this.#port?.watchRows().filter(row => row.state !== 'removed').map(row => row.id) ?? [];
+      // A new Worker starts with an empty hub; the plugin store still holds the watches of an earlier connection, and
+      // they are written back exactly as after a template switch (D5 step 4), so a failed write is retried on refresh and restart.
+      const ids = this.#watchStore.liveWatches().map(row => row.id);
       const binding: ConnectedBinding = {
         state: 'connected', accountId, bindingId, url: receipt.url, scriptName: receipt.scriptName, generation: receipt.generation,
         inboxKey, secretsInWorker: [], ...(ids.length ? { restoring: ids } : {}),
@@ -462,9 +567,9 @@ export class WatchService {
         receipt = await this.#unswitch(binding, next, error);
       }
       await this.#stopReader();
-      // D5 step 4: the new hub starts empty; the ledger is the source of every watch it runs. The record names each watch
+      // D5 step 4: the new hub starts empty; the plugin store is the source of every watch it runs. The record names each watch
       // still to write together with the new generation, so a failed write is retried and never switches again.
-      const ids = port.watchRows().filter(row => row.state !== 'removed').map(row => row.id);
+      const ids = this.#watchStore.liveWatches().map(row => row.id);
       await this.#write({ ...this.#connected(), generation: receipt.generation, restoring: ids });
       this.#status = undefined;
       this.#aheadOfRecord = false;
@@ -486,12 +591,12 @@ export class WatchService {
 
   /** Restore the remaining watches and release the upgrade gate once every write has succeeded. */
   async #restore(): Promise<string[]> {
-    const port = this.#bound();
+    this.#bound();
     if (this.#binding?.state !== 'connected' || !this.#binding.restoring) return [];
     const failures: string[] = [];
     for (const watchId of this.#binding.restoring) {
       const binding = this.#connected();
-      const row = port.watchRows().find(watch => watch.id === watchId);
+      const row = this.#watchStore.watch(watchId);
       try {
         if (row && row.state !== 'removed') {
           await this.#options.custody({ op: 'write_watch', url: binding.url, watchId, put: { version: row.version, config: row.config, state: row.state } });
@@ -586,17 +691,18 @@ export class WatchService {
     });
   }
 
-  /** The owner pauses, resumes or removes a watch in Settings › Connectors: the Worker first, then K8 (ADR-059 D9). */
+  /** The owner pauses, resumes or removes a watch in Settings › Connectors: Worker first, then plugin SQLite (ADR-059 D9). */
   setWatchState(watchId: string, state: WatchState): Promise<void> {
     return this.#serial(async () => {
       const port = this.#bound();
-      const row = port.watchRows().find(watch => watch.id === watchId);
+      const row = this.#watchStore.watch(watchId);
       if (!row || row.state === 'removed') throw new CloudflareCustodyError('watch_not_found', 'No such watch');
       const binding = this.#connected();
       if (this.facts().connection !== 'connected') throw new CloudflareCustodyError('watch_upgrade_needed', 'Upgrade the Worker before changing watches');
       if (state === 'removed') await this.#options.custody({ op: 'remove_watch', url: binding.url, watchId });
       else await this.#options.custody({ op: 'write_watch', url: binding.url, watchId, put: { version: row.version, config: row.config, state } });
-      await port.setWatchState(watchId, state);
+      this.#watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: row.version, config: row.config, state }, this.#now());
+      await port.offerChanged();
       await this.#restored(watchId);
       const failures = this.#connected().restoring?.length === 0 ? await this.#restore() : [];
       await this.#refreshStatus();
@@ -620,17 +726,29 @@ export class WatchService {
     await this.#activeLogin?.finished.catch(() => {});
     await this.#stopReader();
     await this.#queue.catch(() => {});
+    this.#watchStore.close();
   }
 
-  async #watchCard(card: CardStart): Promise<Json> {
-    const write = this.#bound().watchCard(card.id);
-    if (!write) throw new Error(`Card ${card.id} is not a watch card`);
+  async #watchCard(card: CardStart, cardPort: CardPort): Promise<Json> {
+    const port = this.#bound();
+    const owner = cardPort.owner(card.id);
+    if (!owner) throw new CloudflareCustodyError('watch_not_found', `Card ${card.id} has no active Bot owner`);
     const binding = this.#connected();
     if (this.facts().connection !== 'connected') throw new CloudflareCustodyError('watch_upgrade_needed', 'Upgrade the Worker before changing watches');
+    const write = validateWatchProposal({
+      watches: this.#watchStore.watchRows(),
+      botId: owner.botId,
+      action: card.action as WatchAction,
+      draft: card.draft,
+      context: this.context(),
+      newIdSeed: card.id,
+    });
     const result = write.state === 'removed'
       ? await this.#options.custody({ op: 'remove_watch', url: binding.url, watchId: write.watchId })
       : await this.#options.custody({ op: 'write_watch', url: binding.url, watchId: write.watchId,
-        put: { version: write.version, config: write.config as never, state: write.state } });
+        put: { version: write.version, config: write.config, state: write.state } });
+    this.#watchStore.applyWatchWrite(owner.botId, write, this.#now());
+    await port.offerChanged();
     return result as unknown as Json;
   }
 
@@ -676,12 +794,14 @@ export class WatchService {
 
   #startReader(): void {
     const binding = this.#binding;
-    if (this.#closed || !this.#port || binding?.state !== 'connected' || this.#reader) return;
+    if (this.#closed || !this.#port || !this.#controller || binding?.state !== 'connected' || this.#reader) return;
     const port = this.#port;
+    const controller = this.#controller;
     this.#reader = createWatchInboxReader({
       ...this.#readerBase(binding),
-      // D6: commit, then ack. The reader acks a page only after K8 committed it.
-      commit: async hits => { await port.recordWatchHits(binding.bindingId, hits); this.#options.changed(); },
+      // D6: persist unseen hits + commit Bot turn(s) locally BEFORE acking the Worker.
+      commit: async hits => { await controller.ingestPage(binding.bindingId, hits); this.#options.changed(); },
+      onAck: through => { controller.markAcked(binding.bindingId, binding.generation, through); this.#options.changed(); },
       openDoorbell: this.#options.openDoorbell ?? platformDoorbell,
       onError: error => this.#failed(error),
       onStatus: (status, connection) => {

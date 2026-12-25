@@ -607,11 +607,11 @@ export class HostedCollaborationStore {
             continue;
           }
           const role = turnRole(state, turn.botId, turn);
-          const executor = role === 'executor' || role === 'watch_hit';
+          const executor = role === 'executor';
           if (executor && turn.threadId !== undefined && !turn.conclusion && !hasIntent(turn.id)
             && threadHead(ledger, state, turn.threadId)?.id !== turn.id) continue;
           const main = isMainThread(state, turn.botId, turn.threadId);
-          const providers = !turn.conclusion && !hasIntent(turn.id) && (main || turn.source === 'watch')
+          const providers = !turn.conclusion && !hasIntent(turn.id) && main
             ? availableProviders(ledger, providerState, turn.botId, config.models, config.runtime, options.now, boundFor(turn.botId)) : [];
           // Hosted submission has no device-local binding for paired cloud ingress.
           const step = syncTurn(state, turn, facts, { ...options, models, routines, history: options.history?.get(turn.id),

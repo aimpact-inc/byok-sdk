@@ -154,7 +154,7 @@ export const botTurnOutcomeFragments = {
     return list(closed({ messageRef: oneOfIds(o.messageRefs), threadId: oneOfIds(o.threadIds), note: text(L.forwardNoteMaxLength) },
       ['messageRef', 'threadId']), L.forwardToThreadMaxItems);
   },
-  /** Closes eligible non-main, non-routine/watch threads (`threadIds` at most threadTargetsMaxItems) with required completion evidence. The contract refuses a repeated threadId. */
+  /** Closes eligible non-main, non-routine threads (`threadIds` at most threadTargetsMaxItems) with required completion evidence. The contract refuses a repeated threadId. */
   resolveThread(o: { threadIds: NonEmptyIds }): ResultSchema {
     checkThreadTargets(o.threadIds);
     const evidenceItem = closed({

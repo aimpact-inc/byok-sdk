@@ -7,7 +7,7 @@
  * test waiting for the calendar.
  */
 import { createWatchWorker, jsonNumberPullChannel, type WatchSourceBinding } from '../../index';
-import { WATCH_PUSH_MAX_CLOCK_SKEW_SEC_DEFAULT, WATCH_PUSH_REPLAY_WINDOW_SEC_DEFAULT } from '@byok-sdk/protocol/watch';
+import { WATCH_PUSH_MAX_CLOCK_SKEW_SEC_DEFAULT, WATCH_PUSH_REPLAY_WINDOW_SEC_DEFAULT } from '../../contract.js';
 import type { DurableObjectState, WatchWorkerEnv } from '../../worker/cf-types';
 
 const ticker: WatchSourceBinding = {

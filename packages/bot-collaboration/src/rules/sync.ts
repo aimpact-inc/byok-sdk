@@ -8,7 +8,6 @@ import { outcomeSchema, promptActions, type ContextBot, type ContextRoutine, typ
 import { botTurnInstruction, type BotHistoryState, type ContextTurn, type InstructionLimits } from './context.js';
 import { inactive } from './team.js';
 import { isAutonomous } from './priority.js';
-import { botWatchContext, type WatchContext } from './watches.js';
 import { isMainThread, type SessionResetReason, type ThreadOverviewMeta } from './threads.js';
 
 /**
@@ -152,11 +151,6 @@ export interface SyncOptions<R extends ContextRoutine> {
   draftChoices?(botId: string): DraftChoices;
   /** Capability: the template of a sealed routine version (#953). Absent: refused, the Host keeps no sealed routine, so a sealed Turn fails. */
   sealedTemplate?(routine: SealedRoutineRef): SealedRoutineTemplate | undefined;
-  /**
-   * Capability: the Host's watch context, read once per sync (ADR-059 D9): the ContextPack `watches` section, the watch
-   * guidance and, while connected, the `watch_*` branches. Absent: the Host has no watches.
-   */
-  watch?: WatchContext;
   /**
    * Capability (ADR-066 D4): whether the Turn's provider can still run on another account of the same AI after its
    * account ran out of quota. Absent: a quota failure ends the Turn.
@@ -339,9 +333,9 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
       ...(options.threadOverviewMeta ? { threadMeta: options.threadOverviewMeta } : {}) } : undefined;
   let schema: ResultSchema, frozen: ReturnType<typeof botTurnInstruction>;
   try {
-    schema = outcomeSchema(turn.botId, state, turn, options.models, options.routines, options.offer, options.watch, options.draftChoices?.(turn.botId), historyTurnIds, providers, options.threadOverviewMeta);
-    frozen = botTurnInstruction(state, turn, options.limits, options.routines, history?.rows, promptActions(schema, options.offer, turn),
-      history?.background, botWatchContext(options.watch, turn.botId, turn), undefined, coordinator, session?.mode,
+    schema = outcomeSchema(turn.botId, state, turn, options.models, options.routines, options.offer, options.draftChoices?.(turn.botId), historyTurnIds, providers, options.threadOverviewMeta);
+    frozen = botTurnInstruction(state, turn, options.limits, options.routines, history?.rows, promptActions(schema, options.offer),
+      history?.background, undefined, coordinator, session?.mode,
       hostInstructionOf(executionBot.execution));
   } catch (error) {
     if (error instanceof BotTurnOutcomeSchemaError && error.code === 'schema-over-budget') {
@@ -374,7 +368,7 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
   if (turn.source === 'routine') return { kind: 'routine', execution: offer };
   // The wait is frozen with the intent, so the hold counts only for a dream submitted when the Turn freezes.
   const hold = isAutonomous(turn) ? 0 : facts.dreamHold?.(turn.botId) ?? 0;
-  return { kind: 'freeze', input: { key: turnIntentKey(turn), source: turn.source === 'user' || isOwnerAnswer(turn) ? 'user' : 'bot',
+  return { kind: 'freeze', input: { key: turnIntentKey(turn), source: !isAutonomous(turn) && (turn.source === 'user' || isOwnerAnswer(turn)) ? 'user' : 'bot',
     waitUntil: options.now + hold + OFFER_WAIT_MS, execution: offer } };
 }
 
@@ -406,7 +400,7 @@ function freezeSealed<E extends FreezeExecution, R extends ContextRoutine>(state
   if (!template) return fail(SEALED_ROUTINE_TEMPLATE_MISSING);
   if (template.agentRef.agentId !== current?.agentId || template.agentRef.profileRevision !== current.profileRevision) return fail(SEALED_ROUTINE_AGENT_CHANGED);
   let schema: ResultSchema;
-  try { schema = outcomeSchema(turn.botId, state, turn, options.models, options.routines, options.offer, options.watch, options.draftChoices?.(turn.botId), undefined, options.providers ?? [], options.threadOverviewMeta); }
+  try { schema = outcomeSchema(turn.botId, state, turn, options.models, options.routines, options.offer, options.draftChoices?.(turn.botId), undefined, options.providers ?? [], options.threadOverviewMeta); }
   catch (error) {
     if (!(error instanceof BotTurnOutcomeSchemaError) || error.code !== 'schema-over-budget') throw error;
     blockTurn(turn, 'schema_over_budget', `Outcome schema over budget: ${error.message}`, publish);

@@ -1,0 +1,619 @@
+/**
+ * Unit & crash-injection tests for `@byok-sdk/watch-worker/host` (`#3525`):
+ * - Plugin SQLite store (`watch_settings`, `watch_checks`, `watch_cursors`, `watch_hits`)
+ * - Crash-safe hit-confirm-once protocol: kill at every boundary between stored hit
+ *   and Worker confirmation always produces exactly 1 turn (never 0, never 2)
+ * - Pure Host watch rules (`validateWatchProposal`, `watchRequest`, `watchContextPack`, `watchPromptGuidance`)
+ * - Entry boundary check: non-host entries never import `./host`, `node:*`, `zod`, or `@byok-sdk/bot-collaboration`
+ */
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  BOT_WATCH_MAX,
+  checkWatchCatalog,
+  WATCH_INBOX_PROTOCOL,
+  type WatchCatalog,
+  type WatchConfig,
+  type WatchInboxHit,
+  type WatchSourceDescriptor,
+} from '../contract.js';
+import { createWatchInboxReader, generateWatchInboxKey, type WatchInboxBinding } from '../inbox.js';
+import {
+  createWatchHitController,
+  newWatchId,
+  validateWatchProposal,
+  WATCH_STORE_SCHEMA_VERSION,
+  watchBranches,
+  watchContextPack,
+  WatchError,
+  watchHitId,
+  watchPromptGuidance,
+  watchRequest,
+  watchTurnKey,
+  watchUsage,
+  WatchPluginStore,
+  type WatchContext,
+  type WatchHostTurnPort,
+} from '../host.js';
+
+const HK: WatchSourceDescriptor = {
+  id: 'hk-quote',
+  label: 'HKEX quote',
+  unit: 'HKD',
+  tz: 'Asia/Hong_Kong',
+  params: { symbol: { type: 'string', maxLength: 8, description: 'Five-digit stock code' } },
+  channel: {
+    mode: 'do_alarm_pull',
+    cadence: '1m',
+    calendar: {
+      days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+      sessions: [{ from: '09:30', to: '12:00' }, { from: '13:00', to: '16:00' }],
+    },
+  },
+  secrets: ['HK_QUOTE_KEY'],
+};
+
+const CATALOG: WatchCatalog = checkWatchCatalog([HK]);
+
+const CONFIG: WatchConfig = {
+  title: 'Tencent below 380',
+  source: { id: 'hk-quote', params: { symbol: '00700' } },
+  condition: { op: 'crosses', value: 380, direction: 'down' },
+  every: '5m',
+  window: 'source',
+  sustain: 2,
+  cooldown: '2h',
+};
+
+const BINDING: WatchInboxBinding = {
+  url: 'https://watch.example.workers.dev',
+  bindingId: 'binda1234567',
+  generation: 1,
+  templateDigest: 'a'.repeat(64),
+};
+
+function makeHit(watchId: string, seq: number, overrides: Partial<WatchInboxHit> = {}): WatchInboxHit {
+  return {
+    generation: 1,
+    seq,
+    watchId,
+    version: 1,
+    checkedAt: Date.UTC(2026, 11, 4, 3, 15) + seq * 60_000,
+    asOf: Date.UTC(2026, 11, 4, 3, 14) + seq * 60_000,
+    value: 378.4 - seq,
+    previous: 381.2,
+    ...overrides,
+  };
+}
+
+/** In-memory fake Worker inbox that holds unacked hits and deletes `seq <= through` on ack. */
+function makeFakeWorkerInbox(binding: WatchInboxBinding, initialHits: WatchInboxHit[]) {
+  let inbox = [...initialHits];
+  const acks: number[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.pathname === '/v1/inbox' && (init?.method ?? 'GET') === 'GET') {
+      const after = Number(url.searchParams.get('after') ?? '0');
+      const hits = inbox.filter(h => h.seq > after);
+      const latestSeq = inbox.reduce((max, h) => Math.max(max, h.seq), after);
+      return new Response(JSON.stringify({
+        inboxProtocol: WATCH_INBOX_PROTOCOL,
+        bindingId: binding.bindingId,
+        generation: binding.generation,
+        hits,
+        latestSeq,
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (url.pathname === '/v1/inbox/ack' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as { through: number };
+      acks.push(body.through);
+      inbox = inbox.filter(h => h.seq > body.through);
+      return new Response(JSON.stringify({ through: body.through, pending: inbox.length }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response('not found', { status: 404 });
+  };
+  return {
+    fetch: fetchImpl,
+    acks,
+    remaining: () => [...inbox],
+    push: (...more: WatchInboxHit[]) => { inbox.push(...more); },
+  };
+}
+
+/**
+ * Simulates a Host turn store (e.g. `BotCollaboration.input`) that is idempotent on
+ * `(botId, key)` and verifies identical `request` text on replay.
+ */
+function makeIdempotentHostTurns(opts: { activeBots?: readonly string[] } = {}) {
+  const active = new Set(opts.activeBots ?? ['bot-1']);
+  const byKey = new Map<string, { turnId: string; botId: string; request: string; authority: 'bot' }>();
+  const created: { turnId: string; botId: string; key: string; request: string; authority: 'bot' }[] = [];
+  let callCount = 0;
+
+  const start = async (input: { botId: string; key: string; request: string; authority: 'bot' }) => {
+    callCount += 1;
+    const composite = `${input.botId}\0${input.key}`;
+    const existing = byKey.get(composite);
+    if (existing) {
+      expect(existing.request).toBe(input.request);
+      return existing.turnId;
+    }
+    const turnId = `turn-${created.length + 1}`;
+    byKey.set(composite, { turnId, botId: input.botId, request: input.request, authority: input.authority });
+    created.push({ turnId, ...input });
+    return turnId;
+  };
+
+  return {
+    created,
+    callCount: () => callCount,
+    port(overrides: Partial<WatchHostTurnPort> = {}): WatchHostTurnPort {
+      return {
+        startBotTurn: start,
+        isBotActive: botId => active.has(botId),
+        ...overrides,
+      };
+    },
+  };
+}
+
+const dirs: string[] = [];
+function tempDbPath(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'watch-plugin-test-'));
+  dirs.push(dir);
+  return join(dir, 'host', 'watch.sqlite');
+}
+
+afterEach(() => {
+  while (dirs.length > 0) {
+    rmSync(dirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+describe('WatchPluginStore', () => {
+  it('initializes schema v1 with strict file permissions and fails closed on wrong schema version', () => {
+    const dbPath = tempDbPath();
+    const store = new WatchPluginStore(dbPath);
+    const watchId = newWatchId('w1');
+    const created = store.applyWatchWrite('bot-1', { watchId, version: 1, config: CONFIG, state: 'active' }, 1_000);
+    expect(created).toMatchObject({ id: watchId, botId: 'bot-1', version: 1, state: 'active' });
+    expect(store.liveWatches('bot-1')).toHaveLength(1);
+    store.close();
+
+    if (process.platform !== 'win32') {
+      expect(statSync(dbPath).mode & 0o777).toBe(0o600);
+    }
+
+    const raw = new DatabaseSync(dbPath);
+    expect((raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(WATCH_STORE_SCHEMA_VERSION);
+    raw.exec('PRAGMA user_version = 99');
+    raw.close();
+
+    expect(() => new WatchPluginStore(dbPath)).toThrow(/Unsupported watch store schema version 99/);
+  });
+
+  it('persists watch_checks lifecycle and rejects stale watch_settings versions or removed watches', () => {
+    const store = new WatchPluginStore(':memory:');
+    const watchId = newWatchId('w2');
+    store.applyWatchWrite('bot-1', { watchId, version: 2, config: CONFIG, state: 'active' }, 1_000);
+    // Stale version 1 ignored.
+    store.applyWatchWrite('bot-1', { watchId, version: 1, config: { ...CONFIG, title: 'Old' }, state: 'paused' }, 2_000);
+    expect(store.watch(watchId)).toMatchObject({ version: 2, state: 'active', config: { title: CONFIG.title } });
+
+    store.putWatchCheck({
+      checkId: 'chk-1',
+      botId: 'bot-1',
+      action: 'watch_create',
+      watchId,
+      version: 2,
+      config: CONFIG,
+      targetState: 'active',
+      status: 'checking',
+      createdAt: 1_000,
+      updatedAt: 1_000,
+    });
+    const updated = store.updateWatchCheck('chk-1', { status: 'ready', cardId: 'card-1', updatedAt: 1_500 });
+    expect(updated).toMatchObject({ status: 'ready', cardId: 'card-1' });
+    expect(store.watchCheckByCard('card-1')?.checkId).toBe('chk-1');
+
+    // Removed watch cannot be re-activated.
+    store.applyWatchWrite('bot-1', { watchId, version: 2, config: CONFIG, state: 'removed' }, 3_000);
+    store.applyWatchWrite('bot-1', { watchId, version: 3, config: CONFIG, state: 'active' }, 4_000);
+    expect(store.watch(watchId)?.state).toBe('removed');
+    expect(store.liveWatches('bot-1')).toHaveLength(0);
+    store.close();
+  });
+
+  it('classifies dispositions (unknown_watch, removed, superseded, paused, bot_inactive) and dedupes stale generation/seq', () => {
+    const store = new WatchPluginStore(':memory:');
+    const activeId = newWatchId('active');
+    const pausedId = newWatchId('paused');
+    const removedId = newWatchId('removed');
+    const inactiveBotWatch = newWatchId('inactive-bot');
+
+    store.applyWatchWrite('bot-1', { watchId: activeId, version: 2, config: CONFIG, state: 'active' }, 1);
+    store.applyWatchWrite('bot-1', { watchId: pausedId, version: 1, config: CONFIG, state: 'paused' }, 1);
+    store.applyWatchWrite('bot-1', { watchId: removedId, version: 1, config: CONFIG, state: 'active' }, 1);
+    store.applyWatchWrite('bot-1', { watchId: removedId, version: 1, config: CONFIG, state: 'removed' }, 2);
+    store.applyWatchWrite('bot-archived', { watchId: inactiveBotWatch, version: 1, config: CONFIG, state: 'active' }, 1);
+
+    const res = store.recordInboxPage(BINDING.bindingId, [
+      makeHit('w-missing', 1),
+      makeHit(removedId, 2),
+      makeHit(activeId, 3, { version: 1 }), // superseded (watch is v2)
+      makeHit(pausedId, 4),
+      makeHit(inactiveBotWatch, 5),
+      makeHit(activeId, 6, { version: 2 }),
+      makeHit(activeId, 7, { version: 2 }),
+    ], {
+      catalog: CATALOG,
+      isBotActive: botId => botId === 'bot-1',
+      now: 100,
+    });
+
+    expect(res.added).toBe(7);
+    expect(res.pendingGroups).toHaveLength(1);
+    expect(res.pendingGroups[0]!.hitIds).toEqual([
+      watchHitId(BINDING.bindingId, 1, 6),
+      watchHitId(BINDING.bindingId, 1, 7),
+    ]);
+    expect(res.pendingGroups[0]!.turnKey).toBe(watchTurnKey(watchHitId(BINDING.bindingId, 1, 6)));
+
+    expect(store.hits().map(h => [h.seq, h.disposition, h.turnCommitted])).toEqual([
+      [1, 'unknown_watch', true],
+      [2, 'removed', true],
+      [3, 'superseded', true],
+      [4, 'paused', true],
+      [5, 'bot_inactive', true],
+      [6, 'pending', false],
+      [7, 'pending', false],
+    ]);
+
+    // Replay of seq <= 7 or older generation is ignored cleanly.
+    const replay = store.recordInboxPage(BINDING.bindingId, [makeHit(activeId, 6, { version: 2 })], {
+      catalog: CATALOG,
+      isBotActive: () => true,
+      now: 200,
+    });
+    expect(replay.added).toBe(0);
+    expect(store.cursor(BINDING.bindingId)).toMatchObject({ generation: 1, highestSeq: 7 });
+    store.close();
+  });
+});
+
+describe('crash-safe hit-confirm-once protocol', () => {
+  const inboxKey = generateWatchInboxKey();
+  const watchId = newWatchId('crash-watch');
+
+  function seedStore(dbPath: string): void {
+    const store = new WatchPluginStore(dbPath);
+    store.applyWatchWrite('bot-1', { watchId, version: 1, config: CONFIG, state: 'active' }, 1_000);
+    store.close();
+  }
+
+  it('crash 1: kill after persisting watch_hits (turn_committed=0) BEFORE calling Host startBotTurn -> exactly 1 turn on restart', async () => {
+    const dbPath = tempDbPath();
+    seedStore(dbPath);
+    const worker = makeFakeWorkerInbox(BINDING, [makeHit(watchId, 1)]);
+    const hostTurns = makeIdempotentHostTurns();
+
+    // Process 1: persists hit to SQLite, then crashes BEFORE Host turn-start API runs.
+    const store1 = new WatchPluginStore(dbPath);
+    const ctrl1 = createWatchHitController({
+      store: store1,
+      catalog: CATALOG,
+      host: hostTurns.port({
+        startBotTurn: async () => { throw new Error('SIMULATED_CRASH_BEFORE_START_TURN'); },
+      }),
+    });
+    const reader1 = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: worker.fetch,
+      commit: async hits => { await ctrl1.ingestPage(BINDING.bindingId, hits); },
+      onAck: through => { ctrl1.markAcked(BINDING.bindingId, BINDING.generation, through); },
+    });
+
+    await expect(reader1.drain()).rejects.toThrow('SIMULATED_CRASH_BEFORE_START_TURN');
+    expect(hostTurns.created).toHaveLength(0);
+    expect(worker.acks).toHaveLength(0); // Worker NOT acked!
+    expect(worker.remaining()).toHaveLength(1);
+    expect(store1.pendingTurnGroups()).toHaveLength(1);
+    store1.close();
+
+    // Process 2 restarts: recover() commits the frozen hit, then reader2 drains & acks Worker.
+    const store2 = new WatchPluginStore(dbPath);
+    const ctrl2 = createWatchHitController({ store: store2, catalog: CATALOG, host: hostTurns.port() });
+    const recovered = await ctrl2.recover();
+    expect(recovered).toBe(1);
+    expect(hostTurns.created).toHaveLength(1);
+    expect(hostTurns.created[0]!.authority).toBe('bot');
+
+    const reader2 = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: worker.fetch,
+      commit: async hits => { await ctrl2.ingestPage(BINDING.bindingId, hits); },
+      onAck: through => { ctrl2.markAcked(BINDING.bindingId, BINDING.generation, through); },
+    });
+    await reader2.drain();
+
+    expect(hostTurns.created).toHaveLength(1);
+    expect(worker.acks).toEqual([1]);
+    expect(worker.remaining()).toHaveLength(0);
+    expect(store2.countHitTurns(watchId)).toBe(1);
+    expect(store2.hits(watchId)[0]).toMatchObject({ disposition: 'turn', turnId: 'turn-1', turnCommitted: true });
+    expect(store2.hits(watchId)[0]!.ackedAt).toBeTypeOf('number');
+    store2.close();
+  });
+
+  it('crash 2: kill AFTER Host startBotTurn succeeds BEFORE local commitTurnGroup -> replay dedupes by turn_key -> exactly 1 turn', async () => {
+    const dbPath = tempDbPath();
+    seedStore(dbPath);
+    const worker = makeFakeWorkerInbox(BINDING, [makeHit(watchId, 1)]);
+    const hostTurns = makeIdempotentHostTurns();
+
+    // Process 1: persists hit, Host commits turn-1, then process crashes before commitTurnGroup runs.
+    const store1 = new WatchPluginStore(dbPath);
+    const realPort = hostTurns.port();
+    const ctrl1 = createWatchHitController({
+      store: store1,
+      catalog: CATALOG,
+      host: {
+        ...realPort,
+        startBotTurn: async input => {
+          await realPort.startBotTurn(input);
+          throw new Error('SIMULATED_CRASH_AFTER_START_TURN_BEFORE_COMMIT');
+        },
+      },
+    });
+    const reader1 = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: worker.fetch,
+      commit: async hits => { await ctrl1.ingestPage(BINDING.bindingId, hits); },
+    });
+
+    await expect(reader1.drain()).rejects.toThrow('SIMULATED_CRASH_AFTER_START_TURN_BEFORE_COMMIT');
+    expect(hostTurns.created).toHaveLength(1); // Host already created turn-1
+    expect(worker.acks).toHaveLength(0);       // Worker NOT acked
+    expect(store1.pendingTurnGroups()).toHaveLength(1); // Plugin SQLite still has turn_committed=0
+    store1.close();
+
+    // Process 2 restarts: replays exact frozen (turn_key, turn_request) -> Host returns existing turn-1 -> never creates turn-2!
+    const store2 = new WatchPluginStore(dbPath);
+    const ctrl2 = createWatchHitController({ store: store2, catalog: CATALOG, host: hostTurns.port() });
+    const reader2 = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: worker.fetch,
+      commit: async hits => { await ctrl2.ingestPage(BINDING.bindingId, hits); },
+      onAck: through => { ctrl2.markAcked(BINDING.bindingId, BINDING.generation, through); },
+    });
+    // Even without calling recover() explicitly, ingestPage drains the uncommitted hit before acking!
+    await reader2.drain();
+
+    expect(hostTurns.created).toHaveLength(1);
+    expect(hostTurns.callCount()).toBe(2); // Called twice with identical (turn_key, turn_request)
+    expect(worker.acks).toEqual([1]);
+    expect(worker.remaining()).toHaveLength(0);
+    expect(store2.countHitTurns(watchId)).toBe(1);
+    expect(store2.hits(watchId)[0]).toMatchObject({ disposition: 'turn', turnId: 'turn-1', turnCommitted: true });
+    store2.close();
+  });
+
+  it('crash 3: kill AFTER local commitTurnGroup (turn_committed=1) BEFORE Worker ack succeeds -> redelivery is no-op -> exactly 1 turn', async () => {
+    const dbPath = tempDbPath();
+    seedStore(dbPath);
+    const worker = makeFakeWorkerInbox(BINDING, [makeHit(watchId, 1)]);
+    const hostTurns = makeIdempotentHostTurns();
+
+    // Process 1: fail POST /v1/inbox/ack to simulate crash right before ack reaches Worker.
+    let failAck = true;
+    const crashingFetch: typeof fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      if (url.pathname === '/v1/inbox/ack' && failAck) {
+        throw new Error('SIMULATED_CRASH_BEFORE_WORKER_ACK');
+      }
+      return worker.fetch(input, init);
+    };
+
+    const store1 = new WatchPluginStore(dbPath);
+    const ctrl1 = createWatchHitController({ store: store1, catalog: CATALOG, host: hostTurns.port() });
+    const ackErrors: unknown[] = [];
+    const reader1 = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: crashingFetch,
+      commit: async hits => { await ctrl1.ingestPage(BINDING.bindingId, hits); },
+      onError: err => { ackErrors.push(err); },
+      onAck: through => { ctrl1.markAcked(BINDING.bindingId, BINDING.generation, through); },
+    });
+
+    await reader1.drain();
+    expect(ackErrors.length).toBeGreaterThanOrEqual(1);
+    expect(hostTurns.created).toHaveLength(1);
+    expect(worker.remaining()).toHaveLength(1); // Worker still holds seq=1
+    expect(store1.hits(watchId)[0]).toMatchObject({ turnCommitted: true, turnId: 'turn-1' });
+    expect(store1.hits(watchId)[0]!.ackedAt).toBeUndefined();
+    store1.close();
+
+    // Process 2 restarts: Worker redelivers seq=1; plugin dedupes against cursor, does NOT call startBotTurn again, and acks Worker.
+    failAck = false;
+    const store2 = new WatchPluginStore(dbPath);
+    const ctrl2 = createWatchHitController({ store: store2, catalog: CATALOG, host: hostTurns.port() });
+    expect(await ctrl2.recover()).toBe(0);
+    const reader2 = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: crashingFetch,
+      commit: async hits => { await ctrl2.ingestPage(BINDING.bindingId, hits); },
+      onAck: through => { ctrl2.markAcked(BINDING.bindingId, BINDING.generation, through); },
+    });
+    await reader2.drain();
+
+    expect(hostTurns.created).toHaveLength(1);
+    expect(hostTurns.callCount()).toBe(1); // Never re-called after commitTurnGroup!
+    expect(worker.acks).toEqual([1]);
+    expect(worker.remaining()).toHaveLength(0);
+    expect(store2.hits(watchId)[0]!.ackedAt).toBeTypeOf('number');
+    store2.close();
+  });
+
+  it('crash 4: crash with seq=1 uncommitted while seq=2 arrives on Worker -> frozen seq=1 and new seq=2 both commit once each', async () => {
+    const dbPath = tempDbPath();
+    seedStore(dbPath);
+    const worker = makeFakeWorkerInbox(BINDING, [makeHit(watchId, 1)]);
+    const hostTurns = makeIdempotentHostTurns();
+
+    const store1 = new WatchPluginStore(dbPath);
+    const ctrl1 = createWatchHitController({
+      store: store1,
+      catalog: CATALOG,
+      host: hostTurns.port({ startBotTurn: async () => { throw new Error('CRASH'); } }),
+    });
+    const reader1 = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: worker.fetch,
+      commit: async hits => { await ctrl1.ingestPage(BINDING.bindingId, hits); },
+    });
+    await expect(reader1.drain()).rejects.toThrow('CRASH');
+    store1.close();
+
+    // New hit seq=2 arrives on Worker while Host is down.
+    worker.push(makeHit(watchId, 2));
+
+    const store2 = new WatchPluginStore(dbPath);
+    const ctrl2 = createWatchHitController({ store: store2, catalog: CATALOG, host: hostTurns.port() });
+    const reader2 = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: worker.fetch,
+      commit: async hits => { await ctrl2.ingestPage(BINDING.bindingId, hits); },
+      onAck: through => { ctrl2.markAcked(BINDING.bindingId, BINDING.generation, through); },
+    });
+    await reader2.drain();
+
+    expect(hostTurns.created).toHaveLength(2);
+    expect(hostTurns.created[0]!.key).toBe(watchTurnKey(watchHitId(BINDING.bindingId, 1, 1)));
+    expect(hostTurns.created[1]!.key).toBe(watchTurnKey(watchHitId(BINDING.bindingId, 1, 2)));
+    expect(worker.acks).toEqual([2]);
+    expect(store2.countHitTurns(watchId)).toBe(2);
+    store2.close();
+  });
+
+  it('abandons uncommitted hit group on permanent Host refusal instead of wedging inbox ack', async () => {
+    const dbPath = tempDbPath();
+    seedStore(dbPath);
+    const worker = makeFakeWorkerInbox(BINDING, [makeHit(watchId, 1)]);
+    const hostTurns = makeIdempotentHostTurns();
+
+    const store = new WatchPluginStore(dbPath);
+    const ctrl = createWatchHitController({
+      store,
+      catalog: CATALOG,
+      host: hostTurns.port({
+        startBotTurn: async () => { throw new Error('bot_archived'); },
+        classifyPermanentRefusal: err => err instanceof Error && err.message === 'bot_archived' ? 'bot_inactive' : undefined,
+      }),
+    });
+    const reader = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: worker.fetch,
+      commit: async hits => { await ctrl.ingestPage(BINDING.bindingId, hits); },
+      onAck: through => { ctrl.markAcked(BINDING.bindingId, BINDING.generation, through); },
+    });
+    await reader.drain();
+
+    expect(worker.acks).toEqual([1]);
+    expect(store.hits(watchId)[0]).toMatchObject({ disposition: 'bot_inactive', turnCommitted: true });
+    expect(store.pendingTurnGroups()).toHaveLength(0);
+    store.close();
+  });
+});
+
+describe('host watch rules & entry boundary isolation', () => {
+  const ctx: WatchContext = {
+    connection: 'connected',
+    bots: ['bot-1'],
+    secrets: { HK_QUOTE_KEY: 'in_worker' },
+    catalog: CATALOG,
+    hostBranches: [],
+  };
+
+  it('validates proposals, limits, ownership, and renders main-thread watchRequest without external text', () => {
+    const created = validateWatchProposal({
+      watches: [],
+      botId: 'bot-1',
+      action: 'watch_create',
+      draft: { config: CONFIG },
+      context: ctx,
+      newIdSeed: 'seed-1',
+    });
+    expect(created).toMatchObject({ watchId: newWatchId('seed-1'), version: 1, state: 'active' });
+
+    expect(() => validateWatchProposal({
+      watches: [],
+      botId: 'bot-2',
+      action: 'watch_create',
+      draft: { config: CONFIG },
+      context: ctx,
+    })).toThrow(WatchError);
+
+    const maxed = Array.from({ length: BOT_WATCH_MAX }, (_, idx) => ({
+      id: newWatchId(`w-${idx}`),
+      botId: 'bot-1',
+      version: 1,
+      config: CONFIG,
+      state: 'active' as const,
+      createdAt: idx,
+    }));
+    expect(() => validateWatchProposal({
+      watches: maxed,
+      botId: 'bot-1',
+      action: 'watch_create',
+      draft: { config: CONFIG },
+      context: ctx,
+    })).toThrow(/watch_limit/);
+
+    const request = watchRequest({ config: CONFIG }, HK, [makeHit(created.watchId, 1)]);
+    expect(request).toContain('Watch hit: Tencent below 380');
+    expect(request).toContain('Data as of 2026-12-04 11:15 Asia/Hong_Kong. State this data time in your reply.');
+    expect(request).toContain('open_thread');
+
+    const pack = watchContextPack([maxed[0]!], 'bot-1', ctx);
+    expect(pack.watches).toHaveLength(1);
+    expect(watchBranches(CATALOG, [maxed[0]!.id]).map(b => b.action)).toEqual([
+      'watch_create', 'watch_update', 'watch_pause', 'watch_resume', 'watch_remove',
+    ]);
+    expect(watchUsage([maxed[0]!], CATALOG, maxed[0]!.id, CONFIG).checksPerDay).toBeGreaterThan(0);
+    expect(watchPromptGuidance('connected')).toContain('watch_create');
+    expect(watchPromptGuidance('none')).toContain('Settings');
+  });
+
+  it('keeps non-host entries free of ./host, node:* builtins, zod, and @byok-sdk/bot-collaboration', () => {
+    const srcDir = resolve(import.meta.dirname, '..');
+    const neutralFiles = ['index.ts', 'contract.ts', 'inbox.ts', 'custody.ts'];
+    const importPattern = (mod: string) => new RegExp(`(?:from|import)\\s+['"]${mod}`);
+    for (const file of neutralFiles) {
+      const content = readFileSync(join(srcDir, file), 'utf8');
+      expect(content, `${file} must not import node:*`).not.toMatch(importPattern('node:'));
+      expect(content, `${file} must not import zod`).not.toMatch(importPattern('zod["\']'));
+      expect(content, `${file} must not import bot-collaboration`).not.toMatch(importPattern('@byok-sdk/bot-collaboration'));
+      expect(content, `${file} must not import ./host.js`).not.toMatch(importPattern('\\.\\/host(?:\\.js)?["\']'));
+    }
+    const hostFiles = ['host.ts', 'host/rules.ts', 'host/store.ts', 'host/controller.ts'];
+    for (const file of hostFiles) {
+      const content = readFileSync(join(srcDir, file), 'utf8');
+      expect(content, `${file} must not import bot-collaboration`).not.toMatch(importPattern('@byok-sdk/bot-collaboration'));
+    }
+  });
+});

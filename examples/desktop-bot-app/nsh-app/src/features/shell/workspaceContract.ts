@@ -186,9 +186,7 @@ export function buildWorkspaceContract(input: WorkspaceContractInput): Workspace
       for (const thread of group.threads) {
         if (!thread || thread.botId !== input.bot.id || seenThreads.has(thread.id)) continue;
         seenThreads.add(thread.id);
-        if (thread.origin === "watch") {
-          watches.push({ threadId: thread.id, title: thread.title, origin: "watch", status: thread.status });
-        } else if (thread.origin === "routine") {
+        if (thread.origin === "routine") {
           routines.push({ threadId: thread.id, title: thread.title, origin: "routine", status: thread.status });
         }
       }

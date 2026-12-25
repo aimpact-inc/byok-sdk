@@ -5,7 +5,7 @@
  */
 import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { isWatchId } from '@byok-sdk/protocol/watch';
+import { isWatchId } from '@byok-sdk/watch-worker/contract';
 import { isRecord } from '../settings/mcp-store.ts';
 import { writeJsonAtomically } from '../settings/atomic-json.ts';
 

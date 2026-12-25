@@ -135,7 +135,7 @@ export function switchAttempts(intent: Pick<IntentRecord, 'submission' | 'genera
 }
 
 export type SwitchExportRefusal = 'invalid' | 'unsorted' | 'duplicate' | 'reference' | 'receipt_mismatch' | 'owner_record' | 'device_missing' | 'open_work'
-  | 'home_sent' | 'projection_pending' | 'card_call' | 'execution_routine' | 'manifest' | 'watch_topology_unsupported';
+  | 'home_sent' | 'projection_pending' | 'card_call' | 'execution_routine' | 'manifest';
 /** An export that the format refuses. Nothing may be imported or committed from it. */
 export class SwitchExportError extends Error {
   readonly code = 'switch_export_refused' as const;
@@ -427,7 +427,7 @@ function checkReferences(content: SwitchContent): void {
  */
 const COLLABORATION_KEYS = ['team', 'threads', 'threadViews', 'reactions', 'turns', 'budgets', 'replies', 'schemas', 'questions', 'cards',
   'rejected', 'audit', 'sequence'];
-const COLLABORATION_OPTIONAL = ['inputs', 'inputBatches', 'mailbox', 'threadCleanups', 'channel', 'revision', 'commands', 'wouldDo', 'dreams', 'watches', 'providers'];
+const COLLABORATION_OPTIONAL = ['inputs', 'inputBatches', 'mailbox', 'threadCleanups', 'channel', 'revision', 'commands', 'wouldDo', 'dreams', 'providers'];
 
 /**
  * The live state of a drained domain: no owner record of the source, each routine Turn keyed by its occurrence's intent
@@ -441,12 +441,6 @@ function checkCollaboration(content: SwitchContent): void {
   if (state.hostIntents !== undefined) throw new SwitchExportError('owner_record', 'Switch export carries L hostIntents; each intent carries its handler');
   if (state.switchExport !== undefined || state.switchImport !== undefined) {
     throw new SwitchExportError('owner_record', 'Switch export carries an L switch record (switchExport or switchImport)');
-  }
-  // ADR-059 D6: Topology H runs no watches, so a domain moves only once each watch is removed and no hit or dry run waits.
-  const watches = state.watches as { rows?: Record<string, { state?: unknown }>; hits?: object; checks?: object } | undefined;
-  if (watches !== undefined && (!object(watches) || Object.values(watches.rows ?? {}).some(row => row?.state !== 'removed')
-    || Object.keys(watches.hits ?? {}).length || Object.keys(watches.checks ?? {}).length)) {
-    throw new SwitchExportError('watch_topology_unsupported', 'watch_topology_unsupported: remove every watch before the domain moves to H');
   }
   ensure(keys(state, COLLABORATION_KEYS, COLLABORATION_OPTIONAL)
     && keys(state.team, ['bots', 'notes', 'homeOperations'], ['external']) && object(state.team.bots)

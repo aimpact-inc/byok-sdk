@@ -6,9 +6,10 @@ import { PassThrough } from 'node:stream';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemorySecretStore } from '@byok-sdk/keys';
-import type { CardStart, Watch, WatchState } from '@byok-sdk/bot-collaboration/host-kit';
-import { checkWatchCatalog, watchManagedSecrets, type WatchConfig, type WatchInboxHit, type WatchSourceDescriptor } from '@byok-sdk/protocol/watch';
+import type { CardStart } from '@byok-sdk/bot-collaboration/host-kit';
+import { checkWatchCatalog, watchManagedSecrets, type WatchConfig, type WatchInboxHit, type WatchSourceDescriptor } from '@byok-sdk/watch-worker/contract';
 import { watchTemplateDigest, type WatchTemplate } from '@byok-sdk/watch-worker/custody';
+import { newWatchId, WatchPluginStore, type Watch } from '@byok-sdk/watch-worker/host';
 import { runCustody } from '../../custody/child.ts';
 import {
   CF_CLI_PIN, cfInstallLayout, CLOUDFLARE_CLI_SKILL_ID, cloudflareCliProvisioning, createCloudflareCliRunner,
@@ -167,8 +168,8 @@ class World {
       lastValue: 1.19, lastAsOf: 1_764_806_400_000, lastError: null, pendingHits: 0 };
   }
 
-  hit(seq: number): WatchInboxHit {
-    const hit = { generation: this.generation, seq, watchId: WATCH_ID, version: 1, checkedAt: 1_764_850_000_000, asOf: 1_764_806_400_000, value: 1.21, previous: 1.19 };
+  hit(seq: number, watchId = WATCH_ID, version = 1): WatchInboxHit {
+    const hit = { generation: this.generation, seq, watchId, version, checkedAt: 1_764_850_000_000, asOf: 1_764_806_400_000, value: 1.21, previous: 1.19 };
     this.inbox.push(hit);
     this.latestSeq = seq;
     return hit;
@@ -290,16 +291,37 @@ const custody: AskCustody = async request => {
 };
 const scoped = () => secrets.scope(WATCH_CREDENTIAL_NAMESPACE);
 
-function fakeK8(rows: Watch[] = []) {
-  const committed: WatchInboxHit[][] = [];
-  const cards = new Map<string, { watchId: string; version: number; config: WatchConfig; state: WatchState }>();
-  const port: WatchK8Port & { committed: typeof committed; cards: typeof cards; states: [string, WatchState][]; offers: number } = {
-    committed, cards, states: [], offers: 0,
-    recordWatchHits: async (_bindingId, hits) => { committed.push([...hits]); world.events.push(`commit ${hits.map(h => h.seq).join(',')}`); return hits.length; },
-    watchRows: () => rows,
-    setWatchState: async (watchId, state) => { port.states.push([watchId, state]); },
-    watchCard: cardId => cards.get(cardId) as never,
-    hitTurns: () => 2,
+const watchDbPath = () => path.join(root, 'watch.sqlite');
+
+function seedWatches(rows: readonly Watch[]): void {
+  if (rows.length === 0) return;
+  const store = new WatchPluginStore(watchDbPath());
+  try {
+    for (const row of rows) {
+      store.applyWatchWrite(row.botId, { watchId: row.id, version: row.version, config: row.config, state: row.state }, row.createdAt);
+    }
+  } finally {
+    store.close();
+  }
+}
+
+function fakeK8() {
+  const turns: Array<{ botId: string; key: string; request: string; authority: 'bot'; turnId: string }> = [];
+  const byKey = new Map<string, string>();
+  const port: WatchK8Port & { turns: typeof turns; offers: number } = {
+    turns, offers: 0,
+    startBotTurn: async input => {
+      const existing = byKey.get(`${input.botId}:${input.key}`);
+      if (existing) return existing;
+      const turnId = `turn-${turns.length + 1}`;
+      byKey.set(`${input.botId}:${input.key}`, turnId);
+      turns.push({ ...input, turnId });
+      world.events.push(`commit ${turnId}`);
+      return turnId;
+    },
+    isBotActive: () => true,
+    mainThreadId: botId => `main:${botId}`,
+    enabledBots: () => ['b'],
     offerChanged: async () => { port.offers += 1; },
   };
   return port;
@@ -307,11 +329,12 @@ function fakeK8(rows: Watch[] = []) {
 
 async function service(
   k8 = fakeK8(),
-  extra: { cf?: CfCommand; onAuthEvent?: (event: CloudflareLoginEvent) => void; changed?: () => void } = {},
+  extra: { cf?: CfCommand; onAuthEvent?: (event: CloudflareLoginEvent) => void; changed?: () => void; seed?: readonly Watch[] } = {},
 ) {
+  if (extra.seed) seedWatches(extra.seed);
   const store = watchBindingStore(watchBindingFile(root));
   const watches = await WatchService.create({
-    store, binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => extra.cf ?? fakeCf,
+    store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => extra.cf ?? fakeCf,
     ...(extra.onAuthEvent ? { onAuthEvent: extra.onAuthEvent } : {}),
     changed: extra.changed ?? (() => {}), fetch: world.fetch,
     // The doorbell never rings here: the reader drains when it starts and on `drain()`.
@@ -321,8 +344,8 @@ async function service(
   return { watches, k8, store };
 }
 
-async function connected(k8 = fakeK8()) {
-  const made = await service(k8);
+async function connected(k8 = fakeK8(), seed?: readonly Watch[]) {
+  const made = await service(k8, seed ? { seed } : {});
   await made.watches.connect(ACCOUNT);
   return made;
 }
@@ -615,9 +638,10 @@ describe('WatchService', () => {
   });
 
   it('connects: the record holds the inbox key whose hash the Worker checks, the file is private, and hits commit before their ack', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
     world.hit(1);
     world.hit(2);
-    const { watches, k8 } = await connected();
+    const { watches, k8 } = await connected(fakeK8(), [row]);
     const binding = (await watchBindingStore(watchBindingFile(root)).read()) as ConnectedBinding;
     expect(binding).toMatchObject({ state: 'connected', accountId: ACCOUNT, generation: 1, secretsInWorker: [] });
     expect(world.inboxKeyHash).toBe(await hex(binding.inboxKey));
@@ -625,9 +649,14 @@ describe('WatchService', () => {
     // ADR-059 D6: the Host never sends its inbox key to custody, only its hash.
     expect(JSON.stringify(requests)).not.toContain(binding.inboxKey);
     await vi.waitFor(() => expect(world.events).toContain('ack 2'));
-    expect(world.events.indexOf('commit 1,2')).toBeLessThan(world.events.indexOf('ack 2'));
-    expect(k8.committed.flat().map(hit => hit.seq)).toEqual([1, 2]);
-    await vi.waitFor(() => expect(watches.facts().status?.watches).toEqual([]));
+    expect(world.events.indexOf('commit turn-1')).toBeLessThan(world.events.indexOf('ack 2'));
+    expect(k8.turns).toHaveLength(1);
+    expect(k8.turns[0]).toMatchObject({ botId: 'b', authority: 'bot' });
+    expect(watches.watchStore.hits(WATCH_ID).map(hit => ({ seq: hit.seq, turnCommitted: hit.turnCommitted, acked: hit.ackedAt !== undefined }))).toEqual([
+      { seq: 1, turnCommitted: true, acked: true },
+      { seq: 2, turnCommitted: true, acked: true },
+    ]);
+    await vi.waitFor(() => expect(watches.facts().status?.watches).toHaveLength(1));
     expect(watches.facts().connection).toBe('connected');
     expect(k8.offers).toBeGreaterThan(0);
     await watches.close();
@@ -639,37 +668,37 @@ describe('WatchService', () => {
     await scoped().set(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
     await watches.credentialsChanged();
     expect(watches.facts().secrets[DATA_SECRET]).toBe('in_custody');
-    expect(watches.confirmable().map(spec => spec.action)).toEqual([CLOUDFLARE_PUT_SECRET]);
+    expect(watches.confirmable().map(spec => spec.action)).toContain(CLOUDFLARE_PUT_SECRET);
     await watches.putSecret(DATA_SECRET);
     expect(world.workerSecrets.get(DATA_SECRET)).toBe(DATA_KEY);
     expect(watches.facts().secrets[DATA_SECRET]).toBe('in_worker');
-    expect(watches.confirmable()).toEqual([]);
+    expect(watches.confirmable().map(spec => spec.action)).not.toContain(CLOUDFLARE_PUT_SECRET);
     await watches.close();
   });
 
   it('runs a confirmed watch card through custody and settles it with the Worker receipt', async () => {
     const k8 = fakeK8();
     const { watches } = await connected(k8);
-    k8.cards.set('card-1', { watchId: WATCH_ID, version: 1, config: CONFIG, state: 'active' });
+    const createdId = newWatchId('card-1');
     const settled: unknown[] = [];
     const start = watches.connector({ owner: () => ({ botId: 'b', turnId: 't' }), settle: async (id, outcome) => { settled.push([id, outcome]); } });
-    const card: CardStart = { id: 'card-1', action: 'watch_create', draft: {}, deadlineAt: Date.now() + 60_000 };
+    const card: CardStart = { id: 'card-1', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 };
     expect(start({ ...card, action: 'unknown_action' }, new AbortController().signal)).toBe(false);
     expect(start(card, new AbortController().signal)).toBe(true);
-    await vi.waitFor(() => expect(settled).toEqual([['card-1', { result: { watchId: WATCH_ID, version: 1, state: 'active' } }]]));
-    expect(world.watches.get(WATCH_ID)).toMatchObject({ version: 1, state: 'active' });
+    await vi.waitFor(() => expect(settled).toEqual([['card-1', { result: { watchId: createdId, version: 1, state: 'active' } }]]));
+    expect(world.watches.get(createdId)).toMatchObject({ version: 1, state: 'active' });
+    expect(watches.watchRows('b').map(row => row.id)).toEqual([createdId]);
     await watches.close();
   });
 
-  it('pauses a watch in the Worker before K8, and refuses while the Worker runs another template', async () => {
-    const row: Watch = { id: WATCH_ID, botId: 'b', threadId: 'th', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
-    const k8 = fakeK8([row]);
-    const { watches } = await connected(k8);
+  it('pauses a watch in the Worker before the plugin store, and refuses while the Worker runs another template', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const { watches } = await connected(fakeK8(), [row]);
     world.watches.set(WATCH_ID, { version: 1, state: 'active' });
     await watches.setWatchState(WATCH_ID, 'paused');
     expect(world.watches.get(WATCH_ID)?.state).toBe('paused');
-    expect(k8.states).toEqual([[WATCH_ID, 'paused']]);
-    expect(watches.view().watches).toMatchObject([{ id: WATCH_ID, title: CONFIG.title, health: 'ok', hitTurns: 2 }]);
+    expect(watches.watchRows('b')).toMatchObject([{ id: WATCH_ID, state: 'paused' }]);
+    expect(watches.view().watches).toMatchObject([{ id: WATCH_ID, title: CONFIG.title, health: 'ok', hitTurns: 0 }]);
 
     world.digest = 'e'.repeat(64);
     await watches.refresh();
@@ -679,22 +708,22 @@ describe('WatchService', () => {
     await watches.close();
   });
 
-  it('resumes the new generation after sealing, draining, switching, and restoring every ledger watch', async () => {
-    const row: Watch = { id: WATCH_ID, botId: 'b', threadId: 'th', version: 3, config: CONFIG, state: 'paused', createdAt: 1 };
-    const second = { ...row, id: 'b'.repeat(64), threadId: 'th2', state: 'active' } as const;
-    const k8 = fakeK8([row, second]);
-    const { watches, store } = await connected(k8);
+  it('resumes the new generation after sealing, draining, switching, and restoring every plugin watch', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 3, config: CONFIG, state: 'paused', createdAt: 1 };
+    const second: Watch = { ...row, id: 'b'.repeat(64), state: 'active' };
+    const k8 = fakeK8();
+    const { watches, store } = await connected(k8, [row, second]);
     world.watches.set(WATCH_ID, { version: 3, state: 'paused' });
     world.digest = 'e'.repeat(64);
     await watches.refresh();
     expect(watches.view().connection).toMatchObject({ state: 'upgrade_needed', generation: 1 });
-    world.hit(7);
+    world.hit(7, second.id, 3);
     world.events.length = 0;
 
     await watches.upgradeTemplate();
     // The deploy seals again and switches only from a sealed, drained generation; the watches follow on the new hub.
     expect(world.events).toEqual([
-      'seal 1', 'commit 7', 'ack 7', 'seal 1', `cf deploy byok-watch-${world.bindingId}`,
+      'seal 1', 'commit turn-1', 'ack 7', 'seal 1', `cf deploy byok-watch-${world.bindingId}`,
       `PUT watch ${WATCH_ID}`, `PUT watch ${second.id}`, 'resume 2',
     ]);
     expect(world.generation).toBe(2);
@@ -704,19 +733,20 @@ describe('WatchService', () => {
     expect(watches.view().connection).toMatchObject({ state: 'connected', generation: 2 });
     // The next generation's seqs start again at 1; its reader (here, after a restart) reads it from cursor 0.
     await watches.close();
-    world.hit(1);
+    world.hit(1, second.id, 3);
     const restarted = await service(k8);
-    await vi.waitFor(() => expect(k8.committed.flat().map(hit => `${hit.generation}:${hit.seq}`)).toEqual(['1:7', '2:1']));
+    await vi.waitFor(() => expect(restarted.watches.watchStore.hits(second.id).map(hit => `${hit.generation}:${hit.seq}`)).toEqual(['1:7', '2:1']));
+    expect(k8.turns).toHaveLength(2);
     await restarted.watches.close();
   });
 
   it('keeps a watch that failed to write back after a switch in the record, and writes only it again after a restart', async () => {
     const rows: Watch[] = [
-      { id: WATCH_ID, botId: 'b', threadId: 'th', version: 1, config: CONFIG, state: 'active', createdAt: 1 },
-      { id: 'b'.repeat(64), botId: 'b', threadId: 'th2', version: 2, config: CONFIG, state: 'paused', createdAt: 2 },
+      { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 },
+      { id: 'b'.repeat(64), botId: 'b', version: 2, config: CONFIG, state: 'paused', createdAt: 2 },
     ];
-    const k8 = fakeK8(rows);
-    const { watches, store } = await connected(k8);
+    const k8 = fakeK8();
+    const { watches, store } = await connected(k8, rows);
     world.digest = 'e'.repeat(64);
     await watches.refresh();
     // The first watch's write back to the new hub fails once.
@@ -751,9 +781,9 @@ describe('WatchService', () => {
   });
 
   it('retries an unconfirmed resume after restart without rewriting the restored watches', async () => {
-    const row: Watch = { id: WATCH_ID, botId: 'b', threadId: 'th', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
-    const k8 = fakeK8([row]);
-    const { watches, store } = await connected(k8);
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const k8 = fakeK8();
+    const { watches, store } = await connected(k8, [row]);
     world.digest = 'e'.repeat(64);
     await watches.refresh();
     const realFetch = world.fetch;
@@ -832,12 +862,12 @@ describe('WatchService', () => {
     await watches.close();
   });
 
-  it('fills a new Worker from the ledger when the owner connects again after a disconnect', async () => {
+  it('fills a new Worker from the plugin store when the owner connects again after a disconnect', async () => {
     const rows: Watch[] = [
-      { id: WATCH_ID, botId: 'b', threadId: 'th', version: 3, config: CONFIG, state: 'active', createdAt: 1 },
-      { id: 'b'.repeat(64), botId: 'b', threadId: 'th2', version: 2, config: CONFIG, state: 'removed', createdAt: 2 },
+      { id: WATCH_ID, botId: 'b', version: 3, config: CONFIG, state: 'active', createdAt: 1 },
+      { id: 'b'.repeat(64), botId: 'b', version: 2, config: CONFIG, state: 'removed', createdAt: 2 },
     ];
-    const { watches, store } = await connected(fakeK8(rows));
+    const { watches, store } = await connected(fakeK8(), rows);
     await watches.disconnect();
     // The owner deleted the old Worker; the new one starts with an empty hub.
     world.watches.clear();
@@ -855,7 +885,7 @@ describe('WatchService', () => {
     await first.watches.close();
     const k8 = fakeK8();
     const { watches } = await service(k8);
-    expect(watches.confirmable().map(spec => spec.action)).toEqual([CLOUDFLARE_PUT_SECRET]);
+    expect(watches.confirmable().map(spec => spec.action)).toContain(CLOUDFLARE_PUT_SECRET);
     // K8 built its offer before bind read the presence; bind asks it to rebuild.
     expect(k8.offers).toBeGreaterThan(0);
     await watches.close();
@@ -902,8 +932,8 @@ describe('WatchService', () => {
   });
 
   it('waits for a new Worker to stop answering 503 not_configured before restoring watches and starting the reader', async () => {
-    const row: Watch = { id: WATCH_ID, botId: 'b', threadId: 'th', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
-    const k8 = fakeK8([row]);
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const k8 = fakeK8();
     world.hit(1);
     const realFetch = world.fetch;
     let notConfigured = 2;
@@ -917,7 +947,7 @@ describe('WatchService', () => {
       }
       return realFetch(input, init);
     }) as typeof fetch;
-    const { watches } = await service(k8);
+    const { watches } = await service(k8, { seed: [row] });
 
     let settled = false;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -927,13 +957,13 @@ describe('WatchService', () => {
       expect(statusCalls).toBe(1);
       expect(settled).toBe(false);
       expect(world.watches.size).toBe(0);
-      expect(k8.committed).toEqual([]);
+      expect(k8.turns).toEqual([]);
 
       await vi.advanceTimersByTimeAsync(WORKER_READY_POLL_MS);
       expect(statusCalls).toBe(2);
       expect(settled).toBe(false);
       expect(world.watches.size).toBe(0);
-      expect(k8.committed).toEqual([]);
+      expect(k8.turns).toEqual([]);
 
       await vi.advanceTimersByTimeAsync(WORKER_READY_POLL_MS);
       await connecting;
@@ -943,13 +973,13 @@ describe('WatchService', () => {
     expect(settled).toBe(true);
     expect(world.watches.get(WATCH_ID)).toMatchObject({ version: 1, state: 'active' });
     await vi.waitFor(() => expect(world.events).toContain('ack 1'));
-    expect(k8.committed.flat().map(hit => hit.seq)).toEqual([1]);
+    expect(k8.turns).toHaveLength(1);
     expect(watches.view().lastError).toBeNull();
     await watches.close();
   });
 
-  it('reports worker_not_ready once, keeps the ledger watches to restore, and still finishes when a new Worker never becomes ready', async () => {
-    const row: Watch = { id: WATCH_ID, botId: 'b', threadId: 'th', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+  it('reports worker_not_ready once, keeps the plugin watches to restore, and still finishes when a new Worker never becomes ready', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
     let statusCalls = 0;
     (world as { fetch: typeof fetch }).fetch = (async (input: string | URL | Request) => {
       if (new URL(String(input)).pathname === '/v1/status') statusCalls += 1;
@@ -958,7 +988,8 @@ describe('WatchService', () => {
     const reported: Array<{ readonly code: string; readonly message: string; readonly at: number }> = [];
     let lastSeen: { readonly code: string; readonly message: string; readonly at: number } | null = null;
     let watches: WatchService | undefined;
-    const made = await service(fakeK8([row]), {
+    const made = await service(fakeK8(), {
+      seed: [row],
       changed: () => {
         const err = watches?.view().lastError ?? null;
         if (err && err !== lastSeen) {
@@ -984,7 +1015,6 @@ describe('WatchService', () => {
 
       await vi.advanceTimersByTimeAsync(WORKER_READY_POLL_MS);
       await connecting;
-      await watches.close();
     } finally {
       vi.useRealTimers();
     }
@@ -995,6 +1025,7 @@ describe('WatchService', () => {
     expect(reported.map(error => error.code)).toEqual(['worker_not_ready']);
     expect(world.watches.size).toBe(0);
     expect(watches.view().watches.find(watch => watch.id === WATCH_ID)?.restoring).toBe(true);
+    await watches.close();
   });
 
   it('survives an active watch whose source was removed, projects remaining valid usage, and populates upgradeImpact only on upgrade_needed', async () => {
@@ -1020,15 +1051,17 @@ describe('WatchService', () => {
     const keyedId = 'd'.repeat(64);
     const deletedId = 'e'.repeat(64);
     const rows: Watch[] = [
-      { id: WATCH_ID, botId: 'b', threadId: 'th1', version: 1, config: CONFIG, state: 'active', createdAt: 1 },
-      { id: removedId, botId: 'b', threadId: 'th2', version: 1, config: removedSourceConfig, state: 'active', createdAt: 2 },
-      { id: keyedId, botId: 'b', threadId: 'th3', version: 1, config: keyedConfig, state: 'paused', createdAt: 3 },
-      { id: deletedId, botId: 'b', threadId: 'th4', version: 1, config: removedSourceConfig, state: 'removed', createdAt: 4 },
+      { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 },
+      { id: removedId, botId: 'b', version: 1, config: removedSourceConfig, state: 'active', createdAt: 2 },
+      { id: keyedId, botId: 'b', version: 1, config: keyedConfig, state: 'paused', createdAt: 3 },
+      { id: deletedId, botId: 'b', version: 1, config: removedSourceConfig, state: 'removed', createdAt: 4 },
     ];
-    const k8 = fakeK8(rows);
+    seedWatches(rows);
+    const k8 = fakeK8();
     const store = watchBindingStore(watchBindingFile(root));
     const watches = await WatchService.create({
       store,
+      dbPath: watchDbPath(),
       binding: await store.read(),
       template: TEMPLATE,
       catalog: CATALOG,
@@ -1105,10 +1138,11 @@ describe('WatchService', () => {
       sustain: 1,
       cooldown: '1h',
     };
-    const k8 = fakeK8([{ id: WATCH_ID, botId: 'b', threadId: 'th', version: 1, config: pushConfig, state: 'active', createdAt: 1 }]);
+    seedWatches([{ id: WATCH_ID, botId: 'b', version: 1, config: pushConfig, state: 'active', createdAt: 1 }]);
+    const k8 = fakeK8();
     const store = watchBindingStore(watchBindingFile(root));
     const watches = await WatchService.create({
-      store, binding: await store.read(), template: TEMPLATE, catalog: pushCatalog, custody: pushCustody,
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: pushCatalog, custody: pushCustody,
       cf: () => fakeCf, changed: () => {}, fetch: world.fetch, openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
     });
     await watches.bind(k8);
@@ -1204,11 +1238,12 @@ describe('WatchService', () => {
       }) as never;
     };
 
-    const row: Watch = { id: WATCH_ID, botId: 'b', threadId: 'th', version: 2, config: CONFIG, state: 'active', createdAt: 1 };
-    const k8 = fakeK8([row]);
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 2, config: CONFIG, state: 'active', createdAt: 1 };
+    seedWatches([row]);
+    const k8 = fakeK8();
     const store = watchBindingStore(watchBindingFile(root));
     const watches = await WatchService.create({
-      store, binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody: cliCustody,
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody: cliCustody,
       cf: () => cfCmd, changed: () => {}, fetch: syncedFetch,
       openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
     });

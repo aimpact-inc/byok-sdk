@@ -25,8 +25,8 @@ const SELF_BOT: RosterBotInput = {
   mainBot: true,
   workspace: {
     resources: RESOURCES,
-    confirmableActions: ['send_message', 'watch_create'],
-    watchSecrets: { POLYGON_API_KEY: 'in_worker', FINNHUB_TOKEN: 'in_custody' },
+    confirmableActions: ['send_message', 'publish_note'],
+    secrets: { POLYGON_API_KEY: 'in_worker', FINNHUB_TOKEN: 'in_custody' },
   },
 };
 
@@ -40,7 +40,7 @@ const PEER_BOT: RosterBotInput = {
       { id: 'res-peer', name: 'Drafts', kind: 'folder', path: '/Users/alice/secret-drafts', access: 'write', available: true },
     ],
     confirmableActions: ['publish_post'],
-    watchSecrets: { CLOUDFLARE_TOKEN: 'in_worker' },
+    secrets: { CLOUDFLARE_TOKEN: 'in_worker' },
   },
 };
 
@@ -64,7 +64,7 @@ describe('context-scope cross-Bot resource policy & roster projection', () => {
     expect(() => projectRosterEntry(plain, 'plain', 'include' as unknown as CrossBotResourcePolicy)).toThrow('Invalid cross-Bot resource policy');
   });
 
-  it('strips path and watchSecrets from the self Bot while keeping safe self resource metadata', () => {
+  it('strips path and secrets from the self Bot while keeping safe self resource metadata', () => {
     const projected = projectRosterEntry(SELF_BOT, 'analyst', 'omit');
     expect(projected).toEqual({
       id: 'analyst',
@@ -75,12 +75,12 @@ describe('context-scope cross-Bot resource policy & roster projection', () => {
         { id: 'res-folder', name: 'Research Folder', kind: 'folder', access: 'write', available: true },
         { id: 'res-file', name: 'earnings.pdf', kind: 'file', access: 'read', available: false },
       ],
-      confirmableActions: ['send_message', 'watch_create'],
+      confirmableActions: ['send_message', 'publish_note'],
     });
     const serialized = JSON.stringify(projected);
     expect(serialized).not.toContain(SECRET_PATH);
     expect(serialized).not.toContain(FILE_PATH);
-    expect(serialized).not.toContain('watchSecrets');
+    expect(serialized).not.toContain('secrets');
     expect(serialized).not.toContain('POLYGON_API_KEY');
     expect(serialized).not.toContain('FINNHUB_TOKEN');
   });
@@ -92,7 +92,7 @@ describe('context-scope cross-Bot resource policy & roster projection', () => {
     expect(projectPeerResources(PEER_BOT.workspace?.resources, 'omit')).toBeUndefined();
   });
 
-  it('projects peer resources strictly as { name, kind } and action names under name-only, stripping path/id/access/available/watchSecrets', () => {
+  it('projects peer resources strictly as { name, kind } and action names under name-only, stripping path/id/access/available/secrets', () => {
     const projected = projectRosterEntry(PEER_BOT, 'analyst', 'name-only');
     expect(projected).toEqual({
       id: 'writer',
@@ -108,7 +108,7 @@ describe('context-scope cross-Bot resource policy & roster projection', () => {
     expect(serialized).not.toContain('res-peer');
     expect(serialized).not.toContain('access');
     expect(serialized).not.toContain('available');
-    expect(serialized).not.toContain('watchSecrets');
+    expect(serialized).not.toContain('secrets');
     expect(serialized).not.toContain('CLOUDFLARE_TOKEN');
   });
 

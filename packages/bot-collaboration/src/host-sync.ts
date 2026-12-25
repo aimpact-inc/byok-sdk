@@ -35,8 +35,6 @@ import { botDeviceRefusal, deviceRefusal, homeSent } from './topology.js';
 import type { CoalescePolicy } from './coalesce.js';
 import type { Principal } from './channel.js';
 import { queueNeedsYouNotice } from './delivery-routing.js';
-import type { WatchOptions } from './watches.js';
-import { materializeWatchTurns, type WatchContext } from './rules/watches.js';
 import {
   accountOf,
   assignThreadProviders,
@@ -73,8 +71,6 @@ export interface HostSyncContext {
     limit?: number,
   ) => ReturnType<typeof availableProviders>;
   readonly owner: Principal;
-  readonly watch?: WatchOptions;
-  readonly watchContext: () => WatchContext | undefined;
   readonly offer: () => CheckedOffer;
   readonly coalesce?: CoalescePolicy;
   readonly dreaming: DreamPolicy | undefined;
@@ -200,7 +196,7 @@ export function pinBotThreadSessions(ctx: HostSyncContext, ledger?: LedgerState)
     const threads = Object.values(state.threads).filter(thread => thread.botId === bot.id && thread.origin !== 'main');
     const sessions = threads.flatMap(thread => {
       if (!thread.session || thread.state !== 'open' || thread.review?.kind === 'park') return [];
-      const facts = threadFacts(current, thread.id, ctx.owner.id, routines, ctx.watch?.facts(), schedulerFactsForThread(ctx, current, thread));
+      const facts = threadFacts(current, thread.id, ctx.owner.id, routines, schedulerFactsForThread(ctx, current, thread));
       const status = threadStatus(thread, facts).status;
       const open = status === 'working' || status === 'needs_you' || status === 'waiting';
       const recent = facts.turns.reduce((last, turn) => Math.max(last, turn.endedAt ?? 0), thread.createdAt);
@@ -269,15 +265,12 @@ export function syncCollaborationLedger(
   const expiredQuestions = syncHead(state, ctx.coalesce, now, emit);
   reconcileDreamRoutines(s, ctx.dreaming, ctx.models(), now);
   const routines = botRoutines(Object.values(s.routines));
-  const watch = ctx.watchContext();
   const hasIntent = (turnId: string) => !!intentFor(s, turnId);
   const canDispatch = (botId: string, root: string) => {
     const bot = state.team.bots[botId];
     return !!bot && !inactive(bot) && botDeviceRefusal(state, botId) === undefined
       && !rootBudgetExhausted(state, root, ctx.rootBudget(), now);
   };
-  // ADR-059 D7: hits that waited for their watch's open Turn to end join a new one, before the Turn steps freeze it.
-  if (watch) materializeWatchTurns(state, { hasIntent, catalog: watch.catalog }, emit);
   // ADR-057 D6: same-root owner input Turns on `main` consume their own root's pending reports; due per-root reports flush.
   for (const turn of Object.values(state.turns)) {
     if (!turn.conclusion && !hasIntent(turn.id) && turn.source === 'user' && isMainThread(state, turn.botId, turn.threadId)) {
@@ -294,12 +287,8 @@ export function syncCollaborationLedger(
   const bound = (deviceId: string) => deviceRefusal(state, deviceId) === undefined;
   const boundProvider = (botId: string, key: string) => boundThreadProvider(state, botId, key, models, runtime, now, bound);
   assignThreadProviders(state, botId => selectThreadProviders(state, botId, models, runtime, now, bound));
-  let cachedWatchFacts: ReturnType<NonNullable<BotOptions['watches']>['facts']> | undefined;
-  let watchFactsRead = false;
-  const statusOfThread = (thread: Thread): ThreadStatus => {
-    if (!watchFactsRead) { watchFactsRead = true; cachedWatchFacts = ctx.watch?.facts(); }
-    return threadStatus(thread, threadFacts(s, thread.id, ctx.owner.id, routines, cachedWatchFacts, schedulerFactsForThread(ctx, s, thread)));
-  };
+  const statusOfThread = (thread: Thread): ThreadStatus =>
+    threadStatus(thread, threadFacts(s, thread.id, ctx.owner.id, routines, schedulerFactsForThread(ctx, s, thread)));
   const overviewMeta = (botId: string): Record<string, ThreadOverviewMeta> => {
     const meta: Record<string, ThreadOverviewMeta> = {};
     for (const thread of Object.values(state.threads)) {
@@ -320,7 +309,7 @@ export function syncCollaborationLedger(
     const prior = intentFor(s, turn.id);
     if (!prior && !turn.conclusion && !mayFreezeTurn(ctx, s, state, turn)) continue;
     const main = isMainThread(state, turn.botId, turn.threadId);
-    const providers = main || turn.source === 'watch' ? ctx.providersFor(s, state, turn.botId, now) : [];
+    const providers = main ? ctx.providersFor(s, state, turn.botId, now) : [];
     materialized = syncTurnInLedger(ctx.ledger, s, rows, turn, {
       now,
       models: modelKeys,
@@ -332,7 +321,6 @@ export function syncCollaborationLedger(
       routines,
       offer: ctx.offer(),
       draftChoices: ctx.options.draftChoices,
-      ...(watch ? { watch } : {}),
       anotherAccount: failed => main ? coordinatorAccounts(state, failed.botId, models, runtime, now).length > 0
         : failed.provider !== undefined && boundProvider(failed.botId, failed.provider) !== undefined,
       rootBudget: ctx.rootBudget(),
@@ -383,8 +371,8 @@ export function syncCollaborationLedger(
 export function computeNextTimerDelayMs(ctx: HostSyncContext, ledger?: LedgerState): number | undefined {
   // Durable state is authority. The timer only retries outbox work, expires cards and seals input batches at their window end.
   const current = ledger ?? ctx.ledger.snapshot(), state = stateOf(current.application);
-  const routines = botRoutines(Object.values(current.routines)), watchFacts = ctx.watch?.facts();
-  const statusOfThread = (thread: Thread) => threadStatus(thread, threadFacts(current, thread.id, ctx.owner.id, routines, watchFacts, schedulerFactsForThread(ctx, current, thread)));
+  const routines = botRoutines(Object.values(current.routines));
+  const statusOfThread = (thread: Thread) => threadStatus(thread, threadFacts(current, thread.id, ctx.owner.id, routines, schedulerFactsForThread(ctx, current, thread)));
   const canDispatch = (botId: string, root: string) =>
     !inactive(state.team.bots[botId]) && botDeviceRefusal(state, botId) === undefined
     && !rootBudgetExhausted(state, root, ctx.rootBudget(), ctx.now());

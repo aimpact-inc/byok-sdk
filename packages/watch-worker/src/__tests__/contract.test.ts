@@ -6,8 +6,8 @@ import {
   watchDraftSchemas, watchLocalDate, watchManagedSecrets,
   WATCH_PUSH_MAX_CLOCK_SKEW_SEC_DEFAULT, WATCH_PUSH_REPLAY_WINDOW_SEC_DEFAULT,
   type WatchCatalog, type WatchConfig, type WatchPullChannelDescriptor, type WatchPushChannelDescriptor, type WatchSourceDescriptor, type WatchUpgradeEntry,
-} from '../watch';
-import { checkResultSchema, validateResultOutcome } from '../result-schema';
+} from '../contract.js';
+import { checkResultSchema, validateResultOutcome } from '@byok-sdk/protocol';
 
 const HK_CHANNEL: WatchPullChannelDescriptor = {
   mode: 'do_alarm_pull', cadence: '1m',

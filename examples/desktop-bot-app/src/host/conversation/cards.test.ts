@@ -4,12 +4,13 @@ import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { PROPOSE_RULE_ACTION, type Card, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
-import type { WatchConfig } from '@byok-sdk/protocol/watch';
+import type { WatchConfig } from '@byok-sdk/watch-worker/contract';
+import type { WatchSubject } from './card-types.ts';
 import { inspectPluginInstallCard, pluginInstallSubject } from '../plugins/creator.ts';
 import { MCP_SCHEMA_1_1_0, PLUGIN_SCHEMA_1_1_0 } from '../plugins/reader.ts';
 import {
   cardActivity, cardItem, cardPhase, cardSubject, containsLocalFilesystemPath, sanitizeExtensionCardPreview,
-  type CardCatalogLabels, type ExtensionCardPreview,
+  type CardCatalogLabels, type ExtensionCardPreview, type WatchCardResolver,
 } from './cards.ts';
 
 const EMPTY_LABELS: CardCatalogLabels = { models: new Map(), tools: new Map(), skills: new Map() };
@@ -19,6 +20,17 @@ const card = (action: string, draft: unknown, fields: Partial<Card> = {}): Card 
 const config: WatchConfig = {
   title: 'EUR above 1.2', source: { id: 'fx-rate', params: { base: 'EUR', quote: 'USD' } }, condition: { op: 'gt', value: 1.2 },
   every: 'release', window: 'source', sustain: 1, cooldown: '1d',
+};
+const watchResolver = (preview?: WatchSubject['preview']): WatchCardResolver => c => {
+  if (!c.action.action.startsWith('watch_')) return undefined;
+  return {
+    kind: 'watch',
+    action: c.action.action as WatchSubject['action'],
+    watchId: 'w1',
+    config,
+    source: { label: 'FX rate', unit: '' },
+    ...(preview ? { preview } : {}),
+  };
 };
 
 describe('confirmation cards (DESIGN.md §26)', () => {
@@ -40,9 +52,11 @@ describe('confirmation cards (DESIGN.md §26)', () => {
   it('parses each action the Host offers into its subject, and fails closed to unknown without draft for unregistered actions', () => {
     expect(cardSubject(card('cloudflare_put_secret', { name: 'FX_KEY' }), EMPTY_LABELS)).toEqual({ kind: 'secret', name: 'FX_KEY' });
     const preview = { value: 1.21, asOf: 1, checkedAt: 2, satisfied: true, nextCheckAt: 3, usage: {} as never };
-    expect(cardSubject(card('watch_create', {}, { watch: { watchId: 'w1', version: 1, config, state: 'active', threadId: 'th', preview } }), EMPTY_LABELS)).toEqual({
-      kind: 'watch', action: 'watch_create', watchId: 'w1', config, source: { label: expect.any(String), unit: '' }, preview,
+    expect(cardSubject(card('watch_create', {}), EMPTY_LABELS, undefined, undefined, watchResolver(preview))).toEqual({
+      kind: 'watch', action: 'watch_create', watchId: 'w1', config, source: { label: 'FX rate', unit: '' }, preview,
     });
+    // Without the watch plugin resolver, a watch card fails closed to unknown with no draft leaked (#3525).
+    expect(cardSubject(card('watch_create', { config }), EMPTY_LABELS)).toEqual({ kind: 'unknown', action: 'watch_create' });
     const unknown = cardSubject(card('send_message', { text: 'secret draft body' }), EMPTY_LABELS);
     expect(unknown).toEqual({ kind: 'unknown', action: 'send_message' });
     expect('draft' in unknown).toBe(false);
@@ -88,11 +102,11 @@ describe('confirmation cards (DESIGN.md §26)', () => {
   });
 
   it.each([
-    ['watch_pause', 'paused', 'undoable'],
-    ['watch_resume', 'active', 'undoable'],
-    ['watch_remove', 'removed', 'not-undoable'],
-  ] as const)('reports %s undoability for a watch card', (action, state, expected) => {
-    const item = cardItem(card(action, {}, { watch: { watchId: 'w1', version: 1, config, state, threadId: 'th' } }), EMPTY_LABELS);
+    ['watch_pause', 'undoable'],
+    ['watch_resume', 'undoable'],
+    ['watch_remove', 'not-undoable'],
+  ] as const)('reports %s undoability for a watch card', (action, expected) => {
+    const item = cardItem(card(action, {}), EMPTY_LABELS, undefined, undefined, watchResolver());
     expect(item.undoability).toBe(expected);
   });
 
@@ -105,15 +119,12 @@ describe('confirmation cards (DESIGN.md §26)', () => {
   });
 
   it('projects a card item and its thread activity without closed-draft browser/desktop subjects (ADR-058 D1)', () => {
-    const watch = card('watch_create', {}, {
-      state: 'confirmed', decidedAt: 4, run: { deadlineAt: 5 },
-      watch: { watchId: 'w1', version: 1, config, state: 'active', threadId: 'th' },
-    });
-    expect(cardItem(watch, EMPTY_LABELS)).toMatchObject({
+    const watch = card('watch_create', {}, { state: 'confirmed', decidedAt: 4, run: { deadlineAt: 5 } });
+    expect(cardItem(watch, EMPTY_LABELS, undefined, undefined, watchResolver())).toMatchObject({
       key: 'kc1', id: 'c1', phase: 'running', decidedAt: 4, deadlineAt: 5, subject: { kind: 'watch', watchId: 'w1' },
     });
     expect(cardItem(card('send_message', { text: 'hi' }), EMPTY_LABELS).decidedAt).toBeUndefined();
-    expect(cardActivity(watch)).toEqual({ subject: 'watch', target: 'EUR above 1.2' });
+    expect(cardActivity(watch, undefined, undefined, watchResolver())).toEqual({ subject: 'watch', target: 'EUR above 1.2' });
     expect(cardActivity(card('cloudflare_put_secret', { name: 'FX_KEY' }))).toEqual({ subject: 'secret', target: 'FX_KEY' });
     expect(cardActivity(card('send_message', { text: 'hi' }))).toEqual({ subject: 'unknown', target: 'send_message' });
   });

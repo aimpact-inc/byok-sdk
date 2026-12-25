@@ -5,7 +5,6 @@ import { systemPrompt, turnRole, type ContextRoutine, type ContextState, type Pr
 import { autonomyOf } from './autonomy.js';
 import { forwardRefs, isMainThread, reactionMessageKey, THREAD_BACKGROUND_TURNS, threadOverview, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
 import { consumedThreadReports, latestThreadReport } from './mailbox.js';
-import { watchContextPack, type WatchContext } from './watches.js';
 import { assertCrossBotResourcePolicy, DEFAULT_CROSS_BOT_RESOURCE_POLICY, projectRosterEntry, type CrossBotResourcePolicy } from './context-scope.js';
 
 export const DEFAULT_INSTRUCTION_MAX_BYTES = 65_536;
@@ -154,7 +153,7 @@ export interface CoordinatorContext {
   readonly threadMeta?: Readonly<Record<string, ThreadOverviewMeta>>;
 }
 export function turnContext<R extends ContextRoutine>(state: ContextState, history: ContextHistory, turn: Turn, turnLimit = HISTORY_MAX_ITEMS,
-  maxBytes = HISTORY_MAX_BYTES, routines: readonly R[] = [], handoff = DEFAULT_HANDOFF_BUDGETS, watch?: WatchContext,
+  maxBytes = HISTORY_MAX_BYTES, routines: readonly R[] = [], handoff = DEFAULT_HANDOFF_BUDGETS,
   crossBotResourcePolicy: CrossBotResourcePolicy = DEFAULT_CROSS_BOT_RESOURCE_POLICY, coordinator?: CoordinatorContext) {
   const peerPolicy = assertCrossBotResourcePolicy(crossBotResourcePolicy);
   const team = state.team;
@@ -163,8 +162,7 @@ export function turnContext<R extends ContextRoutine>(state: ContextState, histo
   const shared = { teamNotes: team.notes,
     roster: Object.values(team.bots).filter(b => !b.archived).map(b => projectRosterEntry(b, turn.botId, peerPolicy)),
     rejectedActions: ownRejections.slice(-turnLimit),
-    ...threadFields,
-    ...(watch ? { watches: watchContextPack(state, turn.botId, watch) } : {}) };
+    ...threadFields };
   // ADR-057 D7: when over budget, trim `main` thread-overview summaries first (latestOwnerInput, latestReportSummary, then
   // openingRequest, least-urgent entries first), keeping thread id/title/status/reason/provider intact.
   const trimFirst: Array<() => boolean> = [];
@@ -264,20 +262,19 @@ export interface InstructionLimits {
 }
 /**
  * The frozen instruction.
- * `actions` narrows the Bot Turn prompt to those actions (`promptActions`). Absent: `SYSTEM_PROMPT`. `watch` adds the watch
- * guidance to every Bot Turn but a hit Turn, whose request carries its own (ADR-059 D7, D9).
+ * `actions` narrows the Bot Turn prompt to those actions (`promptActions`). Absent: `SYSTEM_PROMPT`.
  */
 export function turnInstruction<R extends ContextRoutine>(state: ContextState, history: ContextHistory, turn: Turn, limits: InstructionLimits,
-  routines: readonly R[] = [], actions?: readonly string[], watch?: WatchContext,
+  routines: readonly R[] = [], actions?: readonly string[],
   crossBotResourcePolicy: CrossBotResourcePolicy = DEFAULT_CROSS_BOT_RESOURCE_POLICY, coordinator?: CoordinatorContext, hostInstruction?: string) {
   const role = turnRole(state, turn.botId, turn);
-  const basePrompt = systemPrompt(actions, role === 'watch_hit' ? undefined : watch?.connection, role === 'coordinator' ? 'coordinator' : 'executor');
+  const basePrompt = systemPrompt(actions, role);
   const modePrompt = autonomyOf(state.team.bots[turn.botId]) === 'observe'
     ? `${basePrompt}\n\nYou are in observe mode. Autonomous actions (autonomous open_thread, create_routine) are recorded as observations instead of executed; owner-input open_thread runs directly.`
     : basePrompt;
   const prompt = withHostInstruction(modePrompt, hostInstruction);
   const request = turn.request;
-  const context = turnContext(state, history, turn, limits.turnLimit, limits.contextMaxBytes, routines, limits.handoff, watch, crossBotResourcePolicy, coordinator);
+  const context = turnContext(state, history, turn, limits.turnLimit, limits.contextMaxBytes, routines, limits.handoff, crossBotResourcePolicy, coordinator);
   return { context, instruction: `${prompt}\n\nRequest:\n${request}\n\nContextPack:\n${JSON.stringify(context)}` };
 }
 /**
@@ -355,7 +352,7 @@ function cutUtf8(text: string, maxBytes: number): string {
  */
 export function botTurnInstruction<R extends ContextRoutine>(state: ContextState & BotHistoryState, turn: Turn, limits: InstructionLimits,
   routines: readonly R[] = [], injected?: readonly ContextTurn[], actions?: readonly string[],
-  injectedBackground?: readonly ContextTurn[], watch?: WatchContext,
+  injectedBackground?: readonly ContextTurn[],
   crossBotResourcePolicy: CrossBotResourcePolicy = DEFAULT_CROSS_BOT_RESOURCE_POLICY, coordinator?: CoordinatorContext,
   sessionMode?: 'fresh' | 'resume', hostInstruction?: string) {
   let history = botHistory(state, turn, injected, injectedBackground);
@@ -394,7 +391,7 @@ export function botTurnInstruction<R extends ContextRoutine>(state: ContextState
       };
     }
   }
-  return turnInstruction(state, history, turn, limits, routines, actions, watch, crossBotResourcePolicy, coordinator, hostInstruction);
+  return turnInstruction(state, history, turn, limits, routines, actions, crossBotResourcePolicy, coordinator, hostInstruction);
 }
 export const DEFAULT_CONTEXT_MAX_BYTES = HISTORY_MAX_BYTES;
 export const DEFAULT_CONTEXT_TURN_LIMIT = 12;

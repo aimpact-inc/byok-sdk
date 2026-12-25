@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { SecretStore } from '@byok-sdk/keys';
 import {
   parseWatchGenerationState, WATCH_ROUTES, WatchWireError, type WatchGenerationState,
-} from '@byok-sdk/protocol/watch';
+} from '@byok-sdk/watch-worker/contract';
 import {
   removeWatch, resumeWatchGeneration, sealWatchGeneration, WatchCustodyError, watchScriptName, watchTemplateDigest,
   writeWatch, type WatchTemplate, type WatchWorkerAdmin,

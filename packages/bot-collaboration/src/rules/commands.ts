@@ -8,7 +8,6 @@ import { applyTurnOutcome, type OutcomePorts, type OutcomeState } from './outcom
 import { acceptMessage, type MessageDisposition, type MessageFields } from './message.js';
 import { cancelCardRun, expireCard } from './cards.js';
 import { questionDue, recordQuestionAnswer } from './questions.js';
-import { admitWatchDecision, applyWatchWrite, WatchError } from './watches.js';
 import type { Autonomy } from './autonomy.js';
 import { mainThreadId, openThreadOf, ThreadError, type ThreadProviderFallback } from './threads.js';
 import { applyThreadReview, closeThread, markThreadViewed, openOwnerThread, ownerForward, renameThread, reopenThread } from './thread-actions.js';
@@ -81,12 +80,7 @@ export type KeylessCommand =
   /** ADR-057 D9 / D11: renames a non-`main` thread. */
   | { kind: 'rename_thread'; threadId: string; title: string }
   /** ADR-057 D6: `viewer`'s last viewed position of the thread becomes the current `sequence` value. */
-  | { kind: 'mark_thread_viewed'; threadId: string; viewer: string }
-  /**
-   * ADR-059 D9: the owner paused, resumed or removed a watch in Activity, and the Host's custody write of the same Worker
-   * copy succeeded. The owner's press is the confirmation. A remove closes the watch's thread.
-   */
-  | { kind: 'set_watch_state'; watchId: string; state: 'active' | 'paused' | 'removed' };
+  | { kind: 'mark_thread_viewed'; threadId: string; viewer: string };
 export type Command = KeyedCommand | KeylessCommand;
 /** The Bot and home rows that the team commands read and change. */
 interface TeamRows {
@@ -240,7 +234,7 @@ export interface CommandStore {
 const CALLBACKS = new Set<Command['kind']>(['outcome', 'message', 'occurrence']);
 const KEYLESS = new Set<Command['kind']>(['set_main_bot', 'retry_persona', 'persona_ready', 'enable_push_route', 'revoke_push_route',
   'resend_delivery', 'cancel_turn', 'cancel_card', 'end_routine', 'set_autonomy', 'close_thread', 'reopen_thread', 'review_thread',
-  'rename_thread', 'mark_thread_viewed', 'set_watch_state']);
+  'rename_thread', 'mark_thread_viewed']);
 export function isKeyless(command: Command): command is KeylessCommand { return KEYLESS.has(command.kind); }
 /** The fields that decide each command's effect: the fields that the existing identity checks compare. */
 export function commandEvidence(command: KeyedCommand): Json {
@@ -355,12 +349,6 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
         return card.state === command.decision ? accepted() : { outcome: 'refused', reasonCode: 'card_decided', reason: `Card already ${card.state}` };
       }
       refuseSuspended(state.team, state.turns[card.turnId]!.botId);
-      if (command.decision === 'confirmed') {
-        try { admitWatchDecision(state, card); } catch (error) {
-          if (error instanceof WatchError) return { outcome: 'refused', reasonCode: error.code, reason: error.reason };
-          throw error;
-        }
-      }
       card.state = command.decision;
       card.decidedAt = now;
       if (command.decision === 'confirmed') card.confirmedBy = 'owner';
@@ -473,16 +461,6 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       renameThread(state, command.threadId, command.title);
       return accepted();
     case 'mark_thread_viewed': return accepted(markThreadViewed(state, command.threadId, command.viewer, ports.now()));
-    case 'set_watch_state': {
-      const row = state.watches && Object.hasOwn(state.watches.rows, command.watchId) ? state.watches.rows[command.watchId] : undefined;
-      if (!row || row.state === 'removed') throw new WatchError('watch_not_found');
-      if (!['active', 'paused', 'removed'].includes(command.state)) throw new Error('Invalid watch state');
-      const intents = need(ports.intents, command.kind), submitted = need(ports.submitted, command.kind);
-      let closed: { cancel: string[] } = { cancel: [] };
-      applyWatchWrite(state, row.botId, { watchId: row.id, version: row.version, config: row.config, state: command.state }, ports.now(), publish,
-        threadId => { closed = closeThread(state, threadId, ports.now(), { intent: id => intents.intent(id), submitted }, publish, false); });
-      return accepted(closed);
-    }
     case 'set_autonomy': {
       if (command.autonomy !== 'observe' && command.autonomy !== 'auto') throw new Error('Invalid autonomy');
       const bot = activeBot(state.team, command.botId);

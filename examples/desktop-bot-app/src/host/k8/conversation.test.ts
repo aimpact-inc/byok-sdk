@@ -35,7 +35,8 @@ import { TOPIC_STALE_DAYS, TopicService } from '../groups/service.ts';
 import { groupProfile, hashtags, similarParams, topicTitle } from '../groups/view.ts';
 import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { autonomyParams, autonomyView } from '../autonomy/view.ts';
-import { autonomyOf, PROPOSE_RULE_ACTION, retainInLedger, stateOf, watchThreadId, wouldDoRows, type ConfirmableSpec, type Watch, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
+import { autonomyOf, PROPOSE_RULE_ACTION, retainInLedger, stateOf, wouldDoRows, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
+import { createWatchHitController, WatchPluginStore, watchPromptGuidance } from '@byok-sdk/watch-worker/host';
 import { StandingRulesService } from '../rules/service.ts';
 import { forwardParts } from '../threads/forward.ts';
 import { Conversation, hostOffer, validateConfirmableExtensions, type ConversationWatches } from './conversation.ts';
@@ -1464,7 +1465,10 @@ it('carries preset through bot.save and board.view across rename and reopen with
 }, 30_000);
 
 describe('Bot threads on the desktop (ADR-057, #2712)', () => {
-  const serviceOf = (fx: Pick<Fixture, 'root' | 'conversation' | 'store' | 'server'>, watchFacts?: () => WatchFacts) => new ConversationService({ deviceName: 'test-mac', pendingApprovals: noApprovals, hasResources: () => false, archived: noArchive, toolLabels: noLabels, skillLabels: noLabels, checkToolsets, conversation: fx.conversation, store: fx.store, watchFacts,
+  const serviceOf = (
+    fx: Pick<Fixture, 'root' | 'conversation' | 'store' | 'server'>,
+    extra: { readonly isWatchHitTurn?: (turnId: string) => boolean } = {},
+  ) => new ConversationService({ deviceName: 'test-mac', pendingApprovals: noApprovals, hasResources: () => false, archived: noArchive, toolLabels: noLabels, skillLabels: noLabels, checkToolsets, conversation: fx.conversation, store: fx.store, ...extra,
     server: fx.server, brand: { roles: [] }, agentHomes: agentHomesDir({ hostStorageRoot: fx.root }), models: () => [], changed: vi.fn() });
   const main = mainThreadId(WRITER.id);
   const texts = (fx: Fixture, threadId: string) => fx.store.transcript(threadId).map(entry => 'text' in entry ? entry.text : entry.kind);
@@ -1474,62 +1478,82 @@ describe('Bot threads on the desktop (ADR-057, #2712)', () => {
   }
 
   async function watchOf() {
-    const watchId = 'a'.repeat(64), threadId = watchThreadId(WRITER.id, watchId);
-    const facts: WatchFacts = { connection: 'connected', secrets: {}, bots: [WRITER.id], status: { readAt: 1_800_000_000_000, watches: [{
-      watchId, version: 1, state: 'active', health: 'ok', lastCheckedAt: 1_799_999_940_000, nextCheckAt: 1_800_000_060_000,
-      lastValue: 8, lastAsOf: 1_799_999_940_000, lastError: null, pendingHits: 0,
-    }] } };
-    const watchFacts = () => facts;
+    const watchId = 'a'.repeat(64);
+    const catalog = [{ id: 'fx', label: 'USD/HKD', unit: 'HKD', params: {}, tz: 'UTC', secrets: [],
+      channel: { mode: 'do_alarm_pull' as const, cadence: '1m' as const, calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const, sessions: [{ from: '00:00', to: '24:00' }] } } }];
     const root = await mkdtemp(path.join(os.tmpdir(), 'desktop-watch-view-'));
     const server = createByokServer({ productId, storage: { kind: 'sqlite', path: path.join(root, 'server.sqlite') } });
     const store = HostStore.open(path.join(root, 'store.sqlite'));
+    const watchStore = new WatchPluginStore(path.join(root, 'watch.sqlite'));
     const execution: ExecutionTemplate = { deviceId: 'watch-view-device', payload: {
       target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, session: { mode: 'fresh' },
-      // The app's real base instruction (#2922, #3021): with watches connected, K8 checks its largest bound against it.
-      instruction: `${appBrand.instruction}\n\n${CREATE_BOT_GUIDANCE}\n\n${INSTALL_PLUGIN_GUIDANCE}\n\n${WIDGET_GUIDANCE}`, agentRef: { agentId: 'host', profileRevision: '1' }, egressPolicy: policy,
+      // The app's real base instruction (#2922, #3021, #3525): plugin guidance rides in the general instruction, never core.
+      instruction: `${appBrand.instruction}\n\n${CREATE_BOT_GUIDANCE}\n\n${INSTALL_PLUGIN_GUIDANCE}\n\n${WIDGET_GUIDANCE}\n\n${watchPromptGuidance('connected')}`, agentRef: { agentId: 'host', profileRevision: '1' }, egressPolicy: policy,
       terminalProjection: { mode: 'result-document', contract: 'desktop-test-v1', schema: { type: 'object' } },
     } };
     const conversation = await Conversation.open({ server, productId, ledgerFile: path.join(root, 'k8.sqlite'), store, execution,
       models: { default: execution }, providers: DEFAULT_PROVIDERS, runtime: testRuntime('watch-view-device'), dreaming: false, timeZones: ['UTC'],
       draftChoices: () => createBotDraftChoices({ models: ['default'], tools: [], skills: [] }),
       botCreator: defaultBotCreator(store, ['default']),
-      watches: {
-        options: { catalog: [{ id: 'fx', label: 'USD/HKD', unit: 'HKD', params: {}, tz: 'UTC', secrets: [],
-          channel: { mode: 'do_alarm_pull', cadence: '1m', calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], sessions: [{ from: '00:00', to: '24:00' }] } } }],
-          facts: watchFacts, hostBranches: [], dryRun: async () => { throw new Error('No watch proposal'); } },
-        connected: () => true, confirmable: () => [], connector: () => () => false,
-      } });
-    onTestFinished(async () => { await conversation.close(); await server.close(); store.close(); await rm(root, { recursive: true, force: true }); });
+      watches: { connected: () => true, confirmable: () => [], connector: () => () => false } });
+    onTestFinished(async () => { watchStore.close(); await conversation.close(); await server.close(); store.close(); await rm(root, { recursive: true, force: true }); });
     const fx = { root, server, store, conversation };
     await fx.conversation.saveBot(WRITER);
-    const watch: Watch = { id: watchId, botId: WRITER.id, threadId, version: 1, state: 'active', createdAt: 0,
-      config: { title: 'Peg', source: { id: 'fx', params: {} }, condition: { op: 'gt', value: 7.85 }, every: '1m', window: 'source', sustain: 1, cooldown: '15m' } };
-    fx.conversation.bot.ledger.transaction(ledger => {
-      const state = stateOf(ledger.application);
-      state.threads[threadId] = { id: threadId, botId: WRITER.id, title: watch.config.title, origin: 'watch', state: 'open', createdAt: 0, lastTurnOrdinal: 0 };
-      state.watches = { rows: { [watchId]: watch }, hits: {}, checks: {}, cursors: {} };
+    watchStore.applyWatchWrite(WRITER.id, {
+      watchId, version: 1, state: 'active',
+      config: { title: 'Peg', source: { id: 'fx', params: {} }, condition: { op: 'gt', value: 7.85 }, every: '1m', window: 'source', sustain: 1, cooldown: '15m' },
+    }, 0);
+    const controller = createWatchHitController({
+      store: watchStore,
+      catalog,
+      host: {
+        startBotTurn: async ({ botId, key, request, authority }) =>
+          fx.conversation.bot.input(key, request, { threadId: mainThreadId(botId), authority }),
+        isBotActive: botId => {
+          const bot = fx.conversation.bot.snapshot().team.bots[botId];
+          return bot !== undefined && bot.archived !== true;
+        },
+      },
     });
-    const service = serviceOf(fx, watchFacts);
+    const service = serviceOf(fx, { isWatchHitTurn: turnId => watchStore.hasHitTurn(turnId) });
     onTestFinished(() => service.close());
-    return { fx, service, watchId, threadId };
+    return { fx, service, watchStore, controller, watchId };
   }
 
-  it('shows a watch hit Turn request as a prompt in its standing thread (ADR-059)', async () => {
-    const { fx, service, watchId, threadId } = await watchOf();
-    await fx.conversation.bot.recordWatchHits('binding', [{ generation: 1, seq: 1, watchId, version: 1,
-      checkedAt: 1_799_999_940_000, asOf: 1_799_999_940_000, value: 8, previous: 7.8 }]);
-    const turn = Object.values(fx.conversation.bot.snapshot().turns).find(turn => turn.source === 'watch')!;
-    const view = (await service.view({ botId: WRITER.id, threadId })).thread!;
-    expect(view.items.find(item => item.kind === 'prompt')).toMatchObject({ origin: 'watch', text: turn.request });
+  it('delivers a watch hit into main with authority=bot through the plugin store, with zero watch state in K8 (ADR-059 D7, #3525)', async () => {
+    const { fx, service, watchStore, controller, watchId } = await watchOf();
+    const hit = { generation: 1, seq: 1, watchId, version: 1, checkedAt: 1_799_999_940_000, asOf: 1_799_999_940_000, value: 8, previous: 7.8 };
+    await controller.ingestPage('binding01', [hit]);
+    // Crash-safe replay before Worker ack produces the exact same single turn (never 0, never 2).
+    await controller.ingestPage('binding01', [hit]);
+    const turns = Object.values(fx.conversation.bot.snapshot().turns);
+    expect(turns).toHaveLength(1);
+    const turn = turns[0]!;
+    expect(turn.threadId).toBe(main);
+    expect(turn.source).toBe('user');
+    expect(turn.authority).toBe('bot');
     expect(turn.request).toContain('Data as of ');
+    expect('watches' in fx.conversation.bot.snapshot()).toBe(false);
+    expect(watchStore.hasHitTurn(turn.id)).toBe(true);
+    const view = (await service.view({ botId: WRITER.id, threadId: main })).thread!;
+    expect(view.items.find(item => item.kind === 'prompt')).toMatchObject({ origin: 'watch', text: turn.request });
+    // No standing watch thread exists; only the Bot's main thread.
+    const threadIds = Object.keys(fx.conversation.bot.snapshot().threads);
+    expect(threadIds).toEqual([main]);
   });
 
-  it('preserves K8 watch health and next check time in the thread list (ADR-059)', async () => {
-    const { fx, service, threadId } = await watchOf();
-    const view = await service.view({ botId: WRITER.id, threadId });
-    const thread = view.bot!.groups.flatMap(group => group.threads).find(thread => thread.id === threadId)!;
-    expect(thread.reason).toEqual({ kind: 'watch', state: 'active', health: 'ok', lastCheckedAt: 1_799_999_940_000, nextCheckAt: 1_800_000_060_000 });
-    expect({ threadId: thread.id, status: thread.status, reason: thread.reason }).toEqual(fx.conversation.bot.threadStatus(threadId));
+  it('composes and runs Conversation + ConversationService cleanly with no watch plugin attached (#3525)', async () => {
+    const fx = await open(), service = serviceOf(fx);
+    try {
+      await fx.conversation.saveBot(WRITER);
+      const sent = await service.send({ actionId: 'no-watch-1', botId: WRITER.id, threadId: main, text: 'Hello without watches' });
+      const run = await running(fx, sent.turnId);
+      await run.finish({}, true, 'Works without watch plugin');
+      await ended(fx, sent.turnId);
+      expect(texts(fx, main)).toEqual(['Hello without watches', 'Works without watch plugin']);
+    } finally {
+      service.close();
+    }
   });
 
   it('keeps two owner threads apart: transcript, history and clear', async () => {
@@ -2772,7 +2796,7 @@ describe('hostOffer', () => {
     draft: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string', minLength: 1, maxLength: 64 } } },
   };
   const watches = (connectedNow: boolean): ConversationWatches => ({
-    options: undefined as never, connected: () => connectedNow, confirmable: () => [cfSecretBranch], connector: () => () => false,
+    connected: () => connectedNow, confirmable: () => [cfSecretBranch], connector: () => () => false,
   });
   it('always offers confirmable_action with create_bot, and adds Cloudflare watch branches only while connected (ADR-059 D9, #3021)', () => {
     const offer = (connectedNow: boolean | undefined) => hostOffer({ timeZones: ['UTC'], ...(connectedNow === undefined ? {} : { watches: watches(connectedNow) }) });
@@ -2836,13 +2860,6 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
     const fx = await open(false, {
       draftChoices: () => createBotDraftChoices({ models: ['default'], tools: liveTools, skills: liveSkills }),
       watches: {
-        options: {
-          catalog: [{ id: 'fx', label: 'USD/HKD', unit: 'HKD', params: {}, tz: 'UTC', secrets: [],
-            channel: { mode: 'do_alarm_pull', cadence: '1m', calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], sessions: [{ from: '00:00', to: '24:00' }] } } }],
-          facts: () => ({ connection: 'connected', secrets: {}, bots: [WRITER.id] }),
-          hostBranches: ['cloudflare_put_secret'],
-          dryRun: async () => { throw new Error('unused'); },
-        },
         connected: () => true,
         confirmable: () => [cfSecretBranch],
         connector: port => card => {

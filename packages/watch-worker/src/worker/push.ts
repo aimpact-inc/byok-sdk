@@ -4,7 +4,7 @@ import {
   WATCH_SOURCE_MAX_BYTES_DEFAULT,
   type WatchConfig,
   type WatchPushAuthDescriptor,
-} from '@byok-sdk/protocol/watch';
+} from '../contract.js';
 import { watchScriptName } from '../env.js';
 import type { WatchWorkerEnv } from './cf-types.js';
 import { boundedBytes, constantTimeEqual, routeError, sha256Hex, type WatchDeployment } from './http.js';

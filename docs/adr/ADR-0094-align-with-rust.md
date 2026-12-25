@@ -51,7 +51,7 @@ appliesTo:
 | 时间由调用方给，等待用时长表示 | 一部分代码自己读系统时间；等待期限是一个时刻 | [ADR-0009](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0009-runs-and-queue.md) |
 | 技能和 MCP 网关的机制归 SDK，领域内容归插件 | 机制已经在 SDK；报告布局和 `cloudflareCli` 还在协议包和设备端 | [ADR-0006](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0006-sdk-and-product-boundary.md) |
 
-盯盘的规则、状态和类型现在在 `bot-collaboration` 和 `protocol/watch`，随 Bot 协作按行存储那一步整个移进插件。核心只留下“Host 以 `bot` 权限发起一个回合”。命中送到主线程，由主线程决定要不要开线程，所以 [ADR-0059](ADR-0059-watch-triggers.md) D7 和 [ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2 里“命中回合直接开线程”那一条到时作废。这个插件是产品组装的扩展包，不是只能装技能和 MCP server 的 Agent Plugins 文件夹。
+盯盘已于 [#3525](https://github.com/aimpact-inc/byok-sdk/issues/3525) 完整移出 `bot-collaboration` 和 `protocol`，成为产品组装的可插拔插件（合约在 `@byok-sdk/watch-worker/contract`，Host 侧规则、独立 `watch.sqlite` 存储与崩溃安全命中确认桥在 `@byok-sdk/watch-worker/host`）。核心只留下通用的 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot' })`；命中送到主线程 `main`，由主线程决定是否回复、提问或开线程，[ADR-0059](ADR-0059-watch-triggers.md) D7 和 [ADR-0063](ADR-0063-watch-source-channel-decoupling.md) D4.2 已同步修订。这个插件是产品组装的扩展包，不是只能装技能和 MCP server 的 Agent Plugins 文件夹。
 
 以下两项权限决定由 owner 单独裁定。在此之前，TS 保留现有规则：
 

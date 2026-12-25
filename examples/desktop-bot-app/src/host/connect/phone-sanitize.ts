@@ -2,7 +2,7 @@ import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
 import type { AgentEventSpill } from '@byok-sdk/protocol';
 import type { SurfaceSummaryEnvelope } from '@aimpact-inc/gen-ui-host';
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
-import type { WatchCondition, WatchConfig, WatchHealth, WatchUsageProjection } from '@byok-sdk/protocol/watch';
+import type { WatchCondition, WatchConfig, WatchUsageProjection } from '@byok-sdk/watch-worker/contract';
 import type {
   ApprovalProjectionItem,
   TaskApprovalSnapshot,
@@ -73,7 +73,7 @@ const BOT_STATES: ReadonlySet<BotView['state']> = new Set([
   'archived', 'runtime_unavailable', 'profile_updating', 'waiting', 'working', 'idle',
 ]);
 const THREAD_ORIGINS: ReadonlySet<ThreadSummary['origin']> = new Set([
-  'main', 'owner', 'bot', 'routine', 'watch',
+  'main', 'owner', 'bot', 'routine',
 ]);
 const THREAD_STATUSES: ReadonlySet<ThreadSummary['status']> = new Set([
   'needs_you', 'working', 'ready_for_review', 'waiting', 'idle', 'resolved',
@@ -96,7 +96,6 @@ const PROMPT_ORIGINS: ReadonlySet<PromptItem['origin']> = new Set([
   'thread_open', 'thread_message', 'thread_report', 'forward', 'routine', 'watch',
 ]);
 const WATCH_ACTIONS = new Set(['watch_create', 'watch_update', 'watch_pause', 'watch_resume', 'watch_remove']);
-const WATCH_HEALTHS: ReadonlySet<WatchHealth> = new Set(['ok', 'source_error', 'inbox_full', 'calendar_expired']);
 const WATCH_COOLDOWNS = new Set(['15m', '30m', '1h', '2h', '4h', '8h', '12h', '1d', '2d', '3d', '7d']);
 const WATCH_EVERYS = new Set(['release', '1m', '2m', '5m', '10m', '15m', '30m', '1h', '2h', '4h', '12h', '1d']);
 
@@ -464,10 +463,6 @@ function projectThreadApproval(raw: unknown): ThreadApproval | undefined {
   return { ...base, taskId: raw.taskId };
 }
 
-function projectWatchHealth(value: unknown): WatchHealth | undefined {
-  return typeof value === 'string' && WATCH_HEALTHS.has(value as WatchHealth) ? (value as WatchHealth) : undefined;
-}
-
 function projectThreadReason(raw: unknown): ThreadReason | undefined {
   if (!isPlainRecord(raw) || typeof raw.kind !== 'string') return undefined;
   switch (raw.kind) {
@@ -570,17 +565,6 @@ function projectThreadReason(raw: unknown): ThreadReason | undefined {
     case 'scheduled':
       if (!isFiniteNumber(raw.nextRunAt)) return undefined;
       return { kind: 'scheduled', nextRunAt: raw.nextRunAt };
-    case 'watch': {
-      if (raw.state !== 'active' && raw.state !== 'paused') return undefined;
-      const health = projectWatchHealth(raw.health);
-      return {
-        kind: 'watch',
-        state: raw.state,
-        ...(health !== undefined ? { health } : {}),
-        ...(isFiniteNumber(raw.lastCheckedAt) ? { lastCheckedAt: raw.lastCheckedAt } : {}),
-        ...(isFiniteNumber(raw.nextCheckAt) ? { nextCheckAt: raw.nextCheckAt } : {}),
-      };
-    }
     default:
       return undefined;
   }

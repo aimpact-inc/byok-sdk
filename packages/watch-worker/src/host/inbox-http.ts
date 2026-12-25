@@ -4,7 +4,7 @@
  * the key: messages are composed from route names, status codes and the
  * Worker's error code, and the Worker's own message is redacted of the key.
  */
-import { WatchWireError, type WatchRouteErrorCode } from '@byok-sdk/protocol/watch';
+import { WatchWireError, type WatchRouteErrorCode } from '../contract.js';
 import { redact } from './keys.js';
 
 /** Codes the reader raises itself, beside the Worker's own {@link WatchRouteErrorCode}s. */

@@ -262,7 +262,7 @@ async function watchService(
     damaged = error;
   }
   return WatchService.create({
-    store, binding, template: watches.template, catalog: WATCH_CATALOG,
+    store, dbPath: path.join(hostStorageRoot, 'host', 'watch.sqlite'), binding, template: watches.template, catalog: WATCH_CATALOG,
     custody: custodyProcess(watches.custody),
     cf: () => cfCommandOf(requireCloudflareCli(options.cloudflareCli).binDir),
     ...(options.cloudflareCli ? { cfProvisioned: options.cloudflareCli.settled } : {}),

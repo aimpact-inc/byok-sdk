@@ -1,10 +1,10 @@
 import path from 'node:path';
 import {
   botRoutines, PROPOSE_RULE_ACTION, stateOf, threadFacts, ThreadError, turnForIntent, turnIntentKey, type Autonomy, type Card, type CollaborationState,
-  type ConfirmableSpec, type MessageRef, type ProposeRuleDraft, type Turn, type TurnCancelResult, type WatchFacts,
+  type ConfirmableSpec, type MessageRef, type ProposeRuleDraft, type Turn, type TurnCancelResult,
 } from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId, threadReview } from '@byok-sdk/bot-collaboration/rules';
-import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
+import { WATCH_ACTIONS } from '@byok-sdk/watch-worker/contract';
 import { DEFAULT_GENUI_RUNTIME, type GenUiRuntime } from '../genui/config.ts';
 import { reportView, widgetView } from '../genui/project.ts';
 import { widgetIdOf } from '../reports/defaults.ts';
@@ -104,7 +104,8 @@ export class ConversationService {
   readonly #archived: (botId: string) => Promise<void>;
   readonly #deviceName: string;
   readonly #desktopQueueReason?: (threadId: string) => string | undefined;
-  readonly #watchFacts?: () => WatchFacts;
+  readonly #previewWatchCard?: (card: Card) => import('./card-types.ts').WatchSubject | undefined;
+  readonly #isWatchHitTurn?: (turnId: string) => boolean;
   readonly #toolLabels: () => ReadonlyMap<string, string>;
   readonly #skillLabels: () => ReadonlyMap<string, string>;
   readonly #topicNeedsYou?: () => readonly TopicNeedsYou[];
@@ -136,8 +137,10 @@ export class ConversationService {
     deviceName: string;
     /** Queue reason when a thread waits behind another Host-wide desktop operation (ADR-058 D4). */
     desktopQueueReason?: (threadId: string) => string | undefined;
-    /** The same Host watch facts K8 reads (ADR-059 D7). */
-    watchFacts?: () => WatchFacts;
+    /** Optional watch-plugin card previewer; omitted when the watch plugin is not composed. */
+    previewWatchCard?: (card: Card) => import('./card-types.ts').WatchSubject | undefined;
+    /** Optional watch-plugin predicate identifying `bot`-authority `main` Turns created by a watch hit. */
+    isWatchHitTurn?: (turnId: string) => boolean;
     /** Display labels for selectable toolsets, used to project `create_bot` confirmation cards. */
     toolLabels: () => ReadonlyMap<string, string>;
     /** Display labels for verified skills, used to project `create_bot` confirmation cards. */
@@ -151,7 +154,8 @@ export class ConversationService {
     /** Validated confirmable extensions used to project sanitized card previews and guard `thread.decideCard`. */
     confirmableExtensions?: readonly ConfirmableExtension[];
   }) {
-    this.#watchFacts = options.watchFacts;
+    this.#previewWatchCard = options.previewWatchCard;
+    this.#isWatchHitTurn = options.isWatchHitTurn;
     this.#toolLabels = options.toolLabels;
     this.#skillLabels = options.skillLabels;
     this.#genui = options.genui ?? DEFAULT_GENUI_RUNTIME;
@@ -233,13 +237,14 @@ export class ConversationService {
         }));
       }));
     const resolvePlugin = (card: Card) => pluginSubjects.get(card.id);
+    const resolveWatch = this.#previewWatchCard;
     const index = new ThreadIndex({
       bots: rows, ledger, state, viewer: OWNER_PRINCIPAL, records, times: this.#store.threadTimes(),
-      approvals: approvalsByTurn, progress: progressByTurn, watches: this.#watchFacts?.(),
-      cardActivity: cardId => Object.hasOwn(state.cards, cardId) ? cardActivity(state.cards[cardId]!, resolveExtension, resolvePlugin) : undefined,
+      approvals: approvalsByTurn, progress: progressByTurn,
+      cardActivity: cardId => Object.hasOwn(state.cards, cardId) ? cardActivity(state.cards[cardId]!, resolveExtension, resolvePlugin, resolveWatch) : undefined,
       cardAsk: cardId => {
         if (!Object.hasOwn(state.cards, cardId)) return undefined;
-        const { summary, undoability } = cardItem(state.cards[cardId]!, cardLabels, resolveExtension, resolvePlugin);
+        const { summary, undoability } = cardItem(state.cards[cardId]!, cardLabels, resolveExtension, resolvePlugin, resolveWatch);
         return { summary, undoability };
       },
       statusOf: id => statuses.get(id),
@@ -343,8 +348,8 @@ export class ConversationService {
         questions: Object.values(state.questions).filter(question => mine(question.turnId)),
         drafts: this.#drafts.drafts(), taskReasons, tasks, cards: index.cards(thread.id),
         confirmations: Object.values(state.cards).filter(card => mine(card.turnId))
-          .map(card => ({ turnId: card.turnId, item: cardItem(card, cardLabels, resolveExtension, resolvePlugin) })),
-        prompts: prompts([...ended.map(record => record.projection), ...open], index),
+          .map(card => ({ turnId: card.turnId, item: cardItem(card, cardLabels, resolveExtension, resolvePlugin, resolveWatch) })),
+        prompts: prompts([...ended.map(record => record.projection), ...open], index, this.#isWatchHitTurn),
         forwardTargets: forwardTargets(index, thread.id, selected.id, listed),
         liveTurns: new Set(Object.keys(state.turns)),
         reactions,
@@ -939,7 +944,11 @@ export class ConversationService {
  * forward (owner or Bot), a routine run and a watch hit. A forward shows the quoted message, its author, its
  * source thread and its note.
  */
-function prompts(turns: readonly Turn[], index: ThreadIndex): Map<string, Omit<PromptItem, 'key' | 'folded'>> {
+function prompts(
+  turns: readonly Turn[],
+  index: ThreadIndex,
+  isWatchHitTurn?: (turnId: string) => boolean,
+): Map<string, Omit<PromptItem, 'key' | 'folded'>> {
   const result = new Map<string, Omit<PromptItem, 'key' | 'folded'>>();
   for (const turn of turns) {
     if (turn.forwardedFrom !== undefined) {
@@ -956,11 +965,13 @@ function prompts(turns: readonly Turn[], index: ThreadIndex): Map<string, Omit<P
         },
       });
     } else if (turn.source === 'thread_open' || turn.source === 'thread_message' || turn.source === 'thread_report'
-      || turn.source === 'routine' || turn.source === 'watch') {
+      || turn.source === 'routine') {
       const reports = turn.source === 'thread_report' ? threadReportParts(turn.request) : undefined;
       result.set(turn.id, reports === undefined
         ? { kind: 'prompt', origin: turn.source, text: turn.request }
         : { kind: 'prompt', origin: turn.source, text: reports.map(report => report.summary).join('\n\n'), reports });
+    } else if (turn.source === 'user' && turn.authority === 'bot' && isWatchHitTurn?.(turn.id)) {
+      result.set(turn.id, { kind: 'prompt', origin: 'watch', text: turn.request });
     }
   }
   return result;

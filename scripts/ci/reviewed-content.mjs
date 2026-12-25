@@ -737,21 +737,42 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
         }
       }
     }
-    if (path === 'packages/watch-worker/package.json' && !Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/core')
-      && after.dependencies?.['@byok-sdk/core'] === 'workspace:*') {
-      delete after.dependencies['@byok-sdk/core'];
-      qualify.push('packages/watch-worker');
+    if (path === 'packages/watch-worker/package.json') {
+      let admitted = false;
+      if (!Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/core')
+        && after.dependencies?.['@byok-sdk/core'] === 'workspace:*') {
+        delete after.dependencies['@byok-sdk/core'];
+        admitted = true;
+      }
+      // #3525: admit the watch plugin's neutral contract and Node Host entries until the base includes them.
+      const newWatchWorkerEntries = {
+        './contract': { types: './dist/contract.d.ts', import: './dist/contract.js' },
+        './host': { types: './dist/host.d.ts', import: './dist/host.js' },
+      };
+      for (const [key, entry] of Object.entries(newWatchWorkerEntries)) {
+        if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
+          delete after.exports[key];
+          admitted = true;
+        }
+      }
+      if (admitted) qualify.push('packages/watch-worker');
     }
     // #2704: admit exactly protocol's report-layout entry and its test-only fixtures entry, and
-    // ADR-059 D12 its watch entry, until the release containing them becomes the base.
+    // #3525: admit removing protocol's retired ./watch entry (moved to @byok-sdk/watch-worker/contract),
+    // until the release containing the move becomes the base.
     const newProtocolEntries = {
       './extension-preview': { types: './dist/extension-preview.d.ts', import: './dist/extension-preview.js' },
       './report-layout': { types: './dist/report-layout.d.ts', import: './dist/report-layout.js' },
       './report-layout/testing': { types: './dist/report-layout-testing.d.ts', import: './dist/report-layout-testing.js' },
-      './watch': { types: './dist/watch.d.ts', import: './dist/watch.js' },
     };
+    const retiredProtocolWatch = { types: './dist/watch.d.ts', import: './dist/watch.js' };
     if (path === 'packages/protocol/package.json') {
       let admitted = false;
+      if (!Object.hasOwn(after.exports ?? {}, './watch')
+        && isDeepStrictEqual(before.exports?.['./watch'], retiredProtocolWatch)) {
+        delete before.exports['./watch'];
+        admitted = true;
+      }
       for (const [key, entry] of Object.entries(newProtocolEntries)) {
         if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
           delete after.exports[key];

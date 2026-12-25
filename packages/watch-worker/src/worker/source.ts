@@ -4,7 +4,7 @@ import {
   type WatchPullChannelDescriptor,
   type WatchPushChannelDescriptor,
   type WatchSourceDescriptor,
-} from '@byok-sdk/protocol/watch';
+} from '../contract.js';
 import { boundedBytes } from './http.js';
 import type { WatchPushChannel } from './push.js';
 

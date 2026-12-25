@@ -2,9 +2,10 @@
  * The view types of a thread's confirmation cards (DESIGN.md §26): what `board.view` carries to the renderer. Pure
  * types; `cards.ts` builds them from K8's cards.
  */
-import type { CardConfirmer, WatchCard } from '@byok-sdk/bot-collaboration/host-kit';
+import type { CardConfirmer } from '@byok-sdk/bot-collaboration/host-kit';
 import type { CardRunEnd } from '@byok-sdk/bot-collaboration/rules';
-import type { WatchAction, WatchConfig } from '@byok-sdk/protocol/watch';
+import type { WatchAction, WatchConfig } from '@byok-sdk/watch-worker/contract';
+import type { WatchCardPreview } from '@byok-sdk/watch-worker/host';
 import type { MobileRemoteProvider, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
 import type { Undoability } from '../task-links.ts';
 
@@ -23,7 +24,7 @@ export interface WatchSubject {
   readonly config: WatchConfig;
   /** The catalog's label and unit of the watch's source; absent when this build's catalog lacks the source. */
   readonly source?: { readonly label: string; readonly unit: string };
-  readonly preview?: NonNullable<WatchCard['preview']>;
+  readonly preview?: WatchCardPreview;
 }
 
 /** One labelled catalog choice shown on a `create_bot` confirmation card. */

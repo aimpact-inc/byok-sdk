@@ -19,6 +19,117 @@
 //   WatchWorkerHandler -> dist/worker/worker.d.ts
 //   createWatchWorker -> dist/index.d.ts
 //   jsonNumberPullChannel -> dist/worker/source.d.ts
+// entry @byok-sdk/watch-worker/contract
+//   BOT_WATCH_MAX -> dist/contract.d.ts
+//   CLOUDFLARE_FREE_TIER -> dist/contract.d.ts
+//   WATCH_ACTIONS -> dist/contract.d.ts
+//   WATCH_CHECKS_PER_ALARM -> dist/contract.d.ts
+//   WATCH_CHECK_ERRORS -> dist/contract.d.ts
+//   WATCH_CONDITION_OPS -> dist/contract.d.ts
+//   WATCH_COOLDOWNS -> dist/contract.d.ts
+//   WATCH_DAYS_OF_WEEK -> dist/contract.d.ts
+//   WATCH_DIGEST -> dist/contract.d.ts
+//   WATCH_EVERY_RELEASE -> dist/contract.d.ts
+//   WATCH_HEALTH -> dist/contract.d.ts
+//   WATCH_INBOX_PAGE_MAX -> dist/contract.d.ts
+//   WATCH_INBOX_PER_WATCH -> dist/contract.d.ts
+//   WATCH_INBOX_PROTOCOL -> dist/contract.d.ts
+//   WATCH_INTERVALS -> dist/contract.d.ts
+//   WATCH_PARAM_STRING_MAX -> dist/contract.d.ts
+//   WATCH_PUSH_DEDUPE_CLEANUP_MAX -> dist/contract.d.ts
+//   WATCH_PUSH_DEDUPE_MAX -> dist/contract.d.ts
+//   WATCH_PUSH_FANOUT_MAX -> dist/contract.d.ts
+//   WATCH_PUSH_MAX_CLOCK_SKEW_SEC_DEFAULT -> dist/contract.d.ts
+//   WATCH_PUSH_REPLAY_WINDOW_SEC_DEFAULT -> dist/contract.d.ts
+//   WATCH_RESERVED_SECRET_PREFIX -> dist/contract.d.ts
+//   WATCH_ROUTES -> dist/contract.d.ts
+//   WATCH_SOURCE_MAX_BYTES_DEFAULT -> dist/contract.d.ts
+//   WATCH_SOURCE_MAX_BYTES_LIMIT -> dist/contract.d.ts
+//   WATCH_SOURCE_PARAMS_MAX -> dist/contract.d.ts
+//   WATCH_SUSTAIN_MAX -> dist/contract.d.ts
+//   WATCH_TITLE_MAX -> dist/contract.d.ts
+//   WATCH_USAGE_WARN_SHARE -> dist/contract.d.ts
+//   WatchAction -> dist/contract.d.ts
+//   WatchAdminPut -> dist/contract.d.ts
+//   WatchAdminPutResult -> dist/contract.d.ts
+//   WatchCadence -> dist/contract.d.ts
+//   WatchCatalog -> dist/contract.d.ts
+//   WatchCatalogError -> dist/contract.d.ts
+//   WatchCatalogIssueCode -> dist/contract.d.ts
+//   WatchChannelDescriptor -> dist/contract.d.ts
+//   WatchCheckError -> dist/contract.d.ts
+//   WatchCondition -> dist/contract.d.ts
+//   WatchConditionOp -> dist/contract.d.ts
+//   WatchConditionState -> dist/contract.d.ts
+//   WatchConditionStep -> dist/contract.d.ts
+//   WatchConfig -> dist/contract.d.ts
+//   WatchConfigCheck -> dist/contract.d.ts
+//   WatchConfigIssueCode -> dist/contract.d.ts
+//   WatchCooldown -> dist/contract.d.ts
+//   WatchDayOfWeek -> dist/contract.d.ts
+//   WatchDoorbell -> dist/contract.d.ts
+//   WatchDryRunErrorCode -> dist/contract.d.ts
+//   WatchDryRunRequest -> dist/contract.d.ts
+//   WatchDryRunResult -> dist/contract.d.ts
+//   WatchEvery -> dist/contract.d.ts
+//   WatchGenerationRequest -> dist/contract.d.ts
+//   WatchGenerationState -> dist/contract.d.ts
+//   WatchHealth -> dist/contract.d.ts
+//   WatchInboxAck -> dist/contract.d.ts
+//   WatchInboxAckResult -> dist/contract.d.ts
+//   WatchInboxHit -> dist/contract.d.ts
+//   WatchInboxPage -> dist/contract.d.ts
+//   WatchInterval -> dist/contract.d.ts
+//   WatchLocalWindow -> dist/contract.d.ts
+//   WatchNextCheck -> dist/contract.d.ts
+//   WatchParamSpec -> dist/contract.d.ts
+//   WatchPullChannelDescriptor -> dist/contract.d.ts
+//   WatchPullConfig -> dist/contract.d.ts
+//   WatchPushAuthDescriptor -> dist/contract.d.ts
+//   WatchPushChannelDescriptor -> dist/contract.d.ts
+//   WatchPushConfig -> dist/contract.d.ts
+//   WatchResultSchema -> dist/contract.d.ts
+//   WatchResultSchemaInstanceType -> dist/contract.d.ts
+//   WatchRouteError -> dist/contract.d.ts
+//   WatchRouteErrorCode -> dist/contract.d.ts
+//   WatchRunState -> dist/contract.d.ts
+//   WatchRunStatus -> dist/contract.d.ts
+//   WatchSourceCalendar -> dist/contract.d.ts
+//   WatchSourceDescriptor -> dist/contract.d.ts
+//   WatchStatus -> dist/contract.d.ts
+//   WatchThresholdOp -> dist/contract.d.ts
+//   WatchUpgradeEntry -> dist/contract.d.ts
+//   WatchUpgradeImpact -> dist/contract.d.ts
+//   WatchUpgradeImpactItem -> dist/contract.d.ts
+//   WatchUpgradeImpactOptions -> dist/contract.d.ts
+//   WatchUpgradeImpactReason -> dist/contract.d.ts
+//   WatchUpgradeImpactSeverity -> dist/contract.d.ts
+//   WatchUsageProjection -> dist/contract.d.ts
+//   WatchWireError -> dist/contract.d.ts
+//   analyzeWatchUpgradeImpact -> dist/contract.d.ts
+//   checkWatchCatalog -> dist/contract.d.ts
+//   checkWatchConfig -> dist/contract.d.ts
+//   checkWatchPushFanout -> dist/contract.d.ts
+//   initialConditionState -> dist/contract.d.ts
+//   isWatchId -> dist/contract.d.ts
+//   isWatchSecretName -> dist/contract.d.ts
+//   needsLocalDate -> dist/contract.d.ts
+//   nextWatchCheck -> dist/contract.d.ts
+//   parseWatchDoorbell -> dist/contract.d.ts
+//   parseWatchDryRunResult -> dist/contract.d.ts
+//   parseWatchGenerationState -> dist/contract.d.ts
+//   parseWatchInboxAckResult -> dist/contract.d.ts
+//   parseWatchInboxPage -> dist/contract.d.ts
+//   parseWatchStatus -> dist/contract.d.ts
+//   projectWatchUsage -> dist/contract.d.ts
+//   satisfiedOnce -> dist/contract.d.ts
+//   stepCondition -> dist/contract.d.ts
+//   watchCheckMinutes -> dist/contract.d.ts
+//   watchConfigSchema -> dist/contract.d.ts
+//   watchDraftSchemas -> dist/contract.d.ts
+//   watchDurationMinutes -> dist/contract.d.ts
+//   watchLocalDate -> dist/contract.d.ts
+//   watchManagedSecrets -> dist/contract.d.ts
 // entry @byok-sdk/watch-worker/custody
 //   WatchCustodyError -> dist/custody/errors.d.ts
 //   WatchCustodyErrorCode -> dist/custody/errors.d.ts
@@ -30,6 +141,47 @@
 //   watchScriptName -> dist/env.d.ts
 //   watchTemplateDigest -> dist/custody.d.ts
 //   writeWatch -> dist/custody.d.ts
+// entry @byok-sdk/watch-worker/host
+//   PendingWatchTurnGroup -> dist/host/store.d.ts
+//   RecordInboxPageInput -> dist/host/store.d.ts
+//   RecordInboxPageResult -> dist/host/store.d.ts
+//   WATCH_RUN_DEADLINE_MS -> dist/host/rules.d.ts
+//   WATCH_STORE_SCHEMA_VERSION -> dist/host/store.d.ts
+//   WATCH_TOPOLOGY_UNSUPPORTED -> dist/host/rules.d.ts
+//   Watch -> dist/host/rules.d.ts
+//   WatchCardPreview -> dist/host/rules.d.ts
+//   WatchCardWrite -> dist/host/rules.d.ts
+//   WatchCheck -> dist/host/rules.d.ts
+//   WatchCheckStatus -> dist/host/rules.d.ts
+//   WatchConfirmableSpec -> dist/host/rules.d.ts
+//   WatchConnection -> dist/host/rules.d.ts
+//   WatchContext -> dist/host/rules.d.ts
+//   WatchCursor -> dist/host/store.d.ts
+//   WatchError -> dist/host/rules.d.ts
+//   WatchErrorCode -> dist/host/rules.d.ts
+//   WatchFacts -> dist/host/rules.d.ts
+//   WatchHit -> dist/host/rules.d.ts
+//   WatchHitController -> dist/host/controller.d.ts
+//   WatchHitControllerOptions -> dist/host/controller.d.ts
+//   WatchHitDisposition -> dist/host/rules.d.ts
+//   WatchHostTurnPort -> dist/host/controller.d.ts
+//   WatchPluginStore -> dist/host/store.d.ts
+//   WatchPullPreview -> dist/host/rules.d.ts
+//   WatchPushPreview -> dist/host/rules.d.ts
+//   WatchSecretState -> dist/host/rules.d.ts
+//   WatchState -> dist/host/rules.d.ts
+//   createWatchHitController -> dist/host/controller.d.ts
+//   isWatchAction -> dist/host/rules.d.ts
+//   newWatchId -> dist/host/rules.d.ts
+//   validateWatchProposal -> dist/host/rules.d.ts
+//   watchBranches -> dist/host/rules.d.ts
+//   watchContextPack -> dist/host/rules.d.ts
+//   watchHitId -> dist/host/rules.d.ts
+//   watchPromptGuidance -> dist/host/rules.d.ts
+//   watchRequest -> dist/host/rules.d.ts
+//   watchTime -> dist/host/rules.d.ts
+//   watchTurnKey -> dist/host/rules.d.ts
+//   watchUsage -> dist/host/rules.d.ts
 // entry @byok-sdk/watch-worker/inbox
 //   WATCH_DOORBELL_BACKOFF_MAX_MS -> dist/inbox.d.ts
 //   WATCH_DOORBELL_BACKOFF_MIN_MS -> dist/inbox.d.ts
@@ -44,8 +196,394 @@
 //   createWatchInboxReader -> dist/inbox.d.ts
 //   generateWatchInboxKey -> dist/inbox.d.ts
 //   watchInboxKeyHash -> dist/inbox.d.ts
+// ==== @byok-sdk/watch-worker dist/contract.d.ts ====
+export declare const WATCH_DAYS_OF_WEEK: readonly ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+export type WatchDayOfWeek = (typeof WATCH_DAYS_OF_WEEK)[number];
+export type WatchResultSchemaInstanceType = 'object' | 'array' | 'string' | 'number' | 'integer' | 'boolean' | 'null';
+export interface WatchResultSchema {
+    readonly type?: WatchResultSchemaInstanceType | readonly WatchResultSchemaInstanceType[];
+    readonly properties?: {
+        readonly [name: string]: WatchResultSchema;
+    };
+    readonly required?: readonly string[];
+    readonly additionalProperties?: false;
+    readonly items?: WatchResultSchema;
+    readonly enum?: readonly unknown[];
+    readonly const?: unknown;
+    readonly oneOf?: readonly WatchResultSchema[];
+    readonly minLength?: number;
+    readonly maxLength?: number;
+    readonly minItems?: number;
+    readonly maxItems?: number;
+    readonly minimum?: number;
+    readonly maximum?: number;
+    readonly description?: string;
+}
+export declare const WATCH_INBOX_PROTOCOL = 1;
+export declare const BOT_WATCH_MAX = 8;
+export declare const WATCH_CHECKS_PER_ALARM = 40;
+export declare const WATCH_INBOX_PER_WATCH = 16;
+export declare const WATCH_INBOX_PAGE_MAX = 64;
+export declare const WATCH_TITLE_MAX = 80;
+export declare const WATCH_SUSTAIN_MAX = 10;
+export declare const WATCH_SOURCE_MAX_BYTES_DEFAULT = 65536;
+export declare const WATCH_SOURCE_MAX_BYTES_LIMIT = 262144;
+export declare const WATCH_PARAM_STRING_MAX = 128;
+export declare const WATCH_SOURCE_PARAMS_MAX = 8;
+export declare const WATCH_PUSH_FANOUT_MAX = 32;
+export declare const WATCH_PUSH_REPLAY_WINDOW_SEC_DEFAULT = 300;
+export declare const WATCH_PUSH_MAX_CLOCK_SKEW_SEC_DEFAULT = 60;
+export declare const WATCH_PUSH_DEDUPE_MAX = 2048;
+export declare const WATCH_PUSH_DEDUPE_CLEANUP_MAX = 64;
+export declare const WATCH_RESERVED_SECRET_PREFIX = "BYOK_WATCH_";
+export declare function isWatchSecretName(name: unknown): name is string;
+export declare const WATCH_USAGE_WARN_SHARE = 0.8;
+export declare const CLOUDFLARE_FREE_TIER: Readonly<{
+    workerRequestsPerDay: 100000;
+    durableObjectRequestsPerDay: 100000;
+    durableObjectRowWritesPerDay: 100000;
+    durableObjectRowReadsPerDay: 5000000;
+    cpuMsPerInvocation: 10;
+    externalSubrequestsPerInvocation: 50;
+}>;
+export declare const WATCH_INTERVALS: readonly ["1m", "2m", "5m", "10m", "15m", "30m", "1h", "2h", "4h", "12h", "1d"];
+export type WatchInterval = (typeof WATCH_INTERVALS)[number];
+export declare const WATCH_EVERY_RELEASE = "release";
+export type WatchEvery = WatchInterval | typeof WATCH_EVERY_RELEASE;
+export declare const WATCH_COOLDOWNS: readonly ["15m", "30m", "1h", "2h", "4h", "8h", "12h", "1d", "2d", "3d", "7d"];
+export type WatchCooldown = (typeof WATCH_COOLDOWNS)[number];
+export type WatchCadence = WatchInterval | 'daily';
+export declare function watchDurationMinutes(value: WatchInterval | WatchCooldown): number;
+export type WatchThresholdOp = 'lt' | 'lte' | 'gt' | 'gte';
+export type WatchCondition = {
+    readonly op: WatchThresholdOp;
+    readonly value: number;
+} | {
+    readonly op: 'crosses';
+    readonly value: number;
+    readonly direction: 'up' | 'down';
+} | {
+    readonly op: 'changes';
+    readonly minDelta: number;
+} | {
+    readonly op: 'pctMove';
+    readonly pct: number;
+    readonly window: 'check' | 'day';
+};
+export type WatchConditionOp = WatchCondition['op'];
+export declare const WATCH_CONDITION_OPS: readonly ["lt", "lte", "gt", "gte", "crosses", "changes", "pctMove"];
+export interface WatchLocalWindow {
+    readonly from: string;
+    readonly to: string;
+}
+// support
+interface WatchConfigFields {
+    readonly title: string;
+    readonly source: {
+        readonly id: string;
+        readonly params: {
+            readonly [name: string]: string | number;
+        };
+    };
+    readonly condition: WatchCondition;
+    readonly sustain: number;
+    readonly cooldown: WatchCooldown;
+}
+export interface WatchPullConfig extends WatchConfigFields {
+    readonly every: WatchEvery;
+    readonly window: 'source' | WatchLocalWindow;
+}
+export interface WatchPushConfig extends WatchConfigFields {
+    readonly every?: never;
+    readonly window?: never;
+}
+export type WatchConfig = WatchPullConfig | WatchPushConfig;
+export type WatchParamSpec = {
+    readonly type: 'string';
+    readonly maxLength: number;
+    readonly enum?: readonly string[];
+    readonly description?: string;
+} | {
+    readonly type: 'integer';
+    readonly minimum: number;
+    readonly maximum: number;
+    readonly description?: string;
+};
+export interface WatchSourceCalendar {
+    readonly days: readonly WatchDayOfWeek[];
+    readonly sessions: readonly WatchLocalWindow[];
+    readonly holidays?: {
+        readonly through: number;
+        readonly dates: readonly string[];
+    };
+}
+export type WatchPushAuthDescriptor = {
+    readonly scheme: 'hmac-sha256';
+    readonly currentSecret: string;
+    readonly previousSecret?: string;
+} | {
+    readonly scheme: 'ed25519' | 'ecdsa-p256';
+    readonly keyScope: 'per_endpoint';
+    readonly currentSecret: string;
+    readonly previousSecret?: string;
+} | {
+    readonly scheme: 'ed25519' | 'ecdsa-p256';
+    readonly keyScope: 'global';
+    readonly recipientBinding: 'signed_binding_url' | {
+        readonly secret: string;
+    };
+};
+export interface WatchPullChannelDescriptor {
+    readonly mode: 'do_alarm_pull';
+    readonly cadence: WatchCadence;
+    readonly calendar: WatchSourceCalendar;
+    readonly release?: string;
+}
+export interface WatchPushChannelDescriptor {
+    readonly mode: 'signed_vendor_push';
+    readonly vendor: string;
+    readonly auth: WatchPushAuthDescriptor;
+    readonly eventIdStrategy: 'vendor_event_id' | 'canonical_payload_hash';
+    readonly replayWindowSec: number;
+    readonly maxClockSkewSec: number;
+}
+export type WatchChannelDescriptor = WatchPullChannelDescriptor | WatchPushChannelDescriptor;
+export interface WatchSourceDescriptor {
+    readonly id: string;
+    readonly label: string;
+    readonly unit: string;
+    readonly tz: string;
+    readonly params: {
+        readonly [name: string]: WatchParamSpec;
+    };
+    readonly channel: WatchChannelDescriptor;
+    readonly secrets: readonly string[];
+    readonly maxBytes?: number;
+}
+export type WatchCatalog = readonly WatchSourceDescriptor[];
+export declare function watchManagedSecrets(source: WatchSourceDescriptor): readonly string[];
+export type WatchCatalogIssueCode = 'watch_catalog_invalid';
+export declare class WatchCatalogError extends Error {
+    readonly code: WatchCatalogIssueCode;
+    constructor(message: string);
+}
+export declare function checkWatchCatalog(catalog: WatchCatalog): WatchCatalog;
+export type WatchConfigIssueCode = 'watch_config_invalid' | 'watch_source_unknown' | 'watch_params_invalid' | 'watch_every_invalid' | 'watch_window_invalid';
+export type WatchConfigCheck = {
+    readonly ok: true;
+    readonly config: WatchConfig;
+    readonly source: WatchSourceDescriptor;
+} | {
+    readonly ok: false;
+    readonly code: WatchConfigIssueCode;
+    readonly message: string;
+};
+export declare function checkWatchConfig(config: unknown, catalog: WatchCatalog): WatchConfigCheck;
+export declare function checkWatchPushFanout(config: Pick<WatchPushConfig, 'source'>, peers: Iterable<Pick<WatchConfig, 'source'>>): 'watch_push_fanout_limit' | null;
+export interface WatchConditionState {
+    readonly armed: boolean;
+    readonly streak: number;
+    readonly rearmStreak: number;
+    readonly cooldownUntil: number;
+    readonly last: number | null;
+    readonly dayKey: string | null;
+    readonly dayBase: number | null;
+}
+export declare function initialConditionState(condition: WatchCondition): WatchConditionState;
+export declare function needsLocalDate(condition: WatchCondition): boolean;
+export interface WatchConditionStep {
+    readonly state: WatchConditionState;
+    readonly hit: {
+        readonly value: number;
+        readonly previous: number | null;
+    } | null;
+}
+export declare function stepCondition(config: Pick<WatchConfig, 'condition' | 'sustain' | 'cooldown'>, state: WatchConditionState, value: number, now: number, localDate: string | null): WatchConditionStep;
+export declare function satisfiedOnce(condition: WatchCondition, value: number): boolean;
+export declare function watchCheckMinutes(config: WatchConfig, source: WatchSourceDescriptor): readonly number[];
+export type WatchNextCheck = {
+    readonly at: number;
+}
+ | {
+    readonly expired: true;
+}
+ | {
+    readonly none: true;
+};
+export declare function nextWatchCheck(config: WatchConfig, source: WatchSourceDescriptor, after: number): WatchNextCheck;
+export declare function watchLocalDate(source: WatchSourceDescriptor, instant: number): string;
+export interface WatchUsageProjection {
+    readonly checksPerDay: number;
+    readonly pushWatchCount: number;
+    readonly hitsPerDayMax: number;
+    readonly alarmsPerDay: number;
+    readonly rowWritesPerDay: number;
+    readonly durableObjectRequestsPerDay: number;
+    readonly share: {
+        readonly durableObjectRowWrites: number;
+        readonly durableObjectRequests: number;
+    };
+    readonly warn: boolean;
+}
+export declare function projectWatchUsage(configs: readonly WatchConfig[], catalog: WatchCatalog): WatchUsageProjection;
+export interface WatchUpgradeEntry {
+    readonly id: string;
+    readonly title: string;
+    readonly state: WatchRunState;
+    readonly config: WatchConfig;
+    readonly health?: WatchHealth | null;
+}
+export type WatchUpgradeImpactReason = 'source_removed' | 'params_incompatible' | 'cadence_incompatible' | 'window_incompatible' | 'config_invalid' | 'secret_missing' | 'secret_not_in_worker' | 'calendar_expired' | 'calendar_recovered';
+export type WatchUpgradeImpactSeverity = 'breaking' | 'action_required' | 'recovered';
+export interface WatchUpgradeImpactItem {
+    readonly watchId: string;
+    readonly title: string;
+    readonly sourceId: string;
+    readonly state: WatchRunState;
+    readonly severity: WatchUpgradeImpactSeverity;
+    readonly reasons: readonly WatchUpgradeImpactReason[];
+    readonly configMessage?: string;
+    readonly missingSecrets: readonly string[];
+    readonly pendingSecrets: readonly string[];
+}
+export interface WatchUpgradeImpactOptions {
+    readonly now: number;
+    readonly secrets?: Readonly<Record<string, 'missing' | 'in_custody' | 'in_worker'>>;
+}
+export interface WatchUpgradeImpact {
+    readonly totalWatches: number;
+    readonly affectedCount: number;
+    readonly breakingCount: number;
+    readonly actionRequiredCount: number;
+    readonly recoveredCount: number;
+    readonly items: readonly WatchUpgradeImpactItem[];
+}
+export declare function analyzeWatchUpgradeImpact(watches: readonly WatchUpgradeEntry[], targetCatalog: WatchCatalog, options: WatchUpgradeImpactOptions): WatchUpgradeImpact;
+export declare const WATCH_ACTIONS: readonly ["watch_create", "watch_update", "watch_pause", "watch_resume", "watch_remove"];
+export type WatchAction = (typeof WATCH_ACTIONS)[number];
+export declare function watchConfigSchema(catalog: WatchCatalog): WatchResultSchema;
+export declare function watchDraftSchemas(catalog: WatchCatalog, watchIds: readonly string[]): ReadonlyArray<{
+    readonly action: WatchAction;
+    readonly draft: WatchResultSchema;
+}>;
+export declare const WATCH_ROUTES: Readonly<{
+    inbox: "/v1/inbox";
+    ack: "/v1/inbox/ack";
+    status: "/v1/status";
+    dryRun: "/v1/dry-run";
+    doorbell: "/v1/doorbell";
+    push: "/v1/push";
+    watches: "/v1/watches";
+    seal: "/v1/generation/seal";
+    resume: "/v1/generation/resume";
+}>;
+export declare const WATCH_CHECK_ERRORS: readonly ["source_http_error", "source_timeout", "source_too_large", "source_not_json", "source_not_number", "secret_missing", "source_failed"];
+export type WatchCheckError = (typeof WATCH_CHECK_ERRORS)[number];
+export declare const WATCH_HEALTH: readonly ["ok", "source_error", "inbox_full", "calendar_expired"];
+export type WatchHealth = (typeof WATCH_HEALTH)[number];
+export type WatchRunState = 'active' | 'paused';
+export interface WatchInboxHit {
+    readonly generation: number;
+    readonly seq: number;
+    readonly watchId: string;
+    readonly version: number;
+    readonly checkedAt: number;
+    readonly asOf: number;
+    readonly value: number;
+    readonly previous: number | null;
+}
+export interface WatchInboxPage {
+    readonly inboxProtocol: typeof WATCH_INBOX_PROTOCOL;
+    readonly bindingId: string;
+    readonly generation: number;
+    readonly hits: readonly WatchInboxHit[];
+    readonly latestSeq: number;
+}
+export interface WatchInboxAck {
+    readonly through: number;
+}
+export interface WatchInboxAckResult {
+    readonly through: number;
+    readonly pending: number;
+}
+export interface WatchDoorbell {
+    readonly latestSeq: number;
+}
+export interface WatchRunStatus {
+    readonly watchId: string;
+    readonly version: number;
+    readonly state: WatchRunState;
+    readonly health: WatchHealth;
+    readonly lastCheckedAt: number | null;
+    readonly nextCheckAt: number | null;
+    readonly lastValue: number | null;
+    readonly lastAsOf: number | null;
+    readonly lastError: WatchCheckError | null;
+    readonly pendingHits: number;
+}
+export interface WatchStatus {
+    readonly inboxProtocol: typeof WATCH_INBOX_PROTOCOL;
+    readonly templateDigest: string;
+    readonly bindingId: string;
+    readonly generation: number;
+    readonly day: string;
+    readonly usage: {
+        readonly checks: number;
+        readonly rowWrites: number;
+        readonly alarms: number;
+    };
+    readonly watches: readonly WatchRunStatus[];
+}
+export interface WatchDryRunRequest {
+    readonly config: WatchConfig;
+}
+export type WatchDryRunErrorCode = WatchConfigIssueCode | WatchCheckError | 'calendar_expired';
+export type WatchDryRunResult = {
+    readonly ok: true;
+    readonly value: number;
+    readonly asOf: number;
+    readonly checkedAt: number;
+    readonly satisfied: boolean;
+    readonly nextCheckAt: number | null;
+} | {
+    readonly ok: false;
+    readonly code: WatchDryRunErrorCode;
+    readonly message: string;
+};
+export interface WatchAdminPut {
+    readonly version: number;
+    readonly config: WatchConfig;
+    readonly state: WatchRunState;
+}
+export type WatchAdminPutResult = WatchRunStatus;
+export interface WatchGenerationRequest {
+    readonly generation: number;
+}
+export interface WatchGenerationState {
+    readonly generation: number;
+    readonly sealed: boolean;
+    readonly latestSeq: number;
+    readonly pending: number;
+}
+export interface WatchRouteError {
+    readonly error: WatchRouteErrorCode;
+    readonly message: string;
+}
+export type WatchRouteErrorCode = 'unauthorized' | 'not_found' | 'method_not_allowed' | 'bad_request' | 'version_stale' | 'watch_limit' | 'not_configured' | 'watch_push_fanout_limit' | 'watch_dry_run_unsupported' | 'generation_sealed' | 'push_dedupe_full' | 'payload_too_large' | 'timestamp_out_of_window' | 'invalid_signature' | 'recipient_mismatch' | 'secret_missing' | 'source_not_json' | 'source_not_number' | WatchConfigIssueCode;
+export declare class WatchWireError extends Error {
+    readonly code: 'watch_wire_invalid';
+    constructor(message: string);
+}
+export declare const WATCH_DIGEST: RegExp;
+export declare function isWatchId(value: unknown): value is string;
+export declare function parseWatchInboxPage(value: unknown, after: number): WatchInboxPage;
+export declare function parseWatchInboxAckResult(value: unknown): WatchInboxAckResult;
+export declare function parseWatchDoorbell(value: unknown): WatchDoorbell;
+export declare function parseWatchGenerationState(value: unknown): WatchGenerationState;
+export declare function parseWatchStatus(value: unknown): WatchStatus;
+export declare function parseWatchDryRunResult(value: unknown): WatchDryRunResult;
 // ==== @byok-sdk/watch-worker dist/custody.d.ts ====
-import { type WatchAdminPut, type WatchGenerationState, type WatchRunState } from '@byok-sdk/protocol/watch';
+import { type WatchAdminPut, type WatchGenerationState, type WatchRunState } from './contract.js';
 export { WatchCustodyError, type WatchCustodyErrorCode } from './custody/errors.js';
 export { watchScriptName } from './env.js';
 export declare function watchTemplateDigest(bytes: Uint8Array): Promise<string>;
@@ -91,8 +629,38 @@ export declare class WatchCustodyError extends Error {
 }
 // ==== @byok-sdk/watch-worker dist/env.d.ts ====
 export declare function watchScriptName(bindingId: string): string;
+// ==== @byok-sdk/watch-worker dist/host.d.ts ====
+export { isWatchAction, newWatchId, validateWatchProposal, WATCH_RUN_DEADLINE_MS, WATCH_TOPOLOGY_UNSUPPORTED, watchBranches, watchContextPack, WatchError, watchHitId, watchPromptGuidance, watchRequest, watchTime, watchTurnKey, watchUsage, type Watch, type WatchCardPreview, type WatchCardWrite, type WatchCheck, type WatchCheckStatus, type WatchConfirmableSpec, type WatchConnection, type WatchContext, type WatchErrorCode, type WatchFacts, type WatchHit, type WatchHitDisposition, type WatchPullPreview, type WatchPushPreview, type WatchSecretState, type WatchState, } from './host/rules.js';
+export { WATCH_STORE_SCHEMA_VERSION, WatchPluginStore, type PendingWatchTurnGroup, type RecordInboxPageInput, type RecordInboxPageResult, type WatchCursor, } from './host/store.js';
+export { createWatchHitController, type WatchHitController, type WatchHitControllerOptions, type WatchHostTurnPort, } from './host/controller.js';
+// ==== @byok-sdk/watch-worker dist/host/controller.d.ts ====
+import type { WatchCatalog, WatchInboxHit } from '../contract.js';
+import type { WatchHitDisposition } from './rules.js';
+import type { WatchPluginStore } from './store.js';
+export interface WatchHostTurnPort {
+    startBotTurn(input: {
+        readonly botId: string;
+        readonly key: string;
+        readonly request: string;
+        readonly authority: 'bot';
+    }): Promise<string>;
+    isBotActive(botId: string): boolean;
+    classifyPermanentRefusal?(error: unknown): Exclude<WatchHitDisposition, 'pending' | 'turn'> | undefined;
+}
+export interface WatchHitControllerOptions {
+    readonly store: WatchPluginStore;
+    readonly catalog: WatchCatalog;
+    readonly host: WatchHostTurnPort;
+    readonly now?: () => number;
+}
+export interface WatchHitController {
+    ingestPage(bindingId: string, hits: readonly WatchInboxHit[]): Promise<number>;
+    recover(): Promise<number>;
+    markAcked(bindingId: string, generation: number, through: number): number;
+}
+export declare function createWatchHitController(options: WatchHitControllerOptions): WatchHitController;
 // ==== @byok-sdk/watch-worker dist/host/inbox-http.d.ts ====
-import { type WatchRouteErrorCode } from '@byok-sdk/protocol/watch';
+import { type WatchRouteErrorCode } from '../contract.js';
 export type WatchInboxLocalErrorCode =
 'watch_inbox_generation_mismatch'
  | 'watch_upgrade_needed'
@@ -104,8 +672,235 @@ export declare class WatchInboxError extends Error {
     readonly status: number | undefined;
     constructor(code: WatchInboxErrorCode, message: string, status?: number);
 }
+// ==== @byok-sdk/watch-worker dist/host/rules.d.ts ====
+import { type WatchAction, type WatchCatalog, type WatchCondition, type WatchConfig, type WatchInboxHit, type WatchResultSchema, type WatchRunStatus, type WatchSourceDescriptor, type WatchUsageProjection } from '../contract.js';
+export type WatchConnection = 'none' | 'connected' | 'upgrade_needed' | 'unsupported';
+export type WatchSecretState = 'in_worker' | 'in_custody' | 'missing';
+export type WatchState = 'active' | 'paused' | 'removed';
+export interface Watch {
+    readonly id: string;
+    readonly botId: string;
+    readonly version: number;
+    readonly config: WatchConfig;
+    readonly state: WatchState;
+    readonly createdAt: number;
+}
+export type WatchHitDisposition = 'turn' | 'pending' | 'superseded' | 'removed' | 'paused' | 'unknown_watch' | 'bot_inactive';
+export interface WatchHit extends Omit<WatchInboxHit, 'previous'> {
+    readonly id: string;
+    readonly bindingId: string;
+    readonly botId?: string;
+    readonly previous?: number;
+    readonly disposition: WatchHitDisposition;
+    readonly turnKey?: string;
+    readonly turnRequest?: string;
+    readonly turnId?: string;
+    readonly turnCommitted: boolean;
+    readonly ackedAt?: number;
+    readonly createdAt: number;
+}
+export type WatchCheckStatus = 'checking' | 'ready' | 'failed' | 'applied' | 'cancelled';
+export interface WatchCheck {
+    readonly checkId: string;
+    readonly botId: string;
+    readonly action: WatchAction;
+    readonly watchId: string;
+    readonly version: number;
+    readonly config: WatchConfig;
+    readonly targetState: WatchState;
+    readonly preview?: WatchCardPreview;
+    readonly status: WatchCheckStatus;
+    readonly errorCode?: string;
+    readonly cardId?: string;
+    readonly createdAt: number;
+    readonly updatedAt: number;
+}
+export interface WatchPullPreview {
+    readonly value: number;
+    readonly asOf: number;
+    readonly checkedAt: number;
+    readonly satisfied: boolean;
+    readonly nextCheckAt: number | null;
+    readonly usage: WatchUsageProjection;
+}
+export interface WatchPushPreview {
+    readonly pushPath: string;
+    readonly vendor: string;
+    readonly usage: WatchUsageProjection;
+}
+export type WatchCardPreview = WatchPullPreview | WatchPushPreview;
+export interface WatchCardWrite {
+    readonly watchId: string;
+    readonly version: number;
+    readonly config: WatchConfig;
+    readonly state: WatchState;
+    readonly preview?: WatchCardPreview;
+}
+export interface WatchFacts {
+    readonly connection: WatchConnection;
+    readonly bots: readonly string[];
+    readonly secrets: Readonly<Record<string, WatchSecretState>>;
+    readonly status?: {
+        readonly readAt: number;
+        readonly watches: readonly WatchRunStatus[];
+    };
+}
+export interface WatchContext extends WatchFacts {
+    readonly catalog: WatchCatalog;
+    readonly hostBranches: readonly string[];
+}
+export interface WatchConfirmableSpec {
+    readonly action: WatchAction;
+    readonly draft: WatchResultSchema;
+    readonly runDeadlineMs: number;
+}
+export type WatchErrorCode = 'watch_not_connected' | 'watch_not_enabled' | 'watch_upgrade_needed' | 'watch_topology_unsupported' | 'watch_not_found' | 'watch_limit' | 'watch_push_fanout_limit' | 'watch_state' | 'watch_secret_missing' | 'watch_dry_run_failed' | 'watch_config_invalid' | 'watch_source_unknown' | 'watch_params_invalid' | 'watch_every_invalid' | 'watch_window_invalid';
+export declare class WatchError extends Error {
+    readonly code: WatchErrorCode;
+    readonly reason: string;
+    constructor(code: WatchErrorCode, reason?: string);
+}
+export declare const WATCH_TOPOLOGY_UNSUPPORTED = "watch_topology_unsupported";
+export declare const WATCH_RUN_DEADLINE_MS = 60000;
+export declare function newWatchId(seed: string): string;
+export declare function watchHitId(bindingId: string, generation: number, seq: number): string;
+export declare function watchTurnKey(firstHitId: string): string;
+export declare function isWatchAction(action: string): action is WatchAction;
+export declare function watchBranches(catalog: WatchCatalog, watchIds: readonly string[]): WatchConfirmableSpec[];
+export declare function watchUsage(watches: readonly Watch[], catalog: WatchCatalog, watchId: string, config: WatchConfig): WatchUsageProjection;
+export declare function validateWatchProposal(input: {
+    readonly watches: readonly Watch[];
+    readonly botId: string;
+    readonly action: WatchAction;
+    readonly draft: unknown;
+    readonly context: WatchContext | undefined;
+    readonly pendingCreates?: number;
+    readonly pendingPushPeers?: readonly {
+        readonly watchId: string;
+        readonly config: WatchConfig;
+    }[];
+    readonly newIdSeed?: string;
+}): WatchCardWrite & {
+    readonly source: WatchSourceDescriptor;
+};
+export declare function watchTime(instant: number, tz: string): string;
+export declare function watchRequest(watch: Pick<Watch, 'config'>, source: WatchSourceDescriptor | undefined, hits: readonly Pick<WatchInboxHit, 'value' | 'asOf' | 'checkedAt' | 'previous'>[]): string;
+export declare function watchContextPack(watches: readonly Watch[], botId: string, context: WatchContext): {
+    connection: WatchConnection;
+    sources: {
+        id: string;
+        label: string;
+        unit: string;
+        tz: string;
+        channel: {
+            mode: 'do_alarm_pull';
+            cadence: import("../contract.js").WatchCadence;
+            release?: string | undefined;
+            calendar: {
+                days: readonly ("fri" | "mon" | "sat" | "sun" | "thu" | "tue" | "wed")[];
+                sessions: readonly import("../contract.js").WatchLocalWindow[];
+            };
+            vendor?: undefined;
+        } | {
+            mode: 'signed_vendor_push';
+            vendor: string;
+        };
+        params: {
+            readonly [name: string]: import("../contract.js").WatchParamSpec;
+        };
+        secrets: {
+            name: string;
+            state: WatchSecretState;
+        }[];
+    }[];
+    watches: {
+        id: string;
+        title: string;
+        version: number;
+        state: WatchState;
+        source: {
+            readonly id: string;
+            readonly params: {
+                readonly [name: string]: string | number;
+            };
+        };
+        condition: WatchCondition;
+        every?: import("../contract.js").WatchEvery | undefined;
+        window?: "source" | import("../contract.js").WatchLocalWindow | undefined;
+        sustain: number;
+        cooldown: "12h" | "15m" | "1d" | "1h" | "2d" | "2h" | "30m" | "3d" | "4h" | "7d" | "8h";
+        status?: {
+            health: "calendar_expired" | "inbox_full" | "ok" | "source_error";
+            lastValue: number | null;
+            lastAsOf: number | null;
+            lastCheckedAt: number | null;
+            nextCheckAt: number | null;
+            lastError: "secret_missing" | "source_failed" | "source_http_error" | "source_not_json" | "source_not_number" | "source_timeout" | "source_too_large" | null;
+            pendingHits: number;
+            readAt: number;
+        } | undefined;
+    }[];
+};
+export declare function watchPromptGuidance(connection: WatchConnection): string;
+// ==== @byok-sdk/watch-worker dist/host/store.d.ts ====
+import type { WatchCatalog, WatchInboxHit } from '../contract.js';
+import { type Watch, type WatchCardPreview, type WatchCardWrite, type WatchCheck, type WatchCheckStatus, type WatchHit, type WatchHitDisposition } from './rules.js';
+export declare const WATCH_STORE_SCHEMA_VERSION = 1;
+export interface WatchCursor {
+    readonly bindingId: string;
+    readonly generation: number;
+    readonly highestSeq: number;
+    readonly updatedAt: number;
+}
+export interface PendingWatchTurnGroup {
+    readonly turnKey: string;
+    readonly watchId: string;
+    readonly botId: string;
+    readonly turnRequest: string;
+    readonly hitIds: readonly string[];
+}
+export interface RecordInboxPageInput {
+    readonly catalog: WatchCatalog;
+    readonly isBotActive: (botId: string) => boolean;
+    readonly now: number;
+}
+export interface RecordInboxPageResult {
+    readonly added: number;
+    readonly pendingGroups: readonly PendingWatchTurnGroup[];
+}
+export declare class WatchPluginStore {
+    #private;
+    constructor(dbPath: string);
+    get filePath(): string;
+    watch(watchId: string): Watch | undefined;
+    watchRows(botId?: string): Watch[];
+    liveWatches(botId?: string): Watch[];
+    applyWatchWrite(botId: string, write: Pick<WatchCardWrite, 'watchId' | 'version' | 'config' | 'state'>, now: number): Watch | undefined;
+    putWatchCheck(check: WatchCheck): void;
+    watchCheck(checkId: string): WatchCheck | undefined;
+    watchCheckByCard(cardId: string): WatchCheck | undefined;
+    watchChecks(status?: WatchCheckStatus): WatchCheck[];
+    updateWatchCheck(checkId: string, patch: {
+        readonly status?: WatchCheckStatus;
+        readonly preview?: WatchCardPreview;
+        readonly errorCode?: string | null;
+        readonly cardId?: string | null;
+        readonly updatedAt: number;
+    }): WatchCheck | undefined;
+    deleteWatchCheck(checkId: string): boolean;
+    cursor(bindingId: string): WatchCursor | undefined;
+    recordInboxPage(bindingId: string, hits: readonly WatchInboxHit[], input: RecordInboxPageInput): RecordInboxPageResult;
+    pendingTurnGroups(): PendingWatchTurnGroup[];
+    commitTurnGroup(turnKey: string, turnId: string): number;
+    abandonTurnGroup(turnKey: string, disposition: Exclude<WatchHitDisposition, 'pending' | 'turn'>): number;
+    markAcked(bindingId: string, generation: number, through: number, now: number): number;
+    hits(watchId?: string): WatchHit[];
+    countHitTurns(watchId: string): number;
+    hasHitTurn(turnId: string): boolean;
+    close(): void;
+}
 // ==== @byok-sdk/watch-worker dist/inbox.d.ts ====
-import { type WatchConfig, type WatchDryRunResult, type WatchInboxHit, type WatchStatus } from '@byok-sdk/protocol/watch';
+import { type WatchConfig, type WatchDryRunResult, type WatchInboxHit, type WatchStatus } from './contract.js';
 export { WatchInboxError, type WatchInboxErrorCode, type WatchInboxLocalErrorCode } from './host/inbox-http.js';
 export declare function generateWatchInboxKey(): string;
 export declare function watchInboxKeyHash(key: string): Promise<string>;
@@ -133,6 +928,7 @@ export interface WatchInboxReaderOptions {
     readonly clearTimeout?: (handle: unknown) => void;
     readonly onError?: (error: unknown) => void;
     readonly onStatus?: (status: WatchStatus, connection: WatchConnection) => void;
+    readonly onAck?: (through: number) => void;
 }
 export interface WatchInboxReader {
     start(): void;
@@ -229,7 +1025,7 @@ type PushBinding = Extract<WatchSourceBinding, {
     push: WatchPushChannel;
 }>;
 // ==== @byok-sdk/watch-worker dist/worker/source.d.ts ====
-import { type WatchCheckError, type WatchPullChannelDescriptor, type WatchPushChannelDescriptor, type WatchSourceDescriptor } from '@byok-sdk/protocol/watch';
+import { type WatchCheckError, type WatchPullChannelDescriptor, type WatchPushChannelDescriptor, type WatchSourceDescriptor } from '../contract.js';
 import type { WatchPushChannel } from './push.js';
 export interface WatchSourceReading {
     readonly value: number;

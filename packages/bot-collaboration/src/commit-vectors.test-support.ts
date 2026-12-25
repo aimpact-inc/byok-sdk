@@ -42,7 +42,7 @@ export function seedCollaboration(state: CollaborationState, team: SeedTeam = 'l
     // ADR-057 §2a: DEFAULT_AUTONOMY is `auto`; seeded explicitly so vector state is self-documenting.
     autonomy: 'auto' }; addMainThread(state, 'main', 0);
   addTurn(state, { id: 't1', root: 't1', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'Work', authority: 'owner' }).status = 'processing';
-  state.schemas.t1 = outcomeSchema('main', state, state.turns.t1, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
+  state.schemas.t1 = outcomeSchema('main', state, state.turns.t1, ['default'], [], undefined, undefined, undefined, ['default']);
   state.questions.q1 = { id: 'q1', turnId: 't1', value: { question: 'Go?', answerKind: 'text' } };
   state.cards.c1 = { id: 'c1', turnId: 't1', action: { action: 'send_message', summary: 'Send', draft: { text: 'hi' } }, state: 'pending', expiresAt: 0 };
   if (team === 'external') state.team.external = { revision: 1 };

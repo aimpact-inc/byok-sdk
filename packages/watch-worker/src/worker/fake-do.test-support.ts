@@ -1,6 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { WATCH_PUSH_MAX_CLOCK_SKEW_SEC_DEFAULT, WATCH_PUSH_REPLAY_WINDOW_SEC_DEFAULT } from '@byok-sdk/protocol/watch';
+import { WATCH_PUSH_MAX_CLOCK_SKEW_SEC_DEFAULT, WATCH_PUSH_REPLAY_WINDOW_SEC_DEFAULT } from '../contract.js';
 import { WATCH_HUB_BINDING, WATCH_SECRETS, WATCH_VARS } from '../env';
 import type { DurableObjectNamespace, DurableObjectState, HubSocket, SqlCursor, SqlRow, SqlValue } from './cf-types';
 import type { WatchHubInstance } from './hub';

@@ -10,7 +10,7 @@ appliesTo:
 # ADR-063：`WatchSource` 数值载荷契约与 Worker 推/拉通道解耦
 
 > **来源与追踪**：[#2721](https://github.com/Ancienttwo/byok-sdk/issues/2721)（`adr: event triggers — numeric pushes from connected systems`，由 ADR-059 D2 延后），承接 [#2710](https://github.com/Ancienttwo/byok-sdk/issues/2710)（[#2719](https://github.com/Ancienttwo/byok-sdk/pull/2719)）与总 issue [#2707](https://github.com/Ancienttwo/byok-sdk/issues/2707)。
-> **待改成插件**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：盯盘整个移出 `bot-collaboration` 和 `protocol`；D4.2，命中送到主线程。改完之前本文仍是现状。
+> **修订 2026-12-25（[#3525](https://github.com/aimpact-inc/byok-sdk/issues/3525)，执行 [ADR-0094](ADR-0094-align-with-rust.md) 第 1 节第 6 条与第 2 节）**：数值载荷与通道契约已由 `@byok-sdk/protocol/watch` 整体迁至 `@byok-sdk/watch-worker/contract`，Host 侧规则、独立 `watch.sqlite` 存储与崩溃安全命中确认桥归入 `@byok-sdk/watch-worker/host`，`@byok-sdk/bot-collaboration` 核心对 watch 零耦合。D4.2 同步修订为：拉取与推送命中统一经 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot' })` 送入 Bot 主线程 `main`，由主线程决定回复、`ask_user` 或 `open_thread`。
 > **承接**：[ADR-057](./ADR-0057-bot-threads.md)（线程、`threadStatus`、D8 routine 时间点模型不变、D9 无迁移器原则）；[ADR-058](./ADR-0058-external-effect-tools.md)（D5：Cloudflare 账号经预装 `cf` CLI 原生登录、应用与 SDK 不存 token；数据源与验签密钥由 custody 进程经 `cf` 写成 Worker secret，Host 与模型不碰密钥；D1 按工具 allow / ask / deny 权限）；[ADR-059](./ADR-0059-watch-triggers.md)（数值型监察、用户 Cloudflare Worker + `WatchHub` SQLite DO、固定 `watch-inbox.v1` 出站拉取、命中 Turn 可回复、提问与 `open_thread`、外部自由文本禁令）。
 > **对齐 #2856（2026-12-07）**：按 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856) 修订后的 ADR-057/058/059 对齐三处：命中 Turn 动作集（D4.2）、密钥写入与删除走 `cf`（D2.3）、版本号顺延（D5）。
 > **签核记录**：Owner 于 2026-12-07 书面签核（「批准」，§6 的 O1–O7 全部按「建议」列裁定）。
@@ -71,9 +71,9 @@ ADR-059 落地了 v1 数值型监察（`do_alarm_pull` 单路径），其前提�
                   └──────────────────────────────────────────────────────────┘
 ```
 
-### D1. 第一层：`WatchSource` 数值载荷契约（`@byok-sdk/protocol/watch` 单一权威）
+### D1. 第一层：`WatchSource` 数值载荷契约（`@byok-sdk/watch-worker/contract` 单一权威，#3525 迁出 `protocol`）
 
-`@byok-sdk/protocol/watch`（保持无 Zod、无 Node 内置模块，供 Host 与 Cloudflare Worker 共同打包）成为数值载荷契约、条件语义与配置校验的**唯一权威**：
+`@byok-sdk/watch-worker/contract`（保持无 Zod、无 Node 内置模块、无 `@byok-sdk/bot-collaboration`，供 Host 插件与 Cloudflare Worker 共同打包）成为数值载荷契约、条件语义与配置校验的**唯一权威**：
 
 1. **目录描述符 `WatchSourceDescriptor`（替代 v1 耦合结构）**：
    - **通道无关的数值源身份**：
@@ -239,7 +239,7 @@ export type WatchSourceBinding =
 
 - **统一收件箱行**：拉取与推送命中写入完全相同的 `inbox (seq, watch_id, version, checked_at, as_of, value, previous)` 表（`packages/watch-worker/src/worker/hub.ts:77`），不新增通道专用列，不把供应商原始字段带入收件箱。推送命中的 `checked_at` 记录 Worker 接收并评估该推送的 epoch ms，`as_of` 记录已验签的数据时间。
 - **`watch-inbox.v1` 线协议零改动**：`WATCH_INBOX_PROTOCOL = 1`（`packages/protocol/src/watch.ts:30`）、`GET /v1/inbox`、`POST /v1/inbox/ack`、`GET /v1/status`（`nextCheckAt` 已允许 `null`，`:834,976`）、`GET /v1/doorbell` 以及换代接口 `POST /v1/generation/seal`、`/v1/generation/resume` 的请求/响应形状与 `parseWatch*` 校验器（`packages/protocol/src/watch.ts:930-996`）**逐字节不变**。推送评估计入 `status.usage.checks`，其 DO 行写计入 `status.usage.rowWrites`，`status.usage.alarms` 保持仅计 DO alarm（见 O5）。
-- **Host 出站拉取零改动**：`WatchInboxReader`（`packages/watch-worker/src/inbox.ts:93-103`，实现 `createWatchInboxReader` `:117-293`）继续纯出站读取 `/v1/inbox` 与 WebSocket 门铃，桌面 Host **不开任何入站端口、不启用 Tunnel**（守住 `docs/spec.md:36-58`）；K8 `recordWatchHits`（`packages/bot-collaboration/src/rules/watches.ts:319-341`）的先提交后 ack（`inbox.ts:162-165`）、按 `(bindingId, generation, seq)` 去重以及离线 `inbox_full = 16` 补送机制全部原样生效。
+- **Host 出站拉取零改动，命中确认改由插件独立承担（#3525）**：`WatchInboxReader`（`packages/watch-worker/src/inbox.ts`）继续纯出站读取 `/v1/inbox` 与 WebSocket 门铃，桌面 Host **不开任何入站端口、不启用 Tunnel**（守住 `docs/spec.md:36-58`）；`@byok-sdk/watch-worker/host` 的 `WatchPluginStore` 与 `createWatchHitController` 承接按 `(bindingId, generation, seq)` 去重、冻结 `(turn_key, turn_request)` 先落盘再调通用 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot' })` 提交、提交确认后再 ack 的崩溃安全协议。
 
 - **新代恢复完成信号**：新代封存期间接受 `PUT /v1/watches/:id`。Host 在所有未移除的 Watch 恢复后调用现有 `POST /v1/generation/resume { generation }`；账本为空时也要调用。恢复失败时，在同一代重试剩余的写入；收到 resume 回执后才清除恢复记录。
 
@@ -249,9 +249,9 @@ export type WatchSourceBinding =
    - 任何外部自由文本（webhook 告警消息、新闻标题、邮件/帖子正文、自定义备注、URL）**严禁**进入 `WatchHit`、`inbox`、`watchRequest`（`packages/bot-collaboration/src/rules/watches.ts:292-305`）或任何 Turn 提示词。
    - `watchRequest` 只渲染 Owner 确认过的 `watch.config`（`title`、`condition`、`params`）、模板目录静态元数据（`label`、`unit`、`tz`）与有限数值/时间戳（`value`、`previous`、`asOf`、`checkedAt`）。
    - Slack、GitHub、邮件等 IM / 协作平台推送继续永久排除在外，由 Host IM 适配器（`docs/host-im-adapter.md`）作为唯一入口。
-2. **命中 Turn 能力锁定**：
-   - `turn.source === 'watch'` 的 outcome 片段按修订后的 ADR-059 D7：**回复、`ask_user`、`open_thread` 与 `status_note`**，不含 `continue_thread`、`confirmable_action`、routine 动作与 `forward_to_thread`。推送命中与拉取命中走同一片段，不按通道区分。
-   - **保护的不变量**：外部推送数值永不能在 owner 未确认时直接驱动外部写操作。命中 Turn 及其开出的线程为 `authority: 'bot'`，线程内的外部写操作按 ADR-058 D1 的按工具权限触发 `ask` 确认卡。
+2. **命中 Turn 能力锁定（#3525 修订：送入主线程 `main`）**：
+   - 拉取与推送命中统一经插件 `createWatchHitController` 调通用 `BotCollaboration.input(turn_key, turn_request, { threadId: mainThreadId(botId), authority: 'bot' })` 送入 Bot 主线程 `main`，不再设置核心 `turn.source === 'watch'` 分支。主线程以 `authority: 'bot'` 决定回复、`ask_user` 或 `open_thread`。
+   - **保护的不变量**：外部推送数值永不能在 owner 未确认时直接驱动外部写操作或团队管理动作。命中 Turn 及其开出的线程为 `authority: 'bot'`，排在 owner 输入之后，线程内的外部写操作按 ADR-058 D1 的按工具权限触发 `ask` 确认卡。
 3. **失败关闭矩阵、Cloudflare 免费档预算边界与公网刷量残余风险**：
    - 缺失必填密钥、验签失败、全局公钥收件方绑定不匹配（`401 recipient_mismatch`）、无签名/静态令牌请求、时间戳越界、未知 `sourceId`、对拉取源发推送、正文超 `maxBytes`、非 JSON、参数越界、非有限数字、缺失必填 `vendorEventId`、旧代已封存、或 `push_dedupe` 满额，全部**失败关闭**，不写状态、不产命中、不发门铃。
    - **免费档 10 ms CPU / 10 万行写约束**：

@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import * as protocol from '@byok-sdk/protocol';
-import type { WatchCatalog } from '@byok-sdk/protocol/watch';
 import { canonical, HostLedger, type ExecutionServer } from '@byok-sdk/server/execution-core';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
@@ -86,16 +85,11 @@ it('offers the Host confirmable actions on executor threads, so the connector ge
   expect(JSON.stringify(schema)).not.toContain('runDeadlineMs');
 });
 
-it('offers confirmable_action without Host branches only with the watch branches on executor threads (ADR-059 D9)', () => {
+it('omits confirmable_action on executor threads when the Host offers no confirmable branches', () => {
   const { state, exec } = ownerState();
   const offer = outcomeOffer({ actions: { turn: ['ask_user', 'confirmable_action'] }, confirmable: [] });
-  const catalog: WatchCatalog = [{ id: 'fx', label: 'USD/HKD', unit: 'HKD', params: {}, tz: 'UTC', secrets: [],
-    channel: { mode: 'do_alarm_pull', cadence: '1m', calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], sessions: [{ from: '00:00', to: '24:00' }] } } }];
-  const schema = (connection: 'connected' | 'none') => outcomeSchema('main', state, exec, ['default'], [], offer, { connection, secrets: {}, bots: ['main'], catalog, hostBranches: [] });
-  expect(keys(schema('none'))).toEqual(['ask_user', 'status_note']);
-  expect(keys(schema('connected'))).toEqual(['ask_user', 'confirmable_action', 'status_note']);
-  expect(JSON.stringify(schema('connected').properties!.confirmable_action)).toContain('"watch_create"');
-
+  const schema = outcomeSchema('main', state, exec, ['default'], [], offer);
+  expect(keys(schema)).toEqual(['ask_user', 'status_note']);
 });
 
 it.each<[string, OutcomeOffer, string]>([
@@ -141,7 +135,7 @@ it('keeps both bounds with the most confirmable actions on executor and worst-ca
   // Coordinator `main` at 16 overview threads, 16 providers, 8 long time zones and 8 routines fits both bounds.
   for (let i = 0; i < 16; i++) state.threads[`t-${i}`] = { id: `t-${i}`, botId: 'main', title: `Thread ${i}`, origin: 'owner', state: 'open', createdAt: i + 10, lastTurnOrdinal: 0 };
   const providers = Array.from({ length: protocol.PROVIDER_ENUM_MAX }, (_, i) => `provider_${i}`);
-  const mainSchema = outcomeSchema('main', state, turn, ['default'], routineViews('main', 8, 'report'), outcomeOffer({ timeZones: LONG_ZONES }), undefined, undefined, undefined, providers);
+  const mainSchema = outcomeSchema('main', state, turn, ['default'], routineViews('main', 8, 'report'), outcomeOffer({ timeZones: LONG_ZONES }), undefined, undefined, providers);
   expect(Buffer.byteLength(JSON.stringify(mainSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
   expect(protocol.resultOutcomeMaxBytes(mainSchema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
 });
@@ -169,7 +163,7 @@ it('keeps schema and draft bounds at DRAFT_CHOICE_VALUES_MAX (16) for single-sel
   };
   const createSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({
     confirmable: [{ action: 'create_bot', draft: multiDraft, runDeadlineMs: 15_000 }],
-  }), undefined, multiChoices);
+  }), multiChoices);
   expect(Buffer.byteLength(JSON.stringify(createSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
   expect(protocol.resultOutcomeMaxBytes(createSchema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
   expect(protocol.resultOutcomeMaxBytes(createSchema.properties!.confirmable_action!.items!.properties!.draft!))
@@ -183,7 +177,7 @@ it('keeps schema and draft bounds at DRAFT_CHOICE_VALUES_MAX (16) for single-sel
     action: `confirm_${n}`.padEnd(64, '_'), draft: singleChoiceDraft, runDeadlineMs: 60_000,
   }));
   const allChoices: DraftChoices = Object.fromEntries(confirmable.map(({ action }, n) => [action, { pick: maxValues(`b${n}`) }]));
-  const maxChoiceSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({ confirmable }), undefined, allChoices);
+  const maxChoiceSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({ confirmable }), allChoices);
   expect(Buffer.byteLength(JSON.stringify(maxChoiceSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
   expect(protocol.resultOutcomeMaxBytes(maxChoiceSchema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
 });
@@ -286,4 +280,25 @@ it('draftChoices fills multi-select string-enum array properties and narrows emp
   const toolsOf = (turnId: string) => bot!.snapshot().schemas[turnId]!.properties!.confirmable_action!.items!.properties!.draft!.properties!.tools;
   expect(toolsOf(first)).toEqual({ type: 'array', maxItems: 0, items: { type: 'string' } });
   expect(toolsOf(second)).toEqual({ type: 'array', maxItems: 16, items: { type: 'string', enum: ['docs', 'search'] } });
+});
+
+it('#3525: bot-authority main input stays in the autonomous lane behind owner input, is idempotent, and still offers open_thread', async () => {
+  bot = open();
+  const mainThread = bot.mainThreadId('main');
+  // First turn occupies the Bot's writer queue (`inflight`), so subsequent queued turns test FIFO priority.
+  await bot.input('busy-1', 'Hold queue', { threadId: mainThread });
+  // Bot-authority event input on main (used by composable plugins such as watch) is idempotent on (threadId, key).
+  const eventTurn = await bot.input('plugin-event-1', 'Threshold crossed', { threadId: mainThread, authority: 'bot' });
+  expect(await bot.input('plugin-event-1', 'Threshold crossed', { threadId: mainThread, authority: 'bot' })).toBe(eventTurn);
+  expect(bot.snapshot().turns[eventTurn]).toMatchObject({ source: 'user', authority: 'bot', threadId: mainThread });
+  expect(keys(bot.snapshot().schemas[eventTurn]!)).toContain('open_thread');
+  expect(keys(bot.snapshot().schemas[eventTurn]!)).not.toContain('team_note');
+  // Owner input on the same Bot overtakes the queued, never-submitted bot-authority input in the Agent FIFO.
+  const ownerTurn = await bot.input('owner-msg-1', 'Urgent question', { threadId: mainThread });
+  const intents = Object.values(ledger!.snapshot().intents);
+  const eventIntent = intents.find(row => row.key === eventTurn)!;
+  const ownerIntent = intents.find(row => row.key === ownerTurn)!;
+  expect(eventIntent.source).toBe('bot');
+  expect(ownerIntent.source).toBe('user');
+  expect(ownerIntent.sequence).toBeLessThan(eventIntent.sequence);
 });

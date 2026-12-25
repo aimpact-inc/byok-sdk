@@ -1,26 +1,113 @@
 /**
- * Numeric watches (ADR-059): the configuration, the data-source catalog, the
- * check calendar, the usage projection and the `watch-inbox.v1` wire contract.
+ * Numeric watches (ADR-059, ADR-063): the configuration, the data-source catalog,
+ * the check calendar, the usage projection and the `watch-inbox.v1` wire contract.
  *
  * One module is the single source for every party:
  *
  * - {@link checkWatchConfig} is the only config validator. The Host calls it
- *   when it builds a confirmation card and when it applies an outcome; the
+ *   when it validates a confirmation draft and when it writes a watch; the
  *   Worker calls it when an admin write arrives (ADR-059 D3).
  * - {@link watchDraftSchemas} derives the `watch_*` confirmable-action draft
  *   schemas from the same catalog (D9).
  * - {@link nextWatchCheck} is the only "when does this watch check next" rule;
- *   only the Worker's `WatchHub` schedules with it (D4). K4 never stores it.
+ *   only the Worker's `WatchHub` schedules with it (D4).
  * - {@link projectWatchUsage} is the deterministic usage estimate shown on the
  *   connect card and every create/update card (D10).
  * - The `parseWatch*` functions validate the fixed `watch-inbox.v1` responses;
  *   the Host checks the Worker with the same shapes the Worker produces (D5).
  *
- * Zod-free and free of node builtins: the Worker bundles this subpath.
+ * Neutral platform: zero Node builtins, zero Zod, zero `@byok-sdk/bot-collaboration`.
  */
-import { ProtocolError } from './errors.js';
-import type { ResultSchema } from './result-schema.js';
-import { ROUTINE_DAYS_OF_WEEK, isKnownTimeZone, zonedInstant, zonedWallClock, type RoutineDayOfWeek } from './routine-schedule.js';
+
+// ---------------------------------------------------------------------------
+// Pure Intl.DateTimeFormat IANA time-zone helpers (inlined for neutral builds)
+// ---------------------------------------------------------------------------
+
+/** ISO 8601 weekday order, Monday first. */
+export const WATCH_DAYS_OF_WEEK = Object.freeze(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const);
+export type WatchDayOfWeek = (typeof WATCH_DAYS_OF_WEEK)[number];
+
+const TZ_NAME = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/;
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function tzFormatter(tz: string): Intl.DateTimeFormat {
+  let f = formatters.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    });
+    if (formatters.size >= 64) formatters.delete(formatters.keys().next().value!);
+    formatters.set(tz, f);
+  }
+  return f;
+}
+
+function isKnownTimeZone(tz: unknown): tz is string {
+  if (typeof tz !== 'string' || !TZ_NAME.test(tz)) return false;
+  try {
+    tzFormatter(tz);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Local wall-clock fields of an instant, written as a UTC epoch ("local as UTC"). */
+function zonedWallClock(tz: string, instant: number): number {
+  const p: Record<string, number> = {};
+  for (const part of tzFormatter(tz).formatToParts(instant)) {
+    if (part.type !== 'literal') p[part.type] = Number(part.value);
+  }
+  return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!);
+}
+
+const tzOffsetAt = (tz: string, instant: number): number =>
+  zonedWallClock(tz, instant) - Math.floor(instant / 1000) * 1000;
+
+/**
+ * Local wall time to instant, matching Temporal `disambiguation: 'compatible'`:
+ * a repeated time takes the earlier instant; a skipped time moves later by
+ * the length of the gap.
+ */
+function zonedInstant(tz: string, local: number): { instant: number; shifted: boolean } {
+  const before = tzOffsetAt(tz, local - DAY_MS);
+  const offsets = new Set([before, tzOffsetAt(tz, local), tzOffsetAt(tz, local + DAY_MS)]);
+  const valid = [...offsets].map(o => local - o).filter(i => tzOffsetAt(tz, i) === local - i);
+  return valid.length ? { instant: Math.min(...valid), shifted: false } : { instant: local - before, shifted: true };
+}
+
+// ---------------------------------------------------------------------------
+// JSON Schema subset used by watch draft schemas (structurally compatible with ResultSchema)
+// ---------------------------------------------------------------------------
+
+export type WatchResultSchemaInstanceType = 'object' | 'array' | 'string' | 'number' | 'integer' | 'boolean' | 'null';
+
+export interface WatchResultSchema {
+  readonly type?: WatchResultSchemaInstanceType | readonly WatchResultSchemaInstanceType[];
+  readonly properties?: { readonly [name: string]: WatchResultSchema };
+  readonly required?: readonly string[];
+  readonly additionalProperties?: false;
+  readonly items?: WatchResultSchema;
+  readonly enum?: readonly unknown[];
+  readonly const?: unknown;
+  readonly oneOf?: readonly WatchResultSchema[];
+  readonly minLength?: number;
+  readonly maxLength?: number;
+  readonly minItems?: number;
+  readonly maxItems?: number;
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly description?: string;
+}
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -36,7 +123,7 @@ export const WATCH_CHECKS_PER_ALARM = 40;
 export const WATCH_INBOX_PER_WATCH = 16;
 /** Hits in one `/v1/inbox` page (D6). */
 export const WATCH_INBOX_PAGE_MAX = 64;
-/** Code points of a watch title, which is also its standing thread's title (D3). */
+/** Code points of a watch title (D3). */
 export const WATCH_TITLE_MAX = 80;
 /** Largest `sustain` (D3). */
 export const WATCH_SUSTAIN_MAX = 10;
@@ -94,8 +181,6 @@ export type WatchCooldown = (typeof WATCH_COOLDOWNS)[number];
 /** A source's update cadence: an interval, or `daily` (needs `release`). */
 export type WatchCadence = WatchInterval | 'daily';
 
-const MINUTE_MS = 60_000;
-const DAY_MS = 86_400_000;
 /** Duration of an interval or cooldown, in minutes. */
 export function watchDurationMinutes(value: WatchInterval | WatchCooldown): number {
   const n = Number(value.slice(0, -1));
@@ -151,7 +236,7 @@ export type WatchParamSpec =
 
 export interface WatchSourceCalendar {
   /** Trading weekdays. */
-  readonly days: readonly RoutineDayOfWeek[];
+  readonly days: readonly WatchDayOfWeek[];
   /** Local sessions, ascending and disjoint, each `from < to` within one day (`to` may be `24:00`). */
   readonly sessions: readonly WatchLocalWindow[];
   /**
@@ -221,7 +306,7 @@ export function watchManagedSecrets(source: WatchSourceDescriptor): readonly str
 }
 
 export type WatchCatalogIssueCode = 'watch_catalog_invalid';
-export class WatchCatalogError extends ProtocolError {
+export class WatchCatalogError extends Error {
   readonly code: WatchCatalogIssueCode = 'watch_catalog_invalid';
   constructor(message: string) { super(message); this.name = 'WatchCatalogError'; }
 }
@@ -320,7 +405,7 @@ function checkPullChannel(channel: Record<string, unknown>, where: string, fail:
   if (!isRecord(cal)) fail(`${where}: calendar must be an object`);
   onlyKeys(cal, ['days', 'sessions', 'holidays'], `${where} calendar`, fail);
   if (!Array.isArray(cal.days) || cal.days.length < 1 || cal.days.length > 7) fail(`${where}: calendar.days must list 1-7 weekdays`);
-  for (const d of cal.days as unknown[]) if (!(ROUTINE_DAYS_OF_WEEK as readonly unknown[]).includes(d)) fail(`${where}: unknown weekday ${JSON.stringify(d)}`);
+  for (const d of cal.days as unknown[]) if (!(WATCH_DAYS_OF_WEEK as readonly unknown[]).includes(d)) fail(`${where}: unknown weekday ${JSON.stringify(d)}`);
   if (new Set(cal.days as unknown[]).size !== (cal.days as unknown[]).length) fail(`${where}: calendar.days repeats a day`);
   if (!Array.isArray(cal.sessions) || cal.sessions.length < 1 || cal.sessions.length > 4) fail(`${where}: calendar.sessions must list 1-4 sessions`);
   let last = -1;
@@ -577,20 +662,6 @@ export interface WatchConditionStep {
 
 /**
  * One successful reading through the shared ADR-059 D2 state machine.
- *
- * - Predicate: `lt`/`lte`/`gt`/`gte` on the value; `crosses` is `value < threshold`
- *   (down) or `> threshold` (up); `changes` needs a previous value and
- *   `|v − last| ≥ minDelta`; `pctMove` needs a nonzero base and
- *   `|v − base| / |base| · 100 ≥ pct`, the base being `last` (`check`) or the
- *   day's first reading (`day`, re-based when `localDate` changes).
- * - True: `streak + 1`, `rearmStreak = 0`; a hit fires when armed, the streak
- *   reached `sustain` and the cooldown is over, which disarms and starts the
- *   cooldown. A hit held back by the cooldown stays armed and fires on the
- *   first true check after it (edge triggering, D2).
- * - False: `streak = 0`; when disarmed, `rearmStreak + 1`, re-arming at `sustain`.
- *
- * `localDate` is the watch's local trading date of `now` for `pctMove`/`day`
- * (see {@link needsLocalDate}) and null otherwise.
  */
 export function stepCondition(
   config: Pick<WatchConfig, 'condition' | 'sustain' | 'cooldown'>,
@@ -655,7 +726,7 @@ export function satisfiedOnce(condition: WatchCondition, value: number): boolean
 // Calendar (D4)
 // ---------------------------------------------------------------------------
 
-const UTC_DAY_NAME: readonly RoutineDayOfWeek[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const UTC_DAY_NAME: readonly WatchDayOfWeek[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 /** Calendar lookups. Search bound: a year and a few days of local dates. */
 const CALENDAR_SEARCH_DAYS = 370;
 
@@ -698,9 +769,7 @@ export type WatchNextCheck =
  * The first check instant strictly after `after` (epoch ms): a trading day of
  * the source calendar (weekday listed, not a holiday), at one of
  * {@link watchCheckMinutes}. Assumes a config that passed
- * {@link checkWatchConfig} against `source`. Local times resolve as routines
- * do: a skipped time moves later by the gap, a repeated one takes the earlier
- * instant. A push source has no scheduled check.
+ * {@link checkWatchConfig} against `source`.
  */
 export function nextWatchCheck(config: WatchConfig, source: WatchSourceDescriptor, after: number): WatchNextCheck {
   if (!Number.isSafeInteger(after)) throw new RangeError('after must be a safe-integer epoch ms');
@@ -724,31 +793,14 @@ export function nextWatchCheck(config: WatchConfig, source: WatchSourceDescripto
   return { none: true };
 }
 
-/**
- * The earliest of one day's check points that resolves after `after`, or null.
- * CPU matters here: the Worker calls this once per check inside a 10 ms
- * invocation budget (ADR-059 D5), and each zone resolution costs several Intl
- * calls, so a day costs at most about 2 + log2(1440) resolutions.
- *
- * Within a day a point resolves with the offset in force before the day's
- * offset change or with the one after it, and which one is monotonic in wall
- * time: a point inside a spring-forward gap moves later by the gap (still the
- * earlier offset), a repeated time takes the earlier instant (still the
- * earlier offset). So: read the two offsets from the first and last points;
- * when equal every point is arithmetic; otherwise binary-search the first
- * point that resolves with the later offset, and take the earliest qualifying
- * instant of each arithmetic run. Instants need not be monotonic across the
- * two runs (gap points resolve after the gap's end), hence the minimum.
- */
 function firstPointAfter(tz: string, midnight: number, minutes: readonly number[], after: number): number | null {
   const local = (i: number) => midnight + minutes[i]! * MINUTE_MS;
   const n = minutes.length;
   const before = local(0) - zonedInstant(tz, local(0)).instant;
   const later = local(n - 1) - zonedInstant(tz, local(n - 1)).instant;
-  /** Earliest instant `local(i) - offset > after` over i in [from, n_to); arithmetic, so monotonic. */
   const earliest = (from: number, to: number, offset: number): number | null => {
     if (from >= to || local(to - 1) - offset <= after) return null;
-    let lo = from - 1, hi = to - 1; // local(hi) - offset > after; lo is below the run or does not qualify
+    let lo = from - 1, hi = to - 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
       if (local(mid) - offset > after) hi = mid; else lo = mid;
@@ -756,7 +808,7 @@ function firstPointAfter(tz: string, midnight: number, minutes: readonly number[
     return local(hi) - offset;
   };
   if (before === later) return earliest(0, n, before);
-  let lo = 0, hi = n - 1; // point lo resolves with `before`, point hi with `later`
+  let lo = 0, hi = n - 1;
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
     if (local(mid) - zonedInstant(tz, local(mid)).instant === later) hi = mid; else lo = mid;
@@ -954,16 +1006,16 @@ export function analyzeWatchUpgradeImpact(
 export const WATCH_ACTIONS = Object.freeze(['watch_create', 'watch_update', 'watch_pause', 'watch_resume', 'watch_remove'] as const);
 export type WatchAction = (typeof WATCH_ACTIONS)[number];
 
-function paramSchema(spec: WatchParamSpec): ResultSchema {
+function paramSchema(spec: WatchParamSpec): WatchResultSchema {
   const description = spec.description === undefined ? {} : { description: spec.description };
   return spec.type === 'string'
     ? { type: 'string', minLength: 1, maxLength: spec.maxLength, ...(spec.enum ? { enum: spec.enum } : {}), ...description }
     : { type: 'integer', minimum: spec.minimum, maximum: spec.maximum, ...description };
 }
 
-function conditionSchema(): ResultSchema {
-  const number: ResultSchema = { type: 'number' };
-  const closed = (op: readonly string[], properties: Record<string, ResultSchema>): ResultSchema => ({
+function conditionSchema(): WatchResultSchema {
+  const number: WatchResultSchema = { type: 'number' };
+  const closed = (op: readonly string[], properties: Record<string, WatchResultSchema>): WatchResultSchema => ({
     type: 'object', additionalProperties: false, required: ['op', ...Object.keys(properties)],
     properties: { op: { enum: op }, ...properties },
   });
@@ -978,9 +1030,9 @@ function conditionSchema(): ResultSchema {
 }
 
 /** The `config` draft schema: one branch per source, each with that source's params, intervals and window. */
-export function watchConfigSchema(catalog: WatchCatalog): ResultSchema {
-  const branches = catalog.map((source): ResultSchema => {
-    const properties: Record<string, ResultSchema> = {
+export function watchConfigSchema(catalog: WatchCatalog): WatchResultSchema {
+  const branches = catalog.map((source): WatchResultSchema => {
+    const properties: Record<string, WatchResultSchema> = {
       title: { type: 'string', minLength: 1, maxLength: WATCH_TITLE_MAX },
       source: {
         type: 'object', additionalProperties: false, required: ['id', 'params'],
@@ -999,10 +1051,10 @@ export function watchConfigSchema(catalog: WatchCatalog): ResultSchema {
   return branches.length === 1 ? branches[0]! : { oneOf: branches };
 }
 
-function pullScheduleSchema(channel: WatchPullChannelDescriptor): Record<string, ResultSchema> {
+function pullScheduleSchema(channel: WatchPullChannelDescriptor): Record<string, WatchResultSchema> {
   const daily = channel.cadence === 'daily';
   const every = daily ? [WATCH_EVERY_RELEASE] : WATCH_INTERVALS.filter(i => watchDurationMinutes(i) >= watchDurationMinutes(channel.cadence as WatchInterval));
-  const window: ResultSchema = daily ? { const: 'source' } : {
+  const window: WatchResultSchema = daily ? { const: 'source' } : {
     oneOf: [
       { const: 'source' },
       { type: 'object', additionalProperties: false, required: ['from', 'to'], description: 'Local HH:MM inside the source sessions', properties: { from: { type: 'string', minLength: 5, maxLength: 5 }, to: { type: 'string', minLength: 5, maxLength: 5 } } },
@@ -1014,15 +1066,15 @@ function pullScheduleSchema(channel: WatchPullChannelDescriptor): Record<string,
 /**
  * Draft schemas of the `watch_*` branches the Host declares while connected
  * (D9). `watchIds` are this Bot's non-removed watches; with none, only
- * `watch_create` is offered. Each schema still passes through the K8 offer's
+ * `watch_create` is offered. Each schema still passes through the offer's
  * own size checks.
  */
-export function watchDraftSchemas(catalog: WatchCatalog, watchIds: readonly string[]): ReadonlyArray<{ readonly action: WatchAction; readonly draft: ResultSchema }> {
+export function watchDraftSchemas(catalog: WatchCatalog, watchIds: readonly string[]): ReadonlyArray<{ readonly action: WatchAction; readonly draft: WatchResultSchema }> {
   const config = watchConfigSchema(catalog);
-  const create = { action: 'watch_create' as const, draft: { type: 'object', additionalProperties: false, required: ['config'], properties: { config } } as ResultSchema };
+  const create = { action: 'watch_create' as const, draft: { type: 'object', additionalProperties: false, required: ['config'], properties: { config } } as WatchResultSchema };
   if (watchIds.length === 0) return [create];
-  const watchId: ResultSchema = { enum: [...watchIds] };
-  const byId = (action: WatchAction) => ({ action, draft: { type: 'object', additionalProperties: false, required: ['watchId'], properties: { watchId } } as ResultSchema });
+  const watchId: WatchResultSchema = { enum: [...watchIds] };
+  const byId = (action: WatchAction) => ({ action, draft: { type: 'object', additionalProperties: false, required: ['watchId'], properties: { watchId } } as WatchResultSchema });
   return [
     create,
     { action: 'watch_update', draft: { type: 'object', additionalProperties: false, required: ['watchId', 'config'], properties: { watchId, config } } },
@@ -1130,24 +1182,13 @@ export type WatchDryRunResult =
   }
   | { readonly ok: false; readonly code: WatchDryRunErrorCode; readonly message: string };
 
-/** Admin `PUT /v1/watches/<id>`: the Host's ledger version, rewritten as is (D1, D5). */
+/** Admin `PUT /v1/watches/<id>`: the Host's version, rewritten as is (D1, D5). */
 export interface WatchAdminPut { readonly version: number; readonly config: WatchConfig; readonly state: WatchRunState }
 
 /** Admin `PUT /v1/watches/<id>` answers 200 with the watch's run status; `DELETE` answers 204, also for an unknown id. */
 export type WatchAdminPutResult = WatchRunStatus;
 
-/**
- * Admin `POST /v1/generation/seal` and `/v1/generation/resume` body: the
- * generation the caller means. The hub changes only when it serves exactly
- * this generation; either way it answers with its own {@link WatchGenerationState}.
- */
 export interface WatchGenerationRequest { readonly generation: number }
-/**
- * The hub that answered a generation route (D5 handoff). A sealed hub runs no
- * new check and writes no new hit; `latestSeq` is then final, and `pending`
- * counts the hits it still holds unacknowledged. The template may switch
- * generation only from `sealed: true, pending: 0`.
- */
 export interface WatchGenerationState {
   readonly generation: number;
   readonly sealed: boolean;
@@ -1164,8 +1205,8 @@ export type WatchRouteErrorCode =
   | 'secret_missing' | 'source_not_json' | 'source_not_number'
   | WatchConfigIssueCode;
 
-export class WatchWireError extends ProtocolError {
-  readonly code = 'watch_wire_invalid';
+export class WatchWireError extends Error {
+  readonly code = 'watch_wire_invalid' as const;
   constructor(message: string) { super(message); this.name = 'WatchWireError'; }
 }
 

@@ -1,4 +1,4 @@
-import type { WatchCondition, WatchCooldown } from '@byok-sdk/protocol/watch';
+import type { WatchCondition, WatchCooldown } from '../contract.js';
 
 /**
  * ADR-059 D2 condition vectors (§4 acceptance: edge triggering, `crosses`

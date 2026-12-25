@@ -34,9 +34,6 @@ import { type SwitchExport } from './migration.js';
 import { type CoalescePolicy, type InputFields } from './coalesce.js';
 import { isOwner, verified, type ChannelOptions, type Conversation, type InboundClass, type InboundMessage, type Principal, type PrincipalArg } from './channel.js';
 import { inboundDispositionsOf } from './inbound.js';
-import { watchContext, type WatchOptions } from './watches.js';
-import { liveWatches, type Watch, type WatchContext } from './rules/watches.js';
-import type { WatchInboxHit } from '@byok-sdk/protocol/watch';
 import { availableProviders, clearQuotaFailure, selectThreadProviders, type BotExecutionTemplate, type BotRuntimeAccess, type ProviderConfiguration } from './providers.js';
 import type { InboundDisposition } from './rules/inbound.js';
 import { bootstrapHostLedger, checkedHostOffer, checkHostModelInstructions, createHostExecutionCore, modelsOf, validateHostConfig } from './host-config.js';
@@ -49,13 +46,11 @@ import {
   listHostRoutines,
   openHostThread,
   readInputRoot,
-  recordHostWatchHits,
   recoverHost,
   resolveHostOfferOptions,
   setHostModels,
   setHostProviderConfiguration,
   setHostRoutineLifecycle,
-  setHostWatchState,
   updateHostRoutine,
   type HostCommandContext,
 } from './host-commands.js';
@@ -93,7 +88,6 @@ import {
 import {
   flushHostCards,
   flushHostDeliveries,
-  flushHostWatchChecks,
   reapCardRuns,
   receiveInboundMessage,
   refreshAccountQuota,
@@ -228,12 +222,6 @@ export interface BotOptions {
    */
   draftChoices?: (botId: string) => DraftChoices;
   /**
-   * Watches (ADR-059), for a Topology L Host bound to a watch Worker. Absent: no watch section, guidance or `watch_*` branch,
-   * and `recordWatchHits` refuses. Construction checks the catalog and that the `watch_*` branches fit the outcome budget at
-   * the Bot limit.
-   */
-  watches?: WatchOptions;
-  /**
    * The concurrent task limit of each device (#1229 item 1), as the daemon's `maxConcurrentTasks`. Default 16.
    * The Host leaves one slot free for main-thread work; submitted work is never cancelled to make room.
    */
@@ -244,7 +232,7 @@ export interface BotOptions {
    */
   rootBudget?: RootBudgetPolicy;
   /**
-   * Synchronous standing-rule matcher (ADR-0084). Called inside the outcome / watch-check commit transaction when a
+   * Synchronous standing-rule matcher (ADR-0084). Called inside the outcome commit transaction when a
    * `confirmable_action` card is staged; returning a rule id immediately confirms the card with `confirmedBy: 'rule'`
    * and `confirmedRuleId`. Never called for `propose_rule` cards.
    */
@@ -297,7 +285,6 @@ export class BotCollaboration {
   private readonly coalesce?: CoalescePolicy;
   /** The current outcome offer. Turns frozen before keep their schema; card claims read the current one. */
   private offer: CheckedOffer;
-  private readonly watch?: WatchOptions;
   /** The default principal of the owner APIs: the caller that the Host authenticated as the owner. */
   private readonly owner: Principal;
   /** History mode: Turns whose history read failed in this pass. The timer reads them again. */
@@ -326,7 +313,6 @@ export class BotCollaboration {
     this.contextTurnLimit = config.contextTurnLimit;
     this.handoff = config.handoff;
     this.coalesce = config.coalesce;
-    this.watch = config.watch;
     this.offer = config.offer;
     this.instructionMaxBytes = config.instructionMaxBytes;
     this.promptBound = config.promptBound;
@@ -347,7 +333,6 @@ export class BotCollaboration {
     const snapshot = () => this.snapshot();
     const write = <T,>(apply: (state: LedgerState, rows: ApplicationRows) => T) => this.write(apply);
     const process = () => this.process();
-    const watchContextFn = () => this.watchContext();
     const providersFor = (l: LedgerState, st: CollaborationState, botId: string, now?: number, limit?: number) => this.providersFor(l, st, botId, now, limit);
     const selectProviders = (st: CollaborationState, botId: string, now?: number) => this.selectProviders(st, botId, now);
     const commitOwner = (id: string, cmd: Command, extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>) => this.commitOwner(id, cmd, extra);
@@ -356,13 +341,13 @@ export class BotCollaboration {
       cmd: {
         ledger, core: this.core, options: this.options, now: this.now, models, offer, snapshot, write,
         checkHostInstructions: next => this.checkHostInstructions(next), selectProviders, commitOwner,
-        watchOrThrow: () => this.watchOrThrow(), refreshQuota: () => this.refreshQuota(), pinThreadSessions,
+        refreshQuota: () => this.refreshQuota(), pinThreadSessions,
         schedulePass: () => this.schedulePass(),
         sync: (s, rows) => this.sync(s, rows), process,
       },
       sync: {
-        server, ledger, options: this.options, now: this.now, models, providersFor, owner: this.owner, watch: this.watch,
-        watchContext: watchContextFn, offer, coalesce: this.coalesce, dreaming: this.dreaming,
+        server, ledger, options: this.options, now: this.now, models, providersFor, owner: this.owner,
+        offer, coalesce: this.coalesce, dreaming: this.dreaming,
         historyTimeoutMs: this.historyTimeoutMs, contextMaxBytes: this.contextMaxBytes, contextTurnLimit: this.contextTurnLimit,
         instructionMaxBytes: this.instructionMaxBytes, handoff: this.handoff, deviceConcurrency: this.deviceConcurrency,
         rootBudget: () => this.rootBudget, approvals: () => this.approvals, unread: this.unread,
@@ -372,7 +357,7 @@ export class BotCollaboration {
         server, ledger, core: this.core, options: this.options, now: this.now, models, snapshot, write,
         exclusive: work => this.exclusive(work), isClosed: () => this.closed, owner: this.owner,
         ownerOnly: (by, action, target) => this.ownerOnly(by, action, target), commitOwner,
-        deliverPort: (st, taskId) => this.deliverPort(st, taskId), watch: this.watch, watchContext: watchContextFn,
+        deliverPort: (st, taskId) => this.deliverPort(st, taskId),
         offer, connectorStartTimeoutMs: this.connectorStartTimeoutMs,
         deliveryTimeoutMs: this.deliveryTimeoutMs, runs: this.runs, unread: this.unread, intentFailures: this.intentFailures,
         setApprovals: next => { this.approvals = next; },
@@ -471,7 +456,7 @@ export class BotCollaboration {
     });
   }
   private checkedOffer(offer: OutcomeOffer): CheckedOffer {
-    return checkedHostOffer(this.options.botId, this.models(), offer, this.watch);
+    return checkedHostOffer(this.options.botId, this.models(), offer);
   }
   snapshot(): CollaborationState { return stateOf(this.ledger.snapshot().application); }
   private write<T>(apply: (state: LedgerState, rows: ApplicationRows) => T): T { return writeLedger(this.ledger, apply); }
@@ -573,27 +558,8 @@ export class BotCollaboration {
   threadStatus(threadId: string, viewer = this.owner.id, runtime?: ThreadRuntimeFacts): ThreadStatus {
     const ledger = this.ledger.snapshot(), thread = threadOf(stateOf(ledger.application), threadId);
     return threadStatus(thread, threadFacts(ledger, threadId, viewer, botRoutines(Object.values(ledger.routines)),
-      this.watch?.facts(), { ...this.schedulerFacts(ledger, thread), ...runtime }));
+      { ...this.schedulerFacts(ledger, thread), ...runtime }));
   }
-  /** ADR-059 D6, D13: commits one `watch-inbox.v1` page of this Host's binding before acking it. */
-  recordWatchHits(bindingId: string, hits: readonly WatchInboxHit[]): Promise<number> {
-    return this.exclusive(async () => recordHostWatchHits(hostContexts.get(this)!.cmd, bindingId, hits));
-  }
-  /** ADR-059: the watches of one Bot, or of every Bot, removed ones included. */
-  watchRows(botId?: string): Watch[] {
-    return Object.values(this.snapshot().watches?.rows ?? {}).filter(row => botId === undefined || row.botId === botId);
-  }
-  /** ADR-059 D1: the Bot's watches that count against `BOT_WATCH_MAX`. */
-  liveWatches(botId: string): Watch[] { return liveWatches(this.snapshot(), botId); }
-  /** ADR-059 D9: the owner paused, resumed or removed a watch. */
-  setWatchState(watchId: string, state: Watch['state'], ...by: PrincipalArg): Promise<void> {
-    return this.exclusive(() => { this.ownerOnly(by, 'setWatchState', watchId); return setHostWatchState(hostContexts.get(this)!.cmd, watchId, state); });
-  }
-  private watchOrThrow(): WatchOptions {
-    if (!this.watch) throw new Error('This Host has no watches');
-    return this.watch;
-  }
-  private watchContext(): WatchContext | undefined { return watchContext(this.watch); }
   /** Read-only (#1407): the id that `input` returned for this key, or `undefined` when not committed. */
   inputRoot(key: string, target: { threadId: string }): string | undefined { return readInputRoot(this.ledger, key, target.threadId); }
   /** IM entry (#552). Classify one message that the channel adapter translated. */
@@ -644,7 +610,6 @@ export class BotCollaboration {
       deliverPort: (st, id) => this.deliverPort(st, id),
       selectProviders: (st, botId, now) => this.selectProviders(st, botId, now),
       schedulerFacts: (s, thread) => this.schedulerFacts(s, thread),
-      watchContext: () => this.watchContext(),
     }, state, key, taskId, document, tx);
   }
   private reportIntentFailures(): IntentOutcomeError | undefined {
@@ -861,7 +826,6 @@ export class BotCollaboration {
   async cancelCard(cardId: string, ...by: PrincipalArg): Promise<void> {
     await this.exclusive(async () => { this.ownerOnly(by, 'cancelCard', cardId); this.commitKeyless({ kind: 'cancel_card', cardId }); this.reapRuns(); await this.process(); });
   }
-  private async flushWatchChecks(): Promise<void> { await flushHostWatchChecks(hostContexts.get(this)!.flush); }
   private async flushDeliveries(): Promise<void> { await flushHostDeliveries(hostContexts.get(this)!.flush); }
   private async syncWithHistory(ledger?: LedgerState): Promise<boolean> { const injected = await this.readHistory(ledger); return this.write((s, rows) => this.sync(s, rows, injected)); }
   private async readHistory(ledger?: LedgerState): Promise<InjectedHistory | undefined> { return readExternalHistory(hostContexts.get(this)!.sync, ledger); }

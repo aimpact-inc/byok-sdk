@@ -1,7 +1,6 @@
 import type { AskUserAction, ConfirmableAction, InputImageBlobRef } from '@byok-sdk/protocol';
 import { sealAtBoundary, validateInputImages, type Authority, type BatchTurn, type CoalesceState } from './coalesce.js';
 import { ThreadError, type SessionResetReason, type ThreadsState } from './threads.js';
-import type { WatchCard } from './watches.js';
 import type { CardConfirmer } from './standing-rules.js';
 import type { RootBudgetPolicy } from './budget.js';
 export type { CardConfirmer };
@@ -33,15 +32,14 @@ export interface AcceptedReply {
  * Where a Turn comes from. `continuation` is a self-continuation via `continue_thread`; `thread_open` is the first Turn of a
  * thread that an `open_thread` action opened; `thread_message` is a coordinator message sent via `message_thread`;
  * `thread_report` delivers executor thread reports to `main`; `forward` is a Turn that a Bot's `forward_to_thread` action made
- * (ADR-057 D1, D5, D6). An owner forward is a `user` Turn. `watch` reports the hits of one watch in its standing thread
- * (ADR-059 D7).
- * Root inheritance (ADR-057 D1): `user`, an owner's `answer`, `routine`, `watch` and owner forwards start a new root;
+ * (ADR-057 D1, D5, D6). An owner forward is a `user` Turn.
+ * Root inheritance (ADR-057 D1): `user`, an owner's `answer`, `routine` and owner forwards start a new root;
  * an expiry default's `answer`, `continuation`, `action_result`, `thread_open`, `thread_message`, `thread_report` and Bot forwards inherit root.
  */
 export type TurnSource = 'user' | 'continuation' | 'answer' | 'action_result' | 'routine'
-  | 'thread_open' | 'thread_message' | 'thread_report' | 'forward' | 'watch';
+  | 'thread_open' | 'thread_message' | 'thread_report' | 'forward';
 export const TURN_SOURCES: readonly TurnSource[] = ['user', 'continuation', 'answer', 'action_result', 'routine',
-  'thread_open', 'thread_message', 'thread_report', 'forward', 'watch'];
+  'thread_open', 'thread_message', 'thread_report', 'forward'];
 /** Structured failure fact captured from a terminal `task.fail` envelope (ADR-057 D9 / ADR-064). */
 export interface TurnFailure {
   readonly class: string;
@@ -147,8 +145,6 @@ export interface Card {
   threadClosed?: true;
   /** Set when the run ended with `CONNECTOR_OUTCOME_UNKNOWN`. */
   runEnd?: CardRunEnd;
-  /** ADR-059 D9: a `watch_*` card. The connector writes this Worker copy; its success writes the ledger's watch row. */
-  watch?: WatchCard;
   /** Who confirmed this card when `state === 'confirmed'` (ADR-0084). */
   confirmedBy?: CardConfirmer;
   /** Standing rule id that auto-confirmed this card when `confirmedBy === 'rule'`. */

@@ -31,7 +31,6 @@
       "bareImports": [
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
-        "@byok-sdk/protocol/watch",
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
         "@cfworker/json-schema",
@@ -107,7 +106,6 @@
       "bareImports": [
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
-        "@byok-sdk/protocol/watch",
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
         "@cfworker/json-schema",
@@ -225,7 +223,6 @@
         "@byok-sdk/protocol",
         "@byok-sdk/protocol/agent-memory",
         "@byok-sdk/protocol/constants",
-        "@byok-sdk/protocol/watch",
         "@byok-sdk/server",
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
@@ -380,7 +377,6 @@
       ],
       "bareImports": [
         "@byok-sdk/protocol",
-        "@byok-sdk/protocol/watch",
         "@byok-sdk/server/execution-core/canonical",
         "@cfworker/json-schema",
         "crypto",
@@ -449,7 +445,6 @@
       "bareImports": [
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
-        "@byok-sdk/protocol/watch",
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
         "@cfworker/json-schema",
@@ -4190,40 +4185,6 @@
       "codegen": []
     }
   },
-  "@byok-sdk/protocol/watch": {
-    "kind": "exports",
-    "policy": {
-      "portableQuickJS": true,
-      "purpose": "Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract",
-      "budgetBytes": 39724,
-      "zod": false,
-      "codegen": false,
-      "nodeBuiltins": {
-        "workspace": false,
-        "thirdParty": false
-      },
-      "thirdParty": []
-    },
-    "facts": {
-      "target": "packages/protocol/dist/watch.js",
-      "conditions": [
-        "import"
-      ],
-      "types": [
-        "packages/protocol/dist/watch.d.ts"
-      ],
-      "bareImports": [],
-      "lazyImports": [],
-      "thirdParty": [],
-      "unavailableOptional": [],
-      "opaqueImports": [],
-      "nodeBuiltins": {
-        "workspace": [],
-        "thirdParty": []
-      },
-      "codegen": []
-    }
-  },
   "@byok-sdk/server": {
     "kind": "exports",
     "policy": {
@@ -4472,9 +4433,42 @@
       ],
       "bareImports": [
         "#byok-core-errors",
-        "@byok-sdk/core/crypto",
-        "@byok-sdk/protocol/watch"
+        "@byok-sdk/core/crypto"
       ],
+      "lazyImports": [],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/watch-worker/contract": {
+    "kind": "exports",
+    "policy": {
+      "portableQuickJS": true,
+      "purpose": "Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract",
+      "budgetBytes": 45000,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": false,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/watch-worker/dist/contract.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/watch-worker/dist/contract.d.ts"
+      ],
+      "bareImports": [],
       "lazyImports": [],
       "thirdParty": [],
       "unavailableOptional": [],
@@ -4507,15 +4501,55 @@
       "types": [
         "packages/watch-worker/dist/custody.d.ts"
       ],
-      "bareImports": [
-        "@byok-sdk/protocol/watch"
-      ],
+      "bareImports": [],
       "lazyImports": [],
       "thirdParty": [],
       "unavailableOptional": [],
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [],
+        "thirdParty": []
+      },
+      "codegen": []
+    }
+  },
+  "@byok-sdk/watch-worker/host": {
+    "kind": "exports",
+    "policy": {
+      "purpose": "Watch plugin Host-side rules, watch.sqlite store, and crash-safe hit-confirm-once bridge",
+      "budgetBytes": 60000,
+      "zod": false,
+      "codegen": false,
+      "nodeBuiltins": {
+        "workspace": true,
+        "thirdParty": false
+      },
+      "thirdParty": []
+    },
+    "facts": {
+      "target": "packages/watch-worker/dist/host.js",
+      "conditions": [
+        "import"
+      ],
+      "types": [
+        "packages/watch-worker/dist/host.d.ts"
+      ],
+      "bareImports": [
+        "@byok-sdk/core/sqlite-node",
+        "crypto",
+        "fs",
+        "path"
+      ],
+      "lazyImports": [],
+      "thirdParty": [],
+      "unavailableOptional": [],
+      "opaqueImports": [],
+      "nodeBuiltins": {
+        "workspace": [
+          "crypto",
+          "fs",
+          "path"
+        ],
         "thirdParty": []
       },
       "codegen": []
@@ -4542,9 +4576,7 @@
       "types": [
         "packages/watch-worker/dist/inbox.d.ts"
       ],
-      "bareImports": [
-        "@byok-sdk/protocol/watch"
-      ],
+      "bareImports": [],
       "lazyImports": [],
       "thirdParty": [],
       "unavailableOptional": [],
@@ -4560,7 +4592,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "Package metadata",
-      "budgetBytes": 1776,
+      "budgetBytes": 2048,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {

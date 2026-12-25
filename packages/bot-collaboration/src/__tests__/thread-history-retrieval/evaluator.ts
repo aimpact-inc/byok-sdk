@@ -226,7 +226,7 @@ function makeBot(id: string, name: string, mainBot: boolean) {
         available: true,
       }],
       confirmableActions: ['send_message'],
-      watchSecrets: { [`${id.toUpperCase()}_API_TOKEN`]: 'in_worker' as const },
+      secrets: { [`${id.toUpperCase()}_API_TOKEN`]: 'in_worker' as const },
     },
   };
 }
@@ -733,7 +733,6 @@ function runInstructionForMode(
     },
     [],
     injected,
-    undefined,
     undefined,
     undefined,
     undefined,

@@ -1,6 +1,6 @@
 /** The watch views the bridge carries (ADR-058 D5; ADR-059 D9, D10). No field holds a credential: the inbox key stays in the Host. */
-import type { WatchCheckError, WatchHealth, WatchUpgradeImpact } from '@byok-sdk/protocol/watch';
-import type { WatchSecretState, WatchState } from '@byok-sdk/bot-collaboration/host-kit';
+import type { WatchCheckError, WatchHealth, WatchUpgradeImpact } from '@byok-sdk/watch-worker/contract';
+import type { WatchSecretState, WatchState } from '@byok-sdk/watch-worker/host';
 
 /** Non-secret Cloudflare account entry reported by `cf auth whoami` for Settings › Connectors › Cloudflare. */
 export interface CloudflareAccountInfo {

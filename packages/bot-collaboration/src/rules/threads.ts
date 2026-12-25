@@ -1,6 +1,5 @@
 import { BOT_TURN_OUTCOME_LIMITS, isReactionEmoji, REACTION_EMOJI_MAX_BYTES } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import type { WatchHealth } from '@byok-sdk/protocol/watch';
 import type { InputBatch } from './coalesce.js';
 import type { Card, MessageRef, Question, QuestionAnsweredBy, Turn, TurnFailure } from './turn.js';
 
@@ -9,7 +8,7 @@ import type { Card, MessageRef, Question, QuestionAnsweredBy, Turn, TurnFailure 
  * writer queue (D2). Every Turn belongs to exactly one thread, set at insert (D1). The thread record
  * holds no status: `threadStatus` derives it each time (D6).
  */
-export type ThreadOrigin = 'main' | 'owner' | 'bot' | 'routine' | 'watch';
+export type ThreadOrigin = 'main' | 'owner' | 'bot' | 'routine';
 /** ADR-057 D4: cross-Turn runtime session bound to an executor thread. */
 export interface ThreadSession {
   readonly provider: string;
@@ -80,8 +79,7 @@ export function closeWaitingOn(state: Pick<ThreadsState, 'threadCleanups'>, turn
   return Object.values(state.threadCleanups ?? {}).find(row => row.status === 'waiting_turn' && row.waitingTurnIds.includes(turnId));
 }
 /**
- * The thread rows. Each Bot has its `main` thread from creation, each Bot routine its `routine` thread (D8), and each watch
- * its `watch` thread (ADR-059 D1).
+ * The thread rows. Each Bot has its `main` thread from creation and each Bot routine its `routine` thread (D8).
  */
 export interface ThreadsState {
   threads: Record<string, Thread>;
@@ -126,7 +124,7 @@ export const REACTION_MAX_PER_MESSAGE = 8;
 export type ThreadErrorCode = 'thread_not_found' | 'thread_closed' | 'thread_open' | 'main_thread' | 'routine_open' | 'invalid_title'
   | 'invalid_reason' | 'invalid_text' | 'provider_unavailable' | 'tool_authorization_unsupported' | 'not_main_thread' | 'not_own_thread'
   | 'thread_bot_mismatch' | 'message_not_found' | 'content_mismatch' | 'not_forwardable' | 'not_reactable' | 'thread_budget_exhausted'
-  | 'thread_message_budget_exhausted' | 'budget_exhausted' | 'bot_active_thread_limit' | 'forward_limit' | 'watch_open' | 'invalid_emoji' | 'reaction_limit';
+  | 'thread_message_budget_exhausted' | 'budget_exhausted' | 'bot_active_thread_limit' | 'forward_limit' | 'invalid_emoji' | 'reaction_limit';
 /**
  * A refused thread command or action. `code` is stable; the message names no model text. A refused outcome action records
  * `code` as its rejection reason.
@@ -422,12 +420,7 @@ export type ThreadStatusReason =
   | { kind: 'queued'; turnId: string; behind: QueueItem | null; ahead: number }
   | { kind: 'batch'; batchId: string; sealAt: number }
   | { kind: 'reply'; turnId: string; seq: number }
-  | { kind: 'scheduled'; nextRunAt: number }
-  /**
-   * ADR-059 D7: a watch thread with nothing else to show. `health` and the times come from the Host's last status read,
-   * passed in as facts; a paused watch shows `paused`.
-   */
-  | { kind: 'watch'; state: 'active' | 'paused'; health?: WatchHealth; lastCheckedAt?: number; nextCheckAt?: number };
+  | { kind: 'scheduled'; nextRunAt: number };
 /** One item of the Bot's writer queue ahead of a thread's work: another thread's Turn, an open batch, or a dream. */
 export interface QueueItem { kind: 'turn' | 'batch' | 'dream'; id: string; threadId?: string }
 /** ADR-057 D9: reader-attributed memory write detected on an executor Turn, surfaced next to status. */
@@ -544,8 +537,6 @@ export interface ThreadFacts extends ThreadRuntimeFacts {
   ahead: readonly QueueItem[];
   /** A routine thread: its next run time. */
   nextRunAt?: number;
-  /** A watch thread: its watch's state and last status read (ADR-059 D7). */
-  watch?: { readonly state: 'active' | 'paused'; readonly health?: WatchHealth; readonly lastCheckedAt?: number; readonly nextCheckAt?: number };
   /** The owner's last viewed position, in `sequence` values. */
   lastViewedSeq?: number;
 }
@@ -669,7 +660,6 @@ export function threadStatus(thread: Thread, facts: ThreadFacts): ThreadStatus {
     return of('ready_for_review', { kind: 'reply', turnId: ended.id, seq: ended.endSeq });
   }
   if (facts.nextRunAt !== undefined) return of('idle', { kind: 'scheduled', nextRunAt: facts.nextRunAt });
-  if (facts.watch !== undefined) return of('idle', { kind: 'watch', ...facts.watch });
   const note = ended?.statusNote;
   return { ...of('idle'), ...(note ? { note } : {}) };
 }
@@ -689,7 +679,7 @@ function outcomeStatusNote(outcome: unknown): string | undefined {
 export function stateThreadFacts(
   state: StateThreadFactsSlice,
   threadId: string,
-  options?: ThreadRuntimeFacts & { readonly viewer?: string; readonly running?: string; readonly nextRunAt?: number; readonly watch?: ThreadFacts['watch'] },
+  options?: ThreadRuntimeFacts & { readonly viewer?: string; readonly running?: string; readonly nextRunAt?: number },
 ): ThreadFacts {
   const turns = Object.values(state.turns).filter(turn => turn.threadId === threadId);
   const inThread = (turnId: string) => Object.hasOwn(state.turns, turnId) && state.turns[turnId]!.threadId === threadId;
@@ -728,7 +718,6 @@ export function stateThreadFacts(
     ...(running === undefined ? {} : { running }),
     ahead: [],
     ...(options?.nextRunAt === undefined ? {} : { nextRunAt: options.nextRunAt }),
-    ...(options?.watch === undefined ? {} : { watch: options.watch }),
     ...(lastViewedSeq === undefined ? {} : { lastViewedSeq }),
     ...(options?.toolApproval === undefined ? {} : { toolApproval: options.toolApproval }),
     ...(options?.concurrencyFull === undefined ? {} : { concurrencyFull: options.concurrencyFull }),

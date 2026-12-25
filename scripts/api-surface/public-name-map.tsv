@@ -20,7 +20,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration	TeamSnapshot	interface	bot-collaboration	byok_bot_collaboration::views::BotView	all	-	behavior first	aiphabee	bot/team read view (Stage D)
 @byok-sdk/bot-collaboration	TeamSnapshotBot	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration	ThreadModelPick	interface	bot-collaboration	byok_bot_collaboration::content::Model	all	-	behavior first	aiphabee	thread model pick (Stage D)
-@byok-sdk/bot-collaboration	WatchOptions	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/bot-collaboration	botCompactVeto	const	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration	botLedgerOptions	const	bot-collaboration	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/bot-collaboration	createBotPersonaProjection	function	device	byok_device::profiles::Profiles	all	-	behavior first	aiphabee	ADR-0008/0012: bot profile projection moves to device (Stage D)
@@ -159,25 +158,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	TurnRole	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	TurnSource	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	UserInput	interface	bot-collaboration	byok_bot_collaboration::rules::Coalesce	all	-	behavior first	-	message coalescing rules (Stage D)
-@byok-sdk/bot-collaboration/host-kit	WATCH_RUN_DEADLINE_MS	const	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WATCH_TOPOLOGY_UNSUPPORTED	const	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	Watch	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/bot-collaboration/host-kit	WatchCard	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/bot-collaboration/host-kit	WatchCardPreview	type	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchCheck	interface	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchConnection	type	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchContext	interface	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchError	class	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchErrorCode	type	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchFacts	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/bot-collaboration/host-kit	WatchHit	interface	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchHitDisposition	type	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchPullPreview	interface	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchPushPreview	interface	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchSecretState	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/bot-collaboration/host-kit	WatchState	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/bot-collaboration/host-kit	WatchThreadFact	interface	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	WatchesState	interface	product	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	WouldDo	interface	bot-collaboration	byok_bot_collaboration::rules::Wanted	all	-	behavior first	aiphabee	supervised mode proposed action (Stage D)
 @byok-sdk/bot-collaboration/host-kit	WouldDoAction	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	acceptDeliveryEcho	function	bot-collaboration	-	-	-	internal	-	-
@@ -284,9 +264,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	usageOfExecution	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	verified	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	verifySwitchExport	function	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	watchHitId	function	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	watchRequest	function	product	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/host-kit	watchThreadId	function	product	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	wouldDoRows	function	bot-collaboration	byok_bot_collaboration::rules::Wanted	all	-	behavior first	aiphabee	supervised mode proposed actions (Stage D)
 @byok-sdk/bot-collaboration/host-kit	writeSnapshotBot	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/personal-host	PersonalHost	interface	bot-collaboration	-	-	-	internal	-	-
@@ -3137,112 +3114,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol/report-layout/testing	PURE_NARRATIVE_SPEC	const	product	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol/report-layout/testing	TABLE_SPEC	const	product	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol/report-layout/testing	VALID_SPEC	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	BOT_WATCH_MAX	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	CLOUDFLARE_FREE_TIER	const	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WATCH_ACTIONS	const	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WATCH_CHECKS_PER_ALARM	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_CHECK_ERRORS	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_CONDITION_OPS	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_COOLDOWNS	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_DIGEST	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_EVERY_RELEASE	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_HEALTH	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_INBOX_PAGE_MAX	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_INBOX_PER_WATCH	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_INBOX_PROTOCOL	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_INTERVALS	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_PARAM_STRING_MAX	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_PUSH_DEDUPE_CLEANUP_MAX	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_PUSH_DEDUPE_MAX	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_PUSH_FANOUT_MAX	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_PUSH_MAX_CLOCK_SKEW_SEC_DEFAULT	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_PUSH_REPLAY_WINDOW_SEC_DEFAULT	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_RESERVED_SECRET_PREFIX	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_ROUTES	const	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WATCH_SOURCE_MAX_BYTES_DEFAULT	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_SOURCE_MAX_BYTES_LIMIT	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_SOURCE_PARAMS_MAX	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_SUSTAIN_MAX	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_TITLE_MAX	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WATCH_USAGE_WARN_SHARE	const	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchAction	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchAdminPut	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchAdminPutResult	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchCadence	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchCatalog	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchCatalogError	class	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchCatalogIssueCode	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchChannelDescriptor	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchCheckError	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchCondition	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchConditionOp	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchConditionState	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchConditionStep	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchConfig	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchConfigCheck	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchConfigIssueCode	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchCooldown	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchDoorbell	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchDryRunErrorCode	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchDryRunRequest	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchDryRunResult	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchEvery	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchGenerationRequest	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchGenerationState	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchHealth	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchInboxAck	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchInboxAckResult	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchInboxHit	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchInboxPage	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchInterval	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchLocalWindow	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchNextCheck	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchParamSpec	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchPullChannelDescriptor	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchPullConfig	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchPushAuthDescriptor	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchPushChannelDescriptor	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchPushConfig	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchRouteError	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchRouteErrorCode	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchRunState	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchRunStatus	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchSourceCalendar	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchSourceDescriptor	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchStatus	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchThresholdOp	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchUpgradeEntry	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchUpgradeImpact	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchUpgradeImpactItem	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchUpgradeImpactOptions	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchUpgradeImpactReason	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchUpgradeImpactSeverity	type	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	WatchUsageProjection	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	WatchWireError	class	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	analyzeWatchUpgradeImpact	function	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	checkWatchCatalog	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	checkWatchConfig	function	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	checkWatchPushFanout	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	initialConditionState	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	isWatchId	function	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	isWatchSecretName	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	needsLocalDate	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	nextWatchCheck	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	parseWatchDoorbell	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	parseWatchDryRunResult	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	parseWatchGenerationState	function	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	parseWatchInboxAckResult	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	parseWatchInboxPage	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	parseWatchStatus	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	projectWatchUsage	function	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol/watch	satisfiedOnce	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	stepCondition	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	watchCheckMinutes	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	watchConfigSchema	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	watchDraftSchemas	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	watchDurationMinutes	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	watchLocalDate	function	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol/watch	watchManagedSecrets	function	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/server	AccessTokenClaims	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	ActivityCursor	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/server	AgentContentReadRequest	interface	host	-	-	-	internal	-	-
@@ -3458,6 +3329,116 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/watch-worker	WatchWorkerHandler	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker	createWatchWorker	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker	jsonNumberPullChannel	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	BOT_WATCH_MAX	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	CLOUDFLARE_FREE_TIER	const	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_ACTIONS	const	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_CHECKS_PER_ALARM	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_CHECK_ERRORS	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_CONDITION_OPS	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_COOLDOWNS	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_DAYS_OF_WEEK	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_DIGEST	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_EVERY_RELEASE	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_HEALTH	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_INBOX_PAGE_MAX	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_INBOX_PER_WATCH	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_INBOX_PROTOCOL	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_INTERVALS	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_PARAM_STRING_MAX	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_PUSH_DEDUPE_CLEANUP_MAX	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_PUSH_DEDUPE_MAX	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_PUSH_FANOUT_MAX	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_PUSH_MAX_CLOCK_SKEW_SEC_DEFAULT	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_PUSH_REPLAY_WINDOW_SEC_DEFAULT	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_RESERVED_SECRET_PREFIX	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_ROUTES	const	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_SOURCE_MAX_BYTES_DEFAULT	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_SOURCE_MAX_BYTES_LIMIT	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_SOURCE_PARAMS_MAX	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_SUSTAIN_MAX	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_TITLE_MAX	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WATCH_USAGE_WARN_SHARE	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchAction	type	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchAdminPut	interface	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchAdminPutResult	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchCadence	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchCatalog	type	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchCatalogError	class	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchCatalogIssueCode	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchChannelDescriptor	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchCheckError	type	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchCondition	type	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchConditionOp	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchConditionState	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchConditionStep	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchConfig	type	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchConfigCheck	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchConfigIssueCode	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchCooldown	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchDayOfWeek	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchDoorbell	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchDryRunErrorCode	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchDryRunRequest	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchDryRunResult	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchEvery	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchGenerationRequest	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchGenerationState	interface	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchHealth	type	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchInboxAck	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchInboxAckResult	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchInboxHit	interface	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchInboxPage	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchInterval	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchLocalWindow	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchNextCheck	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchParamSpec	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchPullChannelDescriptor	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchPullConfig	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchPushAuthDescriptor	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchPushChannelDescriptor	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchPushConfig	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchResultSchema	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchResultSchemaInstanceType	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchRouteError	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchRouteErrorCode	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchRunState	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchRunStatus	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchSourceCalendar	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchSourceDescriptor	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchStatus	interface	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchThresholdOp	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchUpgradeEntry	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchUpgradeImpact	interface	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchUpgradeImpactItem	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchUpgradeImpactOptions	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchUpgradeImpactReason	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchUpgradeImpactSeverity	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchUsageProjection	interface	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	WatchWireError	class	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	analyzeWatchUpgradeImpact	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	checkWatchCatalog	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	checkWatchConfig	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	checkWatchPushFanout	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	initialConditionState	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	isWatchId	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	isWatchSecretName	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	needsLocalDate	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	nextWatchCheck	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	parseWatchDoorbell	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	parseWatchDryRunResult	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	parseWatchGenerationState	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	parseWatchInboxAckResult	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	parseWatchInboxPage	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	parseWatchStatus	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	projectWatchUsage	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	satisfiedOnce	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	stepCondition	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	watchCheckMinutes	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	watchConfigSchema	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	watchDraftSchemas	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	watchDurationMinutes	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	watchLocalDate	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/contract	watchManagedSecrets	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/custody	WatchCustodyError	class	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/custody	WatchCustodyErrorCode	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/custody	WatchTemplate	interface	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
@@ -3468,6 +3449,46 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/watch-worker/custody	watchScriptName	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/custody	watchTemplateDigest	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/custody	writeWatch	function	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	PendingWatchTurnGroup	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	RecordInboxPageInput	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	RecordInboxPageResult	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WATCH_RUN_DEADLINE_MS	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WATCH_STORE_SCHEMA_VERSION	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WATCH_TOPOLOGY_UNSUPPORTED	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	Watch	interface	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchCardPreview	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchCardWrite	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchCheck	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchCheckStatus	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchConfirmableSpec	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchConnection	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchContext	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchCursor	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchError	class	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchErrorCode	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchFacts	interface	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchHit	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchHitController	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchHitControllerOptions	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchHitDisposition	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchHostTurnPort	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchPluginStore	class	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchPullPreview	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchPushPreview	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchSecretState	type	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchState	type	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	createWatchHitController	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	isWatchAction	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	newWatchId	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	validateWatchProposal	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	watchBranches	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	watchContextPack	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	watchHitId	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	watchPromptGuidance	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	watchRequest	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	watchTime	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	watchTurnKey	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	watchUsage	function	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/inbox	WATCH_DOORBELL_BACKOFF_MAX_MS	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/inbox	WATCH_DOORBELL_BACKOFF_MIN_MS	const	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/inbox	WatchConnection	type	product	-	-	-	TypeScript only	aiphabee	ts-only product package (watch-worker, no Rust crate)

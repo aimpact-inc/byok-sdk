@@ -16,7 +16,7 @@
  * next table and the owner updates the Worker (D4). Nothing guesses holidays.
  */
 import { jsonNumberPullChannel, type WatchSourceBinding } from '@byok-sdk/watch-worker';
-import { watchManagedSecrets, type WatchCatalog } from '@byok-sdk/protocol/watch';
+import { watchManagedSecrets, type WatchCatalog } from '@byok-sdk/watch-worker/contract';
 
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri'] as const;
 

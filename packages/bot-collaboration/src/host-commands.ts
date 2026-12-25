@@ -11,7 +11,6 @@ import {
   type LedgerState,
   type Routine,
 } from '@byok-sdk/server/execution-core';
-import type { WatchInboxHit } from '@byok-sdk/protocol/watch';
 import { turnForIntent } from './rules/turn.js';
 import { intentFor, intentKeyFor, stateOf, type CollaborationState } from './model.js';
 import { routineThreadId } from './rules/threads.js';
@@ -26,8 +25,6 @@ import { teamSnapshot, TeamModeError, type TeamSnapshot } from './rules/team.js'
 import { refuseExported } from './switch.js';
 import { deviceRefusal } from './topology.js';
 import { recoverDelivery } from './delivery.js';
-import type { WatchOptions } from './watches.js';
-import { recordWatchHits, type Watch } from './rules/watches.js';
 import { threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type ProviderConfiguration, type ThreadProviderSelection } from './providers.js';
 import { inputCommandId, turnOf, valueOf } from './host-intents.js';
 import type { BotOptions } from './host.js';
@@ -52,7 +49,6 @@ export interface HostCommandContext {
     command: Command,
     extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>,
   ) => CommitResult;
-  readonly watchOrThrow: () => WatchOptions;
   readonly refreshQuota: () => Promise<void>;
   readonly pinThreadSessions: () => void;
   readonly schedulePass: () => void;
@@ -68,7 +64,7 @@ export async function setHostModels(
   ctx.checkHostInstructions(next);
   const keys = Object.keys(next);
   // The model/provider names enter the coordinator schema, as at construction.
-  outcomeSchema(ctx.options.botId, stateOf({}), undefined, keys, [], ctx.offer(), undefined, undefined, undefined, keys.slice(0, PROVIDER_ENUM_MAX));
+  outcomeSchema(ctx.options.botId, stateOf({}), undefined, keys, [], ctx.offer(), undefined, undefined, keys.slice(0, PROVIDER_ENUM_MAX));
   ctx.write(s => applyModels(stateOf(s.application), next));
   ctx.options.models = next;
   await ctx.process();
@@ -136,28 +132,6 @@ export async function closeHostThread(
   for (const id of cancel) await ctx.core.cancel(intentKeyFor(ctx.ledger.snapshot(), id));
   await ctx.process();
   return applied !== false;
-}
-
-export function recordHostWatchHits(ctx: HostCommandContext, bindingId: string, hits: readonly WatchInboxHit[]): number {
-  const options = ctx.watchOrThrow();
-  const added = ctx.write(s => recordWatchHits(
-    stateOf(s.application),
-    bindingId,
-    hits,
-    { hasIntent: turnId => !!intentFor(s, turnId), catalog: options.catalog },
-    (key, value) => project(s, key, value),
-  ));
-  if (added) ctx.schedulePass();
-  return added;
-}
-
-export async function setHostWatchState(ctx: HostCommandContext, watchId: string, state: Watch['state']): Promise<void> {
-  const result = ctx.commitOwner(randomUUID(), { kind: 'set_watch_state', watchId, state }, s => ({
-    submitted: turnId => { const intent = intentFor(s, turnId); return !!intent && !(intent.phase === 'queued' && intent.attempts === 0); },
-  }));
-  const { cancel } = valueOf<{ cancel: string[] }>(result);
-  for (const id of cancel) await ctx.core.cancel(intentKeyFor(ctx.ledger.snapshot(), id));
-  await ctx.process();
 }
 
 export function readInputRoot(ledger: HostLedger, key: string, threadId: string): string | undefined {

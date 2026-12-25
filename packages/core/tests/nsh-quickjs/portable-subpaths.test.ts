@@ -13,7 +13,7 @@ import * as memory from '../../../protocol/dist/agent-memory.js';
 import * as constants from '../../../protocol/dist/constants.js';
 import * as extensionPreview from '../../../protocol/dist/extension-preview.js';
 import * as reports from '../../../protocol/dist/report-layout.js';
-import * as watch from '../../../protocol/dist/watch.js';
+import * as watchContract from '../../../watch-worker/dist/contract.js';
 
 describe('Portable SDK entries under hardened QuickJS', () => {
   test('runs under Policy::harden', () => {
@@ -24,7 +24,7 @@ describe('Portable SDK entries under hardened QuickJS', () => {
   });
 
   test('loads the public runtime exports', () => {
-    for (const entry of [core, cryptoEntry, directChannel, provider, sealed, routes, catalog, memory, constants, extensionPreview, reports, watch]) {
+    for (const entry of [core, cryptoEntry, directChannel, provider, sealed, routes, catalog, memory, constants, extensionPreview, reports, watchContract]) {
       expect(Object.keys(entry).length > 0).toBe(true);
     }
   });

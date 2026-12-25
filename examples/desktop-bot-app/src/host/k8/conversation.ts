@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import {
   BotCollaboration, botLedgerOptions, TeamModeError, teamSnapshot as checkTeamSnapshot,
   type AgentMessageInput, type BotExecutionTemplate, type BotOptions, type BotRuntimeAccess, type MessageServer,
-  type ProviderConfiguration, type RoutineSummary, type TeamSnapshot, type WatchOptions,
+  type ProviderConfiguration, type RoutineSummary, type TeamSnapshot,
 } from '@byok-sdk/bot-collaboration';
 import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, SwitchExportedError, ThreadError, turnForIntent, turnIntentKey, type Autonomy, type Card, type CardStart,
   type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
 import { BOT_ACTIVE_THREADS_MAX, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
-import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
+import { WATCH_ACTIONS } from '@byok-sdk/watch-worker/contract';
 import { todoProgress, type ByokServer, type DueWake } from '@byok-sdk/server';
 import { HostLedger, taskId as k4TaskId, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
@@ -296,13 +296,14 @@ export function validateConfirmableExtensions(
   return specs;
 }
 
-/** The Host's own watches add to K8: its `watches` option, the Host's own Cloudflare branches, and their connector. */
+/** The watch plugin's narrow composition surface into `Conversation`: confirmable branches, draft validator, and card connector. */
 export interface ConversationWatches {
-  readonly options: WatchOptions;
-  /** While connected, K8 adds its `watch_*` branches and the Host adds its Cloudflare branches (ADR-059 D9). */
+  /** While connected, the watch plugin adds its `watch_*` and Cloudflare branches (ADR-059 D9). */
   connected(): boolean;
-  /** The Host's own branches beside K8's watch branches (`cloudflare_put_secret`). */
+  /** The watch plugin's confirmable branches (`watch_*` + `cloudflare_put_secret`). */
   confirmable(): readonly ConfirmableSpec[];
+  /** Optional synchronous pre-staging draft validator for watch/Cloudflare cards. */
+  validateDraft?(action: string, draft: Json, botId?: string): string | undefined;
   /** Takes over a watch or Cloudflare card and returns true; returns false for any other card. */
   connector(port: CardPort): (card: CardStart, signal: AbortSignal) => boolean;
 }
@@ -446,7 +447,9 @@ export class Conversation {
               }
               throw new Error(`This Host has no connector for ${card.action}`);
             },
-            validateDraft: (action, draft) => {
+            validateDraft: (action, draft, botId) => {
+              const watchRefusal = options.watches?.validateDraft?.(action, draft, botId);
+              if (watchRefusal !== undefined) return watchRefusal;
               const entry = extensionByAction.get(action);
               if (entry === undefined) return undefined;
               if (!isPlainSchemaObject(draft)) {
@@ -462,7 +465,6 @@ export class Conversation {
             },
           } satisfies BotOptions['connector'];
         })(),
-        ...(options.watches ? { watches: options.watches.options } : {}),
         history: input => bound().history(input),
         onOutbox: signal => bound().settle(signal),
         ...(options.now ? { now: options.now } : {}),

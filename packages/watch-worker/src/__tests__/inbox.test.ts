@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { WatchConfig, WatchInboxHit } from '@byok-sdk/protocol/watch';
+import type { WatchConfig, WatchInboxHit } from '../contract.js';
 import {
   createWatchInboxReader,
   generateWatchInboxKey,

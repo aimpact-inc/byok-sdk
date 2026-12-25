@@ -1,0 +1,122 @@
+/**
+ * Crash-safe hit-confirm-once bridge between `WatchInboxReader` and a Host's
+ * general Bot turn-start API (`#3525`, ADR-059 D6/D7, ADR-0094 §2).
+ *
+ * Protocol:
+ * 1. Persist unseen inbox hits + advance `watch_cursors` + freeze deterministic
+ *    `(turn_key, turn_request)` onto `watch_hits` (`turn_committed = 0`) in one
+ *    plugin SQLite transaction. Worker is NOT acked yet.
+ * 2. Deliver every uncommitted group (`disposition = 'pending' AND turn_committed = 0`)
+ *    through the injected narrow `WatchHostTurnPort.startBotTurn(...)` using the
+ *    persisted `(turn_key, turn_request)` with `authority: 'bot'`.
+ * 3. Mark `disposition = 'turn', turn_id, turn_committed = 1` in plugin SQLite.
+ * 4. Only now resolve `ingestPage(...)`, allowing `WatchInboxReader` to send
+ *    `POST /v1/inbox/ack { through }`.
+ * 5. On boot/restart, `recover()` drains any uncommitted groups left behind by
+ *    a prior crash before or alongside `WatchInboxReader.start()`.
+ *
+ * Never imports `@byok-sdk/bot-collaboration`: the Host injects the narrow port.
+ */
+import type { WatchCatalog, WatchInboxHit } from '../contract.js';
+import type { WatchHitDisposition } from './rules.js';
+import type { WatchPluginStore } from './store.js';
+
+/** Narrow Host port injected into the watch plugin (zero coupling to `@byok-sdk/bot-collaboration`). */
+export interface WatchHostTurnPort {
+  /**
+   * Starts a turn on the Bot's `main` thread with `authority: 'bot'`.
+   * Must be idempotent on `(botId, key)` for identical `request` text and return
+   * the same `turnId` on replay (e.g. `BotCollaboration.input(key, request, { threadId: mainThreadId(botId), authority: 'bot' })`).
+   */
+  startBotTurn(input: {
+    readonly botId: string;
+    readonly key: string;
+    readonly request: string;
+    readonly authority: 'bot';
+  }): Promise<string>;
+  /** Whether `botId` is active (exists, not archived, not suspended). */
+  isBotActive(botId: string): boolean;
+  /**
+   * Optional classifier for permanent Host turn-start refusals (e.g. Bot archived
+   * or suspended between hit persistence and turn submission). When it returns a
+   * terminal disposition, the group is abandoned instead of retrying forever.
+   */
+  classifyPermanentRefusal?(error: unknown): Exclude<WatchHitDisposition, 'pending' | 'turn'> | undefined;
+}
+
+export interface WatchHitControllerOptions {
+  readonly store: WatchPluginStore;
+  readonly catalog: WatchCatalog;
+  readonly host: WatchHostTurnPort;
+  readonly now?: () => number;
+}
+
+export interface WatchHitController {
+  /**
+   * Persist one inbox page and deliver all pending turns before resolving.
+   * Pass directly to `createWatchInboxReader({ commit: hits => controller.ingestPage(bindingId, hits) })`.
+   */
+  ingestPage(bindingId: string, hits: readonly WatchInboxHit[]): Promise<number>;
+  /** Drain any uncommitted pending hits left by an interrupted process. Returns turns committed. */
+  recover(): Promise<number>;
+  /** Stamp `acked_at` on hits confirmed deleted by `POST /v1/inbox/ack`. */
+  markAcked(bindingId: string, generation: number, through: number): number;
+}
+
+export function createWatchHitController(options: WatchHitControllerOptions): WatchHitController {
+  const { store, catalog, host } = options;
+  const now = options.now ?? Date.now;
+  let queue: Promise<unknown> = Promise.resolve();
+
+  function serial<T>(work: () => Promise<T>): Promise<T> {
+    const run = queue.then(work);
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  async function drainPendingInternal(): Promise<number> {
+    const pending = store.pendingTurnGroups();
+    let committed = 0;
+    for (const group of pending) {
+      let turnId: string;
+      try {
+        turnId = await host.startBotTurn({
+          botId: group.botId,
+          key: group.turnKey,
+          request: group.turnRequest,
+          authority: 'bot',
+        });
+      } catch (error) {
+        const terminal = host.classifyPermanentRefusal?.(error);
+        if (terminal !== undefined) {
+          store.abandonTurnGroup(group.turnKey, terminal);
+          continue;
+        }
+        throw error;
+      }
+      store.commitTurnGroup(group.turnKey, turnId);
+      committed += 1;
+    }
+    return committed;
+  }
+
+  return {
+    ingestPage(bindingId, hits) {
+      return serial(async () => {
+        const { added } = store.recordInboxPage(bindingId, hits, {
+          catalog,
+          isBotActive: botId => host.isBotActive(botId),
+          now: now(),
+        });
+        await drainPendingInternal();
+        return added;
+      });
+    },
+    recover() {
+      return serial(() => drainPendingInternal());
+    },
+    markAcked(bindingId, generation, through) {
+      return store.markAcked(bindingId, generation, through, now());
+    },
+  };
+}

@@ -260,9 +260,8 @@ await bot.closeThread(trip);
 - Each thread is a mailbox. Inputs coalesce per thread. A Turn's ContextPack,
   refused actions, questions and cards come from its own thread. An `answer`
   stays in its question's thread.
-- `closeThread` refuses `main` (`main_thread`), an active routine's thread
-  (`routine_open`) and a watch's thread until the watch is removed
-  (`watch_open`). Queued Turns are cancelled, the running Turn finishes but
+- `closeThread` refuses `main` (`main_thread`) and an active routine's thread
+  (`routine_open`). Queued Turns are cancelled, the running Turn finishes but
   its new Turns, threads and forwards are refused with `thread_closed`, cards
   expire, questions close, and its open batch is dropped. `reopenThread`
   restores only the thread. An input to a closed thread throws `ThreadError`
@@ -293,41 +292,27 @@ await bot.closeThread(trip);
 - IM carries only `main`. Pass `threadLink` in `ChannelOptions` to send a
   notice with the thread's title and link for the other threads.
 
-## Watches (ADR-059)
+## Watches (ADR-059, #3525)
 
-A watch tells the owner when one number meets one condition. The checks run on
-a Worker in the owner's Cloudflare account (`@byok-sdk/watch-worker`); K8 keeps
-the watch rows, the hit Turns and the cards. The spec chapter is
-[K8 watches](../../docs/spec.md#k8-watches-adr-059).
+Price watches are composed outside `@byok-sdk/bot-collaboration` as a plugin
+using `@byok-sdk/watch-worker/contract`, `@byok-sdk/watch-worker/host`, and
+`@byok-sdk/watch-worker/inbox`. Core `BotCollaboration` owns zero watch tables,
+zero watch commands, and zero watch rules.
 
-```ts
-const bot = new BotCollaboration(server, ledger, {
-  ...options,
-  watches: {
-    catalog,                       // the template's WatchCatalog
-    facts: () => ({ connection, secrets, status }), // kept in memory by the Host
-    dryRun: config => reader.dryRun(config),
-  },
-});
-// @byok-sdk/watch-worker/inbox acknowledges a page only after commit resolves.
-const reader = createWatchInboxReader({ binding, inboxKey, commit: async hits => { await bot.recordWatchHits(binding.bindingId, hits); } });
-```
-
-- While `facts().connection` is `connected`, the Bot can propose
-  `watch_create`, `watch_update`, `watch_pause`, `watch_resume` and
-  `watch_remove`. A create or update is dry-run on the Worker before the owner
-  sees its card, and the card shows the preview and the usage estimate. A
-  confirmed card writes the watch row; the Host makes the Worker admin write
-  through its custody role.
-- A Bot has at most 8 watches. Each has its own `watch` thread named by its
-  title. `setWatchState(watchId, state)` pauses, resumes or removes one
-  without a Turn; removing it closes its thread.
-- `recordWatchHits` is the only entry for hits and is idempotent per
-  `(bindingId, generation, seq)`. Each watch has at most one open hit Turn,
-  which can only reply, ask the owner and set a status note.
-- A Turn's ContextPack carries a `watches` section with the connection, the
-  sources and the Bot's watches. A Topology H switch export is refused with
-  `watch_topology_unsupported` while a watch is live.
+- The plugin stores `watch_settings`, `watch_checks`, `watch_cursors`, and
+  `watch_hits` in its own `watch.sqlite` (`WatchPluginStore`), exposes watch
+  confirmation cards through `confirmable` + `validateDraft`, and appends watch
+  prompt guidance to the Host's general instruction.
+- `createWatchHitController` bridges `createWatchInboxReader` to the Host's
+  general Bot turn-start API:
+  `bot.input(key, request, { threadId: mainThreadId(botId), authority: 'bot' })`.
+  Unseen hits and their deterministic `(turn_key, turn_request)` are committed
+  in `watch.sqlite` before calling `bot.input`, and the Worker is acknowledged
+  only after `turn_id` is durably recorded locally.
+- Watch hit Turns land in the Bot's `main` thread with `authority: 'bot'` (queued
+  behind owner input in the autonomous lane, while still allowing `main` to
+  `open_thread`). A Host that does not mount the watch plugin runs with zero
+  watch dependencies.
 
 ## Reply visibility
 

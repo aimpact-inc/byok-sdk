@@ -10,7 +10,7 @@ appliesTo:
 # ADR-059：监察触发（watch）
 
 > **来源与追踪**：[#2710](https://github.com/Ancienttwo/byok-sdk/issues/2710)，总 issue [#2707](https://github.com/Ancienttwo/byok-sdk/issues/2707) 阶段 5。
-> **待改成插件**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：盯盘整个移出 `bot-collaboration` 和 `protocol`；D7，命中送到主线程。改完之前本文仍是现状。
+> **修订 2026-12-25（[#3525](https://github.com/aimpact-inc/byok-sdk/issues/3525)，执行 [ADR-0094](ADR-0094-align-with-rust.md) 第 1 节第 6 条与第 2 节）**：盯盘已从 `@byok-sdk/bot-collaboration` 与 `@byok-sdk/protocol` 完全抽出，改为产品按需组装的可插拔插件（合约在 `@byok-sdk/watch-worker/contract`，Host 侧规则、独立 `watch.sqlite` 存储与崩溃安全命中确认桥在 `@byok-sdk/watch-worker/host`）。D1、D3、D6、D7、D9、D12、D13 同步生效为插件形态：不再建立常驻 `watch` 线程，命中经通用 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot' })` 送入 Bot 主线程 `main`，由主线程决定是否回复、`ask_user` 或 `open_thread`。
 > **承接**：[ADR-057](./ADR-0057-bot-threads.md)（线程、`threadStatus`、D8 的 routine 时间点模型不变）；[ADR-058](./ADR-0058-external-effect-tools.md)（#2709，外部操作工具）定 Cloudflare 接入与凭据边界（预装 `cf` CLI，默认经 `cf auth login --no-browser` 的 device-code 流程登录、无用户 API token，`Settings › Connectors › Cloudflare` 显示 `cf auth whoami`；数据源 API 密钥与 Worker admin key 经 custody 进程通过 `cf` 写成 Worker secret，不进 Host 内存与模型；写操作默认 `ask` 走现有确认卡；K8 connector 为 `start` + `settleCard` 两段）。本 ADR 引用它，不重复。
 > **修订 2026-12-07（[#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)）**：依据 [#2856](https://github.com/Ancienttwo/byok-sdk/issues/2856)（R2c 及 Owner 2026-12-07 决定）支持命中 Turn 执行 `open_thread`，并将 Cloudflare 登录与写操作权限对齐 [ADR-058](./ADR-0058-external-effect-tools.md) 的 `cf` CLI 与单层权限模型；不设本地轮询。
 > **修订 2026-12-11（[#3021](https://github.com/aimpact-inc/byok-sdk/issues/3021)）**：澄清 D9 中「连接状态不是 `connected` 时不提供」仅约束 K8 的 `watch_*` 分支与依赖 Cloudflare 的 Host 分支；Host 自有的非 watch 分支（如桌面端的 `create_bot`）不受 watch 连接状态约束，可按 Host 规则在线程 Turn 持续提供。
@@ -29,14 +29,14 @@ appliesTo:
 
 ## 2. 决定
 
-**D1. 监察是 K8 的记录 `Watch`，不是 K4 routine。命中是 K8 的记录 `WatchHit`。**
+**D1. 监察是插件独有的记录 `Watch` 与 `WatchHit`（存在插件的 `watch.sqlite`），不进 K4 也不进 `bot-collaboration` 核心。**
 
-- `Watch`：`id`、`botId`、`threadId`、`version`、`config`（D3）、`state`（`active` | `paused` | `removed`）、`createdAt`。每个版本的 `config` 写入后不再改；改配置就是新版本。
-- `WatchHit`：`watchId`、`version`、`seq`、`checkedAt`、`asOf`、`value`、`previous?`。主键是 `(bindingId, generation, seq)`：`seq` 是 Worker 收件箱的单调序号（D6），`generation` 是这个绑定的 DO 代数（D5）。
-- **配置的权威是 Host 的 K8 账本。** Worker 里的配置是按 `(watchId, version)` 部署的副本，随时可以由 Host 重写（D5 的模板升级就靠这一点）。Worker 只拥有检查过程中的运行状态：上次值、连续命中计数、冷却截止时间、下次检查时间。
+- `Watch`（`watch_settings`）：`id`、`botId`、`version`、`config`（D3）、`state`（`active` | `paused` | `removed`）、`createdAt`。每个版本的 `config` 写入后不再改；改配置就是新版本。
+- `WatchHit`（`watch_hits`）：`watchId`、`version`、`seq`、`checkedAt`、`asOf`、`value`、`previous?`，以及冻结的 `turn_key`、`turn_request`、`turn_id`、`turn_committed` 与 `acked_at`。主键是 `(bindingId, generation, seq)`：`seq` 是 Worker 收件箱的单调序号（D6），`generation` 是这个绑定的 DO 代数（D5）。
+- **配置的权威是插件的 `watch.sqlite`。** Worker 里的配置是按 `(watchId, version)` 部署的副本，随时可以由 Host 重写（D5 的模板升级就靠这一点）。Worker 只拥有检查过程中的运行状态：上次值、连续命中计数、冷却截止时间、下次检查时间。`bot-collaboration` 核心与通用 Bot 表不存任何 watch 行。
 - **不进 K4。** K4 的 occurrence 来自 Host 算好的时刻。监察的检查日程在 Worker 里，如果 K4 也存一份日历，就有两处决定「何时检查」。所以 ADR-057 D8 和 `(routineId, version, t)` 模型不变，K4 不改。
-- **线程。** 每个 Watch 有一个常驻线程，在创建它的确认卡成功结算时建立（D9）。`Thread.origin` 包含 `watch`，`Turn.source` 包含 `watch`。移除 Watch 时关闭它的线程；暂停不关闭。
-- **上限。** 每个 Bot 最多 `BOT_WATCH_MAX = 8` 个未移除的 Watch，和 routine 的 8 个分开计：routine 每次都花模型 token，Watch 花的是用户的 Cloudflare 额度，两者约束的资源不同。
+- **主线程送达（#3525）。** 不再为 Watch 建常驻 `watch` 线程，`Thread.origin` 与 `Turn.source` 不含 `'watch'`。命中送到 Bot 的 `main` 线程（D7）。
+- **上限。** 每个 Bot 最多 `BOT_WATCH_MAX = 8` 个未移除的 Watch，由插件规则校验，和 routine 的 8 个分开计：routine 每次都花模型 token，Watch 花的是用户的 Cloudflare 额度，两者约束的资源不同。
 
 **D2. v1 只有数值型 watch。**
 
@@ -72,7 +72,7 @@ appliesTo:
 - `window`：`"source"` 表示用该源的交易日历和时段；也可以是 `{ "from": "HH:MM", "to": "HH:MM" }`，但必须落在该源的时段里。时区、交易日和假日只从目录取，配置里没有。
 - `sustain`：1–10，连续这么多次检查满足条件才算命中。
 - `cooldown`：`15m` 到 `7d`，命中之后多久内不再命中。
-- **唯一的校验函数。** `@byok-sdk/protocol` 导出纯函数 `checkWatchConfig(config, catalog)`。三个地方调用同一个函数：Host 建确认卡时、Worker 接收配置写入时、Host 应用 outcome 时。确认卡的 draft schema 也由同一个模块从目录生成（D9）。
+- **唯一的校验函数。** `@byok-sdk/watch-worker/contract`（零 Node 内置、零 Zod、零 `bot-collaboration`）导出纯函数 `checkWatchConfig(config, catalog)`。三个地方调用同一个函数：插件建/审确认卡时、Worker 接收配置写入时、确认卡结算执行时。确认卡的 draft schema 也由同一个模块从目录生成（D9）。
 
 **D4. 频率跟着数据源走。**
 
@@ -83,7 +83,7 @@ appliesTo:
   - `release`：日频源的发布时刻；
   - `secrets`：需要的数据密钥名；
   - `maxBytes`：响应上限，默认 64 KiB。
-- 目录的数据部分（类型和校验）在 `@byok-sdk/protocol`，取数代码在 Worker 包（D5）。
+- 目录的数据部分（类型和校验）在 `@byok-sdk/watch-worker/contract`，取数代码在 Worker 主入口（D5），Host 侧插件规则、存储与收件箱确认桥在 `@byok-sdk/watch-worker/host`。
 - **Worker 只在需要时检查。**
   - 时段外、非交易日、假日都不检查。
   - 日频源每个交易日只查一次，在 `release` 之后。
@@ -120,7 +120,7 @@ appliesTo:
   - `POST /v1/dry-run { config }`：按配置取一次数、算一次条件，不存任何东西（D9）。
   - `GET /v1/doorbell`：升级为 WebSocket。DO 用 hibernation API 接受连接，有新命中时只发 `{ latestSeq }`，不带命中内容。
 - **只有一条数据路径。** WebSocket 只是门铃。命中只经 `/v1/inbox` 读取。Host 在连接建立时读一次，每次门铃响再读一次，直到读空。断线时以 1 秒到 5 分钟的指数退避重连。
-- **先提交，再 ack。** Host 在一个 K8 写事务里插入 `WatchHit` 并安排 Turn（D7），提交之后才 ack。ack 丢了会重发，按主键 `(bindingId, generation, seq)` 去重，结果是 no-op。
+- **先落插件库并提交 Turn，再 ack（崩溃安全命中确认协议，#3525）。** `createWatchHitController` 在一次 `watch.sqlite` 事务里写入未见命中、推进 `watch_cursors` 并冻结确定性 `(turn_key, turn_request)`（`turn_committed = 0`）；接着调用通用 Host 入口 `BotCollaboration.input(turn_key, turn_request, { threadId: mainThreadId(botId), authority: 'bot' })`（按 `(botId, turn_key)` 幂等）并将返回的 `turn_id` 与 `turn_committed = 1` 写回 `watch.sqlite`；只有本地提交完成后才允许 `WatchInboxReader` 发送 `POST /v1/inbox/ack`。若在本地写盘与 Worker ack 之间崩溃，重启时先排空 `turn_committed = 0` 的挂起命中再重读收件箱，确保每组命中严格产生 1 个 Turn（绝不丢、绝不重）。
 - **离线补送。** 设备关机或睡眠时，Worker 照常检查，命中留在收件箱。每个 Watch 最多 `WATCH_INBOX_PER_WATCH = 16` 条未 ack 命中。到上限时该 Watch 暂停检查，状态报 `inbox_full`，ack 之后自动恢复。
 - **凭据（遵循 ADR-058 D5）。**
   - Cloudflare 账号登录由预装的 `cf` CLI 管理（按 ADR-058 D5 的原生 CLI 登录原则，默认运行 `cf auth login --no-browser`，应用内显示链接、一次性码和二维码，用户在手机或另一台电脑上批准；桌面、无界面和云端 Host 走同一条路径，本机浏览器批准只是有条件时的便利选项；仅无人值守 CI 使用 `CLOUDFLARE_API_TOKEN`），用户不创建任何 Cloudflare API token。`cf` 自己保存凭据，模型永远看不到。
@@ -130,47 +130,34 @@ appliesTo:
 - **不用 webhook。** 命中变成的 Turn 在设备的 daemon 上执行，设备不在线时云端没有执行消费者；桌面 Host 的 loopback 也不是认证入口。AiphaBee 的 Local Agent 与桌面 Host 一样出站读收件箱。
 - **Topology H。** v1 不支持在 Topology H 上运行 K8 监察，H 的 Host 连接时以 `watch_topology_unsupported` 拒绝。将来在 H 上支持时复用同一套收件箱接口。
 
-**D7. 命中 Turn：可回复、提问与 `open_thread`。**
+**D7. 命中 Turn：送入主线程 `main`（`authority: 'bot'`），由主线程决定回复、提问或 `open_thread`（#3525 修订）。**
 
-- **合并。** 一次读到的同一个 Watch 的所有新命中合成一个 Turn。如果该 Watch 的线程里已经有一个还没被 claim 的 `watch` Turn，就把新命中追加进去，不另起 Turn；每个 Watch 最多排着一个命中 Turn。
-- **Turn 的形状。**
-  - `source: 'watch'`，新 root，`authority: 'bot'`，`threadId` 是这个 Watch 的线程。
-  - `request` 由 Host 渲染，内容只来自 owner 确认过的配置（标题、条件）、目录（源名称、单位）和数字（命中值、上次值、`checkedAt`、`asOf`），不含外部自由文本。
-  - 每条命中都带数据时间，「数据截至 …」由 Host 写进 `request`。
-- **允许的动作：`ask_user`、`open_thread`、基础回复与 `status_note`。**
-  - `watch` 命中 Turn 的 outcome 片段提供 `ask_user`、`open_thread`，加上基础回复与 `status_note`。不提供 `continue_thread`、`confirmable_action`、routine 动作和 `forward_to_thread`。
-  - 命中 Turn 开启的新线程继承 `authority: 'bot'` 与该 root，计入该 root 的开线程预算和 Bot 活跃线程上限，用于展开只读分析与核查。
-  - **保护的不变量**：外部数据不能在未经 owner 确认的情况下直接驱动外部写操作或团队管理动作。这一不变量由两处共同守住：一是命中 Turn 及其开出的线程均为 `authority: 'bot'`（不具管理权限），二是线程内的所有外部写操作（浏览器、桌面、Cloudflare、MCP 写工具）都按 [ADR-058](./ADR-0058-external-effect-tools.md) D1 的按工具权限触发 `ask` 确认卡，由 owner 批准后才执行。
-  - **下游如何在此限制内完成同样的事**：命中后需要多步调查、交叉查证或整理报告时，模型在命中 Turn 直接 `open_thread` 开展分析；若分析结论需要执行外部修改，就在线程内由权限确认卡或 `ask_user` 请 owner 确认后执行。
-- **优先级。** `isAutonomous` 包含 `source === 'watch'`，命中 Turn 排在 owner 输入与 `main` 之后。
-- **过期版本和已移除的 Watch。** 命中的 `version` 不是当前版本，或者 Watch 已移除时：照常记 `WatchHit` 并 ack，但不触发 Turn；线程里显示「已被新配置取代」或「监察已移除」。
-- **状态。** 线程状态仍只由 `threadStatus` 算（ADR-057 D9）。命中 Turn 结束后为 `ready_for_review`；提出问题为 `needs_you`；空闲时为 `idle`，原因里显示最近一次读 `/v1/status` 得到的最后检查时间与下次检查时间（作为 facts 传入，不存账本）。暂停、`inbox_full` 和 `calendar_expired` 照原样显示。
+- **合并。** 一次读到的同一个 Watch 的所有新命中在插件 `watch.sqlite` 中合并为一组，冻结单一 `turn_key` 与 `turn_request` 送入主线程。
+- **Turn 的形状（通用核心接口，零 watch 专用分支）。**
+  - 插件经 `BotCollaboration.input(turn_key, turn_request, { threadId: mainThreadId(botId), authority: 'bot' })` 发起一个普通 `authority: 'bot'` 主线程 Turn；`bot-collaboration` 核心不识别 `'watch'` 来源。
+  - `request` 由插件渲染（`@byok-sdk/watch-worker/host` 的 `watchRequest`），内容只来自 owner 确认过的配置（标题、条件）、目录（源名称、单位）和数字（命中值、上次值、`checkedAt`、`asOf`），不含外部自由文本。
+  - 每条命中都带数据时间，「数据截至 …」由插件写进 `request`。
+- **权限与动作边界。**
+  - 命中 Turn 在 `main` 线程以 `authority: 'bot'` 运行：无团队管理动作，可回复、向 owner 提问（`ask_user`）或调用 `open_thread` 展开独立分析线程；开出的线程继承 `authority: 'bot'` 并计入预算。
+  - **保护的不变量**：外部数据不能在未经 owner 确认的情况下直接驱动外部写操作或团队管理动作。命中 Turn 及其开出的线程均为 `authority: 'bot'`（不具管理权限），线程内的所有外部写操作（浏览器、桌面、Cloudflare、MCP 写工具）均按 [ADR-058](./ADR-0058-external-effect-tools.md) D1 触发 `ask` 确认卡，由 owner 批准后才执行。
+  - **下游如何在此限制内完成同样的事**：命中送入 `main` 后，简单提醒直接回复，需要多步调查或报告时在 `main` 调用 `open_thread` 开展分析；若结论需要外部修改，由确认卡或 `ask_user` 请 owner 确认。
+- **优先级。** `isAutonomous` 包含 `turn.source === 'user' && turn.authority === 'bot'`，因此命中 Turn 仍排在 owner 输入（`authority: 'owner'`）之后，不抢占主人对话。
+- **过期版本、暂停与已移除的 Watch。** 命中的 `version` 不是当前版本，或者 Watch 已暂停/已移除/所属 Bot 停用时：插件照常记 `watch_hits`（记录弃置原因 `dropped_*`）并推进游标后 ack，不发起 Turn。
+- **状态展示。** 监察运行健康、上次检查与下次检查时间由插件 `WatchService.view()` 在 `Settings › Connectors › Cloudflare` 展示，不进入 `bot-collaboration` 核心 `threadStatus`。
 
 **D8. 上限，不另设按小时运行上限。**
 
 - 每个 Bot 8 个 Watch（D1）、冷却至少 15 分钟（D3）、每个 Watch 最多排着一个命中 Turn（D7）、收件箱每个 Watch 最多 16 条（D6）。
 - 这四条已给命中 Turn 定了上界（每个 Bot 每小时最多 8 × 4 = 32 个命中 Turn），且排在 owner 输入与 `main` 之后，因此不再新增一套按小时限流计数机制。超出时命中留在 Worker 收件箱，由 `inbox_full` 暂停检查，不丢弃。
 
-**D9. 建监察与写操作确认：创建与改动走确认卡（默认 `ask`）。**
+**D9. 建监察与写操作确认：通过插件确认卡（默认 `ask`）。**
 
-- **ContextPack 包含 `watches` 节。**
-  - 连接状态：`none` | `connected` | `upgrade_needed` | `unsupported`。
-  - 数据源目录摘要：id、单位、`cadence`、时段、参数，以及每个所需密钥的状态：`in_worker` | `in_custody` | `missing`。
-  - 本 Bot 的 Watch：id、标题、版本、状态、条件摘要、最近状态读数。
-- **创建与改动属于写操作，默认 `ask`（使用现有确认卡）。** `watch_create`、`watch_update`、`watch_pause`、`watch_resume`、`watch_remove` 分支（draft schema 由 `@byok-sdk/protocol` 从目录和本 Bot 的 Watch id 生成）以及依赖 Cloudflare 的 Host 分支仅在连接状态为 `connected` 时提供；Host 自有的非 watch 确认卡分支（如桌面端用于创建 Bot 的 `create_bot`，[#3021](https://github.com/aimpact-inc/byok-sdk/issues/3021)）不受 watch 连接状态约束，可始终随 `confirmable_action` 提供。
-- **建卡时试跑。** Host 收到 `watch_create` 或 `watch_update` 后：
-  1. 用 `checkWatchConfig` 校验并检查 Bot 的 Watch 上限；
-  2. 用 `inbox key` 调用 `/v1/dry-run`。
-  - 试跑失败（未知代码、源出错、响应超限）不建卡，记一条被拒动作 `watch_dry_run_failed:<code>`，出现在同一线程的下一个 Turn 里，供模型修正。
-  - 试跑成功时，确认卡展示：用户语言的一句话摘要、当前值和数据时间、当前是否满足条件、每天预计检查次数和行写入占免费档比例，以及 D10 的用量声明。
-- **数据密钥在试跑之前到位。** 密钥不是 `in_worker` 时不试跑、不建卡，记被拒动作 `watch_secret_missing:<name>`：
-  - `missing`：引导 owner 在设置里的 custody 表单中录入密钥；
-  - `in_custody`：触发 `ask` 确认卡，经 owner 批准后由 custody 进程通过 `cf` 写成 Worker secret；
-  - 密钥就绪后再提交 `watch_create`。密钥值不经过 Host 内存或模型。
-- **批准之后。** 确认卡获批后，connector 通过两段契约（ADR-058 D2）调用 custody 进程用 `admin key` 写入配置，结算成功后 Host 在同一写事务中写入 `Watch` 新版本；新建时同步建立 `watch` 线程（建线程本身不起 Turn，首个 Turn 留给第一次命中），并在发起线程的卡片结果中附新线程链接。
-- **owner 直接操作。** `Settings › Connectors › Cloudflare` 中的「事件与监察」列表可直接暂停、恢复、移除 Watch，按钮复用同一个 connector，owner 点击即确认。
-- **没连 Cloudflare 时。** ContextPack 的连接状态为 `none`。Bot 用一句话说明连接 Cloudflare 的好处（设备关机也能检查，检查本身不花模型 token），并引导用户在设置里完成注册和登录（`cf auth login --no-browser` 的 device-code 流程，通过 `cf auth whoami` 确认，不要求用户创建或粘贴 API token）。用户不连接 Cloudflare 时，Bot 提议使用普通定时 routine，并说明每次运行会消耗模型 token。
-- **不另设冗余读工具。** 连接状态、源目录和现有 Watch 直接放进 `ContextPack.watches`，试跑在建卡前由 Host 完成，使用说明写在确认卡分支提示与各 runtime 原生技能说明中。
+- **提示与上下文由插件组合注入，不进 `bot-collaboration` 核心类型。**
+  - 插件通过通用 `extraGuidance` 注入 `watchPromptGuidance(connection)`，通过通用 `confirmable` 分支注册 `watch_create`、`watch_update`、`watch_pause`、`watch_resume`、`watch_remove`（draft schema 由 `@byok-sdk/watch-worker/contract` 生成）以及 `cloudflare_put_secret`；连接状态不是 `connected` 时不提供 watch / Cloudflare 分支，但 Host 自有的非 watch 分支（如 `create_bot`，[#3021](https://github.com/aimpact-inc/byok-sdk/issues/3021)）不受约束。
+  - 提案校验通过通用 `validateDraft(action, draft, botId)` 钩子委托给插件的 `validateWatchProposal`，在建卡阶段即检查连接状态、Bot 开关、目录、`checkWatchConfig`、密钥状态、数量上限与推送扇出上限；未通过直接拒绝，不建卡。
+- **批准之后。** 确认卡获批后，插件 connector 通过两段契约（ADR-058 D2）调用 custody 进程用 `admin key` 写入 Worker 配置，成功后在插件自己的 `watch.sqlite` 中写入新版本。不创建常驻 `watch` 线程；后续命中直接送入 Bot `main` 线程（D7）。
+- **owner 直接操作。** `Settings › Connectors › Cloudflare` 中的「事件与监察」列表可直接暂停、恢复、移除 Watch，按钮先写 Worker 再写 `watch.sqlite`，owner 点击即确认。
+- **没连 Cloudflare 时。** 插件引导用户在设置里完成登录（`cf auth login --no-browser` 的 device-code 流程，通过 `cf auth whoami` 确认，不要求用户创建或粘贴 API token）；用户不连接 Cloudflare 时提议使用普通定时 routine，并说明每次运行会消耗模型 token。未装配 watch 插件的 Host 零 watch 依赖，构建与测试均不引入 `@byok-sdk/watch-worker`。
 
 **D10. 用量声明。**
 
@@ -191,16 +178,16 @@ appliesTo:
 **D12. 版本、spec 与发布。**
 
 - `docs/spec.md` 明确区分：K4、daemon 和嵌入式服务器不解释周期日程；`@byok-sdk/watch-worker` 在用户 Worker 中按本 ADR 规则解释监察日历。
-- protocol（配置、条件、`checkWatchConfig`、目录类型、draft schema、`projectWatchUsage`）、bot-collaboration（`Watch`、`WatchHit`、`watch` 线程与 Turn、`open_thread` 放开、`ContextPack.watches`、`recordWatchHits`）和 watch-worker 在同一 train 发布，账本格式变更不写迁移器，旧格式拒绝打开（ADR-057 D11）。
+- `@byok-sdk/watch-worker`（`.` Worker 模板、`./contract` 中立合约、`./inbox` 收件箱读者、`./custody` 管理操作、`./host` Host 侧规则与 `watch.sqlite` 插件存储）与 `@byok-sdk/bot-collaboration`（通用 `authority: 'bot'` 主线程输入与通用确认卡/校验钩子，零 watch 耦合）在同一 train 发布。
 
 **D13. 对下游的限制，以及下游如何在限制内完成同样的事。**
 
 | 限制 | 保护的不变量 | 下游如何在此限制内完成同样的事 |
 | --- | --- | --- |
-| 命中只经 `recordWatchHits` 从 Host 绑定的 Worker 收件箱出站拉取进入 K8，不设入站 webhook | 一个绑定的命中只有一个账本、一个去重键 `(bindingId, generation, seq)` 与单一状态权威，且桌面端零入站端口 | 设备侧 Host（含 AiphaBee Local Agent）复用 `createWatchInboxReader` 出站拉取；如需接入供应商数值推送，走用户 Worker 入站端点（[ADR-063](./ADR-0063-watch-source-channel-decoupling.md)）再经同一收件箱出站拉取 |
+| 命中只经插件 `createWatchHitController` 从 Host 绑定的 Worker 收件箱出站拉取、先写 `watch.sqlite` 并通过 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot' })` 落盘后再 ack，不设入站 webhook | 一个绑定的命中只有一个插件存储、一个去重键 `(bindingId, generation, seq)`、精确一次 Turn 提交与零入站端口 | 设备侧 Host（含 AiphaBee Local Agent）组装 `@byok-sdk/watch-worker/{contract,host,inbox}`；如需接入供应商数值推送，走用户 Worker 入站端点（[ADR-063](./ADR-0063-watch-source-channel-decoupling.md)）再经同一收件箱出站拉取 |
 | 监察只在用户 Cloudflare Worker 运行，不设本地轮询 | 检查调度与状态机只有一个权威，设备离线不中断检查 | 引导用户经 `cf auth login --no-browser`（device-code）连接 Cloudflare 免费档；不连 Cloudflare 时使用普通定时 routine |
 | Cloudflare 账号经 `cf` CLI 登录（无用户 token），数据源密钥与 Worker admin key 仅经 custody 进程调用 `cf` 写入 Worker secret，不进 Host 内存与模型 | Host 或模型受损时无法窃取 Cloudflare 账号凭据、数据源密钥或 Worker admin key | 通过 `cf auth whoami` 展示登录状态，通过 custody 表单录入数据源密钥并经 `cf` 写入；Host 只保存自己生成的 `inbox key` 并仅将哈希写入 Worker |
-| 创建/修改/删除 Watch 走 `ask` 确认卡；`watch` 命中 Turn 保持 `authority: 'bot'`，允许回复、`ask_user`、`open_thread` 与 `status_note`，不含管理动作，且任何外部写操作受 ADR-058 工具权限与确认卡约束 | 外部数据不能未经 owner 确认直接驱动外部写操作或团队管理动作 | 命中后需要自动展开调查与分析时，在命中 Turn 调用 `open_thread`；需要执行外部写操作时，在线程中通过确认卡或 `ask_user` 请 owner 批准 |
+| 创建/修改/删除 Watch 走插件确认卡；命中 Turn 经通用 `authority: 'bot'` 入口送入 `main` 线程，不具团队管理权限，且任何外部写操作受 ADR-058 工具权限与确认卡约束 | 外部数据不能未经 owner 确认直接驱动外部写操作或团队管理动作，同时 `bot-collaboration` 核心对 watch 零耦合 | 命中后需要自动展开调查与分析时，在 `main` 命中 Turn 调用 `open_thread`；需要执行外部写操作时，在线程中通过确认卡或 `ask_user` 请 owner 批准 |
 
 - **AiphaBee**：Local Agent 作为 Host 按 D6 出站读收件箱并持有 `inbox key`；与 AiphaBee 既有提醒的重叠范围由 [aiphabee#2463](https://github.com/Ancienttwo/aiphabee/issues/2463) 决定。
 
@@ -216,12 +203,11 @@ appliesTo:
 
 **唯一事实来源。**
 
-- 监察配置权威在 K8 账本，Worker 中为可重写副本（D1、D5）。
+- 监察配置权威在插件 `watch.sqlite`，Worker 中为可重写副本（D1、D5）。
 - 检查日程只在 Worker 中由 DO alarm 决定，K4 不存监察日历（D1、D4）。
-- 配置校验与 draft schema 由 `@byok-sdk/protocol` 的 `checkWatchConfig` 唯一生成与执行（D3、D9）。
+- 配置校验与 draft schema 由 `@byok-sdk/watch-worker/contract` 的 `checkWatchConfig` 唯一生成与执行（D3、D9）。
 - 时区、交易日和假日表只在数据源目录中维护（D3、D4）。
-- 命中只经 `watch-inbox.v1` 出站收件箱进入，按 `(bindingId, generation, seq)` 去重（D6）。
-- 线程状态只由 `threadStatus` 计算，最后检查时间作为 facts 传入（D7）。
+- 命中只经 `watch-inbox.v1` 出站收件箱进入，按 `(bindingId, generation, seq)` 去重并按 `watch.sqlite` 的崩溃安全确认协议向主线程 `main` 精确提交一次 Turn（D6、D7）。
 - Cloudflare 账号登录凭据只由 `cf` CLI 管理，数据源密钥与 admin key 只由 OS 凭据库加 custody 进程管理（D6）。
 
 **第一性原理。** 用户要的是「某个数字达到条件时告诉我并可展开分析，平时不花模型 token，设备离线也照常检查」。最小必要构成只有四件：设备离线也能运行的检查端（用户 Cloudflare Worker + DO alarm）、设备上线后可靠取回结果的出站收件箱、可安全分析但不越权写外部世界的命中 Turn（回复、`ask_user`、`open_thread` + ADR-058 工具权限）、以及 owner 对创建和改动监察的确认卡。

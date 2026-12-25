@@ -5,7 +5,7 @@
  * account token is stored or handled here (`cf` manages its own native login). No request carries a secret, and no
  * receipt has a field that can hold one.
  */
-import type { WatchAdminPut, WatchGenerationState } from '@byok-sdk/protocol/watch';
+import type { WatchAdminPut, WatchGenerationState } from '@byok-sdk/watch-worker/contract';
 
 /** The argv command under which the Host executable re-enters as the Cloudflare custody role. */
 export const CLOUDFLARE_CUSTODY_COMMAND = 'byok-cloudflare-custody';

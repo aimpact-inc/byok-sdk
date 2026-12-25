@@ -1,5 +1,5 @@
 import { PROPOSE_RULE_ACTION, type CardStart, type ProposeRuleDraft } from '@byok-sdk/bot-collaboration/host-kit';
-import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
+import { WATCH_ACTIONS } from '@byok-sdk/watch-worker/contract';
 import type { Json } from '@byok-sdk/server/execution-core';
 import { z } from 'zod';
 import type { AddStandingRuleParams, RemoveStandingRuleParams } from '../../bridge/domains/rules.ts';

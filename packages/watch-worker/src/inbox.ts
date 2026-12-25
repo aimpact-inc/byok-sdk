@@ -5,10 +5,10 @@
  * and on every reconnect, until a page comes back empty.
  *
  * Invariants:
- * - **Commit, then ack.** `commit(hits)` is the Host's K8 write transaction
- *   (`recordWatchHits`, ADR-059 D13). `POST /v1/inbox/ack` is sent only after
- *   it resolves; a lost ack makes the Worker resend, and K8 dedupes on
- *   `(bindingId, generation, seq)`, so a resend is a no-op (D6).
+ * - **Commit, then ack.** `commit(hits)` persists unseen hits in the plugin store
+ *   and commits their Bot turn(s) locally before resolving. `POST /v1/inbox/ack`
+ *   is sent only after it resolves; a lost ack makes the Worker resend, and the
+ *   plugin store dedupes on `(bindingId, generation, seq)`, so a resend is a no-op (D6).
  * - **One data path.** The doorbell only says `{ latestSeq }`; hits are read
  *   only from `/v1/inbox` (D6).
  * - **One generation.** A page naming another binding or generation than the
@@ -31,7 +31,7 @@ import {
   type WatchDryRunResult,
   type WatchInboxHit,
   type WatchStatus,
-} from '@byok-sdk/protocol/watch';
+} from './contract.js';
 import { WATCH_BINDING_ID } from './env.js';
 import { inboxTransport, WatchInboxError } from './host/inbox-http.js';
 import { KEY_SHAPE, randomKey, sha256Hex, workerOrigin } from './host/keys.js';
@@ -73,7 +73,7 @@ export interface WebSocketLike {
 export interface WatchInboxReaderOptions {
   readonly binding: WatchInboxBinding;
   readonly inboxKey: string;
-  /** The Host's K8 write transaction for one page. The page is acked only after it resolves. */
+  /** Persists one inbox page and commits its turns locally. The page is acked only after it resolves. */
   commit(hits: readonly WatchInboxHit[]): Promise<void>;
   readonly fetch?: typeof fetch;
   /**
@@ -88,6 +88,8 @@ export interface WatchInboxReaderOptions {
   readonly onError?: (error: unknown) => void;
   /** Every validated `/v1/status`. */
   readonly onStatus?: (status: WatchStatus, connection: WatchConnection) => void;
+  /** Called after `POST /v1/inbox/ack` confirms deletion through `through`. */
+  readonly onAck?: (through: number) => void;
 }
 
 export interface WatchInboxReader {
@@ -110,9 +112,9 @@ export const WATCH_DOORBELL_BACKOFF_MAX_MS = 300_000;
 /**
  * The reader of one binding generation. Its cursor lives in memory and starts
  * at 0 in every process: the inbox holds only unacked hits, so the first page
- * of a fresh reader is exactly what K8 has not acknowledged, and anything K8
- * already holds dedupes (D6). A template upgrade makes a new binding record and
- * therefore a new reader (D5 step 4).
+ * of a fresh reader is exactly what the Host has not acknowledged, and anything
+ * the plugin store already holds dedupes (D6). A template upgrade makes a new
+ * binding record and therefore a new reader (D5 step 4).
  */
 export function createWatchInboxReader(options: WatchInboxReaderOptions): WatchInboxReader {
   const { binding, inboxKey, commit } = options;
@@ -144,6 +146,7 @@ export function createWatchInboxReader(options: WatchInboxReaderOptions): WatchI
     try {
       const result = parseWatchInboxAckResult(await http.post(WATCH_ROUTES.ack, { through }));
       acked = Math.max(acked, result.through);
+      options.onAck?.(result.through);
     } catch (error) {
       // The commit stands; the next ack covers these seqs (D6).
       report(error);

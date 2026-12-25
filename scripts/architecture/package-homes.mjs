@@ -34,7 +34,7 @@ export const homes = {
     ],
     host: ['extension-preview.ts'],
     'bot-collaboration': ['dream.ts', 'handoff-pack.ts', 'model-profile-merge.ts'],
-    product: ['model-profiles.ts', 'report-layout-surface.ts', 'report-layout-testing.ts', 'report-layout.ts', 'watch.ts'],
+    product: ['model-profiles.ts', 'report-layout-surface.ts', 'report-layout-testing.ts', 'report-layout.ts'],
   },
   keys: {
     entry: ['index.ts'],

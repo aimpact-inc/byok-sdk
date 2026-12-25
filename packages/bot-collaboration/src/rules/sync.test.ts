@@ -185,9 +185,9 @@ describe('syncTurn', () => {
       return (step.input.execution as { payload: { instruction: string } }).payload.instruction.split('\n\nRequest:\n')[0];
     };
     const openOnly = outcomeOffer({ actions: { turn: ['open_thread'] } });
-    expect(prompt(true, openOnly)).toBe(systemPrompt(['open_thread', 'status_note'], undefined, 'coordinator'));
+    expect(prompt(true, openOnly)).toBe(systemPrompt(['open_thread', 'status_note'], 'coordinator'));
     expect(prompt(true, openOnly)).not.toContain('ask_user');
-    expect(prompt(false, openOnly)).toBe(systemPrompt(['open_thread', 'status_note'], undefined, 'coordinator'));
+    expect(prompt(false, openOnly)).toBe(systemPrompt(['open_thread', 'status_note'], 'coordinator'));
     // No offer, or an offer that does not narrow the Turn actions: the full coordinator prompt is unchanged.
     for (const external of [true, false]) {
       expect(prompt(external)).toBe(COORDINATOR_SYSTEM_PROMPT);

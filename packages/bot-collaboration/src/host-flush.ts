@@ -46,8 +46,6 @@ import {
   rememberFilteredInbound,
   rememberInbound,
 } from './delivery-routing.js';
-import { settleWatchCardInLedger, type WatchOptions } from './watches.js';
-import { settleWatchCheck, type WatchContext } from './rules/watches.js';
 import { dueQuotaReads, recordQuotaRead, type BotExecutionTemplate } from './providers.js';
 import { awaitsOffer } from './host-sync.js';
 import { turnOf } from './host-intents.js';
@@ -72,8 +70,6 @@ export interface HostFlushContext {
     extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>,
   ) => CommitResult;
   readonly deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
-  readonly watch?: WatchOptions;
-  readonly watchContext: () => WatchContext | undefined;
   readonly offer: () => CheckedOffer;
   readonly connectorStartTimeoutMs: number;
   readonly deliveryTimeoutMs: number;
@@ -198,55 +194,9 @@ export function flushHostCards(ctx: HostFlushContext, ledger?: LedgerState): boo
 }
 
 export async function settleHostCard(ctx: HostFlushContext, cardId: string, outcome: CardSettle): Promise<CardSettleResult> {
-  const result = ctx.write(s => {
-    const card = stateOf(s.application).cards[cardId], now = ctx.now(), settled = settleCardRun(card, outcome, now);
-    // ADR-059 D9: a watch card's success writes its watch row in the settle transaction.
-    if (settled.outcome === 'settled') settleWatchCardInLedger(s, card!, now);
-    return settled;
-  });
+  const result = ctx.write(s => settleCardRun(stateOf(s.application).cards[cardId], outcome, ctx.now()));
   await ctx.process();
   return result;
-}
-
-/**
- * ADR-059 D9: each `watch_create` and `watch_update` proposal runs its dry run on the Worker outside any transaction, then
- * one transaction makes its card or records `watch_dry_run_failed:<code>` in the proposing thread.
- */
-export async function flushHostWatchChecks(
-  ctx: HostFlushContext,
-  ledger?: LedgerState,
-): Promise<{ touched: boolean; autoConfirmed: boolean }> {
-  const options = ctx.watch;
-  if (!options) return { touched: false, autoConfirmed: false };
-  const checks = Object.values(stateOf((ledger ?? ctx.ledger.snapshot()).application).watches?.checks ?? {});
-  if (checks.length === 0) return { touched: false, autoConfirmed: false };
-  let autoConfirmed = false;
-  for (const check of checks) {
-    let result: Parameters<typeof settleWatchCheck>[2];
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      result = await Promise.race([
-        Promise.resolve().then(() => options.dryRun(check.config, controller.signal)),
-        new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('watch_dry_run_timeout')); }, options.dryRunTimeoutMs!); }),
-      ]);
-    } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
-      result = {
-        ok: false,
-        code: typeof code === 'string' && /^[a-z_]{1,64}$/.test(code) ? code
-          : error instanceof Error && error.message === 'watch_dry_run_timeout' ? 'watch_dry_run_timeout' : 'watch_unreachable',
-      };
-    } finally { clearTimeout(timer); }
-    ctx.write(s => {
-      const state = stateOf(s.application);
-      const card = settleWatchCheck(state, check.id, result, ctx.watchContext(), ctx.now(), (key, value) => project(s, key, value),
-        ctx.options.matchStandingRule);
-      if (card?.state === 'confirmed') autoConfirmed = true;
-      if (card && card.state === 'pending') ctx.deliverPort(state, check.taskId).deliver?.(state.turns[card.turnId]!, `card:${card.id}`, card.action.summary, false);
-    });
-  }
-  return { touched: true, autoConfirmed };
 }
 
 function hasCleanableReplyToken(ledger: LedgerState, state: CollaborationState, now: number): boolean {
@@ -340,11 +290,8 @@ export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState> {
     await ctx.deliverTurnCancels().catch(() => {});
     let materialized = await ctx.syncWithHistory();
     ledger = ctx.ledger.snapshot();
-    let cardsTouched = flushHostCards(ctx, ledger);
-    if (cardsTouched) ledger = ctx.ledger.snapshot();
-    const watchResult = await flushHostWatchChecks(ctx, ledger);
-    if (watchResult.autoConfirmed) cardsTouched = flushHostCards(ctx) || cardsTouched;
-    if (cardsTouched || watchResult.touched) {
+    const cardsTouched = flushHostCards(ctx, ledger);
+    if (cardsTouched) {
       materialized = await ctx.syncWithHistory() || materialized;
       ledger = ctx.ledger.snapshot();
     }

@@ -44,7 +44,6 @@ import { refuseExported } from './switch.js';
 import { admitUserInput, type CoalescePolicy } from './coalesce.js';
 import type { ChannelOptions } from './channel.js';
 import { enablePush, promoteStaged, queueDelivery, resendUnknown, revokePush } from './delivery-routing.js';
-import type { WatchContext } from './rules/watches.js';
 import type { BotExecutionTemplate, ThreadProviderSelection } from './providers.js';
 import type {
   AgentMessageInput,
@@ -169,7 +168,6 @@ export interface BotOutcomeContext {
   readonly deliverPort: (state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>;
   readonly selectProviders: (state: CollaborationState, botId: string, now?: number) => ThreadProviderSelection<{ readonly key: string }>;
   readonly schedulerFacts: (s: LedgerState, thread: Thread) => ThreadRuntimeFacts;
-  readonly watchContext: () => WatchContext | undefined;
 }
 
 export function commitBotOutcomeInHost(
@@ -181,7 +179,6 @@ export function commitBotOutcomeInHost(
   tx: OutcomeTransaction,
 ): void {
   const committed = ctx.ledger.snapshot();
-  const watch = ctx.watchContext();
   // Settle this execution's observed duration/tokens before applying its outcome so root budget gates see this Turn's spend immediately (idempotent by taskId).
   const turn = state.turns[key];
   if (turn) {
@@ -211,9 +208,8 @@ export function commitBotOutcomeInHost(
         rootBudget: ctx.rootBudget,
       }),
       threadRuntime: threadId => state.threads[threadId] && ctx.schedulerFacts(committed, state.threads[threadId]!),
-      validateDraft: (action, draft) => ctx.connector.validateDraft?.(action, draft),
+      validateDraft: (action, draft, botId) => ctx.connector.validateDraft?.(action, draft, botId),
       ...(ctx.matchStandingRule ? { matchStandingRule: ctx.matchStandingRule } : {}),
-      ...(watch ? { watch } : {}),
     },
   });
 }

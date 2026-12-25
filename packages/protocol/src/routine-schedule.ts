@@ -170,16 +170,3 @@ export function nextRoutineOccurrence(schedule: RoutineSchedule, now: number): n
   }
   return best - now <= ROUTINE_HORIZON_MS ? best : null;
 }
-
-/**
- * Zone helpers shared with the watch calendar (`watch.ts`, ADR-059 D4), so one
- * local-time resolution rule serves routines and watches. Module-internal: the
- * package root does not re-export them.
- */
-export function isKnownTimeZone(tz: unknown): tz is string {
-  try { checkTz(tz); return true; } catch (error) {
-    if (error instanceof ScheduleError) return false;
-    throw error;
-  }
-}
-export { localAsUtc as zonedWallClock, resolve as zonedInstant };

@@ -1,4 +1,4 @@
-import { WATCH_ROUTES, isWatchId } from '@byok-sdk/protocol/watch';
+import { WATCH_ROUTES, isWatchId } from '../contract.js';
 
 /**
  * The route table of a bound Worker (ADR-059 D6), read by both the Worker's

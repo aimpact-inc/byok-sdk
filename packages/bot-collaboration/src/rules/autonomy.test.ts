@@ -21,7 +21,7 @@ function setup(autonomy?: Autonomy, taskId = 'task', options: { thread?: 'main' 
     : mainThreadId('main');
   const turn = addTurn(state, { id: 't1', root: 't1', source: options.source ?? 'user', request: 'Work', botId: 'main', threadId,
     authority: options.authority ?? 'owner' });
-  state.schemas.t1 = outcomeSchema('main', state, turn, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
+  state.schemas.t1 = outcomeSchema('main', state, turn, ['default'], [], undefined, undefined, undefined, ['default']);
   const calls = { createRoutine: 0, updateRoutine: 0 };
   const published: string[] = [];
   const ports: OutcomePorts = {

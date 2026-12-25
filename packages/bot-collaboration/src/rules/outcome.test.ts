@@ -25,7 +25,7 @@ function setup(authority: 'owner' | 'bot', channel = true, thread: 'main' | 'own
     : mainThreadId(botId);
   const turn = addTurn(state, { id: 't1', root: 't1', source: 'user', request: 'Work', botId, threadId, authority });
   // Freeze a schema for owner authority on `main` (or normal executor role on `owner`), so authority checks are exercised at apply time.
-  state.schemas.t1 = outcomeSchema(botId, state, thread === 'main' ? { ...turn, authority: 'owner' } : turn, ['default'], [], undefined, undefined, undefined, undefined, ['default']);
+  state.schemas.t1 = outcomeSchema(botId, state, thread === 'main' ? { ...turn, authority: 'owner' } : turn, ['default'], [], undefined, undefined, undefined, ['default']);
   const log: string[] = [];
   const delivered: Array<{ key: string; text: string }> = [];
   const ports: OutcomePorts = {
