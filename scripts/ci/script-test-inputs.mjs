@@ -54,6 +54,10 @@ export const scriptTestInputs = Object.freeze({
     /^scripts\/api-surface\/(?:oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/,
     /^tsconfig\.json$/,
   ] },
+  'scripts/api-surface/check-api-surface.test.mjs': { install: true, inputs: [
+    /^api-surface\//,
+    /^scripts\/api-surface\/(?:check-api-surface\.mjs|public-name-map\.(?:mjs|tsv)|byok-rust-api\.tsv)$/,
+  ] },
   'scripts/api-surface/check-version-authority.test.mjs': { inputs: [
     /^scripts\/api-surface\/check-version-authority\.mjs$/,
   ] },

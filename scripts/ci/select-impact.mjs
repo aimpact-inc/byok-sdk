@@ -392,11 +392,14 @@ export const reviewedScripts = Object.freeze({
   'scripts/docs/device-setup.test.mjs': { tests: ['scripts/docs/device-setup.test.mjs'] },
   // #1387: the test imports acorn (module-scan.mjs), and install also selects the
   // build job that runs check:api-surface.
+  'scripts/api-surface/byok-rust-api.tsv': { tests: ['scripts/api-surface/check-api-surface.test.mjs'], install: true },
   'scripts/api-surface/check-api-surface.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs'], install: true },
   'scripts/api-surface/check-api-surface.test.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs'], install: true },
   'scripts/api-surface/entry-closure.mjs': { tests: ['scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['npm-release-pack'] },
   'scripts/api-surface/module-scan.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.test.mjs'], install: true, families: ['agent-memory-helper', 'dataplane', 'npm-release-pack', 'packed-examples', 'release-pack-migrate'] },
   'scripts/api-surface/entry-closure.test.mjs': { tests: ['scripts/api-surface/entry-closure.test.mjs'], install: true },
+  'scripts/api-surface/public-name-map.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs'], install: true },
+  'scripts/api-surface/public-name-map.tsv': { tests: ['scripts/api-surface/check-api-surface.test.mjs'], install: true },
   'scripts/api-surface/check-version-authority.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'] },
   'scripts/api-surface/check-version-authority.test.mjs': { tests: ['scripts/api-surface/check-version-authority.test.mjs'] },
   'scripts/release/beta-release.test.mjs': { tests: ['scripts/release/beta-release.test.mjs'] },
