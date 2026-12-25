@@ -413,6 +413,10 @@ export class Conversation {
     const ledger = new HostLedger(options.ledgerFile, personalHostLedgerTenant(options.productId), botLedgerOptions);
     const rawLedgerTransaction = ledger.transaction.bind(ledger);
     ledger.transaction = ((work, ...rest) => guardPhoneLedgerTransaction(() => rawLedgerTransaction(work, ...rest))) as typeof ledger.transaction;
+    const rawRowTransaction = ledger.rowTransaction.bind(ledger);
+    ledger.rowTransaction = ((work, ...rest) => guardPhoneLedgerTransaction(() => rawRowTransaction(work, ...rest))) as typeof ledger.rowTransaction;
+    const rawK4OpenTransaction = ledger.k4OpenTransaction.bind(ledger);
+    ledger.k4OpenTransaction = ((work, ...rest) => guardPhoneLedgerTransaction(() => rawK4OpenTransaction(work, ...rest))) as typeof ledger.k4OpenTransaction;
     let bot: BotCollaboration;
     try {
       bot = new BotCollaboration(options.server, ledger, {

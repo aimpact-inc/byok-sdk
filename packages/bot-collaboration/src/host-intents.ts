@@ -35,11 +35,18 @@ import { commandBots, type Command, type CommandPorts } from './rules/commands.j
 import { recordAskUser, type OutcomePorts } from './rules/outcome.js';
 import { hostMessageDisposition } from './rules/message.js';
 import { CommitConflict, commitInLedger, type CommitResult } from './commit.js';
+import {
+  admitsDeviceSlotFromRows,
+  admitsThreadSubmitFromRows,
+  deviceRefusalFromRows,
+  tryCommitK8RowCommand,
+  usesK8RowStore,
+} from './k8-row-ops.js';
 import { botOutcomePorts, IntentOutcomeError, outcomeFailure, routeTerminal, runHostIntentHandler } from './adapter-steps.js';
 import { admitDeviceSlot } from './rules/priority.js';
 import { dispatchRow } from './thread-scheduling.js';
 import { applyManagement, updateBot } from './team.js';
-import { admitBot, admitDevice } from './topology.js';
+import { admitBot, admitDevice, deviceRefusal } from './topology.js';
 import { refuseExported } from './switch.js';
 import { admitUserInput, type CoalescePolicy } from './coalesce.js';
 import type { ChannelOptions } from './channel.js';
@@ -109,6 +116,22 @@ export function commitOwnerCommand(
   command: Command,
   extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>,
 ): CommitResult {
+  if (!extra) {
+    const fast = tryCommitK8RowCommand(ledger, { scope: ledger.tenant, commandId, command }, (state, publish) => ({
+      now,
+      admit: next => admitCommand(state, next),
+      publish,
+      admitInput: (fields, options) => admitUserInput(state, fields, coalesce, now(), options),
+      contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
+      updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models()),
+      routes: {
+        enable: (conversation, channel, target, owner) => enablePush(state, conversation, channel, target, owner, now()).id,
+        revoke: routeId => revokePush(state, routeId, now()),
+        resend: deliveryId => resendUnknown(state, deliveryId, now()).id,
+      },
+    }));
+    if (fast.handled) return fast.result;
+  }
   return commitInLedger(ledger, { scope: ledger.tenant, commandId, command }, s => {
     const state = stateOf(s.application);
     return {
@@ -391,7 +414,31 @@ export async function failStuckIntentInHost(
   await process();
 }
 
-export function admitsThreadSubmit(intent: Intent, ledger: LedgerState): boolean {
+function readBareCollaboration(ledger: HostLedger): CollaborationState {
+  const raw = ledger.readRows(tx => tx.loadRow('k4.application', 'collaboration'));
+  return raw ? stateOf({ collaboration: JSON.parse(raw.value) as Json }) : stateOf({});
+}
+
+/** #957: O(1) device-refusal admission check without mutating an open K4 state's empty `application`. */
+export function admitsDevice(intent: Intent, ledger: LedgerState, hostLedger?: HostLedger): boolean {
+  if (Object.hasOwn(ledger.application, 'collaboration')) {
+    return !deviceRefusal(stateOf(ledger.application), intent.execution.deviceId);
+  }
+  if (hostLedger) {
+    if (usesK8RowStore(hostLedger)) return !deviceRefusalFromRows(hostLedger, intent.execution.deviceId);
+    return !deviceRefusal(readBareCollaboration(hostLedger), intent.execution.deviceId);
+  }
+  return true;
+}
+
+export function admitsThreadSubmit(intent: Intent, ledger: LedgerState, hostLedger?: HostLedger): boolean {
+  if (!Object.hasOwn(ledger.application, 'collaboration') && hostLedger) {
+    if (usesK8RowStore(hostLedger)) return admitsThreadSubmitFromRows(hostLedger, intent, ledger);
+    const state = readBareCollaboration(hostLedger), turn = turnForIntent(state.turns, intent.key);
+    if (!turn?.threadId) return true;
+    return !Object.values(state.turns).some(previous => previous.threadId === turn.threadId && !previous.conclusion
+      && intentFor(ledger, previous.id)?.conclusion !== undefined);
+  }
   const state = stateOf(ledger.application), turn = turnForIntent(state.turns, intent.key);
   if (!turn?.threadId) return true;
   // K4 can select the next writer as soon as it has the previous terminal. K8 still has to synchronize that terminal.
@@ -400,7 +447,13 @@ export function admitsThreadSubmit(intent: Intent, ledger: LedgerState): boolean
 }
 
 /** The slot admission of one device (#1229 item 1): user-source work may take the last slot, other work may not. */
-export function admitsDeviceSlot(intent: Intent, state: LedgerState, deviceConcurrency: number): boolean {
+export function admitsDeviceSlot(intent: Intent, state: LedgerState, deviceConcurrency: number, hostLedger?: HostLedger): boolean {
+  if (!Object.hasOwn(state.application, 'collaboration') && hostLedger) {
+    if (usesK8RowStore(hostLedger)) return admitsDeviceSlotFromRows(hostLedger, intent, state, deviceConcurrency);
+    const collaboration = readBareCollaboration(hostLedger);
+    const rows = Object.values(state.intents).map(row => dispatchRow(state, collaboration, row));
+    return admitDeviceSlot(dispatchRow(state, collaboration, intent), rows, deviceConcurrency);
+  }
   const collaboration = stateOf(state.application);
   const rows = Object.values(state.intents).map(row => dispatchRow(state, collaboration, row));
   return admitDeviceSlot(dispatchRow(state, collaboration, intent), rows, deviceConcurrency);

@@ -460,10 +460,11 @@ it('ADR-058 D4: a run whose settle never committed ends as restart with the unkn
   const root = await bot.input('effect-before-crash', 'Send', { threadId });
   await finish(root, { confirmable_action: [{ action: 'send_message', summary: 'Send', draft: { text: 'hello' } }] });
   const card = Object.values(bot.snapshot().cards)[0]!;
-  const transaction = fixture.ledger.transaction.bind(fixture.ledger);
-  const fault = vi.spyOn(fixture.ledger, 'transaction').mockImplementation(apply => transaction((state, rows) => {
-    const value = apply(state, rows);
-    if (stateOf(state.application).cards[card.id]?.result !== undefined) throw new Error('result commit lost');
+  const rowTransaction = fixture.ledger.rowTransaction.bind(fixture.ledger);
+  const fault = vi.spyOn(fixture.ledger, 'rowTransaction').mockImplementation(apply => rowTransaction(tx => {
+    const value = apply(tx);
+    const cardRow = tx.loadRow('k8.card', card.id);
+    if (cardRow && (JSON.parse(cardRow.value) as { result?: unknown }).result !== undefined) throw new Error('result commit lost');
     return value;
   }));
   await bot.decide(card.id, 'confirmed');

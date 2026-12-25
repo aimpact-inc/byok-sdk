@@ -78,6 +78,8 @@ export interface ApplicationRowCodec {
     readonly areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>;
     readonly remaining: Record<string, Json>;
   };
+  /** Optional secondary `extension_places` indexes derived purely from one row's `(area, key, body)`. */
+  placesOf?(area: string, key: string, body: string): readonly RowPlace[];
 }
 
 export interface HostLedgerOptions {
@@ -202,6 +204,7 @@ export interface HostRowTransaction {
   ): WakingRow[];
   checkRow(check: RowCheck): void;
   putRow(row: RowChange): void;
+  deleteRow(area: string, key: string): boolean;
   /** Writes a K4 projection outbox row in this same transaction (triggers `onOutbox` hints after COMMIT). */
   publishProjection(id: string, value: Json): void;
   readonly rows: ApplicationRows;
@@ -422,6 +425,11 @@ function intentPlaces(intent: Intent): RowPlace[] {
   return places;
 }
 
+function occurrencePlaces(occurrence: Occurrence): RowPlace[] {
+  if (occurrence.conclusion) return [];
+  return [{ index: 'open', group: '', at: 0n }];
+}
+
 function outboxPlacesFor(db: DatabaseSync, tenant: string, key: string, row: Outbox): RowPlace[] {
   const existing = db.prepare(
     `SELECT at FROM extension_places
@@ -625,11 +633,12 @@ function readCodecAreas(
 function diffCodecAreas(
   db: DatabaseSync,
   tenant: string,
-  areaPrefix: string,
+  codec: ApplicationRowCodec,
   beforeRaw: Map<string, Map<string, { body: string; ord: bigint }>>,
   afterAreas: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
   metrics?: ExtensionRowMetrics,
 ): void {
+  const { areaPrefix, placesOf } = codec;
   for (const [area, entries] of afterAreas) {
     if (!area.startsWith(areaPrefix)) {
       throw new Error(`ApplicationRowCodec area ${area} must start with ${areaPrefix}`);
@@ -643,6 +652,7 @@ function diffCodecAreas(
       const ord = prev !== undefined && prev.ord > maxOrd ? prev.ord : maxOrd + 1n;
       maxOrd = ord;
       if (prev !== undefined && prev.body === entry.body && prev.ord === ord) continue;
+      const extraPlaces = placesOf ? placesOf(area, entry.key, entry.body) : [];
       upsertManagedRow(
         db,
         tenant,
@@ -650,7 +660,7 @@ function diffCodecAreas(
         entry.key,
         entry.body,
         null,
-        [{ index: 'ord', group: '', at: ord }],
+        [{ index: 'ord', group: '', at: ord }, ...extraPlaces],
         metrics,
       );
     }
@@ -681,6 +691,8 @@ export class HostLedger {
   readonly compactVeto?: CompactVeto;
   /** The `host_store_format` rows of this ledger by owner: `k4` and each expected format. */
   readonly formats: Readonly<Record<string, number>>;
+  /** Area prefix of the registered `ApplicationRowCodec` (e.g. `'k8.'`), or `undefined` when none is registered. */
+  readonly applicationAreaPrefix: string | undefined;
   /** Unified row-based extension store sharing this SQLite database. */
   readonly extensionRows: SqliteExtensionRowStore;
   /** Unified row-based Run + Queue + Extension store sharing this SQLite database. */
@@ -717,6 +729,7 @@ export class HostLedger {
       }
       this.applicationCodec = options.applicationCodec;
     }
+    this.applicationAreaPrefix = this.applicationCodec?.areaPrefix;
     this.metrics = options.rowMetrics;
     const formats = this.formats = expectedFormats(options.expectedFormats);
     readSqliteFileUnchanged(filename, (db) => admitFormat(db, formats));
@@ -831,6 +844,401 @@ export class HostLedger {
   routines(): Routine[] {
     const { map } = readAreaMap<Routine>(this.db, this.tenant, AREA_ROUTINE, this.metrics);
     return Object.values(map);
+  }
+
+  /** O(open occurrences) indexed read using `extension_places` (`index = 'open'`). */
+  openOccurrences(): Occurrence[] {
+    const places = readPlacesFromDb(this.db, this.#tenantId, AREA_OCCURRENCE, 'open', '', { limit: 100_000 }, this.metrics);
+    if (places.length === 0) return [];
+    const loaded = loadRowsFromDb(
+      this.db,
+      this.#tenantId,
+      places.map((p) => ({ area: AREA_OCCURRENCE, key: p.key })),
+      this.metrics,
+    );
+    const result: Occurrence[] = [];
+    for (const p of places) {
+      const entry = loaded.get(`${AREA_OCCURRENCE}\0${p.key}`);
+      if (entry !== undefined) result.push(JSON.parse(entry.value) as Occurrence);
+    }
+    return result;
+  }
+
+  /**
+   * Executes a read-only O(1)/O(open) query directly against the row tables without scanning settled history.
+   */
+  readRows<T>(
+    apply: (tx: Pick<HostRowTransaction, 'db' | 'tenant' | 'loadRow' | 'loadRows' | 'places' | 'countPlaces' | 'wakingRows' | 'rows'>) => T,
+  ): T {
+    if (!this.db.isOpen) this.db.prepare('SELECT 1 FROM extension_rows LIMIT 1');
+    const inTx = this.db.isTransaction;
+    if (!inTx) this.db.exec('BEGIN');
+    const port = this.#openApplicationRows();
+    let open = true;
+    const assertOpen = () => {
+      if (!open) throw new Error('The row read transaction is closed');
+    };
+    const tx = Object.freeze({
+      db: this.db,
+      tenant: this.#tenantId,
+      loadRow: (area: string, key: string) => {
+        assertOpen();
+        return loadRowFromDb(this.db, this.#tenantId, area, key, this.metrics);
+      },
+      loadRows: (keys: readonly RowKey[]) => {
+        assertOpen();
+        return loadRowsFromDb(this.db, this.#tenantId, keys, this.metrics);
+      },
+      places: (
+        area: string,
+        index: string,
+        group: string,
+        options?: { readonly after?: { readonly at: bigint; readonly key: string }; readonly limit?: number },
+      ) => {
+        assertOpen();
+        return readPlacesFromDb(this.db, this.#tenantId, area, index, group, options, this.metrics);
+      },
+      countPlaces: (
+        area: string,
+        index: string,
+        group: string,
+        options?: { readonly upTo?: { readonly at: bigint; readonly key: string } },
+      ) => {
+        assertOpen();
+        return countPlacesFromDb(this.db, this.#tenantId, area, index, group, options, this.metrics);
+      },
+      wakingRows: (area: string, until: bigint, options?: { readonly after?: WakingRow; readonly limit?: number }) => {
+        assertOpen();
+        return readWakingRowsFromDb(this.db, area, until, options, this.metrics);
+      },
+      rows: port.rows,
+    });
+    try {
+      const result = apply(tx);
+      if (!inTx) this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      if (!inTx && this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw error;
+    } finally {
+      open = false;
+      port.close();
+    }
+  }
+
+  /**
+   * O(open) snapshot of K4 runtime state (`k4.meta`, open intents, executions of open intents,
+   * routines, open occurrences, and open outbox rows). Never scans settled history or application rows.
+   */
+  k4OpenSnapshot(): LedgerState {
+    if (!this.db.isOpen) this.db.prepare('SELECT 1 FROM extension_rows LIMIT 1');
+    const inTx = this.db.isTransaction;
+    if (!inTx) this.db.exec('BEGIN');
+    try {
+      const state = this.#readK4OpenState().state;
+      if (!inTx) this.db.exec('COMMIT');
+      return state;
+    } catch (error) {
+      if (!inTx && this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  #readK4OpenState(extraIntentIds: readonly string[] = []): {
+    state: LedgerState;
+    metaRaw: string;
+    intentsRaw: Map<string, { body: string; ord: bigint }>;
+    executionsRaw: Map<string, { body: string; ord: bigint }>;
+    routinesRaw: Map<string, { body: string; ord: bigint }>;
+    occurrencesRaw: Map<string, { body: string; ord: bigint }>;
+    outboxRaw: Map<string, { body: string; ord: bigint }>;
+  } {
+    const s = sqlOf(this.db);
+    const metaRow = s.selectRow.get(this.tenant, AREA_META, META_KEY) as { body: string } | undefined;
+    if (this.metrics) this.metrics.rowsRead += 1;
+    if (metaRow === undefined) throw new Error('Missing Host ledger');
+    const meta = JSON.parse(metaRow.body) as StoredMeta;
+
+    const readOrd = (area: string, key: string): bigint => {
+      const stmt = this.db.prepare(
+        `SELECT at FROM extension_places WHERE tenant_id = ? AND area = ? AND key = ? AND name = 'ord' AND grp = ''`,
+      );
+      stmt.setReadBigInts(true);
+      const found = stmt.get(this.tenant, area, key) as { at: bigint } | undefined;
+      return found?.at ?? 0n;
+    };
+
+    const outbox = readAreaMap<Outbox>(this.db, this.tenant, AREA_OUTBOX, this.metrics);
+    const intentPlacesList = readPlacesFromDb(this.db, this.#tenantId, AREA_INTENT, 'open', '', { limit: 100_000 }, this.metrics);
+    const intentKeySet = new Set<string>(intentPlacesList.map(p => p.key));
+    for (const row of Object.values(outbox.map)) {
+      if (row.kind === 'intent') intentKeySet.add(row.intentId);
+    }
+    for (const id of extraIntentIds) intentKeySet.add(id);
+    const intents: Record<string, Intent> = {};
+    const intentsRaw = new Map<string, { body: string; ord: bigint }>();
+    const executionKeys: RowKey[] = [];
+    if (intentKeySet.size > 0) {
+      const loaded = loadRowsFromDb(
+        this.db,
+        this.#tenantId,
+        [...intentKeySet].map(key => ({ area: AREA_INTENT, key })),
+        this.metrics,
+      );
+      for (const key of intentKeySet) {
+        const entry = loaded.get(`${AREA_INTENT}\0${key}`);
+        if (entry === undefined) continue;
+        const intent = JSON.parse(entry.value) as Intent;
+        intents[key] = intent;
+        intentsRaw.set(key, { body: entry.value, ord: readOrd(AREA_INTENT, key) });
+        for (let gen = 0; gen <= intent.generation; gen++) {
+          executionKeys.push({ area: AREA_EXECUTION, key: taskId(intent.key, gen) });
+        }
+      }
+    }
+
+    const executions: Record<string, Execution> = {};
+    const executionsRaw = new Map<string, { body: string; ord: bigint }>();
+    if (executionKeys.length > 0) {
+      const loaded = loadRowsFromDb(this.db, this.#tenantId, executionKeys, this.metrics);
+      for (const k of executionKeys) {
+        const entry = loaded.get(`${AREA_EXECUTION}\0${k.key}`);
+        if (entry === undefined) continue;
+        executions[k.key] = JSON.parse(entry.value) as Execution;
+        executionsRaw.set(k.key, { body: entry.value, ord: readOrd(AREA_EXECUTION, k.key) });
+      }
+    }
+
+    const routines = readAreaMap<Routine>(this.db, this.tenant, AREA_ROUTINE, this.metrics);
+    const occPlacesList = readPlacesFromDb(this.db, this.#tenantId, AREA_OCCURRENCE, 'open', '', { limit: 100_000 }, this.metrics);
+    const occurrences: Record<string, Occurrence> = {};
+    const occurrencesRaw = new Map<string, { body: string; ord: bigint }>();
+    if (occPlacesList.length > 0) {
+      const loaded = loadRowsFromDb(
+        this.db,
+        this.#tenantId,
+        occPlacesList.map(p => ({ area: AREA_OCCURRENCE, key: p.key })),
+        this.metrics,
+      );
+      for (const p of occPlacesList) {
+        const entry = loaded.get(`${AREA_OCCURRENCE}\0${p.key}`);
+        if (entry === undefined) continue;
+        occurrences[p.key] = JSON.parse(entry.value) as Occurrence;
+        occurrencesRaw.set(p.key, { body: entry.value, ord: readOrd(AREA_OCCURRENCE, p.key) });
+      }
+    }
+
+    const state: LedgerState = {
+      sequence: meta.sequence,
+      scanSequence: meta.scanSequence,
+      ...(meta.memory === undefined ? {} : { memory: meta.memory }),
+      ...(meta.ignoredWakes === undefined ? {} : { ignoredWakes: meta.ignoredWakes }),
+      intents,
+      executions,
+      routines: routines.map,
+      occurrences,
+      slots: {},
+      outbox: outbox.map,
+      applied: {},
+      application: {},
+      scanWake: meta.scanWake,
+    };
+    return {
+      state,
+      metaRaw: metaRow.body,
+      intentsRaw,
+      executionsRaw,
+      routinesRaw: routines.raw,
+      occurrencesRaw,
+      outboxRaw: outbox.raw,
+    };
+  }
+
+  /**
+   * Synchronous O(open) K4 transaction operating only on `k4.meta`, open intents, executions of open
+   * intents, routines, open occurrences, and open outbox rows, plus direct `HostRowTransaction` access
+   * for any caller-selected application rows. Never scans settled history!
+   */
+  k4OpenTransaction<T>(
+    apply: (state: LedgerState, tx: HostRowTransaction) => T,
+    options?: { readonly extraIntentIds?: readonly string[] },
+  ): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    let result: T;
+    let addedProjection = false;
+    const port = this.#openApplicationRows();
+    let open = true;
+    const assertOpen = () => {
+      if (!open) throw new Error('The k4 open transaction is closed');
+    };
+    const nextOrdOf = (area: string): bigint => {
+      const stmt = this.db.prepare(
+        `SELECT COALESCE(MAX(at), -1) AS max_at FROM extension_places WHERE tenant_id = ? AND area = ? AND name = 'ord' AND grp = ''`,
+      );
+      stmt.setReadBigInts(true);
+      const found = stmt.get(this.tenant, area) as { max_at: bigint } | undefined;
+      return (found?.max_at ?? -1n) + 1n;
+    };
+    const persistPartialMap = <V>(
+      area: string,
+      beforeRaw: Map<string, { body: string; ord: bigint }>,
+      afterMap: Record<string, V>,
+      placesFor?: (value: V, key: string) => readonly RowPlace[],
+    ): boolean => {
+      let mutated = false;
+      let nextOrd: bigint | undefined;
+      for (const [key, value] of Object.entries(afterMap)) {
+        const body = JSON.stringify(value);
+        const prev = beforeRaw.get(key);
+        if (prev !== undefined && prev.body === body) continue;
+        mutated = true;
+        const ord = prev !== undefined ? prev.ord : (nextOrd = nextOrd === undefined ? nextOrdOf(area) : nextOrd + 1n);
+        const extraPlaces = placesFor ? placesFor(value, key) : [];
+        upsertManagedRow(
+          this.db,
+          this.tenant,
+          area,
+          key,
+          body,
+          null,
+          [{ index: 'ord', group: '', at: ord }, ...extraPlaces],
+          this.metrics,
+        );
+      }
+      for (const key of beforeRaw.keys()) {
+        if (Object.hasOwn(afterMap, key)) continue;
+        mutated = true;
+        deleteManagedRow(this.db, this.tenant, area, key, this.metrics);
+      }
+      return mutated;
+    };
+    try {
+      const loaded = this.#readK4OpenState(options?.extraIntentIds);
+      const { state } = loaded;
+      const existingIntents = new Set(Object.keys(state.intents));
+      const priorOutbox = new Set(Object.keys(state.outbox));
+      const beforeUsage = this.projectionLimits
+        ? projectionUsageFromOutbox(Object.entries(state.outbox))
+        : undefined;
+      const tx: HostRowTransaction = Object.freeze<HostRowTransaction>({
+        db: this.db,
+        tenant: this.#tenantId,
+        loadRow: (area, key) => {
+          assertOpen();
+          return loadRowFromDb(this.db, this.#tenantId, area, key, this.metrics);
+        },
+        loadRows: (keys) => {
+          assertOpen();
+          return loadRowsFromDb(this.db, this.#tenantId, keys, this.metrics);
+        },
+        places: (area, index, group, opts) => {
+          assertOpen();
+          return readPlacesFromDb(this.db, this.#tenantId, area, index, group, opts, this.metrics);
+        },
+        countPlaces: (area, index, group, opts) => {
+          assertOpen();
+          return countPlacesFromDb(this.db, this.#tenantId, area, index, group, opts, this.metrics);
+        },
+        wakingRows: (area, until, opts) => {
+          assertOpen();
+          return readWakingRowsFromDb(this.db, area, until, opts, this.metrics);
+        },
+        checkRow: (check) => {
+          assertOpen();
+          validateRunCommit({ runs: [], checks: [check], rows: [] });
+          checkRowInTx(this.db, this.#tenantId, check, this.metrics);
+        },
+        putRow: (row) => {
+          assertOpen();
+          validateRunCommit({ runs: [], checks: [], rows: [row] });
+          putRowInTx(this.db, this.#tenantId, row, this.metrics);
+        },
+        deleteRow: (area, key) => {
+          assertOpen();
+          return deleteManagedRow(this.db, this.tenant, area, key, this.metrics);
+        },
+        publishProjection: (id, value) => {
+          assertOpen();
+          const key = `projection:${hash(id)}`;
+          const prior = state.outbox[key];
+          state.outbox[key] = {
+            kind: 'projection',
+            id,
+            value: structuredClone(value),
+            ...(prior?.kind === 'projection' && prior.lastError !== undefined ? { lastError: prior.lastError } : {}),
+          };
+        },
+        rows: port.rows,
+      });
+      try {
+        result = apply(state, tx);
+      } finally {
+        open = false;
+        port.close();
+      }
+      if (result && typeof (result as { then?: unknown }).then === 'function') {
+        throw new Error('Host transactions must be synchronous');
+      }
+      const retiredCheck = this.db.prepare(
+        `SELECT 1 FROM extension_rows WHERE tenant_id = ? AND area = '${AREA_RETIRED}' AND key = ?`,
+      );
+      for (const [id, intent] of Object.entries(state.intents)) {
+        if (existingIntents.has(id)) continue;
+        if (
+          retiredCheck.get(this.tenant, retiredKey('intent', id))
+          || (isOccurrenceIntentKey(intent.key)
+            && (intent.key !== occurrenceIntentKey(intent.occurrence!)
+              || state.occurrences[intent.occurrence!]?.intentId !== id))
+        ) {
+          throw new RetiredIntentIdentityError();
+        }
+      }
+      if (this.projectionLimits && beforeUsage) {
+        const afterUsage = projectionUsageFromOutbox(Object.entries(state.outbox));
+        const countLimit = this.projectionLimits.maxCount ?? Infinity;
+        const byteLimit = this.projectionLimits.maxBytes ?? Infinity;
+        const recovering = beforeUsage.count > countLimit || beforeUsage.bytes > byteLimit;
+        if (recovering ? afterUsage.count > beforeUsage.count || afterUsage.bytes > beforeUsage.bytes
+          : afterUsage.count > countLimit || afterUsage.bytes > byteLimit) {
+          throw new OutboxFullError();
+        }
+      }
+
+      const nextMeta: StoredMeta = {
+        sequence: state.sequence,
+        scanSequence: state.scanSequence,
+        scanWake: state.scanWake,
+        ...(state.ignoredWakes === undefined ? {} : { ignoredWakes: state.ignoredWakes }),
+        ...(state.memory === undefined ? {} : { memory: state.memory }),
+      };
+      const metaRawAfter = JSON.stringify(nextMeta);
+      if (metaRawAfter !== loaded.metaRaw) {
+        upsertManagedRow(this.db, this.tenant, AREA_META, META_KEY, metaRawAfter, null, [], this.metrics);
+      }
+      persistPartialMap(AREA_INTENT, loaded.intentsRaw, state.intents, intentPlaces);
+      persistPartialMap(AREA_EXECUTION, loaded.executionsRaw, state.executions);
+      diffAndPersistMap(this.db, this.tenant, AREA_ROUTINE, loaded.routinesRaw, state.routines, undefined, this.metrics);
+      persistPartialMap(AREA_OCCURRENCE, loaded.occurrencesRaw, state.occurrences, occurrencePlaces);
+      const outboxChanged = diffAndPersistMap(
+        this.db,
+        this.tenant,
+        AREA_OUTBOX,
+        loaded.outboxRaw,
+        state.outbox,
+        (value, key) => outboxPlacesFor(this.db, this.tenant, key, value),
+        this.metrics,
+      );
+      if (outboxChanged) {
+        addedProjection = Object.entries(state.outbox).some(([key, row]) => row.kind === 'projection' && !priorOutbox.has(key));
+      }
+      result = structuredClone(result);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw error;
+    }
+    if (addedProjection) this.#notifyOutboxListeners();
+    return result;
   }
 
   /** O(1) read of projection outbox usage using the `kind = 'projection'` index. */
@@ -964,6 +1372,10 @@ export class HostLedger {
         validateRunCommit({ runs: [], checks: [], rows: [row] });
         putRowInTx(this.db, this.#tenantId, row, this.metrics);
       },
+      deleteRow: (area, key) => {
+        assertOpen();
+        return deleteManagedRow(this.db, this.tenant, area, key, this.metrics);
+      },
       publishProjection: (id, value) => {
         assertOpen();
         const key = `projection:${hash(id)}`;
@@ -1087,7 +1499,7 @@ export class HostLedger {
       diffAndPersistMap(this.db, this.tenant, AREA_INTENT, loaded.intentsRaw, state.intents, intentPlaces, this.metrics);
       diffAndPersistMap(this.db, this.tenant, AREA_EXECUTION, loaded.executionsRaw, state.executions, undefined, this.metrics);
       diffAndPersistMap(this.db, this.tenant, AREA_ROUTINE, loaded.routinesRaw, state.routines, undefined, this.metrics);
-      diffAndPersistMap(this.db, this.tenant, AREA_OCCURRENCE, loaded.occurrencesRaw, state.occurrences, undefined, this.metrics);
+      diffAndPersistMap(this.db, this.tenant, AREA_OCCURRENCE, loaded.occurrencesRaw, state.occurrences, occurrencePlaces, this.metrics);
       diffAndPersistMap(this.db, this.tenant, AREA_SLOT, loaded.slotsRaw, state.slots, undefined, this.metrics);
       const outboxChanged = diffAndPersistMap(
         this.db,
@@ -1104,7 +1516,7 @@ export class HostLedger {
         diffCodecAreas(
           this.db,
           this.tenant,
-          this.applicationCodec.areaPrefix,
+          this.applicationCodec,
           loaded.codecRaw ?? new Map(),
           encoded.areas,
           this.metrics,
@@ -1590,7 +2002,7 @@ export class HostLedger {
       persistOrdered(AREA_APPLIED, body.applied);
       if (this.applicationCodec) {
         const encoded = this.applicationCodec.write(body.application);
-        diffCodecAreas(this.db, this.tenant, this.applicationCodec.areaPrefix, new Map(), encoded.areas, this.metrics);
+        diffCodecAreas(this.db, this.tenant, this.applicationCodec, new Map(), encoded.areas, this.metrics);
         persistOrdered(AREA_APPLICATION, encoded.remaining);
       } else {
         persistOrdered(AREA_APPLICATION, body.application);

@@ -26,7 +26,8 @@ import { DEVICE_CONCURRENCY } from './rules/priority.js';
 import { addBot, applyModels, composeBotExecution } from './team.js';
 import { botCompactVeto, K8_FORMAT } from './compaction.js';
 import { HISTORY_MAX_BYTES, HISTORY_MAX_ITEMS } from './rules/history.js';
-import { admitBot, checkTopology, deviceRefusal } from './topology.js';
+import { admitBot, checkTopology } from './topology.js';
+import { admitsDevice } from './host-intents.js';
 import { checkSwitchRecords, refuseExported } from './switch.js';
 import { coalescePolicy, type CoalescePolicy } from './coalesce.js';
 import { verified, type Principal } from './channel.js';
@@ -285,7 +286,7 @@ export function createHostExecutionCore(
     onSettled: () => cb.onSettled(),
     // #957: K4 sends nothing to a device that is frozen or owned by H: not the timer drain, not a `bot.core` call.
     // #1229: the Host also reserves one slot of each device for main-thread work.
-    admitSubmit: (intent, state) => !deviceRefusal(stateOf(state.application as LedgerState['application']), intent.execution.deviceId)
+    admitSubmit: (intent, state) => admitsDevice(intent, state, ledger)
       && cb.admitsThreadSubmit(intent, state) && cb.admitsDeviceSlot(intent, state),
     // #2334: a dream that no device has claimed yields to user input of its Bot.
     yieldUnclaimed: (state, intent) => dreamYield(stateOf(state.application as LedgerState['application']), intent.key),

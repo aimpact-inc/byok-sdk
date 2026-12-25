@@ -438,19 +438,19 @@ export class HostExecutionCore {
     this.assertOpen();
     this.again = true;
     if (this.draining) return this.draining;
-    const initialState = this.options.onSettled ? this.ledger.snapshot() : undefined;
-    const concluded = this.concluded(initialState);
+    const initialState = this.ledger.k4OpenSnapshot();
+    const openBefore = this.options.onSettled ? new Set(Object.keys(initialState.intents)) : undefined;
     this.draining = (async () => {
-      let nextState = initialState;
+      let nextState: LedgerState | undefined = initialState;
       do { this.again = false; await this.scan(nextState); nextState = undefined; } while (this.again && !this.stopped);
     })().finally(() => {
       this.draining = undefined;
-      const finalState = this.stopped ? undefined : this.ledger.snapshot();
+      const finalState = this.stopped ? undefined : this.ledger.k4OpenSnapshot();
       this.armScheduleRetry(finalState);
       this.armWakeRetry(finalState);
       this.armLiveScan(finalState);
       this.armCancelProbe(finalState);
-      this.noticeSettled(concluded, finalState);
+      this.noticeSettled(openBefore, finalState);
       if (this.again && !this.stopped) return this.drain();
     });
     return this.draining;
@@ -464,15 +464,12 @@ export class HostExecutionCore {
     await Promise.all([this.draining, this.eventPump, this.cancelProbing,
       ...(this.outboxContext.getStore() ? [] : [this.outboxNotifying])]);
   }
-  /** The concluded intent ids before one drain cycle. Only read when a Host takes `onSettled`. */
-  private concluded(state?: LedgerState): Set<string> | undefined {
-    if (!this.options.onSettled) return undefined;
-    return new Set(Object.values((state ?? this.ledger.snapshot()).intents).flatMap(intent => intent.conclusion ? [intent.id] : []));
-  }
-  private noticeSettled(before: Set<string> | undefined, state?: LedgerState): void {
-    if (!before || this.stopped) return;
+  /** Fires `onSettled` when any previously open intent concluded during this drain cycle. */
+  private noticeSettled(openBefore: Set<string> | undefined, state?: LedgerState): void {
+    if (!openBefore || openBefore.size === 0 || this.stopped) return;
     try {
-      if (Object.values((state ?? this.ledger.snapshot()).intents).some(intent => intent.conclusion && !before.has(intent.id))) this.options.onSettled?.();
+      const openAfter = new Set(Object.keys((state ?? this.ledger.k4OpenSnapshot()).intents));
+      if ([...openBefore].some(id => !openAfter.has(id))) this.options.onSettled?.();
     } catch { /* A hint cannot change the drain result or roll back committed state. */ }
   }
   private notifyOutbox(): void {
@@ -513,7 +510,7 @@ export class HostExecutionCore {
   private armLiveScan(state?: LedgerState): void {
     clearTimeout(this.liveScanTimer);
     if (this.stopped || !this.eventsActive) return;
-    const currentState = state ?? this.ledger.snapshot();
+    const currentState = state ?? this.ledger.k4OpenSnapshot();
     const current = new Map(Object.values(currentState.intents).filter(intent => !intent.conclusion && intent.phase === 'inflight').map(intent => [intent.taskId, intent]));
     for (const taskId of this.liveTasks) if (!current.has(taskId)) this.liveTasks.delete(taskId);
     if (!this.liveTasks.size) return;
@@ -530,7 +527,7 @@ export class HostExecutionCore {
   private armCancelProbe(state?: LedgerState): void {
     clearTimeout(this.cancelProbeTimer);
     if (this.stopped || this.cancelProbing) return;
-    const currentState = state ?? this.ledger.snapshot();
+    const currentState = state ?? this.ledger.k4OpenSnapshot();
     const waiting = new Set(Object.values(currentState.intents)
       .filter(intent => !intent.conclusion && intent.cancelReason && intent.phase === 'inflight').map(intent => intent.taskId));
     for (const taskId of this.cancelProbes.keys()) if (!waiting.has(taskId)) this.cancelProbes.delete(taskId);
@@ -563,37 +560,37 @@ export class HostExecutionCore {
   private assertOpen(): void { if (this.stopped) throw new Error('Host core is closed'); }
 
   private async scan(initialState?: LedgerState): Promise<void> {
-    let state = initialState ?? this.ledger.snapshot();
+    let state = initialState ?? this.ledger.k4OpenSnapshot();
     const retryNow = this.now();
     if (Object.values(state.routines).some(routine => routine.status === 'schedule_retrying' && (routine.scheduleRetryAt ?? 0) <= retryNow)) {
-      this.ledger.transaction(draft => {
+      this.ledger.k4OpenTransaction(draft => {
         for (const routine of Object.values(draft.routines)) {
           if (routine.status === 'schedule_retrying' && (routine.scheduleRetryAt ?? 0) <= this.now()) scheduleNext(draft, routine, this.now());
         }
       });
-      state = this.ledger.snapshot();
+      state = this.ledger.k4OpenSnapshot();
     }
     const first = await this.flushWakes(undefined, state);
-    if (first.mutated) state = this.ledger.snapshot();
+    if (first.mutated) state = this.ledger.k4OpenSnapshot();
     const jobs = await this.runHostJobs(state);
-    if (jobs.mutated) state = this.ledger.snapshot();
+    if (jobs.mutated) state = this.ledger.k4OpenSnapshot();
     let capacityFailure: OutboxFullError | undefined;
     let stateStale = false;
     try {
       for (let pass = 0; pass < 100 && !this.stopped; pass++) {
-        if (pass > 0 || stateStale) { state = this.ledger.snapshot(); stateStale = false; }
+        if (pass > 0 || stateStale) { state = this.ledger.k4OpenSnapshot(); stateStale = false; }
         const expiryNow = this.now();
         if (Object.values(state.intents).some(intent =>
           (intent.phase === 'queued' || intent.phase === 'backoff')
           && queuedExpiry(intent, expiryNow) !== undefined)) {
-          this.ledger.transaction(draft => {
+          this.ledger.k4OpenTransaction(draft => {
             for (const intent of Object.values(draft.intents)) {
               if (intent.phase !== 'queued' && intent.phase !== 'backoff') continue;
               const conclusion = queuedExpiry(intent, this.now());
               if (conclusion) settle(draft, intent, conclusion);
             }
           });
-          state = this.ledger.snapshot();
+          state = this.ledger.k4OpenSnapshot();
         }
         const open: Intent[] = [];
         for (const row of Object.values(state.outbox)) {
@@ -601,7 +598,7 @@ export class HostExecutionCore {
         }
         let changed = false;
         for (const intent of fifoHeads(open)) {
-          if (stateStale) { state = this.ledger.snapshot(); stateStale = false; }
+          if (stateStale) { state = this.ledger.k4OpenSnapshot(); stateStale = false; }
           try {
             const reconciled = await this.reconcile(intent, state);
             changed = reconciled || changed;
@@ -618,10 +615,10 @@ export class HostExecutionCore {
       if (!(error instanceof OutboxFullError)) throw error;
       capacityFailure = error;
     }
-    if (stateStale) state = this.ledger.snapshot();
-    if (this.switchVersions(state)) state = this.ledger.snapshot();
+    if (stateStale) state = this.ledger.k4OpenSnapshot();
+    if (this.switchVersions(state)) state = this.ledger.k4OpenSnapshot();
     // A rejected settlement must still restore the durable scan consumed by this hook.
-    if (this.armScan(undefined, capacityFailure ? this.now() + this.reconcileMs : 0, state)) state = this.ledger.snapshot();
+    if (this.armScan(undefined, capacityFailure ? this.now() + this.reconcileMs : 0, state)) state = this.ledger.k4OpenSnapshot();
     const last = await this.flushWakes(first.failedKeys, state);
     const failures = [...first.failures, ...jobs.failures, ...last.failures];
     if (capacityFailure) {
@@ -637,12 +634,12 @@ export class HostExecutionCore {
   private async runHostJobs(snapshot?: LedgerState): Promise<{ failures: unknown[]; mutated: boolean }> {
     const failures: unknown[] = [];
     let mutated = false;
-    for (const [key, row] of Object.entries((snapshot ?? this.ledger.snapshot()).outbox)) {
+    for (const [key, row] of Object.entries((snapshot ?? this.ledger.k4OpenSnapshot()).outbox)) {
       if (this.stopped) break;
       if (row.kind !== 'host-job') continue;
       mutated = true;
       try {
-        const run = this.ledger.transaction(state => {
+        const run = this.ledger.k4OpenTransaction(state => {
           const occurrence = state.occurrences[row.occurrenceKey]!;
           const definition = state.routines[hash(occurrence.routineId)]!.definition;
           if (!definition.hostJob || !occurrence.job || occurrence.intentId || occurrence.conclusion) throw new Error('Invalid pending Host job');
@@ -656,7 +653,7 @@ export class HostExecutionCore {
         if (!result || !Object.hasOwn(result, 'summary')) throw new Error('Host job result requires a summary');
         validateJson(result.summary);
         const unsupported = result.execution !== undefined && this.options.hostJobExecution === 'fail';
-        this.ledger.transaction(state => {
+        this.ledger.k4OpenTransaction(state => {
           const occurrence = state.occurrences[row.occurrenceKey]!;
           occurrence.job!.summary = structuredClone(result.summary);
           if (result.execution !== undefined && !unsupported) promote(state, this.ledger.tenant, occurrence, result.execution);
@@ -683,8 +680,8 @@ export class HostExecutionCore {
   private switchVersions(snapshot?: LedgerState): boolean {
     const due = (state: LedgerState) => Object.values(state.routines)
       .filter(routine => versionSwitchDue(routine, Object.values(state.occurrences), this.now()));
-    if (!due(snapshot ?? this.ledger.snapshot()).length) return false;
-    this.ledger.transaction(state => { for (const routine of due(state)) switchVersion(state, routine, this.now(), this.nextTime); });
+    if (!due(snapshot ?? this.ledger.k4OpenSnapshot()).length) return false;
+    this.ledger.k4OpenTransaction(state => { for (const routine of due(state)) switchVersion(state, routine, this.now(), this.nextTime); });
     return true;
   }
   /**
@@ -693,7 +690,7 @@ export class HostExecutionCore {
    */
   private armWakeRetry(state?: LedgerState): void {
     if (this.stopped) return;
-    const failed = new Set(Object.entries((state ?? this.ledger.snapshot()).outbox)
+    const failed = new Set(Object.entries((state ?? this.ledger.k4OpenSnapshot()).outbox)
       .filter(([, row]) => (row.kind === 'schedule' || row.kind === 'cancel-wake') && row.lastError !== undefined).map(([key]) => key));
     for (const [key, retry] of this.wakeRetries) if (!failed.has(key)) { clearTimeout(retry.timer); this.wakeRetries.delete(key); }
     for (const key of failed) {
@@ -710,7 +707,7 @@ export class HostExecutionCore {
   private armScheduleRetry(state?: LedgerState): void {
     clearTimeout(this.scheduleRetryTimer);
     if (this.stopped) return;
-    const retries = Object.values((state ?? this.ledger.snapshot()).routines)
+    const retries = Object.values((state ?? this.ledger.k4OpenSnapshot()).routines)
       .filter(routine => routine.lifecycle === 'active' && routine.status === 'schedule_retrying' && routine.scheduleRetryAt !== undefined);
     if (!retries.length) return;
     const at = Math.min(...retries.map(routine => routine.scheduleRetryAt!));
@@ -719,7 +716,7 @@ export class HostExecutionCore {
     this.scheduleRetryTimer.unref?.();
   }
   private error(key: string, error: unknown): void {
-    this.ledger.transaction(state => {
+    this.ledger.k4OpenTransaction(state => {
       const row = state.outbox[key];
       if (row) row.lastError = String(error instanceof Error ? error.message : error).slice(0, 1024);
     });
@@ -728,12 +725,12 @@ export class HostExecutionCore {
     const failures: unknown[] = [];
     const failedKeys = new Set<string>();
     let mutated = false;
-    for (const [key, row] of Object.entries((snapshot ?? this.ledger.snapshot()).outbox)) {
+    for (const [key, row] of Object.entries((snapshot ?? this.ledger.k4OpenSnapshot()).outbox)) {
       if (skip.has(key) || row.kind !== 'schedule' && row.kind !== 'cancel-wake') continue;
       mutated = true;
       try {
         if (row.kind === 'schedule' && row.input.availableAt - this.now() > WAKE_HORIZON_MS) {
-          const deferred = this.ledger.transaction(state => {
+          const deferred = this.ledger.k4OpenTransaction(state => {
             const routine = Object.values(state.routines).find(routine => routine.next?.dedupKey === row.input.dedupKey);
             if (!routine) return false;
             scheduleNext(state, routine, this.now());
@@ -743,11 +740,11 @@ export class HostExecutionCore {
         }
         if (row.kind === 'schedule') await this.server.wakes.schedule(row.input);
         else await this.server.wakes.cancel(row.key);
-        this.ledger.transaction(state => { if (canonical(state.outbox[key]) === canonical(row)) delete state.outbox[key]; });
+        this.ledger.k4OpenTransaction(state => { if (canonical(state.outbox[key]) === canonical(row)) delete state.outbox[key]; });
       } catch (error) {
         if (row.kind === 'schedule' && error && typeof error === 'object' && 'code' in error && error.code === 'WAKE_AVAILABLE_AT_INVALID') {
           const lastError = { code: error.code, message: error instanceof Error ? error.message : String(error) };
-          const deferred = this.ledger.transaction(state => {
+          const deferred = this.ledger.k4OpenTransaction(state => {
             const routine = Object.values(state.routines).find(routine => routine.lifecycle === 'active' && routine.next?.dedupKey === row.input.dedupKey);
             if (!routine) return false;
             routine.lastError = lastError;
@@ -762,11 +759,11 @@ export class HostExecutionCore {
   }
   private armScan(readyAt?: number, notBefore = 0, snapshot?: LedgerState): boolean {
     const admits = (intent: Intent, state: LedgerState) => this.admits(intent, state);
-    const preview = snapshot ?? this.ledger.snapshot();
+    const preview = snapshot ?? this.ledger.k4OpenSnapshot();
     const previewNow = this.now();
     const previewDue = scanDue(preview, readyAt ?? previewNow + 1, notBefore, previewNow, this.reconcileMs, this.eventsActive, this.liveTasks, admits);
     if (scanWakeSatisfied(preview, previewDue, notBefore, previewNow)) return false;
-    this.ledger.transaction(state => {
+    this.ledger.k4OpenTransaction(state => {
       const now = this.now();
       const due = scanDue(state, readyAt ?? now + 1, notBefore, now, this.reconcileMs, this.eventsActive, this.liveTasks, admits);
       if (due === undefined) {
@@ -812,32 +809,34 @@ export class HostExecutionCore {
     return admitted;
   }
   private async submit(intent: Intent): Promise<boolean> {
-    const input = this.ledger.snapshot().executions[intent.taskId]!.input;
+    const input = this.ledger.getExecution(intent.taskId)!.input;
     try {
       const outcome = await submitFrozen(this.frozenPort(), input, () => {
-        const snapshot = this.ledger.snapshot(), latest = snapshot.intents[intent.id]!;
+        const snapshot = this.ledger.k4OpenSnapshot(), latest = snapshot.intents[intent.id] ?? this.ledger.getIntent(intent.id)!;
         if (latest.conclusion || latest.cancelReason) return false;
         if (this.now() >= latest.waitUntil) {
-          this.ledger.transaction(state => { state.intents[intent.id]!.cancelReason = 'expired'; });
+          this.ledger.k4OpenTransaction(state => { state.intents[intent.id]!.cancelReason = 'expired'; }, { extraIntentIds: [intent.id] });
           return false;
         }
         // The admission can change between the begin and the SDK call, so it is read again here.
         if (!this.admits(latest, snapshot)) return false;
         return true;
       });
-      if (outcome === 'delivered') this.ledger.transaction(state => { state.executions[intent.taskId]!.submission = 'delivered'; });
+      if (outcome === 'delivered') {
+        this.ledger.k4OpenTransaction(state => { state.executions[intent.taskId]!.submission = 'delivered'; }, { extraIntentIds: [intent.id] });
+      }
       return false;
     } catch (error) {
       if (!isInputImageRefError(error)) throw error;
       // Persist the refusal before reconciling any attempt left by an earlier submit. Recovery must never resubmit it.
-      this.ledger.transaction(state => { state.intents[intent.id]!.preparationError = error.code; });
+      this.ledger.k4OpenTransaction(state => { state.intents[intent.id]!.preparationError = error.code; }, { extraIntentIds: [intent.id] });
       return true;
     }
   }
   /** An earlier release could hold an intent for its Agent's memory. Nothing releases such a hold now, so it ends here. */
   private resumeMemoryBlocked(): void {
     if (!this.ledger.openIntents().some(intent => intent.phase === 'memory_blocked')) return;
-    this.ledger.transaction(state => {
+    this.ledger.k4OpenTransaction(state => {
       for (const intent of Object.values(state.intents)) {
         if (intent.phase !== 'memory_blocked') continue;
         intent.phase = intent.memoryBlocked!.resume;
@@ -848,7 +847,7 @@ export class HostExecutionCore {
     });
   }
   private begin(intent: Intent): Intent | undefined {
-    return this.ledger.transaction(state => {
+    return this.ledger.k4OpenTransaction(state => {
       const row = state.intents[intent.id]!;
       if (row.conclusion || row.cancelReason || this.now() >= row.waitUntil
         || this.now() >= (row.retryUntil ?? Infinity) || row.phase === 'inflight') return undefined;
@@ -869,7 +868,7 @@ export class HostExecutionCore {
       state.executions[row.taskId]!.submission = 'uncertain';
       if (row.occurrence) state.occurrences[row.occurrence]!.attempts = row.attempts;
       return row;
-    });
+    }, { extraIntentIds: [intent.id] });
   }
   private async reconcile(intent: Intent, snapshot?: LedgerState): Promise<boolean> {
     if (intent.phase === 'backoff' && this.now() < intent.notBefore) return false;
@@ -880,14 +879,14 @@ export class HostExecutionCore {
       await this.submit(intent);
       return true;
     }
-    const execution = (snapshot ?? this.ledger.snapshot()).executions[intent.taskId]!;
+    const execution = (snapshot ?? this.ledger.k4OpenSnapshot()).executions[intent.taskId] ?? this.ledger.getExecution(intent.taskId)!;
     await this.delivered(execution.input); // Verify the immutable input before accepting any later evidence.
     let terminal = await this.server.tasks.deviceTerminal(intent.taskId);
     const imageRefused = intent.preparationError === 'coordination_input_invalid';
     // Only an earlier observed claim removes the waiting deadline. A claim racing
     // this cancellation can be interrupted. This boundary was accepted by the owner.
     if (!terminal && !imageRefused && !intent.cancelReason && !execution.started && this.now() >= intent.waitUntil) {
-      this.ledger.transaction(state => { state.intents[intent.id]!.cancelReason = 'expired'; });
+      this.ledger.k4OpenTransaction(state => { state.intents[intent.id]!.cancelReason = 'expired'; }, { extraIntentIds: [intent.id] });
       intent.cancelReason = 'expired';
     }
     if (!terminal && !imageRefused && !intent.cancelReason && !execution.started && execution.submission === 'delivered') {
@@ -913,7 +912,7 @@ export class HostExecutionCore {
       } else {
         // No SDK attempt exists. The uncertain submit has finished, and this scan
         // is serialized with every Host submit. Never submit after this decision.
-        this.ledger.transaction(state => settle(state, state.intents[intent.id]!, stopped));
+        this.ledger.k4OpenTransaction(state => settle(state, state.intents[intent.id]!, stopped), { extraIntentIds: [intent.id] });
         return true;
       }
       terminal = await this.server.tasks.deviceTerminal(intent.taskId);
@@ -921,11 +920,11 @@ export class HostExecutionCore {
     const nextStarted = execution.started || isClaimed(attempt);
     const attemptChanged = !!attempt && canonical(execution.attempt) !== canonical(attempt);
     if (attemptChanged || nextStarted !== execution.started) {
-      this.ledger.transaction(state => {
+      this.ledger.k4OpenTransaction(state => {
         const row = state.executions[intent.taskId]!;
         if (attempt) row.attempt = attempt;
         if (isClaimed(attempt)) row.started = true;
-      });
+      }, { extraIntentIds: [intent.id] });
     }
     // An attempt that cloud settled itself (device revoked or superseded, task abandoned) carries its `terminalCause` and gets
     // no device terminal, claimed or not (#2335). An unclaimed Host cancellation stays in `cancel_requested` with `cancellation`
@@ -936,7 +935,7 @@ export class HostExecutionCore {
       (attempt?.status === 'cancelled' && !terminal && (attempt.terminalCause !== undefined || !isClaimed(attempt))) ||
       (unclaimedCancel && !terminal)
     ) {
-      this.ledger.transaction(state => settle(state, state.intents[intent.id]!, stopped));
+      this.ledger.k4OpenTransaction(state => settle(state, state.intents[intent.id]!, stopped), { extraIntentIds: [intent.id] });
       return true;
     }
     if (terminal) {

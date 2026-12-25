@@ -27,6 +27,7 @@ import { deviceRefusal } from './topology.js';
 import { recoverDelivery } from './delivery.js';
 import { threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type ProviderConfiguration, type ThreadProviderSelection } from './providers.js';
 import { inputCommandId, turnOf, valueOf } from './host-intents.js';
+import { readK8InputRoot, usesK8RowStore } from './k8-row-ops.js';
 import type { BotOptions } from './host.js';
 
 export interface HostCommandContext {
@@ -135,7 +136,12 @@ export async function closeHostThread(
 }
 
 export function readInputRoot(ledger: HostLedger, key: string, threadId: string): string | undefined {
-  const id = inputCommandId(key, threadId), commands = stateOf(ledger.snapshot().application).commands;
+  const id = inputCommandId(key, threadId);
+  if (usesK8RowStore(ledger)) {
+    const record = readK8InputRoot(ledger, id);
+    return record && turnOf(record.result);
+  }
+  const commands = stateOf(ledger.snapshot().application).commands;
   const record = commands && Object.hasOwn(commands, id) ? commands[id]
     : ledger.transaction((_, rows) => rows.get('commands', id) as CommandRecord | undefined);
   return record && turnOf(record.result);
@@ -192,9 +198,9 @@ export async function decideHostCard(
 }
 
 export function listHostRoutines(ledger: HostLedger, botId?: string): RoutineSummary[] {
-  const rows = ledger.snapshot().routines;
-  return botRoutines(Object.values(rows)).filter(routine => botId === undefined || routine.owner === botId).map(routine => {
-    const next = routine.lifecycle === 'completed' ? undefined : rows[hash(routine.id)]?.next?.availableAt;
+  const rows = ledger.routines();
+  return botRoutines(rows).filter(routine => botId === undefined || routine.owner === botId).map(routine => {
+    const next = routine.lifecycle === 'completed' ? undefined : rows.find(r => r.definition.id === routine.id)?.next?.availableAt;
     return { ...routine, threadId: routineThreadId(routine.owner, routine.id), ...(typeof next === 'number' ? { nextRunAt: next } : {}) };
   });
 }

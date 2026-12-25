@@ -537,7 +537,7 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
         ...(command.target === undefined ? {} : { target: command.target }),
         now: ports.now(),
       });
-      return accepted(rule.id);
+      return accepted(json(rule));
     }
     case 'revoke_rule':
       return accepted(revokeStoredStandingRule(state, command.ruleId, ports.now()));

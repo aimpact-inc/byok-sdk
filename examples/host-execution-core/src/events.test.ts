@@ -98,17 +98,26 @@ it('retains a failed callback outbox and re-notifies on recovery, then closes id
   host = await openHost({ onOutbox: () => { if (failing) throw new Error('offline Host'); notified(); } });
   let failed!: () => void;
   const failureCommitted = new Promise<void>(resolve => { failed = resolve; });
-  const ledger = host.ledger, transaction = ledger.transaction.bind(ledger);
+  const ledger = host.ledger, transaction = ledger.transaction.bind(ledger), k4OpenTransaction = ledger.k4OpenTransaction.bind(ledger);
+  const checkFailed = () => {
+    if (Object.values(ledger.snapshot().outbox).some(row => row.kind === 'projection' && row.lastError === 'offline Host')) failed();
+  };
   // Observe the actual error commit; callback entry alone precedes durable retry state.
   const writes = vi.spyOn(ledger, 'transaction').mockImplementation(apply => {
     const result = transaction(apply);
-    if (Object.values(ledger.snapshot().outbox).some(row => row.kind === 'projection' && row.lastError === 'offline Host')) failed();
+    checkFailed();
+    return result;
+  });
+  const openWrites = vi.spyOn(ledger, 'k4OpenTransaction').mockImplementation((apply, opts) => {
+    const result = k4OpenTransaction(apply, opts);
+    checkFailed();
     return result;
   });
   await host.core.enqueue(host.intent('callback'));
   (await running('callback')).finish({ text: 'callback' });
   await failureCommitted;
   writes.mockRestore();
+  openWrites.mockRestore();
   expect(Object.values(host.ledger.snapshot().outbox).find(row => row.kind === 'projection')?.lastError).toBe('offline Host');
   failing = false;
   await host.restartCore();

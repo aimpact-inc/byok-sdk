@@ -1,8 +1,151 @@
+import type { RowPlace } from '@byok-sdk/core';
 import type { ApplicationRowCodec, ApplicationRowEntry, Json } from '@byok-sdk/server/execution-core';
 
 const K8_AREA_PREFIX = 'k8.';
 const AREA_META = 'k8.meta';
 const FRAME_MAX_BYTES = 8192;
+/** Descending index base (`Number.MAX_SAFE_INTEGER`) so `ORDER BY at ASC LIMIT N` returns newest rows in O(N). */
+export const K8_DESC_BASE = 9_007_199_254_740_991n;
+
+function clampAt(value: unknown): bigint {
+  const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0;
+  if (n <= 0) return 0n;
+  if (n >= Number.MAX_SAFE_INTEGER) return K8_DESC_BASE;
+  return BigInt(n);
+}
+
+function validGroup(value: unknown): value is string {
+  return typeof value === 'string' && !value.includes('\0');
+}
+
+/**
+ * Single source of truth for secondary `extension_places` indexes on `k8.*` rows (shared by SQLite `HostLedger`
+ * and Postgres `HostedCollaborationStore`). Completed history rows carry zero `open`/`claimable`/`unknown`/`active`
+ * places so hot commands and due/open scans stay strictly O(1) / O(open) regardless of history size.
+ */
+export function k8RowPlaces(area: string, _key: string, body: string): readonly RowPlace[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return [];
+  }
+  if (!plain(value)) return [];
+  switch (area) {
+    case 'k8.thread': {
+      if (value.state !== 'open') return [];
+      const places: RowPlace[] = [{ index: 'open', group: '', at: 0n }];
+      if (validGroup(value.botId)) places.push({ index: 'by_bot_open', group: value.botId, at: 0n });
+      return places;
+    }
+    case 'k8.turn': {
+      const ord = clampAt(value.ordinal);
+      const places: RowPlace[] = [];
+      if (validGroup(value.threadId)) {
+        places.push({ index: 'by_thread_desc', group: value.threadId, at: K8_DESC_BASE - ord });
+      }
+      if (value.conclusion === undefined) {
+        places.push({ index: 'open', group: '', at: ord });
+        if (validGroup(value.threadId)) places.push({ index: 'open_by_thread', group: value.threadId, at: ord });
+      }
+      return places;
+    }
+    case 'k8.card': {
+      const places: RowPlace[] = [];
+      if (validGroup(value.turnId)) places.push({ index: 'by_turn', group: value.turnId, at: 0n });
+      const settled = value.result !== undefined || value.error !== undefined || value.outcome !== undefined;
+      if (value.state === 'pending' || (value.state === 'confirmed' && !settled)) {
+        places.push({ index: 'open', group: '', at: 0n });
+      }
+      if (value.state === 'confirmed' && !settled) {
+        places.push({ index: 'claimable', group: '', at: 0n });
+      }
+      const outcome = plain(value.outcome) ? value.outcome : undefined;
+      const later = outcome && plain(outcome.later) ? outcome.later : undefined;
+      if (outcome?.kind === 'unknown' && later?.kind === 'open') {
+        places.push({ index: 'unknown', group: '', at: clampAt(outcome.at) });
+      }
+      return places;
+    }
+    case 'k8.question': {
+      const places: RowPlace[] = [];
+      if (validGroup(value.turnId)) places.push({ index: 'by_turn', group: value.turnId, at: 0n });
+      if (value.answer === undefined && value.closed !== true) {
+        places.push({ index: 'open', group: '', at: 0n });
+      }
+      return places;
+    }
+    case 'k8.batch': {
+      if (value.state === 'open') {
+        const at = clampAt(value.sealAt);
+        const places: RowPlace[] = [{ index: 'open', group: '', at }];
+        if (validGroup(value.threadId)) places.push({ index: 'open_by_thread', group: value.threadId, at });
+        return places;
+      }
+      if (value.state === 'sealed' && (typeof value.revision !== 'number' || value.revision < 2)) {
+        return [{ index: 'unprojected', group: '', at: 0n }];
+      }
+      return [];
+    }
+    case 'k8.rule': {
+      if (value.revokedAt !== undefined || !validGroup(value.owner)) return [];
+      return [{ index: 'active', group: value.owner, at: clampAt(value.changedAt) }];
+    }
+    case 'k8.report': {
+      const createdAt = clampAt(value.createdAt);
+      const places: RowPlace[] = [];
+      if (validGroup(value.threadId)) {
+        places.push({ index: 'by_thread_desc', group: value.threadId, at: K8_DESC_BASE - createdAt });
+      }
+      if (value.consumedBy === undefined) {
+        places.push({ index: 'open', group: '', at: createdAt });
+      }
+      return places;
+    }
+    case 'k8.reply': {
+      return validGroup(value.turnId) ? [{ index: 'by_turn', group: value.turnId, at: 0n }] : [];
+    }
+    case 'k8.rejected': {
+      if (value.consumedBy !== undefined) {
+        return validGroup(value.consumedBy) ? [{ index: 'by_turn', group: value.consumedBy, at: 0n }] : [];
+      }
+      const places: RowPlace[] = [{ index: 'open', group: '', at: 0n }];
+      if (validGroup(value.threadId)) places.push({ index: 'open_by_thread', group: value.threadId, at: 0n });
+      return places;
+    }
+    case 'k8.delivery': {
+      if (value.state === 'accepted' || value.state === 'rejected') return [];
+      return [{ index: 'open', group: '', at: clampAt(value.nextAttemptAt) }];
+    }
+    case 'k8.home_op': {
+      const at = clampAt(value.sequence);
+      if (value.status === 'pending') {
+        const places: RowPlace[] = [{ index: 'pending_all', group: '', at }];
+        if (validGroup(value.botId)) places.push({ index: 'pending', group: value.botId, at });
+        return places;
+      }
+      if (value.status === 'failed' && validGroup(value.botId)) {
+        const req = plain(value.request) ? value.request : undefined;
+        const payload = req && plain(req.payload) ? req.payload : undefined;
+        const agentRef = payload && plain(payload.agentRef) ? payload.agentRef : undefined;
+        if (agentRef && validGroup(agentRef.profileRevision)) {
+          return [{ index: 'failed_rev', group: `${value.botId}:${agentRef.profileRevision}`, at }];
+        }
+      }
+      return [];
+    }
+    case 'k8.pending_card':
+      return [{ index: 'open', group: '', at: clampAt(value.createdAt) }];
+    case 'k8.thread_cleanup':
+      return [{ index: 'open', group: '', at: clampAt(value.closedAt) }];
+    case 'k8.inbound':
+      return [{ index: 'all', group: '', at: clampAt(value.sequence) }];
+    case 'k8.host_intent':
+      return [{ index: 'open', group: '', at: 0n }];
+    default:
+      return [];
+  }
+}
 
 const K8_MAPS = [
   ['k8.bot', ['team', 'bots']],
@@ -59,6 +202,7 @@ function parentOf(root: Container, path: readonly string[]): Container | undefin
  */
 export const botCollaborationRowCodec: ApplicationRowCodec = Object.freeze({
   areaPrefix: K8_AREA_PREFIX,
+  placesOf: k8RowPlaces,
 
   read(areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>): Record<string, Json> {
     const metaRows = areas.get(AREA_META);

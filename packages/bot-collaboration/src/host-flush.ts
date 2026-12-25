@@ -50,8 +50,19 @@ import {
   rememberInbound,
 } from './delivery-routing.js';
 import { dueQuotaReads, recordQuotaRead, type BotExecutionTemplate } from './providers.js';
-import { awaitsOffer } from './host-sync.js';
+import { awaitsOffer, type HostSyncContext } from './host-sync.js';
 import { turnOf } from './host-intents.js';
+import {
+  hasMoreHostPassWorkFromRows,
+  hasOpenHostWorkFromRows,
+  hasPendingK8Homes,
+  readK8PendingCards,
+  readK8UnknownCards,
+  reapK8CardRuns,
+  recordK8CardLaterOutcome,
+  settleK8CardInRows,
+  usesK8RowStore,
+} from './k8-row-ops.js';
 import type { BotOptions, MessageServer } from './host.js';
 
 export interface HostFlushContext {
@@ -86,6 +97,7 @@ export interface HostFlushContext {
   readonly reportIntentFailures: () => IntentOutcomeError | undefined;
   readonly mayFreeze: (s: LedgerState, state: CollaborationState, turn: Turn) => boolean;
   readonly process: () => Promise<void>;
+  readonly syncCtx: () => HostSyncContext;
 }
 
 export async function receiveInboundMessage(
@@ -125,6 +137,15 @@ export async function receiveInboundMessage(
 
 export async function refreshToolApprovals(ctx: HostFlushContext): Promise<void> {
   if (!ctx.server.tasks.get) return;
+  if (usesK8RowStore(ctx.ledger)) {
+    const readerIntents = ctx.ledger.openIntents().filter(
+      intent => intent.phase === 'inflight' && intent.execution.payload.homeAccess === 'memory-reader',
+    );
+    if (readerIntents.length === 0) {
+      if (ctx.syncCtx().approvals().size > 0) ctx.setApprovals(new Map());
+      return;
+    }
+  }
   const ledger = ctx.ledger.snapshot(), state = stateOf(ledger.application);
   const open = Object.values(ledger.intents).filter(intent => intent.phase === 'inflight'
     && intent.execution.payload.homeAccess === 'memory-reader' && turnForIntent(state.turns, intent.key) !== undefined);
@@ -194,10 +215,11 @@ export function startHostCard(ctx: HostFlushContext, card: CardStart): void {
 export async function findHostUnknownCards(ctx: HostFlushContext, ledger?: LedgerState): Promise<boolean> {
   const find = ctx.options.connector.find;
   if (!find) return false;
-  const current = ledger ?? ctx.ledger.snapshot();
-  const candidates = Object.values(stateOf(current.application).cards).filter(
-    card => card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open',
-  );
+  const candidates = usesK8RowStore(ctx.ledger)
+    ? readK8UnknownCards(ctx.ledger)
+    : Object.values(stateOf((ledger ?? ctx.ledger.snapshot()).application).cards).filter(
+      card => card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open',
+    );
   if (candidates.length === 0) return false;
   let touched = false;
   for (const card of candidates) {
@@ -219,20 +241,39 @@ export async function findHostUnknownCards(ctx: HostFlushContext, ledger?: Ledge
       clearTimeout(timer);
     }
     if (!learned || ctx.isClosed()) continue;
-    const recorded = ctx.write(s => {
-      const state = stateOf(s.application);
-      const live = state.cards[card.id];
-      const ok = recordCardLaterOutcome(live, learned!, ctx.now());
-      // GK4B-009: distinct deterministic projection id (`:learned`) so late `find` never collides with `:confirmed`.
-      if (ok && live) project(s, `card:${live.id}:learned`, json(live));
-      return ok;
-    });
+    const recorded = usesK8RowStore(ctx.ledger)
+      ? recordK8CardLaterOutcome(ctx.ledger, card.id, learned, ctx.now())
+      : ctx.write(s => {
+        const state = stateOf(s.application);
+        const live = state.cards[card.id];
+        const ok = recordCardLaterOutcome(live, learned!, ctx.now());
+        // GK4B-009: distinct deterministic projection id (`:learned`) so late `find` never collides with `:confirmed`.
+        if (ok && live) project(s, `card:${live.id}:learned`, json(live));
+        return ok;
+      });
     if (recorded) touched = true;
   }
   return touched;
 }
 
 export function flushHostCards(ctx: HostFlushContext, ledger?: LedgerState): boolean {
+  if (usesK8RowStore(ctx.ledger)) {
+    reapK8CardRuns(ctx.ledger, ctx.runs);
+    const starts = claimCardRuns(
+      ctx.ledger,
+      ctx.offer(),
+      ctx.now(),
+      id => ctx.runs.has(id),
+      undefined,
+      ctx.options.confirmableForBot,
+      {
+        owner: ctx.owner.id,
+        ...(ctx.options.matchStandingRule ? { matchStandingRule: ctx.options.matchStandingRule } : {}),
+      },
+    );
+    for (const card of starts) startHostCard(ctx, card);
+    return starts.length > 0;
+  }
   const current = ledger ?? ctx.ledger.snapshot();
   const state = stateOf(current.application);
   reapCardRuns(ctx.runs, () => state);
@@ -264,8 +305,9 @@ export async function flushHostPendingCards(
   ledger?: LedgerState,
 ): Promise<{ touched: boolean; autoConfirmed: boolean }> {
   const prepare = ctx.options.connector.prepareCard;
-  const current = ledger ?? ctx.ledger.snapshot();
-  const pending = Object.values(stateOf(current.application).pendingCards ?? {});
+  const pending = usesK8RowStore(ctx.ledger)
+    ? readK8PendingCards(ctx.ledger)
+    : Object.values(stateOf((ledger ?? ctx.ledger.snapshot()).application).pendingCards ?? {});
   if (pending.length === 0) return { touched: false, autoConfirmed: false };
   const timeoutMs = ctx.options.cardPrepareTimeoutMs ?? DEFAULT_CARD_PREPARE_TIMEOUT_MS;
   let touched = false;
@@ -361,10 +403,12 @@ export async function flushHostPendingCards(
 }
 
 export async function settleHostCard(ctx: HostFlushContext, cardId: string, outcome: CardSettle): Promise<CardSettleResult> {
-  const result = ctx.write(s => {
-    const state = stateOf(s.application);
-    return settleCardRun(state.cards[cardId], outcome, ctx.now(), state, (key, value) => project(s, key, value));
-  });
+  const result = usesK8RowStore(ctx.ledger)
+    ? settleK8CardInRows(ctx.ledger, cardId, outcome, ctx.now())
+    : ctx.write(s => {
+      const state = stateOf(s.application);
+      return settleCardRun(state.cards[cardId], outcome, ctx.now(), state, (key, value) => project(s, key, value));
+    });
   await ctx.process();
   return result;
 }
@@ -437,7 +481,42 @@ export async function flushHostDeliveries(ctx: HostFlushContext, ledger?: Ledger
  * The pass does not repeat after it, and it rethrows the first drain error for the caller and the SDK hook.
  * Returns the latest ledger snapshot observed in the pass so `armTimer` can reuse it.
  */
-export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState> {
+export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState | undefined> {
+  const syncCtx = ctx.syncCtx();
+  const rowMode = usesK8RowStore(ctx.ledger) && !ctx.options.history && !ctx.options.channel && syncCtx.dreaming === undefined;
+  if (rowMode) {
+    const probe = hasOpenHostWorkFromRows(syncCtx, ctx.intentFailures.size, syncCtx.pendingTurnCancels.size, ctx.runs.size);
+    if (probe.exported || !probe.hasWork) return undefined;
+    ctx.unread.clear();
+    if (ctx.options.runtime?.accountUsage) await refreshAccountQuota(ctx);
+    let failure: { error: unknown } | undefined;
+    let more: boolean;
+    do {
+      await ctx.deliverTurnCancels().catch(() => true);
+      const admitted = await ctx.syncWithHistory();
+      if (ctx.options.runtime?.pinReaderSessions) ctx.pinThreadSessions();
+      if (hasPendingK8Homes(ctx.ledger)) await flushHomes(ctx.server, ctx.ledger, ctx.now);
+      ctx.intentFailures.clear();
+      try { await ctx.core.drain(); } catch (error) { failure ??= { error }; }
+      await refreshToolApprovals(ctx);
+      const refused = ctx.reportIntentFailures();
+      if (refused) failure ??= { error: refused };
+      await ctx.deliverTurnCancels().catch(() => {});
+      let materialized = await ctx.syncWithHistory();
+      let cardsTouched = flushHostCards(ctx);
+      await findHostUnknownCards(ctx);
+      const pendingResult = await flushHostPendingCards(ctx);
+      if (pendingResult.autoConfirmed) cardsTouched = flushHostCards(ctx) || cardsTouched;
+      if (cardsTouched || pendingResult.touched) {
+        materialized = await ctx.syncWithHistory() || materialized;
+      }
+      if (ctx.options.runtime?.pinReaderSessions) ctx.pinThreadSessions();
+      more = admitted || materialized || hasMoreHostPassWorkFromRows(syncCtx, ctx.mayFreeze);
+    } while (more && !failure);
+    if (failure) throw failure.error;
+    return undefined;
+  }
+
   let ledger = ctx.ledger.snapshot();
   // An exported domain runs nothing: no sync, send, expiry or K4 drain changes what it holds (#975).
   if (stateOf(ledger.application).switchExport) return ledger;

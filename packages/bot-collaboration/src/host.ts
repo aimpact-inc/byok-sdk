@@ -98,6 +98,22 @@ import {
   type HostFlushContext,
 } from './host-flush.js';
 import {
+  appendK8AuditRow,
+  completeK8ThreadCleanup,
+  computeNextTimerDelayMsFromRows,
+  isK8Exported,
+  readK8Autonomy,
+  readK8ReadyThreadCleanups,
+  readK8RootBudgetSpent,
+  readK8StandingRules,
+  readK8Threads,
+  readK8Topology,
+  reapK8CardRuns,
+  syncCollaborationFromRows,
+  usesK8RowStore,
+  writeK8RootBudget,
+} from './k8-row-ops.js';
+import {
   abortDomainSwitch,
   commitDomainSwitch,
   drainDeviceForSwitch,
@@ -405,6 +421,7 @@ export class BotCollaboration {
         deliverTurnCancels: () => this.deliverTurnCancels(), syncWithHistory: ledger => this.syncWithHistory(ledger),
         pinThreadSessions, reportIntentFailures: () => this.reportIntentFailures(),
         mayFreeze: (s, st, turn) => this.mayFreeze(s, st, turn), process,
+        syncCtx: () => hostContexts.get(this)!.sync,
       },
       sw: {
         ledger, snapshot, write, topology: deviceId => this.topology(deviceId), cancelOneTurn: id => this.cancelOneTurn(id), process,
@@ -478,6 +495,7 @@ export class BotCollaboration {
   }
   /** Cumulative spent + live active duration and tokens for `root`, including retained roots (ADR-0085, #3524). */
   rootBudgetSpent(root: string): { durationMs: number; tokens: number; settledDurationMs: number; settledTokens: number } {
+    if (usesK8RowStore(this.ledger)) return readK8RootBudgetSpent(this.ledger, root, this.now());
     const state = this.snapshot();
     if (Object.hasOwn(state.budgets, root)) return rootBudgetSpent(state, root, this.now());
     const archived = this.ledger.transaction((_, rows) => rows.get('budgets', root) as Budget | undefined);
@@ -485,6 +503,7 @@ export class BotCollaboration {
     return rootBudgetSpent({ budgets: { [root]: archived } }, root, this.now());
   }
   private writeRootBudget(root: string, policy: RootBudgetPolicy | null): boolean {
+    if (usesK8RowStore(this.ledger)) return writeK8RootBudget(this.ledger, root, policy);
     const next = policy === null ? undefined : rootBudgetOverride(policy);
     return this.write((s, rows) => {
       if (rows.isRetired('root', root)) return false;
@@ -533,6 +552,7 @@ export class BotCollaboration {
   mainThreadId(botId = this.options.botId): string { return mainThreadId(botId); }
   /** The threads of one Bot, or of every Bot, in creation order. */
   threads(botId?: string): Thread[] {
+    if (usesK8RowStore(this.ledger)) return readK8Threads(this.ledger, botId);
     return Object.values(this.snapshot().threads).filter(thread => botId === undefined || thread.botId === botId);
   }
   /**
@@ -573,10 +593,15 @@ export class BotCollaboration {
     return this.exclusive(async () => { this.ownerOnly(by, 'renameThread', threadId); this.commitKeyless({ kind: 'rename_thread', threadId, title }); });
   }
   /** ADR-057 D7: durable post-close cleanup intents ready for the daemon layer. */
-  readyThreadCleanups(): ThreadCleanupIntent[] { return readyThreadCleanups(this.snapshot()); }
+  readyThreadCleanups(): ThreadCleanupIntent[] {
+    if (usesK8RowStore(this.ledger)) return readK8ReadyThreadCleanups(this.ledger);
+    return readyThreadCleanups(this.snapshot());
+  }
   /** ADR-057 D7: removes a completed post-close cleanup intent. */
   completeThreadCleanup(cleanupId: string): Promise<boolean> {
-    return this.exclusive(async () => this.write(s => completeThreadCleanup(stateOf(s.application), cleanupId)));
+    return this.exclusive(async () => usesK8RowStore(this.ledger)
+      ? completeK8ThreadCleanup(this.ledger, cleanupId)
+      : this.write(s => completeThreadCleanup(stateOf(s.application), cleanupId)));
   }
   /** ADR-057 D6 + Improvement #9: records the caller's last viewed position (or explicit `turnId`) of a thread. Returns a `sequence` value. */
   markThreadViewed(threadId: string, ...by: PrincipalArg): Promise<number>;
@@ -654,7 +679,13 @@ export class BotCollaboration {
       return next;
     });
   }
-  private audit(line: string): void { this.write(s => { stateOf(s.application).audit.push(line.slice(0, 1024)); }); }
+  private audit(line: string): void {
+    if (usesK8RowStore(this.ledger)) {
+      appendK8AuditRow(this.ledger, line);
+      return;
+    }
+    this.write(s => { stateOf(s.application).audit.push(line.slice(0, 1024)); });
+  }
   private verifiedOnly(principal: Principal | undefined, action: string, target: string): Principal {
     if (verified(principal)) return principal;
     this.audit(`Action refused unverified_sender: ${action} ${target}`);
@@ -761,8 +792,8 @@ export class BotCollaboration {
     return applyHostMessage(input, tx, this.hostIntentMessageHandlers,
       (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports), (st, id) => this.deliverPort(st, id));
   }
-  private admitsThreadSubmit(intent: Intent, ledger: LedgerState): boolean { return admitsThreadSubmit(intent, ledger); }
-  private admitsDeviceSlot(intent: Intent, state: LedgerState): boolean { return admitsDeviceSlot(intent, state, this.deviceConcurrency); }
+  private admitsThreadSubmit(intent: Intent, ledger: LedgerState): boolean { return admitsThreadSubmit(intent, ledger, this.ledger); }
+  private admitsDeviceSlot(intent: Intent, state: LedgerState): boolean { return admitsDeviceSlot(intent, state, this.deviceConcurrency, this.ledger); }
   private async deliverTurnCancels(): Promise<boolean> { return deliverPendingTurnCancels(this.ledger, this.core, this.pendingTurnCancels); }
   /** Host persona mode (#879): records an applied persona revision. */
   async personaReady(botId: string, revision: string): Promise<void> {
@@ -781,6 +812,7 @@ export class BotCollaboration {
   }
   /** The resolved autonomy of one Bot (#1229, ADR-057 D10). */
   autonomy(botId: string): Autonomy {
+    if (usesK8RowStore(this.ledger)) return readK8Autonomy(this.ledger, botId);
     const bots = this.snapshot().team.bots, bot = Object.hasOwn(bots, botId) ? bots[botId] : undefined;
     if (!bot) throw new Error('Bot not found');
     return autonomyOf(bot);
@@ -826,6 +858,7 @@ export class BotCollaboration {
   }
   /** ADR-0084 + #3524: lists all active standing rules stored in the Bot row store. */
   standingRules(owner = this.owner.id): StoredStandingRule[] {
+    if (usesK8RowStore(this.ledger)) return readK8StandingRules(this.ledger, owner);
     return activeStandingRules(this.snapshot(), owner);
   }
   /** ADR-0084 + #3524: adds or re-enables a standing rule directly in the Bot row store. */
@@ -864,7 +897,7 @@ export class BotCollaboration {
   /** Owner view of the Bot routines of `botId`, or of every Bot, in K4 row order. */
   routines(botId?: string): RoutineSummary[] { return listHostRoutines(this.ledger, botId); }
   /** Owner view: when the next dream occurrence of `botId` is due (epoch ms). */
-  nextDream(botId: string): number | undefined { return nextDreamAt(Object.values(this.ledger.snapshot().routines), botId); }
+  nextDream(botId: string): number | undefined { return nextDreamAt(this.ledger.routines(), botId); }
   /** Owner API: pauses, resumes or completes a routine of `botId`. */
   async setRoutineLifecycle(botId: string, id: string, value: Routine['lifecycle'], ...by: PrincipalArg): Promise<void> {
     await this.exclusive(() => { this.ownerOnly(by, 'setRoutineLifecycle', id); return setHostRoutineLifecycle(hostContexts.get(this)!.cmd, () => this.routineRows(), botId, id, value); });
@@ -877,7 +910,7 @@ export class BotCollaboration {
   async updateRoutine(botId: string, action: UpdateRoutineAction, ...by: PrincipalArg): Promise<void> {
     await this.exclusive(() => { this.ownerOnly(by, 'updateRoutine', action.routineId); return updateHostRoutine(hostContexts.get(this)!.cmd, () => this.routineRows(), botId, action); });
   }
-  private routineRows(): Routine[] { return Object.values(this.ledger.snapshot().routines); }
+  private routineRows(): Routine[] { return this.ledger.routines(); }
   /** K4 records routine wakes. The `bot-routine` hook writes the routine Turn in the same commit. */
   readonly consume = (wake: DueWake, signal: AbortSignal): Promise<void> => this.exclusive(async () => {
     signal.throwIfAborted();
@@ -893,7 +926,10 @@ export class BotCollaboration {
     return cancelOneTurnInHost(id, this.ledger, this.core, cmd => this.commitKeyless(cmd), () => this.process());
   }
   /** The L owner record of a device (#957, §4.1). A device with no record is L at revision 0. */
-  topology(deviceId: string): DeviceTopology { return deviceTopology(this.snapshot(), deviceId); }
+  topology(deviceId: string): DeviceTopology {
+    if (usesK8RowStore(this.ledger)) return readK8Topology(this.ledger, deviceId);
+    return deviceTopology(this.snapshot(), deviceId);
+  }
   /** Step 1 of a switch away from L (#957, §4.1): durably freezes new work on the device. */
   freezeForSwitch(deviceId: string, expectedRevision: number): Promise<DeviceTopology> {
     return this.exclusive(async () => freezeDeviceForSwitch(hostContexts.get(this)!.sw, deviceId, expectedRevision));
@@ -967,7 +1003,10 @@ export class BotCollaboration {
   private pinThreadSessions(ledger?: LedgerState): void { pinBotThreadSessions(hostContexts.get(this)!.sync, ledger); }
   private sync(s: LedgerState, rows: ApplicationRows, injected?: InjectedHistory): boolean { return syncCollaborationLedger(hostContexts.get(this)!.sync, s, rows, injected); }
   private flushCards(): void { flushHostCards(hostContexts.get(this)!.flush); }
-  private reapRuns(): void { reapCardRuns(this.runs, () => this.snapshot()); }
+  private reapRuns(): void {
+    if (usesK8RowStore(this.ledger)) reapK8CardRuns(this.ledger, this.runs);
+    else reapCardRuns(this.runs, () => this.snapshot());
+  }
   private startCard(card: CardStart): void { startHostCard(hostContexts.get(this)!.flush, card); }
   /** Connector API (ADR-058 D4): commits a running card's result or error. */
   settleCard(cardId: string, outcome: CardSettle): Promise<CardSettleResult> {
@@ -978,7 +1017,16 @@ export class BotCollaboration {
     await this.exclusive(async () => { this.ownerOnly(by, 'cancelCard', cardId); this.commitKeyless({ kind: 'cancel_card', cardId }); this.reapRuns(); await this.process(); });
   }
   private async flushDeliveries(): Promise<void> { await flushHostDeliveries(hostContexts.get(this)!.flush); }
-  private async syncWithHistory(ledger?: LedgerState): Promise<boolean> { const injected = await this.readHistory(ledger); return this.write((s, rows) => this.sync(s, rows, injected)); }
+  private async syncWithHistory(ledger?: LedgerState): Promise<boolean> {
+    const injected = await this.readHistory(ledger);
+    const fast = syncCollaborationFromRows(
+      hostContexts.get(this)!.sync,
+      (s, rows, inj) => this.sync(s, rows, inj),
+      injected,
+    );
+    if (fast.handled) return fast.value;
+    return this.write((s, rows) => this.sync(s, rows, injected));
+  }
   private async readHistory(ledger?: LedgerState): Promise<InjectedHistory | undefined> { return readExternalHistory(hostContexts.get(this)!.sync, ledger); }
   private async process(): Promise<void> {
     let lastLedger: LedgerState | undefined;
@@ -988,10 +1036,19 @@ export class BotCollaboration {
       this.armTimer(lastLedger);
     }
   }
-  private async pass(): Promise<LedgerState> { return runHostPass(hostContexts.get(this)!.flush); }
+  private async pass(): Promise<LedgerState | undefined> { return runHostPass(hostContexts.get(this)!.flush); }
   private armTimer(ledger?: LedgerState): void {
     clearTimeout(this.timer);
     if (this.closed) return;
+    if (ledger === undefined && usesK8RowStore(this.ledger)) {
+      if (isK8Exported(this.ledger)) return;
+      const delay = computeNextTimerDelayMsFromRows(hostContexts.get(this)!.sync);
+      if (delay !== undefined) {
+        this.timer = setTimeout(() => { void this.drain().catch(() => {}); }, delay);
+        this.timer.unref?.();
+      }
+      return;
+    }
     const current = ledger ?? this.ledger.snapshot();
     if (!stateOf(current.application).switchExport) {
       const delay = computeNextTimerDelayMs(hostContexts.get(this)!.sync, current);
