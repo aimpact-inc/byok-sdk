@@ -630,11 +630,15 @@ export type TaskAttemptCommandInput =
       readonly by: string;
       readonly executor: string;
       readonly capabilities?: StoredRuntimeCapabilities;
+      /** Optional authoritative wire-layer validator for stored terminal receipts. */
+      readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
     }
   | {
       readonly taskId: string;
       readonly type: 'start';
       readonly by: string;
+      /** Optional authoritative wire-layer validator for stored terminal receipts. */
+      readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
     }
   | {
       readonly taskId: string;
@@ -646,6 +650,12 @@ export type TaskAttemptCommandInput =
       readonly terminalReceiptBody: string;
       /** Optional wire terminal reason/code persisted in `terminal_cause` on installation settlement. */
       readonly terminalCause?: string;
+      /** Optional authoritative wire-layer validator for stored terminal receipts. */
+      readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
+      /** Optional SHA-256 digest of `terminalReceiptBody` for redacted tombstone comparison. */
+      readonly terminalBodySha256?: string;
+      /** Optional SHA-256 digest of the canonical `report` for redacted tombstone comparison. */
+      readonly reportSha256?: string;
     };
 
 export type TaskAttemptCommandResult =

@@ -382,12 +382,16 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
           WHERE tenant_id = $1 AND key = $2`,
         [tenant, terminalReceiptKey(input.taskId)],
       );
-      const decided = decideStoredAttempt(
-        existing,
-        receiptResult.rows[0]?.body,
-        input,
-        input.type === 'settle' ? input.terminalCause : undefined,
-      );
+      const decided = decideStoredAttempt(existing, receiptResult.rows[0]?.body, input, {
+        ...(input.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: input.parseTerminalReceipt }),
+        ...(input.type === 'settle'
+          ? {
+              ...(input.terminalCause === undefined ? {} : { installationTerminalCause: input.terminalCause }),
+              ...(input.terminalBodySha256 === undefined ? {} : { terminalBodySha256: input.terminalBodySha256 }),
+              ...(input.reportSha256 === undefined ? {} : { reportSha256: input.reportSha256 }),
+            }
+          : {}),
+      });
       if (decided.decision === 'corrupt_receipt') {
         await client.query('COMMIT');
         return { decision: 'corrupt_receipt', attempt: existing };
@@ -414,6 +418,7 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
                     claimed_at = $4,
                     updated_at = $4
               WHERE tenant_id = $1 AND task_id = $2
+                AND owner_device_id IS NULL AND status = 'offered'
             RETURNING ${TASK_SELECT_COLUMNS}`,
             [
               tenant,
@@ -424,7 +429,11 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
               input.capabilities === undefined ? null : JSON.stringify(input.capabilities),
             ],
           );
-          updated = result.rows[0]!;
+          if (result.rows[0] === undefined) {
+            await client.query('COMMIT');
+            return { decision: 'refuse', refusal: 'AlreadyClaimed', attempt: existing };
+          }
+          updated = result.rows[0];
           break;
         }
         case 'start': {
@@ -508,6 +517,7 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
               updated_at = $4
         WHERE tenant_id = $1 AND task_id = $2
           AND agent_id = $5 AND agent_profile_revision = $6
+          AND NOT ($3 = 'offered' AND (status <> 'offered' OR owner_device_id IS NOT NULL))
           AND (
             (cancel_requested_at IS NULL AND status NOT IN ('complete', 'failed', 'cancelled'))
             OR (cancel_requested_at IS NOT NULL AND $3 = 'cancelled' AND status <> 'cancelled')

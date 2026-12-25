@@ -366,6 +366,27 @@ describe('ByokCloud.redactTasks', () => {
     expect(await fixture.send(device, complete('task-1'))).toMatchObject({ status: 200, body: { accepted: 1 } });
     await expect(fixture.cloud.readTaskAttempt(TENANT_A, 'task-1')).resolves.toMatchObject({ status: 'complete' });
 
+    // Against a real stored tombstone (carrying `reportSha256`), a matching
+    // completion replays while a completion with a different summary is refused.
+    await fixture.cloud.submitAgentExecution(TENANT_A, executionInput('task-tombstone', device.deviceId));
+    await fixture.send(device, createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: AGENT_REF, executor: CODEX_EXECUTOR }, { taskId: 'task-tombstone' }));
+    const originalBody = JSON.stringify(complete('task-tombstone'));
+    const realTombstone = await codec.tombstone(originalBody);
+    await fixture.base.stores.receipts.record(TENANT_A, { key: 'task:task-tombstone:terminal', body: realTombstone.body });
+    await fixture.base.stores.tasks.recordStatus(TENANT_A, { taskId: 'task-tombstone', status: 'complete', agentRef: AGENT_REF });
+    expect(await fixture.send(device, complete('task-tombstone'))).toMatchObject({ status: 200, body: { accepted: 1 } });
+    const changedSummary = createEnvelope('task.complete', {
+      agentRef: AGENT_REF,
+      sessionRef: 'session-1',
+      summary: 'different summary after redaction',
+      finalMessage: `final ${SECRET}`,
+      executor: CODEX_EXECUTOR,
+    }, { taskId: 'task-tombstone' });
+    expect(await fixture.send(device, changedSummary)).toMatchObject({
+      status: 200,
+      body: { accepted: 0, rejected: 1, outcomes: [{ outcome: 'rejected', reason: 'state_conflict' }] },
+    });
+
     // A message replay is refused before admission; the consumer is not called again.
     const replay = await fixture.send(device, publish('task-1', `message ${SECRET}`));
     expect(replay.status).toBe(200);

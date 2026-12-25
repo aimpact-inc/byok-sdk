@@ -1469,6 +1469,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	DEVICE_IDENTITY_PROOF_KEY_EPOCH	const	host	-	-	-	internal	-	-
 @byok-sdk/cloud	DEVICE_IDENTITY_PROOF_KEY_ID	const	host	-	-	-	internal	-	-
 @byok-sdk/cloud	DEVICE_PROOF_HEADER	const	wire	byok_wire::proof::DEVICE_PROOF_HEADER	all	-	rename	-	proof: both equal "x-byok-device-proof"
+@byok-sdk/cloud	DecideStoredAttemptOptions	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	DeviceDirectory	interface	store	byok_store::devices::DeviceStore	all	-	new shape	-	store device trait
 @byok-sdk/cloud	DeviceProofAuthDeps	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	DeviceProofRequestBinding	interface	host	-	-	-	internal	-	-

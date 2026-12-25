@@ -270,23 +270,27 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
       const existing = readTask(db, tenant, input.taskId);
       if (existing === undefined) return undefined;
       const receiptBody = readTerminalReceiptBody(db, tenant, input.taskId);
-      const decided = decideStoredAttempt(
-        existing,
-        receiptBody,
-        input,
-        input.type === 'settle' ? input.terminalCause : undefined,
-      );
+      const decided = decideStoredAttempt(existing, receiptBody, input, {
+        ...(input.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: input.parseTerminalReceipt }),
+        ...(input.type === 'settle'
+          ? {
+              ...(input.terminalCause === undefined ? {} : { installationTerminalCause: input.terminalCause }),
+              ...(input.terminalBodySha256 === undefined ? {} : { terminalBodySha256: input.terminalBodySha256 }),
+              ...(input.reportSha256 === undefined ? {} : { reportSha256: input.reportSha256 }),
+            }
+          : {}),
+      });
       if (decided.decision === 'corrupt_receipt') return { decision: 'corrupt_receipt', attempt: existing };
       if (decided.decision === 'refuse') return { decision: 'refuse', refusal: decided.refusal, attempt: existing };
       if (decided.decision === 'replay') return { decision: 'replay', attempt: existing };
 
       const now = this.#now();
       switch (input.type) {
-        case 'claim':
-          db.prepare(
+        case 'claim': {
+          const updated = db.prepare(
             `UPDATE task_attempt SET owner_device_id = ?, claimed_harness_id = ?, claimed_runtime_capabilities_json = ?,
               status = 'claimed', claimed_at = ?, updated_at = ?
-             WHERE tenant_id = ? AND task_id = ?`,
+             WHERE tenant_id = ? AND task_id = ? AND owner_device_id IS NULL AND status = 'offered'`,
           ).run(
             input.by,
             input.executor,
@@ -296,7 +300,11 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
             tenant,
             input.taskId,
           );
+          if (Number(updated.changes) === 0) {
+            return { decision: 'refuse', refusal: 'AlreadyClaimed', attempt: readTask(db, tenant, input.taskId)! };
+          }
           break;
+        }
         case 'start':
           db.prepare(
             `UPDATE task_attempt SET status = 'running', updated_at = ?
@@ -344,6 +352,8 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
       if (existing.cancellation !== undefined) {
         if (input.status !== 'cancelled' || existing.status === 'cancelled') return existing;
       } else if (['complete', 'failed', 'cancelled'].includes(existing.status)) {
+        return existing;
+      } else if (input.status === 'offered' && (existing.status !== 'offered' || existing.ownerDeviceId !== undefined)) {
         return existing;
       }
       const now = this.#now();

@@ -63,22 +63,32 @@ export async function retireDevices(
       [tenant, keys],
     );
     const receiptByKey = new Map(receipts.rows.map((row) => [row.key, row.body]));
-    const toCommit: string[] = [];
+    const taskIds: string[] = [];
+    const statuses: string[] = [];
+    const causes: (string | null)[] = [];
     for (const row of locked.rows) {
       const decided = decideStoredAttempt(
         taskRowToAttempt(row),
         receiptByKey.get(terminalReceiptKey(row.task_id)),
         { type: 'retire', cause },
       );
-      if (decided.decision === 'commit') toCommit.push(row.task_id);
+      if (decided.decision === 'commit') {
+        taskIds.push(row.task_id);
+        statuses.push(decided.status);
+        causes.push(decided.terminalCause);
+      }
     }
-    if (toCommit.length > 0) {
+    if (taskIds.length > 0) {
       await client.query(
-        `UPDATE task
-            SET status = 'cancelled', terminal_cause = $3, terminal_at = COALESCE(terminal_at, $4),
-                archive_after = COALESCE(archive_after, terminal_at, $4), updated_at = $4
-          WHERE tenant_id = $1 AND task_id = ANY($2::text[])`,
-        [tenant, toCommit, cause, now],
+        `UPDATE task AS t
+            SET status = u.status,
+                terminal_cause = u.terminal_cause,
+                terminal_at = COALESCE(t.terminal_at, $5),
+                archive_after = COALESCE(t.archive_after, t.terminal_at, $5),
+                updated_at = $5
+           FROM unnest($2::text[], $3::text[], $4::text[]) AS u(task_id, status, terminal_cause)
+          WHERE t.tenant_id = $1 AND t.task_id = u.task_id`,
+        [tenant, taskIds, statuses, causes, now],
       );
     }
   }

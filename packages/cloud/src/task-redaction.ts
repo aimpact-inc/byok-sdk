@@ -12,6 +12,7 @@
  * tombstones only through the {@link TaskRedactionCodec} that cloud passes in.
  */
 import { contentHash, type ContentHash, type TenantId } from '@byok-sdk/core';
+import { attemptReportFromEnvelopeJson, canonicalReportJson } from './attempt-report.js';
 import type { CloudCrypto } from './crypto/port.js';
 import { ByokCloudError } from './errors.js';
 
@@ -146,11 +147,17 @@ export function taskRedactionCodec(crypto: Pick<CloudCrypto, 'sha256'>): TaskRed
     async tombstone(body) {
       const original = new TextEncoder().encode(body);
       const type = envelopeType(body);
+      const report = attemptReportFromEnvelopeJson(body);
+      const reportSha256 =
+        report === undefined
+          ? undefined
+          : await crypto.sha256(new TextEncoder().encode(canonicalReportJson(report)));
       const tombstone = JSON.stringify({
         byokRedacted: 1,
         sha256: await crypto.sha256(original),
         bytes: original.byteLength,
         ...(type === undefined ? {} : { type }),
+        ...(reportSha256 === undefined ? {} : { reportSha256 }),
       });
       const bytes = new TextEncoder().encode(tombstone);
       return { body: tombstone, bodyHash: contentHash(await crypto.sha256(bytes)), byteSize: BigInt(bytes.byteLength) };

@@ -437,6 +437,53 @@ describe('inbound lifecycle recovery', () => {
       items: [{ itemId: strandedCancelled.taskId, status: 'in_progress' }],
     });
 
+    // Device revocation and abandonment also reconcile pre-upgrade stranded
+    // receipt-only settlements instead of leaving them non-terminal or overwriting them.
+    const strandedRevoke = await offeredTask();
+    await handleInboundEnvelope(
+      strandedRevoke.stores,
+      strandedRevoke.device.deviceId,
+      claim(strandedRevoke.taskId, strandedRevoke.device.deviceId),
+    );
+    const revokeWinner = complete(strandedRevoke.taskId);
+    await strandedRevoke.stores.receipts.record({
+      key: terminalReceiptKey(strandedRevoke.taskId),
+      body: encodeEnvelope(revokeWinner),
+    });
+    await strandedRevoke.harness.cloud.revokeDevice(TENANT_A, strandedRevoke.device.deviceId);
+    await expect(
+      strandedRevoke.harness.cloud.readTaskAttempt(TENANT_A, strandedRevoke.taskId),
+    ).resolves.toMatchObject({
+      status: 'complete',
+      terminalAt: expect.any(String),
+    });
+    await expect(
+      strandedRevoke.harness.cloud.readTaskResult(TENANT_A, strandedRevoke.taskId),
+    ).resolves.toMatchObject({ state: 'complete', summary: 'completed' });
+
+    const strandedAbandon = await offeredTask();
+    await handleInboundEnvelope(
+      strandedAbandon.stores,
+      strandedAbandon.device.deviceId,
+      claim(strandedAbandon.taskId, strandedAbandon.device.deviceId),
+    );
+    const failWinner = createEnvelope(
+      'task.fail',
+      { reason: 'boom', retryable: false, agentRef: TEST_AGENT_REF, executor: EXECUTOR },
+      { taskId: strandedAbandon.taskId },
+    );
+    await strandedAbandon.stores.receipts.record({
+      key: terminalReceiptKey(strandedAbandon.taskId),
+      body: encodeEnvelope(failWinner),
+    });
+    await expect(
+      strandedAbandon.harness.cloud.abandonTask(TENANT_A, strandedAbandon.taskId, 'operator'),
+    ).resolves.toMatchObject({
+      status: 'failed',
+      terminalCause: 'boom',
+      terminalAt: expect.any(String),
+    });
+
     let dedupCalls = 0;
     let receiptCalls = 0;
     const guardedStores: TenantStores = {

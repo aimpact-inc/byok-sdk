@@ -120,6 +120,7 @@
 //   DEVICE_IDENTITY_PROOF_KEY_EPOCH -> dist/auth/plane.d.ts
 //   DEVICE_IDENTITY_PROOF_KEY_ID -> dist/auth/plane.d.ts
 //   DEVICE_PROOF_HEADER -> @byok-sdk/core#DEVICE_PROOF_HEADER
+//   DecideStoredAttemptOptions -> dist/attempt-transition.d.ts
 //   DeviceDirectory -> dist/stores/ports.d.ts
 //   DeviceProofAuthDeps -> dist/auth/device-proof.d.ts
 //   DeviceProofRequestBinding -> dist/auth/device-proof.d.ts
@@ -324,7 +325,7 @@
 //   approvalTimelineCursor -> dist/approval-timeline.d.ts
 //   assertCommittedInputImages -> dist/input-images.d.ts
 //   assertTaskAttemptListLimit -> dist/coordination.d.ts
-//   attemptReportFromEnvelopeJson -> dist/attempt-transition.d.ts
+//   attemptReportFromEnvelopeJson -> dist/attempt-report.d.ts
 //   authenticateBearer -> dist/auth/bearer.d.ts
 //   authenticateDeviceProof -> dist/auth/device-proof.d.ts
 //   authenticateHostedDeviceAssertion -> dist/auth/device-assertion.d.ts
@@ -373,7 +374,7 @@
 //   taskArchiveInput -> dist/api/task-archive.d.ts
 //   tenantId -> @byok-sdk/core#tenantId
 //   tenantStoresFor -> dist/tenant-stores.d.ts
-//   terminalReceiptKey -> dist/attempt-transition.d.ts
+//   terminalReceiptKey -> dist/attempt-report.d.ts
 //   todoProgress -> dist/timeline-fold/todo-progress.d.ts
 //   truthManifestMetadata -> dist/truth/contract.d.ts
 //   truthRecordMetadata -> dist/truth/contract.d.ts
@@ -1333,11 +1334,21 @@ export declare function retainApprovalObservations(entries: readonly ApprovalObs
     readonly entries: readonly ApprovalObservation[];
     readonly evicted: number;
 };
-// ==== @byok-sdk/cloud dist/attempt-transition.d.ts ====
-import { type Attempt, type AttemptCommand, type AttemptRefusal, type AttemptReport } from '@byok-sdk/core';
-import type { TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
+// ==== @byok-sdk/cloud dist/attempt-report.d.ts ====
+import type { AttemptReport } from '@byok-sdk/core';
 export declare function terminalReceiptKey(taskId: string): string;
 export declare function attemptReportFromEnvelopeJson(body: string, expectedTaskId?: string): AttemptReport | undefined;
+// ==== @byok-sdk/cloud dist/attempt-transition.d.ts ====
+import { type Attempt, type AttemptCommand, type AttemptRefusal, type AttemptReport } from '@byok-sdk/core';
+import { attemptReportFromEnvelopeJson, terminalReceiptKey } from './attempt-report.js';
+import type { TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
+export { attemptReportFromEnvelopeJson, terminalReceiptKey };
+export interface DecideStoredAttemptOptions {
+    readonly installationTerminalCause?: string;
+    readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
+    readonly terminalBodySha256?: string;
+    readonly reportSha256?: string;
+}
 export type StoredAttemptDecision = {
     readonly decision: 'commit';
     readonly next: Attempt;
@@ -1351,7 +1362,7 @@ export type StoredAttemptDecision = {
 } | {
     readonly decision: 'corrupt_receipt';
 };
-export declare function decideStoredAttempt(attempt: TaskAttempt, terminalReceiptBody: string | undefined, command: AttemptCommand, installationTerminalCause?: string): StoredAttemptDecision;
+export declare function decideStoredAttempt(attempt: TaskAttempt, terminalReceiptBody: string | undefined, command: AttemptCommand, options?: DecideStoredAttemptOptions): StoredAttemptDecision;
 // ==== @byok-sdk/cloud dist/auth/bearer.d.ts ====
 import { type DevicePrincipal } from '@byok-sdk/core';
 import type { DeviceDirectory } from '../stores/ports.js';
@@ -2239,7 +2250,7 @@ export { createWebCrypto } from './auth/web-crypto.js';
 export type { CloudCrypto } from './crypto/port.js';
 export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope } from './inbound.js';
 export { attemptReportFromEnvelopeJson, decideStoredAttempt, terminalReceiptKey, } from './attempt-transition.js';
-export type { StoredAttemptDecision } from './attempt-transition.js';
+export type { DecideStoredAttemptOptions, StoredAttemptDecision } from './attempt-transition.js';
 export type { ByokCloudObserver, InboundCommitted, InboundOutcome, InboundRefusalReason, InboundResult, InboundRefused, } from './inbound.js';
 export { projectTerminalResult } from './terminal-result.js';
 export type { TerminalResult } from './terminal-result.js';
@@ -2662,10 +2673,12 @@ export type TaskAttemptCommandInput = {
     readonly by: string;
     readonly executor: string;
     readonly capabilities?: StoredRuntimeCapabilities;
+    readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
 } | {
     readonly taskId: string;
     readonly type: 'start';
     readonly by: string;
+    readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
 } | {
     readonly taskId: string;
     readonly type: 'settle';
@@ -2674,6 +2687,9 @@ export type TaskAttemptCommandInput = {
     readonly report: AttemptReport;
     readonly terminalReceiptBody: string;
     readonly terminalCause?: string;
+    readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
+    readonly terminalBodySha256?: string;
+    readonly reportSha256?: string;
 };
 export type TaskAttemptCommandResult = {
     readonly decision: 'commit';

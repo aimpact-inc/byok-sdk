@@ -76,7 +76,7 @@ import {
   type SealedSplitEntry,
   type TaskSealing,
 } from '@byok-sdk/protocol';
-import type { AttemptRefusal, TenantId } from '@byok-sdk/core';
+import type { AttemptRefusal, AttemptReport, TenantId } from '@byok-sdk/core';
 import {
   validateActivityAppend,
   type ActivityAppendInput,
@@ -95,7 +95,11 @@ import { projectTerminalToReview } from './board-projection.js';
 import { agentReliabilityKey } from './offer-identity.js';
 import type { TenantBoundActivity, TenantStores } from './tenant-stores.js';
 import type { TaskAttempt } from './stores/ports.js';
-import { attemptReportFromEnvelopeJson, terminalReceiptKey } from './attempt-transition.js';
+import {
+  attemptReportFromEnvelopeJson,
+  canonicalReportJson,
+  terminalReceiptKey,
+} from './attempt-transition.js';
 export { terminalReceiptKey };
 import { isTaskRedactionTombstone, sameTaskBody, taskRedactionReceiptKey } from './task-redaction.js';
 import {
@@ -874,6 +878,7 @@ async function applyLifecycle(
         ...(envelope.payload.capabilities === undefined
           ? {}
           : { capabilities: envelope.payload.capabilities }),
+        parseTerminalReceipt: (storedBody) => parseCanonicalTerminalReceipt(taskId, storedBody),
       });
       if (applied === undefined) return refuse('task_not_found_for_device');
       if (applied.decision === 'corrupt_receipt') return refuse('terminal_receipt_not_canonical');
@@ -885,6 +890,7 @@ async function applyLifecycle(
         taskId,
         type: 'start',
         by: deviceId,
+        parseTerminalReceipt: (storedBody) => parseCanonicalTerminalReceipt(taskId, storedBody),
       });
       if (applied === undefined) return refuse('task_not_found_for_device');
       if (applied.decision === 'corrupt_receipt') return refuse('terminal_receipt_not_canonical');
@@ -1072,6 +1078,27 @@ function approvalTimelineAppendInput(
  * a byte-faithful capture of the first terminal REQUEST. S3b's local journal
  * is where the device's own bytes are kept.
  */
+/**
+ * Authoritative wire-layer check for stored terminal receipts passed into
+ * store-layer `applyCommand` so `store` never imports `@byok-sdk/protocol`.
+ */
+function parseCanonicalTerminalReceipt(taskId: string, body: string): AttemptReport | undefined {
+  let envelope: Envelope;
+  try {
+    envelope = decodeEnvelope(body);
+  } catch {
+    return undefined;
+  }
+  if (
+    !TERMINAL_TYPES.includes(envelope.type) ||
+    envelope.task_id !== taskId ||
+    encodeEnvelope(envelope) !== body
+  ) {
+    return undefined;
+  }
+  return attemptReportFromEnvelopeJson(body, taskId);
+}
+
 async function recordTerminal(
   stores: TenantStores,
   deviceId: string,
@@ -1082,6 +1109,10 @@ async function recordTerminal(
   const body = encodeEnvelope(envelope);
   const report = attemptReportFromEnvelopeJson(body, taskId);
   if (report === undefined) return refuse('terminal_receipt_not_canonical');
+  const [terminalBodySha256, reportSha256] = await Promise.all([
+    hashOfferBytes(activityEncoder.encode(body)),
+    hashOfferBytes(activityEncoder.encode(canonicalReportJson(report))),
+  ]);
   const executor = envelope.type === 'task.decline' ? null : (envelope.payload.executor?.id ?? null);
   const cause = terminalCauseOf(envelope);
   // The task holds a sealed terminal's blob before any receipt names it,
@@ -1097,6 +1128,9 @@ async function recordTerminal(
     report,
     terminalReceiptBody: body,
     ...(cause === undefined ? {} : { terminalCause: cause }),
+    parseTerminalReceipt: (storedBody) => parseCanonicalTerminalReceipt(taskId, storedBody),
+    terminalBodySha256,
+    reportSha256,
   });
   if (applied === undefined) {
     if (ciphertextRef !== undefined) await releaseUnusedSealedCiphertext(stores, taskId, body, ciphertextRef, heldBefore);

@@ -170,7 +170,7 @@ export {
   decideStoredAttempt,
   terminalReceiptKey,
 } from './attempt-transition.js';
-export type { StoredAttemptDecision } from './attempt-transition.js';
+export type { DecideStoredAttemptOptions, StoredAttemptDecision } from './attempt-transition.js';
 export type {
   ByokCloudObserver,
   InboundCommitted,

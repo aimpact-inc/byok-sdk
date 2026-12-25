@@ -107,7 +107,7 @@ export const homes = {
     entry: ['index.ts'],
     store: [
       'activity.ts', 'agent-message-draft.ts', 'approval-control.ts',
-      'approval-timeline.ts', 'attempt-transition.ts', 'blob-url-ttl.ts', 'coordination.ts', 'crypto/', 'e2ee-member.ts', 'errors.ts', 'mailbox-wake.ts',
+      'approval-timeline.ts', 'attempt-report.ts', 'attempt-transition.ts', 'blob-url-ttl.ts', 'coordination.ts', 'crypto/', 'e2ee-member.ts', 'errors.ts', 'mailbox-wake.ts',
       'maintenance.ts', 'receipt-retention.ts', 'sealed-comparison.ts', 'stores/', 'task-archive.ts', 'task-events-wake.ts',
       'task-redaction.ts', 'tenant-stores.ts', 'truth/',
     ],

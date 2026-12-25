@@ -14,6 +14,7 @@
     "summary": "@byok-sdk/core exports the pure decideAttempt state machine (Attempt, AttemptPhase, AttemptSettlement, AttemptClosing, AttemptReport, AttemptOutcome, AttemptCommand, AttemptMessage, AttemptRefusal, AttemptDecision, AttemptAdmission, ATTEMPT_MAX_COMMITS, offerAttempt, decideAttempt, attemptOutcome, attemptAdmitsOutput, attemptAdmitsCalls), and @byok-sdk/cloud exports the store-layer bridge (TaskAttemptCommandInput, TaskAttemptCommandResult, StoredAttemptDecision, attemptReportFromEnvelopeJson, decideStoredAttempt), adds refusal reasons to INBOUND_REFUSAL_REASONS, and adds optional refusal to TaskCancellationMutation (#3524).",
     "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3524",
     "items": [
+      "export:@byok-sdk/cloud#DecideStoredAttemptOptions",
       "export:@byok-sdk/cloud#INBOUND_REFUSAL_REASONS",
       "export:@byok-sdk/cloud#StoredAttemptDecision",
       "export:@byok-sdk/cloud#TaskAttemptCommandInput",

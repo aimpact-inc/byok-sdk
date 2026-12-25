@@ -13,6 +13,7 @@ import { tenantId, type TenantId } from '@byok-sdk/core';
 import { DAEMON_TO_SERVER_TYPES, UnknownMessageTypeError, createEnvelope, isSealedPayload, parseMessage, type Envelope } from '@byok-sdk/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleInboundEnvelope, terminalReceiptKey } from '../../../../cloud/src/inbound';
+import { decideStoredAttempt } from '../../../../cloud/src/attempt-transition';
 import { agentReliabilityKey } from '../../../../cloud/src/offer-identity';
 import { tenantStoresFor, type TenantStores } from '../../../../cloud/src/tenant-stores';
 import { TEST_HARNESSES, TENANT_A, TENANT_B, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload, type CloudHarness } from './support/harness';
@@ -332,6 +333,58 @@ describe('the inbound gate', () => {
     expect(receipt?.body).toContain('"first"');
     expect(receipt?.body).not.toContain('"second"');
     expect((await harness.cloud.readTaskAttempt(TENANT_A, taskId))?.status).toBe('complete');
+
+    // Structured result document participates in completion replay identity:
+    // same summary with reordered document keys replays, while a changed or
+    // omitted document is refused with `attempt_already_settled`.
+    const docTask = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload() });
+    await handleInboundEnvelope(stores, deviceId, claim(docTask.taskId, deviceId));
+    const withDoc = (document: unknown) =>
+      createEnvelope(
+        'task.complete',
+        { summary: 'same summary', sessionRef: 'session-1', agentRef: TEST_AGENT_REF, executor: EXECUTOR, ...(document === undefined ? {} : { document }) },
+        { taskId: docTask.taskId },
+      );
+    expect(await handleInboundEnvelope(stores, deviceId, withDoc({ a: 1, b: 2 }))).toEqual({ outcome: 'accepted' });
+    expect(await handleInboundEnvelope(stores, deviceId, withDoc({ b: 2, a: 1 }))).toEqual({ outcome: 'accepted' });
+    expect(await handleInboundEnvelope(stores, deviceId, withDoc({ a: 1, b: 3 }))).toEqual({
+      outcome: 'rejected',
+      reason: 'attempt_already_settled',
+    });
+    expect(await handleInboundEnvelope(stores, deviceId, withDoc(undefined))).toEqual({
+      outcome: 'rejected',
+      reason: 'attempt_already_settled',
+    });
+  });
+
+  it('fails closed on inconsistent offered rows carrying ownership and refuses regressing claimed rows to offered', async () => {
+    const { taskId } = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload() });
+    expect(await handleInboundEnvelope(stores, deviceId, claim(taskId, deviceId))).toEqual({ outcome: 'accepted' });
+    // `recordStatus` must not regress a claimed attempt back to `offered`.
+    const regressed = await harness.stores.tasks.recordStatus(TENANT_A, {
+      taskId,
+      status: 'offered',
+      agentRef: TEST_AGENT_REF,
+    });
+    expect(regressed).toMatchObject({ status: 'claimed', ownerDeviceId: deviceId, claimedExecutor: EXECUTOR });
+
+    const claimedAttempt = (await harness.cloud.readTaskAttempt(TENANT_A, taskId))!;
+    // Even if a corrupt row had `status: 'offered'` beside an existing owner,
+    // `decideStoredAttempt` refuses overwriting the claimed executor or owner.
+    expect(
+      decideStoredAttempt({ ...claimedAttempt, status: 'offered' }, undefined, {
+        type: 'claim',
+        by: deviceId,
+        executor: 'codex',
+      }),
+    ).toEqual({ decision: 'refuse', refusal: 'ExecutorMismatch' });
+    expect(
+      decideStoredAttempt({ ...claimedAttempt, status: 'offered', claimedExecutor: undefined }, undefined, {
+        type: 'claim',
+        by: deviceId,
+        executor: 'codex',
+      }),
+    ).toEqual({ decision: 'refuse', refusal: 'AlreadyClaimed' });
   });
 
   it('records the lifecycle a daemon actually reports', async () => {
