@@ -229,6 +229,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
       const started = await host.dispatch(taskId, { kind: 'worker_started' });
       if (started.decision.decision !== 'commit' && started.execution?.phase.phase !== 'running') return;
     } catch (error) {
+      if (host.current(taskId)?.phase.phase === 'running') throw error;
       const reason = `runtime start persistence failed: ${outboundErrorMessage(error)}`;
       await failActivation(reason, true);
       return;

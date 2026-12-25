@@ -214,6 +214,9 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
               }, { taskId });
             },
           };
+      if (active !== undefined && rejectionPlan !== undefined) {
+        active.pendingRejectedApproval = { approvalId, reason: failReason, plan: rejectionPlan };
+      }
       // Suppress any queued `ask_host` in this decision and fail immediately;
       // `fail`'s `revoke_tools` drains any remaining queued requests fail-closed.
       return {
@@ -353,6 +356,29 @@ export async function handleReject(ctx: TaskRunnerContext, taskId: string, reaso
       `approvalId ${approvalId} arrived after the task's terminal was selected`,
     );
     await settleSemanticTerminal(ctx, active);
+    return;
+  }
+  const retained = active.pendingRejectedApproval;
+  if (retained !== undefined && retained.approvalId === approvalId) {
+    // A prior `task.reject` committed `host_decided` (resolving the approval
+    // once) before its follow-up `fail` persist failed; retry only `fail`.
+    if (retained.inFlight !== undefined) {
+      await retained.inFlight;
+      return;
+    }
+    terminalEffectsHost(ctx);
+    const receipt = host.dispatchTerminal(
+      taskId,
+      { kind: 'fail', reason: retained.reason, retryable: false },
+      retained.plan,
+    );
+    retained.inFlight = receipt;
+    trackFinalization(ctx, taskId, receipt);
+    try {
+      await receipt;
+    } finally {
+      if (retained.inFlight === receipt) retained.inFlight = undefined;
+    }
     return;
   }
   if (!pendingMatches(ctx, taskId, approvalId, 'reject')) return;

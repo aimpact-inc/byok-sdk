@@ -377,18 +377,26 @@ describe('TaskRunner approval host wiring (S5)', () => {
     forgetHost(runner);
   });
 
-  it('#529-2b: task-terminal reject propagates follow-up fail persist failure instead of resolving cleanly', async () => {
+  it('#529-2b & D5B-202: task-terminal reject propagates failed follow-up fail persist and retries only fail on replay', async () => {
     const adapter = new StubRuntimeAdapter();
     const sent: Envelope[] = [];
+    let failPersistOnce = true;
     const { runner } = makeRunner(adapter, sent, {
       persistExecution: async ({ input }) => {
-        if (input.kind === 'fail') throw new Error('reject follow-up fail persist failed');
+        if (input.kind === 'fail' && failPersistOnce) {
+          failPersistOnce = false;
+          throw new Error('reject follow-up fail persist failed');
+        }
       },
     });
     const taskId = 'task-s5-reject-fail-persist';
     await runner.handleEnvelope(offerEnvelope(taskId));
 
-    const outcome = runner.requestApproval(taskId, 'Continue?', undefined, 'task-terminal');
+    let settledCount = 0;
+    const outcome = runner.requestApproval(taskId, 'Continue?', undefined, 'task-terminal').then((res) => {
+      settledCount += 1;
+      return res;
+    });
     await vi.waitFor(() => expect(awaitApprovals(sent)).toHaveLength(1));
     const approvalId = awaitApprovals(sent)[0]!.payload.approvalId;
 
@@ -396,7 +404,22 @@ describe('TaskRunner approval host wiring (S5)', () => {
       runner.handleEnvelope(createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 2 })),
     ).rejects.toThrow('reject follow-up fail persist failed');
     await expect(outcome).resolves.toEqual({ approved: false, reason: 'denied' });
+    expect(settledCount).toBe(1);
+    expect(hostFor(runner).current(taskId)?.phase.phase).toBe('running');
+    expect(approvalsOf(hostFor(runner).current(taskId))).toEqual([]);
     expect(wireTypes(sent, taskId)).not.toContain('task.fail');
+
+    // Replay of `task.reject` retries ONLY the uncommitted `fail` transition without resolving the approval twice.
+    await runner.handleEnvelope(createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 3 }));
+    expect(settledCount).toBe(1);
+    expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.fail')).toHaveLength(1);
+    expect(sent.find((e) => e.task_id === taskId && e.type === 'task.fail')?.payload)
+      .toMatchObject({ reason: 'denied', retryable: false });
+    expect(runner.activeTaskCount).toBe(0);
+
+    // Further replay is idempotently dropped without a second `task.fail`.
+    await runner.handleEnvelope(createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 4 }));
+    expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.fail')).toHaveLength(1);
     forgetHost(runner);
   });
 });

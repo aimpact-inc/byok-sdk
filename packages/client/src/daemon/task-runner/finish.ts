@@ -124,6 +124,10 @@ export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
     host.clearMessageCompletion(taskId);
     expectHomeRelease(ctx, taskId, true);
     const active = activeOf(taskId);
+    if (active !== undefined) {
+      active.acceptedMessageDisposition = undefined;
+      active.pendingRejectedApproval = undefined;
+    }
     active?.mcpObservations?.close();
     active?.batcher.stop();
     active?.messageDraft?.stop();

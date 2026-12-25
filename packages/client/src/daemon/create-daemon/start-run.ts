@@ -9,8 +9,8 @@ import { type JournalIdentity, journalHash, type RecoverableTask } from '../jour
 import type { AgentRef } from '../../agent-home.js';
 import { reconcileOwnedProcessesUnderLease, type SealedRunState } from './state.js';
 import type { HeldOffer } from './held-offers.js';
-import { decodeEnvelope, createEnvelope, encodeEnvelope, type Envelope } from '@byok-sdk/protocol';
-import { decideDevice, executionReport, type DeviceExecution, type DeviceReport } from '../task-runner/device-machine.js';
+import { decodeEnvelope, createEnvelope, encodeEnvelope, isSealedTaskPlainOutput, type Envelope, type SealedPayloadCategory } from '@byok-sdk/protocol';
+import { decideDevice, DEVICE_SEALED_KEY_UNAVAILABLE, executionReport, type DeviceExecution, type DeviceReport } from '../task-runner/device-machine.js';
 import {
   cancelledBeforeClaimReason,
   createDeviceOffer,
@@ -229,6 +229,9 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       : envelope.type === 'task.decline'
         ? 'declined'
         : 'failed';
+    const recordedRecoveryReason = !sealsOutput
+      ? recoveryReason
+      : sealedRecoveryReason(report.kind, envelope, offer.payload.sealing!.categories);
     await activeJournal.recordTerminal({
       taskId: task.taskId,
       terminalType: recordedTerminalType,
@@ -237,7 +240,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       truthState: 'pending',
       attempt: 1,
       recordedAt: new Date().toISOString(),
-      recovery: { disposition: 'abandoned', reason: recoveryReason },
+      recovery: { disposition: 'abandoned', reason: recordedRecoveryReason },
     });
   };
   const recoveredHeldOffers: HeldOffer[] = [];
@@ -285,7 +288,12 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     if (resultFailure) { resultReplyRecoveryTasks.set(task.taskId, { agentRef: payload.agentRef!, contract: payload.messageEgress!.contract! }); continue; }
     // Drive startup recovery through pure `decideDevice(..., { kind: 'recover' })`
     // using the durably persisted `DeviceExecution` snapshot when available.
-    const execution = persisted?.execution ?? reconstructRecoveryExecution(task, offer);
+    // A `claiming` snapshot with `localState === 'received'` means admission
+    // failed before `recordAdmission` / `task.claim`, so recover as unadmitted.
+    const effectivePersisted = task.localState === 'received' && persisted?.execution.phase.phase === 'claiming'
+      ? undefined
+      : persisted;
+    const execution = effectivePersisted?.execution ?? reconstructRecoveryExecution(task, offer);
     const decision = TaskRunnerHost.decideRecovery(execution);
     if (decision.effects.some((effect) => effect.kind === 'admit') && offer.payload.sealing !== undefined) {
       recoveredHeldOffers.push({ offer, receivedAtMs: Date.parse(task.updatedAt) });
@@ -392,6 +400,19 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
 
 /** The values of a start that got past enrollment; `openStartRun` returns `undefined` when it waits for enrollment. */
 export type StartRun = NonNullable<Awaited<ReturnType<typeof openStartRun>>>;
+
+function sealedRecoveryReason(
+  reportKind: DeviceReport['kind'],
+  envelope: Envelope,
+  categories: readonly SealedPayloadCategory[],
+): string {
+  if (reportKind === 'cancelled' || envelope.type === 'task.cancelled') return 'cancelled';
+  const reason = (envelope.payload as { reason?: unknown }).reason;
+  if (typeof reason === 'string' && isSealedTaskPlainOutput(envelope.type, envelope.payload, categories)) {
+    return reason;
+  }
+  return DEVICE_SEALED_KEY_UNAVAILABLE;
+}
 
 function reconstructRecoveryExecution(
   task: RecoverableTask,

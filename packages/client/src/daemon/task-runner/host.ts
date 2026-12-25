@@ -2,10 +2,11 @@
 // `TaskRunner`, one strict-FIFO mailbox per taskId, and the ordered effect
 // executor enforcing the Persist-first invariant.
 import { randomUUID } from 'node:crypto';
-import type { Envelope, TaskDeclineCode } from '@byok-sdk/protocol';
+import { isSealedTaskPlainOutput, type Envelope, type TaskDeclineCode } from '@byok-sdk/protocol';
 import { MAX_TRACKED_TASK_IDS } from './constants.js';
 import {
   decideDevice,
+  DEVICE_SEALED_KEY_UNAVAILABLE,
   executionReport,
   type DeviceDecision,
   type DeviceEffect,
@@ -1110,29 +1111,72 @@ function truncateUtf8(value: string, maxBytes: number): string {
   return raw.endsWith('\uFFFD') ? raw.slice(0, -1) : raw;
 }
 
+function projectPersistedExecution(
+  execution: DeviceExecution,
+  meta: Pick<HostInputMeta, 'cancelReason' | 'declineCode'>,
+): {
+  readonly execution: DeviceExecution;
+  readonly cancelReason?: string;
+  readonly declineCode?: TaskDeclineCode;
+} {
+  if (!execution.offer.sealsOutput) {
+    return {
+      execution,
+      ...(meta.cancelReason === undefined ? {} : { cancelReason: meta.cancelReason }),
+      ...(meta.declineCode === undefined ? {} : { declineCode: meta.declineCode }),
+    };
+  }
+  const phase = execution.phase;
+  let safePhase = phase;
+  let safeDeclineCode: TaskDeclineCode | undefined;
+  if (phase.phase === 'ending' || phase.phase === 'ended') {
+    if (phase.report.kind === 'failed') {
+      const safeReason = isSealedTaskPlainOutput('task.fail', { reason: phase.report.reason }, ['task-output'])
+        ? phase.report.reason
+        : DEVICE_SEALED_KEY_UNAVAILABLE;
+      if (safeReason !== phase.report.reason) {
+        safePhase = { ...phase, report: { ...phase.report, reason: safeReason } };
+      }
+    } else if (phase.report.kind === 'declined') {
+      const codeCandidate = meta.declineCode ?? phase.report.reason;
+      if (isSealedTaskPlainOutput('task.decline', { reason: phase.report.reason, code: codeCandidate }, ['task-output'])) {
+        safeDeclineCode = codeCandidate as TaskDeclineCode;
+      } else {
+        safePhase = { ...phase, report: { ...phase.report, reason: DEVICE_SEALED_KEY_UNAVAILABLE } };
+        safeDeclineCode = DEVICE_SEALED_KEY_UNAVAILABLE;
+      }
+    }
+  }
+  return {
+    execution: safePhase === phase ? execution : { ...execution, phase: safePhase },
+    ...(safeDeclineCode === undefined ? {} : { declineCode: safeDeclineCode }),
+  };
+}
+
 /** Encodes a `DeviceExecution` + metadata into a bounded JSON record for `LocalTaskJournal.recordDeviceExecution`. */
 export function encodePersistedDeviceExecution(
   execution: DeviceExecution,
   meta: Pick<HostInputMeta, 'cancelReason' | 'declineCode'> = {},
 ): string {
+  const projected = projectPersistedExecution(execution, meta);
   const build = (reasonCap?: number): string => {
     const cap = (value: string | undefined): string | undefined =>
       value === undefined || reasonCap === undefined ? value : truncateUtf8(value, reasonCap);
-    const phase = execution.phase;
+    const phase = projected.execution.phase;
     const boundedPhase = (phase.phase === 'ending' || phase.phase === 'ended')
       && (phase.report.kind === 'failed' || phase.report.kind === 'declined')
       && reasonCap !== undefined
       ? { ...phase, report: { ...phase.report, reason: truncateUtf8(phase.report.reason, reasonCap) } }
       : phase;
-    const boundedSaid = execution.said === null || reasonCap === undefined
-      ? execution.said
-      : { ...execution.said, message: truncateUtf8(execution.said.message, reasonCap) };
-    const cancelReason = cap(meta.cancelReason);
+    const boundedSaid = projected.execution.said === null || reasonCap === undefined
+      ? projected.execution.said
+      : { ...projected.execution.said, message: truncateUtf8(projected.execution.said.message, reasonCap) };
+    const cancelReason = cap(projected.cancelReason);
     const record: PersistedDeviceExecution = {
       v: 1,
-      execution: { offer: execution.offer, phase: boundedPhase, said: boundedSaid },
+      execution: { offer: projected.execution.offer, phase: boundedPhase, said: boundedSaid },
       ...(cancelReason === undefined ? {} : { cancelReason }),
-      ...(meta.declineCode === undefined ? {} : { declineCode: meta.declineCode }),
+      ...(projected.declineCode === undefined ? {} : { declineCode: projected.declineCode }),
     };
     return JSON.stringify(record);
   };

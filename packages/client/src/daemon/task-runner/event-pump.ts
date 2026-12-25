@@ -253,8 +253,8 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
             return;
           }
           if (!canPublishAgentMessage(ctx, active) || !taskMessageAccepted(ctx, active.taskId)) return;
-          active.acceptedMessageDisposition = undefined;
-          host.clearMessageCompletion(active.taskId);
+          // Retain `acceptedMessageDisposition` and the completion gate until
+          // `fail` / `publishSuccessfulCompletion` commits (`revoke_tools` clears both).
         } else {
           const activated = await activateAgentMessage(outbox, active.taskId, active.session.sessionRef,
             () => canPublishAgentMessage(ctx, active), () => taskMessageSendAttempted(ctx, active.taskId));

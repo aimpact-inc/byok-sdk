@@ -813,6 +813,65 @@ it('D5B-106 & D5B-107: say persist precedes agent.message.publish and failed mes
   }
 });
 
+it('D5B-203: accepted disposition retains completion gate when completed persist rejects and retries cleanly on replay', async () => {
+  let failCompletedOnce = true;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'completed' && failCompletedOnce) {
+        failCompletedOnce = false;
+        throw new Error('completed persist failed after message_decided');
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+      messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+    }, { taskId: TASK, seq: 1 }));
+    const token = reservedMcpToken(h.adapter.startCalls[0]!.ctx.mcpServers!.byokagentmessage);
+
+    const published = await h.runner.publishAgentMessage({ contextToken: token, body: 'final reply' });
+    await vi.waitFor(() => expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1));
+    const pub = h.sent.find((e) => e.type === 'agent.message.publish')!;
+
+    // Trigger `turn_end` to arm the completion gate before the disposition arrives.
+    h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await vi.waitFor(() => expect(hostFor(h.runner).peekMessageCompletion(TASK)).toBeDefined());
+
+    const pubPayload = pub.payload as { cursor: number; sessionRef: string; contentHash: string };
+    const disp = createEnvelope('agent.message.disposition', {
+      agentRef: AGENT,
+      sessionRef: pubPayload.sessionRef,
+      contract: 'chat.v1',
+      messageId: published.messageId,
+      cursor: pubPayload.cursor,
+      contentHash: pubPayload.contentHash,
+      receiptId: '00000000-0000-4000-8000-000000000203',
+      outcome: 'accepted',
+    }, { taskId: TASK, seq: 2 });
+
+    // `message_decided(accepted)` commits, then `completed` persist fails -> gate + accepted disposition must stay retained!
+    await expect(h.runner.handleEnvelope(disp)).rejects.toThrow('completed persist failed after message_decided');
+    expect(hostFor(h.runner).current(TASK)?.phase.phase).toBe('running');
+    expect(hostFor(h.runner).current(TASK)?.said).toEqual({ message: published.messageId, accepted: true });
+    expect(hostFor(h.runner).peekMessageCompletion(TASK)).toBeDefined();
+    expect(contextFor(h.runner).tasks.get(TASK)?.acceptedMessageDisposition).toBe(published.messageId);
+    expect(terminals(h.sent)).toHaveLength(0);
+
+    // Replay of `agent.message.disposition` retries the uncommitted `completed` transition and delivers `task.complete` once.
+    await h.runner.handleEnvelope(disp);
+    await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1));
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.complete' });
+    expect(hostFor(h.runner).peekMessageCompletion(TASK)).toBeUndefined();
+    expect(h.runner.activeTaskCount).toBe(0);
+  } finally {
+    failCompletedOnce = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
 it('#529-1: worker_stopped persist failure inside commit retry marks workerStoppedFailed, clears expectRelease, and succeeds on next retry', async () => {
   let failCommitOnce = true;
   let failWorkerStoppedOnce = true;

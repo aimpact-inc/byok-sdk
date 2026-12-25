@@ -234,8 +234,15 @@ export interface ActiveTask {
   /** Frozen result contract built once when the offer is read (T54). */
   resultContract?: ResultContract;
   messageOutbox?: AgentMessageOutbox;
-  /** Retained when outbox accepted a disposition before `message_decided` persisted. */
+  /** Retained when outbox accepted a disposition before `message_decided` / terminal commit. */
   acceptedMessageDisposition?: string | null;
+  /** Retained when a task-terminal approval rejection committed `host_decided` before its follow-up `fail` persisted. */
+  pendingRejectedApproval?: {
+    readonly approvalId: string;
+    readonly reason: string;
+    readonly plan: import('./host.js').HostTerminalPlan;
+    inFlight?: Promise<boolean>;
+  };
   resultReplyFailure?: ResultReplyFailure;
   messageRetryTimer?: ReturnType<typeof setTimeout>;
 }

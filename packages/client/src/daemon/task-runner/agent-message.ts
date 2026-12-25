@@ -296,7 +296,6 @@ export async function handleAgentMessageDisposition(ctx: TaskRunnerContext, task
       message: disposition.messageId ?? null,
       accepted: false,
     });
-    host.clearMessageCompletion(taskId);
     if (alreadyEnding) return;
     await fail(ctx, taskId, 'required Agent message was refused', false);
     return;
@@ -340,21 +339,27 @@ export async function handleAgentMessageDisposition(ctx: TaskRunnerContext, task
     return;
   }
   if (latest.said !== null && latest.said.accepted !== true) return;
-  active.acceptedMessageDisposition = undefined;
-  const completion = host.clearMessageCompletion(taskId);
-  if (completion?.failureReason !== undefined) {
+  const completion = host.peekMessageCompletion(taskId);
+  if (completion === undefined) {
+    // Turn has not ended yet; `said.accepted === true` is durable and will
+    // unblock `turn_end` directly without retaining a disposition retry.
+    active.acceptedMessageDisposition = undefined;
+    return;
+  }
+  // Keep `acceptedMessageDisposition` and the completion gate intact until
+  // terminal selection commits (`revoke_tools` clears both on commit) so a
+  // failed terminal persist remains retryable on disposition redelivery.
+  if (completion.failureReason !== undefined) {
     // An accepted message whose staged result failed still fails the task; the
     // gate never turns that into a successful completion.
     await fail(ctx, taskId, completion.failureReason, false);
     return;
   }
-  if (completion !== undefined) {
-    // M1: the open completion gate is resolved now that `said.accepted === true`.
-    await settleSemanticTerminal(ctx, active, successfulCompletionPlan(
-      ctx, active, completion.finalOutput, completion.document,
-    ));
-    return;
-  }
+  // M1: the open completion gate is resolved now that `said.accepted === true`.
+  await settleSemanticTerminal(ctx, active, successfulCompletionPlan(
+    ctx, active, completion.finalOutput, completion.document,
+  ));
+  return;
 }
 
 /** A recovery terminal must not close first-message admission before this durable draft has a disposition. */

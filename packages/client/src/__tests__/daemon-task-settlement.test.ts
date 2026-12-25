@@ -874,7 +874,98 @@ describe('Daemon.whenTaskSettled', () => {
       expect(adapter2.startCalls).toHaveLength(0);
     });
 
-    it('D5B-108: restart recovery seals or closes persisted endings under task-output sealing without leaking plaintext reasons', async () => {
+    it('D5B-201a: transient admitted persist failure settles a durable retryable decline and redelivery never claims', async () => {
+      const adapter = new StubRuntimeAdapter();
+      const { d, storeDir } = await started(adapter);
+      const taskId = 'task-d5b-201-decline';
+      const originalRecord = SqliteLocalTaskJournal.prototype.recordDeviceExecution;
+      let failedOnce = false;
+      const persistSpy = vi.spyOn(SqliteLocalTaskJournal.prototype, 'recordDeviceExecution').mockImplementation(async function (this: SqliteLocalTaskJournal, id, snapshotJson, updatedAt) {
+        if (id === taskId && !failedOnce && snapshotJson.includes('"phase":"claiming"')) {
+          failedOnce = true;
+          throw new Error('injected admitted persist failure');
+        }
+        return originalRecord.call(this, id, snapshotJson, updatedAt);
+      });
+      try {
+        const offerEnv = createEnvelope('task.offer', {
+          target: { lane: 'auto' },
+          agentRef: freshTestAgentRef(),
+          instruction: 'work',
+          ...FRESH_OFFER,
+        }, { taskId, seq: server.nextSeq() });
+        server.send(offerEnv);
+        await server.waitFor((e) => e.type === 'task.decline' && e.task_id === taskId);
+        await expect(d.whenTaskSettled(taskId)).resolves.toEqual({ terminal: 'declined', delivery: 'accepted', disposal: 'none' });
+        expect(server.received.filter((e) => e.type === 'task.claim' && e.task_id === taskId)).toHaveLength(0);
+        expect(adapter.startCalls).toHaveLength(0);
+
+        // Redelivery of the same offer sees the durable decline and never claims.
+        server.send(offerEnv);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(server.received.filter((e) => e.type === 'task.claim' && e.task_id === taskId)).toHaveLength(0);
+        expect(server.received.filter((e) => e.type === 'task.decline' && e.task_id === taskId)).toHaveLength(1);
+      } finally {
+        persistSpy.mockRestore();
+        await d.stop();
+        daemon = undefined;
+        const db = openJournalDatabase(path.join(storeDir, JOURNAL_DB_FILENAME), DEFAULT_JOURNAL_BUSY_TIMEOUT_MS);
+        try {
+          const row = db.prepare('SELECT local_state FROM journal_task WHERE task_id = ?').get(taskId) as { local_state: string } | undefined;
+          expect(row?.local_state).toBe('terminal:declined');
+        } finally {
+          db.close();
+        }
+      }
+    });
+
+    it('D5B-201b: persistent outage across admitted and decline persist leaves journal_task received so redelivery claims once', async () => {
+      const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-d5b-201-retry-'));
+      const journal = new SqliteLocalTaskJournal({ storeDir });
+      const adapter = new StubRuntimeAdapter();
+      const d = build(adapter, storeDir, { journal });
+      await d.pair('pairing-code');
+      await d.start();
+      const taskId = 'task-d5b-201-redeliver';
+      const originalRecord = journal.recordDeviceExecution.bind(journal);
+      let blockAfterReceived = true;
+      let blockedClaiming = false;
+      const persistSpy = vi.spyOn(journal, 'recordDeviceExecution').mockImplementation(async (id, snapshotJson, updatedAt) => {
+        if (id === taskId && blockAfterReceived && !snapshotJson.includes('"phase":"received"')) {
+          if (snapshotJson.includes('"phase":"claiming"')) blockedClaiming = true;
+          throw new Error('injected persistent device-execution outage');
+        }
+        return originalRecord(id, snapshotJson, updatedAt);
+      });
+      try {
+        const offerEnv = createEnvelope('task.offer', {
+          target: { lane: 'auto' },
+          agentRef: freshTestAgentRef(),
+          instruction: 'work',
+          ...FRESH_OFFER,
+        }, { taskId, seq: server.nextSeq() });
+        server.send(offerEnv);
+        await vi.waitFor(() => expect(blockedClaiming).toBe(true));
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(server.received.filter((e) => e.task_id === taskId && ['task.claim', 'task.decline', 'task.fail'].includes(e.type))).toHaveLength(0);
+        const recoverable = await journal.listRecoverable();
+        expect(recoverable.find((row) => row.taskId === taskId)?.localState).toBe('received');
+
+        blockAfterReceived = false;
+        server.send(offerEnv);
+        await server.waitFor((e) => e.type === 'task.started' && e.task_id === taskId);
+        expect(server.received.filter((e) => e.type === 'task.claim' && e.task_id === taskId)).toHaveLength(1);
+        adapter.sessions[0]!.emit({ type: 'turn_end' });
+        await expect(d.whenTaskSettled(taskId)).resolves.toEqual({ terminal: 'complete', delivery: 'accepted', disposal: 'disposed' });
+      } finally {
+        persistSpy.mockRestore();
+        await d.stop();
+        daemon = undefined;
+        await journal.close();
+      }
+    });
+
+    it('D5B-108 & D5B-204: restart recovery and persisted snapshots project sealed-output reasons to approved closed codes across all journal tables', async () => {
       const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-d5b-sealed-recover-'));
       const adapter1 = new StubRuntimeAdapter();
       const d1 = build(adapter1, storeDir);
@@ -893,8 +984,82 @@ describe('Daemon.whenTaskSettled', () => {
       const agentRef = freshTestAgentRef();
       const failedTaskId = 'task-d5b-sealed-fail';
       const cancelledTaskId = 'task-d5b-sealed-cancel';
+      const rawLegacyFailId = 'task-d5b-sealed-legacy-fail';
+      const rawLegacyCancelId = 'task-d5b-sealed-legacy-cancel';
+      const encodedFail = encodePersistedDeviceExecution({
+        offer: createDeviceOffer(failedTaskId, { sealsInput: false, sealsOutput: true }),
+        phase: {
+          phase: 'ending',
+          executor: 'pi',
+          report: { kind: 'failed', reason: 'SECRET_SENSITIVE_FAILURE_REASON', retryable: false },
+          sealed: true,
+          open: 'answer',
+        },
+        said: null,
+      });
+      const encodedCancel = encodePersistedDeviceExecution(
+        {
+          offer: createDeviceOffer(cancelledTaskId, { sealsInput: false, sealsOutput: true }),
+          phase: {
+            phase: 'ending',
+            executor: 'pi',
+            report: { kind: 'cancelled' },
+            sealed: false,
+            open: 'answer',
+          },
+          said: null,
+        },
+        { cancelReason: 'SECRET_SENSITIVE_CANCEL_REASON' },
+      );
+      expect(encodedFail).not.toContain('SECRET_SENSITIVE_FAILURE_REASON');
+      expect(encodedCancel).not.toContain('SECRET_SENSITIVE_CANCEL_REASON');
+      expect(encodePersistedDeviceExecution({
+        offer: createDeviceOffer('task-sealed-interrupted', { sealsOutput: true }),
+        phase: {
+          phase: 'ending',
+          executor: 'pi',
+          report: { kind: 'failed', reason: 'daemon_interrupted', retryable: false },
+          sealed: false,
+          open: 'answer',
+        },
+        said: null,
+      })).toContain('"reason":"daemon_interrupted"');
+      expect(encodePersistedDeviceExecution({
+        offer: createDeviceOffer('task-sealed-open-failed', { sealsOutput: true }),
+        phase: {
+          phase: 'ending',
+          executor: null,
+          report: { kind: 'declined', reason: 'sealed_open_failed', retryable: false },
+          sealed: false,
+          open: 'answer',
+        },
+        said: null,
+      })).toContain('"declineCode":"sealed_open_failed"');
+      const encodedPlainDecline = encodePersistedDeviceExecution(
+        {
+          offer: createDeviceOffer('task-sealed-raw-decline', { sealsOutput: true }),
+          phase: {
+            phase: 'ending',
+            executor: null,
+            report: { kind: 'declined', reason: 'SECRET_SENSITIVE_DECLINE_REASON', retryable: true },
+            sealed: false,
+            open: 'answer',
+          },
+          said: null,
+        },
+        { declineCode: 'agent_home_writer_busy' },
+      );
+      expect(encodedPlainDecline).not.toContain('SECRET_SENSITIVE_DECLINE_REASON');
+      expect(encodedPlainDecline).not.toContain('agent_home_writer_busy');
+      expect(encodedPlainDecline).toContain('"reason":"sealed_key_unavailable"');
+
       try {
-        for (const [seq, taskId] of [[1, failedTaskId], [2, cancelledTaskId]] as const) {
+        for (const [seq, taskId] of [
+          [1, failedTaskId],
+          [2, cancelledTaskId],
+          [3, rawLegacyFailId],
+          [4, rawLegacyCancelId],
+        ] as const) {
           const sealedOffer = createEnvelope('task.offer', {
             target: { lane: 'auto' },
             agentRef,
@@ -920,26 +1085,33 @@ describe('Daemon.whenTaskSettled', () => {
             decidedAt: now,
           });
         }
+        await journal.recordDeviceExecution(failedTaskId, encodedFail, now);
+        await journal.recordDeviceExecution(cancelledTaskId, encodedCancel, now);
+        // Also seed pre-projected raw snapshots to prove `start-run.ts` recovery never copies raw reasons into `recovery_marker`.
         await journal.recordDeviceExecution(
-          failedTaskId,
-          encodePersistedDeviceExecution({
-            offer: createDeviceOffer(failedTaskId, { sealsInput: false, sealsOutput: true }),
-            phase: {
-              phase: 'ending',
-              executor: 'pi',
-              report: { kind: 'failed', reason: 'SECRET_SENSITIVE_FAILURE_REASON', retryable: false },
-              sealed: true,
-              open: 'answer',
+          rawLegacyFailId,
+          JSON.stringify({
+            v: 1,
+            execution: {
+              offer: createDeviceOffer(rawLegacyFailId, { sealsInput: false, sealsOutput: true }),
+              phase: {
+                phase: 'ending',
+                executor: 'pi',
+                report: { kind: 'failed', reason: 'SECRET_LEGACY_RAW_REASON', retryable: false },
+                sealed: true,
+                open: 'answer',
+              },
+              said: null,
             },
-            said: null,
           }),
           now,
         );
         await journal.recordDeviceExecution(
-          cancelledTaskId,
-          encodePersistedDeviceExecution(
-            {
-              offer: createDeviceOffer(cancelledTaskId, { sealsInput: false, sealsOutput: true }),
+          rawLegacyCancelId,
+          JSON.stringify({
+            v: 1,
+            execution: {
+              offer: createDeviceOffer(rawLegacyCancelId, { sealsInput: false, sealsOutput: true }),
               phase: {
                 phase: 'ending',
                 executor: 'pi',
@@ -949,8 +1121,8 @@ describe('Daemon.whenTaskSettled', () => {
               },
               said: null,
             },
-            { cancelReason: 'SECRET_SENSITIVE_CANCEL_REASON' },
-          ),
+            cancelReason: 'SECRET_LEGACY_CANCEL_REASON',
+          }),
           now,
         );
       } finally {
@@ -962,16 +1134,71 @@ describe('Daemon.whenTaskSettled', () => {
       await d2.start();
       const recoveredFail = await server.waitFor((e) => e.task_id === failedTaskId && ['task.fail', 'task.cancelled', 'task.complete'].includes(e.type));
       const recoveredCancel = await server.waitFor((e) => e.task_id === cancelledTaskId && ['task.fail', 'task.cancelled', 'task.complete'].includes(e.type));
+      const recoveredLegacyFail = await server.waitFor((e) => e.task_id === rawLegacyFailId && ['task.fail', 'task.cancelled', 'task.complete'].includes(e.type));
+      const recoveredLegacyCancel = await server.waitFor((e) => e.task_id === rawLegacyCancelId && ['task.fail', 'task.cancelled', 'task.complete'].includes(e.type));
 
-      expect(JSON.stringify(recoveredFail)).not.toContain('SECRET_SENSITIVE_FAILURE_REASON');
-      expect(JSON.stringify(recoveredCancel)).not.toContain('SECRET_SENSITIVE_CANCEL_REASON');
+      for (const env of [recoveredFail, recoveredCancel, recoveredLegacyFail, recoveredLegacyCancel]) {
+        const wire = JSON.stringify(env);
+        expect(wire).not.toContain('SECRET_SENSITIVE_FAILURE_REASON');
+        expect(wire).not.toContain('SECRET_SENSITIVE_CANCEL_REASON');
+        expect(wire).not.toContain('SECRET_LEGACY_RAW_REASON');
+        expect(wire).not.toContain('SECRET_LEGACY_CANCEL_REASON');
+        expect(isSealedTaskPlainOutput(env.type, env.payload as Record<string, unknown>, ['task-output'])).toBe(true);
+      }
       expect(recoveredFail.type).toBe('task.fail');
       expect(recoveredFail.payload).toMatchObject({ reason: 'sealed_key_unavailable', retryable: false });
-      expect(isSealedTaskPlainOutput(recoveredFail.type, recoveredFail.payload as Record<string, unknown>, ['task-output'])).toBe(true);
       expect(recoveredCancel.type).toBe('task.cancelled');
       expect((recoveredCancel.payload as { reason?: unknown }).reason).toBeUndefined();
-      expect(isSealedTaskPlainOutput(recoveredCancel.type, recoveredCancel.payload as Record<string, unknown>, ['task-output'])).toBe(true);
+      expect(recoveredLegacyFail.type).toBe('task.fail');
+      expect(recoveredLegacyFail.payload).toMatchObject({ reason: 'sealed_key_unavailable', retryable: false });
+      expect(recoveredLegacyCancel.type).toBe('task.cancelled');
+      expect((recoveredLegacyCancel.payload as { reason?: unknown }).reason).toBeUndefined();
       expect(adapter2.startCalls).toHaveLength(0);
+
+      await d2.stop();
+      daemon = undefined;
+
+      // Read back SQLite journal across `journal_idempotency` (device-execution),
+      // `journal_task.recovery_marker`, and `journal_terminal.bytes`.
+      const db = openJournalDatabase(path.join(storeDir, JOURNAL_DB_FILENAME), DEFAULT_JOURNAL_BUSY_TIMEOUT_MS);
+      try {
+        const snapshots = db.prepare(
+          "SELECT task_id, receipt FROM journal_idempotency WHERE scope = 'device-execution' AND task_id IN (?, ?)",
+        ).all(failedTaskId, cancelledTaskId) as Array<{ task_id: string; receipt: string }>;
+        expect(snapshots).toHaveLength(2);
+        for (const row of snapshots) {
+          expect(row.receipt).not.toContain('SECRET_SENSITIVE_FAILURE_REASON');
+          expect(row.receipt).not.toContain('SECRET_SENSITIVE_CANCEL_REASON');
+        }
+        const markers = db.prepare(
+          'SELECT task_id, recovery_marker FROM journal_task WHERE task_id IN (?, ?, ?, ?)',
+        ).all(failedTaskId, cancelledTaskId, rawLegacyFailId, rawLegacyCancelId) as Array<{ task_id: string; recovery_marker: string | null }>;
+        expect(markers).toHaveLength(4);
+        for (const row of markers) {
+          expect(row.recovery_marker).not.toBeNull();
+          expect(row.recovery_marker).not.toContain('SECRET_SENSITIVE_FAILURE_REASON');
+          expect(row.recovery_marker).not.toContain('SECRET_SENSITIVE_CANCEL_REASON');
+          expect(row.recovery_marker).not.toContain('SECRET_LEGACY_RAW_REASON');
+          expect(row.recovery_marker).not.toContain('SECRET_LEGACY_CANCEL_REASON');
+          const parsed = JSON.parse(row.recovery_marker!) as { disposition: string; reason: string };
+          expect(parsed.disposition).toBe('abandoned');
+          expect(parsed.reason).toBe(
+            row.task_id === cancelledTaskId || row.task_id === rawLegacyCancelId ? 'cancelled' : 'sealed_key_unavailable',
+          );
+        }
+        const terminalRows = db.prepare(
+          'SELECT task_id, bytes FROM journal_terminal WHERE task_id IN (?, ?, ?, ?)',
+        ).all(failedTaskId, cancelledTaskId, rawLegacyFailId, rawLegacyCancelId) as Array<{ task_id: string; bytes: string }>;
+        expect(terminalRows).toHaveLength(4);
+        for (const row of terminalRows) {
+          expect(row.bytes).not.toContain('SECRET_SENSITIVE_FAILURE_REASON');
+          expect(row.bytes).not.toContain('SECRET_SENSITIVE_CANCEL_REASON');
+          expect(row.bytes).not.toContain('SECRET_LEGACY_RAW_REASON');
+          expect(row.bytes).not.toContain('SECRET_LEGACY_CANCEL_REASON');
+        }
+      } finally {
+        db.close();
+      }
     });
   });
 });

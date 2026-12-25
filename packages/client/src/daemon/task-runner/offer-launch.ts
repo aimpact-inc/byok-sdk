@@ -409,6 +409,15 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
       },
     });
     if (admitted.decision.decision !== 'commit' || admitted.execution?.phase.phase !== 'claiming') return;
+  } catch (error) {
+    // Admission persistence failed before `task.claim` could be sent. Attempt a
+    // durable retryable pre-claim decline; if persistence is still unavailable,
+    // propagate so the offer stays unacked (`received`) for clean redelivery.
+    if (!admissionWithdrawn()) {
+      const reason = `claim journal unavailable: ${outboundErrorMessage(error)}`;
+      await host.dispatch(taskId, { kind: 'fail', reason, retryable: true });
+    }
+    return;
   } finally {
     host.setSendClaim(taskId, undefined);
   }
