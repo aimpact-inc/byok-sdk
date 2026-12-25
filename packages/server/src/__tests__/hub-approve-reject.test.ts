@@ -154,9 +154,10 @@ describe('TaskHandle.approve/reject (published API + typed errors)', () => {
       const handle = await instance.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'needs a human ok' });
       await claimAndStart(daemon, handle);
       await moveToAwaitApproval(daemon, handle, 'appr-A', 'first (A)');
-      // B supersedes A while the task is STILL AwaitApproval (a re-delivered /
-      // updated id). The awaited send is the barrier: `POST /byok/messages`
-      // applies its envelopes synchronously inside the request.
+      // Resolve A locally, then open B as the new waiting head approval (ADR-0019).
+      await daemon.send(
+        createEnvelope('task.approval_resolved', { approvalId: 'appr-A', decision: 'approve', resolvedBy: 'local', at: new Date().toISOString() }, { taskId: handle.taskId }),
+      );
       await daemon.send(
         createEnvelope('task.await_approval', { summary: 'second (B)', approvalId: 'appr-B' }, { taskId: handle.taskId }),
       );
@@ -176,6 +177,9 @@ describe('TaskHandle.approve/reject (published API + typed errors)', () => {
       const handle = await instance.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'needs a human ok' });
       await claimAndStart(daemon, handle);
       await moveToAwaitApproval(daemon, handle, 'appr-A', 'first (A)');
+      await daemon.send(
+        createEnvelope('task.approval_resolved', { approvalId: 'appr-A', decision: 'approve', resolvedBy: 'local', at: new Date().toISOString() }, { taskId: handle.taskId }),
+      );
       await daemon.send(
         createEnvelope('task.await_approval', { summary: 'second (B)', approvalId: 'appr-B' }, { taskId: handle.taskId }),
       );
@@ -316,7 +320,10 @@ describe('TaskHandle.approve/reject (published API + typed errors)', () => {
       await claimAndStart(daemon, handle);
       await moveToAwaitApproval(daemon, handle, 'appr-A', 'first (A)');
 
-      // B supersedes A while still AwaitApproval.
+      // Resolve A locally, then open B in the next cycle (ADR-0019).
+      await daemon.send(
+        createEnvelope('task.approval_resolved', { approvalId: 'appr-A', decision: 'approve', resolvedBy: 'local', at: new Date().toISOString() }, { taskId: handle.taskId }),
+      );
       await daemon.send(
         createEnvelope('task.await_approval', { summary: 'second (B)', approvalId: 'appr-B' }, { taskId: handle.taskId }),
       );

@@ -54,8 +54,10 @@ Evidence for each row:
   Offer acceptance (`acceptOffer`) commits the task attempt, optional sealed
   ciphertext reference, `task-offer:` receipt, optional `agent-message-offer:`
   receipt, and mailbox row in one atomic store transaction; any refusal or
-  failure rolls back all of them, leaving no partial `offered` attempt or
-  undelivered offer receipt.
+  pre-commit failure rolls back all of them, leaving no partial `offered`
+  attempt or undelivered offer receipt. After an uncertain commit error where
+  the transaction may already have committed, a retry hits
+  `agent_task_already_exists` and recovers via `readTaskOffer(tenant, taskId)`.
   `cancelTask` throws `task_not_found` (`packages/cloud/src/api/task-cancellation.ts`).
 - **Resubmit errors.** Resubmitting a committed `taskId` fails with
   `agent_task_already_exists` (or `agent_ref_mismatch` if the target device or

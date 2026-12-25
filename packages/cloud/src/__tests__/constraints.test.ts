@@ -137,20 +137,13 @@ describe('statelessness', () => {
     }
   });
 
-  it('keeps every Map/Set inside the wake hints, the SaaS Host store or a pure timeline fold, never in a handler, router, facade, or composition', () => {
+  it('keeps every Map/Set inside the wake hints or the SaaS Host store, never in a handler, router, facade, or composition', () => {
     const stateful = SHIPPED.filter((file) => /new\s+(Map|Set)\s*[<(]/.test(code(file.text))).map((file) => file.path);
     for (const path of stateful) {
       expect(
-        IN_PROCESS_STATE.has(path) || path.startsWith('timeline-fold/'),
+        IN_PROCESS_STATE.has(path),
         `unexpected in-process collection in ${path}`,
       ).toBe(true);
-    }
-    // Timeline folds may only hold module-level ReadonlySet constants or function-local accumulators.
-    for (const file of SHIPPED.filter((candidate) => candidate.path.startsWith('timeline-fold/'))) {
-      const moduleLevelCollections = code(file.text)
-        .split('\n')
-        .filter((line) => /^(?:const|let|var)\s/.test(line) && /new\s+(Map|Set)\s*[<(]/.test(line) && !/:\s*ReadonlySet</.test(line));
-      expect(moduleLevelCollections, file.path).toEqual([]);
     }
     // The scan has to be able to see one, or it proves nothing.
     expect(stateful.length).toBeGreaterThan(0);
@@ -264,7 +257,6 @@ describe('the public surface', () => {
 
   it('exports every cloud-local port name', () => {
     expect([...publicApi.CLOUD_STORE_NAMES]).toEqual([
-      'activity',
       'approvals',
       'agentMessageDraft',
       'devices',
@@ -319,21 +311,6 @@ describe('the public surface', () => {
       expect(text, file.path).not.toContain('credentialRef');
       expect(text, file.path).not.toContain('resolveTenantConnectionCredential');
     }
-  });
-});
-
-describe('timeline fold boundary', () => {
-  it('stays React-free and browser/network-free and reuses cloud/protocol authorities', () => {
-    const foldSource = SHIPPED.filter((file) => file.path.startsWith('timeline-fold/')).map((file) => code(file.text)).join('\n');
-    expect(foldSource).not.toMatch(/from ['"](?:node:|react|react-dom)/);
-    expect(foldSource).not.toMatch(/\b(?:fetch|WebSocket|EventSource|localStorage|indexedDB)\b/);
-    const activitySource = shipped('timeline-fold/timeline.ts');
-    const approvalSource = shipped('timeline-fold/approval-timeline.ts');
-    expect(activitySource).toContain('TimelineEventSchema');
-    expect(activitySource).toContain('isKnownAgentEvent');
-    expect(activitySource).not.toContain('partitionAgentEvents');
-    expect(approvalSource).toContain('ApprovalObservationSchema');
-    expect(approvalSource).not.toContain('toolCallId');
   });
 });
 

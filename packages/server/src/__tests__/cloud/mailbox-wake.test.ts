@@ -234,11 +234,9 @@ describe('task events wake (#1113 A4)', () => {
     };
     await woken(() => stores.tasks.reserveAgentOffer(TENANT_A, { taskId: 'task', deviceId: 'device', agentRef: AGENT_REF }));
     await woken(() => stores.tasks.claim(TENANT_A, { taskId: 'task', deviceId: 'device', executor: { id: 'pi' } }));
-    await woken(() => stores.activity.append(TENANT_A, {
-      taskId: 'task', sourceEnvelopeId: 'progress', batchSeq: 1, events: [{ type: 'progress', text: 'one' }], dropped: 0, ttlMs: 600_000,
-    }));
-    await woken(() => stores.approvals.append(TENANT_A, {
-      taskId: 'task', sourceEnvelopeId: 'request', event: { type: 'approval_requested', summary: 'Allow', approvalId: 'approval' },
+    await woken(() => stores.tasks.applyCommand(TENANT_A, { taskId: 'task', type: 'start', by: 'device' }));
+    await woken(() => stores.approvals.awaitApproval(TENANT_A, {
+      taskId: 'task', sourceEnvelopeId: 'request', approvalId: 'approval', summary: 'Allow',
     }));
     await woken(() => stores.tasks.recordStatus(TENANT_A, { taskId: 'task', status: 'complete', agentRef: AGENT_REF }));
     const started = performance.now();

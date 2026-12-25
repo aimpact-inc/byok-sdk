@@ -817,7 +817,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
     // Wait until Tenant A's daemon raises task.await_approval on @byok-sdk/cloud.
     await vi.waitFor(async () => {
       const stateA = await h.host.readTaskState(TENANT_A, taskIdA);
-      expect(stateA.approvals?.entries.some((e) => e.event.type === 'approval_requested')).toBe(true);
+      expect(stateA.approval?.head.state).toBe('waiting');
     }, { timeout: 20_000, interval: 25 });
 
     // Cross-tenant isolation WHILE Tenant A's task is active and awaiting approval:
@@ -843,8 +843,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
     });
     expect(await h.cloud.readTaskAttempt(TENANT_B, taskIdA)).toBeUndefined();
     expect(await h.cloud.readTaskOffer(TENANT_B, taskIdA)).toBeUndefined();
-    expect(await h.cloud.readApprovalTimeline(TENANT_B, taskIdA)).toBeUndefined();
-    expect(await h.cloud.readActivity(TENANT_B, taskIdA)).toBeUndefined();
+    expect(await h.cloud.readApproval(TENANT_B, taskIdA)).toBeUndefined();
     expect((await h.cloud.listDevices(TENANT_B)).map((d) => d.deviceId)).toEqual([deviceB.deviceId]);
 
     // Cross-tenant device message spoof / replay: Tenant B's device token cannot inject task.claim/task.complete for taskIdA.
@@ -1707,7 +1706,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
     if (!inflightA.dispatched) throw new Error('expected inflightA dispatch to succeed');
     await vi.waitFor(async () => {
       const state = await h.host.readTaskState(TENANT_A, inflightA.taskId);
-      expect(state.approvals?.entries.some((e) => e.event.type === 'approval_requested')).toBe(true);
+      expect(state.approval?.head.state).toBe('waiting');
     }, { timeout: 20_000, interval: 25 });
 
     await h.cloud.revokeDevice(TENANT_A, deviceA.deviceId);
@@ -1804,7 +1803,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
     await vi.waitFor(async () => {
       const state = await h.host.readTaskState(TENANT_A, taskIdA);
       expect(state.attempt?.status).toBe('running');
-      expect(state.approvals?.entries.some((e) => e.event.type === 'approval_requested')).toBe(true);
+      expect(state.approval?.head.state).toBe('waiting');
     }, { timeout: 20_000, interval: 25 });
     expect(deviceA.adapter.startedTaskIds).toEqual([taskIdA]);
 
@@ -1960,7 +1959,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
 
     await vi.waitFor(async () => {
       const state = await h.host.readTaskState(TENANT_A, taskId2);
-      expect(state.approvals?.entries.some((e) => e.event.type === 'approval_requested')).toBe(true);
+      expect(state.approval?.head.state).toBe('waiting');
     }, { timeout: 20_000, interval: 25 });
 
     const preTerminalSync = await h.host.syncTenantOutcome(TENANT_A, taskId2);

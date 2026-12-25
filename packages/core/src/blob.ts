@@ -105,13 +105,12 @@ export function isLegalObjectTransition(from: ObjectState, to: ObjectState): boo
   return OBJECT_STATE_TRANSITIONS[from].includes(to);
 }
 
-/** One row of `object_manifest` (§12.7.6). */
+/** One row of `object_manifest` (§12.7.6). Content type lives on each reference, never on the content-addressed blob row. */
 export interface ObjectManifestEntry {
   readonly tenantId: TenantId;
   readonly hash: ContentHash;
   /** Declared at reservation time, re-verified at commit against the store's `HEAD`. */
   readonly byteSize: bigint;
-  readonly contentType: string;
   readonly state: ObjectState;
   /** Number of live {@link ObjectReference} rows. `0` makes the object GC-eligible after grace. */
   readonly refCount: number;
@@ -121,36 +120,36 @@ export interface ObjectManifestEntry {
   readonly deletePendingAt?: string;
 }
 
-/** What references an object. `refKind`/`refId` are opaque to core. */
+/** What references an object. `refKind`/`refId` are opaque to core; `contentType` is reference-side metadata. */
 export interface ObjectReference {
   readonly tenantId: TenantId;
   readonly hash: ContentHash;
   readonly refKind: string;
   readonly refId: string;
+  readonly contentType?: string;
   readonly createdAt: string;
 }
 
 export interface ObjectManifestInput {
   readonly hash: ContentHash;
   readonly byteSize: bigint;
-  readonly contentType: string;
 }
 
 /**
- * Finalize input. `byteSize`/`contentType` are what the composition actually
- * observed on the object store, not what the client declared — the whole point
- * of the check is that the two can differ (§12.7.7 step 4).
+ * Finalize input. `observedByteSize` is what the composition actually observed
+ * on the object store, not what the client declared — disagreement is
+ * `storage_integrity_mismatch` (§12.7.7 step 4).
  */
 export interface ObjectCommitInput {
   readonly hash: ContentHash;
   readonly observedByteSize: bigint;
-  readonly observedContentType: string;
 }
 
 export interface ObjectReferenceInput {
   readonly hash: ContentHash;
   readonly refKind: string;
   readonly refId: string;
+  readonly contentType?: string;
 }
 
 export interface ObjectListQuery {

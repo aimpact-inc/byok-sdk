@@ -168,40 +168,47 @@ describe('task.approval_resolved handling', () => {
     expect((await instance.tasks.get(handle.taskId))?.state).toBe('Running');
   });
 
-  it('M5 (approval targeting): await_approval(A) stored, await_approval(B) re-delivered for the SAME task while still AwaitApproval, then approval_resolved(A) arrives — task stays AwaitApproval, never Running', async () => {
+  it('M5 (approval targeting, ADR-0019): refuses concurrent await_approval(B) while A is waiting, and after A resolves + B opens, late approval_resolved(A) leaves B waiting', async () => {
     const { byok: instance, daemon } = await start();
 
     const handle = await instance.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'needs a human ok' });
     await claimAndStart(daemon, handle);
 
-    // A: the first await_approval, the task's pending approval.
+    // A: the first await_approval, occupying the single head slot.
     await moveToAwaitApproval(daemon, handle, 'appr-A', 'first (A)');
     expect((await instance.tasks.get(handle.taskId))?.pendingApprovalId).toBe('appr-A');
 
-    // B: the daemon has moved on (e.g. resolved A entirely locally) and
-    // dispatched a fresh approval for the SAME task — sent while the read model
-    // is STILL AwaitApproval, so it supersedes A in place.
+    // ADR-0019: a second concurrent await_approval(B) while A is still waiting
+    // is refused rather than overwriting A in place.
+    const concurrentRes = await daemon.send(
+      createEnvelope('task.await_approval', { summary: 'second (B)', approvalId: 'appr-B' }, { taskId: handle.taskId }),
+    );
+    expect(await concurrentRes.json()).toMatchObject({ rejected: 1 });
+    expect((await instance.tasks.get(handle.taskId))?.pendingApprovalId).toBe('appr-A');
+    expect((await instance.tasks.get(handle.taskId))?.state).toBe('AwaitApproval');
+
+    // Resolve A locally, then open B in the next approval cycle.
+    await daemon.send(approvalResolved(handle.taskId, 'appr-A'));
+    expect((await instance.tasks.get(handle.taskId))?.state).toBe('Running');
     await daemon.send(
       createEnvelope('task.await_approval', { summary: 'second (B)', approvalId: 'appr-B' }, { taskId: handle.taskId }),
     );
     expect((await instance.tasks.get(handle.taskId))?.pendingApprovalId).toBe('appr-B');
-    expect((await instance.tasks.get(handle.taskId))?.state).toBe('AwaitApproval'); // unchanged
+    expect((await instance.tasks.get(handle.taskId))?.state).toBe('AwaitApproval');
 
-    // A late task.approval_resolved arrives, carrying A's now-superseded id.
+    // A late task.approval_resolved carrying A's id must NOT resolve B.
     await daemon.send(approvalResolved(handle.taskId, 'appr-A'));
-
-    // The task stays AwaitApproval — the stale report for A must NOT resolve B
-    // (that would be resuming the WRONG approval).
     expect((await instance.tasks.get(handle.taskId))?.state).toBe('AwaitApproval');
     expect((await instance.tasks.get(handle.taskId))?.pendingApprovalId).toBe('appr-B');
   });
 
-  it("S2 (cross-model review finding, P1): await_approval(B) re-delivered while already AwaitApproval re-emits the await_approval ServerTaskEvent carrying B's summary — previously the same-state branch updated the stored id and returned silently, leaving an operator watching TaskHandle.events() still showing A's summary", async () => {
+  it("S2 (ADR-0019): opening await_approval(B) after A resolves emits the await_approval ServerTaskEvent carrying B's summary", async () => {
     const { byok: instance, daemon } = await start();
 
     const handle = await instance.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'needs a human ok' });
     await claimAndStart(daemon, handle);
     await moveToAwaitApproval(daemon, handle, 'appr-A', 'first (A)');
+    await daemon.send(approvalResolved(handle.taskId, 'appr-A'));
 
     await daemon.send(
       createEnvelope('task.await_approval', { summary: 'second (B)', approvalId: 'appr-B' }, { taskId: handle.taskId }),
@@ -213,7 +220,7 @@ describe('task.approval_resolved handling', () => {
     expect((await instance.tasks.get(handle.taskId))?.pendingApprovalId).toBe('appr-B');
   });
 
-  it('a fresh envelope with the same approvalId emits its new summary and remains resolvable', async () => {
+  it('a fresh envelope with the same waiting approvalId is an idempotent replay (ADR-0019) and remains resolvable', async () => {
     const { byok: instance, daemon } = await start();
 
     const handle = await instance.dispatch({ ...TEST_AGENT_DISPATCH, deviceId: daemon.deviceId, instruction: 'needs a human ok' });
@@ -223,9 +230,9 @@ describe('task.approval_resolved handling', () => {
     await daemon.send(
       createEnvelope('task.await_approval', { summary: 'second (B) resent', approvalId: 'appr-B' }, { taskId: handle.taskId }),
     );
-    // A new read starts at the pending request, which is the latest observation.
+    // ADR-0019: re-sending the already-waiting approvalId replays without overwriting the original summary.
     const iter = handle.events()[Symbol.asyncIterator]();
-    expect((await iter.next()).value).toMatchObject({ kind: 'await_approval', approvalId: 'appr-B', summary: 'second (B) resent' });
+    expect((await iter.next()).value).toMatchObject({ kind: 'await_approval', approvalId: 'appr-B', summary: 'second (B)' });
     expect((await iter.next()).value).toMatchObject({ kind: 'state', state: 'AwaitApproval' });
     expect((await instance.tasks.get(handle.taskId))?.pendingApprovalId).toBe('appr-B');
     await handle.approve({ approvalId: 'appr-B' });

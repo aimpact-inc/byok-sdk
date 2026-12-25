@@ -5424,10 +5424,12 @@ cancellation or message evidence. A result-document execution without messageEgr
 needs neither that consumer nor message context. Context without messageEgress is
 rejected. Offer acceptance commits the task attempt, offer receipt, optional
 Agent message binding, sealed ciphertext reference, and mailbox row in one atomic
-store transaction; a failed submission rolls back completely with no partial
-attempt or receipt left behind, so a retry with the persisted input submits
-cleanly without replay-repair. This does not authorize a new execution after an
-already-committed submission.
+store transaction; a refusal or pre-commit failure rolls back completely with no
+partial attempt or receipt left behind, while after an uncertain commit error
+where the transaction may already have committed, a retry sees
+`agent_task_already_exists` and recovers via `tasks.offer(taskId)`
+(`readTaskOffer(tenant, taskId)`). This does not authorize a new execution after
+an already-committed submission.
 
 ### Embedded per-task event feed
 

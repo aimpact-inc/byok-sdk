@@ -31,6 +31,7 @@ import {
   type TaskAttemptPage,
   type TaskAttemptSettleInput,
   type TaskAttemptSettleResult,
+  type TaskAttemptSettlementKind,
   type TaskAttemptStatus,
   type TaskAttemptStore,
   type TaskOfferAcceptInput,
@@ -40,6 +41,7 @@ import {
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';
+import { closeHeadApprovalInTx } from './approvals.js';
 import { toMailboxMessage } from './core/mailbox.js';
 import { pinValidatedReferenceInTransaction } from './core/objects.js';
 import { BEGIN_OUTBOX_WRITE, insertOutboxRow } from './core/outbox-writer.js';
@@ -58,6 +60,7 @@ export interface TaskRow {
   readonly owner_device_id: string | null;
   readonly status: string;
   readonly terminal_cause: string | null;
+  readonly settlement_kind: string | null;
   readonly cancel_requested_at: Date | null;
   readonly cancel_reason: string | null;
   readonly cancel_message_id: string | null;
@@ -72,7 +75,7 @@ export interface TaskRow {
 }
 
 export const TASK_SELECT_COLUMNS =
-  'tenant_id, task_id, device_id, agent_id, agent_profile_revision, owner_device_id, status, terminal_cause, cancel_requested_at, cancel_reason, cancel_message_id, claimed_harness_id, claimed_runtime_capabilities, offered_at, claimed_at, first_output_at, terminal_at, archived_at, updated_at';
+  'tenant_id, task_id, device_id, agent_id, agent_profile_revision, owner_device_id, status, terminal_cause, settlement_kind, cancel_requested_at, cancel_reason, cancel_message_id, claimed_harness_id, claimed_runtime_capabilities, offered_at, claimed_at, first_output_at, terminal_at, archived_at, updated_at';
 
 interface AgentMessageAdmissionRow {
   readonly message_id: string;
@@ -108,6 +111,7 @@ export function taskRowToAttempt(row: TaskRow): TaskAttempt {
       ? {}
       : { claimedRuntimeCapabilities: row.claimed_runtime_capabilities }),
     ...(row.terminal_cause == null ? {} : { terminalCause: row.terminal_cause }),
+    ...(row.settlement_kind == null ? {} : { settlementKind: row.settlement_kind as TaskAttemptSettlementKind }),
     ...(row.cancel_requested_at === null
       ? {}
       : {
@@ -153,8 +157,7 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
            tenant_id, task_id, device_id, agent_id, agent_profile_revision,
            owner_device_id, status, offered_at, updated_at
          )
-         SELECT $1, $2, $3, $4, $5, NULL, 'offered', $6, $6
-          WHERE NOT EXISTS (SELECT 1 FROM task_agentless_retired WHERE tenant_id = $1 AND task_id = $2)
+         VALUES ($1, $2, $3, $4, $5, NULL, 'offered', $6, $6)
          ON CONFLICT (tenant_id, task_id) DO NOTHING
          RETURNING ${TASK_SELECT_COLUMNS}`,
         [tenant, input.taskId, input.deviceId, input.agentRef.agentId, input.agentRef.profileRevision, now],
@@ -233,14 +236,12 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
     tenant: TenantId,
     input: { readonly taskId: string; readonly deviceId: string; readonly agentRef: StoreAgentRef },
   ): Promise<{ readonly attempt: TaskAttempt; readonly created: boolean }> {
-    // A task id in task_agentless_retired stays fenced: the same statement refuses it.
     const inserted = await this.#pool.query<TaskRow>(
       `INSERT INTO task (
          tenant_id, task_id, device_id, agent_id, agent_profile_revision,
          owner_device_id, status, offered_at, updated_at
        )
-       SELECT $1, $2, $3, $4, $5, NULL, 'offered', $6, $6
-        WHERE NOT EXISTS (SELECT 1 FROM task_agentless_retired WHERE tenant_id = $1 AND task_id = $2)
+       VALUES ($1, $2, $3, $4, $5, NULL, 'offered', $6, $6)
        ON CONFLICT (tenant_id, task_id) DO NOTHING
        RETURNING ${TASK_SELECT_COLUMNS}`,
       [tenant, input.taskId, input.deviceId, input.agentRef.agentId, input.agentRef.profileRevision, this.#now()],
@@ -248,10 +249,8 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
     const created = inserted.rows[0];
     if (created !== undefined) return { attempt: taskRowToAttempt(created), created: true };
     const existing = await this.get(tenant, input.taskId);
-    // The insert declines on a conflicting row or a retired id. With no row
-    // to read back, the id is a retired one.
     if (existing === undefined) {
-      throw new ByokCloudError('agent_task_already_exists', `Task ${input.taskId} was retired without an Agent identity and cannot be enqueued again.`);
+      throw new ByokCloudError('agent_task_already_exists', `Task ${input.taskId} already exists.`);
     }
     return { attempt: existing, created: false };
   }
@@ -622,13 +621,15 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
             `UPDATE task
                 SET status = $3,
                     terminal_cause = $4,
+                    settlement_kind = $6,
                     terminal_at = COALESCE(terminal_at, $5),
                     archive_after = COALESCE(archive_after, terminal_at, $5),
                     updated_at = $5
               WHERE tenant_id = $1 AND task_id = $2
             RETURNING ${TASK_SELECT_COLUMNS}`,
-            [tenant, input.taskId, effective.status, effective.terminalCause, now],
+            [tenant, input.taskId, effective.status, effective.terminalCause, now, effective.settlementKind],
           );
+          await closeHeadApprovalInTx(client, tenant, input.taskId);
           await client.query(
             'DELETE FROM agent_message_draft WHERE tenant_id = $1 AND task_id = $2',
             [tenant, input.taskId],
@@ -639,16 +640,6 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
       }
       await client.query('COMMIT');
       committed = true;
-      if (input.type === 'settle') {
-        // Post-commit Dekker barrier: an in-tx 0-row DELETE takes no gap lock
-        // under READ COMMITTED, so a concurrent `agent.message.draft` that
-        // applied and checked the receipt before COMMIT could survive without
-        // this post-commit sweep (`T_commit < T_delete_post`).
-        await client.query(
-          'DELETE FROM agent_message_draft WHERE tenant_id = $1 AND task_id = $2',
-          [tenant, input.taskId],
-        );
-      }
       return { decision: 'commit', attempt: taskRowToAttempt(updated) };
     } catch (cause) {
       if (!committed) await client.query('ROLLBACK').catch(() => {});
@@ -730,13 +721,17 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
         `UPDATE task
             SET status = $3,
                 terminal_cause = $4,
+                settlement_kind = COALESCE($6, settlement_kind),
                 terminal_at = CASE WHEN $3 IN ('complete', 'failed', 'cancelled') THEN COALESCE(terminal_at, $5) ELSE terminal_at END,
                 archive_after = CASE WHEN $3 IN ('complete', 'failed', 'cancelled') THEN COALESCE(archive_after, terminal_at, $5) ELSE archive_after END,
                 updated_at = $5
           WHERE tenant_id = $1 AND task_id = $2
         RETURNING ${TASK_SELECT_COLUMNS}`,
-        [tenant, input.taskId, decided.status, decided.terminalCause, now],
+        [tenant, input.taskId, decided.status, decided.terminalCause, now, decided.settlementKind],
       );
+      if (['complete', 'failed', 'cancelled', 'cancel_requested'].includes(decided.status)) {
+        await closeHeadApprovalInTx(client, tenant, input.taskId);
+      }
       await client.query('COMMIT');
       return taskRowToAttempt(updated.rows[0]!);
     } catch (cause) {

@@ -87,19 +87,19 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
     const prepare = DatabaseSync.prototype.prepare;
     const hook = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function(this: DatabaseSync, sql) {
       const statement = prepare.call(this, sql);
-      if (!sql.startsWith('DELETE FROM blob WHERE tenant_id')) return statement;
+      if (!sql.startsWith("UPDATE object_manifest SET state = 'deleted', data = NULL")) return statement;
       const run = statement.run.bind(statement);
-      statement.run = ((owner: string, hash: string) => {
+      statement.run = ((now: string, owner: string, hash: string) => {
         calls.push(hash);
         if (hash === hashes[0] && poison) throw new Error('DELETE outage');
-        return run(owner, hash);
+        return run(now, owner, hash);
       }) as typeof statement.run;
       return statement;
     });
     try {
       for (const [n, hash] of hashes.entries()) {
         await core.quota.reserve(tenant, { reservationId: `orphan-${n}`, kind: 'object', expectedBytes: 10n, contentHash: hash, contentType: 'text/plain', ttlMs: 60_000 });
-        await core.objects.putManifest(tenant, { hash, byteSize: 10n, contentType: 'text/plain' });
+        await core.objects.putManifest(tenant, { hash, byteSize: 10n });
         await core.quota.finalizeReservation(tenant, { reservationId: `orphan-${n}`, observedByteSize: 10n, observedContentType: 'text/plain' });
       }
       await core.objects.markDeletePending(tenant, hashes[0]!);
@@ -119,7 +119,7 @@ describe.skipIf(!(isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1'
     try {
       await composition.core.objects.markDeletePending(tenant, composition.hash);
       const collecting = composition.core.objects.collectExpired(tenant, composition.input);
-      const revival = composition.core.objects.commit(tenant, { hash: composition.hash, observedByteSize: composition.size, observedContentType: 'text/plain' });
+      const revival = composition.core.objects.commit(tenant, { hash: composition.hash, observedByteSize: composition.size });
       await revival;
       expect(await collecting).toEqual({ removed: 0, expired: 0, releasedBytes: 0n, more: false });
       expect(await composition.blobContentProxy.readContent(composition.grant.blobId)).toBeDefined();

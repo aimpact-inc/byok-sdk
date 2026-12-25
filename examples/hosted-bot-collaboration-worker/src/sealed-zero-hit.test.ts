@@ -34,8 +34,8 @@ it.skipIf(!remote)('runs the owner-configured HTTPS canary against existing Post
 });
 
 it.each([
-  { locations: [], missing: ['activity_log_entry.body', 'approval_timeline_tail.entries', 'device_request_receipts.body', 'outbox.body', 'r2:tenants/<tenant>/objects/sha256/<hex>'], unexpected: [] },
-  { locations: ['activity_log_entry.body', 'approval_timeline_tail.entries', 'device_request_receipts.body', 'outbox.body', 'r2:tenants/<tenant>/objects/sha256/<hex>', 'unexpected.body'], missing: [], unexpected: ['unexpected.body'] },
+  { locations: [], missing: ['device_request_receipts.body', 'outbox.body', 'r2:tenants/<tenant>/objects/sha256/<hex>'], unexpected: [] },
+  { locations: ['device_request_receipts.body', 'outbox.body', 'r2:tenants/<tenant>/objects/sha256/<hex>', 'unexpected.body'], missing: [], unexpected: ['unexpected.body'] },
 ])('rejects missing or unexpected ciphertext locations (%#)', async ({ locations, missing, unexpected }) => {
   await expect(compareCiphertextInventory(locations)).rejects.toMatchObject({ code: 'ERR_ASSERTION', actual: { missing, unexpected } });
 });

@@ -103,7 +103,7 @@ export function runCoreRetentionConformance(name: string, factory: CoreCompositi
         await stores.quota.reserve(TENANT_A, { reservationId: 'inline-identity', kind: 'inline', expectedBytes: 10n, contentHash: hashOf(10), contentType: 'text/plain', ttlMs: 60_000 });
         const inline = await stores.quota.finalizeReservation(TENANT_A, { reservationId: 'inline-identity', observedByteSize: 10n, observedContentType: 'text/plain' });
         await stores.quota.reserve(TENANT_A, { reservationId: 'object-identity', kind: 'object', expectedBytes: 10n, contentHash: hashOf(11), contentType: 'text/plain', ttlMs: 60_000 });
-        await stores.objects.putManifest(TENANT_A, { hash: hashOf(11), byteSize: 10n, contentType: 'text/plain' });
+        await stores.objects.putManifest(TENANT_A, { hash: hashOf(11), byteSize: 10n });
         const object = await stores.quota.finalizeReservation(TENANT_A, { reservationId: 'object-identity', observedByteSize: 10n, observedContentType: 'text/plain' });
         await handle.advanceTime(1000);
         expect(await stores.quota.collectExpired(TENANT_A, { now: handle.now(), settledBefore: handle.now(), limit: 1 })).toEqual({ removed: 0, expired: 0, releasedBytes: 0n, more: false });
@@ -121,16 +121,16 @@ export function runCoreRetentionConformance(name: string, factory: CoreCompositi
         await stores.quota.writeEntitlement(TENANT_A, ENTITLEMENT);
         for (let n = 1; n <= 4; n++) {
           await stores.quota.reserve(TENANT_A, { reservationId: `object-${n}`, kind: 'object', expectedBytes: 10n, contentHash: hashOf(n), contentType: 'text/plain', ttlMs: 60_000 });
-          await stores.objects.putManifest(TENANT_A, { hash: hashOf(n), byteSize: 10n, contentType: 'text/plain' });
+          await stores.objects.putManifest(TENANT_A, { hash: hashOf(n), byteSize: 10n });
           await stores.quota.finalizeReservation(TENANT_A, { reservationId: `object-${n}`, observedByteSize: 10n, observedContentType: 'text/plain' });
         }
         await stores.objects.addReference(TENANT_A, { hash: hashOf(4), refKind: 'test', refId: 'retained' });
         await stores.quota.reserve(TENANT_A, { reservationId: 'active-object', kind: 'object', expectedBytes: 10n, contentHash: hashOf(5), contentType: 'text/plain', ttlMs: 60_000 });
-        await stores.objects.putManifest(TENANT_A, { hash: hashOf(5), byteSize: 10n, contentType: 'text/plain' });
-        await stores.objects.putManifest(TENANT_B, { hash: hashOf(7), byteSize: 10n, contentType: 'text/plain' });
+        await stores.objects.putManifest(TENANT_A, { hash: hashOf(5), byteSize: 10n });
+        await stores.objects.putManifest(TENANT_B, { hash: hashOf(7), byteSize: 10n });
         await handle.advanceTime(1);
         await stores.objects.markDeletePending(TENANT_A, hashOf(3));
-        await stores.objects.putManifest(TENANT_A, { hash: hashOf(6), byteSize: 10n, contentType: 'text/plain' });
+        await stores.objects.putManifest(TENANT_A, { hash: hashOf(6), byteSize: 10n });
         const bounds = { now: handle.now(), limit: 2, orphanBefore: handle.now() };
         expect(await stores.objects.collectExpired(TENANT_A, bounds)).toEqual({ removed: 2, expired: 0, releasedBytes: 20n, more: true });
         expect((await stores.objects.get(TENANT_A, hashOf(3)))?.state).toBe('deleted');

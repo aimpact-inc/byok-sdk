@@ -1,16 +1,14 @@
 /**
  * The store wire-epoch fence on the Worker-loadable cloud composition (#1757
- * D-7). Wire v9 starts on a new database: `0042_wire_v9.sql` refuses a
- * database that holds rows and then writes `byok_wire_epoch`, and
- * `createPostgresCloudStores` refuses any epoch but `PROTOCOL_VERSION`.
+ * D-7, #3524 Step 3). Wire v9 starts on a fresh empty database:
+ * `0001_schema.sql` refuses any schema that already holds relations, writes
+ * `byok_wire_epoch`, and `createPostgresCloudStores` refuses any epoch other
+ * than `PROTOCOL_VERSION`.
  *
  * Two layers: a substrate-free one over a recording pool stand-in, which pins
  * the typed refusal and the read-only SQL and runs everywhere; and a Postgres
  * one over the real `deploy/sql`, which skips without the dataplane substrate.
  */
-import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createWebCrypto } from '@byok-sdk/cloud';
@@ -28,15 +26,6 @@ import {
 import { createDataplaneScope, POSTGRES_URL, SKIP_DATAPLANE, SKIP_REASON } from './support/dataplane';
 
 const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
-
-/** Install the released wire v8 schema before exercising the v9 cut. */
-async function wireV8Migrations(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'byok-wire-v8-'));
-  for (const name of await readdir(DEPLOY_SQL)) {
-    if (name.endsWith('.sql') && name < '0042') await copyFile(join(DEPLOY_SQL, name), join(directory, name));
-  }
-  return directory;
-}
 
 /** Constructing the blob store opens no connection, so a static config is enough for the fence. */
 const OBJECT_STORAGE: PostgresObjectStorageOptions = {
@@ -76,7 +65,7 @@ describe('store wire-epoch fence (substrate-free)', () => {
     const { pool, queries } = epochPool(PROTOCOL_VERSION);
     const stores = await compose(pool);
     expect(Object.keys(stores).sort()).toEqual([
-      'activity', 'agentMessageDraft', 'approvals', 'blobs', 'cancellations', 'dedup', 'devices', 'egress', 'nonces',
+      'agentMessageDraft', 'approvals', 'blobs', 'cancellations', 'dedup', 'devices', 'egress', 'nonces',
       'pairing', 'pairingCodes', 'proofReceipts', 'rateLimiter', 'receipts', 'steerRefusals', 'taskArchive', 'tasks',
     ]);
     for (const sql of queries) expect(sql.trimStart()).toMatch(/^SELECT /u);
@@ -95,7 +84,7 @@ describe('store wire-epoch fence (substrate-free)', () => {
 });
 
 describe.skipIf(SKIP_DATAPLANE)(`store wire-epoch fence [postgres] — ${SKIP_REASON}`, () => {
-  it('opens epoch 9 on a new database', async () => {
+  it('opens epoch 9 on a new empty database', async () => {
     const scope = await createDataplaneScope();
     try {
       await migrate(scope.pool, DEPLOY_SQL);
@@ -106,54 +95,46 @@ describe.skipIf(SKIP_DATAPLANE)(`store wire-epoch fence [postgres] — ${SKIP_RE
     }
   });
 
-  it('refuses to migrate a database that holds rows, changes nothing, and the composition refuses it', async () => {
+  it('refuses to migrate a pre-existing non-empty schema, changes nothing, and the composition refuses it', async () => {
     const scope = await createDataplaneScope();
-    const directory = await wireV8Migrations();
     try {
-      await migrate(scope.pool, directory);
-      // Host configuration counts: a new database has none before its migrations finish.
-      await scope.pool.query(
-        `INSERT INTO storage_entitlement (tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id)
-         VALUES ('tenant-v8', 1, 1000, 100, 10, 1000, 'default')`,
-      );
-      const ledger = async () => (await scope.pool.query('SELECT version FROM byok_schema_migration ORDER BY version')).rows;
-      const before = await ledger();
+      await scope.pool.query('CREATE TABLE legacy_table (id text PRIMARY KEY)');
+      await scope.pool.query("INSERT INTO legacy_table (id) VALUES ('keep-me')");
 
-      await expect(migrate(scope.pool, DEPLOY_SQL)).rejects.toThrow('0042_wire_v9: table storage_entitlement holds rows');
-      expect(await ledger()).toEqual(before);
-      expect((await scope.pool.query('SELECT epoch FROM byok_wire_epoch')).rows).toEqual([{ epoch: 8 }]);
-      await expect(compose(scope.pool)).rejects.toMatchObject({ code: POSTGRES_STORE_EPOCH_UNSUPPORTED, requiredEpoch: PROTOCOL_VERSION });
+      await expect(migrate(scope.pool, DEPLOY_SQL)).rejects.toThrow(
+        '0001_schema: fresh empty database required; existing relation legacy_table',
+      );
+      expect((await scope.pool.query('SELECT id FROM legacy_table')).rows).toEqual([{ id: 'keep-me' }]);
+      expect((await scope.pool.query('SELECT version FROM byok_schema_migration')).rows).toEqual([]);
+      await expect(compose(scope.pool)).rejects.toMatchObject({
+        code: POSTGRES_STORE_EPOCH_UNSUPPORTED,
+        requiredEpoch: PROTOCOL_VERSION,
+      });
     } finally {
-      await rm(directory, { recursive: true, force: true });
       await scope.dispose();
     }
   });
 
-  it('reads partitions in another schema, and ignores the rest of a shared database', async () => {
+  it('ignores unrelated schemas in a shared database while refusing pre-existing relations in the target schema', async () => {
     const scope = await createDataplaneScope();
     const other = `${scope.schema}_other`;
     const admin = createByokPool({ connectionString: POSTGRES_URL!, max: 1 });
-    const directory = await wireV8Migrations();
     try {
-      await migrate(scope.pool, directory);
       await admin.query(`CREATE SCHEMA "${other}" AUTHORIZATION "${scope.role}"`);
-      await scope.pool.query(`CREATE TABLE host_partitioned (k integer NOT NULL) PARTITION BY LIST (k)`);
-      await scope.pool.query(`CREATE TABLE "${other}".leaf PARTITION OF host_partitioned FOR VALUES IN (1)`);
       await scope.pool.query(`CREATE TABLE "${other}".unrelated (k integer)`);
       await scope.pool.query(`INSERT INTO "${other}".unrelated VALUES (1)`);
-      await scope.pool.query(`INSERT INTO "${other}".leaf VALUES (1)`);
+      await scope.pool.query('CREATE TABLE host_partitioned (k integer NOT NULL) PARTITION BY LIST (k)');
+      await scope.pool.query(`CREATE TABLE "${other}".leaf PARTITION OF host_partitioned FOR VALUES IN (1)`);
 
-      await expect(migrate(scope.pool, DEPLOY_SQL)).rejects.toThrow('0042_wire_v9: table host_partitioned holds rows');
-      await scope.pool.query(`DELETE FROM "${other}".leaf`);
+      await expect(migrate(scope.pool, DEPLOY_SQL)).rejects.toThrow(
+        '0001_schema: fresh empty database required; existing relation host_partitioned',
+      );
+      await scope.pool.query('DROP TABLE host_partitioned CASCADE');
       await expect(migrate(scope.pool, DEPLOY_SQL)).resolves.toMatchObject({
-        applied: [
-          '0042_wire_v9.sql',
-          '0043_device_presence_runtime_unavailable.sql',
-          '0044_saas_host_store.sql',
-        ],
+        applied: ['0001_schema.sql'],
       });
+      expect((await scope.pool.query('SELECT epoch FROM byok_wire_epoch')).rows).toEqual([{ epoch: PROTOCOL_VERSION }]);
     } finally {
-      await rm(directory, { recursive: true, force: true });
       await admin.query(`DROP SCHEMA IF EXISTS "${other}" CASCADE`);
       await admin.end();
       await scope.dispose();

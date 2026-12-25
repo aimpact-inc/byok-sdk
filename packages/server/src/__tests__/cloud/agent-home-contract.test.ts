@@ -164,6 +164,13 @@ describe('hosted Agent-home contract', () => {
         handleInboundEnvelope(
           stores,
           device.deviceId,
+          createEnvelope('task.started', {}, { taskId }),
+        ).then((result) => result.outcome),
+      ).resolves.toBe('accepted');
+      await expect(
+        handleInboundEnvelope(
+          stores,
+          device.deviceId,
           createEnvelope('task.await_approval', { summary: 'needs confirmation', approvalId }, { taskId }),
         ).then((result) => result.outcome),
       ).resolves.toBe('accepted');

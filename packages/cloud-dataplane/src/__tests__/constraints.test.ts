@@ -61,8 +61,8 @@ function repoFile(relativePath: string): string {
   return readFileSync(new URL(relativePath, REPO_ROOT_URL), 'utf8');
 }
 
-describe('the device-presence toolset migration', () => {
-  const migration = repoFile('deploy/sql/0006_device_presence_toolsets.sql');
+describe('the device-presence toolset constraint', () => {
+  const migration = repoFile('deploy/sql/0001_schema.sql');
 
   it('keeps the SQL inventory bound aligned with the protocol authority', () => {
     expect(migration).toContain(
@@ -188,11 +188,11 @@ describe('the compose substrate', () => {
     expect(support).not.toContain("query('SET search_path");
     expect(support).not.toContain('query(`SET search_path');
     expect(releaseSmoke).toContain('ALTER ROLE byok_empty IN DATABASE %I SET search_path');
-    expect(releaseSmoke).toContain('ALTER ROLE byok_upgrade_v042 IN DATABASE %I SET search_path');
+    expect(releaseSmoke).toContain('ALTER ROLE byok_legacy_v042 IN DATABASE %I SET search_path');
     expect(releaseSmoke).toContain("current_user: 'byok_empty', current_schema: 'byok_empty'");
     expect(releaseSmoke).toContain("role-isolated migrations must leave public empty");
-    expect(releaseSmoke).toContain('DROP SCHEMA IF EXISTS byok_upgrade_v042 CASCADE');
-    expect(releaseSmoke).toContain('DROP ROLE byok_upgrade_v042');
+    expect(releaseSmoke).toContain('DROP SCHEMA IF EXISTS byok_legacy_v042 CASCADE');
+    expect(releaseSmoke).toContain('DROP ROLE byok_legacy_v042');
     expect(releaseSmoke).toContain('DROP SCHEMA IF EXISTS byok_empty CASCADE');
     expect(releaseSmoke).toContain('DROP ROLE byok_empty');
     expect(releaseSmoke).not.toContain("options: '-c search_path=");
@@ -384,5 +384,12 @@ describe('mailbox byte authority (#411)', () => {
   it('never reads or writes the retired storage_usage.mailbox_bytes counter', () => {
     const offenders = SHIPPED.filter((file) => /\bmailbox_bytes\b/.test(code(file.text)));
     expect(offenders.map((file) => file.path)).toEqual([]);
+  });
+});
+
+describe('device registration locking (T48)', () => {
+  it('uses row locks and the active-machine partial unique index instead of pg_advisory_xact_lock', () => {
+    expect(shipped('stores/devices.ts')).not.toContain('pg_advisory_xact_lock');
+    expect(shipped('stores/pairing-codes.ts')).not.toContain('pg_advisory_xact_lock');
   });
 });

@@ -49,7 +49,7 @@ export async function assertEmbeddedInputImages(access: EmbeddedBlobAccess, tena
   for (const { blob, mediaType } of images) {
     const stored = blob.size > 0 && blob.size <= limit ? await access.readCommitted(tenant, blob.blobId) : undefined;
     if (stored === undefined || stored.contentHash !== blob.contentHash || stored.size !== blob.size ||
-      stored.contentType !== blob.contentType || stored.contentType !== mediaType) {
+      blob.contentType !== mediaType) {
       throw Object.assign(new ByokCloudError('coordination_input_invalid',
         'Input images must match committed blobs of this tenant within the image size limit.'), { [INPUT_IMAGE_REF_ERROR]: true });
     }

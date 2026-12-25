@@ -57,6 +57,7 @@ export type StoredRecordStatusDecision =
       readonly decision: 'commit';
       readonly status: TaskAttemptStatus;
       readonly terminalCause: string | null;
+      readonly settlementKind: 'installation' | 'host' | 'retired' | null;
     }
   | { readonly decision: 'noop' };
 
@@ -66,6 +67,7 @@ export type StoredAttemptDecision =
       readonly next: Attempt;
       readonly status: TaskAttemptStatus;
       readonly terminalCause: string | null;
+      readonly settlementKind: 'installation' | 'host' | 'retired' | null;
     }
   | { readonly decision: 'replay'; readonly redacted?: true }
   | { readonly decision: 'refuse'; readonly refusal: AttemptRefusal }
@@ -290,6 +292,41 @@ function settledTerminalCause(
   return installationTerminalCause ?? null;
 }
 
+function settlementKindOfPhase(
+  phase: AttemptPhase,
+): 'installation' | 'host' | 'retired' | null {
+  return phase.phase === 'settled' ? phase.settlement.by : null;
+}
+
+/**
+ * Reconstructs the kernel `Attempt` sum type from a persisted row and optional
+ * terminal receipt. Returns `undefined` when the row is a redacted tombstone
+ * or corrupt/receiptless terminal so callers can fail closed.
+ */
+export function reconstructStoredAttempt(
+  attempt: TaskAttempt,
+  terminalReceiptBody: string | undefined,
+  parseTerminalReceipt?: TerminalReceiptParser,
+): Attempt | undefined {
+  if (terminalReceiptBody !== undefined && isTaskRedactionTombstone(terminalReceiptBody)) {
+    return undefined;
+  }
+  if (isReceiptlessInstallationTerminal(attempt, terminalReceiptBody)) {
+    return undefined;
+  }
+  const parsed =
+    terminalReceiptBody === undefined
+      ? undefined
+      : parseTerminalReceipt?.(attempt.taskId, terminalReceiptBody);
+  if (terminalReceiptBody !== undefined && parsed === undefined) return undefined;
+  return {
+    id: attempt.taskId,
+    installation: attempt.deviceId,
+    agent: attempt.agentRef.agentId,
+    phase: reconstructPhase(attempt, parsed?.report),
+  };
+}
+
 /**
  * Reconstructs the sum-type `Attempt` from the stored row and terminal receipt
  * and runs `@byok-sdk/core`'s `decideAttempt`. Both SQLite and Postgres call
@@ -372,6 +409,7 @@ export function decideStoredAttempt(
           next: current,
           status,
           terminalCause: settledTerminalCause(current.phase, cause),
+          settlementKind: settlementKindOfPhase(current.phase),
         };
       }
     }
@@ -381,7 +419,13 @@ export function decideStoredAttempt(
 
   const status = rowStatusForPhase(decided.next.phase);
   const terminalCause = settledTerminalCause(decided.next.phase, options?.installationTerminalCause);
-  return { decision: 'commit', next: decided.next, status, terminalCause };
+  return {
+    decision: 'commit',
+    next: decided.next,
+    status,
+    terminalCause,
+    settlementKind: settlementKindOfPhase(decided.next.phase),
+  };
 }
 
 /**
@@ -420,6 +464,7 @@ export function decideStoredRecordStatus(
       decision: 'commit',
       status: expectedStatus,
       terminalCause: settledTerminalCause(phase, parsed.terminalCause),
+      settlementKind: settlementKindOfPhase(phase),
     };
   }
   if (attempt.cancellation !== undefined) {
@@ -431,9 +476,18 @@ export function decideStoredRecordStatus(
   } else if (input.status === 'offered' && (attempt.status !== 'offered' || attempt.ownerDeviceId !== undefined)) {
     return { decision: 'noop' };
   }
+  const settlementKind: 'installation' | 'host' | 'retired' | null =
+    input.status === 'cancelled'
+      ? attempt.cancellation !== undefined
+        ? 'host'
+        : 'retired'
+      : input.status === 'complete' || input.status === 'failed'
+        ? 'installation'
+        : null;
   return {
     decision: 'commit',
     status: input.status,
     terminalCause: input.terminalCause ?? attempt.terminalCause ?? null,
+    settlementKind,
   };
 }

@@ -34,17 +34,19 @@ const AGENT_REF = { agentId: 'agent-1', profileRevision: 'rev-1' } as const;
 
 export function runCloudTenantIsolationConformance(factory: CloudCompositionFactory): void {
   describe('tenant isolation', () => {
-    it('does not leak activity tails', async () => {
+    it('does not leak head approval records', async () => {
       await withCloudComposition(factory, async ({ stores }) => {
-        await stores.activity.append(TENANT_A, {
+        await stores.tasks.reserveAgentOffer(TENANT_A, { taskId: 'task-1', deviceId: 'device-1', agentRef: AGENT_REF });
+        await stores.tasks.claim(TENANT_A, { taskId: 'task-1', deviceId: 'device-1', executor: PI_EXECUTOR });
+        await stores.tasks.applyCommand(TENANT_A, { taskId: 'task-1', type: 'start', by: 'device-1' });
+        await stores.approvals.awaitApproval(TENANT_A, {
           taskId: 'task-1',
           sourceEnvelopeId: 'envelope-1',
-          batchSeq: 1,
-          events: [{ type: 'turn_end' }],
-          dropped: 0,
-          ttlMs: 300_000,
+          approvalId: 'apr-1',
+          summary: 'Approve?',
         });
-        expect(await stores.activity.read(TENANT_B, 'task-1')).toBeUndefined();
+        expect(await stores.approvals.read(TENANT_A, 'task-1')).toBeDefined();
+        expect(await stores.approvals.read(TENANT_B, 'task-1')).toBeUndefined();
       });
     });
 

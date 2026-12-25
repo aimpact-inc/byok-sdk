@@ -14,6 +14,7 @@ import {
   type TaskAttemptPage,
   type TaskAttemptSettleInput,
   type TaskAttemptSettleResult,
+  type TaskAttemptSettlementKind,
   type TaskAttemptStatus,
   type TaskAttemptStore,
   type TaskOfferAcceptInput,
@@ -22,6 +23,7 @@ import {
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { DatabaseSync } from 'node:sqlite';
+import { closeHeadApprovalInTx } from './approvals.js';
 import type { SqliteCoordinator } from './coordinator.js';
 import { appendMailbox, type MailboxQuota } from './mailbox.js';
 import { pinValidatedReferenceInTransaction } from './objects.js';
@@ -45,6 +47,7 @@ interface TaskRow extends Record<string, unknown> {
   claimed_runtime_capabilities_json: string | null;
   status: string;
   terminal_cause: string | null;
+  settlement_kind: string | null;
   cancellation_requested_at: string | null;
   cancellation_reason: string | null;
   cancellation_message_id: string | null;
@@ -69,6 +72,7 @@ function taskRow(row: TaskRow): TaskAttempt {
       : { claimedRuntimeCapabilities: JSON.parse(row.claimed_runtime_capabilities_json) as StoredRuntimeCapabilities }),
     status: row.status as TaskAttemptStatus,
     ...(row.terminal_cause === null ? {} : { terminalCause: row.terminal_cause }),
+    ...(row.settlement_kind === null ? {} : { settlementKind: row.settlement_kind as TaskAttemptSettlementKind }),
     ...(row.cancellation_requested_at === null
       ? {}
       : {
@@ -434,10 +438,11 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
                 });
               }
               db.prepare(
-                `UPDATE task_attempt SET status = ?, terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
+                `UPDATE task_attempt SET status = ?, terminal_cause = ?, settlement_kind = ?, terminal_at = COALESCE(terminal_at, ?),
                    archive_after = COALESCE(archive_after, terminal_at, ?), updated_at = ?
                  WHERE tenant_id = ? AND task_id = ?`,
-              ).run(effective.status, effective.terminalCause, now, now, now, tenant, input.taskId);
+              ).run(effective.status, effective.terminalCause, effective.settlementKind, now, now, now, tenant, input.taskId);
+              closeHeadApprovalInTx(db, tenant, input.taskId);
               break;
             }
           }
@@ -501,10 +506,14 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
       const now = this.#now();
       const terminalAt = ['complete', 'failed', 'cancelled'].includes(decided.status) ? now : null;
       db.prepare(
-        `UPDATE task_attempt SET status = ?, terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
+        `UPDATE task_attempt SET status = ?, terminal_cause = ?, settlement_kind = COALESCE(?, settlement_kind),
+           terminal_at = COALESCE(terminal_at, ?),
            archive_after = COALESCE(archive_after, terminal_at, ?), updated_at = ?
          WHERE tenant_id = ? AND task_id = ?`,
-      ).run(decided.status, decided.terminalCause, terminalAt, terminalAt, now, tenant, input.taskId);
+      ).run(decided.status, decided.terminalCause, decided.settlementKind, terminalAt, terminalAt, now, tenant, input.taskId);
+      if (terminalAt !== null || decided.status === 'cancel_requested') {
+        closeHeadApprovalInTx(db, tenant, input.taskId);
+      }
       return readTask(db, tenant, input.taskId);
     });
   }

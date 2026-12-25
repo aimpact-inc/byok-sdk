@@ -167,11 +167,6 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
     [tenant, device, now],
   );
   await pool.query(
-    `INSERT INTO task_agentless_retired (tenant_id, task_id, device_id, status, updated_at, retired_at)
-     VALUES ($1, 'retired-task', $2, 'complete', $3, $3)`,
-    [tenant, device, now],
-  );
-  await pool.query(
     `INSERT INTO task_steer_refusal (tenant_id, task_id, steer_message_id, reason, device_id, recorded_at, revision)
      VALUES ($1, 'task', 'steer', 'steer_unsupported', $2, $3, 1)`,
     [tenant, device, now],
@@ -227,21 +222,13 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
     [tenant, device, now],
   );
   await pool.query(
-    `INSERT INTO activity_log_head (tenant_id, task_id) VALUES ($1, 'task')`,
-    [tenant],
-  );
-  await pool.query(
-    `INSERT INTO activity_log_entry (tenant_id, task_id, revision, source_envelope_id, source_hash, body, byte_size)
-     VALUES ($1, 'task', 1, 'source', repeat('a', 64), NULL, 0)`, [tenant],
-  );
-  await pool.query(
-    `INSERT INTO object_manifest (tenant_id, hash, byte_size, content_type, state, created_at, updated_at)
-     VALUES ($1, $2, 2, 'text/plain', 'committed', $3, $3)`,
+    `INSERT INTO object_manifest (tenant_id, hash, byte_size, state, created_at, updated_at)
+     VALUES ($1, $2, 2, 'committed', $3, $3)`,
     [tenant, hash, now],
   );
   await pool.query(
-    `INSERT INTO object_reference (tenant_id, hash, ref_kind, ref_id, created_at)
-     VALUES ($1, $2, 'truth', 'subject', $3)`,
+    `INSERT INTO object_reference (tenant_id, hash, ref_kind, ref_id, content_type, created_at)
+     VALUES ($1, $2, 'truth', 'subject', 'text/plain', $3)`,
     [tenant, hash, now],
   );
   await pool.query(
@@ -277,21 +264,6 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
     [tenant, device, hash, now],
   );
   await pool.query(
-    `INSERT INTO skill_pack (tenant_id, name, version, description, content_hash)
-     VALUES ($1, 'pack', '1', 'description', $2)`,
-    [tenant, hash],
-  );
-  await pool.query(
-    `INSERT INTO skill_pack_file (tenant_id, pack_name, path, content_hash, byte_size, content)
-     VALUES ($1, 'pack', 'README.md', $2, 2, '{}')`,
-    [tenant, hash],
-  );
-  await pool.query(
-    `INSERT INTO approval_timeline_tail (tenant_id, task_id, entries, next_revision, dropped, capacity, terminal_at, expires_at)
-     VALUES ($1, 'task', '[]'::jsonb, 1, 0, 1, $2, $2)`,
-    [tenant, now],
-  );
-  await pool.query(
     `INSERT INTO device_assertion_replay (
        tenant_id, issuer, product_id, device_id, audience, schema, jti, expires_at
      ) VALUES ($1, 'issuer', 'product', $2, 'audience', $4, 'jti', $3)`,
@@ -308,39 +280,6 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
        '10000000-0000-4000-8000-000000000002', $4
      )`,
     [tenant, device, hash, now],
-  );
-  await pool.query(
-    `INSERT INTO agent_memory_projection_head (
-       tenant_id, agent_id, writer_epoch, source_seq, mutation_id,
-       device_id, task_id, agent_profile_revision, session_ref, runtime_id,
-       grant_ref, policy_revision, redacted_hash, redacted_snapshot,
-       redacted_byte_count, committed_at
-     ) VALUES (
-       $1, 'agent-memory', 1, 1, '10000000-0000-4000-8000-000000000003',
-       $2, 'memory-task', 'memory-profile', 'memory-session', 'codex',
-       'memory-grant', 'memory-policy', $3, ''::bytea,
-       0, $4
-     )`,
-    [tenant, device, hash, now],
-  );
-  await pool.query(
-    `INSERT INTO agent_memory_projection_metering_receipt (
-       tenant_id, agent_id, writer_epoch, source_seq, mutation_id,
-       device_id, task_id, agent_profile_revision, session_ref, runtime_id,
-       grant_ref, policy_revision, redacted_hash, redacted_byte_count,
-       metering_receipt_id, recorded_at
-     ) VALUES (
-       $1, 'agent-memory', 1, 1, '10000000-0000-4000-8000-000000000003',
-       $2, 'memory-task', 'memory-profile', 'memory-session', 'codex',
-       'memory-grant', 'memory-policy', $3, 0,
-       '10000000-0000-4000-8000-000000000004', $4
-     )`,
-    [tenant, device, hash, now],
-  );
-  await pool.query(
-    `INSERT INTO agent_memory_projection_erase_fence (tenant_id, agent_id, next_writer_epoch, erased_at)
-     VALUES ($1, 'agent-memory-erased', 2, $2)`,
-    [tenant, now],
   );
   await pool.query(
     `INSERT INTO saas_host_capability_grant (tenant_id, declaration_id, enabled, allowed_actors, granted_at)
@@ -362,6 +301,36 @@ async function seedEveryTenantTable(pool: Pool, tenant: TenantId, suffix: string
        'offered', 'none', NULL, NULL, NULL, $4, $4
      )`,
     [tenant, `saas-task-${suffix}`, device, now],
+  );
+  await pool.query(
+    `INSERT INTO runs (tenant_id, id, installation, agent, lane, body)
+     VALUES ($1, 'run-1', $2, 'agent-1', 'default', '{}')`,
+    [tenant, device],
+  );
+  await pool.query(
+    `INSERT INTO requests (tenant_id, run, body)
+     VALUES ($1, 'run-1', '{}')`,
+    [tenant],
+  );
+  await pool.query(
+    `INSERT INTO queues (tenant_id, installation, agent, lane, revision, last)
+     VALUES ($1, $2, 'agent-1', 'default', 1, 0)`,
+    [tenant, device],
+  );
+  await pool.query(
+    `INSERT INTO extension_rows (tenant_id, area, key, revision, body)
+     VALUES ($1, 'approvals', 'task', 1, '{}')`,
+    [tenant],
+  );
+  await pool.query(
+    `INSERT INTO extension_places (tenant_id, area, name, grp, at, key)
+     VALUES ($1, 'bot', 'idx', 'g', 1, 'k')`,
+    [tenant],
+  );
+  await pool.query(
+    `INSERT INTO actions (tenant_id, key, revision, body)
+     VALUES ($1, 'act-1', 1, '{}')`,
+    [tenant],
   );
 }
 

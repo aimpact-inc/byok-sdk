@@ -35,7 +35,6 @@ export function runObjectConformance(factory: CoreCompositionFactory): void {
         const pending = await stores.objects.putManifest(TENANT_A, {
           hash,
           byteSize: 64n,
-          contentType: 'application/json',
         });
         expect(pending.state).toBe('pending');
         expect(pending.refCount).toBe(0);
@@ -43,7 +42,6 @@ export function runObjectConformance(factory: CoreCompositionFactory): void {
         const committed = await stores.objects.commit(TENANT_A, {
           hash,
           observedByteSize: 64n,
-          observedContentType: 'application/json',
         });
         expect(committed.state).toBe('committed');
 
@@ -62,14 +60,12 @@ export function runObjectConformance(factory: CoreCompositionFactory): void {
         await stores.objects.putManifest(TENANT_A, {
           hash,
           byteSize: 64n,
-          contentType: 'application/json',
         });
 
         const mismatch = await captureError(
           stores.objects.commit(TENANT_A, {
             hash,
             observedByteSize: 65n,
-            observedContentType: 'application/json',
           }),
         );
         expect(isCoreError(mismatch, 'storage_integrity_mismatch')).toBe(true);
@@ -84,15 +80,13 @@ export function runObjectConformance(factory: CoreCompositionFactory): void {
         await stores.objects.putManifest(TENANT_A, {
           hash,
           byteSize: 32n,
-          contentType: 'application/octet-stream',
         });
         await stores.objects.commit(TENANT_A, {
           hash,
           observedByteSize: 32n,
-          observedContentType: 'application/octet-stream',
         });
 
-        const reference = { hash, refKind: 'truth', refId: 'memory/notes' };
+        const reference = { hash, refKind: 'truth', refId: 'memory/notes', contentType: 'application/octet-stream' };
         const first = await stores.objects.addReference(TENANT_A, reference);
         const duplicate = await stores.objects.addReference(TENANT_A, reference);
         expect(first.refCount).toBe(1);

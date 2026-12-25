@@ -25,9 +25,8 @@ import {
   type Operation,
   type OperationDependency,
 } from '@byok-sdk/protocol/extension-preview';
-import type { ActivityTail } from '../activity.js';
 import { AgentExecutionInputSchema, type AgentExecutionInput } from '../agent-execution.js';
-import type { ApprovalTimelineTail } from '../approval-timeline.js';
+import type { TaskApprovalRecord } from '../head-approval.js';
 import type {
   ApproveTaskOptions,
   ByokCloud,
@@ -346,8 +345,7 @@ export interface SaasHostTaskState {
   readonly attempt: TaskAttempt | undefined;
   readonly offer: TaskOfferReadback | undefined;
   readonly result: TerminalResult | undefined;
-  readonly activity: ActivityTail | undefined;
-  readonly approvals: ApprovalTimelineTail | undefined;
+  readonly approval: TaskApprovalRecord | undefined;
 }
 
 /** Options for {@link createExperimentalSaasHost}. */
@@ -407,8 +405,8 @@ export interface ExperimentalSaasHost {
   inspectDeclaration(declarationId: string, tenant?: TenantId): Promise<DesensitizedDeclarationInspection>;
   dryRunOperation(request: SaasHostAdmissionRequest): Promise<SaasHostAdmissionResult>;
   dispatchOperation(request: SaasHostDispatchRequest): Promise<SaasHostDispatchResult>;
-  approveTask(tenant: TenantId, taskId: string, opts?: ApproveTaskOptions): Promise<EnqueuedAgentControl>;
-  rejectTask(tenant: TenantId, taskId: string, opts?: RejectTaskOptions): Promise<EnqueuedAgentControl>;
+  approveTask(tenant: TenantId, taskId: string, opts?: ApproveTaskOptions): Promise<EnqueuedAgentControl | undefined>;
+  rejectTask(tenant: TenantId, taskId: string, opts?: RejectTaskOptions): Promise<EnqueuedAgentControl | undefined>;
   cancelTask(tenant: TenantId, taskId: string, reason?: string): Promise<TaskAttempt>;
   readTaskState(tenant: TenantId, taskId: string): Promise<SaasHostTaskState>;
   syncTenantOutcome(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt>;
@@ -1352,12 +1350,12 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
     });
   }
 
-  async function approveTask(tenant: TenantId, taskId: string, opts?: ApproveTaskOptions): Promise<EnqueuedAgentControl> {
+  async function approveTask(tenant: TenantId, taskId: string, opts?: ApproveTaskOptions): Promise<EnqueuedAgentControl | undefined> {
     await assertTaskOwner(tenant, taskId);
     return cloud.approveTask(tenant, taskId, opts);
   }
 
-  async function rejectTask(tenant: TenantId, taskId: string, opts?: RejectTaskOptions): Promise<EnqueuedAgentControl> {
+  async function rejectTask(tenant: TenantId, taskId: string, opts?: RejectTaskOptions): Promise<EnqueuedAgentControl | undefined> {
     await assertTaskOwner(tenant, taskId);
     return cloud.rejectTask(tenant, taskId, opts);
   }
@@ -1369,14 +1367,13 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
 
   async function readTaskState(tenant: TenantId, taskId: string): Promise<SaasHostTaskState> {
     await assertTaskOwner(tenant, taskId);
-    const [attempt, offer, result, activity, approvals] = await Promise.all([
+    const [attempt, offer, result, approval] = await Promise.all([
       cloud.readTaskAttempt(tenant, taskId),
       cloud.readTaskOffer(tenant, taskId),
       cloud.readTaskResult(tenant, taskId),
-      cloud.readActivity(tenant, taskId),
-      cloud.readApprovalTimeline(tenant, taskId),
+      cloud.readApproval(tenant, taskId),
     ]);
-    return Object.freeze({ attempt, offer, result, activity, approvals });
+    return Object.freeze({ attempt, offer, result, approval });
   }
 
   async function syncTenantOutcome(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt> {

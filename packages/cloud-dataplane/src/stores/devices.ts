@@ -164,12 +164,22 @@ async function rollback(client: PoolClient): Promise<void> {
   }
 }
 
+const MAX_MACHINE_CONFLICT_RETRIES = 32;
+
 /**
- * The registration fence's per-machine lock key (#2045). A JSON array of
- * strings has one serialization, so no field can run into its neighbour.
+ * Whether Postgres rejected a concurrent active-machine registration via the
+ * partial unique index `device_active_machine_key` (`23505`). Cross-tenant
+ * `device_id` collisions (`device_device_id_key`) are never retried.
  */
-function machineLockKey(tenant: TenantId, productId: string, machineId: string): string {
-  return JSON.stringify(['byok-pair-machine-v1', tenant, productId, machineId]);
+export function isActiveMachineConflict(cause: unknown): boolean {
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    'code' in cause &&
+    cause.code === '23505' &&
+    'constraint' in cause &&
+    cause.constraint === 'device_active_machine_key'
+  );
 }
 
 /**
@@ -212,18 +222,26 @@ export async function registerDeviceOnClient(
   // the DELETE's effect and the unique index would reject exactly the
   // supersession this exists to perform.
   if (input.machineId !== undefined) {
-    // The fence (#2045): one registration of this machine at a time holds the
-    // transaction-scoped lock, and under READ COMMITTED the read after it sees
-    // every earlier registration of the machine that committed. So two
-    // registrations never both pass the fence on the same current device,
-    // including when there is none. The check precedes every write.
-    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-      machineLockKey(tenant, input.productId, input.machineId),
+    // T48: serialize machine supersession without transaction advisory locks.
+    // Lock any existing active row for `(tenant, product, machine)` with
+    // `FOR UPDATE`; if a concurrent supersession deleted the row we waited on
+    // and inserted its replacement, a second `SELECT ... FOR UPDATE` observes
+    // the newly committed row. Two first-registrations that both see 0 rows
+    // race on `device_active_machine_key` (`23505`) and the loser retries.
+    const selectCurrentSql =
+      'SELECT device_id FROM device WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3 AND NOT revoked FOR UPDATE';
+    let current = await client.query<{ device_id: string }>(selectCurrentSql, [
+      tenant,
+      input.productId,
+      input.machineId,
     ]);
-    const current = await client.query<{ device_id: string }>(
-      'SELECT device_id FROM device WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3',
-      [tenant, input.productId, input.machineId],
-    );
+    if (current.rows.length === 0) {
+      current = await client.query<{ device_id: string }>(selectCurrentSql, [
+        tenant,
+        input.productId,
+        input.machineId,
+      ]);
+    }
     const currentId = current.rows[0]?.device_id;
     const currentDeviceDigest = currentId === undefined
       ? null
@@ -308,19 +326,26 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
   async register(tenant: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult> {
     const client = await this.#pool.connect();
     try {
-      await client.query(BEGIN_OUTBOX_WRITE);
-      const result = await registerDeviceOnClient(
-        client,
-        tenant,
-        input,
-        this.#clock.now().toISOString(),
-        this.#parseTerminalReceipt,
-      );
-      await client.query(result.outcome === 'conflict' ? 'ROLLBACK' : 'COMMIT');
-      return result;
-    } catch (cause) {
-      await rollback(client);
-      throw cause;
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          await client.query(BEGIN_OUTBOX_WRITE);
+          const result = await registerDeviceOnClient(
+            client,
+            tenant,
+            input,
+            this.#clock.now().toISOString(),
+            this.#parseTerminalReceipt,
+          );
+          await client.query(result.outcome === 'conflict' ? 'ROLLBACK' : 'COMMIT');
+          return result;
+        } catch (cause) {
+          await rollback(client);
+          if (isActiveMachineConflict(cause) && attempt + 1 < MAX_MACHINE_CONFLICT_RETRIES) {
+            continue;
+          }
+          throw cause;
+        }
+      }
     } finally {
       client.release();
     }

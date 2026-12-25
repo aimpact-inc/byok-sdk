@@ -36,8 +36,7 @@ import { PostgresTaskArchiveStore } from './task-archive.js';
 import { PostgresProofRequestReceiptStore } from './proof-receipts.js';
 import { PostgresTaskAttemptStore } from './task-attempts.js';
 import { PostgresTaskCancellationStore } from './task-cancellations.js';
-import { PostgresActivityStore } from './activity.js';
-import { PostgresApprovalTimelineStore } from './approval-timeline.js';
+import { PostgresTaskApprovalStore } from './approvals.js';
 import { PostgresAgentEgressStore } from './agent-egress.js';
 import { assertStoreEpoch } from './store-epoch.js';
 import { PostgresTaskSteerRefusalStore } from './steer-refusals.js';
@@ -51,8 +50,7 @@ export { PostgresRequestReceiptStore } from './receipts.js';
 export { PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore } from './proof-receipts.js';
 export { PostgresTaskAttemptStore } from './task-attempts.js';
 export { PostgresTaskCancellationStore } from './task-cancellations.js';
-export { PostgresActivityStore } from './activity.js';
-export { PostgresApprovalTimelineStore } from './approval-timeline.js';
+export { PostgresTaskApprovalStore } from './approvals.js';
 export { PostgresAgentEgressStore } from './agent-egress.js';
 export type { PostgresRateLimitOptions } from './rate-limiter.js';
 export {
@@ -151,8 +149,7 @@ export async function createPostgresCloudStores(
   const devices = new PostgresDeviceDirectory(pool, clock, parseTerminalReceipt);
   const pairing = new PostgresPairingCodeStore(pool, clock, parseTerminalReceipt);
   return {
-    activity: new PostgresActivityStore(pool, clock),
-    approvals: new PostgresApprovalTimelineStore(pool, clock),
+    approvals: new PostgresTaskApprovalStore(pool, clock, parseTerminalReceipt),
     agentMessageDraft: new PostgresAgentMessageDraftStore(pool, clock),
     devices,
     // One durable code authority, projected into issuance and enrollment ports

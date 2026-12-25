@@ -128,6 +128,36 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       await scope.dispose();
     }
   });
+
+  it('serializes concurrent first-time registrations for the same machineId via the partial unique index without advisory locks (T48)', async () => {
+    const scope = await createDataplaneScope(12);
+    try {
+      await migrate(scope.pool, DEPLOY_SQL);
+      const clock = createMutableClock();
+      const devices = new PostgresDeviceDirectory(scope.pool, clock);
+      const results = await Promise.all(
+        Array.from({ length: 8 }, (_, index) =>
+          devices.register(TENANT, {
+            productId: 'product-race',
+            deviceId: `device-race-${index}`,
+            deviceName: `race-${index}`,
+            devicePublicKey: `pk-race-${index}`,
+            proofKeyId: 'identity',
+            proofKeyEpoch: 0,
+            machineId: MACHINE_ID,
+            expectedDeviceDigest: null,
+          }),
+        ),
+      );
+      const winners = results.filter((result) => result.outcome === 'registered');
+      const conflicts = results.filter((result) => result.outcome === 'conflict');
+      expect(winners).toHaveLength(1);
+      expect(conflicts).toHaveLength(7);
+      expect(await devices.list(TENANT)).toHaveLength(1);
+    } finally {
+      await scope.dispose();
+    }
+  });
 });
 
 describe('Postgres device fence digest parity (substrate-free)', () => {

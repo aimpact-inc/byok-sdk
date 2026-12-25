@@ -32,7 +32,9 @@ import type {
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';
 import { BEGIN_OUTBOX_WRITE } from './core/outbox-writer.js';
-import { getDeviceOnClient, registerDeviceOnClient } from './devices.js';
+import { getDeviceOnClient, isActiveMachineConflict, registerDeviceOnClient } from './devices.js';
+
+const MAX_MACHINE_CONFLICT_RETRIES = 32;
 
 interface PairingCodeRow {
   readonly tenant_id: string;
@@ -190,73 +192,80 @@ export class PostgresPairingCodeStore implements PairingCodeStore {
   }
 
   async redeemAndRegister(input: PairingEnrollmentInput): Promise<PairingEnrollmentResult> {
-    const now = this.#clock.now();
     const client = await this.#pool.connect();
     try {
-      await client.query(BEGIN_OUTBOX_WRITE);
-      const selected = await client.query<PairingCodeRow>(
-        `SELECT tenant_id, product_id, expires_at, redeemed_at
-           FROM pairing_code WHERE code = $1 FOR UPDATE`,
-        [input.pairingCode],
-      );
-      const claims = selected.rows[0];
-      if (claims === undefined) {
-        await client.query('COMMIT');
-        return CODE_INVALID;
-      }
-      const tenant = claims.tenant_id as TenantId;
-      const binding = bindingOf(input);
-      if (claims.redeemed_at !== null) {
-        const stored = await client.query<{ body: string }>(
-          'SELECT body FROM device_request_receipts WHERE tenant_id = $1 AND key = $2',
-          [tenant, await completionKey(input.pairingCode)],
-        );
-        const completion = stored.rows[0] === undefined ? undefined : parseCompletion(stored.rows[0].body);
-        if (completion === undefined || !sameBinding(completion.binding, binding)) {
+      for (let attempt = 0; ; attempt += 1) {
+        const now = this.#clock.now();
+        try {
+          await client.query(BEGIN_OUTBOX_WRITE);
+          const selected = await client.query<PairingCodeRow>(
+            `SELECT tenant_id, product_id, expires_at, redeemed_at
+               FROM pairing_code WHERE code = $1 FOR UPDATE`,
+            [input.pairingCode],
+          );
+          const claims = selected.rows[0];
+          if (claims === undefined) {
+            await client.query('COMMIT');
+            return CODE_INVALID;
+          }
+          const tenant = claims.tenant_id as TenantId;
+          const binding = bindingOf(input);
+          if (claims.redeemed_at !== null) {
+            const stored = await client.query<{ body: string }>(
+              'SELECT body FROM device_request_receipts WHERE tenant_id = $1 AND key = $2',
+              [tenant, await completionKey(input.pairingCode)],
+            );
+            const completion = stored.rows[0] === undefined ? undefined : parseCompletion(stored.rows[0].body);
+            if (completion === undefined || !sameBinding(completion.binding, binding)) {
+              await client.query('COMMIT');
+              return CODE_INVALID;
+            }
+            const device = await getDeviceOnClient(client, tenant, completion.deviceId);
+            await client.query('COMMIT');
+            return device === undefined || !sameDevice(device, claims, binding)
+              ? CODE_INVALID
+              : { outcome: 'registered', device };
+          }
+          if (claims.expires_at.getTime() < now.getTime()) {
+            await client.query('COMMIT');
+            return CODE_INVALID;
+          }
+          const registered = await registerDeviceOnClient(client, tenant, {
+            productId: claims.product_id,
+            deviceId: input.deviceId,
+            deviceName: input.deviceName,
+            devicePublicKey: input.devicePublicKey,
+            proofKeyId: input.proofKeyId,
+            proofKeyEpoch: input.proofKeyEpoch,
+            expectedDeviceDigest: input.expectedDeviceDigest,
+            ...(input.machineId === undefined ? {} : { machineId: input.machineId }),
+            ...(input.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: input.parseTerminalReceipt }),
+          }, now.toISOString(), this.#parseTerminalReceipt);
+          if (registered.outcome === 'conflict') {
+            await client.query('ROLLBACK');
+            return registered;
+          }
+          const { device } = registered;
+          await client.query(
+            'UPDATE pairing_code SET redeemed_at = $2 WHERE code = $1 AND redeemed_at IS NULL',
+            [input.pairingCode, now.toISOString()],
+          );
+          const completion: PairingCompletion = { deviceId: device.deviceId, binding };
+          await client.query(
+            `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at)
+             VALUES ($1, $2, $3, $4)`,
+            [tenant, await completionKey(input.pairingCode), JSON.stringify(completion), now.toISOString()],
+          );
           await client.query('COMMIT');
-          return CODE_INVALID;
+          return registered;
+        } catch (cause) {
+          await rollback(client);
+          if (isActiveMachineConflict(cause) && attempt + 1 < MAX_MACHINE_CONFLICT_RETRIES) {
+            continue;
+          }
+          throw cause;
         }
-        const device = await getDeviceOnClient(client, tenant, completion.deviceId);
-        await client.query('COMMIT');
-        return device === undefined || !sameDevice(device, claims, binding)
-          ? CODE_INVALID
-          : { outcome: 'registered', device };
       }
-      if (claims.expires_at.getTime() < now.getTime()) {
-        await client.query('COMMIT');
-        return CODE_INVALID;
-      }
-      const registered = await registerDeviceOnClient(client, tenant, {
-        productId: claims.product_id,
-        deviceId: input.deviceId,
-        deviceName: input.deviceName,
-        devicePublicKey: input.devicePublicKey,
-        proofKeyId: input.proofKeyId,
-        proofKeyEpoch: input.proofKeyEpoch,
-        expectedDeviceDigest: input.expectedDeviceDigest,
-        ...(input.machineId === undefined ? {} : { machineId: input.machineId }),
-        ...(input.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: input.parseTerminalReceipt }),
-      }, now.toISOString(), this.#parseTerminalReceipt);
-      if (registered.outcome === 'conflict') {
-        await client.query('ROLLBACK');
-        return registered;
-      }
-      const { device } = registered;
-      await client.query(
-        'UPDATE pairing_code SET redeemed_at = $2 WHERE code = $1 AND redeemed_at IS NULL',
-        [input.pairingCode, now.toISOString()],
-      );
-      const completion: PairingCompletion = { deviceId: device.deviceId, binding };
-      await client.query(
-        `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at)
-         VALUES ($1, $2, $3, $4)`,
-        [tenant, await completionKey(input.pairingCode), JSON.stringify(completion), now.toISOString()],
-      );
-      await client.query('COMMIT');
-      return registered;
-    } catch (cause) {
-      await rollback(client);
-      throw cause;
     } finally {
       client.release();
     }

@@ -57,13 +57,12 @@ import type { ByokPool } from '../../pool.js';
 const DEFAULT_LIST_LIMIT = 100;
 
 const MANIFEST_COLUMNS =
-  'tenant_id, hash, byte_size, content_type, state, ref_count, created_at, updated_at, delete_pending_at';
+  'tenant_id, hash, byte_size, state, ref_count, created_at, updated_at, delete_pending_at';
 
 interface ManifestRow {
   readonly tenant_id: string;
   readonly hash: string;
   readonly byte_size: bigint;
-  readonly content_type: string;
   readonly state: string;
   readonly ref_count: number;
   readonly created_at: string;
@@ -76,7 +75,6 @@ function toEntry(row: ManifestRow): ObjectManifestEntry {
     tenantId: row.tenant_id as TenantId,
     hash: row.hash as ContentHash,
     byteSize: row.byte_size,
-    contentType: row.content_type,
     state: row.state as ObjectState,
     refCount: row.ref_count,
     createdAt: row.created_at,
@@ -127,16 +125,16 @@ async function insertReferenceRows(
   client: PoolClient,
   tenant: TenantId,
   hash: ContentHash,
-  refs: readonly Pick<ObjectReferenceInput, 'refKind' | 'refId'>[],
+  refs: readonly Pick<ObjectReferenceInput, 'refKind' | 'refId' | 'contentType'>[],
   now: string,
 ): Promise<number> {
   let inserted = 0;
   for (const ref of refs) {
     const result = await client.query(
-      `INSERT INTO object_reference (tenant_id, hash, ref_kind, ref_id, created_at)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO object_reference (tenant_id, hash, ref_kind, ref_id, content_type, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (tenant_id, hash, ref_kind, ref_id) DO NOTHING`,
-      [tenant, hash, ref.refKind, ref.refId, now],
+      [tenant, hash, ref.refKind, ref.refId, ref.contentType ?? null, now],
     );
     inserted += result.rowCount ?? 0;
   }
@@ -148,7 +146,7 @@ async function insertLockedReferences(
   client: PoolClient,
   tenant: TenantId,
   hash: ContentHash,
-  refs: readonly Pick<ObjectReferenceInput, 'refKind' | 'refId'>[],
+  refs: readonly Pick<ObjectReferenceInput, 'refKind' | 'refId' | 'contentType'>[],
   now: string,
 ): Promise<ManifestRow> {
   await insertReferenceRows(client, tenant, hash, refs, now);
@@ -218,8 +216,9 @@ export async function pinReferencesInTransaction(
 
 /**
  * Locks one manifest row `FOR UPDATE` inside the caller's transaction, checks
- * that it is `committed` with the declared `byteSize` and `contentType`, and
- * pins one reference. Returns `false` (writing nothing) on any mismatch.
+ * that it is `committed` with the declared `byteSize`, and pins one reference
+ * carrying its reference-side content type (T42). Returns `false` (writing
+ * nothing) on any mismatch.
  */
 export async function pinValidatedReferenceInTransaction(
   client: PoolClient,
@@ -227,7 +226,7 @@ export async function pinValidatedReferenceInTransaction(
   ref: {
     readonly hash: ContentHash;
     readonly byteSize: bigint;
-    readonly contentType: string;
+    readonly contentType?: string;
     readonly refKind: string;
   },
   refId: string,
@@ -237,12 +236,17 @@ export async function pinValidatedReferenceInTransaction(
   if (
     row === undefined ||
     row.state !== 'committed' ||
-    BigInt(row.byte_size) !== ref.byteSize ||
-    row.content_type !== ref.contentType
+    BigInt(row.byte_size) !== ref.byteSize
   ) {
     return false;
   }
-  const inserted = await insertReferenceRows(client, tenant, ref.hash, [{ refKind: ref.refKind, refId }], now);
+  const inserted = await insertReferenceRows(
+    client,
+    tenant,
+    ref.hash,
+    [{ refKind: ref.refKind, refId, ...(ref.contentType === undefined ? {} : { contentType: ref.contentType }) }],
+    now,
+  );
   if (inserted > 0 || !(await refCountMatches(client, tenant, ref.hash, row.ref_count))) {
     await recountReferences(client, tenant, ref.hash, now);
   }
@@ -359,10 +363,9 @@ export class PostgresObjectStore implements ObjectStore {
     // `WHERE` on the conflict path is what limits the reset to it.
     const upserted = await this.#pool.query<ManifestRow>(
       `INSERT INTO object_manifest (${MANIFEST_COLUMNS})
-       VALUES ($1, $2, $3::bigint, $4, 'pending', 0, $5, $5, NULL)
+       VALUES ($1, $2, $3::bigint, 'pending', 0, $4, $4, NULL)
        ON CONFLICT (tenant_id, hash) DO UPDATE
           SET byte_size         = EXCLUDED.byte_size,
-              content_type      = EXCLUDED.content_type,
               state             = 'pending',
               ref_count         = 0,
               created_at        = EXCLUDED.created_at,
@@ -370,7 +373,7 @@ export class PostgresObjectStore implements ObjectStore {
               delete_pending_at = NULL
         WHERE object_manifest.state = 'deleted'
        RETURNING ${MANIFEST_COLUMNS}`,
-      [tenant, input.hash, input.byteSize, input.contentType, now],
+      [tenant, input.hash, input.byteSize, now],
     );
     const row = upserted.rows[0];
     if (row !== undefined) return toEntry(row);
@@ -384,9 +387,8 @@ export class PostgresObjectStore implements ObjectStore {
         WHERE tenant_id = $1 AND hash = $2
           AND state = 'pending'
           AND byte_size = $4::bigint
-          AND content_type = $5
        RETURNING ${MANIFEST_COLUMNS}`,
-      [tenant, input.hash, this.#now(), input.observedByteSize, input.observedContentType],
+      [tenant, input.hash, this.#now(), input.observedByteSize],
     );
     const row = committed.rows[0];
     if (row !== undefined) return toEntry(row);
@@ -395,13 +397,10 @@ export class PostgresObjectStore implements ObjectStore {
     // Integrity outranks state: an object whose observed shape disagrees is a
     // mismatch whatever state the row is in, and it stays `pending` so the GC
     // worker can reclaim the bytes rather than a truth record pointing at them.
-    if (
-      current.byteSize !== input.observedByteSize ||
-      current.contentType !== input.observedContentType
-    ) {
+    if (current.byteSize !== input.observedByteSize) {
       throw new ByokCoreError(
         'storage_integrity_mismatch',
-        `Observed object ${input.hash} (${String(input.observedByteSize)} bytes, ${input.observedContentType}) does not match the declared manifest.`,
+        `Observed object ${input.hash} (${String(input.observedByteSize)} bytes) does not match the declared manifest.`,
       );
     }
     if (current.state === 'committed') return current;

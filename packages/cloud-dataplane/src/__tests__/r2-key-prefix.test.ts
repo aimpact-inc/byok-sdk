@@ -48,7 +48,6 @@ const committedObjects = {
       tenantId: TENANT,
       hash: HASH,
       byteSize: 3n,
-      contentType: 'application/octet-stream',
       state: 'committed',
       refCount: 1,
       createdAt: '2026-01-01T00:00:00.000Z',

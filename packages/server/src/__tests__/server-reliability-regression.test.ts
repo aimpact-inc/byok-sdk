@@ -131,7 +131,7 @@ describe('issues #141-#144 server reliability regressions', () => {
       cloud: {} as ByokCloud,
       readInputImages: async () => { throw new Error('unexpected image input'); },
       relay,
-      sources: { readFacts: async () => undefined, readActivity: async () => undefined, readSteerRefusals: async () => [] },
+      sources: { readFacts: async () => undefined, readLiveProgress: () => ({ status: 'empty' }), readSteerRefusals: async () => [] },
       wake: createInProcessTaskEventsWake(),
       shutdown: new AbortController().signal,
       readState: async () => ({ state: 'Complete', at: '2026-09-05T00:00:00.000Z' }),

@@ -29,6 +29,7 @@ import type {
 import type { Pool, PoolClient } from 'pg';
 import type { ByokPool } from '../pool.js';
 import { assertByokPool } from '../pool-brand.js';
+import { closeHeadApprovalInTx } from './approvals.js';
 import { settleDeletedObject } from './core/object-gc.js';
 import { BEGIN_OUTBOX_WRITE } from './core/outbox-writer.js';
 import { R2ObjectMaintenanceStore, type R2ObjectMaintenance } from './r2-blobs.js';
@@ -312,28 +313,9 @@ export async function rewriteTaskBodies(
     [tenant, taskId],
   );
 
-  // The head survives content removal so a concurrent append cannot recreate history.
-  // Both admission and redaction serialize on this row, including when it was absent.
-  const createdHead = await client.query(
-    'INSERT INTO activity_log_head (tenant_id, task_id, removed) VALUES ($1, $2, true) ON CONFLICT DO NOTHING RETURNING task_id',
-    [tenant, taskId],
-  );
-  const head = await client.query<{ removed: boolean; revision: bigint }>(
-    'SELECT removed, revision FROM activity_log_head WHERE tenant_id = $1 AND task_id = $2 FOR UPDATE', [tenant, taskId],
-  );
-  // A head closed with nothing logged held no history.
-  let ephemeralRowsDeleted = createdHead.rowCount === 0 && head.rows[0]?.removed === false && head.rows[0].revision > 0n ? 1 : 0;
-  await client.query(
-    'UPDATE activity_log_entry SET body = NULL, byte_size = 0 WHERE tenant_id = $1 AND task_id = $2 AND body IS NOT NULL', [tenant, taskId],
-  );
-  await client.query(
-    'UPDATE activity_log_head SET removed = true, floor = revision, retained_bytes = 0 WHERE tenant_id = $1 AND task_id = $2', [tenant, taskId],
-  );
-  // The closed approval row stays as the fence; only its observations go (#1113 A3).
-  const approvals = await client.query(
-    `UPDATE approval_timeline_tail SET entries = '[]'::jsonb WHERE tenant_id = $1 AND task_id = $2 AND entries <> '[]'::jsonb`, [tenant, taskId],
-  );
-  ephemeralRowsDeleted += approvals.rowCount ?? 0;
+  // Head approval is closed atomically on terminal/cancel; ensure any residual
+  // row holds the closed tombstone with no plaintext request.
+  let ephemeralRowsDeleted = await closeHeadApprovalInTx(client, tenant, taskId);
   for (const table of EPHEMERAL_TABLES) {
     const deleted = await client.query(`DELETE FROM ${table} WHERE tenant_id = $1 AND task_id = $2`, [tenant, taskId]);
     ephemeralRowsDeleted += deleted.rowCount ?? 0;

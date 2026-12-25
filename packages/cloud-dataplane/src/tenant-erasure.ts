@@ -20,7 +20,7 @@ const MAX_BATCH_SIZE = 1_000;
 const MAX_PAGES_PER_RUN = 100;
 const MAX_LEASE_MS = 5 * 60_000;
 
-/** Every tenant-owned table as of 0017, in child-before-parent deletion order. */
+/** Every tenant-owned table in `0001_schema.sql`, in child-before-parent deletion order. */
 export const TENANT_ERASURE_TABLES = [
   'object_reference',
   'object_manifest',
@@ -30,18 +30,10 @@ export const TENANT_ERASURE_TABLES = [
   'gc_cursor',
   'cleanup_job',
   'tenant_retention_policy',
-  'skill_pack_file',
-  'skill_pack',
-  'approval_timeline_tail',
-  'activity_log_entry',
-  'activity_log_head',
   'attested_record',
   'board_item',
   'tenant_stream',
   'outbox',
-  'agent_memory_projection_metering_receipt',
-  'agent_memory_projection_head',
-  'agent_memory_projection_erase_fence',
   'agent_egress_event',
   'device_request_receipts',
   'proof_request_receipt',
@@ -53,13 +45,18 @@ export const TENANT_ERASURE_TABLES = [
   'e2ee_member_chain_entry',
   'e2ee_pairing_mac',
   'e2ee_member_key',
+  'extension_places',
+  'extension_rows',
+  'requests',
+  'runs',
+  'queues',
+  'actions',
   'agent_message_admission',
   'saas_host_execution_receipt',
   'saas_host_task_ownership',
   'saas_host_capability_grant',
   'task_steer_refusal',
   'task',
-  'task_agentless_retired',
   'device_presence',
   'device_assertion_replay',
   'device_stream',

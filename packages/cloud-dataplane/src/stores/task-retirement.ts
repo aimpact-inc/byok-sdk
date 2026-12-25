@@ -24,6 +24,7 @@ import {
 } from '@byok-sdk/cloud';
 import type { TenantId } from '@byok-sdk/core';
 import type { PoolClient } from 'pg';
+import { closeHeadApprovalInTx, closeHeadApprovalsInTx } from './approvals.js';
 import { closeDeviceStreams, expirePendingRows, lockDeviceStreams } from './core/outbox-writer.js';
 import { TASK_SELECT_COLUMNS, taskRowToAttempt, type TaskRow } from './task-attempts.js';
 import { readOutbox } from './task-redaction.js';
@@ -68,6 +69,7 @@ export async function retireDevices(
     const taskIds: string[] = [];
     const statuses: string[] = [];
     const causes: (string | null)[] = [];
+    const settlementKinds: (string | null)[] = [];
     for (const row of locked.rows) {
       const decided = decideStoredAttempt(
         taskRowToAttempt(row),
@@ -79,6 +81,7 @@ export async function retireDevices(
         taskIds.push(row.task_id);
         statuses.push(decided.status);
         causes.push(decided.terminalCause);
+        settlementKinds.push(decided.settlementKind);
       }
     }
     if (taskIds.length > 0) {
@@ -86,12 +89,18 @@ export async function retireDevices(
         `UPDATE task AS t
             SET status = u.status,
                 terminal_cause = u.terminal_cause,
-                terminal_at = COALESCE(t.terminal_at, $5),
-                archive_after = COALESCE(t.archive_after, t.terminal_at, $5),
-                updated_at = $5
-           FROM unnest($2::text[], $3::text[], $4::text[]) AS u(task_id, status, terminal_cause)
+                settlement_kind = u.settlement_kind,
+                terminal_at = COALESCE(t.terminal_at, $6),
+                archive_after = COALESCE(t.archive_after, t.terminal_at, $6),
+                updated_at = $6
+           FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) AS u(task_id, status, terminal_cause, settlement_kind)
           WHERE t.tenant_id = $1 AND t.task_id = u.task_id`,
-        [tenant, taskIds, statuses, causes, now],
+        [tenant, taskIds, statuses, causes, settlementKinds, now],
+      );
+      await closeHeadApprovalsInTx(client, tenant, taskIds);
+      await client.query(
+        'DELETE FROM agent_message_draft WHERE tenant_id = $1 AND task_id = ANY($2::text[])',
+        [tenant, taskIds],
       );
     }
   }
@@ -125,10 +134,15 @@ export async function abandonTask(
   if (decided.decision !== 'commit') return false;
   await client.query(
     `UPDATE task
-        SET status = $3, terminal_cause = $4, terminal_at = COALESCE(terminal_at, $5),
+        SET status = $3, terminal_cause = $4, settlement_kind = $6, terminal_at = COALESCE(terminal_at, $5),
             archive_after = COALESCE(archive_after, terminal_at, $5), updated_at = $5
       WHERE tenant_id = $1 AND task_id = $2`,
-    [tenant, task.task_id, decided.status, decided.terminalCause, now],
+    [tenant, task.task_id, decided.status, decided.terminalCause, now, decided.settlementKind],
+  );
+  await closeHeadApprovalInTx(client, tenant, task.task_id);
+  await client.query(
+    'DELETE FROM agent_message_draft WHERE tenant_id = $1 AND task_id = $2',
+    [tenant, task.task_id],
   );
   const candidates = task.owner_device_id === null || task.owner_device_id === task.device_id
     ? [task.device_id]

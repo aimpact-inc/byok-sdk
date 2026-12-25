@@ -33,7 +33,7 @@ const AGENT_REF = { agentId: 'agent-1', profileRevision: 'rev-1' } as const;
  * the one `createByokCloud` it constructs.
  */
 const kernelCalls = vi.hoisted(() => ({
-  countTaskAttempts: 0, listTaskAttempts: 0, readApprovalTimeline: 0,
+  countTaskAttempts: 0, listTaskAttempts: 0, readApproval: 0,
   rawTasks: undefined as import('@byok-sdk/cloud').TaskAttemptStore | undefined,
   afterCount: undefined as (() => Promise<void>) | undefined,
   beforeApproval: undefined as (() => Promise<void>) | undefined,
@@ -59,12 +59,12 @@ vi.mock('@byok-sdk/cloud', async (importOriginal) => {
           kernelCalls.listTaskAttempts += 1;
           return cloud.listTaskAttempts(...call);
         },
-        readApprovalTimeline: async (...call: Parameters<typeof cloud.readApprovalTimeline>) => {
-          kernelCalls.readApprovalTimeline += 1;
+        readApproval: async (...call: Parameters<typeof cloud.readApproval>) => {
+          kernelCalls.readApproval += 1;
           const hook = kernelCalls.beforeApproval;
           kernelCalls.beforeApproval = undefined;
           await hook?.();
-          return cloud.readApprovalTimeline(...call);
+          return cloud.readApproval(...call);
         },
       };
     },
@@ -94,7 +94,7 @@ async function statsReads(byok: ByokServer) {
     stats,
     countTaskAttempts: kernelCalls.countTaskAttempts - before.countTaskAttempts,
     listTaskAttempts: kernelCalls.listTaskAttempts - before.listTaskAttempts,
-    readApprovalTimeline: kernelCalls.readApprovalTimeline - before.readApprovalTimeline,
+    readApproval: kernelCalls.readApproval - before.readApproval,
   };
 }
 
@@ -183,8 +183,8 @@ describe('store-aggregated stats()', () => {
     expect(small.listTaskAttempts).toBe(1);
     expect(large.countTaskAttempts).toBe(1);
     expect(large.listTaskAttempts).toBe(1);
-    expect(small.readApprovalTimeline).toBe(3);
-    expect(large.readApprovalTimeline).toBe(3);
+    expect(small.readApproval).toBe(3);
+    expect(large.readApproval).toBe(3);
   }, 20_000);
 
   it('projects every state and host cancellation from the same authority as tasks.list', async () => {
@@ -232,7 +232,7 @@ describe('store-aggregated stats()', () => {
     expect(reads.stats.taskCountsByState.Offered).toBe(205);
     expect(reads.countTaskAttempts).toBe(1);
     expect(reads.listTaskAttempts).toBe(3);
-    expect(reads.readApprovalTimeline).toBe(205);
+    expect(reads.readApproval).toBe(205);
     expect(reads.stats.taskCountsByState).toEqual(await fullScanCounts(started.byok));
   });
 
@@ -301,7 +301,7 @@ describe('store-aggregated stats()', () => {
     expect(Object.values(reads.stats.taskCountsByState).reduce((sum, count) => sum + count, 0)).toBe(7);
     expect(reads.countTaskAttempts).toBe(1);
     expect(reads.listTaskAttempts).toBe(1);
-    expect(reads.readApprovalTimeline).toBe(3);
+    expect(reads.readApproval).toBe(3);
   });
 
   it('keeps immutable offer facts and the terminal time after terminal cleanup and SQLite restart', async () => {

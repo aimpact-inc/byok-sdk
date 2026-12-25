@@ -36,6 +36,9 @@ async function readTaskAgentMessageDraft(
   const state = message !== undefined && message.disposition?.outcome !== 'refused' ? 'ended'
     : message?.disposition?.outcome === 'refused' || terminal !== undefined ? 'discarded'
     : row?.state ?? 'open';
+  if (state === 'discarded') {
+    return { revision: 0, offset: 0, text: '', byteCount: 0, state: 'discarded' };
+  }
   const revision = row?.revision ?? 0;
   return { revision, ...agentMessageDraftSuffix(row?.text ?? '', row === undefined ? undefined : cursor, revision), byteCount: row?.byteCount ?? 0, state };
 }
@@ -58,8 +61,7 @@ export function createTaskReadsApi({ root, controlPlane, options }: Dependencies
   | 'readAgentMessageDisposition'
   | 'readAgentEgress'
   | 'readTaskResult'
-  | 'readActivity'
-  | 'readApprovalTimeline'
+  | 'readApproval'
 > {
   return {
     async readTaskOffer(tenant, taskId) {
@@ -145,6 +147,10 @@ export function createTaskReadsApi({ root, controlPlane, options }: Dependencies
       const stores = tenantStoresFor(controlPlane(tenant), root);
       const attempt = await stores.tasks.get(taskId);
       if (attempt?.cancellation !== undefined) {
+        // Tagged Host cancellation (`Settlement::Host` / `Phase::Cancelling`):
+        // carries only the Host cancel `reason`, never copying it into
+        // `terminalCause` and never mutating when `closed_by` becomes
+        // `Retirement` (T55 / #3516 / #3530).
         return {
           taskId,
           state: 'cancelled',
@@ -152,9 +158,6 @@ export function createTaskReadsApi({ root, controlPlane, options }: Dependencies
           ...(attempt.cancellation.reason === undefined
             ? {}
             : { reason: attempt.cancellation.reason }),
-          ...(attempt.cancellation.reason === undefined
-            ? {}
-            : { terminalCause: attempt.cancellation.reason }),
           recordedAt: attempt.cancellation.requestedAt,
         };
       }
@@ -162,8 +165,9 @@ export function createTaskReadsApi({ root, controlPlane, options }: Dependencies
         terminalReceiptKey(taskId),
       );
       if (receipt !== undefined) return projectTerminalResult(taskId, receipt, attempt?.claimedExecutor);
-      // Cloud settled the attempt itself (device retirement or abandonTask): the
-      // attempt row is the only terminal fact, and no device receipt is invented.
+      // Cloud settled the attempt itself (`Settlement::Retired`, via device
+      // retirement or abandonTask): the attempt row is the only terminal fact,
+      // and no device receipt is invented.
       if (
         attempt?.status === 'cancelled' &&
         isTaskAbandonCause(attempt.terminalCause) &&
@@ -180,11 +184,7 @@ export function createTaskReadsApi({ root, controlPlane, options }: Dependencies
       return undefined;
     },
 
-    readActivity(tenant, taskId, readOptions) {
-      return tenantStoresFor(controlPlane(tenant), root).activity.read(taskId, readOptions);
-    },
-
-    readApprovalTimeline(tenant, taskId) {
+    readApproval(tenant, taskId) {
       return tenantStoresFor(controlPlane(tenant), root).approvals.read(taskId);
     },
   };

@@ -69,6 +69,26 @@ export type {
   AttemptSettlement,
 } from './attempt.js';
 
+// Head tool approval kernel (mirrors byok-rust crates/byok-kernel/src/approval.rs, ADR-0019)
+export {
+  IDLE_HEAD_APPROVAL,
+  MAX_SETTLED_APPROVAL_HISTORY,
+  decideHeadApproval,
+  decideHeadApprovalWithHistory,
+  headApprovalWaitingId,
+  isHeadApprovalClosed,
+  rememberSettledApproval,
+  shouldCloseHeadApproval,
+  sameApprovalVerdictDecision,
+} from './approval.js';
+export type {
+  ApprovalCommand,
+  ApprovalDecision,
+  ApprovalRefusal,
+  ApprovalVerdict,
+  HeadApproval,
+} from './approval.js';
+
 // Mailbox (§12.7.3)
 export {
   MAILBOX_STREAM_CLOSE_CAUSES,

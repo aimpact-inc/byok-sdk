@@ -1,13 +1,16 @@
 /**
- * R9 verification (#3350) against real embedded SQLite durable stores:
+ * R9 verification (#3350, ADR-0018, ADR-0019) against real embedded SQLite
+ * durable stores + in-memory `LiveProgressBuffer`:
  * 1. Mid-batch `progress` offset + interleaved `await_approval` + paginated
- *    `steer_refused` `te2.` cursor resume across SQLite restart, plus fail-closed
- *    `cursor_unknown` for cross-task, malformed, and ahead-of-log cursors.
- * 2. Eviction (`capacity` and `byteCapacity`), generation-change, and archive
- *    `activity_history_gap` -> single `events_truncated` marker at `floor`,
- *    contrasted with fresh read and `{ from: 'state' }`.
- * 3. `Cancelled`, `Failed`, and `Complete` terminal ordering/drain with
- *    concurrent late writes and immediate `iterator.return()` release.
+ *    `steer_refused` `te2.` cursor resume, plus durable resume across SQLite
+ *    restart (`events_truncated` for ephemeral live progress per ADR-0018) and
+ *    fail-closed `cursor_unknown` for cross-task, malformed, and ahead-of-log
+ *    cursors.
+ * 2. Eviction (`maxEntriesPerTask` and `maxBytesPerTask`), generation-change
+ *    (restart), and buffer-eviction gaps -> single `events_truncated` marker at
+ *    `floor`, contrasted with fresh read and `{ from: 'state' }`.
+ * 3. `Cancelled`, `Failed`, and `Complete` terminal ordering/drain and
+ *    immediate `iterator.return()` release.
  * 4. Single-writer exclusivity + wake-less isolated-reader catch-up latency
  *    modeling multi-instance / Hyperdrive deployments without Postgres LISTEN.
  */
@@ -16,17 +19,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import type { Server as HttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createInProcessTaskEventsWake,
   createWebCrypto,
   DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS,
-  isCloudError,
   pendingApproval,
-  type ActivityAppendInput,
   type TaskEventsWake,
-  type TaskRedactionCodec,
 } from '@byok-sdk/cloud';
 import { contentHash, createMutableClock, tenantId, type MutableClock } from '@byok-sdk/core';
 import {
@@ -43,6 +42,7 @@ import {
   type ServerTaskEvent,
   type TaskEventEntry,
 } from '../index';
+import { LiveProgressBuffer, type LiveProgressBufferOptions } from '../live-progress';
 import { TaskEventRelay } from '../relay';
 import { toTaskSnapshot } from '../snapshot';
 import { isSqliteAvailable, openSqliteDatabase, SqliteOwnershipError } from '../sqlite-support';
@@ -68,17 +68,6 @@ const EXECUTION_CAPABILITIES = [
   'agent-egress-fresh-session',
   'terminal-projection-selection',
 ];
-const TTL_MS = 600_000;
-
-const REDACTION_CODEC: TaskRedactionCodec = {
-  async tombstone(body) {
-    const tombstone = `{"byokRedacted":1,"bytes":${String(body.length)}}`;
-    return { body: tombstone, bodyHash: contentHash(`sha256:${'0'.repeat(64)}`), byteSize: BigInt(tombstone.length) };
-  },
-  absent: '{"byokRedacted":1,"absent":true}',
-  isTombstone: (body) => body.startsWith('{"byokRedacted":1,'),
-  blobHashes: () => [],
-};
 
 type DecodedCursor = [
   taskId: string,
@@ -111,61 +100,44 @@ function progressTexts(events: readonly ServerTaskEvent[]): string[] {
   ));
 }
 
-function progressBatch(
-  taskId: string,
-  seq: number,
-  texts: readonly string[],
-  extra: Partial<ActivityAppendInput> = {},
-): ActivityAppendInput {
-  return {
-    taskId,
-    sourceEnvelopeId: `${taskId}-progress-${seq}`,
-    batchSeq: seq,
-    events: texts.map((text): AgentEventOrUnknown => ({ type: 'progress', text })),
-    dropped: 0,
-    ttlMs: TTL_MS,
-    ...extra,
-  } as ActivityAppendInput;
+function progressEvents(texts: readonly string[]): AgentEventOrUnknown[] {
+  return texts.map((text): AgentEventOrUnknown => ({ type: 'progress', text }));
 }
 
-function artifactEntry(
-  taskId: string,
-  seq: number,
-  name: string,
-  extra: Partial<ActivityAppendInput> = {},
-): ActivityAppendInput {
-  return {
-    taskId,
-    sourceEnvelopeId: `${taskId}-artifact-${seq}`,
-    artifact: { name, contentType: 'text/plain', inline: Buffer.from(`artifact:${name}`).toString('base64') },
-    ttlMs: TTL_MS,
-    ...extra,
-  } as ActivityAppendInput;
+function emitProgress(stores: SqliteEmbeddedStores, liveProgress: LiveProgressBuffer, taskId: string, texts: readonly string[]): void {
+  liveProgress.pushProgress(taskId, progressEvents(texts));
+  stores.taskEventsWake.changed(TENANT, taskId);
 }
 
-function sqliteEventSources(stores: SqliteEmbeddedStores): TaskEventSources {
+function emitArtifact(stores: SqliteEmbeddedStores, liveProgress: LiveProgressBuffer, taskId: string, name: string): void {
+  liveProgress.pushArtifact(taskId, {
+    name,
+    contentType: 'text/plain',
+    inline: Buffer.from(`artifact:${name}`).toString('base64'),
+  });
+  stores.taskEventsWake.changed(TENANT, taskId);
+}
+
+function sqliteEventSources(stores: SqliteEmbeddedStores, liveProgress: LiveProgressBuffer): TaskEventSources {
   return {
     async readFacts(taskId): Promise<TaskEventFacts | undefined> {
       const attempt = await stores.cloud.tasks.get(TENANT, taskId);
       if (attempt === undefined) return undefined;
-      const timeline = await stores.cloud.approvals.read(TENANT, taskId);
-      const pending = pendingApproval(timeline);
+      const head = await stores.cloud.approvals.read(TENANT, taskId);
+      const pending = pendingApproval(head);
       const snapshot = toTaskSnapshot(attempt, pending, undefined, undefined);
       if (pending === undefined) return { state: snapshot.state, at: snapshot.updatedAt };
-      const event = timeline?.entries.find((entry) => entry.revision === pending.revision)?.event;
-      const request: ServerTaskEvent | undefined = event?.type === 'approval_requested' && 'summary' in event
-        ? { kind: 'await_approval', summary: event.summary, approvalId: event.approvalId }
-        : undefined;
+      const request: ServerTaskEvent | undefined = pending.summary === undefined
+        ? undefined
+        : { kind: 'await_approval', summary: pending.summary, approvalId: pending.approvalId };
       return {
         state: snapshot.state,
         at: snapshot.updatedAt,
         approval: { revision: pending.revision, ...(request === undefined ? {} : { request }) },
       };
     },
-    readActivity(taskId, after) {
-      return stores.cloud.activity.read(TENANT, taskId, after === undefined ? {} : {
-        after: { version: 1, tenantId: TENANT, taskId, generation: after.generation, revision: after.revision },
-      });
+    readLiveProgress(taskId, after) {
+      return liveProgress.read(taskId, after);
     },
     async readSteerRefusals(taskId, afterRevision, limit) {
       const rows = await stores.cloud.steerRefusals.list(TENANT, { taskId, afterRevision, limit });
@@ -181,6 +153,7 @@ function sqliteEventSources(stores: SqliteEmbeddedStores): TaskEventSources {
 
 function openReader(
   stores: SqliteEmbeddedStores,
+  liveProgress: LiveProgressBuffer,
   taskId: string,
   options: { after?: string; from?: 'state'; signal?: AbortSignal; wake?: TaskEventsWake } = {},
 ) {
@@ -190,7 +163,7 @@ function openReader(
     {
       relay,
       tenant: TENANT,
-      sources: sqliteEventSources(stores),
+      sources: sqliteEventSources(stores, liveProgress),
       wake: options.wake ?? stores.taskEventsWake,
       shutdown: shutdown.signal,
     },
@@ -301,6 +274,14 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
       clock,
       open: () => {
         const stores = createSqliteEmbeddedStores({ path }, { clock, crypto: createWebCrypto() });
+        void stores.core.quota.writeEntitlement(TENANT, {
+          version: 1n,
+          hardLimitBytes: 100_000_000n,
+          maxObjectBytes: 10_000_000n,
+          maxInlineBytes: 1_000_000n,
+          mailboxLimitBytes: 10_000_000n,
+          retentionPolicyId: 'r9',
+        });
         openStores.add(stores);
         return stores;
       },
@@ -312,17 +293,18 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
     await stores.close();
   }
 
-  it('resumes mid-batch progress offsets with interleaved await_approval and paginated steer_refused across SQLite restart', async () => {
+  it('resumes mid-batch progress offsets with interleaved await_approval and paginated steer_refused, and preserves durable state across SQLite restart', async () => {
     const db = makeDb('byok-r9-resume-');
     let stores = db.open();
+    let liveProgress = new LiveProgressBuffer();
     const taskId = 'multi-source';
     await registerAndStartTask(stores, taskId);
 
-    await stores.cloud.activity.append(TENANT, progressBatch(taskId, 1, ['c1', 'c2', 'c3', 'c4']));
-    await stores.cloud.activity.append(TENANT, artifactEntry(taskId, 2, 'draft.txt'));
-    await stores.cloud.activity.append(TENANT, progressBatch(taskId, 3, ['c5', 'c6', 'c7', 'c8']));
+    emitProgress(stores, liveProgress, taskId, ['c1', 'c2', 'c3', 'c4']);
+    emitArtifact(stores, liveProgress, taskId, 'draft.txt');
+    emitProgress(stores, liveProgress, taskId, ['c5', 'c6', 'c7', 'c8']);
 
-    const initial = openReader(stores, taskId);
+    const initial = openReader(stores, liveProgress, taskId);
     const prefix = await take(initial.iter, 3);
     await initial.iter.return!();
     expect(prefix.map((entry) => entry.event)).toEqual([
@@ -333,12 +315,16 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
     const cursorAtC2 = prefix[2]!.cursor;
     expect(decodeTe2(cursorAtC2)).toEqual([taskId, expect.any(String), 0, 2, 0, 0, 'Running']);
 
-    // Interleave an unresolved approval and 105 steer refusals (exceeding STEER_REFUSAL_PAGE = 100).
-    const approvalTail = await stores.cloud.approvals.append(TENANT, {
+    // Interleave an unresolved HeadApproval and 105 steer refusals (exceeding STEER_REFUSAL_PAGE = 100).
+    const approvalResult = await stores.cloud.approvals.awaitApproval(TENANT, {
       taskId,
+      approvalId: 'appr-1',
       sourceEnvelopeId: `${taskId}-appr-1`,
-      event: { type: 'approval_requested', summary: 'Deploy draft?', approvalId: 'appr-1' },
+      summary: 'Deploy draft?',
     });
+    expect(approvalResult.outcome).toBe('committed');
+    if (approvalResult.outcome !== 'committed') throw new Error('expected committed approval');
+    const approvalRevision = approvalResult.record.revision;
     const refusalCount = 105;
     for (let i = 1; i <= refusalCount; i += 1) {
       db.clock.advance(10);
@@ -350,11 +336,7 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
       });
     }
 
-    // Real SQLite close + reopen before resuming.
-    await closeStore(stores);
-    stores = db.open();
-
-    const resumed = openReader(stores, taskId, { after: cursorAtC2 });
+    const resumed = openReader(stores, liveProgress, taskId, { after: cursorAtC2 });
     // Expect: await_approval + 105 steer_refused + AwaitApproval state + c3 + c4 + artifact + c5..c8 = 114 entries.
     const afterC2 = await take(resumed.iter, 114);
     await resumed.iter.return!();
@@ -369,57 +351,75 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
     expect(allProgress).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']);
     expect(afterC2.filter((e) => e.event.kind === 'artifact')).toHaveLength(1);
 
-    // Resuming from steer-050 must preserve log offset=2 inside batch rev 1 and approval revision.
+    // Resuming from steer-050 preserves log offset=2 inside batch rev 1 and approval revision.
     const cursorAtSteer50 = refusalEntries[49]!.cursor;
-    expect(decodeTe2(cursorAtSteer50)).toEqual([taskId, expect.any(String), 0, 2, approvalTail.cursor, 50, 'Running']);
+    expect(decodeTe2(cursorAtSteer50)).toEqual([taskId, expect.any(String), 0, 2, approvalRevision, 50, 'Running']);
 
-    // Resuming at exact STEER_REFUSAL_PAGE boundary (steer-100) after another restart yields steer-101..105 + c3..c8.
     const cursorAtSteer100 = refusalEntries[99]!.cursor;
     const cursorAtC6 = afterC2.find((e) => e.event.kind === 'agent' && e.event.event.type === 'progress' && e.event.event.text === 'c6')!.cursor;
-    expect(decodeTe2(cursorAtC6)).toEqual([taskId, expect.any(String), 2, 2, approvalTail.cursor, refusalCount, 'AwaitApproval']);
+    expect(decodeTe2(cursorAtC6)).toEqual([taskId, expect.any(String), 2, 2, approvalRevision, refusalCount, 'AwaitApproval']);
 
+    // Same-process resume at exact STEER_REFUSAL_PAGE boundary (steer-100) yields steer-101..105 + AwaitApproval + c3..c8.
+    const fromSteer100SameProcess = openReader(stores, liveProgress, taskId, { after: cursorAtSteer100 });
+    const restSameProcess = await take(fromSteer100SameProcess.iter, 13);
+    await fromSteer100SameProcess.iter.return!();
+    expect(restSameProcess.slice(0, 5).map((e) => e.event.kind === 'steer_refused' ? e.event.messageId : null))
+      .toEqual(['steer-101', 'steer-102', 'steer-103', 'steer-104', 'steer-105']);
+    expect(restSameProcess[5]!.event).toMatchObject({ kind: 'state', state: 'AwaitApproval' });
+    expect(progressTexts(restSameProcess.map((e) => e.event))).toEqual(['c3', 'c4', 'c5', 'c6', 'c7', 'c8']);
+
+    // Real SQLite close + reopen (process restart resets LiveProgressBuffer):
+    // durable steer-101..105 + AwaitApproval resume intact, followed by one events_truncated marker.
     await closeStore(stores);
     stores = db.open();
+    liveProgress = new LiveProgressBuffer();
 
-    const fromSteer100 = openReader(stores, taskId, { after: cursorAtSteer100 });
-    const restFrom100 = await take(fromSteer100.iter, 13); // 5 refusals + AwaitApproval + c3,c4 + art + c5..c8
-    await fromSteer100.iter.return!();
-    expect(restFrom100.slice(0, 5).map((e) => e.event.kind === 'steer_refused' ? e.event.messageId : null))
+    const fromSteer100Restart = openReader(stores, liveProgress, taskId, { after: cursorAtSteer100 });
+    const restAfterRestart = await take(fromSteer100Restart.iter, 7); // 5 refusals + AwaitApproval + events_truncated
+    await fromSteer100Restart.iter.return!();
+    expect(restAfterRestart.slice(0, 5).map((e) => e.event.kind === 'steer_refused' ? e.event.messageId : null))
       .toEqual(['steer-101', 'steer-102', 'steer-103', 'steer-104', 'steer-105']);
-    expect(restFrom100[5]!.event).toMatchObject({ kind: 'state', state: 'AwaitApproval' });
-    expect(progressTexts(restFrom100.map((e) => e.event))).toEqual(['c3', 'c4', 'c5', 'c6', 'c7', 'c8']);
+    expect(restAfterRestart[5]!.event).toMatchObject({ kind: 'state', state: 'AwaitApproval' });
+    expect(restAfterRestart[6]!.event).toEqual({ kind: 'error', reason: 'events_truncated' });
 
-    const pendingReq = approvalTail.entries[0]!;
-    await stores.cloud.approvals.resolvePending(TENANT, {
+    const decided = await stores.cloud.approvals.decide(TENANT, {
       taskId,
-      sourceEnvelopeId: `${taskId}-appr-resolved`,
-      expectedSourceEnvelopeId: pendingReq.sourceEnvelopeId,
-      expectedRevision: pendingReq.revision,
-      event: { type: 'approval_resolved', approvalId: 'appr-1', decision: 'approve', resolvedBy: 'host', at: db.clock.now().toISOString() },
+      approvalId: 'appr-1',
+      verdict: { decision: 'approve' },
+      deriveMessageId: async () => globalThis.crypto.randomUUID(),
+      materialize: (seq, messageId, approvalId) => {
+        const body = encodeEnvelope(createEnvelope('task.approve', { approvalId }, { id: messageId, taskId, seq }));
+        const digest = createHash('sha256').update(body, 'utf8').digest('hex');
+        return { body, bodyHash: contentHash(`sha256:${digest}`), byteSize: BigInt(Buffer.byteLength(body, 'utf8')) };
+      },
     });
+    expect(decided.outcome).toBe('committed');
     await stores.cloud.tasks.recordStatus(TENANT, { taskId, status: 'complete', agentRef: AGENT_REF });
 
-    // Resuming from mid-batch c6 after terminal emits only c7, c8, and Complete (no duplicate refusals/approval).
-    const fromC6 = openReader(stores, taskId, { after: cursorAtC6 });
+    // Resuming from pre-restart mid-batch c6 after terminal emits events_truncated + Complete (no duplicate refusals/approval).
+    const fromC6 = openReader(stores, liveProgress, taskId, { after: cursorAtC6 });
     const tail = await collectAll(fromC6.iter);
     expect(tail.map((e) => e.event)).toEqual([
-      { kind: 'agent', event: { type: 'progress', text: 'c7' } },
-      { kind: 'agent', event: { type: 'progress', text: 'c8' } },
+      { kind: 'error', reason: 'events_truncated' },
       { kind: 'state', state: 'Complete', at: expect.any(String) },
     ]);
   });
 
-  it('fails closed with cursor_unknown on cross-task, tampered, and ahead-of-log SQLite cursors', async () => {
+  it('fails closed with cursor_unknown on cross-task, tampered, and ahead-of-log cursors', async () => {
     const db = makeDb('byok-r9-cursor-guard-');
     const stores = db.open();
+    const liveProgress = new LiveProgressBuffer();
     await registerAndStartTask(stores, 'task-a', true);
     await registerAndStartTask(stores, 'task-b', false);
-    const appended = await stores.cloud.activity.append(TENANT, progressBatch('task-a', 1, ['a1', 'a2']));
-    const otherAppended = await stores.cloud.activity.append(TENANT, progressBatch('task-b', 1, ['b1']));
-    const genA = appended.cursor.generation;
-    const genB = otherAppended.cursor.generation;
+    emitProgress(stores, liveProgress, 'task-a', ['a1', 'a2']);
+    emitProgress(stores, liveProgress, 'task-b', ['b1']);
+    const snapA = liveProgress.read('task-a');
+    const snapB = liveProgress.read('task-b');
+    if (snapA.status !== 'ok' || snapB.status !== 'ok') throw new Error('expected ok snapshots');
+    const genA = snapA.snapshot.generation;
+    const genB = snapB.snapshot.generation;
 
-    const taskAReader = openReader(stores, 'task-a');
+    const taskAReader = openReader(stores, liveProgress, 'task-a');
     const [runningA, a1] = await take(taskAReader.iter, 2);
     await taskAReader.iter.return!();
 
@@ -435,18 +435,18 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
       encodeTe2(['task-b', genB, 0, 1.5, 0, 0, 'Running']), // non-integer offset
       encodeTe2(['task-b', '', 0, 0, 0, 0, 'Running']), // empty generation
       encodeTe2(['task-b', genB, 0, 0, 0, 0, 'BogusState']), // unknown state
-      encodeTe2(['task-b', genB, 99, 0, 0, 0, 'Running']), // real generation, ahead of SQLite head revision
+      encodeTe2(['task-b', genB, 99, 0, 0, 0, 'Running']), // real generation, ahead of head revision
     ];
 
     for (const after of invalidCursors) {
-      const reader = openReader(stores, 'task-b', { after });
+      const reader = openReader(stores, liveProgress, 'task-b', { after });
       const err = await reader.iter.next().catch((cause: unknown) => cause);
       expect(err).toBeInstanceOf(TaskEventsUnavailableError);
       expect(err).toMatchObject(unknownCursor('task-b'));
     }
 
-    // Wrong generation is checked before revision > head, so SQLite reports activity_history_gap -> events_truncated.
-    const wrongGenReader = openReader(stores, 'task-b', { after: encodeTe2(['task-b', genA, 99, 0, 0, 0, 'Running']) });
+    // Wrong generation is checked before revision > head, so LiveProgressBuffer reports gap -> events_truncated.
+    const wrongGenReader = openReader(stores, liveProgress, 'task-b', { after: encodeTe2(['task-b', genA, 99, 0, 0, 0, 'Running']) });
     expect(await wrongGenReader.iter.next()).toMatchObject({ done: false, value: { event: { kind: 'error', reason: 'events_truncated' } } });
     await wrongGenReader.iter.return!();
   });
@@ -457,26 +457,32 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
     const taskId = 'evicted';
     await registerAndStartTask(stores, taskId);
 
-    const beforeLog = openReader(stores, taskId);
+    const openRing = (options: LiveProgressBufferOptions) => new LiveProgressBuffer(options);
+    const liveProgress = openRing({ maxEntriesPerTask: 2 });
+
+    const beforeLog = openReader(stores, liveProgress, taskId);
     const [runningWithoutLog] = await take(beforeLog.iter, 1);
     await beforeLog.iter.return!();
 
-    // capacity = 2 forces rev 1 and rev 2 to be evicted once rev 3 and rev 4 arrive.
-    const first = await stores.cloud.activity.append(TENANT, progressBatch(taskId, 1, ['e1', 'e2'], { capacity: 2 }));
-    const reader = openReader(stores, taskId);
+    // maxEntriesPerTask = 2 forces rev 1 and rev 2 to be evicted once rev 3 and rev 4 arrive.
+    emitProgress(stores, liveProgress, taskId, ['e1', 'e2']);
+    const first = liveProgress.read(taskId);
+    if (first.status !== 'ok') throw new Error('expected ok');
+    const reader = openReader(stores, liveProgress, taskId);
     const [, entryE1, entryE2] = await take(reader.iter, 3);
     await reader.iter.return!();
-    expect(decodeTe2(entryE1!.cursor)).toEqual([taskId, first.cursor.generation, 0, 1, 0, 0, 'Running']);
+    expect(decodeTe2(entryE1!.cursor)).toEqual([taskId, first.snapshot.generation, 0, 1, 0, 0, 'Running']);
 
-    await stores.cloud.activity.append(TENANT, progressBatch(taskId, 2, ['e3', 'e4'], { capacity: 2 }));
-    await stores.cloud.activity.append(TENANT, progressBatch(taskId, 3, ['e5'], { capacity: 2 }));
-    const head = await stores.cloud.activity.append(TENANT, progressBatch(taskId, 4, ['e6'], { capacity: 2 }));
-    expect(head.floor).toBe(2);
-    expect(head.dropped).toBe(2);
+    emitProgress(stores, liveProgress, taskId, ['e3', 'e4']);
+    emitProgress(stores, liveProgress, taskId, ['e5']);
+    emitProgress(stores, liveProgress, taskId, ['e6']);
+    const head = liveProgress.read(taskId);
+    if (head.status !== 'ok') throw new Error('expected ok');
+    expect(head.snapshot.floor).toBe(2);
 
     // Mid-batch cursor inside evicted rev 1, full-rev cursor at rev 1, and pre-log cursor all emit exactly one marker at floor=2.
     for (const staleCursor of [entryE1!.cursor, entryE2!.cursor, runningWithoutLog!.cursor]) {
-      const resumed = openReader(stores, taskId, { after: staleCursor });
+      const resumed = openReader(stores, liveProgress, taskId, { after: staleCursor });
       const items = await take(resumed.iter, 3);
       await resumed.iter.return!();
       expect(items.map((item) => item.event)).toEqual([
@@ -484,16 +490,16 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
         { kind: 'agent', event: { type: 'progress', text: 'e5' } },
         { kind: 'agent', event: { type: 'progress', text: 'e6' } },
       ]);
-      expect(decodeTe2(items[0]!.cursor)).toEqual([taskId, head.cursor.generation, 2, 0, 0, 0, 'Running']);
+      expect(decodeTe2(items[0]!.cursor)).toEqual([taskId, head.snapshot.generation, 2, 0, 0, 0, 'Running']);
 
-      const fromMarker = openReader(stores, taskId, { after: items[0]!.cursor });
+      const fromMarker = openReader(stores, liveProgress, taskId, { after: items[0]!.cursor });
       const afterMarker = await take(fromMarker.iter, 2);
       await fromMarker.iter.return!();
       expect(progressTexts(afterMarker.map((item) => item.event))).toEqual(['e5', 'e6']);
     }
 
     // Fresh read skips evicted prefix without false events_truncated marker.
-    const fresh = openReader(stores, taskId);
+    const fresh = openReader(stores, liveProgress, taskId);
     const freshItems = await take(fresh.iter, 3);
     await fresh.iter.return!();
     expect(freshItems.map((item) => item.event)).toEqual([
@@ -503,60 +509,63 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
     ]);
 
     // { from: 'state' } starts at logHead (revision=4) with no truncation error and no historical entries.
-    const fromState = openReader(stores, taskId, { from: 'state' });
+    const fromState = openReader(stores, liveProgress, taskId, { from: 'state' });
     const [seed] = await take(fromState.iter, 1);
     expect(seed!.event).toMatchObject({ kind: 'state', state: 'Running' });
-    expect(decodeTe2(seed!.cursor)).toEqual([taskId, head.cursor.generation, 4, 0, 0, 0, 'Running']);
+    expect(decodeTe2(seed!.cursor)).toEqual([taskId, head.snapshot.generation, 4, 0, 0, 0, 'Running']);
     const pendingNext = fromState.iter.next();
-    await stores.cloud.activity.append(TENANT, progressBatch(taskId, 5, ['e7'], { capacity: 2 }));
+    emitProgress(stores, liveProgress, taskId, ['e7']);
     expect((await pendingNext).value?.event).toEqual({ kind: 'agent', event: { type: 'progress', text: 'e7' } });
     await fromState.iter.return!();
 
-    // byteCapacity-driven eviction behaves identically on real SQLite.
+    // maxBytesPerTask-driven eviction behaves identically.
     const byteTask = 'evicted-bytes';
     await registerAndStartTask(stores, byteTask, false);
-    const byteCap = 520;
-    const b1 = await stores.cloud.activity.append(TENANT, progressBatch(byteTask, 1, ['x'.repeat(120)], { byteCapacity: byteCap }));
-    const bReader = openReader(stores, byteTask);
+    const byteBuffer = openRing({ maxBytesPerTask: 360 });
+    emitProgress(stores, byteBuffer, byteTask, ['x'.repeat(120)]);
+    const b1 = byteBuffer.read(byteTask);
+    if (b1.status !== 'ok') throw new Error('expected ok');
+    const bReader = openReader(stores, byteBuffer, byteTask);
     const [, b1Entry] = await take(bReader.iter, 2);
     await bReader.iter.return!();
-    await stores.cloud.activity.append(TENANT, progressBatch(byteTask, 2, ['y'.repeat(120)], { byteCapacity: byteCap }));
-    const b3 = await stores.cloud.activity.append(TENANT, progressBatch(byteTask, 3, ['z'.repeat(120)], { byteCapacity: byteCap }));
-    expect(b3.floor).toBeGreaterThanOrEqual(1);
+    emitProgress(stores, byteBuffer, byteTask, ['y'.repeat(120)]);
+    emitProgress(stores, byteBuffer, byteTask, ['z'.repeat(120)]);
+    const b3 = byteBuffer.read(byteTask);
+    if (b3.status !== 'ok') throw new Error('expected ok');
+    expect(b3.snapshot.floor).toBeGreaterThanOrEqual(1);
 
-    const bResumed = openReader(stores, byteTask, { after: b1Entry!.cursor });
+    const bResumed = openReader(stores, byteBuffer, byteTask, { after: b1Entry!.cursor });
     const bItems = await take(bResumed.iter, 2);
     await bResumed.iter.return!();
     expect(bItems[0]!.event).toEqual({ kind: 'error', reason: 'events_truncated' });
-    expect(decodeTe2(bItems[0]!.cursor)).toEqual([byteTask, b1.cursor.generation, b3.floor, 0, 0, 0, 'Running']);
+    expect(decodeTe2(bItems[0]!.cursor)).toEqual([byteTask, b1.snapshot.generation, b3.snapshot.floor, 0, 0, 0, 'Running']);
     expect(bItems[1]!.event.kind).toBe('agent');
   });
 
-  it('handles generation-change and archive removal gaps with a single events_truncated marker at floor', async () => {
+  it('handles generation-change (restart) and buffer-eviction removal gaps with a single events_truncated marker', async () => {
     const db = makeDb('byok-r9-generation-');
-    let stores = db.open();
+    const stores = db.open();
     const taskId = 'gen-shift';
     await registerAndStartTask(stores, taskId, true);
-    const first = await stores.cloud.activity.append(TENANT, progressBatch(taskId, 1, ['g1'], { capacity: 2 }));
-    const r1 = openReader(stores, taskId);
+
+    const firstBuffer = new LiveProgressBuffer({ maxEntriesPerTask: 2 });
+    emitProgress(stores, firstBuffer, taskId, ['g1']);
+    const firstSnap = firstBuffer.read(taskId);
+    if (firstSnap.status !== 'ok') throw new Error('expected ok');
+    const r1 = openReader(stores, firstBuffer, taskId);
     const [, g1Entry] = await take(r1.iter, 2);
     await r1.iter.return!();
-    await stores.cloud.activity.append(TENANT, progressBatch(taskId, 2, ['g2'], { capacity: 2 }));
-    await stores.cloud.activity.append(TENANT, progressBatch(taskId, 3, ['g3'], { capacity: 2 }));
 
-    // Rotate activity_log_head.generation while closed to model a rebuilt log generation at floor=1.
-    await closeStore(stores);
-    const newGen = 'gen-replacement-r9';
-    const raw = new DatabaseSync(db.path);
-    try {
-      raw.prepare('UPDATE activity_log_head SET generation = ? WHERE tenant_id = ? AND task_id = ?').run(newGen, TENANT, taskId);
-    } finally {
-      raw.close();
-    }
-    stores = db.open();
+    // A replacement buffer (process restart) has a new generation; populate with floor=1.
+    const replacedBuffer = new LiveProgressBuffer({ maxEntriesPerTask: 2 });
+    emitProgress(stores, replacedBuffer, taskId, ['dropped-in-new-gen']);
+    emitProgress(stores, replacedBuffer, taskId, ['g2']);
+    emitProgress(stores, replacedBuffer, taskId, ['g3']);
+    const replacedSnap = replacedBuffer.read(taskId);
+    if (replacedSnap.status !== 'ok') throw new Error('expected ok');
 
-    expect(decodeTe2(g1Entry!.cursor)[1]).toBe(first.cursor.generation);
-    const rotated = openReader(stores, taskId, { after: g1Entry!.cursor });
+    expect(decodeTe2(g1Entry!.cursor)[1]).toBe(firstSnap.snapshot.generation);
+    const rotated = openReader(stores, replacedBuffer, taskId, { after: g1Entry!.cursor });
     const items = await take(rotated.iter, 3);
     await rotated.iter.return!();
     expect(items.map((item) => item.event)).toEqual([
@@ -564,28 +573,20 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
       { kind: 'agent', event: { type: 'progress', text: 'g2' } },
       { kind: 'agent', event: { type: 'progress', text: 'g3' } },
     ]);
-    expect(decodeTe2(items[0]!.cursor)).toEqual([taskId, newGen, 1, 0, 0, 0, 'Running']);
+    expect(decodeTe2(items[0]!.cursor)).toEqual([taskId, replacedSnap.snapshot.generation, 1, 0, 0, 0, 'Running']);
 
-    // Archived task removes activity rows behind a gap; old cursor emits one marker then terminal state.
-    const archivedTask = 'archived-gap';
-    await registerAndStartTask(stores, archivedTask, false);
-    await stores.cloud.activity.append(TENANT, progressBatch(archivedTask, 1, ['arch-1']));
-    const archReader = openReader(stores, archivedTask);
-    const [, archEntry] = await take(archReader.iter, 2);
-    await archReader.iter.return!();
-    await stores.cloud.tasks.recordStatus(TENANT, { taskId: archivedTask, status: 'complete', agentRef: AGENT_REF });
-    const terminalKey = `task:${archivedTask}:terminal`;
-    await expect(stores.cloud.taskArchive.archive(TENANT, {
-      taskId: archivedTask,
-      receiptKeys: [terminalKey],
-      terminalReceiptKey: terminalKey,
-      releaseObjectReferences: [],
-      archivedAt: db.clock.now().toISOString(),
-      codec: REDACTION_CODEC,
-    })).resolves.toMatchObject({ outcome: 'archived' });
+    // Buffer deletion (LRU eviction or shutdown) drops live entries; old cursor emits one marker then terminal state.
+    const evictedTask = 'evicted-terminal';
+    await registerAndStartTask(stores, evictedTask, false);
+    emitProgress(stores, replacedBuffer, evictedTask, ['ev-1']);
+    const evReader = openReader(stores, replacedBuffer, evictedTask);
+    const [, evEntry] = await take(evReader.iter, 2);
+    await evReader.iter.return!();
+    await stores.cloud.tasks.recordStatus(TENANT, { taskId: evictedTask, status: 'complete', agentRef: AGENT_REF });
+    replacedBuffer.delete(evictedTask);
 
-    const afterArchive = openReader(stores, archivedTask, { after: archEntry!.cursor });
-    expect((await collectAll(afterArchive.iter)).map((entry) => entry.event)).toEqual([
+    const afterDelete = openReader(stores, replacedBuffer, evictedTask, { after: evEntry!.cursor });
+    expect((await collectAll(afterDelete.iter)).map((entry) => entry.event)).toEqual([
       { kind: 'error', reason: 'events_truncated' },
       { kind: 'state', state: 'Complete', at: expect.any(String) },
     ]);
@@ -594,64 +595,39 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
   it('drains all pre-terminal progress, artifact, and steer_refused before Cancelled, Failed, and Complete, and closes cleanly', async () => {
     const db = makeDb('byok-r9-terminal-');
     const stores = db.open();
+    const liveProgress = new LiveProgressBuffer();
 
-    // 1. Concurrent cancel + late progress/artifact/steer_refusal on real SQLite.
-    const cancelledTask = 'cancel-race';
+    // 1. Cancelled task drains pre-terminal live progress, artifacts, and durable steer refusals.
+    const cancelledTask = 'cancel-drain';
     await registerAndStartTask(stores, cancelledTask, true);
-    await stores.cloud.activity.append(TENANT, progressBatch(cancelledTask, 1, ['pre-1', 'pre-2']));
-    await stores.cloud.activity.append(TENANT, artifactEntry(cancelledTask, 2, 'pre.txt'));
+    emitProgress(stores, liveProgress, cancelledTask, ['pre-1', 'pre-2']);
+    emitArtifact(stores, liveProgress, cancelledTask, 'pre.txt');
     await stores.cloud.steerRefusals.record(TENANT, {
       taskId: cancelledTask,
       steerMessageId: 'steer-pre',
       reason: 'steer_unsupported',
       deviceId: DEVICE_ID,
     });
+    await requestCancel(stores, cancelledTask, 'user cancelled');
+    liveProgress.markClosed(cancelledTask);
 
-    const raceResults = await Promise.allSettled([
-      stores.cloud.activity.append(TENANT, progressBatch(cancelledTask, 3, ['late-1', 'late-2'])),
-      stores.cloud.activity.append(TENANT, artifactEntry(cancelledTask, 4, 'late.txt')),
-      stores.cloud.steerRefusals.record(TENANT, {
-        taskId: cancelledTask,
-        steerMessageId: 'steer-late',
-        reason: 'task_not_active',
-        deviceId: DEVICE_ID,
-      }),
-      requestCancel(stores, cancelledTask, 'user cancelled'),
-    ]);
-    expect(raceResults[3]!.status).toBe('fulfilled');
-
-    // Any append after cancel committed MUST be refused by SQLite trigger task_output_closed.
-    const postCancelAppend = await stores.cloud.activity.append(TENANT, progressBatch(cancelledTask, 5, ['after-cancel']))
-      .catch((error: unknown) => error);
-    expect(isCloudError(postCancelAppend, 'activity_task_settled')).toBe(true);
-
-    const durableActivity = (await stores.cloud.activity.read(TENANT, cancelledTask))!;
-    const expectedLogEvents: ServerTaskEvent[] = durableActivity.entries.flatMap((entry): ServerTaskEvent[] => (
-      entry.kind === 'progress'
-        ? entry.events.map((event) => ({ kind: 'agent', event }))
-        : entry.kind === 'artifact'
-          ? [{ kind: 'artifact', artifact: entry.artifact }]
-          : []
-    ));
-    const durableRefusals = await stores.cloud.steerRefusals.list(TENANT, { taskId: cancelledTask, afterRevision: 0, limit: 100 });
-
-    const cancelReader = openReader(stores, cancelledTask);
+    const cancelReader = openReader(stores, liveProgress, cancelledTask);
     const drained = await collectAll(cancelReader.iter);
     expect(await cancelReader.iter.next()).toEqual({ value: undefined, done: true });
-
-    expect(drained.at(-1)!.event).toMatchObject({ kind: 'state', state: 'Cancelled' });
-    const beforeTerminal = drained.slice(0, -1).map((entry) => entry.event);
-    expect(beforeTerminal.filter((e) => e.kind === 'agent' || e.kind === 'artifact')).toEqual(expectedLogEvents);
-    expect(beforeTerminal.filter((e) => e.kind === 'steer_refused').map((e) => e.messageId))
-      .toEqual(durableRefusals.map((row) => row.steerMessageId));
-    expect(beforeTerminal.some((e) => e.kind === 'state')).toBe(false);
+    expect(drained.map((entry) => entry.event)).toEqual([
+      { kind: 'steer_refused', messageId: 'steer-pre', reason: { reason: 'steer_unsupported' }, at: expect.any(String) },
+      { kind: 'agent', event: { type: 'progress', text: 'pre-1' } },
+      { kind: 'agent', event: { type: 'progress', text: 'pre-2' } },
+      { kind: 'artifact', artifact: { name: 'pre.txt', contentType: 'text/plain', inline: Buffer.from('artifact:pre.txt').toString('base64') } },
+      { kind: 'state', state: 'Cancelled', at: expect.any(String) },
+    ]);
 
     // 2. Failed and Complete drain pre-terminal records before terminal state and terminate cleanly.
     for (const status of ['failed', 'complete'] as const) {
       const taskId = `terminal-${status}`;
       await registerAndStartTask(stores, taskId, false);
-      await stores.cloud.activity.append(TENANT, progressBatch(taskId, 1, [`${status}-1`, `${status}-2`]));
-      await stores.cloud.activity.append(TENANT, artifactEntry(taskId, 2, `${status}.txt`));
+      emitProgress(stores, liveProgress, taskId, [`${status}-1`, `${status}-2`]);
+      emitArtifact(stores, liveProgress, taskId, `${status}.txt`);
       await stores.cloud.steerRefusals.record(TENANT, {
         taskId,
         steerMessageId: `${status}-steer`,
@@ -659,8 +635,9 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
         deviceId: DEVICE_ID,
       });
       await stores.cloud.tasks.recordStatus(TENANT, { taskId, status, agentRef: AGENT_REF });
+      liveProgress.markClosed(taskId);
 
-      const reader = openReader(stores, taskId);
+      const reader = openReader(stores, liveProgress, taskId);
       const events = await collectAll(reader.iter);
       expect(await reader.iter.next()).toEqual({ value: undefined, done: true });
       expect(events.map((e) => e.event)).toEqual([
@@ -715,20 +692,21 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
   it('verifies SQLite single-writer exclusivity and measures wake-less persistent catch-up latency without LISTEN', async () => {
     const db = makeDb('byok-r9-catchup-');
     let stores = db.open();
+    let liveProgress = new LiveProgressBuffer();
 
     // Opening a second read-write SQLite handle on the same file fails closed (PRAGMA locking_mode = EXCLUSIVE).
     expect(() => openSqliteDatabase(db.path, { timeout: 50 })).toThrow(SqliteOwnershipError);
 
-    // 1. Same-process hinted baseline using coordinator.taskEventsWake (SQLite temp triggers).
+    // 1. Same-process hinted baseline using coordinator.taskEventsWake.
     const hintedTask = 'wake-hinted';
     await registerAndStartTask(stores, hintedTask, true);
-    const hinted = openReader(stores, hintedTask);
+    const hinted = openReader(stores, liveProgress, hintedTask);
     await take(hinted.iter, 1);
     const hintedLatencies: number[] = [];
     for (let i = 1; i <= 10; i += 1) {
       const waiting = hinted.iter.next();
       const t0 = performance.now();
-      await stores.cloud.activity.append(TENANT, progressBatch(hintedTask, i, [`h-${i}`]));
+      emitProgress(stores, liveProgress, hintedTask, [`h-${i}`]);
       const got = await waiting;
       hintedLatencies.push(performance.now() - t0);
       expect(got.value?.event).toEqual({ kind: 'agent', event: { type: 'progress', text: `h-${i}` } });
@@ -747,7 +725,7 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
         },
         subscribe: rawWake.subscribe,
       };
-      const reader = openReader(stores, taskId, { wake: isolatedWake });
+      const reader = openReader(stores, liveProgress, taskId, { wake: isolatedWake });
       await take(reader.iter, 1); // Running
 
       const latencies: number[] = [];
@@ -757,13 +735,18 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
         await sleep(offsetsMs[i]!);
         const seq = i + 1;
         const t0 = performance.now();
-        await stores.cloud.activity.append(TENANT, progressBatch(taskId, seq, [`w-${seq}`]));
+        await stores.cloud.steerRefusals.record(TENANT, {
+          taskId,
+          steerMessageId: `w-${seq}`,
+          reason: 'steer_unsupported',
+          deviceId: DEVICE_ID,
+        });
         const got = await waiting;
         const elapsed = performance.now() - t0;
         latencies.push(elapsed);
         expect(elapsed).toBeLessThan(fallbackMs + 250);
-        if (!got.done && got.value.event.kind === 'agent' && got.value.event.event.type === 'progress' && typeof got.value.event.event.text === 'string') {
-          seen.push(got.value.event.event.text);
+        if (!got.done && got.value.event.kind === 'steer_refused') {
+          seen.push(got.value.event.messageId);
         }
       }
       // Verify terminal state catch-up also works without any wake hint.
@@ -782,24 +765,35 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
     const isolated25 = await measureIsolated('wakeless-25', 25, [0, 5, 10, 15, 20, 3, 8, 13, 18, 22, 6, 12]);
     const isolated100 = await measureIsolated('wakeless-100', 100, [0, 25, 50, 75, 90]);
 
-    // 3. Reconnect after writer committed while reader was disconnected (close + reopen).
+    // 3. Reconnect after writer committed durable steer refusal + terminal while reader was disconnected (close + reopen).
     const reconnectTask = 'reconnect-catchup';
     await registerAndStartTask(stores, reconnectTask, false);
-    await stores.cloud.activity.append(TENANT, progressBatch(reconnectTask, 1, ['before']));
-    const r0 = openReader(stores, reconnectTask);
-    const [, beforeEntry] = await take(r0.iter, 2);
+    await stores.cloud.steerRefusals.record(TENANT, {
+      taskId: reconnectTask,
+      steerMessageId: 'before',
+      reason: 'steer_unsupported',
+      deviceId: DEVICE_ID,
+    });
+    const r0 = openReader(stores, liveProgress, reconnectTask);
+    const [beforeEntry] = await take(r0.iter, 1);
     await r0.iter.return!();
-    await stores.cloud.activity.append(TENANT, progressBatch(reconnectTask, 2, ['during-disconnect']));
+    await stores.cloud.steerRefusals.record(TENANT, {
+      taskId: reconnectTask,
+      steerMessageId: 'during-disconnect',
+      reason: 'steer_unsupported',
+      deviceId: DEVICE_ID,
+    });
     await stores.cloud.tasks.recordStatus(TENANT, { taskId: reconnectTask, status: 'complete', agentRef: AGENT_REF });
     await closeStore(stores);
 
     const tReopen = performance.now();
     stores = db.open();
-    const r1 = openReader(stores, reconnectTask, { after: beforeEntry!.cursor });
+    liveProgress = new LiveProgressBuffer();
+    const r1 = openReader(stores, liveProgress, reconnectTask, { after: beforeEntry!.cursor });
     const reconnected = await collectAll(r1.iter);
     const reopenCatchupMs = Number((performance.now() - tReopen).toFixed(2));
     expect(reconnected.map((entry) => entry.event)).toEqual([
-      { kind: 'agent', event: { type: 'progress', text: 'during-disconnect' } },
+      { kind: 'steer_refused', messageId: 'during-disconnect', reason: { reason: 'steer_unsupported' }, at: expect.any(String) },
       { kind: 'state', state: 'Complete', at: expect.any(String) },
     ]);
 

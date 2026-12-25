@@ -212,10 +212,7 @@ function createSimulatedCloud(): { readonly cloud: ByokCloud; readonly state: Si
     async readTaskOffer() {
       return undefined;
     },
-    async readActivity() {
-      return undefined;
-    },
-    async readApprovalTimeline() {
+    async readApproval() {
       return undefined;
     },
     async cancelTask(tenant, taskId, reason) {

@@ -19,17 +19,9 @@ export type {
   CloudConformancePortName,
   CloudConformanceStores,
 } from './harness';
-export { runActivityConformance } from './activity';
-export type { ActivityCompositionFactory, ActivityCompositionHandle } from './activity';
-export { runApprovalTimelineConformance } from './approval-timeline';
-export type {
-  ApprovalTimelineCompositionFactory,
-  ApprovalTimelineCompositionHandle,
-} from './approval-timeline';
-
 export { runCloudRetentionConformance } from './retention';
+export { runHeadApprovalConformance } from './head-approval';
 export { runTaskArchiveConformance } from './task-archive';
-export { runTaskOutputClosureConformance } from './task-output-closure';
 
 export type { ConformanceHostOptions } from './host';
 export { runAgentMessageDraftConformance } from './agent-message-draft';

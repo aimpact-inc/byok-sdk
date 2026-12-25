@@ -1,23 +1,23 @@
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import type { Server as HttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  ByokCloudError,
   createInProcessTaskEventsWake,
   isCloudError,
-  replayApprovalTimeline,
-  replayTimeline,
-  type ActivityTail,
-  type ActivityTailEntry,
 } from '@byok-sdk/cloud';
 import { tenantId } from '@byok-sdk/core';
-import { createEnvelope, PROTOCOL_VERSION, type AgentEventOrUnknown, type Envelope } from '@byok-sdk/protocol';
+import { createEnvelope, type AgentEventOrUnknown, type Envelope } from '@byok-sdk/protocol';
+import {
+  LiveProgressBuffer,
+  type LiveProgressEntry,
+  type LiveProgressPosition,
+  type LiveProgressReadResult,
+} from '../live-progress';
 import { TaskEventRelay } from '../relay';
-import { createSqliteByokCloud } from './cloud/support/sqlite-cloud';
-import { readTaskEvents, type ActivityLogPosition, type TaskEventFacts, type TaskEventSources } from '../task-events';
+import { readTaskEvents, type TaskEventFacts, type TaskEventSources } from '../task-events';
 import {
   createByokServer,
   createHmacTokenSigner,
@@ -31,7 +31,6 @@ import {
 import {
   claimAndStart,
   connectFakeDaemonLongPoll,
-  PI_RUNTIME_INFO,
   startServer,
   stopServer,
   TEST_AGENT_DISPATCH,
@@ -129,195 +128,6 @@ describe('ByokServer.tasks.events', () => {
     await send(daemon, createEnvelope('task.claim', { executor: TEST_CLAIMED_EXECUTOR, deviceId: daemon.deviceId, agentRef: AGENT }, { taskId }));
     await send(daemon, createEnvelope('task.started', {}, { taskId }));
   }
-
-  it('reads a folded task timeline snapshot', async () => {
-    const { byok: instance, daemon } = await start();
-    await submit(instance, daemon, 'activity');
-    await claimStarted(daemon, 'activity');
-    await send(daemon, createEnvelope('task.progress', progress(1, 'before'), { taskId: 'activity' }));
-    const batch = createEnvelope('task.progress', { seq: 2, events: [
-      { type: 'tool_use', tool: 'shell', toolCallId: 'call-1', input: { command: 'pwd' } },
-      { type: 'tool_result', tool: 'shell', toolCallId: 'call-1', output: 'ok', isError: false },
-    ] }, { taskId: 'activity' });
-    await send(daemon, batch);
-    const snapshot = await instance.tasks.timeline('activity');
-    expect(snapshot).toMatchObject({ taskId: 'activity' });
-    expect(snapshot!.items).toHaveLength(2);
-    expect(snapshot!.items[0]).toMatchObject({ kind: 'text-activity', fragments: [{ text: 'before' }] });
-    expect(snapshot!.items[1]).toMatchObject({
-      kind: 'tool', state: 'output-available', toolCallId: 'call-1',
-      eventKeys: [{ sourceEnvelopeId: batch.id, eventIndex: 0 }, { sourceEnvelopeId: batch.id, eventIndex: 1 }],
-    });
-  });
-
-  it('reads a folded task approval snapshot', async () => {
-    const { byok: instance, daemon } = await start();
-    await submit(instance, daemon, 'approval-tail');
-    await claimStarted(daemon, 'approval-tail');
-    const request = createEnvelope('task.await_approval', { summary: 'ok to write?', approvalId: 'approval-1' }, { taskId: 'approval-tail' });
-    await send(daemon, request);
-    await instance.tasks.approve('approval-tail', { approvalId: 'approval-1' });
-    const snapshot = await instance.tasks.approvals('approval-tail');
-    expect(snapshot).toMatchObject({ taskId: 'approval-tail', cursor: 2 });
-    expect(snapshot!.items).toEqual([expect.objectContaining({
-      kind: 'approval', approvalId: 'approval-1', status: 'approved', correlation: 'paired',
-      summary: 'ok to write?', resolvedBy: 'host', sourceRevisions: [1, 2],
-      sourceEnvelopeIds: expect.arrayContaining([request.id]),
-    })]);
-  });
-
-  it('returns undefined snapshots for an unknown task', async () => {
-    const { byok: instance } = await start();
-    await expect(instance.tasks.timeline('missing')).resolves.toBeUndefined();
-    await expect(instance.tasks.approvals('missing')).resolves.toBeUndefined();
-  });
-
-  it('preserves exact cloud.read* -> replay* snapshot semantics for empty, bounded-eviction, and settled approval tasks', async () => {
-    const instance = createByokServer({
-      storage: { kind: 'sqlite', path: ':memory:' },
-      productId: PRODUCT_ID,
-      longPollHoldMs: 50,
-      rateLimit: { messagesPerSecond: 1000, burst: 500 },
-    });
-    byok = instance;
-    const { cloud, core } = createSqliteByokCloud({ instanceProductId: PRODUCT_ID });
-    const cloudTenant = tenantId(`product:${PRODUCT_ID}`);
-    await core.quota.writeEntitlement(cloudTenant, {
-      version: 1n,
-      hardLimitBytes: 64n * 1024n * 1024n,
-      maxObjectBytes: 8n * 1024n * 1024n,
-      maxInlineBytes: 8n * 1024n * 1024n,
-      mailboxLimitBytes: 64n * 1024n * 1024n,
-      retentionPolicyId: 'default',
-    });
-
-    const pair = async (fetchFn: (request: Request) => Response | Promise<Response>, pairingCode: string) => {
-      const { publicKey } = generateKeyPairSync('ed25519');
-      const res = await fetchFn(new Request('http://local/byok/pair', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ pairingCode, deviceName: 'parity-dev', devicePublicKey: publicKey.export({ format: 'jwk' }).x, expectedDeviceDigest: null }),
-      }));
-      expect(res.status).toBe(200);
-      return await res.json() as { deviceId: string; accessToken: string };
-    };
-    const postBatch = async (fetchFn: (request: Request) => Response | Promise<Response>, token: string, messages: readonly Envelope[]) => {
-      const res = await fetchFn(new Request('http://local/byok/messages', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ messages }),
-      }));
-      expect(res.status).toBe(200);
-      expect(await res.json()).toMatchObject({ accepted: messages.length });
-    };
-
-    const serverDevice = await pair((req) => Promise.resolve(instance.hono.fetch(req)), (await instance.pairing.createPairingCode({ productId: PRODUCT_ID })).code);
-    const cloudDevice = await pair((req) => cloud.fetch(req), (await cloud.createPairingCode(cloudTenant, { productId: PRODUCT_ID })).code);
-    const helloFor = (deviceId: string) => createEnvelope('conn.hello', {
-      deviceId, productId: PRODUCT_ID, protocolVersions: [PROTOCOL_VERSION], capabilities: EXECUTION_CAPABILITIES, harnesses: [PI_RUNTIME_INFO],
-    });
-    await postBatch((req) => Promise.resolve(instance.hono.fetch(req)), serverDevice.accessToken, [helloFor(serverDevice.deviceId)]);
-    await postBatch((req) => cloud.fetch(req), cloudDevice.accessToken, [helloFor(cloudDevice.deviceId)]);
-
-    const submitBoth = async (taskId: string) => {
-      const payload = {
-        instruction: 'parity check',
-        target: { lane: 'harness' as const, harnessId: 'pi' as const, selection: { mode: 'device-default' as const } },
-        session: { mode: 'fresh' as const },
-        agentRef: AGENT,
-        egressPolicy: EGRESS_POLICY,
-        terminalProjection: { mode: 'none' as const },
-      };
-      await instance.executions.submit({ taskId, deviceId: serverDevice.deviceId, payload });
-      await cloud.submitAgentExecution(cloudTenant, { taskId, deviceId: cloudDevice.deviceId, payload });
-      await postBatch((req) => Promise.resolve(instance.hono.fetch(req)), serverDevice.accessToken, [
-        createEnvelope('task.claim', { executor: TEST_CLAIMED_EXECUTOR, deviceId: serverDevice.deviceId, agentRef: AGENT }, { taskId }),
-        createEnvelope('task.started', {}, { taskId }),
-      ]);
-      await postBatch((req) => cloud.fetch(req), cloudDevice.accessToken, [
-        createEnvelope('task.claim', { executor: TEST_CLAIMED_EXECUTOR, deviceId: cloudDevice.deviceId, agentRef: AGENT }, { taskId }),
-        createEnvelope('task.started', {}, { taskId }),
-      ]);
-    };
-
-    // 1. Existing running task with no retained activity/approval stays undefined (not an empty snapshot).
-    await submitBoth('empty-live');
-    expect(await instance.tasks.timeline('empty-live')).toBeUndefined();
-    expect(await cloud.readActivity(cloudTenant, 'empty-live')).toBeUndefined();
-    expect(await instance.tasks.approvals('empty-live')).toBeUndefined();
-    expect(await cloud.readApprovalTimeline(cloudTenant, 'empty-live')).toBeUndefined();
-
-    // 2. Bounded activity eviction (> 4 MB) preserves dropped, gaps, capacity, cursor, and retained items.
-    await submitBoth('bounded');
-    const pad = 'x'.repeat(60_000);
-    const progressBatches: Envelope[] = [];
-    for (let seq = 1; seq <= 72; seq += 1) {
-      progressBatches.push(createEnvelope('task.progress', progress(seq, `chunk-${seq}:${pad}`), { taskId: 'bounded' }));
-    }
-    progressBatches.push(createEnvelope('task.progress', {
-      seq: 73,
-      events: [
-        { type: 'tool_use', tool: 'shell', toolCallId: 'call-tail', input: { command: 'ls' } },
-        { type: 'tool_result', tool: 'shell', toolCallId: 'call-tail', output: 'ok', isError: false },
-      ],
-    }, { taskId: 'bounded' }));
-    for (let i = 0; i < progressBatches.length; i += 20) {
-      const slice = progressBatches.slice(i, i + 20);
-      await postBatch((req) => Promise.resolve(instance.hono.fetch(req)), serverDevice.accessToken, slice);
-      await postBatch((req) => cloud.fetch(req), cloudDevice.accessToken, slice);
-    }
-    const serverTimeline = await instance.tasks.timeline('bounded');
-    const cloudActivityTail = await cloud.readActivity(cloudTenant, 'bounded');
-    expect(cloudActivityTail).toBeDefined();
-    const cloudTimeline = replayTimeline(cloudActivityTail!);
-    expect(serverTimeline).toBeDefined();
-    expect(serverTimeline!.dropped).toBeGreaterThan(0);
-    expect(serverTimeline!.cursor?.revision).toBe(73);
-    expect(serverTimeline!.gaps).toEqual(cloudTimeline.gaps);
-    expect({ ...serverTimeline!, cursor: { ...serverTimeline!.cursor!, generation: 'norm' } }).toEqual({
-      ...cloudTimeline,
-      cursor: { ...cloudTimeline.cursor!, generation: 'norm' },
-    });
-
-    // 3. Bounded approval eviction (> 50 observations) preserves dropped/cursor and clears pending once settled.
-    for (let i = 1; i <= 26; i += 1) {
-      const approvalId = `ap-${i}`;
-      const req = createEnvelope('task.await_approval', { summary: `Approve #${i}?`, approvalId }, { taskId: 'bounded' });
-      await postBatch((reqMsg) => Promise.resolve(instance.hono.fetch(reqMsg)), serverDevice.accessToken, [req]);
-      await postBatch((reqMsg) => cloud.fetch(reqMsg), cloudDevice.accessToken, [req]);
-      await instance.tasks.approve('bounded', { approvalId });
-      await cloud.approveTask(cloudTenant, 'bounded', { approvalId });
-    }
-    const pendingReq = createEnvelope('task.await_approval', { summary: 'Final gate?', approvalId: 'ap-final' }, { taskId: 'bounded' });
-    await postBatch((reqMsg) => Promise.resolve(instance.hono.fetch(reqMsg)), serverDevice.accessToken, [pendingReq]);
-    await postBatch((reqMsg) => cloud.fetch(reqMsg), cloudDevice.accessToken, [pendingReq]);
-
-    const normalizeApprovals = (snapshot: NonNullable<Awaited<ReturnType<ByokServer['tasks']['approvals']>>>) => ({
-      ...snapshot,
-      items: snapshot.items.map((item) => ({
-        ...item,
-        ...(item.resolvedAt === undefined ? {} : { resolvedAt: 'norm' }),
-        // Host approval decisions mint per-instance envelope UUIDs; preserve device request IDs.
-        sourceEnvelopeIds: item.correlation === 'unpaired-resolution'
-          ? ['host-id']
-          : item.sourceEnvelopeIds.map((id, index) => (index === 1 ? 'host-id' : id)),
-      })),
-    });
-    const serverPending = await instance.tasks.approvals('bounded');
-    const cloudPending = replayApprovalTimeline((await cloud.readApprovalTimeline(cloudTenant, 'bounded'))!);
-    expect(serverPending).toMatchObject({ taskId: 'bounded', dropped: 3, cursor: 53, capacity: 50 });
-    expect(serverPending!.items[0]).toMatchObject({ approvalId: 'ap-2', correlation: 'unpaired-resolution', status: 'approved' });
-    expect(serverPending!.items.filter((item) => item.status === 'pending')).toHaveLength(1);
-    expect(normalizeApprovals(serverPending!)).toEqual(normalizeApprovals(cloudPending));
-
-    await instance.tasks.approve('bounded', { approvalId: 'ap-final' });
-    await cloud.approveTask(cloudTenant, 'bounded', { approvalId: 'ap-final' });
-    const serverSettled = await instance.tasks.approvals('bounded');
-    const cloudSettled = replayApprovalTimeline((await cloud.readApprovalTimeline(cloudTenant, 'bounded'))!);
-    expect(serverSettled).toMatchObject({ taskId: 'bounded', dropped: 4, cursor: 54, capacity: 50 });
-    expect(serverSettled!.items.filter((item) => item.status === 'pending')).toHaveLength(0);
-    expect(normalizeApprovals(serverSettled!)).toEqual(normalizeApprovals(cloudSettled));
-  });
 
   it('follows state, approval and the activity log of a submitted task, with distinct cursors, and ends at the terminal', async () => {
     const { byok: instance, daemon } = await start();
@@ -569,7 +379,7 @@ describe('ByokServer.tasks.events across a SQLite restart', () => {
     await post(createEnvelope('task.started', {}, { taskId }));
   }
 
-  it('resumes a cursor from before the restart exactly, and ends a Host-cancelled task at its state', async () => {
+  it('emits events_truncated for a pre-restart live progress cursor, follows post-restart progress, and ends a Host-cancelled task at its state', async () => {
     await restartable('byok-task-events-restart-', async ({ instance, post, restart, deviceId }) => {
       for (const taskId of ['survivor', 'cancelled']) await submitRunning(instance(), post, deviceId, taskId);
       await post(createEnvelope('task.progress', progress(1, 'one', 'two'), { taskId: 'survivor' }));
@@ -582,8 +392,10 @@ describe('ByokServer.tasks.events across a SQLite restart', () => {
 
       await restart();
 
+      // ADR-0018: live progress is process-local and starts empty after restart;
+      // a pre-restart live-progress cursor emits one events_truncated marker.
       const reader = instance().tasks.events('survivor', { after: seen[1]!.cursor })[Symbol.asyncIterator]();
-      expect((await take(reader, 1))[0]!.event).toEqual({ kind: 'agent', event: { type: 'progress', text: 'two' } });
+      expect((await take(reader, 1))[0]!.event).toEqual({ kind: 'error', reason: 'events_truncated' });
       await post(createEnvelope('task.progress', progress(2, 'after restart'), { taskId: 'survivor' }));
       expect((await take(reader, 1))[0]!.event).toEqual({ kind: 'agent', event: { type: 'progress', text: 'after restart' } });
       await post(createEnvelope('task.complete', { executor: TEST_CLAIMED_EXECUTOR, agentRef: AGENT, summary: 'finished after restart', sessionRef: 'sess-s' }, { taskId: 'survivor' }));
@@ -635,27 +447,26 @@ describe('ByokServer.tasks.events across a SQLite restart', () => {
 
 /** In-memory stand-ins for the four sources, for cases the gate cannot produce on demand. */
 function fakeSources(initial: TaskEventFacts | undefined) {
-  const TENANT = tenantId(PRODUCT_ID);
-  const state = { facts: initial, entries: [] as ActivityTailEntry[], refusals: [] as SteerRefusal[], floor: 0, generation: 'gen-1', reads: 0 };
-  const tail = (after: number): ActivityTail => ({
-    tenantId: TENANT, taskId: 'task', after,
+  const state = { facts: initial, entries: [] as LiveProgressEntry[], refusals: [] as SteerRefusal[], floor: 0, generation: 'gen-1', reads: 0 };
+  const snapshotAfter = (after: number) => ({
+    generation: state.generation,
+    floor: state.floor,
+    revision: state.entries.at(-1)?.revision ?? state.floor,
     entries: state.entries.filter((entry) => entry.revision > after),
-    cursor: { version: 1, tenantId: TENANT, taskId: 'task', generation: state.generation, revision: state.entries.at(-1)?.revision ?? state.floor },
-    floor: state.floor, dropped: 0, sourceDropped: 0, capacity: 1000, byteCapacity: 4_194_304, retainedBytes: 0,
   });
   const sources: TaskEventSources = {
     readFacts: async () => state.facts,
-    async readActivity(_taskId, after?: ActivityLogPosition) {
+    readLiveProgress(_taskId, after?: LiveProgressPosition): LiveProgressReadResult {
       state.reads += 1;
       if (state.entries.length === 0 && state.floor === 0) {
-        if (after !== undefined) throw new ByokCloudError('activity_history_gap', 'Activity history is unavailable.');
-        return undefined;
+        return after === undefined ? { status: 'empty' } : { status: 'gap' };
       }
-      if (after === undefined) return tail(0);
-      if (after.generation !== state.generation || after.revision < state.floor) {
-        throw new ByokCloudError('activity_history_gap', 'Activity cursor is below the retained floor or from another generation.');
-      }
-      return tail(after.revision);
+      if (after === undefined) return { status: 'ok', snapshot: snapshotAfter(0) };
+      const head = state.entries.at(-1)?.revision ?? state.floor;
+      if (after.generation !== state.generation) return { status: 'gap', snapshot: snapshotAfter(0) };
+      if (after.revision > head) return { status: 'cursor_invalid' };
+      if (after.revision < state.floor) return { status: 'gap', snapshot: snapshotAfter(0) };
+      return { status: 'ok', snapshot: snapshotAfter(after.revision) };
     },
     readSteerRefusals: async (_taskId, afterRevision, limit) =>
       state.refusals.filter((refusal) => refusal.revision > afterRevision).slice(0, limit),
@@ -663,7 +474,7 @@ function fakeSources(initial: TaskEventFacts | undefined) {
   let revision = 0;
   const append = (events: readonly AgentEventOrUnknown[]) => {
     revision += 1;
-    state.entries.push({ kind: 'progress', taskId: 'task', sourceEnvelopeId: `e-${revision}`, revision, receivedAt: '2026-11-01T00:00:00.000Z', batchSeq: revision, sourceDropped: 0, events });
+    state.entries.push({ kind: 'progress', revision, events });
   };
   return { state, sources, append };
 }
@@ -682,18 +493,17 @@ const RUNNING: TaskEventFacts = { state: 'Running', at: '2026-11-01T00:00:00.000
 const text = (value: string): AgentEventOrUnknown => ({ type: 'progress', text: value });
 
 describe('readTaskEvents over its sources', () => {
-  it('yields the same progress and artifacts as the activity log holds, in revision order', async () => {
+  it('yields the same progress and artifacts as the live progress buffer holds, in revision order', async () => {
     const fake = fakeSources(RUNNING);
     fake.append([text('a'), text('b')]);
-    fake.state.entries.push({ kind: 'artifact', taskId: 'task', sourceEnvelopeId: 'art', revision: 2, receivedAt: '2026-11-01T00:00:00.000Z',
-      artifact: { name: 'n.txt', contentType: 'text/plain', inline: 'aGk=' } });
-    fake.state.entries.push({ kind: 'progress', taskId: 'task', sourceEnvelopeId: 'empty', revision: 3, receivedAt: '2026-11-01T00:00:00.000Z', batchSeq: 3, sourceDropped: 0, events: [] });
+    fake.state.entries.push({ kind: 'artifact', revision: 2, artifact: { name: 'n.txt', contentType: 'text/plain', inline: 'aGk=' } });
+    fake.state.entries.push({ kind: 'progress', revision: 3, events: [] });
     fake.state.facts = { state: 'Complete', at: '2026-11-01T00:00:01.000Z' };
     const { reader } = readFake(fake.sources);
     const read = await take(reader, 4);
     expect(await reader.next()).toEqual({ value: undefined, done: true });
     const logged = fake.state.entries.flatMap((entry): ServerTaskEvent[] =>
-      entry.kind === 'progress' ? entry.events.map((event) => ({ kind: 'agent', event })) : entry.kind === 'artifact' ? [{ kind: 'artifact', artifact: entry.artifact }] : []);
+      entry.kind === 'progress' ? entry.events.map((event) => ({ kind: 'agent', event })) : [{ kind: 'artifact', artifact: entry.artifact }]);
     expect(read.slice(0, 3).map((entry) => entry.event)).toEqual(logged);
     expect(read[3]!.event).toEqual({ kind: 'state', state: 'Complete', at: '2026-11-01T00:00:01.000Z' });
   });
@@ -771,15 +581,6 @@ describe('readTaskEvents over its sources', () => {
     expect(await pending).toEqual({ value: undefined, done: true });
   });
 
-  it('refuses to serve sealed activity rather than dropping it', async () => {
-    const fake = fakeSources(RUNNING);
-    fake.state.entries.push({ kind: 'sealed-progress', taskId: 'task', sourceEnvelopeId: 's', revision: 1, receivedAt: '2026-11-01T00:00:00.000Z',
-      batchSeq: 1, sourceDropped: 0, sealed: { v: 1 } as never });
-    const { reader } = readFake(fake.sources);
-    expect((await reader.next()).value?.event).toMatchObject({ kind: 'state', state: 'Running' });
-    await expect(reader.next()).rejects.toThrow(/sealed activity/);
-  });
-
   it('reads again on a wake and on the fallback bound, never yielding an unchanged state twice', async () => {
     const fake = fakeSources(RUNNING);
     const { relay, wake, reader } = readFake(fake.sources);
@@ -831,5 +632,38 @@ describe('readTaskEvents over its sources', () => {
     release();
     expect(await pending).toEqual({ value: undefined, done: true });
     expect(fake.state.reads).toBe(0);
+  });
+});
+
+describe('LiveProgressBuffer (ADR-0018)', () => {
+  it('enforces per-task entry, per-task byte, oversized-entry, and global LRU eviction prioritizing closed tasks', () => {
+    const buffer = new LiveProgressBuffer({ maxEntriesPerTask: 2, maxBytesPerTask: 400, maxTotalBytes: 600 });
+    buffer.pushProgress('t1', [text('a')]);
+    buffer.pushProgress('t1', [text('b')]);
+    buffer.pushProgress('t1', [text('c')]);
+    const t1 = buffer.read('t1');
+    expect(t1.status).toBe('ok');
+    if (t1.status !== 'ok') throw new Error('expected ok');
+    expect(t1.snapshot.floor).toBe(1);
+    expect(t1.snapshot.entries.map((entry) => entry.revision)).toEqual([2, 3]);
+
+    // Single oversized entry clears the task ring and advances floor so old cursors observe a gap.
+    buffer.pushProgress('t1', [text('x'.repeat(500))]);
+    const afterOversize = buffer.read('t1', { generation: t1.snapshot.generation, revision: 3 });
+    expect(afterOversize).toMatchObject({ status: 'gap', snapshot: { floor: 4, revision: 4, entries: [] } });
+
+    // Global cap evicts closed tasks before active tasks.
+    buffer.pushProgress('active', [text('a'.repeat(200))]);
+    buffer.pushProgress('closed', [text('b'.repeat(200))]);
+    buffer.markClosed('closed');
+    buffer.pushProgress('newest', [text('c'.repeat(250))]);
+    expect(buffer.read('closed')).toEqual({ status: 'empty' });
+    expect(buffer.read('active').status).toBe('ok');
+    expect(buffer.read('newest').status).toBe('ok');
+    expect(buffer.totalBytes).toBeLessThanOrEqual(600);
+
+    buffer.clear();
+    expect(buffer.totalBytes).toBe(0);
+    expect(buffer.read('active')).toEqual({ status: 'empty' });
   });
 });

@@ -290,27 +290,29 @@ describe('a sealed terminal of an output-sealed task (#654 E3b-2)', () => {
   it('pairs a device approval resolution with a sealed approval request', async () => {
     const task = await offeredTask(OUTPUT_SEALING);
     expect(await task.send('task.await_approval', SEALED_OUTPUTS['task.await_approval'])).toEqual({ outcome: 'accepted' });
+    expect(await task.harness.cloud.readApproval(TENANT_A, task.taskId)).toMatchObject({
+      head: { state: 'waiting', approvalId: 'approval-1' },
+      request: { approvalId: 'approval-1', sealed: OUTPUT_MEMBER },
+    });
     expect(await task.send('task.approval_resolved', { approvalId: 'approval-1', decision: 'reject', resolvedBy: 'local', at: '2026-10-24T00:00:00.000Z' }))
       .toEqual({ outcome: 'accepted' });
-    expect((await task.harness.cloud.readApprovalTimeline(TENANT_A, task.taskId))?.entries.map(({ event }) => event)).toEqual([
-      { type: 'approval_requested', approvalId: 'approval-1', sealed: OUTPUT_MEMBER },
-      { type: 'approval_resolved', approvalId: 'approval-1', decision: 'reject', resolvedBy: 'local', at: '2026-10-24T00:00:00.000Z' },
-    ]);
+    expect(await task.harness.cloud.readApproval(TENANT_A, task.taskId)).toMatchObject({
+      head: { state: 'resolved', approvalId: 'approval-1', verdict: { decision: 'reject' } },
+    });
   });
 
-  it('stores nothing for a late sealed progress or approval report on a redacted task', async () => {
+  it('refuses a late sealed progress or approval report on a redacted task', async () => {
     const task = await offeredTask(OUTPUT_SEALING);
     expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
     await task.harness.stores.receipts.record(TENANT_A, { key: taskRedactionReceiptKey(task.taskId), body: '{}' });
-    // The terminal closed the task's output (#1113 A3): late progress and approvals are refused, redacted or not.
+    // The terminal closed the task's output (#1113 A3, ADR-0019): late progress and approvals are refused, redacted or not.
     expect(await task.send('task.progress', SEALED_OUTPUTS['task.progress'])).toEqual({ outcome: 'rejected', reason: 'task_settled_by_cloud' });
     expect(await task.send('task.await_approval', SEALED_OUTPUTS['task.await_approval'])).toEqual({ outcome: 'rejected', reason: 'task_settled_by_cloud' });
-    expect((await task.harness.cloud.readActivity(TENANT_A, task.taskId))?.entries).toEqual([]);
-    expect((await task.harness.cloud.readApprovalTimeline(TENANT_A, task.taskId))?.entries).toEqual([]);
+    expect(await task.harness.cloud.readApproval(TENANT_A, task.taskId)).toMatchObject({ head: { state: 'closed' } });
   });
 
   it.each(['task.progress', 'task.await_approval'] as const)(
-    'refuses %s by ciphertextRef, because its tail row expires (12e), before the envelope identity is reserved',
+    'refuses %s by ciphertextRef before the envelope identity is reserved',
     async (type) => {
       const task = await offeredTask(OUTPUT_SEALING);
       const payload = { ...SEALED_OUTPUTS[type], sealed: BY_REFERENCE_MEMBER };
@@ -320,40 +322,23 @@ describe('a sealed terminal of an output-sealed task (#654 E3b-2)', () => {
     },
   );
 
-  it('keeps sealed artifacts outside the activity log until #1045 item 6', async () => {
-    const task = await offeredTask(OUTPUT_SEALING);
-    expect(await task.send('task.artifact', SEALED_OUTPUTS['task.artifact'])).toEqual({ outcome: 'accepted' });
-    expect(await task.harness.cloud.readActivity(TENANT_A, task.taskId)).toBeUndefined();
-  });
-
-  it('stores each sealed progress batch as one activity entry (12e)', async () => {
+  it('accepts sealed progress batches without persisting them (ADR-0018)', async () => {
     const task = await offeredTask(OUTPUT_SEALING);
     expect(await task.send('task.progress', SEALED_OUTPUTS['task.progress'])).toEqual({ outcome: 'accepted' });
     expect(await task.send('task.progress', { ...SEALED_OUTPUTS['task.progress'], seq: 2 })).toEqual({ outcome: 'accepted' });
-    const tail = await task.harness.cloud.readActivity(TENANT_A, task.taskId);
-    expect(tail?.entries).toEqual([1, 2].map((batchSeq) => ({
-      taskId: task.taskId,
-      sourceEnvelopeId: expect.any(String),
-      batchSeq,
-      kind: 'sealed-progress',
-      revision: batchSeq,
-      sourceDropped: 0,
-      receivedAt: expect.any(String),
-      sealed: OUTPUT_MEMBER,
-    })));
-    expect(tail?.cursor).toMatchObject({ version: 1, revision: 2 });
   });
 
-  it('stores a sealed approval request, which the Host approves while it is pending (12e)', async () => {
+  it('stores a sealed head approval request, which the Host approves while it is pending (ADR-0019)', async () => {
     const task = await offeredTask(OUTPUT_SEALING);
     expect(await task.send('task.await_approval', SEALED_OUTPUTS['task.await_approval'])).toEqual({ outcome: 'accepted' });
-    expect((await task.harness.cloud.readApprovalTimeline(TENANT_A, task.taskId))?.entries.map(({ event }) => event)).toEqual([
-      { type: 'approval_requested', approvalId: 'approval-1', sealed: OUTPUT_MEMBER },
-    ]);
+    expect(await task.harness.cloud.readApproval(TENANT_A, task.taskId)).toMatchObject({
+      head: { state: 'waiting', approvalId: 'approval-1' },
+      request: { approvalId: 'approval-1', sealed: OUTPUT_MEMBER },
+    });
     await expect(task.harness.cloud.approveTask(TENANT_A, task.taskId, { approvalId: 'approval-1' })).resolves.toBeDefined();
-    expect((await task.harness.cloud.readApprovalTimeline(TENANT_A, task.taskId))?.entries.map(({ event }) => event.type)).toEqual([
-      'approval_requested', 'approval_resolved',
-    ]);
+    expect(await task.harness.cloud.readApproval(TENANT_A, task.taskId)).toMatchObject({
+      head: { state: 'decided', approvalId: 'approval-1', verdict: { decision: 'approve' } },
+    });
   });
 });
 
@@ -402,10 +387,6 @@ describe('a sealed terminal or artifact by ciphertextRef (#654 §58a)', () => {
     ['a blob whose size is not the declared size', async (task) => {
       const uploaded = await uploadCiphertext(task.harness, task.device, randomBytes(REFERENCE_SIZE - 1));
       return { uploaded, declared: { ...uploaded, size: REFERENCE_SIZE } };
-    }],
-    ['a blob whose content type is not the declared type', async (task) => {
-      const uploaded = await uploadCiphertext(task.harness, task.device, randomBytes(REFERENCE_SIZE), { contentType: 'text/plain' });
-      return { uploaded, declared: { ...uploaded, contentType: 'application/octet-stream' } };
     }],
   ];
 

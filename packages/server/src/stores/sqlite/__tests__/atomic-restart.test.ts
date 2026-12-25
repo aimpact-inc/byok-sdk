@@ -134,7 +134,7 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
     expect(open).toThrow('Unsupported BYOK SQLite schema version');
     expect(open).toThrow(SqliteSchemaError);
     expect(open).toThrow(expect.objectContaining({
-      code: 'SQLITE_SCHEMA_UNSUPPORTED', foundVersion: '999', requiredVersion: '11',
+      code: 'SQLITE_SCHEMA_UNSUPPORTED', foundVersion: '999', requiredVersion: '12',
     }));
   });
 
@@ -198,7 +198,6 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
     await first.core.objects.putManifest(TENANT, {
       hash,
       byteSize: BigInt(bytes.length),
-      contentType: 'text/plain',
     });
     const grant = await first.cloud.blobs.createUpload(TENANT, reservation);
     await expect(first.blobContentProxy.writeContent(grant.blobId, bytes)).resolves.toEqual({ ok: true });
@@ -287,8 +286,8 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
     };
     const blobHash = contentHash(`sha256:${'d'.repeat(64)}`);
     const seed = createSqliteEmbeddedStores({ path }, { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt });
-    await seed.core.objects.putManifest(TENANT, { hash: blobHash, byteSize: 64n, contentType: 'application/octet-stream' });
-    await seed.core.objects.commit(TENANT, { hash: blobHash, observedByteSize: 64n, observedContentType: 'application/octet-stream' });
+    await seed.core.objects.putManifest(TENANT, { hash: blobHash, byteSize: 64n });
+    await seed.core.objects.commit(TENANT, { hash: blobHash, observedByteSize: 64n });
     await seed.close();
 
     const faultPoints: readonly (readonly [string, string])[] = [
@@ -373,8 +372,8 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
     const parsedTerminal = parseCanonicalTerminalReceipt(taskId, terminalBody)!;
 
     const seed = createSqliteEmbeddedStores({ path }, { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt });
-    await seed.core.objects.putManifest(TENANT, { hash: blobHash, byteSize: 80n, contentType: 'application/octet-stream' });
-    await seed.core.objects.commit(TENANT, { hash: blobHash, observedByteSize: 80n, observedContentType: 'application/octet-stream' });
+    await seed.core.objects.putManifest(TENANT, { hash: blobHash, byteSize: 80n });
+    await seed.core.objects.commit(TENANT, { hash: blobHash, observedByteSize: 80n });
     await seed.cloud.tasks.reserveAgentOffer(TENANT, { taskId, deviceId: 'device-1', agentRef: AGENT_REF });
     await seed.cloud.tasks.claim(TENANT, { taskId, deviceId: 'device-1', executor: { id: 'pi' } });
     await seed.close();
@@ -434,10 +433,10 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
         maxBytes: 1024,
         now: clock.now().toISOString(),
       });
-      // Invalid ciphertext rolls back the receipt insert and keeps the draft.
+      // Invalid ciphertext (mismatched byte size) rolls back the receipt insert and keeps the draft.
       expect(await recovered.cloud.tasks.settleAttempt(TENANT, {
         ...settleInput,
-        ciphertextRef: { ...settleInput.ciphertextRef, contentType: 'text/plain' },
+        ciphertextRef: { ...settleInput.ciphertextRef, byteSize: 999n },
       })).toMatchObject({ decision: 'invalid_ciphertext', attempt: { status: 'claimed' } });
       expect(await recovered.cloud.receipts.get(TENANT, terminalReceiptKey(taskId))).toBeUndefined();
       expect((await recovered.core.objects.get(TENANT, blobHash))?.refCount).toBe(0);

@@ -141,7 +141,6 @@ describe.skipIf(SKIP_DATAPLANE)('quota reservation under real concurrency', () =
       await objects.putManifest(TENANT, {
         hash,
         byteSize: BYTES_EACH,
-        contentType: 'application/octet-stream',
       });
 
       // Hold the manifest row so every statement materializes the same

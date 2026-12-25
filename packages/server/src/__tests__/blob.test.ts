@@ -90,7 +90,8 @@ describe('blob flows (§7)', () => {
 
     const getRes = await fetch(`${started.baseUrl}${downloadUrl}`);
     expect(getRes.status).toBe(200);
-    expect(getRes.headers.get('content-type')).toBe('text/plain');
+    // T42: content_type lives on object_reference rather than content-addressed object_manifest.
+    expect(getRes.headers.get('content-type')).toBe('application/octet-stream');
     const downloaded = Buffer.from(await getRes.arrayBuffer());
     expect(downloaded.equals(content)).toBe(true);
   });

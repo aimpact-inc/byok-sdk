@@ -170,7 +170,7 @@ async function seedCommittedObject(
     contentType: 'text/plain',
     ttlMs: 86_400_000,
   });
-  await objects.putManifest(TENANT, { hash, byteSize, contentType: 'text/plain' });
+  await objects.putManifest(TENANT, { hash, byteSize });
   await quota.finalizeReservation(TENANT, {
     reservationId,
     observedByteSize: byteSize,
@@ -294,22 +294,14 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
                  '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.500Z')`,
         [TENANT],
       );
-      await scope.pool.query(
-        `INSERT INTO approval_timeline_tail
-           (tenant_id, task_id, entries, next_revision, dropped, capacity, terminal_at, expires_at)
-         VALUES ($1, 'task-expired-approval', $2::jsonb, 2, 0, 50,
-                 '2025-12-31T23:50:00.500Z', '2026-01-01T00:00:00.500Z')`,
-        // A closed timeline past its deadline; collection clears what it holds.
-        [TENANT, JSON.stringify([{ taskId: 'task-expired-approval', sourceEnvelopeId: 'request', revision: 1, receivedAt: '2025-12-31T23:49:00.000Z', event: { type: 'approval_requested', summary: 'Allow', approvalId: 'approval-1' } }])],
-      );
       clock.set('2026-01-01T00:00:02.000Z');
 
       const cloud = await maintenanceCloud(scope.pool, clock, storage);
       const result = await cloud.runMaintenance({ tenant: TENANT, now: clock.now().toISOString(), policy: POLICY });
       expect(step(result, 'mailbox')).toMatchObject({ removed: 1, expired: 1, releasedBytes: 0n });
-      // Nonce, presence and approval tail. Request receipts are no longer
+      // Nonce and presence. Request receipts are no longer
       // swept by hosted cleanup (#411), so `old-receipt` is retained below.
-      for (const name of ['nonces', 'presence', 'approvals']) expect(step(result, name)).toMatchObject({ status: 'ok', removed: 1 });
+      for (const name of ['nonces', 'presence']) expect(step(result, name)).toMatchObject({ status: 'ok', removed: 1 });
       // The dead letter is retained for inspection but holds no quota (#1115).
       expect((await mailbox.readUsage(TENANT)).bytes).toBe(0n);
       await expect(scope.pool.query(
@@ -646,7 +638,6 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
       await objects.putManifest(TENANT, {
         hash: HASH_A,
         byteSize: 5n,
-        contentType: 'text/plain',
       });
       await objects.markDeletePending(TENANT, HASH_A);
 

@@ -261,7 +261,9 @@ export function blobDownloadContentHandler(deps: BlobContentRouteDeps) {
     const result = await deps.contentProxy.readContent(blobId);
     if (result === undefined) return c.json({ error: 'blob not found' }, 404);
     if (!result.ok) return c.json({ error: result.code }, BLOB_READ_ERROR_HTTP_STATUS[result.code]);
-    return c.body(new Uint8Array(result.content.data), 200, { 'content-type': result.content.contentType });
+    return c.body(new Uint8Array(result.content.data), 200, {
+      'content-type': result.content.contentType ?? 'application/octet-stream',
+    });
   };
 }
 

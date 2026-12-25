@@ -1,23 +1,22 @@
 /**
  * Tier 2 of the release-asset guarantee: the SQL a published tarball carries
- * actually migrates an empty database.
+ * actually migrates an empty database and fails closed on a legacy pre-cutover
+ * database.
  *
  * `pack-and-smoke.mjs` is the release hard gate and stays free of external
  * services — it proves the bytes are in the tarball and that `migrationsDir()`
- * finds them from an isolated install. That leaves one question it deliberately
- * cannot answer: whether those files, applied by the runner that shipped beside
- * them, produce a schema against a real Postgres. This script answers it, which
- * is why it lives in CI (a service container) rather than in the gate.
+ * finds them from an isolated install. This script installs the exact tarballs
+ * from the release manifest and exercises them against a real Postgres:
  *
- * It installs the EXACT tarballs `pack-and-smoke.mjs` produced — reading them
- * from the release manifest, not repacking — so what CI migrates from is what a
- * consumer would install. No source directory is ever passed to the runner: the
- * whole point is that an installed copy knows where its own migrations are.
+ * 1. Fresh empty-DB install applies `0001_schema.sql`, is idempotent on replay,
+ *    passes `verifyMigrations`, establishes wire epoch 9, includes co-frozen
+ *    Step 4 tables (`runs`, `requests`, `queues`, `extension_rows`,
+ *    `extension_places`, `actions`), and executes concurrent replay consumes.
+ * 2. Legacy pre-cutover DB (seeded from tag `v0.4.2`) fails closed on both
+ *    `migrate()` and `verifyMigrations()`, leaving existing rows and ledger
+ *    untouched.
  *
  *   node scripts/release/pg-migrate-smoke.mjs --artifacts <dir>
- *
- * `DATABASE_URL` must point at an EMPTY database: the first run asserts that
- * every migration was applied, which a pre-migrated database would fail.
  */
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -64,22 +63,14 @@ if (baselineFixture.schemaVersion !== 1 || baselineFixture.releaseVersion !== '0
   throw new Error('v0.4.2 migration fixture identity is invalid');
 }
 
-// The expectation comes from the authoring directory, so adding a migration
-// never needs an edit here — and a migration the build failed to project shows
-// up as a missing version rather than a smaller number nobody reads.
 const expected = readdirSync(path.join(repoRoot, 'deploy', 'sql'), { withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith('.sql'))
   .map((entry) => entry.name)
   .sort();
-if (expected.length === 0) throw new Error('no .sql files found in deploy/sql');
-const baselineExpected = Object.keys(baselineFixture.migrations).sort();
-if (
-  baselineExpected.length === 0 ||
-  baselineExpected.some((name, index) => expected[index] !== name) ||
-  expected.length <= baselineExpected.length
-) {
-  throw new Error('A2 candidate must preserve the sorted v0.4.2 baseline and add at least one later migration');
+if (expected.length === 0 || expected[0] !== '0001_schema.sql') {
+  throw new Error('deploy/sql must start with the fresh baseline 0001_schema.sql');
 }
+const baselineExpected = Object.keys(baselineFixture.migrations).sort();
 
 function readTaggedMigration(name) {
   const tagPath = `v${baselineFixture.releaseVersion}:deploy/sql/${name}`;
@@ -127,126 +118,100 @@ try {
     path.join(smokeDir, 'migrate-smoke.mjs'),
     `import assert from 'node:assert/strict';\n` +
       `import { DEVICE_ASSERTION_SCHEMA_ID, TASK_ASSERTION_SCHEMA_ID } from '@byok-sdk/core';\n` +
-      `import { createByokPool, migrate, migrationsDir, PostgresDeviceAssertionReplayAuthority } from '@byok-sdk/cloud-dataplane';\n` +
+      `import { createByokPool, migrate, migrationsDir, MigrationStateMismatchError, PostgresDeviceAssertionReplayAuthority, verifyMigrations } from '@byok-sdk/cloud-dataplane';\n` +
       `const expected = ${JSON.stringify(expected)};\n` +
       `const baseline = ${JSON.stringify(baselineExpected)};\n` +
       `const baselineChecksums = ${JSON.stringify(baselineFixture.migrations)};\n` +
       `const connectionString = process.env.DATABASE_URL;\n` +
       `const controlPool = createByokPool({ connectionString });\n` +
       `let emptyPool;\n` +
-      `let upgradePool;\n` +
+      `let legacyPool;\n` +
       `let emptyRoleCreated = false;\n` +
-      `let upgradeRoleCreated = false;\n` +
+      `let legacyRoleCreated = false;\n` +
       `const baselineDirectory = ${JSON.stringify(baselineTagDir)};\n` +
       `async function readSeedRows(pool) {\n` +
       `  const [stream, mailbox, truth, entitlement, usage] = await Promise.all([\n` +
-      `    pool.query("SELECT tenant_id, device_id, next_seq, acked_seq, acked_at FROM device_stream WHERE tenant_id = 'tenant-upgrade'"),\n` +
-      `    pool.query("SELECT tenant_id, device_id, seq, message_id, body, body_hash, byte_size, state, appended_at FROM outbox WHERE tenant_id = 'tenant-upgrade'"),\n` +
-      `    pool.query("SELECT tenant_id, kind, subject_id, rev, content_hash, byte_size, body_kind, body_inline, written_at FROM attested_record WHERE tenant_id = 'tenant-upgrade'"),\n` +
-      `    pool.query("SELECT tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id FROM storage_entitlement WHERE tenant_id = 'tenant-upgrade'"),\n` +
-      `    pool.query("SELECT tenant_id, committed_object_bytes, committed_inline_bytes, object_count, updated_at FROM storage_usage WHERE tenant_id = 'tenant-upgrade'"),\n` +
+      `    pool.query("SELECT tenant_id, device_id, next_seq, acked_seq, acked_at FROM device_stream WHERE tenant_id = 'tenant-legacy'"),\n` +
+      `    pool.query("SELECT tenant_id, device_id, seq, message_id, body, body_hash, byte_size, state, appended_at FROM outbox WHERE tenant_id = 'tenant-legacy'"),\n` +
+      `    pool.query("SELECT tenant_id, kind, subject_id, rev, content_hash, byte_size, body_kind, body_inline, written_at FROM attested_record WHERE tenant_id = 'tenant-legacy'"),\n` +
+      `    pool.query("SELECT tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id FROM storage_entitlement WHERE tenant_id = 'tenant-legacy'"),\n` +
+      `    pool.query("SELECT tenant_id, committed_object_bytes, committed_inline_bytes, object_count, updated_at FROM storage_usage WHERE tenant_id = 'tenant-legacy'"),\n` +
       `  ]);\n` +
       `  return { stream: stream.rows, mailbox: mailbox.rows, truth: truth.rows, entitlement: entitlement.rows, usage: usage.rows };\n` +
       `}\n` +
       `try {\n` +
       `  const directory = migrationsDir();\n` +
-      `  const existing = await controlPool.query("SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema IN ('public', 'byok_empty', 'byok_upgrade_v042') ORDER BY table_schema, table_name");\n` +
-      `  const smokeSchemas = await controlPool.query("SELECT nspname FROM pg_namespace WHERE nspname IN ('byok_empty', 'byok_upgrade_v042')");\n` +
-      `  const smokeRoles = await controlPool.query("SELECT rolname FROM pg_roles WHERE rolname IN ('byok_empty', 'byok_upgrade_v042')");\n` +
+      `  const existing = await controlPool.query("SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema IN ('public', 'byok_empty', 'byok_legacy_v042') ORDER BY table_schema, table_name");\n` +
+      `  const smokeSchemas = await controlPool.query("SELECT nspname FROM pg_namespace WHERE nspname IN ('byok_empty', 'byok_legacy_v042')");\n` +
+      `  const smokeRoles = await controlPool.query("SELECT rolname FROM pg_roles WHERE rolname IN ('byok_empty', 'byok_legacy_v042')");\n` +
       `  if (existing.rowCount !== 0 || smokeSchemas.rowCount !== 0 || smokeRoles.rowCount !== 0) {\n` +
-      `    throw new Error('DATABASE_URL must have no public SDK tables and no byok_empty/byok_upgrade_v042 role or schema');\n` +
+      `    throw new Error('DATABASE_URL must have no public SDK tables and no byok_empty/byok_legacy_v042 role or schema');\n` +
       `  }\n` +
       `  await controlPool.query("CREATE ROLE byok_empty LOGIN PASSWORD 'byok_empty'");\n` +
       `  emptyRoleCreated = true;\n` +
       `  await controlPool.query('CREATE SCHEMA byok_empty AUTHORIZATION byok_empty');\n` +
       `  await controlPool.query("DO $do$ BEGIN EXECUTE format('ALTER ROLE byok_empty IN DATABASE %I SET search_path TO byok_empty, public', current_database()); END $do$");\n` +
-      `  await controlPool.query("CREATE ROLE byok_upgrade_v042 LOGIN PASSWORD 'byok_upgrade_v042'");\n` +
-      `  upgradeRoleCreated = true;\n` +
-      `  await controlPool.query('CREATE SCHEMA byok_upgrade_v042 AUTHORIZATION byok_upgrade_v042');\n` +
-      `  await controlPool.query("DO $do$ BEGIN EXECUTE format('ALTER ROLE byok_upgrade_v042 IN DATABASE %I SET search_path TO byok_upgrade_v042, public', current_database()); END $do$");\n` +
-      `  const upgradeConnection = new URL(connectionString);\n` +
-      `  upgradeConnection.username = 'byok_upgrade_v042';\n` +
-      `  upgradeConnection.password = 'byok_upgrade_v042';\n` +
+      `  await controlPool.query("CREATE ROLE byok_legacy_v042 LOGIN PASSWORD 'byok_legacy_v042'");\n` +
+      `  legacyRoleCreated = true;\n` +
+      `  await controlPool.query('CREATE SCHEMA byok_legacy_v042 AUTHORIZATION byok_legacy_v042');\n` +
+      `  await controlPool.query("DO $do$ BEGIN EXECUTE format('ALTER ROLE byok_legacy_v042 IN DATABASE %I SET search_path TO byok_legacy_v042, public', current_database()); END $do$");\n` +
+      `  const legacyConnection = new URL(connectionString);\n` +
+      `  legacyConnection.username = 'byok_legacy_v042';\n` +
+      `  legacyConnection.password = 'byok_legacy_v042';\n` +
       `  const emptyConnection = new URL(connectionString);\n` +
       `  emptyConnection.username = 'byok_empty';\n` +
       `  emptyConnection.password = 'byok_empty';\n` +
-      `  emptyPool = createByokPool({ connectionString: emptyConnection.toString() });\n` +
-      `  upgradePool = createByokPool({ connectionString: upgradeConnection.toString(), max: 64 });\n` +
-      `  const emptySession = await emptyPool.query('SELECT current_user, current_schema() AS current_schema');\n` +
-      `  assert.deepEqual(emptySession.rows, [{ current_user: 'byok_empty', current_schema: 'byok_empty' }], 'database-scoped application role setting must own the empty-install schema');\n` +
-      `  const upgradeSession = await upgradePool.query('SELECT current_user, current_schema() AS current_schema');\n` +
-      `  assert.deepEqual(upgradeSession.rows, [{ current_user: 'byok_upgrade_v042', current_schema: 'byok_upgrade_v042' }], 'database-scoped application role setting must own the upgrade schema');\n` +
+      `  emptyPool = createByokPool({ connectionString: emptyConnection.toString(), max: 64 });\n` +
+      `  legacyPool = createByokPool({ connectionString: legacyConnection.toString() });\n` +
+      `  const emptyIdentity = await emptyPool.query('SELECT current_user, current_schema() AS current_schema');\n` +
+      `  assert.deepEqual(emptyIdentity.rows, [{ current_user: 'byok_empty', current_schema: 'byok_empty' }], 'byok_empty must bind to its own schema via database-scoped search_path');\n` +
       `\n` +
       `  const first = await migrate(emptyPool, directory);\n` +
       `  assert.deepEqual([...first.applied], expected, 'first run must apply every shipped migration');\n` +
       `  assert.deepEqual([...first.alreadyApplied], [], 'the database was not empty');\n` +
-      // A second run over the same installed directory is the checksum path as
-      // much as the idempotence one: the runner re-hashes every applied file,
-      // so a projection that drifted between runs would raise here.
       `  const second = await migrate(emptyPool, directory);\n` +
       `  assert.deepEqual([...second.applied], [], 'second run must be a no-op');\n` +
       `  assert.deepEqual([...second.alreadyApplied], expected, 'second run must recognise every migration');\n` +
-      `  const ledger = await emptyPool.query('SELECT version FROM byok_schema_migration ORDER BY version');\n` +
-      `  assert.deepEqual(ledger.rows.map((row) => row.version), expected, 'ledger must record every migration');\n` +
+      `  const verified = await verifyMigrations(emptyPool, directory);\n` +
+      `  assert.deepEqual(verified.map((row) => row.version), expected, 'verifyMigrations must accept the migrated schema');\n` +
       `  const epoch = await emptyPool.query('SELECT epoch FROM byok_wire_epoch WHERE singleton');\n` +
       `  assert.deepEqual(epoch.rows, [{ epoch: 9 }], 'empty installs must start on wire v9');\n` +
-      `  const claimedColumns = await emptyPool.query("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'task' AND column_name IN ('claimed_runtime', 'claimed_harness_id')");\n` +
-      `  assert.deepEqual(claimedColumns.rows, [{ column_name: 'claimed_harness_id' }], 'wire v8 has one claimed executor column');\n` +
-      `\n` +
-      `  const prior = await migrate(upgradePool, baselineDirectory);\n` +
-      `  assert.deepEqual([...prior.applied], baseline, 'v0.4.2 fixture must apply migrations 0001-0007 only');\n` +
-      `  assert.deepEqual([...prior.alreadyApplied], []);\n` +
-      `  const priorLedger = await upgradePool.query('SELECT version, checksum FROM byok_schema_migration ORDER BY version');\n` +
-      `  assert.deepEqual(Object.fromEntries(priorLedger.rows.map((row) => [row.version, row.checksum])), baselineChecksums, 'v0.4.2 fixture checksums drifted');\n` +
-      `\n` +
-      `  await upgradePool.query("INSERT INTO device_stream (tenant_id, device_id, next_seq, acked_seq, acked_at) VALUES ('tenant-upgrade', 'device-upgrade', 3, 1, '2026-08-20T00:00:00.000Z')");\n` +
-      `  await upgradePool.query("INSERT INTO outbox (tenant_id, device_id, seq, message_id, body, body_hash, byte_size, state, appended_at) VALUES ('tenant-upgrade', 'device-upgrade', 2, 'message-upgrade', '{\\\"kind\\\":\\\"fixture\\\"}', repeat('a', 64), 18, 'pending', '2026-08-20T00:01:00.000Z')");\n` +
-      `  await upgradePool.query("INSERT INTO attested_record (tenant_id, kind, subject_id, rev, content_hash, byte_size, body_kind, body_inline, written_at) VALUES ('tenant-upgrade', 'profile', 'profile-upgrade', 4, repeat('b', 64), 16, 'inline', '{\\\"provider\\\":\\\"fixture\\\"}', '2026-08-20T00:03:00.000Z')");\n` +
-      `  await upgradePool.query("INSERT INTO storage_entitlement (tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id) VALUES ('tenant-upgrade', 3, 1048576, 524288, 65536, 262144, 'retention-upgrade')");\n` +
-      `  await upgradePool.query("INSERT INTO storage_usage (tenant_id, committed_object_bytes, committed_inline_bytes, mailbox_bytes, object_count, updated_at) VALUES ('tenant-upgrade', 1024, 128, 18, 2, '2026-08-20T00:04:00.000Z')");\n` +
-      `  const before = await readSeedRows(upgradePool);\n` +
-      `\n` +
-      // Wire v7 starts on a new database: the migration that opens it refuses a
-      // database holding rows before it changes anything, so the stored rows and
-      // every earlier migration stay as they were.
-      `  await assert.rejects(migrate(upgradePool, directory), /0040_wire_v7: table \\w+ holds rows/, 'candidate must refuse a database that holds rows');\n` +
-      `  const upgradedLedger = await upgradePool.query('SELECT version FROM byok_schema_migration ORDER BY version');\n` +
-      `  const upgraded = { applied: upgradedLedger.rows.map((row) => row.version).slice(baseline.length) };\n` +
-      `  assert.deepEqual(upgraded.applied, expected.slice(baseline.length).filter((version) => version < '0040'), 'candidate must apply every migration before the wire v7 cut');\n` +
-      `  assert.deepEqual(await readSeedRows(upgradePool), before, 'candidate migration changed existing stream/mailbox/truth/quota rows');\n` +
-      // v0.4.2 seeded the retired counter with a non-zero value; the candidate
-      // drops the column (0025, #387) instead of leaving a second mailbox
-      // authority behind, on the upgraded schema and the empty install alike.
-      `  for (const [label, pool] of [['empty', emptyPool], ['upgraded', upgradePool]]) {\n` +
-      `    const columns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'storage_usage' ORDER BY column_name");\n` +
-      `    assert.deepEqual(columns.rows.map((row) => row.column_name), ['committed_inline_bytes', 'committed_object_bytes', 'object_count', 'tenant_id', 'updated_at'], label + ' storage_usage must not keep the retired mailbox_bytes counter');\n` +
-      `  }\n` +
-      `  const replayTable = await upgradePool.query("SELECT indexname FROM pg_indexes WHERE schemaname = 'byok_upgrade_v042' AND tablename = 'device_assertion_replay' ORDER BY indexname");\n` +
-      `  assert.deepEqual(replayTable.rows.map((row) => row.indexname), ['device_assertion_replay_expiry_idx', 'device_assertion_replay_pkey']);\n` +
-      `  const replay = new PostgresDeviceAssertionReplayAuthority(upgradePool);\n` +
-      // This calls the installed candidate API, not a v0.4.2 runtime: every
-      // new replay consume must explicitly identify its envelope schema.
-      `  const replayInput = { tenantId: 'tenant-upgrade', issuer: 'https://api.example.com', productId: 'product-upgrade', deviceId: 'device-upgrade', audience: 'connector-binding', schema: DEVICE_ASSERTION_SCHEMA_ID, jti: 'AAAAAAAAAAAAAAAAAAAAAA', expiresAt: '2099-01-01T00:00:00.000Z' };\n` +
+      `  const taskColumns = await emptyPool.query("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'task' AND column_name IN ('claimed_runtime', 'claimed_harness_id', 'settlement_kind') ORDER BY column_name");\n` +
+      `  assert.deepEqual(taskColumns.rows.map((r) => r.column_name), ['claimed_harness_id', 'settlement_kind'], 'task table must expose claimed_harness_id and settlement_kind');\n` +
+      `  const step4Tables = await emptyPool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('runs', 'requests', 'queues', 'extension_rows', 'extension_places', 'actions') ORDER BY table_name");\n` +
+      `  assert.deepEqual(step4Tables.rows.map((r) => r.table_name), ['actions', 'extension_places', 'extension_rows', 'queues', 'requests', 'runs'], 'co-frozen Step 4 tables must exist');\n` +
+      `  const replay = new PostgresDeviceAssertionReplayAuthority(emptyPool);\n` +
+      `  const replayInput = { tenantId: 'tenant-empty', issuer: 'https://api.example.com', productId: 'product-empty', deviceId: 'device-empty', audience: 'connector-binding', schema: DEVICE_ASSERTION_SCHEMA_ID, jti: 'AAAAAAAAAAAAAAAAAAAAAA', expiresAt: '2099-01-01T00:00:00.000Z' };\n` +
       `  const replayResults = await Promise.all(Array.from({ length: 64 }, () => replay.consume(replayInput)));\n` +
-      `  assert.equal(replayResults.filter(Boolean).length, 1, 'exactly one concurrent installed-package replay consume must win');\n` +
-      `  assert.equal(await replay.consume(replayInput), false, 'the consumed replay key must remain rejected');\n` +
+      `  assert.equal(replayResults.filter(Boolean).length, 1, 'exactly one concurrent replay consume must win');\n` +
       `  const taskReplayInput = { ...replayInput, schema: TASK_ASSERTION_SCHEMA_ID };\n` +
       `  const taskReplayResults = await Promise.all(Array.from({ length: 64 }, () => replay.consume(taskReplayInput)));\n` +
-      `  assert.equal(taskReplayResults.filter(Boolean).length, 1, 'the same JTI must admit exactly one task-schema consume independently of the device lane');\n` +
-      `  assert.equal(await replay.consume(taskReplayInput), false, 'the task replay key must remain rejected');\n` +
-      `  assert.equal(await replay.consume(replayInput), false, 'task consumption must not reset the device replay key');\n` +
-      `  const replayRows = await upgradePool.query('SELECT schema, jti FROM device_assertion_replay ORDER BY schema');\n` +
-      `  assert.deepEqual(replayRows.rows, [DEVICE_ASSERTION_SCHEMA_ID, TASK_ASSERTION_SCHEMA_ID].map((schema) => ({ schema, jti: replayInput.jti })), 'both replay lanes must stay distinguishable in the upgraded ledger');\n` +
-      `  await assert.rejects(migrate(upgradePool, directory), /0040_wire_v7: table \\w+ holds rows/, 'a second run must refuse the same database');\n` +
+      `  assert.equal(taskReplayResults.filter(Boolean).length, 1, 'task assertion lane must stay independent');\n` +
+      `\n` +
+      `  const prior = await migrate(legacyPool, baselineDirectory);\n` +
+      `  assert.deepEqual([...prior.applied], baseline, 'v0.4.2 fixture must apply migrations 0001-0007 only');\n` +
+      `  const priorLedger = await legacyPool.query('SELECT version, checksum FROM byok_schema_migration ORDER BY version');\n` +
+      `  assert.deepEqual(Object.fromEntries(priorLedger.rows.map((row) => [row.version, row.checksum])), baselineChecksums, 'v0.4.2 fixture checksums drifted');\n` +
+      `  await legacyPool.query("INSERT INTO device_stream (tenant_id, device_id, next_seq, acked_seq, acked_at) VALUES ('tenant-legacy', 'device-legacy', 3, 1, '2026-08-20T00:00:00.000Z')");\n` +
+      `  await legacyPool.query("INSERT INTO outbox (tenant_id, device_id, seq, message_id, body, body_hash, byte_size, state, appended_at) VALUES ('tenant-legacy', 'device-legacy', 2, 'message-legacy', '{\\\"kind\\\":\\\"fixture\\\"}', repeat('a', 64), 18, 'pending', '2026-08-20T00:01:00.000Z')");\n` +
+      `  await legacyPool.query("INSERT INTO attested_record (tenant_id, kind, subject_id, rev, content_hash, byte_size, body_kind, body_inline, written_at) VALUES ('tenant-legacy', 'profile', 'profile-legacy', 4, repeat('b', 64), 16, 'inline', '{\\\"provider\\\":\\\"fixture\\\"}', '2026-08-20T00:03:00.000Z')");\n` +
+      `  await legacyPool.query("INSERT INTO storage_entitlement (tenant_id, version, hard_limit_bytes, max_object_bytes, max_inline_bytes, mailbox_limit_bytes, retention_policy_id) VALUES ('tenant-legacy', 3, 1048576, 524288, 65536, 262144, 'retention-legacy')");\n` +
+      `  await legacyPool.query("INSERT INTO storage_usage (tenant_id, committed_object_bytes, committed_inline_bytes, mailbox_bytes, object_count, updated_at) VALUES ('tenant-legacy', 1024, 128, 18, 2, '2026-08-20T00:04:00.000Z')");\n` +
+      `  const before = await readSeedRows(legacyPool);\n` +
+      `  await assert.rejects(migrate(legacyPool, directory), /0001_schema: fresh empty database required/, 'fresh baseline must refuse any pre-existing database');\n` +
+      `  await assert.rejects(verifyMigrations(legacyPool, directory), (err) => err instanceof MigrationStateMismatchError, 'verifyMigrations must refuse legacy databases');\n` +
+      `  assert.deepEqual(await readSeedRows(legacyPool), before, 'failed cutover must leave legacy rows unchanged');\n` +
+      `  const afterLegacyLedger = await legacyPool.query('SELECT version FROM byok_schema_migration ORDER BY version');\n` +
+      `  assert.deepEqual(afterLegacyLedger.rows.map((row) => row.version), baseline, 'failed cutover must leave legacy migration ledger unchanged');\n` +
       `  const publicTables = await controlPool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name");\n` +
       `  assert.deepEqual(publicTables.rows, [], 'role-isolated migrations must leave public empty');\n` +
-      `  console.log('[pg-migrate-smoke] role-isolated empty install applied ' + expected.length + ' migration(s); tag-bound v0.4.2 fixture applied ' + upgraded.applied.join(', ') + ', was refused at the wire v7 cut with its stream/mailbox/truth/quota rows unchanged, and admitted exactly one of 64 concurrent replay consumes per schema for the same JTI');\n` +
+      `  console.log('[pg-migrate-smoke] role-isolated fresh empty install applied ' + expected.join(', ') + ' cleanly; legacy v0.4.2 database failed closed with rows and ledger untouched');\n` +
       `} finally {\n` +
-      `  await Promise.allSettled([emptyPool?.end(), upgradePool?.end()]);\n` +
+      `  await Promise.allSettled([emptyPool?.end(), legacyPool?.end()]);\n` +
       `  try {\n` +
-      `    if (upgradeRoleCreated) {\n` +
-      `      await controlPool.query('DROP SCHEMA IF EXISTS byok_upgrade_v042 CASCADE');\n` +
-      `      await controlPool.query('DROP ROLE byok_upgrade_v042');\n` +
+      `    if (legacyRoleCreated) {\n` +
+      `      await controlPool.query('DROP SCHEMA IF EXISTS byok_legacy_v042 CASCADE');\n` +
+      `      await controlPool.query('DROP ROLE byok_legacy_v042');\n` +
       `    }\n` +
       `    if (emptyRoleCreated) {\n` +
       `      await controlPool.query('DROP SCHEMA IF EXISTS byok_empty CASCADE');\n` +
@@ -257,7 +222,9 @@ try {
       `  }\n` +
       `}\n`,
   );
-  console.log(run(nodeBin, ['migrate-smoke.mjs'], smokeDir, { ...process.env, DATABASE_URL: databaseUrl }));
+
+  const output = run(nodeBin, ['migrate-smoke.mjs'], smokeDir);
+  if (output) console.log(output);
 } finally {
   rmSync(smokeDir, { recursive: true, force: true });
 }

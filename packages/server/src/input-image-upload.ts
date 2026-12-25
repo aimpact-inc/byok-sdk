@@ -27,7 +27,7 @@ export function createImageUploader({ core: { quota }, cloud: { blobs }, embedde
     const upload = (async () => {
       await previous?.catch(() => undefined);
       const ref = (blobId: string): InputImageBlobRef => ({ mediaType: contentType, blob: { blobId, contentHash: hash, size, contentType } });
-      const reuse = () => embeddedBlobs.reuseCommitted(tenant, hash, size, contentType);
+      const reuse = () => embeddedBlobs.reuseCommitted(tenant, hash, size);
       const existing = await reuse();
       if (existing !== undefined) return ref(existing);
 

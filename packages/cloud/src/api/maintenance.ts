@@ -72,8 +72,6 @@ export async function runMaintenanceSteps(
     nonces: () => ports.cloud.nonces.collectExpired(tenant, bounds),
     pairingCodes: () => ports.cloud.pairingCodes.collectExpired(tenant, bounds),
     presence: () => ports.core.presence.collectExpired(tenant, bounds),
-    activity: () => ports.cloud.activity.collectExpired(tenant, bounds),
-    approvals: () => ports.cloud.approvals.collectExpired(tenant, bounds),
     quota: () => ports.core.quota.collectExpired(tenant, { ...bounds, settledBefore: orphanBefore }),
     objects: () => ports.core.objects.collectExpired(tenant, { ...bounds, orphanBefore }),
   };
