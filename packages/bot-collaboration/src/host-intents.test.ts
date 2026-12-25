@@ -1609,3 +1609,40 @@ it('holds a thread whose runtime waits for the user to let agents run without as
     expect(bot.snapshot().turns[turn]?.blockedReason).toBeUndefined();
   }
 });
+
+it('holds a main Turn on a prompt-only withheld coordinator until the yes, while letting a tools-off coordinator run (#3563)', async () => {
+  const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
+  let allowed = false;
+  let coordinator: 'prompt-only' | 'tools-off' = 'prompt-only';
+  bot = openBot({}, {
+    models: { default: template('device') },
+    runtime: {
+      describe: (_device, id) => ({ ...adapter, id, coordinator, onlyWithoutAsking: true }),
+      turnAdmitted: () => allowed,
+      turnWithheld: () => !allowed,
+    },
+  });
+  const held = await bot.input('main-prompt-only', 'Hello', { threadId: bot.mainThreadId() });
+  expect(bot.core.intent(held)).toBeUndefined();
+  expect(bot.snapshot().turns[held]).toMatchObject({ status: 'blocked', blockedReason: 'tool_authorization_unsupported' });
+
+  // A `tools-off` coordinator (macOS agy) still runs main chat while `runWithoutAsking` is off.
+  coordinator = 'tools-off';
+  await bot.drain();
+  const toolsOffIntent = bot.core.intent(held)!;
+  expect(toolsOffIntent.execution.payload).toHaveProperty('coordinator', true);
+  expect(bot.snapshot().turns[held]?.blockedReason).toBeUndefined();
+  botDocument = id => id === toolsOffIntent.taskId ? {} : undefined;
+  await bot.drain();
+
+  // Back on `prompt-only`, a new main Turn holds until `allowed` flips on.
+  coordinator = 'prompt-only';
+  const heldUntilYes = await bot.input('main-held-until-yes', 'Hello again', { threadId: bot.mainThreadId() });
+  expect(bot.core.intent(heldUntilYes)).toBeUndefined();
+  expect(bot.snapshot().turns[heldUntilYes]).toMatchObject({ status: 'blocked', blockedReason: 'tool_authorization_unsupported' });
+
+  allowed = true;
+  await bot.drain();
+  expect(bot.core.intent(heldUntilYes)?.execution.payload).toHaveProperty('coordinator', true);
+  expect(bot.snapshot().turns[heldUntilYes]?.blockedReason).toBeUndefined();
+});

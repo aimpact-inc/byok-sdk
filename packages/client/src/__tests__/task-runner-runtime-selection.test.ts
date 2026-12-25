@@ -196,6 +196,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
       server.send(createEnvelope('task.offer', {
         target: { lane: 'auto' },
         requiredSkills: ['review-skill'],
+        agentMemory: 'none',
         agentRef: freshTestAgentRef(),
         instruction: 'x',
         ...FRESH_OFFER,

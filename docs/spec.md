@@ -6429,7 +6429,11 @@ provider selection without hardcoding any provider in the SDK or Host.
   reason of its own, the device's code `tool_authorization_unsupported`: an
   owner's `openThread` that names it is refused with that code, and a Turn of a
   thread bound to it, or of a thread that has no other provider, is blocked with
-  that `blockedReason` until a pass after the change. Threads not opened by `open_thread`
+  that `blockedReason` until a pass after the change. A `main` Turn whose
+  coordinator is `prompt-only` and withheld is blocked with that same
+  `blockedReason` (instead of failing enqueue because the runtime is omitted
+  from `harnesses` while off), while a `tools-off` coordinator (`agy` on macOS)
+  keeps running. Threads not opened by `open_thread`
   (`routine`, `watch`, and `owner` when `provider` is omitted)
   select the first entry of the Bot's effective available enum by user priority
   order and can be changed later with `retarget_thread`.

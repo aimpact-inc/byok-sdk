@@ -1124,10 +1124,15 @@ describe('desktop Host composition', () => {
     } finally { await close(); }
   });
 
-  it('shows why a main chat on an agent that never asks was declined', { timeout: 60_000 }, async () => {
+  it('holds a main chat on a prompt-only agent that never asks until the owner says yes, and still shows a tool_authorization_unsupported decline', { timeout: 60_000 }, async () => {
     await makeRoot();
     const runtime = new DesktopResultRuntime();
     Object.defineProperty(runtime, 'descriptor', { value: { ...runtime.descriptor, onlyWithoutAsking: true, coordinator: 'prompt-only' } });
+    let declinePrepare = false;
+    const originalPrepare = runtime.prepare.bind(runtime);
+    vi.spyOn(runtime, 'prepare').mockImplementation(async input => declinePrepare
+      ? { kind: 'reject', code: 'tool_authorization_unsupported', reason: 'runtime "pi" cannot ask', retryable: false }
+      : originalPrepare(input));
     const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
     onTestFinished(() => adapters.mockRestore());
     const { client, daemon, close } = await openHostBridge(options());
@@ -1139,11 +1144,32 @@ describe('desktop Host composition', () => {
       const { turnId } = await client.call('thread.send', { actionId: 'main-1', botId: 'writer', threadId, text: 'Hello' });
       await vi.waitFor(async () => {
         const { thread } = await client.call('board.view', { botId: 'writer', threadId });
-        expect(thread?.items.find(item => item.kind === 'ended')).toMatchObject({
-          end: { turnId, conclusion: 'declined', reason: 'tool_authorization_unsupported' },
-        });
+        expect(thread?.thread).toMatchObject({ status: 'needs_you', reason: { kind: 'blocked', code: 'tool_authorization_unsupported' } });
+        expect(thread?.items.find(item => item.kind === 'working')).toMatchObject({ turnId, blocked: 'tool_authorization_unsupported' });
       }, { timeout: 10_000 });
       expect(runtime.starts).toEqual([]);
+
+      await client.call('permissions.setRunWithoutAsking', { enabled: true });
+      await vi.waitFor(() => expect(runtime.starts).toMatchObject([{ withoutAsking: true }]), { timeout: 10_000 });
+      await client.call('thread.cancel', { turnId });
+      await vi.waitFor(async () => {
+        const { thread } = await client.call('board.view', { botId: 'writer', threadId });
+        expect(thread?.items.some(item => item.kind === 'ended' && item.end.turnId === turnId)).toBe(true);
+      }, { timeout: 10_000 });
+
+      // Direct coverage: if the device still declines an offer with `tool_authorization_unsupported`, the thread shows that reason.
+      declinePrepare = true;
+      const { turnId: declinedTurnId } = await client.call('thread.send', { actionId: 'main-2', botId: 'writer', threadId, text: 'Hello again' });
+      await vi.waitFor(async () => {
+        const { thread } = await client.call('board.view', { botId: 'writer', threadId });
+        expect(thread?.items).toEqual(expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'ended',
+            end: { turnId: declinedTurnId, conclusion: 'declined', reason: 'tool_authorization_unsupported' },
+          }),
+        ]));
+      }, { timeout: 10_000 });
+      expect(runtime.starts).toHaveLength(1);
     } finally { await close(); }
   });
 
