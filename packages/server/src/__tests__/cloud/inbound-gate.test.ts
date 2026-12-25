@@ -13,7 +13,7 @@ import { tenantId, type TenantId } from '@byok-sdk/core';
 import { DAEMON_TO_SERVER_TYPES, UnknownMessageTypeError, createEnvelope, isSealedPayload, parseMessage, type Envelope } from '@byok-sdk/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleInboundEnvelope, terminalReceiptKey } from '../../../../cloud/src/inbound';
-import { agentReliabilityKey } from '../../../../cloud/src/agent-reliability';
+import { agentReliabilityKey } from '../../../../cloud/src/offer-identity';
 import { tenantStoresFor, type TenantStores } from '../../../../cloud/src/tenant-stores';
 import { TEST_HARNESSES, TENANT_A, TENANT_B, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload, type CloudHarness } from './support/harness';
 

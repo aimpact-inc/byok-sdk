@@ -14,20 +14,14 @@
  * transaction. `archived_at` drives it: a task archived but not yet settled is
  * listed again by every later run until its board item is gone.
  */
-import type { Clock, CoreStores, TenantId } from '@byok-sdk/core';
-import type { AgentRef } from '@byok-sdk/protocol';
-import type { CloudCrypto } from './crypto/port.js';
-import { terminalReceiptKey } from './inbound.js';
-import { taskOfferMessageId } from './offer-identity.js';
-import { SEALED_TASK_REFERENCE_KIND } from './sealed-ciphertext.js';
-import { taskRedactionCodec, type TaskRedactionCodec } from './task-redaction.js';
-import type { CloudStores } from './stores/ports.js';
+import type { TenantId } from '@byok-sdk/core';
+import type { TaskRedactionCodec } from './task-redaction.js';
 
 /** One unit of archive work, listed by {@link TaskArchiveStore.listWork}. */
 export interface TaskArchiveWork {
   readonly taskId: string;
   readonly deviceId: string;
-  readonly agentRef: AgentRef;
+  readonly agentRef: { agentId: string; profileRevision: string };
   /** `archive`: not archived yet. `settle`: archived, and its board item may remain. */
   readonly phase: 'archive' | 'settle';
 }
@@ -95,51 +89,4 @@ export interface TaskArchiveStepCounts {
   /** Tasks the store refused this run; they are listed again next run. */
   readonly refused: number;
   readonly more: boolean;
-}
-
-/**
- * The archive input for one task: every receipt key holding its content and its
- * sealed object reference.
- */
-export async function taskArchiveInput(
-  crypto: Pick<CloudCrypto, 'sha256'>,
-  tenant: TenantId,
-  unit: { readonly taskId: string; readonly deviceId: string; readonly agentRef: AgentRef },
-  archivedAt: string,
-): Promise<TaskArchiveStoreInput> {
-  const messageId = await taskOfferMessageId(tenant, unit.taskId, unit.deviceId, unit.agentRef, bytes => crypto.sha256(bytes));
-  return {
-    taskId: unit.taskId,
-    receiptKeys: [`task-offer:${messageId}`, terminalReceiptKey(unit.taskId), `agent-message-offer:${unit.deviceId}:${unit.taskId}`],
-    terminalReceiptKey: terminalReceiptKey(unit.taskId),
-    releaseObjectReferences: [{ refKind: SEALED_TASK_REFERENCE_KIND, refId: unit.taskId }],
-    archivedAt,
-    codec: taskRedactionCodec(crypto),
-  };
-}
-
-export async function archiveTerminalTasks(
-  ports: { readonly core: CoreStores; readonly cloud: CloudStores; readonly clock: Clock; readonly crypto: Pick<CloudCrypto, 'sha256'> },
-  tenant: TenantId,
-  input: TaskArchiveListInput & { readonly now: string },
-): Promise<TaskArchiveStepCounts> {
-  const work = await ports.cloud.taskArchive.listWork(tenant, input);
-  let archived = 0;
-  let settled = 0;
-  let refused = 0;
-  for (const unit of work) {
-    if (unit.phase === 'archive') {
-      const result = await ports.cloud.taskArchive.archive(tenant, await taskArchiveInput(ports.crypto, tenant, unit, input.now));
-      if (result.outcome === 'refused') { refused += 1; continue; }
-      if (result.outcome === 'not_found') continue;
-      if (result.outcome === 'archived') archived += 1;
-    }
-    // The board item is a projection of a live task. It goes only after the
-    // archive committed, so a crash before this point leaves an archived task
-    // that the next run lists as `settle`.
-    await ports.core.board.remove(tenant, unit.taskId);
-    await ports.cloud.taskArchive.settle(tenant, unit.taskId, input.now);
-    settled += 1;
-  }
-  return { archived, settled, refused, more: work.length === input.limit };
 }

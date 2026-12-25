@@ -2,7 +2,6 @@ import type { AgentMessageDraftStore } from '../agent-message-draft.js';
 import type { TaskArchiveStore } from '../task-archive.js';
 import type { E2eeMemberStore } from '../e2ee-member.js';
 import { MAILBOX_STREAM_CLOSE_CAUSES, type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/core';
-import type { HarnessInfo } from '@byok-sdk/protocol';
 /**
  * The cloud-local store ports.
  *
@@ -45,15 +44,88 @@ import type {
   TenantId,
   TenantReadiness,
 } from '@byok-sdk/core';
-import type {
-  AgentEgressReliablePayload,
-  AgentRef,
-  ClaimedExecutor,
-  RuntimeCapabilities,
-} from '@byok-sdk/protocol';
-export type { AgentEgressReliablePayload, AgentRef } from '@byok-sdk/protocol';
 import type { ActivityStore } from '../activity.js';
 import type { ApprovalTimelineStore } from '../approval-timeline.js';
+
+// ---------------------------------------------------------------------------
+// Store-layer record shapes (plain IDs, flags, digests, and JSON data)
+// ---------------------------------------------------------------------------
+
+/** Plain Agent identity record stored on attempts, dedup ledgers, drafts, archives, and egress facts. */
+export interface StoreAgentRef {
+  readonly agentId: string;
+  readonly profileRevision: string;
+}
+
+/** Plain executor identity snapshotted at claim time. */
+export interface StoredClaimedExecutor {
+  readonly id: string;
+}
+
+/** Plain runtime capability snapshot recorded on a claimed attempt or device harness. */
+export interface StoredRuntimeCapabilities {
+  steer?: boolean;
+  images?: boolean;
+  resume?: boolean;
+  approvalInteractive?: boolean;
+  mcpToolsets?: boolean;
+  skills?: boolean;
+  messageDraft?: boolean;
+  toolAuthorizationAuto?: boolean;
+  durableLane?: boolean;
+  preparedLane?: boolean;
+  isolation?: {
+    userInstructions?: boolean;
+    userOutputStyle?: boolean;
+    userMemory?: boolean;
+    userSkills?: boolean;
+    userHookContext?: boolean;
+    userMcpServers?: boolean;
+    sessionPersistence?: boolean;
+  };
+}
+
+/** Plain harness inventory record persisted from a device handshake. */
+export interface StoredHarnessInfo {
+  id: string;
+  version?: string;
+  authPresent?: boolean;
+  readerResourceFolders?: boolean;
+  capabilities: StoredRuntimeCapabilities & {
+    selectionModes: ('device-default' | 'adapter-model' | 'subscription' | 'byok' | 'byok-profile')[];
+    defaultModelModes?: ('byok' | 'adapter-model' | 'byok-profile')[];
+    effort: boolean;
+    serviceTier?: boolean;
+    serviceTierFallback?: boolean;
+    accounts?: boolean;
+    byokProviderId?: string;
+  };
+  versionPolicy?: {
+    state: 'allow' | 'block';
+    minimumVersion: string;
+  };
+}
+
+/** Plain JSON value stored inside a reliable Agent egress record. */
+export type StoredJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | StoredJsonValue[]
+  | { [key: string]: StoredJsonValue };
+
+/** Plain reliable Agent egress payload record stored by {@link AgentEgressStore}. */
+export interface StoredAgentEgressPayload {
+  agentRef: { agentId: string; profileRevision: string };
+  sessionRef: string;
+  policyRevision: string;
+  eventId: string;
+  cursor: number;
+  payload: StoredJsonValue;
+  contentHash: string;
+  byteCount: number;
+}
 
 // ---------------------------------------------------------------------------
 // Device directory (S1's `DeviceRegistry`, tenant-first)
@@ -90,7 +162,7 @@ export interface DeviceRecord {
    * lossy/TTL-bounded and cannot authorize Agent dispatch.
    */
   readonly capabilities?: readonly string[];
-  readonly harnesses?: readonly HarnessInfo[];
+  readonly harnesses?: readonly StoredHarnessInfo[];
 }
 
 /** Everything `POST /byok/pair` knows at registration time. `tenantId` is the store's first parameter; `revoked` is the store's own to set (always `false`). */
@@ -222,7 +294,7 @@ export interface DeviceDirectory {
    */
   recordCapabilities(
     tenant: TenantId,
-    input: { readonly deviceId: string; readonly harnesses?: readonly HarnessInfo[]; readonly capabilities: readonly string[] },
+    input: { readonly deviceId: string; readonly harnesses?: readonly StoredHarnessInfo[]; readonly capabilities: readonly string[] },
   ): Promise<DeviceRecord | undefined>;
   /** Pre-tenant. Two callers only: `POST /byok/challenge` and `POST /byok/token`. Never exposed through the tenant facade. */
   resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined>;
@@ -349,7 +421,7 @@ export interface InboundDedupStore {
   checkAndRecordAgent(
     tenant: TenantId,
     deviceId: string,
-    agentRef: AgentRef,
+    agentRef: StoreAgentRef,
     envelopeId: string,
   ): Promise<boolean>;
   /**
@@ -431,7 +503,7 @@ export interface TaskAttempt {
   /** The device the offer was addressed to. */
   readonly deviceId: string;
   /** Exact Agent identity sealed when the strict Agent offer was reserved. */
-  readonly agentRef: AgentRef;
+  readonly agentRef: { agentId: string; profileRevision: string };
   /** Set by `task.claim`, and only by the first one. Attempts are target-device bound before this field is consulted. */
   readonly ownerDeviceId?: string;
   readonly status: TaskAttemptStatus;
@@ -452,7 +524,7 @@ export interface TaskAttempt {
    *
    * Absent until a claim wins.
    */
-  readonly claimedExecutor?: ClaimedExecutor;
+  readonly claimedExecutor?: StoredClaimedExecutor;
   /**
    * The capability block the CLAIMING adapter reported for ITSELF on that same
    * `task.claim` (`TaskClaimPayload.capabilities`), snapshotted under exactly
@@ -470,7 +542,7 @@ export interface TaskAttempt {
    * Absent for a daemon that predates the field, which the gate reads as
    * "unknown" and refuses — unknown is not supported.
    */
-  readonly claimedRuntimeCapabilities?: RuntimeCapabilities;
+  readonly claimedRuntimeCapabilities?: StoredRuntimeCapabilities;
   /** Runtime-reported terminal cause from the first winning terminal. */
   readonly terminalCause?: string;
   /** Durable host cancellation authority. Its presence outranks later device terminal receipts. */
@@ -559,7 +631,7 @@ export interface TaskAttemptStore {
     input: {
       readonly taskId: string;
       readonly deviceId: string;
-      readonly agentRef: AgentRef;
+      readonly agentRef: StoreAgentRef;
     },
   ): Promise<{ readonly attempt: TaskAttempt; readonly created: boolean }>;
   /**
@@ -648,8 +720,8 @@ export interface TaskAttemptStore {
     input: {
       readonly taskId: string;
       readonly deviceId: string;
-      readonly executor: ClaimedExecutor;
-      readonly capabilities?: RuntimeCapabilities;
+      readonly executor: StoredClaimedExecutor;
+      readonly capabilities?: StoredRuntimeCapabilities;
     },
   ): Promise<TaskAttempt | undefined>;
   /** Record a lifecycle transition. No-op (returns `undefined`) for an unknown task — same shape as the reference server's per-type handlers. */
@@ -658,7 +730,7 @@ export interface TaskAttemptStore {
     input: {
       readonly taskId: string;
       readonly status: TaskAttemptStatus;
-      readonly agentRef: AgentRef;
+      readonly agentRef: StoreAgentRef;
       readonly terminalCause?: string;
     },
   ): Promise<TaskAttempt | undefined>;
@@ -789,7 +861,7 @@ export interface TaskSteerRefusalStore {
 export interface AgentEgressRecord {
   readonly tenantId: TenantId;
   readonly deviceId: string;
-  readonly payload: AgentEgressReliablePayload;
+  readonly payload: StoredAgentEgressPayload;
   /** Stable cloud-generated receipt identity echoed on every exact replay. */
   readonly receiptId: string;
   readonly recordedAt: string;
@@ -805,7 +877,7 @@ export interface AgentEgressStore {
   get(
     tenant: TenantId,
     deviceId: string,
-    agentRef: AgentRef,
+    agentRef: StoreAgentRef,
     eventId: string,
   ): Promise<AgentEgressRecord | undefined>;
 }

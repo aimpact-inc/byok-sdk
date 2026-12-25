@@ -32,21 +32,15 @@ import type {
 import type { InboundRefusalReason, MaintenanceReport, RetentionPolicy, TaskAbandonCause, TenantId, TokenSigner } from '@byok-sdk/cloud';
 import type { WakeConsumer } from './wakes/types.js';
 import type { RateLimiterOptions } from './rate-limiter.js';
+import type { ByokServerStorage } from './stores/sqlite/index.js';
 import type { HostMcpTaskContextOptions } from './task-assertion.js';
+
+export type { ByokServerStorage };
 
 /** One input image in the trusted embedder's process. */
 export interface UploadInputImage {
   readonly bytes: Uint8Array;
   readonly contentType: InputImageBlobRef['mediaType'];
-}
-
-/** Storage authority of the embedded server. */
-export interface ByokServerStorage {
-  readonly kind: 'sqlite';
-  /** File-backed SQLite database. `:memory:` is accepted for tests only. */
-  readonly path: string;
-  /** Lifetime of signed blob upload/download URLs. Default 15 minutes. */
-  readonly urlTtlMs?: number;
 }
 
 /** Options for {@link createByokServer}. */

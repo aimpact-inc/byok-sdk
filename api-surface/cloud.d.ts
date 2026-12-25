@@ -168,7 +168,7 @@
 //   MAX_ACTIVITY_BYTES -> dist/activity.d.ts
 //   MAX_APPROVAL_EVENT_BYTES -> dist/approval-timeline.d.ts
 //   MAX_APPROVAL_TIMELINE_BYTES -> dist/approval-timeline.d.ts
-//   MAX_DEVICE_PROOF_CLOCK_SKEW_MS -> dist/auth/device-proof.d.ts
+//   MAX_DEVICE_PROOF_CLOCK_SKEW_MS -> dist/crypto/device-proof-bounds.d.ts
 //   MAX_DEVICE_PROOF_HEADER_BYTES -> dist/handlers/device-proof-request.d.ts
 //   MAX_DEVICE_PROOF_MAX_LIFETIME_MS -> dist/auth/device-proof.d.ts
 //   MailboxWake -> dist/mailbox-wake.d.ts
@@ -333,7 +333,7 @@
 //   createInProcessMailboxWake -> dist/stores/in-process-wake.d.ts
 //   createInProcessTaskEventsWake -> dist/stores/in-process-wake.d.ts
 //   createTimelineState -> dist/timeline-fold/timeline.d.ts
-//   createWebCrypto -> dist/crypto/web-crypto.d.ts
+//   createWebCrypto -> dist/auth/web-crypto.d.ts
 //   declares -> dist/capabilities.d.ts
 //   extractBearerToken -> dist/auth/bearer.d.ts
 //   foldApprovalObservation -> dist/timeline-fold/approval-timeline.d.ts
@@ -365,7 +365,7 @@
 //   routeKey -> dist/router/registry.d.ts
 //   sameApprovalTimelineEvent -> dist/approval-timeline.d.ts
 //   sameInputPreparationRequest -> dist/input-preparations.d.ts
-//   taskArchiveInput -> dist/task-archive.d.ts
+//   taskArchiveInput -> dist/api/task-archive.d.ts
 //   tenantId -> @byok-sdk/core#tenantId
 //   tenantStoresFor -> dist/tenant-stores.d.ts
 //   terminalReceiptKey -> dist/inbound.d.ts
@@ -1085,7 +1085,7 @@ export interface AgentMessageConsumers {
 }
 // ==== @byok-sdk/cloud dist/agent-message-draft.d.ts ====
 import type { TenantId } from '@byok-sdk/core';
-import { type AgentRef } from '@byok-sdk/protocol';
+import type { StoreAgentRef } from './stores/ports.js';
 export interface AgentMessageDraftCursor {
     readonly revision: number;
     readonly offset: number;
@@ -1093,7 +1093,10 @@ export interface AgentMessageDraftCursor {
 export interface AgentMessageDraftRow {
     readonly taskId: string;
     readonly deviceId: string;
-    readonly agentRef: AgentRef;
+    readonly agentRef: {
+        agentId: string;
+        profileRevision: string;
+    };
     readonly revision: number;
     readonly text: string;
     readonly byteCount: number;
@@ -1104,7 +1107,7 @@ export interface AgentMessageDraftRow {
 export interface AgentMessageDraftApplyInput extends AgentMessageDraftCursor {
     readonly taskId: string;
     readonly deviceId: string;
-    readonly agentRef: AgentRef;
+    readonly agentRef: StoreAgentRef;
     readonly text: string;
     readonly overflow?: true;
     readonly maxBytes: number;
@@ -1122,6 +1125,16 @@ export interface AgentMessageDraftReadback extends AgentMessageDraftCursor {
     readonly byteCount: number;
     readonly state: AgentMessageDraftRow['state'] | 'ended' | 'discarded';
 }
+// ==== @byok-sdk/cloud dist/api/task-archive.d.ts ====
+import type { TenantId } from '@byok-sdk/core';
+import type { AgentRef } from '@byok-sdk/protocol';
+import type { CloudCrypto } from '../crypto/port.js';
+import type { TaskArchiveStoreInput } from '../task-archive.js';
+export declare function taskArchiveInput(crypto: Pick<CloudCrypto, 'sha256'>, tenant: TenantId, unit: {
+    readonly taskId: string;
+    readonly deviceId: string;
+    readonly agentRef: AgentRef;
+}, archivedAt: string): Promise<TaskArchiveStoreInput>;
 // ==== @byok-sdk/cloud dist/approval-control.d.ts ====
 import type { ApprovalTimelineTail } from './approval-timeline.js';
 export declare class StaleApprovalError extends Error {
@@ -1343,10 +1356,11 @@ export type HostedTaskAssertionAuthDeps = HostedDeviceAssertionAuthDeps;
 export declare function authenticateHostedTaskAssertion(input: unknown, deps: HostedTaskAssertionAuthDeps): Promise<AuthenticatedTaskAssertion | undefined>;
 // ==== @byok-sdk/cloud dist/auth/device-proof.d.ts ====
 import { type Clock, type DevicePrincipal } from '@byok-sdk/core';
+import { MAX_DEVICE_PROOF_CLOCK_SKEW_MS } from '../crypto/device-proof-bounds.js';
 import type { CloudCrypto } from '../crypto/port.js';
 import type { DeviceDirectory } from '../stores/ports.js';
+export { MAX_DEVICE_PROOF_CLOCK_SKEW_MS };
 export declare const DEFAULT_DEVICE_PROOF_CLOCK_SKEW_MS = 60000;
-export declare const MAX_DEVICE_PROOF_CLOCK_SKEW_MS: number;
 export declare const DEFAULT_DEVICE_PROOF_MAX_LIFETIME_MS: number;
 export declare const MAX_DEVICE_PROOF_MAX_LIFETIME_MS: number;
 export interface DeviceProofRequestBinding {
@@ -1396,6 +1410,9 @@ export declare function createHmacTokenSigner(secret: Uint8Array, clock: Clock):
 import type { CloudCrypto } from '../crypto/port.js';
 export { NONCE_SIGNING_DOMAIN } from '@byok-sdk/core';
 export declare function verifyNonceSignature(crypto: CloudCrypto, devicePublicKey: string, nonce: string, signature: string): Promise<boolean>;
+// ==== @byok-sdk/cloud dist/auth/web-crypto.d.ts ====
+import type { CloudCrypto } from '../crypto/port.js';
+export declare function createWebCrypto(): CloudCrypto;
 // ==== @byok-sdk/cloud dist/blob-url-ttl.d.ts ====
 export declare const BLOB_URL_TTL_MS: number;
 // ==== @byok-sdk/cloud dist/capabilities.d.ts ====
@@ -1440,7 +1457,7 @@ export declare function declares(declaration: CapabilityDeclaration, capability:
 // ==== @byok-sdk/cloud dist/cloud.d.ts ====
 import type { HostOfferPlainPayload, InputImageBlobRef } from '@byok-sdk/protocol';
 import { z } from 'zod';
-import { type AgentMessageDraftCursor, type AgentMessageDraftReadback } from './agent-message-draft.js';
+import type { AgentMessageDraftCursor, AgentMessageDraftReadback } from './agent-message-draft.js';
 import { type MaintenanceInput, type MaintenanceReport, type ProofReceiptRetentionOptions } from './maintenance.js';
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/core';
 import { type TaskAgentMessage } from './task-agent-message.js';
@@ -1685,12 +1702,9 @@ import type { ActivityTail } from '../activity.js';
 import { type AgentExecutionInput } from '../agent-execution.js';
 import type { ApprovalTimelineTail } from '../approval-timeline.js';
 import type { ApproveTaskOptions, ByokCloud, EnqueuedAgentControl, EnqueuedOffer, RejectTaskOptions, TaskOfferReadback } from '../cloud.js';
-import { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore } from '../stores/process-local-saas-host.js';
 import type { DeviceRecord, TaskAttempt } from '../stores/ports.js';
 import type { TerminalResult } from '../terminal-result.js';
-import type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt } from '../stores/saas-host-port.js';
-export { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore };
-export type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, };
+import type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountPort, SaasHostStore, TenantCapabilityGrant, TenantExecutionReceipt } from '../stores/saas-host-port.js';
 // support
 type ExecutionTarget = AgentExecutionInput['payload']['target'];
 // support
@@ -1869,6 +1883,8 @@ export interface ActivityBounds {
 }
 export declare const DEFAULT_ACTIVITY_BOUNDS: ActivityBounds;
 export declare function assertTaskAttemptListLimit(limit: number, active?: true): void;
+// ==== @byok-sdk/cloud dist/crypto/device-proof-bounds.d.ts ====
+export declare const MAX_DEVICE_PROOF_CLOCK_SKEW_MS: number;
 // ==== @byok-sdk/cloud dist/crypto/port.d.ts ====
 export interface CloudCrypto {
     randomUuid(): string;
@@ -1879,14 +1895,8 @@ export interface CloudCrypto {
     sha256(data: Uint8Array): Promise<string>;
     timingSafeEqual(left: string, right: string): boolean;
 }
-// ==== @byok-sdk/cloud dist/crypto/web-crypto.d.ts ====
-import type { CloudCrypto } from './port.js';
-export declare function createWebCrypto(): CloudCrypto;
 // ==== @byok-sdk/cloud dist/e2ee-member.d.ts ====
-import { type TenantId } from '@byok-sdk/core';
-import { E2eeScopeKeyPackageSchema, type E2eeKeyPackageAvailablePayload, type E2eeScopeKeyPackage } from '@byok-sdk/protocol';
-import { z } from 'zod';
-import type { DeviceDirectory } from './stores/ports.js';
+import type { TenantId } from '@byok-sdk/core';
 export interface E2eeMemberChainRow {
     readonly seq: number;
     readonly entry: string;
@@ -1920,13 +1930,6 @@ export interface E2eeMemberChainAppendInput {
     }[];
     readonly proof?: E2eeProvenWrite;
 }
-// support
-export type E2eeMemberWriter = {
-    readonly kind: 'host';
-} | {
-    readonly kind: 'device';
-    readonly proof: E2eeProvenWrite;
-};
 export type E2eeMemberChainAppendResult = {
     readonly outcome: 'appended';
     readonly appended: number;
@@ -2039,29 +2042,6 @@ export declare function parseRecordedWriteResult(write: 'keyPackagePut', text: s
     readonly outcome: 'stored';
 }>;
 export declare function parseRecordedWriteResult(write: 'memberKeyRegister', text: string): Extract<E2eeMemberRegisterResult, 'registered' | 'replayed'>;
-// support
-export interface E2eeMemberContext {
-    readonly store: E2eeMemberStore;
-    readonly tenant: TenantId;
-    readonly devices: DeviceDirectory;
-    readonly now: () => Date;
-    readonly enqueueKeyPackageNotice: (deviceId: string, payload: E2eeKeyPackageAvailablePayload) => Promise<unknown>;
-}
-// support
-export declare function putScopeKeyPackages(ctx: E2eeMemberContext, input: {
-    readonly packages: readonly z.infer<typeof E2eeScopeKeyPackageSchema>[];
-}, writer: E2eeMemberWriter): Promise<{
-    readonly stored: number;
-    readonly skippedDeviceIds: readonly string[];
-}>;
-// support
-export declare function readScopeKeyPackages(ctx: E2eeMemberContext, input: {
-    readonly scopeId: string;
-    readonly epoch?: number;
-    readonly recipient?: string;
-}): Promise<{
-    readonly packages: readonly E2eeScopeKeyPackage[];
-}>;
 // ==== @byok-sdk/cloud dist/errors.d.ts ====
 import type { MailboxStreamCloseCause } from '@byok-sdk/core';
 export declare const CLOUD_ERROR_CODES: {
@@ -2136,8 +2116,10 @@ export declare class DeviceRetiredError extends ByokCloudError {
 }
 export declare function isCloudError(value: unknown, code?: CloudErrorCode): value is ByokCloudError;
 // ==== @byok-sdk/cloud dist/experimental/saas-host.d.ts ====
-export { ProcessLocalSaasHostStore, SaasHostRefusalError, createExperimentalSaasHost, createProcessLocalSaasHostStore, evaluateSaasHostEnvironment, operationDigest, operationKey, } from '../composition/saas-host.js';
-export type { CapabilityActor, DesensitizedDeclarationInspection, DesensitizedTenantAccount, EnvironmentDependency, ExperimentalSaasHost, ExperimentalSaasHostOptions, HarnessCapabilityRequirements, RegisteredSaasCapability, RevokeTenantCapabilityOptions, RevokeTenantCapabilityResult, SaasHostAccountLookup, SaasHostAccountPort, SaasHostAdmissionAccepted, SaasHostAdmissionRefusal, SaasHostAdmissionRequest, SaasHostAdmissionResult, SaasHostBlocker, SaasHostCapability, SaasHostDispatchRequest, SaasHostDispatchResult, SaasHostEnvironmentEvaluation, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostRefusalCode, SaasHostRequirements, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, SaasHostTaskState, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, } from '../composition/saas-host.js';
+export { ProcessLocalSaasHostStore, createProcessLocalSaasHostStore, } from '../stores/process-local-saas-host.js';
+export { SaasHostRefusalError, createExperimentalSaasHost, evaluateSaasHostEnvironment, operationDigest, operationKey, } from '../composition/saas-host.js';
+export type { CapabilityActor, DesensitizedTenantAccount, SaasHostAccountLookup, SaasHostAccountPort, SaasHostGrantRevocation, SaasHostReceiptSettleResult, SaasHostStore, SaasHostTaskIntent, SaasHostTaskOwnership, SaasHostTaskOwnershipClaim, SaasHostTaskOwnershipClaimInput, TenantAccountStatus, TenantCapabilityGrant, TenantExecutionReceipt, } from '../stores/saas-host-port.js';
+export type { DesensitizedDeclarationInspection, EnvironmentDependency, ExperimentalSaasHost, ExperimentalSaasHostOptions, HarnessCapabilityRequirements, RegisteredSaasCapability, RevokeTenantCapabilityOptions, RevokeTenantCapabilityResult, SaasHostAdmissionAccepted, SaasHostAdmissionRefusal, SaasHostAdmissionRequest, SaasHostAdmissionResult, SaasHostBlocker, SaasHostCapability, SaasHostDispatchRequest, SaasHostDispatchResult, SaasHostEnvironmentEvaluation, SaasHostRefusalCode, SaasHostRequirements, SaasHostTaskState, } from '../composition/saas-host.js';
 // ==== @byok-sdk/cloud dist/handlers/board.d.ts ====
 export declare const DEFAULT_BOARD_PAGE_LIMIT = 50;
 export declare const DEFAULT_BOARD_STREAM_QUERY_INTERVAL_MS = 5000;
@@ -2210,7 +2192,7 @@ export { DEFAULT_BOARD_PAGE_LIMIT, DEFAULT_BOARD_STREAM_HEARTBEAT_INTERVAL_MS, D
 export { ByokCloudError, CLOUD_ERROR_CODES, DeviceRetiredError, TaskOfferAppendRefusedError, isCloudError } from './errors.js';
 export type { CloudErrorCode } from './errors.js';
 export type { TaskArchiveCounts, TaskArchiveListInput, TaskArchiveStepCounts, TaskArchiveStore, TaskArchiveStoreInput, TaskArchiveStoreResult, TaskArchiveWork, } from './task-archive.js';
-export { taskArchiveInput } from './task-archive.js';
+export { taskArchiveInput } from './api/task-archive.js';
 export { TASK_REDACTION_MAX_TASKS } from './task-redaction.js';
 export type { TaskRedactionCodec, TaskRedactionCounts, TaskRedactionRefusal, TaskRedactionResult, TaskRedactionStore, TaskRedactionStoreInput, TaskRedactionTaskResult, } from './task-redaction.js';
 export { parseRecordedWriteResult } from './e2ee-member.js';
@@ -2229,7 +2211,7 @@ export type { AuthenticatedDeviceProof, DeviceProofAuthDeps, DeviceProofRequestB
 export { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } from './auth/device-assertion.js';
 export type { HostedDeviceAssertionAuthDeps, HostedTaskAssertionAuthDeps } from './auth/device-assertion.js';
 export { DEVICE_IDENTITY_PROOF_KEY_EPOCH, DEVICE_IDENTITY_PROOF_KEY_ID, PAIRING_CODE_PRODUCT_ID_MAX_LENGTH, PAIRING_CODE_TTL_MS, } from './auth/plane.js';
-export { createWebCrypto } from './crypto/web-crypto.js';
+export { createWebCrypto } from './auth/web-crypto.js';
 export type { CloudCrypto } from './crypto/port.js';
 export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope, terminalReceiptKey } from './inbound.js';
 export type { ByokCloudObserver, InboundCommitted, InboundOutcome, InboundRefusalReason, InboundResult, InboundRefused, } from './inbound.js';
@@ -2254,7 +2236,8 @@ export { TruthCommitError, isTruthCommitError } from './truth/errors.js';
 export type { TruthCommitErrorCode } from './truth/errors.js';
 export { BLOB_READ_ERROR_CODES, CLOUD_STORE_NAMES, TASK_ABANDON_CAUSES, TASK_ATTEMPT_STATUSES, TASK_ATTEMPT_ACTIVE_STATUSES, TASK_ATTEMPT_UNFINISHED_STATUSES, } from './stores/ports.js';
 export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';
-export type { BlobContent, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, BlobReadResult, BlobWriteResult, CloudBlobStore, CloudStoreName, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult, InboundDedupStore, DeviceScopedStores, InboundRateLimiter, NonceStore, PairingCodeClaims, PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollment, PairingEnrollmentInput, PairingEnrollmentResult, ProofRequestReceipt, ProofRequestReceiptInput, ProofRequestReceiptStore, RateLimitDecision, RateLimitUnit, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskSteerRefusalStore, TaskAttempt, TaskAttemptListQuery, TaskAttemptCounts, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, AgentRef, AgentEgressRecord, AgentEgressStore, AgentMessageAdmission, TaskAbandonCause, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskCancellationStore, } from './stores/ports.js';
+export type { BlobContent, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, BlobReadResult, BlobWriteResult, CloudBlobStore, CloudStoreName, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult, InboundDedupStore, DeviceScopedStores, InboundRateLimiter, NonceStore, PairingCodeClaims, PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollment, PairingEnrollmentInput, PairingEnrollmentResult, ProofRequestReceipt, ProofRequestReceiptInput, ProofRequestReceiptStore, RateLimitDecision, RateLimitUnit, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskSteerRefusalStore, TaskAttempt, TaskAttemptListQuery, TaskAttemptCounts, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, AgentEgressRecord, AgentEgressStore, AgentMessageAdmission, TaskAbandonCause, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskCancellationStore, } from './stores/ports.js';
+export type { AgentRef } from '@byok-sdk/protocol';
 export { DEDUP_RING_CAPACITY, NONCE_TTL_MS } from './stores/ports.js';
 export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
 export type { DeviceTerminal } from './terminal-result.js';
@@ -2299,8 +2282,8 @@ export interface MailboxWakeSubscription {
     close(): void;
 }
 // ==== @byok-sdk/cloud dist/maintenance.d.ts ====
-import { type CollectExpiredCounts, type CollectExpiredInput, type CollectExpiredResult, type TenantId } from '@byok-sdk/core';
-import { type TaskArchiveStepCounts } from './task-archive.js';
+import type { CollectExpiredCounts, CollectExpiredInput, CollectExpiredResult, TenantId } from '@byok-sdk/core';
+import type { TaskArchiveStepCounts } from './task-archive.js';
 export interface RetentionPolicy {
     readonly mailboxAckedRetentionMs: bigint;
     readonly mailboxUnackedRetentionMs: bigint;
@@ -2426,12 +2409,78 @@ import type { AgentMessageDraftStore } from '../agent-message-draft.js';
 import type { TaskArchiveStore } from '../task-archive.js';
 import type { E2eeMemberStore } from '../e2ee-member.js';
 import { type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/core';
-import type { HarnessInfo } from '@byok-sdk/protocol';
 import type { MailboxBody, MailboxMessage, PresenceStore, StorageReservation, TenantId, TenantReadiness } from '@byok-sdk/core';
-import type { AgentEgressReliablePayload, AgentRef, ClaimedExecutor, RuntimeCapabilities } from '@byok-sdk/protocol';
-export type { AgentRef } from '@byok-sdk/protocol';
 import type { ActivityStore } from '../activity.js';
 import type { ApprovalTimelineStore } from '../approval-timeline.js';
+// support
+export interface StoreAgentRef {
+    readonly agentId: string;
+    readonly profileRevision: string;
+}
+// support
+export interface StoredClaimedExecutor {
+    readonly id: string;
+}
+// support
+export interface StoredRuntimeCapabilities {
+    steer?: boolean;
+    images?: boolean;
+    resume?: boolean;
+    approvalInteractive?: boolean;
+    mcpToolsets?: boolean;
+    skills?: boolean;
+    messageDraft?: boolean;
+    toolAuthorizationAuto?: boolean;
+    durableLane?: boolean;
+    preparedLane?: boolean;
+    isolation?: {
+        userInstructions?: boolean;
+        userOutputStyle?: boolean;
+        userMemory?: boolean;
+        userSkills?: boolean;
+        userHookContext?: boolean;
+        userMcpServers?: boolean;
+        sessionPersistence?: boolean;
+    };
+}
+// support
+export interface StoredHarnessInfo {
+    id: string;
+    version?: string;
+    authPresent?: boolean;
+    readerResourceFolders?: boolean;
+    capabilities: StoredRuntimeCapabilities & {
+        selectionModes: ('device-default' | 'adapter-model' | 'subscription' | 'byok' | 'byok-profile')[];
+        defaultModelModes?: ('byok' | 'adapter-model' | 'byok-profile')[];
+        effort: boolean;
+        serviceTier?: boolean;
+        serviceTierFallback?: boolean;
+        accounts?: boolean;
+        byokProviderId?: string;
+    };
+    versionPolicy?: {
+        state: 'allow' | 'block';
+        minimumVersion: string;
+    };
+}
+// support
+export type StoredJsonValue = string | number | boolean | null | StoredJsonValue[] | {
+    [key: string]: StoredJsonValue;
+};
+// support
+export interface StoredAgentEgressPayload {
+    agentRef: {
+        agentId: string;
+        profileRevision: string;
+    };
+    sessionRef: string;
+    policyRevision: string;
+    eventId: string;
+    cursor: number;
+    payload: StoredJsonValue;
+    contentHash: string;
+    byteCount: number;
+}
 export interface DeviceRecord {
     readonly tenantId: TenantId;
     readonly productId: string;
@@ -2443,7 +2492,7 @@ export interface DeviceRecord {
     readonly revoked: boolean;
     readonly machineId?: string;
     readonly capabilities?: readonly string[];
-    readonly harnesses?: readonly HarnessInfo[];
+    readonly harnesses?: readonly StoredHarnessInfo[];
 }
 export interface DeviceRegistration {
     readonly productId: string;
@@ -2470,7 +2519,7 @@ export interface DeviceDirectory {
     readiness(tenant: TenantId, presence: PresenceStore): Promise<TenantReadiness>;
     recordCapabilities(tenant: TenantId, input: {
         readonly deviceId: string;
-        readonly harnesses?: readonly HarnessInfo[];
+        readonly harnesses?: readonly StoredHarnessInfo[];
         readonly capabilities: readonly string[];
     }): Promise<DeviceRecord | undefined>;
     resolveByDeviceId(deviceId: string): Promise<DeviceRecord | undefined>;
@@ -2524,7 +2573,7 @@ export interface NonceStore {
 export declare const DEDUP_RING_CAPACITY = 1024;
 export interface InboundDedupStore {
     checkAndRecord(tenant: TenantId, deviceId: string, envelopeId: string): Promise<boolean>;
-    checkAndRecordAgent(tenant: TenantId, deviceId: string, agentRef: AgentRef, envelopeId: string): Promise<boolean>;
+    checkAndRecordAgent(tenant: TenantId, deviceId: string, agentRef: StoreAgentRef, envelopeId: string): Promise<boolean>;
     deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
 }
 export interface DeviceScopedStores {
@@ -2552,11 +2601,14 @@ export interface TaskAttempt {
     readonly tenantId: TenantId;
     readonly taskId: string;
     readonly deviceId: string;
-    readonly agentRef: AgentRef;
+    readonly agentRef: {
+        agentId: string;
+        profileRevision: string;
+    };
     readonly ownerDeviceId?: string;
     readonly status: TaskAttemptStatus;
-    readonly claimedExecutor?: ClaimedExecutor;
-    readonly claimedRuntimeCapabilities?: RuntimeCapabilities;
+    readonly claimedExecutor?: StoredClaimedExecutor;
+    readonly claimedRuntimeCapabilities?: StoredRuntimeCapabilities;
     readonly terminalCause?: string;
     readonly cancellation?: {
         readonly requestedAt: string;
@@ -2582,7 +2634,7 @@ export interface TaskAttemptStore {
     reserveAgentOffer(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;
-        readonly agentRef: AgentRef;
+        readonly agentRef: StoreAgentRef;
     }): Promise<{
         readonly attempt: TaskAttempt;
         readonly created: boolean;
@@ -2621,13 +2673,13 @@ export interface TaskAttemptStore {
     claim(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;
-        readonly executor: ClaimedExecutor;
-        readonly capabilities?: RuntimeCapabilities;
+        readonly executor: StoredClaimedExecutor;
+        readonly capabilities?: StoredRuntimeCapabilities;
     }): Promise<TaskAttempt | undefined>;
     recordStatus(tenant: TenantId, input: {
         readonly taskId: string;
         readonly status: TaskAttemptStatus;
-        readonly agentRef: AgentRef;
+        readonly agentRef: StoreAgentRef;
         readonly terminalCause?: string;
     }): Promise<TaskAttempt | undefined>;
 }
@@ -2695,7 +2747,7 @@ export interface TaskSteerRefusalStore {
 export interface AgentEgressRecord {
     readonly tenantId: TenantId;
     readonly deviceId: string;
-    readonly payload: AgentEgressReliablePayload;
+    readonly payload: StoredAgentEgressPayload;
     readonly receiptId: string;
     readonly recordedAt: string;
 }
@@ -2704,7 +2756,7 @@ export interface AgentEgressStore {
         readonly record: AgentEgressRecord;
         readonly created: boolean;
     }>;
-    get(tenant: TenantId, deviceId: string, agentRef: AgentRef, eventId: string): Promise<AgentEgressRecord | undefined>;
+    get(tenant: TenantId, deviceId: string, agentRef: StoreAgentRef, eventId: string): Promise<AgentEgressRecord | undefined>;
 }
 export interface ProofRequestReceipt {
     readonly tenantId: TenantId;
@@ -2829,9 +2881,8 @@ export declare class ProcessLocalSaasHostStore implements SaasHostStore {
 export declare function createProcessLocalSaasHostStore(): ProcessLocalSaasHostStore;
 // ==== @byok-sdk/cloud dist/stores/saas-host-port.d.ts ====
 import type { TenantId } from '@byok-sdk/core';
-import type { OperationEntry } from '@byok-sdk/protocol/extension-preview';
 import type { TerminalResult } from '../terminal-result.js';
-export type CapabilityActor = OperationEntry;
+export type CapabilityActor = 'person' | 'bot' | 'routine';
 export interface TenantCapabilityGrant {
     readonly tenantId: TenantId;
     readonly declarationId: string;
@@ -2929,13 +2980,14 @@ export interface TaskAgentMessage {
 }
 // ==== @byok-sdk/cloud dist/task-archive.d.ts ====
 import type { TenantId } from '@byok-sdk/core';
-import type { AgentRef } from '@byok-sdk/protocol';
-import type { CloudCrypto } from './crypto/port.js';
-import { type TaskRedactionCodec } from './task-redaction.js';
+import type { TaskRedactionCodec } from './task-redaction.js';
 export interface TaskArchiveWork {
     readonly taskId: string;
     readonly deviceId: string;
-    readonly agentRef: AgentRef;
+    readonly agentRef: {
+        agentId: string;
+        profileRevision: string;
+    };
     readonly phase: 'archive' | 'settle';
 }
 export interface TaskArchiveListInput {
@@ -2981,11 +3033,6 @@ export interface TaskArchiveStepCounts {
     readonly refused: number;
     readonly more: boolean;
 }
-export declare function taskArchiveInput(crypto: Pick<CloudCrypto, 'sha256'>, tenant: TenantId, unit: {
-    readonly taskId: string;
-    readonly deviceId: string;
-    readonly agentRef: AgentRef;
-}, archivedAt: string): Promise<TaskArchiveStoreInput>;
 // ==== @byok-sdk/cloud dist/task-events-wake.d.ts ====
 import type { TenantId } from '@byok-sdk/core';
 export interface TaskEventsWake {
@@ -3050,13 +3097,11 @@ export interface TaskRedactionStore {
 }
 // ==== @byok-sdk/cloud dist/tenant-stores.d.ts ====
 import type { AgentMessageDraftStore } from './agent-message-draft.js';
-import type { HarnessInfo } from '@byok-sdk/protocol';
 import { type BoardClaimInput, type BoardItem, type BoardItemInput, type BoardListQuery, type BoardPage, type BoardStatusUpdateInput, type BoardUnclaimInput, type ContentHash, type CoreStores, type MailboxAdvanceCursorInput, type MailboxAppendInput, type MailboxCursorState, type MailboxMessage, type MailboxPage, type MailboxReadQuery, type MailboxRecordDeliveryInput, type ObjectManifestEntry, type ObjectReferenceInput, type Principal, type PresenceHint, type PresenceHintInput, type TenantReadiness, type StorageFinalizeInput, type StorageFinalizeResult, type StorageReservation, type StorageReservationInput, type TenantId } from '@byok-sdk/core';
-import type { AgentRef, ClaimedExecutor, RuntimeCapabilities } from '@byok-sdk/protocol';
 import type { MailboxWake, MailboxWakeSubscription } from './mailbox-wake.js';
 import type { ActivityAppendInput, ActivityTail, ActivityReadOptions } from './activity.js';
 import type { ApprovalTimelineAppendInput, ApprovalTimelineTail } from './approval-timeline.js';
-import type { BlobObservation, CloudStores, DeviceRecord, AgentEgressRecord, SteerRefusalRecord, TaskSteerRefusalStore, RateLimitDecision, RateLimitUnit, RequestReceipt, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
+import type { BlobObservation, CloudStores, DeviceRecord, AgentEgressRecord, SteerRefusalRecord, StoreAgentRef, StoredClaimedExecutor, StoredHarnessInfo, StoredRuntimeCapabilities, TaskSteerRefusalStore, RateLimitDecision, RateLimitUnit, RequestReceipt, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
 export interface TenantBoundMailbox {
     watch(deviceId: string, signal: AbortSignal): MailboxWakeSubscription;
     append(input: MailboxAppendInput): Promise<MailboxMessage>;
@@ -3096,7 +3141,7 @@ export interface TenantBoundDevices {
     list(): Promise<readonly DeviceRecord[]>;
     revoke(deviceId: string): Promise<void>;
     recordCapabilities(input: {
-        readonly harnesses?: readonly HarnessInfo[];
+        readonly harnesses?: readonly StoredHarnessInfo[];
         readonly capabilities: readonly string[];
     }): Promise<DeviceRecord | undefined>;
     readiness(): Promise<TenantReadiness>;
@@ -3144,8 +3189,8 @@ export interface TenantBoundTaskAttempts {
     claim(input: {
         readonly taskId: string;
         readonly deviceId: string;
-        readonly executor: ClaimedExecutor;
-        readonly capabilities?: RuntimeCapabilities;
+        readonly executor: StoredClaimedExecutor;
+        readonly capabilities?: StoredRuntimeCapabilities;
     }): Promise<TaskAttempt | undefined>;
     recordStatus(input: {
         readonly taskId: string;
@@ -3161,7 +3206,7 @@ export interface TenantBoundTaskCancellations {
 }
 export interface TenantBoundDedup {
     checkAndRecord(deviceId: string, envelopeId: string): Promise<boolean>;
-    checkAndRecordAgent(deviceId: string, agentRef: AgentRef, envelopeId: string): Promise<boolean>;
+    checkAndRecordAgent(deviceId: string, agentRef: StoreAgentRef, envelopeId: string): Promise<boolean>;
 }
 export interface TenantBoundReceipts {
     record(input: {
@@ -3185,7 +3230,7 @@ export interface TenantBoundAgentEgress {
         readonly record: AgentEgressRecord;
         readonly created: boolean;
     }>;
-    get(deviceId: string, agentRef: AgentRef, eventId: string): Promise<AgentEgressRecord | undefined>;
+    get(deviceId: string, agentRef: StoreAgentRef, eventId: string): Promise<AgentEgressRecord | undefined>;
 }
 export interface TenantBoundBlobs {
     createUpload(reservation: StorageReservation): Promise<{

@@ -8,11 +8,10 @@
  * the desensitized {@link SaasHostAccountPort} query boundary.
  */
 import type { TenantId } from '@byok-sdk/core';
-import type { OperationEntry } from '@byok-sdk/protocol/extension-preview';
 import type { TerminalResult } from '../terminal-result.js';
 
 /** Host-authenticated caller role for a Topology H capability check or dispatch. */
-export type CapabilityActor = OperationEntry;
+export type CapabilityActor = 'person' | 'bot' | 'routine';
 
 /** Tenant-scoped grant for one registered read-only capability declaration. */
 export interface TenantCapabilityGrant {

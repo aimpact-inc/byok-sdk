@@ -2,7 +2,7 @@ import { ByokCoreError, createMutableClock, tenantId } from '@byok-sdk/core';
 import type { EventsPollResponse } from '@byok-sdk/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MailboxWake } from '../../../../cloud/src/mailbox-wake';
-import { createWebCrypto } from '../../../../cloud/src/crypto/web-crypto';
+import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
 import { createInProcessMailboxWake } from '@byok-sdk/cloud';
 import { TENANT_A, TENANT_B, createHarness, grantAgentHome, offerPayload, type CloudHarness } from './support/harness';
 import { createSqliteStores } from './support/sqlite-cloud';

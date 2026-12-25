@@ -3,7 +3,7 @@ import { DEVICE_PROOF_SCHEMA_ID, createMutableClock, deviceProofSigningInput, te
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fullCapabilityDeclaration } from '../../../../cloud/src/capabilities';
 import { createSqliteByokCloud, type SqliteByokCloud } from './support/sqlite-cloud';
-import { createWebCrypto } from '../../../../cloud/src/crypto/web-crypto';
+import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
 import type { TruthCommitter } from '../../../../cloud/src/truth/contract';
 
 const MAXIMUM = 512;

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../../../cloud/src/auth/tokens';
 import { CLOUD_CAPABILITIES, capabilityDeclarationForPorts, fullCapabilityDeclaration, type CapabilityPorts } from '../../../../cloud/src/capabilities';
 import { createByokCloud } from '../../../../cloud/src/cloud';
-import { createWebCrypto } from '../../../../cloud/src/crypto/web-crypto';
+import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
 import { createInProcessMailboxWake } from '@byok-sdk/cloud';
 import { createSqliteStores } from './support/sqlite-cloud';
 

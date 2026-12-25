@@ -14,7 +14,7 @@ import {
   authenticateDeviceProof,
 } from '../../../../cloud/src/auth/device-proof';
 import { PROOF_RECEIPT_RETENTION_FLOOR_MS } from '../../../../cloud/src/maintenance';
-import { createWebCrypto } from '../../../../cloud/src/crypto/web-crypto';
+import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
 import type { DeviceDirectory } from '../../../../cloud/src/stores/ports';
 import { createSqliteStores } from './support/sqlite-cloud';
 

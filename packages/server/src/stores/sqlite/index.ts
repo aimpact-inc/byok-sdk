@@ -29,7 +29,7 @@ import {
   sqliteEmbeddedBlobAccess,
 } from './blobs.js';
 import { SqliteCoordinator } from './coordinator.js';
-import { SqliteDeviceDirectory } from './device-directory.js';
+import { SqliteDeviceDirectory, type DeviceDigestFn } from './device-directory.js';
 import { SqliteMailboxStore } from './mailbox.js';
 import { SqliteObjectStore } from './objects.js';
 import { SqliteProofReceiptRetentionAuthority, SqliteProofRequestReceiptStore } from './proof-receipts.js';
@@ -41,10 +41,30 @@ import { SqliteTaskCancellationStore } from './task-cancellations.js';
 import { SqliteWakeStore } from './wakes.js';
 
 const SQLITE_SCHEMA_VERSION = '11';
+/** Matches the current wire major; pinned to `PROTOCOL_VERSION` by `mailbox-protocol.test.ts` and injected by Host. */
+const SQLITE_WIRE_EPOCH = 9;
+
+/** Storage authority of the embedded server. */
+export interface ByokServerStorage {
+  readonly kind: 'sqlite';
+  /** File-backed SQLite database. `:memory:` is accepted for tests only. */
+  readonly path: string;
+  /** Lifetime of signed blob upload/download URLs. Default 15 minutes. */
+  readonly urlTtlMs?: number;
+}
 
 export interface SqliteEmbeddedStoreOptions {
   readonly path: string;
   readonly urlTtlMs?: number;
+}
+
+/** Open and validate a SQLite store handle without constructing runtime ports (used by store compatibility precheck). */
+export function openSqliteCoordinatorForCheck(
+  path: string,
+  wake?: WakeConsumer,
+  protocolVersion: number = SQLITE_WIRE_EPOCH,
+): SqliteCoordinator {
+  return new SqliteCoordinator(path, SQLITE_SCHEMA_VERSION, protocolVersion, wake);
 }
 
 export interface SqliteEmbeddedStores {
@@ -68,9 +88,21 @@ export interface SqliteEmbeddedStores {
 /** Embedded SQLite authorities share one coordinator; a restart loses the `ProcessLocal*` ports. */
 export function createSqliteEmbeddedStores(
   options: SqliteEmbeddedStoreOptions,
-  dependencies: { readonly clock: Clock; readonly crypto: CloudCrypto; readonly wake?: WakeConsumer },
+  dependencies: {
+    readonly clock: Clock;
+    readonly crypto: CloudCrypto;
+    readonly wake?: WakeConsumer;
+    readonly protocolVersion?: number;
+    readonly blobContentPath?: (blobId: string) => string;
+    readonly deviceDigest?: DeviceDigestFn;
+  },
 ): SqliteEmbeddedStores {
-  const coordinator = new SqliteCoordinator(options.path, SQLITE_SCHEMA_VERSION, dependencies.wake);
+  const coordinator = new SqliteCoordinator(
+    options.path,
+    SQLITE_SCHEMA_VERSION,
+    dependencies.protocolVersion ?? SQLITE_WIRE_EPOCH,
+    dependencies.wake,
+  );
   const ledger = new ProcessLocalStorageLedger(dependencies.clock);
   const objects = new SqliteObjectStore(coordinator, dependencies.clock, ledger);
   const quota = new ProcessLocalQuotaStore(dependencies.clock, objects, ledger);
@@ -82,6 +114,7 @@ export function createSqliteEmbeddedStores(
     dependencies.clock,
     dependencies.crypto,
     options.urlTtlMs ?? BLOB_URL_TTL_MS,
+    dependencies.blobContentPath,
   );
   const blobs = new SqliteCloudBlobStore(registry);
   const blobContentProxy = new SqliteBlobContentProxy(registry);
@@ -101,7 +134,7 @@ export function createSqliteEmbeddedStores(
     presence: core.presence,
     nonces,
     dedup,
-  });
+  }, dependencies.deviceDigest);
   const pairing = new ProcessLocalPairingCodeStore(dependencies.clock, devices);
   const cloud: SqliteEmbeddedStores['cloud'] = {
     agentMessageDraft,

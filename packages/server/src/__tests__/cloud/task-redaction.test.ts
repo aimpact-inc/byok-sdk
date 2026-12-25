@@ -22,7 +22,7 @@ import {
   type TaskRedactionStore,
   type TaskRedactionStoreInput,
 } from '../../../../cloud/src/task-redaction';
-import { createWebCrypto } from '../../../../cloud/src/crypto/web-crypto';
+import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
 import { TEST_HARNESSES, TENANT_A, TENANT_B, CLOUD_ORIGIN, createDeviceKeys, type PairedDevice } from './support/harness';
 
 const crypto = createWebCrypto();

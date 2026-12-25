@@ -1,6 +1,7 @@
 import { DEDUP_RING_CAPACITY, type InboundDedupStore } from '@byok-sdk/cloud';
 import { tenantKey, type TenantId } from '@byok-sdk/core';
-import type { AgentRef } from '@byok-sdk/protocol';
+
+type StoreAgentRef = Parameters<InboundDedupStore['checkAndRecordAgent']>[2];
 
 /**
  * Process-local {@link InboundDedupStore} (N3); a restart loses the seen ids.
@@ -31,7 +32,7 @@ export class ProcessLocalInboundDedupStore implements InboundDedupStore {
   async checkAndRecordAgent(
     tenant: TenantId,
     deviceId: string,
-    agentRef: AgentRef,
+    agentRef: StoreAgentRef,
     envelopeId: string,
   ): Promise<boolean> {
     return this.#checkAndRecord(

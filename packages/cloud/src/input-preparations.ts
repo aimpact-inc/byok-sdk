@@ -23,7 +23,7 @@ import {
 } from '@byok-sdk/protocol';
 import type { TenantId } from '@byok-sdk/core';
 import { sameAgentRef } from './agent-message-disposition.js';
-import { agentReliabilityKey } from './agent-reliability.js';
+import { agentReliabilityKey } from './offer-identity.js';
 import { ByokCloudError } from './errors.js';
 import type { TenantBoundReceipts } from './tenant-stores.js';
 

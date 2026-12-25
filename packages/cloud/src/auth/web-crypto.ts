@@ -7,7 +7,7 @@
  * built-in here would make that claim false for the default composition.
  */
 import { hmacSha256Sign, sha256 as coreSha256, verifyEd25519 as coreVerifyEd25519 } from '@byok-sdk/core/crypto';
-import type { CloudCrypto } from './port.js';
+import type { CloudCrypto } from '../crypto/port.js';
 
 /** Short, human-typeable pairing code alphabet — no `0/O`, no `1/I` (mirrors the reference server's). */
 const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

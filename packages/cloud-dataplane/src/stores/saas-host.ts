@@ -52,7 +52,7 @@ import {
   type ContentHash,
   type TenantId,
 } from '@byok-sdk/core';
-import { ByokCloudError, type TerminalResult } from '@byok-sdk/cloud';
+import { ByokCloudError } from '@byok-sdk/cloud';
 import type {
   CapabilityActor,
   SaasHostGrantRevocation,
@@ -72,6 +72,8 @@ import { PostgresObjectStore, pinReferencesInTransaction } from './core/objects.
 import { PostgresQuotaStore } from './core/quota.js';
 import { R2CloudBlobStore, R2ObjectMaintenanceStore, type ObjectStoreFetch } from './r2-blobs.js';
 import type { PostgresObjectStorageOptions } from './index.js';
+
+type StoredReceiptResult = NonNullable<TenantExecutionReceipt['result']>;
 
 /** Matches `@byok-sdk/protocol`'s `MAX_INLINE_BYTES` (64 KiB). */
 export const DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES = 64 * 1024;
@@ -734,7 +736,7 @@ export class PostgresSaasHostStore implements SaasHostStore {
     tenant: TenantId,
     taskId: string,
     status: TenantExecutionReceipt['status'],
-    result: TerminalResult | undefined,
+    result: StoredReceiptResult | undefined,
   ): Promise<EncodedResult> {
     if (result === undefined) {
       return { bodyKind: 'none', json: null, objectHash: null, byteSize: null };
@@ -856,7 +858,7 @@ export class PostgresSaasHostStore implements SaasHostStore {
     return Object.freeze({ settled: true as const, receipt: existing });
   }
 
-  async #repinSettledTerminal(tenant: TenantId, row: ReceiptRow, result: TerminalResult | undefined): Promise<void> {
+  async #repinSettledTerminal(tenant: TenantId, row: ReceiptRow, result: StoredReceiptResult | undefined): Promise<void> {
     const client = await this.#pool.connect();
     try {
       await client.query('BEGIN');
@@ -985,7 +987,7 @@ export class PostgresSaasHostStore implements SaasHostStore {
     tenant: TenantId,
     taskId: string,
     bodyHash: ContentHash | null,
-    result: TerminalResult | undefined,
+    result: StoredReceiptResult | undefined,
   ): Promise<void> {
     const refs: { hash: ContentHash; refKind: string; refId: string }[] = [];
     if (bodyHash !== null) refs.push({ hash: bodyHash, refKind: RECEIPT_REF_KIND, refId: taskId });
@@ -1004,7 +1006,7 @@ export class PostgresSaasHostStore implements SaasHostStore {
   }
 
   async #hydrateReceipt(tenant: TenantId, row: ReceiptRow): Promise<TenantExecutionReceipt> {
-    let result: TerminalResult | undefined;
+    let result: StoredReceiptResult | undefined;
     if (row.result_body_kind === 'inline') {
       if (row.result_json === null || typeof row.result_json !== 'object') {
         throw new ByokCloudError(
@@ -1012,7 +1014,7 @@ export class PostgresSaasHostStore implements SaasHostStore {
           `Inline SaaS Host receipt ${row.task_id} is missing a valid JSON result payload.`,
         );
       }
-      result = row.result_json as TerminalResult;
+      result = row.result_json as StoredReceiptResult;
     } else if (row.result_body_kind === 'object') {
       if (row.result_object_hash === null || !isContentHash(row.result_object_hash) || row.result_byte_size === null) {
         throw new ByokCloudError(
@@ -1041,7 +1043,7 @@ export class PostgresSaasHostStore implements SaasHostStore {
     taskId: string,
     expectedHash: ContentHash,
     expectedByteSize: bigint,
-  ): Promise<TerminalResult> {
+  ): Promise<StoredReceiptResult> {
     const plane = this.#requireObjectPlane('read object-backed SaaS Host receipt');
     const downloadUrl = await plane.blobs.getDownloadUrl(tenant, expectedHash);
     if (downloadUrl === undefined) {
@@ -1087,7 +1089,7 @@ export class PostgresSaasHostStore implements SaasHostStore {
         `Object-backed SaaS Host receipt ${taskId} decoded to a non-object payload.`,
       );
     }
-    return parsed as TerminalResult;
+    return parsed as StoredReceiptResult;
   }
 
   #requireObjectPlane(action: string): ObjectPlane {

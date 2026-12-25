@@ -3,7 +3,6 @@ import {
   TASK_ATTEMPT_STATUSES,
   assertTaskAttemptListLimit,
   type AgentMessageAdmission,
-  type AgentRef,
   type TaskAttempt,
   type TaskAttemptCounts,
   type TaskAttemptListQuery,
@@ -12,9 +11,12 @@ import {
   type TaskAttemptStore,
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
-import type { ClaimedExecutor, RuntimeCapabilities } from '@byok-sdk/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 import type { SqliteCoordinator } from './coordinator.js';
+
+type StoreAgentRef = TaskAttempt['agentRef'];
+type StoredClaimedExecutor = NonNullable<TaskAttempt['claimedExecutor']>;
+type StoredRuntimeCapabilities = NonNullable<TaskAttempt['claimedRuntimeCapabilities']>;
 
 interface TaskRow extends Record<string, unknown> {
   tenant_id: string;
@@ -42,12 +44,12 @@ function taskRow(row: TaskRow): TaskAttempt {
     tenantId: row.tenant_id as TenantId,
     taskId: row.task_id,
     deviceId: row.device_id,
-    agentRef: JSON.parse(row.agent_ref_json) as AgentRef,
+    agentRef: JSON.parse(row.agent_ref_json) as StoreAgentRef,
     ...(row.owner_device_id === null ? {} : { ownerDeviceId: row.owner_device_id }),
     ...(row.claimed_harness_id === null ? {} : { claimedExecutor: { id: row.claimed_harness_id } }),
     ...(row.claimed_runtime_capabilities_json === null
       ? {}
-      : { claimedRuntimeCapabilities: JSON.parse(row.claimed_runtime_capabilities_json) as RuntimeCapabilities }),
+      : { claimedRuntimeCapabilities: JSON.parse(row.claimed_runtime_capabilities_json) as StoredRuntimeCapabilities }),
     status: row.status as TaskAttemptStatus,
     ...(row.terminal_cause === null ? {} : { terminalCause: row.terminal_cause }),
     ...(row.cancellation_requested_at === null
@@ -74,7 +76,7 @@ export function readTask(db: DatabaseSync, tenant: TenantId, taskId: string): Ta
   return row === undefined ? undefined : taskRow(row);
 }
 
-function sameAgentRef(left: AgentRef, right: AgentRef): boolean {
+function sameAgentRef(left: StoreAgentRef, right: StoreAgentRef): boolean {
   return left.agentId === right.agentId && left.profileRevision === right.profileRevision;
 }
 
@@ -83,7 +85,7 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
 
   reserveAgentOffer(
     tenant: TenantId,
-    input: { taskId: string; deviceId: string; agentRef: AgentRef },
+    input: { taskId: string; deviceId: string; agentRef: StoreAgentRef },
   ): Promise<{ attempt: TaskAttempt; created: boolean }> {
     return this.coordinator.run((db) => {
       const now = this.#now();
@@ -252,7 +254,7 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
 
   claim(
     tenant: TenantId,
-    input: { taskId: string; deviceId: string; executor: ClaimedExecutor; capabilities?: RuntimeCapabilities },
+    input: { taskId: string; deviceId: string; executor: StoredClaimedExecutor; capabilities?: StoredRuntimeCapabilities },
   ): Promise<TaskAttempt | undefined> {
     return this.coordinator.run((db) => {
       const now = this.#now();
@@ -277,7 +279,7 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
 
   recordStatus(
     tenant: TenantId,
-    input: { taskId: string; status: TaskAttemptStatus; agentRef: AgentRef; terminalCause?: string },
+    input: { taskId: string; status: TaskAttemptStatus; agentRef: StoreAgentRef; terminalCause?: string },
   ): Promise<TaskAttempt | undefined> {
     return this.coordinator.run((db) => {
       const existing = readTask(db, tenant, input.taskId);
