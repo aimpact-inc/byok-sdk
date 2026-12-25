@@ -110,7 +110,11 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
     const { pollCursors } = await startConnection(cursorStore);
 
     server!.pushLongPollEvent(offer('cursor-save-rejected', 1));
-    await vi.waitFor(() => expect(saves).toEqual([0, 1]));
+    await vi.waitFor(() => {
+      expect(saves[0]).toBe(0);
+      expect(saves.length).toBeGreaterThanOrEqual(2);
+      expect(saves.slice(1).every((seq) => seq === 1)).toBe(true);
+    });
     await vi.waitFor(() => expect(errors).toHaveBeenCalled(), { timeout: 600 });
     await vi.waitFor(() => expect(pollCursors.length).toBeGreaterThanOrEqual(3));
     expect(pollCursors).not.toContain('1');
@@ -661,6 +665,101 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
 
     // Host withdraws both seq 1 and seq 2; first save(2) rejects, next empty go-back retries and commits 2.
     mail.clear();
+    await vi.waitFor(() => expect(durableCursor).toBe(2), { timeout: 3000 });
+    expect(saveAttempts).toEqual([2, 2]);
+    expect(received).toEqual([2]);
+    vi.unstubAllGlobals();
+  });
+
+  it('T47-01b: retries a failed cursor save on empty go-back pages even when seq 1 and in-flight seq 2 were withdrawn before seq 2 finished', async () => {
+    const auth = await seededAuth();
+    const mail = new Map<number, unknown>([
+      [1, {
+        v: PROTOCOL_VERSION,
+        id: '10000000-0000-4000-8000-000000000482',
+        ts: new Date().toISOString(),
+        type: 'control.future_command',
+        seq: 1,
+        payload: {},
+      }],
+      [2, offer('in-flight-during-withdrawal', 2)],
+    ]);
+    let durableCursor: number | undefined = 0;
+    let failFirstSaveOf2 = true;
+    const saveAttempts: number[] = [];
+    const seenAfterSeqs: number[] = [];
+    const cursorStore = {
+      load: async () => durableCursor,
+      save: async (_serverUrl: string, _deviceId: string, seq: number) => {
+        saveAttempts.push(seq);
+        if (seq === 2 && failFirstSaveOf2) {
+          failFirstSaveOf2 = false;
+          throw new Error('transient EIO after in-flight withdrawal');
+        }
+        durableCursor = seq;
+      },
+    } as unknown as CursorStore;
+
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const nativeFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === '/byok/messages') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { messages?: Array<{ id: string }> };
+        const outcomes = (body.messages ?? []).map((message) => ({ id: message.id, outcome: 'accepted' as const }));
+        return Response.json({ accepted: outcomes.length, outcomes, ingress: TEST_ACTIVITY_INGRESS });
+      }
+      if (url.pathname === '/byok/events') {
+        const cursor = Number(url.searchParams.get('cursor') ?? '0');
+        const afterSeq = Number(url.searchParams.get('afterSeq') ?? String(cursor));
+        seenAfterSeqs.push(afterSeq);
+        const ordered = [...mail.entries()]
+          .filter(([seq]) => seq > afterSeq)
+          .sort(([a], [b]) => a - b);
+        if (ordered.length === 0) {
+          return Response.json({ events: [], cursor: afterSeq, ingress: TEST_ACTIVITY_INGRESS });
+        }
+        return Response.json({
+          events: ordered.map(([, value]) => value),
+          cursor: ordered[ordered.length - 1]![0],
+          ingress: TEST_ACTIVITY_INGRESS,
+        });
+      }
+      return nativeFetch(input, init);
+    }) as typeof fetch);
+
+    const startedSeq2 = deferred();
+    const finishSeq2 = deferred();
+    const received: number[] = [];
+    const manager = new ConnectionManager({
+      serverUrl: 'http://example.invalid',
+      deviceId: 'dev-inflight-withdraw-save-retry',
+      productId: 'prod-test',
+      capabilities: [],
+      harnesses: [],
+      auth,
+      cursorStore,
+      longPollRetryDelayMs: 25,
+      longPollIdleDelayMs: 10,
+      onEnvelope: async (envelope) => {
+        if (envelope.seq === 2) {
+          received.push(2);
+          startedSeq2.resolve();
+          await finishSeq2.promise;
+        }
+      },
+    });
+    connection = manager;
+    await manager.start();
+
+    await startedSeq2.promise;
+    // Withdraw BOTH seq 1 and in-flight seq 2 BEFORE seq 2's handler finishes.
+    mail.clear();
+    const indexAfterClear = seenAfterSeqs.length;
+    await vi.waitFor(() => expect(seenAfterSeqs.slice(indexAfterClear)).toContain(0), { timeout: 3000 });
+    // Now finish seq 2: its process()-initiated save(2) fails once, and subsequent empty go-back retries it.
+    finishSeq2.resolve();
     await vi.waitFor(() => expect(durableCursor).toBe(2), { timeout: 3000 });
     expect(saveAttempts).toEqual([2, 2]);
     expect(received).toEqual([2]);

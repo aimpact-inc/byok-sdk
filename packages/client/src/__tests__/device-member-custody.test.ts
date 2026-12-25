@@ -330,21 +330,37 @@ describe('SqliteDeviceMemberStateStore (T52)', () => {
     }
   });
 
-  it('fails closed on a non-singleton member schema or multi-row member table without mutating it (T52-01)', async () => {
+  it('fails closed on non-singleton, commented-out CHECK, or generated-column member schemas without mutating them (T52-01)', async () => {
     const { DatabaseSync } = process.getBuiltinModule('node:sqlite')!;
-    const storeDir = testScratchRoot();
-    const dbPath = path.join(storeDir, MEMBER_STATE_DB_FILENAME);
-    const db = new DatabaseSync(dbPath);
-    db.exec('PRAGMA application_id = 1652125541; PRAGMA user_version = 1;');
-    db.exec('CREATE TABLE member (one, record);');
-    db.exec("INSERT INTO member (one, record) VALUES (1, '{\"a\":1}'), (2, '{\"a\":2}');");
-    db.close();
-    const before = await fs.readFile(dbPath);
-    const store = new SqliteDeviceMemberStateStore({ storeDir });
-    await expect(store.read()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
-    await expect(store.save('{}')).rejects.toBeInstanceOf(DeviceMemberCustodyError);
-    await expect(store.delete()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
-    expect(await fs.readFile(dbPath)).toEqual(before);
+    const badSchemas = [
+      {
+        ddl: 'CREATE TABLE member (one, record);',
+        seed: "INSERT INTO member (one, record) VALUES (1, '{\"a\":1}'), (2, '{\"a\":2}');",
+      },
+      {
+        ddl: 'CREATE TABLE member (one INTEGER NOT NULL PRIMARY KEY, record TEXT NOT NULL -- CHECK (one = 1)\n) STRICT;',
+        seed: "INSERT INTO member (one, record) VALUES (1, '{\"a\":1}'), (2, '{\"a\":2}');",
+      },
+      {
+        ddl: 'CREATE TABLE member (one INTEGER NOT NULL PRIMARY KEY CHECK (one = 1), record TEXT NOT NULL, extra INTEGER GENERATED ALWAYS AS (1) VIRTUAL) STRICT;',
+        seed: "INSERT INTO member (one, record) VALUES (1, '{\"a\":1}');",
+      },
+    ];
+    for (const { ddl, seed } of badSchemas) {
+      const storeDir = testScratchRoot();
+      const dbPath = path.join(storeDir, MEMBER_STATE_DB_FILENAME);
+      const db = new DatabaseSync(dbPath);
+      db.exec('PRAGMA application_id = 1652125541; PRAGMA user_version = 1;');
+      db.exec(ddl);
+      db.exec(seed);
+      db.close();
+      const before = await fs.readFile(dbPath);
+      const store = new SqliteDeviceMemberStateStore({ storeDir });
+      await expect(store.read()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
+      await expect(store.save('{}')).rejects.toBeInstanceOf(DeviceMemberCustodyError);
+      await expect(store.delete()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
+      expect(await fs.readFile(dbPath)).toEqual(before);
+    }
   });
 
   it.skipIf(process.platform === 'win32')('hardens permissions to 0600 on validated journal-free read while leaving foreign files untouched (T52-02)', async () => {

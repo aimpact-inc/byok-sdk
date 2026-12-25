@@ -1033,11 +1033,11 @@ export class ConnectionManager {
   }
 
   /**
-   * Set when a Host withdrawal unblocked processed followers but the durable
-   * cursor commit failed transiently, so the next go-back observation retries
-   * flushing the prefix without re-running already-processed handlers.
+   * Set when a durable prefix cursor commit fails transiently while processed
+   * work remains unacknowledged, so subsequent go-back observations retry
+   * committing the prefix without re-running already-processed handlers.
    */
-  private pendingWithdrawalCommit = false;
+  private pendingCursorCommit = false;
 
   private enqueueCursorPrefixCommit(): Promise<void> {
     const completion = this.completionTail.catch(() => undefined).then(async () => {
@@ -1045,8 +1045,25 @@ export class ConnectionManager {
       for (const value of this.unresolvedSeqs) firstUnresolved = Math.min(firstUnresolved, value);
       let prefix = this.cursor ?? 0;
       for (const value of this.processedSeqs) if (value < firstUnresolved) prefix = Math.max(prefix, value);
-      if (prefix > (this.cursor ?? 0)) await this.advanceCursor(prefix);
-      this.pendingWithdrawalCommit = false;
+      if (prefix > (this.cursor ?? 0)) {
+        try {
+          await this.advanceCursor(prefix);
+        } catch (err) {
+          this.pendingCursorCommit = true;
+          if (this.heldSeqs.size === 0) {
+            let earliestProcessed: number | undefined;
+            for (const seq of this.processedSeqs) {
+              if (earliestProcessed === undefined || seq < earliestProcessed) earliestProcessed = seq;
+            }
+            if (earliestProcessed !== undefined) {
+              this.heldSeqs.add(earliestProcessed);
+              this.recomputeStalledAtSeq();
+            }
+          }
+          throw err;
+        }
+      }
+      this.pendingCursorCommit = false;
       for (const value of this.processedSeqs) {
         if (value <= (this.cursor ?? 0)) {
           this.processedSeqs.delete(value);
@@ -1095,25 +1112,12 @@ export class ConnectionManager {
         releasedAny = true;
       }
     }
-    const shouldRetryWithdrawalCommit =
-      this.pendingWithdrawalCommit && observation.afterSeq <= (this.cursor ?? 0);
-    if (!releasedAny && !shouldRetryWithdrawalCommit) return;
-    if (shouldRetryWithdrawalCommit) this.pendingWithdrawalCommit = false;
+    const shouldRetryCursorCommit =
+      this.pendingCursorCommit && observation.afterSeq <= (this.cursor ?? 0);
+    if (!releasedAny && !shouldRetryCursorCommit) return;
+    if (shouldRetryCursorCommit) this.pendingCursorCommit = false;
     this.recomputeStalledAtSeq();
     const commit = this.enqueueCursorPrefixCommit().catch((err) => {
-      if (this.processedSeqs.size > 0) {
-        this.pendingWithdrawalCommit = true;
-        if (this.heldSeqs.size === 0) {
-          let earliestProcessed: number | undefined;
-          for (const seq of this.processedSeqs) {
-            if (earliestProcessed === undefined || seq < earliestProcessed) earliestProcessed = seq;
-          }
-          if (earliestProcessed !== undefined) {
-            this.heldSeqs.add(earliestProcessed);
-            this.recomputeStalledAtSeq();
-          }
-        }
-      }
       console.error('[byok/client] failed to advance cursor after withdrawn mailbox message:', err);
     });
     this.processingChain = Promise.all([this.processingChain, commit]).then(() => undefined);

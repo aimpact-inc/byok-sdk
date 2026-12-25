@@ -20,6 +20,21 @@ CREATE TABLE IF NOT EXISTS member (
 ) STRICT;
 `;
 
+function normalizeSqliteDdl(sql: string): string {
+  return sql
+    .trim()
+    .replace(/\s+/gu, ' ')
+    .replace(/\s*\(\s*/gu, '(')
+    .replace(/\s*\)\s*/gu, ')')
+    .replace(/\s*,\s*/gu, ', ')
+    .replace(/\s*=\s*/gu, ' = ')
+    .toUpperCase();
+}
+
+const CANONICAL_MEMBER_TABLE_DDL = normalizeSqliteDdl(
+  'CREATE TABLE member (one INTEGER NOT NULL PRIMARY KEY CHECK (one = 1), record TEXT NOT NULL) STRICT',
+);
+
 /**
  * Storage boundary for public device member state (`DeviceMemberState` JSON).
  * Secret material (`member-keys`, `pairing-verification`) stays in the OS
@@ -59,14 +74,15 @@ function assertMemberStateFormat(db: DatabaseSync): 'empty' | 'current' {
     throw new DeviceMemberCustodyError('the stored device member state database has an unexpected schema; re-pair the device');
   }
   const tableSql = tables[0]?.sql ?? '';
-  if (!/CHECK\s*\(\s*one\s*=\s*1\s*\)/iu.test(tableSql) || !/\bSTRICT\s*$/iu.test(tableSql.trim())) {
+  if (normalizeSqliteDdl(tableSql) !== CANONICAL_MEMBER_TABLE_DDL) {
     throw new DeviceMemberCustodyError('the stored device member state database has an unexpected schema; re-pair the device');
   }
-  const columns = db.prepare('SELECT name, type, "notnull", pk FROM pragma_table_info(?)').all('member') as Array<{
+  const columns = db.prepare('SELECT name, type, "notnull", pk, hidden FROM pragma_table_xinfo(?)').all('member') as Array<{
     name: string;
     type: string;
     notnull: number;
     pk: number;
+    hidden: number;
   }>;
   const byName = new Map(columns.map((column) => [column.name, column]));
   const oneCol = byName.get('one');
@@ -76,9 +92,11 @@ function assertMemberStateFormat(db: DatabaseSync): 'empty' | 'current' {
     oneCol?.type.toUpperCase() !== 'INTEGER' ||
     Number(oneCol.notnull) !== 1 ||
     Number(oneCol.pk) !== 1 ||
+    Number(oneCol.hidden) !== 0 ||
     recordCol?.type.toUpperCase() !== 'TEXT' ||
     Number(recordCol.notnull) !== 1 ||
-    Number(recordCol.pk) !== 0
+    Number(recordCol.pk) !== 0 ||
+    Number(recordCol.hidden) !== 0
   ) {
     throw new DeviceMemberCustodyError('the stored device member state database has an unexpected schema; re-pair the device');
   }
