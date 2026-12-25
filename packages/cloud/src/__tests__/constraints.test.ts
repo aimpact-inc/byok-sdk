@@ -125,8 +125,12 @@ describe('dependency boundaries', () => {
 });
 
 describe('statelessness', () => {
-  /** The wake hints of one process and the default store of the experimental SaaS Host. */
-  const IN_PROCESS_STATE = new Set(['stores/in-process-wake.ts', 'stores/process-local-saas-host.ts']);
+  /** The wake hints, bounded live-frame dedup ring, and default store of the experimental SaaS Host. */
+  const IN_PROCESS_STATE = new Set([
+    'stores/in-process-wake.ts',
+    'stores/in-process-live-dedup.ts',
+    'stores/process-local-saas-host.ts',
+  ]);
 
   it('holds no module-level mutable binding anywhere in the shipped source', () => {
     for (const file of SHIPPED) {

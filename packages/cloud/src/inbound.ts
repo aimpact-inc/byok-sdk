@@ -78,12 +78,12 @@ import type { ApprovalRefusal, AttemptRefusal, ContentHash, TenantId } from '@by
 import {
   DEFAULT_ACTIVITY_BOUNDS,
   type ActivityBounds,
+  type LiveEnvelopeDedup,
 } from './coordination.js';
 import { validateApprovalAwaitInput } from './head-approval.js';
 import { ByokCloudError, isCloudError } from './errors.js';
 import { projectTerminalToReview } from './board-projection.js';
 import { agentReliabilityKey } from './offer-identity.js';
-import { liveDedupFor } from './tenant-stores.js';
 import type { TenantStores } from './tenant-stores.js';
 import type { TaskAttempt } from './stores/ports.js';
 import {
@@ -570,9 +570,32 @@ export async function handleInboundEnvelope(
   observer?: ByokCloudObserver,
   now: string = new Date().toISOString(),
 ): Promise<InboundResult> {
+  return handleInboundEnvelopeWithLiveDedup(
+    stores,
+    deviceId,
+    envelope,
+    activityBounds,
+    agentMessageConsume,
+    observer,
+    now,
+    undefined,
+  );
+}
+
+/** Internal entrypoint used by `POST /byok/messages` with a process-local live-frame dedup tracker. */
+export async function handleInboundEnvelopeWithLiveDedup(
+  stores: TenantStores,
+  deviceId: string,
+  envelope: Envelope,
+  activityBounds: ActivityBounds = DEFAULT_ACTIVITY_BOUNDS,
+  agentMessageConsume?: Parameters<typeof handleAgentMessagePublish>[4],
+  observer?: ByokCloudObserver,
+  now: string = new Date().toISOString(),
+  liveDedup?: LiveEnvelopeDedup,
+): Promise<InboundResult> {
   // Everything that decides the outcome lives in a helper typed Promise<InboundResult>,
   // so a 'rejected' cannot reach the exit below without a reason for the observer.
-  const result = await resolveInboundResult(stores, deviceId, envelope, activityBounds, agentMessageConsume, now);
+  const result = await resolveInboundResult(stores, deviceId, envelope, activityBounds, agentMessageConsume, now, liveDedup);
   const { outcome } = result;
   // One notification per envelope, at the ONE exit the gate has. Firing from
   // the gate's own return points instead would have to be repeated at each of
@@ -610,11 +633,12 @@ async function resolveInboundResult(
   activityBounds: ActivityBounds,
   agentMessageConsume: Parameters<typeof handleAgentMessagePublish>[4] | undefined,
   now: string,
+  liveDedup: LiveEnvelopeDedup | undefined,
 ): Promise<InboundResult> {
   // This exported entrypoint can be called without the HTTP schema boundary.
   // Refuse before reserving an envelope identity or mutating task lifecycle.
   if (envelope.v !== PROTOCOL_VERSION) return refuse('protocol_version_unsupported');
-  return applyInboundGate(stores, deviceId, envelope, activityBounds, agentMessageConsume, now);
+  return applyInboundGate(stores, deviceId, envelope, activityBounds, agentMessageConsume, now, liveDedup);
 }
 
 async function applyInboundGate(
@@ -624,6 +648,7 @@ async function applyInboundGate(
   activityBounds: ActivityBounds,
   agentMessageConsume: Parameters<typeof handleAgentMessagePublish>[4] | undefined,
   now: string,
+  liveDedup: LiveEnvelopeDedup | undefined,
 ): Promise<InboundResult> {
   // Long-poll has no live WS handshake. A bearer-authenticated conn.hello is
   // therefore accepted only as a capability snapshot for the same device
@@ -817,7 +842,7 @@ async function applyInboundGate(
 
   let settled: InboundResult | undefined;
   try {
-    settled = await applyLifecycle(stores, deviceId, taskId, attempt, envelope, contentRemovedTerminal);
+    settled = await applyLifecycle(stores, deviceId, taskId, attempt, envelope, contentRemovedTerminal, liveDedup);
   } catch (caught) {
     if (isCloudError(caught, 'activity_batch_too_large')) return refuse('activity_batch_too_large');
     throw caught;
@@ -851,11 +876,13 @@ function completeLiveInboundEnvelope(
   deviceId: string,
   envelopeId: string,
   agentRef: AgentRef | undefined,
+  liveDedup: LiveEnvelopeDedup | undefined,
 ): InboundResult {
+  if (liveDedup === undefined) return { outcome: 'accepted' };
   const scopeKey = agentRef === undefined
     ? `${stores.tenant}\0${deviceId}`
     : `${stores.tenant}\0${deviceId}\0${agentRef.agentId}\0${agentRef.profileRevision}`;
-  const duplicate = liveDedupFor(stores).checkAndRecord(scopeKey, envelopeId);
+  const duplicate = liveDedup.checkAndRecord(scopeKey, envelopeId);
   return { outcome: duplicate ? 'duplicate' : 'accepted' };
 }
 
@@ -872,6 +899,7 @@ async function applyLifecycle(
   attempt: TaskAttempt,
   envelope: Envelope,
   contentRemovedTerminal: boolean,
+  liveDedup: LiveEnvelopeDedup | undefined,
 ): Promise<InboundResult | undefined> {
   switch (envelope.type) {
     case 'task.claim': {
@@ -913,7 +941,7 @@ async function applyLifecycle(
       if (attempt.cancellation !== undefined || TERMINAL_TASK_STATUSES.includes(attempt.status)) {
         return refuse('task_settled_by_cloud');
       }
-      return completeLiveInboundEnvelope(stores, deviceId, envelope.id, attempt.agentRef);
+      return completeLiveInboundEnvelope(stores, deviceId, envelope.id, attempt.agentRef, liveDedup);
     }
     case 'task.await_approval': {
       const result = await stores.approvals.awaitApproval({
@@ -968,7 +996,7 @@ async function applyLifecycle(
       if (attempt.cancellation !== undefined || TERMINAL_TASK_STATUSES.includes(attempt.status)) {
         return refuse('task_settled_by_cloud');
       }
-      return completeLiveInboundEnvelope(stores, deviceId, envelope.id, attempt.agentRef);
+      return completeLiveInboundEnvelope(stores, deviceId, envelope.id, attempt.agentRef, liveDedup);
     }
     case 'task.steer_refused':
       return recordSteerRefusal(stores, deviceId, taskId, envelope);

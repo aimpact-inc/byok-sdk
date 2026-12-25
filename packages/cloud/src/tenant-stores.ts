@@ -279,70 +279,11 @@ export interface CloudRootStores {
   readonly mailboxWake: MailboxWake;
 }
 
-const LIVE_DEDUP_MAX_SCOPES = 4_096;
-const LIVE_DEDUP_MAX_IDS_PER_SCOPE = 10_000;
-
-/**
- * Bounded process-local duplicate tracker for live-only inbound frames
- * (`task.progress` and plaintext `task.artifact`, ADR-0018). Preserves
- * duplicate suppression and observer semantics with zero database writes.
- */
-export interface LiveEnvelopeDedup {
-  checkAndRecord(scopeKey: string, envelopeId: string): boolean;
-}
-
-class BoundedLiveEnvelopeDedup implements LiveEnvelopeDedup {
-  readonly #scopes = new Map<string, Set<string>>();
-
-  checkAndRecord(scopeKey: string, envelopeId: string): boolean {
-    let ids = this.#scopes.get(scopeKey);
-    if (ids !== undefined) {
-      // Refresh scope recency.
-      this.#scopes.delete(scopeKey);
-      this.#scopes.set(scopeKey, ids);
-      if (ids.has(envelopeId)) return true;
-    } else {
-      ids = new Set<string>();
-      this.#scopes.set(scopeKey, ids);
-      while (this.#scopes.size > LIVE_DEDUP_MAX_SCOPES) {
-        const oldestScope = this.#scopes.keys().next().value;
-        if (oldestScope === undefined) break;
-        this.#scopes.delete(oldestScope);
-      }
-    }
-    ids.add(envelopeId);
-    while (ids.size > LIVE_DEDUP_MAX_IDS_PER_SCOPE) {
-      const oldestId = ids.values().next().value;
-      if (oldestId === undefined) break;
-      ids.delete(oldestId);
-    }
-    return false;
-  }
-}
-
-const liveDedupByCloud = new WeakMap<CloudStores, LiveEnvelopeDedup>();
-const liveDedupByTenantStores = new WeakMap<TenantStores, LiveEnvelopeDedup>();
-
-/** Returns the bounded process-local live-frame dedup tracker scoped to `stores`. */
-export function liveDedupFor(stores: TenantStores): LiveEnvelopeDedup {
-  let dedup = liveDedupByTenantStores.get(stores);
-  if (dedup === undefined) {
-    dedup = new BoundedLiveEnvelopeDedup();
-    liveDedupByTenantStores.set(stores, dedup);
-  }
-  return dedup;
-}
-
 export function tenantStoresFor(principal: Principal, root: CloudRootStores): TenantStores {
   const tenant = principalTenant(principal);
   const { core, cloud, mailboxWake } = root;
-  let liveDedup = liveDedupByCloud.get(cloud);
-  if (liveDedup === undefined) {
-    liveDedup = new BoundedLiveEnvelopeDedup();
-    liveDedupByCloud.set(cloud, liveDedup);
-  }
 
-  const bound: TenantStores = {
+  return {
     tenant,
     principal,
     mailbox: {
@@ -484,6 +425,4 @@ export function tenantStoresFor(principal: Principal, root: CloudRootStores): Te
       consume: (deviceId, unit, count) => cloud.rateLimiter.consume(tenant, deviceId, unit, count),
     },
   };
-  liveDedupByTenantStores.set(bound, liveDedup);
-  return bound;
 }
