@@ -505,7 +505,8 @@ describe('recoverable daemon memory proof (#2200)', () => {
     vi.spyOn(shellEnvironment, 'loginShellSnapshot').mockResolvedValue({ status: { source: 'inherited' } });
     const noop = vi.fn(async () => {});
     Object.assign(selected, {
-      storeDir: selected.config.agentHome!.hostStorageRoot, scratchRoot: { open: noop },
+      storeDir: selected.config.agentHome!.hostStorageRoot,
+      scratchRoot: { root: selected.config.agentHome!.hostStorageRoot, open: noop },
       ownedProcessLedger: { reconcile: async () => ({ recorded: 0 }) }, initializeInputPreparation: noop,
       retentionSweeper: { runPass: noop, start: vi.fn() }, replaceControlServer: noop,
       initializeOwnedHostedStorage: () => ({ listRecoveryTasks: async () => [], listPendingTerminals: async () => [] }),
