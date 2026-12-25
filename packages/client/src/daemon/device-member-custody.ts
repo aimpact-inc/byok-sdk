@@ -1,22 +1,22 @@
 /**
  * Device member custody (#654 E2d-1; design §7.1, §7.2; owner 10b, §50a D).
  *
- * The device member's secrets live next to the device identity, in three
- * entries of the same OS credential provider:
+ * Secret material lives next to the device identity, in two entries of the
+ * same OS credential provider:
  *
  * - `device-member-p256-v1`: the member key record (core
  *   `generateMemberKeyRecord`), with both private keys.
  * - `device-member-pairing-v1`: the pairing verification secret `pv` and its
  *   deadline, bound to `{tenantId, deviceId}` (10b). It is deleted when
  *   pairing step 5 completes, a new enrollment begins, or the deadline passes.
- * - `device-member-state-v1`: the registered bundle, and after step 5 the
- *   pinned approver key, the anchor entry and the verified chain head.
  *
- * Each entry holds one value, so each read is one coherent snapshot. The
- * store expects one writer: the daemon owner lease serializes pairing and
- * start. A malformed entry fails closed and is never regenerated, because a
- * new signing key would silently be a new member; the recovery is a re-pair
- * (E2d-e8).
+ * Public member state (the registered bundle, and after step 5 the pinned
+ * approver key, anchor entry and verified chain head) lives as one atomic
+ * record in the device's local SQLite database (`<storeDir>/member.db`), so
+ * all parts commit together. The store expects one writer: the daemon owner
+ * lease serializes pairing and start. A malformed entry fails closed and is
+ * never regenerated, because a new signing key would silently be a new member;
+ * the recovery is a re-pair (E2d-e8).
  */
 import {
   beginMemberKemRotation,
@@ -32,11 +32,16 @@ import {
   type MemberKeys,
 } from '@byok-sdk/core/sealed-payload';
 import { DeviceCredentialStoreError, OS_CREDENTIAL_ENTRY_MAX_BYTES, OsCredentialEntry, type OsCredentialEntryOptions } from './device-credential-store.js';
+import { DeviceMemberCustodyError } from './device-member-custody-error.js';
+import type { DeviceMemberStateStore } from './device-member-state-store.js';
 
-export type DeviceMemberEntry = 'member-keys' | 'pairing-verification' | 'member-state';
+export { DeviceMemberCustodyError };
+export type { DeviceMemberStateStore };
+
+export type DeviceMemberEntry = 'member-keys' | 'pairing-verification';
 
 /**
- * Raw custody of the three member entries. An injected implementation owns
+ * Raw custody of the two secret member entries. An injected implementation owns
  * their storage. `signal` cancels the operation, as on the enrollment backend.
  */
 export interface DeviceMemberCustodyBackend {
@@ -45,21 +50,12 @@ export interface DeviceMemberCustodyBackend {
   delete(entry: DeviceMemberEntry, signal?: AbortSignal): Promise<void>;
 }
 
-/** A member entry that cannot be used. The message names the entry, never its content. */
-export class DeviceMemberCustodyError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'DeviceMemberCustodyError';
-  }
-}
-
 const ENTRIES: Readonly<Record<DeviceMemberEntry, { readonly account: string; readonly label: string; readonly prefix: string }>> = {
   'member-keys': { account: 'device-member-p256-v1', label: 'BYOK device member keys', prefix: 'byok-device-member-keys-v1:' },
   'pairing-verification': { account: 'device-member-pairing-v1', label: 'BYOK device pairing verification', prefix: 'byok-device-member-pairing-v1:' },
-  'member-state': { account: 'device-member-state-v1', label: 'BYOK device member state', prefix: 'byok-device-member-state-v1:' },
 };
 
-/** The OS backend: one {@link OsCredentialEntry} per member entry, each value prefixed and base64 encoded. */
+/** The OS backend: one {@link OsCredentialEntry} per secret member entry, each value prefixed and base64 encoded. */
 export class OsDeviceMemberCustody implements DeviceMemberCustodyBackend {
   readonly #entries: Readonly<Record<DeviceMemberEntry, OsCredentialEntry>>;
 
@@ -67,7 +63,7 @@ export class OsDeviceMemberCustody implements DeviceMemberCustodyBackend {
     const entry = (name: DeviceMemberEntry): OsCredentialEntry => new OsCredentialEntry({
       ...options, account: ENTRIES[name].account, label: ENTRIES[name].label, subject: ENTRIES[name].label,
     });
-    this.#entries = { 'member-keys': entry('member-keys'), 'pairing-verification': entry('pairing-verification'), 'member-state': entry('member-state') };
+    this.#entries = { 'member-keys': entry('member-keys'), 'pairing-verification': entry('pairing-verification') };
   }
 
   async read(name: DeviceMemberEntry, signal?: AbortSignal): Promise<string | undefined> {
@@ -261,21 +257,25 @@ function parsePending(text: string): PendingPairingVerification | undefined {
  */
 export type MemberWriteGuard = <T>(write: () => Promise<T>) => Promise<T>;
 
-/** The member state and pending pv entries, with their shape checks. */
+/** The member secrets (in OS custody) and public state (in the device database), with their shape checks. */
 export class DeviceMemberRecords {
   readonly keys: DeviceMemberKeyStore;
 
-  constructor(private readonly custody: DeviceMemberCustodyBackend, private readonly guard: MemberWriteGuard = (write) => write()) {
+  constructor(
+    private readonly custody: DeviceMemberCustodyBackend,
+    private readonly stateStore: DeviceMemberStateStore,
+    private readonly guard: MemberWriteGuard = (write) => write(),
+  ) {
     this.keys = new DeviceMemberKeyStore(custody, guard);
   }
 
   /** The same entries, every write run by `guard`. Pairing and the enrollment clear hold the gate already and use the unguarded records. */
   guardedBy(guard: MemberWriteGuard): DeviceMemberRecords {
-    return new DeviceMemberRecords(this.custody, guard);
+    return new DeviceMemberRecords(this.custody, this.stateStore, guard);
   }
 
   async readState(signal?: AbortSignal): Promise<DeviceMemberState | undefined> {
-    const text = await this.custody.read('member-state', signal);
+    const text = await this.stateStore.read(signal);
     if (text === undefined) return undefined;
     const state = await parseState(text);
     if (state === undefined) throw new DeviceMemberCustodyError('the stored device member state is malformed; re-pair the device');
@@ -283,7 +283,7 @@ export class DeviceMemberRecords {
   }
 
   async saveState(state: DeviceMemberState): Promise<void> {
-    await this.guard(() => this.custody.replace('member-state', JSON.stringify({
+    await this.guard(() => this.stateStore.save(JSON.stringify({
       v: 1,
       tenantId: state.tenantId,
       deviceId: state.deviceId,
@@ -314,9 +314,16 @@ export class DeviceMemberRecords {
   async clear(): Promise<void> {
     await this.guard(async () => {
       await this.#delete('pairing-verification');
-      await this.#delete('member-state');
+      await this.#deleteState();
       await this.#delete('member-keys');
     });
+  }
+
+  async #deleteState(signal?: AbortSignal): Promise<void> {
+    await this.stateStore.delete(signal);
+    if ((await this.stateStore.read(signal)) !== undefined) {
+      throw new DeviceMemberCustodyError('the device member state database reported deleting the member state, but it remains');
+    }
   }
 
   /** Delete and read back, as the enrollment clear does: a provider that reports a deletion it did not make throws. */

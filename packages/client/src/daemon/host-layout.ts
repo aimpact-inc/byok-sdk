@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { AGENT_HOME_DIRECTORY } from '../agent-home.js';
-import { scratchRootSocketBudget, shortScratchRoot } from './retention/scratch.js';
+import { scratchRootSocketBudget } from './retention/scratch.js';
 
 /**
  * `resolveHostLayout` got an input it cannot build a layout from: a product
@@ -56,15 +56,12 @@ export interface HostLayout {
   readonly storeDir: string;
   /**
    * Where execution scratch goes with this `storeDir` and no
-   * `storage.scratchRoot` (#493). `store`: `<storeDir>/tmp` fits the runtime
-   * Unix socket budget. `short-root`: it does not, so the daemon moves
-   * scratch to a fixed short root keyed by the store path. Computed from the
-   * lexical path; a symbolic link in an existing ancestor can change it, and
-   * `byok-agent config check` reports the value a daemon resolves.
+   * `storage.scratchRoot` (#493): always `<storeDir>/tmp`, with its runtime
+   * Unix socket byte budget reported here.
    */
   readonly scratchRoot: {
     readonly path: string;
-    readonly source: 'store' | 'short-root';
+    readonly source: 'store';
     readonly socketPathBytes: number;
     /** Absent on Windows, which has no socket path limit. */
     readonly socketPathMaximumBytes?: number;
@@ -154,8 +151,7 @@ export function resolveHostLayout(options: HostLayoutOptions): HostLayout {
   };
 
   const storeDir = defaultStoreDir(options.productId, home, target);
-  const shortRoot = shortScratchRoot(storeDir, target);
-  const scratchPath = shortRoot ?? rules.join(storeDir, 'tmp');
+  const scratchPath = rules.join(storeDir, 'tmp');
   const budget = scratchRootSocketBudget(scratchPath, target);
   const hostStorageRoot = target === 'darwin'
     ? rules.join(home, 'Library', 'Application Support', options.productName)
@@ -168,7 +164,7 @@ export function resolveHostLayout(options: HostLayoutOptions): HostLayout {
     storeDir,
     scratchRoot: Object.freeze({
       path: scratchPath,
-      source: shortRoot === undefined ? 'store' : 'short-root',
+      source: 'store',
       socketPathBytes: budget.bytes,
       ...(budget.maximumBytes === undefined ? {} : { socketPathMaximumBytes: budget.maximumBytes }),
     }),

@@ -270,7 +270,7 @@ async function sweeperFor(piSessionDir: string): Promise<RetentionSweeper> {
   const storeDir = join(root, `other-store-${++sequence}`); mkdirSync(storeDir);
   const config = resolveStorageConfig(storeDir, {scratchRoot:testScratchRoot()});
   const clock = () => new Date('2026-10-29T00:00:00Z'), scratch = new ScratchRoot(config.scratchRoot,clock);
-  await scratch.open(storeDir);
+  await scratch.open();
   const registry = createRetentionRegistry({storeDir,scratch,config,clock,piSessionDir,
     journal:()=>undefined,identity:()=>undefined,preparation:()=>undefined});
   return new RetentionSweeper({registry,config,clock,pressure:new StoragePressure(config.budget),

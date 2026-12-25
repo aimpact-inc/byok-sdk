@@ -592,12 +592,11 @@ describe('effective values', () => {
       expect(effective!.directories.scratchRoot.socketPathBytes).toBeLessThanOrEqual(effective!.directories.scratchRoot.socketPathMaximumBytes!);
     });
 
-    it('moves scratch to a short root when the application-data store is too long (AiphaBee)', async () => {
+    it('refuses a default store whose tmp exceeds the runtime Unix socket budget instead of inventing a short root (T37)', async () => {
       const storeDir = path.join(await tmpDir('byok-effective-long-'), 'Library', 'Application Support', 'AiphaBee', 'Local Agent', 'x'.repeat(40));
-      const { ok, effective } = checkDaemonConfig(await embeddedConfig({ storeDir, storage: undefined }), { source: 'embedded', adapters: [] });
-      expect(ok).toBe(true);
-      expect(effective?.directories.scratchRoot.source).toBe('short-root');
-      expect(effective?.directories.scratchRoot.path).toMatch(/\/byok-scratch-[0-9a-f]{16}$/);
+      const { ok, issues } = checkDaemonConfig(await embeddedConfig({ storeDir, storage: undefined }), { source: 'embedded', adapters: [] });
+      expect(ok).toBe(false);
+      expect(issues).toEqual([expect.objectContaining({ code: 'invalid_value', path: 'storage.scratchRoot', message: expect.stringContaining('is too long for runtime Unix sockets') })]);
     });
 
     it('reports an explicit scratch root past the budget as an error at storage.scratchRoot', async () => {

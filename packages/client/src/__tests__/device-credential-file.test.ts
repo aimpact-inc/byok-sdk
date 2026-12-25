@@ -58,7 +58,6 @@ describe('private 0600 file device credential custody', () => {
       store1.replace(record),
       members1.replace('member-keys', '{"k":1}'),
       members1.replace('pairing-verification', '{"pv":"abc"}'),
-      members1.replace('member-state', '{"state":"ok"}'),
     ]);
 
     const stat = await fs.lstat(resolvedPath);
@@ -70,7 +69,7 @@ describe('private 0600 file device credential custody', () => {
     expect(raw.endsWith('\n')).toBe(true);
     const parsed = JSON.parse(raw) as { version: number; entries: Record<string, string> };
     expect(parsed.version).toBe(1);
-    expect(Object.keys(parsed.entries)).toHaveLength(4);
+    expect(Object.keys(parsed.entries)).toHaveLength(3);
     expect(Object.keys(parsed.entries).every((key) => key.includes('/'))).toBe(true);
 
     // Fresh instances simulate a daemon restart reading the same file.
@@ -79,7 +78,6 @@ describe('private 0600 file device credential custody', () => {
     expect(await store2.read()).toEqual(record);
     expect(await members2.read('member-keys')).toBe('{"k":1}');
     expect(await members2.read('pairing-verification')).toBe('{"pv":"abc"}');
-    expect(await members2.read('member-state')).toBe('{"state":"ok"}');
 
     await members2.delete('pairing-verification');
     expect(await members2.read('pairing-verification')).toBeUndefined();

@@ -14,7 +14,7 @@ import * as path from 'node:path';
 import { isWithin } from '../../agent-home-fs.js';
 import { foldNameAliases } from '../../util/fold-name-aliases.js';
 import { DeviceCredentialStoreError } from '../device-credential-store.js';
-import { createDeviceCredentialStore, createDeviceMemberCustody, readDeviceCredentialConfig } from '../device-credential-provider.js';
+import { createDeviceCredentialStore, createDeviceMemberCustody, createDeviceMemberStateStore, readDeviceCredentialConfig } from '../device-credential-provider.js';
 import { DeviceMemberRecords } from '../device-member-custody.js';
 import type { DeviceMemberKeyring } from '../e2ee-keyring.js';
 import type { DaemonInputs } from './scope.js';
@@ -106,7 +106,10 @@ export function composeDaemonStores(input: Pick<DaemonInputs & DaemonConfigScope
   // a daemon refuses an E2EE pairing rather than split one device's secrets
   // across two custodians.
   const memberRecords = overrides.deviceCredentials === undefined
-    ? new DeviceMemberRecords(createDeviceMemberCustody({ productId: config.productId, storeDir, deviceCredentials, nativeAssetRoot: config.nativeAssetRoot }))
+    ? new DeviceMemberRecords(
+        createDeviceMemberCustody({ productId: config.productId, storeDir, deviceCredentials, nativeAssetRoot: config.nativeAssetRoot }),
+        createDeviceMemberStateStore({ storeDir }),
+      )
     : undefined;
   const sealIdentityOf = (record: DeviceRecord, member: DeviceMemberKeyring | undefined): string | undefined => {
     const memberId = member?.session?.member.memberId;

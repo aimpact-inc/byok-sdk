@@ -107,12 +107,11 @@ export interface DaemonEffectiveConfig {
     readonly logDir: string;
     /**
      * Execution scratch root (#493). `config`: `storage.scratchRoot`. `store`:
-     * `<storeDir>/tmp`. `short-root`: the store path is too long for runtime
-     * Unix sockets, so scratch moved to a fixed short root.
+     * `<storeDir>/tmp`.
      */
     readonly scratchRoot: {
       readonly path: string;
-      readonly source: 'config' | 'store' | 'short-root';
+      readonly source: 'config' | 'store';
       /** Byte length of `path`, and the longest root runtime sockets allow on this platform (absent: unbounded). */
       readonly socketPathBytes: number;
       readonly socketPathMaximumBytes?: number;
@@ -230,7 +229,7 @@ export function describeEffectiveDaemonConfig(input: EffectiveDaemonConfigInput)
   const { config, storeDir, scratchRoot, platform = process.platform } = input;
   const scratchSource: DaemonEffectiveConfig['directories']['scratchRoot']['source'] = config.storage?.scratchRoot !== undefined
     ? 'config'
-    : path.dirname(scratchRoot) === path.resolve(storeDir) && path.basename(scratchRoot) === 'tmp' ? 'store' : 'short-root';
+    : 'store';
   const budget = scratchRootSocketBudget(scratchRoot, platform);
   const hostStorageRoot = config.agentHome === undefined ? undefined : path.resolve(config.agentHome.hostStorageRoot);
 

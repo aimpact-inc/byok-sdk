@@ -256,6 +256,8 @@ export class ConnectionManager {
   private readonly failedEnvelopes = new Map<number, Envelope>();
   /** Received work lacking a successful handler receipt, including malformed frames. */
   private readonly unresolvedSeqs = new Set<number>();
+  /** Held work (unknown/malformed frames or failed handlers) awaiting retry or Host withdrawal. */
+  private readonly heldSeqs = new Set<number>();
   /**
    * the pending local-disposition retry backoff in `drainOutbox`,
    * if any — cancellable so a halt or stop can unblock it immediately. See
@@ -294,12 +296,13 @@ export class ConnectionManager {
       },
       // Unknown and malformed executable work use the same ordered stall.
       onValidationFailedSeq: (seq) => this.noteValidationFailure(seq),
+      onPageObserved: (observation) => this.reconcileObservedPage(observation),
       // lets the long-poll loop distinguish "this
       // non-empty batch was a stalled backlog re-pull, no cursor progress
       // was made" from ordinary forward progress, so it can back off
       // instead of spinning at RTT — see `LongPollClient`'s own doc comment
       // on `isStalled`.
-      isStalled: () => this.stalledAtSeq !== undefined,
+      isStalled: () => this.heldSeqs.size > 0,
       retryDelayMs: opts.longPollRetryDelayMs,
       retryDelayForAttempt: (attempt, baseMs) => this.fleetJitter.delay('reconnect', attempt, baseMs),
       onOperationalOutcome: (outcome) => {
@@ -1000,28 +1003,15 @@ export class ConnectionManager {
       if (!tracked || !this.processedSeqs.has(seq!)) await this.opts.onEnvelope(envelope);
       if (!tracked) return;
       this.failedEnvelopes.delete(seq!);
+      this.heldSeqs.delete(seq!);
       this.processedSeqs.add(seq!);
       this.unresolvedSeqs.delete(seq!);
-      const completion = this.completionTail.catch(() => undefined).then(async () => {
-        let firstUnresolved = Infinity;
-        for (const value of this.unresolvedSeqs) firstUnresolved = Math.min(firstUnresolved, value);
-        let prefix = this.cursor ?? 0;
-        for (const value of this.processedSeqs) if (value < firstUnresolved) prefix = Math.max(prefix, value);
-        if (prefix > (this.cursor ?? 0)) await this.advanceCursor(prefix);
-        for (const value of this.processedSeqs) {
-          if (value <= (this.cursor ?? 0)) {
-            this.processedSeqs.delete(value);
-            this.failedEnvelopes.delete(value);
-          }
-        }
-        this.stalledAtSeq = this.unresolvedSeqs.size > 0 ? firstUnresolved : undefined;
-      });
-      this.completionTail = completion;
-      await completion;
+      await this.enqueueCursorPrefixCommit();
     } catch (err) {
       if (tracked) {
         this.failedEnvelopes.set(seq!, envelope);
-        this.stalledAtSeq = Math.min(envelope.seq!, this.stalledAtSeq ?? Infinity);
+        this.heldSeqs.add(seq!);
+        this.recomputeStalledAtSeq();
       }
       console.error(
         `[byok/client] envelope handler failed for ${envelope.type}${
@@ -1034,10 +1024,81 @@ export class ConnectionManager {
     }
   }
 
+  private recomputeStalledAtSeq(): void {
+    let earliest: number | undefined;
+    for (const value of this.heldSeqs) {
+      if (earliest === undefined || value < earliest) earliest = value;
+    }
+    this.stalledAtSeq = earliest;
+  }
+
+  private enqueueCursorPrefixCommit(): Promise<void> {
+    const completion = this.completionTail.catch(() => undefined).then(async () => {
+      let firstUnresolved = Infinity;
+      for (const value of this.unresolvedSeqs) firstUnresolved = Math.min(firstUnresolved, value);
+      let prefix = this.cursor ?? 0;
+      for (const value of this.processedSeqs) if (value < firstUnresolved) prefix = Math.max(prefix, value);
+      if (prefix > (this.cursor ?? 0)) await this.advanceCursor(prefix);
+      for (const value of this.processedSeqs) {
+        if (value <= (this.cursor ?? 0)) {
+          this.processedSeqs.delete(value);
+          this.failedEnvelopes.delete(value);
+          this.heldSeqs.delete(value);
+        }
+      }
+      this.recomputeStalledAtSeq();
+    });
+    this.completionTail = completion;
+    return completion;
+  }
+
   /** Recorded synchronously at receive, before a later successful receipt can commit. */
   private noteValidationFailure(seq: number): void {
     this.unresolvedSeqs.add(seq);
-    this.stalledAtSeq = Math.min(seq, this.stalledAtSeq ?? seq);
+    this.heldSeqs.add(seq);
+    this.recomputeStalledAtSeq();
+  }
+
+  /**
+   * Reconciles held sequences against an authoritative page covering `(afterSeq, pageCursor]`.
+   * Any held sequence missing from the page was withdrawn by the Host and no longer blocks
+   * advancing the durable cursor past already-processed followers.
+   */
+  private reconcileObservedPage(observation: {
+    readonly afterSeq: number;
+    readonly pageCursor: number;
+    readonly presentSeqs: ReadonlySet<number>;
+  }): void {
+    let releasedAny = false;
+    for (const seq of [...this.heldSeqs]) {
+      if (
+        seq > observation.afterSeq &&
+        seq <= observation.pageCursor &&
+        !observation.presentSeqs.has(seq) &&
+        !this.inFlightSeqs.has(seq)
+      ) {
+        this.heldSeqs.delete(seq);
+        this.unresolvedSeqs.delete(seq);
+        this.failedEnvelopes.delete(seq);
+        releasedAny = true;
+      }
+    }
+    if (!releasedAny) return;
+    this.recomputeStalledAtSeq();
+    const commit = this.enqueueCursorPrefixCommit().catch((err) => {
+      if (this.processedSeqs.size > 0 && this.heldSeqs.size === 0) {
+        let earliestProcessed: number | undefined;
+        for (const seq of this.processedSeqs) {
+          if (earliestProcessed === undefined || seq < earliestProcessed) earliestProcessed = seq;
+        }
+        if (earliestProcessed !== undefined) {
+          this.heldSeqs.add(earliestProcessed);
+          this.recomputeStalledAtSeq();
+        }
+      }
+      console.error('[byok/client] failed to advance cursor after withdrawn mailbox message:', err);
+    });
+    this.processingChain = Promise.all([this.processingChain, commit]).then(() => undefined);
   }
 
   private async advanceCursor(seq: number): Promise<void> {

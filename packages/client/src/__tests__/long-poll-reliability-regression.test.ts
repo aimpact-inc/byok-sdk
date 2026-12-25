@@ -1,7 +1,7 @@
 import { freshTestAgentRef } from './fixtures/test-agent';
 import { createTestDeviceStore } from './fixtures/device-credentials';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createEnvelope, type Envelope } from '@byok-sdk/protocol';
+import { createEnvelope, PROTOCOL_VERSION, type Envelope } from '@byok-sdk/protocol';
 import { AuthManager } from '../daemon/auth-manager';
 import { ConnectionManager } from '../daemon/connection-manager';
 import type { CursorStore } from '../daemon/cursor-store';
@@ -373,5 +373,108 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
     expect(cursor).toBe(0);
     expect(new URL(String(fetchMock.mock.calls[1]?.[0])).searchParams.get('cursor')).toBe('0');
     client.stop();
+  });
+
+  it('T47: unknown control messages (future type, foreign version, wrong direction, unknown conn.*) hold only the cursor and unblock once withdrawn', async () => {
+    const auth = await seededAuth();
+    const mail = new Map<number, unknown>([
+      [1, offer('before-unknown', 1)],
+      [2, {
+        v: PROTOCOL_VERSION,
+        id: '10000000-0000-4000-8000-000000000472',
+        ts: new Date().toISOString(),
+        type: 'control.future_command',
+        seq: 2,
+        payload: { experimental: true },
+      }],
+      [3, {
+        ...createEnvelope('task.approve', { approvalId: 'a1' }, { taskId: 'before-unknown', seq: 3 }),
+        v: PROTOCOL_VERSION + 1,
+      }],
+      [4, createEnvelope('task.claim', { deviceId: 'dev-1', executor: { id: 'pi' } }, { taskId: 'before-unknown', seq: 4 })],
+      [5, offer('after-unknown', 5)],
+    ]);
+    let sentUnknownConn = false;
+    let pollCount = 0;
+    const saves: number[] = [];
+    let durableCursor: number | undefined = 0;
+    const cursorStore = {
+      load: async () => durableCursor,
+      save: async (_serverUrl: string, _deviceId: string, seq: number) => {
+        durableCursor = seq;
+        saves.push(seq);
+      },
+    } as unknown as CursorStore;
+
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const nativeFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === '/byok/messages') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { messages?: Array<{ id: string }> };
+        const outcomes = (body.messages ?? []).map((message) => ({ id: message.id, outcome: 'accepted' as const }));
+        return Response.json({ accepted: outcomes.length, outcomes, ingress: TEST_ACTIVITY_INGRESS });
+      }
+      if (url.pathname === '/byok/events') {
+        pollCount += 1;
+        const cursor = Number(url.searchParams.get('cursor') ?? '0');
+        const afterSeq = Number(url.searchParams.get('afterSeq') ?? String(cursor));
+        const ordered = [...mail.entries()]
+          .filter(([seq]) => seq > afterSeq)
+          .sort(([a], [b]) => a - b);
+        const events: unknown[] = ordered.map(([, value]) => value);
+        if (!sentUnknownConn && events.length > 0) {
+          sentUnknownConn = true;
+          events.unshift({
+            v: PROTOCOL_VERSION,
+            id: '10000000-0000-4000-8000-000000000470',
+            ts: new Date().toISOString(),
+            type: 'conn.future_control',
+            payload: {},
+          });
+        }
+        const highWater = Math.max(afterSeq, ...mail.keys());
+        return Response.json({ events, cursor: highWater, ingress: TEST_ACTIVITY_INGRESS });
+      }
+      return nativeFetch(input, init);
+    }) as typeof fetch);
+
+    const received: number[] = [];
+    const manager = new ConnectionManager({
+      serverUrl: 'http://example.invalid',
+      deviceId: 'dev-1',
+      productId: 'prod-test',
+      capabilities: [],
+      harnesses: [],
+      auth,
+      cursorStore,
+      longPollRetryDelayMs: 30,
+      longPollIdleDelayMs: 10,
+      onEnvelope: async (envelope) => {
+        if (typeof envelope.seq === 'number') received.push(envelope.seq);
+      },
+    });
+    connection = manager;
+    await manager.start();
+
+    await vi.waitFor(() => expect(received).toEqual([1, 5]));
+    expect(durableCursor).toBe(1);
+
+    // A later task arriving while seqs 2..4 are held is delivered immediately via read-ahead.
+    mail.set(6, offer('later-while-held', 6));
+    await vi.waitFor(() => expect(received).toEqual([1, 5, 6]));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(durableCursor).toBe(1);
+    expect(pollCount).toBeLessThan(40);
+
+    // Once the Host withdraws the unknown/foreign/wrong-direction seqs 2..4,
+    // the next go-back page reconciles them and advances the durable cursor to 6 without re-running 5 or 6.
+    mail.delete(2);
+    mail.delete(3);
+    mail.delete(4);
+    await vi.waitFor(() => expect(durableCursor).toBe(6), { timeout: 3000 });
+    expect(received).toEqual([1, 5, 6]);
+    expect(saves).toEqual([1, 6]);
+    vi.unstubAllGlobals();
   });
 });

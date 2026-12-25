@@ -20,7 +20,7 @@ const limits: RetentionLimits = { passInspections: 128, treeScanEntries: 256, sh
 async function fixture() {
   const store = testScratchRoot();
   const config = resolveStorageConfig(store, { scratchRoot: testScratchRoot() });
-  const scratch = new ScratchRoot(config.scratchRoot, () => now); await scratch.open(store);
+  const scratch = new ScratchRoot(config.scratchRoot, () => now); await scratch.open();
   const home = new AgentHomeManager({ hostStorageRoot: testScratchRoot() });
   const binding = await home.prepare({ agentId: 'agent', profileRevision: '1' });
   await binding.lease.release();
@@ -59,11 +59,10 @@ it.each(['exec-sdk', 'exec-runtime', 'daemon-temp', 'reader-run'] as const)('%s 
   const target = id === 'exec-sdk' ? execution.sdkDir : id === 'exec-runtime' ? execution.runtimeDir : id === 'daemon-temp'
     ? path.join(f.store, 'tmp/daemon/diag-abc123') : path.join(f.home, '.byok/runs/run-large');
   await populate(target, limits.treeScanEntries);
-  let marker = 0;
   if (id === 'exec-runtime') {
-    // The release marker must predate the fixed clock by the runtime TTL; it is reclaimed with the token.
-    await execution.release(); await fs.writeFile(path.join(path.dirname(target), 'released'), old.toISOString());
-    marker = Buffer.byteLength(old.toISOString());
+    f.scratch.abandon(execution.token);
+    await fs.rm(execution.sdkDir, { recursive: true, force: true });
+    await fs.utimes(path.dirname(target), old, old);
   } else f.scratch.abandon(execution.token);
   const share = limits.shares[id];
   const exists = () => fs.lstat(target).then(() => true, () => false);
@@ -83,15 +82,16 @@ it.each(['exec-sdk', 'exec-runtime', 'daemon-temp', 'reader-run'] as const)('%s 
     expect(idle).toBeLessThanOrEqual(1);
     if (pass === 0) {
       expect(await count(target)).toBeLessThan(limits.treeScanEntries); expect(b.tally.truncated).toBe(true);
-      // Classes that age by mtime keep it across partial cleanup; exec-runtime ages by its released marker.
-      if (id !== 'exec-runtime') expect((await fs.stat(target)).mtimeMs).toBe(old.getTime());
+      // Every directory class ages by mtime and preserves it across partial cleanup.
+      const timedDir = id === 'exec-runtime' ? path.dirname(target) : target;
+      expect((await fs.stat(timedDir)).mtimeMs).toBe(old.getTime());
       await registry.close(); registry = f.createRegistry();
     }
   }
   expect(await exists()).toBe(false);
-  expect(bytes).toBe(limits.treeScanEntries + marker); expect(deleted).toBe(1);
+  expect(bytes).toBe(limits.treeScanEntries); expect(deleted).toBe(1);
 });
-it('startup makes bounded SDK progress without publishing a released marker until secrets are gone', async () => {
+it('startup makes bounded SDK progress and writes no released marker', async () => {
   const f = await fixture(), execution = await f.scratch.create(); f.scratch.abandon(execution.token);
   const files = 2 * limits.shares['exec-sdk'];
   await populate(execution.sdkDir, files);
@@ -105,7 +105,8 @@ it('startup makes bounded SDK progress without publishing a released marker unti
     try { await f.registry.sweep('exec-sdk', budget('startup').value); }
     catch (error) { expect((error as Error).message).toBe('retention_startup_incomplete'); }
   }
-  expect(await fs.readFile(marker, 'utf8')).toBe(now.toISOString());
+  expect(await fs.lstat(execution.sdkDir).then(() => true, () => false)).toBe(false);
+  expect(await fs.lstat(marker).then(() => true, () => false)).toBe(false);
 });
 it('directory classes leave the remainder of one shared pass for single-file retention', async () => {
   const f = await fixture(), execution = await f.scratch.create(); f.scratch.abandon(execution.token);

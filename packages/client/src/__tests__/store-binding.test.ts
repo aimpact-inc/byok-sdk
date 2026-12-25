@@ -13,7 +13,7 @@ import { acquirePathMutationGate, type PathMutationGate, PathMutationGateBusyErr
 import { createTestDeviceStore, InMemoryDeviceCredentialBackend } from './fixtures/device-credentials';
 import { AuthManager } from '../daemon/auth-manager';
 import { DeviceMemberKeyStore, DeviceMemberRecords } from '../daemon/device-member-custody';
-import { testDeviceCredentials, testDeviceMemberCustody } from './fixtures/credential-backend';
+import { InMemoryDeviceMemberStateStore, testDeviceCredentials, testDeviceMemberCustody } from './fixtures/credential-backend';
 import { clearDeviceEnrollment, DeviceEnrollmentClearError, inspectDeviceEnrollmentClear } from '../daemon/enrollment-clear';
 import { acquireDaemonOwner, DAEMON_OWNER_FILENAME } from '../util/daemon-owner';
 import { repairDeviceEnrollmentMetadata } from '../diagnostics/device-doctor';
@@ -267,7 +267,8 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
       const { tenantId, deviceId } = await auth.pair('pairing-code');
       const binding = { tenantId, deviceId };
       const custody = testDeviceMemberCustody(productId);
-      const unguarded = new DeviceMemberRecords(custody);
+      const stateStore = new InMemoryDeviceMemberStateStore();
+      const unguarded = new DeviceMemberRecords(custody, stateStore);
       custody.entries.set('pairing-verification', 'pending');
       if (point === 'beginKemRotation' || point === 'finishKemRotation') await unguarded.keys.loadOrCreate(binding);
       const epoch = point === 'finishKemRotation' ? (await unguarded.keys.beginKemRotation(binding)).nextKem!.epoch : 0;
@@ -280,7 +281,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
       }[point];
       const second = daemonFor(await storeConfig());
       const gate = await trackGate();
-      // Every custody operation of the write, read-back included where it has one, records the gate; its first change starts the other store's pairing.
+      // Every custody/state-store operation of the write, read-back included where it has one, records the gate; its first change starts the other store's pairing.
       const heldAt: number[] = [];
       let writing = true;
       let pairing: Promise<unknown> | undefined;
@@ -295,17 +296,30 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
           return original(...args);
         }) as never);
       }
+      for (const op of ['read', 'save', 'delete'] as const) {
+        const original = stateStore[op].bind(stateStore) as (...args: unknown[]) => Promise<unknown>;
+        vi.spyOn(stateStore, op).mockImplementation((async (...args: unknown[]) => {
+          if (writing && op !== 'read' && pairing === undefined) {
+            pairing = second.pair('pairing-code', { replaceOtherStore: true });
+            await gate.excludes(pairing);
+          }
+          if (writing) heldAt.push(gate.held);
+          return original(...args);
+        }) as never);
+      }
 
       try {
         await write();
         writing = false;
         await within(pairing!);
-        for (const entry of ['member-state', 'member-keys', 'pairing-verification']) custody.entries.set(entry, 'second store');
+        for (const entry of ['member-keys', 'pairing-verification']) custody.entries.set(entry, 'second store');
+        stateStore.value = 'second store';
         const entries = new Map(custody.entries);
 
         await expect(write()).rejects.toBeInstanceOf(DeviceStoreBindingMismatchError);
 
         expect(custody.entries).toEqual(entries);
+        expect(stateStore.value).toBe('second store');
       } finally {
         gate.restore();
       }
@@ -788,7 +802,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
 
       const credentials = testDeviceCredentials(productId);
       const members = testDeviceMemberCustody(productId);
-      for (const entry of ['pairing-verification', 'member-state', 'member-keys']) await members.replace(entry, 'test entry');
+      for (const entry of ['pairing-verification', 'member-keys']) await members.replace(entry, 'test entry');
 
       const previousServer = embeddedServer([deviceId]);
       expect(await refusal(daemonFor(config), previousServer)).toMatchObject({ reason: 'store_not_bound' });
@@ -799,7 +813,7 @@ describe('#1094 a storeDir only uses the enrollment it paired', () => {
       await expect(clearDeviceEnrollment(options)).rejects.toMatchObject({ code: 'store_not_bound' });
       await expect(inspectDeviceEnrollmentClear(options, { replaceOtherStore: true })).resolves.toEqual({ ok: true });
       expect((await credentials.read())?.deviceId).toBe(deviceId);
-      expect(members.entries.size).toBe(3);
+      expect(members.entries.size).toBe(2);
 
       await clearDeviceEnrollment(options, { replaceOtherStore: true });
       expect(await credentials.read()).toBeUndefined();

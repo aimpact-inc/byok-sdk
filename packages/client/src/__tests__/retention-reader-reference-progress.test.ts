@@ -22,7 +22,7 @@ async function fixture() {
   const store = testScratchRoot();
   const config = resolveStorageConfig(store, { scratchRoot: testScratchRoot() });
   const scratch = new ScratchRoot(config.scratchRoot, () => now);
-  await scratch.open(store);
+  await scratch.open();
   const manager = new AgentHomeManager({ hostStorageRoot: testScratchRoot() });
   const agentRef = { agentId: 'agent', profileRevision: '1' };
   const binding = await manager.prepare(agentRef);

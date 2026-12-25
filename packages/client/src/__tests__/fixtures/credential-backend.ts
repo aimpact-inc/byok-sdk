@@ -8,12 +8,20 @@ export function testDeviceCredentials(productId: string): InMemoryDeviceCredenti
   return backend;
 }
 
-/** Test-owned device member entries, one set per product as the OS provider keys them. */
+/** Test-owned device member secret entries, one set per product as the OS provider keys them. */
 export class InMemoryDeviceMemberCustody {
   readonly entries = new Map<string, string>();
   async read(entry: string): Promise<string | undefined> { return this.entries.get(entry); }
   async replace(entry: string, value: string): Promise<void> { this.entries.set(entry, value); }
   async delete(entry: string): Promise<void> { this.entries.delete(entry); }
+}
+
+/** Test-owned in-memory store for public device member state (pure unit tests). */
+export class InMemoryDeviceMemberStateStore {
+  value: string | undefined;
+  async read(): Promise<string | undefined> { return this.value; }
+  async save(value: string): Promise<void> { this.value = value; }
+  async delete(): Promise<void> { this.value = undefined; }
 }
 
 const memberCustody = new Map<string, InMemoryDeviceMemberCustody>();

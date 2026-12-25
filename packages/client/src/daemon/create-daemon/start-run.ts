@@ -66,7 +66,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       `[byok/client] previous daemon run left owned runtime process groups: recorded=${reconciliation.recorded} found=${reconciliation.found} terminated=${reconciliation.terminated} survived=${reconciliation.survived} liveWriter=${reconciliation.liveWriter}`,
     );
   }
-  await scratchRoot.open(storeDir);
+  await scratchRoot.open();
   daemonState.detachOwnedProcessGroupLedger?.();
   daemonState.detachOwnedProcessGroupLedger = attachOwnedProcessGroupLedger(ownedProcessLedger);
   // Initialization is one instance promise, including refusal. Even the

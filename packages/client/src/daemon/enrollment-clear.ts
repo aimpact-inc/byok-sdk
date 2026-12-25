@@ -5,7 +5,7 @@ import {
   type DeviceEnrollmentStatusOptions, type DeviceRecord,
 } from './store.js';
 import { DeviceStoreBindingMismatchError } from './daemon-errors.js';
-import { createDeviceCredentialStore, createDeviceMemberCustody } from './device-credential-provider.js';
+import { createDeviceCredentialStore, createDeviceMemberCustody, createDeviceMemberStateStore } from './device-credential-provider.js';
 import { DeviceMemberRecords } from './device-member-custody.js';
 import { DeviceCredentialUnknownEntryError, type DeviceCredentialBackend, type PairingAttempt } from './device-credential-store.js';
 
@@ -230,7 +230,9 @@ export async function clearDeviceEnrollment(
   // no member custody, as in a daemon built with one.
   const custody: EnrollmentCustody = {
     store,
-    memberRecords: injected === undefined ? new DeviceMemberRecords(createDeviceMemberCustody(provider)) : undefined,
+    memberRecords: injected === undefined
+      ? new DeviceMemberRecords(createDeviceMemberCustody(provider), createDeviceMemberStateStore({ storeDir: provider.storeDir }))
+      : undefined,
   };
   let lease: DaemonOwnerLease;
   try {

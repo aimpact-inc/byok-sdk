@@ -3,11 +3,14 @@ import { resetTestDeviceCredentials } from './fixtures/credential-backend';
 
 // This is the unit-suite composition root. The production provider, including
 // its native tests and fake-command tests, remains the real implementation.
+// Public member state uses the real per-store SQLite database (`member.db`).
 vi.mock('../daemon/device-credential-provider', async () => {
   const { testDeviceCredentials, testDeviceMemberCustody } = await import('./fixtures/credential-backend');
+  const { SqliteDeviceMemberStateStore } = await import('../daemon/device-member-state-store');
   return {
     createDeviceCredentialStore: ({ productId }: { productId: string }) => testDeviceCredentials(productId),
     createDeviceMemberCustody: ({ productId }: { productId: string }) => testDeviceMemberCustody(productId),
+    createDeviceMemberStateStore: ({ storeDir }: { storeDir: string }) => new SqliteDeviceMemberStateStore({ storeDir }),
   };
 });
 

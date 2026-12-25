@@ -65,6 +65,8 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
       harnesses: [],
       auth,
       cursorStore,
+      longPollRetryDelayMs: 20,
+      longPollIdleDelayMs: 20,
       onEnvelope: async (envelope) => {
         if (envelope.type !== 'task.offer') return;
         offerCallCount += 1;
@@ -131,6 +133,7 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
     connection = new ConnectionManager({ serverUrl: server.url, deviceId: record.deviceId,
       onStateChange: opens.onStateChange, onHalted: opens.onHalted,
       productId: 'test-product', capabilities: [], harnesses: [], auth, cursorStore,
+      longPollRetryDelayMs: 20, longPollIdleDelayMs: 20,
       onEnvelope: async (envelope) => {
         if (envelope.type !== 'task.offer') return;
         const n = Number(envelope.task_id);
@@ -169,6 +172,7 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
     connection = new ConnectionManager({ serverUrl: server.url, deviceId: record.deviceId,
       onStateChange: opens.onStateChange, onHalted: opens.onHalted,
       productId: 'test-product', capabilities: [], harnesses: [], auth, cursorStore,
+      longPollRetryDelayMs: 20, longPollIdleDelayMs: 20,
       onEnvelope: async e => { if (e.type === 'task.offer') effect(); },
     });
     await connection.start(); await opens.waitForOpen(connection);
@@ -200,6 +204,8 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
       harnesses: [],
       auth,
       cursorStore,
+      longPollRetryDelayMs: 20,
+      longPollIdleDelayMs: 20,
       onEnvelope: async (envelope) => {
         if (envelope.type === 'agent.content.read') {
           contentAttempts += 1;

@@ -206,7 +206,7 @@ it('releases every Pi gate in order and preserves the operation error', async ()
   const now = new Date();
   const config = resolveStorageConfig(root, { scratchRoot: testScratchRoot() });
   const scratch = new ScratchRoot(config.scratchRoot, () => now);
-  await scratch.open(root);
+  await scratch.open();
   const registry = createRetentionRegistry({ storeDir: root, config, scratch, clock: () => now, piSessionDir: sessions,
     journal: () => undefined, identity: () => undefined, preparation: () => undefined });
   const budget = { trigger: 'periodic' as const, now, available: () => true, remaining: () => 100, removed: () => {}, truncate: () => {}, report: () => {}, busy: () => {} };

@@ -83,6 +83,16 @@ export interface LongPollClientOptions {
    */
   onValidationFailedSeq?: (seq: number) => void;
   /**
+   * Observed one validated events page covering `(afterSeq, pageCursor]`.
+   * Held sequences absent from `presentSeqs` were withdrawn by the Host and
+   * no longer block cursor advancement.
+   */
+  onPageObserved?: (observation: {
+    readonly afterSeq: number;
+    readonly pageCursor: number;
+    readonly presentSeqs: ReadonlySet<number>;
+  }) => void;
+  /**
    * true while a `task.*` envelope's handler has failed
    * and hasn't yet been successfully reprocessed
    * (`ConnectionManager.stalledAtSeq`). While true, `getCursor()` stays
@@ -431,6 +441,8 @@ export class LongPollClient {
 
   private async loop(signal: AbortSignal): Promise<void> {
     let retryAttempt = 0;
+    let goBackAttempt = 0;
+    let goBackAt: number | undefined;
     let readCursor: number | undefined;
     let warnedWindowAt: number | undefined;
     while (this.running && !signal.aborted) {
@@ -457,8 +469,10 @@ export class LongPollClient {
             warnedWindowAt = ack;
             console.warn('[byok/client] mailbox read-ahead window full; acknowledgement is stalled');
           }
+          const baseMs = this.opts.retryDelayMs ?? 2000;
+          await abortableSleep(this.opts.retryDelayForAttempt?.(goBackAttempt++, baseMs) ?? baseMs, signal);
           readCursor = ack;
-          await abortableSleep(this.opts.retryDelayMs ?? 2000, signal);
+          goBackAt = undefined;
           continue;
         }
         const afterSeq = Math.max(ack, readCursor ?? ack);
@@ -531,50 +545,71 @@ export class LongPollClient {
         // flag closing that one-cycle gap.
         let hadValidationFailureThisBatch = false;
         let acceptedAnyEntry = false;
+        const presentSeqs = new Set<number>();
+        let minPresentSeq = Infinity;
         for (const raw of parsed.events) {
+          const executableSeq = extractExecutableSeq(raw);
+          if (executableSeq !== undefined) {
+            presentSeqs.add(executableSeq);
+            if (executableSeq < minPresentSeq) minPresentSeq = executableSeq;
+          }
           let envelope: Envelope;
           try {
             envelope = parseMessage(raw);
           } catch (err) {
-            const failedSeq = extractExecutableSeq(raw);
-            if (failedSeq !== undefined) {
+            if (executableSeq !== undefined) {
               hadValidationFailureThisBatch = true;
-              this.opts.onValidationFailedSeq?.(failedSeq);
-              if (!this.warnedValidationFailureSeqs.has(failedSeq)) {
+              this.opts.onValidationFailedSeq?.(executableSeq);
+              if (!this.warnedValidationFailureSeqs.has(executableSeq)) {
                 if (this.warnedValidationFailureSeqs.size > MAX_TRACKED_VALIDATION_FAILURE_WARNINGS) this.warnedValidationFailureSeqs.clear();
-                this.warnedValidationFailureSeqs.add(failedSeq);
-                console.warn(`[byok/client] long-poll: unknown or invalid executable message at seq=${failedSeq}; cursor frozen without durable disposition`, err);
+                this.warnedValidationFailureSeqs.add(executableSeq);
+                console.warn(`[byok/client] long-poll: unknown or invalid executable message at seq=${executableSeq}; cursor frozen without durable disposition`, err);
               }
             }
             continue;
           }
           if (this.opts.onEnvelope(envelope) !== false) acceptedAnyEntry = true;
         }
+        // Only reconcile missing held seqs when the server returned an authoritative
+        // non-empty page strictly above the requested `afterSeq` lower bound.
+        if (presentSeqs.size > 0 && minPresentSeq > afterSeq) {
+          this.opts.onPageObserved?.({ afterSeq, pageCursor: parsed.cursor, presentSeqs });
+        }
 
+        const stalled = Boolean(this.opts.isStalled?.() || hadValidationFailureThisBatch);
         if (parsed.events.length === 0) {
-          // At the retained head, retry from the ACK so failed handlers can
-          // recover. Reconnect likewise discards navigation, never the ACK.
-          readCursor = this.opts.getCursor() ?? 0;
           retryAttempt = 0;
           this.opts.onOperationalOutcome?.('success');
           await abortableSleep(this.opts.idleDelayMs ?? 250, signal);
         } else if (!madeReadProgress && (
-          this.opts.isStalled?.() ||
-          hadValidationFailureThisBatch ||
+          stalled ||
           (!acceptedAnyEntry && this.opts.getCursor() === cursor)
         )) {
-          // a non-empty batch while stalled (or
-          // one that just NOW triggered the stall — see
-          // `hadValidationFailureThisBatch`'s own doc comment for why that
-          // local flag is needed on top of `isStalled()`) means this cycle
-          // made no real cursor progress — apply the same backoff a failed
-          // HTTP attempt gets, instead of looping back immediately at RTT.
           this.opts.onOperationalOutcome?.('failure');
           const baseMs = this.opts.retryDelayMs ?? 2000;
           await abortableSleep(this.opts.retryDelayForAttempt?.(retryAttempt++, baseMs) ?? baseMs, signal);
         } else {
           retryAttempt = 0;
           this.opts.onOperationalOutcome?.('success');
+        }
+
+        // Keep reading ahead past held messages (unknown types or failed handlers),
+        // and periodically rewind to the durable ACK on exponential backoff to
+        // retry them or observe that the Host withdrew them.
+        if (!stalled) {
+          goBackAt = undefined;
+          goBackAttempt = 0;
+        } else {
+          const now = performance.now();
+          if (goBackAt === undefined) {
+            const baseMs = this.opts.retryDelayMs ?? 2000;
+            goBackAt = now + (this.opts.retryDelayForAttempt?.(goBackAttempt, baseMs) ?? baseMs);
+          }
+          if (now >= goBackAt) {
+            readCursor = this.opts.getCursor() ?? 0;
+            goBackAt = undefined;
+            goBackAttempt += 1;
+          }
         }
       } catch (err) {
         // Whichever phase failed has already warned (or deliberately not

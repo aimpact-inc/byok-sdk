@@ -38,7 +38,7 @@ const untimedLimits:RetentionLimits={...RETENTION_LIMITS,homeDeletionWindowMs:DA
 async function fixture(input:{max?:number;journal?:SqliteLocalTaskJournal;home?:AgentHomeManager;store?:string;budget?:StorageBudgetInput;freeBytes?:number;usageScanLimit?:number;piSessionDir?:string;agySessionStore?:string;ttlMs?:Partial<Record<ExpiringClassId,number>>;maxPassDurationMs?:number;limits?:RetentionLimits}={}) {
  const store=input.store??testScratchRoot();let time=Date.parse('2026-10-14T00:00:00.000Z');const clock=()=>new Date(time);
  const config=resolveStorageConfig(store,{scratchRoot:testScratchRoot(),retention:{maxDeletionsPerPass:input.max??256,ttlMs:input.ttlMs,maxPassDurationMs:input.maxPassDurationMs??DAY},...(input.budget?{budget:input.budget}:{})});
- const scratch=new ScratchRoot(config.scratchRoot,clock);await scratch.open(store);
+ const scratch=new ScratchRoot(config.scratchRoot,clock);await scratch.open();
  const registry=createRetentionRegistry({storeDir:store,scratch,config,clock,journal:()=>input.journal,identity:()=>identity,preparation:()=>undefined,
   ...(input.home?{home:input.home,handoffs:new AgentSessionHandoffStore()}:{}),...(input.usageScanLimit===undefined?{}:{usageScanLimit:input.usageScanLimit}),...(input.piSessionDir===undefined?{}:{piSessionDir:input.piSessionDir}),...(input.agySessionStore===undefined?{}:{agySessionStore:input.agySessionStore}),limits:input.limits??untimedLimits});
  const pressure=new StoragePressure(config.budget),failures:string[]=[];
@@ -61,18 +61,31 @@ async function terminal(journal:SqliteLocalTaskJournal,taskId:string,state:'pend
  const bytes=JSON.stringify({task_id:taskId});await journal.appendEnvelope({identity,taskId,envelopeId:taskId,seq:1,bytes,bytesHash:journalHash(bytes),receivedAt:at,opensTask:true});
  await journal.recordTerminal({taskId,terminalType:'complete',bytes,payloadHash:journalHash(bytes),truthState:state,attempt:1,recordedAt:at});
 }
-it('disposal deletes SDK secrets before receipt and runtime residue expires exactly at its TTL',async()=>{
- const f=await fixture(),s=await f.scratch.create();expect(s.token).toMatch(/^[a-f0-9]{12}$/u);expect(s.env).toEqual({TMPDIR:s.runtimeDir,TEMP:s.runtimeDir,TMP:s.runtimeDir});
+it('disposal deletes SDK secrets and execution directory immediately without a released marker; abandoned runs expire by mtime',async()=>{
+ const f=await fixture(),s=await f.scratch.create();expect(s.token).toMatch(/^[1-9][0-9]*$/u);expect(s.env).toEqual({TMPDIR:s.runtimeDir,TEMP:s.runtimeDir,TMP:s.runtimeDir});
  await fs.writeFile(path.join(s.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(s.runtimeDir,'output'),'output');
- await f.sweeper.runPass('periodic');expect(await exists(s.sdkDir)).toBe(true);await s.release();expect(await exists(s.sdkDir)).toBe(false);
- f.advance(DAY-1);await f.sweeper.runPass('periodic');expect(await exists(s.runtimeDir)).toBe(true);
- f.advance(1);await f.sweeper.runPass('periodic');expect(await exists(s.runtimeDir)).toBe(false);
+ await f.sweeper.runPass('periodic');expect(await exists(s.sdkDir)).toBe(true);await s.release();
+ expect(await exists(s.sdkDir)).toBe(false);expect(await exists(s.runtimeDir)).toBe(false);expect(await exists(path.dirname(s.sdkDir))).toBe(false);
+ const abandoned=await f.scratch.create();expect(abandoned.token).toBe('2');
+ await fs.writeFile(path.join(abandoned.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(abandoned.runtimeDir,'output'),'output');
+ f.scratch.abandon(abandoned.token);
+ f.advance(DAY-1);await f.sweeper.runPass('periodic');expect(await exists(abandoned.sdkDir)).toBe(false);expect(await exists(abandoned.runtimeDir)).toBe(true);
+ expect(await exists(path.join(path.dirname(abandoned.sdkDir),'released'))).toBe(false);
+ f.advance(1);await f.sweeper.runPass('periodic');expect(await exists(abandoned.runtimeDir)).toBe(false);
 });
-it('crash residue begins runtime TTL at restart, regardless of its old directory mtime',async()=>{
- const f=await fixture(),s=await f.scratch.create();f.scratch.abandon(s.token);f.advance(3*DAY);
- await f.sweeper.runPass('startup');expect(await exists(s.sdkDir)).toBe(false);expect(await exists(s.runtimeDir)).toBe(true);
- f.advance(DAY-1);await f.sweeper.runPass('periodic');expect(await exists(s.runtimeDir)).toBe(true);
- f.advance(1);await f.sweeper.runPass('periodic');expect(await exists(s.runtimeDir)).toBe(false);
+it('startup open clears leftover execution directories under the device lock while preserving held Grok logins',async()=>{
+ const f=await fixture(),s=await f.scratch.create(),held=await f.scratch.create();
+ await fs.writeFile(path.join(s.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(s.runtimeDir,'output'),'residue');
+ const login=path.join(held.sdkDir,'grok-home','auth.json');
+ await fs.mkdir(path.dirname(login),{mode:0o700});await fs.writeFile(login,'refreshed',{mode:0o600});
+ f.scratch.abandon(s.token);f.scratch.abandon(held.token);
+ const restart=new ScratchRoot(f.config.scratchRoot,f.clock);await restart.open();
+ expect(await exists(path.dirname(s.sdkDir))).toBe(false);
+ expect(await fs.readFile(login,'utf8')).toBe('refreshed');
+ // Subsequent creations skip the slot occupied by the preserved Grok login.
+ const next=await restart.create();expect(next.token).toBe('1');
+ const second=await restart.create();expect(second.token).toBe('3');
+ await next.release();await second.release();
 });
 it('keeps an execution holding a Grok login through release, both sweeps and a restart, reports it each pass, and reclaims it once it is gone',async()=>{
  const f=await fixture({ttlMs:{'exec-runtime':DAY}}),held=await f.scratch.create(),other=await f.scratch.create(),named=await f.scratch.create();
@@ -87,8 +100,8 @@ it('keeps an execution holding a Grok login through release, both sweeps and a r
  expect(await fs.readFile(login,'utf8')).toBe('refreshed');expect((await fs.stat(login)).mode&0o777).toBe(0o600);
  expect(await exists(path.dirname(other.sdkDir))).toBe(false);
  await f.sweeper.runPass('periodic');expect(f.failures).toHaveLength(4);
- // A daemon restart: a new owner of the same scratch root, whose startup exec-sdk sweep must prove the namespace without the login.
- const restart=new ScratchRoot(f.config.scratchRoot,f.clock);await restart.open(f.store);
+ // A daemon restart: a new owner of the same scratch root preserves the held login across startup open and sweep.
+ const restart=new ScratchRoot(f.config.scratchRoot,f.clock);await restart.open();
  const registry=createRetentionRegistry({storeDir:f.store,scratch:restart,config:f.config,clock:f.clock,journal:()=>undefined,identity:()=>identity,preparation:()=>undefined,limits:untimedLimits});
  const reported:string[]=[],sweeper=new RetentionSweeper({registry,config:f.config,clock:f.clock,pressure:new StoragePressure(),freeBytes:async()=>1_000_000_000,jitter:(_s,ms)=>ms,onFailure:(trigger,id,code,_taskId,file)=>{reported.push([trigger,id,code,file].join(':'));}});
  cleanups.push(()=>sweeper.stop(),()=>registry.close());
@@ -96,7 +109,7 @@ it('keeps an execution holding a Grok login through release, both sweeps and a r
  expect([...reported].sort()).toEqual([`startup:exec-runtime:grok_login_preserved:${login}`,`startup:exec-sdk:grok_login_preserved:${login}`]);
  expect(await fs.readFile(login,'utf8')).toBe('refreshed');expect((await fs.stat(login)).mode&0o777).toBe(0o600);
  await fs.rm(login);await f.sweeper.runPass('periodic');expect(await exists(held.sdkDir)).toBe(false);
- f.advance(2*DAY);await f.sweeper.runPass('periodic');expect(await exists(execution)).toBe(false);expect(f.failures).toHaveLength(4);
+ expect(await exists(execution)).toBe(false);expect(f.failures).toHaveLength(4);
 });
 it('cleanup failure stays typed and keeps live ownership until retry completes',async()=>{
  const f=await fixture(),s=await f.scratch.create(),original=fs.rm;
@@ -108,8 +121,8 @@ it('bounded startup refuses capability publication when any secret-bearing SDK d
  const f=await fixture({max:1}),a=await f.scratch.create(),b=await f.scratch.create();f.scratch.abandon(a.token);f.scratch.abandon(b.token);
  await expect(f.sweeper.runPass('startup')).rejects.toThrow('retention_startup_incomplete');expect(f.sweeper.snapshot().lastSweep).toMatchObject({truncated:true,failures:1});
 });
-it('external-root ownership and symlink checks preserve unrelated data',async()=>{
- const f=await fixture(),s=await f.scratch.create();await expect(new ScratchRoot(f.scratch.root).open(testScratchRoot())).rejects.toThrow(ScratchRootPathError);
+it.skipIf(process.platform==='win32')('symlink checks on scratch root and exec preserve unrelated data',async()=>{
+ const f=await fixture(),s=await f.scratch.create();
  const alias=path.join(testScratchRoot(),'alias');await fs.symlink(f.scratch.root,alias);await expect(new ScratchRoot(alias).create()).rejects.toThrow(ScratchRootPathError);
  expect(await exists(s.sdkDir)).toBe(true);await s.release();
 });
@@ -142,14 +155,16 @@ it.skipIf(process.platform==='win32')('an owned scratch root whose mode cannot b
  vi.spyOn(fs,'chmod').mockRejectedValueOnce(failure);
  await expect(new ScratchRoot(root).create()).rejects.toMatchObject({name:'SecureDirModeError',code:'secure_dir_mode',dir:root,cause:failure});
 });
-it('claims an existing store-owned tmp namespace using canonical filesystem ancestry',async()=>{
+it('opens an existing store-owned tmp namespace without touching tmp/daemon and without writing owner.json',async()=>{
  const store=testScratchRoot();
  await fs.mkdir(path.join(store,'tmp','daemon'),{recursive:true});
  await fs.writeFile(path.join(store,'tmp','daemon','diagnostic'),'protected startup artifact');
  const configuredStore=process.platform==='win32'?store.toUpperCase():store;
- const scratch=new ScratchRoot(path.join(configuredStore,'tmp'));await scratch.open(store);
+ const scratch=new ScratchRoot(path.join(configuredStore,'tmp'));await scratch.open();
  const execution=await scratch.create();await execution.release();
  expect(await fs.readFile(path.join(store,'tmp','daemon','diagnostic'),'utf8')).toBe('protected startup artifact');
+ expect(await exists(path.join(store,'tmp','owner.json'))).toBe(false);
+ expect(await exists(path.join(store,'scratch-owner.json'))).toBe(false);
 });
 it('default journal retention discovers old confirmed rows and protects unconfirmed and recovery-marked closure',async()=>{
  const store=testScratchRoot(),journal=new SqliteLocalTaskJournal({storeDir:store});cleanups.push(()=>journal.close());
@@ -259,151 +274,25 @@ it('real pinned Pi bash writes truncated output under the managed runtime direct
  const script=`import {createBashTool} from ${JSON.stringify(entry)};const result=await createBashTool(process.cwd()).execute('truncation',{command:${JSON.stringify(command)}});console.log(JSON.stringify(result.details));`;
  const {stdout}=await promisify(execFile)(process.execPath,['--input-type=module','-e',script],{env:{...process.env,...s.env},maxBuffer:1_000_000});
  const detail=JSON.parse(stdout);expect(detail.fullOutputPath.startsWith(s.runtimeDir+path.sep)).toBe(true);expect((await fs.stat(detail.fullOutputPath)).size).toBe(100_000);
- await s.release();expect(await exists(detail.fullOutputPath)).toBe(true);
+ await s.release();expect(await exists(detail.fullOutputPath)).toBe(false);
 });
-it('default scratch root leaves an application-data storeDir that is too long for runtime sockets',async()=>{
+it('default scratch root always stays under <storeDir>/tmp and fails closed past the runtime Unix socket budget (T37)',()=>{
  const short='/byok-missing-root/p',long='/byok-missing-root/Library/Application Support/Product/Local Agent/'+'a'.repeat(64)+'/device';
- expect(defaultScratchRoot(short,'darwin')).toBe('/byok-missing-root/p/tmp');expect(defaultScratchRoot(long,'win32')).toBe(path.join(long,'tmp'));
- const darwin=defaultScratchRoot(long,'darwin'),linux=defaultScratchRoot(long,'linux');
- expect(darwin).toMatch(/^\/private\/tmp\/byok-scratch-[0-9a-f]{16}$/u);expect(linux).toBe(darwin.replace('/private/tmp','/tmp'));
- expect(defaultScratchRoot(long+'/','darwin')).toBe(darwin);expect(defaultScratchRoot(long+'2','darwin')).not.toBe(darwin);
- expect(validateScratchRoot(darwin,'darwin')).toBe(darwin);expect(validateScratchRoot(linux,'linux')).toBe(linux);
+ expect(defaultScratchRoot(short,'darwin')).toBe('/byok-missing-root/p/tmp');
+ expect(defaultScratchRoot(long,'win32')).toBe(path.join(long,'tmp'));
+ expect(()=>defaultScratchRoot(long,'darwin')).toThrow(/: \d+ bytes, darwin allows at most 61;/u);
+ expect(()=>defaultScratchRoot(long,'linux')).toThrow(/: \d+ bytes, linux allows at most 65;/u);
  expect(()=>validateScratchRoot(path.join(long,'tmp'),'darwin')).toThrow(/: \d+ bytes, darwin allows at most 61;/u);
  expect(()=>validateScratchRoot('/'+'r'.repeat(65),'linux')).toThrow(/66 bytes, linux allows at most 65;/u);
  expect(validateScratchRoot('/'+'r'.repeat(64),'linux')).toBe('/'+'r'.repeat(64));
 });
-it.skipIf(process.platform==='win32')('every alias of a long store selects the same default scratch root',async()=>{
- const base=testScratchRoot(),store=path.join(base,'Application Support','Product','Local Agent','a'.repeat(64),'device'),alias=path.join(base,'alias'),longAlias=path.join(base,'a'.repeat(64));
- await fs.mkdir(store,{recursive:true});await fs.symlink(store,alias);await fs.symlink(store,longAlias);
- const expected=defaultScratchRoot(store);expect(expected).toMatch(/byok-scratch-[0-9a-f]{16}$/u);
- expect(defaultScratchRoot(alias)).toBe(expected);expect(defaultScratchRoot(longAlias)).toBe(expected);expect(defaultScratchRoot(await fs.realpath(store))).toBe(expected);
- expect(defaultScratchRoot(path.join(alias,'later'))).toBe(defaultScratchRoot(path.join(store,'later')));
-});
-it.skipIf(process.platform==='win32')('a short canonical store keeps its natural root and refuses an overlong alias',async()=>{
- const store=testScratchRoot(),alias=path.join(testScratchRoot(),'a'.repeat(64));await fs.symlink(store,alias);
- expect(defaultScratchRoot(store)).toBe(path.join(store,'tmp'));
- expect(()=>defaultScratchRoot(alias)).toThrow(/is too long for runtime Unix sockets/u);
- const shortAlias=path.join(testScratchRoot(),'alias');await fs.symlink(store,shortAlias);
- await expect(new ScratchRoot(defaultScratchRoot(shortAlias)).open(shortAlias)).rejects.toThrow(/symbolic link/u);
-});
-it.skipIf(process.platform==='win32')('restart through a long store alias reclaims the original scratch secrets and runtime residue',async()=>{
- const store=path.join(testScratchRoot(),'s'.repeat(64)),alias=path.join(testScratchRoot(),'alias');await fs.mkdir(store);await fs.symlink(store,alias);
- let time=Date.parse('2026-10-14T00:00:00Z');const clock=()=>new Date(time),config=resolveStorageConfig(store),scratch=new ScratchRoot(config.scratchRoot,clock);
- cleanups.push(()=>fs.rm(config.scratchRoot,{recursive:true,force:true}));await scratch.open(store);const execution=await scratch.create();
- await fs.writeFile(path.join(execution.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(execution.runtimeDir,'output'),'residue');scratch.abandon(execution.token);
- const restartConfig=resolveStorageConfig(alias),restart=new ScratchRoot(restartConfig.scratchRoot,clock);await restart.open(alias);
- const registry=createRetentionRegistry({storeDir:alias,scratch:restart,config:restartConfig,clock,journal:()=>undefined,identity:()=>undefined,preparation:()=>undefined});
- const sweeper=new RetentionSweeper({registry,config:restartConfig,clock,pressure:new StoragePressure(),freeBytes:async()=>1_000_000_000,jitter:(_s,ms)=>ms});cleanups.push(()=>sweeper.stop());
- expect((await sweeper.runPass('startup')).failures).toBe(0);expect(await exists(execution.sdkDir)).toBe(false);expect(await exists(execution.runtimeDir)).toBe(true);
- time+=DAY;expect((await sweeper.runPass('periodic')).failures).toBe(0);expect(await exists(execution.runtimeDir)).toBe(false);
-});
-it('a daemon store with a long path claims and uses its short default scratch root',async()=>{
- const store=path.join(testScratchRoot(),'Application Support','Product','Local Agent','a'.repeat(64),'device');await fs.mkdir(store,{recursive:true});
- const config=resolveStorageConfig(store);expect(config.scratchRoot).not.toBe(path.join(store,'tmp'));
- cleanups.push(()=>fs.rm(config.scratchRoot,{recursive:true,force:true}));
- const scratch=new ScratchRoot(config.scratchRoot);await scratch.open(store);const s=await scratch.create();
- expect(s.runtimeDir.startsWith(config.scratchRoot+path.sep)).toBe(true);await s.release();
- await new ScratchRoot(resolveStorageConfig(store).scratchRoot).open(store);
-});
-it.skipIf(process.platform==='win32')('restores lost short-root owner.json on restart and create from the store claim without losing execution residue',async()=>{
- const store=path.join(testScratchRoot(),'Application Support','Product','Local Agent','b'.repeat(64),'device');await fs.mkdir(store,{recursive:true});
- const realStore=await fs.realpath(store),clock=()=>new Date('2026-10-14T00:00:00Z');
- const config=resolveStorageConfig(store),scratch=new ScratchRoot(config.scratchRoot,clock);
- cleanups.push(()=>fs.rm(config.scratchRoot,{recursive:true,force:true}));
- await scratch.open(store);
- const claimPath=path.join(realStore,'scratch-owner.json'),ownerPath=path.join(config.scratchRoot,'owner.json');
- expect(JSON.parse(await fs.readFile(claimPath,'utf8'))).toEqual({version:1,store:realStore,root:config.scratchRoot});
- expect((await fs.lstat(claimPath)).mode&0o777).toBe(0o600);
- const released=await scratch.create(),abandoned=await scratch.create();
- await fs.writeFile(path.join(released.runtimeDir,'out'),'keep');await released.release();
- await fs.writeFile(path.join(abandoned.sdkDir,'mcp-config.json'),'secret');await fs.writeFile(path.join(abandoned.runtimeDir,'res'),'keep');scratch.abandon(abandoned.token);
- // Simulate OS temp cleanup reaping owner.json while non-empty exec/ remains.
- await fs.rm(ownerPath);
- const restart=new ScratchRoot(config.scratchRoot,clock);await restart.open(store);
- expect(JSON.parse(await fs.readFile(ownerPath,'utf8'))).toEqual({version:1,kind:'store',identity:realStore});
- const registry=createRetentionRegistry({storeDir:store,scratch:restart,config,clock,journal:()=>undefined,identity:()=>undefined,preparation:()=>undefined});
- const sweeper=new RetentionSweeper({registry,config,clock,pressure:new StoragePressure(),freeBytes:async()=>1_000_000_000,jitter:(_s,ms)=>ms});cleanups.push(()=>sweeper.stop());
- expect((await sweeper.runPass('startup')).failures).toBe(0);
- expect(await exists(abandoned.sdkDir)).toBe(false);expect(await exists(abandoned.runtimeDir)).toBe(true);expect(await exists(released.runtimeDir)).toBe(true);
- // Simulate midnight reap while the daemon is still running: next create() restores owner.json too.
- await fs.rm(ownerPath);
- const next=await restart.create();expect(JSON.parse(await fs.readFile(ownerPath,'utf8'))).toEqual({version:1,kind:'store',identity:realStore});
- await next.release();
-});
-it.skipIf(process.platform==='win32')('backfills the store claim when reopening an existing short root that still has owner.json',async()=>{
- const store=path.join(testScratchRoot(),'Application Support','Product','Local Agent','c'.repeat(64),'device');await fs.mkdir(store,{recursive:true});
- const realStore=await fs.realpath(store),config=resolveStorageConfig(store),scratch=new ScratchRoot(config.scratchRoot);
- cleanups.push(()=>fs.rm(config.scratchRoot,{recursive:true,force:true}));
- await scratch.open(store);const s=await scratch.create();await s.release();
- // Simulate an upgraded deployment that predates scratch-owner.json.
- const claimPath=path.join(realStore,'scratch-owner.json'),ownerPath=path.join(config.scratchRoot,'owner.json');
- await fs.rm(claimPath);
- await new ScratchRoot(config.scratchRoot).open(store);
- expect(JSON.parse(await fs.readFile(claimPath,'utf8'))).toEqual({version:1,store:realStore,root:config.scratchRoot});
- await fs.rm(ownerPath);
- await new ScratchRoot(config.scratchRoot).open(store);
- expect(JSON.parse(await fs.readFile(ownerPath,'utf8'))).toEqual({version:1,kind:'store',identity:realStore});
-});
-it.skipIf(process.platform==='win32')('refuses unclaimed, relocated, or non-short external roots with unowned artifacts and names the scratch root path',async()=>{
- // Unclaimed short root pre-populated before this store ever claimed it.
- const freshStore=path.join(testScratchRoot(),'Application Support','Product','Local Agent','d'.repeat(64),'device');await fs.mkdir(freshStore,{recursive:true});
- const freshConfig=resolveStorageConfig(freshStore);cleanups.push(()=>fs.rm(freshConfig.scratchRoot,{recursive:true,force:true}));
- const preexisting=path.join(freshConfig.scratchRoot,'exec','0123456789ab');await fs.mkdir(preexisting,{recursive:true});
- await expect(new ScratchRoot(freshConfig.scratchRoot).open(freshStore)).rejects.toThrow(
-  new ScratchRootPathError(`(${freshConfig.scratchRoot}) contains unowned artifacts`),
- );
- expect(await exists(path.join(freshConfig.scratchRoot,'owner.json'))).toBe(false);expect(await exists(preexisting)).toBe(true);
- // Copied/relocated store claim pointing to a different store path does not authorize recovery.
- const copiedClaim=path.join(await fs.realpath(freshStore),'scratch-owner.json');
- await fs.writeFile(copiedClaim,JSON.stringify({version:1,store:'/other/store',root:freshConfig.scratchRoot}),{mode:0o600});
- await expect(new ScratchRoot(freshConfig.scratchRoot).open(freshStore)).rejects.toThrow(
-  new ScratchRootPathError(`(${freshConfig.scratchRoot}) contains unowned artifacts`),
- );
- expect(await exists(path.join(freshConfig.scratchRoot,'owner.json'))).toBe(false);
- // Explicit non-short external scratch root stays fail-closed without owner.json.
- const explicitStore=testScratchRoot(),explicitRoot=testScratchRoot();
- const explicit=new ScratchRoot(explicitRoot);await explicit.open(explicitStore);const ex=await explicit.create();await ex.release();
- await fs.rm(path.join(explicitRoot,'owner.json'));
- await expect(new ScratchRoot(explicitRoot).open(explicitStore)).rejects.toThrow(
-  new ScratchRootPathError(`(${explicitRoot}) contains unowned artifacts`),
- );
- expect(await exists(path.join(explicitRoot,'owner.json'))).toBe(false);
- // Ownership mismatch, malformed metadata, and invalid metadata all name this.root.
- await fs.writeFile(path.join(explicitRoot,'owner.json'),'{bad');
- await expect(new ScratchRoot(explicitRoot).open(explicitStore)).rejects.toThrow(
-  new ScratchRootPathError(`(${explicitRoot}) has malformed ownership metadata`),
- );
- await fs.writeFile(path.join(explicitRoot,'owner.json'),JSON.stringify({version:1,kind:'store',identity:'/some/other/store'}));
- await expect(new ScratchRoot(explicitRoot).open(explicitStore)).rejects.toThrow(
-  new ScratchRootPathError(`(${explicitRoot}) belongs to another owner`),
- );
-});
-it.skipIf(process.platform==='win32')('short-root recovery fails closed on unknown artifacts, symlinks, foreign-owned exec, and invalid store claims',async()=>{
- const store=path.join(testScratchRoot(),'Application Support','Product','Local Agent','e'.repeat(64),'device');await fs.mkdir(store,{recursive:true});
- const realStore=await fs.realpath(store),config=resolveStorageConfig(store),scratch=new ScratchRoot(config.scratchRoot);
- cleanups.push(()=>fs.rm(config.scratchRoot,{recursive:true,force:true}));
- await scratch.open(store);const s=await scratch.create();await s.release();
- const ownerPath=path.join(config.scratchRoot,'owner.json'),execDir=path.join(config.scratchRoot,'exec'),claimPath=path.join(realStore,'scratch-owner.json');
+it.skipIf(process.platform==='win32')('startup open refuses symlinks and foreign-owned exec directories without touching targets (T37)',async()=>{
+ const store=testScratchRoot(),root=path.join(store,'tmp'),execDir=path.join(root,'exec');
  const outside=testScratchRoot();await fs.writeFile(path.join(outside,'keep'),'safe');
- // 1. Unknown file beside exec/
- await fs.rm(ownerPath);const stray=path.join(config.scratchRoot,'stray.txt');await fs.writeFile(stray,'x');
- await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
-  new ScratchRootPathError(`(${config.scratchRoot}) contains unowned artifacts`),
- );
- expect(await exists(ownerPath)).toBe(false);expect(await exists(stray)).toBe(true);await fs.rm(stray);
- // 2. Unknown non-token entry inside exec/
- const odd=path.join(execDir,'not-a-token');await fs.mkdir(odd);
- await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
-  new ScratchRootPathError(`(${config.scratchRoot}) contains unowned artifacts`),
- );
- expect(await exists(ownerPath)).toBe(false);await fs.rm(odd,{recursive:true});
- // 3. Symlink inside exec/
- const execLink=path.join(execDir,'0123456789ab');await fs.symlink(outside,execLink);
- await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
-  new ScratchRootPathError(`(${config.scratchRoot}) contains a non-directory or symbolic link`),
- );
- expect(await exists(ownerPath)).toBe(false);expect(await fs.readFile(path.join(outside,'keep'),'utf8')).toBe('safe');await fs.unlink(execLink);
- // 4. Foreign-owned exec/ is refused before chmod
+ await fs.mkdir(execDir,{recursive:true});
+ const execLink=path.join(execDir,'1');await fs.symlink(outside,execLink);
+ await expect(new ScratchRoot(root).open()).rejects.toThrow(new ScratchRootPathError(`(${root}) contains a non-directory or symbolic link`));
+ expect(await fs.readFile(path.join(outside,'keep'),'utf8')).toBe('safe');await fs.unlink(execLink);
  if (process.geteuid!==undefined) {
   const realLstat=fs.lstat.bind(fs),chmodSpy=vi.spyOn(fs,'chmod');
   const lstatSpy=vi.spyOn(fs,'lstat').mockImplementation(async(target,...rest)=>{
@@ -412,31 +301,13 @@ it.skipIf(process.platform==='win32')('short-root recovery fails closed on unkno
    return result;
   });
   try {
-   await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
-    new ScratchRootPathError(`(${config.scratchRoot}) is owned by another user`),
-   );
-   expect(chmodSpy).not.toHaveBeenCalled();expect(await exists(ownerPath)).toBe(false);
+   await expect(new ScratchRoot(root).open()).rejects.toThrow(new ScratchRootPathError(`(${execDir}) is owned by another user`));
+   expect(chmodSpy).not.toHaveBeenCalled();
   } finally { lstatSpy.mockRestore();chmodSpy.mockRestore(); }
  }
- // 5. Symlinked store claim record is refused
- const savedClaim=await fs.readFile(claimPath,'utf8');
- await fs.rm(claimPath);await fs.symlink(path.join(outside,'keep'),claimPath);
- await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
-  new ScratchRootPathError(`(${config.scratchRoot}) has invalid store ownership record at ${claimPath}`),
- );
- expect(await exists(ownerPath)).toBe(false);await fs.unlink(claimPath);
- // 6. Malformed store claim record is refused
- await fs.writeFile(claimPath,'{broken',{mode:0o600});
- await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
-  new ScratchRootPathError(`(${config.scratchRoot}) has malformed store ownership record at ${claimPath}`),
- );
- expect(await exists(ownerPath)).toBe(false);await fs.writeFile(claimPath,savedClaim,{mode:0o600});
- // 7. exec itself replaced by a symlink is refused
  await fs.rm(execDir,{recursive:true});await fs.symlink(outside,execDir);
- await expect(new ScratchRoot(config.scratchRoot).open(store)).rejects.toThrow(
-  new ScratchRootPathError(`(${config.scratchRoot}) contains a non-directory or symbolic link`),
- );
- expect(await exists(ownerPath)).toBe(false);expect(await fs.readFile(path.join(outside,'keep'),'utf8')).toBe('safe');
+ await expect(new ScratchRoot(root).open()).rejects.toThrow(new ScratchRootPathError(`(${execDir}) contains a non-directory or symbolic link`));
+ expect(await fs.readFile(path.join(outside,'keep'),'utf8')).toBe('safe');
 });
 
 it('production retention limits keep their reviewed values',()=>{
@@ -446,11 +317,11 @@ it('production retention limits keep their reviewed values',()=>{
 const limits:RetentionLimits={passInspections:128,treeScanEntries:256,shares:{'exec-runtime':64,'exec-sdk':16,'daemon-temp':16,'reader-run':16},homeDeletionWindowMs:DAY};
 // Inspections, not wall-clock time, must bound these passes: under load the 10 s
 // default pass limit ends a pass before the runtime share is spent (#2082).
-it('reclaims a released runtime larger than the runtime pass share across periodic passes', async () => {
+it('reclaims an abandoned runtime larger than the runtime pass share across periodic passes', async () => {
  const share=limits.shares['exec-runtime'],LARGE=share*3/2,f=await fixture({limits}),large=await f.scratch.create(),small=await f.scratch.create();
  await Promise.all(Array.from({length:LARGE},(_,index)=>fs.writeFile(path.join(large.runtimeDir,`empty-${index}`),'')));
  await fs.writeFile(path.join(small.runtimeDir,'small'),'small');
- await large.release();await small.release();f.advance(DAY+1);
+ f.scratch.abandon(large.token);f.scratch.abandon(small.token);f.advance(DAY+1);
  const observations=[];
  for(let pass=0;pass<5;pass++) {
   await f.sweeper.runPass('periodic');
@@ -467,57 +338,59 @@ it('reclaims a released runtime larger than the runtime pass share across period
 it('accounts partial runtime bytes and resumes after registry restart without counting partial tokens',async()=>{
  const f=await fixture(),s=await f.scratch.create();
  for(let i=0;i<12;i++)await fs.writeFile(path.join(s.runtimeDir,`file-${i}`),'abc');
- await s.release();f.advance(DAY);
- const marker=path.join(path.dirname(s.runtimeDir),'released'),released=await fs.readFile(marker,'utf8');
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
+ const target=path.dirname(s.runtimeDir),initialMtime=(await fs.stat(target)).mtimeMs;
  let deleted=0,bytes=0,steps=0;
  const budget: SweepBudget={now:f.clock(),trigger:'periodic',available:()=>++steps<=5,remaining:()=>1-deleted,removed:n=>{deleted++;bytes+=n;},truncate:()=>{},report:()=>{},busy:()=>{}};
  await f.registry.sweep('exec-runtime',budget);
  expect(deleted).toBe(0);expect(runtimeReclaimedBytes.get(budget)).toBeGreaterThan(0);expect(runtimeReclaimedBytes.get(budget)).toBeLessThan(36);
- expect(await fs.readFile(marker,'utf8')).toBe(released);
+ expect((await fs.stat(target)).mtimeMs).toBe(initialMtime);
  await f.registry.close();
  const restart=createRetentionRegistry({storeDir:f.store,scratch:f.scratch,config:f.config,clock:f.clock,journal:()=>undefined,identity:()=>identity,preparation:()=>undefined});
  cleanups.push(()=>restart.close());
  for(let pass=0;pass<20&&deleted===0;pass++){steps=0;await restart.sweep('exec-runtime',budget);}
- expect(deleted).toBe(1);expect(bytes+(runtimeReclaimedBytes.get(budget)??0)).toBe(36+Buffer.byteLength(released));expect(await exists(path.dirname(s.runtimeDir))).toBe(false);
+ expect(deleted).toBe(1);expect(bytes+(runtimeReclaimedBytes.get(budget)??0)).toBe(36);expect(await exists(target)).toBe(false);
 });
-it('rechecks release eligibility before resuming a partial runtime cleanup',async()=>{
+it('rechecks mtime eligibility before resuming a partial runtime cleanup',async()=>{
  const f=await fixture(),s=await f.scratch.create();
  for(let i=0;i<12;i++)await fs.writeFile(path.join(s.runtimeDir,`file-${i}`),'abc');
- await s.release();f.advance(DAY);
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
  let steps=0;const budget: SweepBudget={now:f.clock(),trigger:'periodic',available:()=>++steps<=5,remaining:()=>1,removed:()=>{},truncate:()=>{},report:()=>{},busy:()=>{}};
  await f.registry.sweep('exec-runtime',budget);
  const remaining=await fs.readdir(s.runtimeDir);
- await fs.writeFile(path.join(path.dirname(s.runtimeDir),'released'),f.clock().toISOString());
+ await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());
  steps=0;await f.registry.sweep('exec-runtime',budget);
  expect(await fs.readdir(s.runtimeDir)).toEqual(remaining);
 });
-it('retains release eligibility when final token removal fails and accounts its retry once',async()=>{
- const f=await fixture(),s=await f.scratch.create();await fs.writeFile(path.join(s.runtimeDir,'payload'),'abc');await s.release();f.advance(DAY);
- const target=path.dirname(s.runtimeDir),marker=path.join(target,'released'),released=await fs.readFile(marker,'utf8');
+it('retains expiry eligibility when final token removal fails and accounts its retry once',async()=>{
+ const f=await fixture(),s=await f.scratch.create();await fs.writeFile(path.join(s.runtimeDir,'payload'),'abc');
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
+ const target=path.dirname(s.runtimeDir),initialMtime=(await fs.stat(target)).mtimeMs;
  const realRemove=fs.rm.bind(fs);let refused=false;
  vi.spyOn(fs,'rm').mockImplementation(async(file,options)=>{
   if(file===target&&!refused){refused=true;throw Object.assign(new Error('synthetic refusal'),{code:'EACCES'});}
   return realRemove(file,options);
  });
  const first=await f.sweeper.runPass('periodic');expect(refused).toBe(true);expect(first.deleted).toBe(0);expect(first.bytesReclaimed).toBe(3);expect(first.failures).toBe(1);
- expect(await fs.readFile(marker,'utf8')).toBe(released);
+ expect((await fs.stat(target)).mtimeMs).toBe(initialMtime);
  let deleted=0,bytes=0;
  for(let pass=0;pass<3;pass++){const report=await f.sweeper.runPass('periodic');deleted+=report.deleted;bytes+=report.bytesReclaimed;}
- expect(deleted).toBe(1);expect(bytes).toBe(Buffer.byteLength(released));expect(await exists(target)).toBe(false);
+ expect(deleted).toBe(1);expect(bytes).toBe(0);expect(await exists(target)).toBe(false);
 });
 const runtimeBudget=(f:{clock:()=>Date},tally:{deleted:number;bytes:number}):SweepBudget=>({now:f.clock(),trigger:'periodic',available:()=>true,remaining:()=>1-tally.deleted,removed:n=>{tally.deleted++;tally.bytes+=n;},truncate:()=>{},report:()=>{},busy:()=>{}});
-it.skipIf(process.platform==='win32')('unlinks a symlink inside a released runtime without touching its target',async()=>{
+it.skipIf(process.platform==='win32')('unlinks a symlink inside an abandoned runtime without touching its target',async()=>{
  const f=await fixture(),s=await f.scratch.create(),outside=testScratchRoot(),keep=path.join(outside,'keep');
  await fs.writeFile(keep,'protected');const link=path.join(s.runtimeDir,'link');await fs.symlink(outside,link);const linkBytes=(await fs.lstat(link)).size;
- await s.release();f.advance(DAY);
- const target=path.dirname(s.runtimeDir),released=await fs.readFile(path.join(target,'released'),'utf8'),tally={deleted:0,bytes:0},budget=runtimeBudget(f,tally);
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
+ const target=path.dirname(s.runtimeDir),tally={deleted:0,bytes:0},budget=runtimeBudget(f,tally);
  await f.registry.sweep('exec-runtime',budget);
- expect(tally.deleted).toBe(1);expect((runtimeReclaimedBytes.get(budget)??0)+tally.bytes).toBe(linkBytes+Buffer.byteLength(released));
+ expect(tally.deleted).toBe(1);expect((runtimeReclaimedBytes.get(budget)??0)+tally.bytes).toBe(linkBytes);
  expect(await exists(target)).toBe(false);expect(await fs.readFile(keep,'utf8')).toBe('protected');
 });
 it('refuses whole-token removal when payload appears after the leaf walk, then removes it on retry',async()=>{
- const f=await fixture(),s=await f.scratch.create();await fs.writeFile(path.join(s.runtimeDir,'output'),'12345');await s.release();f.advance(DAY);
- const target=path.dirname(s.runtimeDir),marker=path.join(target,'released'),released=await fs.readFile(marker,'utf8'),late=path.join(target,'late');
+ const f=await fixture(),s=await f.scratch.create();await fs.writeFile(path.join(s.runtimeDir,'output'),'12345');
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
+ const target=path.dirname(s.runtimeDir),late=path.join(target,'late');
  const realOpendir=fs.opendir.bind(fs);let injected=false;
  const opendir=vi.spyOn(fs,'opendir').mockImplementation(async(directory,options)=>{
   const handle=await realOpendir(directory,options);
@@ -531,26 +404,26 @@ it('refuses whole-token removal when payload appears after the leaf walk, then r
  await expect(f.registry.sweep('exec-runtime',first)).rejects.toThrow('retention_usage_scan_limit');
  expect(injected).toBe(true);expect(rm.mock.calls.some(([file])=>file===target)).toBe(false);
  expect(runtimeReclaimedBytes.get(first)).toBe(5);expect(tally.deleted).toBe(0);
- expect(await fs.readFile(late,'utf8')).toBe('new payload');expect(await fs.readFile(marker,'utf8')).toBe(released);
+ expect(await fs.readFile(late,'utf8')).toBe('new payload');
  opendir.mockRestore();
  let retried=0;for(let pass=0;pass<3&&tally.deleted===0;pass++){const retry=runtimeBudget(f,tally);await f.registry.sweep('exec-runtime',retry);retried+=runtimeReclaimedBytes.get(retry)??0;}
- expect(tally.deleted).toBe(1);expect(retried+tally.bytes).toBe(Buffer.byteLength('new payload')+Buffer.byteLength(released));
+ expect(tally.deleted).toBe(1);expect(retried+tally.bytes).toBe(Buffer.byteLength('new payload'));
  expect(await exists(target)).toBe(false);
 });
 it('keeps bytes already removed when a later unlink fails mid-pass, then completes on retry',async()=>{
  const f=await fixture(),s=await f.scratch.create();
  for(const name of ['one','two','three'])await fs.writeFile(path.join(s.runtimeDir,name),'12345');
- await s.release();f.advance(DAY);
- const target=path.dirname(s.runtimeDir),marker=path.join(target,'released'),released=await fs.readFile(marker,'utf8');
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
+ const target=path.dirname(s.runtimeDir);
  const realUnlink=fs.unlink.bind(fs);let calls=0;
  const unlink=vi.spyOn(fs,'unlink').mockImplementation(async file=>{if(String(file).startsWith(s.runtimeDir)&&++calls===2)throw Object.assign(new Error('busy'),{code:'EBUSY'});return realUnlink(file);});
  const tally={deleted:0,bytes:0},first=runtimeBudget(f,tally);
  await expect(f.registry.sweep('exec-runtime',first)).rejects.toThrow('busy');
  expect(runtimeReclaimedBytes.get(first)).toBe(5);expect(tally.deleted).toBe(0);
- expect(await fs.readdir(s.runtimeDir)).toHaveLength(2);expect(await fs.readFile(marker,'utf8')).toBe(released);
+ expect(await fs.readdir(s.runtimeDir)).toHaveLength(2);
  unlink.mockRestore();
  let retried=0;for(let pass=0;pass<3&&tally.deleted===0;pass++){const retry=runtimeBudget(f,tally);await f.registry.sweep('exec-runtime',retry);retried+=runtimeReclaimedBytes.get(retry)??0;}
- expect(tally.deleted).toBe(1);expect(5+retried+tally.bytes).toBe(15+Buffer.byteLength(released));
+ expect(tally.deleted).toBe(1);expect(5+retried+tally.bytes).toBe(15);
  expect(await exists(target)).toBe(false);
 });
 // The backlog alone exceeds the whole pass, so only the runtime share leaves home-temp its turn.
@@ -561,7 +434,7 @@ it('a large expired runtime backlog leaves pass budget for home-temp in the same
  const f=await fixture({home,limits}),s=await f.scratch.create();
  const backlog=limits.passInspections+limits.shares['reader-run'];
  await Promise.all(Array.from({length:backlog},(_,index)=>fs.writeFile(path.join(s.runtimeDir,`empty-${index}`),'')));
- await s.release();f.advance(DAY);
+ f.scratch.abandon(s.token);await fs.rm(s.sdkDir,{recursive:true,force:true});await fs.utimes(path.dirname(s.runtimeDir),f.clock(),f.clock());f.advance(DAY);
  const report=await f.sweeper.runPass('periodic');
  expect(report.truncated).toBe(true);expect(await exists(temp)).toBe(false);
  expect((await fs.readdir(s.runtimeDir)).length).toBeGreaterThan(0);

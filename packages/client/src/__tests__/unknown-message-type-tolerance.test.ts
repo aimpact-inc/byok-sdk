@@ -459,6 +459,8 @@ describe('unknown NEW message type tolerance (M4 Phase 4 version-negotiation dri
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(received).toEqual([]);
     expect(await cursorStore.load(server.url, record.deviceId)).toBeUndefined();
+    // Persistent unknown work still occupies seq=1 on the Host when seq=2 arrives.
+    server.pushRawLongPollEvent(poison);
     server.pushLongPollEvent(createEnvelope('task.offer', { agentRef: TOLERANCE_AGENT, instruction: 'x', ...FRESH_OFFER, target: { lane: 'auto' } }, { taskId: 'known', seq: 2 }));
     await vi.waitFor(() => expect(received.some((e) => e.task_id === 'known')).toBe(true));
     expect(await cursorStore.load(server.url, record.deviceId)).toBe(0);
