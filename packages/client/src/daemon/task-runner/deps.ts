@@ -35,6 +35,22 @@ type ResolvedAgentMessageMcpBin = ResolvedAgentMemoryMcpBin;
 
 export type AcceptedOfferPayload = TaskOfferPlainPayload;
 
+export interface TaskRunnerOfferCliSkill {
+  readonly binDir: string;
+  readonly skillId: string;
+  readonly skillDir: string;
+}
+
+/** Local offer settings consumed by `TaskRunner`, independent of product-named options. */
+export interface TaskRunnerOfferOptions {
+  readonly resourceFolders?: readonly { readonly path: string; readonly access: 'read' | 'write' }[];
+  readonly mcpToolRules?: readonly import('../../tool-authorization.js').HostMcpToolRule[];
+  readonly authorizeMcpToolCall?: import('../create-daemon.js').HostMcpToolAuthorizer;
+  /** Host-installed local CLI binary and skill directories for ordinary local reader offers. */
+  readonly cliSkills?: readonly TaskRunnerOfferCliSkill[];
+  readonly nativeArtifacts?: import('../../types.js').NativeArtifactHost;
+}
+
 export interface TaskRunnerDeps {
   /** Present only when the device declared native-sessions. */
   readonly nativeSessions?: { readonly sessionDir: string };
@@ -229,7 +245,10 @@ export interface TaskRunnerDeps {
   toolAuthorization?: ToolAuthorizationResolver;
   /** `DaemonConfig.runWithoutAsking`, read once for each offer. */
   runWithoutAsking?: import('../create-daemon.js').DaemonConfig['runWithoutAsking'];
-  resolveOfferOptions?: import('../create-daemon.js').DaemonConfig['resolveOfferOptions'];
+  resolveOfferOptions?: (offer: {
+    readonly taskId: string;
+    readonly agentRef: AgentRef;
+  }) => TaskRunnerOfferOptions | undefined;
   /** Host-reserved effects runner toolsets mounted on ordinary reader offers. */
   readerToolsetDefaults?: readonly string[];
   /** One high-risk tool call observed in an `all` task; local observability only. */

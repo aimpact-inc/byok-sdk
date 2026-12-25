@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PiAdapter } from '../adapters/pi/pi-adapter';
 import type { PiRpcHostConfig } from '../bin/pi-rpc-host';
 import { ApprovalRegistry } from '../daemon/approvals';
+import { adaptDaemonOfferOptions } from '../daemon/cloudflare-cli-offer';
 import { SkillRegistry } from '../daemon/skill-registry';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
@@ -87,13 +88,15 @@ describe('TaskRunner task-scoped skills', () => {
     { reader: true, ready: true, binds: true },
     { reader: true, ready: false, binds: false },
     { reader: false, ready: true, binds: false },
-  ] as const)('projects the Host cf binding for reader=$reader and ready=$ready (binds=$binds)', async ({ reader, ready, binds }) => {
+  ] as const)('projects the Host cf binding through adaptDaemonOfferOptions for reader=$reader and ready=$ready (binds=$binds)', async ({ reader, ready, binds }) => {
     const binDir = path.join(testScratchRoot(), 'cf-bin');
     const { entry } = await fileSkill();
     const launches: PiLaunch[] = [];
     const cloudflareCli = { binDir, skillId: SKILL_ID, skillDir: path.dirname(entry) };
     const resolveOfferOptions = vi.fn(() => ready ? { cloudflareCli } : {});
-    const fixture = runnerFor([capturingPi(launches)], new SkillRegistry(), { resolveOfferOptions });
+    const fixture = runnerFor([capturingPi(launches)], new SkillRegistry(), {
+      resolveOfferOptions: adaptDaemonOfferOptions(resolveOfferOptions),
+    });
     try {
       await fixture.offer(undefined, undefined, reader, false);
       expect(resolveOfferOptions).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ taskId: TASK_ID }));
@@ -114,16 +117,35 @@ describe('TaskRunner task-scoped skills', () => {
     }
   });
 
-  it('declines a Cloudflare CLI binding whose bin directory contains multiple PATH entries', async () => {
+  it('declines a CLI skill binding whose bin directory contains multiple PATH entries', async () => {
     const { entry } = await fileSkill();
     const skillDir = path.dirname(entry);
     const binDir = [skillDir, path.join(skillDir, 'bin')].join(path.delimiter);
     const fixture = runnerFor([capturingPi([])], new SkillRegistry(), {
-      resolveOfferOptions: () => ({ cloudflareCli: { binDir, skillId: SKILL_ID, skillDir } }),
+      resolveOfferOptions: adaptDaemonOfferOptions(() => ({ cloudflareCli: { binDir, skillId: SKILL_ID, skillDir } })),
     });
     await fixture.offer(undefined, undefined, true, false);
     expect(fixture.decline()).toMatchObject({ code: 'invalid_request', retryable: false });
     expect(fixture.claims()).toHaveLength(0);
+  });
+
+  it('projects generic cliSkills directly in TaskRunner without product naming', async () => {
+    const binDir = path.join(testScratchRoot(), 'tool-bin');
+    const { entry } = await fileSkill();
+    const launches: PiLaunch[] = [];
+    const fixture = runnerFor([capturingPi(launches)], new SkillRegistry(), {
+      resolveOfferOptions: () => ({ cliSkills: [{ binDir, skillId: SKILL_ID, skillDir: path.dirname(entry) }] }),
+    });
+    try {
+      await fixture.offer(undefined, undefined, true, false);
+      expect(fixture.claims()).toHaveLength(1);
+      const [launch] = launches;
+      const pathEntries = Object.entries(launch!.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1]?.split(path.delimiter);
+      expect(pathEntries?.[0]).toBe(binDir);
+      expect(launch!.skillText).toBe(skillText('Snapshot A'));
+    } finally {
+      await fixture.cancel();
+    }
   });
 
   it('strips allowed-tools, compatibility, and metadata before projecting a local skill to a runtime', async () => {

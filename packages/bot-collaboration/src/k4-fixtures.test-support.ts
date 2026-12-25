@@ -1,4 +1,4 @@
-import type { AgentEgressPolicy } from '@byok-sdk/client';
+import type { AgentEgressPolicy } from '@byok-sdk/protocol';
 import type { ExecutionTemplate } from '@byok-sdk/server/execution-core';
 
 /**

@@ -7,6 +7,7 @@ import type { DaemonScope } from './scope.js';
 import type { StartRun } from './start-run.js';
 import type { StartLanes } from './start-lanes.js';
 import type { StartTerminals } from './start-terminals.js';
+import { adaptDaemonOfferOptions } from '../cloudflare-cli-offer.js';
 
 /**
  * The fourth stage of `runStartUnderLease` (#926), synchronous: builds the
@@ -46,7 +47,7 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
     getMcpToolsetSnapshot: () => toolsetRegistry.snapshot(),
     ...(readerToolsetDefaults === undefined ? {} : { readerToolsetDefaults }),
     recordMcpToolsetObservedTools: (...args) => toolsetRegistry.recordObservedTools(...args),
-    resolveOfferOptions: config.resolveOfferOptions,
+    resolveOfferOptions: adaptDaemonOfferOptions(config.resolveOfferOptions),
     runWithoutAsking: config.runWithoutAsking,
     getSkillSnapshot: () => skillRegistry.snapshot(),
     // The prepared-Execution lane, present only on a daemon whose input

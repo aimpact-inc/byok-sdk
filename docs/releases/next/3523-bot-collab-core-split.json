@@ -1,0 +1,16 @@
+[
+  {
+    "id": "bot-collaboration-decoupled-client-and-host-model-profile",
+    "impact": "additive",
+    "summary": "@byok-sdk/bot-collaboration drops @byok-sdk/client type and runtime imports outside the ./personal-host and ./testing/host composition entries by defining equivalent structural shapes for BotRuntimeAccess, BotPersonaProjectionContext, createBotPersonaProjection, and CollaborationState quota reads, and adds optional Host-supplied BotExecutionTemplate.modelProfile backed by the shared @byok-sdk/protocol mergeModelProfileBase helper so Hosts can classify models without the built-in catalog (#3523).",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3523",
+    "items": [
+      "export:@byok-sdk/bot-collaboration#BotExecutionTemplate",
+      "export:@byok-sdk/bot-collaboration#BotPersonaProjectionContext",
+      "export:@byok-sdk/bot-collaboration#createBotPersonaProjection",
+      "export:@byok-sdk/bot-collaboration/host-kit#CollaborationState",
+      "export:@byok-sdk/protocol#ModelProfileBase",
+      "export:@byok-sdk/protocol#mergeModelProfileBase"
+    ]
+  }
+]

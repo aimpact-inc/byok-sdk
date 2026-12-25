@@ -33,7 +33,7 @@ export const homes = {
       'sealed-payload.ts', 'sealed-split-table.ts', 'steer-refusal.ts', 'terminal-projection.ts', 'version.ts', 'wire-additions.ts',
     ],
     host: ['extension-preview.ts'],
-    'bot-collaboration': ['dream.ts', 'handoff-pack.ts'],
+    'bot-collaboration': ['dream.ts', 'handoff-pack.ts', 'model-profile-merge.ts'],
     product: ['model-profiles.ts', 'report-layout-surface.ts', 'report-layout-testing.ts', 'report-layout.ts', 'watch.ts'],
   },
   keys: {
@@ -136,6 +136,8 @@ export const homes = {
   },
   'bot-collaboration': {
     'bot-collaboration': [''],
+    cli: ['personal-host-device.ts'],
+    product: ['personal-host.ts'],
     checks: ['submit-result-measurement/'],
   },
   'market-data': {

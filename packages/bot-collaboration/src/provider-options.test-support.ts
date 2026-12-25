@@ -1,5 +1,11 @@
-import { stubRuntimeDescriptor } from '@byok-sdk/client/testing';
 import type { BotOptions } from './host.js';
+
+const stubRuntimeDescriptor = {
+  id: 'pi',
+  coordinator: 'prompt-only' as const,
+  readerResourceFolders: true,
+  capabilities: { resume: true },
+} as const;
 
 /** A qualified local mock runtime, with test-only model classification supplied by the owner. */
 export function testProviderOptions(coordinator = 'default', keys = [coordinator]): Pick<BotOptions, 'providers' | 'runtime'> {

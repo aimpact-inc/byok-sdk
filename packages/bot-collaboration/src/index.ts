@@ -1,5 +1,5 @@
 // The `.` entry: the L Host (BotCollaboration), its ledger options and compaction veto, the daemon side of the persona
-// projection and the team snapshot validator. Node only: persona.ts loads @byok-sdk/client.
+// projection and the team snapshot validator. Node only: host.ts and store-compatibility.ts use Node I/O.
 export { inspectLedger } from './store-compatibility.js';
 export { BotCollaboration } from './host.js';
 export { botCompactVeto, botLedgerOptions } from './compaction.js';

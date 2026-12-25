@@ -213,11 +213,11 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     if (admissionWithdrawn()) return undefined;
   }
   const env: Record<string, string> = { ...runtimeEnv, ...scratch.env };
-  const cfDir = localOptions.cloudflareCli?.binDir;
-  if (cfDir !== undefined) {
+  if (localOptions.cliSkills.length > 0) {
     const pathKey = process.platform === 'win32'
       ? Object.keys(env).find(name => name.toUpperCase() === 'PATH') ?? 'PATH' : 'PATH';
-    env[pathKey] = env[pathKey] ? `${cfDir}${path.delimiter}${env[pathKey]}` : cfDir;
+    const prefix = localOptions.cliSkills.map(entry => entry.binDir).join(path.delimiter);
+    env[pathKey] = env[pathKey] ? `${prefix}${path.delimiter}${env[pathKey]}` : prefix;
   }
   const mcpEnv = pick.adapter.projectMcpEnvironment?.(env) ?? env;
   if (resolvedMcp?.ok && resolvedMcp.taskContextServers.size > 0 && this['deps'].prepareHostTaskContext) {
