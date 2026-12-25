@@ -247,7 +247,7 @@ describe('@byok-sdk/bot-collaboration/testing and ./testing/host entry closures'
 });
 
 describe('repository consumers of @byok-sdk/bot-collaboration/testing and ./testing/host', () => {
-  const generated = /^(CHANGELOG\.md|api-surface\/|docs\/api-surface\.md|docs\/changelog\.d\/|docs\/releases\/|docs\/researches\/|packages\/client\/upgrade-history\/|packages\/client\/upgrade-manifest\.json$|scripts\/release\/upgrade-manifest\/)/;
+  const generated = /^(CHANGELOG\.md|api-surface\/|docs\/api-surface\.md|docs\/changelog\.d\/|docs\/releases\/|docs\/researches\/|packages\/client\/upgrade-history\/|packages\/client\/upgrade-manifest\.json$|scripts\/api-surface\/public-name-map\.tsv$|scripts\/release\/upgrade-manifest\/)/;
   const codeExtension = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
   interface AcornToken {
