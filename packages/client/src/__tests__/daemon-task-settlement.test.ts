@@ -1200,5 +1200,111 @@ describe('Daemon.whenTaskSettled', () => {
         db.close();
       }
     });
+
+    it('D5B-GK-010: persisted ending(cancelled) takes precedence over required-reply-result-missing-accepted on restart for both plain and sealed tasks', async () => {
+      const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-d5b-gk-010-'));
+      const adapter1 = new StubRuntimeAdapter();
+      const d1 = build(adapter1, storeDir);
+      const paired = await d1.pair('pairing-code');
+      await d1.stop();
+      daemon = undefined;
+
+      const deviceRecord = JSON.parse(await fs.readFile(path.join(storeDir, 'device.json'), 'utf8')) as {
+        tenantId: string;
+        deviceId: string;
+      };
+      const journal = new SqliteLocalTaskJournal({ storeDir });
+      const identity = { tenantId: deviceRecord.tenantId, productId: 'test-product-settlement', deviceId: paired.deviceId };
+      const now = new Date().toISOString();
+      const agentRef = freshTestAgentRef();
+      const plainTaskId = 'task-d5b-gk-010-plain-cancel';
+      const sealedTaskId = 'task-d5b-gk-010-sealed-cancel';
+      const requiredResult = {
+        mode: 'result-document' as const,
+        contract: 'outcome.v1',
+        schema: {
+          type: 'object',
+          required: ['ok'],
+          properties: { ok: { type: 'boolean' } },
+          additionalProperties: false,
+        } as const,
+      };
+      const requiredMessage = {
+        mode: 'required' as const,
+        contract: 'chat.v1',
+        contentType: 'text/markdown' as const,
+        maxBytes: 1000,
+      };
+      try {
+        for (const [seq, taskId, sealsOutput] of [
+          [1, plainTaskId, false],
+          [2, sealedTaskId, true],
+        ] as const) {
+          const offerEnv = createEnvelope('task.offer', {
+            target: { lane: 'auto' },
+            agentRef,
+            instruction: 'work',
+            messageEgress: requiredMessage,
+            terminalProjection: requiredResult,
+            ...(sealsOutput ? { sealing: { scopeId: 'scope-gk-010', epoch: 1, categories: ['task-output'] as Array<'task-output'> } } : {}),
+            ...FRESH_OFFER,
+          }, { taskId, seq });
+          const offerBytes = encodeEnvelope(offerEnv);
+          await journal.appendEnvelope({
+            identity,
+            envelopeId: offerEnv.id,
+            taskId,
+            seq,
+            bytes: offerBytes,
+            bytesHash: journalHash(offerBytes),
+            receivedAt: now,
+            opensTask: true,
+          });
+          await journal.recordAdmission({ taskId, admitted: true, claimedRuntime: 'pi', decidedAt: now });
+          await journal.recordTransition({
+            transitionId: `tx-${taskId}`,
+            taskId,
+            to: 'required-reply-result-missing-accepted',
+            occurredAt: now,
+          });
+          await journal.recordDeviceExecution(
+            taskId,
+            encodePersistedDeviceExecution(
+              {
+                offer: createDeviceOffer(taskId, { sealsInput: false, sealsOutput }),
+                phase: {
+                  phase: 'ending',
+                  executor: 'pi',
+                  report: { kind: 'cancelled' },
+                  sealed: false,
+                  open: 'worker_and_answer',
+                },
+                said: null,
+              },
+              { cancelReason: 'SECRET_CANCEL_BEATS_RESULT_FAILURE' },
+            ),
+            now,
+          );
+        }
+      } finally {
+        await journal.close();
+      }
+
+      const adapter2 = new StubRuntimeAdapter();
+      const d2 = build(adapter2, storeDir);
+      await d2.start();
+      const plainRecovered = await server.waitFor((e) => e.task_id === plainTaskId && ['task.cancelled', 'task.fail', 'task.complete'].includes(e.type));
+      const sealedRecovered = await server.waitFor((e) => e.task_id === sealedTaskId && ['task.cancelled', 'task.fail', 'task.complete'].includes(e.type));
+
+      expect(plainRecovered.type).toBe('task.cancelled');
+      expect(plainRecovered.payload).toMatchObject({ reason: 'SECRET_CANCEL_BEATS_RESULT_FAILURE' });
+      expect(sealedRecovered.type).toBe('task.cancelled');
+      expect((sealedRecovered.payload as { reason?: unknown }).reason).toBeUndefined();
+      expect(JSON.stringify(sealedRecovered)).not.toContain('SECRET_CANCEL_BEATS_RESULT_FAILURE');
+      expect(isSealedTaskPlainOutput(sealedRecovered.type, sealedRecovered.payload as Record<string, unknown>, ['task-output'])).toBe(true);
+      expect(server.received.filter((e) => [plainTaskId, sealedTaskId].includes(e.task_id ?? '') && e.type === 'task.fail')).toHaveLength(0);
+      expect(server.received.filter((e) => [plainTaskId, sealedTaskId].includes(e.task_id ?? '') && e.type === 'agent.message.publish')).toHaveLength(0);
+      expect(adapter2.startCalls).toHaveLength(0);
+    });
   });
 });

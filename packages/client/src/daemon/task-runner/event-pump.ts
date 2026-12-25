@@ -222,11 +222,25 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
   if (outcome.failure !== undefined) active.resultReplyFailure = outcome.failure;
   if (!canPublishAgentMessage(ctx, active)) return;
   let failureRecorded = false;
-  const recordFailure = async (): Promise<void> => {
-    if (outcome.failure === undefined || failureRecorded) return;
-    if (ctx.deps.recordResultReplyFailure === undefined) throw new Error('required reply result failure has no durable intent writer');
-    await ctx.deps.recordResultReplyFailure(active.taskId, outcome.failure);
-    failureRecorded = true;
+  let inFlightRecordFailure: Promise<void> | undefined;
+  const recordFailure = (): Promise<void> => {
+    if (outcome.failure === undefined || failureRecorded) return Promise.resolve();
+    if (inFlightRecordFailure !== undefined) return inFlightRecordFailure;
+    if (ctx.deps.recordResultReplyFailure === undefined) {
+      return Promise.reject(new Error('required reply result failure has no durable intent writer'));
+    }
+    const attempt = ctx.deps.recordResultReplyFailure(active.taskId, outcome.failure).then(
+      () => {
+        failureRecorded = true;
+        inFlightRecordFailure = undefined;
+      },
+      (error: unknown) => {
+        inFlightRecordFailure = undefined;
+        throw error;
+      },
+    );
+    inFlightRecordFailure = attempt;
+    return attempt;
   };
   const beforePersistFailure = outcome.failure === undefined ? undefined : recordFailure;
   if (active.messageRequirement !== undefined && !taskMessageAccepted(ctx, active.taskId)) {

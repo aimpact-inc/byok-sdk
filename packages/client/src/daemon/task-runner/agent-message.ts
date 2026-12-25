@@ -8,7 +8,7 @@ import { AgentMessageOutbox, type AgentMessageOutboxRecord } from '../agent-mess
 import { sameAgentRef } from '../agent-ref-equality.js';
 import type { AgentResultDescribeParams, AgentResultDescribeResult, AgentResultSubmitParams, AgentResultSubmitResult } from '../control-protocol.js';
 import { revokeAgentMessageContext, revokeAgentResultContext, type TaskRunnerContext } from './context.js';
-import { fail, settleSemanticTerminal, successfulCompletionPlan } from './finish.js';
+import { fail, retryPendingSemanticTerminal, settleSemanticTerminal, successfulCompletionPlan } from './finish.js';
 import { agentMessageSealing, pendingCancelBeforeActive, taskMessageSendAttempted, taskTearingDown, type ActiveTask } from './support.js';
 
 function sortedResultJson(value: unknown): string {
@@ -352,6 +352,10 @@ export async function handleAgentMessageDisposition(ctx: TaskRunnerContext, task
   if (completion.failureReason !== undefined) {
     // An accepted message whose staged result failed still fails the task; the
     // gate never turns that into a successful completion.
+    if (active.pendingSemanticTerminal !== undefined) {
+      await retryPendingSemanticTerminal(ctx, active);
+      return;
+    }
     if (completion.beforeFail !== undefined) await completion.beforeFail();
     await fail(ctx, taskId, completion.failureReason, false);
     return;

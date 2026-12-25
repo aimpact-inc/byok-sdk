@@ -285,7 +285,11 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       || payload.terminalProjection?.mode !== 'result-document' || typeof payload.terminalProjection.contract !== 'string')) {
       throw new Error('durable result-reply failure does not match its original offer');
     }
-    if (resultFailure) { resultReplyRecoveryTasks.set(task.taskId, { agentRef: payload.agentRef!, contract: payload.messageEgress!.contract! }); continue; }
+    const persistedCancelled = hasPersistedEnding && executionReport(persisted.execution)?.kind === 'cancelled';
+    if (resultFailure && !persistedCancelled) {
+      resultReplyRecoveryTasks.set(task.taskId, { agentRef: payload.agentRef!, contract: payload.messageEgress!.contract! });
+      continue;
+    }
     // Drive startup recovery through pure `decideDevice(..., { kind: 'recover' })`
     // using the durably persisted `DeviceExecution` snapshot when available.
     // A `claiming` snapshot with `localState === 'received'` means admission

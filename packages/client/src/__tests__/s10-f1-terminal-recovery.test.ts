@@ -1300,6 +1300,94 @@ it('D5B-GK-008: explicit retryTerminalFinalization and disposition replay reject
   }
 });
 
+it('D5B-GK-011: retained failure disposition replay coalesces in-flight recordResultReplyFailure without concurrent duplicate marker calls', async () => {
+  const REQUIRED_OUTCOME = {
+    type: 'object',
+    required: ['ok'],
+    properties: { ok: { type: 'boolean' } },
+    additionalProperties: false,
+  } as const;
+  let failDecidedOnce = true;
+  let markerCalls = 0;
+  let inFlightMarkers = 0;
+  let maxConcurrentMarkers = 0;
+  const markerEntered = deferred();
+  const markerRelease = deferred();
+  const h = await cancellationFixture({
+    agentResultMcpBin: { command: process.execPath, args: ['/sdk/byok-agent-result-mcp.js'] },
+    agentResultMcpPreflight: async () => {},
+    recordResultReplyFailure: async () => {
+      markerCalls += 1;
+      inFlightMarkers += 1;
+      maxConcurrentMarkers = Math.max(maxConcurrentMarkers, inFlightMarkers);
+      markerEntered.resolve();
+      try {
+        await markerRelease.promise;
+      } finally {
+        inFlightMarkers -= 1;
+      }
+    },
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'message_decided' && failDecidedOnce) {
+        failDecidedOnce = false;
+        throw new Error('message_decided persist failed');
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+      messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+      terminalProjection: { mode: 'result-document', contract: 'outcome.v1', schema: REQUIRED_OUTCOME },
+    }, { taskId: TASK, seq: 1 }));
+    const token = reservedMcpToken(h.adapter.startCalls[0]!.ctx.mcpServers!.byokagentmessage);
+    const published = await h.runner.publishAgentMessage({ contextToken: token, body: 'tool reply without result' });
+    await vi.waitFor(() => expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1));
+    const pub = h.sent.find((e) => e.type === 'agent.message.publish')!;
+    const pubPayload = pub.payload as { cursor: number; sessionRef: string; contentHash: string };
+    const disp = createEnvelope('agent.message.disposition', {
+      agentRef: AGENT,
+      sessionRef: pubPayload.sessionRef,
+      contract: 'chat.v1',
+      messageId: published.messageId,
+      cursor: pubPayload.cursor,
+      contentHash: pubPayload.contentHash,
+      receiptId: '00000000-0000-4000-8000-000000000211',
+      outcome: 'accepted',
+    }, { taskId: TASK, seq: 2 });
+
+    // Retain `acceptedMessageDisposition` by failing `message_decided` persist once.
+    await expect(h.runner.handleEnvelope(disp)).rejects.toThrow('message_decided persist failed');
+
+    // `turn_end` commits `message_decided`, then suspends inside `recordResultReplyFailure`.
+    h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await markerEntered.promise;
+
+    // Replay disposition while `recordResultReplyFailure` is still in flight -> must coalesce onto the same attempt!
+    const replayPromise = h.runner.handleEnvelope(disp);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(markerCalls).toBe(1);
+    expect(maxConcurrentMarkers).toBe(1);
+
+    markerRelease.resolve();
+    await replayPromise;
+    await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1), { timeout: 3_000 });
+    expect(markerCalls).toBe(1);
+    expect(maxConcurrentMarkers).toBe(1);
+    expect(terminals(h.sent)[0]).toMatchObject({
+      type: 'task.fail',
+      payload: { reason: expect.stringMatching(/^result_not_submitted:/), retryable: false },
+    });
+    await vi.waitFor(() => expect(h.runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+  } finally {
+    failDecidedOnce = false;
+    markerRelease.resolve();
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
 it('#529-1: worker_stopped persist failure inside commit retry marks workerStoppedFailed, clears expectRelease, and succeeds on next retry', async () => {
   let failCommitOnce = true;
   let failWorkerStoppedOnce = true;
