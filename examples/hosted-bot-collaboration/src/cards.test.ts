@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FrozenInput } from '@byok-sdk/server/execution-core';
-import { CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
+import { allowStoredStandingRule, CARD_APPROVAL_START_MS, confirmableActionDigest, CONNECTOR_OUTCOME_UNKNOWN, revokeStoredStandingRule } from '@byok-sdk/bot-collaboration/rules';
 import { type CardCallSubject, cardCallVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { storedKey } from './layout';
 import { vectorClock } from './memory-subject.test-support';
@@ -154,5 +154,80 @@ describe.skipIf(POSTGRES_URL === undefined)('H card runs on real Postgres (ADR-0
   it('refuses a connector start timeout that is not a positive integer', () => {
     for (const bad of [0, -1, 1.5, Number.NaN]) expect(() => sender({ connectorStartTimeoutMs: bad })).toThrow('Invalid connector start timeout');
     expect(() => sender({ connectorStartTimeoutMs: 1 })).not.toThrow();
+  });
+
+  it('GK4B-007 & GK4B-008: claimCard enforces B-2 authorization fail-closed on Postgres (revoked rule, stopped bot, 24h expiry, changed digest/target)', async () => {
+    const draftV1 = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['text'],
+      properties: { text: { type: 'string', minLength: 1, maxLength: 1000 } },
+    } as const;
+    const draftV2 = { ...draftV1, properties: { text: { type: 'string', minLength: 1, maxLength: 250 } } };
+    const targetA = { target: 'connection' as const, id: 'conn-a', label: 'A' };
+    const targetB = { target: 'connection' as const, id: 'conn-b', label: 'B' };
+    const digestA = confirmableActionDigest({ action: 'send_message', draft: draftV1 });
+    const offerA = outcomeOffer({ confirmable: [{ action: 'send_message', draft: draftV1, runDeadlineMs: 30_000, target: targetA }] });
+
+    // 1. Revoked standing rule -> settles as not_run (rule_revoked), settles outbox card row, never starts connector.
+    {
+      const h = await confirmed();
+      await store().seed(h.subject.scope, state => {
+        const rule = allowStoredStandingRule(state, {
+          owner: 'owner', scope: { scope: 'bot', botId: 'main' }, action: 'send_message', actionDigest: digestA, target: targetA, now: VECTOR_NOW,
+        });
+        state.cards.c1!.confirmedBy = 'rule';
+        state.cards.c1!.confirmedRuleId = rule.id;
+        state.cards.c1!.actionDigest = digestA;
+        state.cards.c1!.target = targetA;
+        revokeStoredStandingRule(state, rule.id, VECTOR_NOW + 1);
+      });
+      let calls = 0;
+      const res = await sender({ offer: offerA, connector: { start: () => { calls++; } } }).run();
+      expect(res).toEqual({ steps: 1, failed: [] });
+      expect(calls).toBe(0);
+      expect(await h.card()).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'rule_revoked' } });
+      expect((await h.row())[0]?.settled_at).not.toBeNull();
+    }
+
+    // 2. Suspended bot -> not_run (bot_stopped).
+    {
+      const h = await confirmed();
+      await store().seed(h.subject.scope, state => { state.team.bots.main!.participation = 'suspended'; });
+      const claim = await store().claimCard(h.subject.scope, 'c1', outcomeOffer({}), () => VECTOR_NOW + 1);
+      expect(claim).toEqual({ kind: 'none', changed: true });
+      expect(await h.card()).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'bot_stopped' } });
+    }
+
+    // 3. Approval older than 24h -> not_run (too_late).
+    {
+      const h = await confirmed();
+      const claim = await store().claimCard(h.subject.scope, 'c1', outcomeOffer({}), () => VECTOR_NOW + CARD_APPROVAL_START_MS);
+      expect(claim).toEqual({ kind: 'none', changed: true });
+      expect(await h.card()).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'too_late' } });
+    }
+
+    // 4. Changed contract digest -> not_run (contract_changed).
+    {
+      const h = await confirmed();
+      await store().seed(h.subject.scope, state => { state.cards.c1!.actionDigest = digestA; });
+      const offerV2 = outcomeOffer({ confirmable: [{ action: 'send_message', draft: draftV2, runDeadlineMs: 30_000 }] });
+      const claim = await store().claimCard(h.subject.scope, 'c1', offerV2, () => VECTOR_NOW + 1);
+      expect(claim).toEqual({ kind: 'none', changed: true });
+      expect(await h.card()).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'contract_changed' } });
+    }
+
+    // 5. Changed account target -> not_run (contract_changed).
+    {
+      const h = await confirmed();
+      await store().seed(h.subject.scope, state => {
+        state.cards.c1!.actionDigest = digestA;
+        state.cards.c1!.target = targetA;
+      });
+      const offerB = outcomeOffer({ confirmable: [{ action: 'send_message', draft: draftV1, runDeadlineMs: 30_000, target: targetB }] });
+      const claim = await store().claimCard(h.subject.scope, 'c1', offerB, () => VECTOR_NOW + 1);
+      expect(claim).toEqual({ kind: 'none', changed: true });
+      expect(await h.card()).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'contract_changed' } });
+    }
   });
 });

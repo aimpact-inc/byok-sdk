@@ -304,7 +304,7 @@ export async function decideFinish(client: PoolClient, scope: string, intentKey:
   const envelope = terminal.envelope;
   if (envelope.task_id !== row.task_id) throw new Error('Terminal identity conflict');
   let conclusion: Conclusion, outbox: OutboxIntent[] = [];
-  const { manage, resolveProvider, rootBudget, ...given } = ports, now = given.now();
+  const { manage, resolveProvider, resolveCardContract, rootBudget, ...given } = ports, now = given.now();
   // The published values of this commit, so a conflict with a stored projection row is refused below as the outcome's own.
   // Each is a copy taken at the call, as the store stages it, so a later change to the caller's object cannot hide a conflict.
   const published = new Map<string, Json>();
@@ -328,10 +328,13 @@ export async function decideFinish(client: PoolClient, scope: string, intentKey:
       try {
         result = await commitStored(client, scope, state, { scope, commandId: row.task_id,
           command: { kind: 'outcome', turnId, taskId: row.task_id, document: document as Json } },
-        { ...base, outcome: botOutcomePorts({ taskId: row.task_id, routines: hostedRoutineCommands(slice, now),
-          manage: manage(row.task_id),
-          ...(resolveProvider ? { resolveProvider } : {}),
-          ...(rootBudget ? { rootBudget } : {}) }) }, channel, threadLink);
+        { ...base, outcome: {
+          ...botOutcomePorts({ taskId: row.task_id, routines: hostedRoutineCommands(slice, now),
+            manage: manage(row.task_id),
+            ...(resolveProvider ? { resolveProvider } : {}),
+            ...(rootBudget ? { rootBudget } : {}) }),
+          ...(resolveCardContract ? { resolveCardContract } : {}),
+        } }, channel, threadLink);
       } catch (cause) {
         throw outcomeFailure(intentKey, cause);
       }

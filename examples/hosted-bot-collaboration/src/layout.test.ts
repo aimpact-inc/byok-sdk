@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { botCollaborationRowCodec, type CollaborationState, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId, type CommandRecord } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration } from '@byok-sdk/bot-collaboration/testing';
+import { DDL } from './ddl';
 import { encodeCollaborationRows, idOf, storedKey } from './layout';
 
 /** A state with each mapped map and list, optional fields in a late order, and ids that JavaScript orders itself. */
@@ -102,5 +105,48 @@ describe('H row codec layout (#3524 Step 4b)', () => {
     const state = rich() as CollaborationState & { history?: string[] };
     state.history = Array.from({ length: 1000 }, (_, index) => `entry ${index}`);
     expect(() => encodeCollaborationRows(state)).toThrow('K8 collaboration frame is too large');
+  });
+
+  it('GK4B-017: hosted Step 4 table and index DDL stays in exact parity with deploy/sql/0001_schema.sql', () => {
+    const canonicalPath = fileURLToPath(new URL('../../../deploy/sql/0001_schema.sql', import.meta.url));
+    const canonicalSql = readFileSync(canonicalPath, 'utf8');
+    const step4Start = canonicalSql.indexOf('CREATE TABLE runs');
+    expect(step4Start).toBeGreaterThan(0);
+
+    const normalizeSql = (sql: string): string[] =>
+      sql
+        .replace(/--[^\n]*/g, '')
+        .split(';')
+        .map(stmt =>
+          stmt
+            .replace(/\bIF NOT EXISTS\b/gi, '')
+            .replace(/\s+/g, ' ')
+            .replace(/\(\s+/g, '(')
+            .replace(/\s+\)/g, ')')
+            .replace(/WHERE\s*\(([^()]+)\)/gi, 'WHERE $1')
+            .trim(),
+        )
+        .filter(Boolean);
+
+    const canonicalStmts = normalizeSql(canonicalSql.slice(step4Start));
+    // Cloud-dataplane-only notification trigger is intentionally excluded from standalone hosted collaboration DDL.
+    const expectedTrigger = canonicalStmts.filter(s => s.startsWith('CREATE TRIGGER task_events_wake'));
+    expect(expectedTrigger).toHaveLength(1);
+    const canonicalStep4 = canonicalStmts.filter(s => !s.startsWith('CREATE TRIGGER task_events_wake'));
+
+    const step4Names = new Set([
+      'runs', 'queued_runs', 'waking_runs', 'ended_runs',
+      'requests',
+      'queues', 'held_queues',
+      'extension_rows', 'waking_rows',
+      'extension_places', 'places_of_rows',
+      'actions', 'waking_actions',
+    ]);
+    const hostedStep4 = normalizeSql(DDL).filter(stmt => {
+      const m = /^CREATE\s+(?:UNIQUE\s+)?(?:TABLE|INDEX)\s+(\w+)/i.exec(stmt);
+      return m !== null && step4Names.has(m[1]!);
+    });
+
+    expect(hostedStep4).toEqual(canonicalStep4);
   });
 });

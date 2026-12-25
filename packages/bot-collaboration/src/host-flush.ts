@@ -11,10 +11,10 @@ import {
 } from '@byok-sdk/server/execution-core';
 import { json, turnForIntent } from './rules/turn.js';
 import { inactive } from './rules/team.js';
-import { applyStandingRule, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET } from './rules/standing-rules.js';
+import { applyStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET } from './rules/standing-rules.js';
 import { stateOf, type Card, type CollaborationState, type Turn } from './model.js';
 import type { ThreadRuntimeFacts } from './rules/threads.js';
-import type { CheckedOffer } from './schema.js';
+import { confirmableSpecOf, outcomeOffer, type CheckedOffer } from './schema.js';
 import {
   cardRunning,
   CONNECTOR_OUTCOME_UNKNOWN,
@@ -223,7 +223,8 @@ export async function findHostUnknownCards(ctx: HostFlushContext, ledger?: Ledge
       const state = stateOf(s.application);
       const live = state.cards[card.id];
       const ok = recordCardLaterOutcome(live, learned!, ctx.now());
-      if (ok && live) project(s, `card:${live.id}:confirmed`, json(live));
+      // GK4B-009: distinct deterministic projection id (`:learned`) so late `find` never collides with `:confirmed`.
+      if (ok && live) project(s, `card:${live.id}:learned`, json(live));
       return ok;
     });
     if (recorded) touched = true;
@@ -236,7 +237,18 @@ export function flushHostCards(ctx: HostFlushContext, ledger?: LedgerState): boo
   const state = stateOf(current.application);
   reapCardRuns(ctx.runs, () => state);
   if (!hasClaimableCardRun(state.cards, id => ctx.runs.has(id))) return false;
-  const starts = claimCardRuns(ctx.ledger, ctx.offer(), ctx.now(), id => ctx.runs.has(id), current, ctx.options.confirmableForBot);
+  const starts = claimCardRuns(
+    ctx.ledger,
+    ctx.offer(),
+    ctx.now(),
+    id => ctx.runs.has(id),
+    current,
+    ctx.options.confirmableForBot,
+    {
+      owner: ctx.owner.id,
+      ...(ctx.options.matchStandingRule ? { matchStandingRule: ctx.options.matchStandingRule } : {}),
+    },
+  );
   for (const card of starts) startHostCard(ctx, card);
   return true;
 }
@@ -296,8 +308,25 @@ export async function flushHostPendingCards(
         return false;
       }
       const now = ctx.now();
-      const actionDigest = defaultActionDigest(live.action.action);
-      const target = NO_ACCOUNT_TARGET;
+      let actionDigest = live.actionDigest;
+      let target = live.target;
+      if (actionDigest === undefined || target === undefined) {
+        const baseOffer = ctx.offer();
+        const botOffer = ctx.options.confirmableForBot
+          ? outcomeOffer({
+              ...(baseOffer.actions ? { actions: baseOffer.actions } : {}),
+              ...(baseOffer.timeZones ? { timeZones: baseOffer.timeZones } : {}),
+              confirmable: ctx.options.confirmableForBot(live.botId, baseOffer.confirmable ?? []),
+            })
+          : baseOffer;
+        const spec = confirmableSpecOf(botOffer, live.action.action);
+        if (actionDigest === undefined) {
+          actionDigest = spec !== undefined ? confirmableActionDigest(spec) : defaultActionDigest(live.action.action);
+        }
+        if (target === undefined) {
+          target = spec?.target ?? NO_ACCOUNT_TARGET;
+        }
+      }
       const card: Card = {
         id: live.id,
         turnId: live.turnId,

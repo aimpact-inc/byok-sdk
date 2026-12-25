@@ -45,12 +45,12 @@ export { contextTurns, historyRowFromTurn, type ContextTurn } from './rules/cont
 export { classifyInbound, inboundKey } from './channel.js';
 export type { ChannelOptions, ChannelPort, Conversation, Delivery, DeliveryState, InboundClass, InboundMessage, Principal, PushRoute, ReplyRoute, ThreadNeedsYouNotice } from './channel.js';
 export { DEFAULT_INSTRUCTION_MAX_BYTES, minimumInstructionBytes } from './rules/context.js';
-export { COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, applyDraftChoices, contextPack, outcomeOffer, outcomeSchema,
+export { COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, applyDraftChoices, confirmableSpecOf, contextPack, outcomeOffer, outcomeSchema,
   runDeadlineOf, turnRole, DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_TURN_LIMIT, DEFAULT_HANDOFF_BUDGETS, DRAFT_CHOICE_MAX_LENGTH,
   DRAFT_CHOICE_VALUES_MAX } from './schema.js';
 export type { CheckedOffer, ConfirmableSpec, CoordinatorContext, DraftChoices, MainAction, OutcomeOffer, PromptRole, ProviderSummary, TurnAction, TurnRole } from './schema.js';
 export type { Card, CardConfirmer, CardOutcome, CollaborationState, InputBatch, MessageRef, PendingCard, SealReason, StandingRulesState, StoredStandingRule, Thread, ThreadOrigin, Turn, TurnSource, UserInput } from './model.js';
-export { activeStandingRules, allowStoredStandingRule, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, revokeStoredStandingRule, standingRuleKey, type MatchStandingRule, type ProposeRuleDraft, type StandingRuleScope, type StandingRuleTarget } from './rules/standing-rules.js';
+export { activeStandingRules, allowStoredStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type MatchStandingRule, type ProposeRuleDraft, type StandingRuleScope, type StandingRuleTarget } from './rules/standing-rules.js';
 export { renderThreadReportSummary } from './rules/mailbox.js';
 export { botCollaborationRowCodec } from './row-codec.js';
 export * from './row-store/index.js';

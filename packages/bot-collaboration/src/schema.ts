@@ -5,7 +5,7 @@ import * as rules from './rules/context.js';
 import { HISTORY_MAX_BYTES, HISTORY_MAX_ITEMS } from './rules/history.js';
 
 // K8 adapter for the pure schema and ContextPack rules in `rules/`. The device ledger is the history authority here.
-export { applyDraftChoices, CONFIRMABLE_MAX, COORDINATOR_SYSTEM_PROMPT, DEFAULT_CONFIRMABLE, DEFAULT_TIME_ZONES, DRAFT_CHOICE_MAX_LENGTH,
+export { applyDraftChoices, CONFIRMABLE_MAX, confirmableSpecOf, COORDINATOR_SYSTEM_PROMPT, DEFAULT_CONFIRMABLE, DEFAULT_TIME_ZONES, DRAFT_CHOICE_MAX_LENGTH,
   DRAFT_CHOICE_VALUES_MAX, EXECUTOR_SYSTEM_PROMPT, MAIN_ACTIONS, outcomeOffer, outcomeSchema, runDeadlineOf,
   SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, TIME_ZONES_MAX, TURN_ACTIONS, turnRole, type CheckedOffer, type ConfirmableSpec, type DraftChoices, type MainAction,
   type OutcomeOffer, type PromptRole, type ProviderSummary, type TurnAction, type TurnRole } from './rules/schema.js';

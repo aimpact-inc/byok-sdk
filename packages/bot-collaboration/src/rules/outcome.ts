@@ -7,7 +7,17 @@ import { autonomyGate, observes, wouldDoId, type Autonomy, type AutonomyState } 
 import { isMainThread, ThreadError, type ThreadRuntimeFacts } from './threads.js';
 import { addRoutineThread, applyBotForward, applyBotReact, applyContinueThread, applyMessageThread, applyOpenThread, applyResolveThread,
   applyRetargetThread, applyRetitleThread, refuseClosedThread, type ResolveProvider, type ThreadActionState } from './thread-actions.js';
-import { applyStandingRule, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, type MatchStandingRule, type StandingRulesState } from './standing-rules.js';
+import {
+  applyStandingRule,
+  confirmableActionDigest,
+  defaultActionDigest,
+  matchStoredStandingRule,
+  NO_ACCOUNT_TARGET,
+  PROPOSE_RULE_ACTION,
+  type MatchStandingRule,
+  type StandingRulesState,
+  type StandingRuleTarget,
+} from './standing-rules.js';
 
 /**
  * The outcome of one Bot Turn as pure rules (#739 D1): the frozen-schema check, the audit-only cases,
@@ -61,6 +71,23 @@ export interface OutcomePorts {
   matchStandingRule?: MatchStandingRule;
   /** Owner principal id for matching standing rules stored inside the Bot row store. Default `'owner'`. */
   owner?: string;
+  /**
+   * Optional per-action contract resolver returning the live contract digest and account target (Settled #8/#12).
+   * When omitted, falls back to the frozen Turn schema's branch draft digest and `NO_ACCOUNT_TARGET`.
+   */
+  resolveCardContract?: (
+    action: string,
+    draft: Json | undefined,
+    botId: string,
+  ) => { readonly actionDigest?: string; readonly target?: StandingRuleTarget } | undefined;
+}
+function draftSchemaFromOutcomeSchema(schema: ResultSchema, action: string): ResultSchema | undefined {
+  const branches = schema.properties?.confirmable_action?.items?.oneOf;
+  if (!Array.isArray(branches)) return undefined;
+  for (const branch of branches) {
+    if (branch?.properties?.action?.const === action) return branch.properties.draft;
+  }
+  return undefined;
 }
 /** Formats an `ask_user` prompt for delivery, preserving `recommended`, `consequence`, `undoable` and `expires` on `single_choice` (ADR-057 D5/D10, ADR-0082). */
 function formatAskUser(question: AskUserAction): string {
@@ -229,10 +256,17 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
       return;
     }
     const id = hash([taskId, 'confirmable_action', index]);
+    const contract = ports.resolveCardContract?.(action.action, draft, turn.botId);
+    const schemaDraft = contract?.actionDigest === undefined ? draftSchemaFromOutcomeSchema(schema, action.action) : undefined;
+    const actionDigest = contract?.actionDigest
+      ?? (schemaDraft !== undefined ? confirmableActionDigest({ action: action.action, draft: schemaDraft }) : defaultActionDigest(action.action));
+    const target = contract?.target ?? NO_ACCOUNT_TARGET;
     if (ports.needsPrepare?.(action.action, draft, turn.botId) === true) {
       const pending: PendingCard = {
         id, turnId: turn.id, botId: turn.botId, threadId: turn.threadId, taskId,
         action: { action: action.action, summary: action.summary, draft },
+        actionDigest,
+        target,
         createdAt: ports.now(),
       };
       (state.pendingCards ??= {})[id] = pending;
@@ -242,8 +276,8 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
       id,
       turnId: turn.id,
       action: { action: action.action, summary: action.summary, draft },
-      actionDigest: defaultActionDigest(action.action),
-      target: NO_ACCOUNT_TARGET,
+      actionDigest,
+      target,
       state: 'pending',
       expiresAt: ports.now() + 86_400_000,
     };
@@ -260,14 +294,19 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
     } else if (!closed('propose_rule') && canStageAsk('propose_rule', json(outcome.propose_rule))) {
       const proposal = outcome.propose_rule;
       const id = hash([taskId, 'propose_rule']);
-      const draft = json({ botId: turn.botId, action: proposal.action, reason: proposal.reason });
+      const contract = ports.resolveCardContract?.(proposal.action, undefined, turn.botId);
+      const schemaDraft = contract?.actionDigest === undefined ? draftSchemaFromOutcomeSchema(schema, proposal.action) : undefined;
+      const actionDigest = contract?.actionDigest
+        ?? (schemaDraft !== undefined ? confirmableActionDigest({ action: proposal.action, draft: schemaDraft }) : defaultActionDigest(proposal.action));
+      const target = contract?.target ?? NO_ACCOUNT_TARGET;
+      const draft = json({ botId: turn.botId, action: proposal.action, reason: proposal.reason, actionDigest, target });
       // Standing-rule proposals always require owner confirmation; never call matchStandingRule.
       const card: Card = {
         id,
         turnId: turn.id,
         action: { action: PROPOSE_RULE_ACTION, summary: proposal.reason, draft },
-        actionDigest: defaultActionDigest(proposal.action),
-        target: NO_ACCOUNT_TARGET,
+        actionDigest,
+        target,
         state: 'pending',
         expiresAt: ports.now() + 86_400_000,
       };

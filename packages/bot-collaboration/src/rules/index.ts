@@ -2,7 +2,7 @@
 // `@byok-sdk/server/execution-core/canonical`, so a Worker loads it without `node:sqlite`.
 // A symbol that `.` or `./host-kit` exports is not repeated here: each symbol has one public path.
 export { CARD_APPROVAL_EXPIRED, CARD_APPROVAL_START_MS, CARD_CANCELLED_BEFORE_START, CARD_UNKNOWN_FIND_MS, cancelCardRun, cardCallDue, cardRunning, CONNECTOR_OUTCOME_UNKNOWN, endCardRun, expireCardRuns, expireCards, expireUnknownCards, recordCardLaterOutcome, recordCardResultTurn, RUN_DEADLINE_MAX_MS,
-  RUN_DEADLINE_MIN_MS, settleCardCall, settleCardRun, startCardRun, type CardReportState, type CardSettle, type CardSettleResult } from './cards.js';
+  RUN_DEADLINE_MIN_MS, settleCardCall, settleCardRun, startCardRun, validateCardClaim, type CardClaimValidation, type CardClaimValidationOptions, type CardClaimValidationState, type CardReportState, type CardSettle, type CardSettleResult } from './cards.js';
 export { COALESCE_DEFAULTS, coalescePolicy, type CoalescePolicy, type InputFields, type ThreadCoalesceFacts } from './coalesce.js';
 export { commandBots, commitCommand, type KeylessCommand } from './commands.js';
 export type { CommandRecord } from './commit.js';
@@ -34,4 +34,4 @@ export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact
   type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
 export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, clearMainThreadContext, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups,
   type ResolveProvider } from './thread-actions.js';
-export { activeStandingRules, allowStoredStandingRule, applyStandingRule, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, revokeStoredStandingRule, standingRuleKey, type StandingRuleScope, type StandingRulesState, type StandingRuleTarget, type StoredStandingRule } from './standing-rules.js';
+export { activeStandingRules, allowStoredStandingRule, applyStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type StandingRuleScope, type StandingRulesState, type StandingRuleTarget, type StoredStandingRule } from './standing-rules.js';

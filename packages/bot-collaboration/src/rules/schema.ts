@@ -4,7 +4,7 @@ import type { Turn } from './turn.js';
 import type { Autonomy } from './autonomy.js';
 import { RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS } from './cards.js';
 import { forwardRefs, isMainThread, NEW_THREADS, reactRefs, threadOverview, type Thread, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
-import { PROPOSE_RULE_ACTION } from './standing-rules.js';
+import { PROPOSE_RULE_ACTION, type StandingRuleTarget } from './standing-rules.js';
 import type { ContextBotWorkspace } from './context-scope.js';
 import type { MailboxState } from './mailbox.js';
 
@@ -82,7 +82,15 @@ export const CONFIRMABLE_MAX = 16;
  * `runDeadlineMs` (RUN_DEADLINE_MIN_MS to RUN_DEADLINE_MAX_MS) bounds one run from its claim: a card with no settle by then
  * ends with `CONNECTOR_OUTCOME_UNKNOWN`. The Host reads it from its offer when it claims the card.
  */
-export interface ConfirmableSpec { readonly action: string; readonly draft: ResultSchema; readonly runDeadlineMs: number }
+export interface ConfirmableSpec {
+  readonly action: string;
+  readonly draft: ResultSchema;
+  readonly runDeadlineMs: number;
+  /** Optional explicit contract digest for standing-rule & claim verification (Settled #8). Defaults to a canonical hash of `(action, draft)`. */
+  readonly actionDigest?: string;
+  /** Optional account target scoping for approvals & standing rules (Settled #12). Defaults to `NO_ACCOUNT_TARGET`. */
+  readonly target?: StandingRuleTarget;
+}
 export const DEFAULT_CONFIRMABLE: readonly [ConfirmableSpec] = [{ action: 'send_message', draft: {
   type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string', minLength: 1, maxLength: 1000 } },
 }, runDeadlineMs: 30_000 }];
@@ -90,11 +98,17 @@ export const DEFAULT_CONFIRMABLE: readonly [ConfirmableSpec] = [{ action: 'send_
 const confirmableFragment = (specs: readonly ConfirmableSpec[]) =>
   f.confirmableAction({ actions: specs.map(({ action, draft }) => ({ action, draft })) as [{ action: string; draft: ResultSchema }, ...{ action: string; draft: ResultSchema }[]] });
 /**
+ * The `ConfirmableSpec` of `action` in a checked offer, or undefined when the offer has no such branch.
+ */
+export function confirmableSpecOf(offer: CheckedOffer | undefined, action: string): ConfirmableSpec | undefined {
+  if (action === PROPOSE_RULE_ACTION) return undefined;
+  return (offer?.confirmable ?? DEFAULT_CONFIRMABLE).find(spec => spec.action === action);
+}
+/**
  * The run deadline of `action` in a checked offer, or undefined when the offer has no such branch.
  */
 export function runDeadlineOf(offer: CheckedOffer | undefined, action: string): number | undefined {
-  if (action === PROPOSE_RULE_ACTION) return undefined;
-  return (offer?.confirmable ?? DEFAULT_CONFIRMABLE).find(spec => spec.action === action)?.runDeadlineMs;
+  return confirmableSpecOf(offer, action)?.runDeadlineMs;
 }
 /**
  * The Host's outcome offer (#881). Each field only narrows the default: absent, a Turn offers every action of its kind,
@@ -144,6 +158,16 @@ export function outcomeOffer(offer: OutcomeOffer): CheckedOffer {
     // ADR-0084: `propose_rule` is reserved for Bot standing-rule proposals.
     for (const spec of confirmable) {
       if (spec.action === PROPOSE_RULE_ACTION) throw new Error(`The confirmable action ${spec.action} is K8's own standing-rule proposal branch`);
+      if (spec.actionDigest !== undefined && (typeof spec.actionDigest !== 'string' || !spec.actionDigest.trim())) {
+        throw new Error(`Confirmable action ${spec.action} needs a non-empty actionDigest`);
+      }
+      if (spec.target !== undefined) {
+        const validTarget = spec.target.target === 'no_account'
+          || (spec.target.target === 'connection'
+            && typeof spec.target.id === 'string' && spec.target.id.trim().length > 0
+            && typeof spec.target.label === 'string');
+        if (!validTarget) throw new Error(`Confirmable action ${spec.action} has an invalid target`);
+      }
     }
     // The protocol checks each draft: the K7 subset and a finite bound.
     if (confirmable.length) composeBotTurnOutcomeSchema({ confirmable_action: confirmableFragment(confirmable) });

@@ -195,6 +195,10 @@ export interface PendingCard {
   readonly threadId: string;
   readonly taskId: string;
   readonly action: { readonly action: string; readonly summary: string; readonly draft: Json };
+  /** Contract digest resolved when the Turn proposed the card (Settled #8). */
+  readonly actionDigest?: string;
+  /** Account target resolved when the Turn proposed the card (Settled #12). */
+  readonly target?: StandingRuleTarget;
   readonly createdAt: number;
 }
 /** Who answered an `ask_user` question: the owner directly, or K8's expiry timer with `expires.default`. */

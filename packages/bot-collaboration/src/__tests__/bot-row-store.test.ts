@@ -725,4 +725,123 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
       await env.close();
     }
   });
+
+  it('GK4B-010, GK4B-011, GK4B-012: reserves NotStarted requeue slot in 64-cap, preserves ofMain on answerQuestion, flushes untold on block/cancel/final NotStarted', async () => {
+    const env = openRowStore();
+    try {
+      const t = tenantId('tenant-gk4b-rowstore');
+      await env.store.createBot(t, { botId: 'b1', mainThreadId: 'm1', now: 1_000 });
+
+      // 1. GK4B-010: Running turn with tries=0 reserves 1 of the 64 queue slots so NotStarted requeue NEVER exceeds 64!
+      await env.store.openThread(t, { botId: 'b1', threadId: 'cap-th', title: 'Cap', origin: { kind: 'owner' }, now: 1_001 });
+      await env.store.send(t, { threadId: 'cap-th', turnId: 'cap-run', messageId: 'cm-0', sender: 'owner', text: 'run', now: 1_002 });
+      await env.store.start(t, { threadId: 'cap-th', expectedTurnId: 'cap-run', runId: 'run-cap', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 1_003 });
+      for (let i = 1; i <= 63; i += 1) {
+        await env.store.send(t, { threadId: 'cap-th', turnId: `cap-q-${i}`, messageId: `cm-${i}`, sender: 'owner', text: `q ${i}`, now: 1_003 + i });
+      }
+      // 63 queued + 1 running (tries=0) = 64 reserved slots -> both foreground send AND background trigger refuse with queue_full!
+      await expect(
+        env.store.send(t, { threadId: 'cap-th', turnId: 'cap-over-fg', messageId: 'cm-over-fg', sender: 'owner', text: 'over', now: 2_000 }),
+      ).rejects.toMatchObject({ code: 'queue_full' });
+      await expect(
+        env.store.trigger(t, { threadId: 'cap-th', turnId: 'cap-over-bg', request: 'over bg', authority: 'bot', now: 2_001 }),
+      ).rejects.toMatchObject({ code: 'queue_full' });
+      // Now running turn ends NotStarted -> requeues at lane head -> queue.length is EXACTLY 64 (never 65!).
+      await env.store.end(t, { threadId: 'cap-th', runId: 'run-cap', report: { kind: 'not_started', sessionLost: false }, now: 2_002 });
+      const capAfter = (await env.store.loadThread(t, 'cap-th'))!.value;
+      expect(capAfter.running).toBeNull();
+      expect(capAfter.state.state === 'open' ? capAfter.state.queue.length : -1).toBe(64);
+      expect(capAfter.state.state === 'open' ? capAfter.state.queue[0]?.turn : null).toBe('cap-run');
+
+      // 2. GK4B-011: answerQuestion on a main-origin executor thread preserves `ofMain: true` on the new answer root!
+      await env.store.send(t, { threadId: 'm1', turnId: 'r-ask', messageId: 'ma-1', sender: 'owner', text: 'ask me', now: 3_000 });
+      await env.store.start(t, { threadId: 'm1', expectedTurnId: 'r-ask', runId: 'run-ask-m', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 3_001 });
+      await env.store.end(t, {
+        threadId: 'm1',
+        runId: 'run-ask-m',
+        report: {
+          kind: 'succeeded',
+          deeds: [{ kind: 'open_thread', threadId: 'sub-q', turnId: 'sq-1', title: 'Sub Q', provider: 'claude', reason: 'r', request: 'check' }],
+        },
+        now: 3_002,
+      });
+      await env.store.start(t, { threadId: 'sub-q', expectedTurnId: 'sq-1', runId: 'run-sq-1', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 3_003 });
+      await env.store.end(t, {
+        threadId: 'sub-q',
+        runId: 'run-sq-1',
+        report: {
+          kind: 'succeeded',
+          asks: [{ kind: 'question', id: 'q-main', owner: 'owner', text: 'Proceed?', answers: { answers: 'text' } }],
+        },
+        now: 3_004,
+      });
+      await env.store.answerQuestion(t, { questionId: 'q-main', by: 'owner', answer: 'Yes', answerTurnId: 'sq-ans', now: 3_010 });
+      const ansRoot = (await env.store.loadRoot(t, 'sq-ans'))!.value;
+      expect(ansRoot.ofMain).toBe(true);
+      await env.store.start(t, { threadId: 'sub-q', expectedTurnId: 'sq-ans', runId: 'run-sq-ans', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 3_011 });
+      await env.store.end(t, { threadId: 'sub-q', runId: 'run-sq-ans', report: { kind: 'succeeded', reply: 'All done' }, now: 3_012 });
+      expect((await env.store.loadRoot(t, 'sq-ans'))!.value.reports?.turns).toEqual(['sq-ans']);
+
+      // 3. GK4B-012: untold reports flush on block(), cancelTurn(), and final NotStarted decline!
+      await env.store.send(t, { threadId: 'm1', turnId: 'r-fl', messageId: 'mf-1', sender: 'owner', text: 'delegate 3', now: 4_000 });
+      await env.store.start(t, { threadId: 'm1', expectedTurnId: 'r-fl', runId: 'run-fl-m', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 4_001 });
+      await env.store.end(t, {
+        threadId: 'm1',
+        runId: 'run-fl-m',
+        report: {
+          kind: 'succeeded',
+          deeds: [
+            { kind: 'open_thread', threadId: 'sub-blk', turnId: 'sb-1', title: 'Block', provider: 'claude', reason: 'r', request: 'work' },
+            { kind: 'open_thread', threadId: 'sub-can', turnId: 'sc-1', title: 'Cancel', provider: 'claude', reason: 'r', request: 'work' },
+            { kind: 'open_thread', threadId: 'sub-ns', turnId: 'sn-1', title: 'NS', provider: 'claude', reason: 'r', request: 'work' },
+          ],
+        },
+        now: 4_002,
+      });
+
+      // 3a. block(): sub-blk finishes sb-1 with continuation sb-2 (sb-1 sits in untold), then sb-2 is blocked -> sb-1 flushes!
+      await env.store.start(t, { threadId: 'sub-blk', expectedTurnId: 'sb-1', runId: 'run-sb-1', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 4_010 });
+      await env.store.end(t, {
+        threadId: 'sub-blk', runId: 'run-sb-1',
+        report: { kind: 'succeeded', deeds: [{ kind: 'continue_thread', turnId: 'sb-2', request: 'next' }] },
+        now: 4_011,
+      });
+      expect((await env.store.loadThread(t, 'sub-blk'))!.value.untold).toHaveLength(1);
+      expect((await env.store.loadRoot(t, 'r-fl'))!.value.reports).toBeNull();
+      await env.store.block(t, { threadId: 'sub-blk', turnId: 'sb-2', reason: 'no_model', now: 4_012 });
+      expect((await env.store.loadThread(t, 'sub-blk'))!.value.untold).toEqual([]);
+      expect((await env.store.loadRoot(t, 'r-fl'))!.value.reports?.turns).toContain('sb-1');
+
+      // 3b. cancelTurn(): sub-can finishes sc-1 with continuation sc-2 (sc-1 sits in untold), then sc-2 is cancelled -> sc-1 flushes!
+      await env.store.start(t, { threadId: 'sub-can', expectedTurnId: 'sc-1', runId: 'run-sc-1', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 4_020 });
+      await env.store.end(t, {
+        threadId: 'sub-can', runId: 'run-sc-1',
+        report: { kind: 'succeeded', deeds: [{ kind: 'continue_thread', turnId: 'sc-2', request: 'next' }] },
+        now: 4_021,
+      });
+      expect((await env.store.loadThread(t, 'sub-can'))!.value.untold).toHaveLength(1);
+      await env.store.cancelTurn(t, { threadId: 'sub-can', turnId: 'sc-2', now: 4_022 });
+      expect((await env.store.loadThread(t, 'sub-can'))!.value.untold).toEqual([]);
+      expect((await env.store.loadRoot(t, 'r-fl'))!.value.reports?.turns).toContain('sc-1');
+
+      // 3c. final NotStarted decline: sub-ns finishes sn-1 with continuation sn-2, sn-2 fails NotStarted twice -> sn-1 flushes!
+      await env.store.start(t, { threadId: 'sub-ns', expectedTurnId: 'sn-1', runId: 'run-sn-1', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 4_030 });
+      await env.store.end(t, {
+        threadId: 'sub-ns', runId: 'run-sn-1',
+        report: { kind: 'succeeded', deeds: [{ kind: 'continue_thread', turnId: 'sn-2', request: 'next' }] },
+        now: 4_031,
+      });
+      // First NotStarted requeues (tries 0 -> 1); sn-1 stays untold because sn-2 is still queued.
+      await env.store.start(t, { threadId: 'sub-ns', expectedTurnId: 'sn-2', runId: 'run-sn-2a', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 4_032 });
+      await env.store.end(t, { threadId: 'sub-ns', runId: 'run-sn-2a', report: { kind: 'not_started', sessionLost: false }, now: 4_033 });
+      expect((await env.store.loadThread(t, 'sub-ns'))!.value.untold).toHaveLength(1);
+      // Second NotStarted ends permanently (tries === 1) -> sn-1 flushes to r-fl.reports!
+      await env.store.start(t, { threadId: 'sub-ns', expectedTurnId: 'sn-2', runId: 'run-sn-2b', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 4_034 });
+      await env.store.end(t, { threadId: 'sub-ns', runId: 'run-sn-2b', report: { kind: 'not_started', sessionLost: false, reason: 'offline' }, now: 4_035 });
+      expect((await env.store.loadThread(t, 'sub-ns'))!.value.untold).toEqual([]);
+      expect((await env.store.loadRoot(t, 'r-fl'))!.value.reports?.turns).toContain('sn-1');
+    } finally {
+      await env.close();
+    }
+  });
 });

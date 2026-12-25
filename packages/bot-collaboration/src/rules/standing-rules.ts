@@ -59,8 +59,31 @@ export interface ProposeRuleDraft {
 
 export const NO_ACCOUNT_TARGET: StandingRuleTarget = Object.freeze({ target: 'no_account' });
 
+/** Account target identity comparison (Settled #12: compares connection `id`, ignoring mutable display `label`). */
+export function sameStandingRuleTarget(
+  a: StandingRuleTarget = NO_ACCOUNT_TARGET,
+  b: StandingRuleTarget = NO_ACCOUNT_TARGET,
+): boolean {
+  if (a.target !== b.target) return false;
+  if (a.target === 'no_account') return true;
+  return a.id === (b as Extract<StandingRuleTarget, { target: 'connection' }>).id;
+}
+
 export function defaultActionDigest(action: string): string {
   return hash(['action-contract', action]);
+}
+
+/**
+ * Canonical contract digest for a `ConfirmableSpec` (Settled #8).
+ * Uses an explicit `spec.actionDigest` when supplied, otherwise hashes `(action, draft)` so any draft-schema
+ * change invalidates prior standing rules and blocks unstarted card claims fail-closed.
+ */
+export function confirmableActionDigest(spec: {
+  readonly action: string;
+  readonly draft: unknown;
+  readonly actionDigest?: string;
+}): string {
+  return spec.actionDigest ?? hash(['action-contract', spec.action, spec.draft]);
 }
 
 export function standingRuleKey(

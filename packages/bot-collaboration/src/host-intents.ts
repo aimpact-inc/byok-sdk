@@ -32,7 +32,7 @@ import {
   type TurnCancelResult,
 } from './rules/cancel.js';
 import { commandBots, type Command, type CommandPorts } from './rules/commands.js';
-import { recordAskUser } from './rules/outcome.js';
+import { recordAskUser, type OutcomePorts } from './rules/outcome.js';
 import { hostMessageDisposition } from './rules/message.js';
 import { CommitConflict, commitInLedger, type CommitResult } from './commit.js';
 import { botOutcomePorts, IntentOutcomeError, outcomeFailure, routeTerminal, runHostIntentHandler } from './adapter-steps.js';
@@ -158,6 +158,7 @@ export interface BotOutcomeContext {
   readonly rootBudget: RootBudgetPolicy;
   readonly connector: BotOptions['connector'];
   readonly matchStandingRule?: BotOptions['matchStandingRule'];
+  readonly resolveCardContract?: OutcomePorts['resolveCardContract'];
   readonly pendingTurnCancels: Set<string>;
   readonly commitCallback: (
     state: CollaborationState,
@@ -225,6 +226,7 @@ export function commitBotOutcomeInHost(
       },
       ...(ctx.connector.needsPrepare ? { needsPrepare: (action, draft, botId) => ctx.connector.needsPrepare!(action, draft, botId) } : {}),
       ...(ctx.matchStandingRule ? { matchStandingRule: ctx.matchStandingRule } : {}),
+      ...(ctx.resolveCardContract ? { resolveCardContract: ctx.resolveCardContract } : {}),
       owner: ctx.owner,
     },
   });

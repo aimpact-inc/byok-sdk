@@ -15,12 +15,12 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   resendUnknown, type RetentionInput, type RetentionLimits, type RetentionResult, revisionOf, revokePush, routineTurn, sealedDefinition,
   type SealedRoutineAction, sealedTemplate, sealSwitchExport, settleDelivery, startDelivery, stateOf, type SwitchExport, SwitchExportedError,
   SwitchExportError, type SwitchExportMark, SwitchImportedError, type SwitchReceipt, supersededDeliveryIds, syncHead, syncTail, type Turn, type TurnCancelResult,
-  unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, runDeadlineOf, supersedeWaitingRoutine,
+  unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, confirmableActionDigest, confirmableSpecOf, NO_ACCOUNT_TARGET, outcomeOffer, supersedeWaitingRoutine,
   runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
 import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
   defaultReportSummary, endCardRun, expireUnknownCards, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
-  type IntentCancelResult, isMainThread, readyThreadCleanups, recordThreadTurnReport, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
-  settleThreadCleanups, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer } from '@byok-sdk/bot-collaboration/rules';
+  type IntentCancelResult, isMainThread, readyThreadCleanups, recordCardResultTurn, recordThreadTurnReport, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
+  settleThreadCleanups, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
 /** A K8 `update_routine` action. */
 type UpdateRoutineAction = Parameters<typeof updateDefinition>[2];
 import { activeBinding, beginSwitch, refusesHomeWrites, requireBound, switchRefusal, bindDevice, deviceRefusals, endSwitch, openSwitch, revokeDevice, DeviceSwitchRefusedError, type DeviceBinding } from './binding';
@@ -68,6 +68,8 @@ export interface ReaderSessionPin {
 export interface HostConfig {
   models: Record<string, BotExecutionTemplate>;
   providers?: ProviderConfiguration;
+  /** Optional outcome offer for contract digest and target binding when staging cards (Settled #8/#12). */
+  offer?: CheckedOffer;
   /** Absent means daily dreaming is off (ADR-0049 D2); pass `{}` or options to enable it for this scope. */
   dreaming?: DreamingOptions | false;
 }
@@ -96,6 +98,7 @@ export function runtimeFromPresence(devices: TenantReadiness['devices']): BotPro
 export type StorePorts = Omit<CommandPorts, 'intents' | 'deliver' | 'outcome' | 'occurrence' | 'remember' | 'admitInput' | 'routines' | 'submitted' | 'routineOpen'>
   & { manage(taskId: string): NonNullable<CommandPorts['outcome']>['manage'];
     resolveProvider?: NonNullable<CommandPorts['outcome']>['resolveProvider'];
+    resolveCardContract?: NonNullable<CommandPorts['outcome']>['resolveCardContract'];
     rootBudget?: RootBudgetPolicy };
 /** The K4 callback commands. Only `finish`, `consume` and `fire` build them. */
 const CALLBACK_KINDS = new Set<Command['kind']>(['outcome', 'message', 'occurrence']);
@@ -409,9 +412,12 @@ export class HostedCollaborationStore {
   protected commitIn(scope: string, request: CommitRequest<Command>, clock: () => number, routines?: RoutineCommands): Promise<CommitResult> {
     const command = request.command;
     return this.commitWith(scope, request, clock, (_state, ports) => routines && command.kind === 'outcome'
-      ? { outcome: botOutcomePorts({ taskId: command.taskId, routines, manage: ports.manage(command.taskId),
-        ...(ports.resolveProvider ? { resolveProvider: ports.resolveProvider } : {}),
-        ...(ports.rootBudget ? { rootBudget: ports.rootBudget } : {}) }) } : {});
+      ? { outcome: {
+        ...botOutcomePorts({ taskId: command.taskId, routines, manage: ports.manage(command.taskId),
+          ...(ports.resolveProvider ? { resolveProvider: ports.resolveProvider } : {}),
+          ...(ports.rootBudget ? { rootBudget: ports.rootBudget } : {}) }),
+        ...(ports.resolveCardContract ? { resolveCardContract: ports.resolveCardContract } : {}),
+      } } : {});
   }
 
   /**
@@ -434,7 +440,7 @@ export class HostedCollaborationStore {
       if (await settled?.(state, client)) return { value: undefined, outbox: [] };
       // The store admits each input with its own policy, so the admission and the sync's
       // seal use one policy.
-      const { manage, resolveProvider, rootBudget, ...own } = this.ports(config, state, publish, clock), head = revisionOf(state);
+      const { manage, resolveProvider, resolveCardContract: _resolveCardContract, rootBudget, ...own } = this.ports(config, state, publish, clock), head = revisionOf(state);
       const closing = request.command.kind === 'close_thread'
         || (request.command.kind === 'review_thread' && request.command.action === 'close');
       const slice = request.command.kind === 'end_routine' || closing ? await loadSlice(client, key) : undefined;
@@ -494,9 +500,15 @@ export class HostedCollaborationStore {
    */
   private ports(config: HostConfig, state: CollaborationState, publish: Publish, now: () => number): StorePorts {
     const { models } = config;
+    const offer = config.offer ?? outcomeOffer({});
     return { now, publish,
       contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
       resolveProvider: (_botId, key) => Object.hasOwn(models, key) ? {} : undefined,
+      resolveCardContract: (action) => {
+        const spec = confirmableSpecOf(offer, action);
+        if (!spec) return undefined;
+        return { actionDigest: confirmableActionDigest(spec), target: spec.target ?? NO_ACCOUNT_TARGET };
+      },
       updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models),
       teamBot: row => writeSnapshotBot(state, row, models, now()),
       ...(this.rootBudget ? { rootBudget: this.rootBudget } : {}),
@@ -1001,16 +1013,17 @@ export class HostedCollaborationStore {
         await client.query(`UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'card' AND settled_at IS NULL`, [key, row, now]);
         return { value: { kind: 'none', changed: false }, outbox: [] };
       }
-      const runDeadlineMs = runDeadlineOf(offer, card.action.action);
-      if (runDeadlineMs === undefined) {
+      const check = validateCardClaim(state, card, confirmableSpecOf(offer, card.action.action), now);
+      if (!check.ok) {
         const published = new Set<string>();
-        settleCardCall(card, { error: new Error(`The Host no longer offers ${card.action.action}`) }, state, (id, body) => {
-          publish(id, body);
-          published.add(id);
-        });
+        const emit: Publish = (id, body) => { publish(id, body); published.add(id); };
+        settleCardCall(card, { error: new Error(check.error) });
+        card.outcome = { kind: 'not_run', reason: check.reason, error: check.error };
+        recordCardResultTurn(state, card, emit);
+        await client.query(`UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'card' AND settled_at IS NULL`, [key, row, now]);
         return { value: { kind: 'none', changed: true }, outbox: [...published].map(id => ({ kind: 'projection' as const, id })), now };
       }
-      startCardRun(card, now, runDeadlineMs);
+      startCardRun(card, now, check.runDeadlineMs);
       return { value: { kind: 'start', card: { id: card.id, action: card.action.action, draft: card.action.draft, deadlineAt: card.run!.deadlineAt } },
         outbox: [], now };
     }), false);

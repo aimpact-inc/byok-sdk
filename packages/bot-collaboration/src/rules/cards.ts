@@ -3,11 +3,22 @@ import {
   addTurn,
   json,
   type Card,
+  type CardOutcome,
   type CardRunEnd,
   type Json,
   type Publish,
   type TurnsState,
 } from './turn.js';
+import {
+  confirmableActionDigest,
+  matchStoredStandingRule,
+  NO_ACCOUNT_TARGET,
+  sameStandingRuleTarget,
+  type MatchStandingRule,
+  type StandingRulesState,
+} from './standing-rules.js';
+import type { ConfirmableSpec } from './schema.js';
+import { inactive } from './team.js';
 
 // Confirmation card rules (#793 S5, #3524 Step 4b):
 // - Correction #13: every card terminal write (`settleCardRun`, `cancelCardRun`, `decide('rejected')`, `endCardRun`,
@@ -38,6 +49,65 @@ export const RUN_DEADLINE_MAX_MS = 900_000;
 const settled = (card: Card): boolean => card.result !== undefined || card.error !== undefined || card.outcome !== undefined;
 
 export type CardReportState = TurnsState & { readonly cards: Readonly<Record<string, Card>> };
+
+export interface CardClaimValidationState extends CardReportState, StandingRulesState {
+  readonly team: {
+    readonly bots: Readonly<Record<string, { readonly archived: boolean; readonly participation?: 'suspended' }>>;
+  };
+}
+export interface CardClaimValidationOptions {
+  readonly owner?: string;
+  readonly matchStandingRule?: MatchStandingRule;
+}
+export type CardClaimValidation =
+  | { readonly ok: true; readonly runDeadlineMs: number }
+  | { readonly ok: false; readonly reason: Extract<CardOutcome, { kind: 'not_run' }>['reason']; readonly error: string };
+
+/**
+ * Shared B-2 `Card::Start` claim authorization check (single source of truth for L and H):
+ * enforces live Bot standing, open thread, 24h approval window (Settled #7), live offer + contract digest (Settled #8),
+ * account target match (Settled #12), and live standing-rule validity for rule-confirmed cards.
+ */
+export function validateCardClaim(
+  state: CardClaimValidationState,
+  card: Card,
+  spec: ConfirmableSpec | undefined,
+  now: number,
+  options?: CardClaimValidationOptions,
+): CardClaimValidation {
+  const origin = state.turns[card.turnId];
+  if (!origin) return { ok: false, reason: 'bot_stopped', error: 'Card origin turn not found' };
+  const bot = state.team.bots[origin.botId];
+  if (inactive(bot)) return { ok: false, reason: 'bot_stopped', error: 'Bot is archived or suspended' };
+  if (state.threads[origin.threadId]?.state === 'closed') {
+    return { ok: false, reason: 'thread_closed', error: 'The card thread is closed' };
+  }
+  if (card.decidedAt !== undefined && now >= card.decidedAt + CARD_APPROVAL_START_MS) {
+    return { ok: false, reason: 'too_late', error: CARD_APPROVAL_EXPIRED };
+  }
+  if (!spec) {
+    return { ok: false, reason: 'not_offered', error: `The Host no longer offers ${card.action.action}` };
+  }
+  const liveDigest = confirmableActionDigest(spec);
+  if (card.actionDigest !== undefined && card.actionDigest !== liveDigest) {
+    return { ok: false, reason: 'contract_changed', error: `Contract changed for ${card.action.action}; re-approval required` };
+  }
+  const liveTarget = spec.target ?? NO_ACCOUNT_TARGET;
+  if (card.target !== undefined && !sameStandingRuleTarget(card.target, liveTarget)) {
+    return { ok: false, reason: 'contract_changed', error: `Account target changed for ${card.action.action}; re-approval required` };
+  }
+  if (card.confirmedBy === 'rule') {
+    const checkDigest = card.actionDigest ?? liveDigest;
+    const checkTarget = card.target ?? liveTarget;
+    const activeRuleId = options?.matchStandingRule
+      ? options.matchStandingRule(origin.botId, card.action.action, checkDigest, checkTarget)
+      : matchStoredStandingRule(state, options?.owner ?? 'owner', origin.botId, card.action.action, checkDigest, checkTarget)?.id;
+    if (activeRuleId === undefined) {
+      return { ok: false, reason: 'rule_revoked', error: 'Standing rule is no longer active' };
+    }
+  }
+  return { ok: true, runDeadlineMs: spec.runDeadlineMs };
+}
 
 /**
  * Single-commit card conclusion helper (Correction #13): publishes the decided card projection once AND

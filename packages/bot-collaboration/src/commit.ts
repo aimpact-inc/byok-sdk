@@ -9,8 +9,8 @@ import { syncTurn, type ExecutionUsageFact, type ResolveTurnExecution, type Sync
 import { autonomousIntentIds, userFirst } from './rules/priority.js';
 import { cardCallDue, cardRunning, commitCommand, endCardRun, refuseRetired, retiredIdentity, settleCardCall, startCardRun, type AdmittedIds, type Command,
   type CommandPorts } from './rules/commands.js';
-import { expireCard, type CardSettle } from './rules/cards.js';
-import { outcomeOffer, runDeadlineOf, type CheckedOffer, type ConfirmableSpec } from './rules/schema.js';
+import { expireCard, recordCardResultTurn, validateCardClaim, type CardClaimValidationOptions, type CardSettle } from './rules/cards.js';
+import { confirmableSpecOf, outcomeOffer, type CheckedOffer, type ConfirmableSpec } from './rules/schema.js';
 import type { CommandRecord, CommitRequest, CommitResult } from './rules/commit.js';
 import { botDeviceRefusal } from './topology.js';
 import { retainRoots, type RetentionInput, type RetentionLimits, type RetentionResult } from './retention.js';
@@ -206,6 +206,7 @@ export function claimCardRuns(
   live: (cardId: string) => boolean,
   snapshot?: LedgerState,
   confirmableForBot?: (botId: string, base: readonly ConfirmableSpec[]) => readonly ConfirmableSpec[],
+  validation?: CardClaimValidationOptions,
 ): CardStart[] {
   const pre = snapshot ?? ledger.snapshot();
   const cards = (pre.application.collaboration as unknown as CollaborationState | undefined)?.cards;
@@ -215,7 +216,7 @@ export function claimCardRuns(
     const state = stateOf(s.application);
     const emit = (key: string, value: Json) => project(s, key, value);
     const botOffers = new Map<string, CheckedOffer>();
-    const deadlineFor = (card: CollaborationState['cards'][string]): number | undefined => {
+    const specFor = (card: CollaborationState['cards'][string]): ConfirmableSpec | undefined => {
       if (confirmableForBot) {
         const botId = state.turns[card.turnId]?.botId;
         if (botId !== undefined) {
@@ -228,21 +229,23 @@ export function claimCardRuns(
             });
             botOffers.set(botId, botOffer);
           }
-          return runDeadlineOf(botOffer, card.action.action);
+          return confirmableSpecOf(botOffer, card.action.action);
         }
       }
-      return runDeadlineOf(offer, card.action.action);
+      return confirmableSpecOf(offer, card.action.action);
     };
     for (const card of Object.values(state.cards)) {
       if (cardRunning(card) && !live(card.id)) endCardRun(card, 'restart', now, state, emit);
       expireCard(card, now, state, emit);
       if (!cardCallDue(card)) continue;
-      const runDeadlineMs = deadlineFor(card);
-      if (runDeadlineMs === undefined) {
-        settleCardCall(card, { error: new Error(`The Host no longer offers ${card.action.action}`) }, state, emit);
+      const check = validateCardClaim(state, card, specFor(card), now, validation);
+      if (!check.ok) {
+        settleCardCall(card, { error: new Error(check.error) });
+        card.outcome = { kind: 'not_run', reason: check.reason, error: check.error };
+        recordCardResultTurn(state, card, emit);
         continue;
       }
-      startCardRun(card, now, runDeadlineMs);
+      startCardRun(card, now, check.runDeadlineMs);
       starts.push({ id: card.id, action: card.action.action, draft: card.action.draft, deadlineAt: card.run!.deadlineAt });
     }
     return starts;

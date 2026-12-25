@@ -400,6 +400,17 @@ function insertQueuedTurn(
   return next;
 }
 
+/**
+ * Slots reserved in a thread's 64-slot queue: queued turns + open asks + 1 reserved slot while the
+ * currently running turn still has `tries === 0` and can requeue once on `NotStarted` (Settled #1, #6, #18).
+ */
+function threadReservedSlots(thread: ThreadRow, queueOverride?: readonly QueuedTurnEntry[]): number {
+  if (thread.state.state !== 'open') return 0;
+  const queueLen = queueOverride !== undefined ? queueOverride.length : thread.state.queue.length;
+  const runningRequeueSlot = thread.running !== null && thread.running.tries === 0 ? 1 : 0;
+  return queueLen + thread.state.asks.length + runningRequeueSlot;
+}
+
 function threadWorksForRoot(thread: ThreadRow, rootId: string): boolean {
   if (thread.state.state !== 'open') return false;
   const openAsks = thread.state.asks.filter((ask) => ask.root === rootId);
@@ -891,7 +902,8 @@ export class BotRowStore {
       }
 
       // Settled #1 & #6 (Correction #20): queue + open ask slots <= 64.
-      if (thread.value.state.queue.length + thread.value.state.asks.length >= THREAD_QUEUE_MAX) {
+      // Settled #1 & #6 & #18 (Correction #20): queue + open asks + running NotStarted requeue slot <= 64.
+      if (threadReservedSlots(thread.value) >= THREAD_QUEUE_MAX) {
         throw new BotRowRefusalError('queue_full', `Thread queue + open asks reached limit ${THREAD_QUEUE_MAX}`);
       }
 
@@ -990,7 +1002,7 @@ export class BotRowStore {
         queue = kept;
       }
 
-      if (queue.length + thread.value.state.asks.length >= THREAD_QUEUE_MAX) {
+      if (threadReservedSlots(thread.value, queue) >= THREAD_QUEUE_MAX) {
         throw new BotRowRefusalError('queue_full', `Thread queue + open asks reached limit ${THREAD_QUEUE_MAX}`);
       }
 
@@ -1069,7 +1081,8 @@ export class BotRowStore {
       if (bot.value.standing === 'suspended') throw new BotRowRefusalError('bot_suspended', 'Bot is suspended');
       if (bot.value.standing === 'archived') throw new BotRowRefusalError('bot_archived', 'Bot is archived');
 
-      if (thread.value.state.queue.length + thread.value.state.asks.length >= THREAD_QUEUE_MAX) {
+      // Settled #1 & #6 & #18 (Correction #20): queue + open asks + running NotStarted requeue slot <= 64.
+      if (threadReservedSlots(thread.value) >= THREAD_QUEUE_MAX) {
         throw new BotRowRefusalError('queue_full', `Thread queue + open asks reached limit ${THREAD_QUEUE_MAX}`);
       }
 
@@ -1529,7 +1542,7 @@ export class BotRowStore {
           ending,
           refused: [],
         };
-        const nextThreadBase: ThreadRow = {
+        let nextThreadBase: ThreadRow = {
           ...thread.value,
           running: null,
           quietSince: ts,
@@ -1540,13 +1553,31 @@ export class BotRowStore {
             ? { ...thread.value.state, session: nextSession }
             : thread.value.state,
         };
+        // Settled #15 (GK4B-012): flush untold reports whose root now has no autonomous work left on this thread!
+        let curRootNotStarted = nextRoot;
+        let rootDirty = Object.keys(nextRootRunning).length !== Object.keys(root.value.running).length;
+        const flushedOwn = flushUntoldForRoot(nextThreadBase, curRootNotStarted, bot.value, ts);
+        nextThreadBase = flushedOwn.thread;
+        if (flushedOwn.root !== null) {
+          curRootNotStarted = flushedOwn.root;
+          rootDirty = true;
+        }
+        const extraFlushed = await this.#flushUntoldForThread(tenant, nextThreadBase, bot.value, ts, new Set([curRootNotStarted.id]));
+        nextThreadBase = extraFlushed.thread;
+        if (rootDirty) {
+          const existingIdx = changes.findIndex(c => c.area === BOT_AREAS.root && c.key === curRootNotStarted.id);
+          const rootChange = makeRootChange(curRootNotStarted, root.revision);
+          if (existingIdx >= 0) changes[existingIdx] = rootChange;
+          else changes.push(rootChange);
+        }
         changes.push(
           makeThreadChange(nextThreadBase, thread.revision),
           rowChange(BOT_AREAS.turnEnd, endRow.turn, null, endRow),
+          ...extraFlushed.changes,
           ...buildOutgoingChanges(effects, ts),
         );
         return {
-          checks: [],
+          checks: extraFlushed.checks,
           changes,
           ...(input.runChange === undefined ? {} : { runs: [input.runChange] }),
           reply: { kind: 'done' },
@@ -1755,7 +1786,7 @@ export class BotRowStore {
               refused.push({ action: 'message_thread', reason: 'thread_closed', detail: deed as unknown as Json });
               continue;
             }
-            if (targetEntry.row.state.queue.length + targetEntry.row.state.asks.length >= THREAD_QUEUE_MAX) {
+            if (threadReservedSlots(targetEntry.row) >= THREAD_QUEUE_MAX) {
               refused.push({ action: 'message_thread', reason: 'queue_full', detail: deed as unknown as Json });
               continue;
             }
@@ -1823,7 +1854,7 @@ export class BotRowStore {
               refused.push({ action: 'continue_thread', reason: 'budget_exhausted', detail: deed as unknown as Json });
               continue;
             }
-            if (curThread.state.queue.length + curThread.state.asks.length >= THREAD_QUEUE_MAX) {
+            if (threadReservedSlots(curThread) >= THREAD_QUEUE_MAX) {
               refused.push({ action: 'continue_thread', reason: 'queue_full', detail: deed as unknown as Json });
               continue;
             }
@@ -1933,7 +1964,7 @@ export class BotRowStore {
               refused.push({ action: 'forward', reason: 'thread_not_found', detail: deed as unknown as Json });
               continue;
             }
-            if (targetEntry.row.state.queue.length + targetEntry.row.state.asks.length >= THREAD_QUEUE_MAX) {
+            if (threadReservedSlots(targetEntry.row) >= THREAD_QUEUE_MAX) {
               refused.push({ action: 'forward', reason: 'queue_full', detail: deed as unknown as Json });
               continue;
             }
@@ -2036,7 +2067,7 @@ export class BotRowStore {
             refused.push({ action: ask.kind, reason: 'open_asks_limit', detail: ask as unknown as Json });
             continue;
           }
-          if (curThread.state.queue.length + curThread.state.asks.length >= THREAD_QUEUE_MAX) {
+          if (threadReservedSlots(curThread) >= THREAD_QUEUE_MAX) {
             refused.push({ action: ask.kind, reason: 'queue_full', detail: ask as unknown as Json });
             continue;
           }
@@ -2316,13 +2347,15 @@ export class BotRowStore {
       const nextQueue = thread.value.state.queue.map((q, i) =>
         i === 0 ? { ...q, block: { why: 'no_offer' as const, reason: input.reason } } : q,
       );
-      const nextThread: ThreadRow = {
+      const blockedThread: ThreadRow = {
         ...thread.value,
         state: { ...thread.value.state, queue: nextQueue },
       };
+      // Settled #15 (GK4B-012): a blocked turn stops autonomous progress for its root -> flush untold reports!
+      const flushed = await this.#flushUntoldForThread(tenant, blockedThread, null, input.now);
       return {
-        checks: [],
-        changes: [makeThreadChange(nextThread, thread.revision)],
+        checks: flushed.checks,
+        changes: [makeThreadChange(flushed.thread, thread.revision), ...flushed.changes],
         reply: { kind: 'done' },
         effects: [],
       };
@@ -2364,25 +2397,27 @@ export class BotRowStore {
         if (idx >= 0) {
           const removed = thread.value.state.queue[idx]!;
           const nextQueue = thread.value.state.queue.filter((_, i) => i !== idx);
-          const nextThread: ThreadRow = {
+          const baseThread: ThreadRow = {
             ...thread.value,
             quietSince: input.now,
             // Settled #4: cancelling an unstarted turn does NOT overwrite `last`!
             state: { ...thread.value.state, queue: nextQueue },
           };
+          const flushed = await this.#flushUntoldForThread(tenant, baseThread, null, input.now);
           const endRow: TurnEndRow = {
             turn: removed.turn,
-            thread: nextThread.id,
-            bot: nextThread.bot,
+            thread: flushed.thread.id,
+            bot: flushed.thread.bot,
             at: input.now,
             ending: { kind: 'cancelled', by: 'turn_stopped' },
             refused: [],
           };
           changes.push(
-            makeThreadChange(nextThread, thread.revision),
+            makeThreadChange(flushed.thread, thread.revision),
             rowChange(BOT_AREAS.turnEnd, endRow.turn, null, endRow),
+            ...flushed.changes,
           );
-          return { checks: [], changes, reply: { kind: 'done' }, effects: [] };
+          return { checks: flushed.checks, changes, reply: { kind: 'done' }, effects: [] };
         }
 
         // Settled #14: if target turn already ended, cancel its self-continuation turn if present.
@@ -2412,17 +2447,22 @@ export class BotRowStore {
             );
             if (qTurn?.value.source.kind === 'continuation') {
               const nextQueue = thread.value.state.queue.filter((_, j) => j !== i);
-              const nextThread: ThreadRow = { ...thread.value, quietSince: input.now, state: { ...thread.value.state, queue: nextQueue } };
+              const baseThread: ThreadRow = { ...thread.value, quietSince: input.now, state: { ...thread.value.state, queue: nextQueue } };
+              const flushed = await this.#flushUntoldForThread(tenant, baseThread, null, input.now);
               const endRow: TurnEndRow = {
                 turn: q.turn,
-                thread: nextThread.id,
-                bot: nextThread.bot,
+                thread: flushed.thread.id,
+                bot: flushed.thread.bot,
                 at: input.now,
                 ending: { kind: 'cancelled', by: 'turn_stopped' },
                 refused: [],
               };
-              changes.push(makeThreadChange(nextThread, thread.revision), rowChange(BOT_AREAS.turnEnd, endRow.turn, null, endRow));
-              return { checks: [], changes, reply: { kind: 'done' }, effects: [] };
+              changes.push(
+                makeThreadChange(flushed.thread, thread.revision),
+                rowChange(BOT_AREAS.turnEnd, endRow.turn, null, endRow),
+                ...flushed.changes,
+              );
+              return { checks: flushed.checks, changes, reply: { kind: 'done' }, effects: [] };
             }
           }
         }
@@ -2518,7 +2558,7 @@ export class BotRowStore {
         }
       }
 
-      if (main.value.state.queue.length + main.value.state.asks.length >= THREAD_QUEUE_MAX) {
+      if (threadReservedSlots(main.value) >= THREAD_QUEUE_MAX) {
         throw new BotRowRefusalError('queue_full', 'Main thread queue is full');
       }
 
@@ -3412,9 +3452,11 @@ export class BotRowStore {
       const loaded = await this.#rows.loadRows(tenant, [
         { area: BOT_AREAS.bot, key: question.value.bot },
         { area: BOT_AREAS.thread, key: question.value.thread },
+        { area: BOT_AREAS.root, key: question.value.root },
       ]);
       const bot = decodeRow<BotRow>(loaded, BOT_AREAS.bot, question.value.bot);
       const thread = decodeRow<ThreadRow>(loaded, BOT_AREAS.thread, question.value.thread);
+      const askingRoot = decodeRow<RootRow>(loaded, BOT_AREAS.root, question.value.root);
       if (bot === null || thread === null) throw new BotRowRefusalError('not_found', 'Missing Bot or Thread row');
 
       const openAsk = thread.value.state.state === 'open'
@@ -3482,7 +3524,9 @@ export class BotRowStore {
         at: ts,
         ending: { ending: 'answered', answer: input.answer, by: 'owner' },
       };
-      const newRoot = emptyRoot(answerTurn.root, bot.value.id, isMain);
+      // Settled #15 (GK4B-011): owner's answer starts a new root/budget while preserving the asking root's `ofMain`!
+      const ofMain = askingRoot !== null ? askingRoot.value.ofMain : isMain;
+      const newRoot = emptyRoot(answerTurn.root, bot.value.id, ofMain);
       return {
         checks: [],
         changes: [
@@ -3853,6 +3897,49 @@ export class BotRowStore {
       effects,
       turnId: resultTurn.id,
     };
+  }
+
+  /**
+   * Shared Settled #15 helper (GK4B-012): flushes any `thread.untold` entries whose root no longer has
+   * autonomous work on `thread` (e.g. after `block`, `cancelTurn`, or final `NotStarted` decline).
+   */
+  async #flushUntoldForThread(
+    tenant: TenantId,
+    thread: ThreadRow,
+    knownBot: BotRow | null,
+    now: number,
+    skipRootIds?: ReadonlySet<string>,
+  ): Promise<{ readonly thread: ThreadRow; readonly changes: readonly RowChange[]; readonly checks: readonly RowCheck[] }> {
+    if (thread.origin.kind === 'main' || thread.untold.length === 0) {
+      return { thread, changes: [], checks: [] };
+    }
+    const rootIds = [...new Set(thread.untold.map(u => u.root))].filter(id => !skipRootIds?.has(id));
+    if (rootIds.length === 0) {
+      return { thread, changes: [], checks: [] };
+    }
+    const keys: RowKey[] = rootIds.map(id => ({ area: BOT_AREAS.root, key: id }));
+    if (knownBot === null) keys.push({ area: BOT_AREAS.bot, key: thread.bot });
+    const loaded = await this.#rows.loadRows(tenant, keys);
+    const botRowLoaded = knownBot === null ? decodeRow<BotRow>(loaded, BOT_AREAS.bot, thread.bot) : null;
+    const botRow = knownBot ?? botRowLoaded?.value ?? null;
+    const ts = botRow !== null ? botClock(botRow, now) : now;
+    let curThread = thread;
+    const changes: RowChange[] = [];
+    let touchedRoot = false;
+    for (const rootId of rootIds) {
+      const rootLoaded = decodeRow<RootRow>(loaded, BOT_AREAS.root, rootId);
+      if (rootLoaded === null) continue;
+      const flushed = flushUntoldForRoot(curThread, rootLoaded.value, botRow, ts);
+      curThread = flushed.thread;
+      if (flushed.root !== null) {
+        changes.push(makeRootChange(flushed.root, rootLoaded.revision));
+        touchedRoot = true;
+      }
+    }
+    const checks: RowCheck[] = touchedRoot && botRowLoaded !== null
+      ? [{ area: BOT_AREAS.bot, key: botRowLoaded.value.id, revision: botRowLoaded.revision }]
+      : [];
+    return { thread: curThread, changes, checks };
   }
 }
 

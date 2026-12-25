@@ -12,12 +12,12 @@ import { newBudget } from './rules/turn.js';
 import { mainThreadId, threadOf, threadStatus, type ThreadRuntimeFacts, type ThreadStatus } from './rules/threads.js';
 import { completeThreadCleanup, readyThreadCleanups } from './rules/thread-actions.js';
 import { threadFacts } from './thread-status.js';
-import { type CheckedOffer, type ConfirmableSpec, type ContextTurn, type DraftChoices, type OutcomeOffer } from './schema.js';
+import { confirmableSpecOf, outcomeOffer, type CheckedOffer, type ConfirmableSpec, type ContextTurn, type DraftChoices, type OutcomeOffer } from './schema.js';
 import { rootBudgetOverride, rootBudgetPolicy, rootBudgetSpent, type RootBudgetPolicy } from './rules/budget.js';
 import type { IntentCancelResult, TurnCancelResult } from './rules/cancel.js';
 import type { Command, CommandPorts, KeylessCommand } from './rules/commands.js';
 import type { OutcomePorts } from './rules/outcome.js';
-import { activeStandingRules, type MatchStandingRule, type StandingRuleScope, type StandingRuleTarget, type StoredStandingRule } from './rules/standing-rules.js';
+import { activeStandingRules, confirmableActionDigest, NO_ACCOUNT_TARGET, type MatchStandingRule, type StandingRuleScope, type StandingRuleTarget, type StoredStandingRule } from './rules/standing-rules.js';
 import { type MessageDisposition } from './rules/message.js';
 import { commitInRows, retainInLedger, writeLedger, type CardConnector, type CardStart, type CommitResult } from './commit.js';
 import type { CardSettle, CardSettleResult } from './rules/cards.js';
@@ -670,10 +670,41 @@ export class BotCollaboration {
     applyHostOutcome(document, tx, this.hostIntentHandlers, this.intentFailures,
       (state, key, taskId, doc, transaction) => this.commitBotOutcome(state, key, taskId, doc, transaction));
   }
+  private effectiveOfferForBot(botId: string): CheckedOffer {
+    if (!this.options.confirmableForBot) return this.offer;
+    return outcomeOffer({
+      ...(this.offer.actions ? { actions: this.offer.actions } : {}),
+      ...(this.offer.timeZones ? { timeZones: this.offer.timeZones } : {}),
+      confirmable: this.options.confirmableForBot(botId, this.offer.confirmable ?? []),
+    });
+  }
+  private resolveCardContract(botId: string | undefined, action: string): { readonly actionDigest: string; readonly target: StandingRuleTarget } | undefined {
+    let spec: ConfirmableSpec | undefined;
+    if (botId !== undefined) {
+      spec = confirmableSpecOf(this.effectiveOfferForBot(botId), action);
+    } else {
+      spec = confirmableSpecOf(this.offer, action);
+      if (spec === undefined && this.options.confirmableForBot) {
+        const bots = Object.values(this.snapshot().team.bots)
+          .filter(bot => !bot.archived)
+          .sort((a, b) => a.id.localeCompare(b.id));
+        for (const bot of bots) {
+          spec = confirmableSpecOf(this.effectiveOfferForBot(bot.id), action);
+          if (spec !== undefined) break;
+        }
+      }
+    }
+    if (spec === undefined) return undefined;
+    return {
+      actionDigest: confirmableActionDigest(spec),
+      target: spec.target ?? NO_ACCOUNT_TARGET,
+    };
+  }
   private commitBotOutcome(state: CollaborationState, key: string, taskId: string, document: unknown, tx: OutcomeTransaction): void {
     commitBotOutcomeInHost({
       ledger: this.ledger, now: this.now, owner: this.owner.id, rootBudget: this.rootBudget, connector: this.options.connector, pendingTurnCancels: this.pendingTurnCancels,
       matchStandingRule: this.options.matchStandingRule,
+      resolveCardContract: (action, _draft, botId) => this.resolveCardContract(botId, action),
       commitCallback: (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports),
       deliverPort: (st, id) => this.deliverPort(st, id),
       selectProviders: (st, botId, now) => this.selectProviders(st, botId, now),
@@ -804,13 +835,18 @@ export class BotCollaboration {
   ): Promise<StoredStandingRule> {
     return this.exclusive(async () => {
       const principal = this.ownerOnly(by, 'allowRule', input.action);
+      const contract = input.actionDigest === undefined || input.target === undefined
+        ? this.resolveCardContract(input.scope.scope === 'bot' ? input.scope.botId : undefined, input.action)
+        : undefined;
+      const actionDigest = input.actionDigest ?? contract?.actionDigest;
+      const target = input.target ?? contract?.target;
       const result = this.commitKeyless({
         kind: 'allow_rule',
         owner: principal.id,
         scope: input.scope,
         action: input.action,
-        ...(input.actionDigest === undefined ? {} : { actionDigest: input.actionDigest }),
-        ...(input.target === undefined ? {} : { target: input.target }),
+        ...(actionDigest === undefined ? {} : { actionDigest }),
+        ...(target === undefined ? {} : { target }),
       });
       await this.process();
       return valueOf<StoredStandingRule>(result);
