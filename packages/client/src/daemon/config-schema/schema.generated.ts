@@ -208,9 +208,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
             "ttlMs": {
               "type": "object",
               "properties": {
-                "agent-result": {
-                  "type": "number"
-                },
                 "agy-session-store": {
                   "type": "number"
                 },

@@ -291,6 +291,9 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       trajectoryEvidence,
       capabilities,
       ...(declarations.providerProfileBinding === true ? { providerProfileBinding: true, defaultModelModes: ['byok-profile'] } : {}),
+      ...(id === 'pi' ? { scopedReaderRpc: true, resumeIgnoresWithoutAsking: true, usageStepGranularity: 'step' as const } : {}),
+      ...(id === 'codex' ? { resourceFoldersIncludeCwdWhenReadOnly: true, requiresWithoutAskingHandoffForResume: true } : {}),
+      ...(id === 'agy' ? { mcpSchemaDialect: 'gemini' as const, readerCwdFollowsFirstGitWriteFolder: true } : {}),
     });
     if (declarations.projectMcpEnvironment !== undefined) this.projectMcpEnvironment = declarations.projectMcpEnvironment;
   }

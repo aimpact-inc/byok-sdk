@@ -223,6 +223,7 @@ export function hostJournal(journal: LocalTaskJournal): LocalTaskJournal {
     appendWithheldOffer: (record) => journal.appendWithheldOffer(record),
     recordAdmission: (record) => journal.recordAdmission(record),
     recordTransition: (record) => journal.recordTransition(record),
+    recordDeviceExecution: (taskId, snapshotJson, updatedAt) => journal.recordDeviceExecution(taskId, snapshotJson, updatedAt),
     recordTerminal: (record) => journal.recordTerminal(record),
     listPendingTerminals: (identity) => journal.listPendingTerminals(identity),
     confirmTerminal: (taskId, payloadHash) => journal.confirmTerminal(taskId, payloadHash),

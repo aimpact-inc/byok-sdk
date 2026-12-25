@@ -41,6 +41,7 @@ export function buildControlStatus(daemonScope: DaemonScope): ControlStatusResul
   // list's count) — same source `approvals.list` itself calls.
   const pendingApprovals = approvalRegistry.list();
   const clockSkew = daemonState.auth.clockSkew();
+  const stuckStartups = daemonState.runner?.getStuckStartups() ?? [];
   return {
     localAgentRelease,
     pid: process.pid,
@@ -75,6 +76,7 @@ export function buildControlStatus(daemonScope: DaemonScope): ControlStatusResul
     // WP0: same counts `Daemon.status()` reports, from the same reader.
     agentHomeExecution: agentHomeExecutionStatus(),
     ...(clockSkew === undefined ? {} : { clockSkew }),
+    ...(stuckStartups.length === 0 ? {} : { stuckStartups }),
   };
 }
 
@@ -106,6 +108,7 @@ export function status(daemonScope: DaemonScope): DaemonStatus {
     daemonState, buildStorageStatus, localAgentRelease, terminalCommits, config, operationalHealth,
     outboundStatus, toolsetRegistry, skillRegistry, agentHomeExecutionStatus, agentMemoryMcpAdmission, effectiveConfig,
   } = daemonScope;
+  const stuckStartups = daemonState.runner?.getStuckStartups() ?? [];
   return {
     environment: { ...daemonState.resolvedEnvironment },
     ...(daemonState.environmentResolvedAt === undefined ? {} : { environmentResolvedAt: daemonState.environmentResolvedAt }),
@@ -126,6 +129,7 @@ export function status(daemonScope: DaemonScope): DaemonStatus {
     egress: daemonState.agentEgress.status(),
     agentHomeExecution: agentHomeExecutionStatus(),
     agentMemoryMcp: agentMemoryMcpAdmission,
+    ...(stuckStartups.length === 0 ? {} : { stuckStartups }),
     config: effectiveConfig,
   };
 }

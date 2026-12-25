@@ -1,11 +1,23 @@
 import type { AbortedStart } from './runtime-start.js';
 import { isRuntimeDisposalFailure, RuntimeDisposalFailure } from '../platform/disposal-failure.js';
 
+/** One startup ownership entry retained after a failed disposal attempt (T36). */
+export interface StuckStartupRecord {
+  readonly taskId: string;
+  readonly runtimeId: string;
+  readonly stage: string;
+  readonly reason: string;
+  readonly retainedSince: string;
+  readonly retries: number;
+}
+
 /** Resources owned by startup until synchronous transfer to an active task. */
 export interface StartupOwner {
   runtimeId: string;
   dispose: () => Promise<void>;
   settle?: () => Promise<void>;
+  /** Runs only after `!abortedStart?.running()` and `dispose()` confirm worker stop, before `awaitTerminalCommit`. */
+  settleAfterDispose?: () => Promise<void>;
   release: () => Promise<void>;
   abortedStart?: AbortedStart;
 }
@@ -15,7 +27,7 @@ interface StartupOwnershipDeps {
   allowRetry(): boolean;
   awaitTerminalCommit(taskId: string): Promise<void> | undefined;
   onRegistered(taskId: string): void;
-  onDisposed(taskId: string): void;
+  onDisposed(taskId: string): void | Promise<void>;
   onDisposalFailure(taskId: string, runtimeId: string, failure: RuntimeDisposalFailure): void;
 }
 
@@ -23,6 +35,7 @@ interface StartupOwnershipDeps {
 export class StartupOwnership {
   private readonly owners = new Map<string, StartupOwner>();
   private readonly disposals = new Map<string, Promise<boolean>>();
+  private readonly stuck = new Map<string, StuckStartupRecord>();
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly deps: StartupOwnershipDeps) {}
@@ -31,13 +44,20 @@ export class StartupOwnership {
 
   has(taskId: string): boolean { return this.owners.has(taskId); }
 
+  stuckRecords(): readonly StuckStartupRecord[] {
+    return Object.freeze([...this.stuck.values()]);
+  }
+
   register(taskId: string, owner: StartupOwner): void {
     this.owners.set(taskId, owner);
     this.deps.onRegistered(taskId);
   }
 
   /** The caller registers the active task on the same synchronous path. */
-  transferToActive(taskId: string): void { this.owners.delete(taskId); }
+  transferToActive(taskId: string): void {
+    this.owners.delete(taskId);
+    this.stuck.delete(taskId);
+  }
 
   stopRetry(): void {
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -72,6 +92,7 @@ export class StartupOwnership {
       // does not prove cleanup: dispose must still return its real receipt.
       if (!owner.abortedStart?.running()) {
         await owner.dispose();
+        await owner.settleAfterDispose?.();
         await this.deps.awaitTerminalCommit(taskId);
         await owner.release();
         disposed = true;
@@ -80,6 +101,15 @@ export class StartupOwnership {
       const failure = isRuntimeDisposalFailure(caught) ? caught : new RuntimeDisposalFailure({
         stage: 'quiescence', reason: 'startup runtime disposal has not been confirmed',
       }, { cause: caught });
+      const prior = this.stuck.get(taskId);
+      this.stuck.set(taskId, Object.freeze({
+        taskId,
+        runtimeId: owner.runtimeId,
+        stage: failure.stage,
+        reason: failure.message,
+        retainedSince: prior?.retainedSince ?? new Date().toISOString(),
+        retries: (prior?.retries ?? 0) + 1,
+      }));
       this.deps.onDisposalFailure(taskId, owner.runtimeId, failure);
       console.error(
         `[byok/client] startup ownership retained for ${taskId}: runtime=${owner.runtimeId} stage=${failure.stage} reasonBytes=${Buffer.byteLength(failure.message, 'utf8')}`,
@@ -90,7 +120,8 @@ export class StartupOwnership {
       return false;
     }
     if (this.owners.get(taskId) === owner) this.owners.delete(taskId);
-    this.deps.onDisposed(taskId);
+    this.stuck.delete(taskId);
+    await this.deps.onDisposed(taskId);
     return true;
   }
 

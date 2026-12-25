@@ -668,15 +668,17 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
       await waitForJournalTruth('confirmed');
       const body = String(await cloud.rpc('readTerminalBody', { taskId: offer.taskId }));
       if (beforeCommit) {
-        expect(decodeEnvelope(body)).toMatchObject({ type: 'task.fail', task_id: offer.taskId,
-          payload: { reason: 'daemon_interrupted', retryable: false } });
+        // Persist-first commits `ending(cancelled)` to SQLite before `stop_worker`
+        // and `terminal:before-commit`, so restart recovery preserves `task.cancelled`.
+        expect(decodeEnvelope(body)).toMatchObject({ type: 'task.cancelled', task_id: offer.taskId,
+          payload: { reason: 'operator cancel before kill' } });
       } else expect(body).toBe(pending[0]!.bytes);
       expect(journalRows('SELECT terminal_type, truth_state FROM journal_terminal')).toEqual([
-        { terminal_type: beforeCommit ? 'failed' : 'cancelled', truth_state: 'confirmed' },
+        { terminal_type: 'cancelled', truth_state: 'confirmed' },
       ]);
       const wire = await cloud.rpc('readWire') as Array<{ type: string; task_id?: string }>;
       expect(wire.filter(row => row.task_id === offer.taskId && ['task.complete', 'task.fail', 'task.cancelled'].includes(row.type)))
-        .toEqual([expect.objectContaining({ type: beforeCommit ? 'task.fail' : 'task.cancelled' })]);
+        .toEqual([expect.objectContaining({ type: 'task.cancelled' })]);
       expect(starts().map(start => start.taskId)).toEqual([offer.taskId]);
 
       // Only the same daemon owner may reclaim crash residue. Prove that
@@ -911,7 +913,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     return JSON.parse(await fs.readFile(path.join(control, `${taskId}.receipt.json`), 'utf8')) as { receiptId: string; state: string };
   }
 
-  it('#468: SIGKILL after submit_result staged but before turn_end recovers as daemon_interrupted with no document and keeps the audit record', async () => {
+  it('#468: SIGKILL after submit_result staged but before turn_end recovers as daemon_interrupted with no document and no disk result files', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { agentHome: true });
     const offer = await cloud.rpc('enqueueResultOffer', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
@@ -930,9 +932,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(terminal.type).toBe('task.fail');
     if (terminal.type === 'task.fail') expect(terminal.payload).toMatchObject({ reason: 'daemon_interrupted', retryable: false });
     expect(body).not.toContain('"document"');
-    expect(await stagedResults()).toEqual([expect.objectContaining({
-      taskId: offer.taskId, receiptId: receipt.receiptId, contract: 'fixture.result.v1', outcome: { verdict: 'pass', score: 7 },
-    })]);
+    expect(await stagedResults()).toEqual([]);
     expect(starts()).toHaveLength(1);
   }, 30_000);
 

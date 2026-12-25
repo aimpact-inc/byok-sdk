@@ -1,4 +1,5 @@
 import type { TaskRunnerDeps } from '../task-runner/deps.js';
+import { encodePersistedDeviceExecution } from '../task-runner/host.js';
 import { randomUUID } from 'node:crypto';
 import { resolveSdkReservedHelperBin } from '../../platform/sdk-reserved-helper-host.js';
 import { preflightAgentMessageMcp, preflightAgentResultMcp } from '../agent-message-mcp-preflight.js';
@@ -86,8 +87,22 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
     } }),
     recordResultReplyFailure: (taskId, failure) => recordReplyState(taskId, failure),
     recordAgentMessageAccepted: taskId => recordReplyState(taskId),
-    beforeClaim: async (taskId: string, runtime: string) => {
-      await activeJournal.recordAdmission({ taskId, admitted: true, claimedRuntime: runtime, decidedAt: new Date().toISOString() });
+    requirePersist: true,
+    persistExecution: async ({ taskId, input, execution, meta }) => {
+      const now = new Date().toISOString();
+      await activeJournal.recordDeviceExecution(
+        taskId,
+        encodePersistedDeviceExecution(execution, meta),
+        now,
+      );
+      if (input.kind === 'admitted' && execution.phase.phase === 'claiming') {
+        await activeJournal.recordAdmission({
+          taskId,
+          admitted: true,
+          claimedRuntime: execution.phase.runner.executor,
+          decidedAt: now,
+        });
+      }
     },
     blobClient,
     inputImages: blobClient,

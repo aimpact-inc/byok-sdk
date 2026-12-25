@@ -531,6 +531,7 @@
 //   StoragePressureState -> dist/daemon/retention/pressure.d.ts
 //   StoreCompatibility -> @byok-sdk/core#StoreCompatibility
 //   StoreServiceState -> dist/lifecycle/store-service-state.d.ts
+//   StuckStartupRecord -> dist/daemon/startup-ownership.d.ts
 //   SuggestedRuntimeVersionAdvice -> dist/runtime/oar-suggested-versions.d.ts
 //   SuggestedRuntimeVersionEntry -> dist/runtime/oar-suggested-versions.d.ts
 //   SuggestedRuntimeVersionsManifest -> dist/runtime/oar-suggested-versions.d.ts
@@ -2388,6 +2389,7 @@ import type { ClockSkewObservation } from './auth-manager.js';
 import type { StoragePressureState } from './retention/pressure.js';
 import type { RetentionSnapshot } from './retention/sweeper.js';
 import type { OperationalHealthSnapshot } from './operational-health.js';
+import type { StuckStartupRecord } from './startup-ownership.js';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import type { RuntimeObservation } from '../runtime-detection.js';
 import type { ServiceEnvironmentStatus } from '../login-shell-environment.js';
@@ -2435,6 +2437,7 @@ export interface ControlStatusResult {
     skills?: ControlSkillRegistryStatus;
     agentHomeExecution?: AgentHomeExecutionStatus;
     clockSkew?: ClockSkewObservation;
+    stuckStartups?: readonly StuckStartupRecord[];
 }
 // support
 export declare const ASSERTION_ISSUE_ERROR_CODES: readonly ['assertion_disabled', 'bad_request', 'audience_denied', 'shutting_down', 'revoked', 'not_paired'];
@@ -2489,6 +2492,7 @@ import type { DaemonCapabilitiesSettlement, DaemonLifecycle } from './daemon-lif
 import { type ControlStorageStatus } from './control-protocol.js';
 import { type InputPreparationAuthorityResolver, type InputPreparationCounterAdapter, type InputPreparationLimitsPolicyV1 } from '../input-preparation.js';
 import { type OperationalHealthSnapshot } from './operational-health.js';
+import type { StuckStartupRecord } from './startup-ownership.js';
 import { type DaemonEventListener, type DaemonTaskInfo, type Unsubscribe } from './observer.js';
 import { type DeviceEnrollment } from './store.js';
 import { type LocalTaskJournal } from './journal/journal.js';
@@ -2652,6 +2656,7 @@ export interface DaemonStatus {
     outbound: OutboundStatus;
     agentHomeExecution: AgentHomeExecutionStatus;
     agentMemoryMcp: 'admitted' | 'off' | 'unavailable';
+    stuckStartups?: readonly StuckStartupRecord[];
     config: DaemonEffectiveConfig;
 }
 export interface EmbeddedPairingServer {
@@ -3219,6 +3224,7 @@ export interface RecoverableTask {
     readonly workspaceRef?: string;
     readonly updatedAt: string;
     readonly envelopeBytes: string;
+    readonly deviceExecution?: string;
 }
 export interface WithheldOfferTask extends Omit<RecoverableTask, 'envelopeBytes'> {
     readonly withheldEnvelopeBytes: number;
@@ -3252,6 +3258,7 @@ export interface LocalTaskJournal {
     appendWithheldOffer(record: WithheldOfferRecord): Promise<JournalReceipt>;
     recordAdmission(record: AdmissionRecord): Promise<void>;
     recordTransition(record: LocalTransitionRecord): Promise<void>;
+    recordDeviceExecution(taskId: string, snapshotJson: string, updatedAt: string): Promise<void>;
     recordTerminal(record: LocalTerminalRecord): Promise<void>;
     listPendingTerminals(identity: JournalIdentity): Promise<LocalTerminalRecord[]>;
     confirmTerminal(taskId: string, payloadHash: string): Promise<void>;
@@ -3314,6 +3321,7 @@ export declare class SqliteLocalTaskJournal implements LocalTaskJournal {
     appendWithheldOffer(record: WithheldOfferRecord): Promise<JournalReceipt>;
     recordAdmission(record: AdmissionRecord): Promise<void>;
     recordTransition(record: LocalTransitionRecord): Promise<void>;
+    recordDeviceExecution(taskId: string, snapshotJson: string, updatedAt: string): Promise<void>;
     recordTerminal(record: LocalTerminalRecord): Promise<void>;
     readTask(taskId: string, identity: JournalIdentity): Promise<RecoverableTask | WithheldOfferTask | undefined>;
     readTaskCancellation(taskId: string, identity: JournalIdentity, afterSeq: number): Promise<{
@@ -3753,7 +3761,6 @@ export declare function resolveStorageConfig(storeDir: string, input?: StorageCo
     maxDeletionsPerPass: number;
     maxPassDurationMs: number;
     ttlMs: Readonly<{
-        "agent-result": number;
         "agy-session-store": number;
         "codex-session-store": number;
         "confirmed-journal": number;
@@ -3777,7 +3784,7 @@ export declare class LocalStorageEmergencyError extends Error {
 }
 // ==== @byok-sdk/client dist/daemon/retention/registry.d.ts ====
 // support
-export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'agent-result', 'home-temp', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store'];
+export declare const EXPIRING_CLASS_IDS: readonly ['exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation', 'confirmed-journal', 'reader-run', 'home-temp', 'session-ledger', 'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store', 'grok-session-store'];
 // support
 export declare const PROTECTED_CLASS_IDS: readonly ['journal', 'quarantine', 'owned-processes', 'durable-replica-live', 'agent-content', 'byok-authority', 'agent-home-lease', 'store-authority', 'runtime-session-external'];
 export type ExpiringClassId = typeof EXPIRING_CLASS_IDS[number];
@@ -3880,6 +3887,15 @@ export declare class SkillRegistry {
     status(): SkillRegistryStatus;
     reload(skills: SkillConfigInput, expectedRevision: string): SkillReloadReceipt;
     private statusRows;
+}
+// ==== @byok-sdk/client dist/daemon/startup-ownership.d.ts ====
+export interface StuckStartupRecord {
+    readonly taskId: string;
+    readonly runtimeId: string;
+    readonly stage: string;
+    readonly reason: string;
+    readonly retainedSince: string;
+    readonly retries: number;
 }
 // ==== @byok-sdk/client dist/daemon/store.d.ts ====
 import { type EnsureSecureDirOptions } from '../util/secure-dir.js';
@@ -4447,6 +4463,7 @@ export { APPROVAL_REQUIRES_HOST } from './daemon/approvals.js';
 export type { ApprovalKind, LocalToolApprovalPolicy } from './daemon/approvals.js';
 export { RESULT_NOT_SUBMITTED_REASON_PREFIX, RESULT_UNREADABLE_REASON_PREFIX } from './daemon/task-runner/result-reason-prefixes.js';
 export type { Daemon, EmbeddedPairingServer, DaemonConfig, DaemonOfferOptions, HostMcpToolAuthorizer, HostMcpToolCallContext, DaemonStatus, DaemonOverrides, DaemonBranding, DeviceAssertionConfig, InputPreparationDaemonConfig, AgentEgressConfig, AgentContentReadConfig, AgentContentReadSurfaceConfig, AgentReliableEgressInput, } from './daemon/create-daemon.js';
+export type { StuckStartupRecord } from './daemon/startup-ownership.js';
 export { AgentMemorySnapshotLimitError, AgentMemoryRevisionConflictError, isAgentMemorySecureFilesystemAvailable, AGENT_MEMORY_AUDIT_FILENAME, } from './daemon/agent-memory.js';
 export type { AgentEgressLaneStatus, AgentEgressStatus, } from './daemon/agent-egress-policy.js';
 export { AGENT_CONTENT_READ_CAPABILITIES, } from './daemon/agent-content-read.js';
@@ -7013,6 +7030,13 @@ export interface RuntimeAdapterDescriptor {
     readonly trajectoryEvidence?: 'event-stream';
     readonly platforms?: readonly NodeJS.Platform[];
     readonly providerProfileBinding?: boolean;
+    readonly scopedReaderRpc?: boolean;
+    readonly resourceFoldersIncludeCwdWhenReadOnly?: boolean;
+    readonly mcpSchemaDialect?: 'preserve' | 'gemini';
+    readonly readerCwdFollowsFirstGitWriteFolder?: boolean;
+    readonly requiresWithoutAskingHandoffForResume?: boolean;
+    readonly resumeIgnoresWithoutAsking?: boolean;
+    readonly usageStepGranularity?: 'step' | 'turn_aggregate';
 }
 export interface RuntimeAdapterPrepareInput {
     signal?: AbortSignal;

@@ -8,8 +8,8 @@ import type { RuntimeSessionLease } from '../../types.js';
 import { PathMutationGateBusyError } from '../../util/path-mutation-gate.js';
 import { AgentSessionHandoffMismatchError, type AgentSessionHandoff } from '../agent-session-handoff-store.js';
 import { outboundErrorMessage } from '../outbound-error.js';
-import { agentMessageOutbox, agentResultStore } from './agent-message.js';
-import type { TaskRunnerContext } from './context.js';
+import { agentMessageOutbox } from './agent-message.js';
+import { releaseHomeHolder, type TaskRunnerContext } from './context.js';
 import type { OfferHeld, OfferRequest, OfferRuntime } from './offer.js';
 import { projectReaderResourceFolders, reclaimReleasedReaderWorktrees } from './resource-worktrees.js';
 import { errorMessage, type ActiveTask, type OfferPhaseContext } from './support.js';
@@ -71,6 +71,8 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
       } }) };
     }
     held.agentBinding = agentBinding;
+    const holder = ctx.homeHolders.get(taskId);
+    if (holder !== undefined) holder.leaseAcquired = true;
     releaseReservation();
   } catch (error) {
     decline({
@@ -109,6 +111,7 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
     } catch (error) {
       await agentBinding.lease.release().catch(() => {});
       held.agentBinding = undefined;
+      releaseHomeHolder(ctx, taskId);
       decline({
         reason: `Agent session handoff mismatch: ${outboundErrorMessage(error)}`,
         retryable: error instanceof PathMutationGateBusyError || error instanceof AgentHomeBusyError,
@@ -125,6 +128,7 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
     } catch (error) {
       await agentBinding.lease.release().catch(() => {});
       held.agentBinding = undefined;
+      releaseHomeHolder(ctx, taskId);
       decline({
         reason: error instanceof AgentHomeReaderRunMissingError
           ? `Agent session ${sessionRef} cannot resume: its reader run directory no longer exists`
@@ -144,24 +148,24 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
       return;
     }
   }
-  // agy resumes only in the cwd its session saved, and that cwd follows the
-  // first Git write folder. A changed one declines before claim, so the Host
-  // starts the thread fresh instead of failing every resume at start.
-  const runtimeCwd = readerAttempt && pick.descriptor.id === 'agy'
+  // A runtime that binds resumed reader sessions to the first writable Git folder
+  // declines before claim when that folder changes, so the Host starts fresh.
+  const runtimeCwd = readerAttempt && pick.descriptor.readerCwdFollowsFirstGitWriteFolder === true
     ? agyWorkspaceCwd(workspaceDir, resourceFolders.filter(folder => folder.access === 'write').map(folder => folder.path))
     : undefined;
   if (recorded?.runtimeCwd !== undefined && recorded.runtimeCwd !== runtimeCwd) {
     decline({ reason: `Agent session ${sessionRef} cannot resume: its first Git write folder changed`, retryable: false, code: 'reader_session_unavailable' });
     return;
   }
-  // Before this value was recorded, Codex read the home's AGENTS.md itself. It now withdraws those instructions on a
-  // resume, and takes the ones that the SDK passes only when it next compacts the thread.
-  if (recorded !== undefined && recorded.withoutAsking === undefined && pick.descriptor.id === 'codex') {
+  // Legacy handoffs predating explicit `withoutAsking` recording cannot safely resume on
+  // runtimes that used to read the home's instructions implicitly.
+  if (recorded !== undefined && recorded.withoutAsking === undefined && pick.descriptor.requiresWithoutAskingHandoffForResume === true) {
     decline({ reason: `Agent session ${sessionRef} cannot resume: it began before the SDK passed the instructions of the Agent home to Codex`, retryable: false, code: 'reader_session_unavailable' });
     return;
   }
-  // A read-only turn sets its own limits again on each resume, and Pi has no permission mode to keep.
-  if (recorded !== undefined && !input.disableNativeWriteTools && pick.descriptor.id !== 'pi'
+  // A read-only turn sets its own limits again on each resume, and runtimes with no
+  // persisted permission mode (`resumeIgnoresWithoutAsking`) keep resuming cleanly.
+  if (recorded !== undefined && !input.disableNativeWriteTools && pick.descriptor.resumeIgnoresWithoutAsking !== true
     && (recorded.withoutAsking ?? true) !== input.withoutAsking) {
     decline({ reason: `Agent session ${sessionRef} cannot resume: the user has changed whether agents run without asking`, retryable: false, code: 'reader_session_unavailable' });
     return;
@@ -201,23 +205,21 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
     } catch (error) {
       await agentBinding.lease.release().catch(() => {});
       held.agentBinding = undefined;
+      releaseHomeHolder(ctx, taskId);
       decline({ reason: `Agent message outbox initialization failed: ${outboundErrorMessage(error)}`, retryable: true });
       return;
     }
   }
   if (terminalProjection?.mode === 'result-document') {
-    try {
-      const store = await agentResultStore(ctx, agentBinding.resolution.canonicalHome);
-      const context = ctx.resultContextByTask.get(taskId);
-      if (context === undefined) throw new Error('the task result context was revoked before its Agent home was bound');
-      context.store = store;
-      context.agentRef = agentBinding.resolution.agentRef;
-    } catch (error) {
+    const context = ctx.resultContextByTask.get(taskId);
+    if (context === undefined) {
       await agentBinding.lease.release().catch(() => {});
       held.agentBinding = undefined;
-      decline({ reason: `Agent result store initialization failed: ${outboundErrorMessage(error)}`, retryable: true });
+      releaseHomeHolder(ctx, taskId);
+      decline({ reason: 'Agent result context was revoked before its Agent home was bound', retryable: true });
       return;
     }
+    context.agentRef = agentBinding.resolution.agentRef;
   }
   // A read-only turn does not change what the session saved for the next turn that may write.
   const handoffWithoutAsking = recorded !== undefined && input.disableNativeWriteTools ? recorded.withoutAsking : input.withoutAsking;

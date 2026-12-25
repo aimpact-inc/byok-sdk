@@ -204,6 +204,8 @@ export interface RecoverableTask {
   readonly workspaceRef?: string;
   readonly updatedAt: string;
   readonly envelopeBytes: string;
+  /** Latest durable `decideDevice` execution snapshot persisted before side effects. */
+  readonly deviceExecution?: string;
 }
 
 /** A task whose offer was withheld (#826). It is declined and has nothing to run or recover. */
@@ -290,6 +292,8 @@ export interface LocalTaskJournal {
   recordAdmission(record: AdmissionRecord): Promise<void>;
   /** Record one local execution-state transition. Idempotent by transition id. */
   recordTransition(record: LocalTransitionRecord): Promise<void>;
+  /** Durably persist the latest `decideDevice` execution snapshot for a journaled task before side effects run. */
+  recordDeviceExecution(taskId: string, snapshotJson: string, updatedAt: string): Promise<void>;
   /** Record (or update the retry state of) a task's terminal. Idempotent by task id: a replay with the same payload hash is a no-op beyond retry bookkeeping. */
   recordTerminal(record: LocalTerminalRecord): Promise<void>;
   /** Exact original terminal bytes, including rejected records, until acknowledged. */

@@ -516,7 +516,10 @@ describe('recoverable daemon memory proof (#2200)', () => {
       provenAgentMemoryBackend: () => new Promise(() => {}),
     });
     Object.assign(selected.agentHomeManager!, { preflight: noop });
-    Object.assign(selected.daemonState, { auth: { loadExisting: async () => ({ tenantId: 'tenant', deviceId: 'device' }) } });
+    Object.assign(selected.daemonState, {
+      daemonOwnerLease: { release: noop },
+      auth: { loadExisting: async () => ({ tenantId: 'tenant', deviceId: 'device' }) },
+    });
     return fixture;
   }
 

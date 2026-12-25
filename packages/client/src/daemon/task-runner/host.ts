@@ -1,200 +1,313 @@
-// The IO half of the #1099 TaskRunner reducer: one host per runner (kept in
-// a WeakMap so `TaskRunner`'s private member surface stays byte-identical),
-// one strict-FIFO mailbox per taskId, and the effect executor that lets the
-// phase adapters keep their IO while the reducer owns the transition.
-//
-// S3 wired the offer/admission path; S4 wired claim/start/cancel; S5 wires
-// the approval path. Effects whose IO still lives in the staged offer
-// pipeline (and every S6 effect) are executed by the phase adapter exactly
-// as before when no handler is registered here.
-import type { Envelope } from '@byok-sdk/protocol';
+// The IO host for `decideDevice` (`./device-machine.ts`): one host per
+// `TaskRunner`, one strict-FIFO mailbox per taskId, and the ordered effect
+// executor enforcing the Persist-first invariant.
+import { randomUUID } from 'node:crypto';
+import { isSealedTaskPlainOutput, type Envelope, type TaskDeclineCode } from '@byok-sdk/protocol';
+import { MAX_TRACKED_TASK_IDS } from './constants.js';
 import {
-  createRunnerState,
-  type EffectEnvelope,
-  type EffectKind,
-  type ReducerEvent,
-  type ReducerEventTemplate,
-  type ReducerSnapshot,
-  type ReduceResult,
-  type RunnerStateV1,
-  type TaskStateV1,
-  type TerminalCause,
-  type TerminalKind,
-} from './state.js';
-import { reduce } from './reducer.js';
+  decideDevice,
+  DEVICE_SEALED_KEY_UNAVAILABLE,
+  executionReport,
+  type DeviceDecision,
+  type DeviceEffect,
+  type DeviceExecution,
+  type DeviceInput,
+  type DeviceOffer,
+  type DeviceReport,
+} from './device-machine.js';
 import type { TaskRunner } from '../task-runner.js';
 
-/** Mutable per-offer facts the host keeps out of the serializable State. */
+export type TerminalKind = 'complete' | 'failed' | 'cancelled' | 'declined';
+export type TerminalCause = 'complete' | 'failed' | 'cancelled' | 'declined' | 'rejected' | 'shutdown';
+
+export function cancelledBeforeClaimReason(reason: string | undefined): string {
+  return reason === undefined || reason.length === 0 ? 'cancelled before claim' : `cancelled before claim: ${reason}`;
+}
+
+/** Mutable per-offer facts the host keeps out of pure `DeviceExecution`. */
 export interface HostOfferContext {
   /** Monotonic across the runner's lifetime; events from an older offer drop. */
   generation: number;
-  /** Current admission stage, used by an `admission.declined` event. */
+  /** Current admission stage label for diagnostics. */
   stage: string;
-  /** Agent identity for a `send.decline` effect; set once the offer names it. */
+  /** Agent identity for a pre-claim `task.decline` send. */
   agentRef?: unknown;
-  /** #1103 typed cause for the next `send.decline` effect. */
+  /** #1103 typed cause for the next pre-claim `task.decline` send. */
   runtimeUnavailable?: unknown;
-  /** The adapter-owned decline send. Called synchronously, exactly once. */
-  sendDecline?: (effect: EffectEnvelope, context: HostOfferContext) => void;
-  /**
-   * S4: the adapter-owned `task.claim` send. The host runs it inside the
-   * `claim.journaled -> send.claim -> claim.sent` atomic group, so no other
-   * event can be reduced between the journal receipt and the claim commit.
-   */
-  sendClaim?: (effect: EffectEnvelope, context: HostOfferContext) => void;
+  /** Structured decline code for the next pre-claim `task.decline` send. */
+  declineCode?: TaskDeclineCode;
+  /** True for strict pre-claim declines (capabilities / sealed unopenable). */
+  strict?: boolean;
+  /** Wire cancel reason attached to a `cancel` input before active execution. */
+  cancelReason?: string;
+  /** Synchronous pre-claim decline sender (invoked on `send(settle)` when `executor === null`). */
+  sendDecline?: (
+    decline: { readonly reason: string; readonly retryable: boolean; readonly code?: TaskDeclineCode },
+    context: HostOfferContext,
+  ) => void;
+  /** Synchronous `task.claim` sender (invoked inside the atomic `admitted` group). */
+  sendClaim?: (executor: string, context: HostOfferContext) => void;
+  /** Synchronous `task.started` sender (invoked inside the atomic `worker_started` group). */
+  sendStart?: (context: HostOfferContext) => void;
+  /** Optional terminal sender for claimed pre-active transitions (`claiming` cancel/fail). */
+  sendClaimedTerminal?: (report: DeviceReport, context: HostOfferContext) => void | Promise<void>;
 }
 
 /**
- * One in-flight `requestApproval` call: the side-table half the reducer must
- * not serialize (summary, abort signal, promise resolver, timeout handle).
- * The authoritative pending/queue shape lives in `TaskStateV1.approval`.
+ * One in-flight `requestApproval` call: the side-table half `DeviceExecution`
+ * does not store (summary, abort signal, promise resolver, timeout handle).
+ * The authoritative pending/FIFO order lives in `DevicePhase.running.approvals`.
  */
 export interface HostApprovalRequest {
   readonly taskId: string;
-  readonly requestId: string;
+  readonly approvalId: string;
   readonly summary: string;
   readonly kind: 'tool-authorization' | 'task-terminal';
   readonly resolve: (outcome: { readonly approved: boolean; readonly reason?: string }) => void;
-  /** Set once the reducer dispatched this request (A1/A4). */
-  approvalId?: string;
-  /** Registry timeout handle; cleared by the `clear.timeout` effect. */
+  dispatched?: boolean;
+  /** True only for deliberate reject (`wire`/`in-process`/`control`) or expiry, never withdrawal or registry eviction. */
+  terminatesOnDeny?: boolean;
+  /** True when approval timeout fails the task without calling `interruptBounded`. */
+  skipInterruptOnReject?: boolean;
+  /** In-flight approval decision (or terminal rejection) promise coalescing concurrent callers. */
+  inFlightDecision?: Promise<unknown>;
+  /** Error recorded when a task-terminal reject's follow-up `fail` completion fails persistence. */
+  failCompletionError?: unknown;
   timer?: ReturnType<typeof setTimeout>;
-  /** Removes this request's abort listener once it settles. */
   detach?: () => void;
 }
 
 /**
- * One task's first terminal decision. The reducer picks kind/reason/retryable
- * synchronously at `terminal.requested` (first-terminal-wins); this side table
- * holds the IO half the reducer must not serialize — the envelope-building
- * closure and its cached bytes — plus the receipt every terminal caller awaits.
+ * One task's first terminal decision. `decideDevice` owns first-terminal-wins
+ * (`ReportFixed`); this side table holds the IO half — interrupt, evidence and
+ * envelope construction — plus the shared receipt every terminal caller awaits.
  */
 export interface HostTerminalPlan {
   readonly kind: TerminalKind;
   readonly cause: TerminalCause;
   readonly reason?: string;
   readonly retryable?: boolean;
-  /** Interrupt, terminal evidence persistence, and wire envelope construction. */
+  /** Optional pre-close interrupt step (used by cancel, shutdown and teardown). */
+  readonly interrupt?: () => Promise<void>;
+  /** Evidence persistence and exact wire envelope construction. */
   readonly prepare: () => Promise<Envelope>;
 }
 
 export interface HostTerminalIntent {
   readonly taskId: string;
+  readonly token: string;
   readonly plan: HostTerminalPlan;
   envelope?: Envelope;
+  envelopeSent?: boolean;
+  sendFailed?: boolean;
+  interruptFailed?: boolean;
+  closeFailed?: boolean;
+  workerStoppedFailed?: boolean;
+  commitFailed?: boolean;
   receipt?: Promise<boolean>;
   settle?: (ok: boolean) => void;
   reject?: (error: unknown) => void;
   settled: boolean;
-  /** Result of the cleanup barrier, read by the T15 completion. */
   finishOk?: boolean;
 }
 
-/** The daemon-authored required-message body awaiting its disposition (S6). */
+/** The daemon-authored required-message body awaiting Host disposition. */
 export interface HostMessageCompletion {
   readonly finalOutput: string;
   readonly document?: unknown;
   readonly failureReason?: string;
+  /** Optional idempotent durable marker run before settling a required-reply result failure. */
+  readonly beforeFail?: () => Promise<void>;
+}
+
+export interface PendingCancelEntry {
+  readonly taskId: string;
+  readonly atMs: number;
+  readonly reason?: string;
+}
+
+export interface RunnerSnapshot {
+  readonly acceptingOffers: boolean;
+  readonly shutdown?: { readonly phase: 'draining' | 'complete'; readonly reason?: string };
+  readonly finished: readonly string[];
+  readonly pendingCancelled: readonly PendingCancelEntry[];
+}
+
+export interface HostInputMeta {
+  readonly generation?: number;
+  readonly atMs?: number;
+  readonly cancelReason?: string;
+  readonly declineCode?: TaskDeclineCode;
+  readonly strict?: boolean;
+  /** Suppresses `task.decline` wire send on `claim_refused` (server already rejected the claim). */
+  readonly suppressWireSettle?: boolean;
+  /** Candidate terminal IO plan installed atomically only if this dispatch commits entry into `ending`/`ended`. */
+  readonly terminalPlan?: HostTerminalPlan;
+}
+
+export interface HostDispatchResult {
+  readonly decision: DeviceDecision;
+  readonly execution: DeviceExecution | null;
+  readonly stale?: boolean;
+  /** Captured synchronously before the next mailbox item drains when a terminal intent exists. */
+  readonly terminalReceipt?: Promise<boolean>;
 }
 
 export interface HostEffectContext {
-  readonly taskId: string | undefined;
-  readonly event: ReducerEvent;
-  readonly snapshot: ReducerSnapshot;
-  /** Enqueue a completion event at the tail of this task's mailbox. */
-  readonly enqueue: (event: ReducerEventTemplate) => void;
+  readonly taskId: string;
+  readonly input: DeviceInput;
+  readonly meta: HostInputMeta;
+  readonly execution: DeviceExecution | null;
+  readonly decision: DeviceDecision;
+  readonly enqueue: (input: DeviceInput, meta?: HostInputMeta) => void;
 }
 
 export interface HostEffectResult {
-  /** Completion event appended at the mailbox tail after the barrier settles. */
-  readonly completion?: ReducerEventTemplate;
+  /** Completion input appended at the mailbox tail (or prepended when `priority === 'front'`) after an effect settles. */
+  readonly completion?: {
+    readonly input: DeviceInput;
+    readonly meta?: HostInputMeta;
+    readonly priority?: 'front' | 'back';
+    readonly onReject?: (error: unknown) => void;
+  };
+  /** Stops executing remaining effects in this decision (e.g. commit failed before release_workspace). */
+  readonly abortRemainingEffects?: boolean;
 }
 
 /**
- * A handler may finish synchronously (return nothing) or be a barrier (return
- * a promise). A barrier's completion event is appended at the TAIL of the
- * mailbox, never ahead of an event that arrived while it was in flight.
+ * An effect handler may finish synchronously (preserving atomic groups for
+ * `dispatchSync`) or return a Promise (a barrier). Barrier completions always
+ * enqueue at the TAIL of the task's mailbox.
  */
 export type HostEffectHandler = (
-  envelope: EffectEnvelope,
+  effect: DeviceEffect,
   context: HostEffectContext,
 ) => void | HostEffectResult | Promise<void | HostEffectResult>;
 
-interface QueuedEvent {
-  readonly event: ReducerEvent;
-  readonly resolve: (result: ReduceResult) => void;
+interface QueuedInput {
+  readonly taskId: string;
+  readonly input: DeviceInput;
+  readonly meta: HostInputMeta;
+  readonly resolve: (result: HostDispatchResult) => void;
   readonly reject: (error: unknown) => void;
 }
 
 interface Mailbox {
-  readonly queue: QueuedEvent[];
+  readonly queue: QueuedInput[];
   draining: boolean;
 }
 
-interface AppliedEvent {
-  readonly result: ReduceResult;
-  readonly pending?: Promise<void | HostEffectResult>;
+interface AppliedInput {
+  readonly result: HostDispatchResult;
+  readonly pending?: Promise<void>;
 }
 
-const GLOBAL_MAILBOX = '\u0000runner';
 const MAX_ARCHIVED_TASKS = 128;
 
 function isPromise<T>(value: T | Promise<T>): value is Promise<T> {
   return typeof (value as { then?: unknown } | undefined)?.then === 'function';
 }
 
-function requiresAdmit(snapshot: ReducerSnapshot, envelope: EffectEnvelope): boolean {
-  const requires = envelope.requires;
-  if (requires === undefined || requires.alwaysRun === true) return true;
-  const task = snapshot.task;
-  if (requires.phase !== undefined) {
-    if (task === undefined || !requires.phase.includes(task.phase)) return false;
-  }
-  if (requires.claim === 'required' && task?.claim.sent !== true) return false;
-  if (requires.claim === 'forbidden' && task?.claim.sent === true) return false;
-  if (requires.terminal === 'none' && task?.terminal !== undefined) return false;
-  if (requires.terminal === 'selected' && task?.terminal === undefined) return false;
-  if (requires.generation !== undefined && task?.generation !== requires.generation) return false;
-  return true;
+function appendBounded<T>(list: T[], item: T, cap: number): void {
+  list.push(item);
+  if (list.length > cap) list.splice(0, list.length - cap);
 }
 
 /**
- * Per-TaskRunner reducer host. One instance per runner, held by the module
- * WeakMap; the class is internal to the client package and is not exported
- * from any public entry.
+ * Per-TaskRunner `decideDevice` host. One instance per runner, held by the
+ * module WeakMap; internal to `@byok-sdk/client` and never publicly exported.
  */
 export class TaskRunnerHost {
-  private runnerState: RunnerStateV1 = createRunnerState();
-  private readonly tasks = new Map<string, TaskStateV1>();
-  private readonly archived = new Map<string, TaskStateV1>();
+  private acceptingOffers = true;
+  private shutdownState: { readonly phase: 'draining' | 'complete'; readonly reason?: string } | undefined;
+  private readonly finishedIds: string[] = [];
+  private readonly finishedSet = new Set<string>();
+  private readonly pendingCancelledEntries: PendingCancelEntry[] = [];
+  private readonly executions = new Map<string, DeviceExecution>();
+  private readonly archived = new Map<string, DeviceExecution>();
   private readonly mailboxes = new Map<string, Mailbox>();
   private readonly offers = new Map<string, HostOfferContext>();
   private readonly approvalRequests = new Map<string, HostApprovalRequest>();
   private readonly terminalIntents = new Map<string, HostTerminalIntent>();
   private readonly messageCompletions = new Map<string, HostMessageCompletion>();
-  private readonly handlers = new Map<EffectKind, HostEffectHandler>();
+  private readonly semanticTerminalsSuppressed = new Set<string>();
+  private readonly handlers = new Map<DeviceEffect['kind'], HostEffectHandler>();
+  private persistMode: 'sync' | 'async' = 'sync';
   private generation = 0;
-  private approvalSequence = 0;
 
   constructor(_runner: TaskRunner) {}
 
-  runnerSnapshot(): RunnerStateV1 {
-    return this.runnerState;
+  /* ------------------------- runner-level state -------------------------- */
+
+  runnerSnapshot(): RunnerSnapshot {
+    return Object.freeze({
+      acceptingOffers: this.acceptingOffers,
+      ...(this.shutdownState === undefined ? {} : { shutdown: this.shutdownState }),
+      finished: [...this.finishedIds],
+      pendingCancelled: [...this.pendingCancelledEntries],
+    });
   }
 
-  snapshot(taskId: string): ReducerSnapshot {
-    const task = this.tasks.get(taskId);
-    return {
-      runner: this.runnerState,
-      ...(task === undefined ? {} : { task }),
-    };
+  stopAcceptingOffers(): boolean {
+    if (!this.acceptingOffers) return false;
+    this.acceptingOffers = false;
+    return true;
   }
 
-  current(taskId: string): TaskStateV1 | undefined {
-    return this.tasks.get(taskId);
+  beginShutdownDrain(reason?: string): void {
+    this.acceptingOffers = false;
+    this.shutdownState = Object.freeze({ phase: 'draining', ...(reason === undefined ? {} : { reason }) });
   }
 
-  archivedTask(taskId: string): TaskStateV1 | undefined {
+  completeShutdown(): void {
+    this.acceptingOffers = false;
+    this.shutdownState = Object.freeze({
+      phase: 'complete',
+      ...(this.shutdownState?.reason === undefined ? {} : { reason: this.shutdownState.reason }),
+    });
+  }
+
+  offerSettled(taskId: string): boolean {
+    return this.finishedSet.has(taskId);
+  }
+
+  markFinished(taskId: string): void {
+    if (this.finishedSet.has(taskId)) return;
+    this.finishedIds.push(taskId);
+    this.finishedSet.add(taskId);
+    while (this.finishedIds.length > MAX_TRACKED_TASK_IDS) {
+      const evicted = this.finishedIds.shift();
+      if (evicted !== undefined) this.finishedSet.delete(evicted);
+    }
+  }
+
+  recordPendingCancel(taskId: string, reason: string | undefined, atMs = Date.now()): void {
+    const existingIndex = this.pendingCancelledEntries.findIndex(entry => entry.taskId === taskId);
+    if (existingIndex !== -1) this.pendingCancelledEntries.splice(existingIndex, 1);
+    appendBounded(
+      this.pendingCancelledEntries,
+      Object.freeze({ taskId, atMs, ...(reason === undefined ? {} : { reason }) }),
+      MAX_TRACKED_TASK_IDS,
+    );
+  }
+
+  consumePendingCancel(taskId: string): PendingCancelEntry | undefined {
+    const index = this.pendingCancelledEntries.findIndex(entry => entry.taskId === taskId);
+    if (index === -1) return undefined;
+    return this.pendingCancelledEntries.splice(index, 1)[0];
+  }
+
+  peekPendingCancel(taskId: string): PendingCancelEntry | undefined {
+    return this.pendingCancelledEntries.find(entry => entry.taskId === taskId);
+  }
+
+  /* ----------------------- per-execution inspection ---------------------- */
+
+  current(taskId: string): DeviceExecution | undefined {
+    return this.executions.get(taskId);
+  }
+
+  archivedTask(taskId: string): DeviceExecution | undefined {
     return this.archived.get(taskId);
   }
 
@@ -202,30 +315,47 @@ export class TaskRunnerHost {
     return this.offers.get(taskId);
   }
 
-  /** Registers an effect handler; returns the unregister function. */
-  registerHandler(kind: EffectKind, handler: HostEffectHandler): () => void {
+  /** Registers an effect handler for one `DeviceEffect` kind; returns unregister fn. */
+  registerHandler(kind: DeviceEffect['kind'], handler: HostEffectHandler): () => void {
     this.handlers.set(kind, handler);
     return () => {
       if (this.handlers.get(kind) === handler) this.handlers.delete(kind);
     };
   }
 
+  setPersistMode(mode: 'sync' | 'async'): void {
+    this.persistMode = mode;
+  }
+
+  hasAsyncPersist(): boolean {
+    return this.persistMode === 'async';
+  }
+
+  offerCancelReason(taskId: string): string | undefined {
+    return this.offers.get(taskId)?.cancelReason;
+  }
+
   /**
-   * Starts a new offer for `taskId` with a fresh generation. A retained entry
-   * from an earlier delivery (ordinary declines are not deduped) is archived
-   * first, so the reducer's O1 row always sees a fresh task.
+   * Starts a new offer for `taskId` with a fresh generation. Any retained
+   * execution from an earlier ordinary decline is archived first so
+   * `decideDevice(null, { kind: 'offer', offer })` sees a fresh execution.
    */
   beginOffer(
     taskId: string,
-    options: { readonly stage?: string; readonly sendDecline?: HostOfferContext['sendDecline'] } = {},
+    options: {
+      readonly stage?: string;
+      readonly strict?: boolean;
+      readonly sendDecline?: HostOfferContext['sendDecline'];
+    } = {},
   ): HostOfferContext {
-    const previous = this.tasks.get(taskId);
+    const previous = this.executions.get(taskId);
     if (previous !== undefined) this.archive(taskId, previous);
-    this.tasks.delete(taskId);
+    this.executions.delete(taskId);
     this.generation += 1;
     const context: HostOfferContext = {
       generation: this.generation,
       stage: options.stage ?? 'receive',
+      ...(options.strict === undefined ? {} : { strict: options.strict }),
       ...(options.sendDecline === undefined ? {} : { sendDecline: options.sendDecline }),
     };
     this.offers.set(taskId, context);
@@ -247,78 +377,95 @@ export class TaskRunnerHost {
     if (context !== undefined) context.runtimeUnavailable = runtimeUnavailable;
   }
 
-  /** Installs the adapter-owned claim send for the current offer (S4). */
+  setDeclineCode(taskId: string, code: TaskDeclineCode | undefined): void {
+    const context = this.offers.get(taskId);
+    if (context !== undefined) context.declineCode = code;
+  }
+
   setSendClaim(taskId: string, sendClaim: HostOfferContext['sendClaim']): void {
     const context = this.offers.get(taskId);
     if (context !== undefined) context.sendClaim = sendClaim;
   }
 
-  /* ------------------------- S5 approval side table ------------------------ */
-
-  /** Mints the reducer-only requestId for one `requestApproval` call. */
-  nextApprovalRequestId(): string {
-    this.approvalSequence += 1;
-    return 'approval-' + String(this.approvalSequence);
+  setSendStart(taskId: string, sendStart: HostOfferContext['sendStart']): void {
+    const context = this.offers.get(taskId);
+    if (context !== undefined) context.sendStart = sendStart;
   }
+
+  setSendClaimedTerminal(taskId: string, sendClaimedTerminal: HostOfferContext['sendClaimedTerminal']): void {
+    const context = this.offers.get(taskId);
+    if (context !== undefined) context.sendClaimedTerminal = sendClaimedTerminal;
+  }
+
+  /* ------------------------- approval side table ------------------------- */
 
   beginApprovalRequest(request: HostApprovalRequest): void {
-    this.approvalRequests.set(request.requestId, request);
+    this.approvalRequests.set(request.approvalId, request);
   }
 
-  approvalRequest(requestId: string): HostApprovalRequest | undefined {
-    return this.approvalRequests.get(requestId);
+  approvalRequest(approvalId: string): HostApprovalRequest | undefined {
+    return this.approvalRequests.get(approvalId);
   }
 
-  approvalRequestByApprovalId(approvalId: string): HostApprovalRequest | undefined {
+  approvalRequestsForTask(taskId: string): HostApprovalRequest[] {
+    const matches: HostApprovalRequest[] = [];
     for (const request of this.approvalRequests.values()) {
-      if (request.approvalId === approvalId) return request;
+      if (request.taskId === taskId) matches.push(request);
     }
-    return undefined;
-  }
-
-  /** Records the approvalId the reducer minted for an already-queued request. */
-  setApprovalDispatched(requestId: string, approvalId: string): void {
-    const request = this.approvalRequests.get(requestId);
-    if (request !== undefined) request.approvalId = approvalId;
+    return matches;
   }
 
   setApprovalTimer(approvalId: string, timer: ReturnType<typeof setTimeout>): void {
-    const request = this.approvalRequestByApprovalId(approvalId);
+    const request = this.approvalRequests.get(approvalId);
     if (request !== undefined) request.timer = timer;
   }
 
   clearApprovalTimer(approvalId: string | undefined): void {
     if (approvalId === undefined) return;
-    const request = this.approvalRequestByApprovalId(approvalId);
+    const request = this.approvalRequests.get(approvalId);
     if (request?.timer === undefined) return;
     clearTimeout(request.timer);
     request.timer = undefined;
   }
 
-  /**
-   * Settles one request exactly once: removes the side-table entry (and its
-   * abort listener/timer) before resolving, so a re-entrant decision cannot
-   * settle it twice.
-   */
-  settleApprovalRequest(requestId: string, outcome: { readonly approved: boolean; readonly reason?: string }): boolean {
-    const request = this.approvalRequests.get(requestId);
+  /** Settles one request exactly once; removes timer and abort listener first. */
+  settleApprovalRequest(approvalId: string, outcome: { readonly approved: boolean; readonly reason?: string }): boolean {
+    const request = this.approvalRequests.get(approvalId);
     if (request === undefined) return false;
     request.detach?.();
     if (request.timer !== undefined) clearTimeout(request.timer);
-    this.approvalRequests.delete(requestId);
+    this.approvalRequests.delete(approvalId);
     request.resolve(outcome);
     return true;
   }
 
-  /* ------------------------- S6 terminal side table ----------------------- */
-
   /**
-   * Registers the FIRST terminal plan for a task. The receipt is shared by every
-   * competing caller; `winner` is true only for the caller that registered the
-   * plan and therefore owns dispatching the selecting event. A retry after a
-   * failed close/commit reuses the same plan and cached bytes but gets a fresh
-   * receipt and settles the old one.
+   * Drains all waiting approval requests for `taskId` fail-closed: queued
+   * requests first (so no queued approval is ever sent to the Host), then
+   * `approvals[0]`.
    */
+  drainTaskApprovals(
+    taskId: string,
+    onPendingResolve?: (approvalId: string, reason: string) => void,
+  ): void {
+    const requests = this.approvalRequestsForTask(taskId);
+    const queued = requests.filter(request => request.dispatched !== true);
+    const dispatched = requests.filter(request => request.dispatched === true);
+    for (const request of queued) {
+      this.settleApprovalRequest(request.approvalId, {
+        approved: false,
+        reason: `task ${taskId} finished before this queued approval request could be dispatched`,
+      });
+    }
+    for (const request of dispatched) {
+      const reason = `task ${taskId} finished`;
+      this.settleApprovalRequest(request.approvalId, { approved: false, reason });
+      onPendingResolve?.(request.approvalId, reason);
+    }
+  }
+
+  /* ------------------------- terminal side table ------------------------- */
+
   beginTerminalIntent(
     taskId: string,
     plan: HostTerminalPlan,
@@ -331,7 +478,7 @@ export class TaskRunnerHost {
       existing.receipt = this.newTerminalReceipt(existing);
       return { intent: existing, receipt: existing.receipt, winner: false };
     }
-    const intent: HostTerminalIntent = { taskId, plan, settled: false };
+    const intent: HostTerminalIntent = { taskId, token: randomUUID(), plan, settled: false };
     this.terminalIntents.set(taskId, intent);
     intent.receipt = this.newTerminalReceipt(intent);
     return { intent, receipt: intent.receipt, winner: true };
@@ -345,12 +492,10 @@ export class TaskRunnerHost {
     return this.terminalIntents.get(taskId)?.receipt;
   }
 
-  /** True once the current attempt settled (failed/complete); false while in flight. */
   terminalSettled(taskId: string): boolean | undefined {
     return this.terminalIntents.get(taskId)?.settled;
   }
 
-  /** Fresh receipt for a close/commit retry; the plan and envelope bytes stay. */
   retryTerminal(taskId: string): Promise<boolean> | undefined {
     const intent = this.terminalIntents.get(taskId);
     if (intent === undefined) return undefined;
@@ -359,7 +504,6 @@ export class TaskRunnerHost {
     return intent.receipt;
   }
 
-  /** Settles the current receipt exactly once; a stale second call is a no-op. */
   settleTerminal(taskId: string, ok: boolean): void {
     const intent = this.terminalIntents.get(taskId);
     if (intent === undefined || intent.settled) return;
@@ -370,7 +514,6 @@ export class TaskRunnerHost {
     settle?.(ok);
   }
 
-  /** Rejects the open terminal receipt; false when there is none to reject. */
   rejectTerminal(taskId: string, error: unknown): boolean {
     const intent = this.terminalIntents.get(taskId);
     if (intent === undefined || intent.settled) return false;
@@ -382,33 +525,27 @@ export class TaskRunnerHost {
     return true;
   }
 
-  /**
-   * Dispatches a task event whose rejection fails that task's open terminal
-   * receipt instead of being dropped. With no open receipt (none begun yet, or
-   * already settled) there is nothing to fail, so the rejection is logged.
-   */
-  dispatchOrReject(event: ReducerEvent & { readonly taskId: string }): Promise<ReduceResult | undefined> {
-    return this.dispatch(event).catch((error: unknown) => {
-      if (!this.rejectTerminal(event.taskId, error)) {
-        console.error('[byok/client] TaskRunnerHost dispatch failed with no open terminal receipt', error);
-      }
-      return undefined;
-    });
-  }
-
   private newTerminalReceipt(intent: HostTerminalIntent): Promise<boolean> {
     intent.settled = false;
     intent.finishOk = undefined;
-    return new Promise<boolean>((resolve, reject) => {
+    const receipt = new Promise<boolean>((resolve, reject) => {
       intent.settle = resolve;
       intent.reject = reject;
     });
+    // Prevent synchronous unhandled-rejection warnings if `rejectTerminal` fires
+    // inside an effect handler before `dispatchTerminal` unwraps the receipt.
+    void receipt.catch(() => undefined);
+    return receipt;
   }
 
-  /* ----------------------- S6 message completion gate --------------------- */
+  /* ----------------------- message completion gate ----------------------- */
 
   setMessageCompletion(taskId: string, completion: HostMessageCompletion): void {
     this.messageCompletions.set(taskId, completion);
+  }
+
+  peekMessageCompletion(taskId: string): HostMessageCompletion | undefined {
+    return this.messageCompletions.get(taskId);
   }
 
   clearMessageCompletion(taskId: string): HostMessageCompletion | undefined {
@@ -417,92 +554,208 @@ export class TaskRunnerHost {
     return completion;
   }
 
-  /** Ends an offer that never reached `active`; a retained state is archived. */
-  endOffer(taskId: string): void {
-    const task = this.tasks.get(taskId);
-    if (task !== undefined) this.archive(taskId, task);
-    this.tasks.delete(taskId);
-    this.offers.delete(taskId);
-    this.mailboxes.delete(taskId);
-    this.dropApprovals(taskId, 'task is not currently active on this device');
-    this.terminalIntents.delete(taskId);
-    this.messageCompletions.delete(taskId);
+  /** Prevents superseded queued or later semantic terminals (`completed` and non-rejection `fail`) from committing after a task-terminal approval rejection commits. */
+  suppressSemanticTerminals(taskId: string): void {
+    this.semanticTerminalsSuppressed.add(taskId);
   }
 
-  /** Terminal cleanup: the per-task map is bounded even after a claimed task ends. */
-  endTask(taskId: string): void {
-    const task = this.tasks.get(taskId);
-    if (task !== undefined) this.archive(taskId, task);
-    this.tasks.delete(taskId);
-    this.offers.delete(taskId);
-    this.mailboxes.delete(taskId);
-    this.dropApprovals(taskId, 'task is not currently active on this device');
-    this.terminalIntents.delete(taskId);
-    this.messageCompletions.delete(taskId);
-  }
-
-  /** Whether a barrier (or an atomic group) currently owns this task's mailbox. */
-  isDraining(taskId: string | undefined): boolean {
-    return this.mailboxes.get(taskId ?? GLOBAL_MAILBOX)?.draining === true;
-  }
+  /* ----------------------- task/offer cleanup ---------------------------- */
 
   /**
-   * Dispatches one event through the task's mailbox. Same-task events are
-   * reduced in enqueue order; a barrier completion is appended at the tail.
+   * Ends an offer that never became an active task. Ordinary pre-claim declines
+   * stay out of `finished` so redeliveries can retry; claimed failures/cancels
+   * are marked finished so redeliveries are idempotently dropped.
    */
-  dispatch(event: ReducerEvent): Promise<ReduceResult> {
-    const mailbox = this.mailboxFor(event.taskId);
-    const normalized = this.normalize(event);
-    return new Promise<ReduceResult>((resolve, reject) => {
-      mailbox.queue.push({ event: normalized, resolve, reject });
+  endOffer(taskId: string): void {
+    const execution = this.executions.get(taskId);
+    const offer = this.offers.get(taskId);
+    if (execution !== undefined) {
+      this.archive(taskId, execution);
+      const report = executionReport(execution);
+      const wasClaimed = (execution.phase.phase === 'ending' && execution.phase.executor !== null)
+        || execution.phase.phase === 'claiming'
+        || execution.phase.phase === 'starting'
+        || execution.phase.phase === 'running'
+        || (execution.phase.phase === 'ended' && report?.kind !== 'declined');
+      const strictCommitted = offer?.strict === true
+        && (execution.phase.phase === 'ending' || execution.phase.phase === 'ended');
+      if (wasClaimed || strictCommitted) this.markFinished(taskId);
+    }
+    this.executions.delete(taskId);
+    this.offers.delete(taskId);
+    this.mailboxes.delete(taskId);
+    this.dropApprovals(taskId, 'task is not currently active on this device');
+    this.terminalIntents.delete(taskId);
+    this.messageCompletions.delete(taskId);
+    this.semanticTerminalsSuppressed.delete(taskId);
+  }
+
+  /** Terminal cleanup after a claimed task finishes. */
+  endTask(taskId: string, markSettled = true): void {
+    const execution = this.executions.get(taskId);
+    if (execution !== undefined) this.archive(taskId, execution);
+    if (markSettled) this.markFinished(taskId);
+    this.executions.delete(taskId);
+    this.offers.delete(taskId);
+    this.mailboxes.delete(taskId);
+    this.dropApprovals(taskId, 'task is not currently active on this device');
+    this.terminalIntents.delete(taskId);
+    this.messageCompletions.delete(taskId);
+    this.semanticTerminalsSuppressed.delete(taskId);
+  }
+
+  /** Whether a barrier or atomic group currently owns this task's mailbox. */
+  isDraining(taskId: string): boolean {
+    return this.mailboxes.get(taskId)?.draining === true;
+  }
+
+  /* ----------------------- decideDevice dispatch ------------------------- */
+
+  /**
+   * Dispatches one `DeviceInput` through `taskId`'s strict-FIFO mailbox.
+   * Same-task inputs reduce in enqueue order; barrier completions land at the
+   * mailbox tail.
+   */
+  dispatch(taskId: string, input: DeviceInput, meta: HostInputMeta = {}): Promise<HostDispatchResult> {
+    const mailbox = this.mailboxFor(taskId);
+    const normalized = this.normalizeMeta(taskId, meta);
+    return new Promise<HostDispatchResult>((resolve, reject) => {
+      mailbox.queue.push({ taskId, input, meta: normalized, resolve, reject });
       this.drain(mailbox);
     });
   }
 
   /**
-   * Synchronous dispatch for atomic-only events (the offer/admission path).
-   * Throws when the mailbox is behind an in-flight barrier: an atomic group
-   * must never be interleaved with another event's effects.
+   * Dispatches a terminal-selecting input with a commit-bound `HostTerminalPlan`.
+   * The plan is installed atomically inside `commitNext()` only if this dispatch
+   * wins the transition into `ending`/`ended`; if an earlier dispatch fails `persist`,
+   * a queued racer still carries and installs its own plan.
    */
-  dispatchSync(event: ReducerEvent): ReduceResult {
-    const mailbox = this.mailboxFor(event.taskId);
+  dispatchTerminal(
+    taskId: string,
+    input: DeviceInput,
+    plan: HostTerminalPlan,
+    meta: HostInputMeta = {},
+  ): Promise<boolean> {
+    return this.dispatch(taskId, input, { ...meta, terminalPlan: plan }).then((result) => {
+      if (result.terminalReceipt !== undefined) return result.terminalReceipt;
+      const intent = this.terminalIntents.get(taskId);
+      if (intent?.receipt !== undefined) return intent.receipt;
+      const phase = result.execution?.phase.phase ?? this.executions.get(taskId)?.phase.phase;
+      if (phase === 'ended' || phase === undefined) return true;
+      return false;
+    });
+  }
+
+  /**
+   * Dispatches an input whose rejection fails that task's open terminal receipt
+   * instead of being dropped.
+   */
+  dispatchOrReject(
+    taskId: string,
+    input: DeviceInput,
+    meta: HostInputMeta = {},
+  ): Promise<HostDispatchResult | undefined> {
+    return this.dispatch(taskId, input, meta).catch((error: unknown) => {
+      if (!this.rejectTerminal(taskId, error)) {
+        console.error('[byok/client] TaskRunnerHost dispatch failed with no open terminal receipt', error);
+      }
+      return undefined;
+    });
+  }
+
+  /**
+   * Synchronous dispatch for atomic-only transitions (offer/admission/claim).
+   * Throws if the task mailbox is behind an in-flight barrier or produces one.
+   */
+  dispatchSync(taskId: string, input: DeviceInput, meta: HostInputMeta = {}): HostDispatchResult {
+    const mailbox = this.mailboxFor(taskId);
     if (mailbox.draining) {
       throw new Error('TaskRunnerHost: synchronous dispatch cannot queue behind an in-flight barrier');
     }
-    // Mark the mailbox busy for the whole atomic group: a dispatch from inside
-    // an effect handler queues behind the group instead of re-entering it.
     mailbox.draining = true;
-    let result: ReduceResult | undefined;
+    let result: HostDispatchResult | undefined;
     try {
-      const applied = this.applyEvent(this.normalize(event));
+      const applied = this.applyInput(taskId, input, this.normalizeMeta(taskId, meta), mailbox, false);
       if (applied.pending !== undefined) {
+        void applied.pending.catch(() => undefined);
         throw new Error('TaskRunnerHost: synchronous dispatch produced a barrier effect');
       }
       result = applied.result;
     } finally {
       mailbox.draining = false;
+      if (mailbox.queue.length > 0) {
+        try {
+          this.drain(mailbox);
+        } catch (drainError) {
+          console.error('[byok/client] TaskRunnerHost drain failed on unwind', drainError);
+        }
+      }
     }
-    if (mailbox.queue.length > 0) this.drain(mailbox);
     if (result === undefined) throw new Error('TaskRunnerHost: synchronous dispatch produced no result');
     return result;
   }
 
-  private mailboxFor(taskId: string | undefined): Mailbox {
-    const key = taskId ?? GLOBAL_MAILBOX;
-    let mailbox = this.mailboxes.get(key);
+  /**
+   * Enqueues an arbitrary async step inside the task's strict-FIFO mailbox
+   * (used for commit-only retries when the terminal was already sent and the
+   * worker already closed).
+   */
+  runInMailbox<T>(taskId: string, fn: () => Promise<T>): Promise<T> {
+    const mailbox = this.mailboxFor(taskId);
+    return new Promise<T>((resolve, reject) => {
+      const run = (): void => {
+        mailbox.draining = true;
+        void fn().then(
+          (value) => {
+            resolve(value);
+            mailbox.draining = false;
+            this.drain(mailbox);
+          },
+          (error) => {
+            reject(error);
+            mailbox.draining = false;
+            this.drain(mailbox);
+          },
+        );
+      };
+      if (!mailbox.draining && mailbox.queue.length === 0) {
+        run();
+        return;
+      }
+      // Queue a sentinel waiter behind existing mailbox items.
+      const dummy: DeviceInput = { kind: 'report_answered' };
+      mailbox.queue.push({
+        taskId,
+        input: dummy,
+        meta: { __custom: run } as HostInputMeta,
+        resolve: () => undefined,
+        reject: () => undefined,
+      });
+      this.drain(mailbox);
+    });
+  }
+
+  /** Runs pure `decideDevice(reconstructed, { kind: 'recover' })` for startup recovery. */
+  static decideRecovery(execution: DeviceExecution): DeviceDecision {
+    return decideDevice(execution, { kind: 'recover' });
+  }
+
+  private mailboxFor(taskId: string): Mailbox {
+    let mailbox = this.mailboxes.get(taskId);
     if (mailbox === undefined) {
       mailbox = { queue: [], draining: false };
-      this.mailboxes.set(key, mailbox);
+      this.mailboxes.set(taskId, mailbox);
     }
     return mailbox;
   }
 
-  private normalize(event: ReducerEvent): ReducerEvent {
-    const context = event.taskId === undefined ? undefined : this.offers.get(event.taskId);
-    const generation = event.generation ?? context?.generation;
+  private normalizeMeta(taskId: string, meta: HostInputMeta): HostInputMeta {
+    const context = this.offers.get(taskId);
+    const generation = meta.generation ?? context?.generation;
     return Object.freeze({
-      ...event,
-      atMs: event.atMs ?? Date.now(),
+      ...meta,
+      atMs: meta.atMs ?? Date.now(),
       ...(generation === undefined ? {} : { generation }),
     });
   }
@@ -511,29 +764,38 @@ export class TaskRunnerHost {
     if (mailbox.draining) return;
     mailbox.draining = true;
     while (mailbox.queue.length > 0) {
-      const queued = mailbox.queue[0]!;
-      let applied: AppliedEvent;
+      // Shift before `applyInput` so synchronous `priority: 'front'` completions
+      // land ahead of already-queued items without displacing the current item.
+      const queued = mailbox.queue.shift()!;
+      const custom = (queued.meta as HostInputMeta & { readonly __custom?: () => void }).__custom;
+      if (custom !== undefined) {
+        mailbox.draining = false;
+        custom();
+        return;
+      }
+      let applied: AppliedInput;
       try {
-        applied = this.applyEvent(queued.event);
+        applied = this.applyInput(queued.taskId, queued.input, queued.meta, mailbox, true);
       } catch (error) {
-        mailbox.queue.shift();
         queued.reject(error);
         continue;
       }
       if (applied.pending === undefined) {
-        mailbox.queue.shift();
-        queued.resolve(applied.result);
+        const terminalReceipt = this.terminalIntents.get(queued.taskId)?.receipt;
+        queued.resolve({
+          ...applied.result,
+          ...(terminalReceipt === undefined ? {} : { terminalReceipt }),
+        });
         continue;
       }
-      // The barrier is in flight. Later events stay queued behind it; the
-      // barrier's completion goes to the tail, never ahead of them.
-      mailbox.queue.shift();
       void applied.pending.then(
-        (outcome) => {
-          if (outcome?.completion !== undefined && queued.event.taskId !== undefined) {
-            mailbox.queue.push(this.completionWaiter(queued.event.taskId, outcome.completion));
-          }
-          queued.resolve(applied.result);
+        () => {
+          const terminalReceipt = this.terminalIntents.get(queued.taskId)?.receipt;
+          queued.resolve({
+            ...applied.result,
+            execution: this.executions.get(queued.taskId) ?? null,
+            ...(terminalReceipt === undefined ? {} : { terminalReceipt }),
+          });
           mailbox.draining = false;
           this.drain(mailbox);
         },
@@ -548,180 +810,314 @@ export class TaskRunnerHost {
     mailbox.draining = false;
   }
 
-  private completionWaiter(taskId: string, template: ReducerEventTemplate): QueuedEvent {
-    const event = this.normalize({
-      ...template,
+  private enqueueCompletion(
+    mailbox: Mailbox,
+    taskId: string,
+    input: DeviceInput,
+    meta: HostInputMeta = {},
+    onReject?: (error: unknown) => void,
+    priority: 'front' | 'back' = 'back',
+  ): void {
+    const normalized = this.normalizeMeta(taskId, meta);
+    const entry: QueuedInput = {
       taskId,
-      atMs: Date.now(),
-    } as ReducerEvent);
-    return {
-      event,
+      input,
+      meta: normalized,
       resolve: () => undefined,
       reject: (error) => {
-        console.error('[byok/client] TaskRunnerHost completion event failed', error);
+        if (onReject !== undefined) {
+          onReject(error);
+          return;
+        }
+        if (!this.rejectTerminal(taskId, error)) {
+          console.error('[byok/client] TaskRunnerHost completion input failed', error);
+        }
       },
     };
+    if (priority === 'front') mailbox.queue.unshift(entry);
+    else mailbox.queue.push(entry);
   }
 
-  private applyEvent(event: ReducerEvent): AppliedEvent {
-    const snapshot = this.snapshot(event.taskId ?? '');
-    const result = reduce(snapshot, event);
-    this.runnerState = result.runner;
-    const taskId = event.taskId;
-    if (result.task !== undefined) this.tasks.set(result.task.taskId, result.task);
-    if (taskId !== undefined) this.settleTerminalFromEvent(taskId, event, result);
-    const pending = this.executeEffects(
-      result.effects,
-      event,
-      { runner: result.runner, ...(result.task === undefined ? {} : { task: result.task }) },
-    );
+  private applyInput(
+    taskId: string,
+    input: DeviceInput,
+    meta: HostInputMeta,
+    mailbox: Mailbox,
+    allowAsync: boolean,
+  ): AppliedInput {
+    const offer = this.offers.get(taskId);
+    if (meta.generation !== undefined && offer !== undefined && offer.generation !== meta.generation) {
+      return {
+        result: {
+          decision: { decision: 'keep', effects: [] },
+          execution: this.executions.get(taskId) ?? null,
+          stale: true,
+        },
+      };
+    }
+    if (offer !== undefined) {
+      if (meta.cancelReason !== undefined) offer.cancelReason = meta.cancelReason;
+      if (meta.declineCode !== undefined) offer.declineCode = meta.declineCode;
+      if (meta.strict !== undefined) offer.strict = meta.strict;
+    }
+
+    if (
+      this.semanticTerminalsSuppressed.has(taskId)
+      && (
+        input.kind === 'completed'
+        || (input.kind === 'fail' && meta.terminalPlan?.cause !== 'rejected' && meta.terminalPlan?.cause !== 'shutdown')
+      )
+    ) {
+      return {
+        result: {
+          decision: { decision: 'keep', effects: [] },
+          execution: this.executions.get(taskId) ?? null,
+        },
+      };
+    }
+
+    const current = this.executions.get(taskId) ?? null;
+    const decision = decideDevice(current, input);
+
+    if (decision.decision === 'commit') {
+      if (decision.effects[0]?.kind !== 'persist') {
+        throw new Error(`decideDevice commit for ${taskId} did not emit persist first`);
+      }
+      if (!this.handlers.has('persist')) {
+        throw new Error(`TaskRunnerHost: persist handler is not registered for ${taskId} (${input.kind})`);
+      }
+      const wasNotEnding = current === null || (current.phase.phase !== 'ending' && current.phase.phase !== 'ended');
+      const commitNext = (): void => {
+        this.executions.set(taskId, decision.next);
+        if (
+          wasNotEnding
+          && (decision.next.phase.phase === 'ending' || decision.next.phase.phase === 'ended')
+          && meta.terminalPlan !== undefined
+          && !this.terminalIntents.has(taskId)
+        ) {
+          this.beginTerminalIntent(taskId, meta.terminalPlan);
+        }
+        if (decision.next.phase.phase === 'ended') {
+          this.archive(taskId, decision.next);
+          const report = executionReport(decision.next);
+          if (report?.kind !== 'declined') this.markFinished(taskId);
+        }
+      };
+      const rollbackUncommittedTerminal = (error: unknown): void => {
+        if (
+          wasNotEnding
+          && (decision.next.phase.phase === 'ending' || decision.next.phase.phase === 'ended')
+          && meta.terminalPlan === undefined
+        ) {
+          this.rejectTerminal(taskId, error);
+          this.terminalIntents.delete(taskId);
+        }
+      };
+      // Enforce Persist-first: run effects[0] (`persist`) before committing in-memory
+      // execution state so a throwing or rejecting persist leaves `current` intact.
+      let persistOutcome: void | HostEffectResult | Promise<void | HostEffectResult>;
+      try {
+        persistOutcome = this.runSingleEffect(
+          decision.effects[0],
+          taskId,
+          input,
+          meta,
+          decision.next,
+          decision,
+          mailbox,
+        );
+      } catch (error) {
+        rollbackUncommittedTerminal(error);
+        throw error;
+      }
+      if (persistOutcome !== undefined && isPromise(persistOutcome)) {
+        if (!allowAsync) {
+          // Observe any rejection on the abandoned promise without attaching commitNext
+          // so `dispatchSync` cannot mutate or resurrect executions after throwing.
+          void persistOutcome.catch(() => undefined);
+          const error = new Error('TaskRunnerHost: synchronous dispatch produced an async persist barrier');
+          rollbackUncommittedTerminal(error);
+          throw error;
+        }
+        const expectedOffer = offer;
+        const expectedExecution = current;
+        const result: HostDispatchResult = { decision, execution: current };
+        const pending = persistOutcome.then(
+          (resolved) => {
+            if (
+              (expectedOffer !== undefined && this.offers.get(taskId) !== expectedOffer)
+              || (this.executions.get(taskId) ?? null) !== expectedExecution
+            ) {
+              return undefined;
+            }
+            commitNext();
+            if (resolved?.completion !== undefined) {
+              this.enqueueCompletion(
+                mailbox,
+                taskId,
+                resolved.completion.input,
+                resolved.completion.meta,
+                resolved.completion.onReject,
+                resolved.completion.priority,
+              );
+            }
+            if (resolved?.abortRemainingEffects === true) return undefined;
+            return this.executeEffects(decision.effects, 1, taskId, input, meta, decision.next, decision, mailbox);
+          },
+          (error) => {
+            rollbackUncommittedTerminal(error);
+            throw error;
+          },
+        );
+        return { result, pending };
+      }
+      commitNext();
+      if (persistOutcome?.completion !== undefined) {
+        this.enqueueCompletion(
+          mailbox,
+          taskId,
+          persistOutcome.completion.input,
+          persistOutcome.completion.meta,
+          persistOutcome.completion.onReject,
+          persistOutcome.completion.priority,
+        );
+      }
+      const result: HostDispatchResult = { decision, execution: decision.next };
+      if (persistOutcome?.abortRemainingEffects === true) return { result };
+      const pending = this.executeEffects(decision.effects, 1, taskId, input, meta, decision.next, decision, mailbox);
+      return { result, ...(pending === undefined ? {} : { pending }) };
+    }
+
+    if (input.kind === 'cancel' && current === null && decision.decision === 'refuse' && decision.cause === 'Unknown') {
+      // Pre-offer wire cancel: remember in bounded pendingCancelled for checkpoint 1.
+      this.recordPendingCancel(taskId, meta.cancelReason, meta.atMs);
+    }
+
+    const execution = this.executions.get(taskId) ?? null;
+    const result: HostDispatchResult = { decision, execution };
+    const pending = this.executeEffects(decision.effects, 0, taskId, input, meta, execution, decision, mailbox);
     return { result, ...(pending === undefined ? {} : { pending }) };
   }
 
-  /**
-   * Terminal receipts settle on the reducer's own completion events, never on
-   * an adapter callback: T15 is the single finish authority, and a failed
-   * close/commit settles false so `retry.finalization` can retry that barrier
-   * with the same token and bytes.
-   */
-  private settleTerminalFromEvent(taskId: string, event: ReducerEvent, result: ReduceResult): void {
-    if (event.type === 'finish.completed') {
-      const intent = this.terminalIntents.get(taskId);
-      this.settleTerminal(taskId, intent?.finishOk !== false);
-      this.terminalIntents.delete(taskId);
-      this.endTask(taskId);
-      return;
-    }
-    if ((event.type === 'terminal.close' || event.type === 'terminal.commit') && event.ok === false) {
-      this.settleTerminal(taskId, false);
-    }
-    if (result.task === undefined && (event.type === 'terminal.requested' || event.type === 'cancel.received')) {
-      // A selecting event that never reached a terminal row must not strand
-      // the caller's receipt.
-      const intent = this.terminalIntents.get(taskId);
-      if (intent !== undefined && intent.settled === false && result.disposition === 'dropped') {
-        this.settleTerminal(taskId, true);
-      }
-    }
-  }
-
   private executeEffects(
-    effects: readonly EffectEnvelope[],
-    event: ReducerEvent,
-    snapshot: ReducerSnapshot,
-  ): Promise<void | HostEffectResult> | undefined {
-    for (const envelope of effects) {
-      if (!requiresAdmit(snapshot, envelope)) continue;
-      const pending = this.executeEffect(envelope, event, snapshot);
-      if (pending !== undefined) return pending;
+    effects: readonly DeviceEffect[],
+    startIndex: number,
+    taskId: string,
+    input: DeviceInput,
+    meta: HostInputMeta,
+    execution: DeviceExecution | null,
+    decision: DeviceDecision,
+    mailbox: Mailbox,
+  ): Promise<void> | undefined {
+    for (let index = startIndex; index < effects.length; index += 1) {
+      const effect = effects[index]!;
+      const outcome = this.runSingleEffect(effect, taskId, input, meta, execution, decision, mailbox);
+      if (outcome === undefined) continue;
+      if (isPromise(outcome)) {
+        return outcome.then((resolved) => {
+          if (resolved?.completion !== undefined) {
+            this.enqueueCompletion(
+              mailbox,
+              taskId,
+              resolved.completion.input,
+              resolved.completion.meta,
+              resolved.completion.onReject,
+              resolved.completion.priority,
+            );
+          }
+          if (resolved?.abortRemainingEffects === true) return undefined;
+          const rest = this.executeEffects(effects, index + 1, taskId, input, meta, execution, decision, mailbox);
+          return rest;
+        });
+      }
+      if (outcome.completion !== undefined) {
+        this.enqueueCompletion(
+          mailbox,
+          taskId,
+          outcome.completion.input,
+          outcome.completion.meta,
+          outcome.completion.onReject,
+          outcome.completion.priority,
+        );
+      }
+      if (outcome.abortRemainingEffects === true) return undefined;
     }
     return undefined;
   }
 
-  private executeEffect(
-    envelope: EffectEnvelope,
-    event: ReducerEvent,
-    snapshot: ReducerSnapshot,
-  ): Promise<void | HostEffectResult> | undefined {
-    const taskId = envelope.effect.taskId ?? event.taskId;
+  private runSingleEffect(
+    effect: DeviceEffect,
+    taskId: string,
+    input: DeviceInput,
+    meta: HostInputMeta,
+    execution: DeviceExecution | null,
+    decision: DeviceDecision,
+    mailbox: Mailbox,
+  ): void | HostEffectResult | Promise<void | HostEffectResult> {
     const context: HostEffectContext = {
       taskId,
-      event,
-      snapshot,
-      enqueue: (template) => {
-        if (taskId === undefined) return;
-        const mailbox = this.mailboxFor(taskId);
-        mailbox.queue.push(this.completionWaiter(taskId, template));
-        this.drain(mailbox);
+      input,
+      meta,
+      execution,
+      decision,
+      enqueue: (nextInput, nextMeta) => {
+        this.enqueueCompletion(mailbox, taskId, nextInput, nextMeta);
+        if (!mailbox.draining) this.drain(mailbox);
       },
     };
-    if (envelope.effect.kind === 'send.decline') {
-      const offer = taskId === undefined ? undefined : this.offers.get(taskId);
-      if (offer?.sendDecline !== undefined) {
-        offer.sendDecline(envelope, offer);
-        return this.completeAtomically(envelope, taskId);
+
+    if (effect.kind === 'send') {
+      const offer = this.offers.get(taskId);
+      if (effect.message.kind === 'claim' && offer?.sendClaim !== undefined) {
+        offer.sendClaim(effect.message.executor, offer);
+        return undefined;
+      }
+      if (effect.message.kind === 'start' && offer?.sendStart !== undefined) {
+        offer.sendStart(offer);
+        return undefined;
+      }
+      if (effect.message.kind === 'settle') {
+        if (meta.suppressWireSettle === true) return undefined;
+        const report = effect.message.report;
+        if (report.kind === 'declined' && offer?.sendDecline !== undefined) {
+          offer.sendDecline({
+            reason: report.reason,
+            retryable: report.retryable,
+            ...(offer.declineCode === undefined ? {} : { code: offer.declineCode }),
+          }, offer);
+          return undefined;
+        }
+        if (effect.message.executor === null && report.kind === 'cancelled' && offer?.sendDecline !== undefined) {
+          offer.sendDecline({
+            reason: cancelledBeforeClaimReason(offer.cancelReason),
+            retryable: false,
+          }, offer);
+          return undefined;
+        }
+        if (effect.message.executor !== null && this.terminalIntents.get(taskId) === undefined && offer?.sendClaimedTerminal !== undefined) {
+          return offer.sendClaimedTerminal(report, offer);
+        }
       }
     }
-    if (envelope.effect.kind === 'send.claim') {
-      const offer = taskId === undefined ? undefined : this.offers.get(taskId);
-      if (offer?.sendClaim !== undefined) {
-        // The claim is the first external commitment: the send happens before
-        // the atomic `claim.sent` completion, and a throwing send leaves the
-        // state journaled-but-unsent.
-        offer.sendClaim(envelope, offer);
-        return this.completeAtomically(envelope, taskId);
-      }
-    }
-    const handler = this.handlers.get(envelope.effect.kind);
-    if (handler === undefined) {
-      // S3 keeps the staged offer IO in the phase adapters. Anything not
-      // registered here is executed by that adapter, in the original order.
-      return undefined;
-    }
-    const outcome = handler(envelope, context);
-    if (!isPromise(outcome)) {
-      // A synchronous handler may supply its own completion (S5 mints the
-      // next approvalId for `dispatch.next_approval` this way); the atomic
-      // group still reduces it inside this same turn. A completion that itself
-      // opens a barrier (T7 -> T9 -> await.close) hands that barrier back to
-      // the mailbox instead of re-entering the drain recursively.
-      return this.completeAtomically(envelope, taskId, outcome?.completion);
-    }
-    // A barrier completion goes to the mailbox tail; an envelope completion
-    // is the same contract for a barrier that declares one.
-    const declared = envelope.completion === undefined
-      ? undefined
-      : envelope.effect.token !== undefined && envelope.completion.token === undefined
-        ? { ...envelope.completion, token: envelope.effect.token }
-        : envelope.completion;
-    return outcome.then((result) => {
-      if (result?.completion !== undefined) return result;
-      return declared === undefined ? result : { completion: declared };
-    });
+
+    const handler = this.handlers.get(effect.kind);
+    if (handler === undefined) return undefined;
+    return handler(effect, context);
   }
 
-  /**
-   * Executes a synchronous effect's completion event inside the SAME atomic
-   * group: no other mailbox event can be reduced between the effect and its
-   * completion, and the completion's own effects stay in this turn.
-   */
-  private completeAtomically(
-    envelope: EffectEnvelope,
-    taskId: string | undefined,
-    override?: ReducerEventTemplate,
-  ): Promise<void | HostEffectResult> | undefined {
-    const declared = override ?? envelope.completion;
-    if (declared === undefined) return undefined;
-    const template = envelope.effect.token !== undefined && declared.token === undefined
-      ? { ...declared, token: envelope.effect.token }
-      : declared;
-    const event = this.normalize({
-      ...template,
-      ...(taskId === undefined ? {} : { taskId }),
-      atMs: Date.now(),
-    } as ReducerEvent);
-    const applied = this.applyEvent(event);
-    return applied.pending;
-  }
-
-  /**
-   * A task that ends with approval requests still tracked here (only possible
-   * on a path that skipped `finish`) still settles every caller fail-closed:
-   * an unresolved `requestApproval` promise would otherwise hang forever.
-   */
   private dropApprovals(taskId: string, reason: string): void {
-    for (const [requestId, request] of this.approvalRequests) {
+    for (const [approvalId, request] of this.approvalRequests) {
       if (request.taskId !== taskId) continue;
       request.detach?.();
       if (request.timer !== undefined) clearTimeout(request.timer);
-      this.approvalRequests.delete(requestId);
+      this.approvalRequests.delete(approvalId);
       request.resolve({ approved: false, reason });
     }
   }
 
-  private archive(taskId: string, task: TaskStateV1): void {
+  private archive(taskId: string, execution: DeviceExecution): void {
     this.archived.delete(taskId);
-    this.archived.set(taskId, task);
+    this.archived.set(taskId, execution);
     if (this.archived.size > MAX_ARCHIVED_TASKS) {
       const oldest = this.archived.keys().next().value;
       if (oldest !== undefined) this.archived.delete(oldest);
@@ -729,9 +1125,140 @@ export class TaskRunnerHost {
   }
 }
 
+/** Durable JSON representation of one `decideDevice` execution stored by the daemon journal. */
+export interface PersistedDeviceExecution {
+  readonly v: 1;
+  readonly execution: DeviceExecution;
+  readonly cancelReason?: string;
+  readonly declineCode?: TaskDeclineCode;
+}
+
+const MAX_PERSISTED_EXECUTION_BYTES = 16 * 1024;
+
+function truncateUtf8(value: string, maxBytes: number): string {
+  if (maxBytes <= 0) return '';
+  if (Buffer.byteLength(value, 'utf8') <= maxBytes) return value;
+  const raw = Buffer.from(value, 'utf8').subarray(0, maxBytes).toString('utf8');
+  return raw.endsWith('\uFFFD') ? raw.slice(0, -1) : raw;
+}
+
+function projectPersistedExecution(
+  execution: DeviceExecution,
+  meta: Pick<HostInputMeta, 'cancelReason' | 'declineCode'>,
+): {
+  readonly execution: DeviceExecution;
+  readonly cancelReason?: string;
+  readonly declineCode?: TaskDeclineCode;
+} {
+  if (!execution.offer.sealsOutput) {
+    return {
+      execution,
+      ...(meta.cancelReason === undefined ? {} : { cancelReason: meta.cancelReason }),
+      ...(meta.declineCode === undefined ? {} : { declineCode: meta.declineCode }),
+    };
+  }
+  const phase = execution.phase;
+  let safePhase = phase;
+  let safeDeclineCode: TaskDeclineCode | undefined;
+  if (phase.phase === 'ending' || phase.phase === 'ended') {
+    if (phase.report.kind === 'failed') {
+      const safeReason = isSealedTaskPlainOutput('task.fail', { reason: phase.report.reason }, ['task-output'])
+        ? phase.report.reason
+        : DEVICE_SEALED_KEY_UNAVAILABLE;
+      if (safeReason !== phase.report.reason) {
+        safePhase = { ...phase, report: { ...phase.report, reason: safeReason } };
+      }
+    } else if (phase.report.kind === 'declined') {
+      const codeCandidate = meta.declineCode ?? phase.report.reason;
+      if (isSealedTaskPlainOutput('task.decline', { reason: phase.report.reason, code: codeCandidate }, ['task-output'])) {
+        safeDeclineCode = codeCandidate as TaskDeclineCode;
+      } else {
+        safePhase = { ...phase, report: { ...phase.report, reason: DEVICE_SEALED_KEY_UNAVAILABLE } };
+        safeDeclineCode = DEVICE_SEALED_KEY_UNAVAILABLE;
+      }
+    }
+  }
+  return {
+    execution: safePhase === phase ? execution : { ...execution, phase: safePhase },
+    ...(safeDeclineCode === undefined ? {} : { declineCode: safeDeclineCode }),
+  };
+}
+
+/** Encodes a `DeviceExecution` + metadata into a bounded JSON record for `LocalTaskJournal.recordDeviceExecution`. */
+export function encodePersistedDeviceExecution(
+  execution: DeviceExecution,
+  meta: Pick<HostInputMeta, 'cancelReason' | 'declineCode'> = {},
+): string {
+  const projected = projectPersistedExecution(execution, meta);
+  const build = (reasonCap?: number): string => {
+    const cap = (value: string | undefined): string | undefined =>
+      value === undefined || reasonCap === undefined ? value : truncateUtf8(value, reasonCap);
+    const phase = projected.execution.phase;
+    const boundedPhase = (phase.phase === 'ending' || phase.phase === 'ended')
+      && (phase.report.kind === 'failed' || phase.report.kind === 'declined')
+      && reasonCap !== undefined
+      ? { ...phase, report: { ...phase.report, reason: truncateUtf8(phase.report.reason, reasonCap) } }
+      : phase;
+    const boundedSaid = projected.execution.said === null || reasonCap === undefined
+      ? projected.execution.said
+      : { ...projected.execution.said, message: truncateUtf8(projected.execution.said.message, reasonCap) };
+    const cancelReason = cap(projected.cancelReason);
+    const record: PersistedDeviceExecution = {
+      v: 1,
+      execution: { offer: projected.execution.offer, phase: boundedPhase, said: boundedSaid },
+      ...(cancelReason === undefined ? {} : { cancelReason }),
+      ...(projected.declineCode === undefined ? {} : { declineCode: projected.declineCode }),
+    };
+    return JSON.stringify(record);
+  };
+  for (const cap of [undefined, 1024, 256, 64, 0] as const) {
+    const encoded = build(cap);
+    if (Buffer.byteLength(encoded, 'utf8') <= MAX_PERSISTED_EXECUTION_BYTES) return encoded;
+  }
+  return build(0);
+}
+
+/** Decodes a persisted `DeviceExecution` snapshot; returns `undefined` when absent and throws on corruption. */
+export function decodePersistedDeviceExecution(raw: string | undefined): PersistedDeviceExecution | undefined {
+  if (raw === undefined) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`corrupt persisted device execution snapshot: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (
+    typeof parsed !== 'object'
+    || parsed === null
+    || (parsed as { v?: unknown }).v !== 1
+    || typeof (parsed as { execution?: unknown }).execution !== 'object'
+    || (parsed as { execution?: unknown }).execution === null
+  ) {
+    throw new Error('corrupt persisted device execution snapshot: unsupported record shape');
+  }
+  const exec = (parsed as PersistedDeviceExecution).execution;
+  if (typeof exec.offer?.attempt !== 'string' || typeof exec.phase?.phase !== 'string') {
+    throw new Error('corrupt persisted device execution snapshot: missing offer or phase');
+  }
+  return parsed as PersistedDeviceExecution;
+}
+
+/** Helper to construct a pure `DeviceOffer` from task metadata. */
+export function createDeviceOffer(
+  attempt: string,
+  options: { readonly agent?: string; readonly sealsInput?: boolean; readonly sealsOutput?: boolean } = {},
+): DeviceOffer {
+  return Object.freeze({
+    attempt,
+    agent: options.agent ?? 'agent',
+    sealsInput: options.sealsInput === true,
+    sealsOutput: options.sealsOutput === true,
+  });
+}
+
 const hosts = new WeakMap<TaskRunner, TaskRunnerHost>();
 
-/** The one host for a runner; S3 never adds a TaskRunner private member. */
+/** The one `TaskRunnerHost` for a runner. */
 export function hostFor(runner: TaskRunner): TaskRunnerHost {
   let host = hosts.get(runner);
   if (host === undefined) {

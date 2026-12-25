@@ -512,7 +512,7 @@ describe('same-home admission after a published terminal (#476)', () => {
       await offer;
 
       expect(declines(sent, 'second').map((entry) => entry.payload)).toEqual([
-        { reason: 'cancelled before claim', retryable: false, agentRef: AGENT, admission: { totalMs: expect.any(Number), agentHomeWaitMs: expect.any(Number) } },
+        { reason: 'cancelled before claim: host withdrew', retryable: false, agentRef: AGENT, admission: { totalMs: expect.any(Number), agentHomeWaitMs: expect.any(Number) } },
       ]);
       expect(claimed(sent, 'second')).toBe(0);
       expect(adapter.startCalls).toHaveLength(1);

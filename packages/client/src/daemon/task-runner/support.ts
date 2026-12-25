@@ -23,7 +23,6 @@ import { ExecutionRecordAccumulator, type ExecutionRecord } from '../execution-r
 import type { DeclaredSessionMembers } from '../session-contract.js';
 import { ProgressBatcher } from '../progress-batcher.js';
 import { AgentMessageOutbox, type AgentMessageDraftSealer } from '../agent-message-outbox.js';
-import { AgentResultStore } from '../agent-result-store.js';
 import type { TaskRunnerContext } from './context.js';
 import type { AcceptedOfferPayload } from './deps.js';
 import type { ResolvedMcpServers } from './mcp-contexts.js';
@@ -38,18 +37,17 @@ export const AGENT_TERMINAL_EVIDENCE_RETRY_DELAY_MS = 20;
 export const MAX_INLINE_ARTIFACT_BYTES = 64 * 1024;
 
 export function hostDeclineSender(ctx: TaskRunnerContext, taskId: string, admission: OfferAdmissionTiming): NonNullable<HostOfferContext['sendDecline']> {
-  return (effect, context) => {
-    const code = effect.effect.detail?.code;
+  return (decline, context) => {
     const timings = admission.snapshot();
     const agentRef = context.agentRef as AgentRef | undefined;
     const runtimeUnavailable = context.runtimeUnavailable as RuntimeUnavailableAdmission | undefined;
     ctx.deps.send(createEnvelope(
       'task.decline',
       {
-        reason: effect.effect.reason ?? 'declined',
-        retryable: effect.effect.retryable ?? false,
+        reason: decline.reason,
+        retryable: decline.retryable,
         ...(agentRef === undefined ? {} : { agentRef }),
-        ...(code === undefined ? {} : { code: code as TaskDeclinePayload['code'] }),
+        ...(decline.code === undefined ? {} : { code: decline.code as TaskDeclinePayload['code'] }),
         ...(runtimeUnavailable === undefined ? {} : { runtimeUnavailable }),
         ...(timings === undefined ? {} : { admission: timings }),
       },
@@ -59,10 +57,11 @@ export function hostDeclineSender(ctx: TaskRunnerContext, taskId: string, admiss
 }
 
 export function pendingCancelBeforeActive(ctx: TaskRunnerContext, taskId: string): { readonly reason: string | undefined } | undefined {
-  const task = ctx.host.current(taskId);
-  return task?.cancel.requested === true && ['received', 'admitting', 'claiming', 'claimed'].includes(task.phase)
-    ? { reason: task.cancel.reason }
-    : undefined;
+  const execution = ctx.host.current(taskId);
+  if (execution?.phase.phase === 'ending' && execution.phase.report.kind === 'cancelled' && !ctx.tasks.has(taskId)) {
+    return { reason: ctx.host.offerContext(taskId)?.cancelReason };
+  }
+  return undefined;
 }
 
 /**
@@ -232,28 +231,61 @@ export interface ActiveTask {
   messageRequirement?: Readonly<AgentMessageEgressRequirement>;
   messageDraft?: AgentMessageDraftPublisher;
   terminalProjection?: Readonly<TerminalProjectionSelection>;
-  /** Present exactly for a result-document task: where its `submit_result` outcome is staged. */
-  resultStore?: AgentResultStore;
+  /** Frozen result contract built once when the offer is read (T54). */
+  resultContract?: ResultContract;
   messageOutbox?: AgentMessageOutbox;
+  /** Retained when outbox accepted a disposition before `message_decided` / terminal commit. */
+  acceptedMessageDisposition?: string | null;
+  /** Retained when a task-terminal approval rejection committed `host_decided` before its follow-up `fail` persisted. */
+  pendingRejectedApproval?: {
+    readonly approvalId: string;
+    readonly reason: string;
+    readonly plan: import('./host.js').HostTerminalPlan;
+    inFlight?: Promise<boolean>;
+  };
+  /** Retained when a semantic terminal from `turn_end` failed persistence and awaits retry. */
+  pendingSemanticTerminal?: {
+    readonly plan: import('./host.js').HostTerminalPlan;
+    readonly beforePersist?: () => Promise<void>;
+    inFlight?: Promise<boolean>;
+    retryTimer?: ReturnType<typeof setTimeout>;
+  };
   resultReplyFailure?: ResultReplyFailure;
   messageRetryTimer?: ReturnType<typeof setTimeout>;
 }
 
+/** One frozen `(contract, schema)` value constructed when reading a result-document offer. */
+export interface ResultContract {
+  readonly contract: string;
+  readonly schema: unknown;
+}
+
+/** One immutable canonical `submit_result` outcome staged in memory for a live execution. */
+export interface StagedAgentResult {
+  readonly tenantId: string;
+  readonly agentRef: AgentRef;
+  readonly contract: string;
+  readonly schemaDigest: string;
+  readonly outcome: unknown;
+  readonly contentHash: string;
+  readonly byteCount: number;
+  readonly receiptId: string;
+}
+
 /**
- * One result-document task's `submit_result` binding. The schema and contract
- * are the offer's frozen selection; `store`/`agentRef` are bound once the
- * Agent home is initialized, before the runtime starts.
+ * One result-document task's `submit_result` binding. The frozen result contract
+ * comes from the offer; `agentRef` is bound once the Agent home is initialized,
+ * and any staged outcome lives in memory for this live execution only.
  */
 export interface AgentResultContext {
   readonly taskId: string;
   readonly token: string;
-  readonly contract: string;
-  readonly schema: unknown;
-  store?: AgentResultStore;
+  readonly resultContract: ResultContract;
   agentRef?: AgentRef;
+  staged?: StagedAgentResult;
   /**
    * Set when the Agent called `submit_result` for this task, whatever came of the call: an attempt that staged nothing
-   * (rejected, or failed before the store wrote it) then fails the task instead of counting as no dispatch.
+   * (rejected, or failed before staging) then fails the task instead of counting as no dispatch.
    */
   submitAttempted?: true;
 }
@@ -296,7 +328,7 @@ export interface OfferPhaseContext {
   readonly admissionSignal: AbortSignal;
   readonly startupDeadline: number;
   readonly releaseReservation: () => void;
-  readonly reserveHome: (reservationKey: string) => void;
+  readonly reserveHome: (reservationKey: string, canonicalHome: string, homeAccess: AgentHomeAccessMode) => void;
   readonly admission: OfferAdmissionTiming;
 }
 
@@ -745,31 +777,48 @@ export async function trackOffer(ctx: TaskRunnerContext, operation: Promise<void
 }
 
 /**
- * Offers from their Agent home reservation to the end of `handleOffer`, by task id. Each one holds that
- * reservation, or the execution lease that replaced it, until `settled` resolves.
+ * One execution's hold on an Agent home, from reservation through workspace
+ * release (T38). Incoming offers wait ONLY on holders whose `expectRelease` is
+ * `true`; once set to `false` (failed disposal/commit), it stays `false` so
+ * waiters wake and decline busy immediately.
  */
-export interface HomeAdmission { readonly reservationKey: string; readonly sessionRef: string | undefined; readonly settled: Promise<void> }
+export interface HomeHolder {
+  readonly taskId: string;
+  readonly reservationKey: string;
+  readonly canonicalHome: string;
+  readonly homeAccess: AgentHomeAccessMode;
+  sessionRef: string | undefined;
+  /** True once `AgentHomeManager` owns the execution lease (so it is counted by `activeAttemptCount`). */
+  leaseAcquired: boolean;
+  /** `undefined` while active; `true` once ending & expected to release soon; permanently `false` if stuck. */
+  expectRelease: boolean | undefined;
+  readonly settled: Promise<void>;
+  readonly settle: () => void;
+}
 
-/** True once the task has left the active phases (or has no reducer entry). */
+/** True once the task has left the active phases (or has no execution entry). */
 export function taskTearingDown(ctx: TaskRunnerContext, taskId: string): boolean {
-  const phase = ctx.host.current(taskId)?.phase;
-  return phase === undefined || phase === 'terminalizing' || phase === 'retiring'
-    || phase === 'finished' || phase === 'declined';
+  const phase = ctx.host.current(taskId)?.phase.phase;
+  return phase === undefined || phase === 'ending' || phase === 'ended';
 }
 
-/** The task selected its terminal: from that selection until it retires, its teardown owns the session. */
+/** The task selected its terminal: from that selection until it ends, its teardown owns the session. */
 export function taskTerminalSelected(ctx: TaskRunnerContext, taskId: string): boolean {
-  const current = ctx.host.current(taskId);
-  return current?.terminal !== undefined || current?.phase === 'terminalizing' || current?.phase === 'retiring';
+  const phase = ctx.host.current(taskId)?.phase.phase;
+  return phase === 'ending' || phase === 'ended';
 }
 
-/** True once the terminal is sent and cleanup owns the task. */
+/** True once the terminal envelope is sent (or the worker stopped) and cleanup owns the task. */
 export function taskFinalizing(ctx: TaskRunnerContext, taskId: string): boolean {
-  return ctx.host.current(taskId)?.phase === 'retiring';
+  const execution = ctx.host.current(taskId);
+  if (execution === undefined) return false;
+  if (execution.phase.phase === 'ended') return true;
+  return execution.phase.phase === 'ending'
+    && (execution.phase.open === 'answer' || ctx.host.terminalIntent(taskId)?.envelopeSent === true);
 }
 
 export function taskMessageAccepted(ctx: TaskRunnerContext, taskId: string): boolean {
-  return ctx.host.current(taskId)?.message.accepted === true;
+  return ctx.host.current(taskId)?.said?.accepted === true;
 }
 
 /** The draft sealer of a task that seals its Agent messages (#1045 C2); nothing for any other task. */
@@ -779,7 +828,7 @@ export function agentMessageSealing(ctx: TaskRunnerContext, taskId: string): { r
 }
 
 export function taskMessageSendAttempted(ctx: TaskRunnerContext, taskId: string): boolean {
-  return ctx.host.current(taskId)?.message.sendAttempted === true;
+  return ctx.host.current(taskId)?.said !== null && ctx.host.current(taskId)?.said !== undefined;
 }
 
 export function observeTerminalUsage(active: ActiveTask, event: Extract<AgentEvent, { type: 'usage' }>): void {

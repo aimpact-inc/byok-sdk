@@ -1000,6 +1000,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	StoragePressureState	type	device	-	-	-	internal	-	-
 @byok-sdk/client	StoreCompatibility	interface	store	-	-	-	internal	-	-
 @byok-sdk/client	StoreServiceState	interface	cli	-	-	-	internal	-	-
+@byok-sdk/client	StuckStartupRecord	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	SuggestedRuntimeVersionAdvice	interface	worker	-	-	-	internal	-	-
 @byok-sdk/client	SuggestedRuntimeVersionEntry	interface	worker	-	-	-	internal	-	-
 @byok-sdk/client	SuggestedRuntimeVersionsManifest	interface	worker	-	-	-	internal	-	-

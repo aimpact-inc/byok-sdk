@@ -9,6 +9,7 @@ import type { ConnectionManager } from '../connection-manager.js';
 import type { ControlServerHandle } from '../control-server.js';
 import type { DaemonLifecycle } from '../daemon-lifecycle.js';
 import type { DaemonOwnerLease } from '../../util/daemon-owner.js';
+import type { OwnedProcessLedger, OwnedProcessReconciliation } from '../owned-process-ledger.js';
 import type { FleetJitter } from '../deterministic-jitter.js';
 import type { DeviceMemberKeyring, MemberFreshness } from '../e2ee-keyring.js';
 import type { InputPreparationService } from '../input-preparation-service.js';
@@ -18,6 +19,30 @@ import type { PresencePublisher } from '../presence-publisher.js';
 import type { SealedTasks } from '../sealed-task.js';
 import type { TaskRunner } from '../task-runner.js';
 import type { ScannedRuntimeEntry } from './support.js';
+
+declare const reconciledOwnerLeaseBrand: unique symbol;
+
+/**
+ * Typed proof that `OwnedProcessLedger.reconcile()` succeeded under `lease` (T34).
+ * Only {@link reconcileOwnedProcessesUnderLease} constructs this token, so
+ * Agent-home lease residue reclamation cannot happen before process-group
+ * reconciliation completes for the active owner lease.
+ */
+export interface ReconciledOwnerLease {
+  readonly [reconciledOwnerLeaseBrand]: true;
+  readonly lease: DaemonOwnerLease;
+}
+
+export async function reconcileOwnedProcessesUnderLease(
+  lease: DaemonOwnerLease,
+  ledger: OwnedProcessLedger,
+): Promise<{ readonly reconciliation: OwnedProcessReconciliation; readonly reconciledLease: ReconciledOwnerLease }> {
+  const reconciliation = await ledger.reconcile();
+  return {
+    reconciliation,
+    reconciledLease: Object.freeze({ lease }) as ReconciledOwnerLease,
+  };
+}
 
   /**
  * The daemon's reassigned state, one field per value that used to be a
@@ -123,8 +148,8 @@ export interface DaemonState {
   serviceEnrollmentEpoch: number | undefined;
   serviceEnrollmentTransitioning: boolean;
   daemonOwnerLease: DaemonOwnerLease | undefined;
-  /** The owner lease under which `OwnedProcessLedger.reconcile()` last succeeded: Agent-home lease residue is reclaimed only under it (#2348). */
-  ownedProcessesReconciledUnder: DaemonOwnerLease | undefined;
+  /** Typed proof that `OwnedProcessLedger.reconcile()` succeeded under the active owner lease (#2348, T34). */
+  reconciledOwnerLease: ReconciledOwnerLease | undefined;
   // Presence and task context share one deployment declaration. Discovery is
   // asynchronous to start(); only Agent offers with host toolsets wait for it.
   presencePublisher: PresencePublisher | undefined;

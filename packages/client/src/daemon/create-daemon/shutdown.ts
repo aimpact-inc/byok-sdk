@@ -104,7 +104,7 @@ export async function runShutdownSequence(daemonScope: DaemonScope, reason: stri
       throw err;
     },
   );
-  await attempt(() => Promise.race([observedActiveTeardown, delay(graceMs)]), true);
+  const activeTeardownOk = await attempt(() => Promise.race([observedActiveTeardown, delay(graceMs)]), true);
   if (!activeTeardownSettled) {
     mutationBarrierComplete = false;
     errors.push(new Error('active task teardown did not settle before the shutdown grace deadline'));
@@ -143,11 +143,12 @@ export async function runShutdownSequence(daemonScope: DaemonScope, reason: stri
     opts.drainTimeoutMs ?? overrides.shutdown?.outboxDrainTimeoutMs ?? DEFAULT_SHUTDOWN_OUTBOX_DRAIN_TIMEOUT_MS;
   const connectionStopped = await attempt(() => daemonState.connection?.stop(drainTimeoutMs), true);
   // Close the owned journal only after every producer has stopped: active
-  // task teardown and its terminal tail settled, maintenance settled, and
-  // the connection can no longer deliver a new inbound envelope. Closing it
-  // earlier would let a failed/slow connection shutdown append into a closed
-  // database after this function released the store lease.
-  if (activeTeardownSettled && journalTailSettled && maintenanceSettled && connectionStopped) {
+  // task teardown succeeded with zero active tasks left for retry, its
+  // terminal tail settled, maintenance settled, and the connection can no
+  // longer deliver a new inbound envelope. Closing it earlier would let a
+  // failed/slow shutdown retry or connection append into a closed database.
+  const noActiveTasks = (daemonState.runner?.activeTaskCount ?? 0) === 0;
+  if (activeTeardownOk && activeTeardownSettled && noActiveTasks && journalTailSettled && maintenanceSettled && connectionStopped) {
     const journalClosed = await attempt(() => stoppingOwnedJournal?.close(), true);
     if (journalClosed) {
       if (daemonState.journal === stoppingOwnedJournal) daemonState.journal = undefined;
@@ -192,6 +193,7 @@ export async function runShutdownSequence(daemonScope: DaemonScope, reason: stri
     await attempt(async () => {
       await daemonState.daemonOwnerLease?.release();
       daemonState.daemonOwnerLease = undefined;
+      daemonState.reconciledOwnerLease = undefined;
     }, false);
   }
   // Stage 2, the last observable act of this daemon, and gated on the ONE

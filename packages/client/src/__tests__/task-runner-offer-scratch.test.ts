@@ -111,7 +111,8 @@ describe('TaskRunner offer scratch ownership', () => {
     await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'stop' }, { taskId: 'retained-projection', seq: 2 }));
     await started;
 
-    expect(terminal(sent, 'retained-projection').map((e) => e.type)).toEqual(['task.cancelled']);
+    // Under `device.json`, both `task.cancelled` and scratch release wait for late start disposal.
+    expect(terminal(sent, 'retained-projection')).toEqual([]);
     expect(scratchReleases).not.toHaveBeenCalled();
 
     runner.stopAcceptingOffers();
@@ -119,5 +120,6 @@ describe('TaskRunner offer scratch ownership', () => {
     await runner.shutdownActiveTasks('late start returned');
     expect(adapter.sessions[0]?.closeCalled).toBe(true);
     expect(scratchReleases).toHaveBeenCalled();
+    expect(terminal(sent, 'retained-projection').map((e) => e.type)).toEqual(['task.cancelled']);
   });
 });

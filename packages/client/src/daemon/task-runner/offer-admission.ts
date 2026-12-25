@@ -5,35 +5,25 @@ import { AgentHomeBusyError, AgentHomeResolutionError, type AgentHomeExecutionLe
 import { isReaderRunName, type AgentHomeAccessMode } from '../../agent-home-readers.js';
 import { outboundErrorMessage } from '../outbound-error.js';
 import { SkillRegistry, type ResolvedSkillSnapshot } from '../skill-registry.js';
-import type { TaskRunnerContext } from './context.js';
+import { waitHomeChange, type TaskRunnerContext } from './context.js';
 import type { AcceptedOfferPayload, TaskRunnerOfferCliSkill, TaskRunnerOfferOptions } from './deps.js';
-import { homeFinalizations, sessionFinalizations } from './finish.js';
+import type { DeviceOpenFault } from './device-machine.js';
+import { createDeviceOffer } from './host.js';
 import { resolveMcpServers } from './mcp-contexts.js';
 import { OfferAdmissionTiming } from './offer-admission-timing.js';
-import { createOfferFacts, offerSettled } from './state.js';
-import { hostDeclineSender, offeredPreparation, settledOrWithdrawn, type HomeAdmission, type OfferPhaseContext } from './support.js';
+import { hostDeclineSender, offeredPreparation, type OfferPhaseContext } from './support.js';
 
 /**
  * Suppress redelivered offers for owned tasks and recently finished tasks.
  */
 export function offerAlreadyHandled(ctx: TaskRunnerContext, taskId: string): boolean {
   return ctx.tasks.has(taskId) || ctx.startupOwnership.has(taskId)
-    || ctx.inFlightOffers.has(taskId) || offerSettled(ctx.host.runnerSnapshot(), taskId);
+    || ctx.inFlightOffers.has(taskId) || ctx.host.offerSettled(taskId);
 }
 
 export function offerHasOwner(ctx: TaskRunnerContext, taskId: string): boolean {
   return offerAlreadyHandled(ctx, taskId) || ctx.sealedOpening.has(taskId)
     || ctx.host.current(taskId) !== undefined;
-}
-
-/**
- * The withdrawn offers (cancel or startup deadline) that can still hold this home: their admission signal is
- * aborted. One cancelled while its runtime started can also be in `homeFinalizations`; the recount decides.
- */
-function withdrawnAdmissions(ctx: TaskRunnerContext, reservationKey: string): HomeAdmission[] {
-  return [...ctx.homeAdmissions]
-    .filter(([taskId, held]) => held.reservationKey === reservationKey && ctx.inFlightBlobAborts.get(taskId)?.signal.aborted)
-    .map(([, held]) => held);
 }
 
 export async function reserveOfferHome(
@@ -68,28 +58,40 @@ export async function reserveOfferHome(
   if (admissionWithdrawn()) return undefined;
   const reservationKey = `${homeAccess}\0${canonicalHome}`;
   const leases: AgentHomeExecutionLeaseManager = ctx.deps.agentHome!.executionLeaseManager;
-  const countHome = (): number => leases.activeAttemptCount(canonicalHome, homeAccess)
-    + (ctx.homeReservations.get(reservationKey) ?? 0);
-  let active = countHome();
-  if (!ctx.stoppingOffers) {
-    const waitFor = new Set<Promise<unknown>>();
-    const withdrawn = withdrawnAdmissions(ctx, reservationKey);
-    if (active >= limit) {
-      const finishing = [...homeFinalizations(ctx, canonicalHome, homeAccess), ...withdrawn.map(held => held.settled)];
-      if (finishing.length > 0 && active - finishing.length < limit) {
-        for (const holder of finishing) waitFor.add(holder);
+  const countHome = (): number => {
+    let unleased = 0;
+    for (const holder of ctx.homeHolders.values()) {
+      if (holder.reservationKey === reservationKey && !holder.leaseAcquired) unleased += 1;
+    }
+    return leases.activeAttemptCount(canonicalHome, homeAccess) + unleased;
+  };
+  // Single `expect_release` rule (T38): wait only while a holder of this home
+  // or session has signaled `expectRelease === true` and its release would
+  // admit this offer.
+  const shouldWait = (): boolean => {
+    if (ctx.stoppingOffers) return false;
+    const active = countHome();
+    let releasingForHome = 0;
+    let releasingForSession = false;
+    for (const holder of ctx.homeHolders.values()) {
+      if (holder.expectRelease !== true) continue;
+      if (holder.reservationKey === reservationKey) releasingForHome += 1;
+      if (sessionRef !== undefined && holder.canonicalHome === canonicalHome && holder.sessionRef === sessionRef) {
+        releasingForSession = true;
       }
     }
-    if (sessionRef !== undefined && (active < limit || waitFor.size > 0)) {
-      for (const attempt of sessionFinalizations(ctx, canonicalHome, sessionRef)) waitFor.add(attempt);
-      for (const held of withdrawn) if (held.sessionRef === sessionRef) waitFor.add(held.settled);
-    }
-    if (waitFor.size > 0) {
-      await phase.admission.time('agentHomeWaitMs', () => settledOrWithdrawn([...waitFor], admissionSignal));
-      if (admissionWithdrawn()) return undefined;
-      active = countHome();
-    }
+    if (active >= limit) return releasingForHome > 0 && active - releasingForHome < limit;
+    return releasingForSession;
+  };
+  if (shouldWait()) {
+    await phase.admission.time('agentHomeWaitMs', async () => {
+      while (shouldWait() && !admissionSignal.aborted) {
+        await waitHomeChange(ctx, admissionSignal);
+      }
+    });
+    if (admissionWithdrawn()) return undefined;
   }
+  const active = countHome();
   if (active >= limit) {
     decline({
       reason: `agent home busy: ${active} active ${readerAttempt ? 'reader ' : ''}attempt(s)`,
@@ -98,7 +100,7 @@ export async function reserveOfferHome(
     });
     return undefined;
   }
-  reserveHome(reservationKey);
+  reserveHome(reservationKey, canonicalHome, homeAccess);
   return true;
 }
 
@@ -219,7 +221,7 @@ export function admitOfferLimits(
   return { requiredToolsets, resolvedMcp, requiredSkills, resolvedSkills, localOptions };
 }
 
-export function declineOfferMissingCapabilities(ctx: TaskRunnerContext, envelope: Extract<Envelope, { type: 'task.offer' }>, admission: OfferAdmissionTiming): boolean {
+export async function declineOfferMissingCapabilities(ctx: TaskRunnerContext, envelope: Extract<Envelope, { type: 'task.offer' }>, admission: OfferAdmissionTiming): Promise<boolean> {
   const taskId = envelope.task_id;
   const advertised = ctx.deps.advertisedCapabilities();
   const selectionViolated = offerSelectionViolation(envelope.payload) !== undefined;
@@ -231,40 +233,57 @@ export function declineOfferMissingCapabilities(ctx: TaskRunnerContext, envelope
   console.error(`[byok/client] task.offer for task ${taskId} declined: this daemon does not advertise ${missing.join(', ')}`);
   const nativeSessionsMissing = missing.includes('native-sessions');
   if (sealing?.categories.includes('task-output') === true) {
-    declineSealedOffer(ctx, taskId, admission, agentRef, nativeSessionsMissing ? 'native_sessions_unsupported' : 'sealed_key_unavailable');
+    await declineSealedOffer(ctx, taskId, admission, agentRef, nativeSessionsMissing ? 'native_sessions_unsupported' : 'sealed_key_unavailable');
     return true;
   }
-  declineStrict(ctx, taskId, admission, agentRef, nativeSessionsMissing
+  await declineStrict(ctx, taskId, admission, agentRef, nativeSessionsMissing
     ? { reason: 'native_sessions_unsupported', code: 'native_sessions_unsupported' }
     : { reason: `this daemon does not advertise ${missing.join(', ')}`, code: 'offer_capability_missing' }, false);
   return true;
 }
 
 /** Declines a sealed offer whose time limit passed while it waited on the device, unless the runner already has the task. */
-export function declineExpiredSealedOffer(ctx: TaskRunnerContext, { task_id: taskId, payload }: Extract<Envelope, { type: 'task.offer' }>): void {
+export async function declineExpiredSealedOffer(ctx: TaskRunnerContext, { task_id: taskId, payload }: Extract<Envelope, { type: 'task.offer' }>): Promise<void> {
   if (offerAlreadyHandled(ctx, taskId) || ctx.sealedOpening.has(taskId)) return;
-  declineSealedOffer(ctx, taskId, new OfferAdmissionTiming(), payload.agentRef, 'sealed_key_unavailable');
+  await declineSealedOffer(ctx, taskId, new OfferAdmissionTiming(), payload.agentRef, 'sealed_key_unavailable');
 }
 
-export function declineStrict(
+const SEALED_OPEN_FAULTS: Readonly<Partial<Record<SealedDeclineCode, DeviceOpenFault>>> = {
+  sealed_key_unavailable: 'key_unavailable',
+  sealed_open_failed: 'open_failed',
+  sealed_content_mac_mismatch: 'content_mismatch',
+  sealing_policy_mismatch: 'policy_mismatch',
+};
+
+export async function declineStrict(
   ctx: TaskRunnerContext,
   taskId: string,
   admission: OfferAdmissionTiming,
   agentRef: AgentRef | undefined,
   { reason, code }: { readonly reason: string; readonly code: TaskDeclineCode },
   sealed: boolean,
-): void {
+): Promise<void> {
   const host = ctx.host;
-  host.beginOffer(taskId, { stage: 'receive', sendDecline: hostDeclineSender(ctx, taskId, admission) });
+  host.beginOffer(taskId, { stage: 'receive', strict: true, sendDecline: hostDeclineSender(ctx, taskId, admission) });
   host.setAgentRef(taskId, agentRef);
   try {
-    host.dispatchSync({ type: 'offer.received', taskId, atMs: Date.now(), offer: createOfferFacts({ digest: taskId, strict: true, sealed }) });
-    host.dispatchSync({ type: 'admission.declined', taskId, atMs: Date.now(), stage: 'receive', reason, retryable: false, strict: true, code });
+    const offer = createDeviceOffer(taskId, {
+      agent: agentRef?.agentId ?? 'agent',
+      sealsInput: sealed,
+      sealsOutput: sealed,
+    });
+    await host.dispatch(taskId, { kind: 'offer', offer }, { strict: true });
+    const fault = sealed ? SEALED_OPEN_FAULTS[code as SealedDeclineCode] : undefined;
+    if (fault !== undefined) {
+      await host.dispatch(taskId, { kind: 'unopenable', fault }, { declineCode: code, strict: true });
+    } else {
+      await host.dispatch(taskId, { kind: 'fail', reason, retryable: false }, { declineCode: code, strict: true });
+    }
   } finally {
     host.endOffer(taskId);
   }
 }
 
-export function declineSealedOffer(ctx: TaskRunnerContext, taskId: string, admission: OfferAdmissionTiming, agentRef: AgentRef | undefined, code: SealedDeclineCode): void {
-  declineStrict(ctx, taskId, admission, agentRef, { reason: code, code }, true);
+export async function declineSealedOffer(ctx: TaskRunnerContext, taskId: string, admission: OfferAdmissionTiming, agentRef: AgentRef | undefined, code: SealedDeclineCode): Promise<void> {
+  await declineStrict(ctx, taskId, admission, agentRef, { reason: code, code }, true);
 }

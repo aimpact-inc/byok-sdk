@@ -9,6 +9,7 @@ import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { hostFor, forgetHost } from '../daemon/task-runner/host';
+import { executionReport } from '../daemon/task-runner/device-machine';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
 import { testScratchOwner } from './fixtures/execution-scratch';
@@ -60,16 +61,14 @@ describe('TaskRunner offer/admission host wiring (S3)', () => {
     expect(payload.retryable).toBe(true);
 
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.phase).toBe('declined');
-    expect(archived?.admission.stage).toBe('limits');
-    expect(archived?.terminal?.reason).toBe(payload.reason);
-    expect(archived?.terminal?.retryable).toBe(true);
+    expect(archived?.phase.phase).toBe('ending');
+    expect(executionReport(archived!)).toEqual({ kind: 'declined', reason: payload.reason, retryable: true });
     expect(hostFor(runner).current(taskId)).toBeUndefined();
     expect(sent.some(envelope => envelope.type === 'task.claim')).toBe(false);
     forgetHost(runner);
   });
 
-  it('declines a cancel-before-offer at checkpoint 1 through the reducer', async () => {
+  it('declines a cancel-before-offer at checkpoint 1 through decideDevice', async () => {
     const sent: Envelope[] = [];
     const runner = makeRunner(sent);
     const taskId = 'task-s3-cancel-before-offer';
@@ -82,8 +81,8 @@ describe('TaskRunner offer/admission host wiring (S3)', () => {
     expect(sent.some(envelope => envelope.type === 'task.claim')).toBe(false);
 
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.phase).toBe('declined');
-    expect(archived?.terminal?.reason).toBe('cancelled before claim: stop');
+    expect(archived?.phase.phase).toBe('ending');
+    expect(executionReport(archived!)).toEqual({ kind: 'declined', reason: 'cancelled before claim: stop', retryable: false });
     forgetHost(runner);
   });
 
@@ -97,8 +96,12 @@ describe('TaskRunner offer/admission host wiring (S3)', () => {
     const decline = sent.find(envelope => envelope.type === 'task.decline');
     expect(decline).toBeDefined();
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.phase).toBe('declined');
-    expect(archived?.terminal?.reason).toBe('Agent egress offer policy is not exactly enabled by this daemon');
+    expect(archived?.phase.phase).toBe('ending');
+    expect(executionReport(archived!)).toEqual({
+      kind: 'declined',
+      reason: 'Agent egress offer policy is not exactly enabled by this daemon',
+      retryable: false,
+    });
     expect(hostFor(runner).current(taskId)).toBeUndefined();
     forgetHost(runner);
   });
@@ -165,11 +168,8 @@ describe('TaskRunner offer/admission host wiring (S3)', () => {
     expect(sent.some(envelope => envelope.type === 'task.claim')).toBe(true);
     expect(sent.some(envelope => envelope.type === 'task.started')).toBe(true);
     const current = hostFor(runner).current(taskId);
-    expect(current?.phase).toBe('running');
-    expect(current?.claim.journaled).toBe(true);
-    expect(current?.claim.sent).toBe(true);
-    expect(current?.execution?.sessionRef).toBe('stub-session-1');
-    expect(current?.startup.owner).toBe('active');
+    expect(current?.phase.phase).toBe('running');
+    expect(current?.phase.phase === 'running' ? current.phase.runner.executor : undefined).toBe('pi');
     forgetHost(runner);
   });
 });

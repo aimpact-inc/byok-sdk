@@ -12,6 +12,8 @@ import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { hostFor, forgetHost } from '../daemon/task-runner/host';
+import { executionReport } from '../daemon/task-runner/device-machine';
+import { RuntimeExecutionFailure } from '../runtime-failure';
 import type { BlobResolver } from '../daemon/blob-client';
 import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '../types';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
@@ -74,12 +76,19 @@ function claimGate(): { deps: Pick<TaskRunnerDeps, 'awaitClaimSettlement'>; sett
   };
 }
 
-/** A start that waits for the test and then throws, so a cancel can race it. */
+/** A start that waits for the test and then throws a typed quiescent failure, so a cancel can race it. */
 class GatedFailingAdapter extends StubRuntimeAdapter {
   private enter!: () => void;
   private releaseGate!: () => void;
   readonly entered = new Promise<void>(resolve => { this.enter = resolve; });
   private readonly gate = new Promise<void>(resolve => { this.releaseGate = resolve; });
+  constructor(private readonly errorFactory: () => Error = () => new RuntimeExecutionFailure({
+    phase: 'start',
+    retry: 'non-retryable',
+    reason: 'fixture start failure',
+  })) {
+    super();
+  }
 
   release(): void { this.releaseGate(); }
 
@@ -93,7 +102,7 @@ class GatedFailingAdapter extends StubRuntimeAdapter {
         start: async () => {
           this.enter();
           await this.gate;
-          throw new Error('fixture start failure');
+          throw this.errorFactory();
         },
       },
     };
@@ -110,14 +119,14 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
 
     const offer = runner.handleEnvelope(offerEnvelope(taskId));
     await vi.waitFor(() => expect(adapter.startCalls).toHaveLength(1));
-    // Claimed, but start has not resolved: no session/execution yet.
-    expect(hostFor(runner).current(taskId)?.phase).toBe('claimed');
-    expect(hostFor(runner).current(taskId)?.claim.sent).toBe(true);
-    expect(hostFor(runner).current(taskId)?.execution).toBeUndefined();
+    // Claim accepted and start in flight: phase is `starting`.
+    expect(hostFor(runner).current(taskId)?.phase.phase).toBe('starting');
 
     await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'stop during start' }, { taskId, seq: 2 }));
-    // The cancel reduced before the start barrier completed (strict FIFO).
-    expect(hostFor(runner).current(taskId)?.cancel.requested).toBe(true);
+    // The cancel reduced before start resolved: `ending(cancelled)` holds worker_and_answer.
+    const cancelling = hostFor(runner).current(taskId);
+    expect(cancelling?.phase.phase).toBe('ending');
+    expect(executionReport(cancelling!)).toEqual({ kind: 'cancelled' });
 
     releaseStart();
     await offer;
@@ -126,10 +135,9 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     expect(wireTypes(sent, taskId)).not.toContain('task.started');
     expect(wireTypes(sent, taskId).filter(type => type === 'task.cancelled')).toEqual(['task.cancelled']);
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.phase).toBe('terminalizing');
-    expect(archived?.terminal?.kind).toBe('cancelled');
-    expect(archived?.terminal?.reason).toBe('stop during start');
-    expect(archived?.cancel.requested).toBe(true);
+    expect(archived?.phase.phase).toBe('ending');
+    expect(executionReport(archived!)).toEqual({ kind: 'cancelled' });
+    expect(sent.find(e => e.type === 'task.cancelled')?.payload).toMatchObject({ reason: 'stop during start' });
     expect(runner.activeTaskCount).toBe(0);
     forgetHost(runner);
   });
@@ -146,29 +154,29 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     const taskId = 'task-s4-cancel-during-journal';
     const offer = runner.handleEnvelope(offerEnvelope(taskId));
     await journalEntered;
-    expect(hostFor(runner).current(taskId)?.phase).toBe('claiming');
+    expect(hostFor(runner).current(taskId)?.phase.phase).toBe('received');
 
     await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'stop before claim' }, { taskId, seq: 2 }));
-    // X2a: the claim is not committed, so the cancel declines immediately.
+    // Pre-claim cancel transitions received -> ending(cancelled, executor: null) and declines immediately.
     const declined = hostFor(runner).current(taskId);
-    expect(declined?.phase).toBe('declined');
-    expect(declined?.claim.sent).toBe(false);
+    expect(declined?.phase.phase).toBe('ending');
+    expect(declined?.phase.phase === 'ending' ? declined.phase.executor : undefined).toBeNull();
 
     releaseJournal();
     await offer;
 
     const decline = sent.find(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
-    expect(decline?.payload).toMatchObject({ reason: 'cancelled before claim', retryable: false });
+    expect(decline?.payload).toMatchObject({ reason: 'cancelled before claim: stop before claim', retryable: false });
     expect(wireTypes(sent, taskId)).not.toContain('task.claim');
     expect(wireTypes(sent, taskId)).not.toContain('task.started');
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.phase).toBe('declined');
-    expect(archived?.terminal?.kind).toBe('declined');
+    expect(archived?.phase.phase).toBe('ending');
+    expect(executionReport(archived!)).toEqual({ kind: 'cancelled' });
     expect(runner.activeTaskCount).toBe(0);
     forgetHost(runner);
   });
 
-  it('records claim.sent, session_bound and running before task.started is visible as running', async () => {
+  it('records claiming, starting and running before task.started is visible as running', async () => {
     const adapter = new StubRuntimeAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(sent, { adapters: [adapter] });
@@ -179,11 +187,8 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     expect(types.indexOf('task.claim')).toBeGreaterThanOrEqual(0);
     expect(types.indexOf('task.started')).toBeGreaterThan(types.indexOf('task.claim'));
     const current = hostFor(runner).current(taskId);
-    expect(current?.phase).toBe('running');
-    expect(current?.claim).toEqual({ journaled: true, sent: true });
-    expect(current?.execution?.sessionRef).toBe(adapter.sessions[0]?.sessionRef);
-    expect(current?.startup.owner).toBe('active');
-    expect(current?.teardown.batcher).toBe('running');
+    expect(current?.phase.phase).toBe('running');
+    expect(current?.phase.phase === 'running' ? current.phase.runner.executor : undefined).toBe('pi');
 
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     await vi.waitFor(() => expect(wireTypes(sent, taskId)).toContain('task.complete'));
@@ -201,18 +206,68 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'cancel the failing start' }, { taskId, seq: 2 }));
     adapter.release();
     await offer;
+    // Wait for the late start to settle and confirm disposal via shutdown/retry.
+    await runner.shutdownActiveTasks('confirm startup disposal');
 
     expect(wireTypes(sent, taskId)).not.toContain('task.started');
     expect(wireTypes(sent, taskId)).not.toContain('task.fail');
     expect(wireTypes(sent, taskId).filter(type => type === 'task.cancelled')).toEqual(['task.cancelled']);
+    expect(sent.find(e => e.type === 'task.cancelled')?.payload).toMatchObject({ reason: 'cancel the failing start' });
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.phase).toBe('terminalizing');
-    expect(archived?.terminal?.kind).toBe('cancelled');
-    expect(archived?.terminal?.reason).toBe('cancel the failing start');
-    // The abort already owned the late start, so startup ownership stays
-    // retained exactly like the legacy cancel-vs-start path; stopping retries
-    // here keeps the fixture's 1s timer out of the next test.
+    expect(archived?.phase.phase).toBe('ending');
+    expect(executionReport(archived!)).toEqual({ kind: 'cancelled' });
     runner.stopAcceptingOffers();
+    forgetHost(runner);
+  });
+
+  it('withholds task.cancelled and retains host state when a cancelled start fails disposal into stuckStartups', async () => {
+    const adapter = new GatedFailingAdapter(() => new Error('untyped start failure without cleanup receipt'));
+    const sent: Envelope[] = [];
+    const { runner } = makeRunner(sent, { adapters: [adapter] });
+    const taskId = 'task-s4-cancelled-stuck-start';
+    const offer = runner.handleEnvelope(offerEnvelope(taskId));
+    await adapter.entered;
+
+    await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'cancel stuck start' }, { taskId, seq: 2 }));
+    adapter.release();
+    await offer;
+
+    expect(wireTypes(sent, taskId)).not.toContain('task.cancelled');
+    expect(wireTypes(sent, taskId)).not.toContain('task.fail');
+    const current = hostFor(runner).current(taskId);
+    expect(current?.phase).toMatchObject({ phase: 'ending', open: 'worker_and_answer', report: { kind: 'cancelled' } });
+    expect(runner.getStuckStartups().map((record) => record.taskId)).toContain(taskId);
+    runner.stopAcceptingOffers();
+    forgetHost(runner);
+  });
+
+  it('pre-start failBeforeStart after cancel won in starting sends task.cancelled and never task.fail', async () => {
+    const sent: Envelope[] = [];
+    let enteredSettle!: () => void;
+    const settleEntered = new Promise<void>(resolve => { enteredSettle = resolve; });
+    let failSettle!: () => void;
+    const settleGate = new Promise<void>(resolve => { failSettle = resolve; });
+    const { runner } = makeRunner(sent, {
+      agentMemoryCommit: {
+        settle: async () => {
+          enteredSettle();
+          await settleGate;
+          throw new Error('memory commit settle failed');
+        },
+        copy: async () => undefined,
+        finalize: async () => undefined,
+      } as never,
+    });
+    const taskId = 'task-s4-cancel-prestart-fail';
+    const offer = runner.handleEnvelope(offerEnvelope(taskId));
+    await settleEntered;
+    await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'cancel during memory settle' }, { taskId, seq: 2 }));
+    failSettle();
+    await offer;
+
+    expect(wireTypes(sent, taskId)).toEqual(['task.claim', 'task.cancelled']);
+    expect(wireTypes(sent, taskId)).not.toContain('task.fail');
+    expect(sent.find(e => e.type === 'task.cancelled')?.payload).toMatchObject({ reason: 'cancel during memory settle' });
     forgetHost(runner);
   });
 
@@ -226,7 +281,7 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     await vi.waitFor(() => expect(wireTypes(sent, taskId)).toContain('task.claim'));
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(adapter.startCalls).toHaveLength(0);
-    expect(hostFor(runner).current(taskId)?.phase).toBe('claimed');
+    expect(hostFor(runner).current(taskId)?.phase.phase).toBe('claiming');
 
     gate.settle({ outcome: 'duplicate' });
     await offer;
@@ -255,12 +310,12 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     expect(wireTypes(sent, taskId)).toEqual(['task.claim', 'task.cancelled']);
     const cancelled = sent.find(envelope => envelope.type === 'task.cancelled')!;
     expect(cancelled.payload).toMatchObject({ reason: 'stop before start', executor: { id: 'pi' } });
-    expect(hostFor(runner).archivedTask(taskId)?.terminal).toMatchObject({ kind: 'cancelled', reason: 'stop before start' });
+    expect(executionReport(hostFor(runner).archivedTask(taskId)!)).toEqual({ kind: 'cancelled' });
     expect(runner.activeTaskCount).toBe(0);
     forgetHost(runner);
   });
 
-  it('the startup deadline ends an unsettled claim through C7b and never starts the runtime (#2294)', async () => {
+  it('the startup deadline ends an unsettled claim and never starts the runtime (#2294)', async () => {
     const adapter = new StubRuntimeAdapter();
     const sent: Envelope[] = [];
     const gate = claimGate();
@@ -278,11 +333,11 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     expect(sent.find(envelope => envelope.type === 'task.fail')?.payload).toMatchObject({
       reason: 'runtime startup deadline exceeded', retryable: true, executor: { id: 'pi' },
     });
-    expect(hostFor(runner).archivedTask(taskId)?.terminal).toMatchObject({ kind: 'failed', retryable: true });
+    expect(executionReport(hostFor(runner).archivedTask(taskId)!)).toMatchObject({ kind: 'failed', retryable: true });
     forgetHost(runner);
   });
 
-  it('records a claim journal failure as C9 and never claims', async () => {
+  it('records a claim journal failure as pre-claim decline and never claims', async () => {
     const sent: Envelope[] = [];
     const { runner } = makeRunner(sent, {
       beforeClaim: async () => { throw new Error('fixture journal failure'); },
@@ -297,13 +352,12 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     });
     expect(wireTypes(sent, taskId)).not.toContain('task.claim');
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.phase).toBe('declined');
-    expect(archived?.terminal?.kind).toBe('declined');
-    expect(archived?.terminal?.retryable).toBe(true);
+    expect(archived?.phase.phase).toBe('ending');
+    expect(executionReport(archived!)).toMatchObject({ kind: 'declined', retryable: true });
     forgetHost(runner);
   });
 
-  it('records a start failure without a cancel as C7 and fails the claimed task', async () => {
+  it('records a start failure without a cancel and fails the claimed task', async () => {
     const adapter = new StubRuntimeAdapter();
     adapter.startError = new Error('fixture start boom');
     const sent: Envelope[] = [];
@@ -315,13 +369,12 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     expect(wireTypes(sent, taskId)).not.toContain('task.started');
     expect(wireTypes(sent, taskId)).not.toContain('task.cancelled');
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.phase).toBe('terminalizing');
-    expect(archived?.terminal?.kind).toBe('failed');
-    expect(archived?.terminal?.retryable).toBe(false);
+    expect(archived?.phase.phase).toBe('ending');
+    expect(executionReport(archived!)).toMatchObject({ kind: 'failed', retryable: false });
     forgetHost(runner);
   });
 
-  it('records an activation failure as C8 and fails the claimed task', async () => {
+  it('records an activation failure and fails the claimed task', async () => {
     const adapter = new StubRuntimeAdapter();
     const sent: Envelope[] = [];
     const { runner, deps } = makeRunner(sent, { adapters: [adapter] });
@@ -332,9 +385,46 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     expect(wireTypes(sent, taskId).filter(type => type === 'task.fail')).toEqual(['task.fail']);
     expect(wireTypes(sent, taskId)).not.toContain('task.started');
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.terminal?.kind).toBe('failed');
-    expect(archived?.terminal?.retryable).toBe(false);
-    expect(archived?.terminal?.reason).toContain('Agent session handoff could not be durably written before start');
+    expect(executionReport(archived!)).toMatchObject({
+      kind: 'failed',
+      retryable: false,
+      reason: expect.stringContaining('Agent session handoff could not be durably written before start'),
+    });
+    forgetHost(runner);
+  });
+
+  it('D5B-GK-003: post-commit synchronous task.claim send throw aborts claim waiter and settles claimed task.fail', async () => {
+    const sent: Envelope[] = [];
+    let claimSignalAborted = false;
+    const { runner } = makeRunner(sent, {
+      awaitClaimSettlement: (_taskId, _claimId, signal) => new Promise((resolve) => {
+        signal.addEventListener('abort', () => {
+          claimSignalAborted = true;
+          resolve(undefined);
+        }, { once: true });
+      }),
+      send: (envelope) => {
+        if (envelope.type === 'task.claim') throw new Error('claim transport boom');
+        sent.push(envelope);
+      },
+    });
+    const taskId = 'task-d5b-gk-003-claim-send-throw';
+    await runner.handleEnvelope(offerEnvelope(taskId));
+
+    expect(claimSignalAborted).toBe(true);
+    expect(wireTypes(sent, taskId)).toEqual(['task.fail']);
+    expect(sent.find((e) => e.type === 'task.fail' && e.task_id === taskId)?.payload).toMatchObject({
+      reason: 'failed to send task.claim: claim transport boom',
+      retryable: true,
+    });
+    expect(hostFor(runner).offerSettled(taskId)).toBe(true);
+    expect(runner.activeTaskCount).toBe(0);
+    const archived = hostFor(runner).archivedTask(taskId);
+    expect(executionReport(archived!)).toMatchObject({
+      kind: 'failed',
+      retryable: true,
+      reason: 'failed to send task.claim: claim transport boom',
+    });
     forgetHost(runner);
   });
 });

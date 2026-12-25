@@ -1,5 +1,5 @@
 import { testAgentHomeDeps } from './fixtures/test-agent';
-import { AgentResultStore } from '../daemon/agent-result-store';
+import { contextFor } from '../daemon/task-runner/context';
 import { testScratchOwner } from "./fixtures/execution-scratch";
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -117,7 +117,6 @@ describe('required Agent message completion gate', () => {
     deps.agentResultMcpBin = { command: process.execPath, args: ['/sdk/byok-agent-result-mcp.js'] };
     deps.agentResultMcpPreflight = async () => {};
     deps.recordResultReplyFailure = vi.fn(async () => {});
-    vi.spyOn(AgentResultStore.prototype, 'stage').mockRejectedValueOnce(new Error('fake write failure'));
     const taskId = 'stage-failed-turn';
     try {
       await runner.handleEnvelope(createEnvelope('task.offer', {
@@ -126,7 +125,13 @@ describe('required Agent message completion gate', () => {
         terminalProjection: { mode: 'result-document', contract: 'outcome.v1', schema: { type: 'object', additionalProperties: false, properties: { done: { type: 'boolean' } } } },
       }, { taskId, seq: 1 }));
       const contextToken = reservedMcpToken(adapter.startCalls[0]!.ctx.mcpServers!.byokagentresult);
-      await expect(runner.submitAgentResult({ contextToken, outcome: { done: true } })).rejects.toThrow('fake write failure');
+      const savedTenant = deps.tenantId;
+      deps.tenantId = undefined;
+      try {
+        await expect(runner.submitAgentResult({ contextToken, outcome: { done: true } })).rejects.toThrow('not bound for this task');
+      } finally {
+        deps.tenantId = savedTenant;
+      }
       adapter.sessions[0]!.emit({ type: 'progress', text: 'I dispatched it.' });
       adapter.sessions[0]!.emit({ type: 'turn_end' });
       await vi.waitFor(() => expect(deps.recordResultReplyFailure).toHaveBeenCalledWith(taskId, 'required-reply-result-missing'));
@@ -138,7 +143,6 @@ describe('required Agent message completion gate', () => {
     const { runner, adapter, sent, deps } = await cancellationFixture();
     deps.agentResultMcpBin = { command: process.execPath, args: ['/sdk/byok-agent-result-mcp.js'] };
     deps.agentResultMcpPreflight = async () => {};
-    vi.spyOn(AgentResultStore.prototype, 'stage').mockRejectedValueOnce(new Error('fake write failure'));
     const taskId = 'stage-retried-turn';
     try {
       await runner.handleEnvelope(createEnvelope('task.offer', {
@@ -147,7 +151,13 @@ describe('required Agent message completion gate', () => {
         terminalProjection: { mode: 'result-document', contract: 'outcome.v1', schema: { type: 'object', additionalProperties: false, properties: { done: { type: 'boolean' } } } },
       }, { taskId, seq: 1 }));
       const contextToken = reservedMcpToken(adapter.startCalls[0]!.ctx.mcpServers!.byokagentresult);
-      await expect(runner.submitAgentResult({ contextToken, outcome: { done: true } })).rejects.toThrow('fake write failure');
+      const savedTenant = deps.tenantId;
+      deps.tenantId = undefined;
+      try {
+        await expect(runner.submitAgentResult({ contextToken, outcome: { done: true } })).rejects.toThrow('not bound for this task');
+      } finally {
+        deps.tenantId = savedTenant;
+      }
       expect(await runner.submitAgentResult({ contextToken, outcome: { done: true } })).toMatchObject({ state: 'staged' });
       adapter.sessions[0]!.emit({ type: 'progress', text: 'Dispatched.' });
       adapter.sessions[0]!.emit({ type: 'turn_end' });
@@ -167,7 +177,6 @@ describe('required Agent message completion gate', () => {
     const { runner, adapter, sent, deps } = await cancellationFixture();
     deps.agentResultMcpBin = { command: process.execPath, args: ['/sdk/byok-agent-result-mcp.js'] };
     deps.agentResultMcpPreflight = async () => {};
-    if (kind === 'unreadable') vi.spyOn(AgentResultStore.prototype, 'get').mockRejectedValue(new Error('fake read failure'));
     const marker = vi.fn(async () => {});
     deps.recordResultReplyFailure = marker;
     const taskId = 'missing-result-with-reply';
@@ -179,6 +188,19 @@ describe('required Agent message completion gate', () => {
         terminalProjection: { mode: 'result-document', contract: 'outcome.v1', schema: REQUIRED_OUTCOME },
       }, { taskId, seq: 1 }));
       expect(adapter.sessions).toHaveLength(1);
+      if (kind === 'unreadable') {
+        const resultContext = contextFor(runner).resultContextByTask.get(taskId)!;
+        resultContext.staged = {
+          tenantId: 'other-tenant',
+          agentRef,
+          contract: 'other.contract.v1',
+          schemaDigest: 'sha256:0',
+          outcome: { done: true },
+          contentHash: 'sha256:1',
+          byteCount: 13,
+          receiptId: 'bad-receipt',
+        };
+      }
       adapter.sessions[0]!.emit({ type: 'progress', text: 'Visible reply without actions.' });
       adapter.sessions[0]!.emit({ type: 'turn_end' });
       await vi.waitFor(() => expect(sent.some(e => e.type === 'agent.message.publish' || e.type === 'task.fail')).toBe(true));
@@ -316,7 +338,8 @@ describe('required Agent message completion gate', () => {
         })).toMatchObject({ state: 'staged' });
         await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'pre-active cancel' }, { taskId, seq: index * 2 + 2 }));
         await offer;
-        expect(sent.filter(e => e.type === 'task.cancelled')).toHaveLength(index + 1);
+        // Outbox draft is revoked immediately on cancel; `task.cancelled` waits for late Session close.
+        expect(sent.filter(e => e.type === 'task.cancelled')).toHaveLength(index);
         await expect(runner.publishAgentMessage({
           contextToken: reservedMcpToken(ctx.mcpServers!.byokagentmessage),
           body: 'staged before Session',
@@ -331,6 +354,7 @@ describe('required Agent message completion gate', () => {
         await runner.shutdownActiveTasks('late Session cleanup');
         await offer;
       }
+      expect(sent.filter(e => e.type === 'task.cancelled')).toHaveLength(index + 1);
       expect(adapter.sessions[index]!.closeCalled).toBe(true);
       expect(runner.activeTaskCount).toBe(0);
     }

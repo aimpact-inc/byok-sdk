@@ -4,7 +4,6 @@ import { createEnvelope, SEALED_SPLIT_TABLE, validateResultOutcome, type AgentEv
 import { projectRuntimeBoundaryFailure } from '../../runtime-failure.js';
 import { AGENT_RESULT_TOOL_NAME } from '../../sdk-reserved-mcp.js';
 import { classifyToolCall, describeHighRiskToolCall } from '../../tool-authorization.js';
-import type { AgentResultRecord } from '../agent-result-store.js';
 import { DEFAULT_ARTIFACT_LIMITS, readArtifactBytes } from '../artifact-read.js';
 import { spillOversizedEvent } from '../event-spill.js';
 import { ProgressEventTooLargeError } from '../progress-batcher.js';
@@ -17,7 +16,13 @@ import {
   PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX,
 } from './constants.js';
 import { revokeAgentResultContext, type TaskRunnerContext } from './context.js';
-import { fail, settleSemanticTerminal, successfulCompletionPlan } from './finish.js';
+import {
+  commitOrRetrySemanticTerminal,
+  fail,
+  semanticFailPlan,
+  settleSemanticTerminal,
+  successfulCompletionPlan,
+} from './finish.js';
 import { failActiveTaskForResourceLimit, teardownActiveTask } from './lifecycle.js';
 import { RESULT_NOT_SUBMITTED_REASON_PREFIX, RESULT_UNREADABLE_REASON_PREFIX } from './result-reason-prefixes.js';
 import {
@@ -134,6 +139,10 @@ export async function pump(ctx: TaskRunnerContext, active: ActiveTask): Promise<
       active.batcher.push(event);
     }
     if (ctx.tasks.get(active.taskId) !== active || taskTearingDown(ctx, active.taskId)) return;
+    if (active.pendingRejectedApproval !== undefined) {
+      await settleSemanticTerminal(ctx, active).catch(() => undefined);
+      return;
+    }
     active.executionRecord.streamEnded();
     const failure = projectRuntimeBoundaryFailure(undefined, 'run');
     console.error('[byok/client] runtime adapter events iterable ended without terminal authority');
@@ -141,6 +150,10 @@ export async function pump(ctx: TaskRunnerContext, active: ActiveTask): Promise<
   } catch (err) {
     if (ctx.tasks.get(active.taskId) !== active || taskTearingDown(ctx, active.taskId)) return;
     active.batcher.flush();
+    if (active.pendingRejectedApproval !== undefined) {
+      await settleSemanticTerminal(ctx, active).catch(() => undefined);
+      return;
+    }
     if (err instanceof ProgressEventTooLargeError) {
       await failActiveTaskForResourceLimit(
         ctx,
@@ -168,15 +181,26 @@ export async function pump(ctx: TaskRunnerContext, active: ActiveTask): Promise<
 
 /** The `turn_end` branch of {@link pump}; every path ends the pump. */
 async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Extract<AgentEvent, { type: 'turn_end' }>): Promise<void> {
+  if (active.pendingRejectedApproval !== undefined) {
+    // A task-terminal approval rejection already won and is retrying its `fail`
+    // persist; never allow `turn_end` to draft output or select `completed`.
+    active.batcher.flush();
+    await settleSemanticTerminal(ctx, active).catch(() => undefined);
+    return;
+  }
   if (active.prepared !== undefined && active.prepared.initialPromptTokens === undefined) {
     // A prepared result nobody can check against its byte bound is not
     // a success. Fail closed rather than completing without evidence.
     active.batcher.flush();
-    await fail(
+    await commitOrRetrySemanticTerminal(
       ctx,
-      active.taskId,
-      `${PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX}: this prepared Execution settled with no provider usage observed`,
-      false,
+      active,
+      semanticFailPlan(
+        ctx,
+        active,
+        `${PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX}: this prepared Execution settled with no provider usage observed`,
+        false,
+      ),
     );
     return;
   }
@@ -184,7 +208,9 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
   active.batcher.flush();
   const commitRefusal = await agentMemoryCommitRefusalReason(ctx, active);
   if (commitRefusal !== undefined) {
-    if (canPublishAgentMessage(ctx, active)) await fail(ctx, active.taskId, commitRefusal, false);
+    if (canPublishAgentMessage(ctx, active)) {
+      await commitOrRetrySemanticTerminal(ctx, active, semanticFailPlan(ctx, active, commitRefusal, false));
+    }
     return;
   }
   const finalOutput = active.summaryParts.join('');
@@ -195,76 +221,150 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
     : resultReplyFailureReason(outcome.failure, active.terminalProjection!.mode === 'result-document' ? active.terminalProjection!.contract : '');
   if (outcome.failure !== undefined) active.resultReplyFailure = outcome.failure;
   if (!canPublishAgentMessage(ctx, active)) return;
-  const recordFailure = async () => {
-    if (outcome.failure === undefined) return;
-    if (ctx.deps.recordResultReplyFailure === undefined) throw new Error('required reply result failure has no durable intent writer');
-    await ctx.deps.recordResultReplyFailure(active.taskId, outcome.failure);
+  let failureRecorded = false;
+  let inFlightRecordFailure: Promise<void> | undefined;
+  const recordFailure = (): Promise<void> => {
+    if (outcome.failure === undefined || failureRecorded) return Promise.resolve();
+    if (inFlightRecordFailure !== undefined) return inFlightRecordFailure;
+    if (ctx.deps.recordResultReplyFailure === undefined) {
+      return Promise.reject(new Error('required reply result failure has no durable intent writer'));
+    }
+    const attempt = ctx.deps.recordResultReplyFailure(active.taskId, outcome.failure).then(
+      () => {
+        failureRecorded = true;
+        inFlightRecordFailure = undefined;
+      },
+      (error: unknown) => {
+        inFlightRecordFailure = undefined;
+        throw error;
+      },
+    );
+    inFlightRecordFailure = attempt;
+    return attempt;
   };
+  const beforePersistFailure = outcome.failure === undefined ? undefined : recordFailure;
   if (active.messageRequirement !== undefined && !taskMessageAccepted(ctx, active.taskId)) {
-    const outbox = active.messageOutbox;
-    let refusalReason: string | undefined;
-    try {
-      if (outbox === undefined) {
-        refusalReason = 'required Agent message lane is unavailable for this task';
-        throw new Error(refusalReason);
-      }
-      if (outbox.get(active.taskId) === undefined) {
-        const body = (closingReply(active) ?? finalOutput).trim();
-        if (body === '') {
-          refusalReason = 'runtime produced no reply text for the required Agent message';
-          throw new Error(refusalReason);
-        }
-        try {
-          await outbox.appendDraft({
-            taskId: active.taskId,
-            tenantId: ctx.deps.tenantId!,
-            agentRef: active.agentRef,
-            requirement: active.messageRequirement,
-            contentType: active.messageRequirement.contentType,
-            body,
-            ...(outcome.failure === undefined ? {} : { recoverySessionRef: active.session.sessionRef }),
-            maxPendingEvents: 64,
-            maxPendingBytes: 4 * 1024 * 1024,
-            ...agentMessageSealing(ctx, active.taskId),
-          });
-        } catch (error) {
-          // An in-flight tool author may win the immutable draft.
-          if (!taskMessageAccepted(ctx, active.taskId) && outbox.get(active.taskId) === undefined) throw error;
-        }
-      }
-      if (!canPublishAgentMessage(ctx, active)) return;
-      await recordFailure();
-      if (!canPublishAgentMessage(ctx, active)) return;
+    if (active.acceptedMessageDisposition !== undefined) {
+      // Outbox already accepted and deleted the draft while `message_decided`
+      // persist failed; process the retained disposition BEFORE any outbox
+      // lookup or draft creation so empty or nonempty `turn_end` never fails or
+      // duplicates the draft.
       if (!taskMessageAccepted(ctx, active.taskId)) {
         const host = ctx.host;
         host.setMessageCompletion(active.taskId, {
           finalOutput,
           ...(failureReason === undefined ? {} : { failureReason }),
+          ...(beforePersistFailure === undefined ? {} : { beforeFail: beforePersistFailure }),
           ...(outcome.document === undefined ? {} : { document: outcome.document }),
         });
-        // T1 records the open completion gate (and its token) in the reducer;
-        // M1/M2 resolve it when the disposition arrives.
-        void host.dispatchOrReject({ type: 'turn.ended', taskId: active.taskId, atMs: Date.now() });
-        const activated = await activateAgentMessage(outbox, active.taskId, active.session.sessionRef,
-          () => canPublishAgentMessage(ctx, active), () => taskMessageSendAttempted(ctx, active.taskId));
+        try {
+          await host.dispatch(active.taskId, {
+            kind: 'message_decided',
+            message: active.acceptedMessageDisposition,
+            accepted: true,
+          });
+        } catch {
+          // Keep completion gate and original accepted disposition intact for redelivery retry.
+          return;
+        }
+        if (!canPublishAgentMessage(ctx, active) || !taskMessageAccepted(ctx, active.taskId)) return;
+      }
+    } else {
+      const outbox = active.messageOutbox;
+      let refusalReason: string | undefined;
+      try {
+        if (outbox === undefined) {
+          refusalReason = 'required Agent message lane is unavailable for this task';
+          throw new Error(refusalReason);
+        }
+        if (outbox.get(active.taskId) === undefined && active.acceptedMessageDisposition === undefined) {
+          const body = (closingReply(active) ?? finalOutput).trim();
+          if (body === '') {
+            refusalReason = 'runtime produced no reply text for the required Agent message';
+            throw new Error(refusalReason);
+          }
+          try {
+            await outbox.appendDraft({
+              taskId: active.taskId,
+              tenantId: ctx.deps.tenantId!,
+              agentRef: active.agentRef,
+              requirement: active.messageRequirement,
+              contentType: active.messageRequirement.contentType,
+              body,
+              ...(outcome.failure === undefined ? {} : { recoverySessionRef: active.session.sessionRef }),
+              maxPendingEvents: 64,
+              maxPendingBytes: 4 * 1024 * 1024,
+              ...agentMessageSealing(ctx, active.taskId),
+            });
+          } catch (error) {
+            // An in-flight tool author may win the immutable draft or a disposition may accept it.
+            if (!taskMessageAccepted(ctx, active.taskId) && active.acceptedMessageDisposition === undefined && outbox.get(active.taskId) === undefined) {
+              throw error;
+            }
+          }
+        }
         if (!canPublishAgentMessage(ctx, active)) return;
-        if (activated === undefined) throw new Error('Agent message draft disappeared before activation');
-        sendAgentMessageRecord(ctx, outbox, activated);
+        await recordFailure();
+        if (!canPublishAgentMessage(ctx, active)) return;
+        if (!taskMessageAccepted(ctx, active.taskId)) {
+          const host = ctx.host;
+          host.setMessageCompletion(active.taskId, {
+            finalOutput,
+            ...(failureReason === undefined ? {} : { failureReason }),
+            ...(beforePersistFailure === undefined ? {} : { beforeFail: beforePersistFailure }),
+            ...(outcome.document === undefined ? {} : { document: outcome.document }),
+          });
+          if (active.acceptedMessageDisposition !== undefined) {
+            try {
+              await host.dispatch(active.taskId, {
+                kind: 'message_decided',
+                message: active.acceptedMessageDisposition,
+                accepted: true,
+              });
+            } catch {
+              // Keep completion gate and pending disposition intact for redelivery retry.
+              return;
+            }
+            if (!canPublishAgentMessage(ctx, active) || !taskMessageAccepted(ctx, active.taskId)) return;
+          } else {
+            const activated = await activateAgentMessage(outbox, active.taskId, active.session.sessionRef,
+              () => canPublishAgentMessage(ctx, active), () => taskMessageSendAttempted(ctx, active.taskId));
+            if (!canPublishAgentMessage(ctx, active)) return;
+            if (activated === undefined) {
+              if (active.acceptedMessageDisposition !== undefined || taskMessageAccepted(ctx, active.taskId)) return;
+              throw new Error('Agent message draft disappeared before activation');
+            }
+            await sendAgentMessageRecord(ctx, outbox, activated);
+            return;
+          }
+        }
+      } catch (err) {
+        if (!canPublishAgentMessage(ctx, active)) return;
+        ctx.host.clearMessageCompletion(active.taskId);
+        // Never leak a journal/marker or message-delivery error into `pump`'s
+        // runtime-boundary catch; fail closed through the retryable semantic boundary.
+        await commitOrRetrySemanticTerminal(
+          ctx,
+          active,
+          semanticFailPlan(
+            ctx,
+            active,
+            failureReason ?? refusalReason ?? `failed to deliver the required Agent message: ${errorMessage(err)}`,
+            false,
+          ),
+        );
         return;
       }
-    } catch (err) {
-      if (outcome.failure !== undefined) throw err; // preserve the runtime-boundary failure projection
-      if (!canPublishAgentMessage(ctx, active)) return;
-      ctx.host.clearMessageCompletion(active.taskId);
-      await fail(ctx, active.taskId, refusalReason ?? `failed to deliver the required Agent message: ${errorMessage(err)}`, false);
-      return;
     }
-  } else {
-    await recordFailure();
-    if (!canPublishAgentMessage(ctx, active)) return;
   }
-  if (failureReason !== undefined) await fail(ctx, active.taskId, failureReason, false);
-  else await publishSuccessfulCompletion(ctx, active, finalOutput, outcome.document);
+  await commitOrRetrySemanticTerminal(
+    ctx,
+    active,
+    failureReason !== undefined
+      ? semanticFailPlan(ctx, active, failureReason, false)
+      : successfulCompletionPlan(ctx, active, finalOutput, outcome.document),
+    beforePersistFailure,
+  );
   return;
 }
 
@@ -274,36 +374,38 @@ async function resolveStagedResult(
 ): Promise<{ deliver: true; document?: unknown; failure?: ResultReplyFailure } | { deliver: false }> {
   const selection = active.terminalProjection;
   if (selection?.mode !== 'result-document') return { deliver: true };
-  const submitAttempted = ctx.resultContextByTask.get(active.taskId)?.submitAttempted === true;
+  const context = ctx.resultContextByTask.get(active.taskId);
+  const submitAttempted = context?.submitAttempted === true;
+  const record = context?.staged;
+  const resultContract = active.resultContract ?? context?.resultContract
+    ?? Object.freeze({ contract: selection.contract, schema: selection.schema });
   revokeAgentResultContext(ctx, active.taskId);
-  let record: AgentResultRecord | undefined;
-  try {
-    if (active.resultStore === undefined) throw new Error('the task has no Agent result store');
-    record = await active.resultStore.get(active.taskId);
-  } catch (err) {
-    if (ctx.tasks.get(active.taskId) !== active || taskTearingDown(ctx, active.taskId)) return { deliver: false };
-    if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-unreadable' };
-    await fail(ctx, active.taskId, `${RESULT_UNREADABLE_REASON_PREFIX}: the staged result for contract ${selection.contract} could not be read: ${errorMessage(err)}`, false);
-    return { deliver: false };
-  }
   if (ctx.tasks.get(active.taskId) !== active || taskTearingDown(ctx, active.taskId)) return { deliver: false };
   if (record === undefined) {
-    const empty = submitAttempted ? undefined : validateResultOutcome({ contract: selection.contract, schema: selection.schema }, {});
+    const empty = submitAttempted ? undefined : validateResultOutcome(resultContract, {});
     if (empty?.ok === true) return { deliver: true, document: empty.canonical };
     if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-missing' };
-    await fail(
+    await commitOrRetrySemanticTerminal(
       ctx,
-      active.taskId,
-      `${RESULT_NOT_SUBMITTED_REASON_PREFIX}: the offer requires result contract ${selection.contract}, but the runtime ended its turn without a staged ${AGENT_RESULT_TOOL_NAME} outcome`,
-      false,
+      active,
+      semanticFailPlan(
+        ctx,
+        active,
+        `${RESULT_NOT_SUBMITTED_REASON_PREFIX}: the offer requires result contract ${resultContract.contract}, but the runtime ended its turn without a staged ${AGENT_RESULT_TOOL_NAME} outcome`,
+        false,
+      ),
     );
     return { deliver: false };
   }
-  if (record.contract !== selection.contract || record.tenantId !== ctx.deps.tenantId
+  if (record.contract !== resultContract.contract || record.tenantId !== ctx.deps.tenantId
     || record.agentRef.agentId !== active.agentRef.agentId
     || record.agentRef.profileRevision !== active.agentRef.profileRevision) {
     if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-unreadable' };
-    await fail(ctx, active.taskId, `${RESULT_UNREADABLE_REASON_PREFIX}: the staged result does not belong to this task's contract and Agent`, false);
+    await commitOrRetrySemanticTerminal(
+      ctx,
+      active,
+      semanticFailPlan(ctx, active, `${RESULT_UNREADABLE_REASON_PREFIX}: the staged result does not belong to this task's contract and Agent`, false),
+    );
     return { deliver: false };
   }
   return { deliver: true, document: record.outcome };

@@ -319,6 +319,25 @@ export class JournalStore {
   }
 
   /**
+   * Durably upserts the task's latest `decideDevice` execution snapshot inside
+   * `journal_idempotency` under scope `'device-execution'` so `persist` lands
+   * in the single fsynced journal without altering `journal_task.local_state`
+   * or `journal_transition` durable-lane records.
+   */
+  recordDeviceExecution(taskId: string, snapshotJson: string, updatedAt: string): JournalWrite<void> {
+    this.#requireTask(taskId, 'recordDeviceExecution');
+    this.#db
+      .prepare(
+        `INSERT INTO journal_idempotency (scope, key, task_id, receipt, created_at)
+         VALUES ('device-execution', ?, ?, ?, ?)
+         ON CONFLICT(scope, key) DO UPDATE SET receipt = excluded.receipt, created_at = excluded.created_at`,
+      )
+      .run(taskId, taskId, snapshotJson, updatedAt);
+    this.#fault('execution:before-commit');
+    return written(undefined);
+  }
+
+  /**
    * First terminal wins, matching the cloud's own receipt rule (§12.6.4:
    * 不覆写第一份事实). A repeat carrying the SAME payload hash is a delivery
    * retry and updates only the retry bookkeeping (`truth_state`, `attempt`,
@@ -496,6 +515,7 @@ export class JournalStore {
       ...(row.claimed_runtime == null ? {} : { claimedRuntime: row.claimed_runtime as string }),
       ...(row.workspace_ref == null ? {} : { workspaceRef: row.workspace_ref as string }),
       updatedAt: row.updated_at as string,
+      ...(row.device_execution == null ? {} : { deviceExecution: row.device_execution as string }),
     };
   }
 
@@ -514,8 +534,11 @@ export class JournalStore {
   }
 
   readTask(taskId: string, identity: JournalIdentity): RecoverableTask | WithheldOfferTask | undefined {
-    const row = this.#db.prepare(`SELECT t.*, e.bytes AS envelope_bytes, e.bytes_hash AS envelope_hash, e.withheld_bytes FROM journal_task t
-      JOIN journal_envelope e ON e.envelope_id = t.envelope_id WHERE t.task_id = ?`).get(taskId) as Record<string, unknown> | undefined;
+    const row = this.#db.prepare(`SELECT t.*, e.bytes AS envelope_bytes, e.bytes_hash AS envelope_hash, e.withheld_bytes,
+      exec.receipt AS device_execution FROM journal_task t
+      JOIN journal_envelope e ON e.envelope_id = t.envelope_id
+      LEFT JOIN journal_idempotency exec ON exec.scope = 'device-execution' AND exec.key = t.task_id
+      WHERE t.task_id = ?`).get(taskId) as Record<string, unknown> | undefined;
     if (!row) return undefined;
     this.#assertIdentity(row, identity);
     return this.#taskRow(row);
@@ -552,9 +575,11 @@ export class JournalStore {
   }
 
   listRecoveryTasks(identity: JournalIdentity): RecoverableTask[] {
-    const rows = this.#db.prepare(`SELECT t.*, e.bytes AS envelope_bytes, e.bytes_hash AS envelope_hash FROM journal_task t
+    const rows = this.#db.prepare(`SELECT t.*, e.bytes AS envelope_bytes, e.bytes_hash AS envelope_hash,
+      exec.receipt AS device_execution FROM journal_task t
       JOIN journal_envelope e ON e.envelope_id = t.envelope_id
       LEFT JOIN journal_terminal term ON term.task_id = t.task_id
+      LEFT JOIN journal_idempotency exec ON exec.scope = 'device-execution' AND exec.key = t.task_id
       WHERE term.task_id IS NULL ORDER BY t.seq, t.task_id`).all() as Record<string, unknown>[];
     // A re-pair leaves the offers that the earlier enrollment received and never claimed. Nothing of them
     // ran, and this enrollment may not claim them, so it has no work to recover and must not refuse to start.
@@ -591,10 +616,12 @@ export class JournalStore {
     const rows = this.#db
       .prepare(
         `SELECT t.task_id, t.envelope_id, t.seq, t.tenant_id, t.product_id, t.device_id,
-                t.local_state, t.claimed_runtime, t.workspace_ref, t.updated_at, e.bytes AS envelope_bytes, e.bytes_hash AS envelope_hash
+                t.local_state, t.claimed_runtime, t.workspace_ref, t.updated_at, e.bytes AS envelope_bytes, e.bytes_hash AS envelope_hash,
+                exec.receipt AS device_execution
            FROM journal_task t
            JOIN journal_envelope e ON e.envelope_id = t.envelope_id
            LEFT JOIN journal_terminal term ON term.task_id = t.task_id
+           LEFT JOIN journal_idempotency exec ON exec.scope = 'device-execution' AND exec.key = t.task_id
           WHERE t.recovery_marker IS NULL
             AND term.task_id IS NULL
             AND t.local_state <> ?
@@ -604,6 +631,7 @@ export class JournalStore {
     return rows.map((row): RecoverableTask => {
       const claimedRuntime = row.claimed_runtime as string | null;
       const workspaceRef = row.workspace_ref as string | null;
+      const deviceExecution = row.device_execution as string | null;
       return {
         taskId: row.task_id as string,
         envelopeId: row.envelope_id as string,
@@ -618,6 +646,7 @@ export class JournalStore {
         ...(workspaceRef === null ? {} : { workspaceRef }),
         updatedAt: row.updated_at as string,
         envelopeBytes: row.envelope_bytes as string,
+        ...(deviceExecution === null ? {} : { deviceExecution }),
       };
     });
   }

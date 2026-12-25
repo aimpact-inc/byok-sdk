@@ -228,27 +228,18 @@ returns one of three answers.
 Each runtime puts this body inside its own `output` shape.
 The harness reads the body from that shape.
 
-**Source 3: the staged result record.**
-The daemon writes one file for each task that stages an outcome.
-The path is `<Agent home>/.byok/results/result-<sha256 of taskId>.json`
-(`AGENT_RESULT_DIRECTORY` and `AgentResultRecord` in
-[`agent-result-store.ts`](../packages/client/src/daemon/agent-result-store.ts);
-the `docs/spec.md` section "Explicit internal result projection under Agent egress").
-The record has `outcome`, `contentHash`, `byteCount`, `receiptId`, and `createdAt`.
-A record exists only after a valid submission.
-A rejected submission stores nothing.
-A record therefore proves one valid call.
-Retention removes records once the Agent home is idle:
-those at least `storage.retention.ttlMs['agent-result']` old (7 days by default)
-and then the oldest beyond 256 per home.
-So no record proves no valid call only when the harness reads it after the terminal and within that window.
-Do not set that TTL to 0 for a measurement run.
-The first valid submission is final.
-The store refuses a later, different outcome.
-A valid but wrong first call cannot be corrected.
-The record is local audit evidence.
-It is not terminal authority.
-A staged record does not prove that the task succeeded.
+**Source 3: the terminal document (`task.complete.document`).**
+The daemon stages one immutable validated outcome in memory on the live
+execution context (`submitAgentResult` in
+[`agent-message.ts`](../packages/client/src/daemon/task-runner/agent-message.ts);
+the `docs/spec.md` section "Explicit internal result projection under Agent egress")
+and emits it as `task.complete.document` at `turn_end`.
+A staged outcome exists only after a valid submission; a rejected submission
+stages nothing.
+The first valid submission is final: the daemon refuses a later, different
+outcome.
+No `.byok/results/` file is written on disk; the journaled `task.complete`
+envelope is the sole durable terminal authority.
 
 The tool label and the failed-call signal differ by runtime.
 This table lists only what the SDK code or a fixture shows.
@@ -276,9 +267,17 @@ Fix the predicate that identifies a `submit_result` call for each runtime in the
 manifest, before the first counted trial.
 If a runtime has no confirmed predicate, the harness cannot show that no call happened.
 Do not use `missing` for that runtime.
-Record the trial as `unobservable`, unless a staged record or a rejection body
-shows a call.
-A staged record decides `valid` without any label.
+Record the trial as `unobservable`, unless a live `staged` receipt in
+`tool_result` (Source 2), a `result_rejected` body (Source 2), or a non-empty
+durable `task.complete.document` (Source 3) shows a call.
+A live `staged` receipt decides `valid` without any label.
+A durable `task.complete.document` decides `valid` only when the schema does
+not admit the empty outcome `{}` or when the document is non-empty; an empty
+`{}` terminal document under an empty-admitting schema does not prove a call
+occurred, so without a `staged` receipt, a `result_rejected` body, or a
+confirmed `tool_use` predicate, classify the trial as `unobservable` (and if
+the task failed or was cancelled with no live Source 2 receipt or confirmed
+predicate, also classify it as `unobservable`).
 The label decides only `invalid` against `missing`.
 Confirm a label from a `tool_result` whose body is a staged receipt or a
 `result_rejected` body (Source 2).
@@ -299,7 +298,11 @@ A C06 `tool_use` event holds the 64,011-byte document plus its own fields.
 It is a little over 64,011 bytes, so it is just under the 65,536-byte default cap.
 A smaller activity budget makes it spill.
 Never decide exact-target from event input.
-Use the staged record or `task.complete.document`.
+Use `task.complete.document` (Source 3); if the task did not reach
+`task.complete` (for example it failed or was cancelled before turn end) and
+the live `tool_result` receipt does not carry the full document body, classify
+exact-target as non-completed / `unobservable` rather than reading spilled
+event previews.
 
 ### Exact-target equality
 
@@ -310,8 +313,9 @@ Two objects with the same keys in a different order give different
 A string comparison then reports a wrong mismatch.
 A model can write the keys of C02, C03, and C04 in any order.
 The SDK digest is `sha256(sortedJson(value))`.
-The function is `agentResultDigest` in `agent-result-store.ts`.
-The staged record stores the digest as `contentHash`.
+The function is `resultDigest` in `daemon/task-runner/agent-message.ts`
+(no `.byok/results/` file is written on disk; the live `staged` tool receipt
+returns only `{ state: "staged", receiptId }`, not a content hash).
 The function is not in the public API surface, so the harness must implement it.
 
 1. For a value that is not an object or array, or for `null`, use `JSON.stringify(value)`.
@@ -327,7 +331,10 @@ The function is not in the public API surface, so the harness must implement it.
 A document is exact when its digest equals the digest of the target.
 Deep structural JSON equality gives the same answer.
 Compute the digest of each target once, and store it in the manifest.
-Take the document from `task.complete.document` or from the staged `outcome`.
+Take the document from `task.complete.document` (the sole durable terminal
+document; when `task.complete.document` is absent — e.g. failure, cancellation,
+or missing terminal — do not fall back to spilled event input, and classify
+exact-target as `unobservable`).
 Never use `byteCount` for equality.
 The SDK measures it on the JSON in the key order that the model wrote.
 

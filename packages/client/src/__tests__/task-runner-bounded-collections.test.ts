@@ -9,7 +9,6 @@ import type { BlobResolver } from '../daemon/blob-client';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { MAX_TRACKED_TASK_IDS } from '../daemon/task-runner/constants';
-import { createOfferFacts } from '../daemon/task-runner/state';
 import { hostFor } from '../daemon/task-runner/host';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
@@ -60,9 +59,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
 
     const total = MAX_TRACKED_TASK_IDS * 3; // N >> cap
     for (let i = 0; i < total; i++) {
-      const taskId = `finished-${i}`;
-      host.dispatchSync({ type: 'offer.received', taskId, atMs: 0, offer: createOfferFacts() });
-      host.dispatchSync({ type: 'finish.completed', taskId, atMs: 0 });
+      host.markFinished(`finished-${i}`);
     }
 
     const finished = host.runnerSnapshot().finished;
@@ -81,7 +78,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
 
     const total = MAX_TRACKED_TASK_IDS * 3; // N >> cap
     for (let i = 0; i < total; i++) {
-      host.dispatchSync({ type: 'cancel.received', taskId: `cancelled-${i}`, atMs: i, source: 'wire', reason: `reason-${i}` });
+      host.dispatchSync(`cancelled-${i}`, { kind: 'cancel' }, { atMs: i, cancelReason: `reason-${i}` });
     }
 
     const pending = host.runnerSnapshot().pendingCancelled;
@@ -101,9 +98,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
     // Fill to exactly the cap with older (synthetic) finished tasks first —
     // the collection is already "full" before the real task below finishes.
     for (let i = 0; i < MAX_TRACKED_TASK_IDS; i++) {
-      const taskId = `old-${i}`;
-      host.dispatchSync({ type: 'offer.received', taskId, atMs: 0, offer: createOfferFacts() });
-      host.dispatchSync({ type: 'finish.completed', taskId, atMs: 0 });
+      host.markFinished(`old-${i}`);
     }
     expect(host.runnerSnapshot().finished).toHaveLength(MAX_TRACKED_TASK_IDS);
 
@@ -118,6 +113,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
 
     adapter.sessions[0]?.emit({ type: 'turn_end' });
     await vi.waitFor(() => expect(sent.some((e) => e.type === 'task.complete' && e.task_id === taskId)).toBe(true));
+    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));
 
     // Finishing this real task pushed the collection one over cap, evicting
     // exactly the single oldest synthetic entry ('old-0') — the just-finished
@@ -192,7 +188,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
     // comment: a cancel for a taskId nobody ever claims is never consumed).
     // The map is already "full" before the real race below.
     for (let i = 0; i < MAX_TRACKED_TASK_IDS; i++) {
-      host.dispatchSync({ type: 'cancel.received', taskId: `old-cancel-${i}`, atMs: i, source: 'wire', reason: 'never consumed' });
+      host.dispatchSync(`old-cancel-${i}`, { kind: 'cancel' }, { atMs: i, cancelReason: 'never consumed' });
     }
     expect(host.runnerSnapshot().pendingCancelled).toHaveLength(MAX_TRACKED_TASK_IDS);
 
@@ -222,13 +218,13 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
     releaseStart(); // let adapter.start() finally resolve
     await Promise.all([offerPromise, cancelPromise]);
 
-    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true);
     expect(sent.some((e) => e.type === 'task.started' && e.task_id === taskId)).toBe(false);
     expect(adapter.sessions).toHaveLength(1);
     await vi.waitFor(() => expect(adapter.sessions[0]?.closeCalled).toBe(true), { timeout: 3_000 });
     expect(adapter.sessions[0]?.interruptCalled).toBe(true);
     expect(adapter.sessions[0]?.closeCalled).toBe(true);
-    expect(runner.activeTaskCount).toBe(0);
+    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true);
 
     // The task's cancellation did not consume an unrelated pending entry.
     expect(host.runnerSnapshot().pendingCancelled.some(entry => entry.taskId === taskId)).toBe(false);
@@ -260,7 +256,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
     await runner.handleEnvelope(
       createEnvelope('task.cancel', { reason: 'cancel A while blocked' }, { taskId, seq: 2 }),
     );
-    expect(host.current(taskId)?.cancel.requested).toBe(true);
+    expect(host.current(taskId)?.phase.phase).toBe('ending');
 
     // Unrelated cancels fill the bounded runner list; A's cancellation is
     // stored on its own task and cannot be evicted by that churn.
@@ -271,7 +267,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
     }
     expect(host.runnerSnapshot().pendingCancelled).toHaveLength(MAX_TRACKED_TASK_IDS); // capped...
     // Cancellation may already be sealed while the late runtime remains owned.
-    expect(sent.some(e => e.type === 'task.cancelled' && e.task_id === taskId) || host.current(taskId)?.cancel.requested === true).toBe(true);
+    expect(sent.some(e => e.type === 'task.cancelled' && e.task_id === taskId) || host.current(taskId)?.phase.phase === 'ending').toBe(true);
 
     releaseStart(); // let adapter.start() finally resolve
     await offerPromise;
@@ -285,7 +281,6 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
     // immediately interrupted/closed and never registered as active,
     // exactly like `task-runner-cancel-race.test.ts`'s equivalent assertion.
     expect(sent.some((e) => e.type === 'task.started' && e.task_id === taskId)).toBe(false);
-    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true);
     expect(adapter.sessions).toHaveLength(1);
     await vi.waitFor(() => expect(adapter.sessions[0]?.closeCalled).toBe(true), { timeout: 3_000 });
     expect(adapter.sessions[0]?.interruptCalled).toBe(true);
@@ -293,6 +288,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
     // Process close precedes the SDK scratch cleanup receipt. Keep ownership
     // visible until both complete; cancellation still never publishes started.
     await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true);
     expect(host.runnerSnapshot().pendingCancelled.some(entry => entry.taskId === taskId)).toBe(false);
 
     const sentBeforeRedelivery = sent.length;

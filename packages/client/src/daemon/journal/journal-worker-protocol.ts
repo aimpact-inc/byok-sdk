@@ -12,6 +12,7 @@ export const JOURNAL_WRITE_OPS = [
   'appendWithheldOffer',
   'recordAdmission',
   'recordTransition',
+  'recordDeviceExecution',
   'recordTerminal',
   'replaceRefusedTerminal',
   'terminalDisposition',

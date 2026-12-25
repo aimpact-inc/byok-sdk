@@ -124,6 +124,10 @@ class RecordingJournal implements LocalTaskJournal {
   async appendWithheldOffer(): Promise<never> { throw new Error('not used'); }
   async recordAdmission(): Promise<void> {}
   async recordTransition(): Promise<void> {}
+  async recordDeviceExecution(taskId: string, snapshotJson: string): Promise<void> {
+    const existing = this.tasks.get(taskId);
+    if (existing !== undefined) this.tasks.set(taskId, { ...existing, deviceExecution: snapshotJson });
+  }
   async recordTerminal(record: LocalTerminalRecord): Promise<void> {
     if (!this.terminals.some((terminal) => terminal.taskId === record.taskId)) this.terminals.push(record);
   }

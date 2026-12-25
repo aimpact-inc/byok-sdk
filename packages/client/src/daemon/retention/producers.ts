@@ -4,7 +4,6 @@ import type { AgentHomeManager } from '../../agent-home.js';
 import { AGENT_HOME_READER_RUN_MAX_RETAINED } from '../../agent-home-readers.js';
 import { acquireReplicaLock, resetReplica } from '../../adapters/pi-durable/replica.js';
 import { atomicWriteFile } from '../../util/atomic-write.js';
-import { AGENT_RESULT_DIRECTORY, AGENT_RESULT_MAX_RETAINED, AGENT_RESULT_RECORD_NAME, AGENT_RESULT_TEMP_NAME, pruneAgentResults } from '../agent-result-store.js';
 import { sessionFileName, type AgentSessionHandoffStore } from '../agent-session-handoff-store.js';
 import type { InputPreparationService } from '../input-preparation-service.js';
 import type { JournalIdentity, LocalTaskJournal } from '../journal/journal.js';
@@ -294,7 +293,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
       }
     } catch (error) { await dropStoreWalk(id, home); throw error; }
   }
-  async function sweepHome(id: 'reader-run' | 'agent-result' | 'home-temp' | 'session-ledger' | 'terminal-evidence' | 'agy-session-store' | SessionStoreClassId, budget: SweepBudget): Promise<void> {
+  async function sweepHome(id: 'reader-run' | 'home-temp' | 'session-ledger' | 'terminal-evidence' | 'agy-session-store' | SessionStoreClassId, budget: SweepBudget): Promise<void> {
     const manager = options.home;
     if (manager === undefined) return;
     const root = path.join(manager.layout.hostRootInput(), 'agents');
@@ -338,12 +337,6 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
             await removeReaderResourceWorktrees(dir);
             await reclaimTree(runsRoot, dir, async () => true, budget, homeBudget.available);
           }
-        } else if (id === 'agent-result') {
-          const results = path.join(home, AGENT_RESULT_DIRECTORY);
-          await pruneAgentResults({ resultsRoot: results, entries: entries('agent-result', results, homeBudget),
-            nowMs: budget.now.getTime(), maxAgeMs: config.ttlMs['agent-result'],
-            remove: async file => { if (!homeBudget.available()) return false; await remove(home, file, budget); return true; },
-          });
         } else if (id === 'codex-session-store' || id === 'grok-session-store') {
           // An execution holds its home lease from admission to the end of the session, so the idle-home
           // lease rules out a running or resuming task, and each age is read under it.
@@ -535,7 +528,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
   const sweep: Record<ExpiringClassId, (budget: SweepBudget) => Promise<void>> = {
     'exec-sdk': sweepExecSdk, 'exec-runtime': sweepRuntime, 'daemon-temp': sweepDaemon, 'durable-replica': sweepReplicas,
     'confirmed-journal': sweepJournal, 'input-preparation': sweepPreparation,
-    'reader-run': budget => sweepHome('reader-run', budget), 'agent-result': budget => sweepHome('agent-result', budget),
+    'reader-run': budget => sweepHome('reader-run', budget),
     'home-temp': budget => sweepHome('home-temp', budget), 'session-ledger': budget => sweepHome('session-ledger', budget),
     'terminal-evidence': budget => sweepHome('terminal-evidence', budget), 'pi-session-dir': sweepPiSessions,
     'agy-session-store': sweepAgySessions, 'codex-session-store': budget => sweepHome('codex-session-store', budget),
@@ -581,7 +574,6 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
         const relative = parts.join('/');
         if (relative.startsWith('.byok/runs/')) return 'reader-run';
         const name = path.basename(file);
-        if (stat.isFile() && relative === `.byok/results/${name}` && (AGENT_RESULT_RECORD_NAME.test(name) || AGENT_RESULT_TEMP_NAME.test(name))) return 'agent-result';
         if (relative === '.byok/agent-home.lease') return 'agent-home-lease';
         if (stat.isFile() && relative === `.byok/runtime-sessions/${name}` && isAgentSessionLedgerName(name)) return 'session-ledger';
         if (stat.isFile() && relative === `.byok/runtime-sessions/${name}` && isAgentTaskTerminalName(name)) return 'terminal-evidence';
@@ -634,7 +626,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
   const measure = async (id: RetentionClassId): Promise<ClassUsage> => (await (measurement ??= collectUsage())).get(id)!;
   function authority(id: RetentionClassId): ClassAuthority {
     const expiring = EXPIRING_CLASS_IDS.includes(id as ExpiringClassId);
-    const homeScoped = ['reader-run','agent-result','home-temp','session-ledger','agent-content','byok-authority','agent-home-lease','terminal-evidence','codex-session-store','grok-session-store'].includes(id);
+    const homeScoped = ['reader-run','home-temp','session-ledger','agent-content','byok-authority','agent-home-lease','terminal-evidence','codex-session-store','grok-session-store'].includes(id);
     const ttlMs = expiring ? config.ttlMs[id as ExpiringClassId] : undefined;
     const replicaScoped = id === 'durable-replica' || id === 'durable-replica-live';
     const homeRoots = options.home === undefined ? [] : [path.join(options.home.layout.hostRootInput(), 'agents')];
@@ -647,7 +639,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
       : id === 'input-preparation' ? [path.join(storeDir, 'input-preparation')]
       : id === 'quarantine' ? [path.join(storeDir, 'quarantine')]
       : id === 'owned-processes' ? [path.join(storeDir, 'owned-processes')] : [storeDir];
-    const maxEntries = id === 'reader-run' ? AGENT_HOME_READER_RUN_MAX_RETAINED : id === 'agent-result' ? AGENT_RESULT_MAX_RETAINED : undefined;
+    const maxEntries = id === 'reader-run' ? AGENT_HOME_READER_RUN_MAX_RETAINED : undefined;
     return Object.freeze({ roots: Object.freeze(roots), owner: ['agent-content', 'runtime-session-external'].includes(id) ? 'host' : 'sdk',
       scope: homeScoped ? 'agent-home' : replicaScoped ? 'replica' : ['pi-session-dir', 'agy-session-store', 'runtime-session-external'].includes(id) ? 'host' : 'store',
       bound: ttlMs === undefined ? PROTECTED_CLASS_BOUNDS[id as ProtectedClassId]

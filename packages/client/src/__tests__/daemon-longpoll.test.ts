@@ -46,11 +46,15 @@ describe('long-poll lifecycle (protocol §8)', () => {
       await vi.waitFor(() => expect(other.sessions).toHaveLength(1));
       server.pushLongPollEvent(createEnvelope('task.cancel', { reason: 'remote' },
         { taskId: 'slow-start', seq: server.nextSeq() }));
-      await server.waitFor(e => e.type === 'task.cancelled');
+      // Cancel is processed while slow.start() is still blocked (`activeTaskCount` counts both
+      // `other` and `slow-start` startup ownership), withholding `task.cancelled` until close.
+      await vi.waitFor(() => expect(daemon!.status().activeTaskCount).toBe(2));
       expect(slow.sessions).toHaveLength(0);
+      expect(server.received.some(e => e.type === 'task.cancelled')).toBe(false);
     } finally {
       release();
     }
+    await server.waitFor(e => e.type === 'task.cancelled');
     await vi.waitFor(() => expect(slow.sessions[0]?.closeCalled).toBe(true), { timeout: 3_000 });
   });
 

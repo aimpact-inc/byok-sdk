@@ -13,11 +13,16 @@ import { activateAgentMessage, sendAgentMessageRecord } from './agent-message.js
 import type { TaskRunnerContext } from './context.js';
 import type { AcceptedOfferPayload } from './deps.js';
 import { pump } from './event-pump.js';
-import { beginTerminal, drainApprovals, failClaimedAgent } from './finish.js';
+import { beginTerminal, drainApprovals, failClaimedAgent, terminalEffectsHost } from './finish.js';
 import { armMaxDurationTimer, interruptBounded } from './lifecycle.js';
 import type { OfferHeld, OfferLimits, OfferManifest, OfferRequest, OfferRuntime, OfferWorkspace } from './offer.js';
 import { pendingCancelBeforeActive, type ActiveTask, type OfferPhaseContext } from './support.js';
 import { agentTerminalPayload, persistAgentTerminalEvidence, terminalInferenceUsagePayload } from './terminal-evidence.js';
+
+export interface ActivationSettlementState {
+  failureReason?: string;
+  settled: boolean;
+}
 
 export interface OfferActivationInput
   extends Pick<OfferRequest, 'readerAttempt'>,
@@ -34,6 +39,7 @@ export interface OfferActivationInput
   readonly messageRequirement: ActiveTask['messageRequirement'];
   readonly terminalProjection: ActiveTask['terminalProjection'];
   readonly residentMemoryStart: ActiveTask['residentMemoryStart'];
+  readonly activationSettlement: ActivationSettlementState;
 }
 
 /**
@@ -45,17 +51,29 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
   const { taskId } = phase;
   const {
     agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation,
-    workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp,
+    workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp, activationSettlement,
   } = input;
-  const failActivation = (reason: string): Promise<boolean> => {
-    ctx.host.dispatchSync({ type: 'runtime.activation_failed', taskId, atMs: Date.now(), reason });
-    return failClaimedAgent(ctx, taskId, reason, false, {
+  const failActivation = async (reason: string, retryable = false): Promise<boolean> => {
+    activationSettlement.failureReason = reason;
+    try {
+      const decision = await ctx.host.dispatch(taskId, { kind: 'fail', reason, retryable }, { suppressWireSettle: true });
+      if (decision.decision.decision !== 'commit') return false;
+    } catch {
+      // Leave `activationSettlement.settled = false` so `startupOwnership.dispose`
+      // retains ownership and retries settlement instead of stranding the claimed task.
+      return false;
+    }
+    const ok = await failClaimedAgent(ctx, taskId, reason, retryable, {
       binding: agentBinding, runtimeId: pick.descriptor.id, sessionRef: session.sessionRef,
     });
+    activationSettlement.settled = true;
+    return ok;
   };
   try {
     try {
       await agentBinding.lease.bindSession(session.sessionRef);
+      const holder = ctx.homeHolders.get(taskId);
+      if (holder !== undefined) holder.sessionRef = session.sessionRef;
     } catch (error) {
       const reason = `Agent session execution lease could not bind the runtime session: ${outboundErrorMessage(error)}`;
       await failActivation(reason);
@@ -114,7 +132,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
         messageOutbox: ctx.pendingMessageTasks.get(taskId)!.outbox,
       }),
       ...(terminalProjection === undefined ? {} : { terminalProjection }),
-      ...(terminalProjection?.mode !== 'result-document' ? {} : { resultStore: ctx.resultContextByTask.get(taskId)?.store }),
+      ...(terminalProjection?.mode !== 'result-document' ? {} : { resultContract: ctx.resultContextByTask.get(taskId)?.resultContract }),
     };
     if (active.messageRequirement !== undefined
       && pick.descriptor.capabilities.messageDraft === true
@@ -152,10 +170,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
       : await activateAgentMessage(active.messageOutbox, taskId, session.sessionRef,
         () => pendingCancelBeforeActive(ctx, taskId) === undefined && !blobAbort.signal.aborted);
 
-    const host = ctx.host;
-    const cancelled = pendingCancelBeforeActive(ctx, taskId);
-    if (cancelled !== undefined) {
-      const reason = cancelled.reason;
+    const teardownCancelledActive = async (reason: string | undefined): Promise<void> => {
       ctx.startupOwnership.transferToActive(taskId);
       ctx.tasks.set(taskId, active);
       endMemoryStartWait(ctx, taskId);
@@ -165,35 +180,78 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
         cause: 'cancelled',
         reason,
         retryable: false,
-        prepare: async () => {
+        interrupt: async () => {
           active.eventPump ??= pump(ctx, active);
           await interruptBounded(ctx, active);
+        },
+        prepare: async () => {
           await persistAgentTerminalEvidence(ctx, active, 'cancelled', reason);
           return createEnvelope('task.cancelled', {
             reason, ...terminalInferenceUsagePayload(ctx, active), ...agentTerminalPayload(active),
           }, { taskId });
         },
       });
-      void host.dispatchOrReject({ type: 'runtime.started', taskId, atMs: Date.now() });
+      void host.dispatchOrReject(taskId, { kind: 'stop_failed' });
       void drainApprovals(ctx, taskId);
       await receipt;
+    };
+
+    const host = terminalEffectsHost(ctx);
+    const cancelled = pendingCancelBeforeActive(ctx, taskId);
+    if (cancelled !== undefined) {
+      await teardownCancelledActive(cancelled.reason);
       return;
     }
 
-    ctx.deps.send(createEnvelope('task.started', {}, { taskId }));
-    host.dispatchSync({ type: 'runtime.started', taskId, atMs: Date.now() });
+    let activeInstalled = false;
+    const installActiveOnce = (): void => {
+      if (activeInstalled) return;
+      activeInstalled = true;
+      ctx.inFlightBlobAborts.delete(taskId);
+      ctx.startupOwnership.transferToActive(taskId);
+      if (ctx.deps.sealedTasks?.isSealed(taskId) !== true) {
+        active.mcpObservations = new TaskMcpObservationIndex(resolvedMcp);
+      }
+      ctx.tasks.set(taskId, active);
+      endMemoryStartWait(ctx, taskId);
+      held.owner = 'active';
+      ctx.pendingMessageTasks.delete(taskId);
+      host.setSendClaimedTerminal(taskId, undefined);
+    };
 
-    ctx.inFlightBlobAborts.delete(taskId);
-    ctx.startupOwnership.transferToActive(taskId);
-    if (ctx.deps.sealedTasks?.isSealed(taskId) !== true) {
-      active.mcpObservations = new TaskMcpObservationIndex(resolvedMcp);
+    host.setSendStart(taskId, () => {
+      ctx.deps.send(createEnvelope('task.started', {}, { taskId }));
+      // Transfer ownership synchronously inside the committed `worker_started`
+      // effect BEFORE any queued `cancel` behind it drains in the mailbox.
+      installActiveOnce();
+    });
+    try {
+      const started = await host.dispatch(taskId, { kind: 'worker_started' });
+      if (started.decision.decision !== 'commit' && started.execution?.phase.phase !== 'running') return;
+    } catch (error) {
+      if (host.current(taskId)?.phase.phase === 'running') throw error;
+      const reason = `runtime start persistence failed: ${outboundErrorMessage(error)}`;
+      await failActivation(reason, true);
+      return;
+    } finally {
+      host.setSendStart(taskId, undefined);
     }
-    ctx.tasks.set(taskId, active);
-    endMemoryStartWait(ctx, taskId);
-    held.owner = 'active';
-    ctx.pendingMessageTasks.delete(taskId);
+
+    if (!activeInstalled) {
+      const cancelledDuringStart = pendingCancelBeforeActive(ctx, taskId);
+      if (cancelledDuringStart !== undefined) {
+        await teardownCancelledActive(cancelledDuringStart.reason);
+        return;
+      }
+      installActiveOnce();
+    }
+
+    // If a queued cancel already drained right behind `worker_started`, leave
+    // teardown to that active cancel and never start the pump or publish draft.
+    if (host.current(taskId)?.phase.phase !== 'running') return;
+
     if (active.messageOutbox !== undefined && activatedMessageRecord !== undefined) {
-      sendAgentMessageRecord(ctx, active.messageOutbox, activatedMessageRecord);
+      void sendAgentMessageRecord(ctx, active.messageOutbox, activatedMessageRecord);
     }
     const maxDurationMs = payload.limits?.maxDurationMs ?? ctx.deps.defaultMaxDurationMs;
     if (maxDurationMs !== undefined) {

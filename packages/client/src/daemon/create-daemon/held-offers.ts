@@ -89,7 +89,7 @@ export function composeHeldOffers(daemonScope: DaemonScope, run: Pick<StartRun, 
     if (over(offer.task_id)) return true;
     if (task?.localState !== 'received' || terminalCommits.hasPending(offer.task_id)) return true;
     if (expired(deadlineMs)) {
-      daemonState.runner!.declineExpiredSealedOffer(offer);
+      await daemonState.runner!.declineExpiredSealedOffer(offer);
       return true;
     }
     if (undecided()) return false;

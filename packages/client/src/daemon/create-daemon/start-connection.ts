@@ -199,6 +199,13 @@ export function createStartConnection(daemonScope: DaemonScope, heldOffers: Held
         } else {
           overrides.executionRecoveryFault?.('outbound:after-ack');
           await activeJournal.confirmTerminal(envelope.task_id, hash);
+          const runner = daemonState.runner;
+          if (runner !== undefined) {
+            const host = hostFor(runner);
+            if (host.current(envelope.task_id) !== undefined) {
+              void host.dispatchOrReject(envelope.task_id, { kind: 'report_answered' });
+            }
+          }
         }
       }
       for (const settlement of settlements) {

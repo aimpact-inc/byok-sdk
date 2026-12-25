@@ -124,6 +124,9 @@ export class PiAdapter implements RuntimeAdapter {
     memoryLane: PI_MEMORY_LANE,
     // An exact `byok-profile` selection runs through the BYOK launcher.
     providerProfileBinding: true,
+    scopedReaderRpc: true,
+    resumeIgnoresWithoutAsking: true,
+    usageStepGranularity: 'step',
     capabilities: PI_RUNTIME_CAPABILITIES,
   });
 
@@ -156,7 +159,7 @@ export class PiAdapter implements RuntimeAdapter {
       },
       ...(this.effectiveVersionPolicy === undefined ? {} : { versionPolicy: this.effectiveVersionPolicy }),
     });
-    if (options.durableLane === true) this.descriptor = freezeRuntimeAdapterDescriptor({ ...this.descriptor, supportsEffort: false, coordinator: undefined, readerResourceFolders: false, memoryLane: undefined, trajectoryEvidence: undefined, platforms: ['darwin', 'linux'], capabilities: PI_DURABLE_RUNTIME_CAPABILITIES });
+    if (options.durableLane === true) this.descriptor = freezeRuntimeAdapterDescriptor({ ...this.descriptor, supportsEffort: false, coordinator: undefined, readerResourceFolders: false, memoryLane: undefined, trajectoryEvidence: undefined, scopedReaderRpc: undefined, platforms: ['darwin', 'linux'], capabilities: PI_DURABLE_RUNTIME_CAPABILITIES });
     validatePiByokLauncherConfig(options.byokLauncher);
     if (options.sdkHelperHost !== undefined) resolveSdkReservedHelperBin('pi-rpc', options.sdkHelperHost);
   }
