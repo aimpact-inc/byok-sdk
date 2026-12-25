@@ -777,22 +777,25 @@ async function applyInboundGate(
   ) {
     return refuse('agent_identity_mismatch');
   }
-  // A redacted or archived task keeps no new content. A terminal that names
-  // its ciphertext blob is complete as received: its references are gone, and
-  // the terminal receipt is already a tombstone. Late progress, artifacts and
-  // approval reports are refused below as on any task whose output closed
-  // (#1113 A3), so removing the content does not change their answer.
-  if (ciphertextRef !== undefined
-    && TERMINAL_TASK_STATUSES.includes(attempt.status)
-    && await taskContentRemoved(stores, attempt)) {
-    return completeInboundEnvelope(stores, deviceId, envelope.id, attempt.agentRef);
-  }
+  // A redacted or archived terminal task has already deleted its ciphertext
+  // blobs and holds no new references. Keep routing terminal envelopes through
+  // `applyCommand` / `decideRedactedAttempt` (so tombstoned `absent`, wrong
+  // type, and wrong executor refusals match inline terminals), skipping only
+  // blob existence and retain/release checks.
+  const contentRemovedTerminal =
+    ciphertextRef !== undefined &&
+    TERMINAL_TASK_STATUSES.includes(attempt.status) &&
+    await taskContentRemoved(stores, attempt);
   const sealingRefusal = await sealedOutputRefusal(stores, deviceId, taskId, attempt.agentRef, envelope);
   if (sealingRefusal !== undefined) return sealingRefusal;
   // A sealed terminal or artifact above the inline limit names its ciphertext
   // blob, which the task then holds while it lives. Every step so far only
   // read, so a refusal here leaves no state.
-  if (ciphertextRef !== undefined && !(await sealedCiphertextCommitted(stores.objects, ciphertextRef))) {
+  if (
+    ciphertextRef !== undefined &&
+    !contentRemovedTerminal &&
+    !(await sealedCiphertextCommitted(stores.objects, ciphertextRef))
+  ) {
     return refuse('sealed_ciphertext_invalid');
   }
   const activityBatch = activityBatchOf(taskId, envelope);
@@ -818,7 +821,7 @@ async function applyInboundGate(
 
   let settled: InboundResult | undefined;
   try {
-    settled = await applyLifecycle(stores, deviceId, taskId, envelope, activityBounds);
+    settled = await applyLifecycle(stores, deviceId, taskId, envelope, activityBounds, contentRemovedTerminal);
   } catch (caught) {
     if (isCloudError(caught, 'activity_batch_too_large')) return refuse('activity_batch_too_large');
     if (isCloudError(caught, 'activity_task_settled') || isCloudError(caught, 'approval_timeline_settled')) return refuse('task_settled_by_cloud');
@@ -856,6 +859,7 @@ async function applyLifecycle(
   taskId: string,
   envelope: Envelope,
   activityBounds: ActivityBounds,
+  contentRemovedTerminal: boolean,
 ): Promise<InboundResult | undefined> {
   switch (envelope.type) {
     case 'task.claim': {
@@ -888,7 +892,7 @@ async function applyLifecycle(
       return undefined;
     }
     case 'task.decline':
-      return recordTerminal(stores, deviceId, taskId, envelope);
+      return recordTerminal(stores, deviceId, taskId, envelope, contentRemovedTerminal);
     case 'task.progress': {
       const batch = activityBatchOf(taskId, envelope);
       if (batch !== undefined) await appendActivityEvents(stores.activity, batch, activityBounds);
@@ -901,11 +905,11 @@ async function applyLifecycle(
       await stores.approvals.append(approvalTimelineAppendInput(taskId, envelope)!);
       return;
     case 'task.complete':
-      return recordTerminal(stores, deviceId, taskId, envelope);
+      return recordTerminal(stores, deviceId, taskId, envelope, contentRemovedTerminal);
     case 'task.fail':
-      return recordTerminal(stores, deviceId, taskId, envelope);
+      return recordTerminal(stores, deviceId, taskId, envelope, contentRemovedTerminal);
     case 'task.cancelled':
-      return recordTerminal(stores, deviceId, taskId, envelope);
+      return recordTerminal(stores, deviceId, taskId, envelope, contentRemovedTerminal);
     case 'task.artifact': {
       const activity = activityBatchOf(taskId, envelope);
       if (activity !== undefined) await appendActivityEvents(stores.activity, activity, activityBounds);
@@ -1073,14 +1077,16 @@ async function recordTerminal(
   deviceId: string,
   taskId: string,
   envelope: Extract<Envelope, { type: 'task.complete' | 'task.fail' | 'task.decline' | 'task.cancelled' }>,
+  contentRemovedTerminal: boolean,
 ): Promise<Refused | undefined> {
   const body = encodeEnvelope(envelope);
-  const report = attemptReportFromEnvelopeJson(body);
+  const report = attemptReportFromEnvelopeJson(body, taskId);
   if (report === undefined) return refuse('terminal_receipt_not_canonical');
   const executor = envelope.type === 'task.decline' ? null : (envelope.payload.executor?.id ?? null);
   const cause = terminalCauseOf(envelope);
-  // The task holds a sealed terminal's blob before any receipt names it.
-  const ciphertextRef = sealedCiphertextRef(envelope.payload);
+  // The task holds a sealed terminal's blob before any receipt names it,
+  // except on a content-removed terminal task whose blobs were already deleted.
+  const ciphertextRef = contentRemovedTerminal ? undefined : sealedCiphertextRef(envelope.payload);
   const heldBefore = ciphertextRef !== undefined && await sealedCiphertextHeld(stores.objects, ciphertextRef);
   if (ciphertextRef !== undefined) await retainSealedCiphertext(stores.objects, taskId, ciphertextRef);
   const applied = await stores.tasks.applyCommand({
@@ -1201,9 +1207,14 @@ async function checkOfferBinding(
     return;
   }
   // An unclaimed interruption may name the executor its device admitted. It is
-  // only compared here before claim; later phases are decided by `decideAttempt`.
+  // compared against the offer target while the attempt has no claim (`offered`
+  // or unclaimed `cancel_requested`); claimed and settled phases are decided by
+  // `decideAttempt`.
   const reported = envelope.payload.executor;
-  return attempt.status !== 'offered' || reported === undefined || offerAllowsExecutor(target, reported)
+  const unclaimedOpen =
+    attempt.ownerDeviceId === undefined &&
+    (attempt.status === 'offered' || attempt.status === 'cancel_requested');
+  return !unclaimedOpen || reported === undefined || offerAllowsExecutor(target, reported)
     ? undefined : refuse('terminal_executor_mismatch');
 }
 

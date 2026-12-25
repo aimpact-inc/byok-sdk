@@ -367,6 +367,76 @@ describe('inbound lifecycle recovery', () => {
     expect((await harness.cloud.readTaskAttempt(TENANT_A, taskId))?.status).toBe('complete');
     expect((await harness.cloud.readTaskResult(TENANT_A, taskId))?.state).toBe('complete');
 
+    // A pre-upgrade crash could have written the terminal receipt before
+    // updating `task_attempt`. A conflicting terminal must still be refused,
+    // and retrying the winning terminal must repair status, terminalAt, and board.
+    const stranded = await offeredTask();
+    await stranded.harness.cloud.createBoardItem(TENANT_A, {
+      itemId: stranded.taskId,
+      channel: 'recovery',
+      title: 'Stranded receipt-only settlement',
+      status: 'in_progress',
+    });
+    await handleInboundEnvelope(stranded.stores, stranded.device.deviceId, claim(stranded.taskId, stranded.device.deviceId));
+    const strandedWinner = complete(stranded.taskId);
+    await stranded.stores.receipts.record({
+      key: terminalReceiptKey(stranded.taskId),
+      body: encodeEnvelope(strandedWinner),
+    });
+    const strandedConflict = createEnvelope('task.fail', { reason: 'must not overwrite', agentRef: TEST_AGENT_REF, executor: EXECUTOR }, { taskId: stranded.taskId });
+    await expect(handleInboundEnvelope(stranded.stores, stranded.device.deviceId, strandedConflict)).resolves.toEqual({
+      outcome: 'rejected',
+      reason: 'attempt_already_settled',
+    });
+    await expect(handleInboundEnvelope(stranded.stores, stranded.device.deviceId, strandedWinner)).resolves.toEqual({
+      outcome: 'accepted',
+    });
+    await expect(stranded.harness.cloud.readTaskAttempt(TENANT_A, stranded.taskId)).resolves.toMatchObject({
+      status: 'complete',
+      terminalAt: expect.any(String),
+    });
+    await expect(stranded.stores.board.list({})).resolves.toMatchObject({
+      items: [{ itemId: stranded.taskId, status: 'in_review' }],
+    });
+    await expect(handleInboundEnvelope(stranded.stores, stranded.device.deviceId, strandedWinner)).resolves.toEqual({
+      outcome: 'duplicate',
+    });
+
+    // Same pre-upgrade stranded-receipt recovery for a host-cancelled task:
+    // retrying the winning terminal closes `cancel_requested` -> `cancelled`
+    // with `terminalAt` stamped and without emitting a review projection.
+    const strandedCancelled = await offeredTask();
+    await strandedCancelled.harness.cloud.createBoardItem(TENANT_A, {
+      itemId: strandedCancelled.taskId,
+      channel: 'recovery',
+      title: 'Stranded host-cancelled settlement',
+      status: 'in_progress',
+    });
+    await handleInboundEnvelope(
+      strandedCancelled.stores,
+      strandedCancelled.device.deviceId,
+      claim(strandedCancelled.taskId, strandedCancelled.device.deviceId),
+    );
+    await strandedCancelled.harness.cloud.cancelTask(TENANT_A, strandedCancelled.taskId, 'host stopped');
+    const cancelledWinner = complete(strandedCancelled.taskId);
+    await strandedCancelled.stores.receipts.record({
+      key: terminalReceiptKey(strandedCancelled.taskId),
+      body: encodeEnvelope(cancelledWinner),
+    });
+    await expect(
+      handleInboundEnvelope(strandedCancelled.stores, strandedCancelled.device.deviceId, cancelledWinner),
+    ).resolves.toEqual({ outcome: 'accepted' });
+    await expect(
+      strandedCancelled.harness.cloud.readTaskAttempt(TENANT_A, strandedCancelled.taskId),
+    ).resolves.toMatchObject({
+      status: 'cancelled',
+      terminalAt: expect.any(String),
+      cancellation: { reason: 'host stopped' },
+    });
+    await expect(strandedCancelled.stores.board.list({})).resolves.toMatchObject({
+      items: [{ itemId: strandedCancelled.taskId, status: 'in_progress' }],
+    });
+
     let dedupCalls = 0;
     let receiptCalls = 0;
     const guardedStores: TenantStores = {

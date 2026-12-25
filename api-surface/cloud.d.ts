@@ -1337,7 +1337,7 @@ export declare function retainApprovalObservations(entries: readonly ApprovalObs
 import { type Attempt, type AttemptCommand, type AttemptRefusal, type AttemptReport } from '@byok-sdk/core';
 import type { TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
 export declare function terminalReceiptKey(taskId: string): string;
-export declare function attemptReportFromEnvelopeJson(body: string): AttemptReport | undefined;
+export declare function attemptReportFromEnvelopeJson(body: string, expectedTaskId?: string): AttemptReport | undefined;
 export type StoredAttemptDecision = {
     readonly decision: 'commit';
     readonly next: Attempt;

@@ -152,5 +152,24 @@ describe('replays across the terminal-task archive', () => {
       target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'subscription', modelId: 'test-model' } } } });
     const envelope = createEnvelope('task.claim', { deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'h1' } }, { taskId: offer.taskId });
     expect(await handleInboundEnvelope(stores, deviceId, envelope)).toEqual({ outcome: 'rejected', reason: 'claim_offer_mismatch' });
+
+    // An unclaimed cancel keeps the pinned offer target enforced on recovery reports.
+    await h.cloud.cancelTask(TENANT_A, offer.taskId, 'stop before claim');
+    const recovery = createEnvelope(
+      'task.fail',
+      {
+        reason: 'daemon_interrupted',
+        retryable: false,
+        agentRef: TEST_AGENT_REF,
+        executor: { id: 'h1' },
+        recovery: { kind: 'daemon_interrupted', offerId: offer.envelope.id },
+      },
+      { taskId: offer.taskId },
+    );
+    expect(await handleInboundEnvelope(stores, deviceId, recovery)).toEqual({
+      outcome: 'rejected',
+      reason: 'terminal_executor_mismatch',
+    });
+    expect((await h.cloud.readTaskAttempt(TENANT_A, offer.taskId))?.status).toBe('cancel_requested');
   });
 });

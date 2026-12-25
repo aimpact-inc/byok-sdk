@@ -193,6 +193,22 @@ describe('POST /byok/messages', () => {
       { id: startedCorrupt.id, outcome: 'rejected', reason: 'state_conflict' },
       { id: startedHealthy.id, outcome: 'accepted' },
     ]);
+
+    // A terminal receipt filed under the wrong task_id also fails closed as non-canonical.
+    const misfiled = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload('misfiled') });
+    await send(harness, device.authorization, [
+      createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: misfiled.taskId }),
+    ]);
+    await harness.stores.receipts.record(TENANT_A, {
+      key: terminalReceiptKey(misfiled.taskId),
+      body: JSON.stringify(createEnvelope('task.complete', { summary: 'wrong task', sessionRef: 's', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: healthy.taskId })),
+    });
+    const misfiledFail = createEnvelope('task.fail', { reason: 'boom', retryable: false, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: misfiled.taskId });
+    const misfiledRes = await send(harness, device.authorization, [misfiledFail]);
+    expect(misfiledRes.status).toBe(200);
+    expect(MessagesSendResponseSchema.parse(await misfiledRes.json()).outcomes).toEqual([
+      { id: misfiledFail.id, outcome: 'rejected', reason: 'state_conflict' },
+    ]);
   });
 
   it('takes the terminal without content that replaces one it refused as invalid, and names why no other terminal can follow', async () => {

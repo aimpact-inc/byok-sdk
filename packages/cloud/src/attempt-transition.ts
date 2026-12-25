@@ -28,7 +28,7 @@ export function terminalReceiptKey(taskId: string): string {
  * stored terminal envelope (`task.complete`, `task.fail`, `task.decline`,
  * `task.cancelled`). Pure JSON inspection — no wire-schema import.
  */
-export function attemptReportFromEnvelopeJson(body: string): AttemptReport | undefined {
+export function attemptReportFromEnvelopeJson(body: string, expectedTaskId?: string): AttemptReport | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
@@ -36,8 +36,9 @@ export function attemptReportFromEnvelopeJson(body: string): AttemptReport | und
     return undefined;
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
-  const envelope = parsed as { readonly type?: unknown; readonly payload?: unknown };
+  const envelope = parsed as { readonly type?: unknown; readonly task_id?: unknown; readonly payload?: unknown };
   if (typeof envelope.type !== 'string') return undefined;
+  if (expectedTaskId !== undefined && envelope.task_id !== expectedTaskId) return undefined;
   if (envelope.payload === null || typeof envelope.payload !== 'object' || Array.isArray(envelope.payload)) {
     return undefined;
   }
@@ -191,7 +192,7 @@ function reconstructPhase(
         settlement: {
           by: 'installation',
           executor,
-          report: report ?? { kind: 'completed', result: '' },
+          report: { kind: 'completed', result: '' },
         },
       };
     case 'failed':
@@ -200,16 +201,10 @@ function reconstructPhase(
         settlement: {
           by: 'installation',
           executor,
-          report: report ?? { kind: 'failed', reason: attempt.terminalCause ?? '', retryable: false },
+          report: { kind: 'failed', reason: attempt.terminalCause ?? '', retryable: false },
         },
       };
     case 'cancelled':
-      if (report !== undefined) {
-        return {
-          phase: 'settled',
-          settlement: { by: 'installation', executor, report },
-        };
-      }
       if (attempt.terminalCause !== undefined) {
         return {
           phase: 'settled',
@@ -280,6 +275,19 @@ function decideRedactedAttempt(
   }
 }
 
+function settledTerminalCause(
+  phase: AttemptPhase,
+  installationTerminalCause: string | undefined,
+): string | null {
+  if (phase.phase !== 'settled') return null;
+  const { settlement } = phase;
+  if (settlement.by === 'retired') return settlement.cause;
+  if (settlement.by === 'host') {
+    return 'retirement' in settlement.closed_by ? settlement.closed_by.retirement.cause : null;
+  }
+  return installationTerminalCause ?? null;
+}
+
 /**
  * Reconstructs the sum-type `Attempt` from the stored row and terminal receipt
  * and runs `@byok-sdk/core`'s `decideAttempt`. Both SQLite and Postgres call
@@ -294,7 +302,10 @@ export function decideStoredAttempt(
   if (terminalReceiptBody !== undefined && isTaskRedactionTombstone(terminalReceiptBody)) {
     return decideRedactedAttempt(attempt, terminalReceiptBody, command);
   }
-  const report = terminalReceiptBody === undefined ? undefined : attemptReportFromEnvelopeJson(terminalReceiptBody);
+  const report =
+    terminalReceiptBody === undefined
+      ? undefined
+      : attemptReportFromEnvelopeJson(terminalReceiptBody, attempt.taskId);
   if (terminalReceiptBody !== undefined && report === undefined) {
     return { decision: 'corrupt_receipt' };
   }
@@ -305,20 +316,27 @@ export function decideStoredAttempt(
     phase: reconstructPhase(attempt, report),
   };
   const decided = decideAttempt(current, command);
-  if (decided.decision === 'replay') return { decision: 'replay' };
+  if (decided.decision === 'replay') {
+    // Pre-upgrade crash between writing the terminal receipt and updating the
+    // attempt row leaves a non-terminal status or null `terminalAt` beside a
+    // valid receipt; retrying that winning settlement repairs the row while
+    // `ON CONFLICT DO NOTHING` preserves the winning receipt untouched.
+    if (command.type === 'settle' && current.phase.phase === 'settled') {
+      const status = rowStatusForPhase(current.phase);
+      if (attempt.status !== status || attempt.terminalAt === undefined) {
+        return {
+          decision: 'commit',
+          next: current,
+          status,
+          terminalCause: settledTerminalCause(current.phase, installationTerminalCause),
+        };
+      }
+    }
+    return { decision: 'replay' };
+  }
   if (decided.decision === 'refuse') return { decision: 'refuse', refusal: decided.refusal };
 
   const status = rowStatusForPhase(decided.next.phase);
-  let terminalCause: string | null = null;
-  if (decided.next.phase.phase === 'settled') {
-    const { settlement } = decided.next.phase;
-    if (settlement.by === 'retired') {
-      terminalCause = settlement.cause;
-    } else if (settlement.by === 'host') {
-      terminalCause = 'retirement' in settlement.closed_by ? settlement.closed_by.retirement.cause : null;
-    } else {
-      terminalCause = installationTerminalCause ?? null;
-    }
-  }
+  const terminalCause = settledTerminalCause(decided.next.phase, installationTerminalCause);
   return { decision: 'commit', next: decided.next, status, terminalCause };
 }
