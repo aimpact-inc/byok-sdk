@@ -1,7 +1,7 @@
 import { classifyModelProviderHttpError } from '@byok-sdk/core/provider-model';
 import type { McpEventIdentities } from '../../mcp/event-identity.js';
 import { PREPARED_GATE_REFUSAL_CODES } from './prepared-prompt-frame.js';
-import type { AgentEvent } from '@byok-sdk/protocol';
+import type { AgentEvent } from '../../runtime-contract/types.js';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 import type { PiRpcMessage } from './rpc-client.js';
 import { servedModelName } from '../served-model.js';

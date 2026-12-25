@@ -19,7 +19,8 @@ import { randomBytes } from 'node:crypto';
 import { promises as fs, constants as fsConstants } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import path from 'node:path';
-import { createEnvelope, RuntimeIdSchema, TERMINAL_INFERENCE_USAGE_MAX_STEPS, TERMINAL_INFERENCE_USAGE_MAX_TOKENS, type AgentEvent, type AgentMessageEgressRequirement, type AgentEgressPolicy, type Envelope, type PreparedAgentMemoryMode, type RuntimeId, type TerminalAgentHomeProjection, type TerminalAgentHomeMemoryChange, type TerminalInferenceUsageStep, type TerminalResidentMemoryOverLimit, type TerminalProjectionSelection, type TaskDeclineCode, type TaskDeclinePayload, type InputPreparationOfferBinding } from '@byok-sdk/protocol';
+import { createEnvelope, RuntimeIdSchema, TERMINAL_INFERENCE_USAGE_MAX_STEPS, TERMINAL_INFERENCE_USAGE_MAX_TOKENS, type AgentEvent, type AgentMessageEgressRequirement, type AgentEgressPolicy, type Envelope, type ExecutionTarget as WireExecutionTarget, type HarnessSelection as WireHarnessSelection, type PreparedAgentMemoryMode, type RuntimeId, type TerminalAgentHomeProjection, type TerminalAgentHomeMemoryChange, type TerminalInferenceUsageStep, type TerminalResidentMemoryOverLimit, type TerminalProjectionSelection, type TaskDeclineCode, type TaskDeclinePayload, type InputPreparationOfferBinding } from '@byok-sdk/protocol';
+import type { ExecutionTarget, HarnessSelection } from '../../runtime-contract/types.js';
 import type { RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeDetectResult, Session } from '../../types.js';
 import type { RuntimeUnavailableAdmission } from '../../runtime-unavailable.js';
 import { type AgentHomeExecutionBinding, type AgentRef, validateAgentRef } from '../../agent-home.js';
@@ -417,22 +418,68 @@ export function unmetRequirements(descriptor: RuntimeAdapterDescriptor, requirem
   return (Object.keys(requirementPhrases) as (keyof RuntimeRequirements)[]).filter((key) => requirements[key] && !supported[key]);
 }
 
+function mapHarnessSelection(selection: WireHarnessSelection): HarnessSelection {
+  switch (selection.mode) {
+    case 'device-default':
+      return { mode: 'device-default' };
+    case 'adapter-model':
+      return {
+        mode: 'adapter-model',
+        ...(selection.modelId === undefined ? {} : { modelId: selection.modelId }),
+      };
+    case 'subscription':
+      return { mode: 'subscription', modelId: selection.modelId };
+    case 'byok':
+      return {
+        mode: 'byok',
+        providerId: selection.providerId,
+        ...(selection.modelId === undefined ? {} : { modelId: selection.modelId }),
+      };
+    case 'byok-profile':
+      return {
+        mode: 'byok-profile',
+        providerProfile: {
+          profileRef: selection.providerProfile.profileRef,
+          profileRevision: selection.providerProfile.profileRevision,
+          profileHash: selection.providerProfile.profileHash,
+          requiredCapabilities: [...selection.providerProfile.requiredCapabilities],
+        },
+        ...(selection.modelId === undefined ? {} : { modelId: selection.modelId }),
+      };
+  }
+}
+
+function mapExecutionTarget(target: WireExecutionTarget): ExecutionTarget {
+  if (target.lane === 'auto') return { lane: 'auto' };
+  return {
+    lane: 'harness',
+    harnessId: target.harnessId,
+    selection: mapHarnessSelection(target.selection),
+    ...(target.effort === undefined ? {} : { effort: target.effort }),
+    ...(target.serviceTier === undefined ? {} : { serviceTier: target.serviceTier }),
+    ...(target.serviceTierFallback === undefined ? {} : { serviceTierFallback: target.serviceTierFallback }),
+    ...(target.account === undefined ? {} : { account: target.account }),
+  };
+}
+
 /**
- * The runtime's view of an offer: the wire payload without the fields the
- * daemon itself consumes, and `sessionRef` when the offer resumes a session.
- * `prepare()` admits a RUNTIME, and a preparation reference is not a runtime
- * input: the prepared lane carries it to `start()` as its own start variant.
+ * The single device-layer mapping from a wire offer payload onto the runtime
+ * contract's `RuntimeTaskInput`. Wire-only offer fields (egress, skills,
+ * toolsets, preparation, sealing, wire image refs) never cross into the
+ * runtime contract.
  */
 export function runtimeTaskInput(payload: AcceptedOfferPayload): RuntimeTaskInput {
-  const { requiredToolsets, requiredSkills, egressPolicy, messageEgress, preparation, session, ...offer } = payload;
-  void requiredToolsets;
-  void requiredSkills;
-  void egressPolicy;
-  void messageEgress;
-  void preparation;
-  const { effort, serviceTier, serviceTierFallback, selection } = offer.target.lane === 'harness' ? offer.target : {};
+  const { target, limits, instruction, session } = payload;
+  const { effort, serviceTier, serviceTierFallback, selection } = target.lane === 'harness' ? target : {};
   const modelId = selection?.mode === 'adapter-model' || selection?.mode === 'byok' ? selection.modelId : undefined;
-  return { ...offer,
+  return {
+    target: mapExecutionTarget(target),
+    ...(limits === undefined
+      ? {}
+      : { limits: { ...(limits.maxDurationMs === undefined ? {} : { maxDurationMs: limits.maxDurationMs }) } }),
+    ...(instruction === undefined
+      ? {}
+      : { instruction: typeof instruction === 'string' ? instruction : { blobRef: { ...instruction.blobRef } } }),
     ...(session.mode === 'resume' ? { sessionRef: session.sessionRef } : {}),
     ...(effort === undefined ? {} : { effort }),
     ...(serviceTier === undefined ? {} : { serviceTier }),

@@ -5,7 +5,7 @@
 // text and is never parsed back into a cause. Names are explicit, not derived
 // from the detection kinds (snake_case vs kebab-case), so a rename on one side
 // can never silently change the wire meaning.
-import type { RuntimeUnavailableCause } from '@byok-sdk/protocol/constants';
+import type { RuntimeUnavailableCause } from './runtime-contract/types.js';
 import type { ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
 import type { RuntimeDetectResult } from './types.js';
 

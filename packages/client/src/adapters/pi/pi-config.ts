@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
-import type { HarnessSelection, ProviderProfileBinding } from '@byok-sdk/protocol';
+import type { HarnessSelection, ProviderProfileBinding } from '../../runtime-contract/types.js';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import { McpAuthorityError } from '../../mcp/authority-error.js';
 import { projectMcpTools, qualifiedMcpToolName } from '../../mcp/projection.js';

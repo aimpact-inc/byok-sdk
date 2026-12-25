@@ -1,0 +1,35 @@
+[
+  {
+    "id": "client-runtime-contract-owned-types",
+    "impact": "additive",
+    "summary": "@byok-sdk/client defines the runtime contract's own types in internal runtime-contract modules instead of importing wire types from @byok-sdk/protocol; exported names, structural assignability, wire format, and runtime behavior are unchanged.",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3521",
+    "items": [
+      "export:@byok-sdk/client#ControlSkillRegistryStatus",
+      "export:@byok-sdk/client#ControlSkillReloadReceipt",
+      "export:@byok-sdk/client#InputPreparationAuthorityGrantV1",
+      "export:@byok-sdk/client#InputPreparationBindingV1",
+      "export:@byok-sdk/client#InputPreparationRequestV1",
+      "export:@byok-sdk/client#PiAdapterOptions",
+      "export:@byok-sdk/client#ProjectedSkill",
+      "export:@byok-sdk/client#RuntimeAdapterRejectedOperation",
+      "export:@byok-sdk/client#RuntimeExecutionFailure",
+      "export:@byok-sdk/client#RuntimeExecutionFailureInput",
+      "export:@byok-sdk/client#RuntimeFailureProjection",
+      "export:@byok-sdk/client#RuntimeOperationManifest",
+      "export:@byok-sdk/client#RuntimeTaskInput",
+      "export:@byok-sdk/client#Session",
+      "export:@byok-sdk/client#SkillRegistryStatus",
+      "export:@byok-sdk/client#SkillReloadReceipt",
+      "export:@byok-sdk/client#ToolAuthorizationTask",
+      "export:@byok-sdk/client/adapters#PiAdapterOptions",
+      "export:@byok-sdk/client/adapters#RuntimeAdapterRejectedOperation",
+      "export:@byok-sdk/client/adapters#RuntimeExecutionFailure",
+      "export:@byok-sdk/client/adapters#RuntimeExecutionFailureInput",
+      "export:@byok-sdk/client/adapters#RuntimeOperationManifest",
+      "export:@byok-sdk/client/adapters#isWireRuntimeId",
+      "export:@byok-sdk/client/adapters#taskRuntimeTarget",
+      "export:@byok-sdk/client/adapters/pi#PiAdapterOptions"
+    ]
+  }
+]

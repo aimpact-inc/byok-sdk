@@ -2,8 +2,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { RuntimeUpgradeAdvice } from './runtime/runtime-releases.js';
 import type { RuntimeUnsupportedVersion } from './runtime/runtime-reader-types.js';
-import { RUNTIME_IDS } from '@byok-sdk/protocol/constants';
-import type { ExecutionTarget, RuntimeId } from '@byok-sdk/protocol';
+import { RUNTIME_IDS, type ExecutionTarget, type RuntimeId } from './runtime-contract/types.js';
 import { SERVICE_ENVIRONMENT_UNAVAILABLE_CODES, type ServiceEnvironmentUnavailableCode } from './service-environment-unavailable.js';
 import { RUNTIME_DETECTION_FAILURE_KINDS, type RuntimeAdapter, type RuntimeAdapterDescriptor, type RuntimeDetectResult, type RuntimeDetectionRefusalReason, type RuntimeExecutableSource, type RuntimeVersionVerdict } from './types.js';
 

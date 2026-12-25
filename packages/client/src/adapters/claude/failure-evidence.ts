@@ -1,4 +1,4 @@
-import type { RuntimeFailureClass, RuntimeQuotaScope, TaskFailure } from '@byok-sdk/protocol';
+import type { RuntimeFailureClass, RuntimeQuotaScope, TaskFailure } from '../../runtime-contract/types.js';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 import type { ClaudeStreamMessage } from './projection.js';
 

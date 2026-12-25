@@ -2,7 +2,7 @@ import { BASE_CONTENT_TYPES, mcpCallToolResultOutput, objectRecord as object, pr
 import type { McpEventIdentities } from '../../mcp/event-identity.js';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent } from '@byok-sdk/protocol';
+import type { AgentEvent } from '../../runtime-contract/types.js';
 import type { MessageDraftDelta } from '../../types.js';
 import { RuntimeExecutionFailure } from '../../runtime-failure.js';
 

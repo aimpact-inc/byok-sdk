@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@byok-sdk/protocol';
+import type { AgentEvent } from '../runtime-contract/types.js';
 import { SDK_RESERVED_MCP_TOOL_NAMES } from '../sdk-reserved-mcp.js';
 import type { McpToolsetToolObservation } from '../types.js';
 import { projectMcpTools, qualifiedMcpToolName } from './projection.js';

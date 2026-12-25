@@ -1,5 +1,5 @@
-import type { AgentEvent, HarnessSelection } from '@byok-sdk/protocol';
-import { boundFailureReason } from '@byok-sdk/protocol/constants';
+import type { AgentEvent, HarnessSelection } from '../../runtime-contract/types.js';
+import { boundRuntimeFailureReason } from '../../runtime-contract/failure-reason.js';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import type { McpEventIdentities } from '../../mcp/event-identity.js';
 import { RuntimeExecutionFailure, isRuntimeExecutionFailure, type RuntimeRetryDisposition } from '../../runtime-failure.js';
@@ -213,7 +213,7 @@ export class PiSession implements Session {
                   phase: 'run', retry: 'non-retryable',
                   ...(session.selection?.mode === 'byok-profile' && isPiModelUnavailable(providerError)
                     ? { reason: PI_MODEL_UNAVAILABLE_REASON, failure: { class: 'model_unavailable' } }
-                    : { reason: boundFailureReason(providerError) }),
+                    : { reason: boundRuntimeFailureReason(providerError) }),
                 }));
                 // Read after settlement and deliver before turn_end, where the consumer stops.
                 let timer: ReturnType<typeof setTimeout> | undefined;

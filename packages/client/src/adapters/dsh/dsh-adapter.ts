@@ -11,7 +11,7 @@ import path from 'node:path';
 import { requireImageInput } from '../input-images.js';
 import type { RuntimeExecutableSource, RuntimeInputOptions } from '../../types.js';
 import { oarStartClassifier, runtimeStartFailure } from '../runtime-start-failure.js';
-import type { AgentEvent, TaskFailure } from '@byok-sdk/protocol';
+import type { AgentEvent, TaskFailure } from '../../runtime-contract/types.js';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import {
   freezeRuntimeAdapterDescriptor,

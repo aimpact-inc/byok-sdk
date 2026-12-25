@@ -17,7 +17,7 @@ import type {
   AgentEvent,
   HarnessSelection,
   TaskFailure,
-} from '@byok-sdk/protocol';
+} from '../../runtime-contract/types.js';
 import {
   freezeRuntimeAdapterDescriptor,
   PolicyUnsupportedError,

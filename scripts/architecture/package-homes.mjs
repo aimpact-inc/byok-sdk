@@ -66,7 +66,7 @@ export const homes = {
       'adapters/pi/memory-lane-contract.ts', 'adapters/sandbox-option.ts',
       'agent-memory/prepared-agent-memory.ts', 'agent-memory/prepared-agent-result.ts', 'agent-memory/prepared-capability.ts',
       'file-scope-types.ts', 'input-preparation.ts', 'mcp/authority-error.ts', 'mcp/event-identity.ts', 'mcp/observation.ts',
-      'mcp/projection.ts', 'native-interactions.ts', 'runtime-detection.ts', 'runtime-failure.ts', 'runtime-unavailable.ts',
+      'mcp/projection.ts', 'native-interactions.ts', 'runtime-contract/', 'runtime-detection.ts', 'runtime-failure.ts', 'runtime-unavailable.ts',
       'runtime-version-policy.ts', 'runtime/compare-runtime-semver.d.ts', 'runtime/compare-runtime-semver.js',
       'runtime/runtime-reader-types.ts', 'sdk-reserved-mcp.ts', 'service-environment-unavailable.ts', 'steer-not-delivered.ts',
       'testing/stub-runtime-descriptor.ts', 'tool-authorization.ts', 'types.ts', 'util/compare-code-units.ts', 'util/plain-data.ts',

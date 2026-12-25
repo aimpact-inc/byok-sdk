@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@byok-sdk/protocol';
+import type { AgentEvent } from '../../runtime-contract/types.js';
 import type { ConversationView, EntryRecord, LiveState, ToolSlot } from '@earendil-works/pi-durable';
 import type { McpEventIdentities } from '../../mcp/event-identity.js';
 import { servedModelName } from '../served-model.js';

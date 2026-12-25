@@ -1,7 +1,7 @@
 import { assertDurableShellOwner, disposeDurableShellGroups } from './process-groups.js';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import type { AgentEvent } from '@byok-sdk/protocol';
+import type { AgentEvent } from '../../runtime-contract/types.js';
 import type { RuntimeOperationInstructionStartInput, Session } from '../../types.js';
 import { piLaunchCommand, type PiRuntimeLaunchResources } from '../pi/runtime-launch.js';
 import type { PiByokLauncherConfig } from '../pi/pi-adapter.js';

@@ -1,4 +1,4 @@
-import type { AgentEvent, RuntimeFailureClass } from '@byok-sdk/protocol';
+import type { AgentEvent, RuntimeFailureClass } from '../runtime-contract/types.js';
 import type { ExecutionScratch } from '../daemon/retention/scratch.js';
 import type { McpEventIdentities, McpEventIdentity } from '../mcp/event-identity.js';
 import { takeVerifiedDetection } from '../runtime-detection.js';

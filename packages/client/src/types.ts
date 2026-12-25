@@ -5,25 +5,27 @@ import type { CallToolResult, Tool } from '@modelcontextprotocol/client';
 import type { ExecutionScratch } from './daemon/retention/scratch.js';
 import type { NativeInteractionCapabilities, NativeInteractionChannel } from './native-interactions.js';
 import type { ToolAuthorizationGate } from './tool-authorization.js';
-import type { PreparedAgentMemoryMode } from '@byok-sdk/protocol';
 import type { PreparedAgentMemoryState } from './agent-memory/prepared-agent-memory.js';
 import type { ContentHash } from '@byok-sdk/core';
 import type {
   AgentEvent,
+  AgentRef,
   DefaultModelSelectionMode,
   ExecutionTarget,
   HarnessSelection,
+  PreparedAgentMemoryMode,
+  RuntimeTaskInstruction,
+  RuntimeTaskLimits,
   SelectionMode,
   SkillId,
   TaskDeclineCode,
-  TaskOfferPlainPayload,
-} from '@byok-sdk/protocol';
+  TerminalProjectionSelection,
+} from './runtime-contract/types.js';
 import type { InputPreparationModelV1 } from './input-preparation.js';
-import type { AgentRef } from './agent-home.js';
 import type { McpToolsetServerObservation } from './mcp/observation.js';
 import { freezeRuntimeVersionPolicy } from './runtime-version-policy.js';
 
-export type { AgentRef } from './agent-home.js';
+export type { AgentRef } from './runtime-contract/types.js';
 
 export interface RuntimeInputImage {
   readonly path: string;
@@ -39,8 +41,10 @@ export interface RuntimeInputOptions {
  * The offer fields a runtime adapter receives. The client owns this shape;
  * the daemon projects each wire offer onto it.
  */
-export type RuntimeTaskInput = Pick<TaskOfferPlainPayload, 'target' | 'limits'> & {
-  instruction: NonNullable<TaskOfferPlainPayload['instruction']>;
+export interface RuntimeTaskInput {
+  target: ExecutionTarget;
+  limits?: RuntimeTaskLimits;
+  instruction: RuntimeTaskInstruction;
   images?: readonly RuntimeInputImage[];
   /** Exact per-task reasoning effort, interpreted by the selected runtime. */
   effort?: string;
@@ -52,7 +56,7 @@ export type RuntimeTaskInput = Pick<TaskOfferPlainPayload, 'target' | 'limits'> 
   modelId?: string;
   /** The runtime session to resume (`session.mode: 'resume'` on the offer); absent for a fresh session. */
   sessionRef?: string;
-};
+}
 
 /** The selection carried to adapter prepare and start. */
 export function offerSelection(target: ExecutionTarget): HarnessSelection | undefined {
@@ -63,17 +67,6 @@ export type {
   McpToolDescriptor,
   McpToolsetServerObservation,
 } from './mcp/observation.js';
-export type {
-  McpLoopbackFrontBinding,
-  McpLoopbackFrontClaim,
-  McpLoopbackFrontDispatch,
-  McpLoopbackFrontHost,
-  McpLoopbackFrontHostOptions,
-  McpLoopbackFrontLease,
-  McpLoopbackFrontReservation,
-  McpLoopbackFrontReserveOptions,
-} from './mcp/loopback-fronts.js';
-export type { AgentEgressPolicy } from '@byok-sdk/protocol';
 
 /**
  * Failure vocabulary shared by the detection contract and local diagnostics.
@@ -747,7 +740,7 @@ export interface RuntimePreparedLaunchExpectationV1 {
  * separate instruction would have two answers to what it is about to send.
  */
 export interface RuntimePreparedLaunchV1 {
-  readonly terminalProjection?: import('@byok-sdk/protocol').TerminalProjectionSelection;
+  readonly terminalProjection?: TerminalProjectionSelection;
   readonly agentMemory: PreparedAgentMemoryMode;
   readonly memory: PreparedAgentMemoryState | null;
   readonly reference: RuntimePreparedLaunchReferenceV1;

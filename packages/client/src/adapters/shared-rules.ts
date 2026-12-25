@@ -1,5 +1,4 @@
-import type { AgentEvent } from '@byok-sdk/protocol';
-import { HARNESS_SERVICE_TIER_MAX_LENGTH, HARNESS_SERVICE_TIER_TOKEN } from '@byok-sdk/protocol/constants';
+import { HARNESS_SERVICE_TIER_MAX_LENGTH, HARNESS_SERVICE_TIER_TOKEN, type AgentEvent } from '../runtime-contract/types.js';
 import { isMcpHttpServerConfig, type McpServerConfig } from '../types.js';
 
 type Usage = Extract<AgentEvent, { type: 'usage' }>;

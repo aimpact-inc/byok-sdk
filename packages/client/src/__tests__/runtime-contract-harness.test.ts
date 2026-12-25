@@ -1,7 +1,79 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
+import {
+  DECLINE_CODES as WIRE_DECLINE_CODES,
+  HARNESS_TODO_TOOLS as WIRE_HARNESS_TODO_TOOLS,
+  PROVIDER_MODEL_CAPABILITIES as WIRE_PROVIDER_MODEL_CAPABILITIES,
+  TerminalProjectionSelectionSchema,
+  type AgentEvent as WireAgentEvent,
+  type AgentRef as WireAgentRef,
+  type DefaultModelSelectionMode as WireDefaultModelSelectionMode,
+  type ExecutionTarget as WireExecutionTarget,
+  type HarnessSelection as WireHarnessSelection,
+  type HarnessTodoTool as WireHarnessTodoTool,
+  type PreparedAgentMemoryMode as WirePreparedAgentMemoryMode,
+  type ProviderProfileBinding as WireProviderProfileBinding,
+  type RuntimeFailureClass as WireRuntimeFailureClass,
+  type RuntimeId as WireRuntimeId,
+  type RuntimeQuotaScope as WireRuntimeQuotaScope,
+  type RuntimeVersionPolicyProjection as WireRuntimeVersionPolicyProjection,
+  type SelectionMode as WireSelectionMode,
+  type SkillId as WireSkillId,
+  type TaskDeclineCode as WireTaskDeclineCode,
+  type TaskFailure as WireTaskFailure,
+  type TerminalProjectionSelection as WireTerminalProjectionSelection,
+} from '@byok-sdk/protocol';
+import {
+  HARNESS_SERVICE_TIER_MAX_LENGTH as WIRE_HARNESS_SERVICE_TIER_MAX_LENGTH,
+  HARNESS_SERVICE_TIER_TOKEN as WIRE_HARNESS_SERVICE_TIER_TOKEN,
+  INPUT_PREPARATION_WIRE_VERSION,
+  PREPARED_AGENT_MEMORY_MODES as WIRE_PREPARED_AGENT_MEMORY_MODES,
+  RUNTIME_FAILURE_CLASSES as WIRE_RUNTIME_FAILURE_CLASSES,
+  RUNTIME_IDS as WIRE_RUNTIME_IDS,
+  RUNTIME_QUOTA_SCOPES as WIRE_RUNTIME_QUOTA_SCOPES,
+  RUNTIME_UNAVAILABLE_CAUSES as WIRE_RUNTIME_UNAVAILABLE_CAUSES,
+  TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH as WIRE_TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
+  boundFailureReason,
+  type RuntimeUnavailableCause as WireRuntimeUnavailableCause,
+} from '@byok-sdk/protocol/constants';
+import { runtimeTaskInput } from '../daemon/task-runner/support';
+import type { AcceptedOfferPayload } from '../daemon/task-runner/deps';
+import { boundRuntimeFailureReason } from '../runtime-contract/failure-reason';
+import { parseTerminalProjectionSelection } from '../runtime-contract/terminal-projection';
+import {
+  HARNESS_SERVICE_TIER_MAX_LENGTH,
+  HARNESS_SERVICE_TIER_TOKEN,
+  HARNESS_TODO_TOOLS,
+  INPUT_PREPARATION_CONTRACT_VERSION,
+  PREPARED_AGENT_MEMORY_MODES,
+  PROVIDER_MODEL_CAPABILITIES,
+  RUNTIME_FAILURE_CLASSES,
+  RUNTIME_IDS,
+  RUNTIME_QUOTA_SCOPES,
+  RUNTIME_UNAVAILABLE_CAUSES,
+  TASK_DECLINE_CODES,
+  TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH,
+  type AgentEvent,
+  type AgentRef,
+  type DefaultModelSelectionMode,
+  type ExecutionTarget,
+  type HarnessSelection,
+  type HarnessTodoTool,
+  type PreparedAgentMemoryMode,
+  type ProviderProfileBinding,
+  type RuntimeFailureClass,
+  type RuntimeId,
+  type RuntimeQuotaScope,
+  type RuntimeUnavailableCause,
+  type RuntimeVersionPolicyProjection,
+  type SelectionMode,
+  type SkillId,
+  type TaskDeclineCode,
+  type TaskFailure,
+  type TerminalProjectionSelection,
+} from '../runtime-contract/types';
 import { freezeRuntimeAdapterDescriptor, type RuntimeAdapterDescriptor, type RuntimeCapabilities, type RuntimeDetectResult, type RuntimeIsolationCapabilities } from '../types';
 import {
   CONTRACT_CASES,
@@ -190,5 +262,132 @@ describe('runtime contract detect.version catches a forced detector break', () =
   it('fails when a detector reports no version at all', () => {
     expect(() => expectDetectedVersion({ kind: 'not-found' } as RuntimeDetectResult, target, identifies))
       .toThrow(/detect\(\):/);
+  });
+});
+
+describe('runtime contract wire parity and device offer mapping', () => {
+  it('keeps runtime-contract constants and types in exact parity with protocol wire shapes', () => {
+    expect(RUNTIME_IDS).toEqual(WIRE_RUNTIME_IDS);
+    expect(PROVIDER_MODEL_CAPABILITIES).toEqual(WIRE_PROVIDER_MODEL_CAPABILITIES);
+    expect(HARNESS_TODO_TOOLS).toEqual(WIRE_HARNESS_TODO_TOOLS);
+    expect(HARNESS_SERVICE_TIER_MAX_LENGTH).toBe(WIRE_HARNESS_SERVICE_TIER_MAX_LENGTH);
+    expect(HARNESS_SERVICE_TIER_TOKEN.source).toBe(WIRE_HARNESS_SERVICE_TIER_TOKEN.source);
+    expect(HARNESS_SERVICE_TIER_TOKEN.flags).toBe(WIRE_HARNESS_SERVICE_TIER_TOKEN.flags);
+    expect(TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH).toBe(WIRE_TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH);
+    expect(RUNTIME_FAILURE_CLASSES).toEqual(WIRE_RUNTIME_FAILURE_CLASSES);
+    expect(RUNTIME_QUOTA_SCOPES).toEqual(WIRE_RUNTIME_QUOTA_SCOPES);
+    expect(RUNTIME_UNAVAILABLE_CAUSES).toEqual(WIRE_RUNTIME_UNAVAILABLE_CAUSES);
+    expect(PREPARED_AGENT_MEMORY_MODES).toEqual(WIRE_PREPARED_AGENT_MEMORY_MODES);
+    expect(TASK_DECLINE_CODES).toEqual(WIRE_DECLINE_CODES);
+    expect(INPUT_PREPARATION_CONTRACT_VERSION).toBe(INPUT_PREPARATION_WIRE_VERSION);
+
+    expectTypeOf<AgentRef>().toEqualTypeOf<WireAgentRef>();
+    expectTypeOf<SkillId>().toEqualTypeOf<WireSkillId>();
+    expectTypeOf<RuntimeId>().toEqualTypeOf<WireRuntimeId>();
+    expectTypeOf<SelectionMode>().toEqualTypeOf<WireSelectionMode>();
+    expectTypeOf<DefaultModelSelectionMode>().toEqualTypeOf<WireDefaultModelSelectionMode>();
+    expectTypeOf<ProviderProfileBinding>().toEqualTypeOf<WireProviderProfileBinding>();
+    expectTypeOf<HarnessSelection>().toEqualTypeOf<WireHarnessSelection>();
+    expectTypeOf<ExecutionTarget>().toEqualTypeOf<WireExecutionTarget>();
+    expectTypeOf<AgentEvent>().toEqualTypeOf<WireAgentEvent>();
+    expectTypeOf<HarnessTodoTool>().toEqualTypeOf<WireHarnessTodoTool>();
+    expectTypeOf<RuntimeFailureClass>().toEqualTypeOf<WireRuntimeFailureClass>();
+    expectTypeOf<RuntimeQuotaScope>().toEqualTypeOf<WireRuntimeQuotaScope>();
+    expectTypeOf<TaskFailure>().toExtend<WireTaskFailure>();
+    expectTypeOf<RuntimeUnavailableCause>().toEqualTypeOf<WireRuntimeUnavailableCause>();
+    expectTypeOf<RuntimeVersionPolicyProjection>().toEqualTypeOf<WireRuntimeVersionPolicyProjection>();
+    expectTypeOf<PreparedAgentMemoryMode>().toEqualTypeOf<WirePreparedAgentMemoryMode>();
+    expectTypeOf<TerminalProjectionSelection>().toEqualTypeOf<WireTerminalProjectionSelection>();
+    expectTypeOf<TaskDeclineCode>().toEqualTypeOf<WireTaskDeclineCode>();
+  });
+
+  it('bounds failure reasons identically to protocol boundFailureReason', () => {
+    const samples = [
+      'ordinary provider error',
+      'Authorization: Bearer sk-secret-token-1234567890abcdef and https://user:pass@example.com/path',
+      '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY----- tail',
+      'x'.repeat(3_000),
+      '🔥'.repeat(800),
+    ];
+    for (const sample of samples) {
+      expect(boundRuntimeFailureReason(sample)).toBe(boundFailureReason(sample));
+    }
+  });
+
+  it('validates terminalProjection selections identically to TerminalProjectionSelectionSchema', () => {
+    const valid: readonly unknown[] = [
+      { mode: 'none' },
+      {
+        mode: 'result-document',
+        contract: 'example.review.v1',
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['summary'],
+          properties: { summary: { type: 'string', minLength: 1, maxLength: 64 } },
+        },
+      },
+    ];
+    for (const candidate of valid) {
+      expect(parseTerminalProjectionSelection(candidate)).toEqual(TerminalProjectionSelectionSchema.parse(candidate));
+    }
+
+    const invalid: readonly unknown[] = [
+      null,
+      { mode: 'none', extra: true },
+      { mode: 'result-document', contract: 'BAD_CONTRACT', schema: { type: 'object' } },
+      { mode: 'result-document', contract: 'ok.v1', schema: { type: 'string' } },
+      { mode: 'result-document', contract: 'ok.v1', schema: { type: 'object', additionalProperties: true } },
+      { mode: 'result-document', contract: 'ok.v1', schema: { type: 'object', $ref: '#/$defs/x' } },
+      { mode: 'result-document', contract: 'ok.v1', schema: { type: 'object', description: 'a'.repeat(33_000) } },
+    ];
+    for (const candidate of invalid) {
+      expect(TerminalProjectionSelectionSchema.safeParse(candidate).success).toBe(false);
+      expect(() => parseTerminalProjectionSelection(candidate)).toThrow(TypeError);
+    }
+  });
+
+  it('maps only runtime contract fields in runtimeTaskInput and omits wire-only offer fields', () => {
+    const offer = {
+      instruction: 'check the tree',
+      agentRef: { agentId: 'agent-1', profileRevision: 'rev-1' },
+      session: { mode: 'resume', sessionRef: 'sess-42' },
+      requiredToolsets: ['docs'],
+      requiredSkills: ['review'],
+      limits: { maxDurationMs: 60_000 },
+      target: {
+        lane: 'harness',
+        harnessId: 'pi',
+        selection: {
+          mode: 'byok-profile',
+          providerProfile: {
+            profileRef: 'default',
+            profileRevision: '1',
+            profileHash: `sha256:${'a'.repeat(64)}`,
+            requiredCapabilities: ['image-input'],
+          },
+          modelId: 'gpt-5',
+        },
+        effort: 'high',
+        serviceTier: 'flex',
+        serviceTierFallback: 'default',
+      },
+      terminalProjection: { mode: 'none' },
+      images: [{ blob: { blobId: 'b1', contentHash: `sha256:${'b'.repeat(64)}`, size: 4, contentType: 'image/png' }, mediaType: 'image/png' }],
+    } as unknown as AcceptedOfferPayload;
+
+    const mapped = runtimeTaskInput(offer);
+    expect(mapped).toEqual({
+      target: offer.target,
+      limits: { maxDurationMs: 60_000 },
+      instruction: 'check the tree',
+      sessionRef: 'sess-42',
+      effort: 'high',
+      serviceTier: 'flex',
+      serviceTierFallback: 'default',
+    });
+    expect(Object.keys(mapped).sort()).toEqual([
+      'effort', 'instruction', 'limits', 'serviceTier', 'serviceTierFallback', 'sessionRef', 'target',
+    ]);
   });
 });

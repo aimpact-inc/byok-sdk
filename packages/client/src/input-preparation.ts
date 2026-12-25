@@ -44,8 +44,11 @@ import type { PreparedAgentMemoryState } from './agent-memory/prepared-agent-mem
  */
 
 import { createHash } from 'node:crypto';
-import { INPUT_PREPARATION_WIRE_VERSION } from '@byok-sdk/protocol/constants';
-import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/protocol';
+import {
+  INPUT_PREPARATION_CONTRACT_VERSION,
+  type PreparedAgentMemoryMode,
+  type TerminalProjectionSelection,
+} from './runtime-contract/types.js';
 
 // ---------------------------------------------------------------------------
 // Format identifiers
@@ -111,7 +114,7 @@ export const INPUT_PREPARATION_ARTIFACT_FORMAT = 'byok.input-preparation.artifac
  * frozen under a claim this version cannot re-derive, and there is no honest
  * value to translate a prompt rendered by another renderer into.
  */
-export const INPUT_PREPARATION_VERSION = INPUT_PREPARATION_WIRE_VERSION;
+export const INPUT_PREPARATION_VERSION = INPUT_PREPARATION_CONTRACT_VERSION;
 
 // ---------------------------------------------------------------------------
 // Canonical serialization
