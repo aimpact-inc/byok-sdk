@@ -3,6 +3,7 @@ import {
   TASK_ATTEMPT_STATUSES,
   assertTaskAttemptListLimit,
   decideStoredAttempt,
+  decideStoredRecordStatus,
   terminalReceiptKey,
   type AgentMessageAdmission,
   type TaskAttempt,
@@ -13,6 +14,7 @@ import {
   type TaskAttemptPage,
   type TaskAttemptStatus,
   type TaskAttemptStore,
+  type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { DatabaseSync } from 'node:sqlite';
@@ -86,12 +88,12 @@ export function readTerminalReceiptBody(db: DatabaseSync, tenant: TenantId, task
   return row?.body;
 }
 
-function sameAgentRef(left: StoreAgentRef, right: StoreAgentRef): boolean {
-  return left.agentId === right.agentId && left.profileRevision === right.profileRevision;
-}
-
 export class SqliteTaskAttemptStore implements TaskAttemptStore {
-  constructor(private readonly coordinator: SqliteCoordinator, private readonly clock: Clock) {}
+  constructor(
+    private readonly coordinator: SqliteCoordinator,
+    private readonly clock: Clock,
+    private readonly parseTerminalReceipt?: TerminalReceiptParser,
+  ) {}
 
   reserveAgentOffer(
     tenant: TenantId,
@@ -270,8 +272,9 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
       const existing = readTask(db, tenant, input.taskId);
       if (existing === undefined) return undefined;
       const receiptBody = readTerminalReceiptBody(db, tenant, input.taskId);
+      const parser = input.parseTerminalReceipt ?? this.parseTerminalReceipt;
       const decided = decideStoredAttempt(existing, receiptBody, input, {
-        ...(input.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: input.parseTerminalReceipt }),
+        ...(parser === undefined ? {} : { parseTerminalReceipt: parser }),
         ...(input.type === 'settle'
           ? {
               ...(input.terminalCause === undefined ? {} : { installationTerminalCause: input.terminalCause }),
@@ -343,26 +346,33 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
 
   recordStatus(
     tenant: TenantId,
-    input: { taskId: string; status: TaskAttemptStatus; agentRef: StoreAgentRef; terminalCause?: string },
+    input: {
+      taskId: string;
+      status: TaskAttemptStatus;
+      agentRef: StoreAgentRef;
+      terminalCause?: string;
+      parseTerminalReceipt?: TerminalReceiptParser;
+    },
   ): Promise<TaskAttempt | undefined> {
-    return this.coordinator.run((db) => {
+    return this.coordinator.transaction((db) => {
       const existing = readTask(db, tenant, input.taskId);
       if (existing === undefined) return undefined;
-      if (!sameAgentRef(existing.agentRef, input.agentRef)) return existing;
-      if (existing.cancellation !== undefined) {
-        if (input.status !== 'cancelled' || existing.status === 'cancelled') return existing;
-      } else if (['complete', 'failed', 'cancelled'].includes(existing.status)) {
-        return existing;
-      } else if (input.status === 'offered' && (existing.status !== 'offered' || existing.ownerDeviceId !== undefined)) {
-        return existing;
-      }
+      const receiptBody = readTerminalReceiptBody(db, tenant, input.taskId);
+      const parser = input.parseTerminalReceipt ?? this.parseTerminalReceipt;
+      const decided = decideStoredRecordStatus(existing, receiptBody, {
+        status: input.status,
+        agentRef: input.agentRef,
+        ...(input.terminalCause === undefined ? {} : { terminalCause: input.terminalCause }),
+        ...(parser === undefined ? {} : { parseTerminalReceipt: parser }),
+      });
+      if (decided.decision === 'noop') return existing;
       const now = this.#now();
-      const terminalAt = ['complete', 'failed', 'cancelled'].includes(input.status) ? now : null;
+      const terminalAt = ['complete', 'failed', 'cancelled'].includes(decided.status) ? now : null;
       db.prepare(
         `UPDATE task_attempt SET status = ?, terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
-           archive_after = COALESCE(archive_after, ?), updated_at = ?
+           archive_after = COALESCE(archive_after, terminal_at, ?), updated_at = ?
          WHERE tenant_id = ? AND task_id = ?`,
-      ).run(input.status, input.terminalCause ?? null, terminalAt, terminalAt, now, tenant, input.taskId);
+      ).run(decided.status, decided.terminalCause, terminalAt, terminalAt, now, tenant, input.taskId);
       return readTask(db, tenant, input.taskId);
     });
   }

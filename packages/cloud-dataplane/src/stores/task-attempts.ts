@@ -20,6 +20,7 @@ import {
   TASK_ATTEMPT_STATUSES,
   assertTaskAttemptListLimit,
   decideStoredAttempt,
+  decideStoredRecordStatus,
   terminalReceiptKey,
   type AgentMessageAdmission,
   type TaskAttempt,
@@ -30,6 +31,7 @@ import {
   type TaskAttemptPage,
   type TaskAttemptStatus,
   type TaskAttemptStore,
+  type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { Pool } from 'pg';
@@ -120,10 +122,12 @@ export function taskRowToAttempt(row: TaskRow): TaskAttempt {
 export class PostgresTaskAttemptStore implements TaskAttemptStore {
   readonly #pool: Pool;
   readonly #clock: Clock;
+  readonly #parseTerminalReceipt: TerminalReceiptParser | undefined;
 
-  constructor(pool: ByokPool, clock: Clock) {
+  constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser) {
     this.#pool = pool;
     this.#clock = clock;
+    this.#parseTerminalReceipt = parseTerminalReceipt;
   }
 
   async reserveAgentOffer(
@@ -382,8 +386,9 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
           WHERE tenant_id = $1 AND key = $2`,
         [tenant, terminalReceiptKey(input.taskId)],
       );
+      const parser = input.parseTerminalReceipt ?? this.#parseTerminalReceipt;
       const decided = decideStoredAttempt(existing, receiptResult.rows[0]?.body, input, {
-        ...(input.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: input.parseTerminalReceipt }),
+        ...(parser === undefined ? {} : { parseTerminalReceipt: parser }),
         ...(input.type === 'settle'
           ? {
               ...(input.terminalCause === undefined ? {} : { installationTerminalCause: input.terminalCause }),
@@ -506,35 +511,60 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
       readonly status: TaskAttemptStatus;
       readonly agentRef: StoreAgentRef;
       readonly terminalCause?: string;
+      readonly parseTerminalReceipt?: TerminalReceiptParser;
     },
   ): Promise<TaskAttempt | undefined> {
-    const result = await this.#pool.query<TaskRow>(
-      `UPDATE task
-          SET status = $3,
-              terminal_cause = COALESCE($7, terminal_cause),
-              terminal_at = CASE WHEN $3 IN ('complete', 'failed', 'cancelled') THEN COALESCE(terminal_at, $4) ELSE terminal_at END,
-              archive_after = CASE WHEN $3 IN ('complete', 'failed', 'cancelled') THEN COALESCE(archive_after, terminal_at, $4) ELSE archive_after END,
-              updated_at = $4
-        WHERE tenant_id = $1 AND task_id = $2
-          AND agent_id = $5 AND agent_profile_revision = $6
-          AND NOT ($3 = 'offered' AND (status <> 'offered' OR owner_device_id IS NOT NULL))
-          AND (
-            (cancel_requested_at IS NULL AND status NOT IN ('complete', 'failed', 'cancelled'))
-            OR (cancel_requested_at IS NOT NULL AND $3 = 'cancelled' AND status <> 'cancelled')
-          )
-      RETURNING ${TASK_SELECT_COLUMNS}`,
-      [
-        tenant,
-        input.taskId,
-        input.status,
-        this.#now(),
-        input.agentRef.agentId,
-        input.agentRef.profileRevision,
-        input.terminalCause ?? null,
-      ],
-    );
-    const row = result.rows[0];
-    return row === undefined ? this.get(tenant, input.taskId) : taskRowToAttempt(row);
+    const client = await this.#pool.connect();
+    try {
+      await client.query(BEGIN_OUTBOX_WRITE);
+      const selected = await client.query<TaskRow>(
+        `SELECT ${TASK_SELECT_COLUMNS} FROM task
+          WHERE tenant_id = $1 AND task_id = $2
+          FOR UPDATE`,
+        [tenant, input.taskId],
+      );
+      const current = selected.rows[0];
+      if (current === undefined) {
+        await client.query('ROLLBACK');
+        return undefined;
+      }
+      const existing = taskRowToAttempt(current);
+      const receiptResult = await client.query<{ readonly body: string }>(
+        `SELECT body FROM device_request_receipts
+          WHERE tenant_id = $1 AND key = $2`,
+        [tenant, terminalReceiptKey(input.taskId)],
+      );
+      const parser = input.parseTerminalReceipt ?? this.#parseTerminalReceipt;
+      const decided = decideStoredRecordStatus(existing, receiptResult.rows[0]?.body, {
+        status: input.status,
+        agentRef: input.agentRef,
+        ...(input.terminalCause === undefined ? {} : { terminalCause: input.terminalCause }),
+        ...(parser === undefined ? {} : { parseTerminalReceipt: parser }),
+      });
+      if (decided.decision === 'noop') {
+        await client.query('COMMIT');
+        return existing;
+      }
+      const now = this.#now();
+      const updated = await client.query<TaskRow>(
+        `UPDATE task
+            SET status = $3,
+                terminal_cause = $4,
+                terminal_at = CASE WHEN $3 IN ('complete', 'failed', 'cancelled') THEN COALESCE(terminal_at, $5) ELSE terminal_at END,
+                archive_after = CASE WHEN $3 IN ('complete', 'failed', 'cancelled') THEN COALESCE(archive_after, terminal_at, $5) ELSE archive_after END,
+                updated_at = $5
+          WHERE tenant_id = $1 AND task_id = $2
+        RETURNING ${TASK_SELECT_COLUMNS}`,
+        [tenant, input.taskId, decided.status, decided.terminalCause, now],
+      );
+      await client.query('COMMIT');
+      return taskRowToAttempt(updated.rows[0]!);
+    } catch (cause) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw cause;
+    } finally {
+      client.release();
+    }
   }
 
   #now(): string {

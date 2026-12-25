@@ -5,6 +5,7 @@ import {
   type TaskCancellationMutation,
   type TaskCancellationRequest,
   type TaskCancellationStore,
+  type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { SqliteCoordinator } from './coordinator.js';
@@ -17,6 +18,7 @@ export class SqliteTaskCancellationStore implements TaskCancellationStore {
     private readonly coordinator: SqliteCoordinator,
     private readonly clock: Clock,
     private readonly quota: MailboxQuota,
+    private readonly parseTerminalReceipt?: TerminalReceiptParser,
   ) {}
 
   request(tenant: TenantId, input: TaskCancellationRequest): Promise<TaskCancellationMutation | undefined> {
@@ -26,7 +28,13 @@ export class SqliteTaskCancellationStore implements TaskCancellationStore {
       if (input.ifUnclaimed === true && existing.ownerDeviceId !== undefined) return { attempt: existing };
 
       const receiptBody = readTerminalReceiptBody(db, tenant, input.taskId);
-      const decided = decideStoredAttempt(existing, receiptBody, { type: 'cancel', reason: input.reason ?? '' });
+      const parser = input.parseTerminalReceipt ?? this.parseTerminalReceipt;
+      const decided = decideStoredAttempt(
+        existing,
+        receiptBody,
+        { type: 'cancel', reason: input.reason ?? '' },
+        parser === undefined ? undefined : { parseTerminalReceipt: parser },
+      );
       if (decided.decision === 'refuse' || (decided.decision === 'corrupt_receipt' && existing.cancellation === undefined)) {
         return { attempt: existing, refusal: 'AlreadySettled' };
       }
@@ -65,7 +73,14 @@ export class SqliteTaskCancellationStore implements TaskCancellationStore {
     return this.coordinator.transaction((db) => {
       const existing = readTask(db, tenant, input.taskId);
       if (existing === undefined) return undefined;
-      abandonTask(db, tenant, existing, input.cause, this.clock.now().toISOString());
+      abandonTask(
+        db,
+        tenant,
+        existing,
+        input.cause,
+        this.clock.now().toISOString(),
+        input.parseTerminalReceipt ?? this.parseTerminalReceipt,
+      );
       return readTask(db, tenant, input.taskId)!;
     });
   }

@@ -6,6 +6,7 @@ import {
   type TaskCancellationMutation,
   type TaskCancellationRequest,
   type TaskCancellationStore,
+  type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { Pool } from 'pg';
@@ -27,10 +28,12 @@ import { abandonTask } from './task-retirement.js';
 export class PostgresTaskCancellationStore implements TaskCancellationStore {
   readonly #pool: Pool;
   readonly #clock: Clock;
+  readonly #parseTerminalReceipt: TerminalReceiptParser | undefined;
 
-  constructor(pool: ByokPool, clock: Clock) {
+  constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser) {
     this.#pool = pool;
     this.#clock = clock;
+    this.#parseTerminalReceipt = parseTerminalReceipt;
   }
 
   async request(
@@ -63,10 +66,12 @@ export class PostgresTaskCancellationStore implements TaskCancellationStore {
           WHERE tenant_id = $1 AND key = $2`,
         [tenant, terminalReceiptKey(input.taskId)],
       );
+      const parser = input.parseTerminalReceipt ?? this.#parseTerminalReceipt;
       const decided = decideStoredAttempt(
         existing,
         receiptResult.rows[0]?.body,
         { type: 'cancel', reason: input.reason ?? '' },
+        parser === undefined ? undefined : { parseTerminalReceipt: parser },
       );
       if (decided.decision === 'refuse' || (decided.decision === 'corrupt_receipt' && existing.cancellation === undefined)) {
         await client.query('COMMIT');
@@ -145,7 +150,14 @@ export class PostgresTaskCancellationStore implements TaskCancellationStore {
         await client.query('COMMIT');
         return undefined;
       }
-      const changed = await abandonTask(client, tenant, current, input.cause, this.#clock.now().toISOString());
+      const changed = await abandonTask(
+        client,
+        tenant,
+        current,
+        input.cause,
+        this.#clock.now().toISOString(),
+        input.parseTerminalReceipt ?? this.#parseTerminalReceipt,
+      );
       const settled = changed
         ? (await client.query<TaskRow>(
             `SELECT ${TASK_SELECT_COLUMNS} FROM task WHERE tenant_id = $1 AND task_id = $2`,

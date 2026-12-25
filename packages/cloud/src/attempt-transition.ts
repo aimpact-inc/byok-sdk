@@ -18,13 +18,21 @@ import {
 import {
   attemptReportFromEnvelopeJson,
   canonicalReportJson,
-  receiptTerminalCauseFromEnvelopeJson,
+  parseTerminalReceiptFallback,
   terminalReceiptKey,
+  type ParsedTerminalReceipt,
+  type TerminalReceiptParser,
 } from './attempt-report.js';
 import { isTaskRedactionTombstone } from './task-redaction.js';
 import type { TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
 
-export { attemptReportFromEnvelopeJson, canonicalReportJson, terminalReceiptKey };
+export {
+  attemptReportFromEnvelopeJson,
+  canonicalReportJson,
+  terminalReceiptKey,
+  type ParsedTerminalReceipt,
+  type TerminalReceiptParser,
+};
 
 export interface DecideStoredAttemptOptions {
   readonly installationTerminalCause?: string;
@@ -32,12 +40,20 @@ export interface DecideStoredAttemptOptions {
    * Authoritative wire-layer validator for stored terminal receipt bodies
    * (supplied by `cloud.host` so `store` never imports `@byok-sdk/protocol`).
    */
-  readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
+  readonly parseTerminalReceipt?: TerminalReceiptParser;
   /** SHA-256 digest of the proposed canonical terminal envelope JSON body. */
   readonly terminalBodySha256?: string;
   /** SHA-256 digest of `canonicalReportJson(command.report)`. */
   readonly reportSha256?: string;
 }
+
+export type StoredRecordStatusDecision =
+  | {
+      readonly decision: 'commit';
+      readonly status: TaskAttemptStatus;
+      readonly terminalCause: string | null;
+    }
+  | { readonly decision: 'noop' };
 
 export type StoredAttemptDecision =
   | {
@@ -220,14 +236,16 @@ function decideRedactedAttempt(
       if (!matchesRedactedReportType(tombstone.type, command.report)) {
         return { decision: 'refuse', refusal: 'AlreadySettled' };
       }
-      if (typeof tombstone.reportSha256 === 'string') {
+      if (typeof tombstone.reportSha256 === 'string' && tombstone.reportSha256.length > 0) {
         if (options?.reportSha256 !== tombstone.reportSha256) {
           return { decision: 'refuse', refusal: 'AlreadySettled' };
         }
-      } else if (typeof tombstone.sha256 === 'string') {
+      } else if (typeof tombstone.sha256 === 'string' && tombstone.sha256.length > 0) {
         if (options?.terminalBodySha256 !== tombstone.sha256) {
           return { decision: 'refuse', refusal: 'AlreadySettled' };
         }
+      } else {
+        return { decision: 'refuse', refusal: 'AlreadySettled' };
       }
       const holder = attempt.claimedExecutor?.id ?? null;
       if (holder !== null && holder !== command.executor && command.report.kind !== 'declined') {
@@ -265,15 +283,14 @@ export function decideStoredAttempt(
   if (terminalReceiptBody !== undefined && isTaskRedactionTombstone(terminalReceiptBody)) {
     return decideRedactedAttempt(attempt, terminalReceiptBody, command, options);
   }
-  const report =
+  const parsedReceipt =
     terminalReceiptBody === undefined
       ? undefined
-      : options?.parseTerminalReceipt !== undefined
-        ? options.parseTerminalReceipt(terminalReceiptBody)
-        : attemptReportFromEnvelopeJson(terminalReceiptBody, attempt.taskId);
-  if (terminalReceiptBody !== undefined && report === undefined) {
+      : (options?.parseTerminalReceipt ?? parseTerminalReceiptFallback)(attempt.taskId, terminalReceiptBody);
+  if (terminalReceiptBody !== undefined && parsedReceipt === undefined) {
     return { decision: 'corrupt_receipt' };
   }
+  const report = parsedReceipt?.report;
   if (
     attempt.ownerDeviceId !== undefined &&
     attempt.ownerDeviceId !== attempt.deviceId &&
@@ -306,13 +323,12 @@ export function decideStoredAttempt(
     // attempt row leaves a non-terminal status or null `terminalAt` beside a
     // valid receipt; retrying that winning settlement OR retiring/abandoning
     // the attempt repairs the row to its receipt-backed terminal state while
-    // `ON CONFLICT DO NOTHING` (and retirement) preserves the winning receipt.
+    // preserving the winning receipt's exact cause (never an incoming retry's).
     if ((command.type === 'settle' || command.type === 'retire') && current.phase.phase === 'settled') {
       const status = rowStatusForPhase(current.phase);
       if (attempt.status !== status || attempt.terminalAt === undefined) {
         const cause =
-          options?.installationTerminalCause ??
-          (terminalReceiptBody === undefined ? undefined : receiptTerminalCauseFromEnvelopeJson(terminalReceiptBody));
+          terminalReceiptBody !== undefined ? parsedReceipt?.terminalCause : attempt.terminalCause;
         return {
           decision: 'commit',
           next: current,
@@ -328,4 +344,59 @@ export function decideStoredAttempt(
   const status = rowStatusForPhase(decided.next.phase);
   const terminalCause = settledTerminalCause(decided.next.phase, options?.installationTerminalCause);
   return { decision: 'commit', next: decided.next, status, terminalCause };
+}
+
+/**
+ * Single store-layer guard for `TaskAttemptStore.recordStatus`: checks any
+ * persisted terminal receipt inside the caller's row-locked transaction so
+ * `recordStatus` can never overwrite a receipt-backed or tombstoned task with
+ * a conflicting status or terminal cause.
+ */
+export function decideStoredRecordStatus(
+  attempt: TaskAttempt,
+  terminalReceiptBody: string | undefined,
+  input: {
+    readonly status: TaskAttemptStatus;
+    readonly agentRef: TaskAttempt['agentRef'];
+    readonly terminalCause?: string;
+    readonly parseTerminalReceipt?: TerminalReceiptParser;
+  },
+): StoredRecordStatusDecision {
+  if (
+    attempt.agentRef.agentId !== input.agentRef.agentId ||
+    attempt.agentRef.profileRevision !== input.agentRef.profileRevision
+  ) {
+    return { decision: 'noop' };
+  }
+  if (terminalReceiptBody !== undefined) {
+    if (isTaskRedactionTombstone(terminalReceiptBody)) return { decision: 'noop' };
+    const parsed = (input.parseTerminalReceipt ?? parseTerminalReceiptFallback)(
+      attempt.taskId,
+      terminalReceiptBody,
+    );
+    if (parsed === undefined) return { decision: 'noop' };
+    const phase = reconstructPhase(attempt, parsed.report);
+    const expectedStatus = rowStatusForPhase(phase);
+    if (input.status !== expectedStatus) return { decision: 'noop' };
+    if (attempt.status === expectedStatus && attempt.terminalAt !== undefined) {
+      return { decision: 'noop' };
+    }
+    return {
+      decision: 'commit',
+      status: expectedStatus,
+      terminalCause: settledTerminalCause(phase, parsed.terminalCause),
+    };
+  }
+  if (attempt.cancellation !== undefined) {
+    if (input.status !== 'cancelled' || attempt.status === 'cancelled') return { decision: 'noop' };
+  } else if (['complete', 'failed', 'cancelled'].includes(attempt.status)) {
+    return { decision: 'noop' };
+  } else if (input.status === 'offered' && (attempt.status !== 'offered' || attempt.ownerDeviceId !== undefined)) {
+    return { decision: 'noop' };
+  }
+  return {
+    decision: 'commit',
+    status: input.status,
+    terminalCause: input.terminalCause ?? attempt.terminalCause ?? null,
+  };
 }

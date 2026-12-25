@@ -113,7 +113,15 @@ export function assertTaskContentPresent(taskId: string, body: string): void {
   }
 }
 
-/** True when `stored` holds `proposed` or the tombstone of `proposed`. */
+const ALLOWED_TOMBSTONE_KEYS: readonly string[] = [
+  'byokRedacted',
+  'sha256',
+  'bytes',
+  'type',
+  'reportSha256',
+];
+
+/** True when `stored` holds `proposed` or a valid tombstone of `proposed` (with or without `reportSha256`). */
 export async function sameTaskBody(
   stored: string,
   proposed: string,
@@ -121,7 +129,36 @@ export async function sameTaskBody(
 ): Promise<boolean> {
   if (stored === proposed) return true;
   if (!isTaskRedactionTombstone(stored)) return false;
-  return stored === (await taskRedactionCodec(crypto).tombstone(proposed)).body;
+  const parsed = parseJson(stored);
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  const record = parsed as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_TOMBSTONE_KEYS.includes(key)) return false;
+  }
+  if (record.byokRedacted !== 1) return false;
+  if (typeof record.sha256 !== 'string' || !SHA256.test(record.sha256)) return false;
+  if (typeof record.bytes !== 'number' || !Number.isSafeInteger(record.bytes) || record.bytes < 0) {
+    return false;
+  }
+  const proposedType = envelopeType(proposed);
+  if (record.type !== undefined) {
+    if (typeof record.type !== 'string' || record.type !== proposedType) return false;
+  } else if (proposedType !== undefined) {
+    return false;
+  }
+  const original = new TextEncoder().encode(proposed);
+  if (original.byteLength !== record.bytes) return false;
+  if (record.sha256 !== (await crypto.sha256(original))) return false;
+  if (record.reportSha256 !== undefined) {
+    if (typeof record.reportSha256 !== 'string' || !SHA256.test(record.reportSha256)) return false;
+    const report = attemptReportFromEnvelopeJson(proposed);
+    if (report === undefined) return false;
+    const proposedReportSha256 = await crypto.sha256(
+      new TextEncoder().encode(canonicalReportJson(report)),
+    );
+    if (record.reportSha256 !== proposedReportSha256) return false;
+  }
+  return true;
 }
 
 export function parseTaskRedactionInput(input: { readonly taskIds: readonly string[] }): readonly string[] {

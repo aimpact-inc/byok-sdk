@@ -60,6 +60,7 @@ import type {
   ApprovalTimelineAppendInput,
   ApprovalTimelineTail,
 } from './approval-timeline.js';
+import type { TerminalReceiptParser } from './attempt-report.js';
 import type {
   BlobObservation,
   CloudStores,
@@ -125,7 +126,10 @@ export interface TenantBoundApprovalTimeline {
 export interface TenantBoundDevices {
   get(deviceId: string): Promise<DeviceRecord | undefined>;
   list(): Promise<readonly DeviceRecord[]>;
-  revoke(deviceId: string): Promise<void>;
+  revoke(
+    deviceId: string,
+    options?: { readonly parseTerminalReceipt?: TerminalReceiptParser },
+  ): Promise<void>;
   /** Persist the authenticated device's own capability snapshot. */
   recordCapabilities(input: { readonly harnesses?: readonly StoredHarnessInfo[]; readonly capabilities: readonly string[] }): Promise<DeviceRecord | undefined>;
   readiness(): Promise<TenantReadiness>;
@@ -176,6 +180,7 @@ export interface TenantBoundTaskAttempts {
     readonly status: TaskAttemptStatus;
     readonly agentRef: TaskAttempt['agentRef'];
     readonly terminalCause?: TaskAttempt['terminalCause'];
+    readonly parseTerminalReceipt?: TerminalReceiptParser;
   }): Promise<TaskAttempt | undefined>;
 }
 
@@ -325,7 +330,7 @@ export function tenantStoresFor(principal: Principal, root: CloudRootStores): Te
     devices: {
       get: (deviceId) => cloud.devices.get(tenant, deviceId),
       list: () => cloud.devices.list(tenant),
-      revoke: (deviceId) => cloud.devices.revoke(tenant, deviceId),
+      revoke: (deviceId, options) => cloud.devices.revoke(tenant, deviceId, options),
       recordCapabilities: (input) =>
         principal.kind === 'device'
           ? cloud.devices.recordCapabilities(tenant, {

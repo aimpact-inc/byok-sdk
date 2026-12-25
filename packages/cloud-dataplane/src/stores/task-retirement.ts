@@ -20,6 +20,7 @@ import {
   decideStoredAttempt,
   terminalReceiptKey,
   type TaskAbandonCause,
+  type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { TenantId } from '@byok-sdk/core';
 import type { PoolClient } from 'pg';
@@ -45,6 +46,7 @@ export async function retireDevices(
   deviceIds: readonly string[],
   cause: Extract<TaskAbandonCause, 'device_revoked' | 'device_superseded'>,
   now: string,
+  parseTerminalReceipt?: TerminalReceiptParser,
 ): Promise<void> {
   if (deviceIds.length === 0) return;
   const ids = [...deviceIds].sort();
@@ -71,6 +73,7 @@ export async function retireDevices(
         taskRowToAttempt(row),
         receiptByKey.get(terminalReceiptKey(row.task_id)),
         { type: 'retire', cause },
+        parseTerminalReceipt === undefined ? undefined : { parseTerminalReceipt },
       );
       if (decided.decision === 'commit') {
         taskIds.push(row.task_id);
@@ -106,6 +109,7 @@ export async function abandonTask(
   task: TaskRow,
   cause: TaskAbandonCause,
   now: string,
+  parseTerminalReceipt?: TerminalReceiptParser,
 ): Promise<boolean> {
   const receipt = await client.query<{ readonly body: string }>(
     `SELECT body FROM device_request_receipts
@@ -116,6 +120,7 @@ export async function abandonTask(
     taskRowToAttempt(task),
     receipt.rows[0]?.body,
     { type: 'retire', cause },
+    parseTerminalReceipt === undefined ? undefined : { parseTerminalReceipt },
   );
   if (decided.decision !== 'commit') return false;
   await client.query(

@@ -48,6 +48,7 @@ import type {
 } from '@byok-sdk/core';
 import type { ActivityStore } from '../activity.js';
 import type { ApprovalTimelineStore } from '../approval-timeline.js';
+import type { TerminalReceiptParser } from '../attempt-report.js';
 
 // ---------------------------------------------------------------------------
 // Store-layer record shapes (plain IDs, flags, digests, and JSON data)
@@ -198,6 +199,8 @@ export interface DeviceRegistration {
    * superseded and the value is not read.
    */
   readonly expectedDeviceDigest: string | null;
+  /** Optional authoritative wire-layer parser for stored terminal receipts during machine supersession. */
+  readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 
 /**
@@ -284,7 +287,11 @@ export interface DeviceDirectory {
    * superseded id's presence and nonces then expire by TTL, and its dedup
    * entries stay until that id is revoked or its tenant is erased.
    */
-  revoke(tenant: TenantId, deviceId: string): Promise<void>;
+  revoke(
+    tenant: TenantId,
+    deviceId: string,
+    options?: { readonly parseTerminalReceipt?: TerminalReceiptParser },
+  ): Promise<void>;
   list(tenant: TenantId): Promise<readonly DeviceRecord[]>;
   /** Set-wise tenant observation. `revokedDeviceCount` is structurally 0 — a revoked device has no row to count. */
   readiness(tenant: TenantId, presence: PresenceStore): Promise<TenantReadiness>;
@@ -349,6 +356,8 @@ export interface PairingEnrollmentInput {
   readonly machineId?: string;
   /** The `PairRequest` fence, as {@link DeviceRegistration.expectedDeviceDigest}. Never part of the completion binding. */
   readonly expectedDeviceDigest: string | null;
+  /** Optional authoritative wire-layer parser for stored terminal receipts during machine supersession. */
+  readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 
 /**
@@ -631,14 +640,14 @@ export type TaskAttemptCommandInput =
       readonly executor: string;
       readonly capabilities?: StoredRuntimeCapabilities;
       /** Optional authoritative wire-layer validator for stored terminal receipts. */
-      readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
+      readonly parseTerminalReceipt?: TerminalReceiptParser;
     }
   | {
       readonly taskId: string;
       readonly type: 'start';
       readonly by: string;
       /** Optional authoritative wire-layer validator for stored terminal receipts. */
-      readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
+      readonly parseTerminalReceipt?: TerminalReceiptParser;
     }
   | {
       readonly taskId: string;
@@ -651,7 +660,7 @@ export type TaskAttemptCommandInput =
       /** Optional wire terminal reason/code persisted in `terminal_cause` on installation settlement. */
       readonly terminalCause?: string;
       /** Optional authoritative wire-layer validator for stored terminal receipts. */
-      readonly parseTerminalReceipt?: (body: string) => AttemptReport | undefined;
+      readonly parseTerminalReceipt?: TerminalReceiptParser;
       /** Optional SHA-256 digest of `terminalReceiptBody` for redacted tombstone comparison. */
       readonly terminalBodySha256?: string;
       /** Optional SHA-256 digest of the canonical `report` for redacted tombstone comparison. */
@@ -785,6 +794,7 @@ export interface TaskAttemptStore {
       readonly status: TaskAttemptStatus;
       readonly agentRef: StoreAgentRef;
       readonly terminalCause?: string;
+      readonly parseTerminalReceipt?: TerminalReceiptParser;
     },
   ): Promise<TaskAttempt | undefined>;
 }
@@ -800,6 +810,8 @@ export interface TaskCancellationRequest {
    */
   readonly ifUnclaimed?: true;
   readonly materialize: (seq: number, messageId: string) => MailboxBody | Promise<MailboxBody>;
+  /** Optional authoritative wire-layer validator for stored terminal receipts. */
+  readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 
 export interface TaskCancellationMutation {
@@ -813,6 +825,8 @@ export interface TaskCancellationMutation {
 export interface TaskAbandonRequest {
   readonly taskId: string;
   readonly cause: TaskAbandonCause;
+  /** Optional authoritative wire-layer validator for stored terminal receipts. */
+  readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 
 /**

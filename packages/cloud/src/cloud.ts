@@ -191,7 +191,7 @@ import type {
   TaskAttemptListQuery,
   TaskAttemptPage,
 } from './stores/ports.js';
-import { type DeviceTerminal, type TerminalResult } from './terminal-result.js';
+import { parseCanonicalTerminalReceipt, type DeviceTerminal, type TerminalResult } from './terminal-result.js';
 import type { MailboxWake } from './mailbox-wake.js';
 import {
   type TaskRedactionResult,
@@ -832,6 +832,7 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
     crypto: options.crypto,
     clock: options.clock,
     tokenSigner: options.tokenSigner,
+    parseTerminalReceipt: parseCanonicalTerminalReceipt,
     ...(options.accessTokenTtlSeconds !== undefined
       ? { accessTokenTtlSeconds: options.accessTokenTtlSeconds }
       : {}),

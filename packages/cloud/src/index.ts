@@ -168,9 +168,16 @@ export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope } from './inbound.js';
 export {
   attemptReportFromEnvelopeJson,
   decideStoredAttempt,
+  decideStoredRecordStatus,
   terminalReceiptKey,
 } from './attempt-transition.js';
-export type { DecideStoredAttemptOptions, StoredAttemptDecision } from './attempt-transition.js';
+export type {
+  DecideStoredAttemptOptions,
+  ParsedTerminalReceipt,
+  StoredAttemptDecision,
+  StoredRecordStatusDecision,
+  TerminalReceiptParser,
+} from './attempt-transition.js';
 export type {
   ByokCloudObserver,
   InboundCommitted,
@@ -181,7 +188,7 @@ export type {
 } from './inbound.js';
 
 // Typed terminal read model (the receipt `readTerminalReceipt` hands back raw)
-export { projectTerminalResult } from './terminal-result.js';
+export { parseCanonicalTerminalReceipt, projectTerminalResult } from './terminal-result.js';
 export type { TerminalResult } from './terminal-result.js';
 
 // Tenant facade (layer 2 of §12.6.2)

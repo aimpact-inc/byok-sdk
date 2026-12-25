@@ -5,6 +5,7 @@ import { materializeEnvelope } from './enqueue.js';
 import { ByokCloudError } from '../errors.js';
 import { isTaskRedactionTombstone } from '../task-redaction.js';
 import { tenantStoresFor, type CloudRootStores } from '../tenant-stores.js';
+import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 
 interface Dependencies {
   root: CloudRootStores;
@@ -24,6 +25,7 @@ export function createTaskCancellationApi({ root, controlPlane, options }: Depen
         proposedMessageId,
         ...(reason === undefined ? {} : { reason }),
         ...(cancelOptions?.ifUnclaimed === true ? { ifUnclaimed: true as const } : {}),
+        parseTerminalReceipt: parseCanonicalTerminalReceipt,
         materialize: async (seq, messageId) => {
           const envelope = createEnvelope('task.cancel', reason === undefined ? {} : { reason }, {
             id: messageId,

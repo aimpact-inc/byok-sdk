@@ -1540,6 +1540,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	PairingEnrollment	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	PairingEnrollmentInput	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	PairingEnrollmentResult	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	ParsedTerminalReceipt	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	PendingApproval	interface	host	byok_host::runs::PendingApproval	all	-	new shape	-	host pending approval struct
 @byok-sdk/cloud	PreparedTruthWrite	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	ProofReceiptCollectExpiredInput	interface	store	-	-	-	internal	-	-
@@ -1571,6 +1572,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	SteerRejectedError	class	host	-	-	-	internal	-	-
 @byok-sdk/cloud	SteerRejectionCode	type	host	-	-	-	internal	-	-
 @byok-sdk/cloud	StoredAttemptDecision	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	StoredRecordStatusDecision	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_ABANDON_CAUSES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_ATTEMPT_ACTIVE_STATUSES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_ATTEMPT_STATUSES	const	store	-	-	-	internal	-	-
@@ -1633,6 +1635,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	TenantBoundTaskAttempts	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TenantId	type	kernel	byok_kernel::TenantId	all	-	rename	salesko	proof: same non-empty branded tenant identifier
 @byok-sdk/cloud	TenantStores	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TerminalReceiptParser	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TerminalResult	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	TextActivityTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	TimelineEvent	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
@@ -1689,6 +1692,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	createTimelineState	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	createWebCrypto	function	store	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/cloud	decideStoredAttempt	function	store	-	-	-	internal	-	-
+@byok-sdk/cloud	decideStoredRecordStatus	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	declares	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	extractBearerToken	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	foldApprovalObservation	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
@@ -1702,6 +1706,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	isTenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	-	validated via TenantId::new
 @byok-sdk/cloud	isTruthCommitError	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	parseApprovalObservations	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/cloud	parseCanonicalTerminalReceipt	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	parseRecordedWriteResult	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	pendingApproval	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	pendingApprovalObservation	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510

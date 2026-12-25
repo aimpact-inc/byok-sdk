@@ -21,8 +21,7 @@ export { PostgresAgentMessageDraftStore } from './agent-message-draft.js';
  *   option, with NO table: a per-request Postgres write would cost more than
  *   the flood it refuses (`rate-limiter.ts`).
  */
-import type { CloudStores } from '@byok-sdk/cloud';
-import type { CloudCrypto } from '@byok-sdk/cloud';
+import type { CloudCrypto, CloudStores, TerminalReceiptParser } from '@byok-sdk/cloud';
 import type { Clock } from '@byok-sdk/core';
 import type { ByokPool } from '../pool.js';
 import { assertByokPool } from '../pool-brand.js';
@@ -126,6 +125,12 @@ export interface PostgresCloudStoreOptions {
    * in the retirement transaction.
    */
   readonly e2eeMember?: boolean;
+  /**
+   * Optional wire-layer parser for stored terminal receipts (such as
+   * `@byok-sdk/cloud`'s `parseCanonicalTerminalReceipt`) used when direct store
+   * callers omit a per-call parser.
+   */
+  readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 
 /**
@@ -140,11 +145,11 @@ export interface PostgresCloudStoreOptions {
 export async function createPostgresCloudStores(
   options: PostgresCloudStoreOptions,
 ): Promise<PostgresCloudStores> {
-  const { pool, clock, crypto } = options;
+  const { pool, clock, crypto, parseTerminalReceipt } = options;
   assertByokPool(pool, 'createPostgresCloudStores');
   await assertStoreEpoch(pool);
-  const devices = new PostgresDeviceDirectory(pool, clock);
-  const pairing = new PostgresPairingCodeStore(pool, clock);
+  const devices = new PostgresDeviceDirectory(pool, clock, parseTerminalReceipt);
+  const pairing = new PostgresPairingCodeStore(pool, clock, parseTerminalReceipt);
   return {
     activity: new PostgresActivityStore(pool, clock),
     approvals: new PostgresApprovalTimelineStore(pool, clock),
@@ -156,8 +161,8 @@ export async function createPostgresCloudStores(
     pairing: { redeemAndRegister: pairing.redeemAndRegister.bind(pairing) },
     nonces: new PostgresNonceStore(pool, clock, crypto),
     dedup: new PostgresInboundDedupStore(pool),
-    tasks: new PostgresTaskAttemptStore(pool, clock),
-    cancellations: new PostgresTaskCancellationStore(pool, clock),
+    tasks: new PostgresTaskAttemptStore(pool, clock, parseTerminalReceipt),
+    cancellations: new PostgresTaskCancellationStore(pool, clock, parseTerminalReceipt),
     receipts: new PostgresRequestReceiptStore(pool, clock),
     steerRefusals: new PostgresTaskSteerRefusalStore(pool, clock),
     egress: new PostgresAgentEgressStore(pool, clock),

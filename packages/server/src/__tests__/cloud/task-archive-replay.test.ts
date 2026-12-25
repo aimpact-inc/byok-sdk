@@ -89,6 +89,65 @@ describe('replays across the terminal-task archive', () => {
     expect(await send(claim)).toEqual({ outcome: 'rejected', reason: 'claim_offer_mismatch' });
   });
 
+  it('replays an exact unclaimed recovery report against a pre-D1 archive tombstone without reportSha256', async () => {
+    const h = createHarness();
+    const { deviceId } = await h.pairDevice(TENANT_A);
+    await grantAgentHome(h, TENANT_A, deviceId);
+    const stores = tenantStoresFor({ kind: 'device', tenantId: TENANT_A, productId: 'test-product', deviceId },
+      { core: h.core, cloud: h.stores, mailboxWake: h.mailboxWake });
+    const offer = await h.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload() });
+    const recovery = createEnvelope('task.fail', {
+      reason: 'daemon_interrupted',
+      retryable: false,
+      agentRef: TEST_AGENT_REF,
+      recovery: { kind: 'daemon_interrupted', offerId: offer.envelope.id },
+    }, { taskId: offer.taskId });
+    const recoveryBody = encodeEnvelope(recovery);
+    const recoveryBytes = new TextEncoder().encode(recoveryBody);
+    const baseTerminalTombstone = JSON.stringify({
+      byokRedacted: 1,
+      sha256: await h.crypto.sha256(recoveryBytes),
+      bytes: recoveryBytes.byteLength,
+      type: 'task.fail',
+    });
+    const offerTombstone = (await taskRedactionCodec(h.crypto).tombstone(encodeEnvelope(offer.envelope))).body;
+    await h.stores.tasks.recordStatus(TENANT_A, {
+      taskId: offer.taskId,
+      status: 'failed',
+      agentRef: TEST_AGENT_REF,
+      terminalCause: 'daemon_interrupted',
+    });
+    await h.stores.receipts.record(TENANT_A, { key: terminalReceiptKey(offer.taskId), body: baseTerminalTombstone });
+    const archivedStores = {
+      ...stores,
+      tasks: {
+        ...stores.tasks,
+        get: async (taskId: string) => {
+          const attempt = await stores.tasks.get(taskId);
+          return attempt === undefined ? undefined : { ...attempt, archivedAt: h.clock.now().toISOString() };
+        },
+      },
+      receipts: {
+        ...stores.receipts,
+        get: async (key: string) => {
+          if (key === `task-offer:${offer.envelope.id}`) {
+            const receipt = await stores.receipts.get(key);
+            return receipt === undefined ? undefined : { ...receipt, body: offerTombstone };
+          }
+          return stores.receipts.get(key);
+        },
+      },
+    };
+    // Exact replay (even with dedup absent) matches `sameTaskBody` and `decideRedactedAttempt`.
+    expect(await handleInboundEnvelope(archivedStores, deviceId, recovery)).toEqual({ outcome: 'accepted' });
+    // Different envelope id/bytes still fails closed.
+    const modified = createEnvelope('task.fail', recovery.payload, { taskId: offer.taskId });
+    expect(await handleInboundEnvelope(archivedStores, deviceId, modified)).toEqual({
+      outcome: 'rejected',
+      reason: 'recovery_offer_mismatch',
+    });
+  });
+
   it.each([
     ['task.claim', 'missing', false, 'h1', 'claim_offer_mismatch'],
     ['task.claim', 'missing', false, undefined, 'claim_offer_mismatch'],

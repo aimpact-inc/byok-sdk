@@ -1,5 +1,6 @@
 import {
   decodeEnvelope,
+  encodeEnvelope,
   type AgentRef,
   type BlobRef,
   type ClaimedExecutor,
@@ -15,6 +16,7 @@ import {
   readDeclineCode,
   readTaskFailure,
 } from '@byok-sdk/protocol';
+import { attemptReportFromEnvelopeJson, type ParsedTerminalReceipt } from './attempt-report.js';
 import { ByokCloudError } from './errors.js';
 import { assertTaskContentPresent } from './task-redaction.js';
 import type { RequestReceipt } from './stores/ports.js';
@@ -42,6 +44,44 @@ export function readDeviceTerminalReceipt(taskId: string, receipt: RequestReceip
     throw new ByokCloudError('terminal_receipt_unreadable', 'Device terminal receipt identity or type is invalid.');
   }
   return { envelope: envelope as DeviceTerminal['envelope'], recordedAt: receipt.recordedAt };
+}
+
+function terminalCauseOfDeviceTerminal(
+  envelope: DeviceTerminal['envelope'],
+): string | undefined {
+  if (envelope.type === 'task.complete') return undefined;
+  if (envelope.payload.sealed === undefined) return envelope.payload.reason;
+  return envelope.type === 'task.decline' ? envelope.payload.code : undefined;
+}
+
+/**
+ * Authoritative wire-layer validator and parser for stored terminal receipts.
+ * Uses `@byok-sdk/protocol`'s `decodeEnvelope` and `encodeEnvelope` so `store`
+ * modules never import `@byok-sdk/protocol` while rejecting non-canonical JSON,
+ * unsupported wire versions, and malformed terminal payloads across inbound,
+ * cancellation, abandonment, and device retirement paths.
+ */
+export function parseCanonicalTerminalReceipt(
+  taskId: string,
+  body: string,
+): ParsedTerminalReceipt | undefined {
+  let envelope: Envelope;
+  try {
+    envelope = decodeEnvelope(body);
+  } catch {
+    return undefined;
+  }
+  if (
+    !(DEVICE_TERMINAL_TYPES as readonly string[]).includes(envelope.type) ||
+    envelope.task_id !== taskId ||
+    encodeEnvelope(envelope) !== body
+  ) {
+    return undefined;
+  }
+  const report = attemptReportFromEnvelopeJson(body, taskId);
+  if (report === undefined) return undefined;
+  const terminalCause = terminalCauseOfDeviceTerminal(envelope as DeviceTerminal['envelope']);
+  return terminalCause === undefined ? { report } : { report, terminalCause };
 }
 
 /**

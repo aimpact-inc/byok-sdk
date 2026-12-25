@@ -10,6 +10,8 @@ import type { TenantId } from '@byok-sdk/core';
 import { createEnvelope, encodeEnvelope, PROTOCOL_VERSION, type Envelope } from '@byok-sdk/protocol';
 import { describe, expect, it } from 'vitest';
 import { handleInboundEnvelope, terminalReceiptKey } from '../../../../cloud/src/inbound';
+import { attemptReportFromEnvelopeJson } from '../../../../cloud/src/attempt-report';
+import { isCloudError } from '../../../../cloud/src/errors';
 import { tenantStoresFor, type TenantStores } from '../../../../cloud/src/tenant-stores';
 import { TENANT_A, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload, TEST_HARNESSES } from './support/harness';
 
@@ -483,6 +485,70 @@ describe('inbound lifecycle recovery', () => {
       terminalCause: 'boom',
       terminalAt: expect.any(String),
     });
+
+    // Receipt-backed repair preserves the winning receipt's exact cause (including
+    // absence of a reason), never substituting a retry envelope's reason.
+    for (const [winningReason, expectedCause] of [
+      ['winner', 'winner'],
+      [undefined, undefined],
+    ] as const) {
+      const cancelled = await offeredTask();
+      await handleInboundEnvelope(cancelled.stores, cancelled.device.deviceId, claim(cancelled.taskId, cancelled.device.deviceId));
+      const winningCancel = createEnvelope(
+        'task.cancelled',
+        {
+          ...(winningReason === undefined ? {} : { reason: winningReason }),
+          agentRef: TEST_AGENT_REF,
+          executor: EXECUTOR,
+        },
+        { taskId: cancelled.taskId },
+      );
+      await cancelled.stores.receipts.record({
+        key: terminalReceiptKey(cancelled.taskId),
+        body: encodeEnvelope(winningCancel),
+      });
+      const retryCancel = createEnvelope(
+        'task.cancelled',
+        { reason: 'retry-must-not-win', agentRef: TEST_AGENT_REF, executor: EXECUTOR },
+        { taskId: cancelled.taskId },
+      );
+      await expect(
+        handleInboundEnvelope(cancelled.stores, cancelled.device.deviceId, retryCancel),
+      ).resolves.toEqual({ outcome: 'accepted' });
+      const repaired = await cancelled.harness.cloud.readTaskAttempt(TENANT_A, cancelled.taskId);
+      expect(repaired?.status).toBe('cancelled');
+      expect(repaired?.terminalAt).toEqual(expect.any(String));
+      expect(repaired?.terminalCause).toBe(expectedCause);
+    }
+
+    // Unsupported wire major or non-canonical JSON receipts fail closed on
+    // cancel, abandon, and device revocation alike.
+    const futureEnvelope = {
+      ...complete('task-version-check'),
+      v: PROTOCOL_VERSION + 1,
+    };
+    expect(attemptReportFromEnvelopeJson(`${JSON.stringify(futureEnvelope)}\n`, 'task-version-check')).toBeUndefined();
+    for (const [kind, makeBadBody] of [
+      ['unsupported-version', (id: string) => `${JSON.stringify({ ...complete(id), v: PROTOCOL_VERSION + 1 })}\n`],
+      ['non-canonical-json', (id: string) => ` ${encodeEnvelope(complete(id))}`],
+    ] as const) {
+      const target = await offeredTask();
+      await handleInboundEnvelope(target.stores, target.device.deviceId, claim(target.taskId, target.device.deviceId));
+      await target.stores.receipts.record({
+        key: terminalReceiptKey(target.taskId),
+        body: makeBadBody(target.taskId),
+      });
+      await expect(target.harness.cloud.cancelTask(TENANT_A, target.taskId, `cancel-${kind}`)).rejects.toSatisfy(
+        (error: unknown) => isCloudError(error, 'task_already_settled'),
+      );
+      const afterAbandon = await target.harness.cloud.abandonTask(TENANT_A, target.taskId, 'operator');
+      expect(afterAbandon.status).toBe('claimed');
+      expect(afterAbandon.terminalAt).toBeUndefined();
+      await target.harness.cloud.revokeDevice(TENANT_A, target.device.deviceId);
+      const afterRevoke = await target.harness.cloud.readTaskAttempt(TENANT_A, target.taskId);
+      expect(afterRevoke?.status).toBe('claimed');
+      expect(afterRevoke?.terminalAt).toBeUndefined();
+    }
 
     let dedupCalls = 0;
     let receiptCalls = 0;

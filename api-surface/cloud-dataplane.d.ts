@@ -494,16 +494,18 @@ export declare class PostgresDeviceAssertionReplayAuthority implements DeviceAss
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/devices.d.ts ====
 import { type Clock, type PresenceStore, type TenantId, type TenantReadiness } from '@byok-sdk/core';
-import type { DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult } from '@byok-sdk/cloud';
+import type { DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult, TerminalReceiptParser } from '@byok-sdk/cloud';
 import type { ByokPool } from '../pool.js';
 // support
 type DeviceHarnessList = NonNullable<DeviceRecord['harnesses']>;
 export declare class PostgresDeviceDirectory implements DeviceDirectory {
     #private;
-    constructor(pool: ByokPool, clock: Clock);
+    constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
     register(tenant: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult>;
     get(tenant: TenantId, deviceId: string): Promise<DeviceRecord | undefined>;
-    revoke(tenant: TenantId, deviceId: string): Promise<void>;
+    revoke(tenant: TenantId, deviceId: string, options?: {
+        readonly parseTerminalReceipt?: TerminalReceiptParser;
+    }): Promise<void>;
     recordCapabilities(tenant: TenantId, input: {
         readonly deviceId: string;
         readonly harnesses?: DeviceHarnessList;
@@ -560,8 +562,7 @@ export declare class PostgresE2eeMemberStore implements E2eeMemberStore {
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/index.d.ts ====
 export { PostgresAgentMessageDraftStore } from './agent-message-draft.js';
-import type { CloudStores } from '@byok-sdk/cloud';
-import type { CloudCrypto } from '@byok-sdk/cloud';
+import type { CloudCrypto, CloudStores, TerminalReceiptParser } from '@byok-sdk/cloud';
 import type { Clock } from '@byok-sdk/core';
 import type { ByokPool } from '../pool.js';
 import { type R2BlobStoreOptions } from './r2-blobs.js';
@@ -597,6 +598,7 @@ export interface PostgresCloudStoreOptions {
     readonly objectStorage: PostgresObjectStorageOptions;
     readonly rateLimit: PostgresRateLimitOptions;
     readonly e2eeMember?: boolean;
+    readonly parseTerminalReceipt?: TerminalReceiptParser;
 }
 export declare function createPostgresCloudStores(options: PostgresCloudStoreOptions): Promise<PostgresCloudStores>;
 // ==== @byok-sdk/cloud-dataplane dist/stores/nonces.d.ts ====
@@ -616,11 +618,11 @@ export declare class PostgresNonceStore implements NonceStore {
 // ==== @byok-sdk/cloud-dataplane dist/stores/pairing-codes.d.ts ====
 import { type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/core';
 import type { Clock, TenantId } from '@byok-sdk/core';
-import type { PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollmentInput, PairingEnrollmentResult } from '@byok-sdk/cloud';
+import type { PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollmentInput, PairingEnrollmentResult, TerminalReceiptParser } from '@byok-sdk/cloud';
 import type { ByokPool } from '../pool.js';
 export declare class PostgresPairingCodeStore implements PairingCodeStore {
     #private;
-    constructor(pool: ByokPool, clock: Clock);
+    constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
     collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
     issue(tenant: TenantId, input: PairingCodeIssueInput): Promise<PairingCodeInfo>;
     redeemAndRegister(input: PairingEnrollmentInput): Promise<PairingEnrollmentResult>;
@@ -807,7 +809,7 @@ export declare class PostgresStoreEpochUnsupportedError extends Error {
     constructor(foundEpoch: number | undefined);
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/task-attempts.d.ts ====
-import { type AgentMessageAdmission, type TaskAttempt, type TaskAttemptCommandInput, type TaskAttemptCommandResult, type TaskAttemptCounts, type TaskAttemptListQuery, type TaskAttemptPage, type TaskAttemptStatus, type TaskAttemptStore } from '@byok-sdk/cloud';
+import { type AgentMessageAdmission, type TaskAttempt, type TaskAttemptCommandInput, type TaskAttemptCommandResult, type TaskAttemptCounts, type TaskAttemptListQuery, type TaskAttemptPage, type TaskAttemptStatus, type TaskAttemptStore, type TerminalReceiptParser } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { ByokPool } from '../pool.js';
 // support
@@ -818,7 +820,7 @@ type StoredClaimedExecutor = NonNullable<TaskAttempt['claimedExecutor']>;
 type StoredRuntimeCapabilities = NonNullable<TaskAttempt['claimedRuntimeCapabilities']>;
 export declare class PostgresTaskAttemptStore implements TaskAttemptStore {
     #private;
-    constructor(pool: ByokPool, clock: Clock);
+    constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
     reserveAgentOffer(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;
@@ -870,15 +872,16 @@ export declare class PostgresTaskAttemptStore implements TaskAttemptStore {
         readonly status: TaskAttemptStatus;
         readonly agentRef: StoreAgentRef;
         readonly terminalCause?: string;
+        readonly parseTerminalReceipt?: TerminalReceiptParser;
     }): Promise<TaskAttempt | undefined>;
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/task-cancellations.d.ts ====
-import { type TaskAbandonRequest, type TaskAttempt, type TaskCancellationMutation, type TaskCancellationRequest, type TaskCancellationStore } from '@byok-sdk/cloud';
+import { type TaskAbandonRequest, type TaskAttempt, type TaskCancellationMutation, type TaskCancellationRequest, type TaskCancellationStore, type TerminalReceiptParser } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { ByokPool } from '../pool.js';
 export declare class PostgresTaskCancellationStore implements TaskCancellationStore {
     #private;
-    constructor(pool: ByokPool, clock: Clock);
+    constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
     request(tenant: TenantId, input: TaskCancellationRequest): Promise<TaskCancellationMutation | undefined>;
     abandon(tenant: TenantId, input: TaskAbandonRequest): Promise<TaskAttempt | undefined>;
 }

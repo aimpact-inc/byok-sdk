@@ -11,7 +11,7 @@ import { fullCapabilityDeclaration } from '../../../../cloud/src/capabilities';
 import { createByokCloud, type ByokCloud } from '../../../../cloud/src/cloud';
 import { isCloudError } from '../../../../cloud/src/errors';
 import { createMutableClock, type TenantId } from '@byok-sdk/core';
-import { createEnvelope, type Envelope } from '@byok-sdk/protocol';
+import { createEnvelope, encodeEnvelope, type Envelope } from '@byok-sdk/protocol';
 import { describe, expect, it } from 'vitest';
 import { createSqliteByokCloud } from './support/sqlite-cloud';
 import {
@@ -250,6 +250,25 @@ describe('task redaction codec', () => {
     await expect(sameTaskBody(tombstone, body, crypto)).resolves.toBe(true);
     await expect(sameTaskBody(tombstone, `${body} `, crypto)).resolves.toBe(false);
     await expect(sameTaskBody(body, `${body} `, crypto)).resolves.toBe(false);
+
+    // Pre-D1 base-format tombstones (without `reportSha256`) still match exact
+    // canonical terminal bodies while rejecting modified envelopes.
+    const terminalBody = encodeEnvelope(complete('task-legacy-tombstone'));
+    const terminalBytes = new TextEncoder().encode(terminalBody);
+    const legacyTombstone = JSON.stringify({
+      byokRedacted: 1,
+      sha256: await crypto.sha256(terminalBytes),
+      bytes: terminalBytes.byteLength,
+      type: 'task.complete',
+    });
+    await expect(sameTaskBody(legacyTombstone, terminalBody, crypto)).resolves.toBe(true);
+    const differentTerminal = encodeEnvelope(createEnvelope('task.complete', {
+      agentRef: AGENT_REF,
+      sessionRef: 'session-1',
+      summary: 'modified',
+      executor: CODEX_EXECUTOR,
+    }, { taskId: 'task-legacy-tombstone' }));
+    await expect(sameTaskBody(legacyTombstone, differentTerminal, crypto)).resolves.toBe(false);
   });
 
   it('finds the hash of every BlobRef in a body', () => {
@@ -370,10 +389,10 @@ describe('ByokCloud.redactTasks', () => {
     // completion replays while a completion with a different summary is refused.
     await fixture.cloud.submitAgentExecution(TENANT_A, executionInput('task-tombstone', device.deviceId));
     await fixture.send(device, createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: AGENT_REF, executor: CODEX_EXECUTOR }, { taskId: 'task-tombstone' }));
-    const originalBody = JSON.stringify(complete('task-tombstone'));
+    const originalBody = encodeEnvelope(complete('task-tombstone'));
     const realTombstone = await codec.tombstone(originalBody);
-    await fixture.base.stores.receipts.record(TENANT_A, { key: 'task:task-tombstone:terminal', body: realTombstone.body });
     await fixture.base.stores.tasks.recordStatus(TENANT_A, { taskId: 'task-tombstone', status: 'complete', agentRef: AGENT_REF });
+    await fixture.base.stores.receipts.record(TENANT_A, { key: 'task:task-tombstone:terminal', body: realTombstone.body });
     expect(await fixture.send(device, complete('task-tombstone'))).toMatchObject({ status: 200, body: { accepted: 1 } });
     const changedSummary = createEnvelope('task.complete', {
       agentRef: AGENT_REF,
@@ -383,6 +402,19 @@ describe('ByokCloud.redactTasks', () => {
       executor: CODEX_EXECUTOR,
     }, { taskId: 'task-tombstone' });
     expect(await fixture.send(device, changedSummary)).toMatchObject({
+      status: 200,
+      body: { accepted: 0, rejected: 1, outcomes: [{ outcome: 'rejected', reason: 'state_conflict' }] },
+    });
+
+    // A malformed tombstone carrying neither `reportSha256` nor `sha256` fails closed.
+    await fixture.cloud.submitAgentExecution(TENANT_A, executionInput('task-bad-tombstone', device.deviceId));
+    await fixture.send(device, createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: AGENT_REF, executor: CODEX_EXECUTOR }, { taskId: 'task-bad-tombstone' }));
+    await fixture.base.stores.tasks.recordStatus(TENANT_A, { taskId: 'task-bad-tombstone', status: 'complete', agentRef: AGENT_REF });
+    await fixture.base.stores.receipts.record(TENANT_A, {
+      key: 'task:task-bad-tombstone:terminal',
+      body: JSON.stringify({ byokRedacted: 1, type: 'task.complete' }),
+    });
+    expect(await fixture.send(device, complete('task-bad-tombstone'))).toMatchObject({
       status: 200,
       body: { accepted: 0, rejected: 1, outcomes: [{ outcome: 'rejected', reason: 'state_conflict' }] },
     });

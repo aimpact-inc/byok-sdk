@@ -8,6 +8,27 @@
  */
 import type { AttemptReport } from '@byok-sdk/core';
 
+/** Current wire major, pinned to `@byok-sdk/protocol`'s `PROTOCOL_VERSION` by unit tests. */
+const SUPPORTED_WIRE_MAJOR = 9;
+const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/u;
+const ISO_DATETIME_OFFSET_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
+
+/** Parsed canonical terminal receipt evidence consumed by `decideStoredAttempt`. */
+export interface ParsedTerminalReceipt {
+  readonly report: AttemptReport;
+  readonly terminalCause?: string;
+}
+
+/**
+ * Wire-layer parser injected by `cloud.host` into store transitions so `store`
+ * never imports `@byok-sdk/protocol` while still enforcing exact canonical
+ * `decodeEnvelope`/`encodeEnvelope` receipt validity.
+ */
+export type TerminalReceiptParser = (
+  taskId: string,
+  body: string,
+) => ParsedTerminalReceipt | undefined;
+
 /** Receipt key a task's terminal is recorded under. */
 export function terminalReceiptKey(taskId: string): string {
   return `task:${taskId}:terminal`;
@@ -58,9 +79,16 @@ function parseEnvelopeRecord(
     readonly task_id?: unknown;
     readonly payload?: unknown;
   };
-  if (typeof envelope.v !== 'number' || !Number.isInteger(envelope.v) || envelope.v < 1) return undefined;
-  if (typeof envelope.id !== 'string' || envelope.id.length === 0) return undefined;
-  if (typeof envelope.ts !== 'string' || envelope.ts.length === 0) return undefined;
+  if (envelope.v !== SUPPORTED_WIRE_MAJOR) return undefined;
+  if (typeof envelope.id !== 'string' || !UUID_RE.test(envelope.id)) return undefined;
+  if (
+    typeof envelope.ts !== 'string' ||
+    !ISO_DATETIME_OFFSET_RE.test(envelope.ts) ||
+    Number.isNaN(Date.parse(envelope.ts))
+  ) {
+    return undefined;
+  }
+  if (body !== `${JSON.stringify(parsed)}\n`) return undefined;
   if (typeof envelope.type !== 'string') return undefined;
   if (typeof envelope.task_id !== 'string' || envelope.task_id.length === 0) return undefined;
   if (expectedTaskId !== undefined && envelope.task_id !== expectedTaskId) return undefined;
@@ -171,8 +199,11 @@ export function attemptReportFromEnvelopeJson(body: string, expectedTaskId?: str
  * Extracts the persisted `terminal_cause` column value from a stored terminal
  * envelope JSON string, matching `inbound.ts`'s `terminalCauseOf`.
  */
-export function receiptTerminalCauseFromEnvelopeJson(body: string): string | undefined {
-  const envelope = parseEnvelopeRecord(body);
+export function receiptTerminalCauseFromEnvelopeJson(
+  body: string,
+  expectedTaskId?: string,
+): string | undefined {
+  const envelope = parseEnvelopeRecord(body, expectedTaskId);
   if (envelope === undefined) return undefined;
   const { type, payload } = envelope;
   if (type === 'task.complete') return undefined;
@@ -180,4 +211,15 @@ export function receiptTerminalCauseFromEnvelopeJson(body: string): string | und
     return typeof payload.reason === 'string' ? payload.reason : undefined;
   }
   return type === 'task.decline' && typeof payload.code === 'string' ? payload.code : undefined;
+}
+
+/** Store-layer fallback parser when a caller does not inject `parseCanonicalTerminalReceipt`. */
+export function parseTerminalReceiptFallback(
+  taskId: string,
+  body: string,
+): ParsedTerminalReceipt | undefined {
+  const report = attemptReportFromEnvelopeJson(body, taskId);
+  if (report === undefined) return undefined;
+  const terminalCause = receiptTerminalCauseFromEnvelopeJson(body, taskId);
+  return terminalCause === undefined ? { report } : { report, terminalCause };
 }

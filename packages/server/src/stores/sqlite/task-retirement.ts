@@ -3,6 +3,7 @@ import {
   decideStoredAttempt,
   type TaskAbandonCause,
   type TaskAttempt,
+  type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { MailboxStreamCloseCause, TenantId } from '@byok-sdk/core';
 import type { DatabaseSync } from 'node:sqlite';
@@ -67,9 +68,15 @@ function retireAttemptIfOpen(
   attempt: TaskAttempt,
   cause: TaskAbandonCause,
   now: string,
+  parseTerminalReceipt?: TerminalReceiptParser,
 ): boolean {
   const receiptBody = readTerminalReceiptBody(db, tenant, attempt.taskId);
-  const decided = decideStoredAttempt(attempt, receiptBody, { type: 'retire', cause });
+  const decided = decideStoredAttempt(
+    attempt,
+    receiptBody,
+    { type: 'retire', cause },
+    parseTerminalReceipt === undefined ? undefined : { parseTerminalReceipt },
+  );
   if (decided.decision !== 'commit') return false;
   db.prepare(
     `UPDATE task_attempt SET status = ?, terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
@@ -86,6 +93,7 @@ export function retireDevice(
   deviceId: string,
   cause: Extract<TaskAbandonCause, 'device_revoked' | 'device_superseded'>,
   now: string,
+  parseTerminalReceipt?: TerminalReceiptParser,
 ): void {
   const candidates = db.prepare(
     `SELECT task_id FROM task_attempt
@@ -94,7 +102,7 @@ export function retireDevice(
   ).all(tenant, ...TASK_ATTEMPT_UNFINISHED_STATUSES, deviceId, deviceId) as unknown as { task_id: string }[];
   for (const { task_id: taskId } of candidates) {
     const attempt = readTask(db, tenant, taskId);
-    if (attempt !== undefined) retireAttemptIfOpen(db, tenant, attempt, cause, now);
+    if (attempt !== undefined) retireAttemptIfOpen(db, tenant, attempt, cause, now, parseTerminalReceipt);
   }
   closeMailboxStream(db, tenant, deviceId, cause, now);
 }
@@ -113,8 +121,9 @@ export function abandonTask(
   task: TaskAttempt,
   cause: TaskAbandonCause,
   now: string,
+  parseTerminalReceipt?: TerminalReceiptParser,
 ): void {
-  if (!retireAttemptIfOpen(db, tenant, task, cause, now)) return;
+  if (!retireAttemptIfOpen(db, tenant, task, cause, now, parseTerminalReceipt)) return;
   const devices = task.ownerDeviceId === undefined || task.ownerDeviceId === task.deviceId
     ? [task.deviceId]
     : [task.deviceId, task.ownerDeviceId];

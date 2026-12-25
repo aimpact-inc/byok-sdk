@@ -12,6 +12,7 @@ import type {
   DeviceRegistration,
   DeviceRegistrationResult,
   DeviceScopedStores,
+  TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { DatabaseSync } from 'node:sqlite';
 import { reopenMailboxStream, retireDevice } from './task-retirement.js';
@@ -125,14 +126,17 @@ function currentMachineDevice(db: DatabaseSync, tenant: TenantId, productId: str
  */
 export class SqliteDeviceDirectory implements DeviceDirectory {
   readonly #deviceDigest: DeviceDigestFn;
+  readonly #parseTerminalReceipt: TerminalReceiptParser | undefined;
 
   constructor(
     private readonly coordinator: Coordinator,
     private readonly clock: Clock,
     private readonly state: DeviceScopedStores,
     deviceDigest: DeviceDigestFn = defaultDeviceFenceDigest,
+    parseTerminalReceipt?: TerminalReceiptParser,
   ) {
     this.#deviceDigest = deviceDigest;
+    this.#parseTerminalReceipt = parseTerminalReceipt;
   }
 
   /**
@@ -159,7 +163,8 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
           'DELETE FROM device_directory WHERE tenant_id = ? AND product_id = ? AND machine_id = ? AND device_id <> ? RETURNING device_id',
         ).all(tenant, input.productId, machineId, input.deviceId) as unknown as { device_id: string }[];
         const now = this.clock.now().toISOString();
-        for (const row of superseded) retireDevice(db, tenant, row.device_id, 'device_superseded', now);
+        const parser = input.parseTerminalReceipt ?? this.#parseTerminalReceipt;
+        for (const row of superseded) retireDevice(db, tenant, row.device_id, 'device_superseded', now, parser);
       }
       db.prepare(`INSERT INTO device_directory
         (tenant_id, device_id, product_id, machine_id, device_name, device_public_key, proof_key_id, proof_key_epoch)
@@ -193,10 +198,17 @@ export class SqliteDeviceDirectory implements DeviceDirectory {
   }
 
   /** Deletes the device-scoped state whether or not a row was removed, so a retry recovers a failed cleanup. */
-  revoke(tenant: TenantId, deviceId: string): Promise<void> {
+  revoke(
+    tenant: TenantId,
+    deviceId: string,
+    options?: { readonly parseTerminalReceipt?: TerminalReceiptParser },
+  ): Promise<void> {
+    const parser = options?.parseTerminalReceipt ?? this.#parseTerminalReceipt;
     return this.coordinator.transactionSync(db => {
       const removed = db.prepare('DELETE FROM device_directory WHERE tenant_id = ? AND device_id = ?').run(tenant, deviceId);
-      if (Number(removed.changes) === 1) retireDevice(db, tenant, deviceId, 'device_revoked', this.clock.now().toISOString());
+      if (Number(removed.changes) === 1) {
+        retireDevice(db, tenant, deviceId, 'device_revoked', this.clock.now().toISOString(), parser);
+      }
     }, () => this.#deleteDeviceState(tenant, deviceId));
   }
 

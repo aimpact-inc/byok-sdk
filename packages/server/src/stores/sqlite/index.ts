@@ -6,6 +6,7 @@ import {
   type CloudStores,
   type ProofReceiptRetentionAuthority,
   type TaskEventsWake,
+  type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { EmbeddedBlobAccess } from '../../embedded-blob-access.js';
 import type { WakeStore } from '../../wakes/store.js';
@@ -95,6 +96,7 @@ export function createSqliteEmbeddedStores(
     readonly protocolVersion?: number;
     readonly blobContentPath?: (blobId: string) => string;
     readonly deviceDigest?: DeviceDigestFn;
+    readonly parseTerminalReceipt?: TerminalReceiptParser;
   },
 ): SqliteEmbeddedStores {
   const coordinator = new SqliteCoordinator(
@@ -107,8 +109,13 @@ export function createSqliteEmbeddedStores(
   const objects = new SqliteObjectStore(coordinator, dependencies.clock, ledger);
   const quota = new ProcessLocalQuotaStore(dependencies.clock, objects, ledger);
   const mailbox = new SqliteMailboxStore(coordinator, dependencies.clock, quota);
-  const tasks = new SqliteTaskAttemptStore(coordinator, dependencies.clock);
-  const cancellations = new SqliteTaskCancellationStore(coordinator, dependencies.clock, quota);
+  const tasks = new SqliteTaskAttemptStore(coordinator, dependencies.clock, dependencies.parseTerminalReceipt);
+  const cancellations = new SqliteTaskCancellationStore(
+    coordinator,
+    dependencies.clock,
+    quota,
+    dependencies.parseTerminalReceipt,
+  );
   const registry = new SqliteBlobRegistry(
     coordinator,
     dependencies.clock,
@@ -134,7 +141,7 @@ export function createSqliteEmbeddedStores(
     presence: core.presence,
     nonces,
     dedup,
-  }, dependencies.deviceDigest);
+  }, dependencies.deviceDigest, dependencies.parseTerminalReceipt);
   const pairing = new ProcessLocalPairingCodeStore(dependencies.clock, devices);
   const cloud: SqliteEmbeddedStores['cloud'] = {
     agentMessageDraft,

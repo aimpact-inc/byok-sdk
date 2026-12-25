@@ -33,6 +33,7 @@ import { firstSealedPayload } from '../sealed-comparison.js';
 import { retainSealedCiphertext, sealedCiphertextCommitted, sealedCiphertextRef } from '../sealed-ciphertext.js';
 import type { AgentEgressRecord, TaskAttemptStatus } from '../stores/ports.js';
 import { sameTaskBody } from '../task-redaction.js';
+import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 import { tenantStoresFor, type CloudRootStores, type TenantStores } from '../tenant-stores.js';
 
 /**
@@ -241,7 +242,11 @@ export function createEnqueuePaths({ root, controlPlane, options, readTaskOffer 
       // Host's cancel would append to the same closed stream, so the attempt
       // opened above is settled here with the retirement's cause.
       if (refusal instanceof DeviceRetiredError) {
-        await stores.cancellations.abandon({ taskId, cause: refusal.retirementCause });
+        await stores.cancellations.abandon({
+          taskId,
+          cause: refusal.retirementCause,
+          parseTerminalReceipt: parseCanonicalTerminalReceipt,
+        });
         throw new DeviceRetiredError(refusal.deviceId, refusal.retirementCause, { cause: refusal, taskId });
       }
       throw new TaskOfferAppendRefusedError(taskId, refusal);
