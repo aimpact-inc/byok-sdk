@@ -238,14 +238,13 @@ describe('WP3B Step 0: coordination characterization (public surface, long-poll 
     expect(recorded).toEqual({ state: 'Complete', summary: 'first', sessionRef: 'session-first', artifactRefs: undefined, document: undefined });
 
     // A distinct envelope (own `id`, different payload) for an
-    // already-terminal task: the wire answers it as a wire-level SUCCESS —
-    // `{ accepted: 1 }`, not `rejected` — and the handler drops it silently
-    // (§9 stale-terminal rule). "Ignored", not "refused", is the pin.
+    // already-terminal task is refused with `state_conflict` (`AlreadySettled`)
+    // and leaves the first recorded result untouched.
     const second = await sendOne(
       daemon,
       createEnvelope('task.complete', { executor: { id: 'pi' }, agentRef: TEST_AGENT_REF, summary: 'second', sessionRef: 'session-second' }, { taskId: handle.taskId }),
     );
-    expect(second).toMatchObject({ status: 200, body: { accepted: 1 } });
+    expect(second).toMatchObject({ status: 200, body: { accepted: 0, rejected: 1, outcomes: [{ outcome: 'rejected', reason: 'state_conflict' }] } });
 
     expect((await started.byok.tasks.get(handle.taskId))?.result).toEqual(recorded);
     expect((await started.byok.tasks.get(handle.taskId))?.state).toBe('Complete');

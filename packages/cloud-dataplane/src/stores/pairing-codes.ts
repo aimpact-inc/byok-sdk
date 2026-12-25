@@ -27,6 +27,7 @@ import type {
   PairingCodeStore,
   PairingEnrollmentInput,
   PairingEnrollmentResult,
+  TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';
@@ -40,8 +41,11 @@ interface PairingCodeRow {
   readonly redeemed_at: Date | null;
 }
 
-/** The completion binding: every input field except the code, the route-minted id and the fence. */
-type PairingBinding = Omit<PairingEnrollmentInput, 'pairingCode' | 'deviceId' | 'expectedDeviceDigest'>;
+/** The completion binding: every input field except the code, the route-minted id, the fence, and runtime hooks. */
+type PairingBinding = Omit<
+  PairingEnrollmentInput,
+  'pairingCode' | 'deviceId' | 'expectedDeviceDigest' | 'parseTerminalReceipt'
+>;
 
 const CODE_INVALID: PairingEnrollmentResult = { outcome: 'code_invalid' };
 
@@ -118,10 +122,12 @@ async function rollback(client: import('pg').PoolClient): Promise<void> {
 export class PostgresPairingCodeStore implements PairingCodeStore {
   readonly #pool: Pool;
   readonly #clock: Clock;
+  readonly #parseTerminalReceipt: TerminalReceiptParser | undefined;
 
-  constructor(pool: ByokPool, clock: Clock) {
+  constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser) {
     this.#pool = pool;
     this.#clock = clock;
+    this.#parseTerminalReceipt = parseTerminalReceipt;
   }
 
   async collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult> {
@@ -229,7 +235,8 @@ export class PostgresPairingCodeStore implements PairingCodeStore {
         proofKeyEpoch: input.proofKeyEpoch,
         expectedDeviceDigest: input.expectedDeviceDigest,
         ...(input.machineId === undefined ? {} : { machineId: input.machineId }),
-      }, now.toISOString());
+        ...(input.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: input.parseTerminalReceipt }),
+      }, now.toISOString(), this.#parseTerminalReceipt);
       if (registered.outcome === 'conflict') {
         await client.query('ROLLBACK');
         return registered;

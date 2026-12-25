@@ -277,7 +277,7 @@ describe('a sealed terminal of an output-sealed task (#654 E3b-2)', () => {
   it('a later terminal does not replace the first one', async () => {
     const task = await offeredTask(OUTPUT_SEALING);
     expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
-    expect(await task.send('task.fail', SEALED_OUTPUTS['task.fail'])).toEqual({ outcome: 'accepted' });
+    expect(await task.send('task.fail', SEALED_OUTPUTS['task.fail'])).toEqual(refused('attempt_already_settled'));
     expect((await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId))?.envelope.type).toBe('task.complete');
   });
 
@@ -424,7 +424,7 @@ describe('a sealed terminal or artifact by ciphertextRef (#654 §58a)', () => {
     const first = await uploaded(task);
     const later = await uploaded(task);
     expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed: first.member })).toEqual({ outcome: 'accepted' });
-    expect(await task.send('task.fail', { ...SEALED_OUTPUTS['task.fail'], sealed: later.member })).toEqual({ outcome: 'accepted' });
+    expect(await task.send('task.fail', { ...SEALED_OUTPUTS['task.fail'], sealed: later.member })).toEqual(refused('attempt_already_settled'));
 
     expect((await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId))?.envelope.type).toBe('task.complete');
     expect(await refCount(task, first.ref)).toBe(1);
@@ -442,7 +442,7 @@ describe('a sealed terminal or artifact by ciphertextRef (#654 §58a)', () => {
     expect(await refCount(task, offerRef)).toBe(1);
     expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
 
-    expect(await task.send('task.fail', terminalNaming(offerRef))).toEqual({ outcome: 'accepted' });
+    expect(await task.send('task.fail', terminalNaming(offerRef))).toEqual(refused('attempt_already_settled'));
     expect((await task.harness.cloud.readDeviceTerminal(TENANT_A, task.taskId))?.envelope.type).toBe('task.complete');
     expect(await refCount(task, offerRef)).toBe(1);
   });
@@ -461,7 +461,7 @@ describe('a sealed terminal or artifact by ciphertextRef (#654 §58a)', () => {
     expect(await refCount(task, steerRef)).toBe(1);
     expect(await task.send('task.complete', SEALED_OUTPUTS['task.complete'])).toEqual({ outcome: 'accepted' });
 
-    expect(await task.send('task.fail', terminalNaming(steerRef))).toEqual({ outcome: 'accepted' });
+    expect(await task.send('task.fail', terminalNaming(steerRef))).toEqual(refused('attempt_already_settled'));
     expect(await refCount(task, steerRef)).toBe(1);
   });
 
@@ -469,7 +469,7 @@ describe('a sealed terminal or artifact by ciphertextRef (#654 §58a)', () => {
     const task = await offeredTask(OUTPUT_SEALING);
     await task.harness.stores.receipts.record(TENANT_A, { key: terminalReceiptKey(task.taskId), body: JSON.stringify({ byokRedacted: 1, absent: true }) });
     const { member, ref } = await uploaded(task);
-    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed: member })).toEqual({ outcome: 'accepted' });
+    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed: member })).toEqual(refused('attempt_already_settled'));
     expect(await refCount(task, ref)).toBe(0);
   });
 
@@ -478,7 +478,7 @@ describe('a sealed terminal or artifact by ciphertextRef (#654 §58a)', () => {
     const { member, ref } = await uploaded(task);
     await task.harness.core.objects.addReference(TENANT_A, { hash: ref.contentHash as ContentHash, refKind: 'test', refId: 'other' });
     await task.harness.stores.receipts.record(TENANT_A, { key: terminalReceiptKey(task.taskId), body: JSON.stringify({ byokRedacted: 1, absent: true }) });
-    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed: member })).toEqual({ outcome: 'accepted' });
+    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], sealed: member })).toEqual(refused('attempt_already_settled'));
     expect(await refCount(task, ref)).toBe(1);
   });
 
@@ -495,6 +495,34 @@ describe('a sealed terminal or artifact by ciphertextRef (#654 §58a)', () => {
     await task.harness.stores.receipts.record(TENANT_A, { key: taskRedactionReceiptKey(task.taskId), body: '{}' });
 
     expect(await task.send('task.complete', payload)).toEqual({ outcome: 'accepted' });
+    expect(await refCount(task, ref)).toBe(0);
+    // A conflicting blob-backed terminal or mismatched executor on a redacted
+    // terminal task still routes through `decideRedactedAttempt` / `decideAttempt`.
+    expect(await task.send('task.fail', { ...SEALED_OUTPUTS['task.fail'], sealed: member })).toEqual(
+      refused('attempt_already_settled'),
+    );
+    expect(await task.send('task.complete', { ...payload, executor: { id: 'codex' } })).toEqual(
+      refused('terminal_executor_mismatch'),
+    );
+    expect(await refCount(task, ref)).toBe(0);
+  });
+
+  it('refuses a blob-backed terminal on a redacted task tombstoned as absent', async () => {
+    const task = await offeredTask(OUTPUT_SEALING, false);
+    await task.harness.cloud.cancelTask(TENANT_A, task.taskId, 'stop');
+    await task.harness.cloud.abandonTask(TENANT_A, task.taskId, 'operator');
+    await task.harness.stores.receipts.record(TENANT_A, {
+      key: terminalReceiptKey(task.taskId),
+      body: JSON.stringify({ byokRedacted: 1, absent: true }),
+    });
+    await task.harness.stores.receipts.record(TENANT_A, {
+      key: taskRedactionReceiptKey(task.taskId),
+      body: '{}',
+    });
+    const { member, ref } = await uploaded(task);
+    expect(await task.send('task.complete', { ...SEALED_OUTPUTS['task.complete'], executor: PI_EXECUTOR, sealed: member })).toEqual(
+      refused('attempt_already_settled'),
+    );
     expect(await refCount(task, ref)).toBe(0);
   });
 

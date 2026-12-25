@@ -1,7 +1,8 @@
 import type { Clock, CoreStores } from '@byok-sdk/core';
 import {
   CLOUD_CAPABILITIES, capabilityDeclarationForPorts, createByokCloud, createHmacTokenSigner, createInProcessMailboxWake,
-  createWebCrypto, declares, type BlobContentProxy, type ByokCloud, type ByokCloudOptions, type CloudCrypto, type CloudStores,
+  createWebCrypto, declares, parseCanonicalTerminalReceipt,
+  type BlobContentProxy, type ByokCloud, type ByokCloudOptions, type CloudCrypto, type CloudStores,
 } from '@byok-sdk/cloud';
 import { createSqliteEmbeddedStores, type SqliteEmbeddedStores } from '../../../stores/sqlite/index';
 
@@ -27,7 +28,10 @@ export function openSqliteStores(
   path: string,
   dependencies: { readonly clock: Clock; readonly crypto: CloudCrypto },
 ): SqliteEmbeddedStores & { readonly cloud: CloudStores } {
-  const stores = createSqliteEmbeddedStores({ path }, dependencies);
+  const stores = createSqliteEmbeddedStores(
+    { path },
+    { ...dependencies, parseTerminalReceipt: parseCanonicalTerminalReceipt },
+  );
   return { ...stores, cloud: { ...stores.cloud, rateLimiter: { consume: async () => ({ allowed: true }) } } };
 }
 

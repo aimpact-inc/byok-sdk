@@ -29,9 +29,9 @@ const SAME_REFUSAL: Readonly<Record<Refusal, { readonly answer: string; readonly
   WrongInstallation: { answer: 'not_permitted', reasons: ['task_not_found_for_device'] },
   ExecutorMismatch: { answer: 'not_permitted', reasons: ['claim_executor_mismatch', 'terminal_executor_mismatch'] },
   NotClaimed: { answer: 'not_permitted', reasons: ['task_not_claimed'] },
-  AlreadyClaimed: { answer: 'state_conflict', reasons: [] },
-  Cancelled: { answer: 'state_conflict', reasons: ['claim_not_won'] },
-  AlreadySettled: { answer: 'state_conflict', reasons: ['claim_not_won', 'task_settled_by_cloud'] },
+  AlreadyClaimed: { answer: 'state_conflict', reasons: ['attempt_already_claimed'] },
+  Cancelled: { answer: 'state_conflict', reasons: ['attempt_cancelled'] },
+  AlreadySettled: { answer: 'state_conflict', reasons: ['attempt_already_settled', 'task_settled_by_cloud'] },
 };
 
 async function prepare(host: AttemptHost, table: AttemptTable, path: readonly number[]): Promise<{ offered: Offered; at: Snapshot }> {
@@ -187,7 +187,7 @@ export function runAttemptRulesConformance(name: string, factory: AttemptRulesFa
         const cancel = table.commands.findIndex((command) => command.type === 'cancel');
         const retire: Command = { type: 'retire', cause: 'retire-a' };
         const pairs = [];
-        for (const path of [[], [claim], [claim, cancel]]) {
+        for (const path of [[], [cancel], [claim], [claim, cancel]]) {
           const abandoned = await prepare(revoked, table, path);
           const { after } = await revoked.apply(abandoned.offered, abandoned.at, retire);
           pairs.push({ after, open: await prepare(revoked, table, path) });

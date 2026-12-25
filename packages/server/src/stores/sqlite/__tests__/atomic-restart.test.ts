@@ -179,7 +179,7 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
         byteSize: 42n,
       }),
     });
-    expect(cancellation?.attempt.status).toBe('cancelled');
+    expect(cancellation?.attempt.status).toBe('cancel_requested');
 
     const bytes = new TextEncoder().encode('persistent blob');
     const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
@@ -211,7 +211,7 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
 
     const reopened = createSqliteEmbeddedStores({ path }, { clock, crypto });
     await expect(reopened.cloud.tasks.get(TENANT, 'task-restart')).resolves.toMatchObject({
-      status: 'cancelled',
+      status: 'cancel_requested',
       cancellation: { reason: 'restart proof' },
     });
     await expect(

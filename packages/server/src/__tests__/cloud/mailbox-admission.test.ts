@@ -136,7 +136,7 @@ describe('mailbox admission at the cloud surface', () => {
     await expect(harness.cloud.readTaskAttempt(TENANT_A, orphan)).resolves.toMatchObject({ status: 'offered' });
 
     const cancelled = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'full mailbox');
-    expect(cancelled).toMatchObject({ taskId: offer.taskId, status: 'cancelled' });
+    expect(cancelled).toMatchObject({ taskId: offer.taskId, status: 'cancel_requested' });
     expect((await harness.core.mailbox.readUsage(TENANT_A)).bytes).toBeGreaterThan(before);
     const page = await poll(harness, device);
     expect(page.events.map((event) => event.type)).toEqual(['task.cancel']);
@@ -163,7 +163,7 @@ describe('mailbox admission at the cloud surface', () => {
 
     // Cancellation is exempt from the limit, so the Host settles one while the mailbox is still full.
     const cancelled = await harness.cloud.cancelTask(TENANT_A, refusedCancel.taskId, 'mailbox full');
-    expect(cancelled).toMatchObject({ taskId: refusedCancel.taskId, status: 'cancelled' });
+    expect(cancelled).toMatchObject({ taskId: refusedCancel.taskId, status: 'cancel_requested' });
 
     // The refused offer reserved its body and message identity but was never delivered.
     const reserved = await harness.cloud.readTaskOffer(TENANT_A, refusedRetry.taskId);

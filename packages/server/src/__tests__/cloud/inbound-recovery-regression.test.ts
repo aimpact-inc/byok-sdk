@@ -6,11 +6,20 @@
  * then become a duplicate; it must never be stranded behind an early dedup
  * marker.
  */
-import type { TenantId } from '@byok-sdk/core';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createMutableClock, type TenantId } from '@byok-sdk/core';
 import { createEnvelope, encodeEnvelope, PROTOCOL_VERSION, type Envelope } from '@byok-sdk/protocol';
 import { describe, expect, it } from 'vitest';
 import { handleInboundEnvelope, terminalReceiptKey } from '../../../../cloud/src/inbound';
+import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
+import { attemptReportFromEnvelopeJson } from '../../../../cloud/src/terminal-result';
+import { isCloudError } from '../../../../cloud/src/errors';
 import { tenantStoresFor, type TenantStores } from '../../../../cloud/src/tenant-stores';
+import { createSqliteEmbeddedStores } from '../../stores/sqlite/index';
+import { openSqliteByokCloud } from './support/open-sqlite-cloud';
 import { TENANT_A, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload, TEST_HARNESSES } from './support/harness';
 
 function devicePrincipal(tenant: TenantId, deviceId: string) {
@@ -88,13 +97,13 @@ describe('inbound lifecycle recovery', () => {
       ...stores,
       tasks: {
         ...stores.tasks,
-        claim: async (input) => {
-          const claimed = await stores.tasks.claim(input);
-          if (fault) {
+        applyCommand: async (input) => {
+          const applied = await stores.tasks.applyCommand(input);
+          if (input.type === 'claim' && fault) {
             fault = false;
             throw new Error('fault after claim');
           }
-          return claimed;
+          return applied;
         },
       },
     };
@@ -133,13 +142,13 @@ describe('inbound lifecycle recovery', () => {
       ...stores,
       tasks: {
         ...stores.tasks,
-        recordStatus: async (input) => {
-          const recorded = await stores.tasks.recordStatus(input);
-          if (input.status === 'running' && faults.status) {
+        applyCommand: async (input) => {
+          const applied = await stores.tasks.applyCommand(input);
+          if (input.type === 'start' && faults.status) {
             faults.status = false;
             throw new Error('fault after status');
           }
-          return recorded;
+          return applied;
         },
       },
       activity: {
@@ -304,7 +313,7 @@ describe('inbound lifecycle recovery', () => {
     });
   });
 
-  it.each(['receipt', 'status', 'board'] as const)(
+  it.each(['attempt', 'board'] as const)(
     'resumes the winning terminal receipt through the %s projection fault',
     async (faultPoint) => {
       const { harness, device, stores, taskId } = await offeredTask();
@@ -318,26 +327,15 @@ describe('inbound lifecycle recovery', () => {
       let fault = true;
       const recoveryStores: TenantStores = {
         ...stores,
-        receipts: {
-          ...stores.receipts,
-          record: async (input) => {
-            const receipt = await stores.receipts.record(input);
-            if (faultPoint === 'receipt' && fault && input.key === terminalReceiptKey(taskId)) {
-              fault = false;
-              throw new Error('fault after terminal receipt');
-            }
-            return receipt;
-          },
-        },
         tasks: {
           ...stores.tasks,
-          recordStatus: async (input) => {
-            const attempt = await stores.tasks.recordStatus(input);
-            if (faultPoint === 'status' && fault && input.status === 'complete') {
+          applyCommand: async (input) => {
+            const applied = await stores.tasks.applyCommand(input);
+            if (faultPoint === 'attempt' && fault && input.type === 'settle') {
               fault = false;
-              throw new Error('fault after terminal status');
+              throw new Error('fault after terminal attempt');
             }
-            return attempt;
+            return applied;
           },
         },
         board: {
@@ -368,12 +366,464 @@ describe('inbound lifecycle recovery', () => {
     const { harness, device, stores, taskId } = await offeredTask();
     await handleInboundEnvelope(stores, device.deviceId, claim(taskId, device.deviceId)).then((result) => result.outcome);
     const winning = complete(taskId);
-    await stores.receipts.record({ key: terminalReceiptKey(taskId), body: encodeEnvelope(winning) });
+    await expect(handleInboundEnvelope(stores, device.deviceId, winning).then((result) => result.outcome)).resolves.toBe('accepted');
     const losing = createEnvelope('task.fail', { reason: 'must not win', agentRef: TEST_AGENT_REF, executor: EXECUTOR }, { taskId });
 
-    await expect(handleInboundEnvelope(stores, device.deviceId, losing).then((result) => result.outcome)).resolves.toBe('accepted');
+    await expect(handleInboundEnvelope(stores, device.deviceId, losing)).resolves.toEqual({
+      outcome: 'rejected',
+      reason: 'attempt_already_settled',
+    });
     expect((await harness.cloud.readTaskAttempt(TENANT_A, taskId))?.status).toBe('complete');
     expect((await harness.cloud.readTaskResult(TENANT_A, taskId))?.state).toBe('complete');
+
+    // A pre-upgrade crash could have written the terminal receipt before
+    // updating `task_attempt`. A conflicting terminal must still be refused,
+    // and retrying the winning terminal must repair status, terminalAt, and board.
+    const stranded = await offeredTask();
+    await stranded.harness.cloud.createBoardItem(TENANT_A, {
+      itemId: stranded.taskId,
+      channel: 'recovery',
+      title: 'Stranded receipt-only settlement',
+      status: 'in_progress',
+    });
+    await handleInboundEnvelope(stranded.stores, stranded.device.deviceId, claim(stranded.taskId, stranded.device.deviceId));
+    const strandedWinner = complete(stranded.taskId);
+    await stranded.stores.receipts.record({
+      key: terminalReceiptKey(stranded.taskId),
+      body: encodeEnvelope(strandedWinner),
+    });
+    const strandedConflict = createEnvelope('task.fail', { reason: 'must not overwrite', agentRef: TEST_AGENT_REF, executor: EXECUTOR }, { taskId: stranded.taskId });
+    await expect(handleInboundEnvelope(stranded.stores, stranded.device.deviceId, strandedConflict)).resolves.toEqual({
+      outcome: 'rejected',
+      reason: 'attempt_already_settled',
+    });
+    await expect(handleInboundEnvelope(stranded.stores, stranded.device.deviceId, strandedWinner)).resolves.toEqual({
+      outcome: 'accepted',
+    });
+    await expect(stranded.harness.cloud.readTaskAttempt(TENANT_A, stranded.taskId)).resolves.toMatchObject({
+      status: 'complete',
+      terminalAt: expect.any(String),
+    });
+    await expect(stranded.stores.board.list({})).resolves.toMatchObject({
+      items: [{ itemId: stranded.taskId, status: 'in_review' }],
+    });
+    await expect(handleInboundEnvelope(stranded.stores, stranded.device.deviceId, strandedWinner)).resolves.toEqual({
+      outcome: 'duplicate',
+    });
+
+    // Same pre-upgrade stranded-receipt recovery for a host-cancelled task:
+    // retrying the winning terminal closes `cancel_requested` -> `cancelled`
+    // with `terminalAt` stamped and without emitting a review projection.
+    const strandedCancelled = await offeredTask();
+    await strandedCancelled.harness.cloud.createBoardItem(TENANT_A, {
+      itemId: strandedCancelled.taskId,
+      channel: 'recovery',
+      title: 'Stranded host-cancelled settlement',
+      status: 'in_progress',
+    });
+    await handleInboundEnvelope(
+      strandedCancelled.stores,
+      strandedCancelled.device.deviceId,
+      claim(strandedCancelled.taskId, strandedCancelled.device.deviceId),
+    );
+    await strandedCancelled.harness.cloud.cancelTask(TENANT_A, strandedCancelled.taskId, 'host stopped');
+    const cancelledWinner = complete(strandedCancelled.taskId);
+    await strandedCancelled.stores.receipts.record({
+      key: terminalReceiptKey(strandedCancelled.taskId),
+      body: encodeEnvelope(cancelledWinner),
+    });
+    await expect(
+      handleInboundEnvelope(strandedCancelled.stores, strandedCancelled.device.deviceId, cancelledWinner),
+    ).resolves.toEqual({ outcome: 'accepted' });
+    await expect(
+      strandedCancelled.harness.cloud.readTaskAttempt(TENANT_A, strandedCancelled.taskId),
+    ).resolves.toMatchObject({
+      status: 'cancelled',
+      terminalAt: expect.any(String),
+      cancellation: { reason: 'host stopped' },
+    });
+    await expect(strandedCancelled.stores.board.list({})).resolves.toMatchObject({
+      items: [{ itemId: strandedCancelled.taskId, status: 'in_progress' }],
+    });
+
+    // Device revocation and abandonment also reconcile pre-upgrade stranded
+    // receipt-only settlements instead of leaving them non-terminal or overwriting them.
+    const strandedRevoke = await offeredTask();
+    await handleInboundEnvelope(
+      strandedRevoke.stores,
+      strandedRevoke.device.deviceId,
+      claim(strandedRevoke.taskId, strandedRevoke.device.deviceId),
+    );
+    const revokeWinner = complete(strandedRevoke.taskId);
+    await strandedRevoke.stores.receipts.record({
+      key: terminalReceiptKey(strandedRevoke.taskId),
+      body: encodeEnvelope(revokeWinner),
+    });
+    await strandedRevoke.harness.cloud.revokeDevice(TENANT_A, strandedRevoke.device.deviceId);
+    await expect(
+      strandedRevoke.harness.cloud.readTaskAttempt(TENANT_A, strandedRevoke.taskId),
+    ).resolves.toMatchObject({
+      status: 'complete',
+      terminalAt: expect.any(String),
+    });
+    await expect(
+      strandedRevoke.harness.cloud.readTaskResult(TENANT_A, strandedRevoke.taskId),
+    ).resolves.toMatchObject({ state: 'complete', summary: 'completed' });
+
+    const strandedAbandon = await offeredTask();
+    await handleInboundEnvelope(
+      strandedAbandon.stores,
+      strandedAbandon.device.deviceId,
+      claim(strandedAbandon.taskId, strandedAbandon.device.deviceId),
+    );
+    const failWinner = createEnvelope(
+      'task.fail',
+      { reason: 'boom', retryable: false, agentRef: TEST_AGENT_REF, executor: EXECUTOR },
+      { taskId: strandedAbandon.taskId },
+    );
+    await strandedAbandon.stores.receipts.record({
+      key: terminalReceiptKey(strandedAbandon.taskId),
+      body: encodeEnvelope(failWinner),
+    });
+    await expect(
+      strandedAbandon.harness.cloud.abandonTask(TENANT_A, strandedAbandon.taskId, 'operator'),
+    ).resolves.toMatchObject({
+      status: 'failed',
+      terminalCause: 'boom',
+      terminalAt: expect.any(String),
+    });
+
+    // Receipt-backed repair preserves the winning receipt's exact cause (including
+    // absence of a reason), never substituting a retry envelope's reason.
+    for (const [winningReason, expectedCause] of [
+      ['winner', 'winner'],
+      [undefined, undefined],
+    ] as const) {
+      const cancelled = await offeredTask();
+      await handleInboundEnvelope(cancelled.stores, cancelled.device.deviceId, claim(cancelled.taskId, cancelled.device.deviceId));
+      const winningCancel = createEnvelope(
+        'task.cancelled',
+        {
+          ...(winningReason === undefined ? {} : { reason: winningReason }),
+          agentRef: TEST_AGENT_REF,
+          executor: EXECUTOR,
+        },
+        { taskId: cancelled.taskId },
+      );
+      await cancelled.stores.receipts.record({
+        key: terminalReceiptKey(cancelled.taskId),
+        body: encodeEnvelope(winningCancel),
+      });
+      const retryCancel = createEnvelope(
+        'task.cancelled',
+        { reason: 'retry-must-not-win', agentRef: TEST_AGENT_REF, executor: EXECUTOR },
+        { taskId: cancelled.taskId },
+      );
+      await expect(
+        handleInboundEnvelope(cancelled.stores, cancelled.device.deviceId, retryCancel),
+      ).resolves.toEqual({ outcome: 'accepted' });
+      const repaired = await cancelled.harness.cloud.readTaskAttempt(TENANT_A, cancelled.taskId);
+      expect(repaired?.status).toBe('cancelled');
+      expect(repaired?.terminalAt).toEqual(expect.any(String));
+      expect(repaired?.terminalCause).toBe(expectedCause);
+    }
+
+    // Unsupported wire major, non-canonical JSON, and malformed wire-v9 payloads
+    // (`retryable: "false"`, bad UUID, bad executor) fail closed across cancel,
+    // abandon, recordStatus, and device revocation without needing a per-call parser.
+    const futureEnvelope = {
+      ...complete('task-version-check'),
+      v: PROTOCOL_VERSION + 1,
+    };
+    expect(attemptReportFromEnvelopeJson(`${JSON.stringify(futureEnvelope)}\n`, 'task-version-check')).toBeUndefined();
+    const badReceiptCases = [
+      ['unsupported-version', (id: string) => `${JSON.stringify({ ...complete(id), v: PROTOCOL_VERSION + 1 })}\n`],
+      ['non-canonical-json', (id: string) => ` ${encodeEnvelope(complete(id))}`],
+      [
+        'string-retryable',
+        (id: string) =>
+          `${JSON.stringify({
+            ...createEnvelope('task.fail', { reason: 'boom', retryable: false, agentRef: TEST_AGENT_REF, executor: EXECUTOR }, { taskId: id }),
+            payload: { reason: 'boom', retryable: 'false', agentRef: TEST_AGENT_REF, executor: EXECUTOR },
+          })}\n`,
+      ],
+      ['bad-uuid', (id: string) => `${JSON.stringify({ ...complete(id), id: 'not-a-uuid' })}\n`],
+      [
+        'bad-executor',
+        (id: string) =>
+          `${JSON.stringify({
+            ...complete(id),
+            payload: { summary: 'ok', sessionRef: 's', agentRef: TEST_AGENT_REF, executor: { id: '' } },
+          })}\n`,
+      ],
+    ] as const;
+    for (const [kind, makeBadBody] of badReceiptCases) {
+      const target = await offeredTask();
+      await handleInboundEnvelope(target.stores, target.device.deviceId, claim(target.taskId, target.device.deviceId));
+      await target.stores.receipts.record({
+        key: terminalReceiptKey(target.taskId),
+        body: makeBadBody(target.taskId),
+      });
+      await expect(target.harness.cloud.cancelTask(TENANT_A, target.taskId, `cancel-${kind}`)).rejects.toSatisfy(
+        (error: unknown) => isCloudError(error, 'task_already_settled'),
+      );
+      const afterRecordStatus = await target.harness.stores.tasks.recordStatus(TENANT_A, {
+        taskId: target.taskId,
+        status: 'complete',
+        agentRef: TEST_AGENT_REF,
+      });
+      expect(afterRecordStatus?.status).toBe('claimed');
+      expect(afterRecordStatus?.terminalAt).toBeUndefined();
+      const afterAbandon = await target.harness.cloud.abandonTask(TENANT_A, target.taskId, 'operator');
+      expect(afterAbandon.status).toBe('claimed');
+      expect(afterAbandon.terminalAt).toBeUndefined();
+      await target.harness.cloud.revokeDevice(TENANT_A, target.device.deviceId);
+      const afterRevoke = await target.harness.cloud.readTaskAttempt(TENANT_A, target.taskId);
+      expect(afterRevoke?.status).toBe('claimed');
+      expect(afterRevoke?.terminalAt).toBeUndefined();
+    }
+
+    // A raw SQLite store constructed without injecting `parseTerminalReceipt`
+    // has no shadow parser fallback and fails closed on stored receipts.
+    const rawSqlite = createSqliteEmbeddedStores(
+      { path: ':memory:' },
+      { clock: createMutableClock(), crypto: createWebCrypto() },
+    );
+    try {
+      await rawSqlite.cloud.devices.register(TENANT_A, {
+        productId: 'test-product',
+        deviceId: 'raw-dev',
+        deviceName: 'raw-dev',
+        devicePublicKey: 'raw-pk',
+        proofKeyId: 'identity',
+        proofKeyEpoch: 0,
+        expectedDeviceDigest: null,
+      });
+      await rawSqlite.cloud.tasks.reserveAgentOffer(TENANT_A, {
+        taskId: 'raw-bad-receipt',
+        deviceId: 'raw-dev',
+        agentRef: TEST_AGENT_REF,
+      });
+      await rawSqlite.cloud.tasks.claim(TENANT_A, {
+        taskId: 'raw-bad-receipt',
+        deviceId: 'raw-dev',
+        executor: EXECUTOR,
+      });
+      await rawSqlite.cloud.receipts.record(TENANT_A, {
+        key: terminalReceiptKey('raw-bad-receipt'),
+        body: badReceiptCases[2][1]('raw-bad-receipt'),
+      });
+      const rawAbandon = await rawSqlite.cloud.cancellations.abandon(TENANT_A, {
+        taskId: 'raw-bad-receipt',
+        cause: 'operator',
+      });
+      expect(rawAbandon?.status).toBe('claimed');
+      expect(rawAbandon?.terminalAt).toBeUndefined();
+      await rawSqlite.cloud.devices.revoke(TENANT_A, 'raw-dev');
+      const rawAfterRevoke = await rawSqlite.cloud.tasks.get(TENANT_A, 'raw-bad-receipt');
+      expect(rawAfterRevoke?.status).toBe('claimed');
+      expect(rawAfterRevoke?.terminalAt).toBeUndefined();
+    } finally {
+      await rawSqlite.close();
+    }
+
+    // Legacy pre-D1 unclaimed Host-cancelled row (`status='cancelled'`,
+    // `cancellation` set, `terminalAt` set, `terminalCause=undefined`, no
+    // device receipt): preserves Host outcome/timestamps, refuses claims,
+    // replays cancel, and records the first valid device terminal atomically.
+    for (const firstTerminalKind of ['task.cancelled', 'task.decline'] as const) {
+      const legacy = await offeredTask();
+      await legacy.harness.cloud.cancelTask(TENANT_A, legacy.taskId, 'legacy-stop');
+      // Simulate exact pre-D1 base-store unclaimed cancel row: status='cancelled'
+      // with terminalAt stamped, no terminalCause, and no terminal receipt.
+      const legacyRow = await legacy.harness.stores.tasks.recordStatus(TENANT_A, {
+        taskId: legacy.taskId,
+        status: 'cancelled',
+        agentRef: TEST_AGENT_REF,
+      });
+      expect(legacyRow).toMatchObject({
+        status: 'cancelled',
+        cancellation: { reason: 'legacy-stop' },
+        terminalAt: expect.any(String),
+      });
+      expect(legacyRow?.terminalCause).toBeUndefined();
+      expect(await legacy.harness.cloud.readTerminalReceipt(TENANT_A, legacy.taskId)).toBeUndefined();
+
+      const originalTerminalAt = legacyRow!.terminalAt!;
+      const replayedCancel = await legacy.harness.cloud.cancelTask(TENANT_A, legacy.taskId, 'ignored-retry');
+      expect(replayedCancel.status).toBe('cancelled');
+      expect(replayedCancel.terminalAt).toBe(originalTerminalAt);
+
+      await expect(
+        handleInboundEnvelope(legacy.stores, legacy.device.deviceId, claim(legacy.taskId, legacy.device.deviceId)),
+      ).resolves.toEqual({ outcome: 'rejected', reason: 'attempt_cancelled' });
+
+      const firstTerminal =
+        firstTerminalKind === 'task.cancelled'
+          ? createEnvelope('task.cancelled', { reason: 'device-ack', agentRef: TEST_AGENT_REF }, { taskId: legacy.taskId })
+          : createEnvelope('task.decline', { reason: 'too-busy', retryable: true, agentRef: TEST_AGENT_REF }, { taskId: legacy.taskId });
+      await expect(
+        handleInboundEnvelope(legacy.stores, legacy.device.deviceId, firstTerminal),
+      ).resolves.toEqual({ outcome: 'accepted' });
+
+      const afterFirst = await legacy.harness.cloud.readTaskAttempt(TENANT_A, legacy.taskId);
+      expect(afterFirst?.status).toBe('cancelled');
+      expect(afterFirst?.terminalCause).toBeUndefined();
+      expect(afterFirst?.terminalAt).toBe(originalTerminalAt);
+      expect(await legacy.harness.cloud.readTerminalReceipt(TENANT_A, legacy.taskId)).toMatchObject({
+        body: encodeEnvelope(firstTerminal),
+      });
+      expect(await legacy.harness.cloud.readDeviceTerminal(TENANT_A, legacy.taskId)).toMatchObject({
+        envelope: { type: firstTerminalKind },
+      });
+      expect(await legacy.harness.cloud.readTaskResult(TENANT_A, legacy.taskId)).toMatchObject({
+        state: 'cancelled',
+        reason: 'legacy-stop',
+      });
+
+      const secondConflicting =
+        firstTerminalKind === 'task.cancelled'
+          ? createEnvelope('task.decline', { reason: 'late-conflict', retryable: false, agentRef: TEST_AGENT_REF }, { taskId: legacy.taskId })
+          : createEnvelope('task.cancelled', { reason: 'late-conflict', agentRef: TEST_AGENT_REF }, { taskId: legacy.taskId });
+      await expect(
+        handleInboundEnvelope(legacy.stores, legacy.device.deviceId, secondConflicting),
+      ).resolves.toEqual({ outcome: 'rejected', reason: 'attempt_already_settled' });
+    }
+
+    // Receipt-less terminal installation rows (`failed`, `cancelled` without
+    // retirement cause, `complete` set via `recordStatus` with no terminal
+    // receipt) fail closed on `settle` (`terminal_receipt_not_canonical` ->
+    // wire `state_conflict`) instead of synthesizing a report and returning
+    // `accepted` while leaving `readTaskResult === undefined`.
+    for (const [status, cause, incoming] of [
+      [
+        'failed',
+        'boom',
+        (id: string) =>
+          createEnvelope(
+            'task.fail',
+            { reason: 'boom', retryable: false, agentRef: TEST_AGENT_REF, executor: EXECUTOR },
+            { taskId: id },
+          ),
+      ],
+      [
+        'cancelled',
+        undefined,
+        (id: string) =>
+          createEnvelope(
+            'task.cancelled',
+            { agentRef: TEST_AGENT_REF, executor: EXECUTOR },
+            { taskId: id },
+          ),
+      ],
+      ['complete', undefined, (id: string) => complete(id)],
+    ] as const) {
+      const receiptless = await offeredTask();
+      await handleInboundEnvelope(
+        receiptless.stores,
+        receiptless.device.deviceId,
+        claim(receiptless.taskId, receiptless.device.deviceId),
+      );
+      await receiptless.harness.stores.tasks.recordStatus(TENANT_A, {
+        taskId: receiptless.taskId,
+        status,
+        agentRef: TEST_AGENT_REF,
+        ...(cause === undefined ? {} : { terminalCause: cause }),
+      });
+      await expect(
+        handleInboundEnvelope(receiptless.stores, receiptless.device.deviceId, incoming(receiptless.taskId)),
+      ).resolves.toEqual({ outcome: 'rejected', reason: 'terminal_receipt_not_canonical' });
+      expect(await receiptless.harness.cloud.readTaskResult(TENANT_A, receiptless.taskId)).toBeUndefined();
+      expect(await receiptless.harness.cloud.readTerminalReceipt(TENANT_A, receiptless.taskId)).toBeUndefined();
+    }
+
+    // Markerless `cancel_requested`: `recordStatus` refuses creating one without
+    // a cancellation marker, and a pre-existing markerless `cancel_requested`
+    // row in SQLite still lets the first `cancelTask` commit the cancellation
+    // marker + `task.cancel` mailbox row, then settle cleanly on late `task.complete`.
+    const dir = mkdtempSync(join(tmpdir(), 'byok-markerless-cancel-'));
+    const dbPath = join(dir, 'stores.sqlite');
+    const clock = createMutableClock();
+    try {
+      const firstOpen = openSqliteByokCloud(dbPath, { clock });
+      await firstOpen.core.quota.writeEntitlement(TENANT_A, {
+        version: 1n,
+        hardLimitBytes: 1_000_000_000n,
+        maxObjectBytes: 100_000_000n,
+        maxInlineBytes: 100_000_000n,
+        mailboxLimitBytes: 100_000_000n,
+        retentionPolicyId: 'test',
+      });
+      await firstOpen.stores.devices.register(TENANT_A, {
+        productId: 'test-product',
+        deviceId: 'dev-markerless',
+        deviceName: 'dev-markerless',
+        devicePublicKey: 'pk-markerless',
+        proofKeyId: 'identity',
+        proofKeyEpoch: 0,
+        expectedDeviceDigest: null,
+      });
+      await firstOpen.stores.devices.recordCapabilities(TENANT_A, {
+        deviceId: 'dev-markerless',
+        capabilities: ['agent-home-contract'],
+        harnesses: TEST_HARNESSES,
+      });
+      const offer = await firstOpen.cloud.enqueueAgentOffer(TENANT_A, 'dev-markerless', { payload: offerPayload() });
+      const devStores1 = tenantStoresFor(devicePrincipal(TENANT_A, 'dev-markerless'), {
+        core: firstOpen.core,
+        cloud: firstOpen.stores,
+        mailboxWake: firstOpen.mailboxWake,
+      });
+      await expect(handleInboundEnvelope(devStores1, 'dev-markerless', claim(offer.taskId, 'dev-markerless'))).resolves.toEqual({
+        outcome: 'accepted',
+      });
+      // `recordStatus` refuses transitioning to markerless `cancel_requested`.
+      expect(await firstOpen.stores.tasks.recordStatus(TENANT_A, {
+        taskId: offer.taskId,
+        status: 'cancel_requested',
+        agentRef: TEST_AGENT_REF,
+      })).toMatchObject({ status: 'claimed' });
+      await firstOpen.close();
+
+      // Plant a markerless `cancel_requested` row directly in SQLite.
+      const db = new DatabaseSync(dbPath);
+      db.prepare(
+        `UPDATE task_attempt SET status = 'cancel_requested', cancellation_requested_at = NULL WHERE tenant_id = ? AND task_id = ?`,
+      ).run(TENANT_A, offer.taskId);
+      db.close();
+
+      const reopened = openSqliteByokCloud(dbPath, { clock });
+      try {
+        const cancelled = await reopened.cloud.cancelTask(TENANT_A, offer.taskId, 'real-cancel');
+        expect(cancelled).toMatchObject({
+          status: 'cancel_requested',
+          cancellation: { reason: 'real-cancel' },
+        });
+        const mailboxPage = await reopened.core.mailbox.readAfter(TENANT_A, { deviceId: 'dev-markerless', afterSeq: 0 });
+        expect(mailboxPage.messages.some((m) => m.body.includes('"type":"task.cancel"'))).toBe(true);
+        const devStores2 = tenantStoresFor(devicePrincipal(TENANT_A, 'dev-markerless'), {
+          core: reopened.core,
+          cloud: reopened.stores,
+          mailboxWake: reopened.mailboxWake,
+        });
+        await expect(handleInboundEnvelope(devStores2, 'dev-markerless', complete(offer.taskId))).resolves.toEqual({
+          outcome: 'accepted',
+        });
+        await expect(reopened.cloud.readTaskAttempt(TENANT_A, offer.taskId)).resolves.toMatchObject({
+          status: 'cancelled',
+          cancellation: { reason: 'real-cancel' },
+          terminalAt: expect.any(String),
+        });
+        await expect(reopened.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
+          state: 'cancelled',
+          reason: 'real-cancel',
+        });
+      } finally {
+        await reopened.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
 
     let dedupCalls = 0;
     let receiptCalls = 0;

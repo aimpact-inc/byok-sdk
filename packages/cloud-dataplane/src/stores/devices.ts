@@ -34,7 +34,13 @@ import {
   type TenantReadinessDevice,
   type TenantReadiness,
 } from '@byok-sdk/core';
-import type { DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult } from '@byok-sdk/cloud';
+import type {
+  DeviceDirectory,
+  DeviceRecord,
+  DeviceRegistration,
+  DeviceRegistrationResult,
+  TerminalReceiptParser,
+} from '@byok-sdk/cloud';
 import type { Pool, PoolClient } from 'pg';
 import type { ByokPool } from '../pool.js';
 import { BEGIN_OUTBOX_WRITE, reopenDeviceStream } from './core/outbox-writer.js';
@@ -179,6 +185,7 @@ export async function registerDeviceOnClient(
   tenant: TenantId,
   input: DeviceRegistration,
   now: string,
+  parseTerminalReceipt?: TerminalReceiptParser,
 ): Promise<DeviceRegistrationResult> {
   // Re-pairing an existing device replaces its registration in place rather
   // than creating a second row, matching the SQLite directory. `revoked`
@@ -231,7 +238,14 @@ export async function registerDeviceOnClient(
     const supersededIds = superseded.rows.map((row) => row.device_id);
     await runDeletes(client, DEVICE_STATE_DELETES, tenant, supersededIds);
     await runDeletes(client, E2EE_MEMBER_STATE_DELETES, tenant, supersededIds);
-    await retireDevices(client, tenant, supersededIds, 'device_superseded', now);
+    await retireDevices(
+      client,
+      tenant,
+      supersededIds,
+      'device_superseded',
+      now,
+      input.parseTerminalReceipt ?? parseTerminalReceipt,
+    );
   }
   const result = await client.query<DeviceRow>(
     `INSERT INTO device (
@@ -283,17 +297,25 @@ export async function getDeviceOnClient(
 export class PostgresDeviceDirectory implements DeviceDirectory {
   readonly #pool: Pool;
   readonly #clock: Clock;
+  readonly #parseTerminalReceipt: TerminalReceiptParser | undefined;
 
-  constructor(pool: ByokPool, clock: Clock) {
+  constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser) {
     this.#pool = pool;
     this.#clock = clock;
+    this.#parseTerminalReceipt = parseTerminalReceipt;
   }
 
   async register(tenant: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult> {
     const client = await this.#pool.connect();
     try {
       await client.query(BEGIN_OUTBOX_WRITE);
-      const result = await registerDeviceOnClient(client, tenant, input, this.#clock.now().toISOString());
+      const result = await registerDeviceOnClient(
+        client,
+        tenant,
+        input,
+        this.#clock.now().toISOString(),
+        this.#parseTerminalReceipt,
+      );
       await client.query(result.outcome === 'conflict' ? 'ROLLBACK' : 'COMMIT');
       return result;
     } catch (cause) {
@@ -323,7 +345,11 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
    * A no-op for a device this tenant does not own: revoking what you cannot
    * address deletes nothing and reports nothing back.
    */
-  async revoke(tenant: TenantId, deviceId: string): Promise<void> {
+  async revoke(
+    tenant: TenantId,
+    deviceId: string,
+    options?: { readonly parseTerminalReceipt?: TerminalReceiptParser },
+  ): Promise<void> {
     const client = await this.#pool.connect();
     try {
       await client.query(BEGIN_OUTBOX_WRITE);
@@ -336,7 +362,14 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
       // clears state a racing write recreated (see `DeviceDirectory.revoke`).
       await runDeletes(client, DEVICE_STATE_DELETES, tenant, [deviceId]);
       await runDeletes(client, E2EE_MEMBER_STATE_DELETES, tenant, [deviceId]);
-      await retireDevices(client, tenant, removedIds, 'device_revoked', this.#clock.now().toISOString());
+      await retireDevices(
+        client,
+        tenant,
+        removedIds,
+        'device_revoked',
+        this.#clock.now().toISOString(),
+        options?.parseTerminalReceipt ?? this.#parseTerminalReceipt,
+      );
       await client.query('COMMIT');
     } catch (cause) {
       await rollback(client);

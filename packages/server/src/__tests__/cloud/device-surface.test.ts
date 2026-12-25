@@ -176,19 +176,62 @@ describe('POST /byok/messages', () => {
     const device = await harness.pairDevice(TENANT_A);
     await grantAgentHome(harness, TENANT_A, device.deviceId);
     const { taskId } = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload() });
+    const healthy = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload('healthy') });
     const claim = createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId });
-    await send(harness, device.authorization, [claim]);
+    const healthyClaim = createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: healthy.taskId });
+    await send(harness, device.authorization, [claim, healthyClaim]);
     await harness.stores.receipts.record(TENANT_A, { key: terminalReceiptKey(taskId), body: 'not an envelope' });
     const fail = createEnvelope('task.fail', { reason: 'boom', retryable: false, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId });
-    const started = createEnvelope('task.started', {}, { taskId });
+    const startedCorrupt = createEnvelope('task.started', {}, { taskId });
+    const startedHealthy = createEnvelope('task.started', {}, { taskId: healthy.taskId });
 
-    const response = await send(harness, device.authorization, [fail, started]);
+    const response = await send(harness, device.authorization, [fail, startedCorrupt, startedHealthy]);
 
     expect(response.status).toBe(200);
     expect(MessagesSendResponseSchema.parse(await response.json()).outcomes).toEqual([
       { id: fail.id, outcome: 'rejected', reason: 'state_conflict' },
-      { id: started.id, outcome: 'accepted' },
+      { id: startedCorrupt.id, outcome: 'rejected', reason: 'state_conflict' },
+      { id: startedHealthy.id, outcome: 'accepted' },
     ]);
+
+    // A terminal receipt filed under the wrong task_id also fails closed as non-canonical.
+    const misfiled = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload('misfiled') });
+    await send(harness, device.authorization, [
+      createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: misfiled.taskId }),
+    ]);
+    await harness.stores.receipts.record(TENANT_A, {
+      key: terminalReceiptKey(misfiled.taskId),
+      body: JSON.stringify(createEnvelope('task.complete', { summary: 'wrong task', sessionRef: 's', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: healthy.taskId })),
+    });
+    const misfiledFail = createEnvelope('task.fail', { reason: 'boom', retryable: false, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: misfiled.taskId });
+    const misfiledRes = await send(harness, device.authorization, [misfiledFail]);
+    expect(misfiledRes.status).toBe(200);
+    expect(MessagesSendResponseSchema.parse(await misfiledRes.json()).outcomes).toEqual([
+      { id: misfiledFail.id, outcome: 'rejected', reason: 'state_conflict' },
+    ]);
+
+    // Structurally incomplete or non-canonical JSON carrying the right task_id
+    // must also fail closed without repairing the attempt or projecting the board.
+    for (const [label, corruptBody] of [
+      ['incomplete', (id: string) => JSON.stringify({ type: 'task.complete', task_id: id, payload: { summary: 'done' } })],
+      ['non-canonical', (id: string) => ` ${JSON.stringify(createEnvelope('task.complete', { summary: 'done', sessionRef: 's', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: id }))}`],
+    ] as const) {
+      const target = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { payload: offerPayload(label) });
+      await harness.cloud.createBoardItem(TENANT_A, { itemId: target.taskId, channel: 'c', title: label, status: 'in_progress' });
+      await send(harness, device.authorization, [
+        createEnvelope('task.claim', { deviceId: device.deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: target.taskId }),
+      ]);
+      await harness.stores.receipts.record(TENANT_A, { key: terminalReceiptKey(target.taskId), body: corruptBody(target.taskId) });
+      const retry = createEnvelope('task.complete', { summary: 'done', sessionRef: 's', agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: target.taskId });
+      const res = await send(harness, device.authorization, [retry]);
+      expect(res.status).toBe(200);
+      expect(MessagesSendResponseSchema.parse(await res.json()).outcomes).toEqual([
+        { id: retry.id, outcome: 'rejected', reason: 'state_conflict' },
+      ]);
+      expect(await harness.cloud.readTaskAttempt(TENANT_A, target.taskId)).toMatchObject({ status: 'claimed' });
+      expect((await harness.cloud.readTaskAttempt(TENANT_A, target.taskId))?.terminalAt).toBeUndefined();
+      expect((await harness.core.board.get(TENANT_A, target.taskId))?.status).toBe('in_progress');
+    }
   });
 
   it('takes the terminal without content that replaces one it refused as invalid, and names why no other terminal can follow', async () => {

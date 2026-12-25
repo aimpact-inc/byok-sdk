@@ -11,20 +11,17 @@ import {
   createHmacTokenSigner,
   createWebCrypto,
   fullCapabilityDeclaration,
-  REQUEST_RECEIPT_PREFIXES,
+  parseCanonicalTerminalReceipt,
   tenantId,
   type DeviceDirectory,
   type DeviceRecord,
   type DeviceRegistration,
   type DeviceRegistrationResult,
   type InboundDedupStore,
-  type ReceiptCollectExpiredInput,
-  type RequestReceipt,
-  type RequestReceiptStore,
 } from '../../../../cloud/src/index';
 import { ProcessLocalPairingCodeStore } from '../../../../server/src/stores/process-local/pairing-codes';
 import { createSqliteEmbeddedStores } from '../../../../server/src/stores/sqlite/index';
-import { assertCanonicalTimestamp, assertCollectExpiredInput, PRESENCE_LEVELS, type CollectExpiredResult, type PresenceStore, type TenantId, type TenantReadiness } from '@byok-sdk/core';
+import { PRESENCE_LEVELS, type PresenceStore, type TenantId, type TenantReadiness } from '@byok-sdk/core';
 import { AGENT_EGRESS_FRESH_SESSION_CAPABILITY, pairDeviceDigest, type AgentRef } from '@byok-sdk/protocol';
 
 interface Config {
@@ -59,7 +56,10 @@ async function createFixtureStores() {
       handles.add(this);
       return prepare.call(this, sql);
     };
-    stores = createSqliteEmbeddedStores({ path: config.dbPath }, { clock, crypto });
+    stores = createSqliteEmbeddedStores(
+      { path: config.dbPath },
+      { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt },
+    );
   } finally {
     DatabaseSync.prototype.prepare = prepare;
   }
@@ -117,13 +117,6 @@ await ownerWrite(() => db.exec(`
     harnesses_json TEXT,
     PRIMARY KEY (tenant_id, device_id),
     UNIQUE (device_id)
-  );
-  CREATE TABLE IF NOT EXISTS fixture.fixture_receipt (
-    tenant_id TEXT NOT NULL,
-    receipt_key TEXT NOT NULL,
-    body TEXT NOT NULL,
-    recorded_at TEXT NOT NULL,
-    PRIMARY KEY (tenant_id, receipt_key)
   );
   CREATE TABLE IF NOT EXISTS fixture.fixture_inbound_dedup (
     scope TEXT NOT NULL,
@@ -273,56 +266,6 @@ class SqliteFixtureDevices implements DeviceDirectory {
   }
 }
 
-class SqliteFixtureReceipts implements RequestReceiptStore {
-  async collectExpired(owner: TenantId, input: ReceiptCollectExpiredInput): Promise<CollectExpiredResult> {
-    assertCollectExpiredInput(input);
-    assertCanonicalTimestamp(input.requestBefore, 'requestBefore');
-    return ownerWrite(() => {
-      if (REQUEST_RECEIPT_PREFIXES.length === 0) return { removed: 0, expired: 0, releasedBytes: 0n, more: false };
-      const predicate = REQUEST_RECEIPT_PREFIXES.map(() => 'substr(receipt_key, 1, length(?)) = ?').join(' OR ');
-      const parameters = REQUEST_RECEIPT_PREFIXES.flatMap(prefix => [prefix, prefix]);
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        const removed = Number(db.prepare(`DELETE FROM fixture_receipt WHERE rowid IN
-          (SELECT rowid FROM fixture_receipt WHERE tenant_id = ? AND recorded_at < ? AND (${predicate}) ORDER BY recorded_at, receipt_key LIMIT ?)`)
-          .run(owner, input.requestBefore, ...parameters, input.limit).changes);
-        const more = db.prepare(`SELECT 1 FROM fixture_receipt WHERE tenant_id = ? AND recorded_at < ? AND (${predicate}) LIMIT 1`)
-          .get(owner, input.requestBefore, ...parameters) !== undefined;
-        db.exec('COMMIT');
-        return { removed, expired: 0, releasedBytes: 0n, more };
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
-    });
-  }
-
-  async record(owner: TenantId, input: { readonly key: string; readonly body: string }): Promise<{ receipt: RequestReceipt; created: boolean }> {
-    const recordedAt = clock.now().toISOString();
-    const result = await ownerWrite(() => {
-      const inserted = db.prepare(
-        'INSERT OR IGNORE INTO fixture_receipt (tenant_id, receipt_key, body, recorded_at) VALUES (?, ?, ?, ?)',
-      ).run(owner, input.key, input.body, recordedAt);
-      if (Number(inserted.changes) === 1 && input.key.endsWith(':terminal') && existsSync(config.receiptFaultFile)) {
-        unlinkSync(config.receiptFaultFile);
-        writeFileSync(config.receiptFaultReachedFile, 'terminal-receipt-row-committed\n');
-        process.kill(process.pid, 'SIGKILL');
-      }
-      return inserted;
-    });
-    return { receipt: (await this.get(owner, input.key))!, created: Number(result.changes) === 1 };
-  }
-
-  async get(owner: TenantId, key: string): Promise<RequestReceipt | undefined> {
-    const row = await ownerWrite(() => db.prepare('SELECT * FROM fixture_receipt WHERE tenant_id = ? AND receipt_key = ?').get(owner, key)) as
-      | Record<string, unknown>
-      | undefined;
-    return row === undefined
-      ? undefined
-      : { tenantId: owner, key, body: String(row.body), recordedAt: String(row.recorded_at) };
-  }
-}
-
 class SqliteFixtureDedup implements InboundDedupStore {
   async checkAndRecord(owner: TenantId, deviceId: string, envelopeId: string): Promise<boolean> {
     return this.record(`${owner}\0${deviceId}`, envelopeId);
@@ -351,6 +294,17 @@ class SqliteFixtureDedup implements InboundDedupStore {
   }
 }
 
+const baseApplyCommand = embedded.cloud.tasks.applyCommand.bind(embedded.cloud.tasks);
+embedded.cloud.tasks.applyCommand = async (owner, input) => {
+  const applied = await baseApplyCommand(owner, input);
+  if (input.type === 'settle' && applied?.decision === 'commit' && existsSync(config.receiptFaultFile)) {
+    unlinkSync(config.receiptFaultFile);
+    writeFileSync(config.receiptFaultReachedFile, 'terminal-receipt-row-committed\n');
+    process.kill(process.pid, 'SIGKILL');
+  }
+  return applied;
+};
+
 const devices = new SqliteFixtureDevices();
 const pairing = new ProcessLocalPairingCodeStore(clock, devices);
 const stores = {
@@ -358,7 +312,6 @@ const stores = {
   devices,
   pairingCodes: { issue: pairing.issue.bind(pairing), collectExpired: pairing.collectExpired.bind(pairing) },
   pairing: { redeemAndRegister: pairing.redeemAndRegister.bind(pairing) },
-  receipts: new SqliteFixtureReceipts(),
   dedup: new SqliteFixtureDedup(),
   rateLimiter: { consume: async () => ({ allowed: true as const }) },
 };

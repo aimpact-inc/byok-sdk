@@ -46,7 +46,7 @@ describe('host task cancellation', () => {
 
     expect(cancelled).toMatchObject({
       taskId: offer.taskId,
-      status: 'cancelled',
+      status: 'cancel_requested',
       cancellation: { reason: 'operator stopped it' },
     });
     expect(cancelled.cancellation?.requestedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -151,10 +151,12 @@ describe('host task cancellation', () => {
       ),
     ).then((result) => result.outcome);
 
-    const lateCancellation = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'too late');
-
-    expect(lateCancellation).toMatchObject({ taskId: offer.taskId, status: 'complete' });
-    expect(lateCancellation.cancellation).toBeUndefined();
+    await expect(harness.cloud.cancelTask(TENANT_A, offer.taskId, 'too late')).rejects.toMatchObject({
+      code: 'task_already_settled',
+    });
+    const afterLateCancel = await harness.cloud.readTaskAttempt(TENANT_A, offer.taskId);
+    expect(afterLateCancel).toMatchObject({ taskId: offer.taskId, status: 'complete' });
+    expect(afterLateCancel?.cancellation).toBeUndefined();
     await expect(harness.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
       state: 'complete',
       summary: 'success won',
@@ -246,13 +248,12 @@ describe('host task cancellation', () => {
       ...stores,
       tasks: {
         ...stores.tasks,
-        recordStatus: async (input: Parameters<typeof stores.tasks.recordStatus>[0]) => {
-          // Pause immediately before the attempt's ordering CAS. All reads and
-          // the terminal receipt write have completed; cancellation now lands
-          // before the underlying status mutation is allowed to run.
+        applyCommand: async (input: Parameters<typeof stores.tasks.applyCommand>[0]) => {
+          // Pause immediately before the attempt's single-tx read-decide-write.
+          // Cancellation now lands before the settle command is allowed to run.
           statusMutationEntered();
           await statusMutationHeld;
-          return stores.tasks.recordStatus(input);
+          return stores.tasks.applyCommand(input);
         },
       },
     };
@@ -357,7 +358,7 @@ describe('host task cancellation', () => {
     expect(new Set(cancellations.map((cancellation) => JSON.stringify(cancellation)))).toHaveLength(1);
     expect(cancellations[0]).toMatchObject({
       taskId: offer.taskId,
-      status: 'cancelled',
+      status: 'cancel_requested',
       cancellation: { reason: expect.stringMatching(/^concurrent-reason-\d+$/) },
     });
     const mailbox = await harness.core.mailbox.readAfter(TENANT_A, {
@@ -382,8 +383,8 @@ describe('host task cancellation', () => {
       harness.cloud.cancelTask(TENANT_A, first.taskId, 'idle', { ifUnclaimed: true }),
       harness.cloud.cancelTask(TENANT_A, second.taskId, 'forced'),
     ]);
-    expect(conditional).toMatchObject({ taskId: first.taskId, status: 'cancelled', cancellation: { reason: 'idle' } });
-    expect(unconditional).toMatchObject({ taskId: second.taskId, status: 'cancelled', cancellation: { reason: 'forced' } });
+    expect(conditional).toMatchObject({ taskId: first.taskId, status: 'cancel_requested', cancellation: { reason: 'idle' } });
+    expect(unconditional).toMatchObject({ taskId: second.taskId, status: 'cancel_requested', cancellation: { reason: 'forced' } });
   });
 
   it('fails closed for unknown and cross-tenant task ids without changing the real task', async () => {

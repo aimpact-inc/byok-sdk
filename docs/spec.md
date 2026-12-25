@@ -2796,12 +2796,19 @@ atomically records a cancellation tombstone and appends the existing frozen-v1
 task id fails closed. Retrying cannot change the first reason, timestamp, or
 mailbox delivery identity.
 
-An unleased offer becomes `cancelled` immediately and the original offer
-envelope is suppressed from later long-poll delivery. A leased attempt
-becomes `cancel_requested` until its device processes the durable command,
-interrupts the active Session, and returns `task.cancelled`; that acknowledgement
-moves the attempt to `cancelled`. The tombstone remains authoritative while a
-device is offline, so reconnect cannot start cancelled work.
+Both an unleased offer and a leased attempt move to `cancel_requested` on
+cancellation acceptance, while `readTaskResult` immediately reports the
+cancelled Host outcome (and an unleased offer envelope is suppressed from later
+long-poll delivery). The attempt remains `cancel_requested` until any
+admissible device terminal report (including `task.cancelled`, `task.decline`,
+an unclaimed `daemon_interrupted` `task.fail`, or a late `task.complete` or
+ordinary `task.fail`, with or without a claim as permitted by the attempt
+rules) or Host retirement (`abandonTask` / device revocation / supersession)
+settles it to `cancelled`, while preserving the authoritative cancelled Host
+outcome. Cancelling an attempt that has already settled without a Host
+cancellation fails closed with `task_already_settled`. The cancellation
+tombstone remains authoritative while a device is offline, so reconnect cannot
+claim or start cancelled work.
 
 Cancellation acceptance is also the product terminal-truth boundary. A
 concurrent or late `task.complete` receipt may be retained as raw audit evidence,

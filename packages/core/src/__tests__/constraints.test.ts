@@ -155,6 +155,7 @@ describe('dependency isolation', () => {
 
 describe('public API surface', () => {
   const ALLOWED_INDEX_MODULES = [
+    './attempt.js',
     './tenant.js',
     './principals.js',
     './errors.js',
@@ -357,6 +358,7 @@ describe('public API surface', () => {
 
   it('freezes the runtime export list', () => {
     expect(Object.keys(publicApi).sort()).toEqual([
+      'ATTEMPT_MAX_COMMITS',
       'BOARD_STATUSES',
       'ByokCoreError',
       'CAPABILITY_NAME_PATTERN',
@@ -402,6 +404,9 @@ describe('public API surface', () => {
       'assertCapability',
       'assertCollectExpiredInput',
       'assertProviderProvisioningConfigDigest',
+      'attemptAdmitsCalls',
+      'attemptAdmitsOutput',
+      'attemptOutcome',
       'authenticateDeviceAssertion',
       'authenticateTaskAssertion',
       'canonicalizeJson',
@@ -409,6 +414,7 @@ describe('public API surface', () => {
       'checkSkillPackFileContent',
       'contentHash',
       'createMutableClock',
+      'decideAttempt',
       'deriveSealingKeyId',
       'deviceAssertionSigningInput',
       'deviceProofCanonicalClaims',
@@ -426,6 +432,7 @@ describe('public API surface', () => {
       'isTenantId',
       'nonceSigningBytes',
       'objectKeyPrefix',
+      'offerAttempt',
       'openProviderProvisioningSecret',
       'parseCapabilityDeclaration',
       'parseDeviceAssertionEnvelope',

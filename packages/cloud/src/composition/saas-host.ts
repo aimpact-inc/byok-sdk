@@ -738,6 +738,10 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
             pendingCancelTaskIds.push(taskId);
             continue;
           }
+          if (isCloudError(error, 'task_already_settled')) {
+            alreadyTerminalTaskIds.push(taskId);
+            continue;
+          }
           throw error;
         }
       }
@@ -1333,7 +1337,9 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
     // that fenced this task while submitAgentExecution was in flight.
     const postIntent = await store.getTaskIntent?.(admission.tenant, offer.taskId);
     if (postIntent?.cancelRequestedAt !== undefined) {
-      await cloud.cancelTask(admission.tenant, offer.taskId, postIntent.cancelReason);
+      await cloud.cancelTask(admission.tenant, offer.taskId, postIntent.cancelReason).catch((error) => {
+        if (!isCloudError(error, 'task_already_settled')) throw error;
+      });
     }
 
     return Object.freeze({
@@ -1423,7 +1429,9 @@ export function createExperimentalSaasHost(options: ExperimentalSaasHostOptions)
       attempt.cancellation === undefined &&
       !TERMINAL_ATTEMPT_STATUSES.includes(attempt.status)
     ) {
-      await cloud.cancelTask(tenant, taskId, intent.cancelReason);
+      await cloud.cancelTask(tenant, taskId, intent.cancelReason).catch((error) => {
+        if (!isCloudError(error, 'task_already_settled')) throw error;
+      });
       [attempt, result] = await Promise.all([
         cloud.readTaskAttempt(tenant, taskId),
         cloud.readTaskResult(tenant, taskId),

@@ -19,7 +19,13 @@
 import type { Clock, TenantId } from '@byok-sdk/core';
 import { PairResponseSchema } from '@byok-sdk/protocol';
 import type { CloudCrypto } from '../crypto/port.js';
-import type { CloudStores, DeviceRecord, PairingCodeInfo, PairingEnrollmentResult } from '../stores/ports.js';
+import type {
+  CloudStores,
+  DeviceRecord,
+  PairingCodeInfo,
+  PairingEnrollmentInput,
+  PairingEnrollmentResult,
+} from '../stores/ports.js';
 import { ACCESS_TOKEN_TTL_SECONDS, type TokenSigner } from './tokens.js';
 import { verifyNonceSignature } from './verify.js';
 
@@ -86,6 +92,7 @@ export interface AuthPlaneDeps {
   readonly clock: Clock;
   readonly tokenSigner: TokenSigner;
   readonly accessTokenTtlSeconds?: number;
+  readonly parseTerminalReceipt?: PairingEnrollmentInput['parseTerminalReceipt'];
 }
 
 export function createAuthPlane(deps: AuthPlaneDeps): AuthPlane {
@@ -125,6 +132,7 @@ export function createAuthPlane(deps: AuthPlaneDeps): AuthPlane {
         proofKeyEpoch: DEVICE_IDENTITY_PROOF_KEY_EPOCH,
         expectedDeviceDigest: input.expectedDeviceDigest,
         ...(input.machineId === undefined ? {} : { machineId: input.machineId }),
+        ...(deps.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: deps.parseTerminalReceipt }),
       });
     },
 

@@ -12,6 +12,7 @@
  * tombstones only through the {@link TaskRedactionCodec} that cloud passes in.
  */
 import { contentHash, type ContentHash, type TenantId } from '@byok-sdk/core';
+import { canonicalReportJson, type TerminalReceiptParser } from './attempt-report.js';
 import type { CloudCrypto } from './crypto/port.js';
 import { ByokCloudError } from './errors.js';
 
@@ -112,15 +113,57 @@ export function assertTaskContentPresent(taskId: string, body: string): void {
   }
 }
 
-/** True when `stored` holds `proposed` or the tombstone of `proposed`. */
+const ALLOWED_TOMBSTONE_KEYS: readonly string[] = [
+  'byokRedacted',
+  'sha256',
+  'bytes',
+  'type',
+  'reportSha256',
+];
+
+/** True when `stored` holds `proposed` or a valid tombstone of `proposed` (with or without `reportSha256`). */
 export async function sameTaskBody(
   stored: string,
   proposed: string,
   crypto: Pick<CloudCrypto, 'sha256'>,
+  parseTerminalReceipt?: TerminalReceiptParser,
 ): Promise<boolean> {
   if (stored === proposed) return true;
   if (!isTaskRedactionTombstone(stored)) return false;
-  return stored === (await taskRedactionCodec(crypto).tombstone(proposed)).body;
+  const parsed = parseJson(stored);
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  const record = parsed as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!ALLOWED_TOMBSTONE_KEYS.includes(key)) return false;
+  }
+  if (record.byokRedacted !== 1) return false;
+  if (typeof record.sha256 !== 'string' || !SHA256.test(record.sha256)) return false;
+  if (typeof record.bytes !== 'number' || !Number.isSafeInteger(record.bytes) || record.bytes < 0) {
+    return false;
+  }
+  const proposedType = envelopeType(proposed);
+  if (record.type !== undefined) {
+    if (typeof record.type !== 'string' || record.type !== proposedType) return false;
+  } else if (proposedType !== undefined) {
+    return false;
+  }
+  const original = new TextEncoder().encode(proposed);
+  if (original.byteLength !== record.bytes) return false;
+  if (record.sha256 !== (await crypto.sha256(original))) return false;
+  if (record.reportSha256 !== undefined) {
+    if (typeof record.reportSha256 !== 'string' || !SHA256.test(record.reportSha256)) return false;
+    const proposedTaskId = envelopeTaskId(proposed);
+    const parsedTerminal =
+      parseTerminalReceipt !== undefined && proposedTaskId !== undefined
+        ? parseTerminalReceipt(proposedTaskId, proposed)
+        : undefined;
+    if (parsedTerminal === undefined) return false;
+    const proposedReportSha256 = await crypto.sha256(
+      new TextEncoder().encode(canonicalReportJson(parsedTerminal.report)),
+    );
+    if (record.reportSha256 !== proposedReportSha256) return false;
+  }
+  return true;
 }
 
 export function parseTaskRedactionInput(input: { readonly taskIds: readonly string[] }): readonly string[] {
@@ -141,16 +184,29 @@ export function parseTaskRedactionInput(input: { readonly taskIds: readonly stri
   return unique;
 }
 
-export function taskRedactionCodec(crypto: Pick<CloudCrypto, 'sha256'>): TaskRedactionCodec {
+export function taskRedactionCodec(
+  crypto: Pick<CloudCrypto, 'sha256'>,
+  parseTerminalReceipt?: TerminalReceiptParser,
+): TaskRedactionCodec {
   return {
     async tombstone(body) {
       const original = new TextEncoder().encode(body);
       const type = envelopeType(body);
+      const taskId = envelopeTaskId(body);
+      const parsedTerminal =
+        parseTerminalReceipt !== undefined && taskId !== undefined
+          ? parseTerminalReceipt(taskId, body)
+          : undefined;
+      const reportSha256 =
+        parsedTerminal === undefined
+          ? undefined
+          : await crypto.sha256(new TextEncoder().encode(canonicalReportJson(parsedTerminal.report)));
       const tombstone = JSON.stringify({
         byokRedacted: 1,
         sha256: await crypto.sha256(original),
         bytes: original.byteLength,
         ...(type === undefined ? {} : { type }),
+        ...(reportSha256 === undefined ? {} : { reportSha256 }),
       });
       const bytes = new TextEncoder().encode(tombstone);
       return { body: tombstone, bodyHash: contentHash(await crypto.sha256(bytes)), byteSize: BigInt(bytes.byteLength) };
@@ -171,6 +227,13 @@ function envelopeType(body: string): string | undefined {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const type = (value as { readonly type?: unknown }).type;
   return typeof type === 'string' && ENVELOPE_TYPE.test(type) ? type : undefined;
+}
+
+function envelopeTaskId(body: string): string | undefined {
+  const value = parseJson(body);
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const taskId = (value as { readonly task_id?: unknown }).task_id;
+  return typeof taskId === 'string' && taskId.length > 0 ? taskId : undefined;
 }
 
 function parseJson(body: string): unknown {

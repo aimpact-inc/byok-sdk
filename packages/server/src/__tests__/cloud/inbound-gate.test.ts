@@ -10,9 +10,11 @@
  */
 import { readFileSync } from 'node:fs';
 import { tenantId, type TenantId } from '@byok-sdk/core';
-import { DAEMON_TO_SERVER_TYPES, UnknownMessageTypeError, createEnvelope, isSealedPayload, parseMessage, type Envelope } from '@byok-sdk/protocol';
+import { DAEMON_TO_SERVER_TYPES, UnknownMessageTypeError, createEnvelope, encodeEnvelope, isSealedPayload, parseMessage, type Envelope } from '@byok-sdk/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleInboundEnvelope, terminalReceiptKey } from '../../../../cloud/src/inbound';
+import { decideStoredAttempt } from '../../../../cloud/src/attempt-transition';
+import { parseCanonicalTerminalReceipt } from '../../../../cloud/src/terminal-result';
 import { agentReliabilityKey } from '../../../../cloud/src/offer-identity';
 import { tenantStoresFor, type TenantStores } from '../../../../cloud/src/tenant-stores';
 import { TEST_HARNESSES, TENANT_A, TENANT_B, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload, type CloudHarness } from './support/harness';
@@ -81,12 +83,21 @@ describe('the inbound gate', () => {
       ],
     });
     const accepted: string[] = [];
-    // One task carries every type, so its terminals come last: a terminal
-    // closes the task's output, and later output is refused (#1113 A3).
+    // A single attempt admits at most one terminal, and `task.decline` is only
+    // valid before claim, so each terminal type runs against a fresh task in
+    // its legal phase while non-terminals share `taskId`.
     const terminal = (type: string) => ['task.decline', 'task.complete', 'task.fail', 'task.cancelled'].includes(type);
     const sent = [...DAEMON_TO_SERVER_TYPES.filter((type) => !terminal(type)), ...DAEMON_TO_SERVER_TYPES.filter(terminal)];
     for (const type of sent) {
-      const envelope = envelopeOfType(type, taskId, deviceId);
+      let targetTaskId = taskId;
+      if (terminal(type)) {
+        const offered = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload() });
+        targetTaskId = offered.taskId;
+        if (type !== 'task.decline') {
+          expect(await handleInboundEnvelope(stores, deviceId, claim(targetTaskId, deviceId)).then((result) => result.outcome)).toBe('accepted');
+        }
+      }
+      const envelope = envelopeOfType(type, targetTaskId, deviceId);
       if (envelope.type === 'agent.content.receipt') {
         await stores.receipts.record({
           key: agentReliabilityKey(
@@ -310,14 +321,164 @@ describe('the inbound gate', () => {
     await handleInboundEnvelope(stores, deviceId, claim(taskId, deviceId)).then((result) => result.outcome);
 
     expect(await handleInboundEnvelope(stores, deviceId, complete(taskId, 'first')).then((result) => result.outcome)).toBe('accepted');
-    // A retry with a NEW envelope id: dedup does not catch it, the receipt does.
-    expect(await handleInboundEnvelope(stores, deviceId, complete(taskId, 'second')).then((result) => result.outcome)).toBe('accepted');
+    // A replay of the exact same terminal under a new envelope id is accepted;
+    // a conflicting second terminal is refused with `attempt_already_settled`.
+    expect(await handleInboundEnvelope(stores, deviceId, complete(taskId, 'first')).then((result) => result.outcome)).toBe('accepted');
+    expect(await handleInboundEnvelope(stores, deviceId, complete(taskId, 'second'))).toEqual({
+      outcome: 'rejected',
+      reason: 'attempt_already_settled',
+    });
 
     const receipt = await harness.cloud.readTerminalReceipt(TENANT_A, taskId);
     expect(receipt?.key).toBe(terminalReceiptKey(taskId));
     expect(receipt?.body).toContain('"first"');
     expect(receipt?.body).not.toContain('"second"');
     expect((await harness.cloud.readTaskAttempt(TENANT_A, taskId))?.status).toBe('complete');
+
+    // Structured result document participates in completion replay identity:
+    // same summary with reordered document keys replays, while a changed or
+    // omitted document is refused with `attempt_already_settled`.
+    const docTask = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload() });
+    await handleInboundEnvelope(stores, deviceId, claim(docTask.taskId, deviceId));
+    const withDoc = (document: unknown) =>
+      createEnvelope(
+        'task.complete',
+        { summary: 'same summary', sessionRef: 'session-1', agentRef: TEST_AGENT_REF, executor: EXECUTOR, ...(document === undefined ? {} : { document }) },
+        { taskId: docTask.taskId },
+      );
+    expect(await handleInboundEnvelope(stores, deviceId, withDoc({ a: 1, b: 2 }))).toEqual({ outcome: 'accepted' });
+    expect(await handleInboundEnvelope(stores, deviceId, withDoc({ b: 2, a: 1 }))).toEqual({ outcome: 'accepted' });
+    expect(await handleInboundEnvelope(stores, deviceId, withDoc({ a: 1, b: 3 }))).toEqual({
+      outcome: 'rejected',
+      reason: 'attempt_already_settled',
+    });
+    expect(await handleInboundEnvelope(stores, deviceId, withDoc(undefined))).toEqual({
+      outcome: 'rejected',
+      reason: 'attempt_already_settled',
+    });
+  });
+
+  it('fails closed on inconsistent offered rows carrying ownership and refuses regressing claimed rows to offered', async () => {
+    const { taskId } = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload() });
+    expect(await handleInboundEnvelope(stores, deviceId, claim(taskId, deviceId))).toEqual({ outcome: 'accepted' });
+    // `recordStatus` must not regress a claimed attempt back to `offered`.
+    const regressed = await harness.stores.tasks.recordStatus(TENANT_A, {
+      taskId,
+      status: 'offered',
+      agentRef: TEST_AGENT_REF,
+    });
+    expect(regressed).toMatchObject({ status: 'claimed', ownerDeviceId: deviceId, claimedExecutor: EXECUTOR });
+
+    const claimedAttempt = (await harness.cloud.readTaskAttempt(TENANT_A, taskId))!;
+    // Even if a corrupt row had `status: 'offered'` beside an existing owner,
+    // `decideStoredAttempt` refuses overwriting the claimed executor or owner.
+    expect(
+      decideStoredAttempt({ ...claimedAttempt, status: 'offered' }, undefined, {
+        type: 'claim',
+        by: deviceId,
+        executor: 'codex',
+      }),
+    ).toEqual({ decision: 'refuse', refusal: 'ExecutorMismatch' });
+    expect(
+      decideStoredAttempt({ ...claimedAttempt, status: 'offered', claimedExecutor: undefined }, undefined, {
+        type: 'claim',
+        by: deviceId,
+        executor: 'codex',
+      }),
+    ).toEqual({ decision: 'refuse', refusal: 'AlreadyClaimed' });
+
+    // `recordStatus` checks persisted terminal receipt evidence inside one
+    // transaction: a conflicting status is refused, a matching status repairs
+    // using the winning receipt's cause, and corrupt/tombstone receipts refuse.
+    const receipted = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload('receipt-guard') });
+    expect(await handleInboundEnvelope(stores, deviceId, claim(receipted.taskId, deviceId))).toEqual({ outcome: 'accepted' });
+    await harness.stores.receipts.record(TENANT_A, {
+      key: terminalReceiptKey(receipted.taskId),
+      body: encodeEnvelope(createEnvelope('task.fail', {
+        reason: 'boom',
+        retryable: false,
+        agentRef: TEST_AGENT_REF,
+        executor: EXECUTOR,
+      }, { taskId: receipted.taskId })),
+    });
+    const wrongStatus = await harness.stores.tasks.recordStatus(TENANT_A, {
+      taskId: receipted.taskId,
+      status: 'complete',
+      agentRef: TEST_AGENT_REF,
+    });
+    expect(wrongStatus).toMatchObject({ status: 'claimed' });
+    expect(wrongStatus?.terminalAt).toBeUndefined();
+    const repaired = await harness.stores.tasks.recordStatus(TENANT_A, {
+      taskId: receipted.taskId,
+      status: 'failed',
+      agentRef: TEST_AGENT_REF,
+      terminalCause: 'wrong-caller-cause',
+    });
+    expect(repaired).toMatchObject({
+      status: 'failed',
+      terminalCause: 'boom',
+      terminalAt: expect.any(String),
+    });
+
+    for (const badBody of ['not an envelope', JSON.stringify({ byokRedacted: 1, absent: true })]) {
+      const guarded = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload('bad-receipt') });
+      expect(await handleInboundEnvelope(stores, deviceId, claim(guarded.taskId, deviceId))).toEqual({ outcome: 'accepted' });
+      await harness.stores.receipts.record(TENANT_A, { key: terminalReceiptKey(guarded.taskId), body: badBody });
+      const untouched = await harness.stores.tasks.recordStatus(TENANT_A, {
+        taskId: guarded.taskId,
+        status: 'complete',
+        agentRef: TEST_AGENT_REF,
+      });
+      expect(untouched).toMatchObject({ status: 'claimed' });
+      expect(untouched?.terminalAt).toBeUndefined();
+    }
+
+    // `applyCommand(settle)` verifies proposed `terminalReceiptBody` matches
+    // `report`, `executor`, and `terminalCause` before writing anything.
+    const consistent = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload('settle-consistency') });
+    expect(await handleInboundEnvelope(stores, deviceId, claim(consistent.taskId, deviceId))).toEqual({ outcome: 'accepted' });
+    const failBody = encodeEnvelope(createEnvelope('task.fail', {
+      reason: 'boom',
+      retryable: false,
+      agentRef: TEST_AGENT_REF,
+      executor: EXECUTOR,
+    }, { taskId: consistent.taskId }));
+    const parsedFail = parseCanonicalTerminalReceipt(consistent.taskId, failBody)!;
+    // Report contradicts body (`completed` report paired with `task.fail` body).
+    expect(await harness.stores.tasks.applyCommand(TENANT_A, {
+      taskId: consistent.taskId,
+      type: 'settle',
+      by: deviceId,
+      executor: EXECUTOR.id,
+      report: { kind: 'completed', result: '{"kind":"plain","summary":"fake"}' },
+      terminalReceiptBody: failBody,
+      terminalCause: 'boom',
+      parseTerminalReceipt: parseCanonicalTerminalReceipt,
+    })).toMatchObject({ decision: 'corrupt_receipt', attempt: { status: 'claimed' } });
+    // Executor contradicts body.
+    expect(await harness.stores.tasks.applyCommand(TENANT_A, {
+      taskId: consistent.taskId,
+      type: 'settle',
+      by: deviceId,
+      executor: 'codex',
+      report: parsedFail.report,
+      terminalReceiptBody: failBody,
+      terminalCause: 'boom',
+      parseTerminalReceipt: parseCanonicalTerminalReceipt,
+    })).toMatchObject({ decision: 'corrupt_receipt', attempt: { status: 'claimed' } });
+    // terminalCause contradicts body.
+    expect(await harness.stores.tasks.applyCommand(TENANT_A, {
+      taskId: consistent.taskId,
+      type: 'settle',
+      by: deviceId,
+      executor: EXECUTOR.id,
+      report: parsedFail.report,
+      terminalReceiptBody: failBody,
+      terminalCause: 'different-cause',
+      parseTerminalReceipt: parseCanonicalTerminalReceipt,
+    })).toMatchObject({ decision: 'corrupt_receipt', attempt: { status: 'claimed' } });
+    expect(await harness.stores.receipts.get(TENANT_A, terminalReceiptKey(consistent.taskId))).toBeUndefined();
+    expect(await harness.cloud.readTaskAttempt(TENANT_A, consistent.taskId)).toMatchObject({ status: 'claimed' });
   });
 
   it('records the lifecycle a daemon actually reports', async () => {

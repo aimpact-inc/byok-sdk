@@ -51,7 +51,7 @@ it('distinguishes pre-claim cancellation from claimed cancellation through attem
     expect((await server.tasks.offer('cancel-before-claim'))?.delivered).toBe(true);
     expect(await server.tasks.deviceTerminal('cancel-before-claim')).toBeUndefined();
     expect(await server.tasks.cancel('cancel-before-claim', 'waiting limit')).toBeUndefined();
-    expect(await server.tasks.attempt('cancel-before-claim')).toMatchObject({ status: 'cancelled' });
+    expect(await server.tasks.attempt('cancel-before-claim')).toMatchObject({ status: 'cancel_requested', cancellation: { reason: 'waiting limit' } });
     expect((await server.tasks.attempt('cancel-before-claim'))?.claimedExecutor).toBeUndefined();
     // Successful pre-claim cancellation has no device terminal to settle from.
     expect(await server.tasks.deviceTerminal('cancel-before-claim')).toBeUndefined();
@@ -89,7 +89,7 @@ it('distinguishes pre-claim cancellation from claimed cancellation through attem
       envelope: { type: 'task.cancelled' },
     }), { timeout: 5000 });
     expect(await server.tasks.deviceTerminal('cancel-before-claim')).toBeUndefined();
-    expect(await server.tasks.attempt('cancel-before-claim')).toMatchObject({ status: 'cancelled' });
+    expect(await server.tasks.attempt('cancel-before-claim')).toMatchObject({ status: 'cancel_requested', cancellation: { reason: 'waiting limit' } });
     expect((await server.tasks.attempt('cancel-before-claim'))?.claimedExecutor).toBeUndefined();
   } finally {
     releaseInterrupt?.();

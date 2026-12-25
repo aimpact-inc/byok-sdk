@@ -17,11 +17,15 @@
  */
 import {
   TASK_ATTEMPT_UNFINISHED_STATUSES,
+  decideStoredAttempt,
+  terminalReceiptKey,
   type TaskAbandonCause,
+  type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { TenantId } from '@byok-sdk/core';
 import type { PoolClient } from 'pg';
 import { closeDeviceStreams, expirePendingRows, lockDeviceStreams } from './core/outbox-writer.js';
+import { TASK_SELECT_COLUMNS, taskRowToAttempt, type TaskRow } from './task-attempts.js';
 import { readOutbox } from './task-redaction.js';
 
 type Querier = Pick<PoolClient, 'query'>;
@@ -42,48 +46,89 @@ export async function retireDevices(
   deviceIds: readonly string[],
   cause: Extract<TaskAbandonCause, 'device_revoked' | 'device_superseded'>,
   now: string,
+  parseTerminalReceipt?: TerminalReceiptParser,
 ): Promise<void> {
   if (deviceIds.length === 0) return;
   const ids = [...deviceIds].sort();
-  await client.query(
-    `WITH locked AS (
-       SELECT task_id FROM task
-        WHERE tenant_id = $1 AND status = ANY($2::text[])
-          AND (device_id = ANY($3::text[]) OR owner_device_id = ANY($3::text[]))
-        ORDER BY task_id FOR UPDATE
-     )
-     UPDATE task t
-        SET status = 'cancelled', terminal_cause = $4, terminal_at = COALESCE(t.terminal_at, $5),
-            archive_after = COALESCE(t.archive_after, t.terminal_at, $5), updated_at = $5
-       FROM locked
-      WHERE t.tenant_id = $1 AND t.task_id = locked.task_id AND t.status = ANY($2::text[])`,
-    [tenant, UNFINISHED, ids, cause, now],
+  const locked = await client.query<TaskRow>(
+    `SELECT ${TASK_SELECT_COLUMNS} FROM task
+      WHERE tenant_id = $1 AND status = ANY($2::text[])
+        AND (device_id = ANY($3::text[]) OR owner_device_id = ANY($3::text[]))
+      ORDER BY task_id FOR UPDATE`,
+    [tenant, UNFINISHED, ids],
   );
+  if (locked.rows.length > 0) {
+    const keys = locked.rows.map((row) => terminalReceiptKey(row.task_id));
+    const receipts = await client.query<{ readonly key: string; readonly body: string }>(
+      `SELECT key, body FROM device_request_receipts
+        WHERE tenant_id = $1 AND key = ANY($2::text[])`,
+      [tenant, keys],
+    );
+    const receiptByKey = new Map(receipts.rows.map((row) => [row.key, row.body]));
+    const taskIds: string[] = [];
+    const statuses: string[] = [];
+    const causes: (string | null)[] = [];
+    for (const row of locked.rows) {
+      const decided = decideStoredAttempt(
+        taskRowToAttempt(row),
+        receiptByKey.get(terminalReceiptKey(row.task_id)),
+        { type: 'retire', cause },
+        parseTerminalReceipt === undefined ? undefined : { parseTerminalReceipt },
+      );
+      if (decided.decision === 'commit') {
+        taskIds.push(row.task_id);
+        statuses.push(decided.status);
+        causes.push(decided.terminalCause);
+      }
+    }
+    if (taskIds.length > 0) {
+      await client.query(
+        `UPDATE task AS t
+            SET status = u.status,
+                terminal_cause = u.terminal_cause,
+                terminal_at = COALESCE(t.terminal_at, $5),
+                archive_after = COALESCE(t.archive_after, t.terminal_at, $5),
+                updated_at = $5
+           FROM unnest($2::text[], $3::text[], $4::text[]) AS u(task_id, status, terminal_cause)
+          WHERE t.tenant_id = $1 AND t.task_id = u.task_id`,
+        [tenant, taskIds, statuses, causes, now],
+      );
+    }
+  }
   await closeDeviceStreams(client, tenant, ids, cause, now);
 }
 
 /**
- * Task abandonment for an attempt the caller holds under `FOR UPDATE` and has
- * found unfinished: the attempt, then its pending rows on its target and owner
- * devices that are no longer registered, identified exactly as redaction
- * identifies them. A registered device keeps its rows pending, so its
- * `recoverableFrom` never passes rows it has not read; the inbound gate
- * refuses its later report for the settled task. A concurrent revoke expires
- * them once it reaches this task's row.
+ * Task abandonment for an attempt the caller holds under `FOR UPDATE`: decides
+ * retirement via `decideAttempt`, then expires pending rows on target and owner
+ * devices that are no longer registered. Returns `true` when the row changed.
  */
 export async function abandonTask(
   client: Querier,
   tenant: TenantId,
-  task: { readonly task_id: string; readonly device_id: string; readonly owner_device_id: string | null; readonly status: string },
+  task: TaskRow,
   cause: TaskAbandonCause,
   now: string,
-): Promise<void> {
+  parseTerminalReceipt?: TerminalReceiptParser,
+): Promise<boolean> {
+  const receipt = await client.query<{ readonly body: string }>(
+    `SELECT body FROM device_request_receipts
+      WHERE tenant_id = $1 AND key = $2`,
+    [tenant, terminalReceiptKey(task.task_id)],
+  );
+  const decided = decideStoredAttempt(
+    taskRowToAttempt(task),
+    receipt.rows[0]?.body,
+    { type: 'retire', cause },
+    parseTerminalReceipt === undefined ? undefined : { parseTerminalReceipt },
+  );
+  if (decided.decision !== 'commit') return false;
   await client.query(
     `UPDATE task
-        SET status = 'cancelled', terminal_cause = $3, terminal_at = COALESCE(terminal_at, $4),
-            archive_after = COALESCE(archive_after, terminal_at, $4), updated_at = $4
-      WHERE tenant_id = $1 AND task_id = $2 AND status = ANY($5::text[])`,
-    [tenant, task.task_id, cause, now, UNFINISHED],
+        SET status = $3, terminal_cause = $4, terminal_at = COALESCE(terminal_at, $5),
+            archive_after = COALESCE(archive_after, terminal_at, $5), updated_at = $5
+      WHERE tenant_id = $1 AND task_id = $2`,
+    [tenant, task.task_id, decided.status, decided.terminalCause, now],
   );
   const candidates = task.owner_device_id === null || task.owner_device_id === task.device_id
     ? [task.device_id]
@@ -94,10 +139,11 @@ export async function abandonTask(
   );
   const live = new Set(registered.rows.map((row) => row.device_id));
   const devices = candidates.filter((deviceId) => !live.has(deviceId));
-  if (devices.length === 0) return;
+  if (devices.length === 0) return true;
   await lockDeviceStreams(client, tenant, devices);
   const rows = await readOutbox(client, tenant, task.task_id, task, false, true);
   for (const deviceId of [...devices].sort()) {
     await expirePendingRows(client, tenant, deviceId, rows.filter((row) => row.device_id === deviceId).map((row) => row.seq));
   }
+  return true;
 }

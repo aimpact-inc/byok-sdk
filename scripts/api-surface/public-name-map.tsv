@@ -1469,6 +1469,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	DEVICE_IDENTITY_PROOF_KEY_EPOCH	const	host	-	-	-	internal	-	-
 @byok-sdk/cloud	DEVICE_IDENTITY_PROOF_KEY_ID	const	host	-	-	-	internal	-	-
 @byok-sdk/cloud	DEVICE_PROOF_HEADER	const	wire	byok_wire::proof::DEVICE_PROOF_HEADER	all	-	rename	-	proof: both equal "x-byok-device-proof"
+@byok-sdk/cloud	DecideStoredAttemptOptions	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	DeviceDirectory	interface	store	byok_store::devices::DeviceStore	all	-	new shape	-	store device trait
 @byok-sdk/cloud	DeviceProofAuthDeps	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	DeviceProofRequestBinding	interface	host	-	-	-	internal	-	-
@@ -1539,6 +1540,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	PairingEnrollment	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	PairingEnrollmentInput	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	PairingEnrollmentResult	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	ParsedTerminalReceipt	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	PendingApproval	interface	host	byok_host::runs::PendingApproval	all	-	new shape	-	host pending approval struct
 @byok-sdk/cloud	PreparedTruthWrite	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	ProofReceiptCollectExpiredInput	interface	store	-	-	-	internal	-	-
@@ -1569,6 +1571,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	SteerRefusalRecord	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	SteerRejectedError	class	host	-	-	-	internal	-	-
 @byok-sdk/cloud	SteerRejectionCode	type	host	-	-	-	internal	-	-
+@byok-sdk/cloud	StoredAttemptDecision	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	StoredRecordStatusDecision	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_ABANDON_CAUSES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_ATTEMPT_ACTIVE_STATUSES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_ATTEMPT_STATUSES	const	store	-	-	-	internal	-	-
@@ -1593,6 +1597,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	TaskArchiveStoreResult	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskArchiveWork	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttempt	interface	kernel	byok_kernel::attempt::Attempt	all	-	behavior first	-	ADR-0003: sum-type Attempt (Stage D)
+@byok-sdk/cloud	TaskAttemptCommandInput	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskAttemptCommandResult	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptCounts	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptListQuery	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptPage	interface	store	-	-	-	internal	-	-
@@ -1629,6 +1635,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	TenantBoundTaskAttempts	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TenantId	type	kernel	byok_kernel::TenantId	all	-	rename	salesko	proof: same non-empty branded tenant identifier
 @byok-sdk/cloud	TenantStores	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TerminalReceiptParser	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TerminalResult	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	TextActivityTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	TimelineEvent	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
@@ -1670,6 +1677,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	approvalTimelineCursor	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	assertCommittedInputImages	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	assertTaskAttemptListLimit	function	store	-	-	-	internal	-	-
+@byok-sdk/cloud	attemptReportFromEnvelopeJson	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	authenticateBearer	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	authenticateDeviceProof	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	authenticateHostedDeviceAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	salesko	hosted device assertion verifier
@@ -1683,6 +1691,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	createInProcessTaskEventsWake	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	createTimelineState	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	createWebCrypto	function	store	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/cloud	decideStoredAttempt	function	store	-	-	-	internal	-	-
+@byok-sdk/cloud	decideStoredRecordStatus	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	declares	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	extractBearerToken	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	foldApprovalObservation	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
@@ -1696,6 +1706,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	isTenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	-	validated via TenantId::new
 @byok-sdk/cloud	isTruthCommitError	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	parseApprovalObservations	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/cloud	parseCanonicalTerminalReceipt	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	parseRecordedWriteResult	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	pendingApproval	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	pendingApprovalObservation	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
@@ -1921,6 +1932,18 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud/experimental/saas-host	evaluateSaasHostEnvironment	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud/experimental/saas-host	operationDigest	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud/experimental/saas-host	operationKey	function	host	-	-	-	internal	-	-
+@byok-sdk/core	ATTEMPT_MAX_COMMITS	const	kernel	byok_kernel::attempt::Attempt::MAX_COMMITS	all	-	rename	-	proof: both equal 4
+@byok-sdk/core	Attempt	interface	kernel	byok_kernel::attempt::Attempt	all	-	rename	-	proof: 1:1 sum-type Attempt matching byok_kernel::attempt::Attempt
+@byok-sdk/core	AttemptAdmission	type	kernel	-	-	-	internal	-	-
+@byok-sdk/core	AttemptClosing	type	kernel	byok_kernel::attempt::Closing	all	-	rename	-	proof: 1:1 Closing union matching byok_kernel::attempt::Closing
+@byok-sdk/core	AttemptCommand	type	kernel	byok_kernel::attempt::Command	all	-	rename	-	proof: 1:1 Command union matching byok_kernel::attempt::Command
+@byok-sdk/core	AttemptDecision	type	kernel	byok_kernel::attempt::Decision	all	-	rename	-	proof: 1:1 Decision union matching byok_kernel::attempt::Decision
+@byok-sdk/core	AttemptMessage	type	kernel	byok_kernel::attempt::Message	all	-	rename	-	proof: 1:1 Message union matching byok_kernel::attempt::Message
+@byok-sdk/core	AttemptOutcome	type	kernel	byok_kernel::attempt::Outcome	all	-	rename	-	proof: 1:1 Outcome union matching byok_kernel::attempt::Outcome
+@byok-sdk/core	AttemptPhase	type	kernel	byok_kernel::attempt::Phase	all	-	rename	-	proof: 1:1 Phase union matching byok_kernel::attempt::Phase
+@byok-sdk/core	AttemptRefusal	type	kernel	byok_kernel::attempt::Refusal	all	-	rename	-	proof: 1:1 Refusal union matching byok_kernel::attempt::Refusal
+@byok-sdk/core	AttemptReport	type	kernel	byok_kernel::attempt::Report	all	-	rename	-	proof: 1:1 Report union matching byok_kernel::attempt::Report
+@byok-sdk/core	AttemptSettlement	type	kernel	byok_kernel::attempt::Settlement	all	-	rename	-	proof: 1:1 Settlement union matching byok_kernel::attempt::Settlement
 @byok-sdk/core	AuthenticatedDeviceAssertion	interface	wire	byok_wire::proof::Valid	all	-	new shape	-	verified claims wrapper
 @byok-sdk/core	AuthenticatedTaskAssertion	interface	wire	byok_wire::proof::Valid	all	-	new shape	-	verified task assertion wrapper
 @byok-sdk/core	BOARD_STATUSES	const	store	-	-	-	internal	-	-
@@ -2077,6 +2100,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	assertCapability	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	assertCollectExpiredInput	function	kernel	byok_kernel::retention::Keep	all	-	new shape	-	validated via Keep constructor
 @byok-sdk/core	assertProviderProvisioningConfigDigest	function	wire	-	-	-	internal	-	-
+@byok-sdk/core	attemptAdmitsCalls	function	kernel	byok_kernel::attempt::Attempt::admits_calls	all	-	rename	-	proof: 1:1 call admission check matching Attempt::admits_calls
+@byok-sdk/core	attemptAdmitsOutput	function	kernel	byok_kernel::attempt::Attempt::admits_output	all	-	rename	-	proof: 1:1 output admission check matching Attempt::admits_output
+@byok-sdk/core	attemptOutcome	function	kernel	byok_kernel::attempt::Attempt::outcome	all	-	rename	-	proof: 1:1 outcome projection matching Attempt::outcome
 @byok-sdk/core	authenticateDeviceAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	-	typed proof verification
 @byok-sdk/core	authenticateTaskAssertion	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	canonicalizeJson	function	wire	-	-	-	internal	-	-
@@ -2084,6 +2110,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	checkSkillPackFileContent	function	device	-	-	-	internal	-	local skill library validation retained per ADR-0094 §3
 @byok-sdk/core	contentHash	function	store	byok_store::blobs::BlobStore	all	-	behavior first	-	streaming content-addressed blob model (Stage D)
 @byok-sdk/core	createMutableClock	function	store	-	-	-	internal	-	-
+@byok-sdk/core	decideAttempt	function	kernel	byok_kernel::attempt::Attempt::decide	all	-	rename	-	proof: 1:1 attempt transition function verified against attempt.json
 @byok-sdk/core	deriveSealingKeyId	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	deviceAssertionSigningInput	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	deviceProofCanonicalClaims	function	wire	-	-	-	internal	-	-
@@ -2101,6 +2128,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	isTenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	salesko	validated via TenantId::new
 @byok-sdk/core	nonceSigningBytes	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	objectKeyPrefix	function	store	-	-	-	internal	-	-
+@byok-sdk/core	offerAttempt	function	kernel	byok_kernel::attempt::Attempt::offer	all	-	rename	-	proof: 1:1 attempt constructor matching Attempt::offer
 @byok-sdk/core	openProviderProvisioningSecret	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	parseCapabilityDeclaration	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	parseDeviceAssertionEnvelope	function	wire	-	-	-	internal	-	-
@@ -3923,13 +3951,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	function	kernel	byok_kernel::approval::decide_with_history	all	-	Rust only	-	-
 -	-	function	kernel	byok_kernel::approval::remember_settled	all	-	Rust only	-	-
 -	-	function	kernel	byok_kernel::approval::should_close	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::attempt::Closing	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::attempt::Command	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::attempt::Decision	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::attempt::Message	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::attempt::Outcome	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::attempt::Refusal	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::attempt::Settlement	all	-	Rust only	-	-
 -	-	enum	kernel	byok_kernel::device::Decision	all	-	Rust only	-	-
 -	-	enum	kernel	byok_kernel::device::Effect	all	-	Rust only	-	-
 -	-	struct	kernel	byok_kernel::device::Ending	all	-	Rust only	-	-

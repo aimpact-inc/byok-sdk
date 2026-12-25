@@ -1,5 +1,7 @@
+import type { AttemptReport } from '@byok-sdk/core';
 import {
   decodeEnvelope,
+  encodeEnvelope,
   type AgentRef,
   type BlobRef,
   type ClaimedExecutor,
@@ -15,6 +17,7 @@ import {
   readDeclineCode,
   readTaskFailure,
 } from '@byok-sdk/protocol';
+import { stableJson, type ParsedTerminalReceipt } from './attempt-report.js';
 import { ByokCloudError } from './errors.js';
 import { assertTaskContentPresent } from './task-redaction.js';
 import type { RequestReceipt } from './stores/ports.js';
@@ -42,6 +45,127 @@ export function readDeviceTerminalReceipt(taskId: string, receipt: RequestReceip
     throw new ByokCloudError('terminal_receipt_unreadable', 'Device terminal receipt identity or type is invalid.');
   }
   return { envelope: envelope as DeviceTerminal['envelope'], recordedAt: receipt.recordedAt };
+}
+
+function terminalCauseOfDeviceTerminal(
+  envelope: DeviceTerminal['envelope'],
+): string | undefined {
+  if (envelope.type === 'task.complete') return undefined;
+  if (envelope.payload.sealed === undefined) return envelope.payload.reason;
+  return envelope.type === 'task.decline' ? envelope.payload.code : undefined;
+}
+
+function reportFromDeviceTerminal(envelope: DeviceTerminal['envelope']): AttemptReport {
+  switch (envelope.type) {
+    case 'task.complete': {
+      if (envelope.payload.sealed !== undefined) {
+        return {
+          kind: 'completed',
+          result: stableJson({ kind: 'sealed', contentMac: envelope.payload.sealed.contentMac }),
+        };
+      }
+      return {
+        kind: 'completed',
+        result: stableJson({
+          kind: 'plain',
+          summary: envelope.payload.summary,
+          ...(envelope.payload.finalMessage === undefined ? {} : { finalMessage: envelope.payload.finalMessage }),
+          ...(envelope.payload.document === undefined ? {} : { document: envelope.payload.document }),
+        }),
+      };
+    }
+    case 'task.fail': {
+      if (envelope.payload.recovery !== undefined) {
+        return { kind: 'interrupted' };
+      }
+      if (envelope.payload.sealed !== undefined) {
+        return {
+          kind: 'failed',
+          reason: envelope.payload.sealed.contentMac,
+          retryable: envelope.payload.retryable ?? true,
+        };
+      }
+      return {
+        kind: 'failed',
+        reason: envelope.payload.reason,
+        retryable: envelope.payload.retryable ?? true,
+      };
+    }
+    case 'task.decline': {
+      if (envelope.payload.sealed !== undefined) {
+        return {
+          kind: 'declined',
+          reason: envelope.payload.code ?? envelope.payload.sealed.contentMac,
+          retryable: envelope.payload.retryable ?? false,
+        };
+      }
+      return {
+        kind: 'declined',
+        reason: envelope.payload.reason,
+        retryable: envelope.payload.retryable ?? false,
+      };
+    }
+    case 'task.cancelled':
+      return { kind: 'cancelled' };
+  }
+}
+
+/**
+ * Authoritative wire-layer validator and parser for stored terminal receipts.
+ * Uses `@byok-sdk/protocol`'s `decodeEnvelope` and `encodeEnvelope` so `store`
+ * modules never import `@byok-sdk/protocol` while rejecting non-canonical JSON,
+ * unsupported wire versions, and malformed terminal payloads across inbound,
+ * cancellation, abandonment, and device retirement paths.
+ */
+export function parseCanonicalTerminalReceipt(
+  taskId: string,
+  body: string,
+): ParsedTerminalReceipt | undefined {
+  let envelope: Envelope;
+  try {
+    envelope = decodeEnvelope(body);
+  } catch {
+    return undefined;
+  }
+  if (
+    !(DEVICE_TERMINAL_TYPES as readonly string[]).includes(envelope.type) ||
+    envelope.task_id !== taskId ||
+    encodeEnvelope(envelope) !== body
+  ) {
+    return undefined;
+  }
+  const terminal = envelope as DeviceTerminal['envelope'];
+  const report = reportFromDeviceTerminal(terminal);
+  const executor =
+    terminal.type === 'task.decline' ? null : (terminal.payload.executor?.id ?? null);
+  const terminalCause = terminalCauseOfDeviceTerminal(terminal);
+  return terminalCause === undefined
+    ? { report, executor }
+    : { report, executor, terminalCause };
+}
+
+/**
+ * Extracts the kernel `AttemptReport` from a canonical encoded terminal
+ * envelope using `@byok-sdk/protocol`'s `decodeEnvelope`/`encodeEnvelope`.
+ */
+export function attemptReportFromEnvelopeJson(
+  body: string,
+  expectedTaskId?: string,
+): AttemptReport | undefined {
+  let envelope: Envelope;
+  try {
+    envelope = decodeEnvelope(body);
+  } catch {
+    return undefined;
+  }
+  if (
+    !(DEVICE_TERMINAL_TYPES as readonly string[]).includes(envelope.type) ||
+    (expectedTaskId !== undefined && envelope.task_id !== expectedTaskId) ||
+    encodeEnvelope(envelope) !== body
+  ) {
+    return undefined;
+  }
+  return reportFromDeviceTerminal(envelope as DeviceTerminal['envelope']);
 }
 
 /**

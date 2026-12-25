@@ -205,7 +205,7 @@ it('expires an offline offer without waiting for a device terminal and releases 
   // submit, the core does not submit (see `submit` in core.ts) and no attempt exists.
   const expired = await host.core.enqueue(host.intent('offline', { waitUntil: Date.now() + 1_000 }));
   await settled('offline', 'expired');
-  expect(await host.server.tasks.attempt(expired.taskId)).toMatchObject({ status: 'cancelled' });
+  expect(await host.server.tasks.attempt(expired.taskId)).toMatchObject({ status: 'cancel_requested', cancellation: { reason: 'expired' } });
   expect((await host.server.tasks.attempt(expired.taskId))?.claimedExecutor).toBeUndefined();
   expect(await host.server.tasks.deviceTerminal(expired.taskId)).toBeUndefined();
   await host.online();

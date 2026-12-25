@@ -13,6 +13,7 @@ import { SEALED_TASK_REFERENCE_KIND } from '../sealed-ciphertext.js';
 import type { CloudStores } from '../stores/ports.js';
 import type { TaskArchiveListInput, TaskArchiveStepCounts, TaskArchiveStoreInput } from '../task-archive.js';
 import { taskRedactionCodec } from '../task-redaction.js';
+import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 
 /**
  * The archive input for one task: every receipt key holding its content and its
@@ -31,7 +32,7 @@ export async function taskArchiveInput(
     terminalReceiptKey: terminalReceiptKey(unit.taskId),
     releaseObjectReferences: [{ refKind: SEALED_TASK_REFERENCE_KIND, refId: unit.taskId }],
     archivedAt,
-    codec: taskRedactionCodec(crypto),
+    codec: taskRedactionCodec(crypto, parseCanonicalTerminalReceipt),
   };
 }
 

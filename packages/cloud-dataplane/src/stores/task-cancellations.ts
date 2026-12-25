@@ -1,9 +1,12 @@
-import type {
-  TaskAbandonRequest,
-  TaskAttempt,
-  TaskCancellationMutation,
-  TaskCancellationRequest,
-  TaskCancellationStore,
+import {
+  decideStoredAttempt,
+  terminalReceiptKey,
+  type TaskAbandonRequest,
+  type TaskAttempt,
+  type TaskCancellationMutation,
+  type TaskCancellationRequest,
+  type TaskCancellationStore,
+  type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { Pool } from 'pg';
@@ -21,16 +24,16 @@ import {
 } from './task-attempts.js';
 import { abandonTask } from './task-retirement.js';
 
-const TERMINAL_STATUSES: ReadonlySet<string> = new Set(['complete', 'failed', 'cancelled']);
-
 /** PostgreSQL atomic authority for Host task termination plus its mailbox effect. */
 export class PostgresTaskCancellationStore implements TaskCancellationStore {
   readonly #pool: Pool;
   readonly #clock: Clock;
+  readonly #parseTerminalReceipt: TerminalReceiptParser | undefined;
 
-  constructor(pool: ByokPool, clock: Clock) {
+  constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser) {
     this.#pool = pool;
     this.#clock = clock;
+    this.#parseTerminalReceipt = parseTerminalReceipt;
   }
 
   async request(
@@ -51,35 +54,48 @@ export class PostgresTaskCancellationStore implements TaskCancellationStore {
         await client.query('ROLLBACK');
         return undefined;
       }
-
-      if (
-        current.cancel_requested_at === null &&
-        (current.status === 'complete' || current.status === 'failed' || current.status === 'cancelled')
-      ) {
-        await client.query('COMMIT');
-        return { attempt: taskRowToAttempt(current) };
-      }
-
-      if (current.cancel_message_id !== null) {
-        const replayed = await client.query<OutboxRow>(
-          `SELECT ${OUTBOX_COLUMNS} FROM outbox
-            WHERE tenant_id = $1 AND device_id = $2 AND message_id = $3`,
-          [tenant, current.device_id, current.cancel_message_id],
-        );
-        const message = replayed.rows[0];
-        await client.query('COMMIT');
-        // The row is gone only after retention collected it once acked, or an
-        // operator discarded it as a dead letter. Either way the delivery is
-        // settled: the tombstone alone answers the repeat, whatever the
-        // attempt's status, and nothing is enqueued again.
-        return message === undefined
-          ? { attempt: taskRowToAttempt(current) }
-          : { attempt: taskRowToAttempt(current), message: toMailboxMessage(message) };
-      }
-      // The row lock above is the one claim's guarded UPDATE waits on.
+      const existing = taskRowToAttempt(current);
+      // The row lock above is the one claim's guarded transaction waits on.
       if (input.ifUnclaimed === true && current.owner_device_id !== null) {
         await client.query('COMMIT');
-        return { attempt: taskRowToAttempt(current) };
+        return { attempt: existing };
+      }
+
+      const receiptResult = await client.query<{ readonly body: string }>(
+        `SELECT body FROM device_request_receipts
+          WHERE tenant_id = $1 AND key = $2`,
+        [tenant, terminalReceiptKey(input.taskId)],
+      );
+      const parser = input.parseTerminalReceipt ?? this.#parseTerminalReceipt;
+      const decided = decideStoredAttempt(
+        existing,
+        receiptResult.rows[0]?.body,
+        { type: 'cancel', reason: input.reason ?? '' },
+        parser === undefined ? undefined : { parseTerminalReceipt: parser },
+      );
+      if (decided.decision === 'refuse' || (decided.decision === 'corrupt_receipt' && existing.cancellation === undefined)) {
+        await client.query('COMMIT');
+        return { attempt: existing, refusal: 'AlreadySettled' };
+      }
+      if (decided.decision === 'replay' || decided.decision === 'corrupt_receipt') {
+        if (current.cancel_message_id !== null) {
+          const replayed = await client.query<OutboxRow>(
+            `SELECT ${OUTBOX_COLUMNS} FROM outbox
+              WHERE tenant_id = $1 AND device_id = $2 AND message_id = $3`,
+            [tenant, current.device_id, current.cancel_message_id],
+          );
+          const message = replayed.rows[0];
+          await client.query('COMMIT');
+          // The row is gone only after retention collected it once acked, or an
+          // operator discarded it as a dead letter. Either way the delivery is
+          // settled: the tombstone alone answers the repeat, whatever the
+          // attempt's status, and nothing is enqueued again.
+          return message === undefined
+            ? { attempt: existing }
+            : { attempt: existing, message: toMailboxMessage(message) };
+        }
+        await client.query('COMMIT');
+        return { attempt: existing };
       }
 
       const now = this.#clock.now().toISOString();
@@ -96,16 +112,14 @@ export class PostgresTaskCancellationStore implements TaskCancellationStore {
       });
       const updated = await client.query<TaskRow>(
         `UPDATE task
-            SET status = CASE WHEN owner_device_id IS NULL THEN 'cancelled' ELSE 'cancel_requested' END,
-                terminal_at = CASE WHEN owner_device_id IS NULL THEN COALESCE(terminal_at, $3) ELSE terminal_at END,
-                archive_after = CASE WHEN owner_device_id IS NULL THEN COALESCE(archive_after, terminal_at, $3) ELSE archive_after END,
+            SET status = $6,
                 cancel_requested_at = $3,
                 cancel_reason = $4,
                 cancel_message_id = $5,
                 updated_at = $3
           WHERE tenant_id = $1 AND task_id = $2
         RETURNING ${TASK_SELECT_COLUMNS}`,
-        [tenant, input.taskId, now, input.reason ?? null, messageId],
+        [tenant, input.taskId, now, input.reason ?? null, messageId, decided.status],
       );
       await client.query('COMMIT');
       return {
@@ -132,17 +146,26 @@ export class PostgresTaskCancellationStore implements TaskCancellationStore {
         [tenant, input.taskId],
       );
       const current = selected.rows[0];
-      if (current === undefined || TERMINAL_STATUSES.has(current.status)) {
+      if (current === undefined) {
         await client.query('COMMIT');
-        return current === undefined ? undefined : taskRowToAttempt(current);
+        return undefined;
       }
-      await abandonTask(client, tenant, current, input.cause, this.#clock.now().toISOString());
-      const settled = await client.query<TaskRow>(
-        `SELECT ${TASK_SELECT_COLUMNS} FROM task WHERE tenant_id = $1 AND task_id = $2`,
-        [tenant, input.taskId],
+      const changed = await abandonTask(
+        client,
+        tenant,
+        current,
+        input.cause,
+        this.#clock.now().toISOString(),
+        input.parseTerminalReceipt ?? this.#parseTerminalReceipt,
       );
+      const settled = changed
+        ? (await client.query<TaskRow>(
+            `SELECT ${TASK_SELECT_COLUMNS} FROM task WHERE tenant_id = $1 AND task_id = $2`,
+            [tenant, input.taskId],
+          )).rows[0]!
+        : current;
       await client.query('COMMIT');
-      return taskRowToAttempt(settled.rows[0]!);
+      return taskRowToAttempt(settled);
     } catch (cause) {
       await client.query('ROLLBACK').catch(() => {});
       throw cause;

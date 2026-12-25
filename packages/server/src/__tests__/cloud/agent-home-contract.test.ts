@@ -521,7 +521,7 @@ describe('hosted Agent-home contract', () => {
       { taskId },
     );
     expect(await handleInboundEnvelope(stores, device.deviceId, first).then((result) => result.outcome)).toBe('accepted');
-    expect(await handleInboundEnvelope(stores, device.deviceId, second).then((result) => result.outcome)).toBe('accepted');
+    expect(await handleInboundEnvelope(stores, device.deviceId, second).then((result) => result.outcome)).toBe('rejected');
     expect((await harness.cloud.readTaskResult(TENANT_A, taskId))?.state).toBe('complete');
     expect((await harness.cloud.readTaskResult(TENANT_A, taskId))?.agentRef).toEqual(AGENT_REF);
   });

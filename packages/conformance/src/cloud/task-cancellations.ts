@@ -17,7 +17,7 @@ function body(label: string) {
 
 export function runTaskCancellationConformance(factory: CloudCompositionFactory): void {
   describe('task cancellation port', () => {
-    it('cancels unclaimed work immediately and marks claimed work requested', async () => {
+    it('marks both unclaimed and claimed work cancel_requested and refuses already-settled work', async () => {
       await withCloudComposition(factory, async ({ stores }) => {
         await stores.tasks.reserveAgentOffer(TENANT, { taskId: 'unclaimed', deviceId: 'device-1', agentRef: AGENT_REF });
         const unclaimed = await stores.cancellations.request(TENANT, {
@@ -27,9 +27,10 @@ export function runTaskCancellationConformance(factory: CloudCompositionFactory)
           materialize: async () => body('cancel-unclaimed'),
         });
         expect(unclaimed?.attempt).toMatchObject({
-          status: 'cancelled',
+          status: 'cancel_requested',
           cancellation: { reason: 'stop' },
         });
+        expect(unclaimed?.attempt).not.toHaveProperty('terminalAt');
 
         await stores.tasks.reserveAgentOffer(TENANT, { taskId: 'claimed', deviceId: 'device-1', agentRef: AGENT_REF });
         await stores.tasks.claim(TENANT, { taskId: 'claimed', deviceId: 'device-1', executor: PI_EXECUTOR });
@@ -39,6 +40,23 @@ export function runTaskCancellationConformance(factory: CloudCompositionFactory)
           materialize: async () => body('cancel-claimed'),
         });
         expect(claimed?.attempt.status).toBe('cancel_requested');
+
+        await stores.tasks.reserveAgentOffer(TENANT, { taskId: 'settled', deviceId: 'device-1', agentRef: AGENT_REF });
+        await stores.tasks.claim(TENANT, { taskId: 'settled', deviceId: 'device-1', executor: PI_EXECUTOR });
+        await stores.tasks.recordStatus(TENANT, { taskId: 'settled', status: 'complete', agentRef: AGENT_REF });
+        let materializations = 0;
+        const refused = await stores.cancellations.request(TENANT, {
+          taskId: 'settled',
+          proposedMessageId: 'cancel-settled',
+          reason: 'too late',
+          materialize: async () => {
+            materializations += 1;
+            return body('cancel-settled');
+          },
+        });
+        expect(refused).toMatchObject({ attempt: { taskId: 'settled', status: 'complete' }, refusal: 'AlreadySettled' });
+        expect(refused?.message).toBeUndefined();
+        expect(materializations).toBe(0);
       });
     });
 
@@ -67,7 +85,7 @@ export function runTaskCancellationConformance(factory: CloudCompositionFactory)
 
         await stores.tasks.reserveAgentOffer(TENANT, { taskId: 'cancel-first', deviceId: 'device-if', agentRef: AGENT_REF });
         const cancelled = await cancel('cancel-first', 'cancel-if-unclaimed', true);
-        expect(cancelled?.attempt.status).toBe('cancelled');
+        expect(cancelled?.attempt.status).toBe('cancel_requested');
         expect(cancelled?.message?.messageId).toBe('cancel-if-unclaimed');
         await expect(stores.tasks.claim(TENANT, { taskId: 'cancel-first', deviceId: 'device-if', executor: PI_EXECUTOR }))
           .resolves.toEqual(cancelled?.attempt);

@@ -2,6 +2,7 @@ import type { ByokCloud, ByokCloudOptions } from '../cloud.js';
 import { type ControlPlanePrincipal, type TenantId } from '@byok-sdk/core';
 import { assertBoardLabels, DEFAULT_BOARD_CHANNEL_MAX_BYTES, DEFAULT_BOARD_TITLE_MAX_BYTES } from '../coordination.js';
 import { tenantStoresFor, type CloudRootStores } from '../tenant-stores.js';
+import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 
 interface Dependencies {
   root: CloudRootStores;
@@ -22,7 +23,9 @@ export function createTenantApi({ root, controlPlane, options }: Dependencies): 
     },
 
     revokeDevice(tenant, deviceId) {
-      return tenantStoresFor(controlPlane(tenant), root).devices.revoke(deviceId);
+      return tenantStoresFor(controlPlane(tenant), root).devices.revoke(deviceId, {
+        parseTerminalReceipt: parseCanonicalTerminalReceipt,
+      });
     },
 
     createBoardItem(tenant, input) {

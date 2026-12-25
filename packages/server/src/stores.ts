@@ -16,6 +16,7 @@ import {
   type CloudCrypto,
   type CloudStores,
   type InboundDedupStore,
+  type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { EmbeddedBlobAccess } from './embedded-blob-access.js';
 import { RateLimiter, createCountingInboundRateLimiter, type RateLimiterOptions } from './rate-limiter.js';
@@ -103,6 +104,7 @@ export interface FacadeStoreOptions {
   readonly protocolVersion?: number;
   readonly blobContentPath?: (blobId: string) => string;
   readonly deviceDigest?: DeviceDigestFn;
+  readonly parseTerminalReceipt?: TerminalReceiptParser;
   readonly rateLimit?: RateLimiterOptions;
   /** One TTL for heartbeat and authenticated transport observations. */
   readonly presenceTtlMs: number;
@@ -123,6 +125,7 @@ export function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreCom
       ...(options.protocolVersion === undefined ? {} : { protocolVersion: options.protocolVersion }),
       ...(options.blobContentPath === undefined ? {} : { blobContentPath: options.blobContentPath }),
       ...(options.deviceDigest === undefined ? {} : { deviceDigest: options.deviceDigest }),
+      ...(options.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: options.parseTerminalReceipt }),
     },
   );
   const { core, cloud: stores, embeddedBlobs, blobContentProxy } = sqlite;

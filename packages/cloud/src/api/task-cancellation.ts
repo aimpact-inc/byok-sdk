@@ -5,6 +5,7 @@ import { materializeEnvelope } from './enqueue.js';
 import { ByokCloudError } from '../errors.js';
 import { isTaskRedactionTombstone } from '../task-redaction.js';
 import { tenantStoresFor, type CloudRootStores } from '../tenant-stores.js';
+import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 
 interface Dependencies {
   root: CloudRootStores;
@@ -24,6 +25,7 @@ export function createTaskCancellationApi({ root, controlPlane, options }: Depen
         proposedMessageId,
         ...(reason === undefined ? {} : { reason }),
         ...(cancelOptions?.ifUnclaimed === true ? { ifUnclaimed: true as const } : {}),
+        parseTerminalReceipt: parseCanonicalTerminalReceipt,
         materialize: async (seq, messageId) => {
           const envelope = createEnvelope('task.cancel', reason === undefined ? {} : { reason }, {
             id: messageId,
@@ -36,6 +38,9 @@ export function createTaskCancellationApi({ root, controlPlane, options }: Depen
       });
       if (mutation === undefined) {
         throw new ByokCloudError('task_not_found', `Task ${taskId} was not found for this tenant.`);
+      }
+      if (mutation.refusal === 'AlreadySettled') {
+        throw new ByokCloudError('task_already_settled', `Task ${taskId} is already settled and cannot be cancelled.`);
       }
       // A redacted task keeps its cancellation row with a tombstone body.
       if (mutation.message !== undefined && !isTaskRedactionTombstone(mutation.message.body)) {

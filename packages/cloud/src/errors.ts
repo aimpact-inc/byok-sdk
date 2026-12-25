@@ -65,6 +65,8 @@ export const CLOUD_ERROR_CODES = {
   activity_batch_too_large: 'activity_batch_too_large',
   /** Host control-plane task lookup is tenant-closed and found no task. */
   task_not_found: 'task_not_found',
+  /** Host cancellation targeted an attempt that already settled without a Host cancellation. */
+  task_already_settled: 'task_already_settled',
   /** A Host read named a task whose content `redactTasks` replaced with a tombstone. */
   task_content_redacted: 'task_content_redacted',
   /** `redactTasks` was called on a deployment that has no `taskRedactionStore`. */

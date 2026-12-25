@@ -32,10 +32,15 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
       await withCloudComposition(factory, async ({ stores }) => {
         const zeros = Object.fromEntries(TASK_ATTEMPT_STATUSES.map((status) => [status, 0]));
         expect(await stores.tasks.countByStatus(TENANT_A)).toEqual({ byStatus: zeros, cancellationRequested: 0 });
-        for (const status of TASK_ATTEMPT_STATUSES) {
+        for (const status of TASK_ATTEMPT_STATUSES.filter((s) => s !== 'cancel_requested')) {
           await stores.tasks.reserveAgentOffer(TENANT_A, { taskId: `status-${status}`, deviceId: 'device-1', agentRef: AGENT_REF });
           await stores.tasks.recordStatus(TENANT_A, { taskId: `status-${status}`, status, agentRef: AGENT_REF });
         }
+        // `recordStatus` never fabricates a markerless `cancel_requested` row.
+        await stores.tasks.reserveAgentOffer(TENANT_A, { taskId: 'status-cancel_requested', deviceId: 'device-1', agentRef: AGENT_REF });
+        expect(
+          await stores.tasks.recordStatus(TENANT_A, { taskId: 'status-cancel_requested', status: 'cancel_requested', agentRef: AGENT_REF }),
+        ).toMatchObject({ status: 'offered' });
         for (const owned of [false, true]) {
           const taskId = owned ? 'cancel-owned' : 'cancel-unowned';
           await stores.tasks.reserveAgentOffer(TENANT_A, { taskId, deviceId: 'device-1', agentRef: AGENT_REF });
@@ -45,11 +50,16 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
             materialize: async () => ({ body: 'cancel', bodyHash: contentHash(`sha256:${'a'.repeat(64)}`), byteSize: 6n }),
           });
           const late = await stores.tasks.recordStatus(TENANT_A, { taskId, status: 'complete', agentRef: AGENT_REF });
-          expect(late?.status).toBe(owned ? 'cancel_requested' : 'cancelled');
+          expect(late?.status).toBe('cancel_requested');
         }
         await stores.tasks.reserveAgentOffer(TENANT_B, { taskId: 'status-complete', deviceId: 'other', agentRef: AGENT_REF });
         expect(await stores.tasks.countByStatus(TENANT_A)).toEqual({
-          byStatus: Object.fromEntries(TASK_ATTEMPT_STATUSES.map((status) => [status, 1])), cancellationRequested: 2,
+          byStatus: {
+            ...Object.fromEntries(TASK_ATTEMPT_STATUSES.map((status) => [status, 1])),
+            offered: 2,
+            cancel_requested: 0,
+          },
+          cancellationRequested: 2,
         });
         expect(await stores.tasks.countByStatus(TENANT_B)).toEqual({ byStatus: { ...zeros, offered: 1 }, cancellationRequested: 0 });
       });
@@ -61,7 +71,14 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
         for (const [index, status] of statuses.entries()) {
           const taskId = `task-${index}`;
           await stores.tasks.reserveAgentOffer(TENANT_A, { taskId, deviceId: 'device-1', agentRef: AGENT_REF });
-          await stores.tasks.recordStatus(TENANT_A, { taskId, status, agentRef: AGENT_REF });
+          if (status === 'cancel_requested') {
+            await stores.cancellations.request(TENANT_A, {
+              taskId, proposedMessageId: `cancel-${taskId}`,
+              materialize: async () => ({ body: 'cancel', bodyHash: contentHash(`sha256:${'a'.repeat(64)}`), byteSize: 6n }),
+            });
+          } else {
+            await stores.tasks.recordStatus(TENANT_A, { taskId, status, agentRef: AGENT_REF });
+          }
         }
         await stores.tasks.reserveAgentOffer(TENANT_B, { taskId: 'task-1', deviceId: 'other', agentRef: AGENT_REF });
         await stores.tasks.reserveAgentOffer(TENANT_A, { taskId: 'task-7', deviceId: 'device-1', agentRef: AGENT_REF });
@@ -200,7 +217,14 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
           };
           await stores.tasks.reserveAgentOffer(TENANT_A, { taskId, deviceId: exact.deviceId, agentRef: AGENT_REF });
           await expect(stores.tasks.reserveAgentMessage(TENANT_A, exact)).resolves.toBe('reserved');
-          await stores.tasks.recordStatus(TENANT_A, { taskId, status, agentRef: AGENT_REF });
+          if (status === 'cancel_requested') {
+            await stores.cancellations.request(TENANT_A, {
+              taskId, proposedMessageId: `cancel-${taskId}`,
+              materialize: async () => ({ body: 'cancel', bodyHash: contentHash(`sha256:${'a'.repeat(64)}`), byteSize: 6n }),
+            });
+          } else {
+            await stores.tasks.recordStatus(TENANT_A, { taskId, status, agentRef: AGENT_REF });
+          }
 
           await expect(stores.tasks.reserveAgentMessage(TENANT_A, exact)).resolves.toBe('pending');
           await expect(stores.tasks.reserveAgentMessage(TENANT_A, {
@@ -494,7 +518,7 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
       });
     });
 
-    it('stamps terminalAt when cancellation ends an unclaimed attempt, and at the terminal of a claimed one', async () => {
+    it('keeps cancel_requested open without terminalAt until settlement, claimed or unclaimed', async () => {
       await withCloudComposition(factory, async (handle) => {
         const { stores } = handle;
         const cancel = (taskId: string) => stores.cancellations.request(TENANT_A, {
@@ -506,18 +530,20 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
         await stores.tasks.claim(TENANT_A, { taskId: 'claimed', deviceId: 'device-1', executor: PI_EXECUTOR });
 
         await handle.advanceTime(1_000);
-        expect((await cancel('unclaimed'))?.attempt).toMatchObject({ status: 'cancelled', terminalAt: handle.now() });
-        expect((await cancel('claimed'))?.attempt).not.toHaveProperty('terminalAt');
-        const cancelledAt = handle.now();
+        expect((await cancel('unclaimed'))?.attempt).toMatchObject({ status: 'cancel_requested' });
+        expect((await stores.tasks.get(TENANT_A, 'unclaimed'))).not.toHaveProperty('terminalAt');
+        expect((await cancel('claimed'))?.attempt).toMatchObject({ status: 'cancel_requested' });
+        expect((await stores.tasks.get(TENANT_A, 'claimed'))).not.toHaveProperty('terminalAt');
 
         await handle.advanceTime(1_000);
+        const settledAt = handle.now();
         await cancel('unclaimed');
         await stores.tasks.recordStatus(TENANT_A, { taskId: 'unclaimed', status: 'cancelled', agentRef: AGENT_REF });
-        expect(await stores.tasks.get(TENANT_A, 'unclaimed')).toMatchObject({ terminalAt: cancelledAt });
+        expect(await stores.tasks.get(TENANT_A, 'unclaimed')).toMatchObject({ status: 'cancelled', terminalAt: settledAt });
         await stores.tasks.recordStatus(TENANT_A, { taskId: 'claimed', status: 'complete', agentRef: AGENT_REF });
         expect(await stores.tasks.get(TENANT_A, 'claimed')).not.toHaveProperty('terminalAt');
         await stores.tasks.recordStatus(TENANT_A, { taskId: 'claimed', status: 'cancelled', agentRef: AGENT_REF });
-        expect(await stores.tasks.get(TENANT_A, 'claimed')).toMatchObject({ status: 'cancelled', terminalAt: handle.now() });
+        expect(await stores.tasks.get(TENANT_A, 'claimed')).toMatchObject({ status: 'cancelled', terminalAt: settledAt });
       });
     });
 

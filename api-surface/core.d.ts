@@ -4,6 +4,18 @@
 // `// support` marks a declaration no entry exports; it is listed because an exported
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/core
+//   ATTEMPT_MAX_COMMITS -> dist/attempt.d.ts
+//   Attempt -> dist/attempt.d.ts
+//   AttemptAdmission -> dist/attempt.d.ts
+//   AttemptClosing -> dist/attempt.d.ts
+//   AttemptCommand -> dist/attempt.d.ts
+//   AttemptDecision -> dist/attempt.d.ts
+//   AttemptMessage -> dist/attempt.d.ts
+//   AttemptOutcome -> dist/attempt.d.ts
+//   AttemptPhase -> dist/attempt.d.ts
+//   AttemptRefusal -> dist/attempt.d.ts
+//   AttemptReport -> dist/attempt.d.ts
+//   AttemptSettlement -> dist/attempt.d.ts
 //   AuthenticatedDeviceAssertion -> dist/device-assertion-auth.d.ts
 //   AuthenticatedTaskAssertion -> dist/device-assertion-auth.d.ts
 //   BOARD_STATUSES -> dist/board.d.ts
@@ -160,6 +172,9 @@
 //   assertCapability -> dist/capabilities.d.ts
 //   assertCollectExpiredInput -> dist/retention.d.ts
 //   assertProviderProvisioningConfigDigest -> dist/sealed-provider-secret.d.ts
+//   attemptAdmitsCalls -> dist/attempt.d.ts
+//   attemptAdmitsOutput -> dist/attempt.d.ts
+//   attemptOutcome -> dist/attempt.d.ts
 //   authenticateDeviceAssertion -> dist/device-assertion-auth.d.ts
 //   authenticateTaskAssertion -> dist/device-assertion-auth.d.ts
 //   canonicalizeJson -> dist/attestation.d.ts
@@ -167,6 +182,7 @@
 //   checkSkillPackFileContent -> dist/local-skill.d.ts
 //   contentHash -> dist/digest.d.ts
 //   createMutableClock -> dist/clock.d.ts
+//   decideAttempt -> dist/attempt.d.ts
 //   deriveSealingKeyId -> dist/sealed-provider-secret.d.ts
 //   deviceAssertionSigningInput -> dist/device-assertion.d.ts
 //   deviceProofCanonicalClaims -> dist/attestation.d.ts
@@ -184,6 +200,7 @@
 //   isTenantId -> dist/tenant.d.ts
 //   nonceSigningBytes -> dist/pairing.d.ts
 //   objectKeyPrefix -> dist/blob.d.ts
+//   offerAttempt -> dist/attempt.d.ts
 //   openProviderProvisioningSecret -> dist/sealed-provider-secret.d.ts
 //   parseCapabilityDeclaration -> dist/capabilities.d.ts
 //   parseDeviceAssertionEnvelope -> dist/device-assertion.d.ts
@@ -389,6 +406,131 @@
 //   resolveSystemTool -> dist/system-tool.d.ts
 //   spawnStartError -> dist/system-tool.d.ts
 //   systemExecutable -> dist/system-tool.d.ts
+// ==== @byok-sdk/core dist/attempt.d.ts ====
+export declare const ATTEMPT_MAX_COMMITS = 4;
+export type AttemptReport = {
+    readonly kind: 'completed';
+    readonly result: string;
+} | {
+    readonly kind: 'failed';
+    readonly reason: string;
+    readonly retryable: boolean;
+} | {
+    readonly kind: 'declined';
+    readonly reason: string;
+    readonly retryable: boolean;
+} | {
+    readonly kind: 'cancelled';
+} | {
+    readonly kind: 'interrupted';
+};
+export type AttemptClosing = {
+    readonly report: AttemptReport;
+} | {
+    readonly retirement: {
+        readonly cause: string;
+    };
+};
+export type AttemptSettlement = {
+    readonly by: 'installation';
+    readonly executor: string | null;
+    readonly report: AttemptReport;
+} | {
+    readonly by: 'host';
+    readonly executor: string | null;
+    readonly reason: string;
+    readonly closed_by: AttemptClosing;
+} | {
+    readonly by: 'retired';
+    readonly cause: string;
+};
+export type AttemptPhase = {
+    readonly phase: 'offered';
+} | {
+    readonly phase: 'claimed';
+    readonly executor: string;
+} | {
+    readonly phase: 'running';
+    readonly executor: string;
+} | {
+    readonly phase: 'cancelling';
+    readonly executor: string | null;
+    readonly reason: string;
+} | {
+    readonly phase: 'settled';
+    readonly settlement: AttemptSettlement;
+};
+export interface Attempt {
+    readonly id: string;
+    readonly run?: string;
+    readonly installation: string;
+    readonly agent: string;
+    readonly phase: AttemptPhase;
+}
+export type AttemptOutcome = {
+    readonly status: 'completed';
+    readonly result: string;
+} | {
+    readonly status: 'failed';
+    readonly reason: string;
+    readonly retryable: boolean;
+} | {
+    readonly status: 'cancelled';
+    readonly reason: string | null;
+};
+export type AttemptCommand = {
+    readonly type: 'claim';
+    readonly by: string;
+    readonly executor: string;
+} | {
+    readonly type: 'start';
+    readonly by: string;
+} | {
+    readonly type: 'settle';
+    readonly by: string;
+    readonly executor: string | null;
+    readonly report: AttemptReport;
+} | {
+    readonly type: 'cancel';
+    readonly reason: string;
+} | {
+    readonly type: 'retire';
+    readonly cause: string;
+};
+export type AttemptMessage = {
+    readonly type: 'offer';
+    readonly attempt: string;
+    readonly agent: string;
+} | {
+    readonly type: 'cancel';
+    readonly attempt: string;
+    readonly reason: string;
+};
+export type AttemptRefusal = 'WrongInstallation' | 'ExecutorMismatch' | 'NotClaimed' | 'AlreadyClaimed' | 'Cancelled' | 'AlreadySettled';
+export type AttemptDecision = {
+    readonly decision: 'commit';
+    readonly next: Attempt;
+    readonly messages: readonly AttemptMessage[];
+} | {
+    readonly decision: 'replay';
+} | {
+    readonly decision: 'refuse';
+    readonly refusal: AttemptRefusal;
+};
+export type AttemptAdmission = {
+    readonly admitted: true;
+} | {
+    readonly admitted: false;
+    readonly refusal: AttemptRefusal;
+};
+export declare function offerAttempt(id: string, installation: string, agent: string, run?: string): {
+    readonly attempt: Attempt;
+    readonly messages: readonly AttemptMessage[];
+};
+export declare function attemptOutcome(attempt: Attempt): AttemptOutcome | null;
+export declare function attemptAdmitsOutput(attempt: Attempt, by: string): AttemptAdmission;
+export declare function attemptAdmitsCalls(attempt: Attempt, by: string): AttemptAdmission;
+export declare function decideAttempt(attempt: Attempt, command: AttemptCommand): AttemptDecision;
 // ==== @byok-sdk/core dist/attestation.d.ts ====
 import { z } from 'zod';
 export declare const DEVICE_PROOF_SCHEMA_ID = "byok-device-proof-v1";
@@ -1331,6 +1473,8 @@ export type { ControlPlanePrincipal, DevicePrincipal, Principal, } from './princ
 export { ByokCoreError, CoreConflictError, isCoreError, isCoreConflictError, } from './errors.js';
 export type { CoreErrorCode } from './errors.js';
 export { assertCanonicalTimestamp, isCanonicalTimestamp, } from './time.js';
+export { ATTEMPT_MAX_COMMITS, attemptAdmitsCalls, attemptAdmitsOutput, attemptOutcome, decideAttempt, offerAttempt, } from './attempt.js';
+export type { Attempt, AttemptAdmission, AttemptClosing, AttemptCommand, AttemptDecision, AttemptMessage, AttemptOutcome, AttemptPhase, AttemptRefusal, AttemptReport, AttemptSettlement, } from './attempt.js';
 export { MAILBOX_STREAM_CLOSE_CAUSES, MailboxStreamClosedError, } from './mailbox.js';
 export type { MailboxAdmission, MailboxAdvanceCursorInput, MailboxAppendInput, MailboxBody, MailboxCursorState, MailboxMessage, MailboxMessageState, MailboxPage, MailboxReadQuery, MailboxRecordDeliveryInput, MailboxCloseStreamInput, MailboxCollectExpiredInput, MailboxExpirePendingInput, MailboxReopenStreamInput, MailboxStreamCloseCause, MailboxStore, MailboxUsage, } from './mailbox.js';
 export { BOARD_STATUSES, isLegalBoardTransition, } from './board.js';
