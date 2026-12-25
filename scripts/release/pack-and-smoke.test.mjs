@@ -180,8 +180,8 @@ test('release graph rejects dev-only declaration dependencies and off-train keys
     if (referenceDevOnlyCloud) {
       const declaration = path.join(root, 'packages/bot-collaboration/dist/store-compatibility.d.ts');
       const contents = readFileSync(declaration, 'utf8');
-      assert.match(contents, /@byok-sdk\/client/);
-      writeFileSync(declaration, contents.replace('@byok-sdk/client', '@byok-sdk/cloud'));
+      assert.match(contents, /@byok-sdk\/core/);
+      writeFileSync(declaration, contents.replace('@byok-sdk/core', '@byok-sdk/cloud'));
     }
     // The purity audit resolves the installed client dependencies.
     for (const directory of ['', 'packages/client']) {
