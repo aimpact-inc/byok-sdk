@@ -589,7 +589,16 @@ export interface HostMcpToolRule {
 
 export type ToolAuthorizationDenialCode = 'tool_authorization_denied' | 'tool_authorization_unavailable';
 export type ToolAuthorizationVerdict =
-  | { readonly decision: 'allow'; readonly authorization?: ToolAuthorizationReason }
+  | {
+      readonly decision: 'allow';
+      readonly authorization?: ToolAuthorizationReason;
+      /**
+       * A person has just approved this call, or a rule of this device names
+       * it. Only then may an adapter answer the runtime's own permission check;
+       * any other allow means that the gate has no objection.
+       */
+      readonly granted?: true;
+    }
   | { readonly decision: 'deny'; readonly code: ToolAuthorizationDenialCode; readonly reason: string; readonly authorization?: ToolAuthorizationReason };
 
 /** Local audit projection; raw tool arguments and rule descriptions stay private. */
@@ -764,9 +773,9 @@ export function createAutoToolAuthorizationGate(input: {
           withdraw.abort();
           return finish({ decision: 'deny', code: 'tool_authorization_unavailable', reason: `tool authorization timed out after ${input.timeoutMs}ms` });
         };
-        const allow = (): ToolAuthorizationVerdict => {
+        const allow = (granted = false): ToolAuthorizationVerdict => {
           signal?.throwIfAborted();
-          return finish({ decision: 'allow' });
+          return finish({ decision: 'allow', ...(granted ? { granted } : {}) });
         };
         if (mcp === 'expired') return timedOut();
         if (needsMcpIdentity && nativeCall.toolName.startsWith('mcp__') && mcp === undefined) return finish({
@@ -796,7 +805,7 @@ export function createAutoToolAuthorizationGate(input: {
           : describeHighRiskToolCall(call, risk.reasons, risk.authorization);
         const result = await Promise.race([input.requestAuthorization(summary, approvalSignal), expired]);
         if (result === 'expired') return timedOut();
-        if (result.approved === true) return allow();
+        if (result.approved === true) return allow(true);
         return finish({ decision: 'deny', code: 'tool_authorization_denied', reason: result.reason
           ?? (risk.reasons.includes('outside-file-scope') ? 'user did not authorize this tool call outside the file scope'
             : risk.authorization.source === 'rule' ? 'user did not authorize this tool call'

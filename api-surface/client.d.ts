@@ -1120,7 +1120,7 @@ export declare const codexProbeTimeouts: {
         authStatus: number;
     }>): void;
 };
-export type CodexSandboxSetting = 'read-only' | 'workspace-write' | 'danger-full-access' | 'inherit';
+export type CodexSandboxSetting = 'read-only' | 'workspace-write' | 'inherit';
 export declare function assertCodexSandboxSetting(value: unknown, label: string): asserts value is CodexSandboxSetting;
 export interface CodexAdapterOptions {
     runtimeInstallRoot?: string;
@@ -1173,7 +1173,7 @@ export interface DshModelSelection {
     readonly model?: string;
     readonly baseUrl?: string;
 }
-export type DshSandboxMode = 'danger-full-access' | 'workspace-write' | 'read-only';
+export type DshSandboxMode = 'workspace-write' | 'read-only';
 export interface DshAdapterOptions {
     runtimeInstallRoot?: string;
     home: string;
@@ -2139,6 +2139,7 @@ export interface AgentSessionHandoff {
     readonly runtimeId: string;
     readonly cwd: string;
     readonly runtimeCwd?: string;
+    readonly withoutAsking?: boolean;
     readonly homeAccess?: 'memory-reader';
     readonly leaseId: string;
     readonly terminalCause?: AgentTerminalCause;
@@ -2425,6 +2426,7 @@ export interface DaemonEffectiveRuntime {
     readonly id: string;
     readonly source: 'sdk-built' | 'injected';
     readonly toolAuthorizationAuto: boolean;
+    readonly onlyWithoutAsking?: true;
     readonly isolation?: Readonly<Record<string, string>>;
     readonly versionPolicy?: RuntimeVersionPolicy;
     readonly runtimeEnvironment?: RuntimeEnvironmentPolicy;
@@ -2454,6 +2456,7 @@ export interface DaemonEffectiveConfig {
     readonly skills: DaemonEffectiveSkills;
     readonly runtimes: readonly DaemonEffectiveRuntime[];
     readonly toolAuthorization: DaemonEffectiveToolAuthorization;
+    readonly runWithoutAsking: boolean | 'per-offer';
 }
 export type DaemonEffectiveToolAuthorization = ({
     readonly mode: 'all';
@@ -2649,6 +2652,7 @@ export interface DaemonConfig {
     nativeSessions?: boolean;
     nativeAssetRoot?: string;
     toolAuthorization?: ToolAuthorizationPolicy;
+    runWithoutAsking?: boolean | (() => boolean);
     localToolApproval?: LocalToolApprovalPolicy;
     deviceCredentials?: import('./device-credential-store.js').DeviceCredentialConfig;
     storage?: StorageConfig;
@@ -2745,6 +2749,7 @@ export interface DaemonStatus {
     environment: ServiceEnvironmentStatus;
     environmentResolvedAt?: string;
     runtimes: RuntimeObservation[];
+    runWithoutAsking: boolean;
     storage: ControlStorageStatus;
     localAgentRelease: Readonly<LocalAgentReleaseIdentity>;
     paired: boolean;
@@ -6447,6 +6452,7 @@ export type ToolAuthorizationDenialCode = 'tool_authorization_denied' | 'tool_au
 export type ToolAuthorizationVerdict = {
     readonly decision: 'allow';
     readonly authorization?: ToolAuthorizationReason;
+    readonly granted?: true;
 } | {
     readonly decision: 'deny';
     readonly code: ToolAuthorizationDenialCode;
@@ -6782,6 +6788,7 @@ export interface RuntimeAdapterDescriptor {
     readonly mcpToolApprovals?: boolean;
     readonly coordinator?: 'tools-off' | 'prompt-only';
     readonly readerResourceFolders?: boolean;
+    readonly onlyWithoutAsking?: boolean;
     readonly accounts?: {
         readonly configDirEnv: string;
     };
@@ -6905,6 +6912,8 @@ interface RuntimeOperationStartBase {
     readonly mcpEnv?: Readonly<Record<string, string>>;
     readonly resourceFolders?: readonly string[];
     readonly disableNativeWriteTools?: boolean;
+    readonly readOnlyFolders?: readonly string[];
+    readonly withoutAsking?: boolean;
     readonly nativeArtifacts?: NativeArtifactHost;
     readonly signal?: AbortSignal;
     readonly manifest: RuntimeOperationManifest;
@@ -6942,6 +6951,7 @@ export interface PreparedRuntimeOperation {
         scratch: ExecutionScratch;
         signal?: AbortSignal;
         disableNativeWriteTools?: boolean;
+        withoutAsking?: boolean;
         agentHome?: {
             readonly canonicalHome: string;
             readonly access: 'writer' | 'memory-reader';

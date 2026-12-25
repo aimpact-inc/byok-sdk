@@ -78,6 +78,8 @@ export class OpenCodeAdapter implements RuntimeAdapter {
       selectionModes: this.options.models === undefined ? ['adapter-model'] : ['device-default', 'adapter-model'],
       ...(this.options.models === undefined ? {} : { defaultModelModes: ['adapter-model'] }),
       supportsEffort: true, requiresMcpToolsetToolObservation: true, mcpLoopbackGateway: true,
+      // OpenCode allows every tool by default, and each configuration that the SDK can add wins over the user's own `permission`.
+      onlyWithoutAsking: true,
       platforms: ['darwin', 'win32'], capabilities: OPENCODE_RUNTIME_CAPABILITIES,
       ...(this.policy === undefined ? {} : { versionPolicy: this.policy }),
     });

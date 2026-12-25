@@ -118,7 +118,7 @@ async function turn() {
     await writeUserContext(box.home, await writeSubmitResultServer(box.root, userReceipt, 'user_tool'));
     await fs.writeFile(path.join(box.workspace, 'AGENTS.md'), `# Project\n\n${PROJECT_MARKER}\n`);
     const env = { ...baseEnv(box.home), ...recorder.env };
-    const events = await runTurn(await adapter(loopbackModel(provider.baseUrl)), 'Call the submit_result tool, then finish.', { workspaceDir: box.workspace, env, mcpServers: { host } }, DSH_TARGET);
+    const events = await runTurn(await adapter(loopbackModel(provider.baseUrl)), 'Call the submit_result tool, then finish.', { workspaceDir: box.workspace, env, withoutAsking: true, mcpServers: { host } }, DSH_TARGET);
     return { events, provider, calls: await readReceipt(receipt), userSpawned: spawned(userReceipt),
       mcpEnv: await fs.readFile(`${receipt}.env`, 'utf8'), shellEnv: await fs.readFile(shellEnv, 'utf8'),
       credentialFiles: [...await credentialFiles(box.root, PROVIDER_KEY), ...await credentialFiles((await rootBox()).root, PROVIDER_KEY)],
@@ -193,7 +193,7 @@ async function toolTreeTurn(stop: 'close' | 'sigkill') {
   try {
     const runtime = await adapter(loopbackModel(provider.baseUrl), { spawnFn });
     const env = { ...baseEnv(box.home), ...recorder.env };
-    const session = await startPreparedOperation(runtime, { target: DSH_TARGET, instruction: 'Run the shell command.' }, { workspaceDir: box.workspace, env });
+    const session = await startPreparedOperation(runtime, { target: DSH_TARGET, instruction: 'Run the shell command.' }, { workspaceDir: box.workspace, env, withoutAsking: true });
     const tools = await waitFor(async () => {
       const found = (await fs.readFile(pidFile, 'utf8').catch(() => '')).trim().split(/\s+/).map(Number).filter(pid => Number.isSafeInteger(pid) && pid > 0);
       return found.length === 2 ? found : undefined;
@@ -235,7 +235,7 @@ async function steerTurn() {
   try {
     const runtime = await adapter(loopbackModel(provider.baseUrl));
     const env = { ...baseEnv(box.home), ...recorder.env };
-    const session = await startPreparedOperation(runtime, { target: DSH_TARGET, instruction: 'Run the shell command.' }, { workspaceDir: box.workspace, env });
+    const session = await startPreparedOperation(runtime, { target: DSH_TARGET, instruction: 'Run the shell command.' }, { workspaceDir: box.workspace, env, withoutAsking: true });
     try {
       await waitFor(async () => fs.access(started).then(() => true, () => undefined), 120_000, 'the shell tool');
       await session.steer(STEER_MARKER);
@@ -279,7 +279,7 @@ async function backgroundTurn() {
   const provider = await startLoopbackProvider('openai-chat', script, MODEL);
   try {
     const runtime = await adapter(loopbackModel(provider.baseUrl));
-    const resources = { workspaceDir: box.workspace, env: { ...baseEnv(box.home), ...recorder.env } };
+    const resources = { workspaceDir: box.workspace, withoutAsking: true, env: { ...baseEnv(box.home), ...recorder.env } };
     const opened = await startPreparedOperation(runtime, { target: DSH_TARGET, instruction: `Start the work. ${ROOT_MARKER}` }, resources);
     const usage = [];
     for await (const event of opened.events) {
@@ -363,7 +363,7 @@ async function toolInputTurn() {
   const provider = await startLoopbackProvider('openai-chat', script, MODEL);
   try {
     const env = { ...baseEnv(box.home), ...recorder.env };
-    const events = await runTurn(await adapter(loopbackModel(provider.baseUrl)), 'Run the tools.', { workspaceDir: box.workspace, env }, DSH_TARGET);
+    const events = await runTurn(await adapter(loopbackModel(provider.baseUrl)), 'Run the tools.', { workspaceDir: box.workspace, env, withoutAsking: true }, DSH_TARGET);
     const uses = events.filter(event => event.type === 'tool_use');
     return { calls, uses, risks: uses.map(use => classifyToolCall({ toolName: use.tool, input: use.input as Record<string, unknown>, cwd: box.workspace }, box.workspace, box.home).level) };
   } finally {
@@ -480,7 +480,7 @@ async function sessionLogTurn(upload: 'control' | 'default') {
     const init = await detectWith(runtime, baseEnv(box.home));
     if (init.kind !== 'available') throw new Error(`dsh session-log root init: ${JSON.stringify(init)}`);
     const resources = {
-      workspaceDir: box.workspace,
+      workspaceDir: box.workspace, withoutAsking: true,
       env: { ...baseEnv(box.home), ...recorder.env, DEEPSEEK_BASE_URL: provider.origin, [SESSION_LOG_HOSTS_ENV]: 'ambient.invalid' },
     };
     const turnOf = async (offer: Parameters<typeof startPreparedOperation>[1]) => {

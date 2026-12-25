@@ -7,8 +7,7 @@ import type { CodexAdapterOptions } from '../adapters/codex/codex-adapter';
 import { createDaemon, createDaemonWithAdapters, type DaemonConfig } from '../daemon/create-daemon';
 
 /**
- * `DaemonConfig.codexSandbox` mirrors OAR's `OAR_CODEX_SANDBOX` for the
- * bundled Codex adapter. The recording subclass captures the options
+ * `DaemonConfig.codexSandbox` of the bundled Codex adapter. The recording subclass captures the options
  * `createDaemon` constructs the adapter with; the adapter's own argv
  * behavior is pinned in `minimal-guardrails-launch.test.ts`.
  */
@@ -39,13 +38,13 @@ function config(extra: Partial<DaemonConfig> = {}): DaemonConfig {
 afterEach(() => { constructed.splice(0); });
 
 describe('DaemonConfig.codexSandbox', () => {
-  it('leaves the adapter default (danger-full-access) when unset', () => {
+  it('leaves the adapter default when unset', () => {
     createDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config()) });
     expect(constructed).toHaveLength(1);
     expect(constructed[0]).not.toHaveProperty('sandbox');
   });
 
-  it.each(['read-only', 'workspace-write', 'danger-full-access', 'inherit'] as const)('passes %s to the bundled Codex adapter', (codexSandbox) => {
+  it.each(['read-only', 'workspace-write', 'inherit'] as const)('passes %s to the bundled Codex adapter', (codexSandbox) => {
     createDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox })) });
     expect(constructed).toHaveLength(1);
     expect(constructed[0]?.sandbox).toBe(codexSandbox);
@@ -55,6 +54,10 @@ describe('DaemonConfig.codexSandbox', () => {
     expect(() => createDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: codexSandbox as never })) })).toThrow(TypeError);
     expect(() => createDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: codexSandbox as never })) })).toThrow(/DaemonConfig\.codexSandbox must be one of/);
     expect(constructed).toHaveLength(0);
+  });
+
+  it('names the setting of the user for danger-full-access', () => {
+    expect(() => createDaemon({ storage: { scratchRoot: testScratchRoot() }, ...(config({ codexSandbox: 'danger-full-access' as never })) })).toThrow(/runWithoutAsking/);
   });
 });
 

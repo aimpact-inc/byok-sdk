@@ -160,7 +160,7 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
 
     const lines: string[] = [];
     expect(runConfigCheckCommand(file, { json: false }, { log: (line) => lines.push(line) })).toBe(0);
-    expect(lines.join('\n')).toContain('codex [sdk-built] auto unsupported agentUserMcpServers=excluded agentUserContext=excluded sandbox=danger-full-access');
+    expect(lines.join('\n')).toContain('codex [sdk-built] auto unsupported agentUserMcpServers=excluded agentUserContext=excluded sandbox=user-or-workspace-write');
   });
 
   it('builds the Grok adapter from the file alone when runtimeAllowlist lists grok', async () => {
@@ -173,7 +173,7 @@ describe('Acme-shaped CLI config sets isolation and static auto from the file al
     const daemon = createDaemon(loadConfig(file));
     const effective = daemon.status().config;
     expect(effective.runtimes).toEqual([{
-      id: 'grok', source: 'sdk-built', toolAuthorizationAuto: false, runtimeEnvironment: { base: 'login-shell' },
+      id: 'grok', source: 'sdk-built', toolAuthorizationAuto: false, onlyWithoutAsking: true, runtimeEnvironment: { base: 'login-shell' },
       isolation: { compatInstructions: 'disabled', agentUserMcpServers: 'excluded', agentUserContext: 'excluded' }, versionPolicy,
     }]);
     expect(effective.toolAuthorization).toEqual({ mode: 'static', byRuntime: { grok: 'all' }, localToolApproval: 'host-only' });

@@ -12,11 +12,20 @@ export interface CodexNativeReply {
 }
 const key = (id: string | number) => JSON.stringify([typeof id, id]);
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+/** The refusal in the schema of each approval request (`ServerRequest` of the app-server protocol), so Codex goes on with the turn. */
+export function codexApprovalRefusal(method: string): Record<string, unknown> | undefined {
+  switch (method) {
+    case 'item/commandExecution/requestApproval':
+    case 'item/fileChange/requestApproval': return { decision: 'decline' };
+    case 'item/permissions/requestApproval': return { permissions: {} };
+    case 'mcpServer/elicitation/request': return { action: 'decline' };
+    default: return undefined;
+  }
+}
 /**
  * Qualified against Codex rust-v0.160.0. Relays structured user input only:
- * tool permission belongs to the SDK `auto | all` decision, so the session
- * runs with `approvalPolicy: never` and a native approval request is refused
- * like any other unsupported method. Not an MCP elicitation or dynamic-tool bridge.
+ * the user's own Codex rules decide tool permission, and what Codex would ask
+ * is refused. Not an MCP elicitation or dynamic-tool bridge.
  */
 export class CodexNativeInteractions {
   readonly channel: NativeInteractionChannel;
@@ -40,7 +49,8 @@ export class CodexNativeInteractions {
     if (this.seen.size >= this.maxRequests) throw new NativeInteractionError('capacity', 'native RPC lifetime request bound exceeded');
     this.seen.add(wireKey);
     if (method !== 'item/tool/requestUserInput') {
-      void reply.reject(-32601, 'unsupported native interaction').catch(() => {});
+      const refusal = codexApprovalRefusal(method);
+      void (refusal === undefined ? reply.reject(-32601, 'unsupported native interaction') : reply.respond(refusal)).catch(() => {});
       return;
     }
     // Native frames are untrusted data; never expose mutable transport-owned objects to a Host.

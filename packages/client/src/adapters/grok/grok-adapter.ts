@@ -180,6 +180,8 @@ export class GrokAdapter implements RuntimeAdapter {
     selectionModes: ['device-default', 'adapter-model'],
     ...(this.options.model === undefined ? {} : { defaultModelModes: ['adapter-model'] }),
     supportsEffort: true, requiresMcpToolsetToolObservation: true, mcpLoopbackGateway: true,
+    // `--permission-mode dontAsk` does not hold in `grok agent stdio` (1.0.112): Grok ran a file command and asked for a tool of the device.
+    onlyWithoutAsking: true,
     // Windows has no Grok evidence (`docs/adapter-capabilities.md`).
     platforms: ['darwin', 'linux'],
     capabilities: {

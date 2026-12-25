@@ -36,13 +36,13 @@ const sessions: Session[] = [];
 const directories: string[] = [];
 const task = { target: CLAUDE_TARGET, instruction: 'Offline native interaction test' };
 
-async function start(scenario: string, native: NativeInteractionHostOptions | undefined, sessionRef?: string) {
+async function start(scenario: string, native: NativeInteractionHostOptions | undefined, sessionRef?: string, withoutAsking = false) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-claude-native-'));
   directories.push(directory);
   const transcript = path.join(directory, 'transcript.jsonl');
   const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: fixture, source: 'path' }), nativeInteractions: native });
   const session = await startPreparedOperation(adapter, { ...task, ...(sessionRef === undefined ? {} : { sessionRef }) }, {
-    workspaceDir: directory,
+    workspaceDir: directory, withoutAsking,
     env: { ...process.env, CLAUDE_NATIVE_SCENARIO: scenario, CLAUDE_NATIVE_TRANSCRIPT: transcript,
       ...(scenario === 'provider-cancel' ? { MCP_TOKEN: 'native-request-1' } : {}),
     },
@@ -86,9 +86,13 @@ describe('Claude native interactions through prepared process transport', () => 
     expect(sent.filter(frame => frame.type === 'control_request')).toEqual([]);
   });
 
-  it('passes a tool permission request through at once: permission is the SDK auto|all decision, never a Host prompt', async () => {
+  it.each([
+    ['refuses a tool permission request at once', false, { behavior: 'deny', message: 'The user has not allowed this, and nobody can answer here.' }],
+    ['passes a tool permission request through at once when the user lets agents run without asking', true,
+      { behavior: 'allow', updatedInput: { command: 'echo offline-fixture', nested: { exact: true } } }],
+  ])('%s: it never becomes a Host prompt', async (_name, withoutAsking, response) => {
     const requests: NativeInteractionRequest[] = [];
-    const { adapter, session, frames } = await start('permission', { onRequest: request => { requests.push(request); } });
+    const { adapter, session, frames } = await start('permission', { onRequest: request => { requests.push(request); } }, undefined, withoutAsking);
     expect(await adapter.detect()).toMatchObject({ kind: 'available', version: '2.1.336', authPresent: true });
     expect(adapter.descriptor.capabilities.nativeInteractions).toEqual({ approvalDecisions: [], structuredQuestions: true });
     expect(adapter.descriptor.capabilities.approvalInteractive).toBe(false);
@@ -99,7 +103,7 @@ describe('Claude native interactions through prepared process transport', () => 
     expect(sent[0]!.argv).toContain('--permission-prompt-tool');
     expect(sent[1]).toMatchObject({ type: 'control_request', request: { subtype: 'initialize', hooks: null } });
     expect(sent[2]!.type).toBe('user');
-    expect(responseFrames(sent)).toEqual([{ type: 'control_response', response: { subtype: 'success', request_id: 'native-request-1', response: { behavior: 'allow', updatedInput: { command: 'echo offline-fixture', nested: { exact: true } } } } }]);
+    expect(responseFrames(sent)).toEqual([{ type: 'control_response', response: { subtype: 'success', request_id: 'native-request-1', response } }]);
     expect(JSON.stringify(sent)).not.toContain('updatedPermissions');
     await expect(session.steer('do this instead')).rejects.toThrow();
   });
@@ -272,17 +276,20 @@ describe('Claude native bridge transport fencing', () => {
     return { native, request: requests[0]!, onFatal };
   }
 
-  it.each(['Bash', 'Write', 'mcp__host__tool'])('allows a %s permission request without opening a Host request', async toolName => {
+  it.each(['Bash', 'Write', 'mcp__host__tool'].flatMap(toolName => [
+    [toolName, true, { behavior: 'allow', updatedInput: { command: 'rm -rf build' } }],
+    [toolName, false, { behavior: 'deny', message: expect.any(String) }],
+  ] as const))('answers a %s permission request without opening a Host request (the user lets agents run without asking: %s)', async (toolName, withoutAsking, response) => {
     const write = vi.fn(async (_frame: Record<string, unknown>) => {});
     const onRequest = vi.fn();
-    const native = new ClaudeNativeInteractionBridge({ onRequest, onFatal: vi.fn() });
+    const native = new ClaudeNativeInteractionBridge({ onRequest, onFatal: vi.fn() }, undefined, withoutAsking);
     native.beginTurn();
     native.receive({ type: 'system', subtype: 'init', session_id: 'session-1' });
     native.request({ type: 'control_request', request_id: 'perm-1', request: { subtype: 'can_use_tool', tool_name: toolName, input: { command: 'rm -rf build' }, tool_use_id: 't' } }, write);
     await Promise.resolve();
     expect(onRequest).not.toHaveBeenCalled();
     expect(native.channel.pending()).toEqual([]);
-    expect(write).toHaveBeenCalledWith({ type: 'control_response', response: { subtype: 'success', request_id: 'perm-1', response: { behavior: 'allow', updatedInput: { command: 'rm -rf build' } } } });
+    expect(write).toHaveBeenCalledWith({ type: 'control_response', response: { subtype: 'success', request_id: 'perm-1', response } });
     native.close();
   });
 
@@ -290,7 +297,7 @@ describe('Claude native bridge transport fencing', () => {
     const write = vi.fn(async (_frame: Record<string, unknown>) => {});
     const onRequest = vi.fn();
     const onFatal = vi.fn();
-    const native = new ClaudeNativeInteractionBridge({ onRequest, onFatal, maxRequests: 1 });
+    const native = new ClaudeNativeInteractionBridge({ onRequest, onFatal, maxRequests: 1 }, undefined, true);
     native.beginTurn();
     native.receive({ type: 'system', subtype: 'init', session_id: 'session-1' });
     let deep: Record<string, unknown> = { leaf: true };

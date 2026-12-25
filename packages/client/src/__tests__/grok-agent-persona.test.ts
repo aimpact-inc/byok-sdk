@@ -67,6 +67,14 @@ it.each(['symlink', 'directory', 'oversize'])('refuses unsafe canonical persona 
   await expect(fs.access(fixture.log)).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+it('follows a persona link that stays in the home', async () => {
+  const fixture = await setup();
+  await fs.writeFile(path.join(fixture.home, 'CLAUDE.md'), 'linked persona');
+  await fs.symlink('CLAUDE.md', path.join(fixture.home, 'AGENTS.md'));
+  await openTracked(fixture.adapter, { target: GROK_TARGET, instruction: 'hello' }, fixture.resources);
+  expect((await facts(fixture.log)).find(fact => fact.kind === 'open')!.params._meta.rules).toBe('linked persona');
+});
+
 it('refuses persona-bearing Agent resume explicitly, without opening a replacement session', async () => {
   const fixture = await setup();
   await fs.writeFile(path.join(fixture.home, 'AGENTS.md'), 'persona');

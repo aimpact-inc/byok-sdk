@@ -1244,7 +1244,7 @@ describe('Claude session exit orders (controlled pipes)', () => {
     cleanups.push(() => badTier.dispose());
     await expect(badTier.open({
       serviceTier: 'turbo',
-      settings: { path: settingsPath, userContext: { outputStyle: 'default' } },
+      settings: { path: settingsPath, values: { outputStyle: 'default' } },
       maxRetainedBytes: 16 * 1024 * 1024,
       onFrame: () => {}, onExit: () => {}, onAppRequest: () => {},
     })).rejects.toMatchObject({
@@ -1277,7 +1277,7 @@ describe('Claude session exit orders (controlled pipes)', () => {
 
     const opening = mergedStream.open({
       serviceTier: 'fast',
-      settings: { path: settingsPath, userContext: { outputStyle: 'default', env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } } },
+      settings: { path: settingsPath, values: { outputStyle: 'default', env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } } },
       maxRetainedBytes: 16 * 1024 * 1024,
       onFrame: () => {}, onExit: () => {}, onAppRequest: () => {},
     });

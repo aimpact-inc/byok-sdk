@@ -60,8 +60,8 @@ describe('Codex reserved MCP tool grants (#1058)', () => {
     for await (const event of session.events) if (event.type === 'turn_end') break;
     const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
     const opened = frames.find(frame => frame.method === (sessionRef === undefined ? 'thread/start' : 'thread/resume')).params;
-    // Native interactions relay questions only; permission never moves to a Codex approval prompt.
-    expect(opened.approvalPolicy).toBe('never');
+    // The grants hold under the user's own approval policy, on a fresh start and on a resume.
+    expect(opened.approvalPolicy).toBe('on-request');
     expect(opened.config.mcp_servers.host).toEqual({ command: process.execPath, args: ['host.mjs'], enabled: true, enabled_tools: ['submit_result'], tools: { submit_result: approve } });
     expect(opened.config.mcp_servers.other).toEqual({ command: process.execPath, args: ['other.mjs'], enabled: true, enabled_tools: [] });
     expect(opened.config.mcp_servers.byokagentresult).toMatchObject({ enabled_tools: ['submit_result'], tools: expectedTools.byokagentresult });
@@ -132,7 +132,7 @@ describe('Codex reserved MCP tool grants (#1058)', () => {
     const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
     const method = sessionRef === undefined ? 'thread/start' : 'thread/resume';
     const open = frames.find(frame => frame.method === method).params;
-    expect(open.approvalPolicy).toBe('never');
+    expect(open.approvalPolicy).toBe('on-request');
     for (const [name, tools] of Object.entries(expectedTools)) {
       expect(open.config.mcp_servers[name]).toEqual({ command: process.execPath, args: [`${name}.mjs`], enabled: true, enabled_tools: Object.keys(tools), tools });
     }

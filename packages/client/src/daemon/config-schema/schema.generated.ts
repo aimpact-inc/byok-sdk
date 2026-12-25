@@ -137,6 +137,10 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
       ],
       "additionalProperties": false
     },
+    "runWithoutAsking": {
+      "type": "boolean",
+      "x-byok-embeddedAlternative": "function"
+    },
     "localToolApproval": {
       "const": "allow"
     },
@@ -1498,7 +1502,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
     },
     "codexSandbox": {
       "enum": [
-        "danger-full-access",
         "inherit",
         "read-only",
         "workspace-write"

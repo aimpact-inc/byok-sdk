@@ -290,9 +290,9 @@ second registry.
   recovery of pending native interactions after a process restart. Browser or
   mobile reconnect is the Host's, not native session resume.
 - Local native interaction opt-in: Claude relays structured AskUserQuestion
-  only and passes other `can_use_tool` requests through as allow; Codex relays
-  structured question IDs only, keeps `approvalPolicy: never` and refuses
-  approval requests; Grok answers every permission request `cancelled`; dsh has
+  only and refuses other `can_use_tool` requests, or allows them while the user
+  lets agents run without asking; Codex relays structured question IDs only and
+  declines approval requests; Grok answers every permission request `cancelled`; dsh has
   no client for them, see the dsh section; Pi has none.
 - Per-task loopback MCP gateway (`mcpLoopbackGateway: true`): all seven bundled
   adapters (`pi`, `claude`, `codex`, `agy`, `grok`, `opencode`, and
@@ -354,13 +354,66 @@ second registry.
   once-a-second observations saw them while the root ran
   ([#1269](https://github.com/aimpact-inc/byok-sdk/issues/1269)).
 
-By default Claude and Codex run YOLO
-([ADR-037](adr/ADR-0037-minimal-guardrails.md)): Claude with
-`--dangerously-skip-permissions`, Codex with `approvalPolicy: never`. Native
-interaction opt-in relays questions only: Claude uses
-`--permission-prompt-tool stdio --permission-mode acceptEdits` and passes every
-non-question request through as allow; Codex keeps `approvalPolicy: never`.
-Tool permission is solely the task's `auto | all` decision.
+Each agent runs under the user's own rules, and what it would ask is refused at
+once, unless the user lets agents run without asking
+([ADR-037](adr/ADR-0037-minimal-guardrails.md)):
+
+| Agent | `runWithoutAsking` off (default) | On |
+| --- | --- | --- |
+| Claude | `--permission-mode acceptEdits --permission-prompts none`, plus allow rules for the device's MCP servers, web pages and reads of the Agent home and shared folders | `--dangerously-skip-permissions` |
+| Codex | the user's approval policy and sandbox; `workspace-write` on the working folder without the system `/tmp` if they chose no sandbox | `approvalPolicy: never`, `danger-full-access` |
+| Grok | not used | `--always-approve` |
+| dsh | `workspace-write` | `danger-full-access` |
+| OpenCode | not used | its default allows every tool; the user's `permission` rules apply, and a request is refused |
+| agy | not used: an offer declines before claim with `tool_authorization_unsupported`, except a main chat on macOS | `--dangerously-skip-permissions` |
+| Pi | no permission mode; the setting does not change it (#3559) | the same |
+
+"Not used" is the descriptor field `onlyWithoutAsking`: an offer declines before
+claim with `tool_authorization_unsupported`, and `daemonRuntimeAccess` gives a
+Bot no thread on that runtime.
+
+- Grok: its docs say that `dontAsk` denies without asking, but `grok agent
+  stdio` 1.0.112 ran a file command and asked for a tool of the device, and the
+  answer to that ended the turn (runtime contract, #3560).
+- OpenCode allows every tool by default. Each configuration that the SDK can add
+  (`OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`) comes after the user's global one, and
+  the last matching rule wins, so a base rule `ask` would win over the user's own
+  rules ([config](https://opencode.ai/docs/config/#precedence-order),
+  [permissions](https://opencode.ai/docs/permissions/)).
+- agy cannot refuse a call without ending the turn.
+
+A turn in an Agent home loads no settings from that home, in both positions and
+in a read-only turn too, because another agent can have written them there.
+Claude starts with `--setting-sources=user`, also for the `auth status` before a
+subscription task, because an `apiKeyHelper` of the folder changes that answer.
+The SDK passes the home's `CLAUDE.md`, or else
+its `AGENTS.md`, with `--append-system-prompt-file` and `--system-prompt-snapshot off`.
+That file must be a regular UTF-8 file of at most 64 KiB. Its `@` imports, the
+`.claude/` folder of the home (rules, skills, commands, output style) and the
+instruction files of parent folders do not load.
+
+Codex starts with `-c projects={"<home>"={trust_level="untrusted"}}`. Without it
+`thread/start` writes `trust_level = "trusted"` for the folder into the user's
+`config.toml` when the session may write there, and then loads its `.codex/`;
+`config/read` does not show that beforehand (measured with 0.179.0 in
+aimpact-inc/byok-rust#281). An untrusted folder also loses its `AGENTS.md`, so
+the SDK passes it as developer instructions, after the user's own
+`developer_instructions`, under the same file rules as for Claude. A resumed
+thread takes changed developer instructions only when Codex next compacts it, by
+the Codex source. This also holds for a thread that began before the upgrade:
+Codex tells the model that the earlier `AGENTS.md` no longer applies. A Host that
+changes the file should start a fresh session, as K8 does for a new
+`profileRevision`.
+
+Every task of the daemon runs in an Agent home. Only a run without an `agentRef`,
+which a direct user of an adapter can start, keeps the settings of its folder.
+
+A read-only turn (`tools-off` coordinator) is the same in both positions: Claude
+in `default` mode without its write tools, Codex with `approvalPolicy: never` and
+`read-only`. Native interaction opt-in relays questions only, and Claude then uses
+`--permission-prompt-tool stdio --permission-mode acceptEdits`. The task's
+`auto | all` decision can only make this stricter: a call that `auto` lets
+through still meets Claude's own rules, unless a person has just approved it.
 
 Every Claude session denies `EnterPlanMode` and `ExitPlanMode` through
 `--disallowedTools`, including when native interactions are enabled. Claude
@@ -445,16 +498,18 @@ page lists what each setting source loads:
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` is set. A user `settings.json` `env`
   block wins over that process variable (probed).
 
-Claude's `--setting-sources` flag selects these sources. The SDK has no option
-for it, because a launch without the `user` source keeps the user instructions
+Claude's `--setting-sources` flag selects these sources. The SDK passes `user`
+for every turn in an Agent home. It has no option
+to leave out `user`, because a launch without that source keeps the user instructions
 for the usual Host layout and removes guardrails:
 
 - The 2.1.302 memory loader looks for project files in every parent directory
   of the cwd. For an Agent home under `$HOME`, it then loads `~/CLAUDE.md`,
   `~/.claude/CLAUDE.md` and `~/.claude/rules/*.md` as project files. A local
   probe against a fake endpoint confirmed this.
-- The launch drops the user's permission rules and hooks. Under the default
-  `--dangerously-skip-permissions` these are the remaining guardrails.
+- The launch drops the user's permission rules and hooks. These are the
+  guardrails of the session, and the only ones left under
+  `--dangerously-skip-permissions`.
 - It drops the `env` block and `apiKeyHelper` of the user settings. If the
   provider login or `ANTHROPIC_BASE_URL` lives there, Claude cannot reach the
   provider.
@@ -505,7 +560,7 @@ parent walk. Under `excluded` an Agent task starts with:
   `outputStyle`, so neither the style file's text nor the system-prompt
   section that refers to an output style reaches the model (probed on
   2.1.319, #1564).
-- `--setting-sources` untouched. The user's settings, deny rules, hooks,
+- The user's settings, deny rules, hooks,
   `apiKeyHelper`, model and env still apply (probed for deny rules, a hook,
   model and env).
 
@@ -539,10 +594,9 @@ Claude declares `userInstructions`, `userOutputStyle` and `userMemory` for
 with a marker that appears when inherited and is absent under `excluded`: a
 user `<config>/CLAUDE.md`, a user `outputStyle`, and auto memory in
 `<config>/projects/<cwd key>/memory/MEMORY.md`. A `CLAUDE.md` in a parent of
-the Agent home is also asserted absent under `excluded`. No case covers the
-user `rules/` directory. The Agent home's own
-`.claude/settings.json` `outputStyle` is kept out too, because the flag
-layer's `outputStyle: "default"` outranks it; the suite pins that.
+the Agent home and the home's own `outputStyle` are absent with and without
+`excluded`, because no turn there loads project settings; the case
+`homeProjectSettings` pins that. No case covers the user `rules/` directory.
 `userSkills` and `userHookContext` are `no`, for the sources listed above.
 
 On Windows the adapter writes the same patterns, and fixture tests cover a
@@ -570,8 +624,8 @@ for the working directory. See [configuration](https://developers.openai.com/cod
 and [instruction discovery](https://developers.openai.com/codex/guides/agents-md).
 
 The Codex 0.160.0 app server always reads `$CODEX_HOME/AGENTS.override.md`,
-else `$CODEX_HOME/AGENTS.md`, and puts it before the Agent home's `AGENTS.md`
-in the same instruction block. No configuration key, flag or environment
+else `$CODEX_HOME/AGENTS.md`. The Agent home's `AGENTS.md` arrives apart from it,
+as developer instructions. No configuration key, flag or environment
 variable turns that file off. `project_doc_max_bytes = 0` stops only the
 project files. The `config`, `base_instructions` and `developer_instructions`
 fields of `thread/start` and `thread/resume` do not remove the user file, and a
@@ -1244,7 +1298,8 @@ and adding persona text alone does not establish isolation.
 
 ## Grok
 
-`GrokAdapter` runs Grok Build over ACP: `grok agent --always-approve
+`GrokAdapter` runs only while the user lets agents run without asking
+(`onlyWithoutAsking`). It runs Grok Build over ACP: `grok agent --always-approve
 --no-leader stdio`, through the published `@botiverse/oar` Grok runtime
 and BYOK's private ACP relay. The ACP stack is a private entry that
 loads at session start, so `@byok-sdk/client/adapters` carries no ACP
@@ -1338,8 +1393,8 @@ dependency.
   trust; canonical Agent-home cwd alone does not establish that trust. For a
   fresh strict-Agent session, the adapter reads only `AGENTS.md` from the sealed
   lease's canonical home and appends it through `session/new._meta.rules`.
-  The file must be a stable regular UTF-8 file, at most 64 KiB; symlinks and
-  unsafe reads fail with a non-retryable authority error. Missing/empty files
+  The file must be a stable UTF-8 file, at most 64 KiB, or a link to one inside
+  the home; other links and unsafe reads fail with a non-retryable authority error. Missing/empty files
   add no rules. Reader sessions keep their sealed run cwd; ancestor and run
   directory instruction files are not scanned by this SDK injection. A fresh
   reader runs in `<home>/.byok/runs/<taskId>` and gets the home `AGENTS.md`.
@@ -1421,9 +1476,10 @@ and `@agentclientprotocol/sdk` does not load. It runs on the custom-harness path
   Admitted MCP calls matching `mcpEventIdentities` (`mcp__<server>__<tool>`)
   project `mcp: { server, tool }`, parsed `input`, and canonical
   `CallToolResult` `tool_result.output`.
-- Permissions: `sandbox` selects `DSH_PERMISSION_MODE`. The default,
-  `danger-full-access`, pairs with dsh approval `never`. `workspace-write` and
-  `read-only` keep dsh's OS sandbox (seatbelt on macOS, bwrap or landlock on
+- Permissions: `sandbox` selects `DSH_PERMISSION_MODE`, `workspace-write` by
+  default. Without that option, a user who lets agents run without asking gets
+  `danger-full-access`, which pairs with dsh approval `never`. `workspace-write`
+  and `read-only` keep dsh's OS sandbox (seatbelt on macOS, bwrap or landlock on
   Linux). The bridge has no approval channel, so nothing waits on a human: a
   command the sandbox blocks fails with the OS error, and dsh refuses every
   escalation (`sandbox_permissions`) and returns it to the model as a tool
@@ -1486,7 +1542,9 @@ included; `dsh.sigkill` runs in CI. The design and probes are in
 
 ## agy adapter
 
-`AgyAdapter` (id `agy`, #1469, #2808) runs the Antigravity CLI over its native
+`AgyAdapter` (id `agy`, #1469, #2808) runs only while the user lets agents run
+without asking (`onlyWithoutAsking`), except for a main chat on macOS. It runs
+the Antigravity CLI over its native
 ACP (`agy acp --dangerously-skip-permissions --process-per-session --disable-telemetry`,
 plus `--gemini-dir <home>/.gemini` on the keyed BYOK lane) — one process per
 Attempt, driven by `@botiverse/oar`'s Antigravity runtime, which loads lazily
@@ -1777,14 +1835,15 @@ read a pending snapshot in that same live process. Restarted/resumed processes
 receive a new generation and cannot answer the old process's requests.
 
 - Claude uses the official stdio initialize/can_use_tool protocol for
-  AskUserQuestion; other requests are allowed at once without a Host prompt. It
+  AskUserQuestion; other requests are refused at once without a Host prompt, or
+  allowed while the user lets agents run without asking. It
   never emits persistent permission updates. Questions preserve exact question text,
   selected labels, multiple selections and free text. MCP elicitation requests
   (`form` and `url`) are declined at once, with or without `nativeInteractions`.
   Other unknown native controls, reused IDs and malformed requests dispose the
   process.
-- Codex 0.160.0 keeps `approvalPolicy: never`; command/file approval requests
-  are refused as unsupported. The adapter launches Codex with
+- Codex keeps the user's own approval policy; command, file and permission
+  approval requests and MCP elicitations are declined at once. The adapter launches Codex with
   `-c features.default_mode_request_user_input=true`, so questions reach the
   Host outside plan mode; that needs Codex 0.107.0 or later (0.106.0 asks but
   never resolves the request, 0.105.0 ignores the flag). With `nativeInteractions`

@@ -38,23 +38,23 @@ const answer = (request: NativeInteractionRequest, color = 'Blue') => ({ request
 const QUESTIONS = { questions: [{ id: 'q', header: '', question: 'Proceed?', isOther: true, isSecret: false, options: null }] };
 const approve = (request: NativeInteractionRequest) => ({ requestId: request.requestId, kind: 'question' as const, answers: [{ questionId: 'q', selectedOptionIds: [], text: 'yes' }] });
 describe('Codex native interaction prepared-adapter bridge', () => {
-  it.each(['0.107.0', '0.175.0'])('starts Codex %s with Default mode questions and approvalPolicy never', async version => {
+  it.each(['0.107.0', '0.175.0'])('starts Codex %s with Default mode questions and the approval policy of the user', async version => {
     vi.stubEnv('FAKE_NATIVE_VERSION', version);
     expect(new CodexAdapter().descriptor.capabilities.nativeInteractions).toBeUndefined();
     const f = await open();
     expect(f.adapter.descriptor.capabilities).toMatchObject({ approvalInteractive: false, nativeInteractions: { approvalDecisions: [], structuredQuestions: true } });
     const r = await first(f); await f.session.interactions!.respond(answer(r.request)); await finish(f.session);
-    expect((await f.frames()).find(frame => frame.method === 'thread/start')?.params.approvalPolicy).toBe('never');
+    expect((await f.frames()).find(frame => frame.method === 'thread/start')?.params).toMatchObject({ approvalPolicy: 'on-request' });
     // Outside plan mode Codex asks request_user_input only with this feature on.
     const session = (await f.argv()).find(args => args[0] === 'app-server');
     expect(session?.join(' ')).toContain('-c features.default_mode_request_user_input=true');
   });
-  it('refuses a native approval request without a Host prompt: permission is the SDK auto|all decision', async () => {
+  it('refuses an approval and an MCP elicitation in their own schemas, without a Host prompt', async () => {
     const f = await open('approval'); await finish(f.session);
     expect(f.requests).toEqual([]);
     const frames = await f.frames();
-    expect(frames.find(frame => frame.id === 'approval-1')).toEqual({ id: 'approval-1', error: { code: -32601, message: 'unsupported native interaction' } });
-    expect(frames.some(frame => frame.result?.decision !== undefined)).toBe(false);
+    expect(frames.find(frame => frame.id === 'approval-1')).toEqual({ id: 'approval-1', result: { decision: 'decline' } });
+    expect(frames.find(frame => frame.id === 'elicitation-1')).toEqual({ id: 'elicitation-1', result: { action: 'decline' } });
   });
   it('answers a question exactly once and rejects a conflicting second answer', async () => {
     const f = await open(); const r = await first(f);
@@ -159,7 +159,7 @@ describe('Codex native interaction prepared-adapter bridge', () => {
     expect(freshR.request.native.id).toBe(oldR.request.native.id); expect(freshR.request.generation).not.toBe(oldR.request.generation);
     await expect(freshR.channel.respond(answer(oldR.request))).rejects.toMatchObject({ code: 'unknown_request' });
     await freshR.channel.respond(answer(freshR.request)); await finish(fresh.session);
-    expect((await fresh.frames()).find(frame => frame.method === 'thread/resume')?.params.approvalPolicy).toBe('never');
+    expect((await fresh.frames()).find(frame => frame.method === 'thread/resume')?.params).toMatchObject({ approvalPolicy: 'on-request' });
   });
   it.each(['unknown', 'malformed'])('rejects %s requests without exposing an approval', async scenario => {
     const f = await open(scenario); await finish(f.session); expect(f.requests).toHaveLength(0);

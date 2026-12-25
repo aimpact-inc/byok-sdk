@@ -381,7 +381,7 @@ describe('auto gate', () => {
     expect(asked).toEqual([]);
     await expect(gate.authorize(call)).resolves.toMatchObject({ decision: 'deny', code: 'tool_authorization_denied' });
     approved = true;
-    await expect(gate.authorize(call)).resolves.toEqual({ decision: 'allow', authorization: BUILT_IN });
+    await expect(gate.authorize(call)).resolves.toEqual({ decision: 'allow', granted: true, authorization: BUILT_IN });
     expect(asked).toHaveLength(2);
     expect(asked[0]).toBe('High-risk tool call (recursive-delete): bash rm -rf dist');
     // #1589: a workflow child launch names every effect, risky ones first with their reasons.

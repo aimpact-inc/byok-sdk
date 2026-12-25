@@ -24,7 +24,7 @@ export interface OfferActivationInput
     Pick<OfferRuntime, 'pick' | 'scratch'>,
     Pick<OfferWorkspace, 'appliedAgentHomeProjection' | 'readerMemoryBaseline'>,
     Pick<OfferManifest, 'preparedObservation' | 'toolAuthorization'>,
-    Pick<OfferWorkspace, 'workspaceDir' | 'runtimeCwd'> {
+    Pick<OfferWorkspace, 'workspaceDir' | 'runtimeCwd' | 'handoffWithoutAsking'> {
   readonly agentBinding: OfferWorkspace['agentBinding'];
   readonly blobAbort: AbortController;
   readonly payload: AcceptedOfferPayload;
@@ -44,7 +44,7 @@ export async function activateOffer(this: TaskRunner, phase: OfferPhaseContext, 
   const { taskId } = phase;
   const {
     agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation,
-    workspaceDir, runtimeCwd, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp,
+    workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp,
   } = input;
   const failActivation = (reason: string): Promise<boolean> => {
     hostFor(this).dispatchSync({ type: 'runtime.activation_failed', taskId, atMs: Date.now(), reason });
@@ -144,6 +144,7 @@ export async function activateOffer(this: TaskRunner, phase: OfferPhaseContext, 
         home: agentBinding.resolution.canonicalHome,
         cwd: workspaceDir,
         ...(runtimeCwd === undefined ? {} : { runtimeCwd }),
+        ...(handoffWithoutAsking === undefined ? {} : { withoutAsking: handoffWithoutAsking }),
         ...(readerAttempt ? { homeAccess: 'memory-reader' as const } : {}),
         leaseId: agentBinding.lease.leaseId,
       }));

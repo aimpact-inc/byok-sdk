@@ -44,6 +44,7 @@ import { sessionCredentialRedactor } from '../../runtime/credential-redactor.js'
 import { createOwnedLineProcessSpawn } from '../../runtime/owned-line-process.js';
 import { withoutProviderCredentials } from '../provider-credential-environment.js';
 import { objectRecord as recordOf, toOarMcpServers } from '../shared-rules.js';
+import { CODEX_SANDBOX_WITHOUT_ASKING, sandboxHint } from '../sandbox-option.js';
 import { CodexProjection, type CodexRecord } from './projection.js';
 import { AsyncQueue } from '../../util/async-queue.js';
 import { SettleWaiters, raceDeadline, RetryableOnce } from '../session-kit.js';
@@ -61,6 +62,9 @@ import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields, runtimeVers
 import { codexUserMcpServerNames, verifyCodexUserMcpServersExcluded, withCodexUserMcpServersExcluded } from './agent-user-mcp-servers.js';
 import { assertCodexFileCredentials, createCodexAgentHome } from './agent-user-context.js';
 import { ownedRuntimeHomeLinksAvailable } from '../owned-runtime-home.js';
+import { agentPersona } from '../agent-persona.js';
+import { untrustedHomeArgs } from './home-project-layer.js';
+import { windowsSandboxConfig } from './windows-sandbox.js';
 
 const DETECT_VERSION_TIMEOUT_MS = 10_000;
 const APP_SERVER_HELP_TIMEOUT_MS = 10_000;
@@ -78,15 +82,17 @@ type CodexInstallation =
 const SUBSCRIPTION_REQUIRED = 'Codex subscription selection requires a ChatGPT login';
 type CodexLaunchInput = Parameters<NonNullable<PreparedRuntimeOperation['resolveRuntimeLaunch']>>[0];
 /** A Codex `sandbox_mode`, or `inherit` to pass no override so the user's `config.toml` applies. */
-export type CodexSandboxSetting = 'read-only' | 'workspace-write' | 'danger-full-access' | 'inherit';
-const CODEX_SANDBOX_SETTINGS: readonly string[] = ['read-only', 'workspace-write', 'danger-full-access', 'inherit'];
+export type CodexSandboxSetting = 'read-only' | 'workspace-write' | 'inherit';
+const CODEX_SANDBOX_SETTINGS: readonly string[] = ['read-only', 'workspace-write', 'inherit'];
 
 /** Throws a TypeError unless `value` is a {@link CodexSandboxSetting}. */
 export function assertCodexSandboxSetting(value: unknown, label: string): asserts value is CodexSandboxSetting {
   if (typeof value !== 'string' || !CODEX_SANDBOX_SETTINGS.includes(value)) {
-    throw new TypeError(`${label} must be one of ${CODEX_SANDBOX_SETTINGS.join(', ')}`);
+    throw new TypeError(`${label} must be one of ${CODEX_SANDBOX_SETTINGS.join(', ')}${sandboxHint(value)}`);
   }
 }
+
+type CodexSandbox = CodexSandboxSetting | typeof CODEX_SANDBOX_WITHOUT_ASKING;
 
 export interface CodexAdapterOptions {
   /** SDK install root in which to find a managed runtime. */
@@ -96,9 +102,10 @@ export interface CodexAdapterOptions {
   /** The environment Codex and its MCP servers get (#1095). Default: the login-shell snapshot. */
   runtimeEnvironment?: RuntimeEnvironmentPolicy;
   /**
-   * Codex sandbox for every session, as OAR's `OAR_CODEX_SANDBOX`. Default
-   * `danger-full-access`: no human answers an approval prompt, so a sandbox
-   * denial is a stalled task. `inherit` lets the user's own `config.toml` win.
+   * Codex sandbox for every session, over the user's own `config.toml`.
+   * Without it the user's sandbox applies, or `workspace-write` on the working
+   * folder if they chose none; a user who lets agents run without asking gets
+   * no sandbox. `inherit` never adds one.
    */
   sandbox?: CodexSandboxSetting;
   resolveBin?: () => ResolvedBin;
@@ -150,10 +157,11 @@ export interface CodexAdapterOptions {
 }
 
 /**
- * Codex reads `AGENTS.md` from its project root down to `cwd`, and finds the
- * project root by the `project_root_markers` config (default `[".git"]`).
- * When no ancestor has a marker, it reads `cwd` only. A `memory-reader` cwd is
- * `<home>/.byok/runs/<taskId>/`, so Codex would miss the persona in the home.
+ * Codex looks for `.agents/skills` from its project root down to `cwd`, and
+ * finds the project root by the `project_root_markers` config (default
+ * `[".git"]`). When no ancestor has a marker, it looks in `cwd` only. A
+ * `memory-reader` cwd is `<home>/.byok/runs/<taskId>/`, so Codex would miss
+ * the skills in the home.
  * The home always holds the SDK-owned `.byok/`, so this marker makes the home
  * the project root. The run directory itself has no `.byok/`.
  */
@@ -383,7 +391,7 @@ export class CodexAdapter implements RuntimeAdapter {
           let subscribed: boolean | undefined;
           try {
             subscribed = await this.#readSubscription(invocation, launch.env, launch.cwd, [
-              ...(launch.sandbox === 'inherit' ? [] : ['-c', `sandbox_mode=${JSON.stringify(launch.sandbox)}`]),
+              ...sandboxArgs(launch.sandbox),
               ...launch.launchArgs,
               ...(launch.excludeUserMcp || launch.excludeUserContext ? [] : DISABLE_PLUGINS_ARGS),
               ...(launch.excludeUserContext ? [] : DISABLE_MEMORIES_ARGS),
@@ -409,9 +417,10 @@ export class CodexAdapter implements RuntimeAdapter {
     const excludeUserContext = this.options.agentUserContext === 'excluded' && agentHome !== undefined;
     const env = withoutProviderCredentials({ ...resources.env, ...scratch.env });
     if (excludeUserContext) env.CODEX_HOME = await createCodexAgentHome(resources.env, scratch.sdkDir, agentHome.canonicalHome);
-    const sandbox = coordinator ? 'read-only' : this.options.sandbox ?? 'danger-full-access';
+    const sandbox = coordinator ? 'read-only' : this.options.sandbox ?? (resources.withoutAsking ? CODEX_SANDBOX_WITHOUT_ASKING : undefined);
     const launchArgs = [
       ...DISABLE_STATSIG_ARGS,
+      ...(agentHome === undefined ? [] : untrustedHomeArgs(cwd, agentHome.canonicalHome)),
       ...(agentHome?.access === 'memory-reader' ? READER_PROJECT_ROOT_ARGS : []),
       // Plugin sync and memory processing can start before the first thread opens.
       ...(excludeUserMcp || excludeUserContext ? DISABLE_PLUGINS_ARGS : []),
@@ -484,14 +493,15 @@ export class CodexAdapter implements RuntimeAdapter {
     try {
       await skills.stage();
       const launch = admittedLaunch ?? await this.#appServerLaunch({
-        kind: input.kind, cwd, env: input.env, scratch: input.scratch, agentHome, disableNativeWriteTools: input.disableNativeWriteTools,
+        kind: input.kind, cwd, env: input.env, scratch: input.scratch, agentHome, disableNativeWriteTools: input.disableNativeWriteTools, withoutAsking: input.withoutAsking,
       });
       const { excludeUserMcp, excludeUserContext } = launch;
       const resourceFolders = input.resourceFolders ?? [];
       const scopedSandbox = input.disableNativeWriteTools ? 'read-only' : resourceFolders.length > 0 ? 'workspace-write' : undefined;
+      const persona = await agentPersona('codex', input.manifest, { reappliesOnResume: true });
       const sandbox = scopedSandbox ?? launch.sandbox;
       const launchArgs = [
-        ...(sandbox === 'inherit' ? [] : ['-c', `sandbox_mode=${JSON.stringify(sandbox)}`]),
+        ...sandboxArgs(sandbox),
         ...(resourceFolders.length === 0 ? [] : [
           '-c', `sandbox_workspace_write.writable_roots=${JSON.stringify([workspace, ...resourceFolders])}`,
           '-c', 'sandbox_workspace_write.exclude_tmpdir_env_var=true',
@@ -522,9 +532,21 @@ export class CodexAdapter implements RuntimeAdapter {
           }
           if (excludeUserContext) assertCodexFileCredentials(effective!);
           const userServerNames = inspectUserMcp ? codexUserMcpServerNames(effective!, taskServers) : [];
-          // Scoped sandboxes apply on both start and resume; resume also sets sandbox so persisted rollout permissions never override CLI `-c sandbox_mode=...`.
-          const rpcSandbox = scopedSandbox ?? (input.manifest.sessionRef !== undefined && sandbox !== 'inherit' ? sandbox : undefined);
-          const scoped = rpcSandbox === undefined ? params : { ...params, sandbox: rpcSandbox };
+          const fixedSandbox = scopedSandbox ?? (sandbox === 'inherit' ? undefined : sandbox);
+          const approvalsOfUser = !input.withoutAsking && !input.disableNativeWriteTools;
+          // Without a cwd the answer has no project layer: what a folder says is not the user's choice.
+          const user = approvalsOfUser || fixedSandbox === undefined || persona !== undefined ? await request('config/read', { includeLayers: true }) : {};
+          const windowsSandbox = approvalsOfUser && sandbox !== 'inherit' ? windowsSandboxConfig(codexUserConfig(user)) : {};
+          const config = Object.keys(windowsSandbox).length === 0 ? params.config : { ...recordOf(params.config), ...windowsSandbox };
+          // Each value is named, because Codex otherwise takes it from the project layer, and on a resume from the saved session.
+          const scoped = {
+            ...params,
+            ...(config === undefined ? {} : { config }),
+            ...(persona === undefined ? {} : { developerInstructions: [codexUserConfig(user).developer_instructions, persona].filter(Boolean).join('\n\n') }),
+            ...(approvalsOfUser ? codexUserApprovals(user) : {}),
+            ...(fixedSandbox === undefined ? codexUserSandbox(user, config, sandbox === undefined)
+              : scopedSandbox !== undefined || input.manifest.sessionRef !== undefined ? { sandbox: fixedSandbox } : {}),
+          };
           return withCodexMcpToolGrants(
             excludeUserMcp ? withCodexUserMcpServersExcluded(scoped, userServerNames) : scoped,
             taskServers,
@@ -549,6 +571,7 @@ export class CodexAdapter implements RuntimeAdapter {
         ...(input.resourceFolders === undefined ? {} : { additionalDirectories: input.resourceFolders }),
         ...(mcpServers.length === 0 ? {} : { mcpServers }),
         launchArgs,
+        ...(input.withoutAsking || input.disableNativeWriteTools ? {} : { nativePermissions: 'inherit' as const }),
         ...(input.manifest.sessionRef === undefined ? {} : { resume: input.manifest.sessionRef }),
       }, session));
       if (input.signal?.aborted)
@@ -576,11 +599,48 @@ interface CodexAppServerLaunch {
   readonly agentHome?: CodexLaunchInput['agentHome'];
   readonly scratch: ExecutionScratch;
   readonly env: Readonly<Record<string, string>>;
-  readonly sandbox: CodexSandboxSetting;
+  /** Absent: the user's own Codex configuration decides, see {@link codexUserSandbox}. */
+  readonly sandbox: CodexSandbox | undefined;
   readonly launchArgs: readonly string[];
   readonly excludeUserMcp: boolean;
   readonly excludeUserContext: boolean;
   release(): Promise<void>;
+}
+
+function codexUserConfig(user: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const config = recordOf(user.config);
+  if (config === undefined) throw authority('codex config/read returned no readable configuration');
+  return config;
+}
+
+/**
+ * Who decides about a request. Codex lets a reviewer model approve by default
+ * for some logins; only a user who chose that gets it here.
+ */
+function codexUserApprovals(user: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const { approval_policy: policy, approvals_reviewer: reviewer } = codexUserConfig(user);
+  return { approvalPolicy: policy ?? 'on-request', approvalsReviewer: reviewer ?? 'user' };
+}
+
+/**
+ * What the user chose about a sandbox wins, in the highest layer that names
+ * one; there a permission profile wins over a mode, as in Codex. Without a
+ * choice Codex is read-only in a folder that is not a trusted project, so the
+ * task gets its working folder and the temporary directory of the device,
+ * not the /tmp of the system. A Host that asks for `inherit` gets no such value.
+ */
+function codexUserSandbox(user: Readonly<Record<string, unknown>>, config: unknown, workingFolder: boolean): Record<string, unknown> {
+  const { sandbox_mode: mode, default_permissions: profile } = codexUserConfig(user);
+  if (!Array.isArray(user.layers)) throw authority('codex config/read returned no readable layers');
+  const chosen = user.layers.map(recordOf).filter(layer => (layer?.disabledReason ?? undefined) === undefined).map(layer => recordOf(layer?.config))
+    .find(layer => (layer?.sandbox_mode ?? layer?.default_permissions ?? undefined) !== undefined);
+  if ((chosen?.default_permissions ?? undefined) !== undefined) return { config: { ...recordOf(config), default_permissions: profile } };
+  if (chosen !== undefined) return { sandbox: mode };
+  return workingFolder ? { sandbox: 'workspace-write', config: { ...recordOf(config), 'sandbox_workspace_write.exclude_slash_tmp': true } } : {};
+}
+
+function sandboxArgs(sandbox: CodexSandbox | undefined): string[] {
+  return sandbox === undefined || sandbox === 'inherit' ? [] : ['-c', `sandbox_mode=${JSON.stringify(sandbox)}`];
 }
 
 function codexSubscriptionRequired(): RuntimeExecutionFailure {

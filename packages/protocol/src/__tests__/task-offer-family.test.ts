@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAEMON_TO_SERVER_TYPES, EnvelopeSchema, MESSAGE_TYPES, SERVER_TO_DAEMON_TYPES, isSealableMessageType } from '../index';
+import { DAEMON_TO_SERVER_TYPES, EnvelopeSchema, MESSAGE_TYPES, SERVER_TO_DAEMON_TYPES, TaskOfferPayloadSchema, isSealableMessageType } from '../index';
 
 /** The wire message types: the v4 set (#925 stage 2 design, Q1) plus v7's task.steer_refused (#2009), by direction. */
 const WIRE_TYPES = {
@@ -29,6 +29,13 @@ describe('wire message types', () => {
   it('has one task-opening offer, and no sealed twin type', () => {
     expect(MESSAGE_TYPES.filter((type) => type.startsWith('task.offer'))).toEqual(['task.offer']);
     expect(MESSAGE_TYPES.filter((type) => type.endsWith('_sealed'))).toEqual([]);
+  });
+
+  it('gives an offer no field for the consent of the user on the device', () => {
+    const payload = { instruction: 'x', agentRef: { agentId: 'a', profileRevision: 'r' }, session: { mode: 'resume', sessionRef: 's' },
+      target: { lane: 'harness', harnessId: 'claude', selection: { mode: 'device-default' } } };
+    expect(TaskOfferPayloadSchema.safeParse(payload).success).toBe(true);
+    expect(TaskOfferPayloadSchema.safeParse({ ...payload, withoutAsking: true }).success).toBe(false);
   });
 });
 

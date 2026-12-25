@@ -17,6 +17,7 @@ import { scratchRootSocketBudget } from '../retention/scratch.js';
 import { SkillRegistry } from '../skill-registry.js';
 import type { DaemonConfig, DaemonStatus } from '../create-daemon.js';
 import { DAEMON_CONFIG_SCHEMA_VERSION } from './schema.generated.js';
+import { CODEX_SANDBOX_WITHOUT_ASKING } from '../../adapters/sandbox-option.js';
 import { runtimeEnvironmentFor } from '../../adapters/runtime-adapters.js';
 import type { RuntimeEnvironmentPolicy } from '../../runtime/environment.js';
 
@@ -68,6 +69,8 @@ export interface DaemonEffectiveRuntime {
   readonly source: 'sdk-built' | 'injected';
   /** Whether an `auto` tool-authorization offer can run on it. */
   readonly toolAuthorizationAuto: boolean;
+  /** It may run a tool call that the user's own rules do not allow, so it is not used while `runWithoutAsking` is off, except for a read-only main chat where its adapter has one. */
+  readonly onlyWithoutAsking?: true;
   /**
    * The isolation options `createDaemon` gives an SDK-built adapter. Absent
    * for an injected adapter, whose options the Host set when it built it.
@@ -125,6 +128,8 @@ export interface DaemonEffectiveConfig {
   readonly skills: DaemonEffectiveSkills;
   readonly runtimes: readonly DaemonEffectiveRuntime[];
   readonly toolAuthorization: DaemonEffectiveToolAuthorization;
+  /** `DaemonConfig.runWithoutAsking`. `per-offer`: the embedding product answers for each offer. */
+  readonly runWithoutAsking: boolean | 'per-offer';
 }
 
 /**
@@ -168,10 +173,13 @@ export interface EffectiveDaemonConfigInput {
  * The isolation options of the adapters `createDaemon` builds: the values of
  * `DaemonConfig.runtimes` and `codexSandbox`, and for an unset option the
  * adapter's default (Pi's `packageDir` only when set), under which a
- * runtime keeps the user's own login, settings and MCP servers.
+ * runtime keeps the user's own login, settings and MCP servers. An unset
+ * sandbox follows `runWithoutAsking`; a function there reports the value of
+ * an offer without the user's consent.
  */
 function sdkBuiltIsolation(id: string, config: DaemonConfig): Readonly<Record<string, string>> | undefined {
   const runtimes = config.runtimes;
+  const withoutAsking = config.runWithoutAsking === true;
   switch (id) {
     case 'pi': return {
       agentUserContext: runtimes?.pi?.agentUserContext ?? 'inherit',
@@ -184,7 +192,7 @@ function sdkBuiltIsolation(id: string, config: DaemonConfig): Readonly<Record<st
     case 'codex': return {
       agentUserMcpServers: runtimes?.codex?.agentUserMcpServers ?? 'inherit',
       agentUserContext: runtimes?.codex?.agentUserContext ?? 'inherit',
-      sandbox: config.codexSandbox ?? 'danger-full-access',
+      sandbox: config.codexSandbox ?? (withoutAsking ? CODEX_SANDBOX_WITHOUT_ASKING : 'user-or-workspace-write'),
     };
     case 'grok': return {
       compatInstructions: runtimes?.grok?.compatInstructions ?? 'inherit',
@@ -193,7 +201,7 @@ function sdkBuiltIsolation(id: string, config: DaemonConfig): Readonly<Record<st
     };
     case 'dsh': return runtimes?.dsh === undefined ? undefined : {
       home: runtimes.dsh.home,
-      sandbox: runtimes.dsh.sandbox ?? 'danger-full-access',
+      sandbox: runtimes.dsh.sandbox ?? (withoutAsking ? 'danger-full-access' : 'workspace-write'),
     };
     case 'agy': {
       const agy = runtimes?.agy;
@@ -292,11 +300,13 @@ export function describeEffectiveDaemonConfig(input: EffectiveDaemonConfigInput)
         id,
         source: input.runtimeSource,
         toolAuthorizationAuto: adapter.descriptor.capabilities.toolAuthorizationAuto === true,
+        ...(adapter.descriptor.onlyWithoutAsking === true ? { onlyWithoutAsking: true as const } : {}),
         ...(isolation === undefined ? {} : { isolation }),
         ...(versionPolicy === undefined ? {} : { versionPolicy }),
         ...(runtimeEnvironment === undefined ? {} : { runtimeEnvironment }),
       };
     }),
     toolAuthorization: effectiveToolAuthorization(config, input.adapters),
+    runWithoutAsking: typeof config.runWithoutAsking === 'function' ? 'per-offer' : config.runWithoutAsking === true,
   };
 }

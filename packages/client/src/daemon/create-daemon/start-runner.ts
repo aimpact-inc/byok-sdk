@@ -47,6 +47,7 @@ export function composeStartRunnerDeps(daemonScope: DaemonScope, run: Pick<Start
     ...(readerToolsetDefaults === undefined ? {} : { readerToolsetDefaults }),
     recordMcpToolsetObservedTools: (...args) => toolsetRegistry.recordObservedTools(...args),
     resolveOfferOptions: config.resolveOfferOptions,
+    runWithoutAsking: config.runWithoutAsking,
     getSkillSnapshot: () => skillRegistry.snapshot(),
     // The prepared-Execution lane, present only on a daemon whose input
     // preparation service actually constructed — which is also the only

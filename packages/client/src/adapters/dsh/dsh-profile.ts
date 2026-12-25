@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { isCursorAuthEnvironmentName } from '../provider-credential-environment.js';
+import { sandboxHint } from '../sandbox-option.js';
 import type { DshModelSelection, DshSandboxMode } from './dsh-adapter.js';
 
-const SANDBOX_MODES: readonly DshSandboxMode[] = ['danger-full-access', 'workspace-write', 'read-only'];
+const SANDBOX_MODES: readonly DshSandboxMode[] = ['workspace-write', 'read-only'];
 /** dsh's subprocess scrub removes key-named variables from its tool environment. */
 export const DSH_PROVIDER_KEY_ENV = 'BYOK_DSH_PROVIDER_API_KEY';
 const PROVIDER_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -32,7 +33,7 @@ export function assertDshModelSelection(value: DshModelSelection, label: string)
 }
 
 export function assertDshSandboxMode(value: unknown, label: string): asserts value is DshSandboxMode {
-  if (!SANDBOX_MODES.includes(value as DshSandboxMode)) throw new TypeError(`${label} must be one of ${SANDBOX_MODES.join(', ')}`);
+  if (!SANDBOX_MODES.includes(value as DshSandboxMode)) throw new TypeError(`${label} must be one of ${SANDBOX_MODES.join(', ')}${sandboxHint(value)}`);
 }
 
 /** The dsh route a selection runs on. */
@@ -65,7 +66,7 @@ export function dshAgentsHome(root: string): string {
  * bootstrap switches (home, skills root, permission mode, telemetry) the SDK
  * sets itself, and dsh accepts them only from the inherited environment.
  */
-export function dshEnvironment(base: Readonly<Record<string, string | undefined>>, root: string, sandbox: DshSandboxMode): Record<string, string> {
+export function dshEnvironment(base: Readonly<Record<string, string | undefined>>, root: string, sandbox: DshSandboxMode | 'danger-full-access'): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(base)) {
     if (value !== undefined && !isCursorAuthEnvironmentName(name) && !/^DSH_/i.test(name) && name.toUpperCase() !== DSH_PROVIDER_KEY_ENV) env[name] = value;

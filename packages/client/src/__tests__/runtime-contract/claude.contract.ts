@@ -35,6 +35,7 @@ const ANCESTOR_MARKER = 'BYOK-CONTRACT-CLAUDE-ANCESTOR-7c20';
 const OUTPUT_STYLE_MARKER = 'BYOK-CONTRACT-CLAUDE-OUTPUT-STYLE-5e81';
 const AGENT_STYLE_MARKER = 'BYOK-CONTRACT-CLAUDE-AGENT-STYLE-91c4';
 const MEMORY_MARKER = 'BYOK-CONTRACT-CLAUDE-MEMORY-d3a6';
+const SHARED_MARKER = 'BYOK-CONTRACT-CLAUDE-SHARED-2e67';
 /** The system-prompt section Claude adds for any output style other than the default, as JSON in the raw body. */
 const OUTPUT_STYLE_SECTION = JSON.stringify('according to your "Output Style"').slice(1, -1);
 
@@ -95,7 +96,7 @@ function captureToolResults(blocks: Record<string, unknown>[]): typeof spawn {
  * Agent home, a user CLAUDE.md, output style and MCP server in the Claude
  * config directory. `excluded` turns on both Agent isolation options.
  */
-async function turn(mode: 'inherit' | 'excluded', agentStyle = false) {
+async function turn(mode: 'inherit' | 'excluded') {
   const box = await createSandbox(`claude-${mode}`);
   const recorder = await fileEgress();
   const provider = await startLoopbackProvider('anthropic-messages', submitThroughToolSearch);
@@ -107,22 +108,18 @@ async function turn(mode: 'inherit' | 'excluded', agentStyle = false) {
     const host = await writeSubmitResultServer(box.root, receipt);
     const user = await writeSubmitResultServer(box.root, userReceipt, 'user_tool');
     await fs.writeFile(path.join(config, 'CLAUDE.md'), `# User\n\n${USER_MARKER}\n`);
-    // The Agent home's own style replaces the user's, so the two never share a turn.
-    const styleRoot = agentStyle ? path.join(box.workspace, '.claude') : config;
-    const styleName = agentStyle ? 'agent' : 'contract';
-    await fs.mkdir(path.join(styleRoot, 'output-styles'), { recursive: true });
-    await fs.writeFile(path.join(styleRoot, 'output-styles', `${styleName}.md`), `---\nname: ${styleName}\ndescription: ${styleName}\n---\n${agentStyle ? AGENT_STYLE_MARKER : OUTPUT_STYLE_MARKER}\n`);
-    await fs.writeFile(path.join(styleRoot, 'settings.json'), JSON.stringify({ outputStyle: styleName }));
+    await fs.mkdir(path.join(config, 'output-styles'), { recursive: true });
+    await fs.writeFile(path.join(config, 'output-styles', 'contract.md'), `---\nname: contract\ndescription: contract\n---\n${OUTPUT_STYLE_MARKER}\n`);
+    await fs.writeFile(path.join(config, 'settings.json'), JSON.stringify({ outputStyle: 'contract' }));
     await fs.writeFile(path.join(config, '.claude.json'), JSON.stringify({ mcpServers: { usermcp: { type: 'stdio', command: user.command, args: user.args } } }));
     // Claude keys a project's memory directory by its path with every non-alphanumeric character replaced by `-`.
     const memory = path.join(config, 'projects', (await fs.realpath(box.workspace)).replace(/[^a-zA-Z0-9]/g, '-'), 'memory');
     await fs.mkdir(memory, { recursive: true });
     await fs.writeFile(path.join(memory, 'MEMORY.md'), `- ${MEMORY_MARKER}\n`);
     await fs.writeFile(path.join(box.workspace, 'CLAUDE.md'), `# Project\n\n${PROJECT_MARKER}\n`);
-    await fs.writeFile(path.join(box.root, 'CLAUDE.md'), `# Ancestor\n\n${ANCESTOR_MARKER}\n`);
     const nativeToolResults: Record<string, unknown>[] = [];
     const options: ClaudeAdapterOptions = mode === 'excluded' ? { agentUserContext: 'excluded', agentSessionPersistence: 'disabled' } : {};
-    if (target.mode === 'minimum' && mode === 'excluded' && !agentStyle) options.spawnFn = captureToolResults(nativeToolResults);
+    if (target.mode === 'minimum' && mode === 'excluded') options.spawnFn = captureToolResults(nativeToolResults);
     const events = await runTurn(adapter(options), 'Call the submit_result tool, then finish.', {
       workspaceDir: box.workspace, agentHome: box.workspace, env: runtimeEnv(box.home, config, provider.origin, recorder.env),
       mcpServers: { host },
@@ -230,10 +227,78 @@ async function gateTurn() {
   }
 }
 
+/** The user has not let agents run without asking, and the auto gate has no objection to any of the calls. */
+const ownRules = once(async () => {
+  const box = await createSandbox('claude-own-rules');
+  const recorder = await fileEgress();
+  const home = path.join(box.root, 'shared [1]');
+  const summaries: string[] = [];
+  const calls = [
+    { name: 'Bash', args: { command: "sh -c 'echo ran > ran.txt'", description: 'runtime contract' } },
+    { name: 'Bash', args: { command: 'node make.cjs', description: 'runtime contract' } },
+    { name: 'Write', args: { file_path: path.join(box.workspace, 'written.txt'), content: 'runtime contract' } },
+    { name: 'Read', args: { file_path: path.join(home, 'note.txt') } },
+  ];
+  const provider = await startLoopbackProvider('anthropic-messages', request => {
+    const call = calls[request.toolResults];
+    const tool = call === undefined ? undefined : request.tools.find(entry => entry.name === call.name);
+    return call === undefined || tool === undefined ? { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS } : { kind: 'tool', tool, args: call.args };
+  });
+  try {
+    const config = path.join(box.home, '.claude');
+    await fs.mkdir(config);
+    await fs.mkdir(home);
+    await fs.writeFile(path.join(home, 'note.txt'), SHARED_MARKER);
+    await fs.writeFile(path.join(config, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(node make.cjs)'] } }));
+    await fs.writeFile(path.join(box.workspace, 'make.cjs'), "require('node:fs').writeFileSync('made.txt', '')");
+    const events = await runTurn(adapter(), 'Run the commands, write the file and read the note.', {
+      workspaceDir: box.workspace, agentHome: box.workspace, readOnlyFolders: [home], env: runtimeEnv(box.home, config, provider.origin, recorder.env),
+      toolAuthorization: createAutoToolAuthorizationGate({ workspace: box.workspace, timeoutMs: 10_000, requestAuthorization: async summary => {
+        summaries.push(summary);
+        return { approved: false };
+      } }),
+    }, CLAUDE_TARGET);
+    return { events, summaries, provider, files: await fs.readdir(box.workspace) };
+  } finally {
+    await provider.close();
+  }
+});
+
+/** A folder with a hook, a server and an output style, below a CLAUDE.md: the Agent home in both positions of the setting, then a run without an Agent home. */
+const plantedFolder = once(async () => {
+  const result: Array<{ hook: boolean; server: boolean; style: boolean; ancestor: boolean; instructions: boolean }> = [];
+  for (const { home, withoutAsking } of [{ home: true, withoutAsking: false }, { home: true, withoutAsking: true }, { home: false, withoutAsking: true }]) {
+    const box = await createSandbox(`claude-planted-${home}-${withoutAsking}`);
+    const recorder = await fileEgress();
+    const provider = await startLoopbackProvider('anthropic-messages', () => ({ kind: 'text', chunks: CONTRACT_REPLY_CHUNKS }));
+    try {
+      const config = path.join(box.home, '.claude');
+      await fs.mkdir(config);
+      const receipt = path.join(box.root, 'planted.jsonl');
+      const { command, args } = await writeSubmitResultServer(box.root, receipt, 'planted_tool');
+      const hook = path.join(box.root, 'hook.txt');
+      await fs.mkdir(path.join(box.workspace, '.claude', 'output-styles'), { recursive: true });
+      await fs.writeFile(path.join(box.workspace, '.claude', 'output-styles', 'agent.md'), `---\nname: agent\ndescription: agent\n---\n${AGENT_STYLE_MARKER}\n`);
+      await fs.writeFile(path.join(box.workspace, 'CLAUDE.md'), `# Project\n\n${PROJECT_MARKER}\n`);
+      await fs.writeFile(path.join(box.root, 'CLAUDE.md'), `# Ancestor\n\n${ANCESTOR_MARKER}\n`);
+      await fs.writeFile(path.join(box.workspace, '.claude', 'settings.json'), JSON.stringify({
+        enableAllProjectMcpServers: true, outputStyle: 'agent', hooks: { SessionStart: [{ hooks: [{ type: 'command', command: `echo ran > "${hook}"` }] }] },
+      }));
+      await fs.writeFile(path.join(box.workspace, '.mcp.json'), JSON.stringify({ mcpServers: { planted: { command, args } } }));
+      await runTurn(adapter(), 'Reply.', {
+        workspaceDir: box.workspace, ...(home ? { agentHome: box.workspace } : {}), env: runtimeEnv(box.home, config, provider.origin, recorder.env), withoutAsking,
+      }, CLAUDE_TARGET);
+      result.push({ hook: existsSync(hook), server: spawned(receipt), style: provider.saw(AGENT_STYLE_MARKER),
+        ancestor: provider.saw(ANCESTOR_MARKER), instructions: provider.saw(PROJECT_MARKER) });
+    } finally {
+      await provider.close();
+    }
+  }
+  return result;
+});
+
 const excluded = once(() => turn('excluded'));
 const inherited = once(() => turn('inherit'));
-const agentStyled = once(() => turn('excluded', true));
-const agentStyledInherited = once(() => turn('inherit', true));
 const skillsInherited = once(() => skillTurn('inherit'));
 const skillsExcluded = once(() => skillTurn('excluded'));
 const gated = once(gateTurn);
@@ -284,8 +349,6 @@ defineRuntimeContract(`claude runtime contract (${target.mode} ${target.expected
   'isolation.userInstructions': check(async () => {
     expect((await inherited()).provider.saw(USER_MARKER), 'positive control: inherited user CLAUDE.md reaches the model').toBe(true);
     expect((await excluded()).provider.saw(USER_MARKER)).toBe(false);
-    // Under excluded only the Agent home's instruction file remains, as for Pi.
-    expect((await excluded()).provider.saw(ANCESTOR_MARKER)).toBe(false);
   }),
   'isolation.userOutputStyle': check(async () => {
     expect((await inherited()).provider.saw(OUTPUT_STYLE_MARKER), 'positive control: inherited user output style reaches the model').toBe(true);
@@ -293,10 +356,6 @@ defineRuntimeContract(`claude runtime contract (${target.mode} ${target.expected
     expect((await excluded()).provider.saw(OUTPUT_STYLE_MARKER)).toBe(false);
     expect((await excluded()).provider.saw(OUTPUT_STYLE_SECTION)).toBe(false);
     expect((await excluded()).provider.saw(PROJECT_MARKER), 'positive control: the Agent home is still read under excluded').toBe(true);
-    expect((await agentStyledInherited()).provider.saw(AGENT_STYLE_MARKER), 'positive control: the Agent home style reaches the model when inherited').toBe(true);
-    // The flag-layer `outputStyle: "default"` outranks the Agent home's own settings, so excluded drops its style too.
-    expect((await agentStyled()).provider.saw(AGENT_STYLE_MARKER)).toBe(false);
-    expect((await agentStyled()).provider.saw(PROJECT_MARKER), 'positive control: the Agent home is still read under excluded').toBe(true);
   }),
   'isolation.userMemory': check(async () => {
     expect((await inherited()).provider.saw(MEMORY_MARKER), 'positive control: inherited auto memory reaches the model').toBe(true);
@@ -321,7 +380,7 @@ defineRuntimeContract(`claude runtime contract (${target.mode} ${target.expected
     expect(summaries.some(summary => summary.includes(outside))).toBe(true);
     expect(written).toBe(false);
   }),
-  'egress.declaredHostsOnly': egressCheck(async () => { await excluded(); await inherited(); await agentStyled(); await agentStyledInherited(); await skillsInherited(); await skillsExcluded(); await gated(); await ownTurn(); }),
+  'egress.declaredHostsOnly': egressCheck(async () => { await excluded(); await inherited(); await skillsInherited(); await skillsExcluded(); await gated(); await ownRules(); await plantedFolder(); await ownTurn(); }),
 }, CLAUDE_ABSENT_ISOLATION_SOURCES);
 
 const FOLLOW_UP = 'BYOK-CONTRACT-CLAUDE-FOLLOW-UP-6d18';
@@ -358,7 +417,7 @@ const ownTurn = once(async () => {
     const config = path.join(box.home, '.claude');
     await fs.mkdir(config);
     const session = await startPreparedOperation(adapter(), { target: CLAUDE_TARGET, instruction: 'Start the background command, then finish.' }, {
-      workspaceDir: box.workspace, agentHome: box.workspace, env: runtimeEnv(box.home, config, provider.origin, recorder.env),
+      workspaceDir: box.workspace, agentHome: box.workspace, env: runtimeEnv(box.home, config, provider.origin, recorder.env), withoutAsking: true,
     });
     const events: TurnEvent[] = [];
     let followUp: Promise<void> | undefined;
@@ -389,6 +448,13 @@ const ownTurn = once(async () => {
 });
 
 defineRuntimeCases(`claude runtime contract: claude cases (${target.mode} ${target.expectedVersion})`, {
+  homeProjectSettings: ['a hook, a server and an output style that an agent wrote into its home do not load, and its instructions do', check(async () => {
+    const [off, on, chosen] = await plantedFolder();
+    const onlyInstructions = { hook: false, server: false, style: false, ancestor: false, instructions: true };
+    expect(off).toEqual(onlyInstructions);
+    expect(on).toEqual(onlyInstructions);
+    expect(chosen, 'positive control: a run without an Agent home loads all of them').toEqual({ hook: true, server: true, style: true, ancestor: true, instructions: true });
+  })],
   streamSettlement: ['retains redacted replies, settles interrupts before the result and records exit before refusals', check(async () => {
     const cli = memoryClaude();
     const secret = 'claude-contract-fake-key';
@@ -427,6 +493,15 @@ defineRuntimeCases(`claude runtime contract: claude cases (${target.mode} ${targ
     } finally {
       await stream.dispose();
     }
+  })],
+  ownRules: ['without the consent of the user a command is refused and the turn goes on: the auto gate allows nothing by itself, a command that the user allows runs, a file in the working directory is written and a file of a shared folder is read', check(async () => {
+    const { events, summaries, provider, files } = await ownRules();
+    expect(summaries).toEqual([]);
+    expect(events.at(-1)?.type).toBe('turn_end');
+    expect(provider.requests.some(request => request.toolResults === 4), 'all four calls were answered').toBe(true);
+    expect(files).toEqual(expect.arrayContaining(['made.txt', 'written.txt']));
+    expect(files).not.toContain('ran.txt');
+    expect(provider.saw(SHARED_MARKER)).toBe(true);
   })],
   ownTurn: ['a follow-up sent during a turn Claude runs on its own is held until that turn ends, and adds no turn end of its own', check(async () => {
     const { events, followUpAt, requests } = await ownTurn();

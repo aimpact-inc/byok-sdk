@@ -4,11 +4,16 @@ import { createInterface } from 'node:readline';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 if (process.argv.includes('--version')) { process.stdout.write('2.1.336\n'); process.exit(0); }
-if (process.argv[2] === 'auth') { process.stdout.write('{"loggedIn":true,"authMethod":"claude.ai"}\n'); process.exit(0); }
-if (!process.argv.includes('--dangerously-skip-permissions')) throw new Error('fixture requires unchanged bypass mode');
+if (process.argv.includes('auth')) { process.stdout.write('{"loggedIn":true,"authMethod":"claude.ai"}\n'); process.exit(0); }
 const emit = value => process.stdout.write(JSON.stringify(value) + '\n');
 const pending = new Map();
 let hooks;
+const flag = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined;
+const allowRules = flag('--settings') === undefined ? [] : JSON.parse(readFileSync(flag('--settings'), 'utf8')).permissions?.allow ?? [];
+/** Claude's own rules for the few calls the tests make: what they do not allow is refused, because nobody answers. */
+const ownRulesAllow = (toolName, filePath) => process.argv.includes('--dangerously-skip-permissions')
+  || (toolName === 'Write' && flag('--permission-mode') === 'acceptEdits' && path.dirname(filePath) === process.cwd())
+  || allowRules.some(rule => rule.startsWith('mcp__') && rule.endsWith('__*') && toolName.startsWith(rule.slice(0, -1)));
 let turn = 0;
 const sessionId = 'claude-tool-authorization-fixture';
 const lines = createInterface({ input: process.stdin });
@@ -53,10 +58,10 @@ async function handle(frame) {
     decision = (await response)?.hookSpecificOutput;
     pending.delete(requestId);
   }
-  const denied = decision?.permissionDecision === 'deny';
+  const denied = decision?.permissionDecision === 'deny' || (decision?.permissionDecision !== 'allow' && !ownRulesAllow(toolName, filePath));
   if (!denied) writeFileSync(filePath, 'actual fixture write');
   emit({ type: 'user', session_id: sessionId, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolId,
-    content: denied ? decision.permissionDecisionReason : 'written', is_error: denied }] },
+    content: denied ? decision?.permissionDecisionReason ?? 'This tool call requires approval' : 'written', is_error: denied }] },
     ...(denied || !process.env.FAKE_TOOL_USE_RESULT ? {} : { tool_use_result: JSON.parse(process.env.FAKE_TOOL_USE_RESULT) }) });
   emit({ type: 'assistant', session_id: sessionId, message: { id: `final-${turn}`, role: 'assistant', model: 'claude-test', content: [{ type: 'text', text: denied ? 'Blocked; finished.' : 'Written; finished.' }] } });
   emit({ type: 'result', subtype: 'success', session_id: sessionId, is_error: false, result: 'finished', usage: {} });

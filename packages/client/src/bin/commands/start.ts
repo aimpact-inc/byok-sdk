@@ -144,6 +144,8 @@ export async function runStartCommand(config: DaemonConfig, deps: StartDeps): Pr
       unsubscribe();
       return await halted(err.reason);
     }
+    // Text goes to stderr: every stdout line is one JSON record.
+    if (config.runWithoutAsking === true) error('the agents work without asking you, as the config file says');
     persist({ kind: 'daemon-started', ts: new Date().toISOString(), productId: config.productId });
     deps.onReady?.();
 

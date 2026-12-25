@@ -71,7 +71,7 @@ appliesTo:
   - 超出 Bot 并发或设备可用槽位的线程 Turn 暂不提交，`threadStatus` 返回 `waiting`（原因 `concurrency_full`）。daemon 拒绝 `agent_home_reader_busy` 会触发 K4 5 分钟退避并在超过 `OFFER_WAIT_MS` 后变成 `declined`，因此绝不把 daemon 上限当作队列；K8 控槽位后 `agent_home_reader_busy` 不应出现，出现即视为 Host 缺陷并记录审计。
 - **`busy` 与优先级**：输入合并的 `busy` 判定按线程计算（`main` 的忙只看 `main`）；每个 `(botId, threadId)` 最多一个 open `InputBatch`。`thread_open`、`thread_message`、`forward`、`routine`、`watch` 均计入自治工作，同线程内 owner 输入优先于排队中的自治 Turn，不打断正在执行的 Turn。
 - **Writer 投影排空**：有 persona 投影待执行时，K8 暂停提交该 Bot 新的执行者线程 Turn，等当前在跑的 reader Turn 结束后执行投影，防止常驻并行 reader 饿死投影。
-- **记忆：事前隔离 + 事后审计**：reader offer 不提供 `memory_save`。Pi 把 home 设只读，Codex 用 `workspace-write` 限在 run 目录与资源文件夹，Claude 拒写工作目录以外。agy 经 ACP 以 `--dangerously-skip-permissions` 启动，本身不会阻止写入 home。跟进 issue 落地 ACP 权限请求或上游为 `agy acp` 支持 `--settings` 前，agy reader 依赖 `agentHomeMemoryChange` 事后审计。审计为 `reader-attributed` 时，Turn 照常结算，在线程状态旁附 `memory_warning` 并向 `main` 发送回报。线程需要写入长期记忆的结论放进回报，由 `main` 决定是否调用 `memory_save`。
+- **记忆：事前隔离 + 事后审计**：reader offer 不提供 `memory_save`。Pi 把 home 设只读，Codex 用 `workspace-write` 限在 run 目录与资源文件夹，Claude 拒写工作目录以外。agy 只在用户打开 `runWithoutAsking` 时使用（[ADR-037](ADR-0037-minimal-guardrails.md)），经 ACP 以 `--dangerously-skip-permissions` 启动，本身不会阻止写入 home。跟进 issue 落地 ACP 权限请求或上游为 `agy acp` 支持 `--settings` 前，agy reader 依赖 `agentHomeMemoryChange` 事后审计。审计为 `reader-attributed` 时，Turn 照常结算，在线程状态旁附 `memory_warning` 并向 `main` 发送回报。线程需要写入长期记忆的结论放进回报，由 `main` 决定是否调用 `memory_save`。
 
 **D4. 线程跨 Turn 续接会话（R2a）。**
 

@@ -101,7 +101,7 @@ async function setup(runtime: RuntimeCase) {
     storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-draft-test' },
     productName: 'Draft runtime test', productId, serverUrl: server.url,
     storeDir: path.join(root, 'store'),
-    agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy },
+    agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy }, runWithoutAsking: true,
   }, [adapter], { deviceCredentials: new InMemoryDeviceCredentialBackend() });
   const { deviceId } = await daemon.pair((await server.createPairingCode()).code);
   await daemon.start();

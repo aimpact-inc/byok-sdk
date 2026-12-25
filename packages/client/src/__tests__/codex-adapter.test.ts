@@ -48,9 +48,9 @@ function adapter(options: ConstructorParameters<typeof CodexAdapter>[0] = {}) {
 async function ctx(
   env: NodeJS.ProcessEnv = {},
 ): Promise<PreparedOperationResources> {
-  const workspaceDir = await fs.mkdtemp(
+  const workspaceDir = await fs.realpath(await fs.mkdtemp(
     path.join(os.tmpdir(), 'byok-codex-app-'),
-  );
+  ));
   dirs.push(workspaceDir);
   return {
     workspaceDir,
@@ -666,14 +666,14 @@ describe('Codex persistent app-server adapter', () => {
     expect(captures[0]).not.toContain('--skip-git-repo-check');
   });
   it('makes the Agent home the Codex project root for a memory-reader run directory only (#317)', async () => {
-    // Codex reads AGENTS.md from its project root down to cwd. Without a
-    // marker in an ancestor it reads cwd only, so a reader in
-    // `<home>/.byok/runs/<taskId>/` would miss the home's persona.
+    // Codex looks for `.agents/skills` from its project root down to cwd.
+    // Without a marker in an ancestor it looks in cwd only, so a reader in
+    // `<home>/.byok/runs/<taskId>/` would miss the home's skills.
     const capture = async (reader: boolean): Promise<string[]> => {
       const captures: string[][] = [];
       const resources = await ctx();
       if (reader) {
-        const runDir = path.join(resources.workspaceDir, '.byok', 'runs', 'reader-task');
+        const runDir = path.join(resources.workspaceDir, '.byok', 'runs', 'adapter-unit-test');
         await fs.mkdir(runDir, { recursive: true });
         resources.reader = { canonicalHome: resources.workspaceDir };
         resources.workspaceDir = runDir;
@@ -731,7 +731,7 @@ describe('Codex persistent app-server adapter', () => {
     resources.agentHome = resources.workspaceDir;
     resources.disableNativeWriteTools = true;
     const launches: string[][] = [];
-    const runtime = adapter({ sandbox: 'danger-full-access', spawnFn: ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
+    const runtime = adapter({ sandbox: 'workspace-write', spawnFn: ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
       launches.push(args);
       return spawn(command, args, options);
     }) as typeof spawn });
@@ -759,7 +759,8 @@ describe('Codex persistent app-server adapter', () => {
       return spawn(command, args, options);
     }) as typeof spawn });
     const result = open(a, { ...task, target: SUBSCRIPTION_TARGET }, resources);
-    const executionArgs = ['app-server', '-c', 'sandbox_mode="danger-full-access"', '-c', 'features.statsig_gates=false',
+    const home = JSON.stringify(process.platform === 'win32' ? resources.workspaceDir.toLowerCase() : resources.workspaceDir);
+    const executionArgs = ['app-server', '-c', 'features.statsig_gates=false', '-c', `projects={${home}={trust_level="untrusted"}}`,
       '-c', 'tools.update_plan.enabled=true', '--listen', 'stdio://'];
     if (accountType === 'chatgpt') {
       await turn(await result);
@@ -1069,7 +1070,7 @@ describe('Codex persistent app-server adapter', () => {
     await s.close();
     await vi.waitFor(() => expectProcessNotLive(pids[0]!));
   });
-  it('ignores ambient OAR_CODEX_SANDBOX and keeps adapter launchArgs authoritative for sandbox_mode', async () => {
+  it('ignores ambient OAR_CODEX_SANDBOX', async () => {
     vi.stubEnv('OAR_CODEX_SANDBOX', 'read-only');
     const launches: string[][] = [];
     const s = await open(adapter({
@@ -1079,7 +1080,7 @@ describe('Codex persistent app-server adapter', () => {
       }) as typeof spawn,
     }));
     expect((await turn(s)).at(-1)).toMatchObject({ type: 'turn_end' });
-    expect(launches[0]?.filter(arg => arg.startsWith('sandbox_mode='))).toEqual(['sandbox_mode="danger-full-access"']);
+    expect(launches[0]?.filter(arg => arg.startsWith('sandbox_mode='))).toEqual([]);
   });
   it('a record consumer that fails on the record of an exit the app-server made on its own keeps runtime_exited (#869)', async () => {
     const consume = CodexProjection.prototype.consume;
@@ -1328,7 +1329,7 @@ describe('Codex persistent app-server adapter', () => {
     expect(u2!.toolCallId).toBe(r2!.toolCallId);
     expect(u1!.toolCallId).not.toBe(u2!.toolCallId);
   });
-  it.each(['danger-full-access', 'inherit'] as const)('enables tools.update_plan.enabled=true in app-server launch args with sandbox=%s (#2763)', async sandbox => {
+  it.each(['workspace-write', 'inherit'] as const)('enables tools.update_plan.enabled=true in app-server launch args with sandbox=%s (#2763)', async sandbox => {
     const launches: string[][] = [];
     const a = adapter({
       sandbox,
@@ -1415,17 +1416,18 @@ describe('CodexAdapter agentUserMcpServers (#935)', () => {
     expect((await turn(s)).at(-1)).toEqual({ type: 'turn_end' });
     const frames = await rpc();
     const method = sessionRef === undefined ? 'thread/start' : 'thread/resume';
-    expect(frames.map(frame => frame.method).slice(0, 4)).toEqual(['initialize', 'config/read', method, 'mcpServerStatus/list']);
+    expect(frames.map(frame => frame.method).slice(0, 5)).toEqual(['initialize', 'config/read', 'config/read', method, 'mcpServerStatus/list']);
     expect(frames[1].params).toEqual({ cwd: resources.workspaceDir, includeLayers: false });
-    const open_ = frames[2].params;
-    // The user's model and sandbox still apply: the open sets neither.
+    const open_ = frames[3].params;
+    // The user's model still applies: the open does not set it.
     expect(open_).not.toHaveProperty('model');
     expect(open_.config).toEqual({
       mcp_servers: { gmail: { enabled: false }, 'notes.v2': { enabled: false }, host: { command: process.execPath, args: ['host-mcp.js'], enabled: true, enabled_tools: [] } },
       'features.apps': false,
       'features.plugins': false,
+      'sandbox_workspace_write.exclude_slash_tmp': true,
     });
-    expect(frames[3].params).toEqual({ threadId: 'fake-thread-1', detail: 'toolsAndAuthOnly' });
+    expect(frames[4].params).toEqual({ threadId: 'fake-thread-1', detail: 'toolsAndAuthOnly' });
   });
 
   it.each(['inherit', 'excluded'] as const)('refuses a task server name collision before opening the thread under %s', async (agentUserMcpServers) => {
@@ -1451,9 +1453,10 @@ describe('CodexAdapter agentUserMcpServers (#935)', () => {
       const { resources, rpc } = await agentCtx({}, agent);
       await turn(await open(adapter(options), task, resources));
       const frames = await rpc();
-      expect(frames.map(frame => frame.method).slice(0, 3)).toEqual(['initialize', 'config/read', 'thread/start']);
+      expect(frames.map(frame => frame.method).slice(0, 4)).toEqual(['initialize', 'config/read', 'config/read', 'thread/start']);
       expect(frames.map(frame => frame.method)).not.toContain('mcpServerStatus/list');
-      expect(frames[2].params.config).toEqual({ mcp_servers: { host: { command: process.execPath, args: ['host-mcp.js'], enabled: true, enabled_tools: [] } } });
+      expect(frames[3].params.config).toEqual({ mcp_servers: { host: { command: process.execPath, args: ['host-mcp.js'], enabled: true, enabled_tools: [] } },
+        'sandbox_workspace_write.exclude_slash_tmp': true });
     }
   });
 });
@@ -1486,7 +1489,7 @@ describe('CodexAdapter agentUserContext (#1565)', () => {
       sessions: path.join(store, 'sessions'), archived_sessions: path.join(store, 'archived_sessions') });
     expect(await fs.readdir(user)).not.toContain('sessions');
     const methods = (await fs.readFile(`${receipt}.rpc`, 'utf8')).trim().split('\n').map(line => JSON.parse(line)).filter(frame => frame.id !== undefined && typeof frame.method === 'string').map(frame => frame.method);
-    expect(methods.slice(0, 3)).toEqual(['initialize', 'config/read', 'thread/start']);
+    expect(methods.slice(0, 4)).toEqual(['initialize', 'config/read', 'config/read', 'thread/start']);
   });
 
   it.each(['chatgpt', 'apiKey'])('starts the subscription probe under the execution isolation for a %s account', async accountType => {
@@ -1494,7 +1497,7 @@ describe('CodexAdapter agentUserContext (#1565)', () => {
     const resources = await ctx({ CODEX_HOME: user, FAKE_CODEX_ACCOUNT_TYPE: accountType, OPENAI_API_KEY: 'host-provider-key',
       FAKE_CODEX_USER_CONFIG: JSON.stringify({ cli_auth_credentials_store: 'file' }) });
     resources.reader = { canonicalHome: resources.workspaceDir };
-    resources.workspaceDir = path.join(resources.workspaceDir, '.byok', 'runs', 'subscription');
+    resources.workspaceDir = path.join(resources.workspaceDir, '.byok', 'runs', 'adapter-unit-test');
     await fs.mkdir(resources.workspaceDir, { recursive: true });
     const launches: Array<{ args: string[]; cwd?: string; env?: NodeJS.ProcessEnv }> = [];
     const a = adapter({ agentUserContext: 'excluded', agentUserMcpServers: 'excluded', sandbox: 'read-only',

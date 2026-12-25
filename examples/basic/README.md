@@ -251,8 +251,8 @@ chip.
 ## Permission mode
 
 The dispatch form only asks for an instruction + runtime. The offer carries no
-permission policy: sessions run YOLO and the user's own agent configuration
-applies ([ADR-037](../../docs/adr/ADR-0037-minimal-guardrails.md)).
+permission policy: the user's own agent configuration applies, and what an agent
+would ask is refused ([ADR-037](../../docs/adr/ADR-0037-minimal-guardrails.md)).
 
 ## Debugging a stuck task
 

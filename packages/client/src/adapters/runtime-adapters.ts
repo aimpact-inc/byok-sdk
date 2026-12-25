@@ -14,6 +14,7 @@ import { CodexAdapter, assertCodexSandboxSetting, type CodexAdapterOptions, type
 import { GrokAdapter, type GrokAdapterOptions } from './grok/grok-adapter.js';
 import { DshAdapter, type DshAdapterOptions } from './dsh/dsh-adapter.js';
 import { AgyAdapter, type AgyAdapterOptions } from './antigravity/agy-adapter.js';
+import { sandboxHint } from './sandbox-option.js';
 
 /** `RuntimeAdaptersConfig.runtimes.pi`: the Pi options a Host can configure. */
 export interface PiRuntimeConfig {
@@ -84,7 +85,7 @@ export interface RuntimeAdaptersRuntimes {
     model: DshAdapterOptions['model'];
     /** Per-spawn provider API key resolver for an embedded Host. */
     resolveKey: DshAdapterOptions['resolveKey'];
-    /** `DshAdapterOptions.sandbox`: dsh's sandbox for every session. Default `danger-full-access`. */
+    /** `DshAdapterOptions.sandbox`: dsh's sandbox for every session. Default `workspace-write`, or none when `DaemonConfig.runWithoutAsking` is on. */
     sandbox?: DshAdapterOptions['sandbox'];
     /** A complete version policy that replaces the adapter default wholesale; `block` is allowed here because it is Host configuration (#1103). */
     versionPolicy?: RuntimeVersionPolicy;
@@ -140,7 +141,7 @@ export interface RuntimeAdaptersConfig {
   runtimeEnvironment?: RuntimeEnvironmentPolicy;
   /** Separate-process Pi BYOK credential boundary. */
   piByokLauncher?: PiByokLauncherConfig;
-  /** Codex sandbox of the built Codex adapter. Default `danger-full-access`. */
+  /** Codex sandbox of the built Codex adapter. Default: `CodexAdapterOptions.sandbox`. */
   codexSandbox?: CodexSandboxSetting;
 }
 
@@ -178,7 +179,7 @@ const RUNTIME_OPTION_VALUES: Readonly<Record<keyof RuntimeAdaptersRuntimes, Read
   claude: { agentUserContext: ['excluded', 'inherit'], agentSessionPersistence: ['disabled', 'enabled'] },
   codex: { agentUserMcpServers: ['excluded', 'inherit'], agentUserContext: ['excluded', 'inherit'] },
   grok: { compatInstructions: ['disabled', 'inherit'], agentUserMcpServers: ['excluded', 'inherit'], agentUserContext: ['excluded', 'inherit'] },
-  dsh: { sandbox: ['danger-full-access', 'read-only', 'workspace-write'] },
+  dsh: { sandbox: ['read-only', 'workspace-write'] },
   agy: {},
   opencode: {},
 };
@@ -429,7 +430,7 @@ function runtimeAdaptersConfigIssues(config: RuntimeAdaptersConfig): DaemonConfi
       }
       for (const [option, values] of Object.entries(options)) {
         const value = (runtime as Record<string, unknown> | undefined)?.[option];
-        expect(optional(value, (candidate) => values.includes(candidate as string)), `runtimes.${id}.${option}`, `one of ${values.map((name) => JSON.stringify(name)).join(', ')}`);
+        expect(optional(value, (candidate) => values.includes(candidate as string)), `runtimes.${id}.${option}`, `one of ${values.map((name) => JSON.stringify(name)).join(', ')}${sandboxHint(value)}`);
       }
     }
     const dsh = record.dsh;

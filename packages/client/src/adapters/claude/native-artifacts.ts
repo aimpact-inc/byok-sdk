@@ -80,7 +80,9 @@ export class ClaudeNativeArtifacts {
       authorize: async (call, resolveMcpIdentity) => {
         // The page is read after any approval wait, so the Host decides on what Claude is about to upload.
         const verdict = await taskGate?.authorize(call, resolveMcpIdentity) ?? { decision: 'allow' };
-        if (verdict.decision !== 'allow' || call.toolName !== CLAUDE_ARTIFACT_TOOL || READ_ACTIONS.has(call.input.action)) return verdict;
+        if (verdict.decision !== 'allow' || call.toolName !== CLAUDE_ARTIFACT_TOOL) return verdict;
+        const granted: ToolAuthorizationVerdict = { ...verdict, granted: true };
+        if (READ_ACTIONS.has(call.input.action)) return granted;
         if (!await this.#claim(call.toolCallId)) return deny('Another page is still being published. Publish one page at a time.');
         let allowed = false;
         try {
@@ -88,7 +90,7 @@ export class ClaudeNativeArtifacts {
           if ('decision' in page) return page;
           allowed = true;
           this.#publishing.set(call.toolCallId, page);
-          return verdict;
+          return granted;
         } finally {
           if (!allowed) this.#release(call.toolCallId);
         }

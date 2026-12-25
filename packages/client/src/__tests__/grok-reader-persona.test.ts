@@ -40,7 +40,7 @@ async function harness() {
     agentSessionHandoffs: new AgentSessionHandoffStore(), deviceId: 'device-grok-reader',
     send: (envelope) => sent.push(envelope),
     blobClient: { resolveInstruction: async () => '', uploadArtifact: async () => { throw new Error('unused'); } },
-    approvalRegistry: new ApprovalRegistry(),
+    approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,
     storeDir, productId: 'grok-reader-test', tenantId: 'tenant-grok-reader',
   });
   let seq = 0;

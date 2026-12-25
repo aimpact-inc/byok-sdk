@@ -62,7 +62,7 @@ export const homes = {
       'daemon/task-runner/reducer-terminal-rows.ts', 'daemon/task-runner/reducer.ts', 'daemon/task-runner/state.ts',
     ],
     runtime: [
-      'adapters/pi/memory-lane-contract.ts',
+      'adapters/pi/memory-lane-contract.ts', 'adapters/sandbox-option.ts',
       'agent-memory/prepared-agent-memory.ts', 'agent-memory/prepared-agent-result.ts', 'agent-memory/prepared-capability.ts',
       'file-scope-types.ts', 'input-preparation.ts', 'mcp/authority-error.ts', 'mcp/event-identity.ts', 'mcp/observation.ts',
       'mcp/projection.ts', 'native-interactions.ts', 'runtime-detection.ts', 'runtime-failure.ts', 'runtime-unavailable.ts',

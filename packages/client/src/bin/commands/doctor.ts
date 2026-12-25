@@ -6,10 +6,11 @@ import {
   type DoctorDiagnostics,
   type OperationalHealthFixResult,
 } from '../../diagnostics/diagnostics.js';
+import { buildRuntimeAdapters, resolvePiByokLauncher } from '../../adapters/runtime-adapters.js';
 import { resolveStoreDir } from '../config.js';
 import { serviceLogDir } from '../../daemon/host-layout.js';
 import type { ServiceEnvironmentRecord } from '../../login-shell-environment.js';
-import { formatAgentHomeLeaseLines, formatRuntimeEnvironmentLines, formatRuntimeExecutable, formatRuntimeUpgrade, formatUnsupportedRuntimeVersion, formatServiceEnvironment } from '../../diagnostics/format.js';
+import { formatAgentHomeLeaseLines, formatRuntimeEnvironmentLines, formatRuntimeExecutable, formatRunWithoutAsking, formatRuntimeUpgrade, formatUnsupportedRuntimeVersion, formatServiceEnvironment } from '../../diagnostics/format.js';
 import { repairDeviceEnrollmentMetadata, DeviceMetadataRepairError, resetDeviceCursor, DeviceCursorResetError } from '../../diagnostics/device-doctor.js';
 
 export interface DoctorOptions extends CollectDiagnosticsOptions {
@@ -164,8 +165,10 @@ export async function runDoctorCommand(config: DaemonConfig, options: DoctorOpti
   const logDir = serviceLogDir(storeDir);
   const environment = snapshot.environment.status === 'unknown' ? undefined : snapshot.environment;
   if (options.json) {
-    log(JSON.stringify({ diagnostics: snapshot, logDir, environment: environment ?? { status: 'unknown' }, runtimeEnvironment: diagnostics.runtimeEnvironment, ...(fixResult ? { fix: fixResult } : {}) }, null, 2));
+    log(JSON.stringify({ diagnostics: snapshot, logDir, environment: environment ?? { status: 'unknown' }, runtimeEnvironment: diagnostics.runtimeEnvironment, runWithoutAsking: config.runWithoutAsking === true, ...(fixResult ? { fix: fixResult } : {}) }, null, 2));
     return;
   }
   for (const line of formatDoctorLines(diagnostics, logDir, environment, fixResult)) log(line);
+  const adapters = options.adapters ?? buildRuntimeAdapters(config, resolvePiByokLauncher(config));
+  for (const line of formatRunWithoutAsking(config.runWithoutAsking === true, adapters.map(adapter => adapter.descriptor))) log(line);
 }

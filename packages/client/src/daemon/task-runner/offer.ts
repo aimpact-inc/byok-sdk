@@ -289,6 +289,7 @@ export async function handleOffer(
     stage('workspace');
     const workspace = await bindOfferWorkspace.call(this, phase, held, {
       agentRef, readerAttempt, sessionRef, homeAccess, homeBusyCode, pick, prepared, resourceFolders: runtime.resourceFolders, messageRequirement, terminalProjection,
+      disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking,
     });
     if (workspace === undefined) return;
     stageSucceeded('workspace');
@@ -298,7 +299,7 @@ export async function handleOffer(
     const sealed = await sealOfferManifest.call(this, phase, {
       agentBinding, agentRef, agentMemory, preparation, preparedMemorySelected, readerAttempt, sessionRef, env, mcpEnv,
       mcpToolsetTools, offered, pick, prepared, scratch, requiredToolsets, resolvedMcp, requiredSkills, projectedSkills, projectedSkillsRoot, workspaceDir, blobAbort,
-      preparationLane, terminalProjection, disableNativeWriteTools: runtime.disableNativeWriteTools,
+      preparationLane, terminalProjection, disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking,
     });
     if (sealed === undefined) return;
     stageSucceeded('manifest');
@@ -322,13 +323,13 @@ export async function handleOffer(
     await startOfferRuntime.call(this, phase, held, {
       agentBinding, sessionLease, ordinaryMemoryMode, ordinaryMemoryMcp, readerAttempt, sessionRef, env, mcpEnv, mcpToolsetTools, mcpToolApprovals, pick, prepared, scratch, manifest,
       preparedLaunch, runtimeLaunch, resolvedInstruction, images, taskMcpServers, blobAbort, startupDeadline, toolAuthorization,
-      disableNativeWriteTools: runtime.disableNativeWriteTools, mediatedMcpServers: runtime.mediatedMcpServers,
+      disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking, mediatedMcpServers: runtime.mediatedMcpServers,
       bindMcpPermissionContext: runtime.bindMcpPermissionContext, resourceFolders: workspace.resourceFolders,
       nativeArtifacts: localOptions.nativeArtifacts,
       projectedSkills: sealed.projectedSkills, projectedSkillsRoot: sealed.projectedSkillsRoot, scopedReader: sealed.scopedReader,
     }, {
       agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation, toolAuthorization,
-      workspaceDir, runtimeCwd: workspace.runtimeCwd, blobAbort, payload, messageRequirement, terminalProjection, resolvedMcp,
+      workspaceDir, runtimeCwd: workspace.runtimeCwd, handoffWithoutAsking: workspace.handoffWithoutAsking, blobAbort, payload, messageRequirement, terminalProjection, resolvedMcp,
     });
   } finally {
     clearTimeout(startupTimer);

@@ -17,7 +17,9 @@ export interface PreparedOperationResources {
   workspaceDir: string;
   skills?: readonly ProjectedSkill[];
   disableNativeWriteTools?: boolean;
+  withoutAsking?: boolean;
   resourceFolders?: readonly string[];
+  readOnlyFolders?: readonly string[];
   nativeArtifacts?: import('../../types').NativeArtifactHost;
   scratch?: import('../../daemon/retention/scratch').ExecutionScratch;
   env: NodeJS.ProcessEnv;
@@ -95,6 +97,7 @@ export async function startPreparedOperation(
     const runtimeLaunch = await prepared.operation.resolveRuntimeLaunch?.({
       kind: 'instruction', cwd: resources.workspaceDir, env: resources.env, scratch, signal: resources.signal,
       ...(resources.disableNativeWriteTools === undefined ? {} : { disableNativeWriteTools: resources.disableNativeWriteTools }),
+      ...(resources.withoutAsking === undefined ? {} : { withoutAsking: resources.withoutAsking }),
       ...(manifest.lease === undefined ? {} : { agentHome: { canonicalHome: manifest.lease.canonicalHome,
         access: manifest.homeAccess ?? 'writer' } }),
     });
@@ -103,7 +106,9 @@ export async function startPreparedOperation(
       kind: 'instruction',
       ...(resources.skills === undefined ? {} : { skills: resources.skills }),
       ...(resources.disableNativeWriteTools === undefined ? {} : { disableNativeWriteTools: resources.disableNativeWriteTools }),
+      ...(resources.withoutAsking === undefined ? {} : { withoutAsking: resources.withoutAsking }),
       ...(resources.resourceFolders === undefined ? {} : { resourceFolders: resources.resourceFolders }),
+      ...(resources.readOnlyFolders === undefined ? {} : { readOnlyFolders: resources.readOnlyFolders }),
       ...(resources.nativeArtifacts === undefined ? {} : { nativeArtifacts: resources.nativeArtifacts }),
       mcpEnv: projectPiMcpEnvironment(resources.env),
       manifest,

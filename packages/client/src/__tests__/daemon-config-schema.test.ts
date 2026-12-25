@@ -76,6 +76,8 @@ describe('generated DaemonConfig schema (#1094)', () => {
     });
     expect(schema.properties.toolAuthorization).not.toHaveProperty('x-byok-surface');
     expect(schema.properties.toolAuthorization).not.toHaveProperty('x-byok-embeddedAlternative');
+    // The device's own consent: a file sets the boolean, and only an embedding product may answer for each offer.
+    expect(schema.properties.runWithoutAsking).toMatchObject({ type: 'boolean', 'x-byok-embeddedAlternative': 'function' });
     expect(schema.properties.runtimes.properties).toMatchObject({
       pi: { properties: { agentUserContext: { enum: ['excluded', 'inherit'] } } },
       claude: { properties: { agentUserContext: { enum: ['excluded', 'inherit'] }, agentSessionPersistence: { enum: ['disabled', 'enabled'] } } },
@@ -84,7 +86,7 @@ describe('generated DaemonConfig schema (#1094)', () => {
     });
     expect(schema.properties.agentHome.properties.projection).toMatchObject({ 'x-byok-surface': 'embedded-only' });
     expect(schema.properties.localAgentRelease).toMatchObject({ 'x-byok-surface': 'distribution-owned', not: {} });
-    expect(schema.properties.codexSandbox).toMatchObject({ enum: ['danger-full-access', 'inherit', 'read-only', 'workspace-write'] });
+    expect(schema.properties.codexSandbox).toMatchObject({ enum: ['inherit', 'read-only', 'workspace-write'] });
     expect(schema.properties.mcpToolsets.additionalProperties).toMatchObject({ required: ['mcpServers'], additionalProperties: false });
     // Closed like the validator: every object without an index signature refuses other keys.
     expect(schema.additionalProperties).toBe(false);
@@ -125,6 +127,16 @@ describe('validateDaemonConfig', () => {
     }
   });
 
+  it('takes runWithoutAsking as a boolean from a config file and as a function from an embedded Host', () => {
+    const issues = (runWithoutAsking: unknown, source: 'cli' | 'embedded') =>
+      validateDaemonConfig({ ...base, runWithoutAsking, ...(source === 'cli' ? {} : { localAgentRelease: { version: '1' } }) }, { source })
+        .issues.map(issue => issue.code);
+    expect(issues(true, 'cli')).toEqual([]);
+    expect(issues(() => true, 'embedded')).toEqual([]);
+    expect(issues(() => true, 'cli')).toHaveLength(1);
+    expect(issues('true', 'cli')).toEqual(['invalid_type']);
+  });
+
   it('takes the tool authorization policy from a config file and keeps distribution-owned fields embedded-only', () => {
     // One shape: the policy document. A config file carries exactly what an
     // embedded Host passes, so the earlier "function is embedded-only" rule is
@@ -148,6 +160,11 @@ describe('validateDaemonConfig', () => {
     const rule = { id: 'r', description: 'Display text', match: { toolName: 'bash' } };
     expect(validateDaemonConfig({ ...base, toolAuthorization: { default: 'auto', rules: { alwaysAsk: [rule] } } }, { source: 'cli' }))
       .toEqual({ ok: true, issues: [] });
+  });
+
+  it('names the setting of the user when a config file turns the Codex sandbox off', () => {
+    expect(validateDaemonConfig({ ...base, codexSandbox: 'danger-full-access' }, { source: 'cli' }).issues)
+      .toEqual([{ code: 'invalid_value', path: 'codexSandbox', message: expect.stringContaining('runWithoutAsking') }]);
   });
 
   it('accepts a $schema key at the root for editors', () => {
@@ -253,7 +270,7 @@ describe('static toolAuthorization and runtimes (#1094)', () => {
     const report = checkDaemonConfig(cliInput(config), { source: 'cli', localAgentRelease: OFFICIAL_LOCAL_AGENT_RELEASE });
     expect(report.ok).toBe(true);
     expect(report.effective?.runtimes).toEqual([
-      { id: 'codex', source: 'sdk-built', toolAuthorizationAuto: false, isolation: { agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'danger-full-access' }, versionPolicy, runtimeEnvironment: { base: 'login-shell' } },
+      { id: 'codex', source: 'sdk-built', toolAuthorizationAuto: false, isolation: { agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'user-or-workspace-write' }, versionPolicy, runtimeEnvironment: { base: 'login-shell' } },
     ]);
     const daemon = createDaemon(config);
     expect(daemon.status().config.runtimes[0]).toMatchObject({ id: 'codex', versionPolicy });
@@ -433,7 +450,7 @@ describe('byok-agent config check: Acme-shaped CLI config (#1094 acceptance)', (
     });
     expect(report.effective.runtimes.map((runtime: { id: string; source: string }) => [runtime.id, runtime.source]))
       .toEqual([['pi', 'sdk-built'], ['claude', 'sdk-built'], ['codex', 'sdk-built'], ['agy', 'sdk-built']]);
-    expect(report.effective.runtimes[2].isolation).toEqual({ agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'danger-full-access' });
+    expect(report.effective.runtimes[2].isolation).toEqual({ agentUserMcpServers: 'inherit', agentUserContext: 'inherit', sandbox: 'user-or-workspace-write' });
   });
 });
 

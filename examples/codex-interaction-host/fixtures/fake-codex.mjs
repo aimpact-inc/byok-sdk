@@ -55,6 +55,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     // Match server withdrawal semantics after the local stdin-write receipt.
     setTimeout(() => { notify('serverRequest/resolved', { threadId, requestId: frame.id }); if (!pending.size) complete(); }, 30);
   } else if (frame.method === 'initialize') send({ id: frame.id, result: {} });
+  else if (frame.method === 'config/read') send({ id: frame.id, result: { config: {}, origins: {}, layers: [] } });
   else if (frame.method === 'thread/start') send({ id: frame.id, result: { thread: { id: threadId },
     model: 'synthetic-model', reasoningEffort: null, approvalPolicy: frame.params.approvalPolicy } });
   else if (frame.method === 'turn/start') {

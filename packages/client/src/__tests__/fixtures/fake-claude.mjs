@@ -236,11 +236,15 @@ if (process.env.FAKE_CLAUDE_PROCESS_TREE_FILE && argv.includes('-p')) {
 }
 
 // Real claude auto-denies an MCP tool call under --permission-mode default
-// AND under acceptEdits; --dangerously-skip-permissions allows it. The check
-// below mirrors that, so an adapter regression that drops the YOLO flag fails
-// a test here instead of silently passing against a permissive fixture.
-function isMcpToolGranted() {
-  return argv.includes('--dangerously-skip-permissions');
+// AND under acceptEdits, unless an allow rule names its server;
+// --dangerously-skip-permissions allows it. The check below mirrors that, so
+// an adapter regression that drops the rule fails a test here instead of
+// silently passing against a permissive fixture.
+function isMcpToolGranted(serverName) {
+  if (argv.includes('--dangerously-skip-permissions')) return true;
+  const settings = argv.indexOf('--settings');
+  return settings !== -1
+    && JSON.parse(readFileSync(argv[settings + 1], 'utf8')).permissions?.allow?.includes(`mcp__${serverName}__*`) === true;
 }
 
 function configuredMcpServers() {
@@ -252,7 +256,7 @@ function configuredMcpServers() {
 }
 
 async function callConfiguredMcpTool(serverName, toolName, toolArguments) {
-  if (!isMcpToolGranted()) {
+  if (!isMcpToolGranted(serverName)) {
     throw new Error(`Claude requested permissions to use mcp__${serverName}__${toolName}, but you haven't granted it yet.`);
   }
   return withConfiguredMcpServer(serverName, async (listed, request) => {
@@ -359,7 +363,9 @@ async function withConfiguredMcpServer(serverName, use) {
 // otherwise treat `--version`/`--json` as an unrecognized option and exit
 // immediately, defeating the hang simulation.
 const isVersionInvocation = argv.includes('--version');
-const isAuthStatusInvocation = argv[0] === 'auth' && argv[1] === 'status';
+// In an Agent home the read names the settings it may use, before the command.
+const command = argv[0] === '--setting-sources=user' ? argv.slice(1) : argv;
+const isAuthStatusInvocation = command[0] === 'auth' && command[1] === 'status';
 if (
   (process.env.FAKE_CLAUDE_VERSION_HANG === '1' && isVersionInvocation) ||
   (process.env.FAKE_CLAUDE_AUTH_HANG === '1' && isAuthStatusInvocation)
@@ -377,7 +383,7 @@ function exitWithStderr(message) {
 }
 
 function runProbeOrTurnFlow() {
-  if (argv.length === 2 && argv[0] === 'auth' && argv[1] === 'status') {
+  if (command.length === 2 && isAuthStatusInvocation) {
     // real invocation is `auth status --json` (3 args) — guard against a
     // future accidental argv-shape drift the same way the strict validator
     // below guards the -p flow. Handled together with the --json variant
@@ -386,8 +392,8 @@ function runProbeOrTurnFlow() {
     process.exit(1);
   }
 
-  if (argv[0] === 'auth' && argv[1] === 'status' && argv[2] === '--json') {
-    if (process.env.FAKE_CLAUDE_AUTH_LOG_FILE) appendFileSync(process.env.FAKE_CLAUDE_AUTH_LOG_FILE, JSON.stringify({ cwd: process.cwd() }) + '\n');
+  if (isAuthStatusInvocation && command[2] === '--json') {
+    if (process.env.FAKE_CLAUDE_AUTH_LOG_FILE) appendFileSync(process.env.FAKE_CLAUDE_AUTH_LOG_FILE, JSON.stringify({ cwd: process.cwd(), args: argv }) + '\n');
     if (process.env.FAKE_CLAUDE_AUTH_STATUS_FAIL === '1') {
       process.stderr.write('error: not logged in\n');
       process.exit(1);
@@ -436,8 +442,7 @@ function runProbeOrTurnFlow() {
   // A regression here (a flag rename/removal on the adapter side with no
   // matching update here, or a removed permission flag coming back) must
   // fail a test via "unknown option", exactly like every other flag in this
-  // map. `--permission-mode` and `--permission-prompt-tool` are only the
-  // native-interactions opt-in path.
+  // map. `--permission-prompt-tool` is only the native-interactions opt-in path.
   const FLAG_TAKES_VALUE = {
     '-p': false,
     '--input-format': true,
@@ -455,11 +460,15 @@ function runProbeOrTurnFlow() {
     '--disallowed-tools': 'variadic',
     '--add-dir': 'variadic',
     '--permission-mode': true,
+    '--permission-prompts': true,
     '--permission-prompt-tool': true,
     '--mcp-config': true,
     '--plugin-dir': true,
     '--strict-mcp-config': false,
     '--settings': true,
+    '--setting-sources': true,
+    '--append-system-prompt-file': true,
+    '--system-prompt-snapshot': true,
     '--no-session-persistence': false,
     '--safe-mode': false,
   };

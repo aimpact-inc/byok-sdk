@@ -144,7 +144,8 @@ describe('createRuntimeAdapters', () => {
     expectInvalid({ runtimeAllowlist: ['dsh'], runtimes: { dsh: { ...DSH, home: 'relative', resolveKey: AGY.resolveKey } } }, 'runtimes.dsh', /home must be an absolute path/);
     expectInvalid({ runtimes: { dsh: { ...DSH, home: 1 as never } } }, 'runtimes.dsh.home', /a string/);
     expectInvalid({ runtimes: { dsh: { home: DSH.home } as never } }, 'runtimes.dsh.model', /an object/);
-    expectInvalid({ runtimes: { dsh: { ...DSH, sandbox: 'auto' as never } } }, 'runtimes.dsh.sandbox', /one of "danger-full-access"/);
+    expectInvalid({ runtimes: { dsh: { ...DSH, sandbox: 'auto' as never } } }, 'runtimes.dsh.sandbox', /one of "read-only"/);
+    expectInvalid({ runtimes: { dsh: { ...DSH, sandbox: 'danger-full-access' as never } } }, 'runtimes.dsh.sandbox', /runWithoutAsking/);
     expect(constructed).toHaveLength(0);
   });
 

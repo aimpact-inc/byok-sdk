@@ -35,11 +35,11 @@ async function tempRoot(): Promise<string> {
 }
 async function start(
   workspace: string, toolAuthorization?: ToolAuthorizationGate, env: NodeJS.ProcessEnv = process.env,
-  mcpServers?: Record<string, McpStdioServerConfig>, mcpToolApprovals?: Record<string, readonly string[]>,
+  mcpServers?: Record<string, McpStdioServerConfig>, mcpToolApprovals?: Record<string, readonly string[]>, withoutAsking = false,
 ): Promise<Session> {
   const adapter = new ClaudeAdapter({ resolveBin: () => ({ command: fixture, source: 'env' }) });
   const session = await startPreparedOperation(adapter, { target: CLAUDE_TARGET, instruction: 'write' }, {
-    workspaceDir: workspace, agentHome: workspace, env, ...(toolAuthorization === undefined ? {} : { toolAuthorization }),
+    workspaceDir: workspace, agentHome: workspace, env, withoutAsking, ...(toolAuthorization === undefined ? {} : { toolAuthorization }),
     ...(mcpServers === undefined ? {} : { mcpServers }),
     ...(mcpToolApprovals === undefined ? {} : { mcpToolApprovals }),
   });
@@ -64,6 +64,8 @@ function recordingGate(approved: boolean, workspace: string) {
 
 describe('Claude native artifacts (#3384)', () => {
   const URL = 'https://claude.ai/artifact/synthetic';
+  /** The allow rules of the task, then only the settings of the user. */
+  const AGENT_HOME_SETTINGS = ['--settings', expect.stringMatching(/[\\/]sdk[\\/]claude-settings\.json$/), '--setting-sources=user'];
   async function publish(options: {
     readonly input?: Record<string, unknown>;
     readonly refusal?: string;
@@ -104,7 +106,7 @@ describe('Claude native artifacts (#3384)', () => {
     expect(await fs.readFile(page, 'utf8')).not.toBe('<title>Page</title>');
     expect(launch.env.CLAUDE_CODE_ARTIFACT).toBe('1');
     expect(launch.args.slice(launch.args.indexOf('--disallowed-tools'))).toEqual([
-      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck',
+      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck', ...AGENT_HOME_SETTINGS,
     ]);
   });
 
@@ -133,9 +135,9 @@ describe('Claude native artifacts (#3384)', () => {
     const ask = (toolCallId: string) => artifacts.gate.authorize({ toolCallId, toolName: 'Artifact', input: { file_path: 'page.html' }, cwd: workspace });
     const first = ask('one');
     const second = ask('two');
-    await expect(first).resolves.toEqual({ decision: 'allow' });
+    await expect(first).resolves.toEqual({ decision: 'allow', granted: true });
     await artifacts.observe({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'one' }] }, tool_use_result: { url: URL } });
-    await expect(second).resolves.toEqual({ decision: 'allow' });
+    await expect(second).resolves.toEqual({ decision: 'allow', granted: true });
     expect(order).toEqual(['admit undefined', 'published undefined', `admit ${URL}`]);
   });
 
@@ -149,7 +151,7 @@ describe('Claude native artifacts (#3384)', () => {
   it('denies the tool without a claude.ai subscription selection', async () => {
     const { host, launch } = await publish({ mode: 'device-default' });
     expect(launch.args.slice(launch.args.indexOf('--disallowed-tools'))).toEqual([
-      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode', 'Artifact', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck',
+      '--disallowed-tools', 'EnterPlanMode', 'ExitPlanMode', 'Artifact', 'ArtifactComments', 'ArtifactData', 'ArtifactCheck', ...AGENT_HOME_SETTINGS,
     ]);
     expect(host.admit).not.toHaveBeenCalled();
   });
@@ -315,7 +317,20 @@ describe('Claude auto gate over the SDK PreToolUse callback (synthetic protocol)
     expect(await fs.readFile(path.join(workspace, 'tool-2.txt'), 'utf8')).toBe('actual fixture write');
   });
 
-  it('all mode sends no gate: the bypass execution path is unchanged', async () => {
+  // The gate can only make Claude's own rules stricter. An approval answers the one question that Claude would ask.
+  it.each([
+    ['an ordinary command', 'node build.mjs', false, false],
+    ['a command that a person has just approved', 'sudo make install', false, true],
+    ['an ordinary command when the user lets agents run without asking', 'node build.mjs', true, true],
+  ])('auto and %s', async (_name, command, withoutAsking, runs) => {
+    const workspace = await tempRoot();
+    const { gate, calls } = recordingGate(true, workspace);
+    await takeTurn(await start(workspace, gate, { ...process.env, FAKE_TOOL_NAME: 'Bash', FAKE_TOOL_INPUT: JSON.stringify({ command }) }, undefined, undefined, withoutAsking));
+    expect(calls).toHaveLength(1);
+    expect(await fs.readdir(workspace)).toEqual(runs ? ['tool-1.txt'] : []);
+  });
+
+  it('all mode sends no gate: a write in the working directory runs', async () => {
     const workspace = await tempRoot();
     await takeTurn(await start(workspace));
     expect(await fs.readFile(path.join(workspace, 'tool-1.txt'), 'utf8')).toBe('actual fixture write');

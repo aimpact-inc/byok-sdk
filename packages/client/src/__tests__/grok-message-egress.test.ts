@@ -36,7 +36,7 @@ async function grokRunner(sent: Envelope[]) {
     agentSessionHandoffs: new AgentSessionHandoffStore(), deviceId: 'device-grok-egress',
     send: (envelope) => sent.push(envelope),
     blobClient: { resolveInstruction: async () => '', uploadArtifact: async () => { throw new Error('unused'); } },
-    approvalRegistry: new ApprovalRegistry(),
+    approvalRegistry: new ApprovalRegistry(), runWithoutAsking: true,
     storeDir, productId: 'grok-egress-test', tenantId: 'tenant-grok-egress',
     agentMessageMcpBin: { command: process.execPath, args: ['/sdk/byok-agent-message-mcp.js'] },
   });

@@ -80,7 +80,7 @@ async function failedTask(runtime: keyof typeof ADAPTERS, providerError?: string
     storage: { scratchRoot: testScratchRoot() }, localAgentRelease: { version: '0.0.0-test' },
     productName: 'Failure class test', productId, serverUrl: server.url,
     storeDir: path.join(root, 'store'),
-    agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
+    agentHome: testAgentHomeConfig(), agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY }, runWithoutAsking: true,
   }, [ADAPTERS[runtime](root, providerError)], { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } });
   const record = await daemon.pair((await server.createPairingCode()).code);
   await daemon.start();

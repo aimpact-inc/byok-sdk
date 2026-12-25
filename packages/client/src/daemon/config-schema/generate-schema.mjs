@@ -28,8 +28,8 @@
 // - A union of a function and one JSON-expressible object type is the
 //   object's schema plus `x-byok-embeddedAlternative: "function"`: a config
 //   file sets the object form, and an embedded Host may pass the function
-//   instead. Any other union of embedded-only and JSON-expressible members is
-//   an error. (No `DaemonConfig` field has such a union today.)
+//   instead. A boolean works the same way. Any other union of embedded-only
+//   and JSON-expressible members is an error.
 // - `localAgentRelease` is `x-byok-surface: "distribution-owned"`: the
 //   distribution (the `byok-agent` bin) supplies it, a config file must not.
 // - An object without a string index signature is closed
@@ -142,9 +142,9 @@ class SchemaBuilder {
     const schema = options.length === 1 ? options[0] : { anyOf: options };
     if (embedded.length === 0) return data(schema);
     const functions = embedded.filter((member) => this.checker.getSignaturesOfType(member, 0).length > 0);
-    if (functions.length !== embedded.length || schema.type !== 'object') {
+    if (functions.length !== embedded.length || (schema.type !== 'object' && schema.type !== 'boolean')) {
       const union = present.map((member) => this.checker.typeToString(member)).join(' | ');
-      throw new Error(`unsupported union of embedded-only and JSON members: ${union}; only a function with one object type is supported`);
+      throw new Error(`unsupported union of embedded-only and JSON members: ${union}; only a function with one object type or a boolean is supported`);
     }
     return data({ ...schema, 'x-byok-embeddedAlternative': 'function' });
   }

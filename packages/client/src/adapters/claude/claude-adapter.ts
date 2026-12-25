@@ -7,6 +7,7 @@ import { offerSelection, type RuntimeTaskInput } from '../../types.js';
 import { createClaudeMcpIdentityResolver } from './mcp-identity.js';
 import { CLAUDE_RUNTIME_CAPABILITIES } from './claude-capabilities.js';
 import { claudeAgentUserContextSettings } from './agent-user-context.js';
+import { claudeAllowRules } from './permission-rules.js';
 import { stageClaudeTaskSkills } from './task-skills.js';
 import type { ExecutionScratch } from '../../daemon/retention/scratch.js';
 import { classifyDetectError, probeRuntimeVersion, probeTimeouts, runDetectCommand } from '../detect-outcome.js';
@@ -28,6 +29,7 @@ import {
   type RuntimeAdapterPrepareResult,
   type PreparedRuntimeOperation,
   type RuntimeLaunchResources,
+  type RuntimeOperationManifest,
   type RuntimeOperationStartInput,
   type Session,
 } from '../../types.js';
@@ -55,6 +57,7 @@ import { resolveRuntimeApiKey } from '../resolve-runtime-api-key.js';
 import { PI_PROVIDER_ENV_KEYS } from '../pi/pi-provider-env.generated.js';
 import { servedModelName } from '../served-model.js';
 import { toOarMcpServers } from '../shared-rules.js';
+import { agentPersona } from '../agent-persona.js';
 import { CLAUDE_VERSION_POLICY, claudeVersionToken } from './claude-version.js';
 import { resolveRuntimeVersionPolicy, runtimeVersionDetectionFields, runtimeVersionFloorRefusal } from '../../runtime-version-policy.js';
 
@@ -198,16 +201,17 @@ export interface ClaudeAdapterOptions {
 /**
  * Claude Code stream-json adapter.
  *
- * An ordinary session runs with `--dangerously-skip-permissions`, as in OAR:
- * in embedded use there is no human at an approval prompt, so a permission
- * gate is a hang, not safety. Claude keeps its own guardrails (the user's
- * `~/.claude` settings and deny rules).
+ * The user's own Claude rules decide what a task may do, and what Claude would
+ * ask is refused at once (`--permission-prompts none`, from OAR). A task may
+ * write in its working folder and in the folders shared for writing
+ * (`acceptEdits`); {@link claudeAllowRules} adds what the device itself gave.
+ * Only a user who lets agents run without asking (`withoutAsking`) gets
+ * `--dangerously-skip-permissions`. A read-only turn never does.
  *
  * Explicit nativeInteractions opts into the Agent SDK stdio control handshake
- * (`--permission-prompt-tool stdio`) instead of the skip flag so that
- * AskUserQuestion reaches the local Host UI. Every other can_use_tool request
- * is allowed by the SDK at once: tool permission is decided only by the task's
- * `auto | all` mode (the PreToolUse gate), never by a second native prompt.
+ * (`--permission-prompt-tool stdio`) so that AskUserQuestion reaches the local
+ * Host UI. No other can_use_tool request reaches it: the SDK refuses each at
+ * once, or allows it when the user lets agents run without asking.
  * Remote boolean approvals remain unsupported, as does mid-turn steering.
  */
 /**
@@ -415,10 +419,10 @@ export class ClaudeAdapter implements RuntimeAdapter {
       start: startInput => this.startPrepared(startInput, selection, launched, installationVersion, { effort, serviceTier, serviceTierFallback }, admittedLaunch),
     };
     if (selection.mode === 'subscription') {
-      operation.resolveRuntimeLaunch = async ({ cwd, env, scratch, signal = input.signal }) => {
+      operation.resolveRuntimeLaunch = async ({ cwd, env, scratch, agentHome, signal = input.signal }) => {
         if (admittedLaunch !== undefined) throw invalidClaudeRequest('Claude subscription launch was already resolved');
         const launchEnv = Object.freeze(claudeCredentialEnvironment({ ...env, ...scratch.env }));
-        const auth = await this.#readAuthStatus(launched, launchEnv, cwd, signal);
+        const auth = await this.#readAuthStatus(agentHome === undefined ? launched : { ...launched, args: [...launched.args, ONLY_USER_SETTINGS] }, launchEnv, cwd, signal);
         signal?.throwIfAborted();
         requireClaudeSubscription(auth);
         admittedLaunch = Object.freeze({ cwd, env: launchEnv, scratch, release: () => scratch.release() });
@@ -584,9 +588,21 @@ export class ClaudeAdapter implements RuntimeAdapter {
         || admittedLaunch.cwd !== manifestCwd || admittedLaunch.scratch !== startInput.scratch)) {
         throw invalidClaudeRequest('Claude subscription start requires its exact admitted launch');
       }
-      const settingsOption = userContextSettings !== undefined || serviceTier !== undefined
-        ? { path: path.join(sdkDir, 'claude-settings.json'), ...(userContextSettings === undefined ? {} : { userContext: { ...userContextSettings } }) }
+      const ownRules = startInput.withoutAsking !== true;
+      const readOnlyTurn = startInput.disableNativeWriteTools === true;
+      const home = startInput.manifest.lease?.canonicalHome;
+      const permissions = ownRules ? { allow: claudeAllowRules({
+        readOnlyTurn,
+        mcpServers: Object.keys(taskMcpServers),
+        readableDirectories: [
+          ...(home === undefined ? [] : [home]), ...(startInput.resourceFolders ?? []), ...(startInput.readOnlyFolders ?? []),
+          ...(skillsPluginDir === undefined ? [] : [skillsPluginDir]),
+        ],
+      }) } : undefined;
+      const settingsOption = userContextSettings !== undefined || permissions !== undefined || serviceTier !== undefined
+        ? { path: path.join(sdkDir, 'claude-settings.json'), values: { ...userContextSettings, ...(permissions === undefined ? {} : { permissions }) } }
         : undefined;
+      const homeArgs = startInput.manifest.agentRef === undefined ? [] : await claudeHomeArgs(startInput.manifest, sdkDir);
       let launchModel = manifestModelId;
       if (effort !== undefined) {
         let catalog: RuntimeModelCatalog;
@@ -619,8 +635,8 @@ export class ClaudeAdapter implements RuntimeAdapter {
       ];
       const launchArgs = [
         ...(persistSession ? [] : ['--no-session-persistence']),
-        // Native interactions use `userQuestions: 'host'` (`--permission-prompt-tool stdio`) with `acceptEdits`.
-        ...(this.nativeOptions === undefined ? [] : ['--permission-mode', 'acceptEdits']),
+        // Without a mode OAR skips permissions, and it does not when `userQuestions: 'host'` routes requests here.
+        ...(ownRules || this.nativeOptions !== undefined ? ['--permission-mode', readOnlyTurn ? 'default' : 'acceptEdits'] : []),
         ...mcpArgs,
       ];
 
@@ -634,7 +650,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
         ...this.nativeOptions,
         // The adapter, never the host callback, owns fatal process termination.
         onFatal: error => { closeBridges(); stream?.fail(error); },
-      }, resumeSessionId);
+      }, resumeSessionId, startInput.withoutAsking === true);
       if (selection.mode === 'byok') {
         const key = await resolveRuntimeApiKey('claude', this.byok!.resolveKey, signal);
         throwIfCancelled();
@@ -645,7 +661,7 @@ export class ClaudeAdapter implements RuntimeAdapter {
         nativeAssetRoot: this.options.nativeAssetRoot, spawnFn: this.options.spawnFn, label: 'claude', stderrRedactor: credentials,
       });
       stream = new ClaudeStreamSession({
-        spawn: args => spawnLineProcess(invocation.command, [...invocation.args, ...args], { cwd: manifestCwd, env }),
+        spawn: args => spawnLineProcess(invocation.command, [...invocation.args, ...args, ...homeArgs], { cwd: manifestCwd, env }),
       }, credentials);
       const opened = stream;
 
@@ -769,6 +785,27 @@ export class ClaudeAdapter implements RuntimeAdapter {
   private resolveBin(): { command: string } {
     return resolveRuntimeCommand(this.options.resolveBin, resolveClaudeBin, () => resolveManagedRuntime(this.options.runtimeInstallRoot, 'claude')).bin;
   }
+}
+
+/**
+ * Another agent can have written settings with hooks, an `apiKeyHelper` or an
+ * `.mcp.json` into the Agent home, so Claude reads only the user's settings
+ * there. The login status depends on them too.
+ */
+const ONLY_USER_SETTINGS = '--setting-sources=user';
+
+/**
+ * {@link ONLY_USER_SETTINGS} also leaves out the home's instruction file, so
+ * the launch passes it itself. Without the snapshot a resumed conversation
+ * takes the present file.
+ */
+async function claudeHomeArgs(manifest: RuntimeOperationManifest, sdkDir: string): Promise<string[]> {
+  const persona = await agentPersona('claude', manifest, { reappliesOnResume: true, name: 'CLAUDE.md' })
+    ?? await agentPersona('claude', manifest, { reappliesOnResume: true });
+  if (persona === undefined) return [ONLY_USER_SETTINGS];
+  const file = path.join(sdkDir, 'agent-instructions.md');
+  await fs.writeFile(file, persona, { mode: 0o600 });
+  return [ONLY_USER_SETTINGS, '--append-system-prompt-file', file, '--system-prompt-snapshot', 'off'];
 }
 
 /** A deadline is retryable: the login is unconfirmed, not refused. */

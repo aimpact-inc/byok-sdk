@@ -22,6 +22,8 @@ async function setup(policy: 'excluded' | 'inherit' | undefined, scope: 'writer'
   const home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'codex-startup-')));
   dirs.push(home);
   const receipt = path.join(home, 'rpc.jsonl');
+  const run = path.join(home, '.byok', 'runs', 'adapter-unit-test');
+  if (scope === 'reader') await fs.mkdir(run, { recursive: true });
   const launches: string[][] = [];
   const spawnFn = ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
     // Observe the actual process boundary, before initialize or any thread request.
@@ -34,7 +36,7 @@ async function setup(policy: 'excluded' | 'inherit' | undefined, scope: 'writer'
     ...(policy === undefined ? {} : { agentUserMcpServers: policy }),
   });
   const resources = {
-    workspaceDir: home,
+    workspaceDir: scope === 'reader' ? run : home,
     ...(scope === 'writer' ? { agentHome: home } : {}),
     ...(scope === 'reader' ? { reader: { canonicalHome: home } } : {}),
     env: {
@@ -77,8 +79,8 @@ for (const mode of ['fresh', 'resume'] as const) {
       const openMethod = mode === 'fresh' ? 'thread/start' : 'thread/resume';
       expect(rpc.filter(frame => frame.id !== undefined).map(frame => frame.method)).toEqual(
         excluded
-          ? ['initialize', 'config/read', openMethod, 'mcpServerStatus/list', 'turn/start']
-          : ['initialize', openMethod, 'turn/start'],
+          ? ['initialize', 'config/read', 'config/read', openMethod, 'mcpServerStatus/list', 'turn/start']
+          : ['initialize', 'config/read', openMethod, 'turn/start'],
       );
       if (excluded) expect(rpc.find(frame => frame.method === openMethod).params.config['features.plugins']).toBe(false);
     });

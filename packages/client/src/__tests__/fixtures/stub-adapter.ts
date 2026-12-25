@@ -220,6 +220,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       resourceFolders?: RuntimeOperationStartInput['resourceFolders'];
       fileScope?: FileScopeGateBinding['grant'];
       disableNativeWriteTools?: boolean;
+      withoutAsking?: boolean;
       env: NodeJS.ProcessEnv;
       mcpServers?: RuntimeOperationStartInput['mcpServers'];
       mcpToolsetTools?: RuntimeOperationStartInput['mcpToolsetTools'];
@@ -354,6 +355,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
         ...(startInput.resourceFolders === undefined ? {} : { resourceFolders: startInput.resourceFolders }),
         ...(fileScope === undefined ? {} : { fileScope }),
         ...(startInput.disableNativeWriteTools === undefined ? {} : { disableNativeWriteTools: startInput.disableNativeWriteTools }),
+        ...(startInput.withoutAsking === undefined ? {} : { withoutAsking: startInput.withoutAsking }),
         ...(startInput.mcpServers === undefined ? {} : { mcpServers: startInput.mcpServers }),
         ...(startInput.mcpToolsetTools === undefined ? {} : { mcpToolsetTools: startInput.mcpToolsetTools }),
         ...(startInput.mcpToolApprovals === undefined ? {} : { mcpToolApprovals: startInput.mcpToolApprovals }),

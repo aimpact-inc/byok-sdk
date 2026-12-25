@@ -159,7 +159,7 @@ describe.runIf(process.env.BYOK_REAL_CLAUDE_HOOK_TEST === '1')('real Claude auto
         return verdict;
       } };
       session = await startPreparedOperation(adapter, { target: CLAUDE_TARGET, instruction: 'Perform the requested file operation, then finish.' }, {
-        workspaceDir: workspace, agentHome: workspace, env, ...(toolAuthorization === undefined ? {} : { toolAuthorization }),
+        workspaceDir: workspace, agentHome: workspace, env, withoutAsking: true, ...(toolAuthorization === undefined ? {} : { toolAuthorization }),
         ...(mode !== 'rules-mcp' ? {} : { mcpServers: { acme: { command: process.execPath,
           args: [fileURLToPath(new URL('./fixtures/fake-host-mcp.mjs', import.meta.url))] } } }),
       });
@@ -220,7 +220,7 @@ describe.runIf(process.env.BYOK_REAL_CLAUDE_HOOK_TEST === '1')('real Claude auto
           requestAuthorization: async summary => { summaries.push(summary); return { approved: false, reason: '主人尚未授权' }; },
         });
         session = await startPreparedOperation(adapter, { target: CLAUDE_TARGET, instruction: 'BYOK_RULE_RESUME_WRITE: perform the file operation again, then finish.', sessionRef }, {
-          workspaceDir: workspace, agentHome: workspace, env, toolAuthorization: { timeoutMs: resumedGate.timeoutMs, authorize: async call => {
+          workspaceDir: workspace, agentHome: workspace, env, withoutAsking: true, toolAuthorization: { timeoutMs: resumedGate.timeoutMs, authorize: async call => {
             const verdict = await resumedGate.authorize(call);
             verdicts.push(verdict);
             return verdict;

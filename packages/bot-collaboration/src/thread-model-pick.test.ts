@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CollaborationState } from './model.js';
 import { assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
+import { daemonRuntimeAccess } from './personal-host.js';
 
 const template = (harnessId: string, modelId: string, deviceId = 'device-1') => ({
   deviceId,
@@ -86,5 +87,36 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
     expect(selectThreadProviders(unavailable, 'bot-1', classified, rt, 100, () => true).fallback).toEqual({ picked: 'claude:sonnet', reason: 'unavailable' });
     assignThreadProviders(unavailable, botId => selectThreadProviders(unavailable, botId, classified, rt, 100, () => true));
     expect(unavailable.threads.t1).toMatchObject({ provider: 'codex:sol', providerFallback: { picked: 'claude:sonnet', reason: 'unavailable' } });
+  });
+
+  it('gives a thread no runtime that the user lets run only without asking, and says why the pick was not used, until the user turns that on', () => {
+    const rows = {
+      'agy:pro': { ...template('agy', 'pro'), logicalModelId: 'opus' },
+      'codex:sol': { ...template('codex', 'sol'), logicalModelId: 'sol' },
+    } as Record<string, BotExecutionTemplate>;
+    const adapter = (id: string, onlyWithoutAsking: boolean) => ({ descriptor: {
+      id, onlyWithoutAsking, coordinator: 'tools-off', selectionModes: ['subscription'], readerResourceFolders: true, capabilities: { resume: true },
+    } });
+    let runWithoutAsking = false;
+    const access = daemonRuntimeAccess({
+      status: () => ({ deviceId: 'device-1', runWithoutAsking, runtimes: ['agy', 'codex'].map(id => ({ id, present: true, outcome: 'available' })) }),
+    } as never, [adapter('agy', true), adapter('codex', false)] as never);
+    const read = { kind: 'available', readAt: 0, rateLimited: false, windows: [{ usedRatio: 0.1 }] };
+    const state = {
+      team: { bots: { 'bot-1': { execution: { deviceId: 'device-1' } } } }, threads: {},
+      providers: {
+        configuration: { coordinator: 'agy:pro', bots: { 'bot-1': { threadModel: { model: 'agy:pro' } } } },
+        usage: { [hash(['device-1', 'agy', null])]: read, [hash(['device-1', 'codex', null])]: read },
+      },
+    } as unknown as CollaborationState;
+    const select = () => {
+      const { providers, fallback } = selectThreadProviders(state, 'bot-1', rows, access, 100, () => true);
+      return { keys: providers.map(({ key }) => key), fallback };
+    };
+    expect(select()).toEqual({ keys: ['codex:sol'], fallback: { picked: 'agy:pro', reason: 'unavailable' } });
+    // The main chat of agy on macOS denies its own tools, so it stays.
+    expect(access.describe('device-1', 'agy')?.coordinator).toBe('tools-off');
+    runWithoutAsking = true;
+    expect(select()).toEqual({ keys: ['agy:pro'], fallback: undefined });
   });
 });

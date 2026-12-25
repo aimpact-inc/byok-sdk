@@ -403,7 +403,7 @@ describe('DshAdapter sessions', () => {
     }
     expect(os.tmpdir()).toBe(tmpBefore);
     expect(start.cwd).not.toBe(workspaceDir);
-    expect(start.env).toMatchObject({ DSH_HOME: root, DSH_AGENTS_HOME: path.join(root, 'byok-agents-home'), DSH_PERMISSION_MODE: 'danger-full-access', DSH_TELEMETRY_MODE: 'DISABLED', [DSH_PROVIDER_KEY_ENV]: 'sdk-test-dsh-resolver-key' });
+    expect(start.env).toMatchObject({ DSH_HOME: root, DSH_AGENTS_HOME: path.join(root, 'byok-agents-home'), DSH_PERMISSION_MODE: 'workspace-write', DSH_TELEMETRY_MODE: 'DISABLED', [DSH_PROVIDER_KEY_ENV]: 'sdk-test-dsh-resolver-key' });
     expect(start.env).not.toHaveProperty('byok_dsh_provider_api_key');
     expect(process.env[DSH_PROVIDER_KEY_ENV]).toBeUndefined();
     expect(start.env).not.toHaveProperty('DSH_STRAY');
@@ -904,9 +904,13 @@ describe('DshAdapter sessions', () => {
     expect(error).toMatchObject({ retry: 'non-retryable', message: expect.stringMatching(/provider route and model/) });
   });
 
-  it('passes the configured sandbox mode', async () => {
-    const { open, facts } = await setup({ sandbox: 'workspace-write' });
-    await turn(await open());
-    expect((await facts()).find((fact) => fact.kind === 'start')!.env.DSH_PERMISSION_MODE).toBe('workspace-write');
+  it.each([
+    [undefined, false, 'workspace-write'],
+    [undefined, true, 'danger-full-access'],
+    ['read-only', true, 'read-only'],
+  ] as const)('starts dsh with sandbox option %s and withoutAsking %s in %s', async (sandbox, withoutAsking, expected) => {
+    const { open, facts } = await setup(sandbox === undefined ? {} : { sandbox });
+    await turn(await open(undefined, { withoutAsking }));
+    expect((await facts()).find((fact) => fact.kind === 'start')!.env.DSH_PERMISSION_MODE).toBe(expected);
   });
 });

@@ -17,12 +17,12 @@ for (let index = 0; index < argv.length; index++) {
   if (argv[index] === '-c') {
     const value = argv[++index];
     const equal = value.indexOf('=');
-    overrides.set(value.slice(0, equal), JSON.parse(value.slice(equal + 1)));
+    overrides.set(value.slice(0, equal), value.slice(equal + 1));
   }
 }
 assert.equal(argv[0], 'app-server', 'fixture supports only app-server');
 assert.equal(argv[argv.indexOf('--listen') + 1], 'stdio://');
-assert.equal(overrides.get('sandbox_mode'), 'danger-full-access');
+assert.equal(overrides.get('sandbox_mode'), undefined);
 // Task MCP servers arrive in the thread/start or thread/resume config, as
 // OAR `mcpServers`, never in argv. Each server carries its exact grants.
 assert.ok(![...overrides.keys()].some(key => key.startsWith('mcp_servers')), 'MCP servers must not be in argv');
@@ -118,10 +118,11 @@ createInterface({ input: process.stdin }).on('line', line => {
   }
   assert.ok(ready, 'initialize/initialized must precede session requests');
   if (method === 'config/read') {
-    send({ jsonrpc: '2.0', id, result: { config: { mcp_servers: {} } } }); return;
+    send({ jsonrpc: '2.0', id, result: { config: { mcp_servers: {} }, layers: [] } }); return;
   }
   if (method === 'thread/start' || method === 'thread/resume') {
-    assert.equal(params.approvalPolicy, 'never');
+    assert.equal(params.approvalPolicy, 'on-request');
+    assert.equal(params.sandbox, 'workspace-write');
     if (method === 'thread/resume') assert.equal(params.threadId, threadId);
     const servers = params.config?.mcp_servers ?? {};
     const grants = new Map([

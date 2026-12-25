@@ -584,16 +584,17 @@ describe('Codex app-server relay on published npm OAR', () => {
       fake.frame({ id: index % 2 ? `${index}` : index, method, params: {} });
     }
     const replies = fake.writes.filter(frame => frame.id !== undefined && frame.method === undefined);
-    expect(replies).toHaveLength(methods.length);
-    expect(replies.slice(0, 3)).toEqual([
+    const unsupported = expect.objectContaining({ code: -32601 });
+    expect(replies).toEqual([
       { id: 0, result: { decision: 'decline' } },
       { id: '1', result: { decision: 'decline' } },
       { id: 2, result: { permissions: {} } },
+      { id: '3', error: unsupported },
+      { id: 4, result: { action: 'decline' } },
+      { id: '5', error: unsupported },
+      { id: 6, error: unsupported },
+      { id: '7', error: unsupported },
     ]);
-    for (const [index, reply] of replies.slice(3).entries()) {
-      expect(reply.id).toBe((index + 3) % 2 ? `${index + 3}` : index + 3);
-      expect(reply.error).toMatchObject({ code: -32601 });
-    }
   });
 
   it('kills the app-server and fails transport when a server request reply exceeds its write deadline', async () => {

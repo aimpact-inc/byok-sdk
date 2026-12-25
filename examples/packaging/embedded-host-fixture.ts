@@ -106,6 +106,8 @@ async function host(): Promise<void> {
     storeDir: path.join(root, 'store'), storage: { scratchRoot: path.join(root, 'scratch') },
     agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: EGRESS_POLICY },
     runtimeAllowlist: openCode ? ['pi', 'opencode'] : ['pi'], ...hosting.daemon,
+    // OpenCode runs only with this consent.
+    runWithoutAsking: openCode,
     runtimes: { ...hosting.adapters.runtimes, ...(openCode ? { opencode: { executable: process.execPath, models: [FAKE_CLI_MODEL] } } : {}) },
     piByokLauncher: { command: helperHost.executable, args: [...(helperHost.entry === undefined ? [] : [helperHost.entry]), LAUNCHER_COMMAND],
       profileDbPath, sessionDir: path.join(root, 'sessions') },

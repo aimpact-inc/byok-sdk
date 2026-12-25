@@ -145,7 +145,12 @@
         "default"
       ],
       "additionalProperties": false,
-      "description": "Per-task tool authorization, decided by this Host for every runtime:\n`all` (default) never blocks and emits a `tool-reminder` event for each\nhigh-risk call; `auto` asks the user through the task's approval path\nbefore a high-risk call runs and is declined before claim on a runtime\nwithout `toolAuthorizationAuto`. `byRuntime` overrides the mode for one\nruntime id. `rules` move single calls across the ask boundary and apply\nto every runtime. A config file and an embedded Host supply the same\nobject; it is validated, copied and frozen before claim, once per offer\n(including resume). Invalid policies decline the offer. Rules never\nchange the wire or native launch."
+      "description": "Per-task tool authorization, decided by this Host for every runtime:\n`all` (default) adds no gate of the SDK and emits a `tool-reminder` event for each\nhigh-risk call; `auto` asks the user through the task's approval path\nbefore a high-risk call runs and is declined before claim on a runtime\nwithout `toolAuthorizationAuto`. `byRuntime` overrides the mode for one\nruntime id. `rules` move single calls across the ask boundary and apply\nto every runtime. A config file and an embedded Host supply the same\nobject; it is validated, copied and frozen before claim, once per offer\n(including resume). Invalid policies decline the offer. Rules never\nchange the wire or native launch."
+    },
+    "runWithoutAsking": {
+      "type": "boolean",
+      "x-byok-embeddedAlternative": "function",
+      "description": "Whether the user on this device lets agents run without asking. Default\nfalse: the user's own rules for each agent decide, and what an agent would\nask is refused at once. An embedding product may give a function; the\ndaemon reads it once for each offer, and only `true` counts. Each\n`Daemon.status()` reports the present value. Nothing on the\nwire or on the control socket can change it. It does not cover the commands\nof Pi, which `toolAuthorization` decides."
     },
     "localToolApproval": {
       "const": "allow",
@@ -1586,12 +1591,11 @@
     },
     "codexSandbox": {
       "enum": [
-        "danger-full-access",
         "inherit",
         "read-only",
         "workspace-write"
       ],
-      "description": "Codex sandbox for the bundled Codex adapter that `createDaemon` builds,\nas OAR's `OAR_CODEX_SANDBOX`. Default `danger-full-access`. `inherit`\npasses no sandbox override, so the user's own `config.toml` applies.\n`createDaemon` throws a TypeError for any other value.\n`createDaemonWithAdapters` rejects this key, even when undefined.\nConfigure the injected CodexAdapter with its own sandbox option."
+      "description": "Codex sandbox for the bundled Codex adapter that `createDaemon` builds,\nover the user's own `config.toml`. Without it the user's sandbox applies,\nor `workspace-write` on the working folder if they chose none. `inherit`\nnever adds a sandbox. Only `runWithoutAsking` turns the sandbox off.\n`createDaemon` throws a TypeError for any other value.\n`createDaemonWithAdapters` rejects this key, even when undefined.\nConfigure the injected CodexAdapter with its own sandbox option."
     },
     "mcpToolsets": {
       "type": "object",

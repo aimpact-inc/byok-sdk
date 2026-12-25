@@ -118,17 +118,43 @@ validation errors include Base URLs or credential values.
   façade over the cloud domain kernel; the daemon remains the execution
   authority in this security model (the SaaS only ever proposes).
 - **The user's own agent is the guardrail. The SDK adds no second layer.**
-  The SDK bridges the Host to the user's own local agents. Sessions run YOLO
-  in the user-specified workspace
-  ([ADR-037](adr/ADR-0037-minimal-guardrails.md)): Claude
-  starts with `--dangerously-skip-permissions`, Codex with
-  `approvalPolicy: never`, and Pi pre-trusts the session cwd. The agent's own
-  configuration applies: Claude's `~/.claude` settings, deny rules, sandbox,
-  MCP servers and hooks; Codex's `config.toml`; Pi's agentDir, extensions and
-  skills. Codex runs with sandbox `danger-full-access` unless
-  `DaemonConfig.codexSandbox` selects `read-only`, `workspace-write`, or
-  `inherit` (the user's `config.toml` applies). An approval gate in an
-  unattended session is a hang, not safety. The offer carries no permission
+  The SDK bridges the Host to the user's own local agents
+  ([ADR-037](adr/ADR-0037-minimal-guardrails.md)). The agent's own
+  configuration applies: Claude's `~/.claude` settings, allow, ask and deny
+  rules, sandbox, MCP servers and hooks; Codex's `config.toml` with its approval
+  policy and sandbox; Pi's agentDir, extensions and skills. Nobody can answer in
+  an unattended session, so what an agent would ask is refused at once and the
+  turn goes on. The device adds only what the user has already given on it:
+  writes in the working folder and in folders shared for writing, reads of the Agent home and the shared folders,
+  web pages, and the MCP servers of the device.
+- **Settings in an Agent home are not the user's rules.** Several agents can use
+  one Agent home, and a file of one can make the next one run commands outside
+  of every sandbox. With the setting below on or off, and in a read-only turn,
+  Claude therefore loads no `.claude/` settings, hooks or `.mcp.json` of the home,
+  and Codex no `.codex/` configuration, hooks or rules of it. Codex also no longer
+  writes trust for the home into the user's `config.toml`; an entry that is there
+  from before has no effect in the home. Every task of the daemon runs in an Agent home.
+  Limits: Pi trusts its session folder (ADR-037, D8), so an extension that another
+  agent writes to `.pi/extensions` of the home runs at the next Pi turn, unless
+  the Host sets `runtimes.pi.agentUserContext: 'excluded'`; #3559 decides about
+  Pi. The SDK has no option of agy for this, and has not measured what the main
+  chat of agy on macOS loads. OpenCode loads `opencode.json`, `opencode.jsonc` and
+  `.opencode/` (agents, commands, plugins, tools) of the folder. Grok loads
+  `.grok/config.toml` of a folder that the user trusts in Grok; the SDK grants no
+  trust. Both run only with the setting below on. dsh reads only text and skills
+  from the folder.
+- **Only the user of the device lets agents run without asking.**
+  `DaemonConfig.runWithoutAsking` is off by default. With it on, Claude starts
+  with `--dangerously-skip-permissions`, Codex with `approvalPolicy: never` and
+  `danger-full-access`, Grok with `--always-approve` and dsh without a sandbox;
+  agy, Grok and OpenCode run only then. The value comes from the config file or from a function of
+  the embedding product. No offer field, no method on the control socket and no
+  `resolveOfferOptions` result can set it, because a Host or a process of the
+  agent could reach those. A read-only turn (the main chat of a Bot) is the same
+  in both positions. Claude refuses there each tool that the SDK neither names nor
+  denies, for example `RemoteTrigger` or `CronCreate`; it ran them before, and they
+  do not only read. The setting does not cover Pi: `toolAuthorization` decides
+  about its commands (#3559). The offer carries no permission
   policy; an adapter still refuses an offer field it cannot honor (for
   example `limits.maxTokens`) instead of dropping it.
 - **The SDK keeps a gate only for an invariant it owns and the agent cannot
@@ -1238,10 +1264,25 @@ The #654 design gives the digest rules for sealed categories (§9.3).
   chain, so an idle device waits for its next sealed task or start. Stated
   in full above ([Scope shred](#scope-shred)).
 - **Agents run with the daemon user's full filesystem and network access.**
-  Sessions run YOLO (ADR-037). Claude and Pi have no SDK-applied sandbox;
-  Codex uses `danger-full-access` unless `DaemonConfig.codexSandbox` selects
-  another mode or `inherit`. Any further restriction comes from the user's own
+  Claude and Pi have no SDK-applied sandbox (ADR-037). Codex has the sandbox of
+  the user, or `workspace-write` if they chose none, and none at all with
+  `DaemonConfig.runWithoutAsking` on. Claude's permission rules decide which
+  calls run, not what a command that runs can reach. Any further restriction comes from the user's own
   agent configuration or from an OS boundary the Host supplies.
+- **On a second account the user's own rules are missing.** A managed account
+  has its own configuration folder (`accounts/<runtime>/<id>/home`), which starts
+  empty. A task with `target.account` therefore meets none of the allow, ask and
+  deny rules, hooks or sandbox settings that the user wrote for the default sign-in.
+- **Under `toolAuthorization: 'auto'` the server counts as a person.** A wire
+  `task.approve` approves a waiting call, and Claude then skips the question that
+  it would ask about that call. The SDK cannot tell whether a person was behind
+  it. The user's deny and ask rules still hold.
+- **The scratch root can lie below the system `/tmp`.** With a long `storeDir` it
+  is `/tmp/byok-scratch-<hash>` (macOS: `/private/tmp/...`). A user who chose
+  Codex `workspace-write` without `exclude_slash_tmp` keeps `/tmp` writable, so
+  a command of one task can reach the scratch files of another there. The
+  `workspace-write` that the SDK chooses closes `/tmp`; only the temporary
+  directory of the task itself stays writable.
 - **Automated test coverage of the control socket's own file-mode bits is
   thinner than the tmpdir-fallback case.** `control-server.test.ts` has an
   explicit numeric-mode assertion (`0o700`) only for the tmpdir long-path
@@ -1272,12 +1313,21 @@ None of the three bundled runtimes give this SDK a verified kernel-level
 sandbox to rely on as a hard boundary, and the SDK applies none
 ([ADR-037](adr/ADR-0037-minimal-guardrails.md)):
 
-- **claude** starts with `--dangerously-skip-permissions`. Any sandbox, deny
-  rule or hook comes from the user's own `~/.claude` configuration.
-- **codex** uses app-server with `approvalPolicy: never` and sandbox
-  `danger-full-access` by default. `DaemonConfig.codexSandbox` can select
-  `read-only` or `workspace-write`, or `inherit` so the user's `config.toml`
-  applies. That sandbox is Codex's own mechanism, not one this SDK verifies.
+- **claude** starts in `acceptEdits` mode, or with
+  `--dangerously-skip-permissions` while the user lets agents run without asking.
+  Any sandbox, deny rule or hook comes from the user's own `~/.claude`
+  configuration.
+- **codex** uses app-server with the approval policy and sandbox of the user's
+  `config.toml`, or `workspace-write` if it names no sandbox. With
+  `DaemonConfig.runWithoutAsking` on it uses `approvalPolicy: never` and
+  `danger-full-access`. `DaemonConfig.codexSandbox` can select `read-only` or
+  `workspace-write`, or `inherit` to add no sandbox. That sandbox is Codex's own
+  mechanism, not one this SDK verifies. On Windows Codex has none without
+  `windows.sandbox` in the user's configuration, so it would ask before each
+  command. With `runWithoutAsking` off the SDK then chooses `unelevated`. That
+  keeps writes inside the working folder, but it does not keep a command from
+  the network. `inherit` adds no such value, except for a task with shared
+  folders, which always gets `workspace-write`.
 - **pi** pre-trusts the session cwd and loads the user's extensions and
   skills. It has no sandbox.
 

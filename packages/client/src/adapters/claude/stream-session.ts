@@ -56,7 +56,7 @@ export interface ClaudeStreamSessionOptions extends ClaudeExecutionOptions {
   /** Single 0600 settings file path to merge with any `--settings` JSON OAR supplies. */
   readonly settings?: {
     readonly path: string;
-    readonly userContext?: Record<string, unknown>;
+    readonly values: Readonly<Record<string, unknown>>;
   };
   /** The kernel's retention limit: past it the oldest native payloads are elided. */
   readonly maxRetainedBytes: number;
@@ -120,7 +120,7 @@ function prepareClaudeArgs(args: readonly string[], settings: ClaudeStreamSessio
     merged.push(arg);
   }
   if (settings !== undefined) {
-    writeFileSync(settings.path, JSON.stringify({ ...settings.userContext, ...oarSettings }), { mode: 0o600 });
+    writeFileSync(settings.path, JSON.stringify({ ...settings.values, ...oarSettings }), { mode: 0o600 });
     merged.push('--settings', settings.path);
   } else if (oarSettings !== undefined) {
     merged.push('--settings', JSON.stringify(oarSettings));

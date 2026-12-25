@@ -126,7 +126,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
 
   function offer(taskId: string, agentId: string, options: {
     reader?: boolean;
-    coordinator?: true;
+    coordinator?: boolean;
     sessionRef?: string;
     agentMemory?: 'none';
     profileRevision?: string;
@@ -371,7 +371,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       for (const folder of [plain, repo, path.join(nested, 'packages'), uploads]) await fs.mkdir(folder, { recursive: true });
       const git = gitRepository(repo);
       gitRepository(nested);
-      await start({ resolveOfferOptions: () => ({ resourceFolders: [
+      await start({ runWithoutAsking: true, resolveOfferOptions: () => ({ resourceFolders: [
         { path: plain, access: 'write' }, { path: repo, access: 'write' },
         { path: path.join(nested, 'packages'), access: 'write' }, { path: uploads, access: 'read' },
       ] }) }, undefined, [agy]);
@@ -418,7 +418,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       for (const { path: folder } of Object.values(folders)) await fs.mkdir(folder);
       gitRepository(folders.a.path);
       gitRepository(folders.b.path);
-      const harness = await start({ resolveOfferOptions: () => ({ resourceFolders: current.map(key => folders[key]) }) },
+      const harness = await start({ runWithoutAsking: true, resolveOfferOptions: () => ({ resourceFolders: current.map(key => folders[key]) }) },
         undefined, [agy]);
       offer('agy-first', agent.agentId, { reader: true, runtime: 'agy' });
       await claimed('agy-first');
@@ -514,12 +514,36 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     expect(mcpToolsetTools?.reader?.tools.map(tool => tool.name)).toEqual(['echo']);
   });
 
-  it('runs a prompt-only coordinator offer without disabling native writes', async () => {
+  it('reads the consent of the user for each offer, and a coordinator never gets it', async () => {
+    let consent = true;
+    const harness = await start({ runWithoutAsking: () => consent });
+    offer('consent-on', 'one', { reader: true });
+    await claimed('consent-on');
+    offer('consent-coordinator', 'two', { coordinator: true });
+    await claimed('consent-coordinator');
+    expect(harness.daemon.status().runWithoutAsking).toBe(true);
+    consent = false;
+    expect(harness.daemon.status().runWithoutAsking).toBe(false);
+    offer('consent-off', 'three', { reader: true });
+    await claimed('consent-off');
+    expect(harness.pi.startCalls.map(call => call.ctx.withoutAsking)).toEqual([true, undefined, undefined]);
+  });
+
+  it('declines agy before the claim without the consent of the user, a prompt-only coordinator too, and runs it with that consent', async () => {
     const agy = new StubRuntimeAdapter('agy');
     Object.defineProperty(agy, 'descriptor', {
       value: freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator: 'prompt-only' }),
     });
-    await start({}, undefined, [agy]);
+    let consent = false;
+    await start({ runWithoutAsking: () => consent }, undefined, [agy]);
+    offer('agy-off', 'bounded', { reader: true, runtime: 'agy' });
+    offer('agy-prompt-only-off', 'coordinator', { runtime: 'agy', coordinator: true });
+    for (const taskId of ['agy-off', 'agy-prompt-only-off']) {
+      expect(await declined(taskId)).toMatchObject({ retryable: false, code: 'tool_authorization_unsupported' });
+      expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === taskId)).toBe(false);
+    }
+    expect(agy.startCalls).toHaveLength(0);
+    consent = true;
     offer('agy-prompt-only', 'coordinator', { runtime: 'agy', coordinator: true });
     await claimed('agy-prompt-only');
     expect(agy.startCalls[0]!.ctx.disableNativeWriteTools).toBeUndefined();
@@ -938,6 +962,68 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
       task: { sessionRef },
       ctx: { workspaceDir: path.join(home, '.byok', 'runs', 'native-first') },
     });
+  });
+
+  // Codex keeps its sandbox in the session, so a session goes on only under the choice of the user that it began with.
+  it.each([
+    ['a session that ran without asking, once the user turned that off', 'codex', { first: true, then: false }, 'declines'],
+    ['a session under the rules of the user, once they let agents run without asking', 'codex', { first: false, then: true }, 'declines'],
+    ['a session of an older release, which always ran without asking', 'codex', { first: false, then: false, oldRecord: true }, 'declines'],
+    ['a session of an older release while the user lets agents run without asking', 'codex', { first: false, then: true, oldRecord: true }, 'declines'],
+    ['a session whose choice did not change', 'codex', { first: false, then: false }, 'resumes'],
+    ['a main chat, which is read-only either way', 'codex', { first: true, then: false, coordinator: true }, 'resumes'],
+    ['a Pi session', 'pi', { first: true, then: false }, 'resumes'],
+  ] as const)('%s', async (_name, runtime, turn, outcome) => {
+    const { first, then, coordinator, oldRecord } = { coordinator: false, oldRecord: false, ...turn };
+    const codex = new StubRuntimeAdapter('codex');
+    Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, coordinator: 'tools-off' }) });
+    let consent: boolean = first;
+    const harness = await start({ runWithoutAsking: () => consent }, undefined, [codex]);
+    const adapter = runtime === 'pi' ? harness.pi : codex;
+    const home = await harness.home('choice');
+    offer('choice-first', 'choice', { runtime, coordinator });
+    await claimed('choice-first');
+    const sessionRef = adapter.sessions[0]!.sessionRef;
+    adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await server.waitFor(entry => entry.type === 'task.complete' && entry.task_id === 'choice-first');
+    await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, 'the first task to release');
+    if (oldRecord) {
+      const ledgers = path.join(home, '.byok', 'runtime-sessions');
+      for (const name of await fs.readdir(ledgers)) {
+        const file = path.join(ledgers, name);
+        await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replaceAll(',"withoutAsking":false', ''));
+      }
+    }
+    consent = then;
+
+    offer('choice-resumed', 'choice', { runtime, coordinator, sessionRef });
+    if (outcome === 'resumes') await claimed('choice-resumed');
+    else {
+      expect(await declined('choice-resumed')).toMatchObject({ code: 'reader_session_unavailable', retryable: false });
+      expect(server.received.some(entry => entry.type === 'task.claim' && entry.task_id === 'choice-resumed')).toBe(false);
+    }
+    expect(adapter.startCalls).toHaveLength(outcome === 'resumes' ? 2 : 1);
+  });
+
+  it('keeps the choice of a session over a read-only turn in it', async () => {
+    const codex = new StubRuntimeAdapter('codex');
+    Object.defineProperty(codex, 'descriptor', { value: freezeRuntimeAdapterDescriptor({ ...codex.descriptor, coordinator: 'tools-off' }) });
+    const harness = await start({ runWithoutAsking: () => true }, undefined, [codex]);
+    offer('kept-first', 'kept', { runtime: 'codex' });
+    await claimed('kept-first');
+    const sessionRef = codex.sessions[0]!.sessionRef;
+    for (const [index, taskId, coordinator] of [[0, 'kept-first', false], [1, 'kept-read-only', true]] as const) {
+      if (index > 0) {
+        offer(taskId, 'kept', { runtime: 'codex', coordinator, sessionRef });
+        await claimed(taskId);
+      }
+      codex.sessions[index]!.emit({ type: 'turn_end' });
+      await server.waitFor(entry => entry.type === 'task.complete' && entry.task_id === taskId);
+      await waitUntil(() => harness.daemon.status().agentHomeExecution.activeAttempts === 0, `${taskId} to release`);
+    }
+    offer('kept-writer', 'kept', { runtime: 'codex', sessionRef });
+    await claimed('kept-writer');
+    expect(codex.startCalls.map(call => call.ctx.withoutAsking)).toEqual([true, undefined, true]);
   });
 
   it('declines reuse on a different runtime before starting it', async () => {

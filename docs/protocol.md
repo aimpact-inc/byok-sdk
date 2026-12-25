@@ -2538,7 +2538,7 @@ other known code.
 | **Agent home** | |
 | `agent_home_writer_busy` | The Agent home already has a writer Attempt, or its lease or initialization conflicts |
 | `agent_home_reader_busy` | The Agent home cannot admit another memory-reader Attempt |
-| `reader_session_unavailable` | A memory-reader resume cannot use its recorded handoff or run directory. The decline is non-retryable. |
+| `reader_session_unavailable` | A resume cannot use its recorded session: the handoff or run directory of a memory reader is gone, or the user has since changed whether agents run without asking (`DaemonConfig.runWithoutAsking`; a writer gets this one too). The decline is non-retryable; start the session fresh. |
 | **Sealed task input** (§2.5; plaintext branch only, `reason` is the code) | |
 | `sealed_key_unavailable` | The device holds no usable scope key, or cannot seal its output |
 | `sealed_open_failed` | The sealed offer or steer did not open |
@@ -2557,7 +2557,7 @@ other known code.
 | `preparation_store_unavailable` | The device's input-preparation store could not be opened |
 | `agent_memory_commit_unavailable` | The device cannot honor `agentMemoryCommit`: no strict memory backend, or the durable lane |
 | `agent_memory_unavailable` | The device does not admit, or could not bind, the Agent memory tools |
-| `tool_authorization_unsupported` | The runtime cannot gate tool calls before they run |
+| `tool_authorization_unsupported` | The runtime cannot gate tool calls before they run, or it can run a call that the user's own rules do not allow (agy, Grok, OpenCode) and the user has not let agents run without asking |
 | `file_scope_conflicts_with_all` | A file-scope policy applies only to auto tasks |
 | `file_scope_unsupported` | The device cannot enforce a file scope on this platform |
 | **Prepared offers** (`PREPARED_OFFER_DECLINE_CODES`, `input-preparation.ts`; each is terminal for the offer) | |
@@ -4071,10 +4071,12 @@ closing this out.
 v2 removed `PermissionPolicy` (`permission.ts`): there is no offered mode,
 `allowTools`/`denyTools`, `network` or `workspaceRoot` any more
 ([ADR-037](adr/ADR-0037-minimal-guardrails.md)). Sessions run
-YOLO in the Agent home (since wire v4, the only task cwd). Each local agent applies its own
+in the Agent home (since wire v4, the only task cwd). Each local agent applies its own
 guardrails and the user's own configuration: Claude `~/.claude`, Codex
-`config.toml` (sandbox per `DaemonConfig.codexSandbox`), Pi agentDir and
-extensions.
+`config.toml`, Pi agentDir and extensions. What an agent would ask is refused at
+once. Only the user of the device can let agents run without asking
+(`DaemonConfig.runWithoutAsking`): no wire field sets it, and an offer that
+carries one is not valid.
 
 **Rule: a runtime that cannot honor a field it was offered MUST refuse it —
 decline the offer, refuse to start — never silently drop or approximate it.**
@@ -4092,7 +4094,7 @@ real binary observations from fixture proofs and still-unverified behavior.
 |---|---|---|---|
 | `resume` | yes | yes | yes |
 | `steer` (mid-turn injection) | yes | no — stdin injection is not implemented as steering | yes — app-server turn/steer; actual text consumption remains unverified |
-| launch permission | pre-trusted session cwd; user's agentDir, extensions and skills load | `--dangerously-skip-permissions`; user's `~/.claude` applies | `approvalPolicy: never`; sandbox per `codexSandbox` (default `danger-full-access`) |
+| launch permission | pre-trusted session cwd; user's agentDir, extensions and skills load | `acceptEdits`, and what would be asked is refused; user's `~/.claude` applies. With `runWithoutAsking`: `--dangerously-skip-permissions` | user's `config.toml`, or `workspace-write` if it names no sandbox. With `runWithoutAsking`: `approvalPolicy: never` and `danger-full-access` |
 | task-scoped host MCP toolsets | supported — daemon `tools/list` observation | supported — task `--mcp-config`, user MCP config also loads | supported — `thread/start` config `mcp_servers`, user `config.toml` also applies |
 | `approvalInteractive` | no | no | no |
 | `usage` fields filled | provider cost counters plus estimated context occupancy/window | provider input/cache/output and modelUsage window | cumulative cost deltas plus last occupancy/window |

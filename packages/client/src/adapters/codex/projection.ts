@@ -368,10 +368,12 @@ export class CodexProjection {
         : item.type === 'fileChange'
           ? { changes, status: item.status }
           : { query: item.query, status: item.status };
+    // Codex says that a call was refused, so nothing ran and no file changed. Any other result keeps an unknown outcome.
+    const declined = item.status === 'declined';
     const events: AgentEvent[] = [
-      { type: 'tool_result', tool, toolCallId, output, ...identity },
+      { type: 'tool_result', tool, toolCallId, output, ...(declined ? { isError: true } : {}), ...identity },
     ];
-    if (item.type === 'fileChange')
+    if (item.type === 'fileChange' && !declined)
       for (const change of changes) {
         const row = record(change);
         if (typeof row?.path !== 'string' || row.kind === 'delete') continue;
