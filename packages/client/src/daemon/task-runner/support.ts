@@ -234,6 +234,8 @@ export interface ActiveTask {
   /** Frozen result contract built once when the offer is read (T54). */
   resultContract?: ResultContract;
   messageOutbox?: AgentMessageOutbox;
+  /** Retained when outbox accepted a disposition before `message_decided` persisted. */
+  acceptedMessageDisposition?: string | null;
   resultReplyFailure?: ResultReplyFailure;
   messageRetryTimer?: ReturnType<typeof setTimeout>;
 }

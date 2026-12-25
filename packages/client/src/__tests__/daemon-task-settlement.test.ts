@@ -7,8 +7,9 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { createEnvelope, encodeEnvelope, HOST_MCP_TASK_CONTEXT_CAPABILITY } from '@byok-sdk/protocol';
+import { createEnvelope, encodeEnvelope, HOST_MCP_TASK_CONTEXT_CAPABILITY, isSealedTaskPlainOutput } from '@byok-sdk/protocol';
 import { createDaemonWithAdapters, type Daemon, type DaemonOverrides } from '../daemon/create-daemon';
+import { createDeviceOffer, encodePersistedDeviceExecution } from '../daemon/task-runner/host';
 import { DaemonTaskUnknownError, TaskSettlementRegistry, hasTaskCancellation, type DaemonTaskSettlement } from '../daemon/task-settlement';
 import { LocalStorageEmergencyError } from '../daemon/retention/pressure';
 import { SqliteLocalTaskJournal, JOURNAL_DB_FILENAME, DEFAULT_JOURNAL_BUSY_TIMEOUT_MS } from '../daemon/journal/sqlite-journal';
@@ -870,6 +871,106 @@ describe('Daemon.whenTaskSettled', () => {
       const recovered = await server.waitFor((e) => e.task_id === taskId && ['task.cancelled', 'task.fail', 'task.complete'].includes(e.type));
       expect(recovered.type).toBe('task.cancelled');
       expect(recovered.payload).toMatchObject({ reason: 'operator persisted cancel' });
+      expect(adapter2.startCalls).toHaveLength(0);
+    });
+
+    it('D5B-108: restart recovery seals or closes persisted endings under task-output sealing without leaking plaintext reasons', async () => {
+      const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-d5b-sealed-recover-'));
+      const adapter1 = new StubRuntimeAdapter();
+      const d1 = build(adapter1, storeDir);
+      const paired = await d1.pair('pairing-code');
+      await d1.stop();
+      daemon = undefined;
+
+      const deviceRecord = JSON.parse(await fs.readFile(path.join(storeDir, 'device.json'), 'utf8')) as {
+        tenantId: string;
+        deviceId: string;
+      };
+      const journal = new SqliteLocalTaskJournal({ storeDir });
+      const identity = { tenantId: deviceRecord.tenantId, productId: 'test-product-settlement', deviceId: paired.deviceId };
+      const now = new Date().toISOString();
+      const sealing = { scopeId: 'scope-secret', epoch: 1, categories: ['task-output'] as Array<'task-output'> };
+      const agentRef = freshTestAgentRef();
+      const failedTaskId = 'task-d5b-sealed-fail';
+      const cancelledTaskId = 'task-d5b-sealed-cancel';
+      try {
+        for (const [seq, taskId] of [[1, failedTaskId], [2, cancelledTaskId]] as const) {
+          const sealedOffer = createEnvelope('task.offer', {
+            target: { lane: 'auto' },
+            agentRef,
+            instruction: 'work',
+            sealing,
+            ...FRESH_OFFER,
+          }, { taskId, seq });
+          const offerBytes = encodeEnvelope(sealedOffer);
+          await journal.appendEnvelope({
+            identity,
+            envelopeId: sealedOffer.id,
+            taskId,
+            seq,
+            bytes: offerBytes,
+            bytesHash: journalHash(offerBytes),
+            receivedAt: now,
+            opensTask: true,
+          });
+          await journal.recordAdmission({
+            taskId,
+            admitted: true,
+            claimedRuntime: 'pi',
+            decidedAt: now,
+          });
+        }
+        await journal.recordDeviceExecution(
+          failedTaskId,
+          encodePersistedDeviceExecution({
+            offer: createDeviceOffer(failedTaskId, { sealsInput: false, sealsOutput: true }),
+            phase: {
+              phase: 'ending',
+              executor: 'pi',
+              report: { kind: 'failed', reason: 'SECRET_SENSITIVE_FAILURE_REASON', retryable: false },
+              sealed: true,
+              open: 'answer',
+            },
+            said: null,
+          }),
+          now,
+        );
+        await journal.recordDeviceExecution(
+          cancelledTaskId,
+          encodePersistedDeviceExecution(
+            {
+              offer: createDeviceOffer(cancelledTaskId, { sealsInput: false, sealsOutput: true }),
+              phase: {
+                phase: 'ending',
+                executor: 'pi',
+                report: { kind: 'cancelled' },
+                sealed: false,
+                open: 'answer',
+              },
+              said: null,
+            },
+            { cancelReason: 'SECRET_SENSITIVE_CANCEL_REASON' },
+          ),
+          now,
+        );
+      } finally {
+        await journal.close();
+      }
+
+      const adapter2 = new StubRuntimeAdapter();
+      const d2 = build(adapter2, storeDir);
+      await d2.start();
+      const recoveredFail = await server.waitFor((e) => e.task_id === failedTaskId && ['task.fail', 'task.cancelled', 'task.complete'].includes(e.type));
+      const recoveredCancel = await server.waitFor((e) => e.task_id === cancelledTaskId && ['task.fail', 'task.cancelled', 'task.complete'].includes(e.type));
+
+      expect(JSON.stringify(recoveredFail)).not.toContain('SECRET_SENSITIVE_FAILURE_REASON');
+      expect(JSON.stringify(recoveredCancel)).not.toContain('SECRET_SENSITIVE_CANCEL_REASON');
+      expect(recoveredFail.type).toBe('task.fail');
+      expect(recoveredFail.payload).toMatchObject({ reason: 'sealed_key_unavailable', retryable: false });
+      expect(isSealedTaskPlainOutput(recoveredFail.type, recoveredFail.payload as Record<string, unknown>, ['task-output'])).toBe(true);
+      expect(recoveredCancel.type).toBe('task.cancelled');
+      expect((recoveredCancel.payload as { reason?: unknown }).reason).toBeUndefined();
+      expect(isSealedTaskPlainOutput(recoveredCancel.type, recoveredCancel.payload as Record<string, unknown>, ['task-output'])).toBe(true);
       expect(adapter2.startCalls).toHaveLength(0);
     });
   });

@@ -64,52 +64,85 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
       throw error;
     }
 
-    ctx.deps.approvalRegistry.register(
-      {
-        approvalId,
-        taskId,
-        kind: request.kind,
-        summary: request.summary,
-        createdAt: new Date().toISOString(),
-      },
-      (decision: ApprovalDecision, reason: string | undefined, origin: ApprovalOrigin) => {
-        if (decision === 'reject' && origin !== 'fail-closed') {
-          request.terminatesOnDeny = true;
+    const pendingApproval = {
+      approvalId,
+      taskId,
+      kind: request.kind,
+      summary: request.summary,
+      createdAt: new Date().toISOString(),
+    };
+    const restoreIfStillWaiting = (): void => {
+      if (host.approvalRequest(approvalId) !== request) return;
+      request.terminatesOnDeny = false;
+      request.skipInterruptOnReject = false;
+      ctx.deps.approvalRegistry.register(pendingApproval, onResolve);
+    };
+    const onResolve = (decision: ApprovalDecision, reason: string | undefined, origin: ApprovalOrigin): void => {
+      if (decision === 'reject' && origin !== 'fail-closed') {
+        request.terminatesOnDeny = true;
+      }
+      const verdict: DeviceVerdict = decision === 'approve'
+        ? { kind: 'allow' }
+        : { kind: 'deny', reason: reason ?? '' };
+      const input = origin === 'wire'
+        ? ({ kind: 'host_decided' as const, approval: approvalId, verdict })
+        : ({ kind: 'device_decided' as const, approval: approvalId, verdict });
+      const onDecisionDispatch = request.onDecisionDispatch;
+      request.onDecisionDispatch = undefined;
+      const onTerminalDispatch = request.onTerminalDispatch;
+      request.onTerminalDispatch = undefined;
+
+      // A task-terminal reject continues into terminal barrier effects, so it
+      // enters through the mailbox; every other decision stays synchronous on
+      // an idle mailbox when persist is sync so throwing callbacks reach callers.
+      if (decision === 'reject' && request.kind === 'task-terminal' && request.terminatesOnDeny === true) {
+        const dispatched = host.dispatch(taskId, input).catch((error: unknown) => {
+          restoreIfStillWaiting();
+          throw error;
+        });
+        if (onTerminalDispatch !== undefined) {
+          const receipt = dispatched.then(async () => {
+            // Return a wrapper object so `runInMailbox` does not await `terminalReceipt`
+            // while holding the mailbox ahead of `worker_stopped` -> `release_workspace`.
+            const { terminalReceipt } = await host.runInMailbox(taskId, async () => ({
+              terminalReceipt: host.terminalReceipt(taskId),
+            }));
+            return terminalReceipt === undefined ? true : terminalReceipt;
+          });
+          trackFinalization(ctx, taskId, receipt);
+          onTerminalDispatch(receipt);
+        } else if (onDecisionDispatch !== undefined) {
+          onDecisionDispatch(dispatched);
+        } else {
+          void dispatched.catch((error: unknown) => {
+            console.error('[byok/client] approval rejection persistence failed; entry restored for retry', error);
+          });
         }
-        const verdict: DeviceVerdict = decision === 'approve'
-          ? { kind: 'allow' }
-          : { kind: 'deny', reason: reason ?? '' };
-        const input = origin === 'wire'
-          ? ({ kind: 'host_decided' as const, approval: approvalId, verdict })
-          : ({ kind: 'device_decided' as const, approval: approvalId, verdict });
-        // A task-terminal reject continues into terminal barrier effects, so it
-        // enters through the mailbox; every other decision stays synchronous on
-        // an idle mailbox so a throwing dispatch callback reaches the caller.
-        if (decision === 'reject' && request.kind === 'task-terminal' && request.terminatesOnDeny === true) {
-          const dispatched = host.dispatchOrReject(taskId, input);
-          if (request.onTerminalDispatch !== undefined) {
-            const onDispatch = request.onTerminalDispatch;
-            request.onTerminalDispatch = undefined;
-            const receipt = dispatched.then(async () => {
-              // Return a wrapper object so `runInMailbox` does not await `terminalReceipt`
-              // while holding the mailbox ahead of `worker_stopped` -> `release_workspace`.
-              const { terminalReceipt } = await host.runInMailbox(taskId, async () => ({
-                terminalReceipt: host.terminalReceipt(taskId),
-              }));
-              return terminalReceipt === undefined ? true : terminalReceipt;
-            });
-            trackFinalization(ctx, taskId, receipt);
-            onDispatch(receipt);
-          }
-          return;
+        return;
+      }
+      if (!host.isDraining(taskId) && !host.hasAsyncPersist()) {
+        try {
+          const result = host.dispatchSync(taskId, input);
+          onDecisionDispatch?.(Promise.resolve(result));
+        } catch (error) {
+          restoreIfStillWaiting();
+          throw error;
         }
-        if (!host.isDraining(taskId) && !host.hasAsyncPersist()) {
-          host.dispatchSync(taskId, input);
-          return;
-        }
-        void host.dispatchOrReject(taskId, input);
-      },
-    );
+        return;
+      }
+      const dispatched = host.dispatch(taskId, input).catch((error: unknown) => {
+        restoreIfStillWaiting();
+        throw error;
+      });
+      if (onDecisionDispatch !== undefined) {
+        onDecisionDispatch(dispatched);
+      } else {
+        void dispatched.catch((error: unknown) => {
+          console.error('[byok/client] approval decision persistence failed; entry restored for retry', error);
+        });
+      }
+    };
+    ctx.deps.approvalRegistry.register(pendingApproval, onResolve);
 
     const timeoutMs = ctx.deps.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
     const timer = setTimeout(() => {
@@ -271,7 +304,17 @@ export async function handleApprove(ctx: TaskRunnerContext, taskId: string, appr
   const active = ctx.tasks.get(taskId);
   if (!active) return;
   if (!pendingMatches(ctx, taskId, approvalId, 'approve')) return;
+  const request = ctx.host.approvalRequest(approvalId);
+  let decisionWaiter: Promise<unknown> | undefined;
+  if (request !== undefined) {
+    const waiter = Promise.withResolvers<unknown>();
+    request.onDecisionDispatch = (dispatched) => {
+      void dispatched.then(waiter.resolve, waiter.reject);
+    };
+    decisionWaiter = waiter.promise;
+  }
   ctx.deps.approvalRegistry.resolve(approvalId, 'approve', undefined, decidedBy);
+  if (decisionWaiter !== undefined) await decisionWaiter;
 }
 
 /**
@@ -317,16 +360,28 @@ export async function handleReject(ctx: TaskRunnerContext, taskId: string, reaso
   const request = host.approvalRequest(approvalId);
   const terminatesTask = request?.kind === 'task-terminal';
   let terminalWaiter: Promise<boolean> | undefined;
-  if (terminatesTask && request !== undefined) {
-    const waiter = Promise.withResolvers<boolean>();
-    request.onTerminalDispatch = (receipt) => {
-      void receipt.then(waiter.resolve, waiter.reject);
-    };
-    terminalWaiter = waiter.promise;
+  let decisionWaiter: Promise<unknown> | undefined;
+  if (request !== undefined) {
+    if (terminatesTask) {
+      const waiter = Promise.withResolvers<boolean>();
+      request.onTerminalDispatch = (receipt) => {
+        void receipt.then(waiter.resolve, waiter.reject);
+      };
+      terminalWaiter = waiter.promise;
+    } else {
+      const waiter = Promise.withResolvers<unknown>();
+      request.onDecisionDispatch = (dispatched) => {
+        void dispatched.then(waiter.resolve, waiter.reject);
+      };
+      decisionWaiter = waiter.promise;
+    }
   }
   ctx.deps.approvalRegistry.resolve(approvalId, 'reject', reason, decidedBy);
-  if (terminalWaiter === undefined) return;
-  await terminalWaiter;
+  if (terminalWaiter !== undefined) {
+    await terminalWaiter;
+    return;
+  }
+  if (decisionWaiter !== undefined) await decisionWaiter;
 }
 
 function pendingMatches(ctx: TaskRunnerContext, taskId: string, approvalId: string, decision: ApprovalDecision): boolean {

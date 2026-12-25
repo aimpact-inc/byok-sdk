@@ -250,10 +250,12 @@ export interface OfferClaimInput
   readonly taskMcpServers: OfferRuntime['taskMcpServers'];
 }
 
-/** Single awaited, retryable cancellation barrier shared across claimed pre-active phases. */
+/** Single awaited, retryable settlement barrier shared across claimed pre-active phases. */
 export interface ClaimedCancelBarrier {
   readonly revokeOutbox: () => Promise<void>;
   readonly retainOwnership: () => void;
+  readonly retainFailureOwnership: (reason: string, retryable: boolean, failure?: TaskFailure) => void;
+  readonly markSettled: () => void;
   readonly sendCancelled: (reason?: string) => void;
   readonly isSent: () => boolean;
 }
@@ -278,7 +280,9 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
   const claimedExecutor = manifest.descriptor.id;
   let outboxRevoked = false;
   let revokingOutbox: Promise<void> | undefined;
-  let claimedCancelSent = false;
+  let claimedTerminalSettled = false;
+  let failureSettlement: { reason: string; retryable: boolean; failure: TaskFailure } | undefined;
+  let scratchReleased = false;
   const revokeOutbox = (): Promise<void> => {
     if (outboxRevoked) return Promise.resolve();
     const pending = ctx.pendingMessageTasks.get(taskId);
@@ -293,13 +297,13 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
     return revokingOutbox;
   };
   const sendCancelled = (reason?: string): void => {
-    if (claimedCancelSent) return;
+    if (claimedTerminalSettled) return;
     ctx.deps.send(createEnvelope('task.cancelled', {
       reason: reason ?? host.offerCancelReason(taskId),
       ...terminalIdentity(claimedExecutor),
       agentRef: agentBinding.resolution.agentRef,
     }, { taskId }));
-    claimedCancelSent = true;
+    claimedTerminalSettled = true;
   };
   const retainOwnership = (): void => {
     if (held.owner !== 'offer' || ctx.startupOwnership.has(taskId)) return;
@@ -308,30 +312,57 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
       runtimeId: pick.descriptor.id,
       dispose: async () => undefined,
       settleAfterDispose: async () => {
-        if (claimedCancelSent) return;
+        if (claimedTerminalSettled) return;
         revokeAgentMessageContext(ctx, taskId);
         revokeAgentResultContext(ctx, taskId);
-        await revokeOutbox();
         const current = host.current(taskId);
-        if (current?.phase.phase === 'ending' && current.phase.open === 'worker_and_answer') {
-          await host.dispatch(taskId, { kind: 'worker_stopped' });
-        } else {
-          sendCancelled();
+        const cancelled = current?.phase.phase === 'ending' && current.phase.report.kind === 'cancelled';
+        if (cancelled || failureSettlement === undefined) {
+          await revokeOutbox();
+          if (current?.phase.phase === 'ending' && current.phase.open === 'worker_and_answer') {
+            await host.dispatch(taskId, { kind: 'worker_stopped' });
+          } else {
+            sendCancelled();
+          }
+          claimedTerminalSettled = true;
+          return;
         }
+        if (current !== undefined && current.phase.phase !== 'ending' && current.phase.phase !== 'ended') {
+          const decision = await host.dispatch(
+            taskId,
+            { kind: 'fail', reason: failureSettlement.reason, retryable: failureSettlement.retryable },
+            { suppressWireSettle: true },
+          );
+          if (decision.decision.decision !== 'commit') return;
+        }
+        await failClaimedAgent(ctx, taskId, failureSettlement.reason, failureSettlement.retryable, {
+          binding: agentBinding,
+          runtimeId: pick.descriptor.id,
+        }, failureSettlement.failure);
+        claimedTerminalSettled = true;
       },
       release: async () => {
         if (held.agentMemoryCommitCopy === true) await settleAgentMemoryCommitCopy(ctx, taskId, agentBinding.lease);
         await agentBinding.lease.release();
         await releasePreparationPin(ctx, taskId);
-        await scratch.release();
+        if (!scratchReleased) {
+          await scratch.release();
+          scratchReleased = true;
+        }
       },
     });
+  };
+  const retainFailureOwnership = (reason: string, retryable: boolean, failure: TaskFailure = DAEMON_TASK_FAILURE): void => {
+    failureSettlement ??= { reason, retryable, failure };
+    retainOwnership();
   };
   const cancelBarrier: ClaimedCancelBarrier = {
     revokeOutbox,
     retainOwnership,
+    retainFailureOwnership,
+    markSettled: () => { claimedTerminalSettled = true; },
     sendCancelled,
-    isSent: () => claimedCancelSent,
+    isSent: () => claimedTerminalSettled,
   };
   const claim: { settlement?: ReturnType<TaskRunnerDeps['awaitClaimSettlement']> } = {};
   host.setSendClaim(taskId, () => {
@@ -479,9 +510,16 @@ async function failBeforeStart(
     cancelBeforeStart(ctx, taskId, cancelBarrier);
     return true;
   }
-  const decision = await ctx.host.dispatch(taskId, { kind: 'fail', reason, retryable }, { suppressWireSettle: true });
-  if (decision.decision.decision !== 'commit') return false;
-  return failClaimedAgent(ctx, taskId, reason, retryable, context, failure);
+  try {
+    const decision = await ctx.host.dispatch(taskId, { kind: 'fail', reason, retryable }, { suppressWireSettle: true });
+    if (decision.decision.decision !== 'commit') return false;
+  } catch {
+    cancelBarrier.retainFailureOwnership(reason, retryable, failure);
+    return false;
+  }
+  const ok = await failClaimedAgent(ctx, taskId, reason, retryable, context, failure);
+  cancelBarrier.markSettled();
+  return ok;
 }
 
 async function claimAccepted(
@@ -504,8 +542,14 @@ async function claimAccepted(
     return false;
   }
   if (settled !== undefined && !signal.aborted) {
-    const accepted = await host.dispatch(taskId, { kind: 'claim_accepted' });
-    return accepted.decision.decision === 'commit' || accepted.execution?.phase.phase === 'starting';
+    try {
+      const accepted = await host.dispatch(taskId, { kind: 'claim_accepted' });
+      return accepted.decision.decision === 'commit' || accepted.execution?.phase.phase === 'starting';
+    } catch (error) {
+      const reason = `claim acceptance persistence failed: ${outboundErrorMessage(error)}`;
+      cancelBarrier.retainFailureOwnership(reason, true, DAEMON_TASK_FAILURE);
+      return false;
+    }
   }
   if (pendingCancelBeforeActive(ctx, taskId) !== undefined) {
     cancelBeforeStart(ctx, taskId, cancelBarrier);

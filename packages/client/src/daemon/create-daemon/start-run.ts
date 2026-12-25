@@ -223,6 +223,10 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       await recordRecoveryFailure(task, 'daemon_interrupted', true);
       return;
     }
+    const sealsOutput = offer.payload.sealing?.categories.includes('task-output') === true;
+    if (sealsOutput && sealedRun.sealedTasks === undefined) {
+      throw new Error('sealed task recovery requires an initialized SealedTasks authority');
+    }
     const envelope = sealedRun.sealedTasks === undefined ? plain : await sealedRun.sealedTasks.sealRecovered(offer, plain);
     const bytes = encodeEnvelope(envelope);
     await activeJournal.recordTerminal({
@@ -237,6 +241,13 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     });
   };
   const recoveredHeldOffers: HeldOffer[] = [];
+  const recoveredSealedEndings: Array<{
+    readonly task: RecoverableTask;
+    readonly offer: Extract<Envelope, { type: 'task.offer' }>;
+    readonly execution: DeviceExecution;
+    readonly report: DeviceReport;
+    readonly persisted: PersistedDeviceExecution | undefined;
+  }> = [];
   const durableCursor = await cursorStore.load(config.serverUrl, record.deviceId) ?? 0;
   const recoveryTasks = await activeJournal.listRecoveryTasks(journalIdentity);
   // Scan every stored envelope before acting on any: a row of another
@@ -287,7 +298,13 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       const finalExec = settled?.decision === 'commit' ? settled.next : execution;
       const report = executionReport(finalExec);
       if (report !== null) {
-        await recordPersistedEndingTerminal(task, offer, finalExec, report, persisted);
+        if (offer.payload.sealing?.categories.includes('task-output') === true) {
+          // Defer until `composeStartLanes` initializes `sealedRun.sealedTasks` so
+          // sealed-output endings always pass through `SealedTasks.sealRecovered`.
+          recoveredSealedEndings.push({ task, offer, execution: finalExec, report, persisted });
+        } else {
+          await recordPersistedEndingTerminal(task, offer, finalExec, report, persisted);
+        }
         continue;
       }
     }
@@ -368,7 +385,8 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
   const agentMemoryBackend = agentMemoryBackendProof(daemonScope).backend;
   return {
     record, activeJournal, activePressureEngine, journalIdentity, resultReplyRecoveryTasks,
-    sealedRun, recoveredHeldOffers, recordRecoveryFailure, harnesses, runtimeUnavailable, runWithoutAsking, blobClient, agentMemoryBackend,
+    sealedRun, recoveredHeldOffers, recoveredSealedEndings, recordRecoveryFailure, recordPersistedEndingTerminal,
+    harnesses, runtimeUnavailable, runWithoutAsking, blobClient, agentMemoryBackend,
   };
 }
 

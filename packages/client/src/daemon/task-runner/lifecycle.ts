@@ -8,19 +8,22 @@ import { SteerUnsupportedError } from '../../types.js';
 import { MAX_TIMER_DELAY_MS } from '../../util/timer-delay.js';
 import { BlobIntegrityError } from '../blob-client.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
-import { DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS, MAX_DURATION_EXCEEDED_REASON_PREFIX } from './constants.js';
+import { MAX_DURATION_EXCEEDED_REASON_PREFIX } from './constants.js';
 import { notifyHomeChanged, type TaskRunnerContext } from './context.js';
 import { decideDevice, type DeviceNotSteered } from './device-machine.js';
-import { closeActiveSession, hasRetryableTerminalFailure, retryTerminalFinalization, settleSemanticTerminal, terminalEffectsHost, trackFinalization } from './finish.js';
+import { activeCancelPlan, hasRetryableTerminalFailure, interruptBounded, retryTerminalFinalization, settleSemanticTerminal, terminalEffectsHost, trackFinalization } from './finish.js';
+import type { HostDispatchResult } from './host.js';
 import { materializeInputImages } from './input-images.js';
 import { revokeAllHostToolsetContexts, revokeHostToolsetContexts } from './mcp-contexts.js';
-import { raceSettleFirst, taskFinalizing, taskTerminalSelected, type ActiveTask } from './support.js';
+import { taskFinalizing, taskTerminalSelected, type ActiveTask } from './support.js';
 import {
   agentTerminalPayload,
   persistAgentTerminalEvidence,
   preparedObservationPayload,
   terminalInferenceUsagePayload,
 } from './terminal-evidence.js';
+
+export { interruptBounded };
 
 export function stopAcceptingOffers(ctx: TaskRunnerContext): void {
   const host = terminalEffectsHost(ctx);
@@ -29,24 +32,6 @@ export function stopAcceptingOffers(ctx: TaskRunnerContext): void {
   ctx.startupOwnership.stopRetry();
   for (const abort of ctx.inFlightBlobAborts.values()) abort.abort();
   notifyHomeChanged(ctx);
-}
-
-export async function interruptBounded(ctx: TaskRunnerContext, active: ActiveTask, drainEvents = true, capMs?: number): Promise<void> {
-  const configuredMs = ctx.deps.shutdownInterruptTimeoutMs ?? DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS;
-  const timeoutMs = capMs === undefined ? configuredMs : Math.min(configuredMs, capMs);
-  const deadline = Date.now() + timeoutMs;
-  if (active.memoryLane?.cancellation === 'await-rpc-abort-or-process-exit') await active.session.interrupt();
-  else await raceSettleFirst(() => active.session.interrupt(), timeoutMs);
-  // Close drains native stdio even if an ACK arrived before final usage, or
-  // the adapter never supplies turn_end. Retain this SAME receipt for finish
-  // to await/retry; a deadline is never proof of disposal.
-  closeActiveSession(active);
-  if (drainEvents) {
-    if (Date.now() < deadline) {
-      await Promise.race([active.eventPump ?? Promise.resolve(),
-        new Promise<void>(resolve => setImmediate(resolve))]);
-    }
-  }
 }
 
 export async function teardownActiveTask(
@@ -190,13 +175,21 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
       return;
     }
     if (phase === 'claiming' || phase === 'starting') {
+      let dispatchResult: HostDispatchResult | undefined;
       try {
-        await host.dispatch(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
+        dispatchResult = await host.dispatch(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
       } finally {
         const nextPhase = host.current(taskId)?.phase.phase;
         if (nextPhase === 'ending' || nextPhase === 'ended') {
           ctx.inFlightBlobAborts.get(taskId)?.abort();
         }
+      }
+      // If `worker_started` committed ahead of this queued cancel and installed
+      // an active terminal intent, await that active cancellation receipt.
+      const activeReceipt = dispatchResult?.terminalReceipt ?? host.terminalReceipt(taskId);
+      if (activeReceipt !== undefined) {
+        await activeReceipt;
+        return;
       }
       if (ctx.startupOwnership.has(taskId) && !ctx.inFlightOffers.has(taskId)) {
         await ctx.startupOwnership.dispose(taskId);
@@ -226,22 +219,7 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
     const receipt = host.dispatchTerminal(
       taskId,
       { kind: 'cancel' },
-      {
-        kind: 'cancelled',
-        cause: 'cancelled',
-        reason,
-        retryable: false,
-        interrupt: async () => {
-          active.blobAbort.abort();
-          await interruptBounded(ctx, active);
-        },
-        prepare: async () => {
-          await persistAgentTerminalEvidence(ctx, active, 'cancelled', reason);
-          return createEnvelope('task.cancelled', {
-            reason, ...terminalInferenceUsagePayload(ctx, active), ...agentTerminalPayload(active),
-          }, { taskId });
-        },
-      },
+      activeCancelPlan(ctx, active, reason),
       { ...(reason === undefined ? {} : { cancelReason: reason }) },
     );
     trackFinalization(ctx, taskId, receipt);

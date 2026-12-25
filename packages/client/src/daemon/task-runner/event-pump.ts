@@ -241,12 +241,28 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
           ...(failureReason === undefined ? {} : { failureReason }),
           ...(outcome.document === undefined ? {} : { document: outcome.document }),
         });
-        const activated = await activateAgentMessage(outbox, active.taskId, active.session.sessionRef,
-          () => canPublishAgentMessage(ctx, active), () => taskMessageSendAttempted(ctx, active.taskId));
-        if (!canPublishAgentMessage(ctx, active)) return;
-        if (activated === undefined) throw new Error('Agent message draft disappeared before activation');
-        sendAgentMessageRecord(ctx, outbox, activated);
-        return;
+        if (active.acceptedMessageDisposition !== undefined) {
+          try {
+            await host.dispatch(active.taskId, {
+              kind: 'message_decided',
+              message: active.acceptedMessageDisposition,
+              accepted: true,
+            });
+          } catch {
+            // Keep completion gate and pending disposition intact for redelivery retry.
+            return;
+          }
+          if (!canPublishAgentMessage(ctx, active) || !taskMessageAccepted(ctx, active.taskId)) return;
+          active.acceptedMessageDisposition = undefined;
+          host.clearMessageCompletion(active.taskId);
+        } else {
+          const activated = await activateAgentMessage(outbox, active.taskId, active.session.sessionRef,
+            () => canPublishAgentMessage(ctx, active), () => taskMessageSendAttempted(ctx, active.taskId));
+          if (!canPublishAgentMessage(ctx, active)) return;
+          if (activated === undefined) throw new Error('Agent message draft disappeared before activation');
+          await sendAgentMessageRecord(ctx, outbox, activated);
+          return;
+        }
       }
     } catch (err) {
       if (outcome.failure !== undefined) throw err; // preserve the runtime-boundary failure projection

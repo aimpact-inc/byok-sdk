@@ -308,6 +308,42 @@ describe('TaskRunner approval host wiring (S5)', () => {
     expect(approvalsOf(hostFor(runner).current(taskId))).toEqual([]);
     forgetHost(runner);
   });
+
+  it('D5B-105: failed host_decided async persist restores registry entry and propagates error so retry succeeds', async () => {
+    const adapter = new StubRuntimeAdapter();
+    const sent: Envelope[] = [];
+    let failOnce = true;
+    const { runner, approvalRegistry } = makeRunner(adapter, sent, {
+      persistExecution: async ({ input }) => {
+        if (input.kind === 'host_decided' && failOnce) {
+          failOnce = false;
+          throw new Error('host_decided persist failed');
+        }
+      },
+    });
+    const taskId = 'task-s5-persist-retry';
+    await runner.handleEnvelope(offerEnvelope(taskId));
+
+    let resolved = false;
+    const outcome = runner.requestApproval(taskId, 'Continue?', undefined, 'tool-authorization').then((value) => {
+      resolved = true;
+      return value;
+    });
+    await vi.waitFor(() => expect(awaitApprovals(sent)).toHaveLength(1));
+    const approvalId = awaitApprovals(sent)[0]!.payload.approvalId;
+
+    await expect(
+      runner.handleEnvelope(createEnvelope('task.approve', { approvalId }, { taskId, seq: 2 })),
+    ).rejects.toThrow('host_decided persist failed');
+    expect(resolved).toBe(false);
+    expect(approvalRegistry.list().map((entry) => entry.approvalId)).toEqual([approvalId]);
+
+    await runner.handleEnvelope(createEnvelope('task.approve', { approvalId }, { taskId, seq: 3 }));
+    await expect(outcome).resolves.toEqual({ approved: true, reason: undefined });
+    expect(approvalRegistry.list()).toEqual([]);
+    expect(approvalsOf(hostFor(runner).current(taskId))).toEqual([]);
+    forgetHost(runner);
+  });
 });
 
 /* ------------------------- host-level FIFO (#1218) ------------------------- */

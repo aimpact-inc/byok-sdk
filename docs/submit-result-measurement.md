@@ -313,9 +313,9 @@ Two objects with the same keys in a different order give different
 A string comparison then reports a wrong mismatch.
 A model can write the keys of C02, C03, and C04 in any order.
 The SDK digest is `sha256(sortedJson(value))`.
-The function is `resultDigest` in `daemon/task-runner/agent-message.ts`.
-The live `staged` tool receipt returns the digest as `contentHash` (no
-`.byok/results/` file is written on disk).
+The function is `resultDigest` in `daemon/task-runner/agent-message.ts`
+(no `.byok/results/` file is written on disk; the live `staged` tool receipt
+returns only `{ state: "staged", receiptId }`, not a content hash).
 The function is not in the public API surface, so the harness must implement it.
 
 1. For a value that is not an object or array, or for `null`, use `JSON.stringify(value)`.
@@ -332,11 +332,9 @@ A document is exact when its digest equals the digest of the target.
 Deep structural JSON equality gives the same answer.
 Compute the digest of each target once, and store it in the manifest.
 Take the document from `task.complete.document` (the sole durable terminal
-document; when no `task.complete.document` is present — e.g. failure,
-cancellation, or missing terminal — do not fall back to spilled event input,
-and classify exact-target as `unobservable` unless a non-spilled live
-`staged` receipt's `contentHash` is compared directly against the target
-digest).
+document; when `task.complete.document` is absent — e.g. failure, cancellation,
+or missing terminal — do not fall back to spilled event input, and classify
+exact-target as `unobservable`).
 Never use `byteCount` for equality.
 The SDK measures it on the JSON in the key order that the model wrote.
 

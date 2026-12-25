@@ -13,7 +13,7 @@ import { activateAgentMessage, sendAgentMessageRecord } from './agent-message.js
 import type { TaskRunnerContext } from './context.js';
 import type { AcceptedOfferPayload } from './deps.js';
 import { pump } from './event-pump.js';
-import { beginTerminal, drainApprovals, failClaimedAgent } from './finish.js';
+import { beginTerminal, drainApprovals, failClaimedAgent, terminalEffectsHost } from './finish.js';
 import { armMaxDurationTimer, interruptBounded } from './lifecycle.js';
 import type { OfferHeld, OfferLimits, OfferManifest, OfferRequest, OfferRuntime, OfferWorkspace } from './offer.js';
 import { pendingCancelBeforeActive, type ActiveTask, type OfferPhaseContext } from './support.js';
@@ -196,14 +196,35 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
       await receipt;
     };
 
-    const host = ctx.host;
+    const host = terminalEffectsHost(ctx);
     const cancelled = pendingCancelBeforeActive(ctx, taskId);
     if (cancelled !== undefined) {
       await teardownCancelledActive(cancelled.reason);
       return;
     }
 
-    host.setSendStart(taskId, () => ctx.deps.send(createEnvelope('task.started', {}, { taskId })));
+    let activeInstalled = false;
+    const installActiveOnce = (): void => {
+      if (activeInstalled) return;
+      activeInstalled = true;
+      ctx.inFlightBlobAborts.delete(taskId);
+      ctx.startupOwnership.transferToActive(taskId);
+      if (ctx.deps.sealedTasks?.isSealed(taskId) !== true) {
+        active.mcpObservations = new TaskMcpObservationIndex(resolvedMcp);
+      }
+      ctx.tasks.set(taskId, active);
+      endMemoryStartWait(ctx, taskId);
+      held.owner = 'active';
+      ctx.pendingMessageTasks.delete(taskId);
+      host.setSendClaimedTerminal(taskId, undefined);
+    };
+
+    host.setSendStart(taskId, () => {
+      ctx.deps.send(createEnvelope('task.started', {}, { taskId }));
+      // Transfer ownership synchronously inside the committed `worker_started`
+      // effect BEFORE any queued `cancel` behind it drains in the mailbox.
+      installActiveOnce();
+    });
     try {
       const started = await host.dispatch(taskId, { kind: 'worker_started' });
       if (started.decision.decision !== 'commit' && started.execution?.phase.phase !== 'running') return;
@@ -215,23 +236,21 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
       host.setSendStart(taskId, undefined);
     }
 
-    const cancelledDuringStart = pendingCancelBeforeActive(ctx, taskId);
-    if (cancelledDuringStart !== undefined) {
-      await teardownCancelledActive(cancelledDuringStart.reason);
-      return;
+    if (!activeInstalled) {
+      const cancelledDuringStart = pendingCancelBeforeActive(ctx, taskId);
+      if (cancelledDuringStart !== undefined) {
+        await teardownCancelledActive(cancelledDuringStart.reason);
+        return;
+      }
+      installActiveOnce();
     }
 
-    ctx.inFlightBlobAborts.delete(taskId);
-    ctx.startupOwnership.transferToActive(taskId);
-    if (ctx.deps.sealedTasks?.isSealed(taskId) !== true) {
-      active.mcpObservations = new TaskMcpObservationIndex(resolvedMcp);
-    }
-    ctx.tasks.set(taskId, active);
-    endMemoryStartWait(ctx, taskId);
-    held.owner = 'active';
-    ctx.pendingMessageTasks.delete(taskId);
+    // If a queued cancel already drained right behind `worker_started`, leave
+    // teardown to that active cancel and never start the pump or publish draft.
+    if (host.current(taskId)?.phase.phase !== 'running') return;
+
     if (active.messageOutbox !== undefined && activatedMessageRecord !== undefined) {
-      sendAgentMessageRecord(ctx, active.messageOutbox, activatedMessageRecord);
+      void sendAgentMessageRecord(ctx, active.messageOutbox, activatedMessageRecord);
     }
     const maxDurationMs = payload.limits?.maxDurationMs ?? ctx.deps.defaultMaxDurationMs;
     if (maxDurationMs !== undefined) {

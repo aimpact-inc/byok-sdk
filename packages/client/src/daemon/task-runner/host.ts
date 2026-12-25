@@ -70,6 +70,8 @@ export interface HostApprovalRequest {
   skipInterruptOnReject?: boolean;
   /** Optional waiter notified with the terminal finalization receipt when a task-terminal reject dispatches. */
   onTerminalDispatch?: (receipt: Promise<boolean>) => void;
+  /** Optional waiter notified with the decision dispatch promise so wire callers propagate persist failures. */
+  onDecisionDispatch?: (dispatched: Promise<unknown>) => void;
   timer?: ReturnType<typeof setTimeout>;
   detach?: () => void;
 }
@@ -99,6 +101,7 @@ export interface HostTerminalIntent {
   sendFailed?: boolean;
   interruptFailed?: boolean;
   closeFailed?: boolean;
+  workerStoppedFailed?: boolean;
   commitFailed?: boolean;
   receipt?: Promise<boolean>;
   settle?: (ok: boolean) => void;
@@ -158,7 +161,11 @@ export interface HostEffectContext {
 
 export interface HostEffectResult {
   /** Completion input appended at the mailbox tail after a barrier settles. */
-  readonly completion?: { readonly input: DeviceInput; readonly meta?: HostInputMeta };
+  readonly completion?: {
+    readonly input: DeviceInput;
+    readonly meta?: HostInputMeta;
+    readonly onReject?: (error: unknown) => void;
+  };
   /** Stops executing remaining effects in this decision (e.g. commit failed before release_workspace). */
   readonly abortRemainingEffects?: boolean;
 }
@@ -560,7 +567,9 @@ export class TaskRunnerHost {
         || execution.phase.phase === 'starting'
         || execution.phase.phase === 'running'
         || (execution.phase.phase === 'ended' && report?.kind !== 'declined');
-      if (wasClaimed || offer?.strict === true) this.markFinished(taskId);
+      const strictCommitted = offer?.strict === true
+        && (execution.phase.phase === 'ending' || execution.phase.phase === 'ended');
+      if (wasClaimed || strictCommitted) this.markFinished(taskId);
     }
     this.executions.delete(taskId);
     this.offers.delete(taskId);
@@ -791,7 +800,13 @@ export class TaskRunnerHost {
     mailbox.draining = false;
   }
 
-  private enqueueCompletion(mailbox: Mailbox, taskId: string, input: DeviceInput, meta: HostInputMeta = {}): void {
+  private enqueueCompletion(
+    mailbox: Mailbox,
+    taskId: string,
+    input: DeviceInput,
+    meta: HostInputMeta = {},
+    onReject?: (error: unknown) => void,
+  ): void {
     const normalized = this.normalizeMeta(taskId, meta);
     mailbox.queue.push({
       taskId,
@@ -799,6 +814,10 @@ export class TaskRunnerHost {
       meta: normalized,
       resolve: () => undefined,
       reject: (error) => {
+        if (onReject !== undefined) {
+          onReject(error);
+          return;
+        }
         if (!this.rejectTerminal(taskId, error)) {
           console.error('[byok/client] TaskRunnerHost completion input failed', error);
         }
@@ -905,7 +924,13 @@ export class TaskRunnerHost {
             }
             commitNext();
             if (resolved?.completion !== undefined) {
-              this.enqueueCompletion(mailbox, taskId, resolved.completion.input, resolved.completion.meta);
+              this.enqueueCompletion(
+                mailbox,
+                taskId,
+                resolved.completion.input,
+                resolved.completion.meta,
+                resolved.completion.onReject,
+              );
             }
             if (resolved?.abortRemainingEffects === true) return undefined;
             return this.executeEffects(decision.effects, 1, taskId, input, meta, decision.next, decision, mailbox);
@@ -919,7 +944,13 @@ export class TaskRunnerHost {
       }
       commitNext();
       if (persistOutcome?.completion !== undefined) {
-        this.enqueueCompletion(mailbox, taskId, persistOutcome.completion.input, persistOutcome.completion.meta);
+        this.enqueueCompletion(
+          mailbox,
+          taskId,
+          persistOutcome.completion.input,
+          persistOutcome.completion.meta,
+          persistOutcome.completion.onReject,
+        );
       }
       const result: HostDispatchResult = { decision, execution: decision.next };
       if (persistOutcome?.abortRemainingEffects === true) return { result };
@@ -955,7 +986,13 @@ export class TaskRunnerHost {
       if (isPromise(outcome)) {
         return outcome.then((resolved) => {
           if (resolved?.completion !== undefined) {
-            this.enqueueCompletion(mailbox, taskId, resolved.completion.input, resolved.completion.meta);
+            this.enqueueCompletion(
+              mailbox,
+              taskId,
+              resolved.completion.input,
+              resolved.completion.meta,
+              resolved.completion.onReject,
+            );
           }
           if (resolved?.abortRemainingEffects === true) return undefined;
           const rest = this.executeEffects(effects, index + 1, taskId, input, meta, execution, decision, mailbox);
@@ -963,7 +1000,13 @@ export class TaskRunnerHost {
         });
       }
       if (outcome.completion !== undefined) {
-        this.enqueueCompletion(mailbox, taskId, outcome.completion.input, outcome.completion.meta);
+        this.enqueueCompletion(
+          mailbox,
+          taskId,
+          outcome.completion.input,
+          outcome.completion.meta,
+          outcome.completion.onReject,
+        );
       }
       if (outcome.abortRemainingEffects === true) return undefined;
     }

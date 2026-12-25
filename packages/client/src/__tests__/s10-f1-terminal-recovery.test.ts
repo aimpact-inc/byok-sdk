@@ -576,3 +576,239 @@ it('#508-3: persist failure on worker_started retains startup ownership until ta
     h.runner.stopAcceptingOffers();
   }
 });
+
+it('D5B-101: cancel queued behind worker_started persist runs interrupt, outbox.revoke, and awaitTerminalCommit before releasing home', async () => {
+  const startPersistEntered = deferred();
+  const startPersistRelease = deferred();
+  const events: string[] = [];
+  const originalRevoke = AgentMessageOutbox.prototype.revoke;
+  const revokeSpy = vi.spyOn(AgentMessageOutbox.prototype, 'revoke').mockImplementation(async function (this: AgentMessageOutbox, taskId) {
+    events.push('outbox.revoke');
+    return originalRevoke.call(this, taskId);
+  });
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'worker_started') {
+        startPersistEntered.resolve();
+        await startPersistRelease.promise;
+      }
+    },
+    awaitTerminalCommit: async () => {
+      events.push('awaitTerminalCommit');
+    },
+  });
+  const origSend = h.deps.send;
+  (h.deps as { send: TaskRunnerDeps['send'] }).send = (envelope) => {
+    if (envelope.type === 'task.started' || envelope.type === 'task.cancelled') events.push(`send:${envelope.type}`);
+    origSend(envelope);
+  };
+  try {
+    const offering = h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+      messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+    }, { taskId: TASK, seq: 1 }));
+    await startPersistEntered.promise;
+    const cancelling = cancel(h.runner, 'cancel behind worker_started');
+    startPersistRelease.resolve();
+    await Promise.all([offering, cancelling]);
+
+    const session = h.adapter.sessions[0]!;
+    expect(session.interruptCalled).toBe(true);
+    expect(session.closeCalled).toBe(true);
+    expect(events).toEqual(['send:task.started', 'outbox.revoke', 'send:task.cancelled', 'awaitTerminalCommit']);
+    expect(terminals(h.sent)).toHaveLength(1);
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.cancelled', payload: { reason: 'cancel behind worker_started' } });
+    const binding = await h.deps.agentHome!.acquire(AGENT);
+    await binding.lease.release();
+  } finally {
+    startPersistRelease.resolve();
+    revokeSpy.mockRestore();
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('D5B-102: rejected worker_stopped persist clears expectRelease and retries without repeating interrupt or close', async () => {
+  let failWorkerStoppedOnce = true;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'worker_stopped' && failWorkerStoppedOnce) {
+        failWorkerStoppedOnce = false;
+        throw new Error('worker_stopped persist failed');
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    }, { taskId: TASK, seq: 1 }));
+    const session = h.adapter.sessions[0]!;
+    let interruptCount = 0;
+    let closeCount = 0;
+    const origInterrupt = session.interrupt.bind(session);
+    const origClose = session.close.bind(session);
+    session.interrupt = async () => { interruptCount += 1; return origInterrupt(); };
+    session.close = async () => { closeCount += 1; return origClose(); };
+
+    await expect(cancel(h.runner, 'cancel worker_stopped persist failure')).rejects.toThrow('worker_stopped persist failed');
+    expect(interruptCount).toBe(1);
+    expect(closeCount).toBe(1);
+    expect(terminals(h.sent)).toHaveLength(0);
+    expect(h.runner.activeTaskCount).toBe(1);
+    expect(contextFor(h.runner).homeHolders.get(TASK)?.expectRelease).toBe(false);
+
+    await h.runner.shutdownActiveTasks('retry worker_stopped persist');
+    expect(interruptCount).toBe(1);
+    expect(closeCount).toBe(1);
+    expect(h.runner.activeTaskCount).toBe(0);
+    expect(terminals(h.sent)).toHaveLength(1);
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.cancelled', payload: { reason: 'cancel worker_stopped persist failure' } });
+    const binding = await h.deps.agentHome!.acquire(AGENT);
+    await binding.lease.release();
+  } finally {
+    failWorkerStoppedOnce = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('D5B-103: rejected decline persist still cleans up inFlightOffers and homeHolders so redelivery succeeds', async () => {
+  let failDeclineOnce = true;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'fail' && failDeclineOnce) {
+        failDeclineOnce = false;
+        throw new Error('decline persist failed');
+      }
+    },
+  });
+  try {
+    // Unknown runtime triggers an admission-stage decline after home reservation.
+    const offer = createEnvelope('task.offer', {
+      instruction: 'reply',
+      target: { lane: 'harness', harnessId: 'nonexistent-runtime', selection: { mode: 'device-default' } },
+      agentRef: AGENT,
+      session: { mode: 'fresh' },
+      egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    }, { taskId: TASK, seq: 1 });
+    await expect(h.runner.handleEnvelope(offer)).rejects.toThrow('decline persist failed');
+    expect(contextFor(h.runner).inFlightOffers.has(TASK)).toBe(false);
+    expect(contextFor(h.runner).homeHolders.has(TASK)).toBe(false);
+    expect(h.sent.filter((e) => e.type === 'task.decline')).toHaveLength(0);
+
+    // Redelivery must not be blocked by leaked offer state and now declines cleanly.
+    await h.runner.handleEnvelope(offer);
+    expect(h.sent.filter((e) => e.type === 'task.decline')).toHaveLength(1);
+  } finally {
+    failDeclineOnce = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('D5B-104: rejected claim_accepted persist retains startup ownership until task.fail persists and delivers once', async () => {
+  let blockClaimPersist = true;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (!blockClaimPersist) return;
+      if (input.kind === 'claim_accepted' || input.kind === 'fail') {
+        throw new Error('claim_accepted persist unavailable');
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    }, { taskId: TASK, seq: 1 }));
+
+    expect(terminals(h.sent)).toHaveLength(0);
+    expect(h.runner.activeTaskCount).toBe(1);
+    expect(h.runner.getStuckStartups().map((record) => record.taskId)).toContain(TASK);
+    expect(hostFor(h.runner).offerSettled(TASK)).toBe(false);
+    await expect(h.deps.agentHome!.acquire(AGENT)).rejects.toThrow();
+
+    blockClaimPersist = false;
+    await h.runner.shutdownActiveTasks('retry claim_accepted failure');
+    expect(h.runner.activeTaskCount).toBe(0);
+    expect(h.runner.getStuckStartups()).toEqual([]);
+    expect(terminals(h.sent)).toHaveLength(1);
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.fail', payload: { retryable: true } });
+    const binding = await h.deps.agentHome!.acquire(AGENT);
+    await binding.lease.release();
+  } finally {
+    blockClaimPersist = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('D5B-106 & D5B-107: say persist precedes agent.message.publish and failed message_decided persist retains completion gate for retry', async () => {
+  let failSayOnce = true;
+  let failDecidedOnce = true;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'say' && failSayOnce) {
+        failSayOnce = false;
+        throw new Error('say persist failed');
+      }
+      if (input.kind === 'message_decided' && failDecidedOnce) {
+        failDecidedOnce = false;
+        throw new Error('message_decided persist failed');
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+      messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+    }, { taskId: TASK, seq: 1 }));
+    const token = reservedMcpToken(h.adapter.startCalls[0]!.ctx.mcpServers!.byokagentmessage);
+
+    // D5B-106: first `say` persist fails -> ZERO `agent.message.publish` sent and `said === null`.
+    const published = await h.runner.publishAgentMessage({ contextToken: token, body: 'final reply' });
+    expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(0);
+    expect(hostFor(h.runner).current(TASK)?.said).toBeNull();
+
+    // Retry timer fires -> `say` commits and publishes exact same `messageId`.
+    await vi.waitFor(() => expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1), { timeout: 3000 });
+    const pub = h.sent.find((e) => e.type === 'agent.message.publish')!;
+    expect(pub.payload).toMatchObject({ messageId: published.messageId });
+    expect(hostFor(h.runner).current(TASK)?.said).toEqual({ message: published.messageId, accepted: null });
+
+    // Trigger `turn_end` to arm the completion gate.
+    h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await vi.waitFor(() => expect(hostFor(h.runner).peekMessageCompletion(TASK)).toBeDefined());
+
+    // D5B-107: `message_decided(accepted)` persist fails -> rejects, retains completion gate & `said.accepted === null`.
+    const pubPayload = pub.payload as { cursor: number; sessionRef: string; contentHash: string };
+    const disp = createEnvelope('agent.message.disposition', {
+      agentRef: AGENT,
+      sessionRef: pubPayload.sessionRef,
+      contract: 'chat.v1',
+      messageId: published.messageId,
+      cursor: pubPayload.cursor,
+      contentHash: pubPayload.contentHash,
+      receiptId: '00000000-0000-4000-8000-000000000107',
+      outcome: 'accepted',
+    }, { taskId: TASK, seq: 2 });
+    await expect(h.runner.handleEnvelope(disp)).rejects.toThrow('message_decided persist failed');
+    expect(hostFor(h.runner).peekMessageCompletion(TASK)).toBeDefined();
+    expect(hostFor(h.runner).current(TASK)?.said).toEqual({ message: published.messageId, accepted: null });
+    expect(terminals(h.sent)).toHaveLength(0);
+
+    // Redelivery commits `message_decided` and drains the completion gate into `task.complete`.
+    await h.runner.handleEnvelope(disp);
+    await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1));
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.complete' });
+    expect(h.runner.activeTaskCount).toBe(0);
+  } finally {
+    failSayOnce = false;
+    failDecidedOnce = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});

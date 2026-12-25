@@ -66,7 +66,7 @@ export async function publishAgentMessage(ctx: TaskRunnerContext, input: {
     () => taskMessageSendAttempted(ctx, taskId));
   if (!isCurrent()) throw new Error('invalid or expired Agent message task context');
   if (activated === undefined) throw new Error('Agent message draft disappeared before activation');
-  sendAgentMessageRecord(ctx, context.outbox, activated);
+  await sendAgentMessageRecord(ctx, context.outbox, activated);
   return { messageId: activated.messageId, state: 'pending' };
 }
 
@@ -197,51 +197,69 @@ export async function activateAgentMessage(
   return record;
 }
 
-export function sendAgentMessageRecord(ctx: TaskRunnerContext, outbox: AgentMessageOutbox, record: AgentMessageOutboxRecord): void {
+export async function sendAgentMessageRecord(ctx: TaskRunnerContext, outbox: AgentMessageOutbox, record: AgentMessageOutboxRecord): Promise<void> {
   const active = ctx.tasks.get(record.taskId);
-  const authorized = active === undefined
+  const isAuthorized = (): boolean => active === undefined
     ? !ctx.cancelledRecoveredMessages.has(record.taskId) && ctx.recoveredMessageOutboxes.get(record.taskId) === outbox
-    : active.messageOutbox === outbox && canPublishAgentMessage(ctx, active);
-  if (!authorized || record.sessionRef === undefined
+    : ctx.tasks.get(record.taskId) === active && active.messageOutbox === outbox && canPublishAgentMessage(ctx, active);
+  if (!isAuthorized() || record.sessionRef === undefined
     || !outbox.retryableRecords().some(pending => pending.messageId === record.messageId)) return;
-  if (active !== undefined) {
-    active.messageDraft?.finalize(record.body);
-    active.messageDraft?.stop();
-    // Record the first send attempt in `decideDevice` (`said = { message, accepted: null }`).
-    if (ctx.host.current(record.taskId)?.said === null) {
-      void ctx.host.dispatchOrReject(record.taskId, { kind: 'say', message: record.messageId });
+
+  const armRetry = (): void => {
+    if (active?.messageOutbox === outbox) {
+      if (ctx.tasks.get(record.taskId) !== active) return;
+      if (active.messageRetryTimer !== undefined) clearTimeout(active.messageRetryTimer);
+      active.messageRetryTimer = setTimeout(() => {
+        active.messageRetryTimer = undefined;
+        if (ctx.tasks.get(record.taskId) !== active) return;
+        const pending = outbox.get(record.taskId);
+        if (pending !== undefined) void sendAgentMessageRecord(ctx, outbox, pending);
+      }, 1_000);
+      active.messageRetryTimer.unref?.();
+      return;
     }
-  }
+    if (ctx.recoveredMessageOutboxes.get(record.taskId) === outbox) {
+      const prior = ctx.recoveredMessageRetryTimers.get(record.taskId);
+      if (prior !== undefined) clearTimeout(prior);
+      const timer = setTimeout(() => {
+        ctx.recoveredMessageRetryTimers.delete(record.taskId);
+        const pending = outbox.get(record.taskId);
+        if (pending !== undefined && ctx.recoveredMessageOutboxes.get(record.taskId) === outbox) {
+          void sendAgentMessageRecord(ctx, outbox, pending);
+        }
+      }, 1_000);
+      timer.unref?.();
+      ctx.recoveredMessageRetryTimers.set(record.taskId, timer);
+    }
+  };
+
+  // Preserve immutable publish envelope identity across `say` persist and transport retries.
   const envelope = ctx.agentMessageEnvelopes.get(record) ?? createEnvelope('agent.message.publish', outbox.publishPayload(record), {
     taskId: record.taskId,
     sessionRef: record.sessionRef,
   });
   ctx.agentMessageEnvelopes.set(record, envelope);
-  ctx.deps.send(envelope);
-  if (active?.messageOutbox === outbox) {
-    if (active.messageRetryTimer !== undefined) clearTimeout(active.messageRetryTimer);
-    active.messageRetryTimer = setTimeout(() => {
-      active.messageRetryTimer = undefined;
-      if (ctx.tasks.get(record.taskId) !== active) return;
-      const pending = outbox.get(record.taskId);
-      if (pending !== undefined) sendAgentMessageRecord(ctx, outbox, pending);
-    }, 1_000);
-    active.messageRetryTimer.unref?.();
-    return;
-  }
-  if (ctx.recoveredMessageOutboxes.get(record.taskId) === outbox) {
-    const prior = ctx.recoveredMessageRetryTimers.get(record.taskId);
-    if (prior !== undefined) clearTimeout(prior);
-    const timer = setTimeout(() => {
-      ctx.recoveredMessageRetryTimers.delete(record.taskId);
-      const pending = outbox.get(record.taskId);
-      if (pending !== undefined && ctx.recoveredMessageOutboxes.get(record.taskId) === outbox) {
-        sendAgentMessageRecord(ctx, outbox, pending);
+
+  if (active !== undefined) {
+    // Persist `say` BEFORE sending `agent.message.publish`. On persist failure,
+    // send nothing and retain immutable record + retry timer until `say` commits.
+    if (ctx.host.current(record.taskId)?.said === null) {
+      try {
+        const result = await ctx.host.dispatch(record.taskId, { kind: 'say', message: record.messageId });
+        if (result.execution?.said?.message !== record.messageId) return;
+      } catch {
+        if (isAuthorized() && outbox.retryableRecords().some(pending => pending.messageId === record.messageId)) {
+          armRetry();
+        }
+        return;
       }
-    }, 1_000);
-    timer.unref?.();
-    ctx.recoveredMessageRetryTimers.set(record.taskId, timer);
+      if (!isAuthorized() || !outbox.retryableRecords().some(pending => pending.messageId === record.messageId)) return;
+    }
+    active.messageDraft?.finalize(record.body);
+    active.messageDraft?.stop();
   }
+  ctx.deps.send(envelope);
+  armRetry();
 }
 
 export async function handleAgentMessageDisposition(ctx: TaskRunnerContext, taskId: string, disposition: AgentMessageDispositionPayload): Promise<void> {
@@ -273,17 +291,27 @@ export async function handleAgentMessageDisposition(ctx: TaskRunnerContext, task
     if (active.messageRetryTimer !== undefined) clearTimeout(active.messageRetryTimer);
     active.messageRetryTimer = undefined;
     revokeAgentMessageContext(ctx, taskId);
-    host.clearMessageCompletion(taskId);
-    void host.dispatchOrReject(taskId, {
+    await host.dispatch(taskId, {
       kind: 'message_decided',
       message: disposition.messageId ?? null,
       accepted: false,
     });
+    host.clearMessageCompletion(taskId);
     if (alreadyEnding) return;
     await fail(ctx, taskId, 'required Agent message was refused', false);
     return;
   }
-  if (outcome !== 'accepted') return;
+  const retryingAccepted = outcome === 'unknown'
+    && active.acceptedMessageDisposition !== undefined
+    && disposition.outcome === 'accepted'
+    && (disposition.messageId === undefined
+      || active.acceptedMessageDisposition === null
+      || disposition.messageId === active.acceptedMessageDisposition);
+  if (outcome !== 'accepted' && !retryingAccepted) return;
+  const acceptedMessageId = retryingAccepted
+    ? active.acceptedMessageDisposition!
+    : (disposition.messageId ?? null);
+  active.acceptedMessageDisposition = acceptedMessageId;
   if (active.messageRetryTimer !== undefined) {
     clearTimeout(active.messageRetryTimer);
     active.messageRetryTimer = undefined;
@@ -291,20 +319,28 @@ export async function handleAgentMessageDisposition(ctx: TaskRunnerContext, task
   revokeAgentMessageContext(ctx, taskId);
   if (alreadyEnding) {
     // M4: cancel/terminal first; acceptance never revives the task or blocks on close.
-    void host.dispatchOrReject(taskId, {
+    await host.dispatch(taskId, {
       kind: 'message_decided',
-      message: disposition.messageId ?? null,
+      message: acceptedMessageId,
       accepted: true,
     });
+    active.acceptedMessageDisposition = undefined;
     return;
   }
-  await host.dispatchOrReject(taskId, {
+  // Persist `message_decided(accepted)` BEFORE consuming the completion gate so
+  // a persist failure propagates and leaves the gate + disposition retryable.
+  await host.dispatch(taskId, {
     kind: 'message_decided',
-    message: disposition.messageId ?? null,
+    message: acceptedMessageId,
     accepted: true,
   });
   const latest = host.current(taskId);
-  if (latest === undefined || latest.phase.phase === 'ending' || latest.phase.phase === 'ended') return;
+  if (latest === undefined || latest.phase.phase === 'ending' || latest.phase.phase === 'ended') {
+    active.acceptedMessageDisposition = undefined;
+    return;
+  }
+  if (latest.said !== null && latest.said.accepted !== true) return;
+  active.acceptedMessageDisposition = undefined;
   const completion = host.clearMessageCompletion(taskId);
   if (completion?.failureReason !== undefined) {
     // An accepted message whose staged result failed still fails the task; the
@@ -336,7 +372,7 @@ export function recoveredAgentMessageState(ctx: TaskRunnerContext, taskId: strin
 export function retryRecoveredAgentMessages(ctx: TaskRunnerContext): void {
   for (const [taskId, outbox] of ctx.recoveredMessageOutboxes) {
     const record = outbox.get(taskId);
-    if (record?.sessionRef !== undefined && hasPendingRecoveredAgentMessage(ctx, taskId)) sendAgentMessageRecord(ctx, outbox, record);
+    if (record?.sessionRef !== undefined && hasPendingRecoveredAgentMessage(ctx, taskId)) void sendAgentMessageRecord(ctx, outbox, record);
   }
 }
 

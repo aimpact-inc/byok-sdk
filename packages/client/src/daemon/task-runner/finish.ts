@@ -10,6 +10,7 @@ import { isRuntimeDisposalFailure, RuntimeDisposalFailure } from '../../platform
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { terminalIdentity } from '../terminal-identity.js';
 import { quiesceAgentMemory, revokeAgentMemoryContext } from './agent-memory.js';
+import { DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS } from './constants.js';
 import {
   expectHomeRelease,
   releaseHomeHolder,
@@ -25,6 +26,7 @@ import {
   closingReply,
   errorMessage,
   executionTerminalOf,
+  raceSettleFirst,
   type ActiveTask,
   type ClaimedAgentFailureContext,
 } from './support.js';
@@ -49,12 +51,51 @@ export interface TerminalPlan {
   readonly prepare: () => Promise<Envelope>;
 }
 
-/** True when a terminal intent stalled on prepare/send, worker interrupt/close, or journal commit. */
+/** True when a terminal intent stalled on prepare/send, worker interrupt/close, worker_stopped persist, or journal commit. */
 export function hasRetryableTerminalFailure(intent: HostTerminalIntent | undefined): boolean {
   return intent?.sendFailed === true
     || intent?.interruptFailed === true
     || intent?.closeFailed === true
+    || intent?.workerStoppedFailed === true
     || intent?.commitFailed === true;
+}
+
+export async function interruptBounded(ctx: TaskRunnerContext, active: ActiveTask, drainEvents = true, capMs?: number): Promise<void> {
+  const configuredMs = ctx.deps.shutdownInterruptTimeoutMs ?? DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS;
+  const timeoutMs = capMs === undefined ? configuredMs : Math.min(configuredMs, capMs);
+  const deadline = Date.now() + timeoutMs;
+  if (active.memoryLane?.cancellation === 'await-rpc-abort-or-process-exit') await active.session.interrupt();
+  else await raceSettleFirst(() => active.session.interrupt(), timeoutMs);
+  // Close drains native stdio even if an ACK arrived before final usage, or
+  // the adapter never supplies turn_end. Retain this SAME receipt for finish
+  // to await/retry; a deadline is never proof of disposal.
+  closeActiveSession(active);
+  if (drainEvents) {
+    if (Date.now() < deadline) {
+      await Promise.race([active.eventPump ?? Promise.resolve(),
+        new Promise<void>(resolve => setImmediate(resolve))]);
+    }
+  }
+}
+
+/** Shared cancellation IO plan for active tasks (live cancel and cancel queued behind `worker_started`). */
+export function activeCancelPlan(ctx: TaskRunnerContext, active: ActiveTask, reason: string | undefined): TerminalPlan {
+  return {
+    kind: 'cancelled',
+    cause: 'cancelled',
+    reason,
+    retryable: false,
+    interrupt: async () => {
+      active.blobAbort.abort();
+      await interruptBounded(ctx, active);
+    },
+    prepare: async () => {
+      await persistAgentTerminalEvidence(ctx, active, 'cancelled', reason);
+      return createEnvelope('task.cancelled', {
+        reason, ...terminalInferenceUsagePayload(ctx, active), ...agentTerminalPayload(active),
+      }, { taskId: active.taskId });
+    },
+  };
 }
 
 export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
@@ -74,6 +115,18 @@ export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
     active?.mcpObservations?.close();
     active?.batcher.stop();
     active?.messageDraft?.stop();
+    // A cancel queued while `worker_started` persisted had no active task at
+    // enqueue time; once `worker_started` installs `active`, bind the full
+    // active cancel plan before `stop_worker` and `send(settle)` execute.
+    if (
+      active !== undefined
+      && host.terminalIntent(taskId) === undefined
+      && context.execution !== null
+      && executionReport(context.execution)?.kind === 'cancelled'
+    ) {
+      const cancelReason = context.meta.cancelReason ?? host.offerCancelReason(taskId);
+      beginTerminal(ctx, active, activeCancelPlan(ctx, active, cancelReason));
+    }
     host.drainTaskApprovals(taskId, (approvalId, reason) => {
       try {
         ctx.deps.approvalRegistry.resolve(approvalId, 'reject', reason, 'fail-closed');
@@ -160,7 +213,16 @@ export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
           return undefined;
         }
       }
-      return { completion: { input: { kind: 'worker_stopped' as const } } };
+      return {
+        completion: {
+          input: { kind: 'worker_stopped' as const },
+          onReject: (error) => {
+            expectHomeRelease(ctx, taskId, false);
+            if (intent !== undefined) intent.workerStoppedFailed = true;
+            host.rejectTerminal(taskId, error);
+          },
+        },
+      };
     })();
   });
 
@@ -169,6 +231,7 @@ export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
     const active = activeOf(taskId);
     if (active === undefined) return undefined;
     const intent = host.terminalIntent(taskId);
+    if (intent !== undefined) intent.workerStoppedFailed = false;
     return (async () => {
       const ok = await finishOnce(ctx, taskId, intent?.envelope);
       if (intent !== undefined) intent.finishOk = ok;
@@ -312,6 +375,19 @@ export function retryTerminalFinalization(ctx: TaskRunnerContext, taskId: string
     const retry = host.dispatch(taskId, { kind: 'stop_failed' });
     return Promise.all([retry, receipt ?? Promise.resolve(true)]).then(([, ok]) => ok);
   }
+  if (intent.workerStoppedFailed === true) {
+    // Interrupt and session close already succeeded; retry only `worker_stopped`
+    // persistence and its follow-up effects without repeating disposal.
+    const retryStopped = host.dispatch(taskId, { kind: 'worker_stopped' }).then(
+      () => { intent.workerStoppedFailed = false; },
+      (error) => {
+        expectHomeRelease(ctx, taskId, false);
+        intent.workerStoppedFailed = true;
+        host.rejectTerminal(taskId, error);
+      },
+    );
+    return Promise.all([retryStopped, receipt ?? Promise.resolve(true)]).then(([, ok]) => ok);
+  }
   // Close already succeeded and the terminal envelope was already sent once; retry only commit + release.
   const retryCommit = host.runInMailbox(taskId, async () => {
     try {
@@ -429,7 +505,11 @@ export async function failClaimedAgent(
 export async function finishOnce(ctx: TaskRunnerContext, taskId: string, envelope?: Envelope): Promise<boolean> {
   const active = ctx.tasks.get(taskId);
   if (!active) return true;
-  return finishTaskCleanup(ctx, taskId, envelope);
+  try {
+    return await finishTaskCleanup(ctx, taskId, envelope);
+  } finally {
+    if (envelope !== undefined) publishExecutionRecord(ctx, active, envelope);
+  }
 }
 
 /** Releases session resources, quiesces Agent memory and releases the home lease. */

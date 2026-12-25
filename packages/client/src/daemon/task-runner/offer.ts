@@ -305,44 +305,53 @@ async function executeOffer(
       workspaceDir, runtimeCwd: workspace.runtimeCwd, handoffWithoutAsking: workspace.handoffWithoutAsking, blobAbort, payload, messageRequirement, terminalProjection, resolvedMcp,
     });
   } finally {
-    await pendingDecline;
     clearTimeout(startupTimer);
-    releaseReservation();
+    let declineError: unknown;
+    let hasDeclineError = false;
     try {
-      if (held.owner === 'startup') {
-        revokeAgentMemoryContext(ctx, taskId);
-        revokeHostToolsetContexts(ctx, taskId);
-        endMemoryStartWait(ctx, taskId);
-        await ctx.startupOwnership.dispose(taskId);
-      }
-      if (held.owner === 'offer') {
-        ctx.pendingMessageTasks.delete(taskId);
-        revokeAgentMessageContext(ctx, taskId);
-        revokeAgentResultContext(ctx, taskId);
-        revokeAgentMemoryContext(ctx, taskId);
-        deleteHostToolsetContexts(ctx, taskId);
-        if (held.agentMemoryCommitCopy === true && held.agentBinding !== undefined) {
-          await settleAgentMemoryCommitCopy(ctx, taskId, held.agentBinding.lease);
-        }
-        await held.agentBinding?.lease.release().catch(() => {});
-        releaseHomeHolder(ctx, taskId);
-        await releasePreparationPin(ctx, taskId);
-      }
-      if (held.owner === 'offer' && executionScratch !== undefined) {
-        try { await executionScratch.release(); }
-        catch (error) {
-          ctx.deps.scratchRoot?.abandon(executionScratch.token);
-          ctx.deps.onOfferScratchDisposalFailure?.({ taskId, reason: 'offer scratch disposal did not complete' });
-          throw error;
-        }
-      }
+      await pendingDecline;
+    } catch (error) {
+      declineError = error;
+      hasDeclineError = true;
     } finally {
-      ctx.inFlightBlobAborts.delete(taskId);
-      ctx.inFlightOffers.delete(taskId);
-      endMemoryStartWait(ctx, taskId);
-      ctx.deviceTaskReservations.delete(taskId);
-      ctx.claimedExecutorIds.delete(taskId);
+      releaseReservation();
+      try {
+        if (held.owner === 'startup') {
+          revokeAgentMemoryContext(ctx, taskId);
+          revokeHostToolsetContexts(ctx, taskId);
+          endMemoryStartWait(ctx, taskId);
+          await ctx.startupOwnership.dispose(taskId);
+        }
+        if (held.owner === 'offer') {
+          ctx.pendingMessageTasks.delete(taskId);
+          revokeAgentMessageContext(ctx, taskId);
+          revokeAgentResultContext(ctx, taskId);
+          revokeAgentMemoryContext(ctx, taskId);
+          deleteHostToolsetContexts(ctx, taskId);
+          if (held.agentMemoryCommitCopy === true && held.agentBinding !== undefined) {
+            await settleAgentMemoryCommitCopy(ctx, taskId, held.agentBinding.lease);
+          }
+          await held.agentBinding?.lease.release().catch(() => {});
+          releaseHomeHolder(ctx, taskId);
+          await releasePreparationPin(ctx, taskId);
+        }
+        if (held.owner === 'offer' && executionScratch !== undefined) {
+          try { await executionScratch.release(); }
+          catch (error) {
+            ctx.deps.scratchRoot?.abandon(executionScratch.token);
+            ctx.deps.onOfferScratchDisposalFailure?.({ taskId, reason: 'offer scratch disposal did not complete' });
+            throw error;
+          }
+        }
+      } finally {
+        ctx.inFlightBlobAborts.delete(taskId);
+        ctx.inFlightOffers.delete(taskId);
+        endMemoryStartWait(ctx, taskId);
+        ctx.deviceTaskReservations.delete(taskId);
+        ctx.claimedExecutorIds.delete(taskId);
+      }
     }
+    if (hasDeclineError) throw declineError;
   }
   } finally {
     if (!handled) {

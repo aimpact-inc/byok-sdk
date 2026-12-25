@@ -112,11 +112,15 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   if (run === undefined) return;
   const {
     record, activeJournal, activePressureEngine, journalIdentity, resultReplyRecoveryTasks,
-    sealedRun, recoveredHeldOffers, recordRecoveryFailure, harnesses, runtimeUnavailable, runWithoutAsking, blobClient, agentMemoryBackend,
+    sealedRun, recoveredHeldOffers, recoveredSealedEndings, recordRecoveryFailure, recordPersistedEndingTerminal,
+    harnesses, runtimeUnavailable, runWithoutAsking, blobClient, agentMemoryBackend,
   } = run;
   const {
     capabilities, agentHomeProjectionCompletion, handleRemoteInputPreparation, opened,
   } = composeStartLanes(daemonScope, { agentMemoryBackend, record, blobClient, sealedRun, harnesses });
+  for (const entry of recoveredSealedEndings) {
+    await recordPersistedEndingTerminal(entry.task, entry.offer, entry.execution, entry.report, entry.persisted);
+  }
 
   const {
     sendEnvelope, replaceRefusedTerminal, refuseOverBoundEnvelope, withReplyTransition,
