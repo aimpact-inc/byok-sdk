@@ -365,6 +365,7 @@ export function closeThread(state: ThreadActionState, threadId: string, now: num
     for (const pending of Object.values(state.pendingCards)) {
       if (pending.threadId === threadId) delete state.pendingCards[pending.id];
     }
+    if (Object.keys(state.pendingCards).length === 0) delete state.pendingCards;
   }
   for (const question of Object.values(state.questions)) if (question.answer === undefined && inThread(question.turnId)) question.closed = true;
   // ADR-057 D7: the session moves to a durable cleanup intent (session unpin + git worktree cleanup), so a closed thread

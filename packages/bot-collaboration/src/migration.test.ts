@@ -344,6 +344,15 @@ describe('switch export format (#975)', () => {
     });
     refused(() => sealSwitchExport(card({ run: { deadlineAt: 2 } })), 'card_call');
     expect(() => sealSwitchExport(card({ run: { deadlineAt: 2 }, error: 'x', conclusion: 'failed' }))).not.toThrow();
+    expect(() => sealSwitchExport(content(state => { state.pendingCards = {}; }))).not.toThrow();
+    refused(() => sealSwitchExport(content(state => {
+      state.pendingCards = {
+        p1: {
+          id: 'p1', turnId: 't0', botId: 'b1', threadId: 't0', taskId: 'task-1',
+          action: { action: 'browser_run', summary: 's', draft: {} }, createdAt: 1,
+        },
+      };
+    })), 'open_work');
   });
 
   it('moves an unsent pending Agent home write and refuses one that may have reached a device', () => {

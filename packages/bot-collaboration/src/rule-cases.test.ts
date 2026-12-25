@@ -243,7 +243,7 @@ const RULE_FILES: Record<string, string> = {
   'sync.ts': 'f679a13925aafea8288a0c5d7cd3604029673a2e68705331f49248688dc64bf8',
   'team.ts': '8dbd6243d15ce8e7adf900eea2bafa07ca24909194ff3c62abc138ba111c9962',
   'terminal-facts.ts': '6536e0d3f8b35f69395775a650e28bc1e3415c72ed2be1748334e64a806ee8cb',
-  'thread-actions.ts': 'b13f14230dee1051a04b54b7487a08fbfe7ec5220a087b479cc60bfc698a7171',
+  'thread-actions.ts': '2f1b5410865a6470ad557e96fa3e358e5926c2a4e4edc0ba423a5c817c9db8ac',
   'threads.ts': '0443750a1a0ea74df3bee5e603c04fa4133274ea19101c2f94a77ef0d5ada455',
   'turn.ts': 'bbf777129a7ff749f99f8019f9131878bf7bc6c0bf12a4d8c8e1cf63476e2617',
 };

@@ -237,6 +237,7 @@ export async function flushHostPendingCards(
       const live = state.pendingCards?.[item.id];
       if (!live) return false;
       delete state.pendingCards![item.id];
+      if (Object.keys(state.pendingCards!).length === 0) delete state.pendingCards;
       const bot = state.team.bots[live.botId];
       const turn = state.turns[live.turnId];
       if (!turn || inactive(bot)) return false;

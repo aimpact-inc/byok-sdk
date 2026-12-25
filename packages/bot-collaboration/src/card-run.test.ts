@@ -137,7 +137,7 @@ it('#3525: connector.needsPrepare + prepareCard defers card staging, commits sta
   await t.finish(first, { confirmable_action: [{ action: 'browser_run', summary: 'Check URL', draft: { url: 'https://example.com' } }] });
   expect(preparedIds).toHaveLength(1);
   expect(Object.keys(t.host().snapshot().cards)).toEqual([]);
-  expect(t.host().snapshot().pendingCards).toEqual({});
+  expect(t.host().snapshot().pendingCards).toBeUndefined();
   expect(t.host().snapshot().rejected).toContainEqual(expect.objectContaining({
     threadId: work,
     action: 'confirmable_action',
@@ -151,5 +151,5 @@ it('#3525: connector.needsPrepare + prepareCard defers card staging, commits sta
   const cards = Object.values(t.host().snapshot().cards);
   expect(cards).toHaveLength(1);
   expect(cards[0]).toMatchObject({ state: 'pending', action: { action: 'browser_run', summary: 'Check URL 2' } });
-  expect(t.host().snapshot().pendingCards).toEqual({});
+  expect(t.host().snapshot().pendingCards).toBeUndefined();
 });
