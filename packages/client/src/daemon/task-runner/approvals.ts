@@ -362,23 +362,7 @@ export async function handleReject(ctx: TaskRunnerContext, taskId: string, reaso
   if (retained !== undefined && retained.approvalId === approvalId) {
     // A prior `task.reject` committed `host_decided` (resolving the approval
     // once) before its follow-up `fail` persist failed; retry only `fail`.
-    if (retained.inFlight !== undefined) {
-      await retained.inFlight;
-      return;
-    }
-    terminalEffectsHost(ctx);
-    const receipt = host.dispatchTerminal(
-      taskId,
-      { kind: 'fail', reason: retained.reason, retryable: false },
-      retained.plan,
-    );
-    retained.inFlight = receipt;
-    trackFinalization(ctx, taskId, receipt);
-    try {
-      await receipt;
-    } finally {
-      if (retained.inFlight === receipt) retained.inFlight = undefined;
-    }
+    await settleSemanticTerminal(ctx, active);
     return;
   }
   if (!pendingMatches(ctx, taskId, approvalId, 'reject')) return;

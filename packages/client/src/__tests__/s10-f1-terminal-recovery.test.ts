@@ -872,6 +872,133 @@ it('D5B-203: accepted disposition retains completion gate when completed persist
   }
 });
 
+it('D5B-GK-002a: empty turn_end after failed message_decided persist processes retained disposition first and preserves completion gate across completed persist failure', async () => {
+  let failDecidedOnce = true;
+  let failCompletedOnce = true;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'message_decided' && failDecidedOnce) {
+        failDecidedOnce = false;
+        throw new Error('message_decided persist failed');
+      }
+      if (input.kind === 'completed' && failCompletedOnce) {
+        failCompletedOnce = false;
+        throw new Error('completed persist failed on turn_end');
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+      messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+    }, { taskId: TASK, seq: 1 }));
+    const token = reservedMcpToken(h.adapter.startCalls[0]!.ctx.mcpServers!.byokagentmessage);
+
+    const published = await h.runner.publishAgentMessage({ contextToken: token, body: 'tool reply' });
+    await vi.waitFor(() => expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1));
+    const pub = h.sent.find((e) => e.type === 'agent.message.publish')!;
+    const pubPayload = pub.payload as { cursor: number; sessionRef: string; contentHash: string };
+    const disp = createEnvelope('agent.message.disposition', {
+      agentRef: AGENT,
+      sessionRef: pubPayload.sessionRef,
+      contract: 'chat.v1',
+      messageId: published.messageId,
+      cursor: pubPayload.cursor,
+      contentHash: pubPayload.contentHash,
+      receiptId: '00000000-0000-4000-8000-000000000204',
+      outcome: 'accepted',
+    }, { taskId: TASK, seq: 2 });
+
+    // Outbox deletes the accepted draft while `message_decided` persist rejects once.
+    await expect(h.runner.handleEnvelope(disp)).rejects.toThrow('message_decided persist failed');
+    expect(contextFor(h.runner).tasks.get(TASK)?.messageOutbox?.get(TASK)).toBeUndefined();
+    expect(contextFor(h.runner).tasks.get(TASK)?.acceptedMessageDisposition).toBe(published.messageId);
+
+    // Intervening `turn_end` with EMPTY output: must consume retained disposition (not fail on empty outbox),
+    // commit `message_decided`, and NOT misclassify `completed` persist failure as an adapter error!
+    h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await vi.waitFor(() => expect(hostFor(h.runner).current(TASK)?.said).toEqual({ message: published.messageId, accepted: true }));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(terminals(h.sent)).toHaveLength(0);
+    expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1);
+    expect(hostFor(h.runner).current(TASK)?.phase.phase).toBe('running');
+    expect(hostFor(h.runner).peekMessageCompletion(TASK)).toBeDefined();
+    expect(contextFor(h.runner).tasks.get(TASK)?.acceptedMessageDisposition).toBe(published.messageId);
+
+    // Replaying `agent.message.disposition` retries `completed` and finishes cleanly.
+    await h.runner.handleEnvelope(disp);
+    await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1));
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.complete' });
+    expect(h.runner.activeTaskCount).toBe(0);
+  } finally {
+    failDecidedOnce = false;
+    failCompletedOnce = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('D5B-GK-002b: nonempty turn_end after failed message_decided persist never creates a duplicate outbox draft and preserves accepted identity', async () => {
+  let blockDecided = true;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'message_decided' && blockDecided) {
+        throw new Error('message_decided persist unavailable');
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+      messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+    }, { taskId: TASK, seq: 1 }));
+    const token = reservedMcpToken(h.adapter.startCalls[0]!.ctx.mcpServers!.byokagentmessage);
+
+    const published = await h.runner.publishAgentMessage({ contextToken: token, body: 'tool reply' });
+    await vi.waitFor(() => expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1));
+    const pub = h.sent.find((e) => e.type === 'agent.message.publish')!;
+    const pubPayload = pub.payload as { cursor: number; sessionRef: string; contentHash: string };
+    const disp = createEnvelope('agent.message.disposition', {
+      agentRef: AGENT,
+      sessionRef: pubPayload.sessionRef,
+      contract: 'chat.v1',
+      messageId: published.messageId,
+      cursor: pubPayload.cursor,
+      contentHash: pubPayload.contentHash,
+      receiptId: '00000000-0000-4000-8000-000000000205',
+      outcome: 'accepted',
+    }, { taskId: TASK, seq: 2 });
+
+    await expect(h.runner.handleEnvelope(disp)).rejects.toThrow('message_decided persist unavailable');
+
+    // Emit NONEMPTY progress + `turn_end` while `message_decided` persist is still rejecting.
+    h.adapter.sessions[0]!.emit({ type: 'progress', text: 'trailing summary' });
+    h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await vi.waitFor(() => expect(hostFor(h.runner).peekMessageCompletion(TASK)).toBeDefined());
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    // Must NOT append a duplicate outbox draft or publish a second message.
+    expect(contextFor(h.runner).tasks.get(TASK)?.messageOutbox?.get(TASK)).toBeUndefined();
+    expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1);
+    expect(contextFor(h.runner).tasks.get(TASK)?.acceptedMessageDisposition).toBe(published.messageId);
+    expect(terminals(h.sent)).toHaveLength(0);
+
+    // Clear outage and replay disposition -> commits original `published.messageId` and completes once.
+    blockDecided = false;
+    await h.runner.handleEnvelope(disp);
+    await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1));
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.complete', payload: { summary: 'trailing summary' } });
+    expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1);
+    expect(h.runner.activeTaskCount).toBe(0);
+  } finally {
+    blockDecided = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
 it('#529-1: worker_stopped persist failure inside commit retry marks workerStoppedFailed, clears expectRelease, and succeeds on next retry', async () => {
   let failCommitOnce = true;
   let failWorkerStoppedOnce = true;

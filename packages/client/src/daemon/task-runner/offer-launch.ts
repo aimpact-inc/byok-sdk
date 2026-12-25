@@ -410,6 +410,26 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
     });
     if (admitted.decision.decision !== 'commit' || admitted.execution?.phase.phase !== 'claiming') return;
   } catch (error) {
+    const current = host.current(taskId);
+    const admittedCommitted = current !== undefined
+      && (current.phase.phase === 'claiming'
+        || current.phase.phase === 'starting'
+        || current.phase.phase === 'running'
+        || (current.phase.phase === 'ending' && current.phase.executor !== null)
+        || current.phase.phase === 'ended');
+    if (admittedCommitted) {
+      // `admitted` persistence committed (`journal_task.local_state = 'admitted'`)
+      // before synchronous `deps.send(task.claim)` threw. Abort the claim waiter
+      // and settle through claimed-task failure (`failBeforeStart` / `cancelBarrier`).
+      blobAbort.abort();
+      void claim.settlement?.catch(() => undefined);
+      const reason = `failed to send task.claim: ${outboundErrorMessage(error)}`;
+      await failBeforeStart(ctx, taskId, reason, true, {
+        binding: agentBinding,
+        runtimeId: pick.descriptor.id,
+      }, cancelBarrier);
+      return;
+    }
     // Admission persistence failed before `task.claim` could be sent. Attempt a
     // durable retryable pre-claim decline; if persistence is still unavailable,
     // propagate so the offer stays unacked (`received`) for clean redelivery.

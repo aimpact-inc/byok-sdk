@@ -302,16 +302,32 @@ export function settleSemanticTerminal(
   const current = host.current(active.taskId);
   if (current === undefined) return finish(ctx, active.taskId);
   const intent = host.terminalIntent(active.taskId);
+  const alreadyEnding = current.phase.phase === 'ending' || current.phase.phase === 'ended';
+  if (!alreadyEnding && active.pendingRejectedApproval !== undefined) {
+    const retained = active.pendingRejectedApproval;
+    if (retained.inFlight !== undefined) return retained.inFlight;
+    const receipt = host.dispatchTerminal(
+      active.taskId,
+      { kind: 'fail', reason: retained.reason, retryable: false },
+      retained.plan,
+    );
+    retained.inFlight = receipt;
+    trackFinalization(ctx, active.taskId, receipt);
+    const clearInFlight = (): void => {
+      if (retained.inFlight === receipt) retained.inFlight = undefined;
+    };
+    void receipt.then(clearInFlight, clearInFlight);
+    return receipt;
+  }
   if (plan === undefined) {
     const receipt = host.terminalReceipt(active.taskId);
     if (receipt !== undefined && host.terminalSettled(active.taskId) !== true) return receipt;
     if (hasRetryableTerminalFailure(intent)) {
       return retryTerminalFinalization(ctx, active.taskId);
     }
-    if (current.phase.phase === 'ending' || current.phase.phase === 'ended') return Promise.resolve(true);
+    if (alreadyEnding) return Promise.resolve(true);
     return finish(ctx, active.taskId);
   }
-  const alreadyEnding = current.phase.phase === 'ending' || current.phase.phase === 'ended';
   if (alreadyEnding) {
     if (host.terminalSettled(active.taskId) === true && hasRetryableTerminalFailure(intent)) {
       return retryTerminalFinalization(ctx, active.taskId, true);

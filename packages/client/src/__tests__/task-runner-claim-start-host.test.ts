@@ -392,4 +392,39 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     });
     forgetHost(runner);
   });
+
+  it('D5B-GK-003: post-commit synchronous task.claim send throw aborts claim waiter and settles claimed task.fail', async () => {
+    const sent: Envelope[] = [];
+    let claimSignalAborted = false;
+    const { runner } = makeRunner(sent, {
+      awaitClaimSettlement: (_taskId, _claimId, signal) => new Promise((resolve) => {
+        signal.addEventListener('abort', () => {
+          claimSignalAborted = true;
+          resolve(undefined);
+        }, { once: true });
+      }),
+      send: (envelope) => {
+        if (envelope.type === 'task.claim') throw new Error('claim transport boom');
+        sent.push(envelope);
+      },
+    });
+    const taskId = 'task-d5b-gk-003-claim-send-throw';
+    await runner.handleEnvelope(offerEnvelope(taskId));
+
+    expect(claimSignalAborted).toBe(true);
+    expect(wireTypes(sent, taskId)).toEqual(['task.fail']);
+    expect(sent.find((e) => e.type === 'task.fail' && e.task_id === taskId)?.payload).toMatchObject({
+      reason: 'failed to send task.claim: claim transport boom',
+      retryable: true,
+    });
+    expect(hostFor(runner).offerSettled(taskId)).toBe(true);
+    expect(runner.activeTaskCount).toBe(0);
+    const archived = hostFor(runner).archivedTask(taskId);
+    expect(executionReport(archived!)).toMatchObject({
+      kind: 'failed',
+      retryable: true,
+      reason: 'failed to send task.claim: claim transport boom',
+    });
+    forgetHost(runner);
+  });
 });

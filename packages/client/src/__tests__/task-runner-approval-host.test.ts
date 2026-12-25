@@ -422,6 +422,50 @@ describe('TaskRunner approval host wiring (S5)', () => {
     expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.fail')).toHaveLength(1);
     forgetHost(runner);
   });
+
+  it('D5B-GK-001: intervening turn_end after committed task-terminal rejection and failed fail persist cannot commit task.complete', async () => {
+    const adapter = new StubRuntimeAdapter();
+    const sent: Envelope[] = [];
+    let blockFailPersist = true;
+    const { runner } = makeRunner(adapter, sent, {
+      persistExecution: async ({ input }) => {
+        if (input.kind === 'fail' && blockFailPersist) {
+          throw new Error('reject follow-up fail persist unavailable');
+        }
+      },
+    });
+    const taskId = 'task-d5b-gk-001-turn-end';
+    await runner.handleEnvelope(offerEnvelope(taskId));
+
+    const outcome = runner.requestApproval(taskId, 'Continue?', undefined, 'task-terminal');
+    await vi.waitFor(() => expect(awaitApprovals(sent)).toHaveLength(1));
+    const approvalId = awaitApprovals(sent)[0]!.payload.approvalId;
+
+    await expect(
+      runner.handleEnvelope(createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 2 })),
+    ).rejects.toThrow('reject follow-up fail persist unavailable');
+    await expect(outcome).resolves.toEqual({ approved: false, reason: 'denied' });
+    expect(hostFor(runner).current(taskId)?.phase.phase).toBe('running');
+    expect(wireTypes(sent, taskId)).not.toContain('task.fail');
+
+    // Deliver intervening `turn_end` while `fail` persist is still rejecting: must NEVER select `completed`!
+    adapter.sessions[0]!.emit({ type: 'progress', text: 'late model output' });
+    adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(wireTypes(sent, taskId)).not.toContain('task.complete');
+    expect(wireTypes(sent, taskId)).not.toContain('task.fail');
+    expect(hostFor(runner).current(taskId)?.phase.phase).toBe('running');
+
+    // Once persistence recovers, replaying `task.reject` commits ONE `task.fail` and zero `task.complete`.
+    blockFailPersist = false;
+    await runner.handleEnvelope(createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 3 }));
+    expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.complete')).toHaveLength(0);
+    expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.fail')).toHaveLength(1);
+    expect(sent.find((e) => e.task_id === taskId && e.type === 'task.fail')?.payload)
+      .toMatchObject({ reason: 'denied', retryable: false });
+    expect(runner.activeTaskCount).toBe(0);
+    forgetHost(runner);
+  });
 });
 
 /* ------------------------- host-level FIFO (#1218) ------------------------- */
