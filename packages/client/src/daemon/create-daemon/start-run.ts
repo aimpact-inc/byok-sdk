@@ -1,4 +1,7 @@
+import { realpathSync } from 'node:fs';
 import { attachOwnedProcessGroupLedger } from '../../adapters/process-tree.js';
+import { acquireDaemonOwner, DaemonOwnerActiveError } from '../../util/daemon-owner.js';
+import { privateDirectory } from '../retention/scratch.js';
 import { InputPreparationUnsupportedRecordVersionError } from '../input-preparation-store.js';
 import type { DeviceRecord } from '../store.js';
 import { DaemonHaltError } from '../daemon-lifecycle.js';
@@ -65,6 +68,24 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     console.warn(
       `[byok/client] previous daemon run left owned runtime process groups: recorded=${reconciliation.recorded} found=${reconciliation.found} terminated=${reconciliation.terminated} survived=${reconciliation.survived} liveWriter=${reconciliation.liveWriter}`,
     );
+  }
+  // Validate the scratch root before acquiring any external lease or sweeping.
+  // Default `<storeDir>/tmp` (and any root inside `storeDir`) is already
+  // exclusive under `daemonOwnerLease`; an explicit external `scratchRoot`
+  // acquires its own cross-process lease so two stores cannot wipe each
+  // other's live executions.
+  await privateDirectory(scratchRoot.root, { ownedLeaf: true });
+  const canonicalStoreDir = realpathSync.native(storeDir);
+  const canonicalScratchRoot = realpathSync.native(scratchRoot.root);
+  const relScratch = path.relative(canonicalStoreDir, canonicalScratchRoot);
+  const scratchInsideStore = relScratch === '' || (!relScratch.startsWith('..') && !path.isAbsolute(relScratch));
+  if (!scratchInsideStore && daemonState.scratchOwnerLease === undefined) {
+    try {
+      daemonState.scratchOwnerLease = await acquireDaemonOwner(canonicalScratchRoot, 'daemon');
+    } catch (err) {
+      if (err instanceof DaemonOwnerActiveError) throw new DaemonHaltError('store_owned', { cause: err });
+      throw err;
+    }
   }
   await scratchRoot.open();
   daemonState.detachOwnedProcessGroupLedger?.();

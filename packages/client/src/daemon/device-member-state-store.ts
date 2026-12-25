@@ -38,11 +38,18 @@ function readPragmaNumber(db: DatabaseSync, pragma: 'application_id' | 'user_ver
 }
 
 function assertMemberStateFormat(db: DatabaseSync): 'empty' | 'current' {
+  const applicationId = readPragmaNumber(db, 'application_id');
+  const userVersion = readPragmaNumber(db, 'user_version');
   const objects = db.prepare(`SELECT count(*) AS n FROM sqlite_schema WHERE ${SQLITE_USER_OBJECT}`).get() as { n: number };
-  if (Number(objects.n) === 0) return 'empty';
+  if (Number(objects.n) === 0) {
+    if (applicationId !== 0 || userVersion !== 0) {
+      throw new DeviceMemberCustodyError('the stored device member state database is not in a supported format; re-pair the device');
+    }
+    return 'empty';
+  }
   if (
-    readPragmaNumber(db, 'application_id') !== MEMBER_STATE_APPLICATION_ID ||
-    readPragmaNumber(db, 'user_version') !== MEMBER_STATE_FORMAT_VERSION
+    applicationId !== MEMBER_STATE_APPLICATION_ID ||
+    userVersion !== MEMBER_STATE_FORMAT_VERSION
   ) {
     throw new DeviceMemberCustodyError('the stored device member state database is not in a supported format; re-pair the device');
   }
@@ -119,14 +126,7 @@ export class SqliteDeviceMemberStateStore implements DeviceMemberStateStore {
         return readSqliteFileUnchanged(this.dbPath, readStoredRecord);
       }
       this.assertExistingFormatReadOnly('read');
-      let db: DatabaseSync | undefined;
-      try {
-        db = openJournalDatabase(this.dbPath, this.busyTimeoutMs);
-        return readStoredRecord(db);
-      } finally {
-        db?.close();
-        secureJournalFilePermissions(this.dbPath);
-      }
+      return this.withWritableDb('read', (db) => readStoredRecord(db));
     } catch (error) {
       throw wrapSqliteError('read', error);
     }
@@ -136,9 +136,7 @@ export class SqliteDeviceMemberStateStore implements DeviceMemberStateStore {
     signal?.throwIfAborted();
     if (this.assertPathSafe('save')) this.assertExistingFormatReadOnly('save');
     mkdirSync(this.storeDir, { recursive: true, mode: 0o700 });
-    let db: DatabaseSync | undefined;
-    try {
-      db = openJournalDatabase(this.dbPath, this.busyTimeoutMs);
+    this.withWritableDb('save', (db) => {
       db.exec('BEGIN IMMEDIATE');
       try {
         if (assertMemberStateFormat(db) === 'empty') {
@@ -154,21 +152,14 @@ export class SqliteDeviceMemberStateStore implements DeviceMemberStateStore {
         try { db.exec('ROLLBACK'); } catch { /* rollback best effort */ }
         throw error;
       }
-    } catch (error) {
-      throw wrapSqliteError('save', error);
-    } finally {
-      db?.close();
-    }
-    secureJournalFilePermissions(this.dbPath);
+    });
   }
 
   async delete(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
     if (!this.assertPathSafe('delete')) return;
     this.assertExistingFormatReadOnly('delete');
-    let db: DatabaseSync | undefined;
-    try {
-      db = openJournalDatabase(this.dbPath, this.busyTimeoutMs);
+    this.withWritableDb('delete', (db) => {
       db.exec('BEGIN IMMEDIATE');
       try {
         if (assertMemberStateFormat(db) === 'current') {
@@ -179,12 +170,31 @@ export class SqliteDeviceMemberStateStore implements DeviceMemberStateStore {
         try { db.exec('ROLLBACK'); } catch { /* rollback best effort */ }
         throw error;
       }
+    });
+  }
+
+  private withWritableDb<T>(operation: string, fn: (db: DatabaseSync) => T): T {
+    let db: DatabaseSync | undefined;
+    let primaryError: unknown;
+    try {
+      db = openJournalDatabase(this.dbPath, this.busyTimeoutMs);
+      return fn(db);
     } catch (error) {
-      throw wrapSqliteError('delete', error);
+      primaryError = wrapSqliteError(operation, error);
+      throw primaryError;
     } finally {
-      db?.close();
+      try {
+        db?.close();
+      } finally {
+        if (existsSync(this.dbPath)) {
+          try {
+            secureJournalFilePermissions(this.dbPath);
+          } catch (permError) {
+            if (primaryError === undefined) throw wrapSqliteError(operation, permError);
+          }
+        }
+      }
     }
-    secureJournalFilePermissions(this.dbPath);
   }
 
   private assertPathSafe(operation: string): boolean {

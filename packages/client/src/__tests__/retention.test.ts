@@ -166,6 +166,31 @@ it('opens an existing store-owned tmp namespace without touching tmp/daemon and 
  expect(await exists(path.join(store,'tmp','owner.json'))).toBe(false);
  expect(await exists(path.join(store,'scratch-owner.json'))).toBe(false);
 });
+it('refuses a second daemon sharing an explicit external storage.scratchRoot while the first is running, preserving live execution scratch',async()=>{
+ const server=await TestServer.start();cleanups.push(()=>server.close());
+ const storeA=testScratchRoot(),storeB=testScratchRoot(),sharedScratch=testScratchRoot();
+ const baseConfig=(productId:string,storeDir:string)=>({
+  productId,productName:`Shared Scratch ${productId}`,localAgentRelease:{version:'0.0.0-test'},
+  serverUrl:server.url,storeDir,storage:{scratchRoot:sharedScratch},
+ });
+ const daemonA=createDaemonWithAdapters(baseConfig('shared-scratch-a',storeA),[new StubRuntimeAdapter('pi')]);
+ cleanups.push(()=>daemonA.stop().catch(()=>undefined));
+ await daemonA.pair('code-a');await daemonA.start();
+ const liveExec=path.join(sharedScratch,'exec','1','sdk');
+ await fs.mkdir(liveExec,{recursive:true});
+ await fs.writeFile(path.join(liveExec,'live-config.json'),'active');
+
+ const daemonB=createDaemonWithAdapters(baseConfig('shared-scratch-b',storeB),[new StubRuntimeAdapter('pi')]);
+ cleanups.push(()=>daemonB.stop().catch(()=>undefined));
+ await daemonB.pair('code-b');
+ await expect(daemonB.start()).rejects.toMatchObject({name:'DaemonHaltError',reason:'store_owned'});
+ expect(await fs.readFile(path.join(liveExec,'live-config.json'),'utf8')).toBe('active');
+
+ await daemonA.stop();
+ await daemonB.start();
+ expect(await exists(path.join(sharedScratch,'exec','1'))).toBe(false);
+ await daemonB.stop();
+});
 it('default journal retention discovers old confirmed rows and protects unconfirmed and recovery-marked closure',async()=>{
  const store=testScratchRoot(),journal=new SqliteLocalTaskJournal({storeDir:store});cleanups.push(()=>journal.close());
  await terminal(journal,'expired','confirmed');await terminal(journal,'pending','pending');await terminal(journal,'marked','confirmed');await journal.markRecovered('marked',{disposition:'interrupted'});

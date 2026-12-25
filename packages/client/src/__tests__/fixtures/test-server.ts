@@ -77,6 +77,7 @@ export class TestServer {
    */
   private pendingLongPollEntries: unknown[] = [];
   private longPollCursor = 0;
+  private readonly retainUnackedLongPoll: boolean;
 
   private deviceSeq = 0;
   private tokenSeq = 0;
@@ -137,11 +138,13 @@ export class TestServer {
     capabilities: [HOST_MCP_TASK_CONTEXT_CAPABILITY],
   };
 
-  private constructor(private readonly httpServer: http.Server) {}
+  private constructor(private readonly httpServer: http.Server, options?: { retainUnackedLongPoll?: boolean }) {
+    this.retainUnackedLongPoll = options?.retainUnackedLongPoll ?? false;
+  }
 
-  static async start(): Promise<TestServer> {
+  static async start(options?: { retainUnackedLongPoll?: boolean }): Promise<TestServer> {
     const httpServer = http.createServer();
-    const server = new TestServer(httpServer);
+    const server = new TestServer(httpServer, options);
 
     httpServer.on('request', (req, res) => {
       void server.handleRequest(req, res);
@@ -296,12 +299,28 @@ export class TestServer {
     return this.devicesById.get(deviceId)?.accessToken;
   }
 
+  private appendLongPollEntry(entry: unknown): void {
+    const seq = typeof entry === 'object' && entry !== null ? (entry as { seq?: unknown }).seq : undefined;
+    if (this.retainUnackedLongPoll && typeof seq === 'number' && Number.isSafeInteger(seq)) {
+      const existing = this.pendingLongPollEntries.findIndex(
+        (candidate) => typeof candidate === 'object' && candidate !== null && (candidate as { seq?: unknown }).seq === seq,
+      );
+      if (existing >= 0) {
+        this.pendingLongPollEntries[existing] = entry;
+      } else {
+        this.pendingLongPollEntries.push(entry);
+      }
+    } else {
+      this.pendingLongPollEntries.push(entry);
+    }
+    if (typeof seq === 'number' && Number.isSafeInteger(seq) && seq > this.longPollCursor) {
+      this.longPollCursor = seq;
+    }
+  }
+
   /** Queue an envelope for the next long-poll `GET /byok/events` response (protocol §8) — appended to the single ordered `pendingLongPollEntries` queue (see its own doc comment for why order matters). */
   pushLongPollEvent(envelope: Envelope): void {
-    this.pendingLongPollEntries.push(envelope);
-    if (typeof envelope.seq === 'number' && envelope.seq > this.longPollCursor) {
-      this.longPollCursor = envelope.seq;
-    }
+    this.appendLongPollEntry(envelope);
   }
 
   /**
@@ -317,11 +336,7 @@ export class TestServer {
    * pushes and have the response preserve that exact call order.
    */
   pushRawLongPollEvent(raw: unknown): void {
-    this.pendingLongPollEntries.push(raw);
-    const seq = typeof raw === 'object' && raw !== null ? (raw as { seq?: unknown }).seq : undefined;
-    if (typeof seq === 'number' && Number.isSafeInteger(seq) && seq > this.longPollCursor) {
-      this.longPollCursor = seq;
-    }
+    this.appendLongPollEntry(raw);
   }
 
   /** The content currently stored for a blob (undefined until the presigned PUT lands). */
@@ -679,20 +694,30 @@ export class TestServer {
       return;
     }
     const query = new URL(req.url ?? '/', 'http://internal').searchParams;
+    const ackedCursor = Number(query.get('cursor') ?? 0);
     const requestedCursor = Number(query.get('afterSeq') ?? query.get('cursor') ?? 0);
     const entries: unknown[] = [];
     const retained: unknown[] = [];
+    let pageCursor = this.retainUnackedLongPoll ? requestedCursor : this.longPollCursor;
     for (const entry of this.pendingLongPollEntries) {
       const seq = typeof entry === 'object' && entry !== null ? (entry as { seq?: unknown }).seq : undefined;
-      if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq > requestedCursor) {
+      const numericSeq = typeof seq === 'number' && Number.isSafeInteger(seq) ? seq : undefined;
+      if (this.retainUnackedLongPoll) {
+        if (numericSeq !== undefined && numericSeq <= ackedCursor) continue;
+        if (numericSeq === undefined || numericSeq > requestedCursor) {
+          entries.push(entry);
+          if (numericSeq !== undefined && numericSeq > pageCursor) pageCursor = numericSeq;
+        }
+        if (numericSeq !== undefined) retained.push(entry);
+      } else if (numericSeq === undefined || numericSeq > requestedCursor) {
         entries.push(entry);
       } else {
         retained.push(entry);
       }
     }
     // afterSeq may be ahead of the durable cursor. Preserve excluded retries
-    // for the client's empty-page rewind, as a real mailbox read would do.
-    // Returned entries stay one-shot: tests explicitly script each redelivery.
+    // for the client's rewind, as a real mailbox read would do.
+    // Unless `retainUnackedLongPoll` is set, returned entries stay one-shot.
     this.pendingLongPollEntries = retained;
     // Not re-validated here — this response is hand-serialized exactly like
     // the real server's `EventsPollResponse`, so a raw entry queued via
@@ -700,7 +725,7 @@ export class TestServer {
     // future message type would arrive from a real future server.
     respondJson(res, 200, {
       events: entries,
-      cursor: this.longPollCursor,
+      cursor: pageCursor,
       ingress: TEST_ACTIVITY_INGRESS,
     });
   }

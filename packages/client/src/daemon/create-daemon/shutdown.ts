@@ -188,6 +188,12 @@ export async function runShutdownSequence(daemonScope: DaemonScope, reason: stri
   }, true);
   daemonState.detachOwnedProcessGroupLedger?.();
   daemonState.detachOwnedProcessGroupLedger = undefined;
+  if (mutationBarrierComplete && daemonState.scratchOwnerLease) {
+    await attempt(async () => {
+      await daemonState.scratchOwnerLease?.release();
+      daemonState.scratchOwnerLease = undefined;
+    }, false);
+  }
   if (mutationBarrierComplete && daemonState.daemonOwnerLease) {
     await attempt(() => operationalHealth.markCleanStop(), false);
     await attempt(async () => {

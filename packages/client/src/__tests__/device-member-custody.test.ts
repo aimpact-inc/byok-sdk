@@ -312,6 +312,23 @@ describe('SqliteDeviceMemberStateStore (T52)', () => {
     await expect(store.delete()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
     expect(await fs.readFile(targetPath, 'utf8')).toBe('do-not-touch');
   });
+
+  it('fails closed on an empty SQLite database with foreign application_id or user_version without mutating it', async () => {
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite')!;
+    for (const pragma of ['PRAGMA application_id = 305419896;', 'PRAGMA user_version = 99;']) {
+      const storeDir = testScratchRoot();
+      const dbPath = path.join(storeDir, MEMBER_STATE_DB_FILENAME);
+      const db = new DatabaseSync(dbPath);
+      db.exec(pragma);
+      db.close();
+      const before = await fs.readFile(dbPath);
+      const store = new SqliteDeviceMemberStateStore({ storeDir });
+      await expect(store.read()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
+      await expect(store.save('{}')).rejects.toBeInstanceOf(DeviceMemberCustodyError);
+      await expect(store.delete()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
+      expect(await fs.readFile(dbPath)).toEqual(before);
+    }
+  });
 });
 
 describe('DeviceMemberRecords', () => {

@@ -574,15 +574,14 @@ describe('daemon restart through a Windows name alias of the store (#1030)', () 
     first.sessions[0]!.emit({ type: 'turn_end' });
     await server.waitFor((e) => e.type === 'task.complete' && e.task_id === 'alias-first');
     await daemon.stop();
-    // A long store moves its default root to a fixed short one, so derive it.
+    // Default scratch root lives under <canonicalStoreDir>/tmp; normal release removes its exec slot.
     const scratchRoot = defaultScratchRoot(canonical);
     scratchRoots.push(scratchRoot);
     const exec = path.join(scratchRoot, 'exec');
-    const tokens = await fs.readdir(exec);
-    expect(tokens).toHaveLength(1);
+    expect(await fs.readdir(exec)).toEqual([]);
     // Crash residue: a launch config left behind as if the process had been killed.
-    const residue = path.join(exec, tokens[0]!, 'sdk');
-    await fs.mkdir(residue);
+    const residue = path.join(exec, '1', 'sdk');
+    await fs.mkdir(residue, { recursive: true });
     await fs.writeFile(path.join(residue, 'mcp-config.json'), 'secret');
 
     // A startup exec-sdk sweep failure is fatal; this one must remove the residue through the folded root.
@@ -590,6 +589,7 @@ describe('daemon restart through a Windows name alias of the store (#1030)', () 
     daemon = createDaemonWithAdapters(config, [second]);
     await daemon.start();
     expect(await fileGone(residue)).toBe(true);
+    expect(await fileGone(path.join(exec, '1'))).toBe(true);
     offer('alias-second');
     await until(() => second.sessions.length === 1, () => `sessions=${second.sessions.length}`);
     second.sessions[0]!.emit({ type: 'turn_end' });

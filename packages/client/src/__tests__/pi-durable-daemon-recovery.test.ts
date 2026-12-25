@@ -183,9 +183,9 @@ async function recoveryScenario(daemonOnly: boolean, interpreter = process.execP
   for(const file of await files(control))expect((await fs.readFile(file)).includes(Buffer.from(SENTINEL)),file).toBe(false);
   const oldRuntime=path.join(path.dirname(oldLaunch!.configPath),'..','runtime');
   const second=await start();
-  // Startup cleanup completes before this daemon accepts any new offer.
+  // Startup cleanup clears crashed exec/<n> directories before this daemon accepts any new offer (T37).
   await expect(fs.lstat(oldLaunch!.configPath)).rejects.toMatchObject({code:'ENOENT'});
-  expect((await fs.stat(oldRuntime)).isDirectory()).toBe(true);
+  await expect(fs.lstat(oldRuntime)).rejects.toMatchObject({code:'ENOENT'});
   const failed=await waitEnvelope(event=>event.type==='task.fail'&&event.task_id==='old-task',second);expect(failed.payload).toMatchObject({reason:'daemon_interrupted',retryable:false,agentRef:{agentId:'recovery-agent',profileRevision:'1'}});
   expect((await rows(audit)).slice(auditCut).some(row=>row.file===oldReplica)).toBe(false);
   expect(await rows(path.join(control,'launches.jsonl'))).toHaveLength(1);expect(requests).toHaveLength(1);

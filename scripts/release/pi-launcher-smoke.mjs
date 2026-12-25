@@ -312,6 +312,7 @@ await runtime.dispose();
       assert.equal(directConfig.mcp.launchCwd,dir);
       const configPath=directInvocation.args[directInvocation.args.indexOf('--config')+1];
       await mkdir(path.dirname(configPath),{recursive:true});
+      await ensureSecureDir(directScratch.runtimeDir);
       await writeFile(configPath,directConfigBytes);
       try {
         // Direct defaults require configured auth; keys below selects its auth-free
@@ -328,7 +329,10 @@ await runtime.dispose();
         const state=await rpcState(directInvocation.command,directInvocation.args,directInvocation.options);
         assert.equal(state.messageCount,0);
         assert.equal(await realpath((await readFile(reservedServerCwdMarker,'utf8')).trim()),dir);
-      } finally {await rm(path.dirname(configPath),{recursive:true,force:true});}
+      } finally {
+        await rm(path.dirname(configPath),{recursive:true,force:true});
+        await rm(directScratch.runtimeDir,{recursive:true,force:true});
+      }
       console.log(`[release-pack] installed Pi${piManifest.version} explicit resolve/start capture and SDK host RPC passed; session cwd and real reserved MCP handshake observed; prompts=0`);
     }
   } finally {await directScratch.release();}
@@ -434,6 +438,7 @@ await runtime.dispose();
       await assert.rejects(readFile(configPath),{code:'ENOENT'});
       await ensureSecureDir(path.dirname(configPath));
       await ensureSecureDir(keysRuntime.projectionDir);
+      await ensureSecureDir(keysScratch.runtimeDir);
       // The client's projection DACL also grants OWNER RIGHTS READ_CONTROL (#1373).
       if (process.platform === 'win32') {
         const grant=spawnSync('icacls',[keysRuntime.projectionDir,'/grant','*S-1-3-4:(RC)'],{encoding:'utf8'});
@@ -463,7 +468,10 @@ await runtime.dispose();
         assert.equal(state.messageCount,0);
         const reservedCwd=(await readFile(reservedServerCwdMarker,'utf8')).trim();
         assert.equal(await realpath(reservedCwd),dir);
-      } finally {await rm(path.dirname(configPath),{recursive:true,force:true});}
+      } finally {
+        await rm(path.dirname(configPath),{recursive:true,force:true});
+        await rm(keysScratch.runtimeDir,{recursive:true,force:true});
+      }
     } finally {await keysScratch.release();}
 
     // Preserve the original active MCP registry checks as explicitly separate

@@ -1060,23 +1060,27 @@ export class ConnectionManager {
   }
 
   /**
-   * Reconciles held sequences against an authoritative page covering `(afterSeq, pageCursor]`.
-   * Any held sequence missing from the page was withdrawn by the Host and no longer blocks
-   * advancing the durable cursor past already-processed followers.
+   * Reconciles held sequences against an authoritative page covering `(afterSeq, pageCursor]`,
+   * or an empty page (`empty: true`) proving no deliverable events remain `> afterSeq`.
+   * Any held sequence missing from the covered range was withdrawn by the Host and no longer
+   * blocks advancing the durable cursor past already-processed followers.
    */
   private reconcileObservedPage(observation: {
     readonly afterSeq: number;
     readonly pageCursor: number;
     readonly presentSeqs: ReadonlySet<number>;
+    readonly empty: boolean;
   }): void {
     let releasedAny = false;
     for (const seq of [...this.heldSeqs]) {
-      if (
-        seq > observation.afterSeq &&
-        seq <= observation.pageCursor &&
-        !observation.presentSeqs.has(seq) &&
-        !this.inFlightSeqs.has(seq)
-      ) {
+      // Only unresolved work (unknown/failed handlers) can be Host-withdrawn;
+      // already-processed sequences held solely for a failed local cursor save
+      // stay pending until a redelivery or subsequent commit retries the save.
+      if (!this.unresolvedSeqs.has(seq)) continue;
+      const covered = observation.empty
+        ? seq > observation.afterSeq
+        : seq > observation.afterSeq && seq <= observation.pageCursor;
+      if (covered && !observation.presentSeqs.has(seq) && !this.inFlightSeqs.has(seq)) {
         this.heldSeqs.delete(seq);
         this.unresolvedSeqs.delete(seq);
         this.failedEnvelopes.delete(seq);

@@ -1145,6 +1145,7 @@ function buildDaemon(
     serviceEnrollmentEpoch: undefined,
     serviceEnrollmentTransitioning: false,
     daemonOwnerLease: undefined,
+    scratchOwnerLease: undefined,
     reconciledOwnerLease: undefined,
     presencePublisher: undefined,
     detectedHarnessFacts: [],

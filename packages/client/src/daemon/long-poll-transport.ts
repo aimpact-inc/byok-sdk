@@ -83,7 +83,8 @@ export interface LongPollClientOptions {
    */
   onValidationFailedSeq?: (seq: number) => void;
   /**
-   * Observed one validated events page covering `(afterSeq, pageCursor]`.
+   * Observed one validated events page covering `(afterSeq, pageCursor]`, or
+   * an empty page (`empty: true`) proving no deliverable events exist `> afterSeq`.
    * Held sequences absent from `presentSeqs` were withdrawn by the Host and
    * no longer block cursor advancement.
    */
@@ -91,6 +92,7 @@ export interface LongPollClientOptions {
     readonly afterSeq: number;
     readonly pageCursor: number;
     readonly presentSeqs: ReadonlySet<number>;
+    readonly empty: boolean;
   }) => void;
   /**
    * true while a `task.*` envelope's handler has failed
@@ -530,29 +532,14 @@ export class LongPollClient {
         const madeReadProgress = parsed.cursor > afterSeq;
         readCursor = parsed.cursor;
         this.opts.onIngress?.(parsed.ingress);
-        // true the moment THIS batch contains
-        // at least one validation-failed entry — used below to apply the
-        // stalled backoff on the VERY SAME cycle the failure is first
-        // discovered. `onValidationFailedSeq` chains its own `stalledAtSeq`
-        // mutation onto `ConnectionManager`'s FIFO `processingChain` (it
-        // must — see that method's own doc comment for why a synchronous
-        // mutation here would race an earlier still-in-flight envelope in
-        // the same batch), so `this.opts.isStalled?.()` read synchronously,
-        // right here, would NOT yet reflect a failure `onValidationFailedSeq`
-        // was JUST called for a moment earlier in this same for-loop — a
-        // real hot-loop risk (this cycle's own failure would only show up
-        // in `isStalled()` starting from the NEXT cycle) without this local
-        // flag closing that one-cycle gap.
+        // Track validation failures seen in this batch so stalled backoff applies
+        // immediately on the same cycle even when no `isStalled` hook is wired.
         let hadValidationFailureThisBatch = false;
         let acceptedAnyEntry = false;
         const presentSeqs = new Set<number>();
-        let minPresentSeq = Infinity;
         for (const raw of parsed.events) {
           const executableSeq = extractExecutableSeq(raw);
-          if (executableSeq !== undefined) {
-            presentSeqs.add(executableSeq);
-            if (executableSeq < minPresentSeq) minPresentSeq = executableSeq;
-          }
+          if (executableSeq !== undefined) presentSeqs.add(executableSeq);
           let envelope: Envelope;
           try {
             envelope = parseMessage(raw);
@@ -570,11 +557,12 @@ export class LongPollClient {
           }
           if (this.opts.onEnvelope(envelope) !== false) acceptedAnyEntry = true;
         }
-        // Only reconcile missing held seqs when the server returned an authoritative
-        // non-empty page strictly above the requested `afterSeq` lower bound.
-        if (presentSeqs.size > 0 && minPresentSeq > afterSeq) {
-          this.opts.onPageObserved?.({ afterSeq, pageCursor: parsed.cursor, presentSeqs });
-        }
+        this.opts.onPageObserved?.({
+          afterSeq,
+          pageCursor: parsed.cursor,
+          presentSeqs,
+          empty: parsed.events.length === 0,
+        });
 
         const stalled = Boolean(this.opts.isStalled?.() || hadValidationFailureThisBatch);
         if (parsed.events.length === 0) {

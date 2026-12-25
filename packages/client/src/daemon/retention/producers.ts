@@ -164,11 +164,12 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
         if (error.code === 'ENOENT') return undefined;
         throw error;
       });
-      const stillEligible = stat !== undefined
+      const statMtimeMs = stat?.mtime.getTime();
+      const stillEligible = statMtimeMs !== undefined
         && !scratch.isLive(path.basename(pending.collector.target))
         && await heldLogin(pending.collector.target) === undefined
-        && stat.mtimeMs === pending.mtimeMs
-        && budget.now.getTime() - stat.mtimeMs >= config.ttlMs['exec-runtime'];
+        && statMtimeMs === pending.mtimeMs
+        && budget.now.getTime() - statMtimeMs >= config.ttlMs['exec-runtime'];
       if (!stillEligible) { runtimeCleanup = undefined; return true; }
       const eligible = async (): Promise<boolean> => !scratch.isLive(path.basename(pending.collector.target))
         && await heldLogin(pending.collector.target) === undefined
@@ -187,10 +188,10 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
         if (error.code === 'ENOENT') return undefined;
         throw error;
       });
-      if (stat === undefined || budget.now.getTime() - stat.mtimeMs < config.ttlMs['exec-runtime']) continue;
+      if (stat === undefined || budget.now.getTime() - stat.mtime.getTime() < config.ttlMs['exec-runtime']) continue;
       const collector = await TreeCleanup.create(directory);
       if (collector === undefined) continue;
-      runtimeCleanup = { collector, mtimeMs: stat.mtimeMs };
+      runtimeCleanup = { collector, mtimeMs: stat.mtime.getTime() };
       if (!await resume()) return;
     }
   }

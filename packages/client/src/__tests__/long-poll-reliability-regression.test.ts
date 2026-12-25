@@ -59,10 +59,13 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
     server = undefined;
   });
 
-  async function startConnection(cursorStore: CursorStore): Promise<{ deviceId: string; pollCursors: Array<string | null> }> {
+  async function startConnection(
+    cursorStore: CursorStore,
+    options?: { retainUnackedLongPoll?: boolean },
+  ): Promise<{ deviceId: string; pollCursors: Array<string | null> }> {
     settlements = [];
     taken = [];
-    server = await TestServer.start();
+    server = await TestServer.start(options);
     const storeDir = await tmpDir('byok-long-poll-reliability-connection-');
     const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(storeDir) });
     const paired = await auth.pair('pairing-code');
@@ -336,7 +339,7 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
       save: async (_serverUrl: string, _deviceId: string, seq: number) => { saves.push(seq); },
     } as unknown as CursorStore;
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { pollCursors } = await startConnection(cursorStore);
+    const { pollCursors } = await startConnection(cursorStore, { retainUnackedLongPoll: true });
     server!.pushRawLongPollEvent({ type: 'task.future', seq: 2 });
     server!.pushLongPollEvent(offer('after-unknown', 3));
 
@@ -475,6 +478,107 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
     await vi.waitFor(() => expect(durableCursor).toBe(6), { timeout: 3000 });
     expect(received).toEqual([1, 5, 6]);
     expect(saves).toEqual([1, 6]);
+    vi.unstubAllGlobals();
+  });
+
+  it('T47: empty authoritative go-back page ({ events: [], cursor: afterSeq }) reconciles withdrawn held seqs and advances cursor past processed followers', async () => {
+    const auth = await seededAuth();
+    const mail = new Map<number, unknown>([
+      [1, {
+        v: PROTOCOL_VERSION,
+        id: '10000000-0000-4000-8000-000000000479',
+        ts: new Date().toISOString(),
+        type: 'control.future_command',
+        seq: 1,
+        payload: {},
+      }],
+      [2, offer('follower-before-empty-withdrawal', 2)],
+    ]);
+    let durableCursor: number | undefined = 0;
+    const saves: number[] = [];
+    const seenAfterSeqs: number[] = [];
+    const cursorStore = {
+      load: async () => durableCursor,
+      save: async (_serverUrl: string, _deviceId: string, seq: number) => {
+        durableCursor = seq;
+        saves.push(seq);
+      },
+    } as unknown as CursorStore;
+
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const nativeFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === '/byok/messages') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { messages?: Array<{ id: string }> };
+        const outcomes = (body.messages ?? []).map((message) => ({ id: message.id, outcome: 'accepted' as const }));
+        return Response.json({ accepted: outcomes.length, outcomes, ingress: TEST_ACTIVITY_INGRESS });
+      }
+      if (url.pathname === '/byok/events') {
+        const cursor = Number(url.searchParams.get('cursor') ?? '0');
+        const afterSeq = Number(url.searchParams.get('afterSeq') ?? String(cursor));
+        seenAfterSeqs.push(afterSeq);
+        const ordered = [...mail.entries()]
+          .filter(([seq]) => seq > afterSeq)
+          .sort(([a], [b]) => a - b);
+        if (ordered.length === 0) {
+          // Real Host contract (packages/cloud/src/handlers/events.ts): empty page returns cursor = afterSeq.
+          return Response.json({ events: [], cursor: afterSeq, ingress: TEST_ACTIVITY_INGRESS });
+        }
+        return Response.json({
+          events: ordered.map(([, value]) => value),
+          cursor: ordered[ordered.length - 1]![0],
+          ingress: TEST_ACTIVITY_INGRESS,
+        });
+      }
+      return nativeFetch(input, init);
+    }) as typeof fetch);
+
+    const received: number[] = [];
+    const manager = new ConnectionManager({
+      serverUrl: 'http://example.invalid',
+      deviceId: 'dev-empty-withdraw',
+      productId: 'prod-test',
+      capabilities: [],
+      harnesses: [],
+      auth,
+      cursorStore,
+      longPollRetryDelayMs: 25,
+      longPollIdleDelayMs: 10,
+      onEnvelope: async (envelope) => {
+        if (typeof envelope.seq === 'number') received.push(envelope.seq);
+      },
+    });
+    connection = manager;
+    await manager.start();
+
+    await vi.waitFor(() => expect(received).toEqual([2]));
+    expect(durableCursor).toBe(0);
+
+    // Host withdraws seq=1 AND no longer replays seq=2, so go-back at afterSeq=0 gets { events: [], cursor: 0 }.
+    mail.clear();
+    await vi.waitFor(() => expect(durableCursor).toBe(2), { timeout: 3000 });
+    expect(saves).toEqual([2]);
+
+    // Now test a lone held seq=3 with no followers withdrawn via { events: [], cursor: 2 }:
+    // go-back must stop rewinding to afterSeq=2 once reconciled.
+    mail.set(3, {
+      v: PROTOCOL_VERSION,
+      id: '10000000-0000-4000-8000-000000000480',
+      ts: new Date().toISOString(),
+      type: 'control.future_lone',
+      seq: 3,
+      payload: {},
+    });
+    await vi.waitFor(() => expect(seenAfterSeqs).toContain(3), { timeout: 3000 });
+    mail.delete(3);
+    // Wait until a go-back poll at afterSeq=2 observes the empty page and stops rewinding.
+    const indexBeforeClear = seenAfterSeqs.length;
+    await vi.waitFor(() => expect(seenAfterSeqs.slice(indexBeforeClear)).toContain(2), { timeout: 3000 });
+    const countAfterReconcile = seenAfterSeqs.length;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(seenAfterSeqs.slice(countAfterReconcile).every((seq) => seq >= 2)).toBe(true);
+    expect(durableCursor).toBe(2);
     vi.unstubAllGlobals();
   });
 });
