@@ -22,7 +22,6 @@ import {
   fullCapabilityDeclaration,
   tenantId,
   type ByokCloud,
-  type ActivityTail,
   type EnqueuedOffer,
   type PairingCodeInfo,
   type TaskAttempt,
@@ -75,8 +74,6 @@ export interface RealCloudHandle {
   readTaskAttempt(taskId: string): Promise<TaskAttempt | undefined>;
   /** The recorded terminal envelope for a task, re-encoded canonically under the frozen v1 codec (see `recordTerminal`, `cloud/src/inbound.ts`). */
   readTerminalBody(taskId: string): Promise<string | undefined>;
-  /** Lossy hosted activity projection for assertions about non-terminal runtime events. */
-  readActivity(taskId: string): Promise<ActivityTail | undefined>;
   /** Unexpired presence hints only — an expired hint is indistinguishable from one never written (§12.3). */
   listPresence(): Promise<readonly PresenceHint[]>;
   close(): Promise<void>;
@@ -181,7 +178,6 @@ export async function startRealCloud(opts: StartRealCloudOptions): Promise<RealC
         cancelTask: (taskId, reason) => cloud.cancelTask(tenant, taskId, reason),
         readTaskAttempt: (taskId) => cloud.readTaskAttempt(tenant, taskId),
         readTerminalBody: async (taskId) => (await cloud.readTerminalReceipt(tenant, taskId))?.body,
-        readActivity: (taskId) => cloud.readActivity(tenant, taskId),
         listPresence: () => cloud.listPresence(tenant),
         close: () => closeServer(httpServer as unknown as HttpServer),
       });

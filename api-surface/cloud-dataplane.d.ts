@@ -31,9 +31,7 @@
 //   ObjectStoreRequestError -> dist/stores/r2-blobs.d.ts
 //   ObjectUsageRebuildResult -> dist/cleanup.d.ts
 //   POSTGRES_STORE_EPOCH_UNSUPPORTED -> dist/stores/store-epoch.d.ts
-//   PostgresActivityStore -> dist/stores/activity.d.ts
 //   PostgresAgentMessageDraftStore -> dist/stores/agent-message-draft.d.ts
-//   PostgresApprovalTimelineStore -> dist/stores/approval-timeline.d.ts
 //   PostgresBoardStore -> dist/stores/core/board.d.ts
 //   PostgresCloudCleanup -> dist/cleanup.d.ts
 //   PostgresCloudCleanupOptions -> dist/cleanup.d.ts
@@ -58,6 +56,7 @@
 //   PostgresSaasHostStore -> dist/stores/saas-host.d.ts
 //   PostgresSaasHostStoreOptions -> dist/stores/saas-host.d.ts
 //   PostgresStoreEpochUnsupportedError -> dist/stores/store-epoch.d.ts
+//   PostgresTaskApprovalStore -> dist/stores/approvals.d.ts
 //   PostgresTaskAttemptStore -> dist/stores/task-attempts.d.ts
 //   PostgresTaskCancellationStore -> dist/stores/task-cancellations.d.ts
 //   PostgresTaskRedactionStore -> dist/stores/task-redaction.d.ts
@@ -110,9 +109,7 @@
 //   ObjectStoreFetch -> dist/stores/r2-blobs.d.ts
 //   ObjectStoreRequestError -> dist/stores/r2-blobs.d.ts
 //   POSTGRES_STORE_EPOCH_UNSUPPORTED -> dist/stores/store-epoch.d.ts
-//   PostgresActivityStore -> dist/stores/activity.d.ts
 //   PostgresAgentMessageDraftStore -> dist/stores/agent-message-draft.d.ts
-//   PostgresApprovalTimelineStore -> dist/stores/approval-timeline.d.ts
 //   PostgresBoardStore -> dist/stores/core/board.d.ts
 //   PostgresCloudStoreOptions -> dist/stores/index.d.ts
 //   PostgresCloudStores -> dist/stores/index.d.ts
@@ -135,6 +132,7 @@
 //   PostgresSaasHostStore -> dist/stores/saas-host.d.ts
 //   PostgresSaasHostStoreOptions -> dist/stores/saas-host.d.ts
 //   PostgresStoreEpochUnsupportedError -> dist/stores/store-epoch.d.ts
+//   PostgresTaskApprovalStore -> dist/stores/approvals.d.ts
 //   PostgresTaskAttemptStore -> dist/stores/task-attempts.d.ts
 //   PostgresTaskCancellationStore -> dist/stores/task-cancellations.d.ts
 //   PostgresTaskRedactionStore -> dist/stores/task-redaction.d.ts
@@ -301,7 +299,7 @@ export declare function createByokPool(options: ByokPoolOptions): ByokPool;
 // ==== @byok-sdk/cloud-dataplane dist/runtime.d.ts ====
 export { createByokPool } from './pool.js';
 export type { ByokPool, ByokPoolOptions } from './pool.js';
-export { PostgresDeviceDirectory, PostgresInboundDedupStore, PostgresNonceStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore, PostgresRequestReceiptStore, PostgresTaskAttemptStore, PostgresTaskSteerRefusalStore, PostgresTaskCancellationStore, PostgresActivityStore, PostgresAgentMessageDraftStore, PostgresApprovalTimelineStore, PostgresDeviceAssertionReplayAuthority, PostgresTaskRedactionStore, PostgresE2eeMemberStore, DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStore, createPostgresSaasHostStore, createPostgresCloudStores, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './stores/index.js';
+export { PostgresDeviceDirectory, PostgresInboundDedupStore, PostgresNonceStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore, PostgresRequestReceiptStore, PostgresTaskAttemptStore, PostgresTaskSteerRefusalStore, PostgresTaskCancellationStore, PostgresTaskApprovalStore, PostgresAgentMessageDraftStore, PostgresDeviceAssertionReplayAuthority, PostgresTaskRedactionStore, PostgresE2eeMemberStore, DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStore, createPostgresSaasHostStore, createPostgresCloudStores, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './stores/index.js';
 export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresObjectStorageOptions, PostgresRateLimitOptions, PostgresTaskRedactionStoreOptions, PostgresSaasHostStoreOptions, } from './stores/index.js';
 export { DEFAULT_MAX_ATTEMPTS, DEFAULT_PRESIGN_TTL_SECONDS, DEFAULT_RETRY_DELAY_MS, MAX_PRESIGN_TTL_SECONDS, MIN_PRESIGN_TTL_SECONDS, ObjectStoreRequestError, R2_BLOB_ERROR_CODES, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore, } from './stores/index.js';
 export type { ObjectStoreFetch, R2BlobErrorCode, R2BlobStoreOptions } from './stores/index.js';
@@ -312,20 +310,6 @@ export { PostgresTruthCommitter } from './truth-committer.js';
 export type { PostgresTruthCommitterOptions } from './truth-committer.js';
 export { CLOUD_CLEANUP_ERROR_CODES, CloudCleanupError } from './maintenance-errors.js';
 export type { CloudCleanupErrorCode } from './maintenance-errors.js';
-// ==== @byok-sdk/cloud-dataplane dist/stores/activity.d.ts ====
-import { type Clock, type CollectExpiredInput, type CollectExpiredResult, type TenantId } from '@byok-sdk/core';
-import { type ActivityAppendInput, type ActivityReadOptions, type ActivityStore, type ActivityTail } from '@byok-sdk/cloud';
-import type { ByokPool } from '../pool.js';
-export declare class PostgresActivityStore implements ActivityStore {
-    #private;
-    private readonly pool;
-    private readonly clock;
-    constructor(pool: ByokPool, clock: Clock);
-    append(tenant: TenantId, input: ActivityAppendInput): Promise<ActivityTail>;
-    settle(tenant: TenantId, taskId: string, terminalAt: string): Promise<ActivityTail>;
-    read(tenant: TenantId, taskId: string, options?: ActivityReadOptions): Promise<ActivityTail | undefined>;
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-}
 // ==== @byok-sdk/cloud-dataplane dist/stores/agent-message-draft.d.ts ====
 import type { Clock, TenantId } from '@byok-sdk/core';
 import { type AgentMessageDraftStore, type AgentMessageDraftApplyInput, type AgentMessageDraftApplyResult, type AgentMessageDraftRow } from '@byok-sdk/cloud';
@@ -339,20 +323,17 @@ export declare class PostgresAgentMessageDraftStore implements AgentMessageDraft
     delete(tenant: TenantId, taskId: string): Promise<void>;
     sweepExpired(now: string): Promise<void>;
 }
-// ==== @byok-sdk/cloud-dataplane dist/stores/approval-timeline.d.ts ====
-import { type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/core';
-import { type ApprovalTimelineAppendInput, type ApprovalTimelineResolvePendingInput, type ApprovalTimelineResolvePendingResult, type ApprovalTimelineStore, type ApprovalTimelineTail } from '@byok-sdk/cloud';
+// ==== @byok-sdk/cloud-dataplane dist/stores/approvals.d.ts ====
+import { type TaskApprovalAwaitInput, type TaskApprovalDecideInput, type TaskApprovalDecideResult, type TaskApprovalInboundResult, type TaskApprovalRecord, type TaskApprovalResolveLocalInput, type TaskApprovalStore, type TerminalReceiptParser } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { ByokPool } from '../pool.js';
-export declare class PostgresApprovalTimelineStore implements ApprovalTimelineStore {
+export declare class PostgresTaskApprovalStore implements TaskApprovalStore {
     #private;
-    private readonly pool;
-    private readonly clock;
-    constructor(pool: ByokPool, clock: Clock);
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-    append(tenant: TenantId, input: ApprovalTimelineAppendInput): Promise<ApprovalTimelineTail>;
-    resolvePending(tenant: TenantId, input: ApprovalTimelineResolvePendingInput): Promise<ApprovalTimelineResolvePendingResult>;
-    read(tenant: TenantId, taskId: string): Promise<ApprovalTimelineTail | undefined>;
+    constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
+    awaitApproval(tenant: TenantId, input: TaskApprovalAwaitInput): Promise<TaskApprovalInboundResult>;
+    resolveLocal(tenant: TenantId, input: TaskApprovalResolveLocalInput): Promise<TaskApprovalInboundResult>;
+    decide(tenant: TenantId, input: TaskApprovalDecideInput): Promise<TaskApprovalDecideResult>;
+    read(tenant: TenantId, taskId: string): Promise<TaskApprovalRecord | undefined>;
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/core/board.d.ts ====
 import { type BoardClaimInput, type BoardItem, type BoardItemInput, type BoardListQuery, type BoardPage, type BoardStatusUpdateInput, type BoardStore, type BoardUnclaimInput, type Clock, type TenantId } from '@byok-sdk/core';
@@ -575,8 +556,7 @@ export { PostgresRequestReceiptStore } from './receipts.js';
 export { PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore } from './proof-receipts.js';
 export { PostgresTaskAttemptStore } from './task-attempts.js';
 export { PostgresTaskCancellationStore } from './task-cancellations.js';
-export { PostgresActivityStore } from './activity.js';
-export { PostgresApprovalTimelineStore } from './approval-timeline.js';
+export { PostgresTaskApprovalStore } from './approvals.js';
 export type { PostgresRateLimitOptions } from './rate-limiter.js';
 export { POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './store-epoch.js';
 export { PostgresTaskSteerRefusalStore } from './steer-refusals.js';
@@ -906,7 +886,7 @@ export declare class PostgresTaskRedactionStore implements TaskRedactionStore {
 import { type Clock, type TenantId } from '@byok-sdk/core';
 import type { ByokPool } from './pool.js';
 import type { R2ObjectMaintenance } from './stores/r2-blobs.js';
-export declare const TENANT_ERASURE_TABLES: readonly ['object_reference', 'object_manifest', 'storage_reservation', 'storage_usage', 'storage_entitlement', 'gc_cursor', 'cleanup_job', 'tenant_retention_policy', 'skill_pack_file', 'skill_pack', 'approval_timeline_tail', 'activity_log_entry', 'activity_log_head', 'attested_record', 'board_item', 'tenant_stream', 'outbox', 'agent_memory_projection_metering_receipt', 'agent_memory_projection_head', 'agent_memory_projection_erase_fence', 'agent_egress_event', 'device_request_receipts', 'proof_request_receipt', 'agent_message_draft', 'e2ee_scope_key_package', 'e2ee_scope_epoch', 'e2ee_scope_shred', 'e2ee_member_kem_floor', 'e2ee_member_chain_entry', 'e2ee_pairing_mac', 'e2ee_member_key', 'agent_message_admission', 'saas_host_execution_receipt', 'saas_host_task_ownership', 'saas_host_capability_grant', 'task_steer_refusal', 'task', 'task_agentless_retired', 'device_presence', 'device_assertion_replay', 'device_stream', 'inbound_dedup', 'auth_nonce', 'pairing_code', 'device'];
+export declare const TENANT_ERASURE_TABLES: readonly ['object_reference', 'object_manifest', 'storage_reservation', 'storage_usage', 'storage_entitlement', 'gc_cursor', 'cleanup_job', 'tenant_retention_policy', 'attested_record', 'board_item', 'tenant_stream', 'outbox', 'agent_egress_event', 'device_request_receipts', 'proof_request_receipt', 'agent_message_draft', 'e2ee_scope_key_package', 'e2ee_scope_epoch', 'e2ee_scope_shred', 'e2ee_member_kem_floor', 'e2ee_member_chain_entry', 'e2ee_pairing_mac', 'e2ee_member_key', 'extension_places', 'extension_rows', 'requests', 'runs', 'queues', 'actions', 'agent_message_admission', 'saas_host_execution_receipt', 'saas_host_task_ownership', 'saas_host_capability_grant', 'task_steer_refusal', 'task', 'device_presence', 'device_assertion_replay', 'device_stream', 'inbound_dedup', 'auth_nonce', 'pairing_code', 'device'];
 export declare const TENANT_ERASURE_ERROR_CODES: {
     readonly tenant_erasure_invalid_input: 'tenant_erasure_invalid_input';
     readonly tenant_erasure_schema_drift: 'tenant_erasure_schema_drift';

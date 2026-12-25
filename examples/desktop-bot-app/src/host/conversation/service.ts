@@ -7,7 +7,8 @@ import { mainThreadId, threadReview } from '@byok-sdk/bot-collaboration/rules';
 import { DEFAULT_GENUI_RUNTIME, type GenUiRuntime } from '../genui/config.ts';
 import { reportView, widgetView } from '../genui/project.ts';
 import { widgetIdOf } from '../reports/defaults.ts';
-import { todoProgress, type ByokServer, type TodoProgress } from '@byok-sdk/server';
+import type { ByokServer } from '@byok-sdk/server';
+import { LiveTimelineFold, todoProgress, type TodoProgress } from '../activity/cards.ts';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import type { BotResourceModelRefusal, BotSkillRefusal, BotToolsetRefusal } from '../../bridge/domains/bot.ts';
@@ -95,6 +96,8 @@ export class ConversationService {
   /** Each task's creation time, by task id: it never changes. */
   readonly #created = new Map<string, number>();
   readonly #pendingApprovals: () => Promise<PendingApprovals>;
+  readonly #todoProgress?: (taskId: string) => TodoProgress | undefined;
+  readonly #liveProgress = new Map<string, { readonly fold: LiveTimelineFold; readonly abort: AbortController }>();
   readonly #hasResources: (botId: string) => boolean;
   readonly #changed: () => void;
   readonly #agentHomes: string;
@@ -128,6 +131,8 @@ export class ConversationService {
     newBotDefaults?: NewBotDefaults;
     /** The pending approvals of the activity domain's tracked tasks (`TaskLinks.approvals`). */
     pendingApprovals: () => Promise<PendingApprovals>;
+    /** Live in-process todo progress reader from the activity domain (`TaskLinks.todoProgress`). */
+    todoProgress?: (taskId: string) => TodoProgress | undefined;
     /** Whether the Bot has resources (#2713): such a Bot keeps a model that can take them. */
     hasResources: (botId: string) => boolean;
     /** After a Bot's archive committed: its Host-side leftovers go (the external-operations session, profile and screenshots). */
@@ -173,6 +178,7 @@ export class ConversationService {
     this.#archived = options.archived;
     this.#deviceName = options.deviceName;
     this.#pendingApprovals = options.pendingApprovals;
+    this.#todoProgress = options.todoProgress;
     this.#changed = options.changed;
     this.#agentHomes = options.agentHomes;
     this.#conversation = options.conversation;
@@ -193,6 +199,8 @@ export class ConversationService {
 
   close(): void {
     this.#drafts.close();
+    for (const entry of this.#liveProgress.values()) entry.abort.abort();
+    this.#liveProgress.clear();
   }
 
   /**
@@ -893,11 +901,32 @@ export class ConversationService {
       }
       const taskId = taskByTurn.get(turnId) ?? stored?.taskId;
       if (taskId === undefined) return;
-      const timeline = await this.#server.tasks.timeline(taskId);
-      const found = timeline === undefined ? undefined : todoProgress(timeline);
+      const found = this.#readTodoProgress(taskId);
       if (found !== undefined) progress.set(turnId, found);
     }));
     return progress;
+  }
+
+  #readTodoProgress(taskId: string): TodoProgress | undefined {
+    if (this.#todoProgress !== undefined) return this.#todoProgress(taskId);
+    let tracked = this.#liveProgress.get(taskId);
+    if (tracked === undefined) {
+      const fold = new LiveTimelineFold(taskId);
+      const abort = new AbortController();
+      tracked = { fold, abort };
+      this.#liveProgress.set(taskId, tracked);
+      void (async () => {
+        try {
+          for await (const entry of this.#server.tasks.events(taskId, { signal: abort.signal })) {
+            fold.apply(entry.cursor, entry.event);
+          }
+        } catch {
+          // Live progress is ephemeral; terminal turns fall back to persisted `HostStore.todoProgress`.
+        }
+      })();
+    }
+    const snapshot = tracked.fold.snapshot();
+    return snapshot === undefined ? undefined : todoProgress(snapshot);
   }
 
   /**

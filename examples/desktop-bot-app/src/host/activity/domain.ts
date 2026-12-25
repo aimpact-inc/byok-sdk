@@ -6,7 +6,15 @@ import { runLocalCommitUnderPhoneFence } from '../connect/commit-fence.ts';
 import type { HostDomain, HostContext } from '../domains.ts';
 import { approvalToolTarget } from '../permissions/tool-rules.ts';
 import type { InlineApproval, PendingApprovals, ResolvedToolApproval } from '../task-links.ts';
-import { activityCard, inlineApprovals, pendingApprovals, taskTimes } from './cards.ts';
+import {
+  activityCard,
+  inlineApprovals,
+  LiveTimelineFold,
+  pendingApprovals,
+  projectHeadApprovalSnapshot,
+  taskTimes,
+  todoProgress,
+} from './cards.ts';
 
 /** How many tasks `activity.cards` lists; the oldest leaves the list, and stops being followed, first. */
 const TRACKED_LIMIT = 50;
@@ -46,6 +54,7 @@ function rejectParams(params: unknown): { taskId: string; approvalId: string; re
 export async function createActivityDomain(context: HostContext): Promise<HostDomain<ActivityMethods>> {
   const { server, changed, tasks } = context;
   const tracked = new Map<string, AbortController>();
+  const timelines = new Map<string, LiveTimelineFold>();
   const following = new Set<Promise<void>>();
   let broken: unknown;
   const fail = (error: unknown) => {
@@ -54,8 +63,13 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
   };
 
   const follow = (taskId: string, abort: AbortController) => {
+    const fold = timelines.get(taskId) ?? new LiveTimelineFold(taskId);
+    timelines.set(taskId, fold);
     const feed = (async () => {
-      for await (const _entry of server.tasks.events(taskId, { from: 'state', signal: abort.signal })) changed();
+      for await (const entry of server.tasks.events(taskId, { signal: abort.signal })) {
+        fold.apply(entry.cursor, entry.event);
+        changed();
+      }
     })().catch(error => { if (!abort.signal.aborted) fail(error); });
     following.add(feed);
     void feed.finally(() => following.delete(feed));
@@ -64,14 +78,21 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
     if (tracked.has(taskId)) return;
     const abort = new AbortController();
     tracked.set(taskId, abort);
+    timelines.set(taskId, new LiveTimelineFold(taskId));
     for (const [oldest, oldestAbort] of tracked) {
       if (tracked.size <= TRACKED_LIMIT) break;
       oldestAbort.abort();
       tracked.delete(oldest);
+      timelines.delete(oldest);
     }
     follow(taskId, abort);
     changed();
   };
+
+  tasks.bindTodoProgress(taskId => {
+    const snapshot = timelines.get(taskId)?.snapshot();
+    return snapshot === undefined ? undefined : todoProgress(snapshot);
+  });
 
   // The server's event queue replays what it retains, so tasks created before this subscription are tracked too.
   const events = server.events.subscribe()[Symbol.asyncIterator]();
@@ -81,11 +102,13 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
     }
   })().catch(fail);
 
+  const readApprovals = async (taskId: string) => projectHeadApprovalSnapshot(await server.tasks.approval(taskId));
+
   const card = async (taskId: string, owners = tasks.owners([taskId])) => {
-    const [timeline, approvals, record] = await Promise.all([
-      server.tasks.timeline(taskId), server.tasks.approvals(taskId), server.tasks.get(taskId),
+    const [approvals, record] = await Promise.all([
+      readApprovals(taskId), server.tasks.get(taskId),
     ]);
-    return activityCard(taskId, timeline, approvals, owners.get(taskId), taskTimes(record));
+    return activityCard(taskId, timelines.get(taskId)?.snapshot(), approvals, owners.get(taskId), taskTimes(record));
   };
   // The per-Bot counts read the tracked tasks, the same set `activity.cards` lists, and apply the cards' rule.
   tasks.bindApprovals(async (): Promise<PendingApprovals> => {
@@ -96,7 +119,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
     await Promise.all(taskIds.map(async taskId => {
       const owner = owners.get(taskId);
       if (owner === undefined) return;
-      const approvals = (await server.tasks.approvals(taskId)) ?? null;
+      const approvals = (await readApprovals(taskId)) ?? null;
       const count = pendingApprovals(approvals).length;
       if (count === 0) return;
       byBot.set(owner.botId, (byBot.get(owner.botId) ?? 0) + count);
@@ -118,7 +141,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
       for (let delay = 1_000; ; delay *= 2) {
         try {
           if (!decision) {
-            const approvals = await server.tasks.approvals(taskId);
+            const approvals = await readApprovals(taskId);
             const item = approvals?.items.find(entry => entry.approvalId === approvalId);
             if (!item) throw new Error('Approval snapshot unavailable');
             decision = {
@@ -161,7 +184,7 @@ export async function createActivityDomain(context: HostContext): Promise<HostDo
           recordApprovalDecision(taskId, approvalId, 'approve');
           return null;
         }
-        const approvals = await server.tasks.approvals(taskId);
+        const approvals = await readApprovals(taskId);
         const item = pendingApprovals(approvals).find(entry => entry.approvalId === approvalId);
         const target = item?.summary === undefined ? undefined : approvalToolTarget(item.summary, context.productToolsets, context.mcpToolsets.connectedServers());
         if (!target) {

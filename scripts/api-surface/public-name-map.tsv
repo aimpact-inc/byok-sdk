@@ -1333,22 +1333,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client/testing	setWindowsLogonRegistrySource	function	platform	-	-	-	internal	-	-
 @byok-sdk/client/testing	stubRuntimeDescriptor	const	runtime	-	-	-	internal	-	-
 @byok-sdk/cloud	ACCESS_TOKEN_TTL_SECONDS	const	host	-	-	-	internal	-	-
-@byok-sdk/cloud	ACTIVITY_TERMINAL_TTL_MS	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	AGENT_HOME_CONTRACT_CAPABILITY	const	host	-	-	-	TypeScript only	salesko	TS wire/runtime constant used by downstream
-@byok-sdk/cloud	APPROVAL_CORRELATION_STATES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	APPROVAL_DECISION_STATES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	APPROVAL_LIFECYCLE_STATES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	APPROVAL_PROJECTION_ERROR_CODES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/cloud	APPROVAL_EXTENSION_AREA	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	APPROVAL_SUMMARY_MAX_BYTES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	AccessTokenClaims	interface	host	-	-	-	internal	-	-
-@byok-sdk/cloud	ActivityAppendInput	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ActivityAppendRequestSchema	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	ActivityBounds	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ActivityCursor	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ActivityReadOptions	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ActivityStore	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ActivityTail	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ActivityTailEntry	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	AgentContentReadInput	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	AgentDispatchInput	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	AgentEgressDispatchInput	interface	host	-	-	-	internal	-	-
@@ -1370,25 +1359,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	AgentMessageDraftRow	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	AgentMessageDraftStore	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	AgentRef	type	wire	byok_wire::v9::common::AgentRef	all	-	rename	-	proof: same 2 wire fields (agent_id, profile_revision)
-@byok-sdk/cloud	ApprovalCorrelationState	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalDecisionState	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalLifecycleState	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalObservation	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalObservationSchema	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalProjectionError	class	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalProjectionErrorCode	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalProjectionItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalProjectionMetadata	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalProjectionState	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalTimelineAppendInput	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalTimelineEvent	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalTimelineEventSchema	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalTimelineResolvePendingInput	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalTimelineResolvePendingResult	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalTimelineStore	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ApprovalTimelineTail	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	ApproveTaskOptions	interface	host	-	-	-	internal	-	-
-@byok-sdk/cloud	ArtifactTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	AuthenticatedDeviceProof	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	BLOB_READ_ERROR_CODES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	BLOB_URL_TTL_MS	const	store	-	-	-	internal	-	-
@@ -1400,7 +1371,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	BlobReadErrorCode	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	BlobReadResult	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	BlobWriteResult	type	store	-	-	-	internal	-	-
-@byok-sdk/cloud	BoundaryTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	ByokCloud	interface	host	byok_host::http::App	all	-	behavior first	salesko	ADR-0002: cloud+server merged into host App (Stage D)
 @byok-sdk/cloud	ByokCloudError	class	store	byok_store::StoreError	all	-	new shape	-	store/host error enum
 @byok-sdk/cloud	ByokCloudObserver	interface	host	-	-	-	internal	-	-
@@ -1421,10 +1391,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	CloudStores	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	DEDUP_RING_CAPACITY	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	DEFAULT_ACTIVITY_BOUNDS	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	DEFAULT_ACTIVITY_CAPACITY	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	DEFAULT_ACTIVITY_TTL_MS	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	DEFAULT_APPROVAL_TIMELINE_CAPACITY	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	DEFAULT_APPROVAL_TIMELINE_TTL_MS	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	DEFAULT_BOARD_CHANNEL_MAX_BYTES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	DEFAULT_BOARD_PAGE_LIMIT	const	host	-	-	-	internal	-	-
 @byok-sdk/cloud	DEFAULT_BOARD_STREAM_HEARTBEAT_INTERVAL_MS	const	host	-	-	-	internal	-	-
@@ -1475,8 +1442,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	EnqueuedAgentHomeProjection	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	EnqueuedInputPreparation	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	EnqueuedOffer	interface	host	-	-	-	internal	-	-
-@byok-sdk/cloud	ErrorTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	FullCapabilityDeclarationOptions	interface	host	-	-	-	internal	-	-
+@byok-sdk/cloud	HeadApprovalHostDecidePlan	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	HeadApprovalTransition	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	HostedDeviceAssertionAuthDeps	interface	host	-	-	-	internal	-	-
 @byok-sdk/cloud	HostedTaskAssertionAuthDeps	type	wire	byok_wire::proof::ExpectedBinding	all	-	new shape	salesko	assertion verification dependencies
 @byok-sdk/cloud	INBOUND_REFUSAL_REASONS	const	host	-	-	-	internal	-	-
@@ -1494,9 +1462,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	InputPreparationStatusInput	type	host	-	-	-	internal	-	-
 @byok-sdk/cloud	LimitedPublicRoute	type	host	-	-	-	internal	-	-
 @byok-sdk/cloud	MAINTENANCE_STEPS	const	store	-	-	-	internal	-	-
-@byok-sdk/cloud	MAX_ACTIVITY_BYTES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	MAX_APPROVAL_EVENT_BYTES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	MAX_APPROVAL_TIMELINE_BYTES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/cloud	MAX_APPROVAL_VERDICTS	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	MAX_DEVICE_PROOF_CLOCK_SKEW_MS	const	host	-	-	-	internal	-	-
 @byok-sdk/cloud	MAX_DEVICE_PROOF_HEADER_BYTES	const	wire	byok_wire::proof::MAX_DEVICE_PROOF_HEADER_BYTES	all	-	rename	-	proof: both equal 16384 (16 KiB)
 @byok-sdk/cloud	MAX_DEVICE_PROOF_MAX_LIFETIME_MS	const	host	-	-	-	internal	-	-
@@ -1550,15 +1516,16 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	SteerRefusalRecord	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	SteerRejectedError	class	host	-	-	-	internal	-	-
 @byok-sdk/cloud	SteerRejectionCode	type	host	-	-	-	internal	-	-
+@byok-sdk/cloud	StoredApprovalRequest	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	StoredApprovalVerdict	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	StoredAttemptDecision	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	StoredHeadApprovalBody	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	StoredRecordStatusDecision	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_ABANDON_CAUSES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_ATTEMPT_ACTIVE_STATUSES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_ATTEMPT_STATUSES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_ATTEMPT_UNFINISHED_STATUSES	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TASK_REDACTION_MAX_TASKS	const	store	-	-	-	internal	-	-
-@byok-sdk/cloud	TIMELINE_FOLD_ERROR_CODES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TOOL_TIMELINE_STATES	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	TRUTH_BATCH_MAX_RECORDS	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TRUTH_LABEL_MAX_LENGTH	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TRUTH_MANIFEST_MAX_LIMIT	const	store	-	-	-	internal	-	-
@@ -1567,7 +1534,13 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	TaskAbandonCause	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAbandonRequest	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAgentMessage	interface	host	-	-	-	internal	-	-
-@byok-sdk/cloud	TaskApprovalSnapshot	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/cloud	TaskApprovalAwaitInput	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskApprovalDecideInput	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskApprovalDecideResult	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskApprovalInboundResult	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskApprovalRecord	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskApprovalResolveLocalInput	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskApprovalStore	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskArchiveCounts	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskArchiveListInput	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskArchiveStepCounts	interface	store	-	-	-	internal	-	-
@@ -1583,6 +1556,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	TaskAttemptPage	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptSettleInput	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptSettleResult	type	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TaskAttemptSettlementKind	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptStatus	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskAttemptStore	interface	store	byok_store::AttemptStore	all	-	behavior first	-	ADR-0003/0009: atomic attempt store (Stage D)
 @byok-sdk/cloud	TaskCancellationMutation	interface	store	-	-	-	internal	-	-
@@ -1603,9 +1577,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	TaskRedactionStoreInput	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskRedactionTaskResult	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TaskSteerRefusalStore	interface	store	-	-	-	internal	-	-
-@byok-sdk/cloud	TaskTimelineSnapshot	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TenantBoundActivity	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TenantBoundApprovalTimeline	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	TenantBoundBlobs	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TenantBoundBoard	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TenantBoundDedup	interface	store	-	-	-	internal	-	-
@@ -1616,27 +1587,13 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	TenantBoundQuota	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TenantBoundRateLimiter	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TenantBoundReceipts	interface	store	-	-	-	internal	-	-
+@byok-sdk/cloud	TenantBoundTaskApprovals	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TenantBoundTaskAttempts	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TenantId	type	kernel	byok_kernel::TenantId	all	-	rename	salesko	proof: same non-empty branded tenant identifier
 @byok-sdk/cloud	TenantStores	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TerminalReceiptParser	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TerminalResult	interface	host	-	-	-	internal	-	-
-@byok-sdk/cloud	TextActivityTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineEvent	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineEventKey	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineEventSchema	const	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineFoldError	class	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineFoldErrorCode	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineGap	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineItem	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineMetadata	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineOrderKey	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineState	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TimelineTextFragment	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	TodoProgress	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510 (wire event TodoProgress lives in byok_wire::v9::event::TodoProgress)
 @byok-sdk/cloud	TokenSigner	interface	host	-	-	-	internal	-	-
-@byok-sdk/cloud	ToolTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	ToolTimelineState	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	TruthBodyInput	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TruthBodyInputSchema	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TruthCommitError	class	store	-	-	-	internal	-	-
@@ -1652,13 +1609,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	TruthRecordMetadataSchema	const	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TruthWriteRequest	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud	TruthWriteRequestSchema	const	store	-	-	-	internal	-	-
-@byok-sdk/cloud	UnknownTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	UsageTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	activityEntryBytes	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	activitySourceHash	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	agentHomeProjectionCompletionKey	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	agentHomeProjectionRequestKey	function	host	-	-	-	internal	-	-
-@byok-sdk/cloud	approvalTimelineCursor	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	assertCommittedInputImages	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	assertTaskAttemptListLimit	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	attemptReportFromEnvelopeJson	function	host	-	-	-	internal	-	-
@@ -1667,21 +1619,18 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	authenticateHostedDeviceAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	salesko	hosted device assertion verifier
 @byok-sdk/cloud	authenticateHostedTaskAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	salesko	hosted task assertion verifier
 @byok-sdk/cloud	capabilityDeclarationForPorts	function	host	-	-	-	internal	-	-
-@byok-sdk/cloud	createActivityEntry	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	createApprovalProjectionState	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/cloud	closedHeadApprovalBody	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	createByokCloud	function	host	byok_host::http::App	all	-	behavior first	salesko	ADR-0002: cloud+server merged into host App (Stage D)
 @byok-sdk/cloud	createHmacTokenSigner	function	store	byok_store::devices::AccessToken	all	-	new shape	salesko	host access token issuance
 @byok-sdk/cloud	createInProcessMailboxWake	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	createInProcessTaskEventsWake	function	store	-	-	-	internal	-	-
-@byok-sdk/cloud	createTimelineState	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	createWebCrypto	function	store	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/cloud	decideStoredApprovalAwait	function	store	-	-	-	internal	-	-
+@byok-sdk/cloud	decideStoredApprovalResolveLocal	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	decideStoredAttempt	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	decideStoredRecordStatus	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	declares	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	extractBearerToken	function	host	-	-	-	internal	-	-
-@byok-sdk/cloud	foldApprovalObservation	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	foldApprovalTail	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	foldTimelineEvent	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	fullCapabilityDeclaration	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	handleInboundEnvelope	function	store	byok_store::execute	all	-	behavior first	salesko	ADR-0003: atomic kernel decide + store commit (Stage D)
 @byok-sdk/cloud	inputPreparationCompletionKey	function	host	-	-	-	internal	-	-
@@ -1689,39 +1638,29 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	isCloudError	function	store	byok_store::StoreError	all	-	new shape	salesko	store/host error check
 @byok-sdk/cloud	isTenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	-	validated via TenantId::new
 @byok-sdk/cloud	isTruthCommitError	function	store	-	-	-	internal	-	-
-@byok-sdk/cloud	parseApprovalObservations	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	parseCanonicalTerminalReceipt	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	parseRecordedWriteResult	function	store	-	-	-	internal	-	-
+@byok-sdk/cloud	parseStoredHeadApprovalBody	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	pendingApproval	function	store	-	-	-	internal	-	-
-@byok-sdk/cloud	pendingApprovalObservation	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	projectApprovalTimeline	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/cloud	planStoredApprovalDecide	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	projectTerminalResult	function	host	-	-	-	internal	-	-
-@byok-sdk/cloud	projectTimeline	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	projectTimelineEvents	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	readAgentHomeProjectionStatus	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	readInputPreparationStatus	function	host	-	-	-	internal	-	-
+@byok-sdk/cloud	reconstructStoredAttempt	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	recordAgentHomeProjectionCompletion	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	recordInputPreparationCompletion	function	host	-	-	-	internal	-	-
-@byok-sdk/cloud	replayApprovalTimeline	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	replayTimeline	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	resolveRetentionPolicy	function	store	-	-	-	internal	-	-
-@byok-sdk/cloud	retainApprovalObservations	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	routeKey	function	host	-	-	-	internal	-	-
-@byok-sdk/cloud	sameApprovalTimelineEvent	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	sameInputPreparationRequest	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	taskArchiveInput	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	tenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	salesko	branded TenantId constructor
 @byok-sdk/cloud	tenantStoresFor	function	store	-	-	-	TypeScript only	salesko	TS-only helper/type/test-double imported by downstream
 @byok-sdk/cloud	terminalReceiptKey	function	host	-	-	-	internal	-	-
-@byok-sdk/cloud	todoProgress	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/cloud	toTaskApprovalRecord	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	truthManifestMetadata	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	truthRecordMetadata	function	store	-	-	-	internal	-	-
-@byok-sdk/cloud	validateActivityAppend	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	validateApprovalTimelineAppend	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	validateApprovalTimelineResolve	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/cloud	validateApprovalAwaitInput	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	verifyNonceSignature	function	host	-	-	-	internal	-	-
-@byok-sdk/cloud	withApprovalProjectionMetadata	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/cloud	withTimelineMetadata	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud-dataplane	ByokPool	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane	ByokPoolOptions	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane	CLOUD_CLEANUP_ERROR_CODES	const	store	-	-	-	internal	-	-
@@ -1749,9 +1688,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud-dataplane	ObjectStoreRequestError	class	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane	ObjectUsageRebuildResult	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane	POSTGRES_STORE_EPOCH_UNSUPPORTED	const	store	-	-	-	internal	-	-
-@byok-sdk/cloud-dataplane	PostgresActivityStore	class	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud-dataplane	PostgresAgentMessageDraftStore	class	store	-	-	-	internal	-	-
-@byok-sdk/cloud-dataplane	PostgresApprovalTimelineStore	class	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud-dataplane	PostgresBoardStore	class	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane	PostgresCloudCleanup	class	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane	PostgresCloudCleanupOptions	interface	store	-	-	-	internal	-	-
@@ -1776,6 +1713,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud-dataplane	PostgresSaasHostStore	class	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane	PostgresSaasHostStoreOptions	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane	PostgresStoreEpochUnsupportedError	class	store	-	-	-	internal	-	-
+@byok-sdk/cloud-dataplane	PostgresTaskApprovalStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	-	unified PostgresStore (postgres feature, Stage D)
 @byok-sdk/cloud-dataplane	PostgresTaskAttemptStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	-	unified PostgresStore (postgres feature, Stage D)
 @byok-sdk/cloud-dataplane	PostgresTaskCancellationStore	class	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane	PostgresTaskRedactionStore	class	store	-	-	-	internal	-	-
@@ -1827,9 +1765,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud-dataplane/runtime	ObjectStoreFetch	type	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane/runtime	ObjectStoreRequestError	class	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane/runtime	POSTGRES_STORE_EPOCH_UNSUPPORTED	const	store	-	-	-	internal	-	-
-@byok-sdk/cloud-dataplane/runtime	PostgresActivityStore	class	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud-dataplane/runtime	PostgresAgentMessageDraftStore	class	store	-	-	-	internal	-	-
-@byok-sdk/cloud-dataplane/runtime	PostgresApprovalTimelineStore	class	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud-dataplane/runtime	PostgresBoardStore	class	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane/runtime	PostgresCloudStoreOptions	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane/runtime	PostgresCloudStores	type	store	-	-	-	internal	-	-
@@ -1852,6 +1788,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud-dataplane/runtime	PostgresSaasHostStore	class	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane/runtime	PostgresSaasHostStoreOptions	interface	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane/runtime	PostgresStoreEpochUnsupportedError	class	store	-	-	-	internal	-	-
+@byok-sdk/cloud-dataplane/runtime	PostgresTaskApprovalStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	-	unified PostgresStore (postgres feature, Stage D)
 @byok-sdk/cloud-dataplane/runtime	PostgresTaskAttemptStore	class	store	byok_store::PostgresStore	all	postgres	behavior first	-	unified PostgresStore (postgres feature, Stage D)
 @byok-sdk/cloud-dataplane/runtime	PostgresTaskCancellationStore	class	store	-	-	-	internal	-	-
 @byok-sdk/cloud-dataplane/runtime	PostgresTaskRedactionStore	class	store	-	-	-	internal	-	-
@@ -1917,6 +1854,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud/experimental/saas-host	operationDigest	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud/experimental/saas-host	operationKey	function	host	-	-	-	internal	-	-
 @byok-sdk/core	ATTEMPT_MAX_COMMITS	const	kernel	byok_kernel::attempt::Attempt::MAX_COMMITS	all	-	rename	-	proof: both equal 4
+@byok-sdk/core	ApprovalCommand	type	kernel	byok_kernel::approval::Command	all	-	rename	-	proof: 1:1 Command union matching byok_kernel::approval::Command
+@byok-sdk/core	ApprovalDecision	type	kernel	byok_kernel::approval::Decision	all	-	rename	-	proof: 1:1 Decision union matching byok_kernel::approval::Decision
+@byok-sdk/core	ApprovalRefusal	type	kernel	byok_kernel::approval::Refusal	all	-	rename	-	proof: 1:1 Refusal union matching byok_kernel::approval::Refusal
+@byok-sdk/core	ApprovalVerdict	type	kernel	byok_kernel::approval::Verdict	all	-	rename	-	proof: 1:1 Verdict union matching byok_kernel::approval::Verdict
 @byok-sdk/core	Attempt	interface	kernel	byok_kernel::attempt::Attempt	all	-	rename	-	proof: 1:1 sum-type Attempt matching byok_kernel::attempt::Attempt
 @byok-sdk/core	AttemptAdmission	type	kernel	-	-	-	internal	-	-
 @byok-sdk/core	AttemptClosing	type	kernel	byok_kernel::attempt::Closing	all	-	rename	-	proof: 1:1 Closing union matching byok_kernel::attempt::Closing
@@ -1980,11 +1921,14 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	DeviceProofProtectedClaims	type	wire	byok_wire::proof::DeviceProofClaims	all	-	new shape	-	proof claims struct
 @byok-sdk/core	DeviceProofProtectedClaimsSchema	const	wire	-	-	-	internal	-	-
 @byok-sdk/core	DeviceProofVerifier	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	-	proof envelope verifier
+@byok-sdk/core	HeadApproval	type	kernel	byok_kernel::approval::HeadApproval	all	-	rename	-	proof: 1:1 HeadApproval sum type matching byok_kernel::approval::HeadApproval
+@byok-sdk/core	IDLE_HEAD_APPROVAL	const	kernel	byok_kernel::approval::HeadApproval::Idle	all	-	rename	-	proof: constant Idle variant matching HeadApproval::Idle
 @byok-sdk/core	JsonObject	type	wire	-	-	-	internal	-	-
 @byok-sdk/core	JsonValue	type	wire	-	-	-	TypeScript only	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/core	LocalSkillEntry	interface	device	-	-	-	internal	-	local skill library validation retained per ADR-0094 §3
 @byok-sdk/core	LocalStoreId	type	store	-	-	-	internal	-	-
 @byok-sdk/core	MAILBOX_STREAM_CLOSE_CAUSES	const	store	-	-	-	internal	-	-
+@byok-sdk/core	MAX_SETTLED_APPROVAL_HISTORY	const	kernel	byok_kernel::approval::MAX_SETTLED_HISTORY	all	-	rename	-	proof: both equal 128
 @byok-sdk/core	MailboxAdmission	type	store	-	-	-	internal	-	-
 @byok-sdk/core	MailboxAdvanceCursorInput	interface	store	-	-	-	internal	-	-
 @byok-sdk/core	MailboxAppendInput	interface	store	-	-	-	internal	-	-
@@ -2095,6 +2039,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	contentHash	function	store	byok_store::blobs::BlobStore	all	-	behavior first	-	streaming content-addressed blob model (Stage D)
 @byok-sdk/core	createMutableClock	function	store	-	-	-	internal	-	-
 @byok-sdk/core	decideAttempt	function	kernel	byok_kernel::attempt::Attempt::decide	all	-	rename	-	proof: 1:1 attempt transition function verified against attempt.json
+@byok-sdk/core	decideHeadApproval	function	kernel	byok_kernel::approval::decide	all	-	rename	-	proof: 1:1 head approval transition function matching byok_kernel::approval::decide
+@byok-sdk/core	decideHeadApprovalWithHistory	function	kernel	byok_kernel::approval::decide_with_history	all	-	rename	-	proof: 1:1 history-aware head approval transition matching decide_with_history
 @byok-sdk/core	deriveSealingKeyId	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	deviceAssertionSigningInput	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	deviceProofCanonicalClaims	function	wire	-	-	-	internal	-	-
@@ -2102,10 +2048,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	freezePresenceHarnessFact	function	store	-	-	-	internal	-	-
 @byok-sdk/core	freezePresenceRuntimeUnavailable	function	store	-	-	-	internal	-	-
 @byok-sdk/core	hasCapability	function	wire	-	-	-	internal	-	-
+@byok-sdk/core	headApprovalWaitingId	function	kernel	byok_kernel::approval::HeadApproval::waiting_id	all	-	rename	-	proof: 1:1 waiting_id projection matching HeadApproval::waiting_id
 @byok-sdk/core	isCanonicalTimestamp	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core	isContentHash	function	wire	byok_wire::v9::common::ContentHash	all	-	new shape	-	validated via ContentHash constructor
 @byok-sdk/core	isCoreConflictError	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core	isCoreError	function	kernel	-	-	-	internal	-	-
+@byok-sdk/core	isHeadApprovalClosed	function	kernel	byok_kernel::approval::HeadApproval::is_closed	all	-	rename	-	proof: 1:1 is_closed predicate matching HeadApproval::is_closed
 @byok-sdk/core	isLegalBoardTransition	function	store	-	-	-	internal	-	-
 @byok-sdk/core	isLegalObjectTransition	function	store	-	-	-	internal	-	-
 @byok-sdk/core	isSkillPackPathSafe	function	device	-	-	-	internal	-	local skill library validation retained per ADR-0094 §3
@@ -2122,8 +2070,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	parseTaskAssertionEnvelope	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	principalTenant	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core	providerProvisioningRequestDigest	function	wire	-	-	-	internal	-	-
+@byok-sdk/core	rememberSettledApproval	function	kernel	byok_kernel::approval::remember_settled	all	-	rename	-	proof: 1:1 bounded settled approval history helper matching remember_settled
+@byok-sdk/core	sameApprovalVerdictDecision	function	kernel	byok_kernel::approval::Verdict::same_decision	all	-	rename	-	proof: 1:1 verdict decision equality matching Verdict::same_decision
 @byok-sdk/core	sealProviderProvisioningRequest	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	sealingKeyClaimCanonicalBytes	function	wire	-	-	-	internal	-	-
+@byok-sdk/core	shouldCloseHeadApproval	function	kernel	byok_kernel::approval::should_close	all	-	rename	-	proof: 1:1 attempt close trigger matching byok_kernel::approval::should_close
 @byok-sdk/core	skillPackContentHashInput	function	device	-	-	-	internal	-	local skill library validation retained per ADR-0094 §3
 @byok-sdk/core	taskAssertionSigningInput	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	tenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	-	branded TenantId constructor
@@ -3150,7 +3101,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol/report-layout/testing	TABLE_SPEC	const	product	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol/report-layout/testing	VALID_SPEC	const	product	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/server	AccessTokenClaims	interface	host	-	-	-	internal	-	-
-@byok-sdk/server	ActivityCursor	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/server	AgentContentReadRequest	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	AgentEgressReceipt	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	AgentExecutionInput	type	host	-	-	-	internal	-	-
@@ -3158,13 +3108,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server	AgentHomeProjectionStatusReadback	type	host	-	-	-	internal	-	-
 @byok-sdk/server	AgentMessageDraftEvent	type	host	-	-	-	internal	-	-
 @byok-sdk/server	AgentResumeDispatchInput	interface	host	-	-	-	internal	-	-
-@byok-sdk/server	ApprovalCorrelationState	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	ApprovalDecisionState	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	ApprovalLifecycleState	type	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	ApprovalProjectionItem	interface	none	-	-	-	remove	aiphabee	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	ArtifactTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/server	AuthenticatedTaskAssertion	interface	wire	byok_wire::proof::Valid	all	-	new shape	-	verified task assertion wrapper
-@byok-sdk/server	BoundaryTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/server	ByokServer	interface	host	byok_host::http::App	all	-	behavior first	aiphabee	ADR-0002: merged into host App; drops tasks.timeline and tasks.approvals in Stage E (owner-decision-2026-12-24 #3510)
 @byok-sdk/server	ByokServerEvent	type	host	-	-	-	internal	-	-
 @byok-sdk/server	ByokServerStorage	interface	host	-	-	-	internal	-	-
@@ -3175,7 +3119,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server	DeviceRecord	interface	store	byok_store::devices::Device	all	-	new shape	-	store device row
 @byok-sdk/server	DispatchInput	type	host	-	-	-	internal	-	-
 @byok-sdk/server	DueWake	interface	store	byok_store::runs::Due	all	-	behavior first	aiphabee	due run/action wake row (Stage D)
-@byok-sdk/server	ErrorTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/server	HostMcpTaskAssertionError	class	wire	byok_wire::proof::VerifyError	all	-	new shape	aiphabee	assertion verify error enum
 @byok-sdk/server	HostMcpTaskAssertionErrorCode	type	host	-	-	-	internal	-	-
 @byok-sdk/server	HostMcpTaskContextOptions	interface	host	-	-	-	internal	-	-
@@ -3188,6 +3131,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server	LoopbackPortStore	interface	host	-	-	-	TypeScript only	aiphabee	Node loopback HTTP listener (host/node subpath, TS only)
 @byok-sdk/server	MachineInfo	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	PairingCodeInfo	interface	store	-	-	-	internal	-	-
+@byok-sdk/server	PendingApproval	interface	host	byok_host::runs::PendingApproval	all	-	new shape	-	host pending approval struct
 @byok-sdk/server	RateLimiterOptions	interface	store	-	-	-	internal	-	-
 @byok-sdk/server	ServerTaskEvent	type	host	-	-	-	internal	-	-
 @byok-sdk/server	SqliteOwnershipError	class	store	-	-	-	internal	-	-
@@ -3198,7 +3142,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server	SteerRefusal	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	SteerRejectedError	class	host	-	-	-	internal	-	-
 @byok-sdk/server	SteerRejectionCode	type	host	-	-	-	internal	-	-
-@byok-sdk/server	TaskApprovalSnapshot	interface	none	-	-	-	remove	aiphabee	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/server	TaskApprovalRecord	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	TaskEventEntry	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	TaskEventsUnavailableError	class	host	-	-	-	internal	-	-
 @byok-sdk/server	TaskHandle	interface	host	-	-	-	internal	-	-
@@ -3207,21 +3151,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server	TaskPage	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	TaskResult	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	TaskSnapshot	interface	host	-	-	-	internal	-	-
-@byok-sdk/server	TaskTimelineSnapshot	interface	none	-	-	-	remove	aiphabee	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/server	TenantId	type	kernel	byok_kernel::TenantId	all	-	rename	-	proof: same non-empty branded tenant identifier
-@byok-sdk/server	TextActivityTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	TimelineEventKey	interface	none	-	-	-	remove	aiphabee	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	TimelineGap	interface	none	-	-	-	remove	aiphabee	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	TimelineItem	type	none	-	-	-	remove	aiphabee	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	TimelineOrderKey	interface	none	-	-	-	remove	aiphabee	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	TimelineTextFragment	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	TodoProgress	interface	none	-	-	-	remove	aiphabee	stage-e-remove: owner-decision-2026-12-24 #3510 (wire event TodoProgress lives in byok_wire::v9::event::TodoProgress)
 @byok-sdk/server	TokenSigner	interface	host	-	-	-	internal	-	-
-@byok-sdk/server	ToolTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	ToolTimelineState	type	none	-	-	-	remove	aiphabee	stage-e-remove: owner-decision-2026-12-24 #3510
-@byok-sdk/server	UnknownTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/server	UploadInputImage	interface	host	-	-	-	internal	-	-
-@byok-sdk/server	UsageTimelineItem	interface	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/server	VerifyHostMcpTaskAssertionInput	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	WAKE_MAX_FUTURE_MS	const	store	-	-	-	internal	-	-
 @byok-sdk/server	WakeClosedError	class	store	-	-	-	internal	-	-
@@ -3237,7 +3169,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server	createHmacTokenSigner	function	store	byok_store::devices::AccessToken	all	-	new shape	-	host access token issuance
 @byok-sdk/server	inspectSqliteStore	function	store	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/server	listenLoopback	function	host	-	-	-	TypeScript only	aiphabee	Node loopback HTTP listener (host/node subpath, TS only)
-@byok-sdk/server	todoProgress	function	none	-	-	-	remove	aiphabee	stage-e-remove: owner-decision-2026-12-24 #3510
+@byok-sdk/server	pendingApproval	function	host	-	-	-	internal	-	-
 @byok-sdk/server	verifyHostMcpTaskAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	aiphabee	verifies host MCP task assertion
 @byok-sdk/server/execution-core	AgentMessageInput	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	AgentRoutineDefinition	type	kernel	-	-	-	internal	-	-
@@ -3970,16 +3902,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 -	-	struct	kernel	byok_kernel::InstallationId	all	-	Rust only	-	-
 -	-	struct	kernel	byok_kernel::Lane	all	-	Rust only	-	-
 -	-	struct	kernel	byok_kernel::MessageId	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::approval::Command	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::approval::Decision	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::approval::HeadApproval	all	-	Rust only	-	-
--	-	constant	kernel	byok_kernel::approval::MAX_SETTLED_HISTORY	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::approval::Refusal	all	-	Rust only	-	-
--	-	enum	kernel	byok_kernel::approval::Verdict	all	-	Rust only	-	-
--	-	function	kernel	byok_kernel::approval::decide	all	-	Rust only	-	-
--	-	function	kernel	byok_kernel::approval::decide_with_history	all	-	Rust only	-	-
--	-	function	kernel	byok_kernel::approval::remember_settled	all	-	Rust only	-	-
--	-	function	kernel	byok_kernel::approval::should_close	all	-	Rust only	-	-
 -	-	enum	kernel	byok_kernel::device::Decision	all	-	Rust only	-	-
 -	-	enum	kernel	byok_kernel::device::Effect	all	-	Rust only	-	-
 -	-	struct	kernel	byok_kernel::device::Ending	all	-	Rust only	-	-

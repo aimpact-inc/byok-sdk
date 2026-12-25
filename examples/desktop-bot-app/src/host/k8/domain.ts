@@ -158,6 +158,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         context.offerOptions.bind(bot.resolveOfferOptions);
       },
       changed,
+      todoProgress: taskId => context.tasks.todoProgress(taskId),
       timeZones: routineTimeZones(),
       draftChoices: botId => {
         const merged: Record<string, Readonly<Record<string, readonly string[]>>> = {
@@ -303,7 +304,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     onDraft: context.onDraft,
     newBotDefaults: botDefaults,
     agentHomes: agentHomesDir(context), checkToolsets: (ids, revision) => toolsets.checkBotToolsets(ids, revision),
-    pendingApprovals: () => context.tasks.approvals(), archived: botId => effects.botArchived(botId),
+    pendingApprovals: () => context.tasks.approvals(), todoProgress: taskId => context.tasks.todoProgress(taskId), archived: botId => effects.botArchived(botId),
     desktopQueueReason: threadId => effects.desktopQueueReason({ threadId }),
     hasResources: botId => resources.has(botId),
     deviceName: hostname().replace(/\.local$/i, ''),

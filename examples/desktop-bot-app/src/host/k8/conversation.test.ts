@@ -789,7 +789,7 @@ it('preserves terminal facts, progress, decline reason, taskOwners, and topicOfT
       expect(fx.conversation.bot.core.intent(turnId)).toBeUndefined();
     }
 
-    const timelineSpy = vi.spyOn(fx.server.tasks, 'timeline');
+    const eventsSpy = vi.spyOn(fx.server.tasks, 'events');
     try {
       const todoView = await service.view({ botId: WRITER.id, threadId: main });
       expect(todoView.thread!.thread.progress).toEqual({ done: 2, total: 3 });
@@ -811,9 +811,9 @@ it('preserves terminal facts, progress, decline reason, taskOwners, and topicOfT
         reason: { kind: 'blocked', code: declineReason },
       });
 
-      expect(timelineSpy).not.toHaveBeenCalledWith(todoTaskId);
+      expect(eventsSpy).not.toHaveBeenCalledWith(todoTaskId);
     } finally {
-      timelineSpy.mockRestore();
+      eventsSpy.mockRestore();
     }
 
     const owners = fx.conversation.taskOwners([todoTaskId, failedTaskId, declinedTaskId, cancelledTaskId]);

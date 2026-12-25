@@ -56,6 +56,8 @@ export interface StoredApprovalVerdict {
   readonly verdict: ApprovalVerdict;
   readonly sourceEnvelopeId: string;
   readonly decidedAt: string;
+  /** Plaintext request summary copied on Host decision so embedders can project resolved approvals; never set for sealed requests. */
+  readonly summary?: string;
 }
 
 export interface StoredHeadApprovalBody {
@@ -408,6 +410,10 @@ export async function planStoredApprovalDecide(
     if (decided.decision === 'refuse') return { action: 'refuse', refusal: decided.refusal };
     if (decided.decision !== 'commit') return { action: 'refuse', refusal: 'NotWaiting' };
     const messageId = await input.deriveMessageId(pending, attempt);
+    const plaintextSummary =
+      currentBody.request !== undefined && 'summary' in currentBody.request
+        ? currentBody.request.summary
+        : undefined;
     return {
       action: 'commit',
       nextRevision: currentRevision + 1,
@@ -422,6 +428,7 @@ export async function planStoredApprovalDecide(
           verdict: input.verdict,
           sourceEnvelopeId: messageId,
           decidedAt: now,
+          ...(plaintextSummary === undefined ? {} : { summary: plaintextSummary }),
         }),
       },
     };
