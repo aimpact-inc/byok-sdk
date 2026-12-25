@@ -636,4 +636,93 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
       await env.close();
     }
   });
+
+  it('refuses invalid deed titles non-throwing inside end(), fails closed on runChange without RunStore, guards closeIdleThread atomically, and respects bot stop in closeThread', async () => {
+    const env = openRowStore();
+    try {
+      const t = tenantId('bot-preaudit-edge');
+      await env.store.createBot(t, { botId: 'b1', mainThreadId: 'm1', now: 1_000 });
+      await env.store.openThread(t, { botId: 'b1', threadId: 'w1', title: 'Valid', origin: { kind: 'owner' }, now: 1_001 });
+
+      // 1. P1 #4: BotRowStore without RunStore fails closed when start() carries a runChange instead of silently dropping it.
+      const rowsOnlyBot = new BotRowStore(env.ext);
+      await rowsOnlyBot.send(t, { threadId: 'm1', turnId: 'm-t0', messageId: 'mm0', sender: 'owner', text: 'hello', now: 1_010 });
+      await expect(
+        rowsOnlyBot.start(t, {
+          threadId: 'm1',
+          expectedTurnId: 'm-t0',
+          runId: 'r-m0',
+          deviceId: 'dev1',
+          setup: DEFAULT_SETUP,
+          now: 1_011,
+          runChange: {
+            key: { installation: 'dev1', agent: 'b1', home: { access: 'writer' } },
+            change: { runs: [], queue: null, attempt: null, started: null, messages: [] },
+            expectedQueue: null,
+            expectedAttempt: null,
+          },
+        }),
+      ).rejects.toThrow(/requires a RunStore/i);
+
+      // 2. P1 #5: Blank or >80-code-point deed titles in open_thread / retitle_thread settle running cleanly and record refused invalid_title.
+      await env.store.start(t, { threadId: 'm1', expectedTurnId: 'm-t0', runId: 'r-m0', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 1_012 });
+      await env.store.end(t, {
+        threadId: 'm1',
+        runId: 'r-m0',
+        report: {
+          kind: 'succeeded',
+          deeds: [
+            { kind: 'open_thread', threadId: 'bad-sub', turnId: 'bad-t1', title: '   ', provider: 'claude', reason: 'r', request: 'go' },
+            { kind: 'retitle_thread', threadId: 'w1', title: 'x'.repeat(81) },
+          ],
+        },
+        now: 1_013,
+      });
+      expect((await env.store.loadThread(t, 'm1'))!.value.running).toBeNull();
+      const endRow = (await env.store.loadTurnEnd(t, 'm-t0'))!.value;
+      expect(endRow.refused).toEqual([
+        expect.objectContaining({ action: 'open_thread', reason: 'invalid_title' }),
+        expect.objectContaining({ action: 'retitle_thread', reason: 'invalid_title' }),
+      ]);
+      expect(await env.store.loadThread(t, 'bad-sub')).toBeNull();
+      expect((await env.store.loadThread(t, 'w1'))!.value.title).toBe('Valid');
+
+      // 3. P1 #6: closeIdleThread re-checks idleness inside #run so a thread that just received work is refused with not_due.
+      const idleNow = 1_001 + 31 * 86_400_000;
+      await env.store.send(t, { threadId: 'w1', turnId: 'w-t1', messageId: 'wm1', sender: 'owner', text: 'still active', now: idleNow - 10 });
+      await expect(env.store.closeIdleThread(t, { threadId: 'w1', now: idleNow })).rejects.toMatchObject({ code: 'not_due' });
+
+      // 4. P2 #7: closeThread loads bot and suppresses pre-stop untold reports on a stopped/restarted bot (Settled #15).
+      await env.store.send(t, { threadId: 'm1', turnId: 'r-main', messageId: 'rm-1', sender: 'owner', text: 'delegate', now: 2_000 });
+      await env.store.start(t, { threadId: 'm1', expectedTurnId: 'r-main', runId: 'run-main', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 2_001 });
+      await env.store.end(t, {
+        threadId: 'm1',
+        runId: 'run-main',
+        report: {
+          kind: 'succeeded',
+          deeds: [
+            { kind: 'open_thread', threadId: 'sub-stop-a', turnId: 'sa-1', title: 'Sub A', provider: 'claude', reason: 'r', request: 'work a' },
+            { kind: 'open_thread', threadId: 'sub-stop-b', turnId: 'sb-1', title: 'Sub B', provider: 'claude', reason: 'r', request: 'work b' },
+          ],
+        },
+        now: 2_002,
+      });
+      await env.store.start(t, { threadId: 'sub-stop-a', expectedTurnId: 'sa-1', runId: 'run-sa', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 2_010 });
+      await env.store.end(t, {
+        threadId: 'sub-stop-a',
+        runId: 'run-sa',
+        report: { kind: 'succeeded', deeds: [{ kind: 'continue_thread', turnId: 'sa-2', request: 'more work' }] },
+        now: 2_015,
+      });
+      // Because sa-2 is still queued for r-main, sa-1 stays in sub-stop-a.untold (`at: 2_015`).
+      expect((await env.store.loadThread(t, 'sub-stop-a'))!.value.untold).toHaveLength(1);
+      expect((await env.store.loadRoot(t, 'r-main'))!.value.reports).toBeNull();
+      // Stop bot after sa-1 ended (so sa-1's untold entry is pre-stop!).
+      await env.store.setStanding(t, { botId: 'b1', standing: 'suspended', now: 2_020 });
+      await env.store.closeThread(t, { threadId: 'sub-stop-a', now: 2_030 });
+      expect((await env.store.loadRoot(t, 'r-main'))!.value.reports).toBeNull();
+    } finally {
+      await env.close();
+    }
+  });
 });

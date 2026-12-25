@@ -8,9 +8,9 @@
  * advisory lock for `revision === null` / `expected === null`, and `UPDATE`/`INSERT`).
  */
 import {
-  assertNoNulText,
   extensionRowMapKey,
   StoreConflictError,
+  validateRunCommit,
   type ExtensionRowStore,
   type RowChange,
   type RowCheck,
@@ -48,27 +48,7 @@ function asRevision(value: unknown): number {
 }
 
 function validateChecksAndRows(checks: readonly RowCheck[], rows: readonly RowChange[]): void {
-  for (const check of checks) {
-    assertNoNulText(check.area, 'check.area');
-    assertNoNulText(check.key, 'check.key');
-  }
-  for (const row of rows) {
-    assertNoNulText(row.area, 'row.area');
-    assertNoNulText(row.key, 'row.key');
-    assertNoNulText(row.body, 'row.body');
-    if (row.places !== undefined) {
-      const seen = new Set<string>();
-      for (const place of row.places) {
-        assertNoNulText(place.index, 'place.index');
-        assertNoNulText(place.group, 'place.group');
-        const id = `${place.index}\0${place.group}\0${place.at.toString()}`;
-        if (seen.has(id)) {
-          throw new RangeError(`Duplicate place (${place.index}, ${place.group}, ${place.at}) on ${row.area}/${row.key}`);
-        }
-        seen.add(id);
-      }
-    }
-  }
+  validateRunCommit({ runs: [], checks, rows });
 }
 
 async function lockRowKeyAbsence(

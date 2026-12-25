@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   deserializeRun,
+  MailboxStreamClosedError,
   RUN_ATTEMPT_EXTENSION_AREA,
   runAttemptId,
   runAttemptIds,
@@ -14,6 +15,7 @@ import {
   validateRunCommit,
   type Clock,
   type DueRun,
+  type MailboxStreamCloseCause,
   type RowChange,
   type Run,
   type RunAttempt,
@@ -222,14 +224,18 @@ function postMailboxRowInTx(
   db.prepare(
     'INSERT OR IGNORE INTO mailbox_cursor (tenant_id, device_id, updated_at) VALUES (?, ?, ?)',
   ).run(tenant, installation, nowIso);
+  // Refuse a retired/closed stream before the idempotency read, matching SQLite appendMailbox and Postgres insertOutboxRow.
+  const stream = db.prepare(
+    'SELECT closed_cause, next_seq FROM mailbox_cursor WHERE tenant_id = ? AND device_id = ?',
+  ).get(tenant, installation) as { closed_cause: MailboxStreamCloseCause | null; next_seq: number | bigint };
+  if (stream.closed_cause !== null) {
+    throw new MailboxStreamClosedError(installation, stream.closed_cause);
+  }
   const existing = db.prepare(
     'SELECT 1 FROM mailbox_message WHERE tenant_id = ? AND device_id = ? AND message_id = ?',
   ).get(tenant, installation, messageId);
   if (existing !== undefined) return;
-  const cursor = db.prepare(
-    'SELECT next_seq FROM mailbox_cursor WHERE tenant_id = ? AND device_id = ?',
-  ).get(tenant, installation) as { next_seq: number | bigint };
-  const seq = Number(cursor.next_seq);
+  const seq = Number(stream.next_seq);
   db.prepare(
     'UPDATE mailbox_cursor SET next_seq = ?, updated_at = ? WHERE tenant_id = ? AND device_id = ?',
   ).run(seq + 1, nowIso, tenant, installation);

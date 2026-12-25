@@ -470,9 +470,13 @@ function sameSetupForResume(a: RunSetup, b: RunSetup): RowSessionResetReason | n
   return null;
 }
 
-function checkTitle(title: string): string {
+function isValidTitle(title: string): boolean {
   const trimmed = title.trim();
-  if (!trimmed || [...title].length > 80) {
+  return trimmed.length > 0 && [...title].length <= 80;
+}
+
+function checkTitle(title: string): string {
+  if (!isValidTitle(title)) {
     throw new BotRowRefusalError('invalid_input', 'Thread title must be 1..80 code points and non-blank');
   }
   return title;
@@ -562,13 +566,17 @@ export class BotRowStore {
         allChanges.push(rowChange(BOT_AREAS.receipt, request.key, null, receipt));
       }
 
-      if (allChanges.length === 0 && (plan.runs === undefined || plan.runs.length === 0)) {
+      const hasRunOrMail = (plan.runs !== undefined && plan.runs.length > 0) || plan.mail !== undefined;
+      if (allChanges.length === 0 && !hasRunOrMail) {
         return { reply: plan.reply, effects: plan.effects, replayed: false };
+      }
+      if (hasRunOrMail && this.#runStore === undefined) {
+        throw new BotRowRefusalError('invalid_input', 'BotRowStore requires a RunStore to commit run changes or mail');
       }
 
       try {
-        if (this.#runStore !== undefined && ((plan.runs?.length ?? 0) > 0 || plan.mail !== undefined)) {
-          await this.#runStore.commit(tenant, {
+        if (hasRunOrMail) {
+          await this.#runStore!.commit(tenant, {
             runs: plan.runs ?? [],
             checks: allChecks,
             rows: allChanges,
@@ -1672,6 +1680,10 @@ export class BotRowStore {
               refused.push({ action: 'open_thread', reason: 'budget_exhausted', detail: deed as unknown as Json });
               continue;
             }
+            if (!isValidTitle(deed.title)) {
+              refused.push({ action: 'open_thread', reason: 'invalid_title', detail: deed as unknown as Json });
+              continue;
+            }
             const newTurn: TurnRow = {
               id: deed.turnId,
               bot: bot.value.id,
@@ -1686,7 +1698,7 @@ export class BotRowStore {
               id: deed.threadId,
               bot: bot.value.id,
               origin: { kind: 'bot', openedIn: curThread.id },
-              title: checkTitle(deed.title),
+              title: deed.title,
               createdAt: ts,
               turns: 1,
               provider: deed.provider,
@@ -1870,9 +1882,13 @@ export class BotRowStore {
               continue;
             }
             if (deed.kind === 'retitle_thread') {
+              if (!isValidTitle(deed.title)) {
+                refused.push({ action: 'retitle_thread', reason: 'invalid_title', detail: deed as unknown as Json });
+                continue;
+              }
               modifiedThreads.set(targetEntry.row.id, {
                 revision: targetEntry.revision,
-                row: { ...targetEntry.row, title: checkTitle(deed.title) },
+                row: { ...targetEntry.row, title: deed.title },
               });
             } else {
               if (availableSet !== null && !availableSet.has(deed.provider)) {
@@ -2598,10 +2614,34 @@ export class BotRowStore {
     input: { readonly threadId: string; readonly now: number },
     options?: BotCallOptions,
   ): Promise<BotCommitOutcome> {
+    return this.#closeThread(tenant, input, false, options);
+  }
+
+  /** Auto-closes an idle thread once `threadMayCloseAt <= now`, checked atomically against the committed thread revision. */
+  async closeIdleThread(
+    tenant: TenantId,
+    input: { readonly threadId: string; readonly now: number },
+    options?: BotCallOptions,
+  ): Promise<BotCommitOutcome> {
+    return this.#closeThread(tenant, input, true, options);
+  }
+
+  async #closeThread(
+    tenant: TenantId,
+    input: { readonly threadId: string; readonly now: number },
+    requireIdle: boolean,
+    options?: BotCallOptions,
+  ): Promise<BotCommitOutcome> {
     return this.#run(tenant, options, async () => {
       const tLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.thread, key: input.threadId }]);
       const thread = decodeRow<ThreadRow>(tLoaded, BOT_AREAS.thread, input.threadId);
       if (thread === null) throw new BotRowRefusalError('not_found', `Thread ${input.threadId} not found`);
+      if (requireIdle) {
+        const due = threadMayCloseAt(thread.value);
+        if (due === null || input.now < due) {
+          throw new BotRowRefusalError('not_due', 'Thread is not due for idle close');
+        }
+      }
       if (thread.value.origin.kind === 'main') throw new BotRowRefusalError('main_thread', 'Main thread never closes');
       if (thread.value.state.state === 'closed') {
         return { checks: [], changes: [], reply: { kind: 'done' }, effects: [] };
@@ -2613,8 +2653,15 @@ export class BotRowStore {
         extraKeys.push({ area: BOT_AREAS.routine, key: thread.value.origin.routineId });
       }
       const untoldRootIds = [...new Set(thread.value.untold.map((u) => u.root))];
-      for (const rid of untoldRootIds) extraKeys.push({ area: BOT_AREAS.root, key: rid });
+      if (untoldRootIds.length > 0) {
+        extraKeys.push({ area: BOT_AREAS.bot, key: thread.value.bot });
+        for (const rid of untoldRootIds) extraKeys.push({ area: BOT_AREAS.root, key: rid });
+      }
       const loaded = extraKeys.length ? await this.#rows.loadRows(tenant, extraKeys) : new Map<string, Versioned<string>>();
+      const bot = untoldRootIds.length > 0 ? decodeRow<BotRow>(loaded, BOT_AREAS.bot, thread.value.bot) : null;
+      if (bot !== null) {
+        checks.push({ area: BOT_AREAS.bot, key: bot.value.id, revision: bot.revision });
+      }
 
       if (thread.value.origin.kind === 'routine') {
         const routine = decodeRow<RoutineLinkRow>(loaded, BOT_AREAS.routine, thread.value.origin.routineId);
@@ -2698,7 +2745,7 @@ export class BotRowStore {
       for (const rid of untoldRootIds) {
         const r = decodeRow<RootRow>(loaded, BOT_AREAS.root, rid);
         if (r === null) continue;
-        const flushed = flushUntoldForRoot(closedThread, r.value, null, input.now);
+        const flushed = flushUntoldForRoot(closedThread, r.value, bot?.value ?? null, input.now);
         closedThread = flushed.thread;
         if (flushed.root !== null) changes.push(makeRootChange(flushed.root, r.revision));
       }
@@ -2706,20 +2753,6 @@ export class BotRowStore {
       changes.push(makeThreadChange(closedThread, thread.revision), ...buildOutgoingChanges(effects, input.now));
       return { checks, changes, reply: { kind: 'done' }, effects };
     });
-  }
-
-  /** Auto-closes an idle thread once `threadMayCloseAt <= now`. */
-  async closeIdleThread(
-    tenant: TenantId,
-    input: { readonly threadId: string; readonly now: number },
-    options?: BotCallOptions,
-  ): Promise<BotCommitOutcome> {
-    const tLoaded = await this.#rows.loadRows(tenant, [{ area: BOT_AREAS.thread, key: input.threadId }]);
-    const thread = decodeRow<ThreadRow>(tLoaded, BOT_AREAS.thread, input.threadId);
-    if (thread === null) throw new BotRowRefusalError('not_found', `Thread ${input.threadId} not found`);
-    const due = threadMayCloseAt(thread.value);
-    if (due === null || input.now < due) throw new BotRowRefusalError('not_due', 'Thread is not due for idle close');
-    return this.closeThread(tenant, input, options);
   }
 
   async reopenThread(

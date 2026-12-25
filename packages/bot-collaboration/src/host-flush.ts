@@ -307,14 +307,16 @@ export async function flushHostPendingCards(
         actionDigest,
         target,
       };
-      const storedRule = matchStoredStandingRule(state, ctx.owner.id, live.botId, live.action.action, actionDigest, target);
-      if (storedRule) {
-        card.state = 'confirmed';
-        card.decidedAt = now;
-        card.confirmedBy = 'rule';
-        card.confirmedRuleId = storedRule.id;
-      } else {
+      if (ctx.options.matchStandingRule !== undefined) {
         applyStandingRule(card, live.botId, ctx.options.matchStandingRule, now);
+      } else {
+        const storedRule = matchStoredStandingRule(state, ctx.owner.id, live.botId, live.action.action, actionDigest, target);
+        if (storedRule) {
+          card.state = 'confirmed';
+          card.decidedAt = now;
+          card.confirmedBy = 'rule';
+          card.confirmedRuleId = storedRule.id;
+        }
       }
       state.cards[card.id] = card;
       project(s, `card:${card.id}`, json(card));

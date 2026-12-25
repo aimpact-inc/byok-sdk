@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { tenantId } from '@byok-sdk/core';
+import { runQueueKey, submitRun, tenantId, type RunSubmission } from '@byok-sdk/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RunSetup } from '@byok-sdk/bot-collaboration/host-kit';
 import { openStore, POSTGRES_URL } from './postgres.test-support';
@@ -135,5 +135,46 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
 
     expect(afterRows).toEqual(beforeRows);
     expect(afterPlaces).toEqual(beforePlaces);
+  });
+
+  it('commits runs + requests + queues + bot rows atomically via bot.start(..., { runChange }) against Step 4 DDL', async () => {
+    const { bot, runs } = opened!.store.rowStore();
+    const t = tenantId(`pg-runs-link-${randomUUID()}`);
+    await bot.createBot(t, { botId: 'b1', mainThreadId: 'm1', now: 1_000 });
+    await bot.openThread(t, { botId: 'b1', threadId: 'w1', title: 'Work', origin: { kind: 'owner' }, now: 1_001 });
+    await bot.send(t, { threadId: 'w1', turnId: 't1', messageId: 'm1', sender: 'owner', text: 'run linked', now: 1_010 });
+
+    const submission: RunSubmission = {
+      id: 'run-linked-1',
+      installation: 'dev1',
+      agent: 'b1',
+      home: { access: 'writer' },
+      wait: 60_000n,
+      retry: { delays: [], failures: false },
+    };
+    const decision = submitRun(submission, { holder: null, last: 0n }, 1_011n);
+    if (decision.decision !== 'commit') throw new Error('expected commit');
+
+    await bot.start(t, {
+      threadId: 'w1',
+      expectedTurnId: 't1',
+      runId: 'run-linked-1',
+      deviceId: 'dev1',
+      setup: SETUP,
+      now: 1_011,
+      runChange: {
+        key: runQueueKey(submission),
+        change: decision.change,
+        expectedQueue: null,
+        expectedAttempt: null,
+        request: '{"turn":"t1"}',
+      },
+    });
+
+    const loadedRun = await runs.loadRun(t, 'run-linked-1');
+    expect(loadedRun?.submission.id).toBe('run-linked-1');
+    expect(await runs.loadRequest(t, 'run-linked-1')).toBe('{"turn":"t1"}');
+    expect(await runs.due(100_000n)).toContainEqual(expect.objectContaining({ tenantId: t, runId: 'run-linked-1' }));
+    expect(await runs.ended(100_000n)).toEqual([]);
   });
 });

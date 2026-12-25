@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { runRunStoreConformance } from '@byok-sdk/conformance';
 import {
   createMutableClock,
+  MailboxStreamClosedError,
   RUN_ATTEMPT_EXTENSION_AREA,
   runLaneKey,
   runQueuedAt,
@@ -225,6 +226,31 @@ describeSqlite('SQLite RunStore', () => {
         extPlaces: 1,
         mail: 2,
       });
+
+      // Refuse mail delivery onto a retired/closed device stream before idempotency check and roll back atomically.
+      const closedTenant = tenantId('closed-stream-tenant');
+      await coordinator.run((db) => {
+        db.prepare(
+          "INSERT INTO mailbox_cursor (tenant_id, device_id, next_seq, acked_seq, updated_at, closed_at, closed_cause) VALUES (?, ?, 1, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'device_revoked')",
+        ).run(closedTenant, 'dev-1');
+      });
+      await expect(store.commit(closedTenant, commitPayload)).rejects.toBeInstanceOf(MailboxStreamClosedError);
+      expect(await coordinator.run((db) => ({
+        runs: Number((db.prepare('SELECT count(*) AS n FROM runs WHERE tenant_id = ?').get(closedTenant) as { n: number }).n),
+        mail: Number((db.prepare('SELECT count(*) AS n FROM mailbox_message WHERE tenant_id = ?').get(closedTenant) as { n: number }).n),
+      }))).toEqual({ runs: 0, mail: 0 });
+
+      // Reject negative wake / place.at timestamps (matching Rust u64 and preventing -1 cursor sentinel skips).
+      await expect(
+        store.writeRows(tenant, {
+          rows: [{ area: 'bot.thread', key: 'neg-wake', expected: null, wake: -1n, body: '{}' }],
+        }),
+      ).rejects.toThrow(RangeError);
+      await expect(
+        store.writeRows(tenant, {
+          rows: [{ area: 'bot.thread', key: 'neg-at', expected: null, body: '{}', places: [{ index: 'open', group: 'b', at: -1n }] }],
+        }),
+      ).rejects.toThrow(RangeError);
 
       // Also verify HostLedger.rowTransaction rolls back every row & place on mid-tx error.
       const ledger = new HostLedger(join(directory, 'host-fault.sqlite'), 'host-fault');

@@ -34,66 +34,73 @@ CREATE TABLE IF NOT EXISTS scope (
 );
 CREATE INDEX IF NOT EXISTS scope_due ON scope (due_at, scope) WHERE due_at IS NOT NULL;
 
--- Canonical Step 4 unified host run & extension row tables (mirrors deploy/sql/0001_schema.sql).
+-- Canonical Step 4 unified host run & extension row tables (mirrors deploy/sql/0001_schema.sql:775-848).
 CREATE TABLE IF NOT EXISTS runs (
-  tenant_id    text    NOT NULL,
-  id           text    NOT NULL,
-  installation text    NOT NULL,
-  agent        text    NOT NULL,
-  lane         text    NOT NULL,
+  tenant_id    text COLLATE "C" NOT NULL,
+  id           text COLLATE "C" NOT NULL,
+  installation text COLLATE "C" NOT NULL,
+  agent        text COLLATE "C" NOT NULL,
+  lane         text COLLATE "C" NOT NULL,
   queued_at    bigint,
   wake         bigint,
-  body         text    NOT NULL,
+  ended        bigint,
+  body         text NOT NULL,
   PRIMARY KEY (tenant_id, id)
 );
-CREATE INDEX IF NOT EXISTS runs_queued
+CREATE UNIQUE INDEX IF NOT EXISTS queued_runs
   ON runs (tenant_id, installation, agent, lane, queued_at)
   WHERE queued_at IS NOT NULL;
-CREATE INDEX IF NOT EXISTS runs_wake
+CREATE INDEX IF NOT EXISTS waking_runs
   ON runs (wake, tenant_id, id)
   WHERE wake IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ended_runs
+  ON runs (ended, tenant_id, id)
+  WHERE ended IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS requests (
-  tenant_id text NOT NULL,
-  id        text NOT NULL,
-  run_id    text NOT NULL,
-  PRIMARY KEY (tenant_id, id)
+  tenant_id text COLLATE "C" NOT NULL,
+  run       text COLLATE "C" NOT NULL,
+  body      text NOT NULL,
+  PRIMARY KEY (tenant_id, run)
 );
 
 CREATE TABLE IF NOT EXISTS queues (
-  tenant_id    text   NOT NULL,
-  installation text   NOT NULL,
-  agent        text   NOT NULL,
-  lane         text   NOT NULL,
+  tenant_id    text COLLATE "C" NOT NULL,
+  installation text COLLATE "C" NOT NULL,
+  agent        text COLLATE "C" NOT NULL,
+  lane         text COLLATE "C" NOT NULL,
   revision     bigint NOT NULL,
   last         bigint NOT NULL,
-  holder       text,
+  holder       text COLLATE "C",
   PRIMARY KEY (tenant_id, installation, agent, lane)
 );
+CREATE INDEX IF NOT EXISTS held_queues
+  ON queues (tenant_id, installation)
+  WHERE holder IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS extension_rows (
-  tenant_id text   NOT NULL,
-  area      text   NOT NULL,
-  key       text   NOT NULL,
+  tenant_id text COLLATE "C" NOT NULL,
+  area      text COLLATE "C" NOT NULL,
+  key       text COLLATE "C" NOT NULL,
   revision  bigint NOT NULL,
   wake      bigint,
-  body      text   NOT NULL,
+  body      text NOT NULL,
   PRIMARY KEY (tenant_id, area, key)
 );
-CREATE INDEX IF NOT EXISTS extension_rows_wake
+CREATE INDEX IF NOT EXISTS waking_rows
   ON extension_rows (area, wake, tenant_id, key)
   WHERE wake IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS extension_places (
-  tenant_id text   NOT NULL,
-  area      text   NOT NULL,
-  name      text   NOT NULL,
-  grp       text   NOT NULL,
+  tenant_id text COLLATE "C" NOT NULL,
+  area      text COLLATE "C" NOT NULL,
+  name      text COLLATE "C" NOT NULL,
+  grp       text COLLATE "C" NOT NULL,
   at        bigint NOT NULL,
-  key       text   NOT NULL,
+  key       text COLLATE "C" NOT NULL,
   PRIMARY KEY (tenant_id, area, name, grp, at, key)
 );
-CREATE INDEX IF NOT EXISTS extension_places_row
+CREATE INDEX IF NOT EXISTS places_of_rows
   ON extension_places (tenant_id, area, key);
 
 CREATE TABLE IF NOT EXISTS command (

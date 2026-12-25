@@ -222,11 +222,17 @@ export function validateRunCommit(commit: RunCommit): void {
     assertNoNulText(row.area, 'row.area');
     assertNoNulText(row.key, 'row.key');
     assertNoNulText(row.body, 'row.body');
+    if (row.wake !== undefined && row.wake !== null && row.wake < 0n) {
+      throw new RangeError(`Negative wake timestamp ${row.wake} on ${row.area}/${row.key}`);
+    }
     if (row.places !== undefined) {
       const seen = new Set<string>();
       for (const place of row.places) {
         assertNoNulText(place.index, 'place.index');
         assertNoNulText(place.group, 'place.group');
+        if (place.at < 0n) {
+          throw new RangeError(`Negative place.at ${place.at} on ${row.area}/${row.key}`);
+        }
         const id = `${place.index}\0${place.group}\0${place.at.toString()}`;
         if (seen.has(id)) {
           throw new RangeError(`Duplicate place (${place.index}, ${place.group}, ${place.at}) on ${row.area}/${row.key}`);
