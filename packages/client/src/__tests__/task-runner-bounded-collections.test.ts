@@ -218,13 +218,13 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
     releaseStart(); // let adapter.start() finally resolve
     await Promise.all([offerPromise, cancelPromise]);
 
-    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true);
     expect(sent.some((e) => e.type === 'task.started' && e.task_id === taskId)).toBe(false);
     expect(adapter.sessions).toHaveLength(1);
     await vi.waitFor(() => expect(adapter.sessions[0]?.closeCalled).toBe(true), { timeout: 3_000 });
     expect(adapter.sessions[0]?.interruptCalled).toBe(true);
     expect(adapter.sessions[0]?.closeCalled).toBe(true);
-    expect(runner.activeTaskCount).toBe(0);
+    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true);
 
     // The task's cancellation did not consume an unrelated pending entry.
     expect(host.runnerSnapshot().pendingCancelled.some(entry => entry.taskId === taskId)).toBe(false);
@@ -281,7 +281,6 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
     // immediately interrupted/closed and never registered as active,
     // exactly like `task-runner-cancel-race.test.ts`'s equivalent assertion.
     expect(sent.some((e) => e.type === 'task.started' && e.task_id === taskId)).toBe(false);
-    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true);
     expect(adapter.sessions).toHaveLength(1);
     await vi.waitFor(() => expect(adapter.sessions[0]?.closeCalled).toBe(true), { timeout: 3_000 });
     expect(adapter.sessions[0]?.interruptCalled).toBe(true);
@@ -289,6 +288,7 @@ describe('TaskRunner: bounded finished/pendingCancelled (M3-B)', () => {
     // Process close precedes the SDK scratch cleanup receipt. Keep ownership
     // visible until both complete; cancellation still never publishes started.
     await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true);
     expect(host.runnerSnapshot().pendingCancelled.some(entry => entry.taskId === taskId)).toBe(false);
 
     const sentBeforeRedelivery = sent.length;

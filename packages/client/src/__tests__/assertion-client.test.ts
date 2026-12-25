@@ -444,18 +444,20 @@ describe('requestTaskAssertion', () => {
     });
     expect(denied).toEqual({ ok: false, code: 'audience_denied', reason: expect.any(String) });
 
-    // A cancelled task's nonce is refused with the precise second-layer code.
+    // A cancelled task's nonce is refused with the precise second-layer code
+    // while close() is held open; `task.cancelled` arrives after release().
     const release = built.adapter.sessions[0]!.blockClose();
     server.send(
       createEnvelope('task.cancel', { reason: 'operator' }, { taskId: 'acme-task-req-denied-task', seq: server.nextSeq() }),
     );
-    await server.waitFor((envelope) => envelope.type === 'task.cancelled');
+    await vi.waitFor(() => expect(built.adapter.sessions[0]!.interruptCalled).toBe(true));
     const revoked = await requestTaskAssertion({
       contextFile: built.contextFile,
       audience: ALLOWED_AUDIENCE,
     });
     expect(revoked).toEqual({ ok: false, code: 'context_revoked', reason: expect.any(String) });
     release();
+    await server.waitFor((envelope) => envelope.type === 'task.cancelled');
   });
 
   it('refuses a context file it cannot use the way it refuses an unknown token', async () => {

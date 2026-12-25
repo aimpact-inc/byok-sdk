@@ -252,12 +252,22 @@ it('S10-F1 retains home ownership through recovered revoke, close and terminal c
   const releaseClose = h.adapter.sessions[0]!.blockClose();
   const revoke = vi.spyOn(AgentMessageOutbox.prototype, 'revoke').mockRejectedValueOnce(new Error('revoke failed'));
   try {
-    await expect(cancel(h.runner)).rejects.toThrow('revoke failed');
-    const recovering = h.runner.shutdownActiveTasks('retry');
-    await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1));
+    // Under `device.json`, cancellation waits for `session.close()` before `send(settle)`.
+    const cancelling = cancel(h.runner);
+    await vi.waitFor(() => expect(h.adapter.sessions[0]!.interruptCalled).toBe(true));
+    expect(terminals(h.sent)).toHaveLength(0);
     expect(h.runner.activeTaskCount).toBe(1);
     await expect(h.deps.agentHome!.acquire(AGENT)).rejects.toThrow();
-    releaseClose(); await committing.promise;
+
+    releaseClose();
+    await expect(cancelling).rejects.toThrow('revoke failed');
+    expect(terminals(h.sent)).toHaveLength(0);
+    expect(h.runner.activeTaskCount).toBe(1);
+    await expect(h.deps.agentHome!.acquire(AGENT)).rejects.toThrow();
+
+    const recovering = h.runner.shutdownActiveTasks('retry');
+    await committing.promise;
+    expect(terminals(h.sent)).toHaveLength(1);
     expect(h.runner.activeTaskCount).toBe(1);
     await expect(h.deps.agentHome!.acquire(AGENT)).rejects.toThrow();
     committed.resolve(); await recovering;

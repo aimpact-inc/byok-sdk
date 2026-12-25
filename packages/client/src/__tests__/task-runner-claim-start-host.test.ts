@@ -13,6 +13,7 @@ import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { hostFor, forgetHost } from '../daemon/task-runner/host';
 import { executionReport } from '../daemon/task-runner/device-machine';
+import { RuntimeExecutionFailure } from '../runtime-failure';
 import type { BlobResolver } from '../daemon/blob-client';
 import type { RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult } from '../types';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
@@ -75,12 +76,19 @@ function claimGate(): { deps: Pick<TaskRunnerDeps, 'awaitClaimSettlement'>; sett
   };
 }
 
-/** A start that waits for the test and then throws, so a cancel can race it. */
+/** A start that waits for the test and then throws a typed quiescent failure, so a cancel can race it. */
 class GatedFailingAdapter extends StubRuntimeAdapter {
   private enter!: () => void;
   private releaseGate!: () => void;
   readonly entered = new Promise<void>(resolve => { this.enter = resolve; });
   private readonly gate = new Promise<void>(resolve => { this.releaseGate = resolve; });
+  constructor(private readonly errorFactory: () => Error = () => new RuntimeExecutionFailure({
+    phase: 'start',
+    retry: 'non-retryable',
+    reason: 'fixture start failure',
+  })) {
+    super();
+  }
 
   release(): void { this.releaseGate(); }
 
@@ -94,7 +102,7 @@ class GatedFailingAdapter extends StubRuntimeAdapter {
         start: async () => {
           this.enter();
           await this.gate;
-          throw new Error('fixture start failure');
+          throw this.errorFactory();
         },
       },
     };
@@ -198,6 +206,8 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'cancel the failing start' }, { taskId, seq: 2 }));
     adapter.release();
     await offer;
+    // Wait for the late start to settle and confirm disposal via shutdown/retry.
+    await runner.shutdownActiveTasks('confirm startup disposal');
 
     expect(wireTypes(sent, taskId)).not.toContain('task.started');
     expect(wireTypes(sent, taskId)).not.toContain('task.fail');
@@ -207,6 +217,57 @@ describe('TaskRunner claim/start/cancel host wiring (S4)', () => {
     expect(archived?.phase.phase).toBe('ending');
     expect(executionReport(archived!)).toEqual({ kind: 'cancelled' });
     runner.stopAcceptingOffers();
+    forgetHost(runner);
+  });
+
+  it('withholds task.cancelled and retains host state when a cancelled start fails disposal into stuckStartups', async () => {
+    const adapter = new GatedFailingAdapter(() => new Error('untyped start failure without cleanup receipt'));
+    const sent: Envelope[] = [];
+    const { runner } = makeRunner(sent, { adapters: [adapter] });
+    const taskId = 'task-s4-cancelled-stuck-start';
+    const offer = runner.handleEnvelope(offerEnvelope(taskId));
+    await adapter.entered;
+
+    await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'cancel stuck start' }, { taskId, seq: 2 }));
+    adapter.release();
+    await offer;
+
+    expect(wireTypes(sent, taskId)).not.toContain('task.cancelled');
+    expect(wireTypes(sent, taskId)).not.toContain('task.fail');
+    const current = hostFor(runner).current(taskId);
+    expect(current?.phase).toMatchObject({ phase: 'ending', open: 'worker_and_answer', report: { kind: 'cancelled' } });
+    expect(runner.getStuckStartups().map((record) => record.taskId)).toContain(taskId);
+    runner.stopAcceptingOffers();
+    forgetHost(runner);
+  });
+
+  it('pre-start failBeforeStart after cancel won in starting sends task.cancelled and never task.fail', async () => {
+    const sent: Envelope[] = [];
+    let enteredSettle!: () => void;
+    const settleEntered = new Promise<void>(resolve => { enteredSettle = resolve; });
+    let failSettle!: () => void;
+    const settleGate = new Promise<void>(resolve => { failSettle = resolve; });
+    const { runner } = makeRunner(sent, {
+      agentMemoryCommit: {
+        settle: async () => {
+          enteredSettle();
+          await settleGate;
+          throw new Error('memory commit settle failed');
+        },
+        copy: async () => undefined,
+        finalize: async () => undefined,
+      } as never,
+    });
+    const taskId = 'task-s4-cancel-prestart-fail';
+    const offer = runner.handleEnvelope(offerEnvelope(taskId));
+    await settleEntered;
+    await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'cancel during memory settle' }, { taskId, seq: 2 }));
+    failSettle();
+    await offer;
+
+    expect(wireTypes(sent, taskId)).toEqual(['task.claim', 'task.cancelled']);
+    expect(wireTypes(sent, taskId)).not.toContain('task.fail');
+    expect(sent.find(e => e.type === 'task.cancelled')?.payload).toMatchObject({ reason: 'cancel during memory settle' });
     forgetHost(runner);
   });
 

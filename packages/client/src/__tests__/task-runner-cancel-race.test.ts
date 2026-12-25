@@ -127,7 +127,6 @@ describe('TaskRunner: cancel arriving during the offer-processing window (findin
     releaseStart(); // let adapter.start() finally resolve
     await Promise.all([offerPromise, cancelPromise]);
 
-    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true);
     // The session was torn down before ever being reported as running — no
     // zombie turn, no misleading Claimed->Running->Cancelled flicker either.
     expect(sent.some((e) => e.type === 'task.started' && e.task_id === taskId)).toBe(false);
@@ -135,9 +134,10 @@ describe('TaskRunner: cancel arriving during the offer-processing window (findin
 
     expect(adapter.sessions).toHaveLength(1);
     await vi.waitFor(() => expect(adapter.sessions[0]?.closeCalled).toBe(true), { timeout: 3_000 });
+    await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true);
     expect(adapter.sessions[0]?.interruptCalled).toBe(true);
     expect(duringInterrupt).toEqual({ status: 'unavailable' });
-    expect(runner.activeTaskCount).toBe(0);
   });
 
   it('a cancel during a start that ignores the abort lets shutdown wait for the late session and close it', async () => {
@@ -155,8 +155,9 @@ describe('TaskRunner: cancel arriving during the offer-processing window (findin
     const offerPromise = runner.handleEnvelope(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(),  instruction: 'slow start', ...FRESH_OFFER }, { taskId, seq: 1 }));
     await vi.waitFor(() => expect(adapter.startCalls).toHaveLength(1));
     await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'cancel while starting' }, { taskId, seq: 2 }));
-    await vi.waitFor(() => expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(true));
-    expect(sent.find((e) => e.type === 'task.cancelled' && e.task_id === taskId)?.payload).toMatchObject({ reason: 'cancel while starting' });
+    // Under `device.json`, `task.cancelled` waits for the late start to settle and close.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(sent.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(false);
 
     runner.stopAcceptingOffers();
     let shutdownError: unknown;
@@ -176,6 +177,7 @@ describe('TaskRunner: cancel arriving during the offer-processing window (findin
     expect(adapter.sessions).toHaveLength(1);
     expect(adapter.sessions[0]?.closeCalled).toBe(true);
     expect(runner.activeTaskCount).toBe(0);
+    expect(sent.find((e) => e.type === 'task.cancelled' && e.task_id === taskId)?.payload).toMatchObject({ reason: 'cancel while starting' });
     expect(sent.filter((e) => e.task_id === taskId && ['task.started', 'task.fail', 'task.complete', 'task.cancelled'].includes(e.type))
       .map((e) => e.type)).toEqual(['task.cancelled']);
   });

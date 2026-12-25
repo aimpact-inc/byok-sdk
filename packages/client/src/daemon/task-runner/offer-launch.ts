@@ -391,11 +391,11 @@ async function cancelBeforeStart(ctx: TaskRunnerContext, taskId: string): Promis
   await ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
   const current = ctx.host.current(taskId);
   if (current?.phase.phase === 'ending' && current.phase.open === 'worker_and_answer') {
-    ctx.host.dispatchSync(taskId, { kind: 'worker_stopped' });
+    await ctx.host.dispatch(taskId, { kind: 'worker_stopped' });
   }
 }
 
-function failBeforeStart(
+async function failBeforeStart(
   ctx: TaskRunnerContext,
   taskId: string,
   reason: string,
@@ -403,7 +403,12 @@ function failBeforeStart(
   context: ClaimedAgentFailureContext,
   failure: TaskFailure = DAEMON_TASK_FAILURE,
 ): Promise<boolean> {
-  ctx.host.dispatchSync(taskId, { kind: 'fail', reason, retryable }, { suppressWireSettle: true });
+  if (pendingCancelBeforeActive(ctx, taskId) !== undefined) {
+    await cancelBeforeStart(ctx, taskId);
+    return true;
+  }
+  const decision = ctx.host.dispatchSync(taskId, { kind: 'fail', reason, retryable }, { suppressWireSettle: true });
+  if (decision.decision.decision !== 'commit') return false;
   return failClaimedAgent(ctx, taskId, reason, retryable, context, failure);
 }
 
@@ -677,14 +682,22 @@ async function startAndActivateRuntime(
         runtimeId: pick.descriptor.id,
         ...(abortedStart === undefined ? {} : { abortedStart }),
         dispose: async () => { if (disposalFailure) await err.retryDisposal(); await scratch.release(); },
-        ...(cancelled ? { settle: async () => {
-          if (cancellationSettled) return;
-          if (nativeSessions && disposalFailure) await err.retryDisposal();
-          await ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
-          ctx.deps.send(cancellation);
-          cancellationSettled = true;
-          host.endTask(taskId);
-        } } : nativeSessions ? { settle: async () => {
+        ...(cancelled ? {
+          settle: async () => {
+            await ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
+          },
+          settleAfterDispose: async () => {
+            if (cancellationSettled) return;
+            await ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
+            const current = host.current(taskId);
+            if (current?.phase.phase === 'ending' && current.phase.open === 'worker_and_answer') {
+              await host.dispatch(taskId, { kind: 'worker_stopped' });
+            } else {
+              ctx.deps.send(cancellation);
+            }
+            cancellationSettled = true;
+          },
+        } : nativeSessions ? { settle: async () => {
           if (disposalFailure) await err.retryDisposal();
           await failClaimedAgent(ctx, taskId,
             startFailureReason(),
@@ -732,6 +745,14 @@ async function startAndActivateRuntime(
   ctx.startupOwnership.register(taskId, {
     runtimeId: pick.descriptor.id,
     dispose: async () => { await session.close(); await scratch.release(); },
+    settleAfterDispose: async () => {
+      if (pendingCancelBeforeActive(ctx, taskId) === undefined) return;
+      await ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
+      const current = ctx.host.current(taskId);
+      if (current?.phase.phase === 'ending' && current.phase.open === 'worker_and_answer') {
+        await ctx.host.dispatch(taskId, { kind: 'worker_stopped' });
+      }
+    },
     release: async () => {
       if (held.agentMemoryCommitCopy === true) await settleAgentMemoryCommitCopy(ctx, taskId, agentBinding.lease);
       await agentBinding.lease.release();

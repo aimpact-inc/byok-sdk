@@ -92,6 +92,7 @@ export interface HostTerminalIntent {
   readonly plan: HostTerminalPlan;
   envelope?: Envelope;
   envelopeSent?: boolean;
+  sendFailed?: boolean;
   closeFailed?: boolean;
   commitFailed?: boolean;
   receipt?: Promise<boolean>;
@@ -613,8 +614,14 @@ export class TaskRunnerHost {
       result = applied.result;
     } finally {
       mailbox.draining = false;
+      if (mailbox.queue.length > 0) {
+        try {
+          this.drain(mailbox);
+        } catch (drainError) {
+          console.error('[byok/client] TaskRunnerHost drain failed on unwind', drainError);
+        }
+      }
     }
-    if (mailbox.queue.length > 0) this.drain(mailbox);
     if (result === undefined) throw new Error('TaskRunnerHost: synchronous dispatch produced no result');
     return result;
   }
@@ -711,7 +718,10 @@ export class TaskRunnerHost {
       mailbox.queue.shift();
       void applied.pending.then(
         () => {
-          queued.resolve(applied.result);
+          queued.resolve({
+            ...applied.result,
+            execution: this.executions.get(queued.taskId) ?? null,
+          });
           mailbox.draining = false;
           this.drain(mailbox);
         },
@@ -765,13 +775,48 @@ export class TaskRunnerHost {
       if (decision.effects[0]?.kind !== 'persist') {
         throw new Error(`decideDevice commit for ${taskId} did not emit persist first`);
       }
-      this.executions.set(taskId, decision.next);
-      if (decision.next.phase.phase === 'ended') {
-        this.archive(taskId, decision.next);
-        const report = executionReport(decision.next);
-        if (report?.kind !== 'declined') this.markFinished(taskId);
+      const commitNext = (): void => {
+        this.executions.set(taskId, decision.next);
+        if (decision.next.phase.phase === 'ended') {
+          this.archive(taskId, decision.next);
+          const report = executionReport(decision.next);
+          if (report?.kind !== 'declined') this.markFinished(taskId);
+        }
+      };
+      // Enforce Persist-first: run effects[0] (`persist`) before committing in-memory
+      // execution state so a throwing or rejecting persist leaves `current` intact.
+      const persistOutcome = this.runSingleEffect(
+        decision.effects[0],
+        taskId,
+        input,
+        meta,
+        decision.next,
+        decision,
+        mailbox,
+      );
+      if (persistOutcome !== undefined && isPromise(persistOutcome)) {
+        const result: HostDispatchResult = { decision, execution: current };
+        const pending = persistOutcome.then((resolved) => {
+          commitNext();
+          if (resolved?.completion !== undefined) {
+            this.enqueueCompletion(mailbox, taskId, resolved.completion.input, resolved.completion.meta);
+          }
+          if (resolved?.abortRemainingEffects === true) return undefined;
+          return this.executeEffects(decision.effects, 1, taskId, input, meta, decision.next, decision, mailbox);
+        });
+        return { result, pending };
       }
-    } else if (input.kind === 'cancel' && current === null && decision.decision === 'refuse' && decision.cause === 'Unknown') {
+      commitNext();
+      if (persistOutcome?.completion !== undefined) {
+        this.enqueueCompletion(mailbox, taskId, persistOutcome.completion.input, persistOutcome.completion.meta);
+      }
+      const result: HostDispatchResult = { decision, execution: decision.next };
+      if (persistOutcome?.abortRemainingEffects === true) return { result };
+      const pending = this.executeEffects(decision.effects, 1, taskId, input, meta, decision.next, decision, mailbox);
+      return { result, ...(pending === undefined ? {} : { pending }) };
+    }
+
+    if (input.kind === 'cancel' && current === null && decision.decision === 'refuse' && decision.cause === 'Unknown') {
       // Pre-offer wire cancel: remember in bounded pendingCancelled for checkpoint 1.
       this.recordPendingCancel(taskId, meta.cancelReason, meta.atMs);
     }

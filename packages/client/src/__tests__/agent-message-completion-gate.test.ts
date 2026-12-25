@@ -338,7 +338,8 @@ describe('required Agent message completion gate', () => {
         })).toMatchObject({ state: 'staged' });
         await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'pre-active cancel' }, { taskId, seq: index * 2 + 2 }));
         await offer;
-        expect(sent.filter(e => e.type === 'task.cancelled')).toHaveLength(index + 1);
+        // Outbox draft is revoked immediately on cancel; `task.cancelled` waits for late Session close.
+        expect(sent.filter(e => e.type === 'task.cancelled')).toHaveLength(index);
         await expect(runner.publishAgentMessage({
           contextToken: reservedMcpToken(ctx.mcpServers!.byokagentmessage),
           body: 'staged before Session',
@@ -353,6 +354,7 @@ describe('required Agent message completion gate', () => {
         await runner.shutdownActiveTasks('late Session cleanup');
         await offer;
       }
+      expect(sent.filter(e => e.type === 'task.cancelled')).toHaveLength(index + 1);
       expect(adapter.sessions[index]!.closeCalled).toBe(true);
       expect(runner.activeTaskCount).toBe(0);
     }

@@ -271,6 +271,43 @@ describe('TaskRunner approval host wiring (S5)', () => {
     });
     forgetHost(runner);
   });
+
+  it('drains queued host_decided when promoted ask_host throws inside dispatchSync so a3 promotes cleanly', async () => {
+    const adapter = new StubRuntimeAdapter();
+    const sent: Envelope[] = [];
+    let failSecondSend = true;
+    const { runner } = makeRunner(adapter, sent, {
+      send: (envelope) => {
+        if (envelope.type === 'task.await_approval' && envelope.payload.sealed === undefined && envelope.payload.summary === 'second' && failSecondSend) {
+          failSecondSend = false;
+          throw new Error('oversized approval frame');
+        }
+        sent.push(envelope);
+      },
+    });
+    const taskId = 'task-s5-dispatch-throw-unwind';
+    await runner.handleEnvelope(offerEnvelope(taskId));
+
+    const first = runner.requestApproval(taskId, 'first', undefined, 'tool-authorization');
+    const second = runner.requestApproval(taskId, 'second', undefined, 'tool-authorization');
+    const third = runner.requestApproval(taskId, 'third', undefined, 'tool-authorization');
+    const firstId = awaitApprovals(sent)[0]!.payload.approvalId;
+
+    // Approving a1 via wire promotes a2 synchronously; a2's send throws, but
+    // dispatchSync must still drain the enqueued fail-closed host_decided(a2)
+    // on unwind so a3 promotes instead of wedging behind a2.
+    await expect(runner.handleEnvelope(createEnvelope('task.approve', { approvalId: firstId }, { taskId, seq: 2 }))).rejects.toThrow('oversized approval frame');
+    await expect(first).resolves.toEqual({ approved: true, reason: undefined });
+    await expect(second).resolves.toMatchObject({ approved: false });
+    await vi.waitFor(() => expect(awaitApprovals(sent)).toHaveLength(2));
+    const thirdEnvelope = awaitApprovals(sent)[1]!;
+    if (thirdEnvelope.payload.sealed !== undefined) throw new Error('unreachable');
+    expect(thirdEnvelope.payload.summary).toBe('third');
+    await runner.handleEnvelope(createEnvelope('task.approve', { approvalId: thirdEnvelope.payload.approvalId }, { taskId, seq: 3 }));
+    await expect(third).resolves.toEqual({ approved: true, reason: undefined });
+    expect(approvalsOf(hostFor(runner).current(taskId))).toEqual([]);
+    forgetHost(runner);
+  });
 });
 
 /* ------------------------- host-level FIFO (#1218) ------------------------- */

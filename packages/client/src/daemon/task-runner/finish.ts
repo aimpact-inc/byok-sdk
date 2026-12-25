@@ -19,7 +19,7 @@ import {
   type TaskRunnerContext,
 } from './context.js';
 import { executionReport } from './device-machine.js';
-import type { TaskRunnerHost, TerminalCause, TerminalKind } from './host.js';
+import type { HostTerminalIntent, TaskRunnerHost, TerminalCause, TerminalKind } from './host.js';
 import { deleteHostToolsetContexts, revokeHostToolsetContexts } from './mcp-contexts.js';
 import {
   closingReply,
@@ -47,6 +47,11 @@ export interface TerminalPlan {
   readonly interrupt?: () => Promise<void>;
   /** Evidence persistence and exact wire envelope construction. */
   readonly prepare: () => Promise<Envelope>;
+}
+
+/** True when a terminal intent stalled on prepare/send, worker close, or journal commit. */
+export function hasRetryableTerminalFailure(intent: HostTerminalIntent | undefined): boolean {
+  return intent?.sendFailed === true || intent?.closeFailed === true || intent?.commitFailed === true;
 }
 
 export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
@@ -86,9 +91,12 @@ export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
         intent.envelope = ready;
         ctx.deps.send(ready);
         intent.envelopeSent = true;
+        intent.sendFailed = false;
       } catch (error) {
+        expectHomeRelease(ctx, taskId, false);
+        intent.sendFailed = true;
         host.rejectTerminal(taskId, error);
-        throw error;
+        return { abortRemainingEffects: true };
       }
       // For `cancelled`, `send(settle)` runs after `worker_stopped` and immediately
       // before `release_workspace`. Hold workspace release until the durable journal
@@ -205,7 +213,7 @@ export function settleSemanticTerminal(
   if (plan === undefined) {
     const receipt = host.terminalReceipt(active.taskId);
     if (receipt !== undefined && host.terminalSettled(active.taskId) !== true) return receipt;
-    if (intent?.closeFailed === true || intent?.commitFailed === true) {
+    if (hasRetryableTerminalFailure(intent)) {
       return retryTerminalFinalization(ctx, active.taskId);
     }
     if (current.phase.phase === 'ending' || current.phase.phase === 'ended') return Promise.resolve(true);
@@ -214,7 +222,7 @@ export function settleSemanticTerminal(
   active.mcpObservations?.close();
   const alreadyEnding = current.phase.phase === 'ending' || current.phase.phase === 'ended';
   const needsRetry = alreadyEnding && host.terminalSettled(active.taskId) === true
-    && (intent?.closeFailed === true || intent?.commitFailed === true);
+    && hasRetryableTerminalFailure(intent);
   const { receipt, winner } = host.beginTerminalIntent(active.taskId, plan);
   trackFinalization(ctx, active.taskId, receipt);
   if (needsRetry) return retryTerminalFinalization(ctx, active.taskId, true);
@@ -231,14 +239,14 @@ export function settleSemanticTerminal(
   return receipt;
 }
 
-/** Re-drives only the failed close or commit barrier; token and envelope bytes stay fixed. */
+/** Re-drives only the failed send/revoke, close, or commit barrier; token and envelope bytes stay fixed. */
 export function retryTerminalFinalization(ctx: TaskRunnerContext, taskId: string, force = false): Promise<boolean> {
   const host = terminalEffectsHost(ctx);
   const current = host.current(taskId);
   if (current === undefined) return Promise.resolve(true);
   const intent = host.terminalIntent(taskId);
   if (intent === undefined) return Promise.resolve(false);
-  if (intent.closeFailed !== true && intent.commitFailed !== true) {
+  if (!hasRetryableTerminalFailure(intent)) {
     return host.terminalReceipt(taskId) ?? Promise.resolve(true);
   }
   if (!force && host.terminalSettled(taskId) !== true) {
@@ -251,6 +259,41 @@ export function retryTerminalFinalization(ctx: TaskRunnerContext, taskId: string
       () => { if (ctx.finalizationAttempts.get(taskId) === receipt) ctx.finalizationAttempts.delete(taskId); },
       () => { if (ctx.finalizationAttempts.get(taskId) === receipt) ctx.finalizationAttempts.delete(taskId); },
     );
+  }
+  if (intent.sendFailed === true) {
+    const retrySend = host.runInMailbox(taskId, async () => {
+      try {
+        const ready = intent.envelope ?? await intent.plan.prepare();
+        intent.envelope = ready;
+        ctx.deps.send(ready);
+        intent.envelopeSent = true;
+        intent.sendFailed = false;
+      } catch (error) {
+        expectHomeRelease(ctx, taskId, false);
+        intent.sendFailed = true;
+        host.rejectTerminal(taskId, error);
+        return;
+      }
+      const latest = host.current(taskId);
+      if (latest?.phase.phase === 'ending' && (latest.phase.open === 'worker_and_answer' || latest.phase.open === 'worker')) {
+        void host.dispatchOrReject(taskId, { kind: 'stop_failed' });
+        return;
+      }
+      try {
+        await ctx.deps.awaitTerminalCommit?.(taskId);
+        intent.commitFailed = false;
+      } catch {
+        expectHomeRelease(ctx, taskId, false);
+        intent.commitFailed = true;
+        host.settleTerminal(taskId, false);
+        return;
+      }
+      const ok = await finishOnce(ctx, taskId, intent.envelope);
+      intent.finishOk = ok;
+      host.settleTerminal(taskId, ok);
+      host.endTask(taskId, true);
+    });
+    return Promise.all([retrySend, receipt ?? Promise.resolve(true)]).then(([, ok]) => ok);
   }
   if (intent.closeFailed === true) {
     const retry = host.dispatch(taskId, { kind: 'stop_failed' });
@@ -489,7 +532,7 @@ export async function waitForHomeProjectionFinalizations(
     for (const access of ['memory-writer', 'memory-reader'] as const) {
       let releasing = 0;
       for (const holder of ctx.homeHolders.values()) {
-        if (holder.canonicalHome === canonicalHome && holder.homeAccess === access && holder.expectRelease === true) {
+        if (holder.canonicalHome === canonicalHome && holder.homeAccess === access && holder.leaseAcquired && holder.expectRelease === true) {
           releasing += 1;
         }
       }

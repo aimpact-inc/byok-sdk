@@ -47,8 +47,9 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
     agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation,
     workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp,
   } = input;
-  const failActivation = (reason: string): Promise<boolean> => {
-    ctx.host.dispatchSync(taskId, { kind: 'fail', reason, retryable: false }, { suppressWireSettle: true });
+  const failActivation = async (reason: string): Promise<boolean> => {
+    const decision = ctx.host.dispatchSync(taskId, { kind: 'fail', reason, retryable: false }, { suppressWireSettle: true });
+    if (decision.decision.decision !== 'commit') return false;
     return failClaimedAgent(ctx, taskId, reason, false, {
       binding: agentBinding, runtimeId: pick.descriptor.id, sessionRef: session.sessionRef,
     });

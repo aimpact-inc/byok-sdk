@@ -1186,14 +1186,15 @@ describe('a retained startup owner keeps its preparation pin until disposal and 
     await vi.waitFor(() => expect(adapter.preparedStartCalls).toHaveLength(1));
     await runner.handleEnvelope(createEnvelope('task.cancel', { reason: 'stop' }, { taskId, seq: 2 }));
     await offered;
-    expect(sent.filter((envelope) => envelope.task_id === taskId && envelope.type === 'task.cancelled')).toHaveLength(1);
+    // Under `device.json`, `task.cancelled` waits until the late session closes.
+    expect(sent.filter((envelope) => envelope.task_id === taskId && envelope.type === 'task.cancelled')).toHaveLength(0);
     // Stop the 1s startup retry timer, so only the shutdown calls below dispose the owner.
     runner.stopAcceptingOffers();
-    return { built, adapter, runner, taskId, releaseStart };
+    return { built, adapter, runner, sent, taskId, releaseStart };
   }
 
   it('keeps the pin while start has not returned and while the late session cannot close', async () => {
-    const { built, adapter, runner, taskId, releaseStart } = await cancelDuringStart();
+    const { built, adapter, runner, sent, taskId, releaseStart } = await cancelDuringStart();
     await expectRetained(built, taskId);
 
     releaseStart();
@@ -1207,17 +1208,19 @@ describe('a retained startup owner keeps its preparation pin until disposal and 
     };
 
     await expect(runner.shutdownActiveTasks('close fails')).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
+    expect(sent.filter((envelope) => envelope.task_id === taskId && envelope.type === 'task.cancelled')).toHaveLength(0);
     await expectRetained(built, taskId);
 
     closeConfirmed = true;
     await runner.shutdownActiveTasks('close succeeds');
     expect(session.closeCalled).toBe(true);
+    expect(sent.filter((envelope) => envelope.task_id === taskId && envelope.type === 'task.cancelled')).toHaveLength(1);
     await expectReleased(built);
   });
 
   it('keeps the pin when disposal succeeds but the terminal commit fails', async () => {
     let committed = false;
-    const { built, adapter, runner, taskId, releaseStart } = await cancelDuringStart({
+    const { built, adapter, runner, sent, taskId, releaseStart } = await cancelDuringStart({
       awaitTerminalCommit: async () => { if (!committed) throw new Error('fixture terminal commit is not durable'); },
     });
 
@@ -1225,10 +1228,12 @@ describe('a retained startup owner keeps its preparation pin until disposal and 
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1));
     await expect(runner.shutdownActiveTasks('commit fails')).rejects.toMatchObject({ name: 'RuntimeDisposalFailure' });
     expect(adapter.sessions[0]!.closeCalled).toBe(true);
+    expect(sent.filter((envelope) => envelope.task_id === taskId && envelope.type === 'task.cancelled')).toHaveLength(1);
     await expectRetained(built, taskId);
 
     committed = true;
     await runner.shutdownActiveTasks('commit succeeds');
+    expect(sent.filter((envelope) => envelope.task_id === taskId && envelope.type === 'task.cancelled')).toHaveLength(1);
     await expectReleased(built);
   });
 });

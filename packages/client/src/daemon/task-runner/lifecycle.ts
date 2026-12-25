@@ -11,7 +11,7 @@ import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS, MAX_DURATION_EXCEEDED_REASON_PREFIX } from './constants.js';
 import { notifyHomeChanged, type TaskRunnerContext } from './context.js';
 import { decideDevice, type DeviceNotSteered } from './device-machine.js';
-import { beginTerminal, closeActiveSession, retryTerminalFinalization, settleSemanticTerminal, terminalEffectsHost } from './finish.js';
+import { beginTerminal, closeActiveSession, hasRetryableTerminalFailure, retryTerminalFinalization, settleSemanticTerminal, terminalEffectsHost } from './finish.js';
 import { materializeInputImages } from './input-images.js';
 import { revokeAllHostToolsetContexts, revokeHostToolsetContexts } from './mcp-contexts.js';
 import { raceSettleFirst, taskFinalizing, taskTerminalSelected, type ActiveTask } from './support.js';
@@ -80,7 +80,7 @@ export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, r
   const intent = host.terminalIntent(active.taskId);
   const needsRetry = (current?.phase.phase === 'ending' || current?.phase.phase === 'ended')
     && host.terminalSettled(active.taskId) === true
-    && (intent?.closeFailed === true || intent?.commitFailed === true);
+    && hasRetryableTerminalFailure(intent);
   const receipt = beginTerminal(ctx, active, {
     kind: 'failed',
     cause: 'shutdown',
@@ -193,7 +193,7 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
   const intent = host.terminalIntent(taskId);
   const needsRetry = (current?.phase.phase === 'ending' || current?.phase.phase === 'ended')
     && host.terminalSettled(taskId) === true
-    && (intent?.closeFailed === true || intent?.commitFailed === true);
+    && hasRetryableTerminalFailure(intent);
   const receipt = beginTerminal(ctx, active, {
     kind: 'cancelled',
     cause: 'cancelled',

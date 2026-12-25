@@ -594,17 +594,19 @@ describe('task assertion broker: task_assertion.issue', () => {
     expect(built.signer.count).toBe(1);
 
     // Hold the session's teardown open so the post-cancel, pre-cleanup window
-    // is observable rather than a race.
+    // is observable rather than a race. Under `device.json`, `revoke_tools`
+    // revokes the context immediately while `task.cancelled` waits for close().
     const release = built.adapter.sessions[0]!.blockClose();
     server.send(createEnvelope('task.cancel', { reason: 'operator' }, { taskId: 'task-cancel', seq: server.nextSeq() }));
-    await server.waitFor((envelope) => envelope.type === 'task.cancelled');
-
+    await vi.waitFor(() => expect(built.adapter.sessions[0]!.interruptCalled).toBe(true));
     const revoked = await expectControlError(
       client.request('task_assertion.issue', { contextToken, audience: ALLOWED_AUDIENCE }),
     );
     expect(revoked.code).toBe('context_revoked');
+    expect(server.received.some((envelope) => envelope.type === 'task.cancelled')).toBe(false);
 
     release();
+    await server.waitFor((envelope) => envelope.type === 'task.cancelled');
     // Once the task's resources are cleaned up the entry is gone entirely, and
     // the refusal is indistinguishable from a token that never existed.
     await vi.waitFor(async () => {

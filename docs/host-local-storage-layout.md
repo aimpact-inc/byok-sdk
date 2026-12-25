@@ -107,7 +107,7 @@ The store lease covers scratch recovery; the shared home base lease plus the
 agents-root mutation gate covers readers and exact memory/projection temp
 names. Gate acquisition is per home with a bounded walk and round-robin
 cursor, so maintenance does not reserve the entire root for a full pass.
-Memory-delete tombstones, opaque Agent files and `.byok` records other than reader runs (`.byok/runs/`), staged result records (`.byok/results/`), session ledgers (`.byok/runtime-sessions/<runtime>-<session-hash>.jsonl`) and terminal evidence (`.byok/runtime-sessions/<runtime>-task-<task-hash>.jsonl`) are protected.
+Memory-delete tombstones, opaque Agent files and `.byok` records other than reader runs (`.byok/runs/`), session ledgers (`.byok/runtime-sessions/<runtime>-<session-hash>.jsonl`) and terminal evidence (`.byok/runtime-sessions/<runtime>-task-<task-hash>.jsonl`) are protected.
 
 ### Retention bounds
 

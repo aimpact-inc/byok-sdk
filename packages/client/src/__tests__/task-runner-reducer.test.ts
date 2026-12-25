@@ -11,6 +11,8 @@ import {
 import { createDeviceOffer, forgetHost, hostFor } from '../daemon/task-runner/host';
 import { StartupOwnership } from '../daemon/startup-ownership';
 import { reconcileOwnedProcessesUnderLease } from '../daemon/create-daemon/state';
+import { waitForHomeProjectionFinalizations } from '../daemon/task-runner/finish';
+import type { TaskRunnerContext } from '../daemon/task-runner/context';
 import { RuntimeDisposalFailure } from '../platform/disposal-failure';
 import type { TaskRunner } from '../daemon/task-runner';
 import type { DaemonOwnerLease } from '../util/daemon-owner';
@@ -152,5 +154,61 @@ describe('TaskRunnerHost + decideDevice invariants', () => {
     expect(ledger.reconcile).toHaveBeenCalledOnce();
     expect(result.reconciledLease.lease).toBe(lease);
     expect(result.reconciliation.terminated).toBe(1);
+  });
+
+  it('enforces Persist-first: a throwing or rejecting persist handler leaves execution state unmutated and runs no later effects', async () => {
+    const runner = {} as TaskRunner;
+    const host = hostFor(runner);
+    const taskId = 'task-persist-fail';
+    const sent: string[] = [];
+    host.registerHandler('send', (effect) => {
+      if (effect.kind === 'send') sent.push(effect.message.kind);
+    });
+    host.beginOffer(taskId);
+    host.dispatchSync(taskId, { kind: 'offer', offer: createDeviceOffer(taskId) });
+
+    // Synchronous persist failure leaves phase at `received` and sends no claim.
+    host.registerHandler('persist', () => { throw new Error('sync persist failed'); });
+    expect(() => host.dispatchSync(taskId, { kind: 'admitted', runner: { executor: 'pi', steer: false } }))
+      .toThrow('sync persist failed');
+    expect(host.current(taskId)?.phase.phase).toBe('received');
+    expect(sent).toEqual([]);
+
+    // Async persist rejection leaves phase at `received` and sends no claim.
+    host.registerHandler('persist', async () => { throw new Error('async persist failed'); });
+    await expect(host.dispatch(taskId, { kind: 'admitted', runner: { executor: 'pi', steer: false } }))
+      .rejects.toThrow('async persist failed');
+    expect(host.current(taskId)?.phase.phase).toBe('received');
+    expect(sent).toEqual([]);
+
+    // Once async persist succeeds, execution state advances and later effects run.
+    host.registerHandler('persist', async () => undefined);
+    const committed = await host.dispatch(taskId, { kind: 'admitted', runner: { executor: 'pi', steer: false } });
+    expect(committed.execution?.phase.phase).toBe('claiming');
+    expect(host.current(taskId)?.phase.phase).toBe('claiming');
+    expect(sent).toEqual(['claim']);
+    forgetHost(runner);
+  });
+
+  it('T38: waitForHomeProjectionFinalizations ignores unleased expectRelease holders so they cannot mask an active non-releasing lease', async () => {
+    const homeHolders = new Map([
+      ['withdrawn-pre-lease', { canonicalHome: '/home/a', homeAccess: 'memory-writer' as const, leaseAcquired: false, expectRelease: true }],
+      ['active-writer', { canonicalHome: '/home/a', homeAccess: 'memory-writer' as const, leaseAcquired: true, expectRelease: false }],
+    ]);
+    const ctx = {
+      deps: {
+        agentHome: {
+          layout: { canonicalHomePath: async () => '/home/a' },
+          executionLeaseManager: { activeAttemptCount: (_home: string, access: string) => (access === 'memory-writer' ? 1 : 0) },
+        },
+      },
+      stoppingOffers: false,
+      homeHolders,
+      homeWaiters: [],
+    } as unknown as TaskRunnerContext;
+    const ac = new AbortController();
+    // Must return immediately instead of waiting on the unleased entry to release.
+    await waitForHomeProjectionFinalizations(ctx, { agentId: 'a', profileRevision: '1' }, ac.signal);
+    expect(ctx.homeWaiters.length).toBe(0);
   });
 });

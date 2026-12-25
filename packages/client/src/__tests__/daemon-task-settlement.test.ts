@@ -174,12 +174,14 @@ describe('Daemon.whenTaskSettled', () => {
     const settlement = d.whenTaskSettled('task-cancel-in-start');
     const tracked = track(settlement);
     server.send(createEnvelope('task.cancel', { reason: 'host cancelled' }, { taskId: 'task-cancel-in-start', seq: server.nextSeq() }));
-    // The aborted start registers its runtime before the terminal goes out.
-    await server.waitFor((e) => e.type === 'task.cancelled' && e.task_id === 'task-cancel-in-start');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Under `device.json`, cancel during start takes startup ownership (`activeTaskCount === 1`)
+    // while withholding both `task.cancelled` and settlement until the aborted start returns and disposes.
+    await vi.waitFor(() => expect(d.status().activeTaskCount).toBe(1));
+    expect(server.received.some((e) => e.type === 'task.cancelled' && e.task_id === 'task-cancel-in-start')).toBe(false);
     expect(tracked.settled()).toBe(false);
     release();
     await expect(settlement).resolves.toEqual({ terminal: 'cancelled', delivery: 'accepted', disposal: 'disposed' });
+    expect(server.received.some((e) => e.type === 'task.cancelled' && e.task_id === 'task-cancel-in-start')).toBe(true);
     expect(server.received.some((e) => e.task_id === 'task-cancel-in-start' && e.type === 'task.started')).toBe(false);
   });
 

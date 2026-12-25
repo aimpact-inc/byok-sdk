@@ -228,27 +228,18 @@ returns one of three answers.
 Each runtime puts this body inside its own `output` shape.
 The harness reads the body from that shape.
 
-**Source 3: the staged result record.**
-The daemon writes one file for each task that stages an outcome.
-The path is `<Agent home>/.byok/results/result-<sha256 of taskId>.json`
-(`AGENT_RESULT_DIRECTORY` and `AgentResultRecord` in
-[`agent-result-store.ts`](../packages/client/src/daemon/agent-result-store.ts);
-the `docs/spec.md` section "Explicit internal result projection under Agent egress").
-The record has `outcome`, `contentHash`, `byteCount`, `receiptId`, and `createdAt`.
-A record exists only after a valid submission.
-A rejected submission stores nothing.
-A record therefore proves one valid call.
-Retention removes records once the Agent home is idle:
-those at least `storage.retention.ttlMs['agent-result']` old (7 days by default)
-and then the oldest beyond 256 per home.
-So no record proves no valid call only when the harness reads it after the terminal and within that window.
-Do not set that TTL to 0 for a measurement run.
-The first valid submission is final.
-The store refuses a later, different outcome.
-A valid but wrong first call cannot be corrected.
-The record is local audit evidence.
-It is not terminal authority.
-A staged record does not prove that the task succeeded.
+**Source 3: the terminal document (`task.complete.document`).**
+The daemon stages one immutable validated outcome in memory on the live
+execution context (`submitAgentResult` in
+[`agent-message.ts`](../packages/client/src/daemon/task-runner/agent-message.ts);
+the `docs/spec.md` section "Explicit internal result projection under Agent egress")
+and emits it as `task.complete.document` at `turn_end`.
+A staged outcome exists only after a valid submission; a rejected submission
+stages nothing.
+The first valid submission is final: the daemon refuses a later, different
+outcome.
+No `.byok/results/` file is written on disk; the journaled `task.complete`
+envelope is the sole durable terminal authority.
 
 The tool label and the failed-call signal differ by runtime.
 This table lists only what the SDK code or a fixture shows.
@@ -310,8 +301,8 @@ Two objects with the same keys in a different order give different
 A string comparison then reports a wrong mismatch.
 A model can write the keys of C02, C03, and C04 in any order.
 The SDK digest is `sha256(sortedJson(value))`.
-The function is `agentResultDigest` in `agent-result-store.ts`.
-The staged record stores the digest as `contentHash`.
+The function is `resultDigest` in `daemon/task-runner/agent-message.ts`.
+The in-memory staged record stores the digest as `contentHash`.
 The function is not in the public API surface, so the harness must implement it.
 
 1. For a value that is not an object or array, or for `null`, use `JSON.stringify(value)`.

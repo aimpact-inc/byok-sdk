@@ -16,6 +16,8 @@ export interface StartupOwner {
   runtimeId: string;
   dispose: () => Promise<void>;
   settle?: () => Promise<void>;
+  /** Runs only after `!abortedStart?.running()` and `dispose()` confirm worker stop, before `awaitTerminalCommit`. */
+  settleAfterDispose?: () => Promise<void>;
   release: () => Promise<void>;
   abortedStart?: AbortedStart;
 }
@@ -90,6 +92,7 @@ export class StartupOwnership {
       // does not prove cleanup: dispose must still return its real receipt.
       if (!owner.abortedStart?.running()) {
         await owner.dispose();
+        await owner.settleAfterDispose?.();
         await this.deps.awaitTerminalCommit(taskId);
         await owner.release();
         disposed = true;
