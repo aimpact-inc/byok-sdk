@@ -5,7 +5,12 @@
  */
 import type { ProviderConfiguration, ProviderStatus } from '@byok-sdk/keys';
 import type { ImportSource, ImportSources } from '../keys/import-sources.ts';
-import type { WatchCredential } from '../watch/custody/protocol.ts';
+
+/**
+ * A data-source API secret the owner enters (ADR-058 D5) through the keys custody flow, by its catalog name.
+ * Defined here so the core custody protocol stays free of `src/watch/*` and `@byok-sdk/watch-worker`.
+ */
+export type WatchCredential = `source:${string}`;
 
 /** The argv command under which the Host executable re-enters as the custody child. */
 export const CUSTODY_COMMAND = 'byok-desktop-custody';

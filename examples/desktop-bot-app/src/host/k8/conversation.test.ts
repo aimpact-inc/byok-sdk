@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
@@ -3820,20 +3820,23 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
     }
   }, 60_000);
 
-  it('bundles desktop Host composition, domains, conversation, cards, and standing-rules modules cleanly when @byok-sdk/watch-worker is absent (F4, R5)', async () => {
+  it('bundles and typechecks desktop Host composition, domains, conversation, cards, and standing-rules modules cleanly when @byok-sdk/watch-worker is absent (F4, R5, GK-004)', async () => {
     const esbuild = await import('esbuild');
     const hostRoot = path.resolve(import.meta.dirname, '..');
+    const appDir = path.resolve(hostRoot, '../..');
+    const repoRoot = path.resolve(appDir, '../..');
+    const entryFiles = [
+      'compose.ts',
+      'domains.ts',
+      'k8/domain.ts',
+      'k8/conversation.ts',
+      'conversation/service.ts',
+      'conversation/cards.ts',
+      'rules/service.ts',
+    ];
     const forbiddenImports: string[] = [];
     const result = await esbuild.build({
-      entryPoints: [
-        path.join(hostRoot, 'compose.ts'),
-        path.join(hostRoot, 'domains.ts'),
-        path.join(hostRoot, 'k8/domain.ts'),
-        path.join(hostRoot, 'k8/conversation.ts'),
-        path.join(hostRoot, 'conversation/service.ts'),
-        path.join(hostRoot, 'conversation/cards.ts'),
-        path.join(hostRoot, 'rules/service.ts'),
-      ],
+      entryPoints: entryFiles.map(file => path.join(hostRoot, file)),
       outdir: path.join(os.tmpdir(), 'desktop-no-watch-check'),
       bundle: true,
       write: false,
@@ -3853,7 +3856,50 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
     expect(forbiddenImports).toEqual([]);
     expect(result.errors).toEqual([]);
     expect(result.outputFiles.length).toBeGreaterThanOrEqual(7);
-  });
+
+    // GK-004: real TypeScript compilation check (`tsc --noEmit`) across all 7 entries with @byok-sdk/watch-worker,
+    // src/watch, and src/host/watch physically removed from a temp copy outside the repo tree.
+    const tmp = await mkdtemp(path.join(os.tmpdir(), 'desktop-no-watch-tsc-'));
+    onTestFinished(() => rm(tmp, { recursive: true, force: true }));
+    await copyFile(path.join(repoRoot, 'tsconfig.json'), path.join(tmp, 'tsconfig.json'));
+    const tmpApp = path.join(tmp, 'examples/desktop-bot-app');
+    await mkdir(path.join(tmpApp, 'nsh-app'), { recursive: true });
+    await cp(path.join(appDir, 'src'), path.join(tmpApp, 'src'), { recursive: true });
+    await rm(path.join(tmpApp, 'src/watch'), { recursive: true, force: true });
+    await rm(path.join(tmpApp, 'src/host/watch'), { recursive: true, force: true });
+    await copyFile(path.join(appDir, 'nsh-app/nsh.json'), path.join(tmpApp, 'nsh-app/nsh.json'));
+    for (const file of ['brand.config.ts', 'tsconfig.json', 'package.json']) {
+      await copyFile(path.join(appDir, file), path.join(tmpApp, file));
+    }
+    const nm = path.join(tmp, 'node_modules');
+    await mkdir(path.join(nm, '@byok-sdk'), { recursive: true });
+    const symlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+    for (const dir of [path.join(repoRoot, 'node_modules'), path.join(appDir, 'node_modules')]) {
+      const entries = await readdir(dir).catch(() => [] as string[]);
+      for (const entry of entries) {
+        if (entry === '@byok-sdk' || entry === '.bin' || entry === '.bun') continue;
+        const dst = path.join(nm, entry);
+        await symlink(path.join(dir, entry), dst, symlinkType).catch(() => {});
+      }
+      const scopeDir = path.join(dir, '@byok-sdk');
+      const scopedPkgs = await readdir(scopeDir).catch(() => [] as string[]);
+      for (const pkg of scopedPkgs) {
+        if (pkg === 'watch-worker') continue;
+        const dst = path.join(nm, '@byok-sdk', pkg);
+        await symlink(path.join(scopeDir, pkg), dst, symlinkType).catch(() => {});
+      }
+    }
+    const noWatchTsconfig = path.join(tmpApp, 'tsconfig.no-watch.json');
+    await writeFile(noWatchTsconfig, JSON.stringify({
+      extends: './tsconfig.json',
+      compilerOptions: { noEmit: true },
+      files: entryFiles.map(file => `src/host/${file}`),
+      include: [],
+    }, null, 2));
+    const tscEntry = path.join(repoRoot, 'node_modules/typescript/bin/tsc');
+    const output = execFileSync(process.execPath, [tscEntry, '-p', noWatchTsconfig], { encoding: 'utf8' });
+    expect(output).toBe('');
+  }, 60_000);
 
   it('settles pre-existing checking watch_checks rows on early prepareCard rejection and bind() orphan sweep so Switch Export succeeds (W-004)', async () => {
     const account = '0123456789abcdef0123456789abcdef';

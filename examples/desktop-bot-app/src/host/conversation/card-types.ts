@@ -4,10 +4,54 @@
  */
 import type { CardConfirmer } from '@byok-sdk/bot-collaboration/host-kit';
 import type { CardRunEnd } from '@byok-sdk/bot-collaboration/rules';
-import type { WatchAction, WatchConfig } from '@byok-sdk/watch-worker/contract';
-import type { WatchCardPreview } from '@byok-sdk/watch-worker/host';
 import type { MobileRemoteProvider, RemoteSetupOperation } from '../connect/remote-onboarding-guidance.ts';
 import type { Undoability } from '../task-links.ts';
+
+/** Pure card-wire DTO types for watch confirmation cards (keeps core Host/UI type-free of `@byok-sdk/watch-worker`). */
+export type WatchCardAction = 'watch_create' | 'watch_update' | 'watch_pause' | 'watch_resume' | 'watch_remove';
+export type WatchCardInterval = '1m' | '2m' | '5m' | '10m' | '15m' | '30m' | '1h' | '2h' | '4h' | '12h' | '1d';
+export type WatchCardEvery = WatchCardInterval | 'release';
+export type WatchCardCooldown = '15m' | '30m' | '1h' | '2h' | '4h' | '8h' | '12h' | '1d' | '2d' | '3d' | '7d';
+export type WatchCardCondition =
+  | { readonly op: 'lt' | 'lte' | 'gt' | 'gte'; readonly value: number }
+  | { readonly op: 'crosses'; readonly value: number; readonly direction: 'up' | 'down' }
+  | { readonly op: 'changes'; readonly minDelta: number }
+  | { readonly op: 'pctMove'; readonly pct: number; readonly window: 'check' | 'day' };
+export interface WatchCardLocalWindow { readonly from: string; readonly to: string }
+interface WatchCardConfigFields {
+  readonly title: string;
+  readonly source: { readonly id: string; readonly params: { readonly [name: string]: string | number } };
+  readonly condition: WatchCardCondition;
+  readonly sustain: number;
+  readonly cooldown: WatchCardCooldown;
+}
+export type WatchCardConfig =
+  | (WatchCardConfigFields & { readonly every: WatchCardEvery; readonly window: 'source' | WatchCardLocalWindow })
+  | (WatchCardConfigFields & { readonly every?: never; readonly window?: never });
+export interface WatchCardUsage {
+  readonly checksPerDay: number;
+  readonly pushWatchCount: number;
+  readonly hitsPerDayMax: number;
+  readonly alarmsPerDay: number;
+  readonly rowWritesPerDay: number;
+  readonly durableObjectRequestsPerDay: number;
+  readonly share: { readonly durableObjectRowWrites: number; readonly durableObjectRequests: number };
+  readonly warn: boolean;
+}
+export type WatchCardPreviewView =
+  | {
+      readonly value: number;
+      readonly asOf: number;
+      readonly checkedAt: number;
+      readonly satisfied: boolean;
+      readonly nextCheckAt: number | null;
+      readonly usage: WatchCardUsage;
+    }
+  | {
+      readonly pushPath: string;
+      readonly vendor: string;
+      readonly usage: WatchCardUsage;
+    };
 
 /**
  * Where a card is. `unknown`: the owner stopped a card that had started, or its deadline, a Host restart or a start
@@ -19,12 +63,12 @@ export type CardPhase =
 /** A watch change (ADR-059 D9): the watch it names and, for a create or update, the configuration and its dry run. */
 export interface WatchSubject {
   readonly kind: 'watch';
-  readonly action: WatchAction;
+  readonly action: WatchCardAction;
   readonly watchId: string;
-  readonly config: WatchConfig;
+  readonly config: WatchCardConfig;
   /** The catalog's label and unit of the watch's source; absent when this build's catalog lacks the source. */
   readonly source?: { readonly label: string; readonly unit: string };
-  readonly preview?: WatchCardPreview;
+  readonly preview?: WatchCardPreviewView;
 }
 
 /** One labelled catalog choice shown on a `create_bot` confirmation card. */

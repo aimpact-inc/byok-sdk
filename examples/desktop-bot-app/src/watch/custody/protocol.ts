@@ -6,18 +6,15 @@
  * receipt has a field that can hold one.
  */
 import type { WatchAdminPut, WatchGenerationState } from '@byok-sdk/watch-worker/contract';
+import type { WatchCredential } from '../../custody/protocol.ts';
+
+export type { WatchCredential };
 
 /** The argv command under which the Host executable re-enters as the Cloudflare custody role. */
 export const CLOUDFLARE_CUSTODY_COMMAND = 'byok-cloudflare-custody';
 
 /** The OS credential store namespace of every watch credential: the keys custody child writes it, the role reads it. */
 export const WATCH_CREDENTIAL_NAMESPACE = 'cloudflare-watch';
-
-/**
- * A data-source API secret the owner enters (ADR-058 D5) through the keys custody flow, by its catalog name.
- * Cloudflare account credentials stay inside `cf` (native login) and are never stored in custody.
- */
-export type WatchCredential = `source:${string}`;
 
 const SOURCE_SECRET = /^[A-Z][A-Z0-9_]{0,63}$/;
 

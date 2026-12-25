@@ -93,9 +93,9 @@ export function createWatchHitController(options: WatchHitControllerOptions): Wa
       // If Host admission was already attempted before a crash (`attemptStarted === true`), preserve idempotent replay
       // so an already-created Host Turn is reconciled locally rather than silently abandoned.
       if (!group.attemptStarted) {
-        // R2: defer unattempted hits while a config write for this watch (e.g. lost pause/remove/update receipt)
+        // R2 & GK-003: defer unattempted hits while a config write for this watch on the same (bindingId, generation)
         // is still awaiting Worker /v1/status reconciliation, keeping them unacked per F1 until reconciled.
-        if (store.pendingWrite(group.watchId) !== undefined) {
+        if (store.pendingWrite(group.watchId, group.bindingId, group.generation) !== undefined) {
           busyWatches.add(group.watchId);
           continue;
         }

@@ -2,7 +2,6 @@ import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
 import type { AgentEventSpill } from '@byok-sdk/protocol';
 import type { SurfaceSummaryEnvelope } from '@aimpact-inc/gen-ui-host';
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
-import type { WatchCondition, WatchConfig, WatchUsageProjection } from '@byok-sdk/watch-worker/contract';
 import type {
   ApprovalProjectionItem,
   TaskApprovalSnapshot,
@@ -19,6 +18,7 @@ import type { WidgetItemId } from '../../widgets/spec.ts';
 import type { ActivityCard } from '../activity/cards.ts';
 import type {
   CardLabelledId, CardSubject, ExtensionCardField, ExtensionCardReportRef, ExtensionCardRisk,
+  WatchCardCondition, WatchCardConfig, WatchCardUsage,
 } from '../conversation/card-types.ts';
 import {
   containsLocalFilesystemPath, EXTENSION_CARD_MAX_FIELD_LABEL, EXTENSION_CARD_MAX_FIELD_VALUE, EXTENSION_CARD_MAX_FIELDS,
@@ -780,7 +780,7 @@ function projectSummaryEnvelope(raw: unknown): SurfaceSummaryEnvelope | undefine
   };
 }
 
-function projectWatchCondition(raw: unknown): WatchCondition | undefined {
+function projectWatchCondition(raw: unknown): WatchCardCondition | undefined {
   if (!isPlainRecord(raw) || typeof raw.op !== 'string') return undefined;
   switch (raw.op) {
     case 'lt': case 'lte': case 'gt': case 'gte':
@@ -800,7 +800,7 @@ function projectWatchCondition(raw: unknown): WatchCondition | undefined {
   }
 }
 
-function projectWatchConfig(raw: unknown): WatchConfig | undefined {
+function projectWatchConfig(raw: unknown): WatchCardConfig | undefined {
   if (!isPlainRecord(raw) || typeof raw.title !== 'string' || !isPlainRecord(raw.source) || typeof raw.source.id !== 'string') {
     return undefined;
   }
@@ -820,7 +820,7 @@ function projectWatchConfig(raw: unknown): WatchConfig | undefined {
     source: { id: raw.source.id, params },
     condition,
     sustain: raw.sustain,
-    cooldown: raw.cooldown as WatchConfig['cooldown'],
+    cooldown: raw.cooldown as WatchCardConfig['cooldown'],
   };
   if (typeof raw.every === 'string' && WATCH_EVERYS.has(raw.every)) {
     let window: 'source' | { readonly from: string; readonly to: string } = 'source';
@@ -828,12 +828,12 @@ function projectWatchConfig(raw: unknown): WatchConfig | undefined {
     else if (isPlainRecord(raw.window) && typeof raw.window.from === 'string' && typeof raw.window.to === 'string') {
       window = { from: raw.window.from, to: raw.window.to };
     } else return undefined;
-    return { ...base, every: raw.every as Extract<WatchConfig, { every: unknown }>['every'], window };
+    return { ...base, every: raw.every as Extract<WatchCardConfig, { every: unknown }>['every'], window };
   }
   return base;
 }
 
-function projectWatchUsage(raw: unknown): WatchUsageProjection | undefined {
+function projectWatchUsage(raw: unknown): WatchCardUsage | undefined {
   if (!isPlainRecord(raw) || !isFiniteNumber(raw.checksPerDay) || !isFiniteNumber(raw.pushWatchCount)
     || !isFiniteNumber(raw.hitsPerDayMax) || !isFiniteNumber(raw.alarmsPerDay)
     || !isFiniteNumber(raw.rowWritesPerDay) || !isFiniteNumber(raw.durableObjectRequestsPerDay)

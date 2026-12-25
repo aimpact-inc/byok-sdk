@@ -140,6 +140,8 @@ export interface WatchCursor {
 /** One uncommitted hit group whose `(turnKey, turnRequest)` is already frozen on disk. */
 export interface PendingWatchTurnGroup {
   readonly turnKey: string;
+  readonly bindingId?: string;
+  readonly generation?: number;
   readonly watchId: string;
   readonly botId: string;
   readonly version: number;
@@ -492,14 +494,37 @@ export class WatchPluginStore {
     });
   }
 
-  pendingWrite(watchId: string): WatchPendingWrite | undefined {
+  pendingWrite(watchId: string, bindingId?: string, generation?: number): WatchPendingWrite | undefined {
     const row = this.#db.prepare('SELECT * FROM watch_pending_writes WHERE watch_id = ?').get(watchId) as RawPendingWriteRow | undefined;
-    return row ? toPendingWrite(row) : undefined;
+    if (!row) return undefined;
+    if (bindingId !== undefined && row.binding_id !== null && row.binding_id !== bindingId) return undefined;
+    if (generation !== undefined && row.generation !== null && row.generation !== generation) return undefined;
+    return toPendingWrite(row);
   }
 
-  pendingWrites(): WatchPendingWrite[] {
+  pendingWrites(bindingId?: string, generation?: number): WatchPendingWrite[] {
     const rows = this.#db.prepare('SELECT * FROM watch_pending_writes ORDER BY created_at ASC, watch_id ASC').all() as unknown as RawPendingWriteRow[];
-    return rows.map(toPendingWrite);
+    return rows.map(toPendingWrite).filter(pw =>
+      (bindingId === undefined || pw.bindingId === undefined || pw.bindingId === bindingId)
+      && (generation === undefined || pw.generation === undefined || pw.generation === generation));
+  }
+
+  /**
+   * Retires all pending config writes bound to a disconnected/abandoned Worker binding and reclassifies any
+   * `'awaiting_write'` hits for those watches (`GK-003`).
+   */
+  retirePendingWritesForBinding(bindingId: string, input: RecordInboxPageInput): number {
+    return this.#tx(() => {
+      const rows = this.#db.prepare(
+        'SELECT watch_id FROM watch_pending_writes WHERE binding_id = ? OR binding_id IS NULL',
+      ).all(bindingId) as unknown as { watch_id: string }[];
+      if (rows.length === 0) return 0;
+      this.#db.prepare('DELETE FROM watch_pending_writes WHERE binding_id = ? OR binding_id IS NULL').run(bindingId);
+      for (const row of rows) {
+        this.#reclassifyAwaitingHits(row.watch_id, input);
+      }
+      return rows.length;
+    });
   }
 
   /**
@@ -660,7 +685,7 @@ export class WatchPluginStore {
         cursorGen = hit.generation;
         cursorSeq = hit.seq;
         const hitId = watchHitId(bindingId, hit.generation, hit.seq);
-        const pendingWrite = this.pendingWrite(hit.watchId);
+        const pendingWrite = this.pendingWrite(hit.watchId, bindingId, hit.generation);
         const watch = this.watch(hit.watchId);
         const disposition: WatchHitDisposition = pendingWrite !== undefined
           ? 'awaiting_write'
@@ -754,6 +779,8 @@ export class WatchPluginStore {
         }
         pendingGroups.push({
           turnKey,
+          bindingId,
+          generation: entries[0]!.hit.generation,
           watchId,
           botId: watch.botId,
           version: entries[0]!.hit.version,
@@ -781,12 +808,14 @@ export class WatchPluginStore {
   /** Reads all uncommitted pending hit groups (`disposition = 'pending' AND turn_committed = 0`), oldest first. */
   pendingTurnGroups(): PendingWatchTurnGroup[] {
     const rows = this.#db.prepare(`
-      SELECT hit_id, watch_id, bot_id, version, turn_attempt_started, turn_key, turn_request
+      SELECT hit_id, binding_id, generation, watch_id, bot_id, version, turn_attempt_started, turn_key, turn_request
         FROM watch_hits
        WHERE disposition = 'pending' AND turn_committed = 0
        ORDER BY created_at ASC, generation ASC, seq ASC
     `).all() as unknown as {
       hit_id: string;
+      binding_id: string;
+      generation: number;
       watch_id: string;
       bot_id: string;
       version: number;
@@ -795,7 +824,7 @@ export class WatchPluginStore {
       turn_request: string;
     }[];
 
-    const groups = new Map<string, { watchId: string; botId: string; version: number; attemptStarted: boolean; turnRequest: string; hitIds: string[] }>();
+    const groups = new Map<string, { bindingId: string; generation: number; watchId: string; botId: string; version: number; attemptStarted: boolean; turnRequest: string; hitIds: string[] }>();
     for (const row of rows) {
       const existing = groups.get(row.turn_key);
       if (existing) {
@@ -803,6 +832,8 @@ export class WatchPluginStore {
         if (row.turn_attempt_started === 1) existing.attemptStarted = true;
       } else {
         groups.set(row.turn_key, {
+          bindingId: row.binding_id,
+          generation: row.generation,
           watchId: row.watch_id,
           botId: row.bot_id,
           version: row.version,

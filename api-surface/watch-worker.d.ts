@@ -872,6 +872,8 @@ export interface WatchCursor {
 }
 export interface PendingWatchTurnGroup {
     readonly turnKey: string;
+    readonly bindingId?: string;
+    readonly generation?: number;
     readonly watchId: string;
     readonly botId: string;
     readonly version: number;
@@ -909,8 +911,9 @@ export declare class WatchPluginStore {
     }): WatchCheck | undefined;
     deleteWatchCheck(checkId: string): boolean;
     putPendingWrite(write: WatchPendingWrite): void;
-    pendingWrite(watchId: string): WatchPendingWrite | undefined;
-    pendingWrites(): WatchPendingWrite[];
+    pendingWrite(watchId: string, bindingId?: string, generation?: number): WatchPendingWrite | undefined;
+    pendingWrites(bindingId?: string, generation?: number): WatchPendingWrite[];
+    retirePendingWritesForBinding(bindingId: string, input: RecordInboxPageInput): number;
     completePendingWrite(watchId: string, input: RecordInboxPageInput): Watch | undefined;
     clearPendingWrite(watchId: string, input: RecordInboxPageInput): number;
     cursor(bindingId: string): WatchCursor | undefined;

@@ -398,7 +398,6 @@ export class WatchService {
       return { ok: true };
     } catch (error) {
       const code = error instanceof WatchInboxError ? error.code : errorCode(error);
-      if (code === 'watch_upgrade_needed') await this.#refreshStatus();
       this.#watchStore.putWatchCheck({
         checkId: pending.id,
         botId: pending.botId,
@@ -1040,11 +1039,20 @@ export class WatchService {
    */
   disconnect(): Promise<void> {
     return this.#serial(async () => {
+      const priorBindingId = this.#binding?.state === 'connected' || this.#binding?.state === 'connecting'
+        ? this.#binding.bindingId
+        : undefined;
       this.#clearPendingWriteReconcile();
       await this.#stopReader();
       await this.#options.custody({ op: 'disconnect' });
+      // GK-003: once the old Worker binding is torn down, its pending config writes can never reconcile — retire them
+      // cleanly so a subsequent connect() never strands hits or blocks mutations on the new binding.
+      if (priorBindingId !== undefined) {
+        this.#watchStore.retirePendingWritesForBinding(priorBindingId, this.#reconcileInput());
+      }
       await this.#write(null);
       this.#status = undefined;
+      this.#aheadOfRecord = false;
       this.#lastAppliedStatusSeq = ++this.#statusProbeSeq;
       await this.#refreshPresence();
       await this.#port?.offerChanged();
@@ -1055,7 +1063,8 @@ export class WatchService {
   setWatchState(watchId: string, state: WatchState): Promise<void> {
     return this.#serial(async () => {
       const port = this.#bound();
-      if (!this.#watchStore.watch(watchId) && !this.#watchStore.pendingWrite(watchId)) {
+      const connectedBinding = this.#binding?.state === 'connected' ? this.#binding : undefined;
+      if (!this.#watchStore.watch(watchId) && !this.#watchStore.pendingWrite(watchId, connectedBinding?.bindingId, connectedBinding?.generation)) {
         throw new CloudflareCustodyError('watch_not_found', 'No such watch');
       }
       const binding = await this.#reconcileBeforeWrite(watchId);
@@ -1094,14 +1103,26 @@ export class WatchService {
     return this.#serial(async () => {
       await this.#refreshAuth();
       const checked = await this.#refreshStatus();
-      const failures = this.#port && checked === 'connected' ? await this.#restore() : [];
+      const pendingRestore = this.#binding?.state === 'connected' && this.#binding.restoring !== undefined;
+      let restoreError: unknown;
+      if (this.#port && pendingRestore) {
+        if (checked === 'upgrade_needed') {
+          // GK-006: propagate coded compatibility refusal when restoration is pending while keeping `restoring` intact.
+          restoreError = new CloudflareCustodyError('watch_upgrade_needed', 'Upgrade the Worker before restoring watches');
+        } else if (checked !== 'connected') {
+          restoreError = new CloudflareCustodyError('watch_unreachable', 'Could not verify Worker compatibility before restoring watches');
+        } else {
+          const failures = await this.#restore();
+          if (failures.length) this.#failed(restoreFailed(failures));
+        }
+      }
       if (this.#controller) {
         if (this.#watchStore.hasPendingTurnGroups()) {
           await this.#controller.recover().catch(error => this.#failed(error));
         }
         await this.#syncAckThrough().catch(error => this.#failed(error));
       }
-      if (failures.length) this.#failed(restoreFailed(failures));
+      if (restoreError !== undefined) throw restoreError;
     });
   }
 
@@ -1216,8 +1237,20 @@ export class WatchService {
     const controller = this.#controller;
     const readerBindingId = binding.bindingId;
     const readerGeneration = binding.generation;
+    const baseFetch = this.#options.fetch ?? globalThis.fetch;
+    // GK-005: allocate the observation sequence at inbox-poll request START (before awaiting GET /v1/inbox)
+    // so a delayed earlier inbox generation mismatch cannot overwrite a newer verified /v1/status response.
+    let activeInboxProbeSeq = 0;
+    const readerFetch: typeof fetch = (input, init) => {
+      const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (new URL(rawUrl).pathname === WATCH_ROUTES.inbox) {
+        activeInboxProbeSeq = ++this.#statusProbeSeq;
+      }
+      return baseFetch(input, init);
+    };
     const reader = createWatchInboxReader({
       ...this.#readerBase(binding),
+      fetch: readerFetch,
       // D6 & F1/F2: wait for any in-flight config write, persist unseen hits + commit eligible Bot turn(s), and ack ONLY contiguous committed seqs.
       commit: async hits => {
         await this.#waitForConfigWrites();
@@ -1236,7 +1269,7 @@ export class WatchService {
           const current = this.#binding;
           if (current?.state !== 'connected' || current.bindingId !== readerBindingId || current.generation !== readerGeneration) return;
           this.#applyStatusFailure(error, {
-            probeSeq: ++this.#statusProbeSeq,
+            probeSeq: activeInboxProbeSeq,
             bindingId: readerBindingId,
             generation: readerGeneration,
             eligible: new Map(),
@@ -1252,9 +1285,7 @@ export class WatchService {
   }
 
   #pendingWritesFor(binding: ConnectedBinding) {
-    return this.#watchStore.pendingWrites().filter(pw =>
-      (pw.bindingId === undefined || pw.bindingId === binding.bindingId)
-      && (pw.generation === undefined || pw.generation === binding.generation));
+    return this.#watchStore.pendingWrites(binding.bindingId, binding.generation);
   }
 
   #snapshotPendingWrites(binding: ConnectedBinding): PendingWriteSnapshot {
@@ -1393,25 +1424,23 @@ export class WatchService {
   }
 
   async #reconcileBeforeWrite(targetWatchId?: string): Promise<ConnectedBinding> {
-    const initial = await this.#requireVerifiedConnected();
-    if (this.#pendingWritesFor(initial).length > 0 || (targetWatchId !== undefined && this.#watchStore.pendingWrite(targetWatchId) !== undefined)) {
-      const checked = await this.#refreshStatus();
-      if (checked === 'upgrade_needed') {
-        throw new CloudflareCustodyError('watch_upgrade_needed', 'Upgrade the Worker before changing watches');
-      }
-      if (checked !== 'connected') {
-        this.#schedulePendingWriteReconcile();
-        throw new CloudflareCustodyError('watch_unreachable', 'Could not verify Worker compatibility before writing watch');
-      }
-      // R3: re-verify live Worker compatibility IMMEDIATELY after refresh so upgrade_needed surfaces before unresolved-write refusal.
-      const binding = await this.#requireVerifiedConnected();
-      if (targetWatchId !== undefined && this.#watchStore.pendingWrite(targetWatchId) !== undefined) {
-        this.#schedulePendingWriteReconcile();
-        throw new CloudflareCustodyError('watch_unreachable', 'Previous write to this watch is still pending Worker reconciliation');
-      }
-      return binding;
+    const initial = this.#connected();
+    // GK-001: always verify live Worker compatibility via a fresh /v1/status check before ANY config mutation,
+    // even when zero pending writes exist, so stale cached 'connected' never permits writes to a mismatched generation.
+    const checked = await this.#refreshStatus();
+    if (checked === 'upgrade_needed' || this.facts().connection === 'upgrade_needed') {
+      throw new CloudflareCustodyError('watch_upgrade_needed', 'Upgrade the Worker before changing watches');
     }
-    return this.#requireVerifiedConnected();
+    if (checked !== 'connected' || !this.connected()) {
+      if (this.#pendingWritesFor(initial).length > 0) this.#schedulePendingWriteReconcile();
+      throw new CloudflareCustodyError('watch_unreachable', 'Could not verify Worker compatibility before writing watch');
+    }
+    const binding = this.#connected();
+    if (targetWatchId !== undefined && this.#watchStore.pendingWrite(targetWatchId, binding.bindingId, binding.generation) !== undefined) {
+      this.#schedulePendingWriteReconcile();
+      throw new CloudflareCustodyError('watch_unreachable', 'Previous write to this watch is still pending Worker reconciliation');
+    }
+    return binding;
   }
 
   #schedulePendingWriteReconcile(): void {
@@ -1593,7 +1622,10 @@ export class WatchService {
         pendingPushPeers.push({ watchId, config: checked.config });
       }
     }
-    for (const pw of this.#watchStore.pendingWrites()) {
+    const pendingForBinding = this.#binding?.state === 'connected'
+      ? this.#watchStore.pendingWrites(this.#binding.bindingId, this.#binding.generation)
+      : [];
+    for (const pw of pendingForBinding) {
       if (pw.targetState === 'removed') continue;
       if (pw.watchId === excludeWatchId || (excludeCardId !== undefined && pw.cardId === excludeCardId)) continue;
       if (countedWatchIds.has(pw.watchId)) continue;
@@ -1610,10 +1642,34 @@ export class WatchService {
     return { pendingCreates, pendingPushPeers };
   }
 
-  #dryRun(config: WatchConfig) {
-    if (this.#reader) return this.#reader.dryRun(config);
+  /**
+   * Runs Worker `/v1/dry-run` with a pre-request `(probeSeq, bindingId, generation)` snapshot fence (`GK-002`):
+   * any generation or template compatibility mismatch observed by dry-run immediately updates connection state.
+   */
+  async #dryRun(config: WatchConfig) {
     const binding = this.#connected();
-    return createWatchInboxReader({ ...this.#readerBase(binding), commit: async () => {} }).dryRun(config);
+    const snap = this.#snapshotPendingWrites(binding);
+    const runner = this.#reader ?? createWatchInboxReader({ ...this.#readerBase(binding), commit: async () => {} });
+    try {
+      return await runner.dryRun(config);
+    } catch (error) {
+      const code = error instanceof WatchInboxError ? error.code : errorCode(error);
+      if (code === 'watch_inbox_generation_mismatch') {
+        this.#applyStatusFailure(error, snap);
+      } else if (code === 'watch_upgrade_needed') {
+        const current = this.#binding;
+        if (
+          current?.state === 'connected'
+          && current.bindingId === snap.bindingId
+          && current.generation === snap.generation
+          && snap.probeSeq >= this.#lastAppliedStatusSeq
+        ) {
+          this.#status = undefined;
+        }
+        await this.#refreshStatus();
+      }
+      throw error;
+    }
   }
 
   async #withConfigWrite<T>(watchId: string, work: () => Promise<T>): Promise<T> {

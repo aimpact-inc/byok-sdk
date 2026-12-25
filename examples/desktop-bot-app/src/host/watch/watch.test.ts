@@ -1808,6 +1808,7 @@ describe('WatchService', () => {
         putVersions.push({ watchId: url.pathname.split('/').pop()!, version: body.version, state: body.state });
         if (dropNextPut) {
           dropNextPut = false;
+          failStatus = true; // Worker becomes unreachable right as the PUT receipt drops (after pre-write /v1/status verified!).
           await realFetch(input, init);
           throw new TypeError('socket hang up');
         }
@@ -1823,20 +1824,18 @@ describe('WatchService', () => {
 
     // 1. Lost receipt on watch_create #8: card settled (not in openCards), yet watch_pending_writes reserves slot #8!
     const w8 = newWatchId('pending-slot-8');
-    failStatus = true;
     dropNextPut = true;
     expect(start({ id: 'pending-slot-8', action: 'watch_create', draft: { config: { ...CONFIG, title: 'Watch 8' } } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
     await vi.waitFor(() => expect(settled.has('pending-slot-8')).toBe(true));
     expect(watches.watchStore.pendingWrite(w8)).toBeDefined();
     expect(watches.validateDraft('watch_create', { config: { ...CONFIG, title: 'Watch 9' } } as never, 'b')).toBe('watch_limit');
 
-    // 2. Lost receipt on watch_update (v1 -> v2) for w1 while /v1/status is down:
+    // 2. Lost receipt on watch_update (v1 -> v2) for w1 while /v1/status drops right after PUT:
     // setWatchState(w1, 'paused') MUST fail closed instead of clobbering watch_pending_writes or sending stale v1!
     failStatus = false;
     await watches.refresh(); // reconcile w8 first so w1 update starts cleanly
     expect(watches.watchStore.watch(w8)).toBeDefined();
     dropNextPut = true;
-    failStatus = true;
     const updatedCfg: WatchConfig = { ...CONFIG, title: 'Watch 1 v2', condition: { op: 'gt', value: 1.3 } };
     expect(start({ id: 'pending-update-w1', action: 'watch_update', draft: { watchId: w1, config: updatedCfg } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
     await vi.waitFor(() => expect(settled.has('pending-update-w1')).toBe(true));
@@ -2319,13 +2318,29 @@ describe('WatchService', () => {
     expect(world.events.filter(e => e.startsWith('PUT watch'))).toEqual([]);
     expect(((await store.read()) as ConnectedBinding).restoring).toEqual([WATCH_ID]);
 
-    // refresh() while unreachable also does not write or drop restoring.
-    await watches2.refresh();
+    // GK-006: refresh() with pending restoring propagates watch_unreachable, preserves restoring, and still drains independent pending hits.
+    const independentWatchId = newWatchId('gk006-independent');
+    watches2.watchStore.applyWatchWrite('b', { watchId: independentWatchId, version: 1, config: CONFIG, state: 'active' }, 1);
+    watches2.watchStore.recordInboxPage(
+      current.bindingId,
+      [{ generation: current.generation, seq: 99, watchId: independentWatchId, version: 1, checkedAt: 50, asOf: 50, value: 1.4, previous: 1.1 }],
+      { catalog: CATALOG, isBotActive: () => true, now: 50 },
+    );
+    const turnsBeforeRefresh = k8.turns.length;
+    await expect(watches2.refresh()).rejects.toMatchObject({ code: 'watch_unreachable' });
+    expect(world.events.filter(e => e.startsWith('PUT watch'))).toEqual([]);
+    expect(((await store.read()) as ConnectedBinding).restoring).toEqual([WATCH_ID]);
+    expect(k8.turns.length).toBe(turnsBeforeRefresh + 1);
+
+    // GK-006: refresh() with pending restoring during upgrade_needed propagates watch_upgrade_needed and preserves restoring.
+    offline = false;
+    world.digest = 'e'.repeat(64);
+    await expect(watches2.refresh()).rejects.toMatchObject({ code: 'watch_upgrade_needed' });
     expect(world.events.filter(e => e.startsWith('PUT watch'))).toEqual([]);
     expect(((await store.read()) as ConnectedBinding).restoring).toEqual([WATCH_ID]);
 
-    // Once Worker is reachable again, restoreWatches() succeeds and clears restoring.
-    offline = false;
+    // Once Worker matches and is reachable again, restoreWatches() succeeds and clears restoring.
+    world.digest = await watchTemplateDigest(TEMPLATE.bytes);
     await watches2.restoreWatches();
     expect(((await store.read()) as ConnectedBinding).restoring).toBeUndefined();
     expect(world.events.filter(e => e.startsWith('PUT watch')).length).toBeGreaterThanOrEqual(1);
@@ -2411,6 +2426,196 @@ describe('WatchService', () => {
     expect(world.watches.get(WATCH_ID)?.state).toBe('active');
     expect(watches2.watchStore.pendingWrite(crossGenId)?.generation).toBe(99);
     await watches2.close();
+  });
+
+  it('refreshes status before every config mutation even with zero pending writes (GK-001)', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const k8 = fakeK8();
+    const realFetch = world.fetch;
+    let offline = false;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      if (offline) throw new TypeError('worker offline');
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const { watches } = await connected(k8, [row]);
+    expect(watches.connected()).toBe(true);
+    expect(watches.watchStore.pendingWrites()).toEqual([]);
+
+    // Worker silently advances to gen 2 while cached #status is still 'connected' and pendingWrites is empty!
+    world.generation = 2;
+    world.events.length = 0;
+    await expect(watches.setWatchState(WATCH_ID, 'removed')).rejects.toMatchObject({ code: 'watch_upgrade_needed' });
+    expect(world.events.filter(e => e.startsWith('DELETE watch') || e.startsWith('PUT watch'))).toEqual([]);
+    expect(watches.watchStore.watch(WATCH_ID)?.state).toBe('active');
+    expect(watches.watchStore.pendingWrites()).toEqual([]);
+
+    // Restore gen 1 -> verify connected -> then Worker goes offline with zero pending writes!
+    world.generation = 1;
+    await watches.refresh();
+    expect(watches.connected()).toBe(true);
+    offline = true;
+    world.events.length = 0;
+    await expect(watches.setWatchState(WATCH_ID, 'paused')).rejects.toMatchObject({ code: 'watch_unreachable' });
+    expect(world.events.filter(e => e.startsWith('PUT watch'))).toEqual([]);
+    expect(watches.watchStore.watch(WATCH_ID)?.state).toBe('active');
+    await watches.close();
+  });
+
+  it('fences dry-run generation mismatch through #applyStatusFailure so subsequent mutations fail closed (GK-002)', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const k8 = fakeK8();
+    const { watches } = await connected(k8, [row]);
+    expect(watches.connected()).toBe(true);
+
+    // Worker advances to gen 2 right before prepareCard runs dryRun().
+    world.generation = 2;
+    const prepared = await watches.prepareCard(
+      {
+        id: 'gk002-pull-card', turnId: 'turn-1', botId: 'b', threadId: 't-1', taskId: 'task-1',
+        action: { action: 'watch_create', summary: 'Pull watch', draft: { config: CONFIG } as never },
+        createdAt: 10,
+      },
+      new AbortController().signal,
+    );
+    expect(prepared).toEqual({ ok: false, reason: 'watch_dry_run_failed:watch_inbox_generation_mismatch' });
+    expect(watches.connected()).toBe(false);
+    expect(watches.facts().connection).toBe('upgrade_needed');
+
+    // Subsequent pause MUST fail closed with watch_upgrade_needed and issue zero PUT watch writes.
+    world.events.length = 0;
+    await expect(watches.setWatchState(WATCH_ID, 'paused')).rejects.toMatchObject({ code: 'watch_upgrade_needed' });
+    expect(world.events.filter(e => e.startsWith('PUT watch'))).toEqual([]);
+    await watches.close();
+  });
+
+  it('retires prior-binding pending writes on disconnect and scopes hits/mutations by (bindingId, generation) across reconnect (GK-003)', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const k8 = fakeK8();
+    let failNextPause = false;
+    const wrappedCustody: AskCustody = async request => {
+      if (failNextPause && request.op === 'write_watch' && request.put.state === 'paused') {
+        failNextPause = false;
+        throw new CloudflareCustodyError('custody_timeout', 'Pause receipt timed out');
+      }
+      return custody(request);
+    };
+
+    const doorbellListeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+    const ringDoorbell = (latestSeq: number) => {
+      for (const fn of doorbellListeners.get('message') ?? []) fn({ data: JSON.stringify({ latestSeq }) });
+    };
+    const store = watchBindingStore(watchBindingFile(root));
+    const watches = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG,
+      custody: wrappedCustody, cf: () => fakeCf, changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+      openDoorbell: () => ({
+        addEventListener: (type, listener) => {
+          const list = doorbellListeners.get(type) ?? [];
+          list.push(listener as (event: { data?: unknown }) => void);
+          doorbellListeners.set(type, list);
+        },
+        close: () => { doorbellListeners.clear(); },
+      }),
+    });
+    watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.bind(k8);
+    await watches.connect(ACCOUNT);
+    const firstBinding = (await store.read()) as ConnectedBinding;
+
+    // 1. Pause times out -> watch_pending_writes holds (WATCH_ID, firstBinding.bindingId, gen 1).
+    failNextPause = true;
+    await expect(watches.setWatchState(WATCH_ID, 'paused')).rejects.toMatchObject({ code: 'custody_timeout' });
+    expect(watches.watchStore.pendingWrite(WATCH_ID, firstBinding.bindingId, 1)).toBeDefined();
+
+    // 2. Intentional disconnect retires firstBinding's pending writes cleanly.
+    await watches.disconnect();
+    expect(watches.watchStore.pendingWrites()).toEqual([]);
+
+    // 3. Reconnect to a fresh binding; also plant a stale cross-binding pending write to prove scoping defense-in-depth!
+    await watches.connect(ACCOUNT);
+    const secondBinding = (await store.read()) as ConnectedBinding;
+    expect(secondBinding.bindingId).not.toBe(firstBinding.bindingId);
+    watches.watchStore.putPendingWrite({
+      watchId: WATCH_ID, botId: 'b', action: 'watch_pause', version: 1, config: CONFIG, targetState: 'paused',
+      bindingId: firstBinding.bindingId, generation: 1, createdAt: 99,
+    });
+
+    // 4. Hit on secondBinding MUST commit Turn #1 and ack (never stranded in awaiting_write!).
+    world.hit(1, WATCH_ID, 1);
+    ringDoorbell(1);
+    await vi.waitFor(() => expect(world.events).toContain('ack 1'));
+    expect(k8.turns).toHaveLength(1);
+
+    // 5. Removing WATCH_ID on secondBinding MUST succeed (never blocked by stale firstBinding pending write!).
+    await watches.setWatchState(WATCH_ID, 'removed');
+    expect(watches.watchStore.watch(WATCH_ID)?.state).toBe('removed');
+    await watches.close();
+  });
+
+  it('sequences active-reader inbox generation mismatch at request start so delayed mismatch cannot clobber newer verified status (GK-005)', async () => {
+    const k8 = fakeK8();
+    const doorbellListeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+    const ringDoorbell = (latestSeq: number) => {
+      for (const fn of doorbellListeners.get('message') ?? []) fn({ data: JSON.stringify({ latestSeq }) });
+    };
+    const realFetch = world.fetch;
+    let holdNextInbox = false;
+    let inboxEntered!: () => void;
+    let releaseInbox!: () => void;
+    const inboxGateEntered = new Promise<void>(resolve => { inboxEntered = resolve; });
+    const inboxGate = new Promise<void>(resolve => { releaseInbox = resolve; });
+
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/inbox' && holdNextInbox) {
+        holdNextInbox = false;
+        const res = await realFetch(input, init);
+        const body = await res.json() as Record<string, unknown>;
+        const mismatchResponse = new Response(
+          JSON.stringify({ ...body, generation: world.generation + 1 }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+        inboxEntered();
+        await inboxGate;
+        return mismatchResponse;
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const store = watchBindingStore(watchBindingFile(root));
+    const watches = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG,
+      custody, cf: () => fakeCf, changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+      openDoorbell: () => ({
+        addEventListener: (type, listener) => {
+          const list = doorbellListeners.get(type) ?? [];
+          list.push(listener as (event: { data?: unknown }) => void);
+          doorbellListeners.set(type, list);
+        },
+        close: () => { doorbellListeners.clear(); },
+      }),
+    });
+    await watches.bind(k8);
+    await watches.connect(ACCOUNT);
+    expect(watches.connected()).toBe(true);
+
+    // 1. Trigger an active-reader GET /v1/inbox poll whose response will return a delayed gen-2 mismatch.
+    holdNextInbox = true;
+    ringDoorbell(1);
+    await inboxGateEntered; // Request-start probeSeq N is now bound to this older inbox poll.
+
+    // 2. While that older inbox poll is delayed, a NEWER refresh() succeeds with verified gen-1 'connected' (probeSeq N+1).
+    await watches.refresh();
+    expect(watches.connected()).toBe(true);
+    expect(watches.facts().connection).toBe('connected');
+
+    // 3. Release the delayed older inbox mismatch -> MUST be ignored by request-start sequence fence!
+    releaseInbox();
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(watches.connected()).toBe(true);
+    expect(watches.facts().connection).toBe('connected');
+    await watches.close();
   });
 });
 
