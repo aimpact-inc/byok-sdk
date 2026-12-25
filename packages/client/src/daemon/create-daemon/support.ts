@@ -6,7 +6,7 @@ import type { RuntimeAdapter } from '../../types.js';
 import type { DaemonConfigIssue } from '../config-schema/validate.js';
 import { type HarnessInfo, HarnessIdSchema } from '@byok-sdk/protocol';
 import { type RuntimeObservation, detectedRuntimeCapabilities, observeRuntimeDetection } from '../../runtime-detection.js';
-import { projectRuntimeObservationWithUpgrade } from '../../runtime/runtime-releases.js';
+import { projectRuntimeObservationWithUpgrade } from '../../runtime-contract/runtime-upgrade.js';
 import { runtimeUnavailableForDetection, runtimeUnavailableRetryable } from '../../runtime-unavailable.js';
 import { runtimeVersionPolicyProjection } from '../../runtime-version-policy.js';
 import { toRuntimeInfoCapabilities } from '../runtime-capabilities.js';

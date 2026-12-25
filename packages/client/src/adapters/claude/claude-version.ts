@@ -11,7 +11,4 @@ export const CLAUDE_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_CLAUDE_VERSION,
 });
 
-/** The normalized token the policy matches: `2.1.336 (Claude Code)` -> `2.1.336`. */
-export function claudeVersionToken(output: string): string {
-  return /^(\S+)/.exec(output.trim())?.[1] ?? output.trim();
-}
+export { claudeVersionToken } from '../../runtime-contract/runtime-version-tokens.js';

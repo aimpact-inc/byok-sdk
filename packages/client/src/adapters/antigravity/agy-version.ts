@@ -11,7 +11,4 @@ export const AGY_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_AGY_VERSION,
 });
 
-/** `agy --version` prints the bare release. */
-export function agyVersionToken(output: string): string {
-  return output.trim();
-}
+export { agyVersionToken } from '../../runtime-contract/runtime-version-tokens.js';

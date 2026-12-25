@@ -79,7 +79,7 @@ export const homes = {
       'sdk-native-assets-runtime.ts', 'testing/device-credentials.ts', 'util/', 'windows-logon-registry.ts',
     ],
     worker: [
-      'accounts/', 'adapters/', 'bin/byok-pi-durable.ts', 'bin/byok-pi-prepared.ts', 'bin/byok-pi-rpc.ts', 'bin/pi-durable-host.ts',
+      'adapters/', 'bin/byok-pi-durable.ts', 'bin/byok-pi-prepared.ts', 'bin/byok-pi-rpc.ts', 'bin/pi-durable-host.ts',
       'bin/pi-extension-factories.d.ts', 'bin/pi-extension-factories.js', 'bin/pi-host-network-defaults.ts', 'bin/pi-memory-lane.ts',
       'bin/pi-prepared-host.ts', 'bin/pi-rpc-host.ts', 'bin/pi-runtime-host.ts', 'bin/pi-session-runtime.ts',
       'bin/pi-subagent-file-scope.ts', 'bin/pi-subagent-gate.ts', 'bin/pi-todo-runtime.d.ts', 'bin/pi-todo-runtime.js',
@@ -88,7 +88,7 @@ export const homes = {
       'util/agy-session-retention.ts', 'util/async-queue.ts', 'util/pi-session-retention.ts',
     ],
     device: [
-      'accounts/account-rules.ts', 'accounts/toml.ts',
+      'accounts/',
       'agent-home-execution.ts', 'agent-home-fs.ts', 'agent-home-lease-markers.ts', 'agent-home-lease-scan.ts', 'agent-home-projection.ts',
       'agent-home-reader-retention.ts', 'agent-home-readers.ts', 'agent-home-writer.ts', 'agent-home.ts', 'agent-memory/index.ts',
       'agent-memory/mcp-server.ts', 'agent-memory/tool-manifest.ts', 'assertion-client/', 'daemon-config-invalid-error.ts',
@@ -97,7 +97,7 @@ export const homes = {
       'util/daemon-owner.ts',
     ],
     cli: [
-      'bin/agent-message-mcp-server.ts', 'bin/agent-result-mcp-server.ts', 'bin/byok-agent-memory-describe.ts',
+      'adapters/packaging.ts', 'bin/agent-message-mcp-server.ts', 'bin/agent-result-mcp-server.ts', 'bin/byok-agent-memory-describe.ts',
       'bin/byok-agent-memory-mcp.ts', 'bin/byok-agent-message-mcp.ts', 'bin/byok-agent-result-mcp.ts', 'bin/byok-agent.ts',
       'bin/commands/', 'bin/config.ts', 'bin/official-release.ts',
       'bin/sdk-reserved-helper-runners.ts', 'bin/version.ts', 'diagnostics/', 'lifecycle/', 'sdk-hosting.ts', 'service-payload-manifest.ts',

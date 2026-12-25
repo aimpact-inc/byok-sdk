@@ -564,7 +564,7 @@
 //   UpgradeFromRefusalCode -> dist/lifecycle/upgrade-from.d.ts
 //   UpgradeFromReport -> dist/lifecycle/upgrade-from.d.ts
 //   UpgradeTrainPackage -> dist/lifecycle/upgrade-from.d.ts
-//   UpgradeableRuntimeId -> dist/runtime/runtime-releases.d.ts
+//   UpgradeableRuntimeId -> dist/runtime-contract/runtime-upgrade.d.ts
 //   WithheldOfferRecord -> dist/daemon/journal/journal.d.ts
 //   WithheldOfferTask -> dist/daemon/journal/journal.d.ts
 //   agentServiceDefinition -> dist/lifecycle/agent-service.d.ts
@@ -755,7 +755,7 @@
 //   delegateAdmissionDetection -> dist/runtime-detection.d.ts
 //   isWireRuntimeId -> dist/runtime-detection.d.ts
 //   observeRuntimeDetection -> dist/runtime-detection.d.ts
-//   projectRuntimeObservation -> dist/runtime/runtime-releases.d.ts
+//   projectRuntimeObservation -> dist/runtime-contract/runtime-upgrade.d.ts
 //   taskRuntimeTarget -> dist/runtime-detection.d.ts
 //   validateRuntimeDetectResult -> dist/runtime-detection.d.ts
 // entry @byok-sdk/client/adapters/agy
@@ -1036,9 +1036,6 @@ export declare class AgyAdapter implements RuntimeAdapter {
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private start;
 }
-// ==== @byok-sdk/client dist/adapters/antigravity/agy-version.d.ts ====
-// support
-export declare function agyVersionToken(output: string): string;
 // ==== @byok-sdk/client dist/adapters/claude/claude-adapter.d.ts ====
 import type { RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeAccountUsage, RuntimeAccountUsageOptions } from '../../runtime/runtime-reader-types.js';
 import { type RuntimeAdapter, type RuntimeDetectResult, type RuntimeVersionPolicy, type RuntimeAdapterPrepareInput, type RuntimeAdapterPrepareResult } from '../../types.js';
@@ -1239,14 +1236,11 @@ export declare class GrokAdapter implements RuntimeAdapter {
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private start;
 }
-// ==== @byok-sdk/client dist/adapters/grok/grok-version.d.ts ====
-// support
-export declare function grokVersionToken(output: string): string;
 // ==== @byok-sdk/client dist/adapters/index.d.ts ====
 export type { RuntimeAdapter, RuntimeAdapterDescriptor, RuntimeAdapterPrepareInput, RuntimeAdapterPrepareResult, RuntimeAdapterRejectedOperation, RuntimeAdapterPreparedOperation, PreparedRuntimeOperation, RuntimeSessionLease, RuntimeOperationManifest, RuntimeOperationStartInput, RuntimeLaunchResources, RuntimeCapabilities, RuntimeDetectResult, RuntimeDetectionRefusalReason, } from '../types.js';
 export type { RuntimeAccountUsage, RuntimeAccountUsageOptions, RuntimeAccountUsageUnsupportedReason, RuntimeAccountUsageWindow, RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeModelEntry, RuntimeReadOptions, RuntimeUnsupportedVersion, } from '../runtime/runtime-reader-types.js';
 export { delegateAdmissionDetection, isWireRuntimeId, observeRuntimeDetection, taskRuntimeTarget, validateRuntimeDetectResult } from '../runtime-detection.js';
-export { projectRuntimeObservationWithUpgrade as projectRuntimeObservation } from '../runtime/runtime-releases.js';
+export { projectRuntimeObservationWithUpgrade as projectRuntimeObservation } from '../runtime-contract/runtime-upgrade.js';
 export type { RuntimeObservation } from '../runtime-detection.js';
 export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '../runtime-failure.js';
 export type { RuntimeExecutionFailureInput, RuntimeFailurePhase, RuntimeRetryDisposition, } from '../runtime-failure.js';
@@ -5958,6 +5952,34 @@ export interface DaemonPiRuntimeConfig extends PiRuntimeConfig {
 export interface DaemonRuntimesConfig extends RuntimeAdaptersRuntimes {
     pi?: DaemonPiRuntimeConfig;
 }
+// ==== @byok-sdk/client dist/runtime-contract/runtime-upgrade.d.ts ====
+import { type RuntimeObservation } from '../runtime-detection.js';
+import type { RuntimeAdapterDescriptor, RuntimeDetectResult } from '../types.js';
+export type { RuntimeUpgradeAdvice } from './types.js';
+// support
+export interface ManagedRuntimeUpgradeSpec {
+    readonly kind: 'managed';
+    readonly package: string;
+    readonly token: (output: string) => string | undefined;
+}
+// support
+export interface VendorRuntimeUpgradeSpec {
+    readonly kind: 'vendor';
+    readonly token: (output: string) => string | undefined;
+    readonly command: string;
+    readonly reason: string;
+}
+// support
+export declare const RUNTIME_UPGRADE_SPECS: {
+    readonly claude: ManagedRuntimeUpgradeSpec;
+    readonly codex: ManagedRuntimeUpgradeSpec;
+    readonly dsh: ManagedRuntimeUpgradeSpec;
+    readonly opencode: ManagedRuntimeUpgradeSpec;
+    readonly agy: VendorRuntimeUpgradeSpec;
+    readonly grok: VendorRuntimeUpgradeSpec;
+};
+export type UpgradeableRuntimeId = keyof typeof RUNTIME_UPGRADE_SPECS;
+export declare function projectRuntimeObservationWithUpgrade(descriptor: RuntimeAdapterDescriptor, detected: RuntimeDetectResult): RuntimeObservation;
 // ==== @byok-sdk/client dist/runtime-contract/types.d.ts ====
 // support
 export interface AgentRef {
@@ -6379,54 +6401,10 @@ export type RuntimeAccountUsage = {
     };
 };
 // ==== @byok-sdk/client dist/runtime/runtime-releases.d.ts ====
-import { agyVersionToken } from '../adapters/antigravity/agy-version.js';
-import { grokVersionToken } from '../adapters/grok/grok-version.js';
 import { type SuggestedRuntimeVersionAdvice, type SuggestedRuntimeVersionsManifest } from './oar-suggested-versions.js';
-import { type RuntimeObservation } from '../runtime-detection.js';
-import type { RuntimeAdapterDescriptor, RuntimeDetectResult } from '../types.js';
-export type { RuntimeUpgradeAdvice } from '../runtime-contract/types.js';
+export { type RuntimeUpgradeAdvice, type UpgradeableRuntimeId } from '../runtime-contract/runtime-upgrade.js';
 export { SUGGESTED_RUNTIME_VERSIONS_URL, suggestedRuntimeVersions, parseSuggestedRuntimeVersions, type SuggestedRuntimeVersionEntry, type SuggestedRuntimeVersionsManifest, type SuggestedRuntimeVersionAdvice, } from './oar-suggested-versions.js';
 export declare function checkSuggestedRuntimeVersion(runtimeId: string, installedVersion: string | undefined, manifest?: SuggestedRuntimeVersionsManifest): SuggestedRuntimeVersionAdvice | null;
-// support
-interface RuntimeRelease {
-    readonly minimumVersion: string;
-    readonly token: (output: string) => string | undefined;
-}
-// support
-declare const RUNTIME_RELEASES: {
-    readonly claude: RuntimeRelease & {
-        readonly kind: 'managed';
-        readonly package: string;
-    };
-    readonly codex: RuntimeRelease & {
-        readonly kind: 'managed';
-        readonly package: string;
-    };
-    readonly dsh: RuntimeRelease & {
-        readonly kind: 'managed';
-        readonly package: string;
-    };
-    readonly opencode: RuntimeRelease & {
-        readonly kind: 'managed';
-        readonly package: string;
-    };
-    readonly agy: {
-        readonly kind: 'vendor';
-        readonly minimumVersion: "1.6.1";
-        readonly token: typeof agyVersionToken;
-        readonly command: 'agy update';
-        readonly reason: 'Use the Antigravity vendor installer to update the standalone CLI.';
-    };
-    readonly grok: {
-        readonly kind: 'vendor';
-        readonly minimumVersion: "1.0.112";
-        readonly token: typeof grokVersionToken;
-        readonly command: 'npm install -g @xai-official/grok';
-        readonly reason: 'The Grok installer writes to the user’s global Grok directory.';
-    };
-};
-export type UpgradeableRuntimeId = keyof typeof RUNTIME_RELEASES;
-export declare function projectRuntimeObservationWithUpgrade(descriptor: RuntimeAdapterDescriptor, detected: RuntimeDetectResult): RuntimeObservation;
 // ==== @byok-sdk/client dist/sdk-hosting.d.ts ====
 import type { SdkHelperHostConfig } from './sdk-reserved-helper-host.js';
 export interface SdkHostingOptions {
