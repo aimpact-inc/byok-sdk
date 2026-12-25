@@ -1604,7 +1604,7 @@ export declare const AGENT_MEMORY_MAX_FILE_BYTES: number;
 export declare const AGENT_MEMORY_MAX_SNAPSHOT_ENTRIES = 512;
 export declare const RESIDENT_MEMORY_MAX_BYTES: number;
 export declare const RUNTIME_IDS: readonly ["pi", "claude", "codex", "agy"];
-export declare const RUNTIME_UNAVAILABLE_CAUSES: readonly ["not_installed", "not_executable", "probe_timeout", "probe_failed", "app_server_unavailable", "acp_unavailable", "platform_unsupported", "environment_unavailable", "version_blocked", "runtime_not_configured", "runtime_not_allowed", "none_available", "agent_user_context_unavailable"];
+export declare const RUNTIME_UNAVAILABLE_CAUSES: readonly ["not_installed", "not_executable", "probe_timeout", "probe_failed", "app_server_unavailable", "acp_unavailable", "platform_unsupported", "environment_unavailable", "version_blocked", "runtime_not_configured", "runtime_not_allowed", "none_available", "agent_user_context_unavailable", "needs_user_consent"];
 export type RuntimeUnavailableCause = (typeof RUNTIME_UNAVAILABLE_CAUSES)[number];
 export declare const TERMINAL_INFERENCE_USAGE_MODEL_MAX_LENGTH = 160;
 export declare function collidingMcpToolsetServerName(serverNamesByToolset: Iterable<readonly string[]>): string | undefined;
@@ -2355,6 +2355,7 @@ export declare const PresencePublishRequestSchema: z.ZodObject<{
             agent_user_context_unavailable: "agent_user_context_unavailable";
             app_server_unavailable: "app_server_unavailable";
             environment_unavailable: "environment_unavailable";
+            needs_user_consent: "needs_user_consent";
             none_available: "none_available";
             not_executable: "not_executable";
             not_installed: "not_installed";
@@ -4119,6 +4120,7 @@ export declare const RuntimeUnavailableEntrySchema: z.ZodObject<{
         agent_user_context_unavailable: "agent_user_context_unavailable";
         app_server_unavailable: "app_server_unavailable";
         environment_unavailable: "environment_unavailable";
+        needs_user_consent: "needs_user_consent";
         none_available: "none_available";
         not_executable: "not_executable";
         not_installed: "not_installed";
@@ -4199,6 +4201,7 @@ export declare const ConnHelloPayloadSchema: z.ZodObject<{
             agent_user_context_unavailable: "agent_user_context_unavailable";
             app_server_unavailable: "app_server_unavailable";
             environment_unavailable: "environment_unavailable";
+            needs_user_consent: "needs_user_consent";
             none_available: "none_available";
             not_executable: "not_executable";
             not_installed: "not_installed";
@@ -4451,6 +4454,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
             agent_user_context_unavailable: "agent_user_context_unavailable";
             app_server_unavailable: "app_server_unavailable";
             environment_unavailable: "environment_unavailable";
+            needs_user_consent: "needs_user_consent";
             none_available: "none_available";
             not_executable: "not_executable";
             not_installed: "not_installed";
@@ -4484,6 +4488,7 @@ export declare const TaskDeclinePayloadSchema: z.ZodUnion<readonly [z.ZodObject<
             agent_user_context_unavailable: "agent_user_context_unavailable";
             app_server_unavailable: "app_server_unavailable";
             environment_unavailable: "environment_unavailable";
+            needs_user_consent: "needs_user_consent";
             none_available: "none_available";
             not_executable: "not_executable";
             not_installed: "not_installed";

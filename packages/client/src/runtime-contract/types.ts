@@ -181,6 +181,7 @@ export const RUNTIME_UNAVAILABLE_CAUSES = Object.freeze([
   'runtime_not_allowed',
   'none_available',
   'agent_user_context_unavailable',
+  'needs_user_consent',
 ] as const);
 export type RuntimeUnavailableCause = (typeof RUNTIME_UNAVAILABLE_CAUSES)[number];
 

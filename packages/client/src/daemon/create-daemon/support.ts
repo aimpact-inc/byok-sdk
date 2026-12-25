@@ -95,11 +95,76 @@ export function toJournalEnvelopeRecord(envelope: Envelope, identity: JournalIde
 
 const RUNTIME_PROBE_CONCURRENCY = 8;
 
+/** An offer is declined when the product's function throws, so nothing runs without asking then. */
+export function presentRunWithoutAsking(value: DaemonConfig['runWithoutAsking']): boolean {
+  try { return (typeof value === 'function' ? value() : value) === true; } catch { return false; }
+}
+
+/** One scanned executor entry in adapter order, before applying `runWithoutAsking`. */
+export type ScannedRuntimeEntry =
+  | {
+      readonly kind: 'available';
+      readonly harness: HarnessInfo;
+      readonly onlyWithoutAsking: boolean;
+      readonly toolsOffCoordinator: boolean;
+    }
+  | {
+      readonly kind: 'unavailable';
+      readonly entry: RuntimeUnavailableEntry;
+    };
+
+/**
+ * Project one raw detection scan onto the wire `harnesses` and
+ * `runtimeUnavailable` lists for the current `runWithoutAsking` setting.
+ *
+ * While `runWithoutAsking` is off, every available `onlyWithoutAsking` runtime
+ * is reported with `needs_user_consent` (not retryable). One with
+ * `coordinator: 'tools-off'` (agy on macOS) stays in `harnesses` too because
+ * the cloud enqueue gate checks only that list and its read-only main chat
+ * still runs while the setting is off.
+ */
+export function projectHarnessInventory(
+  scanned: readonly ScannedRuntimeEntry[],
+  runWithoutAsking: boolean,
+): { harnesses: HarnessInfo[]; runtimeUnavailable: RuntimeUnavailableEntry[] } {
+  const harnesses: HarnessInfo[] = [];
+  const runtimeUnavailable: RuntimeUnavailableEntry[] = [];
+  const unavailableIds = new Set<string>();
+  for (const item of scanned) {
+    if (item.kind === 'unavailable') {
+      if (!unavailableIds.has(item.entry.id)) {
+        unavailableIds.add(item.entry.id);
+        runtimeUnavailable.push(item.entry);
+      }
+      continue;
+    }
+    if (item.onlyWithoutAsking && !runWithoutAsking) {
+      if (!unavailableIds.has(item.harness.id)) {
+        unavailableIds.add(item.harness.id);
+        runtimeUnavailable.push({
+          id: item.harness.id,
+          cause: 'needs_user_consent',
+          retryable: runtimeUnavailableRetryable('needs_user_consent'),
+        });
+      }
+      if (!item.toolsOffCoordinator) continue;
+    }
+    harnesses.push(item.harness);
+  }
+  return { harnesses, runtimeUnavailable };
+}
+
 /** Scan the configured adapters for executor inventory and local diagnostics. */
-export async function detectRuntimes(adapters: RuntimeAdapter[], allowlist?: readonly string[], signal?: AbortSignal): Promise<{
+export async function detectRuntimes(
+  adapters: RuntimeAdapter[],
+  allowlist?: readonly string[],
+  signal?: AbortSignal,
+  runWithoutAsking = false,
+): Promise<{
   harnesses: HarnessInfo[];
   observations: RuntimeObservation[];
   runtimeUnavailable: RuntimeUnavailableEntry[];
+  scanned: ScannedRuntimeEntry[];
 }> {
   const pending = adapters.entries();
   const detections: Awaited<ReturnType<typeof observeRuntimeDetection>>[] = [];
@@ -117,9 +182,9 @@ export async function detectRuntimes(adapters: RuntimeAdapter[], allowlist?: rea
     }
   }
   await Promise.all(Array.from({ length: Math.min(adapters.length, RUNTIME_PROBE_CONCURRENCY) }, probe));
-  const harnesses: HarnessInfo[] = [];
   const observations: RuntimeObservation[] = [];
-  const unavailable = new Map<string, RuntimeUnavailableEntry>();
+  const scanned: ScannedRuntimeEntry[] = [];
+  const unavailableIds = new Set<string>();
   for (const [index, adapter] of adapters.entries()) {
     const detected = detections[index]!;
     const observation = projectRuntimeObservationWithUpgrade(adapter.descriptor, detected);
@@ -130,11 +195,15 @@ export async function detectRuntimes(adapters: RuntimeAdapter[], allowlist?: rea
       // decline path reports. Never a guessed cause from display text.
       const cause = detected.kind !== 'available' ? runtimeUnavailableForDetection(detected).cause
         : detected.versionVerdict?.state === 'block' ? 'version_blocked' : 'runtime_not_configured';
-      if (!unavailable.has(adapter.descriptor.id)) {
-        unavailable.set(adapter.descriptor.id, {
-          id: adapter.descriptor.id,
-          cause,
-          retryable: runtimeUnavailableRetryable(cause),
+      if (!unavailableIds.has(adapter.descriptor.id)) {
+        unavailableIds.add(adapter.descriptor.id);
+        scanned.push({
+          kind: 'unavailable',
+          entry: {
+            id: adapter.descriptor.id,
+            cause,
+            retryable: runtimeUnavailableRetryable(cause),
+          },
         });
       }
       continue;
@@ -144,25 +213,31 @@ export async function detectRuntimes(adapters: RuntimeAdapter[], allowlist?: rea
     const versionPolicy = runtimeVersionPolicyProjection(detected.versionVerdict);
     const capabilities = toRuntimeInfoCapabilities(detectedRuntimeCapabilities(adapter.descriptor, detected));
     if (allowlist !== undefined && !allowlist.includes(adapter.descriptor.id)) continue;
-    harnesses.push({
-      id: HarnessIdSchema.parse(adapter.descriptor.id),
-      ...(observation.version === undefined || observation.version.length === 0 ? {} : { version: observation.version.slice(0, 128) }),
-      ...(detected.authPresent === undefined ? {} : { authPresent: detected.authPresent }),
-      ...(adapter.descriptor.readerResourceFolders === undefined ? {} : { readerResourceFolders: adapter.descriptor.readerResourceFolders }),
-      capabilities: {
-        ...capabilities,
-        selectionModes: [...adapter.descriptor.selectionModes],
-        ...(adapter.descriptor.defaultModelModes === undefined ? {} : { defaultModelModes: [...adapter.descriptor.defaultModelModes] }),
-        effort: adapter.descriptor.supportsEffort === true,
-        ...(adapter.descriptor.supportsServiceTier === true ? { serviceTier: true } : {}),
-        ...(adapter.descriptor.supportsServiceTierFallback === true ? { serviceTierFallback: true } : {}),
-        ...(adapter.descriptor.accounts === undefined ? {} : { accounts: true }),
-        ...(adapter.descriptor.byokProviderId === undefined ? {} : { byokProviderId: adapter.descriptor.byokProviderId }),
+    scanned.push({
+      kind: 'available',
+      harness: {
+        id: HarnessIdSchema.parse(adapter.descriptor.id),
+        ...(observation.version === undefined || observation.version.length === 0 ? {} : { version: observation.version.slice(0, 128) }),
+        ...(detected.authPresent === undefined ? {} : { authPresent: detected.authPresent }),
+        ...(adapter.descriptor.readerResourceFolders === undefined ? {} : { readerResourceFolders: adapter.descriptor.readerResourceFolders }),
+        capabilities: {
+          ...capabilities,
+          selectionModes: [...adapter.descriptor.selectionModes],
+          ...(adapter.descriptor.defaultModelModes === undefined ? {} : { defaultModelModes: [...adapter.descriptor.defaultModelModes] }),
+          effort: adapter.descriptor.supportsEffort === true,
+          ...(adapter.descriptor.supportsServiceTier === true ? { serviceTier: true } : {}),
+          ...(adapter.descriptor.supportsServiceTierFallback === true ? { serviceTierFallback: true } : {}),
+          ...(adapter.descriptor.accounts === undefined ? {} : { accounts: true }),
+          ...(adapter.descriptor.byokProviderId === undefined ? {} : { byokProviderId: adapter.descriptor.byokProviderId }),
+        },
+        ...(versionPolicy === undefined ? {} : { versionPolicy }),
       },
-      ...(versionPolicy === undefined ? {} : { versionPolicy }),
+      onlyWithoutAsking: adapter.descriptor.onlyWithoutAsking === true,
+      toolsOffCoordinator: adapter.descriptor.coordinator === 'tools-off',
     });
   }
-  return { harnesses, observations, runtimeUnavailable: [...unavailable.values()] };
+  const { harnesses, runtimeUnavailable } = projectHarnessInventory(scanned, runWithoutAsking);
+  return { harnesses, observations, runtimeUnavailable, scanned };
 }
 
 /**

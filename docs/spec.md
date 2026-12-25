@@ -1845,7 +1845,11 @@ ADR-037). Grok and OpenCode have the same limit (`onlyWithoutAsking`), because
 neither holds the user's rules on its own ([evidence](adapter-capabilities.md)).
 With that off its offers decline before claim with
 `tool_authorization_unsupported`, except a macOS coordinator, which has deny
-rules of its own. The agy adapter runs `agy acp --dangerously-skip-permissions
+rules of its own; `conn.hello` and `PUT /byok/presence` report each available
+`onlyWithoutAsking` runtime in `runtimeUnavailable` with
+`cause: 'needs_user_consent'` and `retryable: false`, while keeping a
+`tools-off` coordinator (agy on macOS) in `harnesses` too so its main chat
+still passes enqueue admission. The agy adapter runs `agy acp --dangerously-skip-permissions
 --process-per-session --disable-telemetry` on the user's own Google sign-in by
 default (`device-default` and `subscription`): it keeps the user's login-shell
 `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_*` and
@@ -2049,7 +2053,10 @@ when the Host's policy refuses an installed release. The cloud checks explicit
 targets against the last accepted hello before enqueueing.
 
 The daemon scans its executors at startup and periodically while running. It
-publishes a fresh hello when the advertised inventory changes. Task admission
+publishes a fresh hello when the advertised inventory changes, and re-projects
+its last scan soon after a dynamic `DaemonConfig.runWithoutAsking` setting
+changes so hello and presence reflect `needs_user_consent` without waiting for
+the 60-second executable scan or a restart. Task admission
 checks the inventory acknowledged on the current connection and observes the
 selected adapter before preparing a launch.
 
@@ -6422,7 +6429,11 @@ provider selection without hardcoding any provider in the SDK or Host.
   reason of its own, the device's code `tool_authorization_unsupported`: an
   owner's `openThread` that names it is refused with that code, and a Turn of a
   thread bound to it, or of a thread that has no other provider, is blocked with
-  that `blockedReason` until a pass after the change. Threads not opened by `open_thread`
+  that `blockedReason` until a pass after the change. A `main` Turn whose
+  coordinator is `prompt-only` and withheld is blocked with that same
+  `blockedReason` (instead of failing enqueue because the runtime is omitted
+  from `harnesses` while off), while a `tools-off` coordinator (`agy` on macOS)
+  keeps running. Threads not opened by `open_thread`
   (`routine`, `watch`, and `owner` when `provider` is omitted)
   select the first entry of the Bot's effective available enum by user priority
   order and can be changed later with `retarget_thread`.

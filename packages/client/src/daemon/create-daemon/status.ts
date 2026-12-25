@@ -2,8 +2,9 @@ import { toControlSkillRegistryStatus, type ControlStorageStatus, type ControlSt
 import { TASK_TRANSITIONS } from '@byok-sdk/protocol';
 import type { AgentHomeExecutionStatus } from '../../agent-home.js';
 import type { OutboundStatus } from '../outbound-settlement.js';
-import type { DaemonConfig, DaemonStatus } from '../create-daemon.js';
+import type { DaemonStatus } from '../create-daemon.js';
 import type { DaemonScope } from './scope.js';
+import { presentRunWithoutAsking } from './support.js';
 
 /** The daemon status and the control-socket status (#926). */
 
@@ -98,11 +99,6 @@ export function agentHomeExecutionStatus(daemonScope: DaemonScope): AgentHomeExe
 export function outboundStatus(daemonScope: DaemonScope): OutboundStatus {
   const { outbound } = daemonScope;
   return { ...outbound, rejectedByReason: { ...outbound.rejectedByReason }, ...(outbound.lastRejection === undefined ? {} : { lastRejection: { ...outbound.lastRejection } }) };
-}
-
-/** An offer is declined when the product's function throws, so nothing runs without asking then. */
-function presentRunWithoutAsking(value: DaemonConfig['runWithoutAsking']): boolean {
-  try { return (typeof value === 'function' ? value() : value) === true; } catch { return false; }
 }
 
 export function status(daemonScope: DaemonScope): DaemonStatus {

@@ -544,6 +544,7 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     }
     expect(agy.startCalls).toHaveLength(0);
     consent = true;
+    await server.waitFor(entry => entry.type === 'conn.hello' && entry.payload.harnesses.some(harness => harness.id === 'agy'));
     offer('agy-prompt-only', 'coordinator', { runtime: 'agy', coordinator: true });
     await claimed('agy-prompt-only');
     expect(agy.startCalls[0]!.ctx.disableNativeWriteTools).toBeUndefined();

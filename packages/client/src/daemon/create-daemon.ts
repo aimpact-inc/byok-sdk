@@ -1145,6 +1145,7 @@ function buildDaemon(
     presencePublisher: undefined,
     detectedHarnessFacts: [],
     detectedRuntimeUnavailable: [],
+    detectedRuntimeScan: [],
     runtimeObservations: [],
     resolvedEnvironment: serviceEnvironmentStatus(),
     environmentResolvedAt: undefined,

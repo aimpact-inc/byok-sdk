@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOCOL_VERSION, HarnessIdSchema, PresencePublishRequestSchema, RuntimeVersionPolicyProjectionSchema } from '../index';
+import * as previousRelease from 'byok-protocol-previous';
+import { PROTOCOL_VERSION, RUNTIME_UNAVAILABLE_CAUSES, HarnessIdSchema, PresencePublishRequestSchema, RuntimeVersionPolicyProjectionSchema } from '../index';
 import { ConnHelloPayloadSchema, RuntimeUnavailableEntrySchema } from '../messages-conn';
 
 const helloBase = {
@@ -29,6 +30,19 @@ describe('executor discovery on conn.hello and presence', () => {
     const runtimeUnavailable = [{ id: 'grok', cause: 'invented_cause', retryable: false }];
     expect(ConnHelloPayloadSchema.parse({ ...helloBase, runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
     expect(PresencePublishRequestSchema.parse({ level: 'online', runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
+  });
+
+  it('recognizes needs_user_consent and older presence schemas accept it verbatim', () => {
+    expect(RUNTIME_UNAVAILABLE_CAUSES).toContain('needs_user_consent');
+    const runtimeUnavailable = [
+      { id: 'agy', cause: 'needs_user_consent', retryable: false },
+      { id: 'grok', cause: 'needs_user_consent', retryable: false },
+      { id: 'opencode', cause: 'needs_user_consent', retryable: false },
+    ];
+    expect(ConnHelloPayloadSchema.parse({ ...helloBase, runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
+    expect(PresencePublishRequestSchema.parse({ level: 'online', runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
+    expect(previousRelease.RUNTIME_UNAVAILABLE_CAUSES).not.toContain('needs_user_consent');
+    expect(previousRelease.PresencePublishRequestSchema.parse({ level: 'online', runtimeUnavailable }).runtimeUnavailable).toEqual(runtimeUnavailable);
   });
 
   it('accepts 64 unavailable entries in hello and presence', () => {

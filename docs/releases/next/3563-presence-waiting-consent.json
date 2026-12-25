@@ -1,0 +1,15 @@
+[
+  {
+    "id": "runtime-unavailable-needs-user-consent",
+    "impact": "additive",
+    "summary": "@byok-sdk/protocol appends 'needs_user_consent' to RUNTIME_UNAVAILABLE_CAUSES, and @byok-sdk/client reports available onlyWithoutAsking runtimes (agy, Grok, OpenCode) with cause 'needs_user_consent' and retryable: false in conn.hello and PUT /byok/presence while DaemonConfig.runWithoutAsking is off (keeping a tools-off coordinator such as agy on macOS in harnesses so main chat still enqueues) and refreshes promptly when a dynamic runWithoutAsking callback changes.",
+    "migration": "https://github.com/aimpact-inc/byok-sdk/issues/3563",
+    "items": [
+      "export:@byok-sdk/protocol#ConnHelloPayload",
+      "export:@byok-sdk/protocol#PresencePublishRequestSchema",
+      "export:@byok-sdk/protocol#RUNTIME_UNAVAILABLE_CAUSES",
+      "export:@byok-sdk/protocol#RuntimeUnavailableEntry",
+      "export:@byok-sdk/protocol/constants#RUNTIME_UNAVAILABLE_CAUSES"
+    ]
+  }
+]

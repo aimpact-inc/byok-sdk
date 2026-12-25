@@ -473,7 +473,11 @@ export function resolveTurnExecution(state: CollaborationState, turn: Turn, mode
   const execution = composeBotExecution(model, bot);
   // The Bot's Agent home stays on its bound device when App coordinator settings change.
   execution.deviceId = bot.execution.deviceId;
-  if (main && runtime !== undefined && !coordinatorMode(runtime, execution)) return { reason: 'Unavailable coordinator runtime' };
+  if (main && runtime !== undefined) {
+    const mode = coordinatorMode(runtime, execution);
+    if (!mode) return { reason: 'Unavailable coordinator runtime' };
+    if (mode !== 'tools-off' && runtime.turnWithheld?.(execution)) return { reason: WITHHELD_REASON };
+  }
   const pick = reader ? threadModelPick(state, bot.id, models) : undefined;
   if (pick?.model === key && pick.effort !== undefined && !available?.nativeDefault && execution.payload.target.lane === 'harness') {
     execution.payload.target.effort = pick.effort;

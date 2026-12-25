@@ -17,6 +17,7 @@ import type { SqliteLocalTaskJournal } from '../journal/sqlite-journal.js';
 import type { PresencePublisher } from '../presence-publisher.js';
 import type { SealedTasks } from '../sealed-task.js';
 import type { TaskRunner } from '../task-runner.js';
+import type { ScannedRuntimeEntry } from './support.js';
 
   /**
  * The daemon's reassigned state, one field per value that used to be a
@@ -130,6 +131,8 @@ export interface DaemonState {
   detectedHarnessFacts: readonly HarnessInfo[];
   /** #1103 B2b: the optional `runtimeUnavailable` projection of this run's detection. */
   detectedRuntimeUnavailable: readonly RuntimeUnavailableEntry[];
+  /** Latest raw runtime detection entries, re-projected when `runWithoutAsking` changes. */
+  detectedRuntimeScan: readonly ScannedRuntimeEntry[];
   runtimeObservations: RuntimeObservation[];
   resolvedEnvironment: ServiceEnvironmentStatus;
   environmentResolvedAt: string | undefined;

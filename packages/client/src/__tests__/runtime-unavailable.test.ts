@@ -34,6 +34,7 @@ const RETRYABLE: Record<RuntimeUnavailableCause, boolean> = {
   runtime_not_allowed: false,
   none_available: true,
   agent_user_context_unavailable: true,
+  needs_user_consent: false,
 };
 
 describe('runtime_unavailable cause mapping (#1103 B2a)', () => {
@@ -54,7 +55,8 @@ describe('runtime_unavailable cause mapping (#1103 B2a)', () => {
     }
   });
 
-  it('keeps version_blocked non-retryable', () => {
+  it('keeps version_blocked and needs_user_consent non-retryable', () => {
     expect(runtimeUnavailableRetryable('version_blocked')).toBe(false);
+    expect(runtimeUnavailableRetryable('needs_user_consent')).toBe(false);
   });
 });

@@ -8,6 +8,10 @@ import { detectRuntimes } from '../daemon/create-daemon/support';
 import { PresencePublisher } from '../daemon/presence-publisher';
 import type { AuthManager } from '../daemon/auth-manager';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
+import { AgyAdapter } from '../adapters/antigravity/agy-adapter';
+import { GrokAdapter } from '../adapters/grok/grok-adapter';
+import { OpenCodeAdapter } from '../adapters/opencode/opencode-adapter';
+import { freezeRuntimeAdapterDescriptor } from '../types';
 import { TestServer } from './fixtures/test-server';
 import { testScratchRoot } from './fixtures/execution-scratch';
 import * as timerDelay from '../util/timer-delay';
@@ -78,6 +82,44 @@ it('publishes reader resource-folder support from the scanned runtime descriptor
   expect(await publishedPresence({ harnesses, runtimeUnavailable })).toMatchObject({
     harnesses: [{ id: 'pi', readerResourceFolders: true }],
   });
+});
+
+it('reports onlyWithoutAsking runtimes with needs_user_consent while off, keeping tools-off coordinator agy in harnesses', async () => {
+  const withDescriptor = (id: string, descriptor: ReturnType<typeof freezeRuntimeAdapterDescriptor>, detected?: ConstructorParameters<typeof StubRuntimeAdapter>[1]) => {
+    const stub = new StubRuntimeAdapter(id, detected);
+    Object.defineProperty(stub, 'descriptor', { value: descriptor });
+    return stub;
+  };
+  const agyMac = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator: 'tools-off' }));
+  const grok = withDescriptor('grok', freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }));
+  const opencode = withDescriptor('opencode', freezeRuntimeAdapterDescriptor({ ...new OpenCodeAdapter().descriptor, platforms: [process.platform] }));
+  const missingOnlyWithoutAsking = withDescriptor(
+    'custom-consent',
+    freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, id: 'custom-consent', platforms: [process.platform] }),
+    { kind: 'not-found' },
+  );
+  const pi = new StubRuntimeAdapter('pi');
+
+  const off = await detectRuntimes([pi, agyMac, grok, opencode, missingOnlyWithoutAsking], undefined, undefined, false);
+  expect(off.harnesses.map(h => h.id)).toEqual(['pi', 'agy']);
+  expect(off.runtimeUnavailable).toEqual([
+    { id: 'agy', cause: 'needs_user_consent', retryable: false },
+    { id: 'grok', cause: 'needs_user_consent', retryable: false },
+    { id: 'opencode', cause: 'needs_user_consent', retryable: false },
+    { id: 'custom-consent', cause: 'not_installed', retryable: true },
+  ]);
+
+  const on = await detectRuntimes([pi, agyMac, grok, opencode, missingOnlyWithoutAsking], undefined, undefined, true);
+  expect(on.harnesses.map(h => h.id)).toEqual(['pi', 'agy', 'grok', 'opencode']);
+  expect(on.runtimeUnavailable).toEqual([
+    { id: 'custom-consent', cause: 'not_installed', retryable: true },
+  ]);
+
+  // Non-macOS agy uses prompt-only coordinator and does not stay in harnesses while off.
+  const agyPromptOnly = withDescriptor('agy', freezeRuntimeAdapterDescriptor({ ...new AgyAdapter().descriptor, coordinator: 'prompt-only' }));
+  const offPromptOnly = await detectRuntimes([agyPromptOnly], undefined, undefined, false);
+  expect(offPromptOnly.harnesses).toEqual([]);
+  expect(offPromptOnly.runtimeUnavailable).toEqual([{ id: 'agy', cause: 'needs_user_consent', retryable: false }]);
 });
 
 /**
