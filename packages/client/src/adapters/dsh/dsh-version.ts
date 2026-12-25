@@ -14,10 +14,7 @@ export const DSH_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_DSH_VERSION,
 });
 
-/** `dsh --version` prints the bare version, for example `0.2.2-rc.1`: the token is its first line. */
-export function dshVersionToken(output: string): string {
-  return output.trim().split('\n')[0]?.trim() ?? '';
-}
+export { dshVersionToken } from '../../runtime-contract/runtime-version-tokens.js';
 
 /** Structured refusal against npm OAR's `dshRuntime.minVersion`, never echoing untrusted native version text. */
 export function dshVersionRefusalForFloor(version: string | undefined, requiredVersion: string): VersionRefusal | null {

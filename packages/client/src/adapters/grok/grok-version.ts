@@ -12,7 +12,4 @@ export const GROK_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_GROK_VERSION,
 });
 
-/** The normalized token the policy matches: `grok 1.0.100 (1474f9cbdd91)` -> `1.0.100`. */
-export function grokVersionToken(output: string): string {
-  return /^grok\s+(\S+)/.exec(output.trim())?.[1] ?? output.trim();
-}
+export { grokVersionToken } from '../../runtime-contract/runtime-version-tokens.js';

@@ -1,9 +1,7 @@
 import type { RuntimeVersionPolicy } from '../../types.js';
 import { compareRuntimeSemver } from '../../runtime/compare-runtime-semver.js';
 
-export function opencodeVersionToken(output: string): string | undefined {
-  return /^(?:opencode v)?((?:1|2)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$/.exec(output.trim())?.[1];
-}
+export { opencodeVersionToken } from '../../runtime-contract/runtime-version-tokens.js';
 
 /** Each supported OpenCode major has its own native ACP compatibility floor. */
 export function opencodeVersionUnsupported(version: string): { installedVersion: string; requiredVersion: string } | undefined {

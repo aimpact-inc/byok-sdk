@@ -19,7 +19,7 @@ export type {
   RuntimeListModelsOptions, RuntimeModelCatalog, RuntimeModelEntry, RuntimeReadOptions, RuntimeUnsupportedVersion,
 } from '../runtime/runtime-reader-types.js';
 export { delegateAdmissionDetection, isWireRuntimeId, observeRuntimeDetection, taskRuntimeTarget, validateRuntimeDetectResult } from '../runtime-detection.js';
-export { projectRuntimeObservationWithUpgrade as projectRuntimeObservation } from '../runtime/runtime-releases.js';
+export { projectRuntimeObservationWithUpgrade as projectRuntimeObservation } from '../runtime-contract/runtime-upgrade.js';
 export type { RuntimeObservation } from '../runtime-detection.js';
 export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure } from '../runtime-failure.js';
 export type {

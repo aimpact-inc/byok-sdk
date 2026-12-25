@@ -1,5 +1,8 @@
 import type { RuntimeVersionPolicy } from '../../types.js';
 import { compareRuntimeSemver } from '../../runtime/compare-runtime-semver.js';
+import { codexVersionToken } from '../../runtime-contract/runtime-version-tokens.js';
+
+export { codexVersionToken };
 
 export const CODEX_TOOLSET_MINIMUM_VERSION = '0.48.0';
 
@@ -13,14 +16,6 @@ export const MINIMUM_CODEX_VERSION = '0.175.0';
 export const CODEX_VERSION_POLICY: RuntimeVersionPolicy = Object.freeze({
   minimumVersion: MINIMUM_CODEX_VERSION,
 });
-
-/**
- * The normalized token the policy matches: `codex-cli 0.175.0` -> `0.175.0`.
- * `version` on the detect result stays the raw probe text.
- */
-export function codexVersionToken(output: string): string {
-  return /^codex-cli\s+(\S+)/.exec(output.trim())?.[1] ?? output.trim();
-}
 
 export function supportsCodexToolsetSelection(output: string | undefined): boolean {
   if (output === undefined) return false;

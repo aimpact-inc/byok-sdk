@@ -13,6 +13,7 @@
     "src/bin/pi-todo-runtime.js",
     "src/runtime/oar-suggested-versions.js",
     "src/runtime/compare-runtime-semver.js",
+    "src/runtime-contract/runtime-version-tokens.js",
     "vendor/pi-tui/0.85.1/**/*.d.ts",
     "vendor/get-east-asian-width/1.6.0/**/*.d.ts"
   ],
