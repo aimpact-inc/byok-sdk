@@ -5,7 +5,7 @@
  * that are not a status: the thread's time, the thread it was opened from, and the pending tool
  * approvals of its running work.
  */
-import { botRoutines, threadFacts, turnIntentKey, type CollaborationState, type Thread, type Turn, type WatchFacts } from '@byok-sdk/bot-collaboration/host-kit';
+import { botRoutines, threadFacts, turnIntentKey, type CollaborationState, type Thread, type Turn } from '@byok-sdk/bot-collaboration/host-kit';
 import {
   threadStatus, type ThreadFacts, type ThreadMemoryWarning, type ThreadProviderFallback, type ThreadSessionReset,
   type ThreadStatus as K8ThreadStatus, type ThreadStatusReason,
@@ -51,9 +51,7 @@ export type ThreadReason =
   /** Its inputs wait for their batch to seal. */
   | { readonly kind: 'batch' }
   /** A routine thread's next run, epoch ms. */
-  | { readonly kind: 'scheduled'; readonly nextRunAt: number }
-  /** A watch thread with nothing else to show (ADR-059 D7): K8's state, health and check times. */
-  | Extract<ThreadStatusReason, { kind: 'watch' }>;
+  | { readonly kind: 'scheduled'; readonly nextRunAt: number };
 
 /** A single-choice question's options, recommendation, undoability and optional expiry (K8's `ask_user`, ADR-0082). */
 export interface QuestionChoice {
@@ -153,7 +151,6 @@ export interface ThreadSources {
   readonly state: CollaborationState;
   /** The owner principal whose last viewed position decides `ready_for_review`. */
   readonly viewer: string;
-  readonly watches?: WatchFacts;
   /** The store's Turn records of each Bot, in transcript order. */
   readonly records: ReadonlyMap<string, readonly TurnRecord[]>;
   /** The latest transcript time of each thread, epoch ms. */
@@ -226,7 +223,7 @@ export class ThreadIndex {
       const pending = sources.approvals.get(turn.id);
       if (pending !== undefined) approvals.set(turn.threadId, [...approvals.get(turn.threadId) ?? [], ...pending]);
     }
-    const factsByThread = new Map(threads.map(thread => [thread.id, threadFacts(ledger, thread.id, sources.viewer, routines, sources.watches)] as const));
+    const factsByThread = new Map(threads.map(thread => [thread.id, threadFacts(ledger, thread.id, sources.viewer, routines)] as const));
     const titleOf = (id: string | undefined): string | null => {
       const thread = id === undefined ? undefined : state.threads[id];
       return thread === undefined ? null : display(thread);
@@ -298,7 +295,6 @@ export class ThreadIndex {
       }
       case 'batch': return { kind: 'batch' };
       case 'scheduled': return { kind: 'scheduled', nextRunAt: reason.nextRunAt };
-      case 'watch': return reason;
       case 'action': {
         const activity = this.#sources.cardActivity(reason.cardId);
         return activity === undefined ? undefined : { kind: 'action', ...activity };

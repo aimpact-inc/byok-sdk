@@ -4,12 +4,14 @@ import {
   type Daemon, type SkillEntryStatus, type SkillRegistryErrorCode, type SkillRegistryStatus, type SkillSource,
 } from '@byok-sdk/client';
 import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/protocol';
-import { CLOUDFLARE_CLI_SKILL_ID } from '../../watch/cf-cli.ts';
 import { isPluginEntrySource, isRecord } from './mcp-store.ts';
 import { SkillsDamagedError, type SkillsFile, type StoredSkillEntry, type skillsStore } from './skills-store.ts';
 import type { PluginEntrySource, SkillFolderParams, BrokenSkill, RemoveSkillParams, SkillBot,
   SkillsLibraryView, SkillsMutationResult, SkillsRevisionConflict, SkillsSelectionRefusal,
 } from './types.ts';
+
+/** Reserved skill id for the Host's per-offer Cloudflare CLI binding (ADR-058 D1). */
+export const CLOUDFLARE_CLI_SKILL_ID = 'cloudflare-cli';
 
 export type SkillsDaemon = Pick<Daemon, 'reloadSkills'> & { status(): Pick<ReturnType<Daemon['status']>, 'skills'> };
 type SkillsStore = ReturnType<typeof skillsStore>;

@@ -5,7 +5,6 @@ import { applyDraftChoices, COORDINATOR_SYSTEM_PROMPT, DEFAULT_CONFIRMABLE, DRAF
   outcomeOffer, outcomeSchema, runDeadlineOf, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, systemPrompt, type ContextState, type DraftChoices } from './schema';
 import { PROPOSE_RULE_ACTION, PROPOSE_RULE_RUN_DEADLINE_MS } from './standing-rules';
 import { addMainThread, addThread, mainThreadId, ownerThreadId, routineThreadId, THREAD_OVERVIEW_MAX, type ThreadOverviewMeta } from './threads';
-import { watchThreadId } from './watches';
 
 
 it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role, and keeps SYSTEM_PROMPT_MAX bounding both', () => {
@@ -15,7 +14,7 @@ it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role
   // Claude Projects-style split: main answers from what it has or one quick lookup; multi-step work goes to a thread first.
   expect(COORDINATOR_SYSTEM_PROMPT).toContain('call open_thread right away, before any tool use');
   expect(EXECUTOR_SYSTEM_PROMPT).not.toContain('before any tool use');
-  expect(systemPrompt(['ask_user'], undefined, 'coordinator')).not.toContain('one quick lookup');
+  expect(systemPrompt(['ask_user'], 'coordinator')).not.toContain('one quick lookup');
   expect(COORDINATOR_SYSTEM_PROMPT).toContain('ContextPack.threads');
   expect(COORDINATOR_SYSTEM_PROMPT).toContain("open a new thread");
   expect(COORDINATOR_SYSTEM_PROMPT).toContain("Forwarded to 'X'");
@@ -35,28 +34,21 @@ it('ADR-057 D2 / #881: splits coordinator and executor prompts, narrows per role
   expect(EXECUTOR_SYSTEM_PROMPT).not.toContain('open_thread');
   expect(EXECUTOR_SYSTEM_PROMPT).not.toContain('forward_to_thread');
 
-  const coordinatorNarrow = systemPrompt(['open_thread', 'status_note'], undefined, 'coordinator');
+  const coordinatorNarrow = systemPrompt(['open_thread', 'status_note'], 'coordinator');
   expect(coordinatorNarrow).toContain('open_thread');
   expect(coordinatorNarrow).not.toContain('ask_user');
   expect(coordinatorNarrow).not.toContain('continue_thread');
 
-  const executorContinueOnly = systemPrompt(['continue_thread'], undefined, 'executor').toLowerCase();
+  const executorContinueOnly = systemPrompt(['continue_thread'], 'executor').toLowerCase();
   for (const name of ['ask_user', 'confirmable_action', 'open_thread', 'resolve_thread', 'react']) expect(executorContinueOnly, name).not.toContain(name);
   expect(executorContinueOnly).toContain('continue_thread');
-
-  const watchHitPrompt = systemPrompt(['ask_user', 'open_thread', 'status_note'], undefined, 'executor');
-  expect(watchHitPrompt).toContain('open_thread');
-  expect(watchHitPrompt).toContain('ask_user');
-  expect(watchHitPrompt).not.toContain('confirmable_action');
 
   for (const prompt of [COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT]) {
     expect(Buffer.byteLength(SYSTEM_PROMPT, 'utf8')).toBeGreaterThanOrEqual(Buffer.byteLength(prompt, 'utf8'));
     expect(prompt).not.toContain('resolve_thread');
   }
   for (const role of ['coordinator', 'executor'] as const) {
-    for (const watch of [undefined, 'connected', 'none', 'upgrade_needed'] as const) {
-      expect(Buffer.byteLength(SYSTEM_PROMPT_MAX, 'utf8')).toBeGreaterThanOrEqual(Buffer.byteLength(systemPrompt(undefined, watch, role), 'utf8'));
-    }
+    expect(Buffer.byteLength(SYSTEM_PROMPT_MAX, 'utf8')).toBeGreaterThanOrEqual(Buffer.byteLength(systemPrompt(undefined, role), 'utf8'));
   }
 });
 
@@ -125,7 +117,7 @@ it('replaces items.enum on top-level string-enum array properties and narrows op
     homeOperations: [] }, turns: {},
     threads: { [work]: { id: work, botId: 'main', title: 'Work', origin: 'owner', state: 'open', createdAt: 0, lastTurnOrdinal: 0 } } } as unknown as ContextState;
   const turn: Turn = { id: 't1', root: 't1', botId: 'main', threadId: work, ordinal: 1, source: 'user', request: 'Make a Bot', status: 'queued', authority: 'owner' };
-  const schema = outcomeSchema('main', state, turn, ['default'], [], multiOffer, undefined, { create_bot: { model: ['pi'], tools: [] } });
+  const schema = outcomeSchema('main', state, turn, ['default'], [], multiOffer, { create_bot: { model: ['pi'], tools: [] } });
   const baseDraft = { model: 'pi', requiredTags: ['a'], notes: [], numbers: [] };
   expect(validateResultOutcome({ contract: BOT_TURN_OUTCOME_CONTRACT, schema }, {
     confirmable_action: [{ action: 'create_bot', summary: 'Create', draft: { ...baseDraft, tools: [] } }],
@@ -167,14 +159,14 @@ it('ADR-058 D2: an executor Turn schema takes the choices in the confirmable_act
     homeOperations: [] }, turns: {},
     threads: { [work]: { id: work, botId: 'main', title: 'Work', origin: 'owner', state: 'open', createdAt: 0, lastTurnOrdinal: 0 } } } as unknown as ContextState;
   const turn: Turn = { id: 't1', root: 't1', botId: 'main', threadId: work, ordinal: 1, source: 'user', request: 'Open', status: 'queued', authority: 'owner' };
-  const basedOn = (choices?: DraftChoices) => outcomeSchema('main', state, turn, ['default'], [], BROWSER_OFFER, undefined, choices)
+  const basedOn = (choices?: DraftChoices) => outcomeSchema('main', state, turn, ['default'], [], BROWSER_OFFER, choices)
     .properties!.confirmable_action!.items!.oneOf![0]!.properties!.draft!.properties!.basedOn!.enum;
   expect(basedOn({ browser_run: { basedOn: ['obs-7', 'fresh'] } })).toEqual(['obs-7', 'fresh']);
   expect(basedOn()).toEqual(['fresh']);
   expect(() => basedOn({ browser_run: { basedOn: [] as never } })).toThrow('have 1 to');
 });
 
-it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor threads, and watch hits', () => {
+it('ADR-057 D2 / D5: composes role-specific v4 schemas for main and executor threads', () => {
   const bot = (id: string, mainBot: boolean) => ({ id, name: id, role: 'Member', mainBot, archived: false, readyRevision: '1' });
   const state = {
     team: { bots: { main: bot('main', true), peer: bot('peer', false) }, notes: [], homeOperations: [] },
@@ -184,17 +176,16 @@ it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor thread
   addMainThread(state, 'peer', 0);
   const work = addThread(state, { id: ownerThreadId('main', 'w1'), botId: 'main', title: 'Work', origin: 'owner', createdAt: 1 });
   const routineT = addThread(state, { id: routineThreadId('main', 'r1'), botId: 'main', title: 'Daily', origin: 'routine', createdAt: 2 });
-  const watchT = addThread(state, { id: watchThreadId('main', 'w1'), botId: 'main', title: 'Price', origin: 'watch', createdAt: 3 });
   const mainTurn = addTurn(state as never, { id: 'm1', root: 'm1', source: 'user', request: 'Plan', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
 
   // Coordinator main Turn with providers
-  const mainSchema = outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, undefined, ['fast', 'deep']);
+  const mainSchema = outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, ['fast', 'deep']);
   const mainProps = mainSchema.properties!;
   expect(mainProps).not.toHaveProperty('confirmable_action');
   expect(mainProps).not.toHaveProperty('continue_thread');
   expect(mainProps.open_thread!.items!.properties!.provider!.enum).toEqual(['fast', 'deep']);
   expect(mainProps.retarget_thread!.items!.properties!.provider!.enum).toEqual(['fast', 'deep']);
-  const expectedAllTargets = [watchT.id, routineT.id, work.id];
+  const expectedAllTargets = [routineT.id, work.id];
   expect(mainProps.message_thread!.items!.properties!.threadId!.enum).toEqual(expectedAllTargets);
   expect(mainProps.forward_to_thread!.items!.properties!.threadId!.enum).toEqual(expectedAllTargets);
   expect(mainProps.retitle_thread!.items!.properties!.threadId!.enum).toEqual(expectedAllTargets);
@@ -205,23 +196,29 @@ it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor thread
   expect(mainProps).not.toHaveProperty('update_bot');
   expect(mainProps).not.toHaveProperty('delete_bot');
   expect(mainProps).toHaveProperty('team_note');
-  expect(mainProps).toHaveProperty('team_note');
   expect(mainProps).toHaveProperty('create_routine');
 
+  // Bot-authority main Turn (e.g. plugin event): offers open_thread and ask_user, omits team_note
+  const botMainTurn = addTurn(state as never, { id: 'bm1', root: 'bm1', source: 'user', request: 'Event', botId: 'main', threadId: mainThreadId('main'), authority: 'bot' });
+  const botMainSchema = outcomeSchema('main', state as unknown as ContextState, botMainTurn, ['default'], [], undefined, undefined, undefined, ['fast']);
+  expect(botMainSchema.properties).toHaveProperty('open_thread');
+  expect(botMainSchema.properties).toHaveProperty('ask_user');
+  expect(botMainSchema.properties).not.toHaveProperty('team_note');
+
   // Empty provider list omits open_thread and retarget_thread
-  const noProviders = outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, undefined, []);
+  const noProviders = outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, []);
   expect(noProviders.properties).not.toHaveProperty('open_thread');
   expect(noProviders.properties).not.toHaveProperty('retarget_thread');
   expect(noProviders.properties).toHaveProperty('message_thread');
 
   // Over PROVIDER_ENUM_MAX throws
   const tooManyProviders = Array.from({ length: PROVIDER_ENUM_MAX + 1 }, (_, i) => `p${i}`);
-  expect(() => outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, undefined, tooManyProviders))
+  expect(() => outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, tooManyProviders))
     .toThrow(BotTurnOutcomeSchemaError);
 
   // Executor owner thread: continue_thread, confirmable_action, no thread actions or team management
   const workTurn = addTurn(state as never, { id: 'e1', root: 'e1', source: 'user', request: 'Do work', botId: 'main', threadId: work.id, authority: 'owner' });
-  const execSchema = outcomeSchema('main', state as unknown as ContextState, workTurn, ['default'], [], undefined, undefined, undefined, undefined, ['fast']);
+  const execSchema = outcomeSchema('main', state as unknown as ContextState, workTurn, ['default'], [], undefined, undefined, undefined, ['fast']);
   const execProps = execSchema.properties!;
   expect(execProps).toHaveProperty('continue_thread');
   expect(execProps).toHaveProperty('confirmable_action');
@@ -231,13 +228,6 @@ it('ADR-057 D2 / D5: composes role-specific v4 schemas for main, executor thread
     'create_routine', 'update_routine', 'cancel_routine', 'create_bot', 'team_note']) {
     expect(execProps, forbidden).not.toHaveProperty(forbidden);
   }
-
-  // Watch hit Turn: only ask_user, open_thread (when providers non-empty), status_note
-  const hitTurn = addTurn(state as never, { id: 'wh1', root: 'wh1', source: 'watch', request: 'Hit', botId: 'main', threadId: watchT.id, authority: 'bot' });
-  const hitWithProviders = outcomeSchema('main', state as unknown as ContextState, hitTurn, ['default'], [], undefined, undefined, undefined, undefined, ['fast']);
-  expect(Object.keys(hitWithProviders.properties!).sort()).toEqual(['ask_user', 'open_thread', 'status_note']);
-  const hitWithoutProviders = outcomeSchema('main', state as unknown as ContextState, hitTurn, ['default'], [], undefined, undefined, undefined, undefined, []);
-  expect(Object.keys(hitWithoutProviders.properties!).sort()).toEqual(['ask_user', 'status_note']);
 });
 
 it('ADR-057 D7 R5: shared thread-overview enum caps at 16 with needs_you threads prioritized first', () => {
@@ -258,7 +248,7 @@ it('ADR-057 D7 R5: shared thread-overview enum caps at 16 with needs_you threads
   meta[ids[0]!] = { status: 'needs_you', reason: { kind: 'question', questionId: 'q0' } };
   meta[ids[1]!] = { status: 'needs_you', reason: { kind: 'card', cardId: 'c1' } };
   const mainTurn = addTurn(state as never, { id: 'm1', root: 'm1', source: 'user', request: 'Route', botId: 'main', threadId: mainThreadId('main'), authority: 'owner' });
-  const schema = outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, undefined, ['fast'], meta);
+  const schema = outcomeSchema('main', state as unknown as ContextState, mainTurn, ['default'], [], undefined, undefined, undefined, ['fast'], meta);
   const targets = schema.properties!.message_thread!.items!.properties!.threadId!.enum as string[];
   expect(targets).toHaveLength(THREAD_OVERVIEW_MAX);
   expect(targets.slice(0, 2)).toEqual([ids[1], ids[0]]);
@@ -273,5 +263,5 @@ it('ADR-0084: reserves propose_rule in outcomeOffer, gives it a run deadline, an
   expect(runDeadlineOf(undefined, PROPOSE_RULE_ACTION)).toBe(PROPOSE_RULE_RUN_DEADLINE_MS);
   expect(EXECUTOR_SYSTEM_PROMPT).toContain('propose_rule');
   expect(COORDINATOR_SYSTEM_PROMPT).not.toContain('propose_rule');
-  expect(systemPrompt(['confirmable_action'], undefined, 'executor')).not.toContain('propose_rule');
+  expect(systemPrompt(['confirmable_action'], 'executor')).not.toContain('propose_rule');
 });

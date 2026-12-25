@@ -37,9 +37,10 @@ export function projectInputBatches(state: CollaborationState, emit: (key: strin
  * Admit one user input before K4 enqueue. Returns the id of the Turn that answers it: the batch id.
  * Without a policy, each input keeps its own Turn, as before coalescing.
  */
-export function admitUserInput(state: CollaborationState, input: rules.InputFields, policy: rules.CoalescePolicy | undefined, now: number): string {
+export function admitUserInput(state: CollaborationState, input: rules.InputFields, policy: rules.CoalescePolicy | undefined, now: number,
+  options?: { readonly coalesce?: false }): string {
   const fields = rules.validateInputImages(input);
-  const admission = rules.admitUserInput(state, fields, { bot: threadCoalesceFacts(state, fields.botId, fields.threadId), turn: state.turns[fields.id] }, policy, now);
+  const admission = rules.admitUserInput(state, fields, { bot: threadCoalesceFacts(state, fields.botId, fields.threadId), turn: state.turns[fields.id] }, policy, now, options);
   addBatchTurns(state, admission.sealed);
   if (admission.turn) {
     const { id, request, botId, threadId, authority, images } = fields;

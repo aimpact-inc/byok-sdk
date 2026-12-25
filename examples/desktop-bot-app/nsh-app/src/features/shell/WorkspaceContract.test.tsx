@@ -39,16 +39,6 @@ const BOT_B: BotView = {
 };
 
 const MAIN_THREAD = mainSummary("bot-a");
-const WATCH_THREAD: ThreadSummary = {
-  id: "watch:a:nvda",
-  botId: "bot-a",
-  origin: "watch",
-  title: "NVDA price alert",
-  state: "open",
-  status: "waiting",
-  approvals: [],
-  at: 30,
-};
 const ROUTINE_THREAD: ThreadSummary = {
   id: "routine:a:daily",
   botId: "bot-a",
@@ -60,7 +50,7 @@ const ROUTINE_THREAD: ThreadSummary = {
   at: 20,
 };
 const GROUPS: readonly ThreadGroup[] = [
-  { status: "waiting", threads: [WATCH_THREAD, ROUTINE_THREAD], total: 2 },
+  { status: "waiting", threads: [ROUTINE_THREAD], total: 1 },
   { status: "idle", threads: [MAIN_THREAD], total: 1 },
 ];
 
@@ -104,7 +94,7 @@ function boardView(params: { botId: string | null; threadId: string | null }): B
     deviceName: "Studio Mac",
   };
   if (params.botId === null) return base;
-  const threads = [MAIN_THREAD, WATCH_THREAD, ROUTINE_THREAD];
+  const threads = [MAIN_THREAD, ROUTINE_THREAD];
   const current = threads.find((t) => t.id === (params.threadId ?? MAIN_THREAD.id)) ?? MAIN_THREAD;
   return {
     ...base,
@@ -152,7 +142,7 @@ describe("Profile › Workspace contract projection & view (#2707)", () => {
         ...GROUPS,
         {
           status: "idle",
-          threads: [{ ...WATCH_THREAD, id: "watch:b:other", botId: "bot-b", title: "Other Bot watch" }],
+          threads: [{ ...ROUTINE_THREAD, id: "routine:b:other", botId: "bot-b", title: "Other Bot routine" }],
           total: 1,
         },
       ],
@@ -162,7 +152,7 @@ describe("Profile › Workspace contract projection & view (#2707)", () => {
     });
 
     expect(model.inputs).toEqual({
-      watches: [{ threadId: "watch:a:nvda", title: "NVDA price alert", origin: "watch", status: "waiting" }],
+      watches: [],
       routines: [{ threadId: "routine:a:daily", title: "Morning digest", origin: "routine", status: "waiting" }],
     });
     expect(model.capabilities.resourcesSupported).toBe(true);
@@ -224,8 +214,7 @@ describe("Profile › Workspace contract projection & view (#2707)", () => {
     expect(capabilitiesBox.y).toBeLessThan(outputsBox.y);
     expect(outputsBox.y).toBeLessThanOrEqual(libraryBox.y);
 
-    // Inputs show watches and routines.
-    expect(app.shows("id:workspace-contract-input-watch:a:nvda >> text:NVDA price alert")).toBe(true);
+    // Inputs show routine threads (watch hits land in main, ADR-059 D7 / #3525).
     expect(app.shows("id:workspace-contract-input-routine:a:daily >> text:Morning digest")).toBe(true);
 
     // Capabilities show resources (with unavailable warning) and read-only confirmable action badges.
@@ -253,7 +242,7 @@ describe("Profile › Workspace contract projection & view (#2707)", () => {
     expect(calls.slice(mark).some((call) => call.method === "routine.list")).toBe(false);
 
     // Pressing an Input item opens its thread.
-    await app.press("id:workspace-contract-input-watch:a:nvda");
-    await app.waitUntil(() => calls.some((call) => call.method === "board.view" && call.params?.threadId === "watch:a:nvda"));
+    await app.press("id:workspace-contract-input-routine:a:daily");
+    await app.waitUntil(() => calls.some((call) => call.method === "board.view" && call.params?.threadId === "routine:a:daily"));
   });
 });

@@ -7,7 +7,7 @@ import {
   type WatchAdminPut,
   type WatchGenerationState,
   type WatchRunState,
-} from '@byok-sdk/protocol/watch';
+} from './contract.js';
 import { scrub, WatchCustodyError } from './custody/errors.js';
 import { KEY_SHAPE, sha256Hex, workerOrigin } from './host/keys.js';
 

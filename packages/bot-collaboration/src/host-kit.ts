@@ -3,7 +3,7 @@
 // can bundle it.
 import { botTurnInstruction as buildBotTurnInstruction, type BotHistoryState, type ContextTurn, type CoordinatorContext, type InstructionLimits } from './rules/context.js';
 import { outcomeSchema, promptActions, type CheckedOffer, type ContextRoutine, type ContextState, type ProviderSummary } from './rules/schema.js';
-import type { Turn } from './rules/turn.js';
+import type { Json, Turn } from './rules/turn.js';
 import type { ThreadOverviewMeta } from './rules/threads.js';
 import type { CrossBotResourcePolicy } from './rules/context-scope.js';
 
@@ -15,19 +15,21 @@ export interface BotTurnInstructionOptions<R extends ContextRoutine = ContextRou
   crossBotResourcePolicy?: CrossBotResourcePolicy;
   /** The `instruction` of the Bot's execution template, which sync puts after the role prompt (`withHostInstruction`). */
   hostInstruction?: string;
+  /** Optional plugin-neutral extra top-level JSON sections merged into this Turn's `ContextPack`. */
+  extraContext?: Readonly<Record<string, Json>>;
 }
 /** Compute the instruction sync freezes, with the same history, routines and offer. */
 export function botTurnInstruction<R extends ContextRoutine>(options: BotTurnInstructionOptions<R>): { instruction: string } {
   const routines = options.routines ?? [];
   const historyTurnIds = options.injected ? new Set(options.injected.map(row => row.id)) : undefined;
-  const schema = outcomeSchema(options.turn.botId, options.state, options.turn, options.models, routines, options.offer, undefined, undefined,
+  const schema = outcomeSchema(options.turn.botId, options.state, options.turn, options.models, routines, options.offer, undefined,
     historyTurnIds, options.providers ?? [], options.threadOverviewMeta);
   const coordinator: CoordinatorContext | undefined = options.providerSummaries || options.threadOverviewMeta
     ? { ...(options.providerSummaries ? { providers: options.providerSummaries } : {}),
       ...(options.threadOverviewMeta ? { threadMeta: options.threadOverviewMeta } : {}) } : undefined;
   const { instruction } = buildBotTurnInstruction(options.state, options.turn, options.limits, routines, options.injected,
-    promptActions(schema, options.offer, options.turn), undefined, undefined, options.crossBotResourcePolicy, coordinator,
-    undefined, options.hostInstruction);
+    promptActions(schema, options.offer), undefined, options.crossBotResourcePolicy, coordinator,
+    undefined, options.hostInstruction, options.extraContext);
   return { instruction };
 }
 export type { InstructionLimits } from './rules/context.js';
@@ -47,12 +49,9 @@ export { COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT, SYSTEM_PROMPT, SYSTE
   runDeadlineOf, turnRole, DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_TURN_LIMIT, DEFAULT_HANDOFF_BUDGETS, DRAFT_CHOICE_MAX_LENGTH,
   DRAFT_CHOICE_VALUES_MAX } from './schema.js';
 export type { CheckedOffer, ConfirmableSpec, CoordinatorContext, DraftChoices, MainAction, OutcomeOffer, PromptRole, ProviderSummary, TurnAction, TurnRole } from './schema.js';
-export type { Card, CardConfirmer, CollaborationState, InputBatch, MessageRef, SealReason, Thread, ThreadOrigin, Turn, TurnSource, UserInput } from './model.js';
+export type { Card, CardConfirmer, CollaborationState, InputBatch, MessageRef, PendingCard, SealReason, Thread, ThreadOrigin, Turn, TurnSource, UserInput } from './model.js';
 export { PROPOSE_RULE_ACTION, PROPOSE_RULE_RUN_DEADLINE_MS, type MatchStandingRule, type ProposeRuleDraft } from './rules/standing-rules.js';
 export { threadFacts } from './thread-status.js';
-export { WATCH_RUN_DEADLINE_MS, WATCH_TOPOLOGY_UNSUPPORTED, WatchError, watchHitId, watchRequest, watchThreadId, type Watch, type WatchCard, type WatchCardPreview, type WatchCheck, type WatchConnection,
-  type WatchContext, type WatchErrorCode, type WatchFacts, type WatchHit, type WatchHitDisposition, type WatchPullPreview, type WatchPushPreview, type WatchSecretState, type WatchState, type WatchesState,
-  type WatchThreadFact } from './rules/watches.js';
 export { BOT_DREAM, BOT_ROUTINE, botRoutines } from './routines.js';
 export { DEFAULT_DREAM_MAX_DURATION_MS, DREAM_WAIT_MS, type DreamBot, type DreamingOptions, type DreamRecord, type DreamSkip, type DreamState, type OpenDream } from './dream.js';
 export { CommitConflict, commitInLedger, retainInLedger, revisionOf, supersedeWaitingRoutine, type CardConnector, type CardStart } from './commit.js';

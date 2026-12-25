@@ -85,7 +85,7 @@ it('ADR-057 D2 / D7: adds threads overview and provider summaries to main Contex
       recent: { status: 'working' as const, latestReportSummary: 'Working ' + 'B'.repeat(250) },
     },
   };
-  const full = turnInstruction(state, history, mainTurn, limits, [], undefined, undefined, undefined, coordinator);
+  const full = turnInstruction(state, history, mainTurn, limits, [], undefined, undefined, coordinator);
   expect(full.instruction).toContain("You are the owner's coordinator (main thread)");
   const fullCtx = full.context as { threads?: Array<Record<string, unknown>>; providers?: unknown[]; forwardTargets?: unknown };
   expect(fullCtx.forwardTargets).toBeUndefined();
@@ -97,7 +97,7 @@ it('ADR-057 D2 / D7: adds threads overview and provider summaries to main Contex
 
   // Executor Turn uses executor prompt and does not receive coordinator threads overview or providers
   const execTurn: Turn = { id: 'e1', root: 'e1', botId: 'main', threadId: 'recent', ordinal: 2, source: 'user', request: 'Continue', status: 'queued', authority: 'owner' };
-  const exec = turnInstruction(state, { turns: [execTurn], cards: [], questions: [], rejected: [] }, execTurn, limits, [], undefined, undefined, undefined, coordinator);
+  const exec = turnInstruction(state, { turns: [execTurn], cards: [], questions: [], rejected: [] }, execTurn, limits, [], undefined, undefined, coordinator);
   expect(exec.instruction).toContain('You are an executor thread working on one task');
   expect(exec.context).not.toHaveProperty('threads');
   expect(exec.context).not.toHaveProperty('providers');
@@ -110,7 +110,7 @@ it('ADR-057 D2 / D7: adds threads overview and provider summaries to main Contex
     questions: [{ id: 'q-keep', turnId: 'm1', value: { question: 'Keep me?', answerKind: 'text' } }],
     rejected: [],
   };
-  const tight = turnInstruction(state, tightHistory, mainTurn, { ...limits, contextMaxBytes: fullBytes - 300 }, [], undefined, undefined, undefined, coordinator);
+  const tight = turnInstruction(state, tightHistory, mainTurn, { ...limits, contextMaxBytes: fullBytes - 300 }, [], undefined, undefined, coordinator);
   const tightCtx = tight.context as unknown as { threads: Array<{ id: string; title: string; status: string; provider?: string; openingRequest?: string; latestReportSummary?: string }>; questions: unknown[] };
   // Question was preserved while recent thread's latestReportSummary was trimmed first
   expect(tightCtx.questions).toHaveLength(1);
@@ -208,8 +208,8 @@ it('#2707: prunes cross-Bot workspace resources/secrets across Bots and fails cl
           id: 'main', name: 'Main', role: 'Coordinator', mainBot: true, archived: false, readyRevision: '1',
           workspace: {
             resources: [{ id: 'r-main', name: 'Portfolio', kind: 'folder', path: mainSecretPath, access: 'write', available: true }],
-            confirmableActions: ['watch_create'],
-            watchSecrets: { MAIN_SECRET_KEY: 'in_worker' },
+            confirmableActions: ['publish_note'],
+            secrets: { MAIN_SECRET_KEY: 'in_worker' },
           },
         },
         peer: {
@@ -217,7 +217,7 @@ it('#2707: prunes cross-Bot workspace resources/secrets across Bots and fails cl
           workspace: {
             resources: [{ id: 'r-peer', name: 'Filings', kind: 'folder', path: peerSecretPath, access: 'read', available: true }],
             confirmableActions: ['send_message'],
-            watchSecrets: { PEER_SECRET_KEY: 'in_custody' },
+            secrets: { PEER_SECRET_KEY: 'in_custody' },
           },
         },
         plain: { id: 'plain', name: 'Plain', role: 'Helper', mainBot: false, archived: false, readyRevision: '1' },
@@ -235,19 +235,19 @@ it('#2707: prunes cross-Bot workspace resources/secrets across Bots and fails cl
     rejected: [],
   };
 
-  // Ordinary Turn: default policy ('omit') omits peer resources/actions, keeps plain bot exact shape, strips paths & watchSecrets.
+  // Ordinary Turn: default policy ('omit') omits peer resources/actions, keeps plain bot exact shape, strips paths & secrets.
   const userTurn = turn('t-user', 'Summarize', 'queued');
   const ordinaryDefault = botTurnInstruction(baseState, userTurn, limits);
   expect(ordinaryDefault.context.roster).toEqual([
     {
       id: 'main', name: 'Main', role: 'Coordinator', mainBot: true,
       resources: [{ id: 'r-main', name: 'Portfolio', kind: 'folder', access: 'write', available: true }],
-      confirmableActions: ['watch_create'],
+      confirmableActions: ['publish_note'],
     },
     { id: 'peer', name: 'Peer', role: 'Analyst', mainBot: false },
     { id: 'plain', name: 'Plain', role: 'Helper', mainBot: false },
   ]);
-  for (const leaked of [mainSecretPath, peerSecretPath, 'watchSecrets', 'MAIN_SECRET_KEY', 'PEER_SECRET_KEY']) {
+  for (const leaked of [mainSecretPath, peerSecretPath, 'secrets', 'MAIN_SECRET_KEY', 'PEER_SECRET_KEY']) {
     expect(ordinaryDefault.instruction).not.toContain(leaked);
   }
 
@@ -264,13 +264,13 @@ it('#2707: prunes cross-Bot workspace resources/secrets across Bots and fails cl
     confirmableActions: ['send_message'],
   });
 
-  const peerNameOnly = botTurnInstruction(baseState, peerTurn, limits, [], undefined, undefined, undefined, undefined, 'name-only');
+  const peerNameOnly = botTurnInstruction(baseState, peerTurn, limits, [], undefined, undefined, undefined, 'name-only');
   expect(peerNameOnly.context.roster.find(entry => entry.id === 'main')).toEqual({
     id: 'main', name: 'Main', role: 'Coordinator', mainBot: true,
     resources: [{ name: 'Portfolio', kind: 'folder' }],
-    confirmableActions: ['watch_create'],
+    confirmableActions: ['publish_note'],
   });
-  for (const leaked of [mainSecretPath, peerSecretPath, 'r-main', 'watchSecrets', 'MAIN_SECRET_KEY', 'PEER_SECRET_KEY']) {
+  for (const leaked of [mainSecretPath, peerSecretPath, 'r-main', 'secrets', 'MAIN_SECRET_KEY', 'PEER_SECRET_KEY']) {
     expect(peerNameOnly.instruction).not.toContain(leaked);
   }
 
@@ -278,9 +278,9 @@ it('#2707: prunes cross-Bot workspace resources/secrets across Bots and fails cl
   const emptyState: ContextState = { ...authority(), team: { ...authority().team, bots: {} } };
   const history: ContextHistory = { turns: [userTurn], cards: [], questions: [], rejected: [] };
   for (const bad of ['include', 'full', '', null]) {
-    expect(() => turnContext(emptyState, history, userTurn, undefined, undefined, [], undefined, undefined, bad as unknown as CrossBotResourcePolicy))
+    expect(() => turnContext(emptyState, history, userTurn, undefined, undefined, [], undefined, bad as unknown as CrossBotResourcePolicy))
       .toThrow('Invalid cross-Bot resource policy');
-    expect(() => turnInstruction(baseState, history, userTurn, limits, [], undefined, undefined, bad as unknown as CrossBotResourcePolicy))
+    expect(() => turnInstruction(baseState, history, userTurn, limits, [], undefined, bad as unknown as CrossBotResourcePolicy))
       .toThrow('Invalid cross-Bot resource policy');
   }
 });
@@ -314,7 +314,7 @@ it('#3049: preserves attributed forwarded external results across session reset 
   };
 
   // Session reset (`fresh`) keeps forwarded external results in `threadDigest.forwards` with their attributed request frame.
-  const reset = botTurnInstruction(state, state.turns.t3!, limits, [], undefined, undefined, undefined, undefined, undefined, undefined, 'fresh');
+  const reset = botTurnInstruction(state, state.turns.t3!, limits, [], undefined, undefined, undefined, undefined, undefined, 'fresh');
   const digest = (reset.context as { threadDigest?: { forwards?: Array<{ turnId: string; request: string }> } }).threadDigest;
   expect(digest?.forwards).toEqual([{ turnId: 'f1', request: forwardedReq }]);
   expect(digest?.forwards?.[0]?.request).toContain('"from":"Analyst"');
@@ -326,7 +326,7 @@ it('#3049: preserves attributed forwarded external results across session reset 
   expect(injected[0]?.forwardedFrom).toEqual({ turnId: 'src-1' });
   expect(() => contextTurns([{ ...injectedRow, forwardedFrom: { turnId: 42 } }], 'thread')).toThrow('Invalid injected history');
   const retainedState: ContextState & BotHistoryState = { ...state, turns: { t3: state.turns.t3! } };
-  const resetInjected = botTurnInstruction(retainedState, state.turns.t3!, limits, [], injected, undefined, undefined, undefined, undefined, undefined, 'fresh');
+  const resetInjected = botTurnInstruction(retainedState, state.turns.t3!, limits, [], injected, undefined, undefined, undefined, undefined, 'fresh');
   const injectedDigest = (resetInjected.context as { threadDigest?: { forwards?: Array<{ turnId: string; request: string }> } }).threadDigest;
   expect(injectedDigest?.forwards).toEqual([{ turnId: 'f1', request: forwardedReq }]);
 
@@ -337,9 +337,9 @@ it('#3049: preserves attributed forwarded external results across session reset 
     { id: 'old-fwd', root: 'old-fwd', threadId: 'thread', source: 'user', request: olderReq, status: 'succeeded', conclusion: 'succeeded', outcomeSummary: [], forwardedFrom: { turnId: 'src-old' } },
     { id: 'new-fwd', root: 'new-fwd', threadId: 'thread', source: 'user', request: newerReq, status: 'succeeded', conclusion: 'succeeded', outcomeSummary: [], forwardedFrom: { turnId: 'src-new' } },
   ], 'thread');
-  const fullTwo = botTurnInstruction(retainedState, state.turns.t3!, limits, [], twoInjected, undefined, undefined, undefined, undefined, undefined, 'fresh');
+  const fullTwo = botTurnInstruction(retainedState, state.turns.t3!, limits, [], twoInjected, undefined, undefined, undefined, undefined, 'fresh');
   const fullBytes = Buffer.byteLength(JSON.stringify(fullTwo.context), 'utf8');
-  const tight = botTurnInstruction(retainedState, state.turns.t3!, { ...limits, contextMaxBytes: fullBytes - 500 }, [], twoInjected, undefined, undefined, undefined, undefined, undefined, 'fresh');
+  const tight = botTurnInstruction(retainedState, state.turns.t3!, { ...limits, contextMaxBytes: fullBytes - 500 }, [], twoInjected, undefined, undefined, undefined, undefined, 'fresh');
   const tightDigest = (tight.context as { threadDigest?: { forwards?: Array<{ turnId: string; request: string }> } }).threadDigest;
   expect(tightDigest?.forwards?.map(row => row.turnId)).toEqual(['new-fwd']);
   expect(tightDigest?.forwards?.[0]?.request).toContain('"from":"Analyst"');

@@ -11,7 +11,7 @@ import {
   parseWatchStatus,
   type WatchConfig,
   type WatchPullConfig,
-} from '@byok-sdk/protocol/watch';
+} from '../contract.js';
 import { WATCH_SECRETS, WATCH_VARS } from '../env';
 import { ADMIN_KEY, BINDING_ID, CLOSE, INBOX_KEY, KEYED, PUSH_DESCRIPTOR, PUSH_PATH, PUSH_SECRET, QUOTE, TEST_PUSH_CHANNEL, TICKER, fakeSocket, harness, hkt, pushOptions } from './fake-do.test-support';
 import { WATCH_HUB_ROWS_MAX } from './hub';

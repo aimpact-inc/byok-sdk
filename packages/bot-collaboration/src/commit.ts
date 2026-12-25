@@ -9,7 +9,7 @@ import { syncTurn, type ExecutionUsageFact, type ResolveTurnExecution, type Sync
 import { autonomousIntentIds, userFirst } from './rules/priority.js';
 import { cardCallDue, cardRunning, commitCommand, endCardRun, refuseRetired, retiredIdentity, settleCardCall, startCardRun, type AdmittedIds, type Command,
   type CommandPorts } from './rules/commands.js';
-import { runDeadlineOf, type CheckedOffer } from './rules/schema.js';
+import { outcomeOffer, runDeadlineOf, type CheckedOffer, type ConfirmableSpec } from './rules/schema.js';
 import type { CommandRecord, CommitRequest, CommitResult } from './rules/commit.js';
 import { botDeviceRefusal } from './topology.js';
 import { retainRoots, type RetentionInput, type RetentionLimits, type RetentionResult } from './retention.js';
@@ -195,16 +195,37 @@ export function claimCardRuns(
   now: number,
   live: (cardId: string) => boolean,
   snapshot?: LedgerState,
+  confirmableForBot?: (botId: string, base: readonly ConfirmableSpec[]) => readonly ConfirmableSpec[],
 ): CardStart[] {
   const pre = snapshot ?? ledger.snapshot();
   const cards = (pre.application.collaboration as unknown as CollaborationState | undefined)?.cards;
   if (!cards || !hasClaimableCardRun(cards, live)) return [];
   return writeLedger(ledger, s => {
     const starts: CardStart[] = [];
-    for (const card of Object.values(stateOf(s.application).cards)) {
+    const state = stateOf(s.application);
+    const botOffers = new Map<string, CheckedOffer>();
+    const deadlineFor = (card: CollaborationState['cards'][string]): number | undefined => {
+      if (confirmableForBot) {
+        const botId = state.turns[card.turnId]?.botId;
+        if (botId !== undefined) {
+          let botOffer = botOffers.get(botId);
+          if (botOffer === undefined) {
+            botOffer = outcomeOffer({
+              ...(offer.actions ? { actions: offer.actions } : {}),
+              ...(offer.timeZones ? { timeZones: offer.timeZones } : {}),
+              confirmable: confirmableForBot(botId, offer.confirmable ?? []),
+            });
+            botOffers.set(botId, botOffer);
+          }
+          return runDeadlineOf(botOffer, card.action.action);
+        }
+      }
+      return runDeadlineOf(offer, card.action.action);
+    };
+    for (const card of Object.values(state.cards)) {
       if (cardRunning(card) && !live(card.id)) endCardRun(card, 'restart');
       if (!cardCallDue(card)) continue;
-      const runDeadlineMs = runDeadlineOf(offer, card.action.action);
+      const runDeadlineMs = deadlineFor(card);
       if (runDeadlineMs === undefined) { settleCardCall(card, { error: new Error(`The Host no longer offers ${card.action.action}`) }); continue; }
       startCardRun(card, now, runDeadlineMs);
       starts.push({ id: card.id, action: card.action.action, draft: card.action.draft, deadlineAt: card.run!.deadlineAt });

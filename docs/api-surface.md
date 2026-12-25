@@ -74,15 +74,16 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/protocol/package.json` | Package metadata | — | forbidden | 2229 B |
 | `@byok-sdk/protocol/report-layout` | Report layout layer (dynamic_report.v2): spec, limits, validator, element-id patches, retry, envelope | `zod` | allowed | 25776 B |
 | `@byok-sdk/protocol/report-layout/testing` | Test-only golden fixtures for dynamic_report.v2 (report-layout); never imported by runtime code | — | forbidden | 17746 B |
-| `@byok-sdk/protocol/watch` | Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract | — | forbidden | 39724 B |
 | `@byok-sdk/server` | Resident Node server | `@cfworker/json-schema`, `@hono/node-server`, `hono`, `zod` | allowed | 878922 B |
 | `@byok-sdk/server/execution-core` | Host execution core: FIFO, ledger, routines | `@cfworker/json-schema`, `zod` | allowed | 432914 B |
 | `@byok-sdk/server/execution-core/canonical` | Worker-safe canonical JSON hash | — | forbidden | 632 B |
 | `@byok-sdk/server/package.json` | Package metadata | — | forbidden | 2138 B |
 | `@byok-sdk/watch-worker` | Watch Worker template for workerd: createWatchWorker, WatchHub, pull channels and signed vendor ingress | — | forbidden | 101140 B |
+| `@byok-sdk/watch-worker/contract` | Watch catalog and ingress channels, numeric conditions, schedule, usage and watch-inbox.v1 contract | — | forbidden | 45000 B |
 | `@byok-sdk/watch-worker/custody` | Watch Worker admin-route operations for the custody role process | — | forbidden | 44867 B |
+| `@byok-sdk/watch-worker/host` | Watch plugin Host-side rules, watch.sqlite store, and crash-safe hit-confirm-once bridge | — | forbidden | 60000 B |
 | `@byok-sdk/watch-worker/inbox` | Host outbound watch-inbox.v1 reader | — | forbidden | 48714 B |
-| `@byok-sdk/watch-worker/package.json` | Package metadata | — | forbidden | 1776 B |
+| `@byok-sdk/watch-worker/package.json` | Package metadata | — | forbidden | 2048 B |
 | `bin:byok-agent` | Device daemon CLI | `@cfworker/json-schema`, `@modelcontextprotocol/client`, `@modelcontextprotocol/core`, `eventsource`, `eventsource-parser`, `pkce-challenge`, `zod` | allowed | 3299852 B |
 | `bin:byok-agent-memory-mcp` | Agent memory MCP helper | — | forbidden | 49485 B |
 | `bin:byok-agent-message-mcp` | Agent message MCP helper | — | forbidden | 49489 B |

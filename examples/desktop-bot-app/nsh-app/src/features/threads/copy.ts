@@ -70,13 +70,6 @@ export function reasonText(reason: ThreadReason): string {
       return providerExhaustedText(reason);
     case "concurrency_full":
       return t(reason.scope === "device" ? "threads.reason.concurrency_full.device" : "threads.reason.concurrency_full.bot");
-    case "watch":
-      if (reason.state === "paused") return t("threads.reason.watchPaused");
-      if (reason.health !== undefined && reason.health !== "ok") return t(`watch.health.${reason.health}`);
-      if (reason.nextCheckAt !== undefined) return t("threads.reason.nextCheck", { at: formatDate(reason.nextCheckAt) });
-      return reason.lastCheckedAt === undefined
-        ? t("threads.reason.watching")
-        : t("threads.reason.checked", { at: formatDate(reason.lastCheckedAt) });
   }
 }
 
@@ -119,7 +112,6 @@ const REFUSAL_KEYS: Readonly<Record<ThreadRefusalCode, string>> = {
   not_own_thread: "threads.refusal.thread_not_found",
   invalid_reason: "threads.refusal.invalid_text",
   invalid_text: "threads.refusal.invalid_text",
-  watch_open: "threads.refusal.watch_open",
   budget_exhausted: "threads.refusal.budget_exhausted",
 };
 

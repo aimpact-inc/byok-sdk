@@ -30,9 +30,6 @@ import { admitBot, checkTopology, deviceRefusal } from './topology.js';
 import { checkSwitchRecords, refuseExported } from './switch.js';
 import { coalescePolicy, type CoalescePolicy } from './coalesce.js';
 import { verified, type Principal } from './channel.js';
-import { watchOptions, type WatchOptions } from './watches.js';
-import type { WatchesState } from './rules/watches.js';
-import { SYSTEM_PROMPT_MAX } from './rules/schema.js';
 import { validateProviderConfiguration, type BotExecutionTemplate, type ProviderConfiguration } from './providers.js';
 import type { AgentMessageInput, BotOptions, HostIntentHandler, HostIntentMessageHandler } from './host.js';
 
@@ -50,7 +47,6 @@ export interface ValidatedHostConfig {
   readonly contextTurnLimit: number;
   readonly handoff: HandoffPackBudgets;
   readonly coalesce?: CoalescePolicy;
-  readonly watch?: WatchOptions;
   readonly offer: CheckedOffer;
   readonly instructionMaxBytes: number;
   readonly promptBound: string;
@@ -60,17 +56,7 @@ export interface ValidatedHostConfig {
   readonly exported: boolean;
 }
 
-/** A state with `BOT_WATCH_MAX` live watches of `botId`: the largest `watch_*` enums, for the construction budget check. */
-function watchBudgetState(botId: string): CollaborationState {
-  const rows: WatchesState['rows'] = {};
-  for (let i = 0; i < 8; i += 1) {
-    const id = hash(['watch-budget', i]);
-    rows[id] = { id, botId, threadId: id, version: 1, state: 'active', createdAt: 0, config: undefined as never };
-  }
-  return { ...stateOf({}), watches: { rows, hits: {}, checks: {}, cursors: {} } };
-}
-
-/** A synthetic executor Turn for checking `confirmable_action` and `watch_*` schemas at construction and `setOffer`. */
+/** A synthetic executor Turn for checking `confirmable_action` schemas at construction and `setOffer`. */
 function executorBudgetTurn(botId: string): Turn {
   return { id: 'check', root: 'check', botId, threadId: ownerThreadId(botId, 'check'), ordinal: 1, source: 'user', request: 'check', status: 'queued', authority: 'owner' };
 }
@@ -81,23 +67,17 @@ export function modelsOf(options: BotOptions): Record<string, BotExecutionTempla
 
 /**
  * Checks an offer across both coordinator and executor roles: composed once, so a Host draft outside the protocol limits
- * fails here and not at each Turn, and with watches, beside the `watch_*` branches at the Bot limit with every catalog
- * source (ADR-059 D9).
+ * fails here and not at each Turn.
  */
 export function checkedHostOffer(
   botId: string,
   models: Readonly<Record<string, BotExecutionTemplate>>,
   offer: OutcomeOffer,
-  watch?: WatchOptions,
 ): CheckedOffer {
   const checked = outcomeOffer(offer), modelKeys = Object.keys(models);
   const providers = modelKeys.slice(0, PROVIDER_ENUM_MAX);
-  outcomeSchema(botId, stateOf({}), undefined, modelKeys, [], checked, undefined, undefined, undefined, providers);
+  outcomeSchema(botId, stateOf({}), undefined, modelKeys, [], checked, undefined, undefined, providers);
   outcomeSchema(botId, stateOf({}), executorBudgetTurn(botId), modelKeys, [], checked);
-  if (watch) {
-    outcomeSchema(botId, watchBudgetState(botId), executorBudgetTurn(botId), modelKeys, [], checked,
-      { connection: 'connected', secrets: {}, bots: [botId], catalog: watch.catalog, hostBranches: watch.hostBranches });
-  }
   return checked;
 }
 
@@ -180,12 +160,10 @@ export function validateHostConfig(ledger: HostLedger, inputOptions: BotOptions)
   const handoff = options.handoff ?? DEFAULT_HANDOFF_BUDGETS;
   buildHandoffPack([], handoff);
   const coalesce = options.coalesce ? coalescePolicy(options.coalesce, contextMaxBytes) : undefined;
-  const watch = options.watches ? watchOptions(options.watches) : undefined;
-  const offer = checkedHostOffer(options.botId, models, options.outcome ?? {}, watch);
+  const offer = checkedHostOffer(options.botId, models, options.outcome ?? {});
   const instructionMaxBytes = time(options.instructionMaxBytes ?? DEFAULT_INSTRUCTION_MAX_BYTES);
-  // A narrowed prompt (#881) keeps a subset of the SYSTEM_PROMPT sentences, so this minimum bounds it too. A Host with
-  // watches adds the watch guidance (ADR-059 D9), so its longest prompt is SYSTEM_PROMPT_MAX.
-  const promptBound = watch ? SYSTEM_PROMPT_MAX : SYSTEM_PROMPT;
+  // A narrowed prompt (#881) keeps a subset of the SYSTEM_PROMPT sentences, so this minimum bounds it too.
+  const promptBound = SYSTEM_PROMPT;
   const minimum = minimumInstructionBytes(promptBound);
   if (instructionMaxBytes < minimum) throw new Error(`instructionMaxBytes must be at least ${minimum}`);
   checkHostModelInstructions(models, promptBound, instructionMaxBytes);
@@ -208,7 +186,6 @@ export function validateHostConfig(ledger: HostLedger, inputOptions: BotOptions)
     contextTurnLimit,
     handoff,
     ...(coalesce === undefined ? {} : { coalesce }),
-    ...(watch === undefined ? {} : { watch }),
     offer,
     instructionMaxBytes,
     promptBound,

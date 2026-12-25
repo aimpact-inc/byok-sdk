@@ -12,7 +12,6 @@ import { retryDeclinedResume } from './terminal-facts';
 import { addMainThread, addThread, BOT_ACTIVE_THREADS_MAX, cutTitle, forwardRefs, mainThreadId, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs,
   reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, ThreadError, threadMessageTurnId, threadOverview, threadStatus,
   type ThreadFacts, type ThreadStatus } from './threads';
-import { watchThreadId } from './watches';
 import { isAutonomous } from './priority';
 import { contextTurns } from './context';
 

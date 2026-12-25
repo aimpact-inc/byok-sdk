@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import * as protocol from '@byok-sdk/protocol';
-import type { WatchCatalog } from '@byok-sdk/protocol/watch';
 import { canonical, HostLedger, type ExecutionServer } from '@byok-sdk/server/execution-core';
 import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
@@ -86,16 +85,11 @@ it('offers the Host confirmable actions on executor threads, so the connector ge
   expect(JSON.stringify(schema)).not.toContain('runDeadlineMs');
 });
 
-it('offers confirmable_action without Host branches only with the watch branches on executor threads (ADR-059 D9)', () => {
+it('omits confirmable_action on executor threads when the Host offers no confirmable branches', () => {
   const { state, exec } = ownerState();
   const offer = outcomeOffer({ actions: { turn: ['ask_user', 'confirmable_action'] }, confirmable: [] });
-  const catalog: WatchCatalog = [{ id: 'fx', label: 'USD/HKD', unit: 'HKD', params: {}, tz: 'UTC', secrets: [],
-    channel: { mode: 'do_alarm_pull', cadence: '1m', calendar: { days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], sessions: [{ from: '00:00', to: '24:00' }] } } }];
-  const schema = (connection: 'connected' | 'none') => outcomeSchema('main', state, exec, ['default'], [], offer, { connection, secrets: {}, bots: ['main'], catalog, hostBranches: [] });
-  expect(keys(schema('none'))).toEqual(['ask_user', 'status_note']);
-  expect(keys(schema('connected'))).toEqual(['ask_user', 'confirmable_action', 'status_note']);
-  expect(JSON.stringify(schema('connected').properties!.confirmable_action)).toContain('"watch_create"');
-
+  const schema = outcomeSchema('main', state, exec, ['default'], [], offer);
+  expect(keys(schema)).toEqual(['ask_user', 'status_note']);
 });
 
 it.each<[string, OutcomeOffer, string]>([
@@ -141,7 +135,7 @@ it('keeps both bounds with the most confirmable actions on executor and worst-ca
   // Coordinator `main` at 16 overview threads, 16 providers, 8 long time zones and 8 routines fits both bounds.
   for (let i = 0; i < 16; i++) state.threads[`t-${i}`] = { id: `t-${i}`, botId: 'main', title: `Thread ${i}`, origin: 'owner', state: 'open', createdAt: i + 10, lastTurnOrdinal: 0 };
   const providers = Array.from({ length: protocol.PROVIDER_ENUM_MAX }, (_, i) => `provider_${i}`);
-  const mainSchema = outcomeSchema('main', state, turn, ['default'], routineViews('main', 8, 'report'), outcomeOffer({ timeZones: LONG_ZONES }), undefined, undefined, undefined, providers);
+  const mainSchema = outcomeSchema('main', state, turn, ['default'], routineViews('main', 8, 'report'), outcomeOffer({ timeZones: LONG_ZONES }), undefined, undefined, providers);
   expect(Buffer.byteLength(JSON.stringify(mainSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
   expect(protocol.resultOutcomeMaxBytes(mainSchema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
 });
@@ -169,7 +163,7 @@ it('keeps schema and draft bounds at DRAFT_CHOICE_VALUES_MAX (16) for single-sel
   };
   const createSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({
     confirmable: [{ action: 'create_bot', draft: multiDraft, runDeadlineMs: 15_000 }],
-  }), undefined, multiChoices);
+  }), multiChoices);
   expect(Buffer.byteLength(JSON.stringify(createSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
   expect(protocol.resultOutcomeMaxBytes(createSchema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
   expect(protocol.resultOutcomeMaxBytes(createSchema.properties!.confirmable_action!.items!.properties!.draft!))
@@ -183,7 +177,7 @@ it('keeps schema and draft bounds at DRAFT_CHOICE_VALUES_MAX (16) for single-sel
     action: `confirm_${n}`.padEnd(64, '_'), draft: singleChoiceDraft, runDeadlineMs: 60_000,
   }));
   const allChoices: DraftChoices = Object.fromEntries(confirmable.map(({ action }, n) => [action, { pick: maxValues(`b${n}`) }]));
-  const maxChoiceSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({ confirmable }), undefined, allChoices);
+  const maxChoiceSchema = outcomeSchema('main', state, exec, ['default'], [], outcomeOffer({ confirmable }), allChoices);
   expect(Buffer.byteLength(JSON.stringify(maxChoiceSchema))).toBeLessThanOrEqual(protocol.RESULT_SCHEMA_MAX_BYTES);
   expect(protocol.resultOutcomeMaxBytes(maxChoiceSchema)).toBeLessThanOrEqual(protocol.RESULT_OUTCOME_MAX_BYTES);
 });
@@ -286,4 +280,104 @@ it('draftChoices fills multi-select string-enum array properties and narrows emp
   const toolsOf = (turnId: string) => bot!.snapshot().schemas[turnId]!.properties!.confirmable_action!.items!.properties!.draft!.properties!.tools;
   expect(toolsOf(first)).toEqual({ type: 'array', maxItems: 0, items: { type: 'string' } });
   expect(toolsOf(second)).toEqual({ type: 'array', maxItems: 16, items: { type: 'string', enum: ['docs', 'search'] } });
+});
+
+it('#3525: bot-authority main input stays in the autonomous lane behind owner input, is idempotent, and still offers open_thread', async () => {
+  bot = open();
+  const mainThread = bot.mainThreadId('main');
+  // First turn occupies the Bot's writer queue (`inflight`), so subsequent queued turns test FIFO priority.
+  await bot.input('busy-1', 'Hold queue', { threadId: mainThread });
+  // Bot-authority event input on main (used by composable plugins such as watch) is idempotent on (threadId, key).
+  const eventTurn = await bot.input('plugin-event-1', 'Threshold crossed', { threadId: mainThread, authority: 'bot' });
+  expect(await bot.input('plugin-event-1', 'Threshold crossed', { threadId: mainThread, authority: 'bot' })).toBe(eventTurn);
+  expect(bot.snapshot().turns[eventTurn]).toMatchObject({ source: 'user', authority: 'bot', threadId: mainThread });
+  expect(keys(bot.snapshot().schemas[eventTurn]!)).toContain('open_thread');
+  expect(keys(bot.snapshot().schemas[eventTurn]!)).not.toContain('team_note');
+  // Owner input on the same Bot overtakes the queued, never-submitted bot-authority input in the Agent FIFO.
+  const ownerTurn = await bot.input('owner-msg-1', 'Urgent question', { threadId: mainThread });
+  const intents = Object.values(ledger!.snapshot().intents);
+  const eventIntent = intents.find(row => row.key === eventTurn)!;
+  const ownerIntent = intents.find(row => row.key === ownerTurn)!;
+  expect(eventIntent.source).toBe('bot');
+  expect(ownerIntent.source).toBe('user');
+  expect(ownerIntent.sequence).toBeLessThan(eventIntent.sequence);
+});
+
+it('#3525: contextSections injects plugin-neutral ContextPack data and fails closed on reserved core keys', async () => {
+  bot = open(undefined, undefined, {
+    contextSections: botId => ({ alerts: { botId, count: 2 } }),
+  });
+  const work = await bot.openThread('main', { requestId: 'ctx-sec', title: 'Context' });
+  const turnId = await bot.input('ctx-1', 'Check alerts', { threadId: work });
+  const intent = Object.values(ledger!.snapshot().intents).find(row => row.key === turnId)!;
+  const packJson = String(intent.execution.payload.instruction).split('ContextPack:\n')[1]!;
+  expect(JSON.parse(packJson).alerts).toEqual({ botId: 'main', count: 2 });
+
+  await bot.close(); bot = undefined;
+  bot = open(undefined, undefined, {
+    contextSections: () => ({ roster: [] }),
+  });
+  const badThread = await bot.openThread('main', { requestId: 'ctx-bad', title: 'Bad' });
+  await expect(bot.input('ctx-bad-1', 'Boom', { threadId: badThread })).rejects.toThrow(/collides with a reserved ContextPack field/);
+});
+
+it('#3525: confirmableForBot scopes confirmable_action branches per Bot and supplies deadlines to claimCardRuns', async () => {
+  const customBranch = {
+    action: 'plugin_act',
+    runDeadlineMs: 45_000,
+    draft: { type: 'object', additionalProperties: false, required: ['itemId'], properties: { itemId: { enum: ['item-a'] } } },
+  } as const;
+  let include = true;
+  const started: string[] = [];
+  bot = open({ confirmable: BROWSER }, undefined, {
+    confirmableForBot: (botId, base) => (include && botId === 'main' ? [...base, customBranch] : base),
+    connector: { start: card => { started.push(card.action); } },
+  });
+  const work = await bot.openThread('main', { requestId: 'scoped-1', title: 'Scoped' });
+  const t1 = await bot.input('s1', 'Act', { threadId: work });
+  expect(actionsOf(bot.snapshot().schemas[t1]!)).toEqual(['browser_run', 'plugin_act']);
+
+  include = false;
+  const work2 = await bot.openThread('main', { requestId: 'scoped-2', title: 'Scoped 2' });
+  const t2 = await bot.input('s2', 'Act again', { threadId: work2 });
+  expect(actionsOf(bot.snapshot().schemas[t2]!)).toEqual(['browser_run']);
+});
+
+it('#3525 R8/R5: evaluates contextSections and extraInstruction lazily only on Turn freeze, cached per Bot per pass, and scopes extraInstruction per Bot', async () => {
+  let contextCalls = 0;
+  let instructionCalls = 0;
+  let guidance = 'Dynamic plugin guidance v1';
+  bot = open(undefined, undefined, {
+    contextSections: botId => {
+      contextCalls += 1;
+      return botId === 'main' ? { plugin: { active: true } } : undefined;
+    },
+    extraInstruction: botId => {
+      instructionCalls += 1;
+      return botId === 'main' ? guidance : undefined;
+    },
+  });
+  const work = await bot.openThread('main', { requestId: 'lazy-1', title: 'Lazy' });
+  const t1 = await bot.input('l1', 'First', { threadId: work });
+  expect(contextCalls).toBe(1);
+  expect(instructionCalls).toBe(1);
+  const inst1 = String(Object.values(ledger!.snapshot().intents).find(row => row.key === t1)!.execution.payload.instruction);
+  expect(inst1).toContain('Dynamic plugin guidance v1');
+  expect(JSON.parse(inst1.split('ContextPack:\n')[1]!).plugin).toEqual({ active: true });
+
+  // Extra drain passes when no new Turn freezes must NOT invoke contextSections or extraInstruction again.
+  await bot.drain();
+  await bot.drain();
+  expect(contextCalls).toBe(1);
+  expect(instructionCalls).toBe(1);
+
+  // Updating dynamic guidance takes effect immediately on the next frozen Turn without recreating BotCollaboration.
+  guidance = 'Dynamic plugin guidance v2';
+  const work2 = await bot.openThread('main', { requestId: 'lazy-2', title: 'Lazy 2' });
+  const t2 = await bot.input('l2', 'Second', { threadId: work2 });
+  expect(contextCalls).toBe(2);
+  expect(instructionCalls).toBe(2);
+  const inst2 = String(Object.values(ledger!.snapshot().intents).find(row => row.key === t2)!.execution.payload.instruction);
+  expect(inst2).toContain('Dynamic plugin guidance v2');
+  expect(inst2).not.toContain('Dynamic plugin guidance v1');
 });

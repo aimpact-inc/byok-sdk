@@ -1,33 +1,54 @@
 import { defineConfig } from 'tsup';
 
-// One neutral-platform build for all three public entries:
+// Strict platform separation between Worker/portable entries and the Node Host plugin entry:
 //
-// - The root entry is the Worker itself (`createWatchWorker`, `WatchHub`). It
-//   runs in workerd inside the end user's own Cloudflare account (ADR-059 D5),
-//   so no node builtin may enter its graph.
-// - `./inbox` is the Host's outbound reader of `watch-inbox.v1` and `./custody`
-//   the deployed Worker's admin operations. Both only
-//   speak HTTP through `fetch`, so they need no node builtin either, and the
-//   same rule keeps them loadable in any Host runtime.
+// 1. Neutral-platform build (`.`, `./contract`, `./inbox`, `./custody`):
+//    - `.` is the Worker itself (`createWatchWorker`, `WatchHub`), deployed into the end user's
+//      Cloudflare account (ADR-059 D5).
+//    - `./contract` is the portable watch contract (config, calendar, conditions, usage, wire parsers).
+//    - `./inbox` and `./custody` speak HTTP through `fetch` only.
+//    On the neutral platform no Node builtin is external, so esbuild fails the build immediately if
+//    any of these entries reaches a Node builtin or `./host`.
 //
-// On the neutral platform no node builtin is external, which makes the esbuild
-// pass fail the build the moment any entry's graph reaches one. That failure is
-// the point: the alternative is a Worker that breaks at deploy time.
-//
-// The config does not clean: the `build` and `dev` scripts remove `dist/` once,
-// before tsup starts, as packages/cloud-dataplane does.
-export default defineConfig({
-  entry: { index: 'src/index.ts', inbox: 'src/inbox.ts', custody: 'src/custody.ts' },
-  format: ['esm'],
-  target: 'es2022',
-  platform: 'neutral',
-  dts: false,
-  sourcemap: true,
-  clean: false,
-  splitting: false,
-  treeshake: true,
-  minifyWhitespace: true,
-  esbuildOptions(options) {
-    options.legalComments = 'inline';
+// 2. Node-platform build (`./host`):
+//    - Host-side watch rules, isolated SQLite store (`watch.sqlite`), and crash-safe hit-confirm-once
+//      bridge. Never imported by the Worker or portable entries, and never imports `@byok-sdk/bot-collaboration`.
+export default defineConfig([
+  {
+    entry: {
+      index: 'src/index.ts',
+      contract: 'src/contract.ts',
+      inbox: 'src/inbox.ts',
+      custody: 'src/custody.ts',
+    },
+    format: ['esm'],
+    target: 'es2022',
+    platform: 'neutral',
+    dts: false,
+    sourcemap: true,
+    clean: false,
+    splitting: false,
+    treeshake: true,
+    minifyWhitespace: true,
+    esbuildOptions(options) {
+      options.legalComments = 'inline';
+    },
   },
-});
+  {
+    entry: {
+      host: 'src/host.ts',
+    },
+    format: ['esm'],
+    target: 'es2022',
+    platform: 'node',
+    dts: false,
+    sourcemap: true,
+    clean: false,
+    splitting: false,
+    treeshake: true,
+    minifyWhitespace: true,
+    esbuildOptions(options) {
+      options.legalComments = 'inline';
+    },
+  },
+]);

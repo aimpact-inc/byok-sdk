@@ -283,7 +283,7 @@
         "client-journal": "accepted",
         "pi-durable": "accepted",
         "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "accepted"
+        "bot-collaboration-ledger": "rejected"
       }
     },
     "0.54.0": {
@@ -302,7 +302,7 @@
         "client-journal": "accepted",
         "pi-durable": "accepted",
         "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "accepted"
+        "bot-collaboration-ledger": "rejected"
       }
     },
     "0.55.0": {
@@ -321,7 +321,7 @@
         "client-journal": "accepted",
         "pi-durable": "accepted",
         "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "accepted"
+        "bot-collaboration-ledger": "rejected"
       }
     },
     "0.56.0": {
@@ -340,7 +340,7 @@
         "client-journal": "accepted",
         "pi-durable": "accepted",
         "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "accepted"
+        "bot-collaboration-ledger": "rejected"
       }
     },
     "0.57.0": {
@@ -359,7 +359,7 @@
         "client-journal": "accepted",
         "pi-durable": "accepted",
         "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "accepted"
+        "bot-collaboration-ledger": "rejected"
       }
     },
     "0.57.1": {
@@ -378,11 +378,11 @@
         "client-journal": "accepted",
         "pi-durable": "accepted",
         "keys-profile-store": "accepted",
-        "bot-collaboration-ledger": "accepted"
+        "bot-collaboration-ledger": "rejected"
       }
     },
     "main": {
-      "source": "workspace at 3e1228e7bcee0c64218aaf017e5de5f8fc357298",
+      "source": "workspace at 65aa16f64d346b1087d19c08217eafe91065e19c",
       "piDurable": "1.9.1",
       "ledgerTenant": "store-fixture",
       "stores": {

@@ -112,7 +112,7 @@ it('ADR-0082: skips non-expiring, text, closed-thread, closed-question, archived
 
 it('ADR-0082: an expiry default keeps the root, budget and authority of the asking Turn; an owner answer starts its own root', () => {
   const { state, work } = setup();
-  addTurn(state, { id: 'w1', root: 'w1', source: 'watch', request: 'Hit', botId: 'main', threadId: work, authority: 'bot' });
+  addTurn(state, { id: 'w1', root: 'w1', source: 'user', request: 'Hit', botId: 'main', threadId: work, authority: 'bot' });
   state.questions.expired = { id: 'expired', turnId: 'w1', value: expiringAsk(), expiresAt: 500 };
   state.questions.answered = { id: 'answered', turnId: 'w1', value: expiringAsk(), expiresAt: 900 };
   const budgets = Object.keys(state.budgets);

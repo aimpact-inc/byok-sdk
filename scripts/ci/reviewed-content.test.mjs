@@ -744,22 +744,17 @@ test('#2704: protocol admits only the exact report-layout and report-layout/test
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
-test('ADR-059 D12: protocol admits only the exact watch entry', t => {
+test('#3525: protocol admits retiring ./watch and refuses re-adding it', t => {
   const f = fixture(t), path = 'packages/protocol/package.json';
-  const manifest = { name: '@byok-sdk/protocol', version: '0.48.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } };
-  f.write(path, manifest); rebase(f, 'protocol before watch');
   const watch = { types: './dist/watch.d.ts', import: './dist/watch.js' };
-  const write = (extra) => f.write(path, { ...manifest, exports: { ...manifest.exports, ...extra } });
-  write({ './watch': watch });
+  const manifest = { name: '@byok-sdk/protocol', version: '0.57.0', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './watch': watch } };
+  f.write(path, manifest); rebase(f, 'protocol with watch');
+  f.write(path, { ...manifest, exports: { '.': manifest.exports['.'] } });
   assert.ok(selectImpact([path], f).dirs.includes('packages/protocol'));
-  for (const invalid of [
-    { './watch': { ...watch, import: './dist/other.js' } },
-    { './watch': { ...watch, default: watch.import } },
-    { './watch': watch, './watch/testing': './dist/watch-testing.js' },
-  ]) {
-    write(invalid);
-    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
-  }
+  // Once ./watch is gone from the base, re-adding it fails closed.
+  rebase(f, 'protocol without watch');
+  f.write(path, manifest);
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
 test('#3166: protocol extension-preview, client @types/node, and hosted protocol dependency admit only exact shapes', t => {
@@ -1278,4 +1273,52 @@ test('#3524: client admits adding @byok-sdk/conformance as a workspace devDepend
   rebase(f, 'client already declares conformance devDependency');
   f.write(path, f.manifest);
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+});
+
+test('#3525: admits moving ./watch out of protocol and adding ./contract + ./host to watch-worker', t => {
+  const f = fixture(t);
+  const protocolPath = 'packages/protocol/package.json';
+  const watchWorkerPath = 'packages/watch-worker/package.json';
+  const protocolBase = {
+    name: '@byok-sdk/protocol',
+    version: '0.57.0',
+    exports: {
+      '.': { types: './dist/index.d.ts', import: './dist/index.js' },
+      './watch': { types: './dist/watch.d.ts', import: './dist/watch.js' },
+    },
+  };
+  const watchWorkerBase = {
+    name: '@byok-sdk/watch-worker',
+    version: '0.57.0',
+    exports: {
+      '.': { types: './dist/index.d.ts', import: './dist/index.js' },
+      './inbox': { types: './dist/inbox.d.ts', import: './dist/inbox.js' },
+      './custody': { types: './dist/custody.d.ts', import: './dist/custody.js' },
+    },
+  };
+  f.write(protocolPath, protocolBase);
+  f.write(watchWorkerPath, watchWorkerBase);
+  rebase(f, 'before watch plugin split');
+
+  f.write(protocolPath, { ...protocolBase, exports: { '.': protocolBase.exports['.'] } });
+  assert.ok(selectImpact([protocolPath], f).dirs.includes('packages/protocol'));
+
+  f.write(watchWorkerPath, {
+    ...watchWorkerBase,
+    exports: {
+      ...watchWorkerBase.exports,
+      './contract': { types: './dist/contract.d.ts', import: './dist/contract.js' },
+      './host': { types: './dist/host.d.ts', import: './dist/host.js' },
+    },
+  });
+  assert.ok(selectImpact([watchWorkerPath], f).dirs.includes('packages/watch-worker'));
+
+  f.write(watchWorkerPath, {
+    ...watchWorkerBase,
+    exports: {
+      ...watchWorkerBase.exports,
+      './extra': { types: './dist/extra.d.ts', import: './dist/extra.js' },
+    },
+  });
+  assert.throws(() => selectImpact([watchWorkerPath], f), /changes more than the reviewed fields/);
 });

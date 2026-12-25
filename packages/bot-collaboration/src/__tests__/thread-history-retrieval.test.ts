@@ -78,7 +78,6 @@ function makeSyncContext(
     models: () => ({ default: template('device') }),
     providersFor: () => [],
     owner: { id: 'owner', kind: 'human' },
-    watchContext: () => undefined,
     offer: () => ({} as ReturnType<HostSyncContext['offer']>),
     dreaming: undefined,
     historyTimeoutMs,
@@ -214,7 +213,7 @@ describe('R7a (#3327): code-path budget audit', () => {
       state,
       current,
       { turnLimit: validated.contextTurnLimit, contextMaxBytes: validated.contextMaxBytes, instructionMaxBytes: validated.instructionMaxBytes, handoff: validated.handoff },
-      [], undefined, undefined, undefined, undefined, undefined, undefined, 'fresh',
+      [], undefined, undefined, undefined, undefined, undefined, 'fresh',
     );
     const freshCtx = freshDigest.context as { threadDigest: { conclusions: unknown[]; openItems: unknown[] } };
     expect(freshCtx.threadDigest.conclusions).toHaveLength(30); // Uses 100, NOT 12.
@@ -225,7 +224,7 @@ describe('R7a (#3327): code-path budget audit', () => {
       state,
       current,
       { turnLimit: DEFAULT_CONTEXT_TURN_LIMIT, contextMaxBytes: validated.contextMaxBytes, instructionMaxBytes: validated.instructionMaxBytes, handoff: validated.handoff },
-      [], undefined, undefined, undefined, undefined, undefined, undefined, 'fresh',
+      [], undefined, undefined, undefined, undefined, undefined, 'fresh',
     );
     const fresh12Ctx = fresh12.context as { threadDigest: { conclusions: unknown[]; openItems: unknown[] } };
     expect(fresh12Ctx.threadDigest.conclusions).toHaveLength(12);
@@ -251,7 +250,7 @@ describe('R7a (#3327): code-path budget audit', () => {
       s24.state,
       s24.currentTurn,
       { turnLimit: validated.contextTurnLimit, contextMaxBytes: validated.contextMaxBytes, instructionMaxBytes: validated.instructionMaxBytes, handoff: validated.handoff },
-      [], s24.injectedRows, undefined, undefined, undefined, undefined, s24.coordinator, 'fresh',
+      [], s24.injectedRows, undefined, undefined, undefined, s24.coordinator, 'fresh',
     );
     const forwards = (fwdDigest.context as { threadDigest: { forwards: Array<{ turnId: string; request: string }> } }).threadDigest.forwards;
     expect(forwards).toHaveLength(1);
@@ -362,7 +361,7 @@ describe('R7a (#3327): long-thread recall, cost, and cache-boundary comparison',
     const fresh24Obj = botTurnInstruction(
       s24.state, s24.currentTurn,
       { turnLimit: HISTORY_MAX_ITEMS, contextMaxBytes: DEFAULT_CONTEXT_MAX_BYTES, instructionMaxBytes: DEFAULT_INSTRUCTION_MAX_BYTES, handoff: DEFAULT_HANDOFF_BUDGETS },
-      [], s24.injectedRows, undefined, undefined, undefined, undefined, s24.coordinator, 'fresh',
+      [], s24.injectedRows, undefined, undefined, undefined, s24.coordinator, 'fresh',
     );
     expect(JSON.stringify(fresh24Obj.context)).toContain(s24.earlyPendingCardId);
     expect(JSON.stringify(fresh24Obj.context)).not.toContain('EARLY_CARD_DRAFT_TOKEN_5510');
@@ -392,7 +391,7 @@ describe('R7a (#3327): long-thread recall, cost, and cache-boundary comparison',
       stressState,
       s40.currentTurn,
       { turnLimit: HISTORY_MAX_ITEMS, contextMaxBytes: DEFAULT_CONTEXT_MAX_BYTES, instructionMaxBytes: DEFAULT_INSTRUCTION_MAX_BYTES, handoff: DEFAULT_HANDOFF_BUDGETS },
-      [], s40.injectedRows, undefined, undefined, undefined, undefined, s40.coordinator, 'fresh',
+      [], s40.injectedRows, undefined, undefined, undefined, s40.coordinator, 'fresh',
     );
     const tightWin = (tightFresh.context as { historyWindow: { omittedBackground?: number; omittedPendingCards: number; omittedPendingQuestions: number } }).historyWindow;
     expect(tightWin.omittedBackground ?? 0).toBeGreaterThan(0);
@@ -470,12 +469,12 @@ describe('R7a (#3327): negative security & isolation matrix (ADR-057 D7)', () =>
     const limits = { turnLimit: HISTORY_MAX_ITEMS, contextMaxBytes: DEFAULT_CONTEXT_MAX_BYTES, instructionMaxBytes: DEFAULT_INSTRUCTION_MAX_BYTES, handoff: DEFAULT_HANDOFF_BUDGETS };
 
     for (const policy of ['omit', 'name-only'] as const) {
-      const built = botTurnInstruction(scenario.state, scenario.currentTurn, limits, [], undefined, undefined, undefined, undefined, policy, scenario.coordinator);
+      const built = botTurnInstruction(scenario.state, scenario.currentTurn, limits, [], undefined, undefined, undefined, policy, scenario.coordinator);
       expect(built.instruction).not.toContain(scenario.peerSecretToken);
       expect(built.instruction).not.toContain('peer-t1');
       expect(built.instruction).not.toContain('/private/host/peer-bot/secret-path');
       expect(built.instruction).not.toContain('PEER-BOT_API_TOKEN');
-      expect(built.instruction).not.toContain('watchSecrets');
+      expect(built.instruction).not.toContain('secrets');
       const peerEntry = built.context.roster.find(r => r.id === scenario.peerBotId);
       if (policy === 'omit') expect(peerEntry?.resources).toBeUndefined();
       else expect(peerEntry?.resources).toEqual([{ name: 'PeerAnalyst Vault', kind: 'folder' }]);
@@ -501,7 +500,7 @@ describe('R7a (#3327): negative security & isolation matrix (ADR-057 D7)', () =>
     const limits = { turnLimit: HISTORY_MAX_ITEMS, contextMaxBytes: DEFAULT_CONTEXT_MAX_BYTES, instructionMaxBytes: DEFAULT_INSTRUCTION_MAX_BYTES, handoff: DEFAULT_HANDOFF_BUDGETS };
 
     // main coordinator receives only threadOverview summary (300 cp cap) and consumed mailbox reports, never non-opening raw text/conclusions/cards/questions.
-    const mainBuilt = botTurnInstruction(scenario.state, scenario.currentTurn, limits, [], undefined, undefined, undefined, undefined, 'omit', scenario.coordinator);
+    const mainBuilt = botTurnInstruction(scenario.state, scenario.currentTurn, limits, [], undefined, undefined, undefined, 'omit', scenario.coordinator);
     expect(mainBuilt.instruction).not.toContain(scenario.siblingSecretToken);
     expect(mainBuilt.instruction).not.toContain('sib-t2');
     expect(mainBuilt.instruction).not.toContain('sib-card');
@@ -578,13 +577,13 @@ describe('R7a (#3327): negative security & isolation matrix (ADR-057 D7)', () =>
       ...cloned.team.bots,
       main: {
         ...cloned.team.bots.main!,
-        workspace: { resources: [], confirmableActions: [], watchSecrets: { REVOKED_SECRET: 'in_custody' } },
+        workspace: { resources: [], confirmableActions: [], secrets: { REVOKED_SECRET: 'in_custody' } },
       },
       [scenario.peerBotId]: {
         ...cloned.team.bots[scenario.peerBotId]!,
         workspace: {
           resources: [{ id: 'revoked-r', name: 'Revoked Folder', kind: 'folder', path: '/secret/revoked', access: 'read', available: false }],
-          watchSecrets: { PEER_REVOKED_KEY: 'in_worker' },
+          secrets: { PEER_REVOKED_KEY: 'in_worker' },
         },
       },
     };
@@ -593,7 +592,7 @@ describe('R7a (#3327): negative security & isolation matrix (ADR-057 D7)', () =>
       revokedState,
       scenario.currentTurn,
       { turnLimit: HISTORY_MAX_ITEMS, contextMaxBytes: DEFAULT_CONTEXT_MAX_BYTES, instructionMaxBytes: DEFAULT_INSTRUCTION_MAX_BYTES, handoff: DEFAULT_HANDOFF_BUDGETS },
-      [], undefined, undefined, undefined, undefined, 'name-only',
+      [], undefined, undefined, undefined, 'name-only',
     );
     expect(built.instruction).not.toContain('/secret/revoked');
     expect(built.instruction).not.toContain('REVOKED_SECRET');
@@ -753,7 +752,7 @@ describe('R7a (#3327): negative security & isolation matrix (ADR-057 D7)', () =>
     const full = botTurnInstruction(state, current, limits);
     expect(full.instruction).not.toContain('CORRUPT_BOTID_DIGEST_MARKER');
     // rules/context.ts:363 omits row.botId === turn.botId when collecting `previous` for fresh threadDigest.
-    const fresh = botTurnInstruction(state, current, limits, [], undefined, undefined, undefined, undefined, undefined, undefined, 'fresh');
+    const fresh = botTurnInstruction(state, current, limits, [], undefined, undefined, undefined, undefined, undefined, 'fresh');
     expect(fresh.instruction).toContain('CORRUPT_BOTID_DIGEST_MARKER');
     // Confirm turnInstruction itself does not read state.turns when given botHistory output.
     const hist = botHistory(state, current);

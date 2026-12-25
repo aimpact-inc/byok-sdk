@@ -1,13 +1,11 @@
-import type { WatchSecretState } from './watches.js';
-
 /**
  * Pure cross-Bot ContextPack resource & capability pruning rules.
  *
- * A Bot's local `fileScope` paths and watch/connector secret states are Host-private and must never cross
+ * A Bot's local `fileScope` paths and connector/plugin secret states are Host-private and must never cross
  * into another Bot's ContextPack. Only two explicit cross-Bot projection policies exist:
  * - `'omit'` (default): omit peer resources and confirmable actions entirely.
  * - `'name-only'`: emit only `{ name, kind }` for peer resources and action names for confirmable actions,
- *   unconditionally stripping `id`, `path`, `access`, `available`, and all `watchSecrets` / secret states.
+ *   unconditionally stripping `id`, `path`, `access`, `available`, and all `secrets` / secret states.
  */
 export const CROSS_BOT_RESOURCE_POLICIES = Object.freeze(['omit', 'name-only'] as const);
 export type CrossBotResourcePolicy = (typeof CROSS_BOT_RESOURCE_POLICIES)[number];
@@ -37,8 +35,8 @@ export interface ContextBotResource {
 export interface ContextBotWorkspace {
   readonly resources?: readonly ContextBotResource[];
   readonly confirmableActions?: readonly string[];
-  /** Watch/connector secret presence states; never projected into ContextPack roster entries. */
-  readonly watchSecrets?: Readonly<Record<string, WatchSecretState>>;
+  /** Connector/plugin secret presence states; never projected into ContextPack roster entries. */
+  readonly secrets?: Readonly<Record<string, string>>;
 }
 
 /** Peer resource projection under `'name-only'`: strictly name and kind, no paths or status metadata. */
@@ -104,7 +102,7 @@ function projectOwnResources(resources: readonly ContextBotResource[] | undefine
 /**
  * Single-source pure projector for one ContextPack `roster` entry.
  * Preserves the exact `{ id, name, role, mainBot }` shape when `bot.workspace` is absent.
- * Never emits `path` or `watchSecrets` for any Bot, and enforces `policy` (`'omit' | 'name-only'`) for non-self Bots.
+ * Never emits `path` or `secrets` for any Bot, and enforces `policy` (`'omit' | 'name-only'`) for non-self Bots.
  */
 export function projectRosterEntry(
   bot: RosterBotInput,

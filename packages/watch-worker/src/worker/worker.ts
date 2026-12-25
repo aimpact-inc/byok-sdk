@@ -5,7 +5,7 @@ import {
   satisfiedOnce,
   type WatchCatalog,
   type WatchDryRunResult,
-} from '@byok-sdk/protocol/watch';
+} from '../contract.js';
 import { watchHubName } from '../env.js';
 import type { WatchWorkerEnv } from './cf-types.js';
 import { bearerMatches, exactRecord, json, readDeployment, readJsonBody, routeError } from './http.js';

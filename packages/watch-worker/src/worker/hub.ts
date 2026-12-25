@@ -26,7 +26,7 @@ import {
   type WatchRunState,
   type WatchRunStatus,
   type WatchStatus,
-} from '@byok-sdk/protocol/watch';
+} from '../contract.js';
 import type { DurableObjectState, HubSocket, SqlStorage, SqlValue, UpgradeResponseInit, WatchWorkerEnv } from './cf-types.js';
 import { configurePingPongAutoResponse, webSocketPair } from './cf-types.js';
 import { decimalSeq, exactRecord, json, readDeployment, readJsonBody, routeError, type WatchDeployment } from './http.js';

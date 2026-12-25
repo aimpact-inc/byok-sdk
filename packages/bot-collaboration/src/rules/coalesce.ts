@@ -136,12 +136,15 @@ export function sealDueBatches(state: CoalesceState, factsOf: ThreadCoalesceFact
  * from a time without coalescing. Without a policy, or with such a Turn, the input keeps its own Turn.
  */
 export function admitUserInput(state: CoalesceState, input: InputFields, facts: { bot?: BotFacts; turn?: Pick<InputFields, 'request' | 'images'> },
-  policy: CoalescePolicy | undefined, now: number): Admission {
+  policy: CoalescePolicy | undefined, now: number, options?: { readonly coalesce?: false }): Admission {
   const prior = state.inputs?.[input.id], original = prior ?? facts.turn;
   if (original && (original.request !== input.request || canonical(original.images) !== canonical(input.images))) {
     throw new Error('Input identity conflict');
   }
   if (prior) return { id: prior.batchId, turn: false, sealed: [] };
+  if (options?.coalesce === false) {
+    return { id: input.id, turn: true, sealed: facts.turn ? [] : sealAtBoundary(state, input.botId, input.threadId) };
+  }
   const sealed: BatchTurn[] = [];
   let bot = facts.bot, open = openInputBatch(state, input.botId, input.threadId);
   const due = open && sealIfDue(state, open, bot, policy, now);

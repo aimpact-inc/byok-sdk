@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initialConditionState, satisfiedOnce, stepCondition } from '@byok-sdk/protocol/watch';
+import { initialConditionState, satisfiedOnce, stepCondition } from '../contract.js';
 import { conditionVectors } from './condition-vectors.test-support';
 
 const T0 = Date.UTC(2026, 11, 24, 2, 0);

@@ -347,6 +347,6 @@ it('skips redundant snapshots and write transactions on idle K8 pass helpers', a
 
   vi.spyOn(bot.core, 'drain').mockResolvedValue(undefined);
   await bot.drain();
-  // Only the two syncWithHistory() passes open K8 transactions; card claim, watch check, and delivery cleanup skip writes.
+  // Only the two syncWithHistory() passes open K8 transactions; card claim and delivery cleanup skip writes.
   expect(txSpy).toHaveBeenCalledTimes(2);
 });

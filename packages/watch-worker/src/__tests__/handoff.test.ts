@@ -6,7 +6,7 @@
  * ledger exactly once.
  */
 import { describe, expect, it } from 'vitest';
-import type { WatchConfig, WatchInboxHit } from '@byok-sdk/protocol/watch';
+import type { WatchConfig, WatchInboxHit } from '../contract.js';
 import { resumeWatchGeneration, sealWatchGeneration, writeWatch, type WatchWorkerAdmin } from '../custody.js';
 import { createWatchInboxReader, generateWatchInboxKey, watchInboxKeyHash, type WatchInboxReader } from '../inbox.js';
 import { WATCH_SECRETS, WATCH_VARS } from '../env.js';

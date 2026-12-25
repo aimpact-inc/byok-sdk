@@ -3,7 +3,7 @@ import { emptyTeam, type TeamState } from './team-model.js';
 import { hash, type LedgerState, type Json } from '@byok-sdk/server/execution-core';
 import type { ChannelState } from './delivery-routing.js';
 import type { InputBatch, UserInput } from './rules/coalesce.js';
-import { json, turnIntentKey, type AcceptedReply, type ActiveBudgetRun, type Budget, type Card, type Question, type Rejection, type Turn, type TurnFailure } from './rules/turn.js';
+import { json, turnIntentKey, type AcceptedReply, type ActiveBudgetRun, type Budget, type Card, type PendingCard, type Question, type Rejection, type Turn, type TurnFailure } from './rules/turn.js';
 import type { RootBudgetPolicy } from './rules/budget.js';
 import type { CommandRecord } from './rules/commit.js';
 import type { DeviceTopology } from './topology.js';
@@ -14,11 +14,10 @@ import type { DreamState } from './dream.js';
 import type { MailboxState, ThreadReport } from './rules/mailbox.js';
 import type { ThreadsState } from './rules/threads.js';
 import type { ProviderLedger } from './providers.js';
-import type { WatchesState } from './rules/watches.js';
 
 export type { Authority, InputBatch, SealReason, UserInput } from './rules/coalesce.js';
 export { addBatchTurns, addTurn, json } from './rules/turn.js';
-export type { AcceptedReply, ActiveBudgetRun, Budget, Card, CardConfirmer, MessageRef, Question, Rejection, Turn, TurnFailure, TurnFields, TurnSource } from './rules/turn.js';
+export type { AcceptedReply, ActiveBudgetRun, Budget, Card, CardConfirmer, MessageRef, PendingCard, Question, Rejection, Turn, TurnFailure, TurnFields, TurnSource } from './rules/turn.js';
 export type { Thread, ThreadCleanupIntent, ThreadOrigin } from './rules/threads.js';
 
 /** Read the live K4 intent for a K8 Turn, or the original key for a Host intent. */
@@ -79,15 +78,15 @@ export interface CollaborationState extends AutonomyState, ThreadsState {
    */
   wouldDo?: Record<string, WouldDo>;
   /**
+   * Confirmable action proposals awaiting asynchronous Host pre-staging checks (`connector.prepareCard`).
+   * Appears only when `connector.needsPrepare` defers staging, so older ledgers omit it.
+   */
+  pendingCards?: Record<string, PendingCard>;
+  /**
    * Dreaming (#1475), from `dream.ts`: the owner of each dream intent and the last result of each Bot. It appears at the first
    * dream routine, so an older ledger reads none. Never in ContextPack or projections.
    */
   dreams?: DreamState;
-  /**
-   * Watches (ADR-059), from `rules/watches.ts`: watch rows, hits that wait for or sit in an open `watch` Turn, create and
-   * update proposals that wait for their dry run, and the per-generation inbox cursors. It appears at the first watch write.
-   */
-  watches?: WatchesState;
 }
 /** The K8 state of an application body, created empty at its first use. */
 export function stateOf(application: Record<string, Json>): CollaborationState {

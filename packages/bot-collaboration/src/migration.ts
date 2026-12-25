@@ -135,7 +135,7 @@ export function switchAttempts(intent: Pick<IntentRecord, 'submission' | 'genera
 }
 
 export type SwitchExportRefusal = 'invalid' | 'unsorted' | 'duplicate' | 'reference' | 'receipt_mismatch' | 'owner_record' | 'device_missing' | 'open_work'
-  | 'home_sent' | 'projection_pending' | 'card_call' | 'execution_routine' | 'manifest' | 'watch_topology_unsupported';
+  | 'home_sent' | 'projection_pending' | 'card_call' | 'execution_routine' | 'manifest';
 /** An export that the format refuses. Nothing may be imported or committed from it. */
 export class SwitchExportError extends Error {
   readonly code = 'switch_export_refused' as const;
@@ -427,7 +427,7 @@ function checkReferences(content: SwitchContent): void {
  */
 const COLLABORATION_KEYS = ['team', 'threads', 'threadViews', 'reactions', 'turns', 'budgets', 'replies', 'schemas', 'questions', 'cards',
   'rejected', 'audit', 'sequence'];
-const COLLABORATION_OPTIONAL = ['inputs', 'inputBatches', 'mailbox', 'threadCleanups', 'channel', 'revision', 'commands', 'wouldDo', 'dreams', 'watches', 'providers'];
+const COLLABORATION_OPTIONAL = ['inputs', 'inputBatches', 'mailbox', 'threadCleanups', 'channel', 'revision', 'commands', 'wouldDo', 'dreams', 'providers', 'pendingCards'];
 
 /**
  * The live state of a drained domain: no owner record of the source, each routine Turn keyed by its occurrence's intent
@@ -442,16 +442,11 @@ function checkCollaboration(content: SwitchContent): void {
   if (state.switchExport !== undefined || state.switchImport !== undefined) {
     throw new SwitchExportError('owner_record', 'Switch export carries an L switch record (switchExport or switchImport)');
   }
-  // ADR-059 D6: Topology H runs no watches, so a domain moves only once each watch is removed and no hit or dry run waits.
-  const watches = state.watches as { rows?: Record<string, { state?: unknown }>; hits?: object; checks?: object } | undefined;
-  if (watches !== undefined && (!object(watches) || Object.values(watches.rows ?? {}).some(row => row?.state !== 'removed')
-    || Object.keys(watches.hits ?? {}).length || Object.keys(watches.checks ?? {}).length)) {
-    throw new SwitchExportError('watch_topology_unsupported', 'watch_topology_unsupported: remove every watch before the domain moves to H');
-  }
   ensure(keys(state, COLLABORATION_KEYS, COLLABORATION_OPTIONAL)
     && keys(state.team, ['bots', 'notes', 'homeOperations'], ['external']) && object(state.team.bots)
     && Array.isArray(state.team.notes) && optional(state.team.external, external => keys(external, ['revision'], ['persona']))
     && Array.isArray(state.team.homeOperations) && object(state.turns) && optional(state.inputBatches, object) && object(state.cards)
+    && optional(state.pendingCards, object)
     && optional(state.wouldDo, object)
     && optional(state.mailbox, value => object(value) && object(value.reports))
     && optional(state.threadCleanups, object)
@@ -489,6 +484,7 @@ function checkCollaboration(content: SwitchContent): void {
     if (turn.source === 'routine') ensure(typeof turn.id === 'string' && isOccurrenceIntentKey(turn.id), `routine Turn ${String(turn.id)} names no occurrence`);
   }
   for (const batch of Object.values(state.inputBatches ?? {})) ensure(object(batch), 'input batch');
+  for (const pending of Object.values(state.pendingCards ?? {})) ensure(object(pending), 'pending card');
   // A row without its Turn is the unsupported shape from before #1756.
   for (const row of Object.values(state.wouldDo ?? {})) ensure(object(row) && text(row.turnId), 'would-do row without turnId');
   for (const op of state.team.homeOperations) ensure(object(op), 'home operation');
@@ -503,6 +499,9 @@ function checkCollaboration(content: SwitchContent): void {
   }
   for (const batch of Object.values(state.inputBatches ?? {})) {
     if (batch.state === 'open') throw new SwitchExportError('open_work', `Switch export has an open input batch: ${batch.id}`);
+  }
+  for (const pending of Object.values(state.pendingCards ?? {})) {
+    throw new SwitchExportError('open_work', `Switch export has a pending card awaiting prepareCard: ${String(pending.id)}`);
   }
   for (const op of state.team.homeOperations) {
     // A write that may have reached a device is the old owner's to settle before the export (#957); only an unsent one moves.

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { Miniflare, Response as MfResponse, convertV4MiniflareOptions } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parseWatchDryRunResult, parseWatchInboxAckResult, parseWatchInboxPage, parseWatchStatus } from '@byok-sdk/protocol/watch';
+import { parseWatchDryRunResult, parseWatchInboxAckResult, parseWatchInboxPage, parseWatchStatus } from '../contract.js';
 import { WATCH_HUB_BINDING, WATCH_HUB_CLASS, WATCH_SECRETS, WATCH_VARS, watchHubName } from '../env';
 
 /** The workerd binary Miniflare runs; null only when the platform package is not installed. */

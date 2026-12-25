@@ -45,10 +45,6 @@
     "./report-layout/testing": {
       "types": "./dist/report-layout-testing.d.ts",
       "import": "./dist/report-layout-testing.js"
-    },
-    "./watch": {
-      "types": "./dist/watch.d.ts",
-      "import": "./dist/watch.js"
     }
   },
   "files": [

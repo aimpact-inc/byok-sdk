@@ -1,13 +1,12 @@
 import { BOT_TURN_OUTCOME_CONTRACT, validateResultOutcome, type AskUserAction, type BotTurnOutcome, type ResultSchema } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { json, type Card, type Json, type Publish, type Question, type Rejection, type Turn } from './turn.js';
+import { json, type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
 import type { RootBudgetPolicy } from './budget.js';
 import { inactive } from './team.js';
 import { autonomyGate, observes, type Autonomy, type AutonomyState } from './autonomy.js';
 import { isMainThread, ThreadError, type ThreadRuntimeFacts } from './threads.js';
 import { addRoutineThread, applyBotForward, applyBotReact, applyContinueThread, applyMessageThread, applyOpenThread, applyResolveThread,
   applyRetargetThread, applyRetitleThread, refuseClosedThread, type ResolveProvider, type ThreadActionState } from './thread-actions.js';
-import { isWatchAction, proposeWatch, WatchError, type WatchContext, type WatchesState } from './watches.js';
 import { applyStandingRule, PROPOSE_RULE_ACTION, type MatchStandingRule } from './standing-rules.js';
 
 /**
@@ -23,9 +22,8 @@ export interface OutcomeBot {
 }
 export interface OutcomeState extends ThreadActionState, AutonomyState {
   team: { bots: Readonly<Record<string, OutcomeBot>> };
-  schemas: Record<string, ResultSchema>; cards: Record<string, Card>; questions: Record<string, Question>;
+  schemas: Record<string, ResultSchema>; cards: Record<string, Card>; pendingCards?: Record<string, PendingCard>; questions: Record<string, Question>;
   rejected: Rejection[]; audit: string[]; sequence: number;
-  watches?: WatchesState;
 }
 export interface OutcomePorts {
   /** The Host clock. Each action reads it when it runs. */
@@ -40,12 +38,12 @@ export interface OutcomePorts {
   /** Capability: queue one channel message. Absent: skipped, the Host has no channel. */
   deliver?(turn: Turn, key: string, text: string): void;
   /** Return a Bot-facing refusal for a schema-checked Host card draft before it is staged. No I/O. */
-  validateDraft?(action: string, draft: Json): string | undefined;
+  validateDraft?(action: string, draft: Json, botId?: string): string | undefined;
   /**
-   * Capability: the Host's watch context (ADR-059 D9). A `watch_*` item passes its checks here and waits for its dry run, or
-   * becomes a card. Absent: refused, the Host has no watches.
+   * Return true when a schema-checked Host card draft requires asynchronous Host pre-staging
+   * verification (`connector.prepareCard`) before becoming a visible `Card`. No I/O.
    */
-  watch?: WatchContext;
+  needsPrepare?(action: string, draft: Json, botId: string): boolean;
   /**
    * ADR-057 D5 / ADR-064 D4, D6: rechecks whether `providerKey` is currently available for `botId`. Absent or `undefined`
    * refuses `open_thread` and `retarget_thread` with `provider_unavailable` (never substitutes another provider); a
@@ -109,7 +107,7 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   };
   const accept: Accept = (action, work) => {
     try { work(); } catch (error) {
-      reject(action, error instanceof ThreadError ? error.code : error instanceof WatchError ? error.reason : String(error instanceof Error ? error.message : error));
+      reject(action, error instanceof ThreadError ? error.code : String(error instanceof Error ? error.message : error));
     }
   };
   const bot = state.team.bots[turn.botId];
@@ -130,7 +128,7 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   // K4 routine commands refuse before any write, so a rejected action changes no routine. Coordinator (`main`) only (ADR-057 D2).
   // #1229: an observing Bot records the routine it would have created. No routine row, wake or occurrence is written.
   outcome.create_routine?.forEach((action, index) => {
-    if (!main || turn.source === 'watch') {
+    if (!main) {
       accept('create_routine', () => { throw new ThreadError('not_main_thread', 'Only the main thread can manage routines'); });
       return;
     }
@@ -138,11 +136,11 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
     accept('create_routine', () => addRoutineThread(state, turn.botId, ports.createRoutine(turn, action, index), action.prompt, ports.now()));
   });
   outcome.update_routine?.forEach(action => accept('update_routine', () => {
-    if (!main || turn.source === 'watch') throw new ThreadError('not_main_thread', 'Only the main thread can manage routines');
+    if (!main) throw new ThreadError('not_main_thread', 'Only the main thread can manage routines');
     ports.updateRoutine(turn, action);
   }));
   outcome.cancel_routine?.forEach(action => accept('cancel_routine', () => {
-    if (!main || turn.source === 'watch') throw new ThreadError('not_main_thread', 'Only the main thread can manage routines');
+    if (!main) throw new ThreadError('not_main_thread', 'Only the main thread can manage routines');
     ports.cancelRoutine(turn, action);
   }));
   // ADR-057 D4a: a Turn of a closed thread still finishes, but it opens no card, question, thread or forward there.
@@ -153,29 +151,29 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
     return true;
   };
   outcome.confirmable_action?.forEach((action, index) => {
-    if (main || turn.source === 'watch') {
+    if (main) {
       accept('confirmable_action', () => {
-        throw new Error(main ? 'Coordinator main Turn cannot propose confirmable_action' : 'This Turn cannot propose confirmable_action');
+        throw new Error('Coordinator main Turn cannot propose confirmable_action');
       });
       return;
     }
     if (closed('confirmable_action')) return;
     const draft = json(action.draft);
-    // ADR-059 D9: a watch item passes the config, limit and secret checks first; a create or update then waits for its dry run.
-    if (isWatchAction(action.action)) {
-      accept('confirmable_action', () => {
-        const card = proposeWatch(state, turn, taskId, index, { action: action.action, summary: action.summary, draft }, ports.watch,
-          ports.now(), ports.publish, ports.matchStandingRule);
-        if (card && card.state === 'pending') ports.deliver?.(turn, `card:${card.id}`, action.summary);
-      });
-      return;
-    }
-    const refusal = ports.validateDraft?.(action.action, draft);
+    const refusal = ports.validateDraft?.(action.action, draft, turn.botId);
     if (refusal !== undefined) {
       reject('confirmable_action', refusal);
       return;
     }
     const id = hash([taskId, 'confirmable_action', index]);
+    if (ports.needsPrepare?.(action.action, draft, turn.botId) === true) {
+      const pending: PendingCard = {
+        id, turnId: turn.id, botId: turn.botId, threadId: turn.threadId, taskId,
+        action: { action: action.action, summary: action.summary, draft },
+        createdAt: ports.now(),
+      };
+      (state.pendingCards ??= {})[id] = pending;
+      return;
+    }
     const card: Card = { id, turnId: turn.id, action: { action: action.action, summary: action.summary, draft },
       state: 'pending', expiresAt: ports.now() + 86_400_000 };
     applyStandingRule(card, turn.botId, ports.matchStandingRule, ports.now());
@@ -184,9 +182,9 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
     if (card.state === 'pending') ports.deliver?.(turn, `card:${id}`, action.summary);
   });
   if (outcome.propose_rule) {
-    if (main || turn.source === 'watch') {
+    if (main) {
       accept('propose_rule', () => {
-        throw new Error(main ? 'Coordinator main Turn cannot propose a standing rule' : 'This Turn cannot propose a standing rule');
+        throw new Error('Coordinator main Turn cannot propose a standing rule');
       });
     } else if (!closed('propose_rule')) {
       const proposal = outcome.propose_rule;

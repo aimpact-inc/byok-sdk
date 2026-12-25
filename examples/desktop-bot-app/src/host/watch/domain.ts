@@ -1,7 +1,7 @@
 /** The Host side of the watch bridge domain (`src/bridge/domains/watch.ts`). */
 import type { WatchMethods } from '../../bridge/domains/watch.ts';
 import { BridgeError } from '../../bridge/protocol.ts';
-import type { HostDomain, HostContext } from '../domains.ts';
+import type { HostDomain } from '../domains.ts';
 import { isRecord } from '../settings/mcp-store.ts';
 import type { WatchService } from './service.ts';
 
@@ -36,11 +36,11 @@ function loginMode(params: unknown): 'device-code' | 'browser' {
   return params.mode;
 }
 
-export async function createWatchDomain(context: HostContext): Promise<HostDomain<WatchMethods>> {
-  const watches: WatchService | undefined = context.watches;
+export async function createWatchDomain(watches?: WatchService | { readonly watches?: WatchService }): Promise<HostDomain<WatchMethods>> {
+  const resolved: WatchService | undefined = watches && 'view' in watches ? watches : watches?.watches;
   const service = (): WatchService => {
-    if (!watches) throw invalid('watch_unavailable: this build ships no watch Worker template');
-    return watches;
+    if (!resolved) throw invalid('watch_unavailable: this build ships no watch Worker template');
+    return resolved;
   };
   const act = async (run: (w: WatchService) => Promise<void>) => {
     const w = service();
@@ -49,7 +49,7 @@ export async function createWatchDomain(context: HostContext): Promise<HostDomai
   };
   return {
     handlers: {
-      'watch.view': params => { none('watch.view', params); return watches?.view() ?? null; },
+      'watch.view': params => { none('watch.view', params); return resolved?.view() ?? null; },
       'watch.refresh': params => { none('watch.refresh', params); return act(w => w.refresh()); },
       'watch.login': params => act(w => w.login(loginMode(params))),
       'watch.cancelLogin': params => { none('watch.cancelLogin', params); return act(w => w.cancelLogin()); },

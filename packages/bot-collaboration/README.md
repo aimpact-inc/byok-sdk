@@ -247,8 +247,9 @@ await bot.closeThread(trip);
 ```
 
 - `threads(botId)` lists a Bot's threads. `origin` is `main` (one per Bot,
-  never closed), `owner` (`openThread`), `bot` (the `open_thread` action),
-  `routine` (one per routine) or `watch` (one per watch).
+  never closed), `owner` (`openThread`), `bot` (the `open_thread` action) or
+  `routine` (one per routine). Watch hits from the composable watch plugin
+  (`@byok-sdk/watch-worker/host`) enter `main` via `input(..., { threadId: main, authority: 'bot', coalesce: false })`.
 - `openThread` creates the thread only and returns its id; the same
   `requestId` returns the same thread. The first message is an ordinary
   `input`.
@@ -260,9 +261,8 @@ await bot.closeThread(trip);
 - Each thread is a mailbox. Inputs coalesce per thread. A Turn's ContextPack,
   refused actions, questions and cards come from its own thread. An `answer`
   stays in its question's thread.
-- `closeThread` refuses `main` (`main_thread`), an active routine's thread
-  (`routine_open`) and a watch's thread until the watch is removed
-  (`watch_open`). Queued Turns are cancelled, the running Turn finishes but
+- `closeThread` refuses `main` (`main_thread`) and an active routine's thread
+  (`routine_open`). Queued Turns are cancelled, the running Turn finishes but
   its new Turns, threads and forwards are refused with `thread_closed`, cards
   expire, questions close, and its open batch is dropped. `reopenThread`
   restores only the thread. An input to a closed thread throws `ThreadError`
@@ -293,41 +293,27 @@ await bot.closeThread(trip);
 - IM carries only `main`. Pass `threadLink` in `ChannelOptions` to send a
   notice with the thread's title and link for the other threads.
 
-## Watches (ADR-059)
+## Watches (ADR-059, #3525)
 
-A watch tells the owner when one number meets one condition. The checks run on
-a Worker in the owner's Cloudflare account (`@byok-sdk/watch-worker`); K8 keeps
-the watch rows, the hit Turns and the cards. The spec chapter is
-[K8 watches](../../docs/spec.md#k8-watches-adr-059).
+Price watches are composed outside `@byok-sdk/bot-collaboration` as a plugin
+using `@byok-sdk/watch-worker/contract`, `@byok-sdk/watch-worker/host`, and
+`@byok-sdk/watch-worker/inbox`. Core `BotCollaboration` owns zero watch tables,
+zero watch commands, and zero watch rules.
 
-```ts
-const bot = new BotCollaboration(server, ledger, {
-  ...options,
-  watches: {
-    catalog,                       // the template's WatchCatalog
-    facts: () => ({ connection, secrets, status }), // kept in memory by the Host
-    dryRun: config => reader.dryRun(config),
-  },
-});
-// @byok-sdk/watch-worker/inbox acknowledges a page only after commit resolves.
-const reader = createWatchInboxReader({ binding, inboxKey, commit: async hits => { await bot.recordWatchHits(binding.bindingId, hits); } });
-```
-
-- While `facts().connection` is `connected`, the Bot can propose
-  `watch_create`, `watch_update`, `watch_pause`, `watch_resume` and
-  `watch_remove`. A create or update is dry-run on the Worker before the owner
-  sees its card, and the card shows the preview and the usage estimate. A
-  confirmed card writes the watch row; the Host makes the Worker admin write
-  through its custody role.
-- A Bot has at most 8 watches. Each has its own `watch` thread named by its
-  title. `setWatchState(watchId, state)` pauses, resumes or removes one
-  without a Turn; removing it closes its thread.
-- `recordWatchHits` is the only entry for hits and is idempotent per
-  `(bindingId, generation, seq)`. Each watch has at most one open hit Turn,
-  which can only reply, ask the owner and set a status note.
-- A Turn's ContextPack carries a `watches` section with the connection, the
-  sources and the Bot's watches. A Topology H switch export is refused with
-  `watch_topology_unsupported` while a watch is live.
+- The plugin stores `watch_settings`, `watch_checks`, `watch_cursors`, and
+  `watch_hits` in its own `watch.sqlite` (`WatchPluginStore`), exposes watch
+  confirmation cards through `confirmable` + `validateDraft`, and appends watch
+  prompt guidance to the Host's general instruction.
+- `createWatchHitController` bridges `createWatchInboxReader` to the Host's
+  general Bot turn-start API:
+  `bot.input(key, request, { threadId: mainThreadId(botId), authority: 'bot' })`.
+  Unseen hits and their deterministic `(turn_key, turn_request)` are committed
+  in `watch.sqlite` before calling `bot.input`, and the Worker is acknowledged
+  only after `turn_id` is durably recorded locally.
+- Watch hit Turns land in the Bot's `main` thread with `authority: 'bot'` (queued
+  behind owner input in the autonomous lane, while still allowing `main` to
+  `open_thread`). A Host that does not mount the watch plugin runs with zero
+  watch dependencies.
 
 ## Reply visibility
 
@@ -370,12 +356,16 @@ example when the daemon stops before its outcome commits.
 
 ## Ledger compatibility
 
-The K8 ledger is format 11 (`K8_FORMAT`). #3021 removes Main Bot's direct `create_bot`, `update_bot` and `delete_bot` outcome actions (`bot-turn-outcome.v4`). Every Bot has its `main` thread and
-every Turn its `threadId` (#2712), collaboration state holds Bot message
-reactions (#2751, ADR-057 §7) and may hold pull or signed-push numeric watches
-(ADR-059, ADR-063), and a confirmed card holds its connector run (ADR-058 D4). A ledger of an earlier format is refused at open with
-`HostStoreFormatError` and left unchanged; there is no migrator. Open a new
-ledger file at a new path.
+The K8 ledger is format 12 (`K8_FORMAT`). #3525 extracts numeric price watches
+and their storage out of `CollaborationState` into `@byok-sdk/watch-worker/host`
+(`watch.sqlite`) so K8 ledgers carry zero watch state. #3021 removes Main Bot's
+direct `create_bot`, `update_bot` and `delete_bot` outcome actions
+(`bot-turn-outcome.v4`). Every Bot has its `main` thread and every Turn its
+`threadId` (#2712), collaboration state holds Bot message reactions (#2751,
+ADR-057 §7), and a confirmed card holds its connector run (ADR-058 D4). A ledger
+of an earlier format (including pre-extraction format 11 ledgers with
+`CollaborationState.watches`) is refused at open with `HostStoreFormatError` and
+left unchanged; there is no migrator. Open a new ledger file at a new path.
 Each threaded Turn has a write-once, 1-based `ordinal`, and its thread keeps
 the counter through retention (#2847).
 
@@ -426,8 +416,9 @@ calendar. The default is `UTC` and `America/New_York`. `confirmable` holds 0 to
 `runDeadlineMs` (1 second to 15 minutes, required; ADR-058 D4). The run deadline
 is Host policy and never enters the frozen schema. The default is `send_message`
 with a 30-second deadline, and the connector receives only the offered names.
-An empty list offers no Host branch: `confirmable_action` is offered only when
-K8's own `watch_*` branches are (ADR-059 D9).
+An empty list offers no Host branch unless `BotOptions.confirmableForBot`
+supplies per-Bot branches (such as a composable watch plugin's `watch_*`
+branches while connected, ADR-059 D9).
 Sixteen branches with the `send_message` draft and 64-byte names fit both
 bounds with eight long time zones at the eight-routine limit, with room for
 heavier drafts (`CONFIRMABLE_MAX`).

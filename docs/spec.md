@@ -1203,13 +1203,14 @@ to the user's own Cloudflare account; there is no local polling path and no
 "run on this device" option. A user who does not connect Cloudflare uses an
 ordinary scheduled routine instead.
 
-`@byok-sdk/protocol/watch` owns the numeric Watch contract, including the
-source channels from ADR-063.
+`@byok-sdk/watch-worker/contract` owns the numeric Watch contract (neutral
+platform, zero Node builtins, zero Zod, zero `@byok-sdk/bot-collaboration`),
+including the source channels from ADR-063.
 
-- `WatchConfig` has `title` (≤ 80 code points, used by the standing thread),
-  `source { id, params }`, `condition`, `sustain` (1–10), and `cooldown`
-  (15m–7d). Pull configs require `every` and `window`. Push configs forbid
-  both fields. The shared `stepCondition` evaluates `lt`/`lte`/`gt`/`gte`
+- `WatchConfig` has `title` (≤ 80 code points, displayed in Settings and hit
+  Turn prompts), `source { id, params }`, `condition`, `sustain` (1–10), and
+  `cooldown` (15m–7d). Pull configs require `every` and `window`. Push configs
+  forbid both fields. The shared `stepCondition` evaluates `lt`/`lte`/`gt`/`gte`
   (edge-triggered, re-armed after `sustain`
   unsatisfied checks), `crosses` (`direction` up/down; starts disarmed, so a
   value already past the threshold at creation does not fire), `changes`
@@ -1383,99 +1384,124 @@ tier Cloudflare stops the service until the daily reset at 00:00 UTC, and hits
 already in the inbox are kept; whether to subscribe to a paid plan is the
 user's decision. The Bot never suggests subscribing.
 
-### K8 watches (ADR-059, ADR-063)
+### Watch plugin (ADR-059, ADR-063, ADR-0094)
 
-In `@byok-sdk/bot-collaboration` a watch is a K8 record, not a K4 routine. A
-Topology L Host passes `BotOptions.watches` (`WatchOptions`): its template's
-`catalog` (checked with `checkWatchCatalog`), a synchronous `facts()` that
-returns the connection (`none`, `connected` or `upgrade_needed`), each catalog
-secret's state (`in_worker`, `in_custody` or `missing`), the last validated
-`/v1/status` and `bots`, the Bots the owner lets use the connection,
-`hostBranches`, the Host's own confirmable actions that use the connection, and
-`dryRun(config, signal)` on the bound Worker (`dryRunTimeoutMs`, default 30 s).
-A Bot outside `bots` sees a Host without watches (ADR-059 D14): no watch
-guidance, no ContextPack `watches` section, no `watch_*` branch and none of the
-`hostBranches`; a `watch_*` proposal frozen before its Bot was turned off is
-refused `watch_not_enabled`. Hit Turns of its existing watches still run. A Topology L Host that reports the
-connection `unsupported` is refused with `watch_topology_unsupported`.
+Price watches are a composable product plugin, not a K4 routine and not part of
+`@byok-sdk/bot-collaboration` or `@byok-sdk/protocol`. A Topology L Host that
+offers Cloudflare watches composes `@byok-sdk/watch-worker/contract` (neutral
+catalog, condition, schedule, draft schema and `watch-inbox.v1` parsers),
+`@byok-sdk/watch-worker/host` (Host-side rules, plugin-owned SQLite store at
+`watch.sqlite`, and crash-safe `createWatchHitController`),
+`@byok-sdk/watch-worker/inbox` (`WatchInboxReader`), and
+`@byok-sdk/watch-worker/custody` beside `BotCollaboration`. Hosts that do not
+mount the watch plugin carry zero watch code, zero watch tables, and zero
+dependency on `@byok-sdk/watch-worker`.
 
-- **Records.** `Watch { id, botId, threadId, version, config, state, createdAt }`
-  with `state` `active`, `paused` or `removed`. Each watch has one standing
-  thread with origin `watch` (`watchThreadId(botId, watchId)`), titled by
-  `config.title`; an update renames it. A Bot has at most `BOT_WATCH_MAX` (8)
-  watches that are not removed, counting creates waiting for their dry run or
-  their owner's decision (`watch_limit`). A removed row stays removed; a write
-  with a version below the row's is ignored. K8 does not store the Worker's
-  run status: `facts()` supplies it at each read.
+The plugin attaches to `BotCollaboration` solely through plugin-neutral Host
+seams: lazy `contextSections(botId)` (injects the `watches` section into
+`ContextPack` only for Bots enabled by the owner), lazy `extraInstruction(botId)`
+(appends watch prompt guidance only for enabled Bots), `confirmableForBot(botId,
+base)` (adds per-Bot `watch_*` and `cloudflare_put_secret` branches only while
+the Worker connection is verified `connected` and `botId` is enabled),
+`connector.validateDraft(action, draft, botId, openCards)` (validates watch
+proposals against live in-transaction open cards and reservations),
+`connector.needsPrepare` / `connector.prepareCard` (defers pull-source cards
+through `PendingCard` to run live `/v1/dry-run` before staging), and
+`BotCollaboration.input(key, request, { threadId: mainThreadId(botId), authority: 'bot', coalesce: false })`
+for independent hit Turns on `main`. A Bot outside the owner's enabled set sees
+a Host without watches (ADR-059 D14): no watch guidance, no ContextPack
+`watches` section, no `watch_*` branch and no Cloudflare branches; a `watch_*`
+proposal frozen before its Bot was turned off is refused `watch_not_enabled`.
+Hit Turns of its existing watches still run on `main`.
+
+- **Records (`watch.sqlite`).** The plugin owns its own SQLite database
+  (`watch_settings`, `watch_checks`, `watch_pending_writes`, `watch_cursors`,
+  `watch_hits`); zero watch rows live in `bot-collaboration` or core Bot tables.
+  `Watch { id, botId, version, config, state, createdAt }` has `state`
+  `active`, `paused` or `removed`, with no standing watch thread. A Bot has at
+  most `BOT_WATCH_MAX` (8) non-removed watches, counting creates waiting in
+  `openCards` (pending dry-run `PendingCard`, pending confirmation cards, and
+  unsettled confirmed cards) (`watch_limit`). A removed row stays removed; a
+  write with a version below the row's is ignored. Before calling custody to
+  mutate the Worker, the Host records the intended write in
+  `watch_pending_writes` and verifies Worker template compatibility via
+  `/v1/status` (failing closed with `watch_upgrade_needed` or
+  `watch_unreachable` when mismatched or unverified). Definite Worker refusals
+  clear the pending write; lost receipts keep it pending until reconciled
+  against authoritative `/v1/status`.
 - **Proposals.** Creating, updating, pausing, resuming and removing a watch are
   write operations that default to `ask` via the existing confirmation card
-  (ADR-058 D1, ADR-059 D9). The `watch_create`, `watch_update`, `watch_pause`,
-  `watch_resume` and `watch_remove` confirmable branches are K8's own. A Host
-  offer that names one is refused at construction. Those watch branches and
-  Cloudflare-dependent Host branches are offered only while the connection is
-  `connected`, never on a watch Turn, and the watch draft schemas come
-  from `watchDraftSchemas`; non-watch Host confirmable branches (such as the
-  desktop Host's `create_bot`, #3021) remain offered on thread Turns regardless
-  of watch connectivity. When a Turn proposes one, K8 runs
-  `checkWatchConfig`, refuses `watch_secret_missing:<name>` for a required
-  `source.secrets` entry that is not `in_worker` (optional rotation
-  `previousSecret` is not required), refuses `watch_push_fanout_limit` when
-  more than `WATCH_PUSH_FANOUT_MAX` (32) non-removed push watches would share
-  one `(sourceId, params)`, and refuses `watch_not_found` for a watch the Bot
-  does not own. For a `do_alarm_pull` source, a create or update is dry-run once
-  on the Worker outside the transaction; the card carries the config, the pull
-  preview (value, data time, whether the condition holds, next check) and the
-  `projectWatchUsage` estimate, while a failed dry run records
-  `watch_dry_run_failed:<code>` (`watch_dry_run_timeout`, `watch_unreachable`
-  without a code) as a rejected action. For a `signed_vendor_push` source, K8
-  skips `/v1/dry-run` without fabricating a reading and builds the card directly
-  with the push endpoint path, verified secret readiness and the usage estimate
-  (`pushWatchCount`). A pause, a resume or a remove gets its
-  card at once. A confirmed card writes the watch row in its settle
-  transaction; the Worker admin write runs through the custody role.
+  (ADR-058 D1, ADR-059 D9). The plugin provides `watch_create`, `watch_update`,
+  `watch_pause`, `watch_resume`, `watch_remove` (draft schemas built from the
+  catalog by `watchBranches` / `watchDraftSchemas`) and `cloudflare_put_secret`
+  through `confirmableForBot` only while the Worker is verified `connected` and
+  the Bot is enabled; non-watch Host confirmable branches (such as `create_bot`,
+  #3021) remain offered regardless of watch connectivity. `validateWatchProposal`
+  runs `checkWatchConfig`, refuses `watch_secret_missing:<name>` for a required
+  `source.secrets` entry not `in_worker` (optional rotation `previousSecret` is
+  not required), refuses `watch_push_fanout_limit` when more than
+  `WATCH_PUSH_FANOUT_MAX` (32) non-removed push watches would share one
+  `(sourceId, params)`, and refuses `watch_not_found` for a watch the Bot does
+  not own. For a `do_alarm_pull` source, `needsPrepare` defers the proposal to
+  `PendingCard` and `prepareCard` runs `/v1/dry-run` once on the verified
+  Worker, persisting the `watch_checks` row with the pull preview and
+  `projectWatchUsage` estimate, or rejecting with `watch_dry_run_failed:<code>`
+  (`watch_dry_run_timeout`, `watch_unreachable`, `watch_upgrade_needed`). For a
+  `signed_vendor_push` source, the plugin skips `/v1/dry-run` without
+  fabricating a reading and builds the card directly with the push endpoint
+  path, verified secret readiness and `pushWatchCount`. A pause, resume or
+  remove stages its card at once. A confirmed card executes the Worker admin
+  write through the custody role and commits `watch_settings` on confirmation.
   `Settings › Connectors › Cloudflare` shows the sign-in state from
   `cf auth whoami` with login (defaulting to `cf auth login --no-browser`
   device-code flow), re-login and sign-out controls, data-source and push
   verification secret custody forms (including optional `previousSecret`
   deletion after rotation), push webhook URLs, usage disclaimer (including the
   100,000 daily Worker request allowance and disconnect/reconnect recovery if a
-  push URL leaks) and the device-wide watch list (no token input);
-  each Bot has its own connector toggle in Bot settings (ADR-059 D14).
-- **Owner changes.** `watchRows(botId?)` and `liveWatches(botId)` read the
-  rows. `setWatchState(watchId, state, ...by)` pauses, resumes or removes a
-  watch without a Turn; the Host then makes the Worker admin write. Removing a watch closes its thread with the
-  ADR-057 D7 disposition; `closeThread` refuses a watch thread with
-  `watch_open` until its watch is removed.
-- **Hits.** `recordWatchHits(bindingId, hits)` is the only entry for inbox
-  hits; the Host calls it with each page and acknowledges the page only after
-  it resolves. K8 keeps a cursor per binding and generation, so a resent hit
-  and a hit of an older generation change nothing; a newer generation starts
-  its own cursor. A hit of a removed, superseded (older version) or unknown
-  watch, or of an inactive Bot, is audited and dropped. Each watch has at most
-  one open hit Turn (`source: 'watch'`, Bot authority, autonomous priority) in
-  its thread: hits join it while it has not been submitted and holds hits of
-  the same version, and otherwise wait for the next one. A waiting hit is
-  checked again before it joins a Turn; once its watch is paused, removed or
-  at another version, or its Bot is inactive, it is audited and dropped. A hit row is dropped when its Turn concludes. The Turn's
-  request is rendered by the Host from the confirmed config, the catalog and
-  the numbers only, with each value's data time and check time in the source
-  zone. A hit Turn offers `reply`, `ask_user`, `open_thread` (spawning a
-  read-only analysis thread inheriting `authority: 'bot'` and the hit Turn's
-  root, counted against the root thread-open budget and Bot active-thread cap)
-  and `status_note`; it omits `continue_thread`, `confirmable_action`, routine actions
-  and `forward_to_thread`. Any external write action in the spawned thread is
-  still gated by the per-tool `ask` confirmation card (ADR-058 D1, ADR-059 D7).
-- **ContextPack.** A Bot Turn gets a `watches` section:
-  the connection, the catalog sources (label, unit, tz, channel, params and
-  secret states) and the Bot's watches with their config (pull watches include
-  `every` and `window`; push watches omit both) and,
-  when the status reports the same version, their run status. The system
-  prompt adds the watch guidance for the connection; a hit Turn gets none.
-- **Status.** An idle watch thread's reason is
-  `{ kind: 'watch', state, health?, lastCheckedAt?, nextCheckAt? }` from the
-  row and the Host's status.
-- **Topology H.** The owner switch export refuses a ledger with a live watch,
-  a pending hit or a pending dry run with `watch_topology_unsupported`.
+  push URL leaks) and the device-wide watch list (no token input); each Bot has
+  its own connector toggle in Bot settings (ADR-059 D14).
+- **Owner changes.** `WatchService.watchRows(botId?)` and
+  `liveWatches(botId?)` read the plugin store. `WatchService.setWatchState`
+  pauses, resumes or removes a watch directly without a Turn (verified Worker
+  write via custody first, then `watch_settings`, tracked via
+  `watch_pending_writes`).
+- **Hits (crash-safe hit-confirm-once & contiguous Worker ack).**
+  `WatchInboxReader` feeds each page into `createWatchHitController.ingestPage`,
+  which in one `watch.sqlite` transaction rejects stale generations and already
+  seen sequences, advances `watch_cursors`, classifies unseen hits (holding
+  hits for watches with an unresolved `watch_pending_writes` row as
+  `awaiting_write` with `turn_committed = 0` so lost custody receipts never
+  drop live hits as `unknown_watch`), groups pending hits per watch, and
+  freezes deterministic `(turn_key, turn_request)` with `turn_committed = 0`.
+  Each watch has at most one open hit Turn on the Host (`isTurnOpen`, ordered
+  by local monotonic `turn_committed_seq`); subsequent hit groups stay queued
+  locally (`turn_committed = 0`) until the open Turn concludes, and are
+  revalidated against current `watch_settings` and Bot liveness before their
+  first Host admission attempt (`turn_attempt_started = 0`), while already
+  attempted groups (`turn_attempt_started = 1`) replay idempotently on crash
+  recovery. For eligible groups, the controller calls
+  `BotCollaboration.input(turn_key, turn_request, { threadId: mainThreadId(botId), authority: 'bot', coalesce: false })`
+  (autonomous priority behind owner input, bypassing input coalescing so every
+  group produces a durable Turn), commits `turn_id` and `turn_committed = 1`,
+  and returns `{ ackThrough }` capped to the highest contiguous sequence whose
+  hits are durably committed or terminally disposed. `WatchInboxReader`
+  advances `POST /v1/inbox/ack` strictly to that contiguous watermark (and
+  flushes later via `ackThrough(through)` once held hits commit), so held or
+  unreconciled hits remain durably on the Worker without stalling other watches.
+  The Turn request is rendered by `watchRequest` from the confirmed config, the
+  catalog and finite numbers/timestamps only. On `main` at `authority: 'bot'`,
+  the Turn can reply, `ask_user`, or `open_thread` (inheriting `authority: 'bot'`
+  and subject to ADR-058 `ask` confirmation cards for any external write).
+- **ContextPack & status.** For enabled Bots, `contextSections(botId)` adds a
+  `watches` section containing the connection, catalog sources and the Bot's
+  watches with run status from `/v1/status`; `extraInstruction(botId)` appends
+  the connection guidance. Run health, last check and next check appear in
+  `Settings › Connectors › Cloudflare` (`WatchService.view()`), not in
+  `bot-collaboration` core `threadStatus`.
+- **Topology H.** Topology H Hosts do not mount the watch plugin; when a
+  desktop Topology L Host exports for Topology H, the Host export refuses while
+  the watch plugin holds live watches, pending hits, pending checks, or pending
+  config writes with `watch_topology_unsupported`.
 
 ### K4 Host reply transaction
 
@@ -3531,8 +3557,7 @@ parallel as `memory-reader` workers:
     `action_result` is recorded without starting a Turn; the thread's session
     moves to the cleanup, so its pin is released and any thread git worktree is
     cleaned up). `main` refuses `closeThread`
-    with `main_thread`, active routine threads refuse with `routine_open` and
-    non-removed watch threads refuse with `watch_open`. `reopenThread(threadId)`
+    with `main_thread` and active routine threads refuse with `routine_open`. `reopenThread(threadId)`
     restores `open` and restarts the idle clock; the next Turn starts a fresh
     session with `sessionReset: 'reopen'` and a `threadDigest` built from the
     Turns the closed thread retained (its last `contextTurnLimit` ended Turns,
@@ -6535,7 +6560,7 @@ never holds the K8 pass ([ADR-058](adr/ADR-0058-external-effect-tools.md) D2, #2
 - A card starts at most once; no exactly-once external effect is claimed. The
   synchronous `connector(id, action, draft, signal)` contract and
   `connectorTimeoutMs` are removed in the local Host and the hosted example.
-- Card run records persist under the current K8 ledger format (`K8_FORMAT = 11`)
+- Card run records persist under the current K8 ledger format (`K8_FORMAT = 12`)
   and hosted example store (`STORE_VERSION = 10`); earlier formats fail closed at
   open with no migrator.
 - The local Host replaces its outcome offer at run time with

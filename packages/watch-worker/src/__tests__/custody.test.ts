@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { WatchAdminPut, WatchConfig } from '@byok-sdk/protocol/watch';
+import type { WatchAdminPut, WatchConfig } from '../contract.js';
 import {
   removeWatch,
   resumeWatchGeneration,

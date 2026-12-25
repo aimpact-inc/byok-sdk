@@ -11,9 +11,12 @@ import type {
 } from '@byok-sdk/client';
 import type { SecretStore } from '@byok-sdk/keys';
 import type { AgentMessageInput, BotCollaboration, BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
+import type { Card, CardStart, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
 import type { ByokServer, DueWake } from '@byok-sdk/server';
+import type { Json } from '@byok-sdk/server/execution-core';
 import { joinHandlers, type MethodHandlers, type MethodTable } from '../bridge/domain.ts';
-import { MAIN_METHODS, type HostMethods, type MainMethod, type HostBridgeEvent } from '../bridge/protocol.ts';
+import type { WatchMethods } from '../bridge/domains/watch.ts';
+import { BridgeError, MAIN_METHODS, type HostMethods, type MainMethod, type HostBridgeEvent } from '../bridge/protocol.ts';
 import { createActivityDomain } from './activity/domain.ts';
 import { createAgentsDomain } from './agents/domain.ts';
 import type { ToolConnections } from './tools/connections.ts';
@@ -25,6 +28,7 @@ import { createEffectsDomain } from './effects/domain.ts';
 import { createConnectDomain, type ConnectOptions } from './connect/domain.ts';
 import type { RemoteBridgeHost } from './connect/remote-bridge.ts';
 import type { RemoteOnboardingService } from './connect/remote-onboarding.ts';
+import type { WatchSubject } from './conversation/card-types.ts';
 import type { DraftUpdate } from './conversation/view.ts';
 import { createUsageDomain } from './usage/domain.ts';
 import { createBrowserDomain } from './browser/domain.ts';
@@ -60,11 +64,9 @@ import { NotionService } from './notion/service.ts';
 import { createWechatDomain } from './wechat/domain.ts';
 import { WechatService } from './wechat/service.ts';
 import type { OutlookToolsetHandlers } from './outlook/service.ts';
-import { createWatchDomain } from './watch/domain.ts';
-import type { WatchService } from './watch/service.ts';
 import type { EffectsService } from './effects/service.ts';
 import { createK8Domain } from './k8/domain.ts';
-import type { ConfirmableExtension } from './k8/conversation.ts';
+import type { CardPort, ConfirmableExtension } from './k8/conversation.ts';
 import { ProviderProfiles } from './keys/catalog.ts';
 import { createKeysDomain } from './keys/domain.ts';
 import { keysDbPath } from './keys/launcher.ts';
@@ -135,6 +137,89 @@ export class LateNextPrompt {
     if (this.#apply === undefined) throw new Error('Next-message switch is not bound yet');
     return this.#apply(enabled);
   }
+}
+
+/** Structural Cloudflare CLI readiness passed to optional plugins and daemon offers without coupling core composition to `src/watch/*`. */
+export interface HostCloudflareCliProvisioning {
+  readonly state:
+    | { readonly status: 'ready'; readonly installation: { readonly binDir: string; readonly skillId: string; readonly skillDir: string } }
+    | { readonly status: 'idle' | 'installing' | 'unavailable' | 'failed'; readonly installation?: undefined };
+  readonly settled?: Promise<void>;
+}
+
+/** Narrow composable watch plugin port (`R5`): keeps `compose.ts` and `domains.ts` free of `@byok-sdk/watch-worker` and `host/watch/*`. */
+export interface HostWatchPlugin {
+  prepare(input: {
+    readonly enabledBots: () => readonly string[];
+    readonly openCards?: () => readonly { readonly id: string; readonly botId: string; readonly action: string; readonly draft: unknown }[];
+  }): Promise<void>;
+  bind(port: {
+    startBotTurn(input: { readonly botId: string; readonly key: string; readonly request: string; readonly authority: 'bot' }): Promise<string>;
+    isBotActive(botId: string): boolean;
+    isTurnOpen?(turnId: string): boolean;
+    mainThreadId(botId: string): string;
+    enabledBots?(): readonly string[];
+    openCards?(): readonly { readonly id: string; readonly botId: string; readonly action: string; readonly draft: unknown }[];
+    classifyPermanentRefusal?(error: unknown): 'superseded' | 'removed' | 'paused' | 'unknown_watch' | 'bot_inactive' | undefined;
+    offerChanged(): Promise<void>;
+  }): Promise<void>;
+  connected(): boolean;
+  confirmable(botId: string): readonly ConfirmableSpec[];
+  contextSection(botId: string): Readonly<Record<string, Json>> | undefined;
+  guidance(botId?: string): string | undefined;
+  validateDraft(
+    action: string,
+    draft: Json,
+    botId?: string,
+    openCards?: readonly { readonly id: string; readonly botId: string; readonly action: string; readonly draft: Json }[],
+  ): string | undefined;
+  needsPrepare(action: string, draft: Json): boolean;
+  prepareCard(pending: PendingCard, signal: AbortSignal): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>;
+  connector(port: CardPort): (card: CardStart, signal: AbortSignal) => boolean;
+  previewCard(card: Card): WatchSubject | undefined;
+  hasHitTurn(turnId: string): boolean;
+  drainPendingHits(): void;
+  standingRuleActions(): readonly string[];
+  liveWatches(botId?: string): readonly unknown[];
+  view(): { readonly connection: { readonly state: 'none' | 'interrupted' | 'connected' | 'upgrade_needed' } };
+  credentialsChanged(): Promise<void>;
+  switchExportRefusal(): string | undefined;
+  createDomain(): Promise<HostDomain<WatchMethods>>;
+  close(): Promise<void>;
+}
+
+/** Optional factory passed via `HostCompositionOptions.watchPlugin` to compose Cloudflare price watches. */
+export type HostWatchPluginFactory = (input: {
+  readonly hostStorageRoot: string;
+  readonly changed: () => void;
+  readonly onEvent?: (event: HostBridgeEvent) => void;
+  readonly cloudflareCli?: HostCloudflareCliProvisioning;
+}) => Promise<HostWatchPlugin>;
+
+function noWatchDomain(): Promise<HostDomain<WatchMethods>> {
+  const unavailable = (): never => {
+    throw new BridgeError('invalid_params', 'watch_unavailable: this build ships no watch Worker template');
+  };
+  return Promise.resolve({
+    handlers: {
+      'watch.view': params => {
+        if (params != null) throw new BridgeError('invalid_params', 'watch.view takes no params');
+        return null;
+      },
+      'watch.refresh': unavailable,
+      'watch.login': unavailable,
+      'watch.cancelLogin': unavailable,
+      'watch.logout': unavailable,
+      'watch.connect': unavailable,
+      'watch.putSecret': unavailable,
+      'watch.deleteSecret': unavailable,
+      'watch.rotateInboxKey': unavailable,
+      'watch.upgradeTemplate': unavailable,
+      'watch.restoreWatches': unavailable,
+      'watch.disconnect': unavailable,
+      'watch.setState': unavailable,
+    },
+  });
 }
 
 /** What a domain composes from: the running Host and the layout and daemon configuration it runs with. */
@@ -221,8 +306,8 @@ export interface HostContext {
   readonly plugins: PluginsService;
   /** The external operations (ADR-058): the k8 domain binds K8 and the store to them, the effects domain serves their views. */
   readonly effects: EffectsService;
-  /** Watches (ADR-059), when this build ships a watch Worker template: the k8 domain binds K8 to them, the watch domain serves them. */
-  readonly watches?: WatchService;
+  /** Watches (ADR-059), when this build composes the watch plugin: the k8 domain binds K8 to them, the watch domain serves them. */
+  readonly watches?: HostWatchPlugin;
   readonly google?: GoogleConnection;
   readonly drive?: DriveArtifacts;
   readonly microsoft?: MicrosoftConnection;
@@ -369,7 +454,7 @@ export async function composeDomains(
       providers: new LateProviders(),
       conversationPrepare: new LateConversationPrepare(),
       nextPrompt: new LateNextPrompt(),
-      standingRules: new StandingRulesService(store, host.changed),
+      standingRules: new StandingRulesService(store, host.changed, host.watches?.standingRuleActions()),
     };
     const open = async <M extends MethodTable<M>>(create: (context: HostContext) => Promise<HostDomain<M>>) => {
       const domain = await create(context);
@@ -383,7 +468,7 @@ export async function composeDomains(
       await open(createSettingsDomain),
       await open(createKeysDomain),
       await open(createEffectsDomain),
-      await open(createWatchDomain),
+      await open(ctx => ctx.watches ? ctx.watches.createDomain() : noWatchDomain()),
       await open(createGoogleDomain),
       await open(createDriveDomain),
       await open(createMicrosoftDomain),

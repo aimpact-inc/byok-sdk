@@ -1,4 +1,4 @@
-import { WATCH_DIGEST, type WatchRouteError, type WatchRouteErrorCode } from '@byok-sdk/protocol/watch';
+import { WATCH_DIGEST, type WatchRouteError, type WatchRouteErrorCode } from '../contract.js';
 import { WATCH_BINDING_ID, WATCH_HUB_BINDING, WATCH_SECRETS, WATCH_VARS } from '../env.js';
 import type { DurableObjectNamespace, WatchWorkerEnv } from './cf-types.js';
 

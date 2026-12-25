@@ -26,6 +26,8 @@ export interface HostSwitchContext {
   readonly topology: (deviceId: string) => DeviceTopology;
   readonly cancelOneTurn: (id: string) => Promise<unknown>;
   readonly process: () => Promise<void>;
+  /** Optional plugin-neutral admission check called before sealing a switch export (`R4`). */
+  readonly checkExportForSwitch?: () => string | undefined;
 }
 
 export function freezeDeviceForSwitch(
@@ -81,6 +83,10 @@ export function exportDomainForSwitch(
   const dump = ctx.ledger.dumpForSwitch();
   const job = Object.values(dump.body.outbox).find(row => row.kind === 'host-job');
   if (job) throw new SwitchExportError('open_work', `Switch export source: Host job ${job.occurrenceKey} is pending; let it run first`);
+  const externalRefusal = ctx.checkExportForSwitch?.();
+  if (externalRefusal !== undefined) {
+    throw new SwitchExportError('open_work', `Switch export source: ${externalRefusal}`);
+  }
   const document = sealSwitchExport(switchContent(dump, ctx.ledger.tenant, header));
   ctx.ledger.transaction(s => {
     stateOf(s.application).switchExport = { digest: document.manifest.digest, exportedAt, devices: document.devices.map(device => ({ ...device })) };

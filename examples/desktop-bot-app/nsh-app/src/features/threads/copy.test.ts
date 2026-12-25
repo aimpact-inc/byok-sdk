@@ -30,14 +30,6 @@ test("the status line adds the reason, else the note, and pending approvals as a
   })).toBe("Waiting · After memory tidying, 1 ahead · 2 approvals pending");
 });
 
-test("a watch thread reads K8's health first, then its next check (ADR-059 D7)", () => {
-  const idle = { status: "idle", approvals: [] } as const;
-  expect(statusLine({ ...idle, reason: { kind: "watch", state: "paused" } })).toBe("Idle · Watch paused");
-  expect(statusLine({ ...idle, reason: { kind: "watch", state: "active", health: "source_error", nextCheckAt: 0 } }))
-    .toBe("Idle · Source error");
-  expect(statusLine({ ...idle, reason: { kind: "watch", state: "active" } })).toBe("Idle · Watching");
-});
-
 test("a failed, approval-waiting, out-of-quota or queued-for-capacity thread says why in plain words (#2856)", () => {
   const base = { status: "needs_you", approvals: [] } as const;
   expect(statusLine({ ...base, reason: { kind: "failed", turnId: "t1", conclusion: "failed" } })).toBe("Needs you · This didn't finish");

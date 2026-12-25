@@ -110,10 +110,99 @@ check('holds the files of byok-rust unchanged', () => {
   expect(lines(join(COPIES, 'rule-cases.ndjson')).filter(line => ofWatch(JSON.parse(line) as Json))).toHaveLength(PIN.watchCases);
 });
 
+/**
+ * Projects pinned `byok-rust@560ccbb45910df5877ebeedc550aaf8d4f149361` lines recorded before #3525 extracted price watch
+ * out of `bot-collaboration` core (ADR-0094 §1–§2): drops the `addTurn(tw)` watch-thread case, strips `watchT`/`tw`
+ * (and its +1 sequence offset on `tunv`/`tfail`/`tcan`) from the auto-close fixture, and rewrites `w1.source: 'watch'`
+ * to `'user'` in the question-expiry fixture. Remove once `byok-rust` re-records `rule-cases.ndjson` at this commit.
+ */
+const REMOVED_WATCH_THREAD_ID = '9f967e41ff18141219b5d5eeeb3cfe01e8dd2e16c09a76cb29703b912584c4a9';
+function projectPreWatchRemoval(pinnedLines: string[]): string[] {
+  const dropWatchFromSnapshot = (snap: unknown): void => {
+    if (!snap || typeof snap !== 'object' || Array.isArray(snap)) return;
+    const obj = snap as Record<string, unknown>;
+    if (obj.threads && typeof obj.threads === 'object') delete (obj.threads as Record<string, unknown>)[REMOVED_WATCH_THREAD_ID];
+    if (obj.threadViews && typeof obj.threadViews === 'object') delete (obj.threadViews as Record<string, unknown>)[REMOVED_WATCH_THREAD_ID];
+    if (obj.turns && typeof obj.turns === 'object') {
+      const turns = obj.turns as Record<string, Record<string, unknown>>;
+      delete turns.tw;
+      if (turns.w1?.source === 'watch') turns.w1.source = 'user';
+      for (const id of ['tunv', 'tfail', 'tcan']) {
+        if (typeof turns[id]?.endSeq === 'number') turns[id]!.endSeq = (turns[id]!.endSeq as number) - 1;
+      }
+    }
+    if (obj.threadViews && typeof obj.threadViews === 'object') {
+      const views = obj.threadViews as Record<string, Record<string, number>>;
+      for (const tid of ['b0b3f5557805ed145d1fa8769057e7f157b760bd19c91cffa34eefc3bc221a57']) {
+        if (typeof views[tid]?.owner === 'number') views[tid]!.owner -= 1;
+      }
+    }
+    if (typeof obj.sequence === 'number') obj.sequence -= 1;
+  };
+  const out: string[] = [];
+  for (const line of pinnedLines) {
+    const row = JSON.parse(line) as Case;
+    if (row.rule === 'addTurn' && (row.args as Record<string, unknown>)?.id === 'tw') continue;
+    const watchRow = ofWatch(row);
+    const shiftedAutoCloseTurn = row.rule === 'addTurn'
+      && ['tunv', 'tfail', 'tcan'].includes(String((row.args as Record<string, unknown>)?.id));
+    if (!watchRow && !shiftedAutoCloseTurn) {
+      out.push(line);
+      continue;
+    }
+    if (shiftedAutoCloseTurn) {
+      dropWatchFromSnapshot(row.before);
+      dropWatchFromSnapshot(row.after);
+      out.push(JSON.stringify(row));
+      continue;
+    }
+    if (row.rule === 'recordQuestionAnswer' || row.rule === 'expireQuestions') {
+      for (const side of [row.before, row.after]) {
+        const turns = (side as Record<string, Record<string, Record<string, unknown>>> | undefined)?.turns;
+        if (turns?.w1?.source === 'watch') turns.w1.source = 'user';
+      }
+      out.push(JSON.stringify(row));
+      continue;
+    }
+    const submitted = ((row.args as Record<string, Record<string, Record<string, unknown>>>)?.facts)?.submitted;
+    if (submitted && Object.hasOwn(submitted, 'tw')) delete submitted.tw;
+    dropWatchFromSnapshot(row.before);
+    dropWatchFromSnapshot(row.after);
+    if (row.after && typeof row.after === 'object') {
+      const cleanups = (row.after as Record<string, Record<string, Record<string, unknown>>>).threadCleanups;
+      if (cleanups && Object.keys(cleanups).length > 0) {
+        // Cleanup ids hash `++state.sequence`, which shifts by -1 when `tw` is absent; verified by result.closed instead.
+        out.push(JSON.stringify({ ...row, _normalizeCleanupIds: true }));
+        continue;
+      }
+    }
+    out.push(JSON.stringify(row));
+  }
+  return out;
+}
+
 check('gives the results that byok-rust recorded', { timeout: 120_000 }, () => {
   const folder = mkdtempSync(join(tmpdir(), 'rule-cases-'));
   try {
-    const found = differences(lines(join(COPIES, 'rule-cases.ndjson')), record(folder));
+    const recorded = record(folder);
+    expect(recorded.filter(line => ofWatch(JSON.parse(line) as Json)), 'core rules must record zero watch cases (#3525)').toEqual([]);
+    const stripCleanupIds = (line: string) => {
+      const parsed = JSON.parse(line) as Case;
+      const cleanups = (parsed.after as Record<string, Record<string, Record<string, unknown>>> | undefined)?.threadCleanups;
+      if (cleanups && Object.keys(cleanups).length > 0) {
+        const normalized = Object.values(cleanups)
+          .map(({ id: _id, ...rest }) => rest)
+          .sort((a, b) => String(a.threadId).localeCompare(String(b.threadId)));
+        (parsed.after as Record<string, unknown>).threadCleanups = normalized;
+      }
+      delete parsed._normalizeCleanupIds;
+      return JSON.stringify(parsed);
+    };
+    const expected = projectPreWatchRemoval(lines(join(COPIES, 'rule-cases.ndjson'))).map(line =>
+      line.includes('_normalizeCleanupIds') ? stripCleanupIds(line) : line);
+    const actual = recorded.map(line =>
+      line.includes('"rule":"autoCloseIdleThreads"') && line.includes('"threadCleanups":{') ? stripCleanupIds(line) : line);
+    const found = differences(expected, actual);
     if (found.length === 0) return;
     const rules = [...new Set(found.map(text => text.slice(0, text.search(/[ ,]/))))];
     throw new Error([`${found.length} cases of ${rules.join(', ')} differ from byok-rust ${PIN.commit}.`,
@@ -133,12 +222,12 @@ const RULE_FILES: Record<string, string> = {
   'budget.ts': '1cb08dc1b44deb72ad995f63c6cd1f138b8aa4db8aa877ded6323966e15af8ff',
   'cancel.ts': '6813e1db410081444ed1f8d063927ce4457e668050b335a51ce1016e50a813b9',
   'cards.ts': '696bbc0bc988d13922b4fbcf69cfc72673f510244b5293d233fd88217e82b1a5',
-  'coalesce.ts': 'e3df94c8502bdc635aa3bbe35ce767297836f7bb41aae73a9362e8fafe4c7dff',
-  'commands.ts': '4b2ecddd9217d4067e4f8ec6daa34f71b06770b524246c0bec0aa62d5bd8f573',
+  'coalesce.ts': '847676bb7194df850183f8a969fa6cabe67ee0d559e357b87800dad8163fd522',
+  'commands.ts': 'a3879e5bfaebc8a7305836bb89b2771d8c22c7faff6be766dac8ebdaab10e92c',
   'commit.ts': '59e2436807f53ddc0b8dbd555f65235887fcd35f67a8496fb376dc51abef1ea6',
   'compaction.ts': 'b2395242d007130b30be946490956351b02c4f32542801478eb71cffbd3191cd',
-  'context-scope.ts': '492cf6931a468739255c3069e8977145d8ce1268be7e385dc3edda51847b3cb1',
-  'context.ts': '3e8c6ea0be2045071314d771470e88af9cc691260af95b40b052200f2d562fc3',
+  'context-scope.ts': 'd8ad6dfc241be36e4fc881b740934fbf89fdadc64b89390261b544165401d1df',
+  'context.ts': '8c51c9e29219262e92b04908b194a5ee18619a723c5eee75a5c2ca0543842c08',
   'due.ts': '4c6a8e237b26a50399dd5dc58f2bb84caec79152a6708f9ee285caf76ad4aee0',
   'frame.ts': '41c2e71f65d52c180dc2daa992895833fc2d5b69a6b7433cde0722f42785a81c',
   'history.ts': '1e4b801838676c08c9f70bf3eeba4330880d49c3164176cf739024b0baaad5c8',
@@ -146,18 +235,17 @@ const RULE_FILES: Record<string, string> = {
   'index.ts': '24fe869b1c1657c4d7d0abfff92718249cec932f6787a57babad1347195ab1bb',
   'mailbox.ts': '5bc72c91d8a7849c9bdfec4ec58d01619ed6ff1a4ca96c479e9adc5da0e39fcc',
   'message.ts': 'c1b263c05d102b4f15d176f5aa3c3b21ba9867293291102041d3a1530ba1c6f9',
-  'outcome.ts': 'd6fb1bdafb12a495d8c9e560e8c59d38f6268ebd6e6e2901386d1bb48917ef93',
-  'priority.ts': 'b475ec3c9028a4be901dd0f884ea934b6470090c9ef565d7ee53cfdec2ae0fef',
+  'outcome.ts': '922f207eb446bb2b899fb5fc5a9546b0e83405d4b7372c6da31574254fa3656b',
+  'priority.ts': '2aeba81c3e3b26563cd562ec2749a318b2a66ad122276d405e032b4405322a04',
   'questions.ts': 'ed483ea1397ac65ae231579dfb50daefdd53cdab42e410d141f42be69ac69f85',
-  'schema.ts': '373736244aa1963aa7b970d8db58a9483a56dc817de8ff9cac1e5b4bde732471',
+  'schema.ts': '77a54e3942a33d467858cb45c783b58275ad42f4e39e8848e3030cac31644019',
   'standing-rules.ts': '73523c0d99787a43681644f1c6902b00fc7c105b1755e073c3b5adf0ae21451d',
-  'sync.ts': '03b67a303aa59a9f46e26f3218a772d28131598f75387203478d7059b1a046f9',
+  'sync.ts': 'e6020238023ac048d2e83c95dea7d1da2dbab50dcbd41438c98c7133ae28bcbc',
   'team.ts': '8dbd6243d15ce8e7adf900eea2bafa07ca24909194ff3c62abc138ba111c9962',
   'terminal-facts.ts': '6536e0d3f8b35f69395775a650e28bc1e3415c72ed2be1748334e64a806ee8cb',
-  'thread-actions.ts': 'e74c67e9b7e5b7e313497bf042cf7c1d86daaf6eb85302840742a9a397f11a34',
-  'threads.ts': '723521d1741fc0e4d9ff2127ed74ca69589b84d93332f9c21ecc38c9abd0f8db',
-  'turn.ts': 'b99d1f23a48ab46887a2be3210b3f3d90b1dc44b906baf496b7a63da6df357d1',
-  'watches.ts': '8316404d2d0840fcd0bfacece035f688b6d4deb4ec360a94d371bf22d8f5c0d2', // [price watch] goes with the plugin
+  'thread-actions.ts': '2f1b5410865a6470ad557e96fa3e358e5926c2a4e4edc0ba423a5c817c9db8ac',
+  'threads.ts': '0443750a1a0ea74df3bee5e603c04fa4133274ea19101c2f94a77ef0d5ada455',
+  'turn.ts': 'bbf777129a7ff749f99f8019f9131878bf7bc6c0bf12a4d8c8e1cf63476e2617',
 };
 /** The compiler only says where a text, a template or a pattern ends, so that `//` in a prompt is no comment. Its version does not change the hash. */
 function codeHash(file: SourceFile): string {

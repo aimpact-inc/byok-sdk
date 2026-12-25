@@ -2,14 +2,13 @@ import { createHash } from 'node:crypto';
 import {
   BotCollaboration, botLedgerOptions, TeamModeError, teamSnapshot as checkTeamSnapshot,
   type AgentMessageInput, type BotExecutionTemplate, type BotOptions, type BotRuntimeAccess, type MessageServer,
-  type ProviderConfiguration, type RoutineSummary, type TeamSnapshot, type WatchOptions,
+  type ProviderConfiguration, type RoutineSummary, type TeamSnapshot,
 } from '@byok-sdk/bot-collaboration';
 import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, SwitchExportedError, ThreadError, turnForIntent, turnIntentKey, type Autonomy, type Card, type CardStart,
-  type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
+  type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer, type PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
 import { personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
 import { BOT_ACTIVE_THREADS_MAX, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
-import { WATCH_ACTIONS } from '@byok-sdk/protocol/watch';
 import { todoProgress, type ByokServer, type DueWake } from '@byok-sdk/server';
 import { HostLedger, taskId as k4TaskId, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
@@ -30,7 +29,6 @@ import { declineReasonOf } from '../threads/project.ts';
 import type { TurnUsageSink } from '../usage/types.ts';
 import type { ResolvedToolApproval, TaskOwner } from '../task-links.ts';
 import type { BotProfile, HiddenRootKind, InputEntry, Roster, TurnExecutionFacts, TurnProjection, WidgetActionSubmission, WidgetCaller } from '../store/types.ts';
-import { CLOUDFLARE_PUT_SECRET } from '../watch/service.ts';
 
 /** K8's side of a card connector (watch and Cloudflare cards), bound after K8 exists. */
 export interface CardPort {
@@ -124,8 +122,12 @@ export const RESERVED_CONFIRMABLE_ACTIONS: ReadonlySet<string> = new Set([
   INSTALL_PLUGIN_ACTION,
   REMOTE_SETUP_ACTION,
   PROPOSE_RULE_ACTION,
-  CLOUDFLARE_PUT_SECRET,
-  ...WATCH_ACTIONS,
+  'cloudflare_put_secret',
+  'watch_create',
+  'watch_update',
+  'watch_pause',
+  'watch_resume',
+  'watch_remove',
 ]);
 
 /** Reserved extension namespace prefixes that product confirmable extensions may never claim (#3214, #3217). */
@@ -296,13 +298,29 @@ export function validateConfirmableExtensions(
   return specs;
 }
 
-/** The Host's own watches add to K8: its `watches` option, the Host's own Cloudflare branches, and their connector. */
+/** The watch plugin's narrow composition surface into `Conversation`: per-Bot context, per-Bot guidance, per-Bot confirmable branches, async dry-run, and card connector. */
 export interface ConversationWatches {
-  readonly options: WatchOptions;
-  /** While connected, K8 adds its `watch_*` branches and the Host adds its Cloudflare branches (ADR-059 D9). */
+  /** While connected, the watch plugin adds its `watch_*` and Cloudflare branches for enabled Bots (ADR-059 D9/D14). */
   connected(): boolean;
-  /** The Host's own branches beside K8's watch branches (`cloudflare_put_secret`). */
-  confirmable(): readonly ConfirmableSpec[];
+  /** Per-Bot confirmable branches (`watch_*` scoped to `botId`'s own watches + `cloudflare_put_secret`). */
+  confirmable(botId: string): readonly ConfirmableSpec[];
+  /** Optional per-Bot `ContextPack.watches` section (omitted for disabled Bots, ADR-059 D14). */
+  contextSection?(botId: string): Readonly<Record<string, Json>> | undefined;
+  /** Optional per-Bot dynamic watch prompt guidance (omitted for disabled Bots, ADR-059 D9/D14). */
+  extraInstruction?(botId: string): string | undefined;
+  /** Optional synchronous pre-staging draft validator for watch/Cloudflare cards. */
+  validateDraft?(
+    action: string,
+    draft: Json,
+    botId?: string,
+    openCards?: readonly { readonly id: string; readonly botId: string; readonly action: string; readonly draft: Json }[],
+  ): string | undefined;
+  /** Optional predicate selecting drafts that require async pre-staging checks (e.g. pull `/v1/dry-run`). */
+  needsPrepare?(action: string, draft: Json, botId: string): boolean;
+  /** Optional async pre-staging check run outside the ledger transaction before staging a card. */
+  prepareCard?(card: PendingCard, signal: AbortSignal): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>;
+  /** Optional Switch Export admission refusal when plugin-owned watch state blocks Topology L -> H export (`R4`). */
+  switchExportRefusal?(): string | undefined;
   /** Takes over a watch or Cloudflare card and returns true; returns false for any other card. */
   connector(port: CardPort): (card: CardStart, signal: AbortSignal) => boolean;
 }
@@ -336,13 +354,16 @@ function teamSnapshot(roster: Roster, filter?: Pick<ConversationOptions, 'isTool
  * K8's `watch_*` branches and the Host's Cloudflare branches still join only while watches are connected (ADR-059 D9).
  * Browser and desktop tools run as MCP tools on reader Turns (ADR-058 D1).
  */
-export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watches' | 'remoteOnboarding' | 'confirmableExtensions'>): OutcomeOffer {
-  const watching = options.watches?.connected() === true;
+export function hostOffer(
+  options: Pick<ConversationOptions, 'timeZones' | 'watches' | 'remoteOnboarding' | 'confirmableExtensions'>,
+  botId?: string,
+): OutcomeOffer {
+  const watching = botId !== undefined && options.watches?.connected() === true;
   const confirmable: ConfirmableSpec[] = [
     CREATE_BOT_BRANCH,
     INSTALL_PLUGIN_BRANCH,
     ...(options.remoteOnboarding === undefined ? [] : [REMOTE_SETUP_BRANCH]),
-    ...(watching ? options.watches!.confirmable() : []),
+    ...(watching ? options.watches!.confirmable(botId) : []),
     ...validateConfirmableExtensions(options.confirmableExtensions),
   ];
   return { actions: { turn: [...TURN_ACTIONS] }, confirmable, timeZones: options.timeZones };
@@ -399,6 +420,13 @@ export class Conversation {
         team: 'external', dreaming: options.dreaming,
         outcome: offer,
         draftChoices: options.draftChoices,
+        ...(options.watches ? {
+          confirmableForBot: (botId: string, base: readonly ConfirmableSpec[]) =>
+            options.watches!.connected() ? [...base, ...options.watches!.confirmable(botId)] : base,
+          ...(options.watches.contextSection ? { contextSections: (botId: string) => options.watches!.contextSection!(botId) } : {}),
+          ...(options.watches.extraInstruction ? { extraInstruction: (botId: string) => options.watches!.extraInstruction!(botId) } : {}),
+          ...(options.watches.switchExportRefusal ? { checkExportForSwitch: () => options.watches!.switchExportRefusal!() } : {}),
+        } : {}),
         matchStandingRule: (botId, action) => rules.match(botId, action),
         connector: (() => {
           const port: CardPort = {
@@ -446,7 +474,9 @@ export class Conversation {
               }
               throw new Error(`This Host has no connector for ${card.action}`);
             },
-            validateDraft: (action, draft) => {
+            validateDraft: (action, draft, botId, openCards) => {
+              const watchRefusal = options.watches?.validateDraft?.(action, draft, botId, openCards);
+              if (watchRefusal !== undefined) return watchRefusal;
               const entry = extensionByAction.get(action);
               if (entry === undefined) return undefined;
               if (!isPlainSchemaObject(draft)) {
@@ -460,9 +490,14 @@ export class Conversation {
               }
               return entry.extension.validateDraft?.(action, draft);
             },
+            ...(options.watches?.needsPrepare ? {
+              needsPrepare: (action: string, draft: Json, botId: string) => options.watches!.needsPrepare!(action, draft, botId),
+            } : {}),
+            ...(options.watches?.prepareCard ? {
+              prepareCard: (card: PendingCard, signal: AbortSignal) => options.watches!.prepareCard!(card, signal),
+            } : {}),
           } satisfies BotOptions['connector'];
         })(),
-        ...(options.watches ? { watches: options.watches.options } : {}),
         history: input => bound().history(input),
         onOutbox: signal => bound().settle(signal),
         ...(options.now ? { now: options.now } : {}),

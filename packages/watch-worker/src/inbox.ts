@@ -5,10 +5,10 @@
  * and on every reconnect, until a page comes back empty.
  *
  * Invariants:
- * - **Commit, then ack.** `commit(hits)` is the Host's K8 write transaction
- *   (`recordWatchHits`, ADR-059 D13). `POST /v1/inbox/ack` is sent only after
- *   it resolves; a lost ack makes the Worker resend, and K8 dedupes on
- *   `(bindingId, generation, seq)`, so a resend is a no-op (D6).
+ * - **Commit, then ack.** `commit(hits)` persists unseen hits in the plugin store
+ *   and commits their Bot turn(s) locally before resolving. `POST /v1/inbox/ack`
+ *   is sent only after it resolves; a lost ack makes the Worker resend, and the
+ *   plugin store dedupes on `(bindingId, generation, seq)`, so a resend is a no-op (D6).
  * - **One data path.** The doorbell only says `{ latestSeq }`; hits are read
  *   only from `/v1/inbox` (D6).
  * - **One generation.** A page naming another binding or generation than the
@@ -31,7 +31,7 @@ import {
   type WatchDryRunResult,
   type WatchInboxHit,
   type WatchStatus,
-} from '@byok-sdk/protocol/watch';
+} from './contract.js';
 import { WATCH_BINDING_ID } from './env.js';
 import { inboxTransport, WatchInboxError } from './host/inbox-http.js';
 import { KEY_SHAPE, randomKey, sha256Hex, workerOrigin } from './host/keys.js';
@@ -73,8 +73,13 @@ export interface WebSocketLike {
 export interface WatchInboxReaderOptions {
   readonly binding: WatchInboxBinding;
   readonly inboxKey: string;
-  /** The Host's K8 write transaction for one page. The page is acked only after it resolves. */
-  commit(hits: readonly WatchInboxHit[]): Promise<void>;
+  /**
+   * Persists one inbox page and commits its turns locally. May return `{ ackThrough }` to
+   * cap `POST /v1/inbox/ack` at the highest contiguous sequence whose hits have durable Host
+   * Turns or terminal dispositions (leaving later held hits unacknowledged on the Worker).
+   * Returning `void` acknowledges through the last hit in `hits`.
+   */
+  commit(hits: readonly WatchInboxHit[]): Promise<void | { readonly ackThrough: number }>;
   readonly fetch?: typeof fetch;
   /**
    * Opens `wss://<worker>/v1/doorbell` with the given headers. Required by
@@ -88,6 +93,8 @@ export interface WatchInboxReaderOptions {
   readonly onError?: (error: unknown) => void;
   /** Every validated `/v1/status`. */
   readonly onStatus?: (status: WatchStatus, connection: WatchConnection) => void;
+  /** Called after `POST /v1/inbox/ack` confirms deletion through `through`. */
+  readonly onAck?: (through: number) => void;
 }
 
 export interface WatchInboxReader {
@@ -97,6 +104,8 @@ export interface WatchInboxReader {
   stop(): Promise<void>;
   /** Reads pages until one is empty; resolves with the number of hits committed. Concurrent calls share one run. */
   drain(): Promise<number>;
+  /** Advances the Worker ack high-water mark after previously held hits commit locally (ADR-059 D6/D8). */
+  ackThrough(through: number): Promise<void>;
   status(): Promise<{ status: WatchStatus; connection: WatchConnection }>;
   /** One fetch and one evaluation on the Worker, nothing stored (D9). Refused unless `connected` (D5). */
   dryRun(config: WatchConfig): Promise<WatchDryRunResult>;
@@ -110,9 +119,9 @@ export const WATCH_DOORBELL_BACKOFF_MAX_MS = 300_000;
 /**
  * The reader of one binding generation. Its cursor lives in memory and starts
  * at 0 in every process: the inbox holds only unacked hits, so the first page
- * of a fresh reader is exactly what K8 has not acknowledged, and anything K8
- * already holds dedupes (D6). A template upgrade makes a new binding record and
- * therefore a new reader (D5 step 4).
+ * of a fresh reader is exactly what the Host has not acknowledged, and anything
+ * the plugin store already holds dedupes (D6). A template upgrade makes a new
+ * binding record and therefore a new reader (D5 step 4).
  */
 export function createWatchInboxReader(options: WatchInboxReaderOptions): WatchInboxReader {
   const { binding, inboxKey, commit } = options;
@@ -126,8 +135,10 @@ export function createWatchInboxReader(options: WatchInboxReaderOptions): WatchI
   const schedule = options.setTimeout ?? ((callback, ms) => globalThis.setTimeout(callback, ms));
   const cancel = options.clearTimeout ?? ((handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>));
 
-  /** Highest seq committed by this reader. */
-  let cursor = 0;
+  /** Highest seq fetched and handed to `commit` by this reader. */
+  let readCursor = 0;
+  /** Highest contiguous seq eligible for Worker ack. */
+  let ackCursor = 0;
   /** Highest seq the Worker confirmed deleted. */
   let acked = 0;
   let running: Promise<number> | null = null;
@@ -140,10 +151,12 @@ export function createWatchInboxReader(options: WatchInboxReaderOptions): WatchI
   }
 
   async function ack(): Promise<void> {
-    const through = cursor;
+    const through = ackCursor;
+    if (through <= 0 || through <= acked) return;
     try {
       const result = parseWatchInboxAckResult(await http.post(WATCH_ROUTES.ack, { through }));
       acked = Math.max(acked, result.through);
+      options.onAck?.(result.through);
     } catch (error) {
       // The commit stands; the next ack covers these seqs (D6).
       report(error);
@@ -153,17 +166,38 @@ export function createWatchInboxReader(options: WatchInboxReaderOptions): WatchI
   async function pass(): Promise<number> {
     let committed = 0;
     for (;;) {
-      const page = parseWatchInboxPage(await http.get(`${WATCH_ROUTES.inbox}?after=${cursor}`), cursor);
+      const page = parseWatchInboxPage(await http.get(`${WATCH_ROUTES.inbox}?after=${readCursor}`), readCursor);
       sameBinding(page.bindingId, page.generation, 'inbox page');
       if (page.hits.length === 0) {
-        if (acked < cursor) await ack();
+        if (acked < ackCursor) await ack();
         return committed;
       }
-      await commit(page.hits);
-      cursor = page.hits[page.hits.length - 1]!.seq;
+      const pageFirstSeq = page.hits[0]!.seq;
+      if (readCursor === 0 && pageFirstSeq > 1) acked = Math.max(acked, pageFirstSeq - 1);
+      const pageLastSeq = page.hits[page.hits.length - 1]!.seq;
+      const result = await commit(page.hits);
+      readCursor = pageLastSeq;
       committed += page.hits.length;
-      await ack();
+      if (result !== undefined) {
+        const target = result.ackThrough;
+        if (!Number.isSafeInteger(target) || target < 0 || target > pageLastSeq) {
+          throw new RangeError(`commit() returned invalid ackThrough ${String(target)} for page ending at seq ${pageLastSeq}`);
+        }
+        if (target > ackCursor) ackCursor = target;
+      } else {
+        ackCursor = Math.max(ackCursor, pageLastSeq);
+      }
+      if (acked < ackCursor) await ack();
     }
+  }
+
+  async function ackThrough(through: number): Promise<void> {
+    if (!Number.isSafeInteger(through) || through < 0) {
+      throw new RangeError(`ackThrough must be a non-negative safe integer, got ${String(through)}`);
+    }
+    if (through > ackCursor) ackCursor = through;
+    if (acked < ackCursor) await ack();
+    if (acked < ackCursor) retryLater();
   }
 
   function drain(): Promise<number> {
@@ -217,7 +251,7 @@ export function createWatchInboxReader(options: WatchInboxReaderOptions): WatchI
 
   function drainQuietly(): void {
     drain().then(() => {
-      if (acked < cursor) retryLater();
+      if (acked < ackCursor) retryLater();
       else retryFailures = 0;
     }, (error: unknown) => {
       report(error);
@@ -260,7 +294,7 @@ export function createWatchInboxReader(options: WatchInboxReaderOptions): WatchI
       if (socket !== current) return;
       try {
         const { latestSeq } = parseWatchDoorbell(JSON.parse(messageText(event.data)));
-        if (latestSeq > cursor) drainQuietly();
+        if (latestSeq > readCursor) drainQuietly();
       } catch (error) {
         report(error);
       }
@@ -289,7 +323,7 @@ export function createWatchInboxReader(options: WatchInboxReaderOptions): WatchI
     await running?.catch(() => undefined);
   }
 
-  return { start, stop, drain, status, dryRun };
+  return { start, stop, drain, ackThrough, status, dryRun };
 }
 
 function messageText(data: unknown): string {

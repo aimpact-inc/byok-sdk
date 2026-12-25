@@ -92,7 +92,15 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
       expect(isStandingRuleAllowedAction('*')).toBe(false);
       expect(isStandingRuleAllowedAction('remote_setup')).toBe(false);
       expect(isStandingRuleAllowedAction('install_plugin')).toBe(false);
-      expect(STANDING_RULE_ALLOWED_ACTIONS.has('watch_create')).toBe(true);
+      // F4: StandingRulesService core has zero watch coupling; watch actions are allowed only when injected by the watch plugin.
+      expect(STANDING_RULE_ALLOWED_ACTIONS.has('create_bot')).toBe(true);
+      expect(STANDING_RULE_ALLOWED_ACTIONS.has('watch_create')).toBe(false);
+      expect(() => standingRules.add({ botId: 'bot-a', action: 'watch_create' }))
+        .toThrow(/standing_rule_action_not_allowed/);
+      const withWatchRules = new StandingRulesService(store, changed, ['watch_create', 'watch_pause']);
+      expect(withWatchRules.isAllowed('watch_create')).toBe(true);
+      expect(withWatchRules.isAllowed('watch_pause')).toBe(true);
+      expect(withWatchRules.isAllowed('example-renewals/save_local_report')).toBe(false);
       for (const badRemove of [{}, { id: '' }, { id: 'r1', extra: 1 }, 'r1']) {
         await expect(Promise.resolve().then(() => handlers['rules.remove'](badRemove as never))).rejects.toMatchObject({ code: 'invalid_params' });
       }
@@ -132,7 +140,7 @@ describe('standing rules store, service and bridge domain (ADR-0084)', () => {
     try {
       store.saveBot({ id: 'bot-a', name: 'A', role: 'Worker', persona: '', model: 'default' }, () => {});
       const changed = vi.fn();
-      const rules = new StandingRulesService(store, changed);
+      const rules = new StandingRulesService(store, changed, ['watch_create', 'watch_pause']);
 
       let settled: unknown;
       const connector = standingRuleConnector({ rules, changed, closed: () => false }, {
