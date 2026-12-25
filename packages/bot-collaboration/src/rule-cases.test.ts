@@ -134,7 +134,7 @@ const RULE_FILES: Record<string, string> = {
   'cancel.ts': '6813e1db410081444ed1f8d063927ce4457e668050b335a51ce1016e50a813b9',
   'cards.ts': '696bbc0bc988d13922b4fbcf69cfc72673f510244b5293d233fd88217e82b1a5',
   'coalesce.ts': 'e3df94c8502bdc635aa3bbe35ce767297836f7bb41aae73a9362e8fafe4c7dff',
-  'commands.ts': '589942cc0ad76ef0598761b30cbbcb325680bdd4043f267ea565a808d3a57117',
+  'commands.ts': '4b2ecddd9217d4067e4f8ec6daa34f71b06770b524246c0bec0aa62d5bd8f573',
   'commit.ts': '59e2436807f53ddc0b8dbd555f65235887fcd35f67a8496fb376dc51abef1ea6',
   'compaction.ts': 'b2395242d007130b30be946490956351b02c4f32542801478eb71cffbd3191cd',
   'context-scope.ts': '492cf6931a468739255c3069e8977145d8ce1268be7e385dc3edda51847b3cb1',
@@ -155,7 +155,7 @@ const RULE_FILES: Record<string, string> = {
   'team.ts': '8dbd6243d15ce8e7adf900eea2bafa07ca24909194ff3c62abc138ba111c9962',
   'terminal-facts.ts': '6536e0d3f8b35f69395775a650e28bc1e3415c72ed2be1748334e64a806ee8cb',
   'thread-actions.ts': 'e74c67e9b7e5b7e313497bf042cf7c1d86daaf6eb85302840742a9a397f11a34',
-  'threads.ts': '69f8fa9efbcb3b0a998e174038ee42a752d05b69527de2a0187385fd4963509a',
+  'threads.ts': '723521d1741fc0e4d9ff2127ed74ca69589b84d93332f9c21ecc38c9abd0f8db',
   'turn.ts': 'b99d1f23a48ab46887a2be3210b3f3d90b1dc44b906baf496b7a63da6df357d1',
   'watches.ts': '8316404d2d0840fcd0bfacece035f688b6d4deb4ec360a94d371bf22d8f5c0d2', // [price watch] goes with the plugin
 };
