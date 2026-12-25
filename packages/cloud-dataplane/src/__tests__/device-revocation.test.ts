@@ -1030,5 +1030,87 @@ describe('PostgresTaskAttemptStore receipt conflict & settle validation (unit)',
     expect(updateSql).toContain('owner_device_id IS NULL');
     expect(updateSql).toContain('cancel_requested_at IS NULL');
     expect(updateSql).toContain("status IN ('offered', 'cancel_requested')");
+
+    // Dekker barrier: on commit, Postgres settleAttempt deletes drafts both
+    // inside the transaction and again after COMMIT so a racing draft that
+    // committed under READ COMMITTED between the in-tx DELETE and COMMIT cannot
+    // survive settlement; a post-COMMIT delete failure never issues ROLLBACK.
+    const commitSqlLog: string[] = [];
+    let draftDeletes = 0;
+    const commitClient = {
+      async query(sql: string) {
+        commitSqlLog.push(sql);
+        if (sql.startsWith('SELECT') && sql.includes('FROM task')) return { rows: [claimedRow] };
+        if (sql.includes('FROM device_request_receipts')) return { rows: [] };
+        if (sql.includes('INSERT INTO device_request_receipts')) return { rows: [{ key: terminalReceiptKey(taskId) }] };
+        if (sql.includes('FROM object_manifest')) {
+          return {
+            rows: [{
+              tenant_id: TENANT_A,
+              hash: blobHash,
+              byte_size: 80n,
+              content_type: 'application/octet-stream',
+              state: 'committed',
+              ref_count: 0,
+              created_at: '2026-01-01T00:00:00.000Z',
+              updated_at: '2026-01-01T00:00:00.000Z',
+              delete_pending_at: null,
+            }],
+          };
+        }
+        if (sql.includes('INSERT INTO object_reference')) return { rows: [], rowCount: 1 };
+        if (sql.includes('UPDATE task')) return { rows: [settledRow] };
+        if (sql.includes('DELETE FROM agent_message_draft')) {
+          draftDeletes += 1;
+          return { rows: [], rowCount: 0 };
+        }
+        return { rows: [], rowCount: 0 };
+      },
+      release() {},
+    };
+    const commitStore = new PostgresTaskAttemptStore({ connect: async () => commitClient } as unknown as ByokPool, clock, parseCanonicalTerminalReceipt);
+    await expect(commitStore.settleAttempt(TENANT_A, settleInput)).resolves.toMatchObject({
+      decision: 'commit',
+      attempt: { status: 'complete' },
+    });
+    const commitIndex = commitSqlLog.indexOf('COMMIT');
+    const deleteIndices = commitSqlLog
+      .map((sql, index) => (sql.includes('DELETE FROM agent_message_draft') ? index : -1))
+      .filter((index) => index >= 0);
+    expect(draftDeletes).toBe(2);
+    expect(commitIndex).toBeGreaterThan(0);
+    expect(deleteIndices[0]).toBeLessThan(commitIndex);
+    expect(deleteIndices[1]).toBeGreaterThan(commitIndex);
+
+    // Failure on the post-COMMIT sweep must NOT issue ROLLBACK on the committed tx.
+    const postCommitFailLog: string[] = [];
+    let failOnSecondDelete = 0;
+    const postCommitFailClient = {
+      async query(sql: string) {
+        postCommitFailLog.push(sql);
+        if (sql.startsWith('SELECT') && sql.includes('FROM task')) return { rows: [claimedRow] };
+        if (sql.includes('FROM device_request_receipts')) return { rows: [] };
+        if (sql.includes('INSERT INTO device_request_receipts')) return { rows: [{ key: terminalReceiptKey(taskId) }] };
+        if (sql.includes('UPDATE task')) return { rows: [settledRow] };
+        if (sql.includes('DELETE FROM agent_message_draft')) {
+          failOnSecondDelete += 1;
+          if (failOnSecondDelete === 2) throw new Error('post-commit draft sweep fault');
+          return { rows: [], rowCount: 0 };
+        }
+        return { rows: [], rowCount: 0 };
+      },
+      release() {},
+    };
+    const postCommitFailStore = new PostgresTaskAttemptStore(
+      { connect: async () => postCommitFailClient } as unknown as ByokPool,
+      clock,
+      parseCanonicalTerminalReceipt,
+    );
+    await expect(postCommitFailStore.settleAttempt(TENANT_A, {
+      ...settleInput,
+      ciphertextRef: undefined,
+    })).rejects.toThrow('post-commit draft sweep fault');
+    expect(postCommitFailLog).toContain('COMMIT');
+    expect(postCommitFailLog).not.toContain('ROLLBACK');
   });
 });

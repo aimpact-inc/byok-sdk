@@ -856,4 +856,100 @@ describe('inbound lifecycle recovery', () => {
     expect(dedupCalls).toBe(0);
     expect(receiptCalls).toBe(0);
   });
+
+  it('clears a racing agent.message.draft across the settleAttempt commit Dekker barrier', async () => {
+    const harness = createHarness({ agentMessage: { consume: async () => ({ outcome: 'accepted' }) } });
+    const device = await harness.pairDevice(TENANT_A);
+    const stores = storesFor(harness, device.deviceId);
+    const agentRef = { agentId: 'dekker-agent', profileRevision: 'dekker-v1' } as const;
+    await stores.devices.recordCapabilities({
+      harnesses: TEST_HARNESSES,
+      capabilities: [
+        'agent-home-contract',
+        'agent-egress-policy',
+        'agent-egress-reliable-ack',
+        'agent-message-egress',
+        'terminal-projection-selection',
+      ],
+    });
+    const offered = await harness.cloud.enqueueAgentEgressOffer(TENANT_A, device.deviceId, {
+      taskId: 'task-dekker-draft-race',
+      payload: {
+        instruction: 'stream draft while settling',
+        agentRef,
+        session: { mode: 'resume', sessionRef: 'dekker-session' },
+        target: { lane: 'auto' },
+        egressPolicy: {
+          policyRevision: 'dekker-policy',
+          activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 262144 },
+          reliable: { maxPendingEventsPerAgent: 10, maxPendingBytesPerAgent: 4096, maxPendingBytesPerTenant: 8192 },
+          transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
+        },
+        messageEgress: { mode: 'required', contract: 'example.chat.v1', contentType: 'text/markdown', maxBytes: 256 },
+        terminalProjection: { mode: 'none' },
+      },
+      agentMessageContext: { destinationBinding: 'dekker/conversation' },
+    });
+    await expect(
+      handleInboundEnvelope(
+        stores,
+        device.deviceId,
+        createEnvelope('task.claim', { deviceId: device.deviceId, agentRef, executor: EXECUTOR }, { taskId: offered.taskId }),
+      ),
+    ).resolves.toEqual({ outcome: 'accepted' });
+
+    const draftEnvelope = createEnvelope(
+      'agent.message.draft',
+      { agentRef, revision: 1, offset: 0, text: 'stale-racing-draft' },
+      { taskId: offered.taskId },
+    );
+    const terminalEnvelope = createEnvelope(
+      'task.complete',
+      { summary: 'done', sessionRef: 'dekker-session', agentRef, executor: EXECUTOR },
+      { taskId: offered.taskId },
+    );
+
+    // Simulate the Postgres READ COMMITTED window where an in-tx 0-row DELETE
+    // runs before a concurrent `agent.message.draft` applies and completes its
+    // pre-commit receipt check, and the draft lands right as `settleAttempt`
+    // commits: `recordTerminal`'s post-commit Dekker delete must still clear it.
+    let draftInjected = false;
+    const racingStores: TenantStores = {
+      ...stores,
+      tasks: {
+        ...stores.tasks,
+        settleAttempt: async (input) => {
+          const applied = await stores.tasks.settleAttempt(input);
+          if (!draftInjected) {
+            draftInjected = true;
+            await stores.agentMessageDraft.apply({
+              taskId: offered.taskId,
+              deviceId: device.deviceId,
+              agentRef,
+              revision: 1,
+              offset: 0,
+              text: 'stale-racing-draft',
+              maxBytes: 256,
+              now: harness.clock.now().toISOString(),
+            });
+          }
+          return applied;
+        },
+      },
+    };
+    // Pre-verify the draft handler itself works when the terminal is not yet committed.
+    await expect(handleInboundEnvelope(stores, device.deviceId, draftEnvelope)).resolves.toEqual({ outcome: 'accepted' });
+    expect((await harness.cloud.readTaskAgentMessageDraft(TENANT_A, device.deviceId, offered.taskId, agentRef))?.text).toBe('stale-racing-draft');
+
+    await expect(handleInboundEnvelope(racingStores, device.deviceId, terminalEnvelope)).resolves.toEqual({ outcome: 'accepted' });
+    expect(draftInjected).toBe(true);
+    expect(await stores.agentMessageDraft.read(offered.taskId)).toBeUndefined();
+    expect(await harness.cloud.readTaskAgentMessageDraft(TENANT_A, device.deviceId, offered.taskId, agentRef)).toEqual({
+      revision: 0,
+      offset: 0,
+      text: '',
+      byteCount: 0,
+      state: 'discarded',
+    });
+  });
 });

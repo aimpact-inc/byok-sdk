@@ -47,7 +47,7 @@ export function createAgentExecutionsApi({
     validated: AgentExecutionInput | SealedAgentExecutionInput,
   ): Promise<EnqueuedOffer> {
     const { deviceId, payload: requested } = validated;
-    // A task that seals its message needs `consumeSealed` instead; agentMessageOfferWriter checks it.
+    // A task that seals its message needs `consumeSealed` instead; resolveAgentMessageOfferBody checks it.
     const sealsMessage = requested.sealing?.categories.includes('agent-message') === true;
     if (requested.messageEgress !== undefined && !sealsMessage && typeof options.agentMessage?.consume !== 'function') {
       throw new ByokCloudError('agent_message_consumer_missing', 'Agent execution with messageEgress requires a registered Agent message consumer.');

@@ -1128,7 +1128,7 @@ describe('@byok-sdk/cloud/experimental/saas-host (simulated ports)', () => {
     ).toMatchObject({ dispatched: false, refusal: { code: 'task_outcome_conflict' } });
     expect(submitSpy).toHaveBeenCalledTimes(1);
 
-    // DeviceRetiredError (already settled cancelled in cloud) -> RETAINED fail-closed.
+    // DeviceRetiredError (device retired; offer rolled back cleanly) -> RETAINED fail-closed.
     submitSpy.mockClear();
     submitSpy.mockRejectedValueOnce(new DeviceRetiredError('dev-sim', 'device_revoked', { taskId: 'task-retired-err' }));
     await expect(

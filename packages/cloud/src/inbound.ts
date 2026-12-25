@@ -1117,6 +1117,10 @@ async function recordTerminal(
   if (applied.decision === 'corrupt_receipt') return refuse('terminal_receipt_not_canonical');
   if (applied.decision === 'refuse') return refuse(refusalReasonFor(applied.refusal, envelope.type));
   if (applied.decision === 'replay' && applied.redacted === true) return undefined;
+  // Post-commit Dekker barrier paired with `agent.message.draft`'s post-apply
+  // receipt recheck (`T_commit < T_delete_post`), ensuring a racing draft that
+  // committed before `settleAttempt` committed cannot outlive settlement.
+  await stores.agentMessageDraft.delete(taskId);
   if (applied.attempt.cancellation === undefined) {
     await projectTerminalToReview(stores.board, taskId);
   }

@@ -440,14 +440,15 @@ describe.skipIf(SKIP_DATAPLANE)(`task redaction on Postgres — ${SKIP_REASON}`,
     }
   }, 120_000);
 
-  it('releases the reference of a terminal replay that lands while redaction runs (#654 §58a)', async () => {
+  it('does not re-pin the blob of a terminal replay that lands while redaction runs (#654 §58a)', async () => {
     const scope = await createDataplaneScope();
     try {
       await migrate(scope.pool, DEPLOY_SQL);
       const storage = await createObjectStorageScope();
       // The redaction store reads its receipts without a lock right after it
-      // releases the task's references. A replay that runs there passes the
-      // redaction check and adds its reference again.
+      // releases the task's references. With single-commit `settleAttempt`, a
+      // terminal replay does not write a new receipt and never re-pins the blob,
+      // so redaction deletes the object immediately.
       let replay: (() => Promise<void>) | undefined;
       const pool = new Proxy(scope.pool, {
         get(target, property) {
@@ -482,11 +483,10 @@ describe.skipIf(SKIP_DATAPLANE)(`task redaction on Postgres — ${SKIP_REASON}`,
         heldDuringRedaction = (await host.core.objects.get(TENANT_1, hash))?.refCount;
       };
       expect((await host.cloud.redactTasks(TENANT_1, { taskIds: [taskId] })).tasks)
-        .toMatchObject([{ taskId, outcome: 'redacted', counts: { objectsDeleted: 0 } }]);
+        .toMatchObject([{ taskId, outcome: 'redacted', counts: { objectsDeleted: 1 } }]);
       expect(replay).toBeUndefined();
-      expect(heldDuringRedaction).toBe(1);
-      // Nothing names the blob now, so orphan GC can delete it.
-      expect(await host.core.objects.get(TENANT_1, hash)).toMatchObject({ refCount: 0, state: 'committed' });
+      expect(heldDuringRedaction).toBe(0);
+      expect(await host.core.objects.get(TENANT_1, hash)).toMatchObject({ refCount: 0, state: 'deleted' });
     } finally {
       await scope.dispose();
     }

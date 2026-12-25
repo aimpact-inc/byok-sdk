@@ -466,6 +466,7 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
     input: TaskAttemptCommandInput,
   ): Promise<TaskAttemptCommandResult | undefined> {
     const client = await this.#pool.connect();
+    let committed = false;
     try {
       await client.query(BEGIN_OUTBOX_WRITE);
       const selected = await client.query<TaskRow>(
@@ -637,9 +638,20 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
         }
       }
       await client.query('COMMIT');
+      committed = true;
+      if (input.type === 'settle') {
+        // Post-commit Dekker barrier: an in-tx 0-row DELETE takes no gap lock
+        // under READ COMMITTED, so a concurrent `agent.message.draft` that
+        // applied and checked the receipt before COMMIT could survive without
+        // this post-commit sweep (`T_commit < T_delete_post`).
+        await client.query(
+          'DELETE FROM agent_message_draft WHERE tenant_id = $1 AND task_id = $2',
+          [tenant, input.taskId],
+        );
+      }
       return { decision: 'commit', attempt: taskRowToAttempt(updated) };
     } catch (cause) {
-      await client.query('ROLLBACK').catch(() => {});
+      if (!committed) await client.query('ROLLBACK').catch(() => {});
       throw cause;
     } finally {
       client.release();
