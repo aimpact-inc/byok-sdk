@@ -409,8 +409,11 @@ Every task of the daemon runs in an Agent home. Only a run without an `agentRef`
 which a direct user of an adapter can start, keeps the settings of its folder.
 
 A read-only turn (`tools-off` coordinator) is the same in both positions: Claude
-in `default` mode without its write tools, Codex with `approvalPolicy: never` and
-`read-only`. Native interaction opt-in relays questions only, and Claude then uses
+in `default` mode without its write tools, Codex with `approvalPolicy: never`,
+`read-only`, and `features.shell_tool=false` (no shell tool on fresh starts or
+resumes; because Codex reads files through its shell, it cannot read files
+natively in read-only turns, while `read-only` still bounds its other tools).
+Native interaction opt-in relays questions only, and Claude then uses
 `--permission-prompt-tool stdio --permission-mode acceptEdits`. The task's
 `auto | all` decision can only make this stricter: a call that `auto` lets
 through still meets Claude's own rules, unless a person has just approved it.
@@ -1975,7 +1978,8 @@ built-in runtime name does not inherit them.
     `--strict-mcp-config`), ordinary `PiAdapter` (`byok.pi.rpc-launch` v13
     `disableNativeWriteTools: true`, excluding `write`/`edit`/`bash`/`powershell`,
     subagents and user extensions), `CodexAdapter`
-    (`sandbox_mode="read-only"` excluding user MCP servers) and `AgyAdapter` on
+    (`sandbox_mode="read-only"` with `features.shell_tool=false` on fresh starts
+    and resumes, excluding user MCP servers) and `AgyAdapter` on
     macOS (`--gemini-dir <Agent home>/.byok/agy` with `write_file(*)` and
     `command(*)` deny rules) declare `'tools-off'`.
   - `'prompt-only'`: `AgyAdapter` (`agy`) on Linux and Windows declares

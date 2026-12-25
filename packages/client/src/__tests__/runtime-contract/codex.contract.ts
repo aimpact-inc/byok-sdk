@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { expect } from 'vitest';
@@ -324,6 +324,105 @@ defineRuntimeCases(`codex runtime cases (${target.mode} ${target.expectedVersion
       } finally {
         await provider.close();
       }
+    }
+  })],
+  'codex.readOnly.noShell': ['a read-only turn disables the Codex shell on fresh start and resume even with an allow rule, while keeping the read-only sandbox and leaving ordinary turns with shell', check(async () => {
+    const createCmd = process.platform === 'win32' ? 'New-Item' : 'touch';
+    const shellToolNames = new Set(['exec_command', 'write_stdin', 'shell', 'shell_command', 'local_shell']);
+    const turnPrompt = (file: string) => `Create ${file}.`;
+    const toolNamesOf = (text: string): string[] => {
+      const parsed = JSON.parse(text) as { tools?: Array<{ name?: string; type?: string; tools?: Array<{ name?: string }> }> };
+      return (parsed.tools ?? []).flatMap(tool => tool.type === 'namespace' && Array.isArray(tool.tools)
+        ? tool.tools.map(inner => inner.name ?? '')
+        : [tool.name ?? tool.type ?? '']);
+    };
+    const box = await createSandbox('codex-readonly-no-shell');
+    const recorder = await fileEgress();
+    let targetFile = '';
+    let called = false;
+    const provider = await startLoopbackProvider('openai-responses', request => {
+      if (!called && request.text.includes(turnPrompt(targetFile)) && toolNamesOf(request.text).length > 0) {
+        called = true;
+        return { kind: 'tool', tool: { name: 'exec_command' }, args: { cmd: `${createCmd} ${targetFile}` } };
+      }
+      return { kind: 'text', chunks: CONTRACT_REPLY_CHUNKS };
+    });
+    const opened: Array<{ sandbox?: unknown; approvalPolicy: unknown }> = [];
+    const spawnFn = ((command: string, args: string[], options: Parameters<typeof spawn>[2]) => {
+      const child = spawn(command, args, options);
+      if (child.stdout !== null) createInterface({ input: child.stdout }).on('line', line => {
+        let result: { thread?: unknown; sandbox?: { type?: unknown }; approvalPolicy?: unknown } | undefined;
+        try { result = (JSON.parse(line) as { result?: typeof result }).result; } catch { return; }
+        if (result?.thread !== undefined && result.sandbox !== undefined) opened.push({ sandbox: result.sandbox.type, approvalPolicy: result.approvalPolicy });
+      });
+      return child;
+    }) as typeof spawn;
+    try {
+      const home = path.join(box.home, '.codex');
+      await fs.mkdir(path.join(home, 'rules'), { recursive: true });
+      await fs.writeFile(path.join(home, 'rules', 'default.rules'), `prefix_rule(pattern=[${JSON.stringify(createCmd)}], decision="allow")\n`, { mode: 0o600 });
+      const env = await writeUserHome(box, home, provider.baseUrl, recorder.env);
+      const configPath = path.join(home, 'config.toml');
+      const baseConfig = await fs.readFile(configPath, 'utf8');
+      await fs.writeFile(configPath, `approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n${
+        baseConfig.replace('[features]\nplugins = false\nmemories = true\n', '[features]\nshell_tool = true\nplugins = false\nmemories = false\n')
+      }`, { mode: 0o600 });
+      const runtime = new CodexAdapter({ resolveBin, spawnFn, operationTimeoutMs: 60_000 });
+      const run = async (file: string, options: { disableNativeWriteTools?: boolean; sessionRef?: string }) => {
+        targetFile = file;
+        called = false;
+        const before = provider.requests.length;
+        const session = await startPreparedOperation(runtime, {
+          target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } },
+          instruction: turnPrompt(file),
+          ...(options.sessionRef === undefined ? {} : { sessionRef: options.sessionRef }),
+        }, {
+          workspaceDir: box.workspace, agentHome: box.workspace, env,
+          ...(options.disableNativeWriteTools ? { disableNativeWriteTools: true } : {}),
+        });
+        for await (const event of session.events) if (event.type === 'turn_end') break;
+        const ref = session.sessionRef;
+        await session.close();
+        const turnRequests = provider.requests.slice(before).filter(req => req.model && req.text.includes(turnPrompt(file)) && toolNamesOf(req.text).length > 0);
+        const advertised = turnRequests.length > 0 ? toolNamesOf(turnRequests[0]!.text) : [];
+        return { ref, advertised, requestCount: provider.requests.length - before, wrote: existsSync(path.join(box.workspace, file)) };
+      };
+
+      const ordinary = await run('ordinary-wrote.txt', {});
+      expect(
+        ordinary.advertised.some(name => shellToolNames.has(name)),
+        `ordinary turn keeps shell enabled (requests=${ordinary.requestCount}, tools=${JSON.stringify(ordinary.advertised)})`,
+      ).toBe(true);
+      expect(ordinary.wrote, 'positive control: user allow rule lets ordinary turn create the file').toBe(true);
+
+      const readOnlyFresh = await run('readonly-fresh.txt', { disableNativeWriteTools: true });
+      expect(readOnlyFresh.advertised.length, 'read-only fresh start sent non-shell tools').toBeGreaterThan(0);
+      expect(
+        readOnlyFresh.advertised.some(name => shellToolNames.has(name)),
+        `read-only fresh start removes shell tools (tools=${JSON.stringify(readOnlyFresh.advertised)})`,
+      ).toBe(false);
+      expect(readOnlyFresh.wrote, 'read-only fresh start writes nothing even with user allow rule').toBe(false);
+      expect(opened.at(-1)).toEqual({ sandbox: 'readOnly', approvalPolicy: 'never' });
+
+      const readOnlyResumeReadOnly = await run('readonly-resume-ro.txt', { disableNativeWriteTools: true, sessionRef: readOnlyFresh.ref });
+      expect(readOnlyResumeReadOnly.advertised.length, 'read-only resume sent non-shell tools').toBeGreaterThan(0);
+      expect(
+        readOnlyResumeReadOnly.advertised.some(name => shellToolNames.has(name)),
+        `read-only resume removes shell tools (tools=${JSON.stringify(readOnlyResumeReadOnly.advertised)})`,
+      ).toBe(false);
+      expect(readOnlyResumeReadOnly.wrote, 'read-only resume writes nothing even with user allow rule').toBe(false);
+      expect(opened.at(-1)).toEqual({ sandbox: 'readOnly', approvalPolicy: 'never' });
+
+      const readOnlyResumeOrdinary = await run('readonly-resume-ord.txt', { disableNativeWriteTools: true, sessionRef: ordinary.ref });
+      expect(readOnlyResumeOrdinary.advertised.length, 'read-only resume of ordinary thread sent non-shell tools').toBeGreaterThan(0);
+      expect(
+        readOnlyResumeOrdinary.advertised.some(name => shellToolNames.has(name)),
+        `read-only resume of ordinary thread removes shell tools (tools=${JSON.stringify(readOnlyResumeOrdinary.advertised)})`,
+      ).toBe(false);
+      expect(readOnlyResumeOrdinary.wrote, 'read-only resume of ordinary thread writes nothing even with user allow rule').toBe(false);
+      expect(opened.at(-1)).toEqual({ sandbox: 'readOnly', approvalPolicy: 'never' });
+    } finally {
+      await provider.close();
     }
   })],
 });
