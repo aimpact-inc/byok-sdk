@@ -180,6 +180,95 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
     expect(decline.payload).toMatchObject({ code: 'runtime_unavailable', retryable: true, runtimeUnavailable: { cause: 'none_available' } });
   });
 
+  it('declines an auto offer requiring skills as a non-retryable capability mismatch when only an installed consent-withheld skill-less runtime is present', async () => {
+    const skillDir = await tmpDir('byok-selection-skill-');
+    try {
+      const skillPath = path.join(skillDir, 'SKILL.md');
+      await fs.writeFile(skillPath, '---\nname: review-skill\ndescription: Review code\n---\nbody\n');
+      const grok = new StubRuntimeAdapter('grok', { kind: 'available' });
+      Object.defineProperty(grok, 'descriptor', {
+        value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }),
+      });
+      const claude = new StubRuntimeAdapter('claude', { kind: 'not-found' }, { steer: false, resume: false, approvalInteractive: false, skills: true });
+      await setup([grok, claude], { skills: { 'review-skill': { path: skillPath } } });
+      await server.waitFor(envelope => envelope.type === 'conn.hello');
+      const taskId = 'auto-skills-withheld-skillless';
+      server.send(createEnvelope('task.offer', {
+        target: { lane: 'auto' },
+        requiredSkills: ['review-skill'],
+        agentRef: freshTestAgentRef(),
+        instruction: 'x',
+        ...FRESH_OFFER,
+      }, { taskId, seq: server.nextSeq() }));
+      const decline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === taskId);
+      expect(decline.payload).toMatchObject({ reason: 'no available runtime on this device can project required skills', retryable: false });
+      expect(decline.payload).not.toHaveProperty('runtimeUnavailable');
+      expect(decline.payload).not.toHaveProperty('code');
+    } finally {
+      await daemon?.stop();
+      daemon = undefined;
+      await fs.rm(skillDir, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves not_installed and version_blocked declines on explicit offers when runWithoutAsking is off', async () => {
+    const grok = new StubRuntimeAdapter('grok', { kind: 'not-found' });
+    Object.defineProperty(grok, 'descriptor', {
+      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }),
+    });
+    const detect = vi.spyOn(grok, 'detect');
+    await setup([grok]);
+    await server.waitFor(envelope => envelope.type === 'conn.hello');
+
+    const missingId = 'explicit-withheld-missing';
+    server.send(createEnvelope('task.offer', {
+      target: { lane: 'harness', harnessId: 'grok', selection: { mode: 'device-default' } },
+      agentRef: freshTestAgentRef(),
+      instruction: 'x',
+      ...FRESH_OFFER,
+    }, { taskId: missingId, seq: server.nextSeq() }));
+    const missingDecline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === missingId);
+    expect(missingDecline.payload).toMatchObject({
+      code: 'runtime_unavailable',
+      retryable: true,
+      runtimeUnavailable: { cause: 'not_installed' },
+    });
+
+    detect.mockResolvedValue({
+      kind: 'available',
+      version: 'grok 0.0.1',
+      versionVerdict: { state: 'block', minimumVersion: '1.0.0', matched: '0.0.' },
+    });
+    const blockedId = 'explicit-withheld-version-blocked';
+    server.send(createEnvelope('task.offer', {
+      target: { lane: 'harness', harnessId: 'grok', selection: { mode: 'device-default' } },
+      agentRef: freshTestAgentRef(),
+      instruction: 'x',
+      ...FRESH_OFFER,
+    }, { taskId: blockedId, seq: server.nextSeq() }));
+    const blockedDecline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === blockedId);
+    expect(blockedDecline.payload).toMatchObject({
+      code: 'runtime_unavailable',
+      retryable: false,
+      runtimeUnavailable: { cause: 'version_blocked' },
+    });
+
+    detect.mockResolvedValue({ kind: 'available' });
+    const consentId = 'explicit-withheld-available';
+    server.send(createEnvelope('task.offer', {
+      target: { lane: 'harness', harnessId: 'grok', selection: { mode: 'device-default' } },
+      agentRef: freshTestAgentRef(),
+      instruction: 'x',
+      ...FRESH_OFFER,
+    }, { taskId: consentId, seq: server.nextSeq() }));
+    const consentDecline = await server.waitFor(envelope => envelope.type === 'task.decline' && envelope.task_id === consentId);
+    expect(consentDecline.payload).toMatchObject({
+      code: 'tool_authorization_unsupported',
+      retryable: false,
+    });
+    expect(consentDecline.payload).not.toHaveProperty('runtimeUnavailable');
+  });
+
   it.each(['invalid_request', 'model_unavailable'] as const)('forwards adapter rejection %s before claiming', async code => {
     const adapter = new StubRuntimeAdapter('pi');
     vi.spyOn(adapter, 'prepare').mockResolvedValue({ kind: 'reject', code, reason: 'selection refused', retryable: false });

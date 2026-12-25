@@ -21,13 +21,13 @@ import { abortableSleep } from '../../util/timer-delay.js';
 const HARNESS_SCAN_INTERVAL_MS = 60_000;
 const RUN_WITHOUT_ASKING_WATCH_INTERVAL_MS = 250;
 
-function applyHarnessInventory(scope: DaemonScope): void {
-  const { config, daemonState } = scope;
+function applyHarnessInventory(scope: DaemonScope, runWithoutAsking: boolean): boolean {
+  const { daemonState } = scope;
   const connection = daemonState.connection;
-  if (connection === undefined) return;
+  if (connection === undefined) return false;
   const { harnesses, runtimeUnavailable } = projectHarnessInventory(
     daemonState.detectedRuntimeScan,
-    presentRunWithoutAsking(config.runWithoutAsking),
+    runWithoutAsking,
   );
   daemonState.detectedHarnessFacts = harnesses;
   daemonState.detectedRuntimeUnavailable = runtimeUnavailable;
@@ -36,6 +36,7 @@ function applyHarnessInventory(scope: DaemonScope): void {
   const accountsChanged = scope.setHelloCapability(RUNTIME_ACCOUNTS_CAPABILITY, harnesses.some(({ capabilities }) => capabilities.accounts === true));
   const inventoryChanged = connection.updateHarnessInventory(harnesses, runtimeUnavailable);
   if ((imagesChanged || tierChanged || accountsChanged) && !inventoryChanged) connection.refreshHello();
+  return true;
 }
 
 async function refreshHarnessInventory(scope: DaemonScope, signal: AbortSignal): Promise<void> {
@@ -44,7 +45,7 @@ async function refreshHarnessInventory(scope: DaemonScope, signal: AbortSignal):
     await abortableSleep(HARNESS_SCAN_INTERVAL_MS, signal);
     if (signal.aborted) return;
     try {
-      const scan = await detectRuntimes(adapters, config.runtimeAllowlist, signal, presentRunWithoutAsking(config.runWithoutAsking));
+      const scan = await detectRuntimes(adapters, config.runtimeAllowlist, signal);
       if (signal.aborted) return;
       const environment = serviceEnvironmentStatus();
       if (environment.source !== daemonState.resolvedEnvironment.source) {
@@ -59,7 +60,7 @@ async function refreshHarnessInventory(scope: DaemonScope, signal: AbortSignal):
         return Object.freeze({ ...observation, ...(versionChange === undefined ? {} : { versionChange }) });
       });
       daemonState.detectedRuntimeScan = scan.scanned;
-      applyHarnessInventory(scope);
+      applyHarnessInventory(scope, presentRunWithoutAsking(config.runWithoutAsking));
     } catch {
       if (!signal.aborted) console.warn('[byok/client] executor inventory scan failed');
     }
@@ -75,9 +76,8 @@ async function watchRunWithoutAsking(scope: DaemonScope, initial: boolean, signa
   let last = initial;
   while (!signal.aborted) {
     const next = presentRunWithoutAsking(config.runWithoutAsking);
-    if (next !== last) {
+    if (next !== last && applyHarnessInventory(scope, next)) {
       last = next;
-      applyHarnessInventory(scope);
     }
     await abortableSleep(RUN_WITHOUT_ASKING_WATCH_INTERVAL_MS, signal);
   }

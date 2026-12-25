@@ -543,6 +543,7 @@ export async function pickAdapter(
     }
     const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);
     const unmet = unmetRequirements(descriptor, requirements);
+    const isWithheld = withheld(descriptor);
 
     const harness = advertised.find(harness => harness.id === requestedRuntime);
     if ((harness?.capabilities.selectionModes ?? descriptor.selectionModes).includes(target.selection.mode)
@@ -550,10 +551,9 @@ export async function pickAdapter(
         || harnessSelectionNeedsModel(target.selection, descriptor.defaultModelModes))) {
       return { ok: false, code: 'invalid_request', reason: 'the requested harness selection requires a model ID', retryable: false };
     }
-    if (withheld(descriptor) && descriptorSupportsTarget(descriptor, target) && unmet.length === 0) {
-      return withheldRuntime(requestedRuntime);
-    }
-    if (harness === undefined || !harnessSupportsTarget(harness, target) || !descriptorSupportsTarget(descriptor, target)) {
+    if ((!isWithheld && harness === undefined)
+      || (harness !== undefined && !harnessSupportsTarget(harness, target))
+      || !descriptorSupportsTarget(descriptor, target)) {
       const requested = target.serviceTier === undefined ? 'selection or effort' : 'selection or service tier';
       return { ok: false, reason: `runtime "${requestedRuntime}" has no advertised support for the requested ${requested}`, retryable: false };
     }
@@ -594,15 +594,17 @@ export async function pickAdapter(
         runtimeUnavailable,
       };
     }
+    if (isWithheld) return withheldRuntime(requestedRuntime);
     if (!this['deps'].advertisedHarnesses().some(harness => harnessSupportsTarget(harness, target))) {
       return { ok: false, reason: `runtime "${requestedRuntime}" is no longer advertised for this target`, retryable: true };
     }
     return { ok: true, adapter, detected, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
   }
 
-  const eligible = this['deps'].adapters.filter(({ descriptor }) =>
-    (allowlist === undefined || allowlist.includes(descriptor.id)) && descriptorSupportsTarget(descriptor, target)
-    && advertised.some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target)));
+  const allowlistedTargetAdapters = this['deps'].adapters.filter(({ descriptor }) =>
+    (allowlist === undefined || allowlist.includes(descriptor.id)) && descriptorSupportsTarget(descriptor, target));
+  const eligible = allowlistedTargetAdapters.filter(({ descriptor }) =>
+    advertised.some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target)));
   const skillCapable = requirements.skills ? eligible.filter(({ descriptor }) => descriptor.capabilities.skills === true) : eligible;
   // M5 batch-3: product decision — pi is the FALLBACK runtime, not the
   // default. Ordered independently of `deps.adapters`'s own construction
@@ -613,14 +615,10 @@ export async function pickAdapter(
   // candidate can meet is a capability mismatch, not runtime unavailability
   // (#1103 §3.2), so it keeps the free-text decline without a typed cause.
   let capabilityEligible = 0;
-  let withheldId: string | undefined;
   for (const adapter of candidates) {
     const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);
     if (unmetRequirements(descriptor, requirements).length > 0) continue;
-    if (withheld(descriptor)) {
-      withheldId ??= descriptor.id;
-      continue;
-    }
+    if (withheld(descriptor)) continue;
     capabilityEligible += 1;
     const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
     // Auto selection skips a blocked candidate and keeps the candidate order.
@@ -628,26 +626,41 @@ export async function pickAdapter(
       || !this['deps'].advertisedHarnesses().some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target))) continue;
     return { ok: true, adapter, detected, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
   }
-  if (capabilityEligible === 0 && withheldId !== undefined) return withheldRuntime(withheldId);
+  const probedWithheld = new Map<RuntimeAdapter, Awaited<ReturnType<typeof observeAdmissionDetection>>>();
+  const probeWithheldAvailable = async (adapter: RuntimeAdapter): Promise<boolean> => {
+    let detected = probedWithheld.get(adapter);
+    if (detected === undefined) {
+      detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
+      probedWithheld.set(adapter, detected);
+    }
+    return detected.kind === 'available' && detected.versionVerdict?.state !== 'block';
+  };
   if (capabilityEligible === 0) {
     const withheldCandidates = orderByPreference(
-      this['deps'].adapters.filter(({ descriptor }) =>
-        (allowlist === undefined || allowlist.includes(descriptor.id))
-        && descriptorSupportsTarget(descriptor, target)
-        && (!requirements.skills || descriptor.capabilities.skills === true)),
+      allowlistedTargetAdapters.filter(({ descriptor }) => !requirements.skills || descriptor.capabilities.skills === true),
       this['deps'].runtimePreference ?? DEFAULT_RUNTIME_PREFERENCE,
     );
     for (const adapter of withheldCandidates) {
       const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);
       if (unmetRequirements(descriptor, requirements).length > 0 || !withheld(descriptor)) continue;
-      const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
-      if (detected.kind === 'available' && detected.versionVerdict?.state !== 'block') {
+      if (await probeWithheldAvailable(adapter)) {
         return withheldRuntime(descriptor.id);
       }
     }
   }
   const phrases = (Object.keys(requirementPhrases) as (keyof RuntimeRequirements)[]).filter((key) => requirements[key]).map((key) => requirementPhrases[key]);
-  const capabilityMismatch = phrases.length > 0 && eligible.length > 0 && capabilityEligible === 0;
+  let hasEligibleRuntime = eligible.some(({ descriptor }) => !withheld(descriptor));
+  if (!hasEligibleRuntime && phrases.length > 0 && capabilityEligible === 0) {
+    for (const adapter of allowlistedTargetAdapters) {
+      const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);
+      if (!withheld(descriptor)) continue;
+      if (await probeWithheldAvailable(adapter)) {
+        hasEligibleRuntime = true;
+        break;
+      }
+    }
+  }
+  const capabilityMismatch = phrases.length > 0 && hasEligibleRuntime && capabilityEligible === 0;
   return {
     ok: false,
     reason: phrases.length > 0

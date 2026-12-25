@@ -582,6 +582,72 @@ describe('daemon presence wiring against the real @byok-sdk/cloud', () => {
       ]);
     }, { timeout: 5_000 });
   }, 20000);
+
+  it('recovers presence after a transient runWithoutAsking callback error without double-reading a transition (#3563)', async () => {
+    cloud = await startRealCloud({
+      productId: 'test-product',
+      longPollHoldMs: 200,
+      mailboxFallbackMs: 20,
+      presenceTtlMs: 90_000,
+      presenceMinimumIntervalMs: 20,
+    });
+    const grok = new StubRuntimeAdapter('grok');
+    Object.defineProperty(grok, 'descriptor', {
+      value: freezeRuntimeAdapterDescriptor({ ...new GrokAdapter().descriptor, platforms: [process.platform] }),
+    });
+
+    // Armed after startup presence settles: `true -> throw -> true`.
+    // A double-read on the first `true` would consume `throw` during projection,
+    // leaving `last = true` with Grok stranded in `needs_user_consent`.
+    let armed = false;
+    const sequence: Array<'true' | 'throw'> = ['true', 'throw', 'true'];
+    let consumed = 0;
+    const storeDir = await tmpDir('byok-presence-consent-transient-');
+    daemon = createDaemonWithAdapters(
+      {
+        storage: { scratchRoot: testScratchRoot() },
+        localAgentRelease: { version: '0.0.0-test' },
+        productName: 'Consent Transient Test',
+        productId: 'test-product',
+        serverUrl: cloud.url,
+        agentHome: testAgentHomeConfig(),
+        agentEgress: { policy: DEFAULT_AGENT_EGRESS_POLICY },
+        runWithoutAsking: () => {
+          if (!armed) return false;
+          const next = sequence[consumed];
+          if (next !== undefined) consumed += 1;
+          if (next === 'throw') throw new Error('transient consent read error');
+          return true;
+        },
+        storeDir,
+        presence: { intervalMs: 30_000, minimumIntervalMs: 50, ttlMs: 90_000 },
+      },
+      [grok],
+      { longPoll: { retryDelayMs: 20, idleDelayMs: 20 } },
+    );
+    const pairing = await cloud.createPairingCode();
+    await daemon.pair(pairing.code);
+    await daemon.start();
+
+    const handle = cloud;
+    await vi.waitFor(async () => {
+      const hints = await handle.listPresence();
+      expect(hints).toHaveLength(1);
+      expect(hints[0]?.harnesses).toEqual([]);
+      expect(hints[0]?.runtimeUnavailable).toEqual([
+        { id: 'grok', cause: 'needs_user_consent', retryable: false },
+      ]);
+    }, { timeout: 5_000 });
+
+    armed = true;
+    await vi.waitFor(async () => {
+      expect(consumed).toBe(sequence.length);
+      const hints = await handle.listPresence();
+      expect(hints).toHaveLength(1);
+      expect(hints[0]?.harnesses?.map(h => h.id)).toEqual(['grok']);
+      expect(hints[0]?.runtimeUnavailable).toEqual([]);
+    }, { timeout: 5_000 });
+  }, 20000);
 });
 
 /**
