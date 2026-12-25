@@ -389,6 +389,7 @@ export class WatchService {
       return { ok: true };
     } catch (error) {
       const code = error instanceof WatchInboxError ? error.code : errorCode(error);
+      if (code === 'watch_upgrade_needed') await this.#refreshStatus();
       this.#watchStore.putWatchCheck({
         checkId: pending.id,
         botId: pending.botId,
@@ -856,10 +857,18 @@ export class WatchService {
       this.#status = undefined;
       this.#aheadOfRecord = false;
       this.#lastAppliedStatusSeq = ++this.#statusProbeSeq;
-      await this.#probeStatus();
-      const failures = await this.#restore();
-      this.#startReader();
-      await port.offerChanged();
+      let failures: string[] = [];
+      let restoreError: unknown;
+      try {
+        await this.#probeStatus();
+        failures = await this.#restore();
+      } catch (error) {
+        restoreError = error;
+      } finally {
+        this.#startReader();
+        await port.offerChanged();
+      }
+      if (restoreError !== undefined) throw restoreError;
       if (failures.length) throw restoreFailed(failures);
     });
   }
@@ -867,6 +876,7 @@ export class WatchService {
   /** Writes back the ledger watches the current generation's hub still lacks (D5 step 4): the owner's retry. */
   restoreWatches(): Promise<void> {
     return this.#serial(async () => {
+      await this.#refreshStatus();
       const failures = await this.#restore();
       await this.#refreshStatus();
       if (failures.length) throw restoreFailed(failures);
@@ -1154,9 +1164,6 @@ export class WatchService {
       onAck: through => { controller.markAcked(binding.bindingId, binding.generation, through); this.#options.changed(); },
       openDoorbell: this.#options.openDoorbell ?? platformDoorbell,
       onError: error => this.#failed(error),
-      // Internal reader.status() calls (e.g. from dryRun()) update compatibility state only; pending-write
-      // reconciliation runs strictly through snapshot-fenced #applyStatus() calls in #probeStatus/#refreshStatus (R1).
-      onStatus: (status, connection) => { this.#applyObservedStatus(status, connection); },
     });
     this.#reader.start();
     void this.#refreshStatus().catch(() => {});
@@ -1170,20 +1177,6 @@ export class WatchService {
       eligible.set(pw.watchId, { action: pw.action, version: pw.version, targetState: pw.targetState, createdAt: pw.createdAt });
     }
     return { probeSeq, bindingId: binding.bindingId, generation: binding.generation, eligible };
-  }
-
-  #applyObservedStatus(status: WatchStatus, connection: ReaderConnection): void {
-    const binding = this.#binding;
-    if (binding?.state !== 'connected' || binding.bindingId !== status.bindingId || binding.generation !== status.generation) return;
-    const wasConnected = this.connected();
-    const wasFacts = this.facts().connection;
-    this.#status = { status, connection, readAt: this.#now() };
-    this.#aheadOfRecord = false;
-    this.#lastError = undefined;
-    if (this.connected() !== wasConnected || this.facts().connection !== wasFacts) {
-      void this.#port?.offerChanged().catch(error => this.#failed(error));
-    }
-    this.#options.changed();
   }
 
   #applyStatus(status: WatchStatus, connection: ReaderConnection, snap: PendingWriteSnapshot): void {

@@ -2062,6 +2062,134 @@ describe('WatchService', () => {
     expect(world.events.filter(e => e.startsWith('PUT watch'))).toEqual([]);
     await watches2.close();
   });
+
+  it('restarts inbox reader on post-upgrade status failure, blocks out-of-order /v1/status clobbering upgrade_needed, and refreshes before restoreWatches (#484)', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const k8 = fakeK8();
+    const doorbellListeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+    const ringDoorbell = (latestSeq: number) => {
+      for (const fn of doorbellListeners.get('message') ?? []) fn({ data: JSON.stringify({ latestSeq }) });
+    };
+    const realFetch = world.fetch;
+    let failGen2Status = false;
+    let holdFirstStatus = false;
+    let firstStatusHeld!: () => void;
+    let releaseFirstStatus!: () => void;
+    const firstStatusEntered = new Promise<void>(resolve => { firstStatusHeld = resolve; });
+    const firstStatusGate = new Promise<void>(resolve => { releaseFirstStatus = resolve; });
+
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/status') {
+        if (failGen2Status && world.generation === 2) {
+          throw new TypeError('post-deploy status blip');
+        }
+        if (holdFirstStatus) {
+          holdFirstStatus = false;
+          const staleConnectedResponse = await realFetch(input, init);
+          firstStatusHeld();
+          await firstStatusGate;
+          return staleConnectedResponse;
+        }
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const store = watchBindingStore(watchBindingFile(root));
+    const watches = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+      reconcileBackoffMs: 25, changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+      openDoorbell: () => ({
+        addEventListener: (type, listener) => {
+          const list = doorbellListeners.get(type) ?? [];
+          list.push(listener as (event: { data?: unknown }) => void);
+          doorbellListeners.set(type, list);
+        },
+        close: () => { doorbellListeners.clear(); },
+      }),
+    });
+    watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.bind(k8);
+    await watches.connect(ACCOUNT);
+
+    // 1. upgradeTemplate() fails transiently on post-deploy /v1/status -> reader MUST still restart and recover via restoreWatches()!
+    world.digest = 'e'.repeat(64);
+    await watches.refresh();
+    failGen2Status = true;
+    await expect(watches.upgradeTemplate()).rejects.toMatchObject({ code: 'watch_unreachable' });
+    expect(((await store.read()) as ConnectedBinding)).toMatchObject({ generation: 2, restoring: [WATCH_ID] });
+    expect(doorbellListeners.get('message')?.length).toBeGreaterThan(0); // Reader restarted in finally!
+
+    // Complete restoreWatches cleanly now that gen 2 status answers; then verify reader delivers gen 2 hit via doorbell!
+    failGen2Status = false;
+    await watches.restoreWatches();
+    expect(((await store.read()) as ConnectedBinding).restoring).toBeUndefined();
+    world.hit(1, WATCH_ID, 1);
+    ringDoorbell(1);
+    await vi.waitFor(() => expect(world.events).toContain('ack 1'));
+    expect(k8.turns).toHaveLength(1);
+
+    // 2. Stale in-flight /v1/status (probeSeq N, returning 'connected') MUST NOT overwrite newer 'upgrade_needed' (probeSeq N+1)!
+    holdFirstStatus = true;
+    const dummyId = newWatchId('484-dummy');
+    watches.watchStore.putPendingWrite({
+      watchId: dummyId, botId: 'b', action: 'watch_create', version: 1, config: CONFIG, targetState: 'active', createdAt: 1,
+    });
+    watches.drainPendingHits();
+    await firstStatusEntered; // Unserialized status #1 (connected) is now delayed in flight!
+    watches.watchStore.clearPendingWrite(dummyId, { catalog: CATALOG, isBotActive: () => true, now: 2 });
+
+    // Worker switches to mismatched digest and serialized refresh() completes status #2 (upgrade_needed).
+    world.digest = 'e'.repeat(64);
+    await watches.refresh();
+    expect(watches.facts().connection).toBe('upgrade_needed');
+    expect(watches.connected()).toBe(false);
+
+    // Release delayed status #1 ('connected') -> MUST be dropped by sequence fence!
+    releaseFirstStatus();
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(watches.facts().connection).toBe('upgrade_needed');
+    expect(watches.connected()).toBe(false);
+
+    // 3. Cached 'connected' status + pending restoring list -> Worker mismatches -> restoreWatches() refreshes FIRST and refuses!
+    world.digest = await watchTemplateDigest(TEMPLATE.bytes);
+    await watches.refresh();
+    expect(watches.connected()).toBe(true);
+    const current = (await store.read()) as ConnectedBinding;
+    await store.write({ ...current, restoring: [WATCH_ID] });
+    // Re-bind via fresh instance that starts verified 'connected' with cached status, then Worker mismatches before restoreWatches().
+    await watches.close();
+    const watches2 = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+      changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+    });
+    await watches2.prepare({ enabledBots: () => ['b'] });
+    expect(watches2.connected()).toBe(true); // Cached 'connected' from prepare()!
+    // Prevent bind() from auto-restoring immediately so we test explicit restoreWatches() with stale cached 'connected'.
+    await store.write({ ...current, restoring: [WATCH_ID] });
+    await watches2.bind(k8);
+    // Re-seed restoring on binding record after bind's auto-restore finishes, while #status still caches 'connected'.
+    await vi.waitFor(async () => expect(((await store.read()) as ConnectedBinding).restoring).toBeUndefined());
+    await watches2.close();
+
+    // Clean direct test of #484 P2 #3: prepare() caches 'connected', then Worker mismatches, then restoreWatches() runs!
+    await store.write({ ...current, restoring: [WATCH_ID] });
+    const watches3 = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+      changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+    });
+    await watches3.prepare({ enabledBots: () => ['b'] });
+    expect(watches3.connected()).toBe(true);
+    // Flip digest BEFORE bind()/restoreWatches() while #status is cached 'connected'!
+    world.digest = 'e'.repeat(64);
+    world.events.length = 0;
+    // Bind sees #status already defined (cached 'connected' from prepare), then restoreWatches() MUST refresh FIRST!
+    await watches3.bind(k8);
+    await expect(watches3.restoreWatches()).rejects.toMatchObject({ code: 'watch_upgrade_needed' });
+    expect(world.events.filter(e => e.startsWith('PUT watch'))).toEqual([]);
+    expect(((await store.read()) as ConnectedBinding).restoring).toEqual([WATCH_ID]);
+    await watches3.close();
+  });
 });
 
 const runFileAsync = promisify(execFile);
