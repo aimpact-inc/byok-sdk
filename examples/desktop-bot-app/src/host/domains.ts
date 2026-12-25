@@ -31,6 +31,7 @@ import { createBrowserDomain } from './browser/domain.ts';
 import type { UsageOptions } from './usage/types.ts';
 import { createPermissionsDomain, type PermissionsController } from './permissions/domain.ts';
 import type { ProductToolsetPolicy } from './permissions/product-toolsets.ts';
+import type { RunWithoutAskingStore } from './permissions/run-without-asking.ts';
 import type { ToolDecisionStore } from './permissions/tool-rules.ts';
 import type { ProductReservedToolsetSpec } from './permissions/types.ts';
 import type { HeadlessRoutineHostHandle } from './routines/headless-registry.ts';
@@ -157,6 +158,8 @@ export interface HostContext {
   readonly resolveReadOperationEvidence?: (op: HostReadOperationDeclaration) => ReadOperationRuntimeEvidence | undefined;
   readonly mcpToolAuthorizer?: { bind(authorizer: HostMcpToolAuthorizer): void };
   readonly bindHeadlessRoutineHost?: (handle: HeadlessRoutineHostHandle) => void;
+  /** The owner's answer to agents that run without asking: the daemon and K8 read it, `permissions.setRunWithoutAsking` saves it. */
+  readonly runWithoutAsking: RunWithoutAskingStore;
   /** The owner's per-tool decisions every offer reads; `permissions.setToolDecision` replaces them. */
   readonly toolDecisions: ToolDecisionStore;
   readonly sdkHelperHost?: SdkHelperHostConfig;

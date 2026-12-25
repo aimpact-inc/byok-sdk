@@ -26,6 +26,7 @@ import type { NotionService } from '../notion/service.ts';
 import { INSTALL_PLUGIN_ACTION, INSTALL_PLUGIN_BRANCH } from '../plugins/creator-protocol.ts';
 import { standingRuleConnector, StandingRulesService } from '../rules/service.ts';
 import type { HostStore } from '../store/store.ts';
+import { declineReasonOf } from '../threads/project.ts';
 import type { TurnUsageSink } from '../usage/types.ts';
 import type { ResolvedToolApproval, TaskOwner } from '../task-links.ts';
 import type { BotProfile, HiddenRootKind, InputEntry, Roster, TurnExecutionFacts, TurnProjection, WidgetActionSubmission, WidgetCaller } from '../store/types.ts';
@@ -1061,7 +1062,7 @@ export class Conversation {
           this.options.server.tasks.timeline?.(intent.taskId),
         ]);
         const terminal = ledger.executions[intent.taskId]?.terminal?.envelope;
-        const declineReason = terminal?.type === 'task.decline' && terminal.payload.sealed === undefined ? terminal.payload.reason : undefined;
+        const declineReason = declineReasonOf(terminal);
         const hasTerminal = task?.result !== undefined && task.terminalAt !== undefined;
         const progress = timeline === undefined ? undefined : todoProgress(timeline);
         facts = {

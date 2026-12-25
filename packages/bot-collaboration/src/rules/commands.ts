@@ -122,7 +122,9 @@ export function commandBots(state: CommandScopeState, command: Command): string[
   }
 }
 export interface CommandPorts {
-  threadProviders?(botId: string): { readonly providers: readonly string[]; readonly fallback?: ThreadProviderFallback };
+  threadProviders?(botId: string): { readonly providers: readonly string[]; readonly fallback?: ThreadProviderFallback;
+    /** Whether a model waits only for the user of the device to let agents run without asking. */
+    readonly withheld?: (provider: string) => boolean };
   /** The Host clock. A command reads it when it needs a time. */
   now(): number;
   /**
@@ -433,6 +435,9 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       const choice = ports.threadProviders?.(command.botId);
       const available = choice?.providers ?? [];
       if (command.provider !== undefined && !available.includes(command.provider)) {
+        if (choice?.withheld?.(command.provider)) {
+          throw new ThreadError('tool_authorization_unsupported', 'The user on this device does not let agents run without asking');
+        }
         throw new ThreadError('provider_unavailable', 'The selected provider is not available');
       }
       const provider = command.provider ?? available[0];

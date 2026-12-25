@@ -72,6 +72,8 @@ export interface ModelChoice {
   readonly coordinator?: RuntimeAdapterDescriptor['coordinator'];
   /** A `pi:<profile_ref>` entry: its keys profile is the credential, so the runtime's own login state does not apply. */
   readonly keyProfile: boolean;
+  /** The runtime never asks, so it takes no task until the owner lets agents run without asking (`descriptor.onlyWithoutAsking`). */
+  readonly onlyWithoutAsking?: true;
 }
 
 /** The catalog id of the Pi entry pinned to one keys profile. */
@@ -139,6 +141,7 @@ export function executionCatalog(
       resources: descriptor.readerResourceFolders === true,
       ...(descriptor.coordinator === undefined ? {} : { coordinator: descriptor.coordinator }),
       keyProfile: false,
+      ...(descriptor.onlyWithoutAsking === true ? { onlyWithoutAsking: true as const } : {}),
     });
   }
   // ADR-064 D2: each built-in logical model with a route on a composed harness that takes a `subscription` selection is one

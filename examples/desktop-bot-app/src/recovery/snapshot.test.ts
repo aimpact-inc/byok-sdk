@@ -16,7 +16,7 @@ vi.mock('node:fs/promises', async importOriginal => {
   };
 });
 
-const { asideSets, completeSnapshot, restoreSnapshot, snapshotStores } = await import('./stores.ts');
+const { asideSets, completeSnapshot, restoreSnapshot, RUN_WITHOUT_ASKING_FILE, snapshotStores } = await import('./stores.ts');
 const layout = () => ({ storeDir: path.join(root, 'store'), scratchRoot: { path: path.join(root, 'store', 'tmp') }, hostStorageRoot: path.join(root, 'app') });
 
 const write = async (file: string, text: string) => {
@@ -142,6 +142,7 @@ describe('snapshotStores', () => {
   });
 
   it('restores a complete snapshot: the current stores move aside and the snapshots stay', async () => {
+    await write(path.join(root, 'app', 'host', RUN_WITHOUT_ASKING_FILE), 'yes');
     await snapshotStores(layout(), '2.0.0');
     await write(path.join(root, 'store', 'device.json'), 'newer');
     await write(path.join(root, 'app', 'host', 'settings.json'), 'newer');
@@ -151,6 +152,8 @@ describe('snapshotStores', () => {
     expect(await readFile(path.join(root, 'app', 'host', 'settings.json'), 'utf8')).toBe('host');
     expect(await readFile(path.join(root, 'store.aside-s', 'device.json'), 'utf8')).toBe('newer');
     expect(await readFile(path.join(aside, 'settings.json'), 'utf8')).toBe('newer');
+    // A yes from the time of the snapshot does not come back: the app asks again.
+    expect((await readdir(path.join(root, 'app', 'host'))).sort()).toEqual(['settings.json', 'snapshots']);
     expect((await completeSnapshot(layout(), '2.0.0'))?.directory).toBe(path.join(root, 'app', 'host', 'snapshots', '2.0.0'));
   });
 

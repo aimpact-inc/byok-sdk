@@ -35,13 +35,14 @@ import { hostStoreOutlet } from './reports/defaults.ts';
 import type { ReportExtensions } from './reports/extensions.ts';
 import { precheckHostStores } from './precheck.ts';
 import { RESTORE_COMMAND, SNAPSHOT_COMMAND, SNAPSHOT_STATUS_COMMAND, START_FRESH_COMMAND } from '../recovery/protocol.ts';
-import { snapshotStores } from '../recovery/stores.ts';
+import { RUN_WITHOUT_ASKING_FILE, snapshotStores } from '../recovery/stores.ts';
 import { runRestoreCommand, runSnapshotCommand, runSnapshotStatusCommand, runStartFreshCommand, startFresh } from './recovery.ts';
 import { runDesktopHost, superviseHost, type DesktopHostExtensions, type HostArgvRoleContext } from './launch.ts';
 import brand from '../../brand.config.ts';
 import hostExtension from '../../extensions/host.ts';
 import { defaultReportExtensions } from './reports/defaults.ts';
 import { PermissionsDamagedError, readPermissions } from './permissions/domain.ts';
+import { openRunWithoutAsking } from './permissions/run-without-asking.ts';
 import { McpToolsetsController } from './settings/domain.ts';
 import { mcpToolsetsFile } from './settings/mcp-store.ts';
 import { SkillsDamagedError, skillsFile, skillsStore } from './settings/skills-store.ts';
@@ -1084,6 +1085,66 @@ describe('desktop Host composition', () => {
       await host.catch(() => {});
       for (const spy of [adapters, daemon, write, toolsets]) spy.mockRestore();
     }
+  });
+
+  it('holds a task of an agent that never asks while the owner says no, and runs the same message after the yes', { timeout: 60_000 }, async () => {
+    await makeRoot();
+    const runtime = new DesktopResultRuntime();
+    Object.defineProperty(runtime, 'descriptor', { value: { ...runtime.descriptor, onlyWithoutAsking: true } });
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    onTestFinished(() => adapters.mockRestore());
+    const { client, daemon, close } = await openHostBridge(options());
+    try {
+      await daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      await client.call('settings.setProviders', PI_PROVIDER_CONFIG);
+      await client.call('bot.save', { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi', autonomy: 'auto' });
+      expect((await client.call('board.view', { botId: null, threadId: null })).models.find(model => model.id === 'pi')).toMatchObject({ onlyWithoutAsking: true });
+      await expect(client.call('permissions.runWithoutAsking', undefined)).resolves.toBe('unasked');
+      await expect(client.call('permissions.setRunWithoutAsking', { enabled: true })).resolves.toBe('on');
+      const { threadId } = await client.call('thread.open', { requestId: 'consent', botId: 'writer', title: 'Consent', provider: 'pi' });
+
+      await expect(client.call('permissions.setRunWithoutAsking', { enabled: false })).resolves.toBe('off');
+      await expect(client.call('thread.open', { requestId: 'refused', botId: 'writer', title: 'Refused', provider: 'pi' }))
+        .rejects.toMatchObject({ code: 'invalid_params', message: expect.stringMatching(/^tool_authorization_unsupported: /) });
+      const { turnId } = await client.call('thread.send', { actionId: 'consent-1', botId: 'writer', threadId, text: 'Draft a note' });
+      await vi.waitFor(async () => {
+        const { thread } = await client.call('board.view', { botId: 'writer', threadId });
+        expect(thread?.thread).toMatchObject({ status: 'needs_you', reason: { kind: 'blocked', code: 'tool_authorization_unsupported' } });
+        expect(thread?.items.find(item => item.kind === 'working')).toMatchObject({ turnId, blocked: 'tool_authorization_unsupported' });
+      }, { timeout: 10_000 });
+      expect(runtime.starts).toEqual([]);
+
+      await client.call('permissions.setRunWithoutAsking', { enabled: true });
+      await vi.waitFor(() => expect(runtime.starts).toMatchObject([{ withoutAsking: true }]), { timeout: 10_000 });
+      await vi.waitFor(async () => {
+        const { thread } = await client.call('board.view', { botId: 'writer', threadId });
+        expect(thread?.items.filter(item => item.kind === 'working')).toMatchObject([{ turnId, taskId: runtime.starts[0]!.manifest.taskId }]);
+      }, { timeout: 10_000 });
+      await client.call('thread.cancel', { turnId });
+    } finally { await close(); }
+  });
+
+  it('shows why a main chat on an agent that never asks was declined', { timeout: 60_000 }, async () => {
+    await makeRoot();
+    const runtime = new DesktopResultRuntime();
+    Object.defineProperty(runtime, 'descriptor', { value: { ...runtime.descriptor, onlyWithoutAsking: true, coordinator: 'prompt-only' } });
+    const adapters = vi.spyOn(runtimeAdapters, 'createRuntimeAdapters').mockReturnValue([runtime]);
+    onTestFinished(() => adapters.mockRestore());
+    const { client, daemon, close } = await openHostBridge(options());
+    try {
+      await daemon.whenOpen({ signal: AbortSignal.timeout(5000) });
+      await client.call('settings.setProviders', PI_PROVIDER_CONFIG);
+      await client.call('bot.save', { id: 'writer', name: 'Writer', role: 'Writes drafts', persona: 'Short answers.', model: 'pi', autonomy: 'auto' });
+      const threadId = mainThreadId('writer');
+      const { turnId } = await client.call('thread.send', { actionId: 'main-1', botId: 'writer', threadId, text: 'Hello' });
+      await vi.waitFor(async () => {
+        const { thread } = await client.call('board.view', { botId: 'writer', threadId });
+        expect(thread?.items.find(item => item.kind === 'ended')).toMatchObject({
+          end: { turnId, conclusion: 'declined', reason: 'tool_authorization_unsupported' },
+        });
+      }, { timeout: 10_000 });
+      expect(runtime.starts).toEqual([]);
+    } finally { await close(); }
   });
 
   it('dispatches a gateway thread on the catalog default and shows a plain launch refusal', async () => {
@@ -2677,6 +2738,28 @@ describe('ADR-065 Host bridge', () => {
       name: 'HostStoppedError', message: expect.stringContaining('unsupported format'),
     });
     expect(await readFile(file, 'utf8')).toBe(previous);
+  });
+
+  it.each([
+    ['unasked', undefined],
+    ['on', '{"schemaVersion":1,"enabled":true}'],
+    ['off', '{"schemaVersion":1,"enabled":false}'],
+    ['off', '{"schemaVersion":1,"enabled":"yes"}'],
+    ['off', '{"schemaVersion":1,'],
+  ] as const)('reads the answer about agents that run without asking as %s from %s and keeps a new one', async (shown, stored) => {
+    await makeRoot();
+    const host = path.join(root, 'host');
+    await mkdir(host, { recursive: true });
+    if (stored !== undefined) await writeFile(path.join(host, RUN_WITHOUT_ASKING_FILE), stored);
+    const store = await openRunWithoutAsking(root);
+    expect(store.current()).toBe(shown);
+    const saved = vi.fn(() => store.current());
+    store.subscribe(saved);
+    // The last of two quick answers holds, and each one is told after it was saved.
+    await Promise.all([store.set(true), store.set(false)]);
+    expect(saved.mock.results.map(result => result.value)).toEqual(['on', 'off']);
+    expect((await openRunWithoutAsking(root)).current()).toBe('off');
+    expect(await readdir(host)).toEqual([RUN_WITHOUT_ASKING_FILE]);
   });
 
   it('passes product meter rows through and deduplicates concurrent reads', async () => {

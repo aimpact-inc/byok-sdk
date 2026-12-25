@@ -48,6 +48,7 @@ import {
   quotaDue,
   resolveTurnExecution,
   selectThreadProviders,
+  threadWithheld,
   type BotExecutionTemplate,
 } from './providers.js';
 import type { BotOptions, MessageServer } from './host.js';
@@ -335,7 +336,8 @@ export function syncCollaborationLedger(
       anotherAccount: failed => main ? coordinatorAccounts(state, failed.botId, models, runtime, now).length > 0
         : failed.provider !== undefined && boundProvider(failed.botId, failed.provider) !== undefined,
       rootBudget: ctx.rootBudget(),
-    }, candidate => resolveTurnExecution(state, candidate, models, runtime, boundProvider, now)) || materialized;
+    }, candidate => resolveTurnExecution(state, candidate, models, runtime, boundProvider, now,
+      (botId, key) => threadWithheld(state, botId, key, models, runtime, bound))) || materialized;
   }
   // After the Turns of this pass, so a dream queues behind them.
   const dreamed = syncDreams(s, {

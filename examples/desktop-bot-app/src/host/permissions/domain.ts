@@ -18,6 +18,7 @@ const toolName = z.string().min(1).max(128);
 const tools = z.record(z.string().min(3).max(71 + 1 + 257), decision);
 const SCHEMA_VERSION = 3;
 const disk = z.strictObject({ schemaVersion: z.literal(SCHEMA_VERSION), revision: expectedRevision, tools: tools.optional() });
+const setRunWithoutAsking = z.strictObject({ enabled: z.boolean() });
 const setTool = z.strictObject({ expectedRevision, server: toolName, tool: toolName, decision: decision.nullable() });
 export type PermissionsFile = z.infer<typeof disk>;
 
@@ -137,6 +138,11 @@ export async function createPermissionsDomain(context: HostContext): Promise<Hos
     handlers: {
       'permissions.view': () => context.permissionsController.view(),
       'permissions.setToolDecision': raw => context.permissionsController.setToolDecision(params(setTool, raw)),
+      'permissions.runWithoutAsking': () => context.runWithoutAsking.current(),
+      'permissions.setRunWithoutAsking': async raw => {
+        await context.runWithoutAsking.set(params(setRunWithoutAsking, raw).enabled);
+        return context.runWithoutAsking.current();
+      },
     },
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollaborationState } from './model.js';
-import { assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
+import { assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { daemonRuntimeAccess } from './personal-host.js';
 
@@ -114,9 +114,13 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
       return { keys: providers.map(({ key }) => key), fallback };
     };
     expect(select()).toEqual({ keys: ['codex:sol'], fallback: { picked: 'agy:pro', reason: 'unavailable' } });
+    expect(threadWithheld(state, 'bot-1', 'agy:pro', rows, access, () => true)).toBe(true);
+    // Without a model of its own the thread waits for codex, not for the setting.
+    expect(threadWithheld(state, 'bot-1', undefined, rows, access, () => true)).toBe(false);
     // The main chat of agy on macOS denies its own tools, so it stays.
     expect(access.describe('device-1', 'agy')?.coordinator).toBe('tools-off');
     runWithoutAsking = true;
     expect(select()).toEqual({ keys: ['agy:pro'], fallback: undefined });
+    expect(threadWithheld(state, 'bot-1', 'agy:pro', rows, access, () => true)).toBe(false);
   });
 });

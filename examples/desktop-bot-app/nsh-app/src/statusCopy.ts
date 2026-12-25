@@ -74,6 +74,7 @@ const FAILURE_KEYS: Readonly<Record<string, string>> = {
   runtime_exited: "failure.runtime_exited",
   limit_reached: "failure.limit_reached",
   output_schema: "failure.output_schema",
+  tool_authorization_unsupported: "failure.tool_authorization_unsupported",
   unknown: "failure.unknown",
   agent_memory_resident_over_limit: "failure.agent_memory_resident_over_limit",
   agent_memory_resident_multiple_links: "failure.agent_memory_resident_multiple_links",

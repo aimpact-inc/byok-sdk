@@ -17,6 +17,7 @@ import {
 import { ConversationScreen } from "./src/features/conversation/ConversationScreen.tsx";
 import { OnboardingScreen } from "./src/features/onboarding/OnboardingScreen.tsx";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen.tsx";
+import { RunWithoutAskingQuestion } from "./src/features/settings/RunWithoutAsking.tsx";
 import { pageWidth, SettingsTitle } from "./src/features/settings/SettingsLayout.tsx";
 import { Inspector } from "./src/features/shell/Inspector.tsx";
 import { HostStateScreen } from "./src/features/shell/HostStateScreen.tsx";
@@ -476,6 +477,8 @@ export function App() {
           </ResizablePanel>
         </ResizablePanelGroup>
       </If>
+
+      <RunWithoutAskingQuestion shellShown={shellShown()} />
 
       <Toaster
         toasts={notices()}

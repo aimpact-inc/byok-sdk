@@ -1,7 +1,7 @@
 import { describe, expect, open, test } from "nsh/test";
 import type { ConnectView, InboundMcpView } from "../../../../src/bridge/domains/connect.ts";
 import type { UsageView } from "../../../../src/bridge/domains/usage.ts";
-import type { PermissionRulesView } from "../../../../src/bridge/domains/permissions.ts";
+import type { PermissionRulesView, RunWithoutAsking } from "../../../../src/bridge/domains/permissions.ts";
 
 type Call = { method: string; params: any };
 
@@ -87,6 +87,7 @@ interface State {
   connect: () => ConnectView;
   usage?: () => UsageView;
   permissions?: () => PermissionRulesView;
+  models?: readonly Record<string, unknown>[];
   answer?: (method: string, params: any) => unknown;
 }
 
@@ -97,7 +98,7 @@ function shell(calls: Call[], state: State) {
       "ByokShell.call": (method: string, params: any) => {
         calls.push({ method, params });
         if (method === "keys.list") return [];
-        if (method === "board.view") return { bots: [BOT], roles: [], models: [], groups: [], needsYou: 0, busy: false };
+        if (method === "board.view") return { bots: [BOT], roles: [], models: state.models ?? [], groups: [], needsYou: 0, busy: false };
         if (method === "activity.cards") return [];
         if (method === "bot.library") return { botId: params?.botId, threads: [] };
         if (method === "routine.list") return [];
@@ -135,7 +136,8 @@ const sent = (calls: Call[], prefix: string) =>
     call.method.startsWith(prefix)
     && !call.method.endsWith(".view")
     && call.method !== "connect.mcpCallLog"
-    && call.method !== "connect.mobileSetupView",
+    && call.method !== "connect.mobileSetupView"
+    && call.method !== "permissions.runWithoutAsking",
   );
 
 describe("Settings › Connect apps, Usage, Permissions (ADR-065 Slice 4, #2692)", () => {
@@ -528,5 +530,112 @@ describe("Settings › Connect apps, Usage, Permissions (ADR-065 Slice 4, #2692)
       { method: "permissions.setToolDecision", params: { expectedRevision: 0, server: "byok-desktop-browser", tool: "agent_browser_open", decision: "ask" } },
       { method: "permissions.setToolDecision", params: { expectedRevision: 1, server: "byok-desktop-browser", tool: "agent_browser_snapshot", decision: null } },
     ]);
+  });
+
+  /** A Host that keeps the owner's answer about Bots that work without asking; `fails` refuses to save while it is true. */
+  function consentHost(calls: Call[], first: RunWithoutAsking, fails: () => boolean = () => false) {
+    let current = first;
+    return shell(calls, {
+      connect: () => PUBLIC_CONNECT,
+      models: [{ id: "claude", label: "Claude Code" }, { id: "agy", label: "Antigravity", onlyWithoutAsking: true }],
+      answer: (method, params) => {
+        if (method === "permissions.runWithoutAsking") return current;
+        if (method !== "permissions.setRunWithoutAsking") return null;
+        if (fails()) throw new Error("Disk full");
+        current = params.enabled ? "on" : "off";
+        return current;
+      },
+    });
+  }
+  const answers = (calls: Call[]) => sent(calls, "permissions.setRunWithoutAsking").map((call) => call.params);
+
+  test("letting Bots work without asking needs a yes in a dialog, and turning it off is one step", async () => {
+    const calls: Call[] = [];
+    let failing = true;
+    const app = await openSettingsPage(consentHost(calls, "off", () => failing), "abilities");
+    await app.waitFor("id:abilities-alone-switch");
+    await app.press("id:abilities-alone-switch");
+    await app.waitFor("id:abilities-alone-dialog");
+    // It names the AIs that wait for the yes, and no other.
+    expect(app.texts().filter((text) => text.endsWith("can’t take tasks while this is off."))).toEqual(["Antigravity can’t take tasks while this is off."]);
+    expect(answers(calls)).toEqual([]);
+
+    // A yes that was not saved says so and changes nothing.
+    await app.press("id:abilities-alone-dialog-yes");
+    await app.waitFor("id:abilities-alone-dialog-error");
+    await app.press("id:abilities-alone-dialog-no");
+    await app.waitFor("id:abilities-alone-dialog", { state: "gone" });
+    expect(app.accessibility("id:abilities-alone-switch")?.checked).toBe("false");
+    failing = false;
+    await app.press("id:abilities-alone-switch");
+    await app.waitFor("id:abilities-alone-dialog");
+    await app.press("id:abilities-alone-dialog-yes");
+    await app.waitFor("id:abilities-alone-dialog", { state: "gone" });
+    expect(app.accessibility("id:abilities-alone-switch")?.checked).toBe("true");
+
+    await app.press("id:abilities-alone-switch");
+    await app.waitUntil(() => app.accessibility("id:abilities-alone-switch")?.checked === "false");
+    expect(app.shows("id:abilities-alone-dialog")).toBe(false);
+    expect(answers(calls)).toEqual([{ enabled: true }, { enabled: true }, { enabled: false }]);
+  });
+
+  const START = "../../../App.tsx";
+  const MAC = { platform: "macos", width: 1280, height: 900 } as const;
+
+  test("an owner who was not asked yet is asked once at start: Turn on stores on, and Not now, Escape and the close button store off", async () => {
+    for (const answer of ["yes", "no", "escape", "close"]) {
+      const calls: Call[] = [];
+      const options = { ...MAC, modules: consentHost(calls, "unasked") };
+      const app = await open(START, options);
+      await app.waitFor("id:start-alone-dialog");
+      if (answer === "escape") await app.keyboard.press("escape");
+      else await app.press(`id:start-alone-dialog-${answer}`);
+      await app.waitFor("id:start-alone-dialog", { state: "gone" });
+      await app.waitUntil(() => answers(calls).length === 1);
+      expect(answers(calls)).toEqual([{ enabled: answer === "yes" }]);
+      if (answer !== "yes" && answer !== "no") continue;
+
+      const reads = () => calls.filter((call) => call.method === "permissions.runWithoutAsking").length;
+      const before = reads();
+      const reopened = await open(START, options);
+      await reopened.waitFor(`id:conv-bot-${BOT.id}`);
+      await reopened.waitUntil(() => reads() > before);
+      await reopened.wait(50);
+      expect(reopened.shows("id:start-alone-dialog")).toBe(false);
+    }
+  });
+
+  test("the question at start stays away from a stopped Host, an update that installs and a quit, and stores nothing then", async () => {
+    const stopped: Call[] = [];
+    const host = { state: "stopped", pid: 1, reason: "Host crashed", storeRefused: false };
+    const adapter = consentHost(stopped, "unasked")["byok-nsh-adapter"];
+    const recovery = await open(START, {
+      ...MAC,
+      modules: {
+        "byok-nsh-adapter": {
+          ...adapter,
+          "ByokShell.start": { started: true, alreadyStarted: false, state: host },
+          "ByokShell.call": (method: string, params: any) =>
+            method === "shell.state" ? { host, restore: null, restoreError: null } : adapter["ByokShell.call"](method, params),
+        },
+      },
+    });
+    await recovery.waitFor("id:recovery-actions");
+    expect(recovery.shows("id:start-alone-dialog")).toBe(false);
+
+    const installing: Call[] = [];
+    const update = await open("./updateInstalling.fixture.tsx", { ...MAC, modules: consentHost(installing, "unasked") });
+    await update.waitFor(`id:conv-bot-${BOT.id}`);
+    await update.waitUntil(() => installing.some((call) => call.method === "permissions.runWithoutAsking"));
+    await update.wait(50);
+    expect(update.shows("id:start-alone-dialog")).toBe(false);
+
+    const quitting: Call[] = [];
+    const quit = await open(START, { ...MAC, modules: consentHost(quitting, "unasked") });
+    await quit.waitFor("id:start-alone-dialog");
+    await quit.quitRequest();
+    await quit.waitFor("id:start-alone-dialog", { state: "gone" });
+
+    expect([stopped, installing, quitting].flatMap(answers)).toEqual([]);
   });
 });
