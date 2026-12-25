@@ -2,13 +2,13 @@
  * The one timestamp format this package accepts across every composition.
  *
  * Every instant that crosses a store port is an ISO-8601 UTC string, and the
- * in-memory reference compares those strings with `<` / `>=` — a downgrade
+ * SQLite composition compares those strings with `<` / `>=` — a downgrade
  * grace deadline, a retention cutoff, a reservation expiry. Lexicographic
  * order equals chronological order **only** for the canonical
  * `YYYY-MM-DDTHH:mm:ss.sssZ` shape that `Date.prototype.toISOString` emits.
  * Feed the same store `2026-08-08T00:00:00+08:00` and the string comparison
  * silently answers a different question than a SQL `timestamptz` comparison
- * would, so the in-memory and Postgres compositions would diverge on an input
+ * would, so the SQLite and Postgres compositions would diverge on an input
  * the conformance suite never sees.
  *
  * The fix is a format contract rather than a normalizer: a caller-supplied

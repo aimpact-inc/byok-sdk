@@ -1,5 +1,19 @@
+import {
+  CoreConflictError,
+  tenantKey,
+  type Clock,
+  type SnapshotWriteInput,
+  type TenantId,
+  type TerminalWriteInput,
+  type TruthManifestEntry,
+  type TruthManifestQuery,
+  type TruthRecord,
+  type TruthRecordSelector,
+  type TruthStore,
+} from '@byok-sdk/core';
+
 /**
- * In-memory {@link TruthStore} reference (§12.3, §12.6.4).
+ * Process-local {@link TruthStore} (§12.3, §12.6.4); a restart loses the records.
  *
  * Two write models, one storage shape. The terminal path is first-write-wins
  * with hash-equality replay; the snapshot path is `expectedRev` CAS. Neither
@@ -7,22 +21,10 @@
  * because the device holding the context is the only party that can decide what
  * the merged truth should be.
  */
-import { CoreConflictError } from '../errors.js';
-import type { Clock } from '../stores.js';
-import { tenantKey, type TenantId } from '../tenant.js';
-import type {
-  SnapshotWriteInput,
-  TerminalWriteInput,
-  TruthManifestEntry,
-  TruthManifestQuery,
-  TruthRecord,
-  TruthRecordSelector,
-  TruthStore,
-} from '../truth.js';
 
 const DEFAULT_MANIFEST_LIMIT = 100;
 
-export class InMemoryTruthStore implements TruthStore {
+export class ProcessLocalTruthStore implements TruthStore {
   readonly #records = new Map<string, TruthRecord>();
   readonly #clock: Clock;
 

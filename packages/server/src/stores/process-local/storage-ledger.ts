@@ -1,15 +1,18 @@
-import { ByokCoreError } from '../errors.js';
-import type { Clock } from '../stores.js';
-import type { ContentHash } from '../blob.js';
-import type { StorageReservation, TenantStorageUsage } from '../quota.js';
-import type { TenantId } from '../tenant.js';
+import {
+  ByokCoreError,
+  type Clock,
+  type ContentHash,
+  type StorageReservation,
+  type TenantId,
+  type TenantStorageUsage,
+} from '@byok-sdk/core';
 
 export interface ReservationRecord {
   readonly reservation: StorageReservation;
   readonly deduplicated: boolean;
 }
-/** Shared authority for reservations, object accounting and quota reads. */
-export class InMemoryStorageLedger {
+/** Shared authority for reservations, object accounting and quota reads; a restart loses it. */
+export class ProcessLocalStorageLedger {
   readonly #usage = new Map<TenantId, TenantStorageUsage>();
   readonly #reservations = new Map<string, ReservationRecord>();
   readonly #committed = new Map<TenantId, Map<string, { kind: 'object' | 'inline'; bytes: bigint }>>();

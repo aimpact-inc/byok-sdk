@@ -63,6 +63,8 @@ describe('task event read lifetime', () => {
     await expect(waiting).rejects.toThrow(/server closed/);
     expect(await pending).toEqual({ value: undefined, done: true });
     for (let i = 0; i < 3; i += 1) expect(await collect(handle.events())).toEqual([]);
-    await expect(handle.result()).rejects.toThrow(/server closed/);
+    await expect(handle.result()).rejects.toMatchObject({
+      message: `server closed before the result of task ${handle.taskId} could be read`, cause: expect.any(Error),
+    });
   });
 });

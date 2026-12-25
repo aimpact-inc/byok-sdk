@@ -116,10 +116,11 @@ describeSqlite('createByokServer SQLite composition', () => {
     } finally { await reopened.close(); }
   });
 
-  it('keeps memory as the zero-configuration default', async () => {
-    const server = createByokServer({ productId: 'memory-composition-test' });
-    await expect(server.tasks.list()).resolves.toEqual({ tasks: [] });
-    await server.close();
+  it('refuses to start without a storage authority and names the option', () => {
+    const untyped = createByokServer as (options: object) => unknown;
+    for (const storage of [{}, { storage: { kind: 'memory' } }]) {
+      expect(() => untyped({ productId: 'no-storage', ...storage })).toThrow(/^createByokServer requires the `storage` option/);
+    }
   });
 
   it.each([

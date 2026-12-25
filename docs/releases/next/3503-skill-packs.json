@@ -36,7 +36,6 @@
       "export:@byok-sdk/cloud#CapabilityPorts",
       "export:@byok-sdk/cloud#DEFAULT_SKILL_PACK_PAGE_LIMIT",
       "export:@byok-sdk/cloud#FullCapabilityDeclarationOptions",
-      "export:@byok-sdk/cloud#InMemoryByokCloudOptions",
       "export:@byok-sdk/cloud-dataplane#PostgresSkillPackStore",
       "export:@byok-sdk/cloud-dataplane/runtime#PostgresSkillPackStore",
       "export:@byok-sdk/core#CORE_STORE_NAMES",

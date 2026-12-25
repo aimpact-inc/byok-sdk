@@ -1,4 +1,4 @@
-import type { EmbeddedBlobAccess } from './embedded-blob-storage-contract.js';
+import type { EmbeddedBlobAccess } from './embedded-blob-access.js';
 import { ByokCloudError } from '@byok-sdk/cloud';
 import { INPUT_IMAGE_REF_ERROR } from './input-image-ref-error.js';
 import { ByokCoreError, isCoreError, type TenantId } from '@byok-sdk/core';

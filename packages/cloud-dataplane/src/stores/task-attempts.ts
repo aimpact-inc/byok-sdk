@@ -83,7 +83,7 @@ export function taskRowToAttempt(row: TaskRow): TaskAttempt {
     deviceId: row.device_id,
     agentRef: { agentId: row.agent_id, profileRevision: row.agent_profile_revision },
     // `exactOptionalPropertyTypes` is off here, but an explicit absent key is
-    // still what the in-memory reference produces for an unclaimed attempt, and
+    // still what the SQLite store produces for an unclaimed attempt, and
     // `toEqual` in the suite treats `undefined` and absent alike only for the
     // former.
     ...(row.owner_device_id === null ? {} : { ownerDeviceId: row.owner_device_id }),

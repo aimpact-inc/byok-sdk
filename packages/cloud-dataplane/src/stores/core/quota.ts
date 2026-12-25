@@ -27,7 +27,7 @@ import { assertCollectExpiredInput, type QuotaCollectExpiredInput, type CollectE
  * cannot drift, and admission takes `FOR UPDATE` on the tenant's entitlement
  * row first. The next statement in that transaction takes a FRESH snapshot,
  * acquired behind the lock, so it sees every committed reservation. This is the
- * "row-locked transaction" `packages/core/src/in-memory/quota.ts` names as the
+ * "row-locked transaction" `packages/server/src/stores/process-local/quota.ts` names as the
  * Postgres shape.
  *
  * What is NOT happening here: a read whose result is compared in TypeScript and

@@ -1,5 +1,9 @@
+import { DEDUP_RING_CAPACITY, type InboundDedupStore } from '@byok-sdk/cloud';
+import { tenantKey, type TenantId } from '@byok-sdk/core';
+import type { AgentRef } from '@byok-sdk/protocol';
+
 /**
- * In-memory {@link InboundDedupStore} (N3).
+ * Process-local {@link InboundDedupStore} (N3); a restart loses the seen ids.
  *
  * A bounded ring per physical (tenant, device) or strict (tenant, device,
  * AgentRef) fact, not an unbounded set: the wire is at-least-once (§9), so
@@ -7,18 +11,10 @@
  * grow memory without limit. Check-and-record is one call, so a composition
  * cannot accidentally split it into a racy read-then-write.
  */
-import { tenantKey, type TenantId } from '@byok-sdk/core';
-import type { AgentRef } from '@byok-sdk/protocol';
-import { agentReliabilityKey } from '../../agent-reliability.js';
-import type { InboundDedupStore } from '../ports.js';
-
-/** Ids retained per physical or Agent-bound key. Same depth as the reference server's ring. */
-export const DEDUP_RING_CAPACITY = 1024;
-
-export class InMemoryInboundDedupStore implements InboundDedupStore {
+export class ProcessLocalInboundDedupStore implements InboundDedupStore {
   /**
    * Rings per (tenant, device), then per ledger: `''` is the device-physical
-   * ledger, an `agentReliabilityKey` an Agent-bound one. Grouping by device is
+   * ledger, an encoded AgentRef an Agent-bound one. Grouping by device is
    * what lets retirement drop every ledger of one device in a single delete.
    */
   readonly #devices = new Map<string, Map<string, Set<string>>>();
@@ -41,7 +37,7 @@ export class InMemoryInboundDedupStore implements InboundDedupStore {
     return this.#checkAndRecord(
       tenant,
       deviceId,
-      agentReliabilityKey('inbound-dedup', deviceId, agentRef, ''),
+      JSON.stringify([agentRef.agentId, agentRef.profileRevision]),
       envelopeId,
     );
   }

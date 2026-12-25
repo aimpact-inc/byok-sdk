@@ -19,7 +19,7 @@ Then read the task with these calls:
 
 - `readTaskAttempt(tenant, taskId)` returns the attempt.
   It has `status`, `ownerDeviceId` and the Host `cancellation` marker
-  (`packages/cloud/src/cloud.ts:2340-2342`, `packages/cloud/src/stores/ports.ts:254-266`, `packages/cloud/src/stores/ports.ts:283-336`).
+  (`packages/cloud/src/cloud.ts:2340-2342`, `packages/cloud/src/stores/ports.ts:254-266`, `packages/cloud/src/stores/ports.ts:283-342`).
 - `readTaskOffer(tenant, taskId)` returns the immutable offer and its `delivered` marker.
   It returns `undefined` when the attempt or the offer receipt is missing (`packages/cloud/src/cloud.ts:2317-2338`).
 - `readDeviceTerminal(tenant, taskId)` returns the first device terminal:
@@ -107,7 +107,7 @@ Do not guess a state. Keep the intent unsettled and tell an operator.
   (`packages/cloud-dataplane/src/stores/task-cancellations.ts:58-73`).
   Once the row is gone (acked and deleted by retention, reaped as a dead letter, or discarded by an operator), the attempt returns
   as it stands, in any status, with no row, and nothing is enqueued again (`packages/cloud-dataplane/src/stores/task-cancellations.ts:64-72`).
-  The SQLite and in-memory stores behave the same, including the dead-letter reap; only Postgres has the operator discard.
+  The SQLite store behaves the same, including the dead-letter reap; only Postgres has the operator discard.
 - The call returns the attempt after the commit (`packages/cloud/src/api/task-cancellation.ts:53`, `packages/cloud-dataplane/src/stores/task-cancellations.ts:99-103`).
   Embedded `tasks.cancel` returns void (`docs/host-execution-core.md:144`).
 
@@ -130,8 +130,8 @@ The Postgres directory does this in one transaction (`PostgresDeviceDirectory.re
   spent before the revoke authenticate again once the same id registers with the same key.
 - It deletes the E2EE member state of the device: the key packages addressed to its member, its pairing MACs and its
   member key registration (#654 E2c, `DEVICE_STATE_DELETES` in `packages/cloud-dataplane/src/stores/devices.ts`).
-  Machine supersession runs the same deletes. The SQLite composition keeps no E2EE member state; the in-memory directory
-  does not delete it. The member chain is tenant history and stays. Security does not rest on this cleanup: the other
+  Machine supersession runs the same deletes. The SQLite composition keeps no E2EE member state.
+  The member chain is tenant history and stays. Security does not rest on this cleanup: the other
   members rotate.
 - It retires the device (#1119, `retireDevices` in `packages/cloud-dataplane/src/stores/task-retirement.ts`).
   Every unfinished task of the device (`offered`, `claimed`, `running` or `cancel_requested`, as target or owner)
@@ -145,14 +145,14 @@ The Postgres directory does this in one transaction (`PostgresDeviceDirectory.re
   mailbox row and moves no row back to `pending`.
 
 Machine supersession retires each superseded device the same way, with `terminalCause: 'device_superseded'`, in the
-transaction of the new registration. The SQLite and in-memory directories retire the device in the same way
+transaction of the new registration. The SQLite directory retires the device in the same way
 (`DeviceDirectory` in `packages/cloud/src/stores/ports.ts`); a custom store must too.
 
 **Registration fence (#2045).** A registration that carries a `machineId` names the machine's current device in
 `expectedDeviceDigest`: `pairDeviceDigest` (`@byok-sdk/protocol`) of `(tenantId, productId, deviceId)` of the device
 registered for that machine in that tenant and product, or `null` when there is none. The store compares it with the
 current device and, only when they match, supersedes and inserts; the read, the comparison and the writes are one
-atomic section per machine (in-memory: the directory's serialized section; SQLite: one `BEGIN IMMEDIATE` transaction;
+atomic section per machine (SQLite: one `BEGIN IMMEDIATE` transaction;
 Postgres: a `pg_advisory_xact_lock` on the namespaced machine key, then a READ COMMITTED read). A mismatch returns
 `conflict` with the current digest, writes nothing and consumes no pairing code; the pair route answers `409
 pairing_superseded`. A consumed code with the same binding replays before the fence is read.
@@ -169,8 +169,8 @@ So the device cannot send a terminal for its tasks.
 
 A closed stream refuses every later append for that device id, whatever the writer checked before
 (`MailboxStore.closeStream` in `packages/core/src/mailbox.ts`). Each store reads the close where it appends: Postgres
-from the `device_stream` row version the append's own upsert locked, SQLite inside the one coordinator transaction, the
-in-memory store on the device's mutation chain. So an offer, agent control, scope-key notice, approve/reject, steer,
+from the `device_stream` row version the append's own upsert locked, SQLite inside the one coordinator transaction.
+So an offer, agent control, scope-key notice, approve/reject, steer,
 inbound ack or dead-letter replay whose check ran before the retirement commits no `pending` row after it. The refusal
 is `mailbox_stream_closed` in core and `device_retired` (`DeviceRetiredError`, with `deviceId` and
 `retirementCause`) at the `ByokCloud` surface, and it refuses a known `messageId` too:
@@ -279,10 +279,10 @@ The dataplane README gives the Workers composition (`packages/cloud-dataplane/RE
 Read cost on Workers:
 
 - The in-process wake keeps its subscriptions in a map inside the instance
-  (`packages/cloud/src/stores/in-memory/mailbox-wake.ts:17-23`).
+  (`packages/cloud/src/stores/in-process-wake.ts:45`).
   An instance for one invocation gets no hint from another invocation.
 - So an idle hold gets no hint. Each wait ends at the fallback interval
-  (`packages/cloud/src/stores/in-memory/mailbox-wake.ts:52`, `packages/cloud/src/stores/in-memory/mailbox-wake.ts:68`).
+  (`packages/cloud/src/stores/in-process-wake.ts:78-97`).
 - For an idle device, each wait is followed by one `mailbox.readAfter` (`packages/cloud/src/handlers/events.ts:137-156`, `packages/cloud/src/handlers/events.ts:194-196`).
 - A 50-second hold with a 1-second fallback does up to 51 `readAfter` calls: one first read and up to 50 more.
 
@@ -297,7 +297,7 @@ A product that builds one must keep the port rules:
 - `subscribe()` registers before the first read of the route.
   A hint between `subscribe()` and `next()` must make `next()` resolve at once.
   The in-process wake does this with a pending flag
-  (`packages/cloud/src/stores/in-memory/mailbox-wake.ts:29-32`, `packages/cloud/src/stores/in-memory/mailbox-wake.ts:48-51`).
+  (`packages/cloud/src/stores/in-process-wake.ts:55-59`, `packages/cloud/src/stores/in-process-wake.ts:76-79`).
 - `next()` still resolves at the fallback interval, because hints are lossy (`packages/cloud/src/mailbox-wake.ts:3`, `packages/cloud/src/mailbox-wake.ts:12`).
 - The subscription closes on response, error or request abort (`packages/cloud/README.md:88-91`).
 
@@ -346,7 +346,7 @@ Defaults and settings:
 | Item | Default | Setting | Source |
 | --- | --- | --- | --- |
 | Long-poll hold | 50 s | Host `longPollHoldMs`. The SDK does not check its range. Keep it at or below 90 s: the device gives up on a poll after 120 s. | `packages/cloud/src/cloud.ts:216`, `packages/cloud/src/cloud.ts:338`, `packages/cloud/src/cloud.ts:900` |
-| Wake fallback | 1 s on Workers (README). The SDK default is 5 s. | `createInProcessMailboxWake({ fallbackMs })` | `packages/cloud-dataplane/README.md:504-509`, `packages/cloud/src/stores/in-memory/mailbox-wake.ts:4` |
+| Wake fallback | 1 s on Workers (README). The SDK default is 5 s. | `createInProcessMailboxWake({ fallbackMs })` | `packages/cloud-dataplane/README.md:504-509`, `packages/cloud/src/stores/in-process-wake.ts:5` |
 | Daemon wait after an empty poll | 250 ms | Daemon override `longPoll.idleDelayMs` | `packages/client/src/daemon/long-poll-transport.ts:524-530`, `packages/client/src/daemon/create-daemon.ts:873-877` |
 | Presence heartbeat | 30 s | Daemon `config.presence.intervalMs`. It must stay above the minimum interval and below the TTL. | `packages/client/src/daemon/presence-publisher.ts:45-52`, `packages/client/src/daemon/create-daemon.ts:1454-1459` |
 | Presence TTL | 90 s | Host `presenceTtlMs`. The daemon `config.presence.ttlMs` only checks the cadence. | `packages/cloud/src/coordination.ts:15`, `packages/cloud/src/cloud.ts:1000`, `packages/client/src/daemon/presence-publisher.ts:87-88` |

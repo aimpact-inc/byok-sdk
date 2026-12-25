@@ -1,4 +1,4 @@
-import { BLOB_RESERVATION_TTL_MS } from '#byok-embedded-blob-storage';
+import { BLOB_URL_TTL_MS } from '@byok-sdk/cloud';
 import { ByokCoreError, contentHash, isCoreError, type ContentHash, type TenantId } from '@byok-sdk/core';
 import type { InputImageBlobRef } from '@byok-sdk/protocol';
 import type { FacadeStoreComposition } from './stores.js';
@@ -33,7 +33,7 @@ export function createImageUploader({ core: { quota }, cloud: { blobs }, embedde
 
       const reservationId = `blob_${crypto.randomUuid()}`;
       const reservation = await quota.reserve(tenant, {
-        reservationId, kind: 'object', expectedBytes: BigInt(size), contentHash: hash, contentType, ttlMs: BLOB_RESERVATION_TTL_MS,
+        reservationId, kind: 'object', expectedBytes: BigInt(size), contentHash: hash, contentType, ttlMs: BLOB_URL_TTL_MS,
       });
       try {
         const blobId = await embeddedBlobs.writeReserved(tenant, reservation, bytes);

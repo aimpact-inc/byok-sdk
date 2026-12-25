@@ -7,7 +7,7 @@
  *
  * Reclaim runs only on the path that actually grew the table, and it deletes
  * oldest-first down to `DEDUP_RING_CAPACITY` rows for that exact physical or
- * Agent-bound key — the same bound the in-memory ring holds. The ids most
+ * Agent-bound key — the same bound the embedded server's ring holds. The ids most
  * likely to be redelivered are the recent ones, so dropping the oldest is the
  * retention that matches the wire's behavior. An unbounded set would pass every
  * duplicate assertion and still let one chatty device or Agent grow this table

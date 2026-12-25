@@ -1,14 +1,14 @@
 /**
  * @experimental
- * In-memory {@link SaasHostStore} reference for single-process integration tests.
+ * Process-local {@link SaasHostStore} for single-process integration tests.
  *
  * State is strictly per-instance (no module-level mutable collections) and lives
- * inside `stores/in-memory/` so orchestration modules stay collection-free.
- * Resetting or replacing an instance drops all in-memory grants, ownership, and
+ * in `stores/` so orchestration modules stay collection-free.
+ * Resetting or replacing an instance drops all grants, ownership, and
  * receipts — durability and cross-instance recovery are outside this test entry.
  */
 import { isTenantId, tenantKey, type TenantId } from '@byok-sdk/core';
-import { ByokCloudError } from '../../errors.js';
+import { ByokCloudError } from '../errors.js';
 import type {
   SaasHostGrantRevocation,
   SaasHostReceiptSettleResult,
@@ -19,7 +19,7 @@ import type {
   SaasHostTaskOwnershipClaimInput,
   TenantCapabilityGrant,
   TenantExecutionReceipt,
-} from '../saas-host-port.js';
+} from './saas-host-port.js';
 
 function assertTenant(tenant: TenantId): void {
   if (!isTenantId(tenant)) {
@@ -84,10 +84,10 @@ function freezeReceipt(receipt: TenantExecutionReceipt): TenantExecutionReceipt 
 
 /**
  * @experimental
- * Per-instance isolated in-memory implementation of {@link SaasHostStore}.
+ * Per-instance isolated implementation of {@link SaasHostStore}.
  * Test-only: not durable across process restarts or multiple instances.
  */
-export class InMemorySaasHostStore implements SaasHostStore {
+export class ProcessLocalSaasHostStore implements SaasHostStore {
   readonly #grants = new Map<string, TenantCapabilityGrant>();
   readonly #taskOwners = new Map<string, TenantId>();
   readonly #taskIntents = new Map<string, SaasHostTaskIntent>();
@@ -311,8 +311,8 @@ export class InMemorySaasHostStore implements SaasHostStore {
 
 /**
  * @experimental
- * Creates a fresh, isolated {@link InMemorySaasHostStore} for integration testing.
+ * Creates a fresh, isolated {@link ProcessLocalSaasHostStore} for integration testing.
  */
-export function createInMemorySaasHostStore(): InMemorySaasHostStore {
-  return new InMemorySaasHostStore();
+export function createProcessLocalSaasHostStore(): ProcessLocalSaasHostStore {
+  return new ProcessLocalSaasHostStore();
 }

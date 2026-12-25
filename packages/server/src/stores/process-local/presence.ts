@@ -1,22 +1,26 @@
-import { assertCollectExpiredInput, type CollectExpiredInput, type CollectExpiredResult } from '../retention.js';
+import {
+  assertCollectExpiredInput,
+  ByokCoreError,
+  freezePresenceHarnessFact,
+  freezePresenceRuntimeUnavailable,
+  tenantKey,
+  type Clock,
+  type CollectExpiredInput,
+  type CollectExpiredResult,
+  type PresenceHint,
+  type PresenceHintInput,
+  type PresenceStore,
+  type TenantId,
+} from '@byok-sdk/core';
+
 /**
- * In-memory {@link PresenceStore} reference (§12.3).
+ * Process-local {@link PresenceStore} (§12.3); a restart loses the hints.
  *
  * Expiry is absence. A hint past its `expiresAt` is filtered out of every read
  * and lazily dropped, so no reader can ever observe a stale level and mistake
  * it for a live one. Both stores read time from the injected clock, which is
  * what lets the conformance suite assert expiry without sleeping.
  */
-import { ByokCoreError } from '../errors.js';
-import {
-  freezePresenceHarnessFact,
-  freezePresenceRuntimeUnavailable,
-  type PresenceHint,
-  type PresenceHintInput,
-  type PresenceStore,
-} from '../presence.js';
-import type { Clock } from '../stores.js';
-import { tenantKey, type TenantId } from '../tenant.js';
 
 function assertTtl(ttlMs: number): void {
   if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
@@ -36,7 +40,7 @@ function assertMinimumInterval(minimumIntervalMs: number): void {
   }
 }
 
-export class InMemoryPresenceStore implements PresenceStore {
+export class ProcessLocalPresenceStore implements PresenceStore {
   readonly #hints = new Map<string, PresenceHint>();
   readonly #clock: Clock;
 

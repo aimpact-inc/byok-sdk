@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { InMemoryDeviceAssertionReplayAuthority, createMutableClock, tenantId } from '@byok-sdk/core';
-import { capabilityDeclarationForPorts, createByokCloud, createHmacTokenSigner, createInProcessMailboxWake, createWebCrypto } from '@byok-sdk/cloud';
+import { createMutableClock, tenantId } from '@byok-sdk/core';
+import { capabilityDeclarationForPorts, createByokCloud, createHmacTokenSigner, createInProcessMailboxWake, createWebCrypto, type CloudStores } from '@byok-sdk/cloud';
 import {
   ackAndCollectMailbox,
   conformanceMailbox,
@@ -22,6 +22,7 @@ import {
 } from '@byok-sdk/conformance';
 import { createSqliteEmbeddedStores } from '..';
 import { isSqliteAvailable } from '../../../sqlite-support';
+import { ProcessLocalDeviceAssertionReplayAuthority } from '../../process-local/device-assertion-replay';
 
 function temporaryDatabase(): { readonly path: string; remove(): void } {
   const directory = mkdtempSync(join(tmpdir(), 'byok-sqlite-conformance-'));
@@ -37,9 +38,11 @@ function openComposition() {
   const clock = createMutableClock();
   const crypto = createWebCrypto();
   const composition = createSqliteEmbeddedStores({ path: database.path }, { clock, crypto });
-  const { core, cloud, blobContentProxy, proofReceiptAuthority } = composition;
+  const { core, blobContentProxy, proofReceiptAuthority } = composition;
+  // A Host composes its own limiter; the suites need one that admits everything.
+  const cloud: CloudStores = { ...composition.cloud, rateLimiter: { consume: async () => ({ allowed: true }) } };
   return {
-    composition,
+    composition: { ...composition, cloud },
     clock,
     host: (): ConformanceHostOptions => ({
       core, cloud, blobContentProxy, clock, crypto,
@@ -68,8 +71,8 @@ const cloudFactory: CloudCompositionFactory = {
     const stores = composition.cloud;
     return {
       presence: composition.core.presence,
-      // The embedded server composes no durable replay ledger; a Host pairs it with the reference one.
-      replay: new InMemoryDeviceAssertionReplayAuthority(),
+      // The embedded server composes no durable replay ledger; its Host keeps one in the process.
+      replay: new ProcessLocalDeviceAssertionReplayAuthority(),
       stores: {
         activity: stores.activity,
         approvals: stores.approvals,
@@ -115,7 +118,7 @@ const cloudFactory: CloudCompositionFactory = {
 };
 
 /** A durable store from a fresh embedded composition, one temp file per case. */
-function sqliteStore<T>(pick: (stores: ReturnType<typeof createSqliteEmbeddedStores>) => T) {
+function sqliteStore<T>(pick: (stores: ReturnType<typeof openComposition>['composition']) => T) {
   const { composition, clock, host, advanceTime, dispose } = openComposition();
   return { store: pick(composition), clock, host, advanceTime, dispose };
 }
@@ -156,7 +159,7 @@ if (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') {
   runCloudConformance('server SQLite embedded', cloudFactory);
   runActivityConformance('server SQLite embedded', activityFactory);
   runApprovalTimelineConformance('server SQLite embedded', approvalFactory);
-  runDeviceAssertionReplayConformance('server process-local', { create: () => ({ replay: new InMemoryDeviceAssertionReplayAuthority() }) });
+  runDeviceAssertionReplayConformance('server process-local', { create: () => ({ replay: new ProcessLocalDeviceAssertionReplayAuthority() }) });
   runPairingSimulatorConformance('server SQLite embedded', simulatorFactory);
   runAgentMessageDraftConformance('server SQLite embedded', { create: () => sqliteStore((stores) => stores.cloud.agentMessageDraft) });
 }

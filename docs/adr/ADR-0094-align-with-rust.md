@@ -46,7 +46,7 @@ appliesTo:
 
 | 决定 | 现在 | 依据 |
 | --- | --- | --- |
-| 执行的状态只由一个函数决定，一个决定一次提交 | 三份 `task-attempts.ts` 各判断一次；受理和终态分几次写 | [ADR-0003](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0003-one-kernel-one-commit.md) |
+| 执行的状态只由一个函数决定，一个决定一次提交 | 两份 `task-attempts.ts` 各判断一次；受理和终态分几次写 | [ADR-0003](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0003-one-kernel-one-commit.md) |
 | Run 和它的 Attempt 在同一次提交里改变，按行存储 | 分开写；Host 账本一个租户一份 JSON | [ADR-0009](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0009-runs-and-queue.md) |
 | 时间由调用方给，等待用时长表示 | 一部分代码自己读系统时间；等待期限是一个时刻 | [ADR-0009](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0009-runs-and-queue.md) |
 | 技能和 MCP 网关的机制归 SDK，领域内容归插件 | 机制已经在 SDK；报告布局和 `cloudflareCli` 还在协议包和设备端 | [ADR-0006](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0006-sdk-and-product-boundary.md) |

@@ -10,7 +10,7 @@ import { assertCollectExpiredInput, type CollectExpiredInput, type CollectExpire
  *
  * **Expiry is absence, and it is expressed as a read filter.** A hint past its
  * `expiresAt` is invisible to every read, so no reader can observe a stale
- * level and mistake it for a live one. The in-memory reference deletes the
+ * level and mistake it for a live one. The embedded server's store deletes the
  * entry lazily on read; here the row stays and the predicate excludes it. Same
  * observable answer, and a `SELECT` that does not write to answer itself.
  *

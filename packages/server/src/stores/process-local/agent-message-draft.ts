@@ -1,15 +1,21 @@
+import {
+  DEFAULT_ACTIVITY_TTL_MS,
+  type AgentMessageDraftApplyInput,
+  type AgentMessageDraftApplyResult,
+  type AgentMessageDraftRow,
+  type AgentMessageDraftStore,
+} from '@byok-sdk/cloud';
 import { tenantKey, type Clock, type TenantId } from '@byok-sdk/core';
-import type { AgentMessageDraftStore, AgentMessageDraftRow, AgentMessageDraftApplyInput, AgentMessageDraftApplyResult } from '../../agent-message-draft.js';
-import { DEFAULT_ACTIVITY_TTL_MS } from '../../coordination.js';
 
-const ROWS = new WeakMap<InMemoryAgentMessageDraftStore, Map<string, AgentMessageDraftRow>>();
+const ROWS = new WeakMap<ProcessLocalAgentMessageDraftStore, Map<string, AgentMessageDraftRow>>();
 
 /** Deletes the task's draft for the Host task archive (#1120); returns the rows removed. */
-export function deleteAgentMessageDraft(store: InMemoryAgentMessageDraftStore, tenant: TenantId, taskId: string): number {
+export function deleteAgentMessageDraft(store: ProcessLocalAgentMessageDraftStore, tenant: TenantId, taskId: string): number {
   return ROWS.get(store)!.delete(tenantKey(tenant, taskId)) ? 1 : 0;
 }
 
-export class InMemoryAgentMessageDraftStore implements AgentMessageDraftStore {
+/** Message drafts of this process; a restart loses them. */
+export class ProcessLocalAgentMessageDraftStore implements AgentMessageDraftStore {
   readonly #rows = new Map<string, AgentMessageDraftRow>();
   constructor(private readonly clock: Clock) {
     ROWS.set(this, this.#rows);

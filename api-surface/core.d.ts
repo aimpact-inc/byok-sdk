@@ -56,18 +56,6 @@
 //   DeviceProofProtectedClaims -> dist/attestation.d.ts
 //   DeviceProofProtectedClaimsSchema -> dist/attestation.d.ts
 //   DeviceProofVerifier -> dist/attestation.d.ts
-//   IN_MEMORY_CLOCK_EPOCH -> dist/in-memory/clock.d.ts
-//   InMemoryBoardStore -> dist/in-memory/board.d.ts
-//   InMemoryCoreComposition -> dist/in-memory/index.d.ts
-//   InMemoryCoreOptions -> dist/in-memory/index.d.ts
-//   InMemoryDeviceAssertionReplayAuthority -> dist/in-memory/device-assertion-replay.d.ts
-//   InMemoryMailboxStore -> dist/in-memory/mailbox.d.ts
-//   InMemoryObjectBytes -> dist/in-memory/blob.d.ts
-//   InMemoryObjectStore -> dist/in-memory/blob.d.ts
-//   InMemoryPresenceStore -> dist/in-memory/presence.d.ts
-//   InMemoryQuotaStore -> dist/in-memory/quota.d.ts
-//   InMemoryStorageLedger -> dist/in-memory/storage-ledger.d.ts
-//   InMemoryTruthStore -> dist/in-memory/truth.d.ts
 //   JsonObject -> dist/attestation.d.ts
 //   JsonValue -> dist/attestation.d.ts
 //   LocalSkillEntry -> dist/local-skill.d.ts
@@ -178,9 +166,7 @@
 //   canonicalizeJsonBytes -> dist/attestation.d.ts
 //   checkSkillPackFileContent -> dist/local-skill.d.ts
 //   contentHash -> dist/blob.d.ts
-//   createInMemoryCoreCompositionWithClock -> dist/in-memory/index.d.ts
-//   createInMemoryCoreStores -> dist/in-memory/index.d.ts
-//   createMutableClock -> dist/in-memory/clock.d.ts
+//   createMutableClock -> dist/clock.d.ts
 //   deriveSealingKeyId -> dist/sealed-provider-secret.d.ts
 //   deviceAssertionSigningInput -> dist/device-assertion.d.ts
 //   deviceProofCanonicalClaims -> dist/attestation.d.ts
@@ -628,6 +614,9 @@ export type CapabilityDeclaration = z.infer<typeof CapabilityDeclarationSchema>;
 export declare function parseCapabilityDeclaration(input: unknown): CapabilityDeclaration;
 export declare function hasCapability(declaration: CapabilityDeclaration, capability: string): boolean;
 export declare function assertCapability(declaration: CapabilityDeclaration, capability: string): void;
+// ==== @byok-sdk/core dist/clock.d.ts ====
+import type { MutableClock } from './stores.js';
+export declare function createMutableClock(start?: Date): MutableClock;
 // ==== @byok-sdk/core dist/crypto.d.ts ====
 export { HPKE_AEAD_TAG_BYTES, HPKE_P256_PUBLIC_KEY_BYTES, hpkeOpenBase, hpkeSealBase, } from './hpke.js';
 export { deriveEd25519PublicKeyFromPkcs8, exportEd25519PrivateKeyPkcs8, generateEcdhP256KeyPair, generateEcdhP256PrivateJwk, generateEcdsaP256KeyPair, generateEcdsaP256PrivateJwk, generateEd25519KeyPair, hmacSha256Sign, hmacSha256Verify, importEcdhP256PrivateKeyJwk, importEcdsaP256PrivateKeyJwk, importEd25519PrivateKeyPkcs8, randomBytes, sha256, signEcdsaP256, signEd25519, verifyEcdsaP256, verifyEd25519, } from './webcrypto.js';
@@ -1327,191 +1316,6 @@ export declare function hpkeOpenBase(input: {
     readonly aad: Uint8Array;
     readonly ciphertext: Uint8Array;
 }): Promise<Uint8Array>;
-// ==== @byok-sdk/core dist/in-memory/blob.d.ts ====
-import { InMemoryStorageLedger } from './storage-ledger.js';
-import { type CollectExpiredResult } from '../retention.js';
-import type { ObjectCollectExpiredInput } from '../blob.js';
-import { type ContentHash, type ObjectCommitInput, type ObjectListQuery, type ObjectManifestEntry, type ObjectManifestInput, type ObjectReferenceInput, type ObjectStore } from '../blob.js';
-import type { Clock } from '../stores.js';
-import { type TenantId } from '../tenant.js';
-export declare class InMemoryObjectStore implements ObjectStore {
-    #private;
-    private readonly maintenance;
-    constructor(clock: Clock, maintenance: {
-        readonly ledger: InMemoryStorageLedger;
-        readonly bytes: InMemoryObjectBytes;
-    });
-    putManifest(tenant: TenantId, input: ObjectManifestInput): Promise<ObjectManifestEntry>;
-    commit(tenant: TenantId, input: ObjectCommitInput): Promise<ObjectManifestEntry>;
-    get(tenant: TenantId, hash: ContentHash): Promise<ObjectManifestEntry | undefined>;
-    list(tenant: TenantId, query: ObjectListQuery): Promise<readonly ObjectManifestEntry[]>;
-    addReference(tenant: TenantId, input: ObjectReferenceInput): Promise<ObjectManifestEntry>;
-    removeReference(tenant: TenantId, input: ObjectReferenceInput): Promise<ObjectManifestEntry>;
-    markDeletePending(tenant: TenantId, hash: ContentHash): Promise<ObjectManifestEntry>;
-    markDeleted(tenant: TenantId, hash: ContentHash): Promise<ObjectManifestEntry>;
-    collectExpired(tenant: TenantId, input: ObjectCollectExpiredInput): Promise<CollectExpiredResult>;
-}
-export interface InMemoryObjectBytes {
-    deleteObject(tenant: TenantId, hash: ContentHash): void;
-}
-// ==== @byok-sdk/core dist/in-memory/board.d.ts ====
-import { type BoardClaimInput, type BoardItem, type BoardItemInput, type BoardListQuery, type BoardPage, type BoardStatusUpdateInput, type BoardStore, type BoardUnclaimInput } from '../board.js';
-import type { Clock } from '../stores.js';
-import { type TenantId } from '../tenant.js';
-export declare class InMemoryBoardStore implements BoardStore {
-    #private;
-    constructor(clock: Clock);
-    create(tenant: TenantId, input: BoardItemInput): Promise<BoardItem>;
-    get(tenant: TenantId, itemId: string): Promise<BoardItem | undefined>;
-    list(tenant: TenantId, query: BoardListQuery): Promise<BoardPage>;
-    remove(tenant: TenantId, itemId: string): Promise<void>;
-    claim(tenant: TenantId, input: BoardClaimInput): Promise<BoardItem>;
-    unclaim(tenant: TenantId, input: BoardUnclaimInput): Promise<BoardItem>;
-    updateStatus(tenant: TenantId, input: BoardStatusUpdateInput): Promise<BoardItem>;
-}
-// ==== @byok-sdk/core dist/in-memory/clock.d.ts ====
-import type { MutableClock } from '../stores.js';
-export declare const IN_MEMORY_CLOCK_EPOCH = "2026-01-01T00:00:00.000Z";
-export declare function createMutableClock(start?: Date): MutableClock;
-// ==== @byok-sdk/core dist/in-memory/device-assertion-replay.d.ts ====
-import { type CollectExpiredInput, type CollectExpiredResult } from '../retention.js';
-import type { TenantId } from '../tenant.js';
-import type { DeviceAssertionReplayConsumeInput, DeviceAssertionReplayAuthority } from '../device-assertion.js';
-export declare class InMemoryDeviceAssertionReplayAuthority implements DeviceAssertionReplayAuthority {
-    #private;
-    consume(input: DeviceAssertionReplayConsumeInput): Promise<boolean>;
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-}
-// ==== @byok-sdk/core dist/in-memory/index.d.ts ====
-import type { InMemoryObjectBytes } from './blob.js';
-import type { Clock, CoreStores, MutableClock } from '../stores.js';
-export { createMutableClock, IN_MEMORY_CLOCK_EPOCH } from './clock.js';
-export { InMemoryMailboxStore } from './mailbox.js';
-export { InMemoryBoardStore } from './board.js';
-export { InMemoryTruthStore } from './truth.js';
-export { InMemoryPresenceStore } from './presence.js';
-export { InMemoryObjectStore } from './blob.js';
-export { InMemoryQuotaStore } from './quota.js';
-export { InMemoryDeviceAssertionReplayAuthority } from './device-assertion-replay.js';
-export interface InMemoryCoreOptions {
-    readonly objectBytes: InMemoryObjectBytes;
-    readonly clock?: Clock;
-}
-export interface InMemoryCoreComposition {
-    readonly stores: CoreStores;
-    readonly clock: Clock;
-}
-export declare function createInMemoryCoreStores(options: InMemoryCoreOptions): InMemoryCoreComposition;
-export declare function createInMemoryCoreCompositionWithClock(objectBytes: InMemoryObjectBytes): {
-    readonly stores: CoreStores;
-    readonly clock: MutableClock;
-};
-// ==== @byok-sdk/core dist/in-memory/mailbox.d.ts ====
-import { type CollectExpiredResult } from '../retention.js';
-import type { MailboxAdvanceCursorInput, MailboxAppendInput, MailboxCloseStreamInput, MailboxCursorState, MailboxMessage, MailboxPage, MailboxReadQuery, MailboxRecordDeliveryInput, MailboxCollectExpiredInput, MailboxExpirePendingInput, MailboxReopenStreamInput, MailboxStore, MailboxUsage } from '../mailbox.js';
-import type { QuotaStore } from '../quota.js';
-import type { Clock } from '../stores.js';
-import { type TenantId } from '../tenant.js';
-export declare class InMemoryMailboxStore implements MailboxStore {
-    #private;
-    constructor(clock: Clock, quota: Pick<QuotaStore, 'readEntitlement'>);
-    append(tenant: TenantId, input: MailboxAppendInput): Promise<MailboxMessage>;
-    readUsage(tenant: TenantId): Promise<MailboxUsage>;
-    readAfter(tenant: TenantId, query: MailboxReadQuery): Promise<MailboxPage>;
-    readMessage(tenant: TenantId, input: {
-        readonly deviceId: string;
-        readonly messageId: string;
-    }): Promise<MailboxMessage | undefined>;
-    advanceCursor(tenant: TenantId, input: MailboxAdvanceCursorInput): Promise<MailboxCursorState>;
-    recordDelivery(tenant: TenantId, input: MailboxRecordDeliveryInput): Promise<MailboxCursorState>;
-    readCursor(tenant: TenantId, deviceId: string): Promise<MailboxCursorState>;
-    collectExpired(tenant: TenantId, input: MailboxCollectExpiredInput): Promise<CollectExpiredResult>;
-    expirePending(tenant: TenantId, input: MailboxExpirePendingInput): Promise<{
-        readonly expired: number;
-    }>;
-    closeStream(tenant: TenantId, input: MailboxCloseStreamInput): Promise<{
-        readonly expired: number;
-    }>;
-    reopenStream(tenant: TenantId, input: MailboxReopenStreamInput): Promise<void>;
-}
-// ==== @byok-sdk/core dist/in-memory/presence.d.ts ====
-import { type CollectExpiredInput, type CollectExpiredResult } from '../retention.js';
-import { type PresenceHint, type PresenceHintInput, type PresenceStore } from '../presence.js';
-import type { Clock } from '../stores.js';
-import { type TenantId } from '../tenant.js';
-export declare class InMemoryPresenceStore implements PresenceStore {
-    #private;
-    constructor(clock: Clock);
-    publish(tenant: TenantId, input: PresenceHintInput): Promise<PresenceHint>;
-    read(tenant: TenantId, deviceId: string): Promise<PresenceHint | undefined>;
-    list(tenant: TenantId): Promise<readonly PresenceHint[]>;
-    deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-}
-// ==== @byok-sdk/core dist/in-memory/quota.d.ts ====
-import { InMemoryStorageLedger } from './storage-ledger.js';
-import { type CollectExpiredResult } from '../retention.js';
-import type { QuotaCollectExpiredInput } from '../quota.js';
-import type { ObjectStore } from '../blob.js';
-import type { StorageFinalizeInput, StorageFinalizeResult, StorageReservation, StorageReservationInput, StorageStatus, QuotaStore, TenantStorageEntitlement, TenantStorageEntitlementInput, TenantStorageUsage } from '../quota.js';
-import type { Clock } from '../stores.js';
-import { type TenantId } from '../tenant.js';
-export declare class InMemoryQuotaStore implements QuotaStore {
-    #private;
-    private readonly ledger;
-    constructor(clock: Clock, objects: ObjectStore, ledger: InMemoryStorageLedger);
-    readEntitlement(tenant: TenantId): Promise<TenantStorageEntitlement | undefined>;
-    writeEntitlement(tenant: TenantId, input: TenantStorageEntitlementInput): Promise<TenantStorageEntitlement>;
-    readUsage(tenant: TenantId): Promise<TenantStorageUsage>;
-    readStatus(tenant: TenantId): Promise<StorageStatus>;
-    readReservation(tenant: TenantId, reservationId: string): Promise<StorageReservation | undefined>;
-    reserve(tenant: TenantId, input: StorageReservationInput): Promise<StorageReservation>;
-    finalizeReservation(tenant: TenantId, input: StorageFinalizeInput): Promise<StorageFinalizeResult>;
-    abortReservation(tenant: TenantId, reservationId: string): Promise<StorageReservation>;
-    collectExpired(tenant: TenantId, input: QuotaCollectExpiredInput): Promise<CollectExpiredResult>;
-}
-// ==== @byok-sdk/core dist/in-memory/storage-ledger.d.ts ====
-import type { Clock } from '../stores.js';
-import type { ContentHash } from '../blob.js';
-import type { StorageReservation, TenantStorageUsage } from '../quota.js';
-import type { TenantId } from '../tenant.js';
-// support
-export interface ReservationRecord {
-    readonly reservation: StorageReservation;
-    readonly deduplicated: boolean;
-}
-export declare class InMemoryStorageLedger {
-    #private;
-    private readonly clock;
-    constructor(clock: Clock);
-    readReservation(key: string): ReservationRecord | undefined;
-    writeReservation(key: string, record: ReservationRecord): void;
-    deleteReservation(key: string): void;
-    reservations(): IterableIterator<[string, ReservationRecord]>;
-    readUsage(tenant: TenantId): TenantStorageUsage;
-    writeUsage(tenant: TenantId, usage: TenantStorageUsage): void;
-    isCounted(tenant: TenantId, hash: string): boolean;
-    recordCommitted(tenant: TenantId, reservation: StorageReservation): void;
-    hasReservedObject(tenant: TenantId, hash: ContentHash): boolean;
-    reservedObjectHashes(tenant: TenantId): readonly string[];
-    prepareCollectedObjectRelease(tenant: TenantId, hash: ContentHash, byteSize: bigint, now: string): {
-        readonly releasedBytes: bigint;
-        readonly commit: () => void;
-    };
-    releaseCollectedObject(tenant: TenantId, hash: ContentHash, byteSize: bigint, now: string): bigint;
-}
-// ==== @byok-sdk/core dist/in-memory/truth.d.ts ====
-import type { Clock } from '../stores.js';
-import { type TenantId } from '../tenant.js';
-import type { SnapshotWriteInput, TerminalWriteInput, TruthManifestEntry, TruthManifestQuery, TruthRecord, TruthRecordSelector, TruthStore } from '../truth.js';
-export declare class InMemoryTruthStore implements TruthStore {
-    #private;
-    constructor(clock: Clock);
-    writeTerminal(tenant: TenantId, input: TerminalWriteInput): Promise<TruthRecord>;
-    writeSnapshot(tenant: TenantId, input: SnapshotWriteInput): Promise<TruthRecord>;
-    getRecord(tenant: TenantId, selector: TruthRecordSelector): Promise<TruthRecord | undefined>;
-    listManifest(tenant: TenantId, query: TruthManifestQuery): Promise<readonly TruthManifestEntry[]>;
-}
 // ==== @byok-sdk/core dist/index.d.ts ====
 export { tenantId, isTenantId, tenantKey, TENANT_ID_MAX_LENGTH, } from './tenant.js';
 export type { TenantId } from './tenant.js';
@@ -1547,15 +1351,12 @@ export type { AuthenticatedDeviceAssertion, AuthenticatedTaskAssertion, DeviceAs
 export { PROVIDER_PROVISIONING_MAX_TTL_MS, PROVIDER_PROVISIONING_OPERATIONS, SealingPublicJwkSchema, assertProviderProvisioningConfigDigest, deriveSealingKeyId, openProviderProvisioningSecret, parseProviderProvisioningRequest, providerProvisioningRequestDigest, sealProviderProvisioningRequest, sealingKeyClaimCanonicalBytes, } from './sealed-provider-secret.js';
 export type { ProviderProvisioningExpectedProfile, ProviderProvisioningOperation, ProviderProvisioningRequestV1, SealingPublicJwk, WebCryptoKey, } from './sealed-provider-secret.js';
 export { NONCE_SIGNING_DOMAIN, nonceSigningBytes } from './pairing.js';
-export { IN_MEMORY_CLOCK_EPOCH, InMemoryBoardStore, InMemoryMailboxStore, InMemoryDeviceAssertionReplayAuthority, InMemoryObjectStore, InMemoryPresenceStore, InMemoryQuotaStore, InMemoryTruthStore, createInMemoryCoreStores, createInMemoryCoreCompositionWithClock, createMutableClock, } from './in-memory/index.js';
-export type { InMemoryCoreComposition, InMemoryCoreOptions } from './in-memory/index.js';
+export { createMutableClock } from './clock.js';
 export { assertCollectExpiredInput, CollectExpiredFailure } from './retention.js';
 export type { CollectExpiredInput, CollectExpiredCounts, CollectExpiredResult } from './retention.js';
 export type { QuotaCollectExpiredInput } from './quota.js';
 export type { ObjectCollectExpiredInput } from './blob.js';
 export type { LocalStoreId, StoreCompatibility, StoreCompatibilityVerdict } from './store-compatibility.js';
-export { InMemoryStorageLedger } from './in-memory/storage-ledger.js';
-export type { InMemoryObjectBytes } from './in-memory/blob.js';
 // ==== @byok-sdk/core dist/local-skill.d.ts ====
 import type { ContentHash } from './blob.js';
 export declare const SKILL_PACK_FILE_PATH_PATTERN: RegExp;

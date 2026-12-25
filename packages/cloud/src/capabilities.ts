@@ -110,7 +110,7 @@ export type CloudCapability = (typeof CLOUD_CAPABILITIES)[keyof typeof CLOUD_CAP
 export interface FullCapabilityDeclarationOptions {
   /**
    * Composition-bound capabilities require an explicit application authority.
-   * `truth.records` is omitted by default because the standard in-memory
+   * `truth.records` is omitted by default because the embedded
    * composition cannot truthfully promise a cross-store atomic commit.
    */
   readonly includeTruthRecords?: boolean;

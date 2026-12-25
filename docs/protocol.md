@@ -2062,8 +2062,7 @@ entries of 64 KiB); a larger body gets 413 before the proof is checked.
   records nothing. A `requestId` is single-use within the deployment's
   proof receipt retention (24 hours by default, at least 15 minutes). The
   verifier refuses every proof a receipt can bind before that retention ends,
-  so maintenance then deletes the receipt. The memory composition keeps
-  every receipt for the life of the process.
+  so maintenance then deletes the receipt.
 - **Reads.** A device route checks the bearer against the device row, so a
   revoked or superseded device gets 401. The package read returns only the
   packages addressed to the device's registered member; a query names no

@@ -2,7 +2,6 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import {
   CapabilityDeclarationSchema,
   DEVICE_ASSERTION_SCHEMA_ID,
-  InMemoryDeviceAssertionReplayAuthority,
   TASK_ASSERTION_SCHEMA_ID,
   createMutableClock,
   deviceAssertionSigningInput,
@@ -18,6 +17,7 @@ import { authenticateHostedDeviceAssertion, authenticateHostedTaskAssertion } fr
 import { CLOUD_CAPABILITIES, declares, fullCapabilityDeclaration } from '../../../../cloud/src/capabilities';
 import { createWebCrypto } from '../../../../cloud/src/crypto/web-crypto';
 import type { DeviceDirectory } from '../../../../cloud/src/stores/ports';
+import { ProcessLocalDeviceAssertionReplayAuthority } from '../../stores/process-local/device-assertion-replay';
 import { createSqliteStores } from './support/sqlite-cloud';
 
 const TENANT = tenantId('tenant-a');
@@ -66,7 +66,7 @@ describe('hosted device assertion authentication', () => {
     };
   }
 
-  function authenticate(input: unknown, replay = new InMemoryDeviceAssertionReplayAuthority()) {
+  function authenticate(input: unknown, replay = new ProcessLocalDeviceAssertionReplayAuthority()) {
     return authenticateHostedDeviceAssertion(input, {
       devices,
       crypto,
@@ -82,7 +82,7 @@ describe('hosted device assertion authentication', () => {
 
   it('adapts the current directory row and burns the assertion before returning success', async () => {
     const assertion = envelope();
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = new ProcessLocalDeviceAssertionReplayAuthority();
     await expect(authenticate(assertion, replay)).resolves.toMatchObject({
       device: {
         kind: 'device',
@@ -122,7 +122,7 @@ describe('hosted device assertion authentication', () => {
 
   it('spends the assertion before a host-owned binding callback can fail', async () => {
     const assertion = envelope();
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = new ProcessLocalDeviceAssertionReplayAuthority();
     const bind = async () => {
       throw new Error('provider login failed');
     };
@@ -230,7 +230,7 @@ describe('hosted task assertion authentication', () => {
   }
 
   it('returns the verified task binding and burns the jti under the task segment', async () => {
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = new ProcessLocalDeviceAssertionReplayAuthority();
     const assertion = taskEnvelope();
 
     const authenticated = await authenticateHostedTaskAssertion(assertion, deps(replay));
@@ -251,7 +251,7 @@ describe('hosted task assertion authentication', () => {
   });
 
   it('refuses a device envelope outright — the task lane has no device fallback', async () => {
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = new ProcessLocalDeviceAssertionReplayAuthority();
     const device = deviceEnvelope();
 
     await expect(authenticateHostedTaskAssertion(device, deps(replay))).resolves.toBeUndefined();
@@ -262,7 +262,7 @@ describe('hosted task assertion authentication', () => {
   });
 
   it('keeps the two lanes ledgers separate: the same jti spends once in each', async () => {
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = new ProcessLocalDeviceAssertionReplayAuthority();
     const shared = 'DDDDDDDDDDDDDDDDDDDDDD';
 
     await expect(
@@ -292,7 +292,7 @@ describe('hosted task assertion authentication', () => {
   });
 
   it('refuses an expected-binding mismatch and a revoked device', async () => {
-    const replay = new InMemoryDeviceAssertionReplayAuthority();
+    const replay = new ProcessLocalDeviceAssertionReplayAuthority();
     await expect(
       authenticateHostedTaskAssertion(taskEnvelope(), deps(replay, 'other-audience')),
     ).resolves.toBeUndefined();

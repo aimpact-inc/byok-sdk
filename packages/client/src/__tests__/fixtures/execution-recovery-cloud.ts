@@ -22,7 +22,7 @@ import {
   type RequestReceipt,
   type RequestReceiptStore,
 } from '../../../../cloud/src/index';
-import { InMemoryPairingCodeStore } from '../../../../cloud/src/stores/in-memory/pairing-codes';
+import { ProcessLocalPairingCodeStore } from '../../../../server/src/stores/process-local/pairing-codes';
 import { createSqliteEmbeddedStores } from '../../../../server/src/stores/sqlite/index';
 import { assertCanonicalTimestamp, assertCollectExpiredInput, PRESENCE_LEVELS, type CollectExpiredResult, type PresenceStore, type TenantId, type TenantReadiness } from '@byok-sdk/core';
 import { AGENT_EGRESS_FRESH_SESSION_CAPABILITY, pairDeviceDigest, type AgentRef } from '@byok-sdk/protocol';
@@ -352,7 +352,7 @@ class SqliteFixtureDedup implements InboundDedupStore {
 }
 
 const devices = new SqliteFixtureDevices();
-const pairing = new InMemoryPairingCodeStore(clock, devices);
+const pairing = new ProcessLocalPairingCodeStore(clock, devices);
 const stores = {
   ...embedded.cloud,
   devices,
@@ -360,6 +360,7 @@ const stores = {
   pairing: { redeemAndRegister: pairing.redeemAndRegister.bind(pairing) },
   receipts: new SqliteFixtureReceipts(),
   dedup: new SqliteFixtureDedup(),
+  rateLimiter: { consume: async () => ({ allowed: true as const }) },
 };
 const tokenSecret = new TextEncoder().encode(config.tokenSecret);
 if (tokenSecret.byteLength !== 32) throw new Error('fixture tokenSecret must encode to exactly 32 bytes');

@@ -38,7 +38,7 @@ import { inspectOperation, logicalId, type Operation } from '@byok-sdk/protocol/
 import {
   SaasHostRefusalError,
   createExperimentalSaasHost,
-  createInMemorySaasHostStore,
+  createProcessLocalSaasHostStore,
   operationDigest,
   operationKey,
   type DesensitizedTenantAccount,
@@ -510,7 +510,7 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
   if (!addr || typeof addr === 'string') throw new Error('Expected TCP address');
   const url = `http://127.0.0.1:${addr.port}`;
 
-  const store = createInMemorySaasHostStore();
+  const store = createProcessLocalSaasHostStore();
   const accounts = new ExampleHostAccountStore();
   const declarations: readonly SaasHostCapability[] = [
     RENEWALS,
@@ -1991,7 +1991,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
     // 3. Resetting the in-memory SaasHostStore MUST fail closed and NEVER claim recovery succeeded or re-dispatch.
     const resetHost = createExperimentalSaasHost({
       cloud: h.cloud,
-      store: createInMemorySaasHostStore(),
+      store: createProcessLocalSaasHostStore(),
       accounts: h.accounts.asPort(),
       egressPolicy: DEFAULT_EGRESS_POLICY,
       declarations: h.declarations,

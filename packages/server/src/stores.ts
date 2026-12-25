@@ -8,7 +8,6 @@ import {
   type TenantId,
 } from '@byok-sdk/core';
 import {
-  createInMemoryCloudStores,
   createInProcessMailboxWake,
   type MailboxWake,
   type TaskEventsWake,
@@ -19,17 +18,17 @@ import {
   type CloudStores,
   type InboundDedupStore,
 } from '@byok-sdk/cloud';
-import { composeEmbeddedMemory, type EmbeddedBlobAccess } from '#byok-embedded-blob-storage';
+import type { EmbeddedBlobAccess } from './embedded-blob-access.js';
 import { RateLimiter, createCountingInboundRateLimiter, type RateLimiterOptions } from './rate-limiter.js';
 import { createSqliteEmbeddedStores } from './stores/sqlite/index.js';
-import { MemoryWakeStore, type WakeStore } from './wakes/store.js';
+import type { WakeStore } from './wakes/store.js';
 import type { WakeConsumer } from './wakes/types.js';
 import type { ByokServerStorage } from './types.js';
 
 /**
  * The store composition this façade hands the cloud kernel.
  *
- * Same parts as `@byok-sdk/cloud`'s own in-memory composition, with three
+ * The SQLite composition, with three
  * decorators layered on ports the kernel already calls, and nothing else:
  *
  * - `rateLimiter` becomes this package's token bucket, which is also where
@@ -48,8 +47,7 @@ import type { ByokServerStorage } from './types.js';
  */
 
 /**
- * Real time, deliberately — the same choice `@byok-sdk/cloud`'s in-memory
- * composition makes and for the same reason: a daemon compares the `expiresAt`
+ * Real time, deliberately: a daemon compares the `expiresAt`
  * it is handed against its own wall clock, so a frozen clock would make every
  * minted token look expired.
  */
@@ -101,7 +99,7 @@ export interface FacadeStoreComposition {
 export interface FacadeStoreOptions {
   readonly tenant: TenantId;
   readonly maxBlobSizeBytes: number;
-  readonly storage?: ByokServerStorage;
+  readonly storage: ByokServerStorage;
   readonly rateLimit?: RateLimiterOptions;
   /** One TTL for heartbeat and authenticated transport observations. */
   readonly presenceTtlMs: number;
@@ -113,20 +111,11 @@ export interface FacadeStoreOptions {
 export function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreComposition {
   const clock = systemClock();
   const crypto = createWebCrypto();
-  const sqlite =
-    options.storage?.kind === 'sqlite'
-      ? createSqliteEmbeddedStores(
-          options.storage,
-          { clock, crypto, ...(options.wake === undefined ? {} : { wake: options.wake }) },
-        )
-      : undefined;
-  const memory = sqlite === undefined ? composeEmbeddedMemory(clock, crypto) : undefined;
-  const core = sqlite?.core ?? memory!.core;
-  const inMemoryCloud = memory === undefined
-    ? undefined : createInMemoryCloudStores(clock, crypto, core.objects, core.mailbox, core.presence, memory.objectBytes);
-  const stores = sqlite?.cloud ?? inMemoryCloud!.stores;
-  const embeddedBlobs = sqlite?.embeddedBlobs ?? memory!.embeddedBlobs;
-  const blobContentProxy = sqlite?.blobContentProxy ?? inMemoryCloud!.blobContentProxy;
+  const sqlite = createSqliteEmbeddedStores(
+    options.storage,
+    { clock, crypto, ...(options.wake === undefined ? {} : { wake: options.wake }) },
+  );
+  const { core, cloud: stores, embeddedBlobs, blobContentProxy } = sqlite;
 
   const rateLimiter = createCountingInboundRateLimiter(
     new RateLimiter(options.rateLimit),
@@ -163,7 +152,7 @@ export function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreCom
 
   return {
     mailboxWake: createInProcessMailboxWake(),
-    taskEventsWake: sqlite?.taskEventsWake ?? inMemoryCloud!.taskEventsWake,
+    taskEventsWake: sqlite.taskEventsWake,
     core: { ...core, presence, mailbox: observingMailbox(core.mailbox, presence) },
     cloud: {
       ...stores,
@@ -172,12 +161,12 @@ export function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreCom
     },
     blobContentProxy,
     embeddedBlobs,
-    proofReceiptAuthority: sqlite?.proofReceiptAuthority ?? inMemoryCloud!.proofReceiptAuthority,
+    proofReceiptAuthority: sqlite.proofReceiptAuthority,
     clock,
     crypto,
     counters,
-    wakes: sqlite?.wakes(options.tenant) ?? new MemoryWakeStore(),
-    close: () => sqlite?.close() ?? Promise.resolve(),
+    wakes: sqlite.wakes(options.tenant),
+    close: () => sqlite.close(),
   };
 }
 
