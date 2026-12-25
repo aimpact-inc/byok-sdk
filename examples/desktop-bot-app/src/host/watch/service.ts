@@ -22,7 +22,7 @@ import {
   CloudflareCliNotReadyError, CLOUDFLARE_DASHBOARD_WORKERS_URL, logoutCloudflare, readCloudflareAuth, startCloudflareLogin,
   type CfCommand, type CloudflareLoginHandle,
 } from '../../watch/cf-cli.ts';
-import { ACCOUNT_ID, CloudflareCustodyError, type CloudflareCustodyResults, type CredentialPresence } from '../../watch/custody/protocol.ts';
+import { ACCOUNT_ID, CloudflareCustodyError, type CloudflareCustodyRequest, type CloudflareCustodyResults, type CredentialPresence } from '../../watch/custody/protocol.ts';
 import type { WatchSubject } from '../conversation/card-types.ts';
 import type { CardPort } from '../k8/conversation.ts';
 import type { ConnectedBinding, WatchBinding, WatchBindingStore } from './binding.ts';
@@ -837,7 +837,7 @@ export class WatchService {
       await this.#write({ state: 'connecting', accountId, bindingId });
       let receipt;
       try {
-        receipt = await this.#options.custody({ op: 'connect', accountId, bindingId, inboxKeyHash: await watchInboxKeyHash(inboxKey) });
+        receipt = await this.#custody({ op: 'connect', accountId, bindingId, inboxKeyHash: await watchInboxKeyHash(inboxKey) });
       } catch (error) {
         // Only a refusal that proves nothing was created clears the record. When the Worker may exist, the record keeps
         // the binding id: the owner sees its script name, deletes it in the dashboard and clears it with Disconnect, and
@@ -882,7 +882,7 @@ export class WatchService {
       const binding = this.#connected();
       this.#options.cf();
       const inboxKey = generateWatchInboxKey();
-      await this.#options.custody({ op: 'rotate_inbox_key', accountId: binding.accountId, bindingId: binding.bindingId, inboxKeyHash: await watchInboxKeyHash(inboxKey) });
+      await this.#custody({ op: 'rotate_inbox_key', accountId: binding.accountId, bindingId: binding.bindingId, inboxKeyHash: await watchInboxKeyHash(inboxKey) });
       await this.#stopReader();
       await this.#write({ ...binding, inboxKey });
       this.#startReader();
@@ -926,7 +926,7 @@ export class WatchService {
       let receipt: CloudflareCustodyResults['upgrade_template'];
       try {
         await this.#sealAndDrain(binding);
-        receipt = await this.#options.custody({ op: 'upgrade_template', accountId: binding.accountId, bindingId: binding.bindingId, url: binding.url, generation: next });
+        receipt = await this.#custody({ op: 'upgrade_template', accountId: binding.accountId, bindingId: binding.bindingId, url: binding.url, generation: next });
       } catch (error) {
         receipt = await this.#unswitch(binding, next, error);
       }
@@ -1006,7 +1006,7 @@ export class WatchService {
       const row = this.#watchStore.watch(watchId);
       try {
         if (row && row.state !== 'removed') {
-          await this.#options.custody({ op: 'write_watch', url: binding.url, watchId, put: { version: row.version, config: row.config, state: row.state } });
+          await this.#custody({ op: 'write_watch', url: binding.url, watchId, put: { version: row.version, config: row.config, state: row.state } });
         }
         await this.#restored(watchId);
       } catch (error) {
@@ -1017,7 +1017,7 @@ export class WatchService {
     if (binding.generation > 1 && restoring?.length === 0) {
       await verifyLiveCompatible();
       try {
-        await this.#options.custody({ op: 'resume_generation', url: binding.url, generation: binding.generation });
+        await this.#custody({ op: 'resume_generation', url: binding.url, generation: binding.generation });
         await this.#write(binding);
       } catch (error) {
         failures.push(`Resume generation ${binding.generation}: ${errorText(error)}`);
@@ -1037,7 +1037,7 @@ export class WatchService {
   /** D5 steps 1 and 2. A Worker that already serves a later generation has nothing to seal here. */
   async #sealAndDrain(binding: ConnectedBinding): Promise<void> {
     try {
-      await this.#options.custody({ op: 'seal_generation', url: binding.url, generation: binding.generation });
+      await this.#custody({ op: 'seal_generation', url: binding.url, generation: binding.generation });
     } catch (error) {
       if (errorCode(error) === 'generation_mismatch') return;
       throw error;
@@ -1056,10 +1056,10 @@ export class WatchService {
    */
   async #unswitch(binding: ConnectedBinding, next: number, error: unknown): Promise<CloudflareCustodyResults['upgrade_template']> {
     try {
-      await this.#options.custody({ op: 'resume_generation', url: binding.url, generation: binding.generation });
+      await this.#custody({ op: 'resume_generation', url: binding.url, generation: binding.generation });
     } catch (resumeError) {
       if (errorCode(resumeError) === 'generation_mismatch') {
-        return this.#options.custody({ op: 'upgrade_template', accountId: binding.accountId, bindingId: binding.bindingId, url: binding.url, generation: next });
+        return this.#custody({ op: 'upgrade_template', accountId: binding.accountId, bindingId: binding.bindingId, url: binding.url, generation: next });
       }
     }
     throw error;
@@ -1077,7 +1077,7 @@ export class WatchService {
       if (!this.#sourceSecrets.includes(name)) {
         throw new CloudflareCustodyError('custody_request_invalid', `${name} is not a data-source secret of this app`);
       }
-      await this.#options.custody({ op: 'delete_secret', accountId: binding.accountId, bindingId: binding.bindingId, name });
+      await this.#custody({ op: 'delete_secret', accountId: binding.accountId, bindingId: binding.bindingId, name });
       const current = this.#connected();
       if (current.secretsInWorker.includes(name)) {
         await this.#write({ ...current, secretsInWorker: current.secretsInWorker.filter(item => item !== name) });
@@ -1099,7 +1099,7 @@ export class WatchService {
         : undefined;
       this.#clearPendingWriteReconcile();
       await this.#stopReader();
-      await this.#options.custody({ op: 'disconnect' });
+      await this.#custody({ op: 'disconnect' });
       // GK-003: once custody tears down the binding, retire its pending writes — including all abandoned rows
       // when disconnecting to recover from a damaged/missing binding record (`priorBindingId === undefined`).
       this.#watchStore.retirePendingWritesForBinding(priorBindingId, this.#reconcileInput());
@@ -1134,8 +1134,8 @@ export class WatchService {
           bindingId: binding.bindingId, generation: binding.generation, createdAt: this.#now(),
         });
         try {
-          if (state === 'removed') await this.#options.custody({ op: 'remove_watch', url: binding.url, watchId });
-          else await this.#options.custody({ op: 'write_watch', url: binding.url, watchId, put: { version: row.version, config: row.config, state } });
+          if (state === 'removed') await this.#custody({ op: 'remove_watch', url: binding.url, watchId });
+          else await this.#custody({ op: 'write_watch', url: binding.url, watchId, put: { version: row.version, config: row.config, state } });
         } catch (error) {
           if (isDefiniteWriteRefusal(error)) {
             this.#watchStore.clearPendingWrite(watchId, this.#reconcileInput());
@@ -1227,8 +1227,8 @@ export class WatchService {
       let receipt: unknown;
       try {
         receipt = write.state === 'removed'
-          ? await this.#options.custody({ op: 'remove_watch', url: binding.url, watchId: write.watchId })
-          : await this.#options.custody({ op: 'write_watch', url: binding.url, watchId: write.watchId,
+          ? await this.#custody({ op: 'remove_watch', url: binding.url, watchId: write.watchId })
+          : await this.#custody({ op: 'write_watch', url: binding.url, watchId: write.watchId,
             put: { version: write.version, config: write.config, state: write.state } });
       } catch (error) {
         if (isDefiniteWriteRefusal(error)) {
@@ -1257,7 +1257,7 @@ export class WatchService {
     const binding = this.#connected();
     if (!this.#sourceSecrets.includes(name)) throw new CloudflareCustodyError('custody_request_invalid', `${name} is not a data-source secret of this app`);
     this.#options.cf();
-    const result = await this.#options.custody({ op: 'put_secret', accountId: binding.accountId, bindingId: binding.bindingId, name });
+    const result = await this.#custody({ op: 'put_secret', accountId: binding.accountId, bindingId: binding.bindingId, name });
     const current = this.#connected();
     if (!current.secretsInWorker.includes(name)) await this.#write({ ...current, secretsInWorker: [...current.secretsInWorker, name] });
     await this.#port?.offerChanged();
@@ -1419,22 +1419,23 @@ export class WatchService {
   }
 
   /**
-   * W-001 & GK-001: Fences status and dry-run compatibility failures on the same `(probeSeq, bindingId, generation)`
-   * sequence as `#applyStatus`. Accepted `watch_inbox_generation_mismatch` and `watch_upgrade_needed` advance
-   * `#lastAppliedStatusSeq`, clear `#status`, and retain incompatible state until a newer matching probe succeeds;
-   * stale failures from older probes or prior bindings/generations are ignored without mutating connection state.
+   * W-001, GK-001 & #515 GK-001: Fences status, dry-run, and custody compatibility failures on the same
+   * `(probeSeq, bindingId, generation)` sequence as `#applyStatus`. Accepted `watch_inbox_generation_mismatch`,
+   * custody `generation_mismatch`, and `watch_upgrade_needed` advance `#lastAppliedStatusSeq`, clear `#status`,
+   * and retain incompatible state until a newer matching probe succeeds; stale failures from older probes or prior
+   * bindings/generations are ignored without mutating connection state.
    */
   #applyStatusFailure(error: unknown, snap: PendingWriteSnapshot): StatusRefreshOutcome {
     const binding = this.#binding;
     if (binding?.state !== 'connected' || binding.bindingId !== snap.bindingId || binding.generation !== snap.generation) return 'failed';
     if (snap.probeSeq < this.#lastAppliedStatusSeq) return 'failed';
     const code = errorCode(error);
-    if (code === 'watch_inbox_generation_mismatch' || code === 'watch_upgrade_needed') {
+    if (code === 'watch_inbox_generation_mismatch' || code === 'generation_mismatch' || code === 'watch_upgrade_needed') {
       this.#lastAppliedStatusSeq = snap.probeSeq;
       const wasConnected = this.connected();
       const wasFacts = this.facts().connection;
       this.#status = undefined;
-      if (code === 'watch_inbox_generation_mismatch') this.#aheadOfRecord = true;
+      if (code === 'watch_inbox_generation_mismatch' || code === 'generation_mismatch') this.#aheadOfRecord = true;
       else this.#templateMismatch = true;
       this.#lastError = { code, message: errorText(error), at: this.#now() };
       if (this.connected() !== wasConnected || this.facts().connection !== wasFacts) {
@@ -1445,6 +1446,23 @@ export class WatchService {
     }
     this.#failed(error);
     return 'failed';
+  }
+
+  /**
+   * Single owning boundary for custody RPCs (`#515 GK-001`): captures `(probeSeq, bindingId, generation)` before the
+   * call and immediately routes any `generation_mismatch` through `#applyStatusFailure` BEFORE any subsequent `await`.
+   */
+  async #custody<R extends CloudflareCustodyRequest>(request: R): Promise<CloudflareCustodyResults[R['op']]> {
+    const binding = this.#binding?.state === 'connected' ? this.#binding : undefined;
+    const snap = binding ? this.#snapshotPendingWrites(binding) : undefined;
+    try {
+      return await this.#options.custody(request);
+    } catch (error) {
+      if (snap && errorCode(error) === 'generation_mismatch') {
+        this.#applyStatusFailure(error, snap);
+      }
+      throw error;
+    }
   }
 
   #reconcileInput() {
@@ -1628,7 +1646,7 @@ export class WatchService {
 
   async #refreshPresence(): Promise<void> {
     try {
-      this.#presence = await this.#options.custody({ op: 'status', sources: this.#sourceSecrets });
+      this.#presence = await this.#custody({ op: 'status', sources: this.#sourceSecrets });
     } catch (error) {
       this.#failed(error);
     }

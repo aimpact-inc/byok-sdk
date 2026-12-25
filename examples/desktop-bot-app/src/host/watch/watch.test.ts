@@ -2982,6 +2982,109 @@ describe('WatchService', () => {
     expect(watches.watchStore.hits(WATCH_ID)[0]?.ackedAt).toBeUndefined();
     await watches.close();
   });
+
+  it('invalidates generation verification immediately on custody generation_mismatch in #sealAndDrain so held gen-1 turn never acks gen-2 (#515 GK-001)', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const baseK8 = fakeK8();
+    let holdFirstTurn = true;
+    let turnEntered!: () => void;
+    let releaseTurn!: () => void;
+    const turnStarted = new Promise<void>(resolve => { turnEntered = resolve; });
+    const turnGate = new Promise<void>(resolve => { releaseTurn = resolve; });
+
+    const k8: typeof baseK8 = {
+      ...baseK8,
+      startBotTurn: async input => {
+        if (holdFirstTurn) {
+          holdFirstTurn = false;
+          turnEntered();
+          await turnGate;
+        }
+        return baseK8.startBotTurn(input);
+      },
+    };
+    let holdDeploy = true;
+    let deployEntered!: () => void;
+    let releaseDeploy!: () => void;
+    const deployStarted = new Promise<void>(resolve => { deployEntered = resolve; });
+    const deployGate = new Promise<void>(resolve => { releaseDeploy = resolve; });
+    let sawSealMismatch = false;
+
+    const wrappedCustody: AskCustody = async request => {
+      if (request.op === 'seal_generation') {
+        try {
+          return await custody(request);
+        } catch (error) {
+          if ((error as { code?: unknown } | null)?.code === 'generation_mismatch') sawSealMismatch = true;
+          throw error;
+        }
+      }
+      if (request.op === 'upgrade_template' && holdDeploy) {
+        holdDeploy = false;
+        deployEntered();
+        await deployGate;
+      }
+      return custody(request);
+    };
+
+    const doorbellListeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+    const ringDoorbell = (latestSeq: number) => {
+      for (const fn of doorbellListeners.get('message') ?? []) fn({ data: JSON.stringify({ latestSeq }) });
+    };
+    const store = watchBindingStore(watchBindingFile(root));
+    const watches = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG,
+      custody: wrappedCustody, cf: () => fakeCf, changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+      openDoorbell: () => ({
+        addEventListener: (type, listener) => {
+          const list = doorbellListeners.get(type) ?? [];
+          list.push(listener as (event: { data?: unknown }) => void);
+          doorbellListeners.set(type, list);
+        },
+        close: () => { doorbellListeners.clear(); },
+      }),
+    });
+    watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.bind(k8);
+    await watches.connect(ACCOUNT);
+
+    // Put Host in same-generation template-only upgrade_needed (gen 1 verified in #status).
+    world.digest = 'e'.repeat(64);
+    await watches.refresh();
+    expect(watches.facts().connection).toBe('upgrade_needed');
+
+    // 1. Deliver gen-1 seq=1 hit -> reader starts commit(hits) -> startBotTurn() is HELD in flight!
+    world.hit(1, WATCH_ID, 1);
+    ringDoorbell(1);
+    await turnStarted;
+
+    // 2. While gen-1 startBotTurn() is held, Worker advances to gen 2 with an UNSEEN hit seq=1!
+    world.generation = 2;
+    world.inbox = [];
+    world.hit(1, WATCH_ID, 1);
+    world.events.length = 0;
+
+    // 3. Call upgradeTemplate() -> #sealAndDrain observes custody seal_generation = generation_mismatch,
+    //    immediately invalidates #status + sets #aheadOfRecord = true, and pauses inside held deploy!
+    const upgradePromise = watches.upgradeTemplate();
+    await deployStarted;
+    expect(sawSealMismatch).toBe(true);
+
+    // 4. Release held gen-1 startBotTurn() while deploy is still in flight -> ZERO POST /v1/inbox/ack sent to gen 2!
+    releaseTurn();
+    await vi.waitFor(() => expect(baseK8.turns).toHaveLength(1));
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(world.events.filter(e => e.startsWith('ack '))).toEqual([]);
+    expect(world.inbox).toHaveLength(1); // Unseen gen-2 hit seq=1 survives untouched!
+
+    // 5. Release deploy -> upgrade finishes to gen 2, new gen-2 reader delivers and acks gen-2's unseen hit seq=1!
+    releaseDeploy();
+    await upgradePromise;
+    await vi.waitFor(() => expect(baseK8.turns).toHaveLength(2));
+    await vi.waitFor(() => expect(world.events).toContain('ack 1'));
+    expect(world.inbox).toHaveLength(0);
+    await watches.close();
+  });
 });
 
 const runFileAsync = promisify(execFile);
