@@ -1,10 +1,7 @@
 import { SQLITE_USER_OBJECT } from '@byok-sdk/core/sqlite-node';
 import type { DatabaseSync } from 'node:sqlite';
 import { loadSqliteModule, SqliteSchemaError } from '../../sqlite-support.js';
-import { ACTIVITY_LOG_SCHEMA } from './activity.js';
-import { APPROVAL_TIMELINE_SCHEMA } from './approval-timeline.js';
 import { DEVICE_SCHEMA } from './device-directory.js';
-import { OUTPUT_CLOSURE_TRIGGER } from './output-closure.js';
 import { PROOF_REQUEST_RECEIPT_SCHEMA } from './proof-receipts.js';
 import { RECEIPT_SCHEMA } from './request-receipts.js';
 import { STEER_REFUSAL_SCHEMA } from './steer-refusals.js';
@@ -54,6 +51,7 @@ CREATE TABLE IF NOT EXISTS task_attempt (
   claimed_runtime_capabilities_json TEXT,
   status TEXT NOT NULL,
   terminal_cause TEXT,
+  settlement_kind TEXT CHECK (settlement_kind IS NULL OR settlement_kind IN ('installation', 'host', 'retired')),
   cancellation_requested_at TEXT,
   cancellation_reason TEXT,
   cancellation_message_id TEXT,
@@ -80,11 +78,11 @@ CREATE TABLE IF NOT EXISTS object_manifest (
   tenant_id TEXT NOT NULL,
   hash TEXT NOT NULL,
   byte_size TEXT NOT NULL,
-  content_type TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN ('pending', 'committed', 'delete_pending', 'deleted')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   delete_pending_at TEXT,
+  data BLOB,
   PRIMARY KEY (tenant_id, hash)
 );
 CREATE TABLE IF NOT EXISTS object_reference (
@@ -92,21 +90,79 @@ CREATE TABLE IF NOT EXISTS object_reference (
   hash TEXT NOT NULL,
   ref_kind TEXT NOT NULL,
   ref_id TEXT NOT NULL,
+  content_type TEXT,
   created_at TEXT NOT NULL,
   PRIMARY KEY (tenant_id, hash, ref_kind, ref_id),
   FOREIGN KEY (tenant_id, hash) REFERENCES object_manifest(tenant_id, hash) ON DELETE CASCADE
 );
-CREATE TABLE IF NOT EXISTS blob (
-  blob_id TEXT PRIMARY KEY,
+`;
+
+/**
+ * Co-frozen Step 4 extension & execution row tables (byok-rust schema parity,
+ * tenant-scoped via `tenant_id` for unified tenant erasure).
+ */
+const STEP4_TABLES_SCHEMA = `
+CREATE TABLE IF NOT EXISTS runs (
   tenant_id TEXT NOT NULL,
-  reservation_id TEXT NOT NULL,
-  content_hash TEXT NOT NULL,
-  byte_size TEXT NOT NULL,
-  content_type TEXT NOT NULL,
-  uploaded INTEGER NOT NULL DEFAULT 0,
-  data BLOB,
-  UNIQUE (tenant_id, reservation_id)
+  id TEXT NOT NULL,
+  installation TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  lane TEXT NOT NULL,
+  queued_at INTEGER,
+  wake INTEGER,
+  ended INTEGER,
+  body TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, id)
 );
+CREATE UNIQUE INDEX queued_runs ON runs (tenant_id, installation, agent, lane, queued_at) WHERE queued_at IS NOT NULL;
+CREATE INDEX waking_runs ON runs (wake, tenant_id, id) WHERE wake IS NOT NULL;
+CREATE INDEX ended_runs ON runs (ended, tenant_id, id) WHERE ended IS NOT NULL;
+CREATE TABLE IF NOT EXISTS requests (
+  tenant_id TEXT NOT NULL,
+  run TEXT NOT NULL,
+  body TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, run)
+);
+CREATE TABLE IF NOT EXISTS queues (
+  tenant_id TEXT NOT NULL,
+  installation TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  lane TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  last INTEGER NOT NULL,
+  holder TEXT,
+  PRIMARY KEY (tenant_id, installation, agent, lane)
+);
+CREATE INDEX held_queues ON queues (tenant_id, installation) WHERE holder IS NOT NULL;
+CREATE TABLE IF NOT EXISTS extension_rows (
+  tenant_id TEXT NOT NULL,
+  area TEXT NOT NULL,
+  key TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  wake INTEGER,
+  body TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, area, key)
+);
+CREATE INDEX waking_rows ON extension_rows (area, wake, tenant_id, key) WHERE wake IS NOT NULL;
+CREATE TABLE IF NOT EXISTS extension_places (
+  tenant_id TEXT NOT NULL,
+  area TEXT NOT NULL,
+  name TEXT NOT NULL,
+  grp TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  key TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, area, name, grp, at, key)
+);
+CREATE INDEX places_of_rows ON extension_places (tenant_id, area, key);
+CREATE TABLE IF NOT EXISTS actions (
+  tenant_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  wake INTEGER,
+  body TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, key)
+);
+CREATE INDEX waking_actions ON actions (wake, tenant_id, key) WHERE wake IS NOT NULL;
 `;
 
 const TASK_ATTEMPT_INDEXES = `
@@ -116,15 +172,13 @@ CREATE INDEX task_attempt_unsettled_idx ON task_attempt (tenant_id, task_id) WHE
 `;
 
 /**
- * Every statement that creates schema 10, in order: the one source for a new
+ * Every statement that creates schema 12, in order: the one source for a new
  * store and for the format check. A change to any of them is a new schema
  * version, because the check compares each stored definition with these.
  */
 export const SCHEMA_DDL = [
-  SCHEMA, RECEIPT_SCHEMA, DEVICE_SCHEMA, WAKE_SCHEMA, APPROVAL_TIMELINE_SCHEMA, ACTIVITY_LOG_SCHEMA,
+  SCHEMA, STEP4_TABLES_SCHEMA, RECEIPT_SCHEMA, DEVICE_SCHEMA, WAKE_SCHEMA,
   STEER_REFUSAL_SCHEMA, PROOF_REQUEST_RECEIPT_SCHEMA, TASK_ATTEMPT_INDEXES,
-  // The closure reads the phase columns, so it follows them.
-  OUTPUT_CLOSURE_TRIGGER,
 ];
 
 /** A file's tables, indexes and triggers, keyed `type name`, each with its table and stored definition. */
@@ -134,7 +188,7 @@ function schemaObjects(db: DatabaseSync): Map<string, string> {
 }
 
 let currentSchema: Map<string, string> | undefined;
-/** Schema 10's objects, read once from a private in-memory database built by {@link SCHEMA_DDL}. */
+/** Schema 12's objects, read once from a private in-memory database built by {@link SCHEMA_DDL}. */
 function currentSchemaObjects(): Map<string, string> {
   if (currentSchema !== undefined) return currentSchema;
   const reference = new (loadSqliteModule().DatabaseSync)(':memory:');
@@ -149,8 +203,8 @@ function currentSchemaObjects(): Map<string, string> {
 
 /**
  * The store's format check, reading only: `'empty'` for a file that holds no
- * table yet, `'current'` for a file whose metadata names schema 11 and whose
- * tables, indexes and triggers are exactly schema 11's, by name and
+ * table yet, `'current'` for a file whose metadata names schema 12 and whose
+ * tables, indexes and triggers are exactly schema 12's, by name and
  * definition. Anything else throws `SqliteSchemaError`: an older or newer
  * version, or an object this build does not know, is `SQLITE_SCHEMA_UNSUPPORTED`;
  * a missing or changed object is `SQLITE_SCHEMA_INVALID`. Wire v8 starts on a

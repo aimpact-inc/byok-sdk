@@ -1131,7 +1131,6 @@ The run seals nothing, so the table lists where each category lands in plaintext
 <!-- hosted-plaintext-inventory:start -->
 | Location | Category | Holds |
 | --- | --- | --- |
-| `activity_log_entry.body` | C3 | `task.progress` events: progress text, tool input and tool output |
 | `agent_message_admission.payload_body` | C2 | The publish payload with the message body |
 | `agent_message_admission.terminal_body` | C2 | The publish payload again, with its disposition |
 | `device.device_name` | Routing metadata | The device name from pairing |
@@ -1159,8 +1158,6 @@ The test runs the scan of [Measured inventory](#measured-inventory) on every tab
 <!-- hosted-sealed-inventory:start -->
 | Location | Holds |
 | --- | --- |
-| `activity_log_entry.body` | One sealed batch of `task.progress` events |
-| `approval_timeline_tail.entries` | The sealed `task.await_approval` request |
 | `device_request_receipts.body` | `task-offer:` (the offer with its sealed `instruction`), `task:<id>:terminal` (the sealed terminal envelope) |
 | `outbox.body` | The sealed offer and the sealed `task.steer` |
 | `r2:tenants/<tenant>/objects/sha256/<hex>` | The ciphertext of a sealed terminal above the inline frame, which the terminal names as `ciphertextRef` |

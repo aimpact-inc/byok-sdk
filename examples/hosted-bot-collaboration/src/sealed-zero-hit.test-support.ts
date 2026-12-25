@@ -109,8 +109,8 @@ export function sealedZeroHitSuite(name: string, skip: boolean, openHost: (optio
       await vi.waitFor(async () => expect((await cloud.listDevices(tenant)).find((device) => device.deviceId === deviceId)?.capabilities)
         .toContain('sealed-content-v2'), BUDGET);
 
-      /** One task through every flow, its texts carrying `text`. Returns its id, AgentRef and session. */
-      async function run(sealed: boolean, text: string): Promise<{ taskId: string; agentRef: AgentRef; session: ZeroHitSession }> {
+      /** One task through every flow, its texts carrying `text`. Returns its id, AgentRef, session, and captured approval request. */
+      async function run(sealed: boolean, text: string) {
         const taskId = `task-${randomUUID()}`;
         const { payload: { instruction: _plainInstruction, ...rest } } = template(deviceId, `agent-${randomUUID()}`);
         const agentRef = rest.agentRef;
@@ -137,12 +137,13 @@ export function sealedZeroHitSuite(name: string, skip: boolean, openHost: (optio
         await vi.waitFor(() => expect(session.steers).toEqual([steer]), BUDGET);
 
         void session.start.approvalChannel!.request(`Approve ${text}`);
-        const approvalId = await vi.waitFor(async () => {
-          const entry = (await cloud.readApprovalTimeline(tenant, taskId))?.entries.find((observed) => observed.event.type === 'approval_requested');
-          expect(entry).toBeDefined();
-          return (entry!.event as { approvalId: string }).approvalId;
+        const approvalRequest = await vi.waitFor(async () => {
+          const record = await cloud.readApproval(tenant, taskId);
+          expect(record?.head.state).toBe('waiting');
+          expect(record?.request).toBeDefined();
+          return record!.request!;
         }, BUDGET);
-        await cloud.approveTask(tenant, taskId, { approvalId });
+        await cloud.approveTask(tenant, taskId, { approvalId: approvalRequest.approvalId });
         // The plain twin's artifact spills to an object, providing a positive object-store control.
         await writeFile(path.join(session.workspaceDir, 'notes.txt'), `Artifact ${text}${sealed ? '' : '.'.repeat(70_000)}`);
         session.emit({ type: 'artifact', name: 'notes.txt', contentType: 'text/plain' });
@@ -156,7 +157,7 @@ export function sealedZeroHitSuite(name: string, skip: boolean, openHost: (optio
         await session.finish({ text: `Document ${text}` });
         await vi.waitFor(async () => expect(await port.deviceTerminal(taskId)).toBeDefined(), BUDGET);
         await waitForTaskCleanup(host!.daemon, session);
-        return { taskId, agentRef, session };
+        return { taskId, agentRef, session, approvalRequest };
       }
 
       const sealedRun = await run(true, S);
@@ -179,23 +180,31 @@ export function sealedZeroHitSuite(name: string, skip: boolean, openHost: (optio
       expect((terminal.payload as { sealed: { ciphertextRef?: unknown } }).sealed.ciphertextRef).toBeDefined();
       const terminalMember = await sealedOf((terminal.payload as { sealed: unknown }).sealed);
       expect(JSON.stringify(await member!.open('task.complete', { taskId }, deviceId, agentRef, terminalMember))).toContain(S_CORE);
-      const batches = ((await cloud.readActivity(tenant, taskId))?.entries ?? []).filter((entry) => 'sealed' in entry);
-      expect(batches.length).toBeGreaterThan(0);
-      const activityMembers = await Promise.all(batches.map(async (batch) => ({ seq: (batch as { batchSeq: number }).batchSeq,
-        member: await sealedOf((batch as { sealed: unknown }).sealed) })));
-      const progress = await Promise.all(activityMembers.map(({ seq, member: sealed }) => member!.open('task.progress', { taskId, seq }, deviceId, agentRef, sealed)));
+      // ADR-0018: task.progress is not persisted to Postgres; verify sealed progress via the observer.
+      const progressEnvelopes = observed
+        .map(({ envelope }) => envelope)
+        .filter((envelope) => envelope.type === 'task.progress' && envelope.task_id === taskId
+          && typeof envelope.payload === 'object' && envelope.payload !== null && 'sealed' in envelope.payload);
+      expect(progressEnvelopes.length).toBeGreaterThan(0);
+      const progressMembers = await Promise.all(
+        progressEnvelopes.map(async (envelope) => {
+          const payload = envelope.payload as { seq: number; sealed: unknown };
+          return { seq: payload.seq, member: await sealedOf(payload.sealed) };
+        }),
+      );
+      const progress = await Promise.all(progressMembers.map(({ seq, member: sealed }) => member!.open('task.progress', { taskId, seq }, deviceId, agentRef, sealed)));
       expect(JSON.stringify(progress)).toContain(S_CORE);
-      const requested = (await cloud.readApprovalTimeline(tenant, taskId))!.entries.map((entry) => entry.event)
-        .filter((event): event is typeof event & { approvalId: string; sealed: unknown } => event.type === 'approval_requested' && 'sealed' in event);
-      expect(requested).toHaveLength(1);
-      const approvalMember = await sealedOf(requested[0]!.sealed);
+      // ADR-0019: head approval closes atomically on task completion; open the sealed request captured while waiting.
+      expect(await cloud.readApproval(tenant, taskId)).toMatchObject({ head: { state: 'closed' } });
+      expect('sealed' in sealedRun.approvalRequest).toBe(true);
+      const approvalMember = await sealedOf((sealedRun.approvalRequest as { sealed: unknown }).sealed);
       // No store keeps a sealed artifact, so the observer is where the test checks that the device sent and sealed it.
       const artifacts = observed.map(({ envelope }) => envelope).filter((envelope) => envelope.type === 'task.artifact' && envelope.task_id === taskId);
       expect(artifacts).toHaveLength(1);
       const { artifactId, sealed: sealedArtifact } = artifacts[0]!.payload as { artifactId: string; sealed: unknown };
       const artifact = await member!.open('task.artifact', { taskId, artifactId }, deviceId, agentRef, await sealedOf(sealedArtifact)) as { inline: string };
       expect(Buffer.from(artifact.inline, 'base64').toString('utf8')).toContain(S_CORE);
-      expect(JSON.stringify(await member!.open('task.await_approval', { taskId, approvalId: requested[0]!.approvalId }, deviceId, agentRef,
+      expect(JSON.stringify(await member!.open('task.await_approval', { taskId, approvalId: sealedRun.approvalRequest.approvalId }, deviceId, agentRef,
         approvalMember))).toContain(S_CORE);
       const offer = await cloud.readTaskOffer(tenant, taskId);
       const steerOutbox = await host.pool.query<{ body: string }>(`SELECT body::text AS body FROM outbox WHERE body::text LIKE '%"task.steer"%'
@@ -208,7 +217,7 @@ export function sealedZeroHitSuite(name: string, skip: boolean, openHost: (optio
       const sealedNeedles = canaryNeedles(S_CORE, S), plainNeedles = canaryNeedles(P_CORE, P);
       const ciphertextNeedles = [
         await sealedOf((offer as unknown as { payload: { sealed: unknown } }).payload.sealed), steerMember, terminalMember, approvalMember,
-        ...activityMembers.map(({ member: sealed }) => sealed),
+        ...progressMembers.map(({ member: sealed }) => sealed),
       ].map((sealed) => sealed.needle);
       await host.stopRuntime?.();
       const tables = await scanPostgres(host.pool, [...sealedNeedles], sealedHits);

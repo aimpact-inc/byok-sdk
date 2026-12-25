@@ -656,8 +656,8 @@ it.skipIf(!RUN || process.env.BYOK_TEST_WORKER_SEALED_CANARY !== '1').each(['con
       await cloud.steerSealedTask(tenant, task, { steerId, sealed: await member.seal('task.steer', { taskId: task, steerId }, deviceId, payload.agentRef, { text: `Steer ${text}` }) });
       const approvalId = await until(async () => {
         if (failure) throw failure;
-        const event = (await cloud.readApprovalTimeline(tenant, task))?.entries.find(entry => entry.event.type === 'approval_requested')?.event;
-        return (event as { approvalId?: string } | undefined)?.approvalId;
+        const record = await cloud.readApproval(tenant, task);
+        return record?.head.state === 'waiting' ? record.head.approvalId : undefined;
       });
       await cloud.approveTask(tenant, task, { approvalId });
     }

@@ -74,7 +74,6 @@ const INVENTORY_END = '<!-- hosted-plaintext-inventory:end -->';
  * for an object. The inventory table in `docs/security.md` lists the same set.
  */
 const EXPECTED_PLAINTEXT = [
-  'activity_log_entry.body',
   'agent_message_admission.payload_body',
   'agent_message_admission.terminal_body',
   'device.device_name',
@@ -349,6 +348,146 @@ describe.skipIf(SKIP_DATAPLANE)(`hosted plaintext inventory — ${SKIP_REASON}`,
       await scope.dispose();
     }
   }, 60_000);
+
+  it('performs zero Postgres mutations on accepted and repeated live task.progress and plaintext task.artifact frames (GK-001, ADR-0018)', async () => {
+    const scope = await createDataplaneScope(6);
+    const objectStorage = await createObjectStorageScope();
+    try {
+      await migrate(scope.pool, DEPLOY_SQL);
+      const clock = createMutableClock();
+      const crypto = createWebCrypto();
+      const recordedSql: string[] = [];
+      let recording = false;
+      const recordSql = (first: unknown) => {
+        if (!recording) return;
+        const text = typeof first === 'string'
+          ? first
+          : typeof first === 'object' && first !== null && 'text' in first && typeof (first as { text?: unknown }).text === 'string'
+            ? (first as { text: string }).text
+            : '';
+        if (text) recordedSql.push(text);
+      };
+      const instrumentedPool = Object.create(scope.pool) as typeof scope.pool;
+      instrumentedPool.query = ((...args: unknown[]) => {
+        recordSql(args[0]);
+        return (scope.pool.query as (...a: unknown[]) => unknown)(...args);
+      }) as typeof scope.pool.query;
+      instrumentedPool.connect = (async () => {
+        const client = await scope.pool.connect();
+        const origQuery = client.query.bind(client);
+        const wrapped = Object.create(client) as typeof client;
+        wrapped.query = ((...args: unknown[]) => {
+          recordSql(args[0]);
+          return (origQuery as (...a: unknown[]) => unknown)(...args);
+        }) as typeof client.query;
+        wrapped.release = (...args: Parameters<typeof client.release>) => client.release(...args);
+        return wrapped;
+      }) as typeof scope.pool.connect;
+
+      const core = createPostgresCoreStores({ pool: instrumentedPool, clock, objectStorage: objectStorage.config });
+      const stores = await createPostgresCloudStores({
+        rateLimit: { tokensPerSecond: 1_000, burst: 1_000 },
+        pool: instrumentedPool,
+        clock,
+        crypto,
+        objectStorage: objectStorage.config,
+      });
+      const observedTypes: string[] = [];
+      const full = fullCapabilityDeclaration();
+      const cloud = createByokCloud({
+        proofReceiptRetention: { authority: new PostgresProofReceiptRetentionAuthority(instrumentedPool) },
+        mailboxWake: createInProcessMailboxWake(),
+        core,
+        cloud: stores,
+        crypto,
+        tokenSigner: createHmacTokenSigner(new Uint8Array(32).fill(9), clock),
+        clock,
+        capabilities: {
+          ...full,
+          capabilities: full.capabilities.filter((capability) => capability !== CLOUD_CAPABILITIES.blobsContentProxy),
+        },
+        observer: {
+          onInboundCommitted: (event) => { observedTypes.push(`${event.envelope.type}:${event.envelope.id}`); },
+        },
+      });
+      await core.quota.writeEntitlement(TENANT, {
+        version: 1n,
+        hardLimitBytes: 1_000_000_000n,
+        maxObjectBytes: 100_000_000n,
+        maxInlineBytes: 1_000_000n,
+        mailboxLimitBytes: 100_000_000n,
+        retentionPolicyId: 'ret-gk-001',
+      });
+
+      const sim = await createDeviceSimulator({
+        baseUrl: ORIGIN,
+        fetch: async (input, init) => cloud.fetch(new Request(input, init)),
+        deviceName: 'live-zero-writes',
+      });
+      const { code } = await cloud.createPairingCode(TENANT, { productId: PRODUCT_ID });
+      const { deviceId } = await sim.pair(code);
+      const sendBatch = async (messages: readonly Envelope[]) => {
+        const response = await sim.request({ method: 'POST', path: BYOK_MESSAGES_PATH, body: { messages } });
+        expect(response.status, response.text).toBe(200);
+        return response.body as { accepted: number; outcomes: Array<{ id: string; outcome: string }> };
+      };
+      const agentRef: AgentRef = { agentId: 'gk-001-agent', profileRevision: '1' };
+      const taskId = `task-gk-001-${randomUUID()}`;
+      await sendBatch([createEnvelope('conn.hello', {
+        deviceId,
+        productId: PRODUCT_ID,
+        protocolVersions: [PROTOCOL_VERSION],
+        capabilities: DEVICE_CAPABILITIES,
+        harnesses: [{ id: 'codex', capabilities: { selectionModes: ['device-default'], effort: false } }],
+      })]);
+      await cloud.submitAgentExecution(TENANT, {
+        taskId,
+        deviceId,
+        payload: {
+          instruction: 'live-only frame test',
+          target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } },
+          session: { mode: 'fresh' },
+          agentRef,
+          terminalProjection: { mode: 'none' },
+          egressPolicy: {
+            policyRevision: '1',
+            activity: { delivery: 'latest-value', maxCoalesceMs: 250, maxEventBytes: 65_536 },
+            reliable: { maxPendingEventsPerAgent: 8, maxPendingBytesPerAgent: 4_096, maxPendingBytesPerTenant: 8_192 },
+            transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
+          },
+        },
+      });
+      await sendBatch([
+        createEnvelope('task.claim', { deviceId, agentRef, executor: { id: 'codex' } }, { taskId }),
+        createEnvelope('task.started', {}, { taskId }),
+      ]);
+
+      const progressEnv = createEnvelope('task.progress', { seq: 1, events: [{ type: 'progress', text: 'step 1' }] }, { taskId });
+      const artifactEnv = createEnvelope('task.artifact', { name: 'note.txt', contentType: 'text/plain', inline: 'hello' }, { taskId });
+
+      observedTypes.length = 0;
+      recordedSql.length = 0;
+      recording = true;
+      const firstProgress = await sendBatch([progressEnv]);
+      const repeatProgress = await sendBatch([progressEnv]);
+      const firstArtifact = await sendBatch([artifactEnv]);
+      const repeatArtifact = await sendBatch([artifactEnv]);
+      recording = false;
+
+      expect(firstProgress.outcomes).toEqual([{ id: progressEnv.id, outcome: 'accepted' }]);
+      expect(repeatProgress.outcomes).toEqual([{ id: progressEnv.id, outcome: 'duplicate' }]);
+      expect(firstArtifact.outcomes).toEqual([{ id: artifactEnv.id, outcome: 'accepted' }]);
+      expect(repeatArtifact.outcomes).toEqual([{ id: artifactEnv.id, outcome: 'duplicate' }]);
+      expect(observedTypes).toEqual([
+        `task.progress:${progressEnv.id}`,
+        `task.artifact:${artifactEnv.id}`,
+      ]);
+      const mutations = recordedSql.filter((sql) => /\b(INSERT|UPDATE|DELETE)\b/i.test(sql));
+      expect(mutations).toEqual([]);
+    } finally {
+      await scope.dispose();
+    }
+  });
 });
 
 describe('canary needles', () => {

@@ -51,7 +51,6 @@ async function putReservationManifest(
   await stores.objects.putManifest(TENANT_A, {
     hash: held.contentHash,
     byteSize: held.expectedBytes,
-    contentType: held.contentType,
   });
 }
 

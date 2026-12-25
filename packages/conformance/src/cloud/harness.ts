@@ -40,8 +40,8 @@ import { runProofReceiptConformance } from './proof-receipts';
 import { runBlobConformance } from './blobs';
 import { runCloudTenantIsolationConformance } from './tenant-isolation';
 import { runDeviceRetirementConformance } from './device-retirement';
+import { runHeadApprovalConformance } from './head-approval';
 import { runTaskArchiveConformance } from './task-archive';
-import { runTaskOutputClosureConformance } from './task-output-closure';
 
 /**
  * The cloud-local ports this suite certifies.
@@ -67,7 +67,6 @@ import { runTaskOutputClosureConformance } from './task-output-closure';
  * Postgres data plane), each tested where it is composed.
  */
 export const CLOUD_CONFORMANCE_PORTS = [
-  'activity',
   'approvals',
   'agentMessageDraft',
   'devices',
@@ -321,8 +320,8 @@ export function runCloudConformance(name: string, factory: CloudCompositionFacto
     runBlobConformance(factory);
     runCloudTenantIsolationConformance(factory);
     runDeviceRetirementConformance(factory);
+    runHeadApprovalConformance(factory);
     runCloudRetentionConformance(name, factory);
     runTaskArchiveConformance(factory);
-    runTaskOutputClosureConformance(factory);
   });
 }

@@ -71,24 +71,6 @@ export const UNIONS = [
     statement: /^export type DaemonEvent =/,
     members: (text) => matchAll(text, /^ {4}kind: '([^']+)';$/gm),
   },
-  {
-    // UI timeline items folded from activity.
-    id: 'timeline-item',
-    golden: 'cloud',
-    statement: /^export type TimelineItem =/,
-    members: (text, context) => text
-      .replace(/^export type TimelineItem =/, '')
-      .replace(/;\s*$/, '')
-      .split('|')
-      .map((name) => name.trim())
-      .filter(Boolean)
-      .map((name) => {
-        const member = context.statement('cloud', new RegExp(`^export interface ${name}\\b`));
-        const kind = /^ {4}readonly kind: '([^']+)';$/m.exec(member);
-        if (!kind) throw new Error(`${name} has no literal \`kind\``);
-        return kind[1];
-      }),
-  },
 ];
 
 /**

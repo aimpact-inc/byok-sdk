@@ -9,7 +9,8 @@ import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, Swi
 import { personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
 import { BOT_ACTIVE_THREADS_MAX, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
-import { todoProgress, type ByokServer, type DueWake } from '@byok-sdk/server';
+import type { ByokServer, DueWake } from '@byok-sdk/server';
+import { readTerminalTodoProgress, type TodoProgress } from '../activity/cards.ts';
 import { HostLedger, taskId as k4TaskId, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import type { CliConnectors } from '../cli-connectors/domain.ts';
@@ -39,7 +40,7 @@ export interface CardPort {
 }
 
 type BotServer = ConstructorParameters<typeof BotCollaboration>[0] & MessageServer & {
-  readonly tasks: MessageServer['tasks'] & Pick<ByokServer['tasks'], 'approvals'> & Partial<Pick<ByokServer['tasks'], 'deviceTerminal' | 'get' | 'timeline'>>;
+  readonly tasks: MessageServer['tasks'] & Pick<ByokServer['tasks'], 'approval'> & Partial<Pick<ByokServer['tasks'], 'deviceTerminal' | 'events' | 'get'>>;
 };
 
 /** The principal of every owner command of this Host: the one person at this device. Its last viewed positions decide `ready_for_review`. */
@@ -113,6 +114,8 @@ export interface ConversationOptions {
   readonly hasPlugins?: () => boolean;
   /** Signalled after outbox projections reach the store, so views reading it refresh. */
   readonly changed?: () => void;
+  /** Optional live in-process todo progress reader from the activity domain. */
+  readonly todoProgress?: (taskId: string) => TodoProgress | undefined;
   readonly now?: () => number;
 }
 
@@ -1092,14 +1095,12 @@ export class Conversation {
       if (turn.conclusion === undefined) {
         facts = { taskId: intent.taskId };
       } else {
-        const [task, timeline] = await Promise.all([
-          this.options.server.tasks.get?.(intent.taskId),
-          this.options.server.tasks.timeline?.(intent.taskId),
-        ]);
+        const task = await this.options.server.tasks.get?.(intent.taskId);
         const terminal = ledger.executions[intent.taskId]?.terminal?.envelope;
         const declineReason = declineReasonOf(terminal);
         const hasTerminal = task?.result !== undefined && task.terminalAt !== undefined;
-        const progress = timeline === undefined ? undefined : todoProgress(timeline);
+        const progress = this.options.todoProgress?.(intent.taskId)
+          ?? (hasTerminal ? await readTerminalTodoProgress(this.options.server.tasks.events, intent.taskId) : undefined);
         facts = {
           taskId: intent.taskId,
           ...(hasTerminal ? { terminalAt: Date.parse(task.terminalAt!) } : {}),

@@ -7,7 +7,7 @@
 export const homes = {
   core: {
     entry: ['index.ts'],
-    kernel: ['attempt.ts', 'digest.ts', 'errors.ts', 'principals.ts', 'retention.ts', 'tenant.ts', 'time.ts'],
+    kernel: ['approval.ts', 'attempt.ts', 'digest.ts', 'errors.ts', 'principals.ts', 'retention.ts', 'tenant.ts', 'time.ts'],
     wire: [
       'attestation.ts', 'capabilities.ts', 'crypto.ts', 'device-assertion.ts', 'direct-channel/', 'hpke.ts',
       'pairing.ts', 'sealed-payload/', 'sealed-provider-secret.ts', 'total-parse.ts', 'webcrypto.ts', 'wire-scalars.ts',
@@ -104,8 +104,7 @@ export const homes = {
   cloud: {
     entry: ['index.ts'],
     store: [
-      'activity.ts', 'agent-message-draft.ts', 'approval-control.ts',
-      'approval-timeline.ts', 'attempt-report.ts', 'attempt-transition.ts', 'blob-url-ttl.ts', 'coordination.ts', 'crypto/', 'e2ee-member.ts', 'errors.ts', 'mailbox-wake.ts',
+      'agent-message-draft.ts', 'attempt-report.ts', 'attempt-transition.ts', 'blob-url-ttl.ts', 'coordination.ts', 'crypto/', 'e2ee-member.ts', 'errors.ts', 'head-approval.ts', 'live-dedup/', 'mailbox-wake.ts',
       'maintenance.ts', 'receipt-retention.ts', 'sealed-comparison.ts', 'stores/', 'task-archive.ts', 'task-events-wake.ts',
       'task-redaction.ts', 'tenant-stores.ts', 'truth/',
     ],
@@ -113,7 +112,7 @@ export const homes = {
       'agent-execution.ts', 'agent-home-projections.ts', 'agent-message-disposition.ts', 'api/', 'auth/', 'board-projection.ts',
       'capabilities.ts', 'cloud.ts', 'composition/', 'experimental/', 'handlers/', 'inbound.ts', 'input-images.ts', 'input-preparations.ts',
       'json-bytes.ts', 'offer-identity.ts', 'router/', 'sealed-ciphertext.ts', 'steer-control.ts', 'task-agent-message.ts',
-      'terminal-result.ts', 'timeline-fold/',
+      'terminal-result.ts',
     ],
   },
   'cloud-dataplane': {
@@ -128,7 +127,7 @@ export const homes = {
     ],
     host: [
       'event-queue.ts', 'execution-core/', 'index.ts', 'input-image-ref-error.ts', 'input-image-upload.ts', 'input-images.ts',
-      'loopback.ts', 'maintenance-scheduler.ts', 'projection-waiters.ts', 'relay.ts', 'snapshot.ts', 'task-assertion.ts', 'task-events.ts',
+      'live-progress.ts', 'loopback.ts', 'maintenance-scheduler.ts', 'projection-waiters.ts', 'relay.ts', 'snapshot.ts', 'task-assertion.ts', 'task-events.ts',
       'task-handle.ts', 'types.ts', 'wakes/scheduler.ts',
     ],
   },

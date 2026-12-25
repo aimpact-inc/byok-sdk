@@ -179,7 +179,7 @@ describe('inbound gate (Wave 1): idempotency, ownership, type restriction, cance
       expect((await started.byok.tasks.get(handle.taskId))?.state).toBe('AwaitApproval'); // NOT Failed
     });
 
-    it('a fresh envelope with the same approvalId emits one new approval request, and no repeated state', async () => {
+    it('a fresh envelope with the same waiting approvalId replays idempotently without re-emitting a duplicate event (ADR-0019)', async () => {
       const started = await start();
       const daemon = await connectFakeDaemonLongPoll(started.baseUrl, started.byok, { productId: PRODUCT_ID });
 
@@ -194,7 +194,6 @@ describe('inbound gate (Wave 1): idempotency, ownership, type restriction, cance
 
       await daemon.send(createEnvelope('task.await_approval', { summary: 'second, redundant', approvalId: 'appr-first' }, { taskId: handle.taskId }));
 
-      expect((await iter.next()).value).toMatchObject({ kind: 'await_approval', summary: 'second, redundant', approvalId: 'appr-first' });
       expect((await started.byok.tasks.get(handle.taskId))?.pendingApprovalId).toBe('appr-first');
       await expectNoMoreEvents(iter);
     });

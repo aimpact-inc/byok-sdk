@@ -1,13 +1,8 @@
-import {
-  DEFAULT_ACTIVITY_CAPACITY,
-  ACTIVITY_TERMINAL_TTL_MS,
-} from './activity.js';
 import { ByokCloudError } from './errors.js';
 
 export const DEFAULT_BOARD_CHANNEL_MAX_BYTES = 128;
 export const DEFAULT_BOARD_TITLE_MAX_BYTES = 512;
-export { DEFAULT_ACTIVITY_CAPACITY } from './activity.js';
-export const DEFAULT_ACTIVITY_TTL_MS = ACTIVITY_TERMINAL_TTL_MS;
+export const DEFAULT_ACTIVITY_TTL_MS = 10 * 60_000;
 export const DEFAULT_PRESENCE_TTL_MS = 90_000;
 export const DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS = 5_000;
 export const DEFAULT_PRESENCE_DETAIL_MAX_BYTES = 512;
@@ -17,20 +12,16 @@ const encoder = new TextEncoder();
 export interface ActivityBounds {
   readonly maxEvents: number;
   readonly maxBytes: number;
-  readonly capacity: number;
-  readonly ttlMs: number;
 }
 
 /**
- * The deployment's default activity limits. The device surface advertises the
- * effective `maxEvents`/`maxBytes` as `ingress` (events pages and accepted
+ * The deployment's default activity ingress limits. The device surface
+ * advertises `maxEvents`/`maxBytes` as `ingress` (events pages and accepted
  * handshake answers); daemons have no default of their own.
  */
 export const DEFAULT_ACTIVITY_BOUNDS: ActivityBounds = {
   maxEvents: 50,
   maxBytes: 65536,
-  capacity: DEFAULT_ACTIVITY_CAPACITY,
-  ttlMs: DEFAULT_ACTIVITY_TTL_MS,
 };
 
 export function assertBoardLabels(

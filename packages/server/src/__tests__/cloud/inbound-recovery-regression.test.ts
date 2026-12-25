@@ -137,7 +137,7 @@ describe('inbound lifecycle recovery', () => {
       { approvalId: 'approval-recovery', summary: 'continue?' },
       { taskId },
     );
-    const faults = { status: true, activity: true, approval: true };
+    const faults = { status: true, approval: true };
     const recoveryStores: TenantStores = {
       ...stores,
       tasks: {
@@ -151,42 +151,32 @@ describe('inbound lifecycle recovery', () => {
           return applied;
         },
       },
-      activity: {
-        ...stores.activity,
-        append: async (input) => {
-          const tail = await stores.activity.append(input);
-          if (faults.activity) {
-            faults.activity = false;
-            throw new Error('fault after activity');
-          }
-          return tail;
-        },
-      },
       approvals: {
         ...stores.approvals,
-        append: async (input) => {
-          const tail = await stores.approvals.append(input);
+        awaitApproval: async (input) => {
+          const result = await stores.approvals.awaitApproval(input);
           if (faults.approval) {
             faults.approval = false;
             throw new Error('fault after approval');
           }
-          return tail;
+          return result;
         },
       },
     };
 
     for (const [envelope, fault] of [
       [started, 'fault after status'],
-      [progress, 'fault after activity'],
       [approval, 'fault after approval'],
     ] as const) {
       await expect(handleInboundEnvelope(recoveryStores, device.deviceId, envelope).then((result) => result.outcome)).rejects.toThrow(fault);
       await expect(handleInboundEnvelope(recoveryStores, device.deviceId, envelope).then((result) => result.outcome)).resolves.toBe('accepted');
       await expect(handleInboundEnvelope(recoveryStores, device.deviceId, envelope).then((result) => result.outcome)).resolves.toBe('duplicate');
     }
+    expect(await handleInboundEnvelope(recoveryStores, device.deviceId, progress).then((result) => result.outcome)).toBe('accepted');
     expect((await harness.cloud.readTaskAttempt(TENANT_A, taskId))?.status).toBe('running');
-    expect((await harness.cloud.readActivity(TENANT_A, taskId))?.entries).toHaveLength(1);
-    expect((await harness.cloud.readApprovalTimeline(TENANT_A, taskId))?.entries).toHaveLength(1);
+    expect(await harness.cloud.readApproval(TENANT_A, taskId)).toMatchObject({
+      head: { state: 'waiting', approvalId: 'approval-recovery' },
+    });
   });
 
   it('replays an already-terminalized agent message without invoking its consumer again', async () => {

@@ -1,5 +1,10 @@
-import { ByokCloudError, isCloudError, type ActivityTail, type TaskEventsWake, type TenantId } from '@byok-sdk/cloud';
+import { ByokCloudError, type TaskEventsWake, type TenantId } from '@byok-sdk/cloud';
 import { TASK_STATES, type TaskState } from '@byok-sdk/protocol';
+import type {
+  LiveProgressPosition,
+  LiveProgressReadResult,
+  LiveProgressSnapshot,
+} from './live-progress.js';
 import type { TaskEventRelay } from './relay.js';
 import { TaskEventsUnavailableError, type ServerTaskEvent, type SteerRefusal, type TaskEventEntry } from './types.js';
 
@@ -17,18 +22,12 @@ export interface TaskEventFacts {
   readonly approval?: { readonly revision: number; readonly request?: ServerTaskEvent };
 }
 
-/** A position in one generation of a task's activity log. */
-export interface ActivityLogPosition {
-  readonly generation: string;
-  readonly revision: number;
-}
-
-/** The durable sources a task event read projects. */
+/** The durable + live sources a task event read projects. */
 export interface TaskEventSources {
   /** Undefined when the task's attempt does not exist. */
   readFacts(taskId: string): Promise<TaskEventFacts | undefined>;
-  /** `ByokCloud.readActivity`, after `after` when given. */
-  readActivity(taskId: string, after?: ActivityLogPosition): Promise<ActivityTail | undefined>;
+  /** Bounded in-memory live progress ring buffer (ADR-0018), after `after` when given. */
+  readLiveProgress(taskId: string, after?: LiveProgressPosition): Promise<LiveProgressReadResult> | LiveProgressReadResult;
   /** The task's steer refusals with `revision > afterRevision`, ascending, at most `limit`. */
   readSteerRefusals(taskId: string, afterRevision: number, limit: number): Promise<readonly SteerRefusal[]>;
 }
@@ -38,9 +37,9 @@ export interface TaskEventDeps {
   readonly tenant: TenantId;
   readonly sources: TaskEventSources;
   /**
-   * The stores' own commit hints (#1113 A4). Every writer of a task's state,
-   * activity log, approval timeline or steer refusals signals it, retirement and maintenance
-   * included; a reader no hint reaches re-reads within its fallback.
+   * The stores' own commit hints (#1113 A4) plus live progress writes (ADR-0018).
+   * Every writer of a task's state, head approval, steer refusals, or live
+   * progress signals it; a reader no hint reaches re-reads within its fallback.
    */
   readonly wake: TaskEventsWake;
   /** Ends every read when the server closes. */
@@ -55,16 +54,16 @@ export interface TaskEventReadOptions {
 }
 
 /**
- * What a reader has consumed of each source. `log` names the last activity
- * revision read in full and `offset` how many events of the next revision were
- * already yielded, so a reader stopped inside a batch resumes inside it.
- * `approval` is the revision of the last approval request yielded, `steer`
- * the revision of the last steer refusal yielded and `state` the last state
- * yielded. Each entry's cursor advances only the source that
- * entry came from.
+ * What a reader has consumed of each source. `log` names the last live
+ * progress revision read in full and `offset` how many events of the next
+ * revision were already yielded, so a reader stopped inside a batch resumes
+ * inside it. `approval` is the revision of the last approval request yielded,
+ * `steer` the revision of the last steer refusal yielded and `state` the last
+ * state yielded. Each entry's cursor advances only the source that entry came
+ * from.
  */
 interface Position {
-  readonly log?: ActivityLogPosition;
+  readonly log?: LiveProgressPosition;
   readonly offset: number;
   readonly approval: number;
   readonly steer: number;
@@ -133,19 +132,14 @@ export function readTaskEvents<T = TaskEventEntry>(
 }
 
 /**
- * The read-time projection of four authorities (#1113, #2009): canonical task
- * state and the approval timeline, read the way `tasks.get` reads them, the
- * steer refusals and the durable activity log. Each read window yields, in
- * this order: the pending approval request when it is new, the steer refusals
- * past the last one yielded, the state when it changed, then the log entries
- * in revision order. A terminal state comes after the refusals and the log
- * were read once more past it, and ends the feed. The window order is not a
- * causal order across the sources, which never shared one.
- *
- * Facts are read before the refusals and the log, so the reads that follow a
- * terminal state hold everything recorded before that terminal. A refusal
- * recorded after the terminal window reads only from `tasks.readSteerRefusal`
- * and `tasks.listSteerRefusals`.
+ * The read-time projection of four authorities (#1113, #2009, ADR-0018, ADR-0019):
+ * canonical task state and the head approval, read the way `tasks.get` reads
+ * them, durable steer refusals, and the bounded in-memory live progress ring
+ * buffer. Each read window yields, in this order: the pending approval request
+ * when it is new, the steer refusals past the last one yielded, the state when
+ * it changed, then live progress/artifact entries in revision order. A terminal
+ * state comes after the refusals and live entries were read once more past it,
+ * and ends the feed.
  */
 async function* followTaskEvents(
   deps: TaskEventDeps,
@@ -221,19 +215,19 @@ async function* followTaskEvents(
   }
 }
 
-/** `from: 'state'`: nothing of the log that is already written. */
+/** `from: 'state'`: nothing of the live progress already buffered. */
 async function logHead(sources: TaskEventSources, taskId: string): Promise<Position> {
-  const tail = await sources.readActivity(taskId);
-  return tail === undefined ? START : { ...START, log: { generation: tail.cursor.generation, revision: tail.cursor.revision } };
+  const result = await sources.readLiveProgress(taskId);
+  if (result.status !== 'ok') return START;
+  return { ...START, log: { generation: result.snapshot.generation, revision: result.snapshot.revision } };
 }
 
 /**
- * The log entries after `position`, each with the position just past it, then
- * the position past everything read. A position whose history is gone (evicted
- * below the retained floor, expired, removed, another generation) yields one
- * `events_truncated` marker, whose cursor stands at the start of what is
- * retained, then the retained entries. So does a position taken before the log
- * existed, unless `fresh`, once the log has evicted anything.
+ * The live progress entries after `position`, each with the position just past
+ * it, then the position past everything read. A position whose history is gone
+ * (evicted below the retained floor, dropped across restart, another
+ * generation) yields one `events_truncated` marker, whose cursor stands at the
+ * start of what is retained, then the retained entries.
  */
 async function* readLog(
   sources: TaskEventSources,
@@ -243,26 +237,36 @@ async function* readLog(
   fresh: boolean,
 ): AsyncGenerator<{ readonly event: ServerTaskEvent; readonly position: Position }, Position, undefined> {
   let position = start;
-  let tail: ActivityTail | undefined;
-  try {
-    tail = await sources.readActivity(taskId, position.log);
-  } catch (caught) {
-    if (isCloudError(caught, 'activity_cursor_invalid') && firstRead) throw new TaskEventsUnavailableError(taskId, 'cursor_unknown');
-    if (!isCloudError(caught, 'activity_history_gap')) throw caught;
-    tail = await sources.readActivity(taskId);
-    position = withLog(position, tail === undefined ? undefined : { generation: tail.cursor.generation, revision: tail.floor });
-    yield { event: TRUNCATED, position };
+  const result = await sources.readLiveProgress(taskId, position.log);
+  let snapshot: LiveProgressSnapshot | undefined;
+  switch (result.status) {
+    case 'empty':
+      return position;
+    case 'cursor_invalid':
+      if (firstRead) throw new TaskEventsUnavailableError(taskId, 'cursor_unknown');
+      return position;
+    case 'gap':
+      snapshot = result.snapshot;
+      position = withLog(
+        position,
+        snapshot === undefined ? undefined : { generation: snapshot.generation, revision: snapshot.floor },
+      );
+      yield { event: TRUNCATED, position };
+      break;
+    case 'ok':
+      snapshot = result.snapshot;
+      break;
   }
-  if (tail === undefined) return position;
-  const generation = tail.cursor.generation;
-  if (position.log === undefined && !fresh && tail.floor > 0) {
-    position = withLog(position, { generation, revision: tail.floor });
+  if (snapshot === undefined) return position;
+  const generation = snapshot.generation;
+  if (position.log === undefined && !fresh && snapshot.floor > 0) {
+    position = withLog(position, { generation, revision: snapshot.floor });
     yield { event: TRUNCATED, position };
   }
   // A fresh read starts at what is retained; an evicted prefix it never saw is not a gap.
-  let revision = position.log?.revision ?? tail.floor;
+  let revision = position.log?.revision ?? snapshot.floor;
   let read = false;
-  for (const logged of tail.entries) {
+  for (const logged of snapshot.entries) {
     switch (logged.kind) {
       case 'progress': {
         const skip = logged.revision === revision + 1 ? position.offset : 0;
@@ -277,9 +281,6 @@ async function* readLog(
         position = withLog(position, { generation, revision: logged.revision });
         yield { event: { kind: 'artifact', artifact: logged.artifact }, position };
         break;
-      case 'sealed-progress':
-        // The embedded server refuses sealed dispatch, so its gate admits no sealed output.
-        throw new Error(`task ${taskId} has sealed activity, which this server cannot serve`);
     }
     revision = logged.revision;
     read = true;
@@ -288,7 +289,7 @@ async function* readLog(
   return read || position.log === undefined ? withLog(position, { generation, revision }) : position;
 }
 
-function withLog(position: Position, log: ActivityLogPosition | undefined, offset = 0): Position {
+function withLog(position: Position, log: LiveProgressPosition | undefined, offset = 0): Position {
   const { log: _previous, ...rest } = position;
   return log === undefined ? { ...rest, offset } : { ...rest, log, offset };
 }

@@ -38,7 +38,7 @@ export const DEFAULT_RETENTION_POLICY: RetentionPolicy = Object.freeze({
 export const DEFAULT_MAINTENANCE_LIMIT = 500;
 export const MAINTENANCE_STEPS = Object.freeze([
   'mailbox', 'tasks', 'receipts', 'nonces', 'pairingCodes', 'presence',
-  'activity', 'approvals', 'agentMessageDraft', 'deviceAssertionReplay', 'quota', 'objects', 'proofReceipts',
+  'agentMessageDraft', 'deviceAssertionReplay', 'quota', 'objects', 'proofReceipts',
 ] as const);
 /** Receipts of used device-proof request ids recorded before `recordedBefore` are removed. */
 export interface ProofReceiptCollectExpiredInput extends CollectExpiredInput {

@@ -26,7 +26,6 @@ interface ManifestRow extends Record<string, unknown> {
   tenant_id: string;
   hash: string;
   byte_size: string;
-  content_type: string;
   state: ObjectManifestEntry['state'];
   created_at: string;
   updated_at: string;
@@ -39,7 +38,6 @@ function manifestRow(row: ManifestRow): ObjectManifestEntry {
     tenantId: row.tenant_id as TenantId,
     hash: row.hash as ContentHash,
     byteSize: BigInt(row.byte_size),
-    contentType: row.content_type,
     state: row.state,
     refCount: Number(row.ref_count),
     createdAt: row.created_at,
@@ -49,7 +47,8 @@ function manifestRow(row: ManifestRow): ObjectManifestEntry {
 }
 
 const MANIFEST_SELECT = `
-SELECT m.*, COUNT(r.ref_id) AS ref_count
+SELECT m.tenant_id, m.hash, m.byte_size, m.state, m.created_at, m.updated_at, m.delete_pending_at,
+       COUNT(r.ref_id) AS ref_count
 FROM object_manifest m
 LEFT JOIN object_reference r ON r.tenant_id = m.tenant_id AND r.hash = m.hash`;
 
@@ -62,9 +61,9 @@ export function readManifest(db: DatabaseSync, tenant: TenantId, hash: ContentHa
 
 /**
  * Validates that a committed manifest row matches the declared byte size and
- * content type and pins one object reference inside the caller's transaction.
- * Returns `false` (writing nothing) when the object is absent, not committed,
- * or mismatched.
+ * pins one object reference (carrying its reference-side content type) inside
+ * the caller's transaction. Returns `false` (writing nothing) when the object
+ * is absent, not committed, or mismatched.
  */
 export function pinValidatedReferenceInTransaction(
   db: DatabaseSync,
@@ -72,7 +71,7 @@ export function pinValidatedReferenceInTransaction(
   ref: {
     readonly hash: ContentHash;
     readonly byteSize: bigint;
-    readonly contentType: string;
+    readonly contentType?: string;
     readonly refKind: string;
   },
   refId: string,
@@ -82,15 +81,14 @@ export function pinValidatedReferenceInTransaction(
   if (
     current === undefined ||
     current.state !== 'committed' ||
-    current.byteSize !== ref.byteSize ||
-    current.contentType !== ref.contentType
+    current.byteSize !== ref.byteSize
   ) {
     return false;
   }
   const inserted = db.prepare(
-    `INSERT OR IGNORE INTO object_reference (tenant_id, hash, ref_kind, ref_id, created_at)
-     VALUES (?, ?, ?, ?, ?)`,
-  ).run(tenant, ref.hash, ref.refKind, refId, now);
+    `INSERT OR IGNORE INTO object_reference (tenant_id, hash, ref_kind, ref_id, content_type, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(tenant, ref.hash, ref.refKind, refId, ref.contentType ?? null, now);
   if (Number(inserted.changes) > 0) {
     db.prepare('UPDATE object_manifest SET updated_at = ? WHERE tenant_id = ? AND hash = ?')
       .run(now, tenant, ref.hash);
@@ -113,12 +111,13 @@ export function putManifest(db: DatabaseSync, clock: Clock, tenant: TenantId, in
   db.prepare('DELETE FROM object_reference WHERE tenant_id = ? AND hash = ?').run(tenant, input.hash);
   db.prepare(
     `INSERT INTO object_manifest
-     (tenant_id, hash, byte_size, content_type, state, created_at, updated_at, delete_pending_at)
-     VALUES (?, ?, ?, ?, 'pending', ?, ?, NULL)
+     (tenant_id, hash, byte_size, state, created_at, updated_at, delete_pending_at, data)
+     VALUES (?, ?, ?, 'pending', ?, ?, NULL, NULL)
      ON CONFLICT (tenant_id, hash) DO UPDATE SET
-       byte_size = excluded.byte_size, content_type = excluded.content_type, state = 'pending',
-       created_at = excluded.created_at, updated_at = excluded.updated_at, delete_pending_at = NULL`,
-  ).run(tenant, input.hash, String(input.byteSize), input.contentType, now, now);
+       byte_size = excluded.byte_size, state = 'pending',
+       created_at = excluded.created_at, updated_at = excluded.updated_at,
+       delete_pending_at = NULL, data = NULL`,
+  ).run(tenant, input.hash, String(input.byteSize), now, now);
   return readManifest(db, tenant, input.hash)!;
 }
 
@@ -156,8 +155,7 @@ export class SqliteObjectStore implements ObjectStore {
           if (entry === undefined || entry.refCount !== 0 || this.ledger.hasReservedObject(tenant, entry.hash)
             || entry.state !== 'delete_pending') return undefined;
           const release = this.ledger.prepareCollectedObjectRelease(tenant, entry.hash, entry.byteSize, input.now);
-          db.prepare('DELETE FROM blob WHERE tenant_id = ? AND content_hash = ?').run(tenant, hash);
-          db.prepare("UPDATE object_manifest SET state = 'deleted', updated_at = ? WHERE tenant_id = ? AND hash = ?").run(input.now, tenant, hash);
+          db.prepare("UPDATE object_manifest SET state = 'deleted', data = NULL, updated_at = ? WHERE tenant_id = ? AND hash = ?").run(input.now, tenant, hash);
           return release;
         }, release => release?.commit());
         if (result !== undefined) { removed++; releasedBytes += result.releasedBytes; }
@@ -186,7 +184,7 @@ export class SqliteObjectStore implements ObjectStore {
   commit(tenant: TenantId, input: ObjectCommitInput): Promise<ObjectManifestEntry> {
     return this.coordinator.transaction((db) => {
       const current = requireManifest(db, tenant, input.hash);
-      if (current.byteSize !== input.observedByteSize || current.contentType !== input.observedContentType) {
+      if (current.byteSize !== input.observedByteSize) {
         throw new ByokCoreError(
           'storage_integrity_mismatch',
           `Observed object ${input.hash} does not match the declared manifest.`,
@@ -230,9 +228,9 @@ export class SqliteObjectStore implements ObjectStore {
         throw new ByokCoreError('object_state_invalid', `Only committed objects can be referenced; ${input.hash} is ${current.state}.`);
       }
       db.prepare(
-        `INSERT OR IGNORE INTO object_reference (tenant_id, hash, ref_kind, ref_id, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
-      ).run(tenant, input.hash, input.refKind, input.refId, this.clock.now().toISOString());
+        `INSERT OR IGNORE INTO object_reference (tenant_id, hash, ref_kind, ref_id, content_type, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(tenant, input.hash, input.refKind, input.refId, input.contentType ?? null, this.clock.now().toISOString());
       db.prepare('UPDATE object_manifest SET updated_at = ? WHERE tenant_id = ? AND hash = ?')
         .run(this.clock.now().toISOString(), tenant, input.hash);
       return requireManifest(db, tenant, input.hash);
@@ -276,9 +274,9 @@ export class SqliteObjectStore implements ObjectStore {
     }
     const now = this.clock.now().toISOString();
     db.prepare(
-      `UPDATE object_manifest SET state = ?, updated_at = ?, delete_pending_at = ?
+      `UPDATE object_manifest SET state = ?, updated_at = ?, delete_pending_at = ?, data = CASE WHEN ? = 'deleted' THEN NULL ELSE data END
        WHERE tenant_id = ? AND hash = ?`,
-    ).run(next, now, next === 'delete_pending' ? now : current.deletePendingAt ?? null, tenant, current.hash);
+    ).run(next, now, next === 'delete_pending' ? now : current.deletePendingAt ?? null, next, tenant, current.hash);
     return requireManifest(db, tenant, current.hash);
   }
 }

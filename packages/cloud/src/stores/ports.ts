@@ -47,8 +47,7 @@ import type {
   TenantId,
   TenantReadiness,
 } from '@byok-sdk/core';
-import type { ActivityStore } from '../activity.js';
-import type { ApprovalTimelineStore } from '../approval-timeline.js';
+import type { TaskApprovalStore } from '../head-approval.js';
 import type { TerminalReceiptParser } from '../attempt-report.js';
 
 // ---------------------------------------------------------------------------
@@ -509,6 +508,8 @@ export interface AgentMessageAdmission {
   readonly terminalBody?: string;
 }
 
+export type TaskAttemptSettlementKind = 'installation' | 'host' | 'retired';
+
 export interface TaskAttempt {
   readonly tenantId: TenantId;
   readonly taskId: string;
@@ -519,6 +520,8 @@ export interface TaskAttempt {
   /** Set by `task.claim`, and only by the first one. Attempts are target-device bound before this field is consulted. */
   readonly ownerDeviceId?: string;
   readonly status: TaskAttemptStatus;
+  /** Tagged authority that settled the attempt (`installation`, `host`, or `retired`), absent while open/cancelling. */
+  readonly settlementKind?: TaskAttemptSettlementKind;
   /**
    * The executor the CLAIMING daemon reported for itself on its own
    * `task.claim` (`TaskClaimPayload.executor`), snapshotted at the
@@ -722,7 +725,9 @@ export interface TaskAttemptStore {
    * Atomically accept one strict Agent offer in a single transaction: insert the
    * attempt row, pin any sealed ciphertext reference, record the immutable offer
    * receipt (and optional Agent message binding receipt), and append the limited
-   * `task.offer` mailbox row. Any refusal or failure rolls back every write.
+   * `task.offer` mailbox row. Deterministic pre-commit refusals roll back every
+   * write; transport or lost-response failures leave commit state indeterminate
+   * and require authoritative `readTaskOffer` readback before retrying.
    */
   acceptOffer(
     tenant: TenantId,
@@ -1068,14 +1073,14 @@ export interface BlobDeclaration {
 /** What object-store metadata can actually observe at finalize (ADR-024). */
 export interface BlobObservation {
   readonly observedByteSize: bigint;
-  readonly observedContentType: string;
+  readonly observedContentType?: string;
 }
 
 export type BlobWriteResult = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
 export interface BlobContent {
   readonly data: Uint8Array;
-  readonly contentType: string;
+  readonly contentType?: string;
 }
 
 /**
@@ -1217,8 +1222,7 @@ export interface InboundRateLimiter {
  * member state and the routes that serve it use the same store (#2267).
  */
 export interface CloudStores {
-  readonly activity: ActivityStore;
-  readonly approvals: ApprovalTimelineStore;
+  readonly approvals: TaskApprovalStore;
   readonly agentMessageDraft: AgentMessageDraftStore;
   readonly devices: DeviceDirectory;
   readonly pairingCodes: PairingCodeStore;
@@ -1239,7 +1243,6 @@ export interface CloudStores {
 
 /** Names of every required port in {@link CloudStores}, in contract order. */
 export const CLOUD_STORE_NAMES = [
-  'activity',
   'approvals',
   'agentMessageDraft',
   'devices',

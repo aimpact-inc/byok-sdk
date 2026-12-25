@@ -6,15 +6,11 @@ import { capabilityDeclarationForPorts, createByokCloud, createHmacTokenSigner, 
 import {
   ackAndCollectMailbox,
   conformanceMailbox,
-  runActivityConformance,
   runAgentMessageDraftConformance,
-  runApprovalTimelineConformance,
   runCloudConformance,
   runCoreConformance,
   runDeviceAssertionReplayConformance,
   runPairingSimulatorConformance,
-  type ActivityCompositionFactory,
-  type ApprovalTimelineCompositionFactory,
   type CloudCompositionFactory,
   type ConformanceHostOptions,
   type CoreCompositionFactory,
@@ -74,7 +70,6 @@ const cloudFactory: CloudCompositionFactory = {
       // The embedded server composes no durable replay ledger; its Host keeps one in the process.
       replay: new ProcessLocalDeviceAssertionReplayAuthority(),
       stores: {
-        activity: stores.activity,
         approvals: stores.approvals,
         agentMessageDraft: stores.agentMessageDraft,
         devices: stores.devices,
@@ -123,9 +118,6 @@ function sqliteStore<T>(pick: (stores: ReturnType<typeof openComposition>['compo
   return { store: pick(composition), clock, host, advanceTime, dispose };
 }
 
-const activityFactory: ActivityCompositionFactory = { create: () => sqliteStore((stores) => stores.cloud.activity) };
-const approvalFactory: ApprovalTimelineCompositionFactory = { create: () => sqliteStore((stores) => stores.cloud.approvals) };
-
 /**
  * The SDK mounts no admin route, so pairing codes, presence and revocation come
  * from the cloud's in-process control plane. Presence throttling is off: the
@@ -157,8 +149,6 @@ const simulatorFactory: PairingSimulatorCompositionFactory = {
 if (isSqliteAvailable() || process.env.BYOK_REQUIRE_SQLITE === '1') {
   runCoreConformance('server SQLite embedded', coreFactory);
   runCloudConformance('server SQLite embedded', cloudFactory);
-  runActivityConformance('server SQLite embedded', activityFactory);
-  runApprovalTimelineConformance('server SQLite embedded', approvalFactory);
   runDeviceAssertionReplayConformance('server process-local', { create: () => ({ replay: new ProcessLocalDeviceAssertionReplayAuthority() }) });
   runPairingSimulatorConformance('server SQLite embedded', simulatorFactory);
   runAgentMessageDraftConformance('server SQLite embedded', { create: () => sqliteStore((stores) => stores.cloud.agentMessageDraft) });

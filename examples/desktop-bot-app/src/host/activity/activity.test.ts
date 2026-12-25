@@ -2,7 +2,8 @@ import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { mcpToolApprovalSummary } from '@byok-sdk/client';
 import { createEnvelope, PROTOCOL_VERSION, type Envelope } from '@byok-sdk/protocol';
-import { createByokServer, type ByokServer, type TaskApprovalSnapshot, type TaskTimelineSnapshot } from '@byok-sdk/server';
+import { tenantId } from '@byok-sdk/core';
+import { createByokServer, type ByokServer, type TaskApprovalRecord, type TaskEventEntry } from '@byok-sdk/server';
 import type { HostContext } from '../domains.ts';
 import { TaskLinks } from '../task-links.ts';
 import { createActivityDomain } from './domain.ts';
@@ -35,76 +36,63 @@ function createdEvents(taskIds: readonly string[]): ByokServer['events'] {
   };
 }
 
-/** One state entry, then the feed stays open until its signal aborts, or fails with `failure`. */
-const feed = (failure?: Error): Tasks['events'] => async function* (_taskId, options) {
+/** Yields the given live entries (plus a state entry), then waits until aborted or fails with `failure`. */
+const feed = (failure?: Error, entriesByTask: Record<string, readonly TaskEventEntry[]> = {}): Tasks['events'] => async function* (taskId, options) {
   if (failure) throw failure;
-  yield { cursor: 'c1', event: { kind: 'state' } } as never;
+  yield { cursor: 'c1', event: { kind: 'state', state: 'Running', at: NOW } };
+  for (const entry of entriesByTask[taskId] ?? []) yield entry;
   await new Promise(resolve => options?.signal?.addEventListener('abort', resolve));
 };
 
-const timelineSnapshot: TaskTimelineSnapshot = {
-  taskId: 'task-1',
-  dropped: 0,
-  gaps: [],
-  items: [
-    {
-      kind: 'tool',
-      tool: 'read',
-      toolCallId: 'a',
-      state: 'output-error',
-      input: {},
-      output: 'boom',
-      eventKeys: [
-        { sourceEnvelopeId: 'env-1', eventIndex: 0 },
-        { sourceEnvelopeId: 'env-1', eventIndex: 1 },
-      ],
-      orderKey: { taskId: 'task-1', revision: 1, offset: 0 },
-    },
-    {
-      kind: 'tool',
-      tool: 'write',
-      toolCallId: 'b',
-      state: 'input-available',
-      input: {},
-      eventKeys: [{ sourceEnvelopeId: 'env-1', eventIndex: 2 }],
-      orderKey: { taskId: 'task-1', revision: 1, offset: 2 },
-    },
-  ],
-};
+const task1LiveEntries: readonly TaskEventEntry[] = [
+  { cursor: 'e1', event: { kind: 'agent', event: { type: 'tool_use', tool: 'read', toolCallId: 'a', input: {} } } },
+  { cursor: 'e2', event: { kind: 'agent', event: { type: 'tool_result', tool: 'read', toolCallId: 'a', output: 'boom', isError: true } } },
+  { cursor: 'e3', event: { kind: 'agent', event: { type: 'tool_use', tool: 'write', toolCallId: 'b', input: {} } } },
+];
+
 type ApprovalItemSpec = { approvalId: string; summary: string; status: 'pending' | 'approved' };
-/** A folded approval snapshot of one task with these items, in order. */
-const approvalSnapshot = (taskId: string, items: readonly ApprovalItemSpec[]): TaskApprovalSnapshot => ({
-  taskId,
-  dropped: 0,
-  cursor: items.length,
-  items: items.map((item, index) => ({
-    kind: 'approval',
-    approvalId: item.approvalId,
-    lifecycle: item.status === 'pending' ? 'approval-requested' : 'approval-responded',
-    status: item.status,
-    correlation: item.status === 'pending' ? 'unpaired-request' : 'paired',
-    firstRevision: index + 1,
-    sourceRevisions: [index + 1],
-    sourceEnvelopeIds: [`${taskId}-approval-${index}`],
-    summary: item.summary,
-    ...(item.status === 'approved' ? { decision: 'approve' as const, resolvedBy: 'local' as const, resolvedAt: NOW } : {}),
-  })),
-});
-const approvals = approvalSnapshot('task-1', [{ approvalId: 'ap-1', summary: 'Write?', status: 'pending' }]);
+/** A durable ADR-0019 head approval record for one task (at most one waiting head plus settled verdicts). */
+const approvalRecord = (taskId: string, items: readonly ApprovalItemSpec[]): TaskApprovalRecord => {
+  const waiting = items.find(item => item.status === 'pending');
+  const verdicts = items
+    .filter(item => item.status === 'approved')
+    .map((item, index) => ({
+      approvalId: item.approvalId,
+      verdict: { decision: 'approve' as const },
+      sourceEnvelopeId: `${taskId}-verdict-${index}`,
+      decidedAt: NOW,
+      summary: item.summary,
+    }));
+  const head = waiting !== undefined
+    ? { state: 'waiting' as const, approvalId: waiting.approvalId }
+    : verdicts.length > 0
+      ? { state: 'decided' as const, approvalId: verdicts.at(-1)!.approvalId, verdict: verdicts.at(-1)!.verdict }
+      : { state: 'idle' as const };
+  return {
+    tenantId: tenantId('activity-test'),
+    taskId,
+    revision: items.length,
+    head,
+    ...(waiting === undefined
+      ? {}
+      : { request: { approvalId: waiting.approvalId, sourceEnvelopeId: `${taskId}-req`, askedAt: NOW, summary: waiting.summary } }),
+    verdicts,
+  };
+};
+const approvals = approvalRecord('task-1', [{ approvalId: 'ap-1', summary: 'Write?', status: 'pending' }]);
 /** The server's task records: task-1 has ended, task-2 still runs, and the server no longer holds the others. */
 const records: Record<string, { createdAt: string; updatedAt: string; terminalAt?: string; result?: unknown }> = {
   'task-1': { createdAt: NOW, terminalAt: '2026-11-12T00:02:30.000Z', updatedAt: '2026-11-12T00:09:00.000Z', result: { status: 'succeeded' } },
   'task-2': { createdAt: NOW, updatedAt: '2026-11-12T00:01:00.000Z' },
 };
 
-function domain(events: Tasks['events'], options: { taskIds?: readonly string[]; approvalsByTask?: Record<string, TaskApprovalSnapshot>; links?: TaskLinks } = {}) {
+function domain(events: Tasks['events'], options: { taskIds?: readonly string[]; approvalsByTask?: Record<string, TaskApprovalRecord>; links?: TaskLinks } = {}) {
   const changed = vi.fn();
   const approve = vi.fn<Tasks['approve']>(async () => {});
   const approvalsByTask = options.approvalsByTask ?? { 'task-1': approvals };
   const tasks = {
     events, approve, reject: vi.fn(),
-    timeline: async (taskId: string) => taskId === 'task-1' ? timelineSnapshot : undefined,
-    approvals: vi.fn(async (taskId: string) => approvalsByTask[taskId]),
+    approval: vi.fn(async (taskId: string) => approvalsByTask[taskId]),
     get: async (taskId: string) => records[taskId],
   };
   const server = { events: createdEvents(options.taskIds ?? ['task-0', 'task-1']), tasks } as unknown as ByokServer;
@@ -114,9 +102,9 @@ function domain(events: Tasks['events'], options: { taskIds?: readonly string[];
 
 describe('activity domain', () => {
   it('folds each created task into a card, hints on feed entries and approves the named approval', async () => {
-    const { changed, approve, created } = domain(feed());
+    const { changed, approve, created } = domain(feed(undefined, { 'task-1': task1LiveEntries }));
     const { handlers, close } = await created;
-    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(4));
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(7));
 
     const cards = await handlers['activity.cards'](undefined);
     expect(cards.map(card => card.taskId)).toEqual(['task-1', 'task-0']);
@@ -136,7 +124,7 @@ describe('activity domain', () => {
     const { created, links, tasks } = domain(feed(), { taskIds: [] });
     const note = vi.spyOn(links, 'noteApprovalResolved');
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    if (action === 'approve') tasks.approvals.mockRejectedValueOnce(new Error('read failed'));
+    if (action === 'approve') tasks.approval.mockRejectedValueOnce(new Error('read failed'));
     else note.mockImplementationOnce(() => { throw new Error('store busy'); });
     const { handlers, close } = await created;
     const params = { taskId: 'task-1', approvalId: 'ap-1' };
@@ -150,7 +138,7 @@ describe('activity domain', () => {
     }
     expect(tasks.approve).toHaveBeenCalledTimes(action === 'approve' ? 1 : 0);
     expect(tasks.reject).toHaveBeenCalledTimes(action === 'reject' ? 1 : 0);
-    expect(tasks.approvals).toHaveBeenCalledTimes(action === 'approve' ? 2 : 1);
+    expect(tasks.approval).toHaveBeenCalledTimes(action === 'approve' ? 2 : 1);
     expect(note).toHaveBeenCalledTimes(action === 'approve' ? 1 : 2);
     expect(note).toHaveBeenLastCalledWith({
       ...params, kind: action === 'approve' ? 'approve' : 'decline', question: 'Write?', at: expect.any(Number),
@@ -163,7 +151,7 @@ describe('activity domain', () => {
     const { handlers, close } = await created;
     try {
       await expect(handlers['activity.approve']({ taskId: 'task-1', approvalId: 'ap-1' })).rejects.toThrow('decision failed');
-      expect(tasks.approvals).not.toHaveBeenCalled();
+      expect(tasks.approval).not.toHaveBeenCalled();
     } finally {
       await close!();
     }
@@ -182,19 +170,23 @@ describe('activity domain', () => {
     const approve = vi.fn(async () => {});
     const changed = vi.fn();
     const links = new TaskLinks();
-    links.bindOwners(() => new Map([['task-1', { botId: 'writer', turnId: 'turn-1' }]]));
+    links.bindOwners(() => new Map([
+      ['task-mcp', { botId: 'writer', turnId: 'turn-1' }],
+      ['task-other', { botId: 'writer', turnId: 'turn-2' }],
+      ['task-plugin', { botId: 'writer', turnId: 'turn-3' }],
+    ]));
+    const byTask: Record<string, TaskApprovalRecord> = {
+      'task-mcp': approvalRecord('task-mcp', [{ approvalId: 'ap-mcp', summary: mcpToolApprovalSummary('calendar', 'create_event'), status: 'pending' }]),
+      'task-other': approvalRecord('task-other', [{ approvalId: 'ap-other', summary: 'Run rm -rf?', status: 'pending' }]),
+      'task-plugin': approvalRecord('task-plugin', [{ approvalId: 'ap-plugin', summary: mcpToolApprovalSummary('docs', 'search'), status: 'pending' }]),
+    };
     const server = {
-      events: createdEvents(['task-1']),
+      events: createdEvents(['task-mcp', 'task-other', 'task-plugin']),
       tasks: {
         events: feed(),
         approve,
         reject: vi.fn(),
-        timeline: async () => undefined,
-        approvals: async () => approvalSnapshot('task-1', [
-          { approvalId: 'ap-mcp', summary: mcpToolApprovalSummary('calendar', 'create_event'), status: 'pending' },
-          { approvalId: 'ap-other', summary: 'Run rm -rf?', status: 'pending' },
-          { approvalId: 'ap-plugin', summary: mcpToolApprovalSummary('docs', 'search'), status: 'pending' },
-        ]),
+        approval: async (taskId: string) => byTask[taskId],
         get: async () => undefined,
       },
     } as unknown as ByokServer;
@@ -203,21 +195,25 @@ describe('activity domain', () => {
       mcpToolsets: { connectedServers: () => [{ toolsetId: 'docs', server: 'docs', definitionRevision: 'd', tools: ['search'] }] },
     } as unknown as HostContext);
     try {
-      await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+      await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(6));
       const pending = await links.approvals();
-      expect(pending.byTask.get('task-1')).toEqual([
+      expect(pending.byTask.get('task-mcp')).toEqual([
         { approvalId: 'ap-mcp', summary: mcpToolApprovalSummary('calendar', 'create_event'), undoability: 'unknown', tool: { server: 'calendar', tool: 'create_event' } },
+      ]);
+      expect(pending.byTask.get('task-other')).toEqual([
         { approvalId: 'ap-other', summary: 'Run rm -rf?', undoability: 'unknown' },
+      ]);
+      expect(pending.byTask.get('task-plugin')).toEqual([
         { approvalId: 'ap-plugin', summary: mcpToolApprovalSummary('docs', 'search'), undoability: 'unknown', tool: { server: 'docs', tool: 'search' } },
       ]);
       // Non-MCP / high-risk approval fails closed BEFORE calling server.tasks.approve.
-      await expect(handlers['activity.approve']({ taskId: 'task-1', approvalId: 'ap-other', always: true }))
+      await expect(handlers['activity.approve']({ taskId: 'task-other', approvalId: 'ap-other', always: true }))
         .rejects.toMatchObject({ code: 'invalid_params' });
       expect(approve).not.toHaveBeenCalled();
       expect(allowTool).not.toHaveBeenCalled();
 
-      await handlers['activity.approve']({ taskId: 'task-1', approvalId: 'ap-mcp', always: true });
-      expect(approve).toHaveBeenCalledWith('task-1', { approvalId: 'ap-mcp' });
+      await handlers['activity.approve']({ taskId: 'task-mcp', approvalId: 'ap-mcp', always: true });
+      expect(approve).toHaveBeenCalledWith('task-mcp', { approvalId: 'ap-mcp' });
       expect(allowTool).toHaveBeenCalledWith('calendar', 'create_event');
     } finally {
       await close!();
@@ -234,14 +230,13 @@ describe('activity domain', () => {
       links, taskIds: ['task-0', 'task-1', 'task-2', 'task-3', 'task-4'],
       approvalsByTask: {
         // An unowned task's approval counts on its card and for no Bot.
-        'task-0': approvalSnapshot('task-0', [{ approvalId: 'ap-0', summary: 'Deploy?', status: 'pending' }]),
+        'task-0': approvalRecord('task-0', [{ approvalId: 'ap-0', summary: 'Deploy?', status: 'pending' }]),
         'task-1': approvals,
-        'task-2': approvalSnapshot('task-2', [
+        'task-2': approvalRecord('task-2', [
           { approvalId: 'ap-2', summary: 'Run git push?', status: 'pending' },
-          { approvalId: 'ap-5', summary: 'Tag v1?', status: 'pending' },
           { approvalId: 'ap-3', summary: 'Read?', status: 'approved' },
         ]),
-        'task-3': approvalSnapshot('task-3', [{ approvalId: 'ap-4', summary: 'Edit?', status: 'approved' }]),
+        'task-3': approvalRecord('task-3', [{ approvalId: 'ap-4', summary: 'Edit?', status: 'approved' }]),
       },
     });
     const { handlers, close } = await created;
@@ -249,7 +244,7 @@ describe('activity domain', () => {
 
     const cards = await handlers['activity.cards'](undefined);
     expect(cards.map(card => [card.taskId, card.botId, card.turnId, card.turnOrdinal, card.summary.pendingApprovals])).toEqual([
-      ['task-4', 'reviewer', undefined, undefined, 0], ['task-3', 'reviewer', 'turn-3', undefined, 0], ['task-2', 'writer', 'turn-2', 23, 2],
+      ['task-4', 'reviewer', undefined, undefined, 0], ['task-3', 'reviewer', 'turn-3', undefined, 0], ['task-2', 'writer', 'turn-2', 23, 1],
       ['task-1', 'writer', 'turn-1', 22, 1], ['task-0', undefined, undefined, undefined, 1],
     ]);
     expect(await handlers['activity.card']({ taskId: 'task-2' })).toMatchObject({ botId: 'writer', turnId: 'turn-2', turnOrdinal: 23, startedAt: Date.parse(NOW) });
@@ -259,10 +254,10 @@ describe('activity domain', () => {
     const sums = new Map<string, number>();
     for (const card of cards) if (card.botId !== undefined) sums.set(card.botId, (sums.get(card.botId) ?? 0) + card.summary.pendingApprovals);
     for (const botId of sums.keys()) expect(pending.byBot.get(botId) ?? 0).toBe(sums.get(botId));
-    expect([...pending.byBot]).toEqual([['writer', 3]]);
+    expect([...pending.byBot]).toEqual([['writer', 2]]);
     expect(new Map(pending.byTask)).toEqual(new Map([
       ['task-1', [{ approvalId: 'ap-1', summary: 'Write?', undoability: 'unknown' }]],
-      ['task-2', [{ approvalId: 'ap-2', summary: 'Run git push?', undoability: 'unknown' }, { approvalId: 'ap-5', summary: 'Tag v1?', undoability: 'unknown' }]],
+      ['task-2', [{ approvalId: 'ap-2', summary: 'Run git push?', undoability: 'unknown' }]],
     ]));
     await close!();
   });
@@ -334,8 +329,21 @@ describe('activity domain', () => {
       await send(createEnvelope('task.progress', {
         seq: 1,
         events: [
-          { type: 'tool_use', tool: 'read', toolCallId: 'c1', input: { file: 'a.ts' } },
-          { type: 'tool_result', tool: 'read', toolCallId: 'c1', output: 'ok', isError: false },
+          {
+            type: 'tool_use',
+            tool: 'read',
+            toolCallId: 'c1',
+            input: { file: 'a.ts' },
+            spill: { field: 'input', totalBytes: 1024, omittedBytes: 900, contentType: 'application/json', unstoredReason: 'too_large' },
+          },
+          {
+            type: 'tool_result',
+            tool: 'read',
+            toolCallId: 'c1',
+            output: 'ok',
+            isError: false,
+            spill: { field: 'output', totalBytes: 2048, omittedBytes: 1900, contentType: 'application/json', unstoredReason: 'too_large' },
+          },
           { type: 'tool_use', tool: 'edit', toolCallId: 'c2', input: { file: 'b.ts' } },
           { type: 'tool_result', tool: 'edit', toolCallId: 'c2', output: 'denied', isError: true },
           { type: 'tool_use', tool: 'search', toolCallId: 'c3', input: { query: 'todo' } },
@@ -353,6 +361,12 @@ describe('activity domain', () => {
 
       const pendingCard = await handlers['activity.card']({ taskId: 'task-live' });
       expect(pendingCard.summary).toEqual({ tools: 3, activeTool: 'search', failures: 1, pendingApprovals: 1 });
+      expect(pendingCard.timeline?.items[0]).toMatchObject({
+        kind: 'tool',
+        tool: 'read',
+        inputSpill: { field: 'input', totalBytes: 1024, omittedBytes: 900, contentType: 'application/json', unstoredReason: 'too_large' },
+        outputSpill: { field: 'output', totalBytes: 2048, omittedBytes: 1900, contentType: 'application/json', unstoredReason: 'too_large' },
+      });
       const beforeSettle = await links.approvals();
       expect([...beforeSettle.byBot]).toEqual([['writer', 1]]);
       expect(beforeSettle.byTask.get('task-live')).toEqual([{ approvalId: 'ap-live', summary: 'Run deploy?', undoability: 'unknown' }]);

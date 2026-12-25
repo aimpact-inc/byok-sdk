@@ -168,6 +168,7 @@ export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope } from './inbound.js';
 export {
   decideStoredAttempt,
   decideStoredRecordStatus,
+  reconstructStoredAttempt,
   terminalReceiptKey,
 } from './attempt-transition.js';
 export type {
@@ -197,8 +198,7 @@ export type { TerminalResult } from './terminal-result.js';
 // Tenant facade (layer 2 of §12.6.2)
 export { tenantStoresFor } from './tenant-stores.js';
 export type {
-  TenantBoundActivity,
-  TenantBoundApprovalTimeline,
+  TenantBoundTaskApprovals,
   TenantBoundBoard,
   CloudRootStores,
   TenantBoundBlobs,
@@ -214,38 +214,36 @@ export type {
   TenantStores,
 } from './tenant-stores.js';
 
+// Per-attempt head tool approval (ADR-0019, stored in extension_rows area='approvals').
 export {
-  ApprovalObservationSchema,
-  ApprovalTimelineEventSchema,
+  APPROVAL_EXTENSION_AREA,
   APPROVAL_SUMMARY_MAX_BYTES,
-  DEFAULT_APPROVAL_TIMELINE_CAPACITY,
-  DEFAULT_APPROVAL_TIMELINE_TTL_MS,
-  MAX_APPROVAL_EVENT_BYTES,
-  MAX_APPROVAL_TIMELINE_BYTES,
-  approvalTimelineCursor,
-  parseApprovalObservations,
-  pendingApprovalObservation,
-  retainApprovalObservations,
-  sameApprovalTimelineEvent,
-  validateApprovalTimelineAppend,
-  validateApprovalTimelineResolve,
-} from './approval-timeline.js';
+  MAX_APPROVAL_VERDICTS,
+  StaleApprovalError,
+  closedHeadApprovalBody,
+  decideStoredApprovalAwait,
+  decideStoredApprovalResolveLocal,
+  parseStoredHeadApprovalBody,
+  pendingApproval,
+  planStoredApprovalDecide,
+  toTaskApprovalRecord,
+  validateApprovalAwaitInput,
+} from './head-approval.js';
 export type {
-  ApprovalObservation,
-  ApprovalTimelineAppendInput,
-  ApprovalTimelineEvent,
-  ApprovalTimelineResolvePendingInput,
-  ApprovalTimelineResolvePendingResult,
-  ApprovalTimelineStore,
-  ApprovalTimelineTail,
-} from './approval-timeline.js';
-
-// Host approval resolution. `pendingApproval` is exported alongside the error
-// because it IS the rule the two host calls are gated on — a host that renders
-// an approval prompt reads the same derived fact the kernel enforces, instead
-// of re-deriving a second, drifting answer from the raw timeline.
-export { StaleApprovalError, pendingApproval } from './approval-control.js';
-export type { PendingApproval } from './approval-control.js';
+  HeadApprovalHostDecidePlan,
+  HeadApprovalTransition,
+  PendingApproval,
+  StoredApprovalRequest,
+  StoredApprovalVerdict,
+  StoredHeadApprovalBody,
+  TaskApprovalAwaitInput,
+  TaskApprovalDecideInput,
+  TaskApprovalDecideResult,
+  TaskApprovalInboundResult,
+  TaskApprovalRecord,
+  TaskApprovalResolveLocalInput,
+  TaskApprovalStore,
+} from './head-approval.js';
 
 // Host steering. The error is exported with its code union because a host that
 // renders a steer control needs to explain a refusal in its own UI, and the
@@ -256,7 +254,6 @@ export type { SteerRejectionCode } from './steer-control.js';
 export {
   assertTaskAttemptListLimit,
   DEFAULT_ACTIVITY_BOUNDS,
-  DEFAULT_ACTIVITY_CAPACITY,
   DEFAULT_ACTIVITY_TTL_MS,
   DEFAULT_BOARD_CHANNEL_MAX_BYTES,
   DEFAULT_BOARD_TITLE_MAX_BYTES,
@@ -265,26 +262,6 @@ export {
   DEFAULT_PRESENCE_TTL_MS,
 } from './coordination.js';
 export type { ActivityBounds } from './coordination.js';
-export {
-  TimelineEventSchema,
-  ActivityAppendRequestSchema,
-  projectTimelineEvents,
-  validateActivityAppend,
-  MAX_ACTIVITY_BYTES,
-  ACTIVITY_TERMINAL_TTL_MS,
-  activityEntryBytes,
-  createActivityEntry,
-  activitySourceHash,
-} from './activity.js';
-export type {
-  ActivityAppendInput,
-  ActivityCursor,
-  ActivityReadOptions,
-  ActivityStore,
-  ActivityTail,
-  ActivityTailEntry,
-  TimelineEvent,
-} from './activity.js';
 
 export {
   TRUTH_BATCH_MAX_RECORDS,
@@ -367,6 +344,7 @@ export type {
   SteerRefusalRecord,
   TaskSteerRefusalStore,
   TaskAttempt,
+  TaskAttemptSettlementKind,
   TaskAttemptCommandInput,
   TaskAttemptCommandResult,
   TaskAttemptSettleInput,
@@ -425,5 +403,3 @@ export {
 export type { InProcessMailboxWakeOptions, InProcessTaskEventsWakeOptions } from './stores/in-process-wake.js';
 
 export type { AgentMessageDraftStore, AgentMessageDraftRow, AgentMessageDraftCursor, AgentMessageDraftApplyInput, AgentMessageDraftApplyResult, AgentMessageDraftReadback } from './agent-message-draft.js';
-
-export * from './timeline-fold/index.js';

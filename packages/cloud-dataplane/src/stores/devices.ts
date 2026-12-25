@@ -164,12 +164,31 @@ async function rollback(client: PoolClient): Promise<void> {
   }
 }
 
+const MAX_MACHINE_CONFLICT_RETRIES = 32;
+
+class ActiveMachineConflictError extends Error {
+  constructor() {
+    super('Concurrent active-machine device registration conflict.');
+    this.name = 'ActiveMachineConflictError';
+  }
+}
+
 /**
- * The registration fence's per-machine lock key (#2045). A JSON array of
- * strings has one serialization, so no field can run into its neighbour.
+ * Whether Postgres rejected a concurrent active-machine registration via the
+ * partial unique index `device_active_machine_key` (`23505`) or via the
+ * guarded same-`device_id` `ON CONFLICT DO UPDATE` fence. Cross-tenant
+ * `device_id` collisions (`device_device_id_key`) are never retried.
  */
-function machineLockKey(tenant: TenantId, productId: string, machineId: string): string {
-  return JSON.stringify(['byok-pair-machine-v1', tenant, productId, machineId]);
+export function isActiveMachineConflict(cause: unknown): boolean {
+  if (cause instanceof ActiveMachineConflictError) return true;
+  return (
+    typeof cause === 'object' &&
+    cause !== null &&
+    'code' in cause &&
+    cause.code === '23505' &&
+    'constraint' in cause &&
+    cause.constraint === 'device_active_machine_key'
+  );
 }
 
 /**
@@ -211,30 +230,69 @@ export async function registerDeviceOnClient(
   // snapshot from the start of the statement, so the INSERT could not observe
   // the DELETE's effect and the unique index would reject exactly the
   // supersession this exists to perform.
+  let lockedCurrentId: string | undefined;
   if (input.machineId !== undefined) {
-    // The fence (#2045): one registration of this machine at a time holds the
-    // transaction-scoped lock, and under READ COMMITTED the read after it sees
-    // every earlier registration of the machine that committed. So two
-    // registrations never both pass the fence on the same current device,
-    // including when there is none. The check precedes every write.
-    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-      machineLockKey(tenant, input.productId, input.machineId),
-    ]);
-    const current = await client.query<{ device_id: string }>(
-      'SELECT device_id FROM device WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3',
-      [tenant, input.productId, input.machineId],
-    );
-    const currentId = current.rows[0]?.device_id;
+    // T48: serialize machine supersession without transaction advisory locks.
+    // Under READ COMMITTED, EvalPlanQual drops a row we waited on if a
+    // concurrent supersession deleted it before our lock succeeded. Loop
+    // `SELECT ... FOR UPDATE` and break on 0 rows only when a fresh non-locking
+    // snapshot also sees no active row, then restrict `DELETE` so it never
+    // deletes an active row we did not lock as `currentId` — forcing any
+    // concurrent first-registration to collide on `device_active_machine_key`
+    // (`23505`) and retry cleanly.
+    const selectCurrentForUpdateSql =
+      'SELECT device_id FROM device WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3 AND NOT revoked FOR UPDATE';
+    const selectCurrentExistsSql =
+      'SELECT device_id FROM device WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3 AND NOT revoked LIMIT 1';
+    let currentId: string | undefined;
+    let settled = false;
+    for (let lockAttempt = 0; lockAttempt < MAX_MACHINE_CONFLICT_RETRIES; lockAttempt += 1) {
+      const locked = await client.query<{ device_id: string }>(selectCurrentForUpdateSql, [
+        tenant,
+        input.productId,
+        input.machineId,
+      ]);
+      if (locked.rows.length > 0) {
+        currentId = locked.rows[0]!.device_id;
+        settled = true;
+        break;
+      }
+      const observed = await client.query<{ device_id: string }>(selectCurrentExistsSql, [
+        tenant,
+        input.productId,
+        input.machineId,
+      ]);
+      if (observed.rows.length === 0) {
+        currentId = undefined;
+        settled = true;
+        break;
+      }
+    }
+    if (!settled) {
+      throw new Error('Concurrent machine registration contention exceeded retry budget.');
+    }
+    lockedCurrentId = currentId;
     const currentDeviceDigest = currentId === undefined
       ? null
       : await deviceFenceDigest({ tenantId: tenant, productId: input.productId, deviceId: currentId });
     if (currentDeviceDigest !== input.expectedDeviceDigest) return { outcome: 'conflict', currentDeviceDigest };
-    const superseded = await client.query<{ device_id: string }>(
-      `DELETE FROM device
-        WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3 AND device_id <> $4
-      RETURNING device_id`,
-      [tenant, input.productId, input.machineId, input.deviceId],
-    );
+    const superseded = currentId === undefined
+      ? await client.query<{ device_id: string }>(
+          `DELETE FROM device
+            WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3
+              AND revoked
+              AND device_id <> $4
+          RETURNING device_id`,
+          [tenant, input.productId, input.machineId, input.deviceId],
+        )
+      : await client.query<{ device_id: string }>(
+          `DELETE FROM device
+            WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3
+              AND (device_id = $5 OR revoked)
+              AND device_id <> $4
+          RETURNING device_id`,
+          [tenant, input.productId, input.machineId, input.deviceId, currentId],
+        );
     const supersededIds = superseded.rows.map((row) => row.device_id);
     await runDeletes(client, DEVICE_STATE_DELETES, tenant, supersededIds);
     await runDeletes(client, E2EE_MEMBER_STATE_DELETES, tenant, supersededIds);
@@ -247,6 +305,11 @@ export async function registerDeviceOnClient(
       input.parseTerminalReceipt ?? parseTerminalReceipt,
     );
   }
+  // When registering with a machine fence and we did not lock `input.deviceId`
+  // as the authorized current incumbent, refuse to overwrite an unobserved
+  // active row on the same `(product_id, machine_id)` via `ON CONFLICT DO UPDATE`;
+  // returning 0 rows triggers a clean rollback + fence retry.
+  const guardSameMachineActive = input.machineId !== undefined && lockedCurrentId !== input.deviceId;
   const result = await client.query<DeviceRow>(
     `INSERT INTO device (
        tenant_id, device_id, product_id, device_name, device_public_key,
@@ -262,6 +325,9 @@ export async function registerDeviceOnClient(
            revoked = false,
            machine_id = EXCLUDED.machine_id,
            capabilities = NULL, harnesses = NULL
+     ${guardSameMachineActive
+       ? 'WHERE device.revoked OR device.product_id IS DISTINCT FROM EXCLUDED.product_id OR device.machine_id IS DISTINCT FROM EXCLUDED.machine_id'
+       : ''}
      RETURNING ${SELECT_COLUMNS}`,
     [
       tenant,
@@ -274,6 +340,9 @@ export async function registerDeviceOnClient(
       input.machineId ?? null,
     ],
   );
+  if (result.rows.length === 0) {
+    throw new ActiveMachineConflictError();
+  }
   // A fresh grant for an id that was retired reopens its stream; the rows,
   // cursor and seq it kept stay as they are.
   await reopenDeviceStream(client, tenant, input.deviceId);
@@ -308,19 +377,26 @@ export class PostgresDeviceDirectory implements DeviceDirectory {
   async register(tenant: TenantId, input: DeviceRegistration): Promise<DeviceRegistrationResult> {
     const client = await this.#pool.connect();
     try {
-      await client.query(BEGIN_OUTBOX_WRITE);
-      const result = await registerDeviceOnClient(
-        client,
-        tenant,
-        input,
-        this.#clock.now().toISOString(),
-        this.#parseTerminalReceipt,
-      );
-      await client.query(result.outcome === 'conflict' ? 'ROLLBACK' : 'COMMIT');
-      return result;
-    } catch (cause) {
-      await rollback(client);
-      throw cause;
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          await client.query(BEGIN_OUTBOX_WRITE);
+          const result = await registerDeviceOnClient(
+            client,
+            tenant,
+            input,
+            this.#clock.now().toISOString(),
+            this.#parseTerminalReceipt,
+          );
+          await client.query(result.outcome === 'conflict' ? 'ROLLBACK' : 'COMMIT');
+          return result;
+        } catch (cause) {
+          await rollback(client);
+          if (isActiveMachineConflict(cause) && attempt + 1 < MAX_MACHINE_CONFLICT_RETRIES) {
+            continue;
+          }
+          throw cause;
+        }
+      }
     } finally {
       client.release();
     }

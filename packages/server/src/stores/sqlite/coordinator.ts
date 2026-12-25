@@ -15,15 +15,23 @@ const TASK_CHANGED_FUNCTION = 'byok_task_changed';
 
 /**
  * Connection-local triggers, never written to the file: every write to a
- * task's state, activity head or approval timeline names the task, and the
- * coordinator reports it after the commit (#1113 A4).
+ * task's state, head approval row, or steer refusal names the task, and the
+ * coordinator reports it after the commit (#1113 A4, ADR-0019).
  */
-const TASK_EVENTS_WAKE_TRIGGERS = ['task_attempt', 'activity_log_head', 'approval_timeline_tail', 'task_steer_refusal'].flatMap((table) =>
-  (['INSERT', 'UPDATE', 'DELETE'] as const).map((event) => {
+const TASK_EVENTS_WAKE_TRIGGERS = [
+  ...['task_attempt', 'task_steer_refusal'].flatMap((table) =>
+    (['INSERT', 'UPDATE', 'DELETE'] as const).map((event) => {
+      const row = event === 'DELETE' ? 'OLD' : 'NEW';
+      return `CREATE TEMP TRIGGER byok_task_events_wake_${table}_${event.toLowerCase()} AFTER ${event} ON main.${table}
+        BEGIN SELECT ${TASK_CHANGED_FUNCTION}(${row}.tenant_id, ${row}.task_id); END;`;
+    })),
+  ...(['INSERT', 'UPDATE', 'DELETE'] as const).map((event) => {
     const row = event === 'DELETE' ? 'OLD' : 'NEW';
-    return `CREATE TEMP TRIGGER byok_task_events_wake_${table}_${event.toLowerCase()} AFTER ${event} ON main.${table}
-      BEGIN SELECT ${TASK_CHANGED_FUNCTION}(${row}.tenant_id, ${row}.task_id); END;`;
-  })).join('\n');
+    return `CREATE TEMP TRIGGER byok_task_events_wake_extension_rows_${event.toLowerCase()} AFTER ${event} ON main.extension_rows
+      WHEN ${row}.area = 'approvals'
+      BEGIN SELECT ${TASK_CHANGED_FUNCTION}(${row}.tenant_id, ${row}.key); END;`;
+  }),
+].join('\n');
 
 /** One serialized owner for the synchronous SQLite handle and every transaction on it. */
 export class SqliteCoordinator {

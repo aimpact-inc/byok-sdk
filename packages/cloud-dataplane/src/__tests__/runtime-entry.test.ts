@@ -48,6 +48,7 @@ const ONLINE_EXPORTS = [
   'PostgresProofReceiptRetentionAuthority',
   'PostgresProofRequestReceiptStore',
   'PostgresRequestReceiptStore',
+  'PostgresTaskApprovalStore',
   'PostgresTaskAttemptStore',
   'PostgresTaskSteerRefusalStore',
   'PostgresTaskCancellationStore',
@@ -72,9 +73,7 @@ const ONLINE_EXPORTS = [
   'R2CloudBlobStore',
   'R2ObjectMaintenanceStore',
   // core stores
-  'PostgresActivityStore',
   'PostgresAgentMessageDraftStore',
-  'PostgresApprovalTimelineStore',
   'PostgresBoardStore',
   'PostgresMailboxStore',
   'PostgresObjectStore',

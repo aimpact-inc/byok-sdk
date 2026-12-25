@@ -317,7 +317,7 @@ export class R2CloudBlobStore implements CloudBlobStore {
 
     if (reservation.state === 'committed') {
       const entry = await this.#objects.get(tenant, hash);
-      if (entry?.state !== 'committed' || entry.byteSize !== byteSize || entry.contentType !== reservation.contentType) {
+      if (entry?.state !== 'committed' || entry.byteSize !== byteSize) {
         throw new ByokCoreError('object_state_invalid', `Committed reservation ${reservation.reservationId} has no matching committed object.`);
       }
       const downloadUrl = await this.getDownloadUrl(tenant, hash);
@@ -330,17 +330,14 @@ export class R2CloudBlobStore implements CloudBlobStore {
     const entry = await this.#objects.putManifest(tenant, {
       hash,
       byteSize,
-      contentType: reservation.contentType,
     });
     // `putManifest` returns an existing non-`deleted` row untouched, which is
-    // what makes a retried upload idempotent. The flip side is that a SECOND
-    // declaration of the same hash under a different size or type would
-    // silently get a URL signed for the FIRST declaration's headers, so the
-    // disagreement is refused here rather than discovered as a 403.
-    if (entry.byteSize !== byteSize || entry.contentType !== reservation.contentType) {
+    // what makes a retried upload idempotent. Refuse a conflicting byte size
+    // here rather than discovering a 403 later.
+    if (entry.byteSize !== byteSize) {
       throw new ByokCoreError(
         'storage_integrity_mismatch',
-        `Object ${hash} is already declared as ${String(entry.byteSize)} bytes of ${entry.contentType}; this upload declares ${String(byteSize)} bytes of ${reservation.contentType}.`,
+        `Object ${hash} is already declared as ${String(entry.byteSize)} bytes; this upload declares ${String(byteSize)} bytes.`,
       );
     }
     // A committed object is immutable, so no write authorization exists to

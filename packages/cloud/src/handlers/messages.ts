@@ -41,7 +41,12 @@ import {
   type MessagesSendResponse,
 } from '@byok-sdk/protocol';
 import type { AgentMessageConsumers } from '../agent-message-disposition.js';
-import { handleInboundEnvelope, readAgentMessageDisposition, type ByokCloudObserver, type InboundRefusalReason } from '../inbound.js';
+import {
+  handleInboundEnvelope,
+  readAgentMessageDisposition,
+  type ByokCloudObserver,
+  type InboundRefusalReason,
+} from '../inbound.js';
 import type { ActivityBounds } from '../coordination.js';
 import type { AgentEgressRecord } from '../stores/ports.js';
 import type { TenantStores } from '../tenant-stores.js';
@@ -71,6 +76,7 @@ const WIRE_REFUSAL_REASONS = {
   task_not_found_for_device: 'not_permitted',
   task_owned_by_other_device: 'not_permitted',
   task_not_claimed: 'not_permitted',
+  task_not_running: 'state_conflict',
   agent_identity_mismatch: 'not_permitted',
   terminal_executor_mismatch: 'not_permitted',
   claim_device_mismatch: 'not_permitted',
@@ -91,6 +97,7 @@ const WIRE_REFUSAL_REASONS = {
   attempt_already_settled: 'state_conflict',
   terminal_receipt_not_canonical: 'state_conflict',
   task_settled_by_cloud: 'state_conflict',
+  approval_state_conflict: 'state_conflict',
   protocol_version_unsupported: 'unsupported',
   type_not_allowed: 'unsupported',
   sealed_payload_unsupported: 'unsupported',

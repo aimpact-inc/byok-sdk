@@ -5,22 +5,11 @@
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/cloud
 //   ACCESS_TOKEN_TTL_SECONDS -> dist/auth/tokens.d.ts
-//   ACTIVITY_TERMINAL_TTL_MS -> dist/activity.d.ts
 //   AGENT_HOME_CONTRACT_CAPABILITY -> dist/cloud.d.ts
-//   APPROVAL_CORRELATION_STATES -> dist/timeline-fold/approval-types.d.ts
-//   APPROVAL_DECISION_STATES -> dist/timeline-fold/approval-types.d.ts
-//   APPROVAL_LIFECYCLE_STATES -> dist/timeline-fold/approval-types.d.ts
-//   APPROVAL_PROJECTION_ERROR_CODES -> dist/timeline-fold/approval-types.d.ts
-//   APPROVAL_SUMMARY_MAX_BYTES -> dist/approval-timeline.d.ts
+//   APPROVAL_EXTENSION_AREA -> dist/head-approval.d.ts
+//   APPROVAL_SUMMARY_MAX_BYTES -> dist/head-approval.d.ts
 //   AccessTokenClaims -> dist/auth/tokens.d.ts
-//   ActivityAppendInput -> dist/activity.d.ts
-//   ActivityAppendRequestSchema -> dist/activity.d.ts
 //   ActivityBounds -> dist/coordination.d.ts
-//   ActivityCursor -> dist/activity.d.ts
-//   ActivityReadOptions -> dist/activity.d.ts
-//   ActivityStore -> dist/activity.d.ts
-//   ActivityTail -> dist/activity.d.ts
-//   ActivityTailEntry -> dist/activity.d.ts
 //   AgentContentReadInput -> dist/cloud.d.ts
 //   AgentDispatchInput -> dist/cloud.d.ts
 //   AgentEgressDispatchInput -> dist/cloud.d.ts
@@ -42,25 +31,7 @@
 //   AgentMessageDraftRow -> dist/agent-message-draft.d.ts
 //   AgentMessageDraftStore -> dist/agent-message-draft.d.ts
 //   AgentRef -> @byok-sdk/protocol#AgentRef
-//   ApprovalCorrelationState -> dist/timeline-fold/approval-types.d.ts
-//   ApprovalDecisionState -> dist/timeline-fold/approval-types.d.ts
-//   ApprovalLifecycleState -> dist/timeline-fold/approval-types.d.ts
-//   ApprovalObservation -> dist/approval-timeline.d.ts
-//   ApprovalObservationSchema -> dist/approval-timeline.d.ts
-//   ApprovalProjectionError -> dist/timeline-fold/approval-types.d.ts
-//   ApprovalProjectionErrorCode -> dist/timeline-fold/approval-types.d.ts
-//   ApprovalProjectionItem -> dist/timeline-fold/approval-types.d.ts
-//   ApprovalProjectionMetadata -> dist/timeline-fold/approval-types.d.ts
-//   ApprovalProjectionState -> dist/timeline-fold/approval-types.d.ts
-//   ApprovalTimelineAppendInput -> dist/approval-timeline.d.ts
-//   ApprovalTimelineEvent -> dist/approval-timeline.d.ts
-//   ApprovalTimelineEventSchema -> dist/approval-timeline.d.ts
-//   ApprovalTimelineResolvePendingInput -> dist/approval-timeline.d.ts
-//   ApprovalTimelineResolvePendingResult -> dist/approval-timeline.d.ts
-//   ApprovalTimelineStore -> dist/approval-timeline.d.ts
-//   ApprovalTimelineTail -> dist/approval-timeline.d.ts
 //   ApproveTaskOptions -> dist/cloud.d.ts
-//   ArtifactTimelineItem -> dist/timeline-fold/types.d.ts
 //   AuthenticatedDeviceProof -> dist/auth/device-proof.d.ts
 //   BLOB_READ_ERROR_CODES -> dist/stores/ports.d.ts
 //   BLOB_URL_TTL_MS -> dist/blob-url-ttl.d.ts
@@ -72,7 +43,6 @@
 //   BlobReadErrorCode -> dist/stores/ports.d.ts
 //   BlobReadResult -> dist/stores/ports.d.ts
 //   BlobWriteResult -> dist/stores/ports.d.ts
-//   BoundaryTimelineItem -> dist/timeline-fold/types.d.ts
 //   ByokCloud -> dist/cloud.d.ts
 //   ByokCloudError -> dist/errors.d.ts
 //   ByokCloudObserver -> dist/inbound.d.ts
@@ -93,10 +63,7 @@
 //   CloudStores -> dist/stores/ports.d.ts
 //   DEDUP_RING_CAPACITY -> dist/stores/ports.d.ts
 //   DEFAULT_ACTIVITY_BOUNDS -> dist/coordination.d.ts
-//   DEFAULT_ACTIVITY_CAPACITY -> dist/activity.d.ts
 //   DEFAULT_ACTIVITY_TTL_MS -> dist/coordination.d.ts
-//   DEFAULT_APPROVAL_TIMELINE_CAPACITY -> dist/approval-timeline.d.ts
-//   DEFAULT_APPROVAL_TIMELINE_TTL_MS -> dist/approval-timeline.d.ts
 //   DEFAULT_BOARD_CHANNEL_MAX_BYTES -> dist/coordination.d.ts
 //   DEFAULT_BOARD_PAGE_LIMIT -> dist/handlers/board.d.ts
 //   DEFAULT_BOARD_STREAM_HEARTBEAT_INTERVAL_MS -> dist/handlers/board.d.ts
@@ -147,8 +114,9 @@
 //   EnqueuedAgentHomeProjection -> dist/cloud.d.ts
 //   EnqueuedInputPreparation -> dist/cloud.d.ts
 //   EnqueuedOffer -> dist/cloud.d.ts
-//   ErrorTimelineItem -> dist/timeline-fold/types.d.ts
 //   FullCapabilityDeclarationOptions -> dist/capabilities.d.ts
+//   HeadApprovalHostDecidePlan -> dist/head-approval.d.ts
+//   HeadApprovalTransition -> dist/head-approval.d.ts
 //   HostedDeviceAssertionAuthDeps -> dist/auth/device-assertion.d.ts
 //   HostedTaskAssertionAuthDeps -> dist/auth/device-assertion.d.ts
 //   INBOUND_REFUSAL_REASONS -> dist/inbound.d.ts
@@ -166,9 +134,7 @@
 //   InputPreparationStatusInput -> dist/cloud.d.ts
 //   LimitedPublicRoute -> dist/cloud.d.ts
 //   MAINTENANCE_STEPS -> dist/maintenance.d.ts
-//   MAX_ACTIVITY_BYTES -> dist/activity.d.ts
-//   MAX_APPROVAL_EVENT_BYTES -> dist/approval-timeline.d.ts
-//   MAX_APPROVAL_TIMELINE_BYTES -> dist/approval-timeline.d.ts
+//   MAX_APPROVAL_VERDICTS -> dist/head-approval.d.ts
 //   MAX_DEVICE_PROOF_CLOCK_SKEW_MS -> dist/crypto/device-proof-bounds.d.ts
 //   MAX_DEVICE_PROOF_HEADER_BYTES -> dist/handlers/device-proof-request.d.ts
 //   MAX_DEVICE_PROOF_MAX_LIFETIME_MS -> dist/auth/device-proof.d.ts
@@ -192,7 +158,7 @@
 //   PairingEnrollmentInput -> dist/stores/ports.d.ts
 //   PairingEnrollmentResult -> dist/stores/ports.d.ts
 //   ParsedTerminalReceipt -> dist/attempt-report.d.ts
-//   PendingApproval -> dist/approval-control.d.ts
+//   PendingApproval -> dist/head-approval.d.ts
 //   PreparedTruthWrite -> dist/truth/contract.d.ts
 //   ProofReceiptCollectExpiredInput -> dist/maintenance.d.ts
 //   ProofReceiptRetentionAuthority -> dist/maintenance.d.ts
@@ -218,19 +184,20 @@
 //   RouteMethod -> dist/router/registry.d.ts
 //   SealedAgentExecutionInput -> dist/agent-execution.d.ts
 //   SealedAgentExecutionInputSchema -> dist/agent-execution.d.ts
-//   StaleApprovalError -> dist/approval-control.d.ts
+//   StaleApprovalError -> dist/head-approval.d.ts
 //   SteerRefusalRecord -> dist/stores/ports.d.ts
 //   SteerRejectedError -> dist/steer-control.d.ts
 //   SteerRejectionCode -> dist/steer-control.d.ts
+//   StoredApprovalRequest -> dist/head-approval.d.ts
+//   StoredApprovalVerdict -> dist/head-approval.d.ts
 //   StoredAttemptDecision -> dist/attempt-transition.d.ts
+//   StoredHeadApprovalBody -> dist/head-approval.d.ts
 //   StoredRecordStatusDecision -> dist/attempt-transition.d.ts
 //   TASK_ABANDON_CAUSES -> dist/stores/ports.d.ts
 //   TASK_ATTEMPT_ACTIVE_STATUSES -> dist/stores/ports.d.ts
 //   TASK_ATTEMPT_STATUSES -> dist/stores/ports.d.ts
 //   TASK_ATTEMPT_UNFINISHED_STATUSES -> dist/stores/ports.d.ts
 //   TASK_REDACTION_MAX_TASKS -> dist/task-redaction.d.ts
-//   TIMELINE_FOLD_ERROR_CODES -> dist/timeline-fold/types.d.ts
-//   TOOL_TIMELINE_STATES -> dist/timeline-fold/types.d.ts
 //   TRUTH_BATCH_MAX_RECORDS -> dist/truth/contract.d.ts
 //   TRUTH_LABEL_MAX_LENGTH -> dist/truth/contract.d.ts
 //   TRUTH_MANIFEST_MAX_LIMIT -> dist/truth/contract.d.ts
@@ -239,7 +206,13 @@
 //   TaskAbandonCause -> dist/stores/ports.d.ts
 //   TaskAbandonRequest -> dist/stores/ports.d.ts
 //   TaskAgentMessage -> dist/task-agent-message.d.ts
-//   TaskApprovalSnapshot -> dist/timeline-fold/approval-types.d.ts
+//   TaskApprovalAwaitInput -> dist/head-approval.d.ts
+//   TaskApprovalDecideInput -> dist/head-approval.d.ts
+//   TaskApprovalDecideResult -> dist/head-approval.d.ts
+//   TaskApprovalInboundResult -> dist/head-approval.d.ts
+//   TaskApprovalRecord -> dist/head-approval.d.ts
+//   TaskApprovalResolveLocalInput -> dist/head-approval.d.ts
+//   TaskApprovalStore -> dist/head-approval.d.ts
 //   TaskArchiveCounts -> dist/task-archive.d.ts
 //   TaskArchiveListInput -> dist/task-archive.d.ts
 //   TaskArchiveStepCounts -> dist/task-archive.d.ts
@@ -255,6 +228,7 @@
 //   TaskAttemptPage -> dist/stores/ports.d.ts
 //   TaskAttemptSettleInput -> dist/stores/ports.d.ts
 //   TaskAttemptSettleResult -> dist/stores/ports.d.ts
+//   TaskAttemptSettlementKind -> dist/stores/ports.d.ts
 //   TaskAttemptStatus -> dist/stores/ports.d.ts
 //   TaskAttemptStore -> dist/stores/ports.d.ts
 //   TaskCancellationMutation -> dist/stores/ports.d.ts
@@ -275,9 +249,6 @@
 //   TaskRedactionStoreInput -> dist/task-redaction.d.ts
 //   TaskRedactionTaskResult -> dist/task-redaction.d.ts
 //   TaskSteerRefusalStore -> dist/stores/ports.d.ts
-//   TaskTimelineSnapshot -> dist/timeline-fold/types.d.ts
-//   TenantBoundActivity -> dist/tenant-stores.d.ts
-//   TenantBoundApprovalTimeline -> dist/tenant-stores.d.ts
 //   TenantBoundBlobs -> dist/tenant-stores.d.ts
 //   TenantBoundBoard -> dist/tenant-stores.d.ts
 //   TenantBoundDedup -> dist/tenant-stores.d.ts
@@ -288,27 +259,13 @@
 //   TenantBoundQuota -> dist/tenant-stores.d.ts
 //   TenantBoundRateLimiter -> dist/tenant-stores.d.ts
 //   TenantBoundReceipts -> dist/tenant-stores.d.ts
+//   TenantBoundTaskApprovals -> dist/tenant-stores.d.ts
 //   TenantBoundTaskAttempts -> dist/tenant-stores.d.ts
 //   TenantId -> @byok-sdk/core#TenantId
 //   TenantStores -> dist/tenant-stores.d.ts
 //   TerminalReceiptParser -> dist/attempt-report.d.ts
 //   TerminalResult -> dist/terminal-result.d.ts
-//   TextActivityTimelineItem -> dist/timeline-fold/types.d.ts
-//   TimelineEvent -> dist/activity.d.ts
-//   TimelineEventKey -> dist/timeline-fold/types.d.ts
-//   TimelineEventSchema -> dist/activity.d.ts
-//   TimelineFoldError -> dist/timeline-fold/types.d.ts
-//   TimelineFoldErrorCode -> dist/timeline-fold/types.d.ts
-//   TimelineGap -> dist/timeline-fold/types.d.ts
-//   TimelineItem -> dist/timeline-fold/types.d.ts
-//   TimelineMetadata -> dist/timeline-fold/types.d.ts
-//   TimelineOrderKey -> dist/timeline-fold/types.d.ts
-//   TimelineState -> dist/timeline-fold/types.d.ts
-//   TimelineTextFragment -> dist/timeline-fold/types.d.ts
-//   TodoProgress -> dist/timeline-fold/todo-progress.d.ts
 //   TokenSigner -> dist/auth/tokens.d.ts
-//   ToolTimelineItem -> dist/timeline-fold/types.d.ts
-//   ToolTimelineState -> dist/timeline-fold/types.d.ts
 //   TruthBodyInput -> dist/truth/contract.d.ts
 //   TruthBodyInputSchema -> dist/truth/contract.d.ts
 //   TruthCommitError -> dist/truth/errors.d.ts
@@ -324,13 +281,8 @@
 //   TruthRecordMetadataSchema -> dist/truth/contract.d.ts
 //   TruthWriteRequest -> dist/truth/contract.d.ts
 //   TruthWriteRequestSchema -> dist/truth/contract.d.ts
-//   UnknownTimelineItem -> dist/timeline-fold/types.d.ts
-//   UsageTimelineItem -> dist/timeline-fold/types.d.ts
-//   activityEntryBytes -> dist/activity.d.ts
-//   activitySourceHash -> dist/activity.d.ts
 //   agentHomeProjectionCompletionKey -> dist/agent-home-projections.d.ts
 //   agentHomeProjectionRequestKey -> dist/agent-home-projections.d.ts
-//   approvalTimelineCursor -> dist/approval-timeline.d.ts
 //   assertCommittedInputImages -> dist/input-images.d.ts
 //   assertTaskAttemptListLimit -> dist/coordination.d.ts
 //   attemptReportFromEnvelopeJson -> dist/terminal-result.d.ts
@@ -339,21 +291,18 @@
 //   authenticateHostedDeviceAssertion -> dist/auth/device-assertion.d.ts
 //   authenticateHostedTaskAssertion -> dist/auth/device-assertion.d.ts
 //   capabilityDeclarationForPorts -> dist/capabilities.d.ts
-//   createActivityEntry -> dist/activity.d.ts
-//   createApprovalProjectionState -> dist/timeline-fold/approval-timeline.d.ts
+//   closedHeadApprovalBody -> dist/head-approval.d.ts
 //   createByokCloud -> dist/cloud.d.ts
 //   createHmacTokenSigner -> dist/auth/tokens.d.ts
 //   createInProcessMailboxWake -> dist/stores/in-process-wake.d.ts
 //   createInProcessTaskEventsWake -> dist/stores/in-process-wake.d.ts
-//   createTimelineState -> dist/timeline-fold/timeline.d.ts
 //   createWebCrypto -> dist/auth/web-crypto.d.ts
+//   decideStoredApprovalAwait -> dist/head-approval.d.ts
+//   decideStoredApprovalResolveLocal -> dist/head-approval.d.ts
 //   decideStoredAttempt -> dist/attempt-transition.d.ts
 //   decideStoredRecordStatus -> dist/attempt-transition.d.ts
 //   declares -> dist/capabilities.d.ts
 //   extractBearerToken -> dist/auth/bearer.d.ts
-//   foldApprovalObservation -> dist/timeline-fold/approval-timeline.d.ts
-//   foldApprovalTail -> dist/timeline-fold/approval-timeline.d.ts
-//   foldTimelineEvent -> dist/timeline-fold/timeline.d.ts
 //   fullCapabilityDeclaration -> dist/capabilities.d.ts
 //   handleInboundEnvelope -> dist/inbound.d.ts
 //   inputPreparationCompletionKey -> dist/input-preparations.d.ts
@@ -361,39 +310,29 @@
 //   isCloudError -> dist/errors.d.ts
 //   isTenantId -> @byok-sdk/core#isTenantId
 //   isTruthCommitError -> dist/truth/errors.d.ts
-//   parseApprovalObservations -> dist/approval-timeline.d.ts
 //   parseCanonicalTerminalReceipt -> dist/terminal-result.d.ts
 //   parseRecordedWriteResult -> dist/e2ee-member.d.ts
-//   pendingApproval -> dist/approval-control.d.ts
-//   pendingApprovalObservation -> dist/approval-timeline.d.ts
-//   projectApprovalTimeline -> dist/timeline-fold/approval-timeline.d.ts
+//   parseStoredHeadApprovalBody -> dist/head-approval.d.ts
+//   pendingApproval -> dist/head-approval.d.ts
+//   planStoredApprovalDecide -> dist/head-approval.d.ts
 //   projectTerminalResult -> dist/terminal-result.d.ts
-//   projectTimeline -> dist/timeline-fold/timeline.d.ts
-//   projectTimelineEvents -> dist/activity.d.ts
 //   readAgentHomeProjectionStatus -> dist/agent-home-projections.d.ts
 //   readInputPreparationStatus -> dist/input-preparations.d.ts
+//   reconstructStoredAttempt -> dist/attempt-transition.d.ts
 //   recordAgentHomeProjectionCompletion -> dist/agent-home-projections.d.ts
 //   recordInputPreparationCompletion -> dist/input-preparations.d.ts
-//   replayApprovalTimeline -> dist/timeline-fold/approval-timeline.d.ts
-//   replayTimeline -> dist/timeline-fold/timeline.d.ts
 //   resolveRetentionPolicy -> dist/maintenance.d.ts
-//   retainApprovalObservations -> dist/approval-timeline.d.ts
 //   routeKey -> dist/router/registry.d.ts
-//   sameApprovalTimelineEvent -> dist/approval-timeline.d.ts
 //   sameInputPreparationRequest -> dist/input-preparations.d.ts
 //   taskArchiveInput -> dist/api/task-archive.d.ts
 //   tenantId -> @byok-sdk/core#tenantId
 //   tenantStoresFor -> dist/tenant-stores.d.ts
 //   terminalReceiptKey -> dist/attempt-report.d.ts
-//   todoProgress -> dist/timeline-fold/todo-progress.d.ts
+//   toTaskApprovalRecord -> dist/head-approval.d.ts
 //   truthManifestMetadata -> dist/truth/contract.d.ts
 //   truthRecordMetadata -> dist/truth/contract.d.ts
-//   validateActivityAppend -> dist/activity.d.ts
-//   validateApprovalTimelineAppend -> dist/approval-timeline.d.ts
-//   validateApprovalTimelineResolve -> dist/approval-timeline.d.ts
+//   validateApprovalAwaitInput -> dist/head-approval.d.ts
 //   verifyNonceSignature -> dist/auth/verify.d.ts
-//   withApprovalProjectionMetadata -> dist/timeline-fold/approval-timeline.d.ts
-//   withTimelineMetadata -> dist/timeline-fold/timeline.d.ts
 // entry @byok-sdk/cloud/experimental/saas-host
 //   CapabilityActor -> dist/stores/saas-host-port.d.ts
 //   DesensitizedDeclarationInspection -> dist/composition/saas-host.d.ts
@@ -436,306 +375,6 @@
 //   evaluateSaasHostEnvironment -> dist/composition/saas-host.d.ts
 //   operationDigest -> dist/composition/saas-host.d.ts
 //   operationKey -> dist/composition/saas-host.d.ts
-// ==== @byok-sdk/cloud dist/activity.d.ts ====
-import type { CollectExpiredInput, CollectExpiredResult, TenantId } from '@byok-sdk/core';
-import { type AgentEventOrUnknown, type SealedPayload, type TaskArtifactPayload } from '@byok-sdk/protocol';
-import { z } from 'zod';
-export declare const DEFAULT_ACTIVITY_CAPACITY = 1000;
-export declare const MAX_ACTIVITY_BYTES: number;
-export declare const ACTIVITY_TERMINAL_TTL_MS: number;
-export declare const ActivityAppendRequestSchema: z.ZodObject<{
-    taskId: z.ZodString;
-    sourceEnvelopeId: z.ZodString;
-    batchSeq: z.ZodNumber;
-    events: z.ZodArray<z.ZodUnion<readonly [z.ZodDiscriminatedUnion<[z.ZodObject<{
-        type: z.ZodLiteral<"progress">;
-        text: z.ZodString;
-        agentPath: z.ZodOptional<z.ZodArray<z.ZodString>>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"tool_use">;
-        agentPath: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        tool: z.ZodString;
-        mcp: z.ZodOptional<z.ZodObject<{
-            server: z.ZodString;
-            tool: z.ZodString;
-        }, z.core.$strict>>;
-        input: z.ZodOptional<z.ZodUnknown>;
-        toolCallId: z.ZodOptional<z.ZodString>;
-        spill: z.ZodOptional<z.ZodObject<{
-            field: z.ZodEnum<{
-                input: "input";
-                output: "output";
-            }>;
-            totalBytes: z.ZodNumber;
-            omittedBytes: z.ZodNumber;
-            contentType: z.ZodLiteral<"application/json">;
-            blob: z.ZodOptional<z.ZodObject<{
-                blobId: z.ZodString;
-                contentHash: z.ZodString;
-                size: z.ZodNumber;
-                contentType: z.ZodString;
-                url: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>>;
-            unstoredReason: z.ZodOptional<z.ZodString>;
-        }, z.core.$strict>>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"tool_result">;
-        agentPath: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        tool: z.ZodString;
-        mcp: z.ZodOptional<z.ZodObject<{
-            server: z.ZodString;
-            tool: z.ZodString;
-        }, z.core.$strict>>;
-        output: z.ZodOptional<z.ZodUnknown>;
-        toolCallId: z.ZodOptional<z.ZodString>;
-        isError: z.ZodOptional<z.ZodBoolean>;
-        spill: z.ZodOptional<z.ZodObject<{
-            field: z.ZodEnum<{
-                input: "input";
-                output: "output";
-            }>;
-            totalBytes: z.ZodNumber;
-            omittedBytes: z.ZodNumber;
-            contentType: z.ZodLiteral<"application/json">;
-            blob: z.ZodOptional<z.ZodObject<{
-                blobId: z.ZodString;
-                contentHash: z.ZodString;
-                size: z.ZodNumber;
-                contentType: z.ZodString;
-                url: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>>;
-            unstoredReason: z.ZodOptional<z.ZodString>;
-        }, z.core.$strict>>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"artifact">;
-        name: z.ZodString;
-        contentType: z.ZodString;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"turn_end">;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"service_tier">;
-        serviceTier: z.ZodString;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"error">;
-        message: z.ZodString;
-        agentPath: z.ZodOptional<z.ZodArray<z.ZodString>>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"subagent_start">;
-        agentPath: z.ZodArray<z.ZodString>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"subagent_end">;
-        agentPath: z.ZodArray<z.ZodString>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"usage">;
-        agentPath: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        inputTokens: z.ZodOptional<z.ZodNumber>;
-        cachedInputTokens: z.ZodOptional<z.ZodNumber>;
-        cacheWriteInputTokens: z.ZodOptional<z.ZodNumber>;
-        outputTokens: z.ZodOptional<z.ZodNumber>;
-        reasoningTokens: z.ZodOptional<z.ZodNumber>;
-        totalTokens: z.ZodOptional<z.ZodNumber>;
-        contextTokens: z.ZodOptional<z.ZodNumber>;
-        contextWindow: z.ZodOptional<z.ZodNumber>;
-        contextSource: z.ZodOptional<z.ZodEnum<{
-            estimate: "estimate";
-            provider: "provider";
-        }>>;
-        model: z.ZodOptional<z.ZodString>;
-    }, z.core.$strip>], "type">, z.ZodObject<{
-        type: z.ZodString;
-    }, z.core.$loose>]>>;
-    dropped: z.ZodNumber;
-}, z.core.$strip>;
-export declare const TimelineEventSchema: z.ZodObject<{
-    taskId: z.ZodString;
-    sourceEnvelopeId: z.ZodString;
-    batchSeq: z.ZodNumber;
-    eventIndex: z.ZodNumber;
-    revision: z.ZodNumber;
-    offset: z.ZodNumber;
-    sourceDropped: z.ZodOptional<z.ZodNumber>;
-    receivedAt: z.ZodISODateTime;
-    event: z.ZodUnion<readonly [z.ZodDiscriminatedUnion<[z.ZodObject<{
-        type: z.ZodLiteral<"progress">;
-        text: z.ZodString;
-        agentPath: z.ZodOptional<z.ZodArray<z.ZodString>>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"tool_use">;
-        agentPath: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        tool: z.ZodString;
-        mcp: z.ZodOptional<z.ZodObject<{
-            server: z.ZodString;
-            tool: z.ZodString;
-        }, z.core.$strict>>;
-        input: z.ZodOptional<z.ZodUnknown>;
-        toolCallId: z.ZodOptional<z.ZodString>;
-        spill: z.ZodOptional<z.ZodObject<{
-            field: z.ZodEnum<{
-                input: "input";
-                output: "output";
-            }>;
-            totalBytes: z.ZodNumber;
-            omittedBytes: z.ZodNumber;
-            contentType: z.ZodLiteral<"application/json">;
-            blob: z.ZodOptional<z.ZodObject<{
-                blobId: z.ZodString;
-                contentHash: z.ZodString;
-                size: z.ZodNumber;
-                contentType: z.ZodString;
-                url: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>>;
-            unstoredReason: z.ZodOptional<z.ZodString>;
-        }, z.core.$strict>>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"tool_result">;
-        agentPath: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        tool: z.ZodString;
-        mcp: z.ZodOptional<z.ZodObject<{
-            server: z.ZodString;
-            tool: z.ZodString;
-        }, z.core.$strict>>;
-        output: z.ZodOptional<z.ZodUnknown>;
-        toolCallId: z.ZodOptional<z.ZodString>;
-        isError: z.ZodOptional<z.ZodBoolean>;
-        spill: z.ZodOptional<z.ZodObject<{
-            field: z.ZodEnum<{
-                input: "input";
-                output: "output";
-            }>;
-            totalBytes: z.ZodNumber;
-            omittedBytes: z.ZodNumber;
-            contentType: z.ZodLiteral<"application/json">;
-            blob: z.ZodOptional<z.ZodObject<{
-                blobId: z.ZodString;
-                contentHash: z.ZodString;
-                size: z.ZodNumber;
-                contentType: z.ZodString;
-                url: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>>;
-            unstoredReason: z.ZodOptional<z.ZodString>;
-        }, z.core.$strict>>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"artifact">;
-        name: z.ZodString;
-        contentType: z.ZodString;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"turn_end">;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"service_tier">;
-        serviceTier: z.ZodString;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"error">;
-        message: z.ZodString;
-        agentPath: z.ZodOptional<z.ZodArray<z.ZodString>>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"subagent_start">;
-        agentPath: z.ZodArray<z.ZodString>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"subagent_end">;
-        agentPath: z.ZodArray<z.ZodString>;
-    }, z.core.$strip>, z.ZodObject<{
-        type: z.ZodLiteral<"usage">;
-        agentPath: z.ZodOptional<z.ZodArray<z.ZodString>>;
-        inputTokens: z.ZodOptional<z.ZodNumber>;
-        cachedInputTokens: z.ZodOptional<z.ZodNumber>;
-        cacheWriteInputTokens: z.ZodOptional<z.ZodNumber>;
-        outputTokens: z.ZodOptional<z.ZodNumber>;
-        reasoningTokens: z.ZodOptional<z.ZodNumber>;
-        totalTokens: z.ZodOptional<z.ZodNumber>;
-        contextTokens: z.ZodOptional<z.ZodNumber>;
-        contextWindow: z.ZodOptional<z.ZodNumber>;
-        contextSource: z.ZodOptional<z.ZodEnum<{
-            estimate: "estimate";
-            provider: "provider";
-        }>>;
-        model: z.ZodOptional<z.ZodString>;
-    }, z.core.$strip>], "type">, z.ZodObject<{
-        type: z.ZodString;
-    }, z.core.$loose>]>;
-}, z.core.$strip>;
-export type TimelineEvent = Readonly<z.infer<typeof TimelineEventSchema>>;
-// support
-interface ActivityEntryFields {
-    readonly taskId: string;
-    readonly sourceEnvelopeId: string;
-    readonly revision: number;
-    readonly receivedAt: string;
-}
-export type ActivityTailEntry = ActivityEntryFields & ({
-    readonly kind: 'progress';
-    readonly batchSeq: number;
-    readonly sourceDropped: number;
-    readonly events: readonly AgentEventOrUnknown[];
-} | {
-    readonly kind: 'sealed-progress';
-    readonly batchSeq: number;
-    readonly sourceDropped: number;
-    readonly sealed: SealedPayload;
-} | {
-    readonly kind: 'artifact';
-    readonly artifact: Extract<TaskArtifactPayload, {
-        sealed?: undefined;
-    }>;
-});
-export interface ActivityCursor {
-    readonly version: 1;
-    readonly tenantId: TenantId;
-    readonly taskId: string;
-    readonly generation: string;
-    readonly revision: number;
-}
-export interface ActivityReadOptions {
-    readonly after?: ActivityCursor;
-}
-export interface ActivityTail {
-    readonly tenantId: TenantId;
-    readonly taskId: string;
-    readonly entries: readonly ActivityTailEntry[];
-    readonly cursor: ActivityCursor;
-    readonly floor: number;
-    readonly after: number;
-    readonly dropped: number;
-    readonly sourceDropped: number;
-    readonly capacity: number;
-    readonly byteCapacity: number;
-    readonly retainedBytes: number;
-    readonly terminalAt?: string;
-    readonly expiresAt?: string;
-}
-// support
-interface ActivityAppendFields {
-    readonly taskId: string;
-    readonly sourceEnvelopeId: string;
-    readonly ttlMs: number;
-    readonly capacity?: number;
-    readonly byteCapacity?: number;
-}
-export type ActivityAppendInput = ActivityAppendFields & ({
-    readonly batchSeq: number;
-    readonly dropped: number;
-    readonly events: readonly AgentEventOrUnknown[];
-} | {
-    readonly batchSeq: number;
-    readonly dropped: number;
-    readonly sealed: SealedPayload;
-} | {
-    readonly artifact: Extract<TaskArtifactPayload, {
-        sealed?: undefined;
-    }>;
-});
-export interface ActivityStore {
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-    append(tenant: TenantId, input: ActivityAppendInput): Promise<ActivityTail>;
-    read(tenant: TenantId, taskId: string, options?: ActivityReadOptions): Promise<ActivityTail | undefined>;
-    settle(tenant: TenantId, taskId: string, terminalAt: string): Promise<ActivityTail>;
-}
-export declare function validateActivityAppend(input: ActivityAppendInput): number;
-export declare function activityEntryBytes(entry: ActivityTailEntry): number;
-export declare function createActivityEntry(input: ActivityAppendInput, revision: number, receivedAt: string): ActivityTailEntry;
-export declare function activitySourceHash(input: ActivityAppendInput): Promise<string>;
-export declare function projectTimelineEvents(entry: Extract<ActivityTailEntry, {
-    kind: 'progress';
-}>): readonly TimelineEvent[];
 // ==== @byok-sdk/cloud dist/agent-execution.d.ts ====
 import { z } from 'zod';
 export declare const AgentExecutionInputSchema: z.ZodObject<{
@@ -1151,199 +790,6 @@ export declare function taskArchiveInput(crypto: Pick<CloudCrypto, 'sha256'>, te
     readonly deviceId: string;
     readonly agentRef: AgentRef;
 }, archivedAt: string): Promise<TaskArchiveStoreInput>;
-// ==== @byok-sdk/cloud dist/approval-control.d.ts ====
-import type { ApprovalTimelineTail } from './approval-timeline.js';
-export declare class StaleApprovalError extends Error {
-    readonly taskId: string;
-    readonly requestedApprovalId: string;
-    readonly currentApprovalId: string | undefined;
-    constructor(taskId: string, requestedApprovalId: string, currentApprovalId: string | undefined);
-}
-export interface PendingApproval {
-    readonly approvalId: string;
-    readonly sourceEnvelopeId: string;
-    readonly revision: number;
-}
-export declare function pendingApproval(tail: ApprovalTimelineTail | undefined): PendingApproval | undefined;
-// ==== @byok-sdk/cloud dist/approval-timeline.d.ts ====
-import type { CollectExpiredInput, CollectExpiredResult } from '@byok-sdk/core';
-import { type TenantId } from '@byok-sdk/core';
-import { z } from 'zod';
-export declare const DEFAULT_APPROVAL_TIMELINE_CAPACITY = 50;
-export declare const DEFAULT_APPROVAL_TIMELINE_TTL_MS: number;
-export declare const MAX_APPROVAL_TIMELINE_BYTES: number;
-export declare const MAX_APPROVAL_EVENT_BYTES: number;
-export declare const APPROVAL_SUMMARY_MAX_BYTES: number;
-export declare const ApprovalTimelineEventSchema: z.ZodUnion<readonly [z.ZodObject<{
-    type: z.ZodLiteral<"approval_requested">;
-    summary: z.ZodString;
-    approvalId: z.ZodString;
-}, z.core.$strict>, z.ZodObject<{
-    type: z.ZodLiteral<"approval_requested">;
-    approvalId: z.ZodString;
-    sealed: z.ZodObject<{
-        v: z.ZodLiteral<2>;
-        suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
-        category: z.ZodLiteral<"task-output">;
-        scope: z.ZodObject<{
-            id: z.ZodString;
-            epoch: z.ZodNumber;
-            keyId: z.ZodString;
-        }, z.core.$strict>;
-        chainHead: z.ZodObject<{
-            seq: z.ZodNumber;
-            hash: z.ZodString;
-        }, z.core.$strict>;
-        sender: z.ZodString;
-        salt: z.ZodString;
-        nonce: z.ZodString;
-        paddedLength: z.ZodNumber;
-        contentMac: z.ZodString;
-        sig: z.ZodString;
-        ciphertext: z.ZodOptional<z.ZodString>;
-        ciphertextRef: z.ZodOptional<z.ZodObject<{
-            blobId: z.ZodString;
-            contentHash: z.ZodString;
-            size: z.ZodNumber;
-            contentType: z.ZodString;
-        }, z.core.$strict>>;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    type: z.ZodLiteral<"approval_resolved">;
-    approvalId: z.ZodString;
-    decision: z.ZodEnum<{
-        approve: "approve";
-        reject: "reject";
-    }>;
-    resolvedBy: z.ZodLiteral<"local">;
-    at: z.ZodISODateTime;
-}, z.core.$strict>, z.ZodObject<{
-    type: z.ZodLiteral<"approval_resolved">;
-    approvalId: z.ZodString;
-    decision: z.ZodLiteral<"approve">;
-    resolvedBy: z.ZodLiteral<"host">;
-    at: z.ZodISODateTime;
-}, z.core.$strict>, z.ZodObject<{
-    type: z.ZodLiteral<"approval_resolved">;
-    approvalId: z.ZodString;
-    decision: z.ZodLiteral<"reject">;
-    resolvedBy: z.ZodLiteral<"host">;
-    reason: z.ZodNullable<z.ZodString>;
-    at: z.ZodISODateTime;
-}, z.core.$strict>]>;
-export type ApprovalTimelineEvent = Readonly<z.infer<typeof ApprovalTimelineEventSchema>>;
-export declare function sameApprovalTimelineEvent(left: ApprovalTimelineEvent, right: ApprovalTimelineEvent): boolean;
-export declare const ApprovalObservationSchema: z.ZodObject<{
-    taskId: z.ZodString;
-    sourceEnvelopeId: z.ZodString;
-    revision: z.ZodNumber;
-    receivedAt: z.ZodISODateTime;
-    event: z.ZodUnion<readonly [z.ZodObject<{
-        type: z.ZodLiteral<"approval_requested">;
-        summary: z.ZodString;
-        approvalId: z.ZodString;
-    }, z.core.$strict>, z.ZodObject<{
-        type: z.ZodLiteral<"approval_requested">;
-        approvalId: z.ZodString;
-        sealed: z.ZodObject<{
-            v: z.ZodLiteral<2>;
-            suite: z.ZodLiteral<"byok-sealed-v1.hkdf-sha256.aes-256-gcm">;
-            category: z.ZodLiteral<"task-output">;
-            scope: z.ZodObject<{
-                id: z.ZodString;
-                epoch: z.ZodNumber;
-                keyId: z.ZodString;
-            }, z.core.$strict>;
-            chainHead: z.ZodObject<{
-                seq: z.ZodNumber;
-                hash: z.ZodString;
-            }, z.core.$strict>;
-            sender: z.ZodString;
-            salt: z.ZodString;
-            nonce: z.ZodString;
-            paddedLength: z.ZodNumber;
-            contentMac: z.ZodString;
-            sig: z.ZodString;
-            ciphertext: z.ZodOptional<z.ZodString>;
-            ciphertextRef: z.ZodOptional<z.ZodObject<{
-                blobId: z.ZodString;
-                contentHash: z.ZodString;
-                size: z.ZodNumber;
-                contentType: z.ZodString;
-            }, z.core.$strict>>;
-        }, z.core.$strict>;
-    }, z.core.$strict>, z.ZodObject<{
-        type: z.ZodLiteral<"approval_resolved">;
-        approvalId: z.ZodString;
-        decision: z.ZodEnum<{
-            approve: "approve";
-            reject: "reject";
-        }>;
-        resolvedBy: z.ZodLiteral<"local">;
-        at: z.ZodISODateTime;
-    }, z.core.$strict>, z.ZodObject<{
-        type: z.ZodLiteral<"approval_resolved">;
-        approvalId: z.ZodString;
-        decision: z.ZodLiteral<"approve">;
-        resolvedBy: z.ZodLiteral<"host">;
-        at: z.ZodISODateTime;
-    }, z.core.$strict>, z.ZodObject<{
-        type: z.ZodLiteral<"approval_resolved">;
-        approvalId: z.ZodString;
-        decision: z.ZodLiteral<"reject">;
-        resolvedBy: z.ZodLiteral<"host">;
-        reason: z.ZodNullable<z.ZodString>;
-        at: z.ZodISODateTime;
-    }, z.core.$strict>]>;
-}, z.core.$strip>;
-export type ApprovalObservation = Readonly<z.infer<typeof ApprovalObservationSchema>>;
-export interface ApprovalTimelineTail {
-    readonly tenantId: TenantId;
-    readonly taskId: string;
-    readonly entries: readonly ApprovalObservation[];
-    readonly cursor?: number;
-    readonly dropped: number;
-    readonly capacity: number;
-    readonly terminalAt?: string;
-    readonly expiresAt?: string;
-}
-export interface ApprovalTimelineAppendInput {
-    readonly taskId: string;
-    readonly sourceEnvelopeId: string;
-    readonly event: ApprovalTimelineEvent;
-    readonly capacity?: number;
-}
-export interface ApprovalTimelineResolvePendingInput extends ApprovalTimelineAppendInput {
-    readonly expectedSourceEnvelopeId: string;
-    readonly expectedRevision: number;
-}
-export type ApprovalTimelineResolvePendingResult = {
-    readonly status: 'applied' | 'replayed';
-    readonly tail: ApprovalTimelineTail;
-} | {
-    readonly status: 'conflict' | 'superseded' | 'absent';
-    readonly tail?: ApprovalTimelineTail;
-};
-export interface ApprovalTimelineStore {
-    collectExpired(tenant: TenantId, input: CollectExpiredInput): Promise<CollectExpiredResult>;
-    append(tenant: TenantId, input: ApprovalTimelineAppendInput): Promise<ApprovalTimelineTail>;
-    resolvePending(tenant: TenantId, input: ApprovalTimelineResolvePendingInput): Promise<ApprovalTimelineResolvePendingResult>;
-    read(tenant: TenantId, taskId: string): Promise<ApprovalTimelineTail | undefined>;
-}
-// support
-export interface ValidatedApprovalTimelineAppend {
-    readonly capacity: number;
-    readonly event: ApprovalTimelineEvent;
-}
-export declare function validateApprovalTimelineAppend(input: ApprovalTimelineAppendInput): ValidatedApprovalTimelineAppend;
-export declare function validateApprovalTimelineResolve(input: ApprovalTimelineResolvePendingInput): ValidatedApprovalTimelineAppend;
-export declare function parseApprovalObservations(value: unknown): readonly ApprovalObservation[];
-export declare function approvalTimelineCursor(entries: readonly ApprovalObservation[]): number | undefined;
-export declare function pendingApprovalObservation(entries: readonly ApprovalObservation[]): ApprovalObservation | undefined;
-export declare function retainApprovalObservations(entries: readonly ApprovalObservation[], observation: ApprovalObservation, capacity: number): {
-    readonly entries: readonly ApprovalObservation[];
-    readonly evicted: number;
-};
 // ==== @byok-sdk/cloud dist/attempt-report.d.ts ====
 import type { AttemptReport } from '@byok-sdk/core';
 export interface ParsedTerminalReceipt {
@@ -1369,6 +815,7 @@ export type StoredRecordStatusDecision = {
     readonly decision: 'commit';
     readonly status: TaskAttemptStatus;
     readonly terminalCause: string | null;
+    readonly settlementKind: 'installation' | 'host' | 'retired' | null;
 } | {
     readonly decision: 'noop';
 };
@@ -1377,6 +824,7 @@ export type StoredAttemptDecision = {
     readonly next: Attempt;
     readonly status: TaskAttemptStatus;
     readonly terminalCause: string | null;
+    readonly settlementKind: 'installation' | 'host' | 'retired' | null;
 } | {
     readonly decision: 'replay';
     readonly redacted?: true;
@@ -1386,6 +834,7 @@ export type StoredAttemptDecision = {
 } | {
     readonly decision: 'corrupt_receipt';
 };
+export declare function reconstructStoredAttempt(attempt: TaskAttempt, terminalReceiptBody: string | undefined, parseTerminalReceipt?: TerminalReceiptParser): Attempt | undefined;
 export declare function decideStoredAttempt(attempt: TaskAttempt, terminalReceiptBody: string | undefined, command: AttemptCommand, options?: DecideStoredAttemptOptions): StoredAttemptDecision;
 export declare function decideStoredRecordStatus(attempt: TaskAttempt, terminalReceiptBody: string | undefined, input: {
     readonly status: TaskAttemptStatus;
@@ -1528,8 +977,7 @@ import type { DeviceAssertionReplayAuthority } from '@byok-sdk/core';
 import { type TaskAgentMessage } from './task-agent-message.js';
 import { type AgentExecutionInput, type SealedAgentExecutionInput } from './agent-execution.js';
 import { type BoardItem, type BoardItemInput, type CapabilityDeclaration, type Clock, type CoreStores, type PresenceHint, type TenantId, type TenantReadiness } from '@byok-sdk/core';
-import type { ActivityTail, ActivityReadOptions } from './activity.js';
-import type { ApprovalTimelineTail } from './approval-timeline.js';
+import type { TaskApprovalRecord } from './head-approval.js';
 import { BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type Envelope, type AgentEgressPolicy, type InputPreparationOfferBinding, type SessionSelection, type TaskOfferPayload, type AgentRef, type AgentContentReadPayload, type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessageServerContext, type AgentHomeProjectionPayload, type AgentHomeProjectionReadback, type AgentInputPreparationPayload, type InputPreparationReadback, type TaskSteerSealedPayload, type E2eeClientPairingMac, type E2eeKeyPackageAvailablePayload, type E2eeMemberChainEntry, type E2eeMemberKeyBundle, type E2eeScopeKeyPackage, type E2eeScopeKeyPackageSchema } from '@byok-sdk/protocol';
 import type { TokenSigner } from './auth/tokens.js';
 import type { CloudCrypto } from './crypto/port.js';
@@ -1581,8 +1029,6 @@ export interface ByokCloudOptions {
     readonly presenceDetailMaxBytes?: number;
     readonly activityMaxEvents?: number;
     readonly activityMaxBytes?: number;
-    readonly activityCapacity?: number;
-    readonly activityTtlMs?: number;
     readonly maxTruthRequestBytes?: number;
     readonly maxE2eeRequestBytes?: number;
 }
@@ -1726,8 +1172,8 @@ export interface ByokCloud {
         readonly ifUnclaimed?: true;
     }): Promise<TaskAttempt>;
     abandonTask(tenant: TenantId, taskId: string, cause: TaskAbandonCause): Promise<TaskAttempt>;
-    approveTask(tenant: TenantId, taskId: string, opts?: ApproveTaskOptions): Promise<EnqueuedAgentControl>;
-    rejectTask(tenant: TenantId, taskId: string, opts?: RejectTaskOptions): Promise<EnqueuedAgentControl>;
+    approveTask(tenant: TenantId, taskId: string, opts?: ApproveTaskOptions): Promise<EnqueuedAgentControl | undefined>;
+    rejectTask(tenant: TenantId, taskId: string, opts?: RejectTaskOptions): Promise<EnqueuedAgentControl | undefined>;
     steerTask(tenant: TenantId, taskId: string, payload: {
         readonly text: string;
         readonly images?: readonly InputImageBlobRef[];
@@ -1755,17 +1201,15 @@ export interface ByokCloud {
     createBoardItem(tenant: TenantId, input: BoardItemInput): Promise<BoardItem>;
     listPresence(tenant: TenantId): Promise<readonly PresenceHint[]>;
     readTenantReadiness(tenant: TenantId): Promise<TenantReadiness>;
-    readActivity(tenant: TenantId, taskId: string, options?: ActivityReadOptions): Promise<ActivityTail | undefined>;
-    readApprovalTimeline(tenant: TenantId, taskId: string): Promise<ApprovalTimelineTail | undefined>;
+    readApproval(tenant: TenantId, taskId: string): Promise<TaskApprovalRecord | undefined>;
 }
 export declare function createByokCloud(options: ByokCloudOptions): ByokCloud;
 // ==== @byok-sdk/cloud dist/composition/saas-host.d.ts ====
 import { type Clock, type PresenceHint, type TenantId } from '@byok-sdk/core';
 import { type AgentRef } from '@byok-sdk/protocol';
 import { type Operation, type OperationDependency } from '@byok-sdk/protocol/extension-preview';
-import type { ActivityTail } from '../activity.js';
 import { type AgentExecutionInput } from '../agent-execution.js';
-import type { ApprovalTimelineTail } from '../approval-timeline.js';
+import type { TaskApprovalRecord } from '../head-approval.js';
 import type { ApproveTaskOptions, ByokCloud, EnqueuedAgentControl, EnqueuedOffer, RejectTaskOptions, TaskOfferReadback } from '../cloud.js';
 import type { DeviceRecord, TaskAttempt } from '../stores/ports.js';
 import type { TerminalResult } from '../terminal-result.js';
@@ -1888,8 +1332,7 @@ export interface SaasHostTaskState {
     readonly attempt: TaskAttempt | undefined;
     readonly offer: TaskOfferReadback | undefined;
     readonly result: TerminalResult | undefined;
-    readonly activity: ActivityTail | undefined;
-    readonly approvals: ApprovalTimelineTail | undefined;
+    readonly approval: TaskApprovalRecord | undefined;
 }
 export interface ExperimentalSaasHostOptions {
     readonly cloud: ByokCloud;
@@ -1924,8 +1367,8 @@ export interface ExperimentalSaasHost {
     inspectDeclaration(declarationId: string, tenant?: TenantId): Promise<DesensitizedDeclarationInspection>;
     dryRunOperation(request: SaasHostAdmissionRequest): Promise<SaasHostAdmissionResult>;
     dispatchOperation(request: SaasHostDispatchRequest): Promise<SaasHostDispatchResult>;
-    approveTask(tenant: TenantId, taskId: string, opts?: ApproveTaskOptions): Promise<EnqueuedAgentControl>;
-    rejectTask(tenant: TenantId, taskId: string, opts?: RejectTaskOptions): Promise<EnqueuedAgentControl>;
+    approveTask(tenant: TenantId, taskId: string, opts?: ApproveTaskOptions): Promise<EnqueuedAgentControl | undefined>;
+    rejectTask(tenant: TenantId, taskId: string, opts?: RejectTaskOptions): Promise<EnqueuedAgentControl | undefined>;
     cancelTask(tenant: TenantId, taskId: string, reason?: string): Promise<TaskAttempt>;
     readTaskState(tenant: TenantId, taskId: string): Promise<SaasHostTaskState>;
     syncTenantOutcome(tenant: TenantId, taskId: string): Promise<TenantExecutionReceipt>;
@@ -1935,7 +1378,6 @@ export declare function createExperimentalSaasHost(options: ExperimentalSaasHost
 // ==== @byok-sdk/cloud dist/coordination.d.ts ====
 export declare const DEFAULT_BOARD_CHANNEL_MAX_BYTES = 128;
 export declare const DEFAULT_BOARD_TITLE_MAX_BYTES = 512;
-export { DEFAULT_ACTIVITY_CAPACITY } from './activity.js';
 export declare const DEFAULT_ACTIVITY_TTL_MS: number;
 export declare const DEFAULT_PRESENCE_TTL_MS = 90000;
 export declare const DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS = 5000;
@@ -1943,8 +1385,6 @@ export declare const DEFAULT_PRESENCE_DETAIL_MAX_BYTES = 512;
 export interface ActivityBounds {
     readonly maxEvents: number;
     readonly maxBytes: number;
-    readonly capacity: number;
-    readonly ttlMs: number;
 }
 export declare const DEFAULT_ACTIVITY_BOUNDS: ActivityBounds;
 export declare function assertTaskAttemptListLimit(limit: number, active?: true): void;
@@ -2110,11 +1550,6 @@ export declare function parseRecordedWriteResult(write: 'memberKeyRegister', tex
 // ==== @byok-sdk/cloud dist/errors.d.ts ====
 import { type MailboxStreamCloseCause } from '@byok-sdk/core';
 export declare const CLOUD_ERROR_CODES: {
-    readonly activity_history_gap: 'activity_history_gap';
-    readonly activity_cursor_invalid: 'activity_cursor_invalid';
-    readonly activity_task_settled: 'activity_task_settled';
-    readonly approval_timeline_settled: 'approval_timeline_settled';
-    readonly activity_store_unavailable: 'activity_store_unavailable';
     readonly maintenance_invalid_input: 'maintenance_invalid_input';
     readonly maintenance_result_invalid: 'maintenance_result_invalid';
     readonly pairing_code_invalid: 'pairing_code_invalid';
@@ -2199,6 +1634,158 @@ import { DEVICE_PROOF_HEADER } from '@byok-sdk/core';
 export { DEVICE_PROOF_HEADER };
 export { MAX_DEVICE_PROOF_HEADER_BYTES } from './device-proof-request.js';
 export declare const DEFAULT_MAX_TRUTH_REQUEST_BYTES: number;
+// ==== @byok-sdk/cloud dist/head-approval.d.ts ====
+import { type ApprovalRefusal, type ApprovalVerdict, type HeadApproval, type MailboxBody, type MailboxMessage, type TenantId } from '@byok-sdk/core';
+import type { TerminalReceiptParser } from './attempt-report.js';
+import type { TaskAttempt } from './stores/ports.js';
+export declare const APPROVAL_EXTENSION_AREA = "approvals";
+export declare const APPROVAL_SUMMARY_MAX_BYTES: number;
+export declare const MAX_APPROVAL_VERDICTS = 128;
+export type StoredApprovalRequest = {
+    readonly approvalId: string;
+    readonly sourceEnvelopeId: string;
+    readonly askedAt: string;
+    readonly summary: string;
+} | {
+    readonly approvalId: string;
+    readonly sourceEnvelopeId: string;
+    readonly askedAt: string;
+    readonly sealed: Readonly<Record<string, unknown>>;
+};
+export interface StoredApprovalVerdict {
+    readonly approvalId: string;
+    readonly verdict: ApprovalVerdict;
+    readonly sourceEnvelopeId: string;
+    readonly decidedAt: string;
+    readonly summary?: string;
+}
+export interface StoredHeadApprovalBody {
+    readonly head: HeadApproval;
+    readonly history: readonly string[];
+    readonly request?: StoredApprovalRequest;
+    readonly verdicts: readonly StoredApprovalVerdict[];
+}
+export interface TaskApprovalRecord {
+    readonly tenantId: TenantId;
+    readonly taskId: string;
+    readonly revision: number;
+    readonly head: HeadApproval;
+    readonly request?: StoredApprovalRequest;
+    readonly verdicts: readonly StoredApprovalVerdict[];
+}
+export interface PendingApproval {
+    readonly approvalId: string;
+    readonly sourceEnvelopeId: string;
+    readonly revision: number;
+    readonly askedAt: string;
+    readonly summary?: string;
+    readonly sealed?: Readonly<Record<string, unknown>>;
+}
+export declare class StaleApprovalError extends Error {
+    readonly taskId: string;
+    readonly requestedApprovalId: string;
+    readonly currentApprovalId: string | undefined;
+    constructor(taskId: string, requestedApprovalId: string, currentApprovalId: string | undefined);
+}
+export declare function pendingApproval(record: TaskApprovalRecord | undefined): PendingApproval | undefined;
+export interface TaskApprovalAwaitInput {
+    readonly taskId: string;
+    readonly sourceEnvelopeId: string;
+    readonly approvalId: string;
+    readonly summary?: string;
+    readonly sealed?: Readonly<Record<string, unknown>>;
+    readonly parseTerminalReceipt?: TerminalReceiptParser;
+}
+export interface TaskApprovalResolveLocalInput {
+    readonly taskId: string;
+    readonly approvalId: string;
+    readonly verdict: ApprovalVerdict;
+    readonly parseTerminalReceipt?: TerminalReceiptParser;
+}
+export interface TaskApprovalDecideInput {
+    readonly taskId: string;
+    readonly approvalId?: string;
+    readonly verdict: ApprovalVerdict;
+    readonly deriveMessageId: (pending: PendingApproval, attempt: TaskAttempt) => Promise<string>;
+    readonly materialize: (seq: number, messageId: string, approvalId: string, verdict: ApprovalVerdict) => MailboxBody | Promise<MailboxBody>;
+    readonly parseTerminalReceipt?: TerminalReceiptParser;
+}
+export type TaskApprovalInboundResult = {
+    readonly outcome: 'committed' | 'replayed';
+    readonly record: TaskApprovalRecord;
+} | {
+    readonly outcome: 'not_found';
+} | {
+    readonly outcome: 'refused';
+    readonly refusal: ApprovalRefusal;
+};
+export type TaskApprovalDecideResult = {
+    readonly outcome: 'committed';
+    readonly record: TaskApprovalRecord;
+    readonly message: MailboxMessage;
+} | {
+    readonly outcome: 'replayed';
+    readonly record: TaskApprovalRecord;
+    readonly message?: MailboxMessage;
+} | {
+    readonly outcome: 'replayed_local';
+    readonly record: TaskApprovalRecord;
+} | {
+    readonly outcome: 'not_found';
+} | {
+    readonly outcome: 'stale';
+    readonly requestedApprovalId: string;
+    readonly currentApprovalId: string | undefined;
+} | {
+    readonly outcome: 'refused';
+    readonly refusal: ApprovalRefusal;
+};
+export interface TaskApprovalStore {
+    awaitApproval(tenant: TenantId, input: TaskApprovalAwaitInput): Promise<TaskApprovalInboundResult>;
+    resolveLocal(tenant: TenantId, input: TaskApprovalResolveLocalInput): Promise<TaskApprovalInboundResult>;
+    decide(tenant: TenantId, input: TaskApprovalDecideInput): Promise<TaskApprovalDecideResult>;
+    read(tenant: TenantId, taskId: string): Promise<TaskApprovalRecord | undefined>;
+}
+export declare function closedHeadApprovalBody(): string;
+export declare function parseStoredHeadApprovalBody(raw: string | undefined): StoredHeadApprovalBody;
+export declare function toTaskApprovalRecord(tenantId: TenantId, taskId: string, revision: number, body: StoredHeadApprovalBody): TaskApprovalRecord;
+export declare function validateApprovalAwaitInput(input: TaskApprovalAwaitInput): void;
+export type HeadApprovalTransition = {
+    readonly action: 'commit';
+    readonly nextBody: StoredHeadApprovalBody;
+    readonly nextRevision: number;
+    readonly sendVerdict: boolean;
+} | {
+    readonly action: 'replay';
+} | {
+    readonly action: 'refuse';
+    readonly refusal: ApprovalRefusal;
+};
+export declare function decideStoredApprovalAwait(attempt: TaskAttempt, terminalReceiptBody: string | undefined, currentBody: StoredHeadApprovalBody, currentRevision: number, input: TaskApprovalAwaitInput, now: string): HeadApprovalTransition;
+export declare function decideStoredApprovalResolveLocal(attempt: TaskAttempt, terminalReceiptBody: string | undefined, currentBody: StoredHeadApprovalBody, currentRevision: number, input: TaskApprovalResolveLocalInput): HeadApprovalTransition;
+export type HeadApprovalHostDecidePlan = {
+    readonly action: 'commit';
+    readonly nextBody: StoredHeadApprovalBody;
+    readonly nextRevision: number;
+    readonly approvalId: string;
+    readonly messageId: string;
+    readonly verdict: ApprovalVerdict;
+} | {
+    readonly action: 'replay_host';
+    readonly approvalId: string;
+    readonly messageId: string;
+    readonly verdict: ApprovalVerdict;
+} | {
+    readonly action: 'replay_local';
+} | {
+    readonly action: 'stale';
+    readonly requestedApprovalId: string;
+    readonly currentApprovalId: string | undefined;
+} | {
+    readonly action: 'refuse';
+    readonly refusal: ApprovalRefusal;
+};
+export declare function planStoredApprovalDecide(attempt: TaskAttempt, terminalReceiptBody: string | undefined, currentBody: StoredHeadApprovalBody, currentRevision: number, input: TaskApprovalDecideInput, now: string): Promise<HeadApprovalHostDecidePlan>;
 // ==== @byok-sdk/cloud dist/inbound.d.ts ====
 import { type AgentMessageConsumers } from './agent-message-disposition.js';
 import { type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type Envelope, type MessageType } from '@byok-sdk/protocol';
@@ -2206,7 +1793,7 @@ import type { TenantId } from '@byok-sdk/core';
 import { type ActivityBounds } from './coordination.js';
 import type { TenantStores } from './tenant-stores.js';
 export type InboundOutcome = 'accepted' | 'duplicate' | 'rejected';
-export declare const INBOUND_REFUSAL_REASONS: readonly ['protocol_version_unsupported', 'type_not_allowed', 'sealed_payload_unsupported', 'sealed_output_required', 'sealed_ciphertext_invalid', 'task_id_missing', 'device_not_eligible', 'hello_device_mismatch', 'hello_protocol_version_unsupported', 'hello_product_mismatch', 'hello_capabilities_not_recorded', 'agent_message_draft_invalid', 'agent_message_attempt_mismatch', 'agent_message_offer_binding_missing', 'agent_message_binding_corrupt', 'agent_message_binding_mismatch', 'agent_message_too_large', 'agent_message_already_deduplicated', 'agent_message_reservation_conflict', 'agent_message_admission_unconfirmed', 'egress_conflict', 'content_receipt_event_request_mismatch', 'content_receipt_request_unknown', 'content_receipt_request_mismatch', 'content_receipt_conflict', 'task_not_found_for_device', 'task_owned_by_other_device', 'task_not_claimed', 'agent_identity_mismatch', 'terminal_executor_mismatch', 'claim_device_mismatch', 'claim_executor_mismatch', 'claim_harness_unavailable', 'claim_offer_mismatch', 'claim_not_won', 'attempt_already_claimed', 'attempt_cancelled', 'attempt_already_settled', 'task_settled_by_cloud', 'recovery_report_invalid', 'recovery_offer_mismatch', 'activity_batch_too_large', 'activity_batch_invalid', 'approval_event_invalid', 'terminal_receipt_not_canonical', 'steer_refusal_id_mismatch', 'steer_refusal_unknown_steer'];
+export declare const INBOUND_REFUSAL_REASONS: readonly ['protocol_version_unsupported', 'type_not_allowed', 'sealed_payload_unsupported', 'sealed_output_required', 'sealed_ciphertext_invalid', 'task_id_missing', 'device_not_eligible', 'hello_device_mismatch', 'hello_protocol_version_unsupported', 'hello_product_mismatch', 'hello_capabilities_not_recorded', 'agent_message_draft_invalid', 'agent_message_attempt_mismatch', 'agent_message_offer_binding_missing', 'agent_message_binding_corrupt', 'agent_message_binding_mismatch', 'agent_message_too_large', 'agent_message_already_deduplicated', 'agent_message_reservation_conflict', 'agent_message_admission_unconfirmed', 'egress_conflict', 'content_receipt_event_request_mismatch', 'content_receipt_request_unknown', 'content_receipt_request_mismatch', 'content_receipt_conflict', 'task_not_found_for_device', 'task_owned_by_other_device', 'task_not_claimed', 'task_not_running', 'agent_identity_mismatch', 'terminal_executor_mismatch', 'claim_device_mismatch', 'claim_executor_mismatch', 'claim_harness_unavailable', 'claim_offer_mismatch', 'claim_not_won', 'attempt_already_claimed', 'attempt_cancelled', 'attempt_already_settled', 'task_settled_by_cloud', 'approval_state_conflict', 'recovery_report_invalid', 'recovery_offer_mismatch', 'activity_batch_too_large', 'activity_batch_invalid', 'approval_event_invalid', 'terminal_receipt_not_canonical', 'steer_refusal_id_mismatch', 'steer_refusal_unknown_steer'];
 export type InboundRefusalReason = (typeof INBOUND_REFUSAL_REASONS)[number];
 // support
 interface Refused {
@@ -2280,23 +1867,19 @@ export { DEVICE_IDENTITY_PROOF_KEY_EPOCH, DEVICE_IDENTITY_PROOF_KEY_ID, PAIRING_
 export { createWebCrypto } from './auth/web-crypto.js';
 export type { CloudCrypto } from './crypto/port.js';
 export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope } from './inbound.js';
-export { decideStoredAttempt, decideStoredRecordStatus, terminalReceiptKey, } from './attempt-transition.js';
+export { decideStoredAttempt, decideStoredRecordStatus, reconstructStoredAttempt, terminalReceiptKey, } from './attempt-transition.js';
 export type { DecideStoredAttemptOptions, ParsedTerminalReceipt, StoredAttemptDecision, StoredRecordStatusDecision, TerminalReceiptParser, } from './attempt-transition.js';
 export type { ByokCloudObserver, InboundCommitted, InboundOutcome, InboundRefusalReason, InboundResult, InboundRefused, } from './inbound.js';
 export { attemptReportFromEnvelopeJson, parseCanonicalTerminalReceipt, projectTerminalResult, } from './terminal-result.js';
 export type { TerminalResult } from './terminal-result.js';
 export { tenantStoresFor } from './tenant-stores.js';
-export type { TenantBoundActivity, TenantBoundApprovalTimeline, TenantBoundBoard, CloudRootStores, TenantBoundBlobs, TenantBoundDedup, TenantBoundDevices, TenantBoundMailbox, TenantBoundObjects, TenantBoundPresence, TenantBoundQuota, TenantBoundRateLimiter, TenantBoundReceipts, TenantBoundTaskAttempts, TenantStores, } from './tenant-stores.js';
-export { ApprovalObservationSchema, ApprovalTimelineEventSchema, APPROVAL_SUMMARY_MAX_BYTES, DEFAULT_APPROVAL_TIMELINE_CAPACITY, DEFAULT_APPROVAL_TIMELINE_TTL_MS, MAX_APPROVAL_EVENT_BYTES, MAX_APPROVAL_TIMELINE_BYTES, approvalTimelineCursor, parseApprovalObservations, pendingApprovalObservation, retainApprovalObservations, sameApprovalTimelineEvent, validateApprovalTimelineAppend, validateApprovalTimelineResolve, } from './approval-timeline.js';
-export type { ApprovalObservation, ApprovalTimelineAppendInput, ApprovalTimelineEvent, ApprovalTimelineResolvePendingInput, ApprovalTimelineResolvePendingResult, ApprovalTimelineStore, ApprovalTimelineTail, } from './approval-timeline.js';
-export { StaleApprovalError, pendingApproval } from './approval-control.js';
-export type { PendingApproval } from './approval-control.js';
+export type { TenantBoundTaskApprovals, TenantBoundBoard, CloudRootStores, TenantBoundBlobs, TenantBoundDedup, TenantBoundDevices, TenantBoundMailbox, TenantBoundObjects, TenantBoundPresence, TenantBoundQuota, TenantBoundRateLimiter, TenantBoundReceipts, TenantBoundTaskAttempts, TenantStores, } from './tenant-stores.js';
+export { APPROVAL_EXTENSION_AREA, APPROVAL_SUMMARY_MAX_BYTES, MAX_APPROVAL_VERDICTS, StaleApprovalError, closedHeadApprovalBody, decideStoredApprovalAwait, decideStoredApprovalResolveLocal, parseStoredHeadApprovalBody, pendingApproval, planStoredApprovalDecide, toTaskApprovalRecord, validateApprovalAwaitInput, } from './head-approval.js';
+export type { HeadApprovalHostDecidePlan, HeadApprovalTransition, PendingApproval, StoredApprovalRequest, StoredApprovalVerdict, StoredHeadApprovalBody, TaskApprovalAwaitInput, TaskApprovalDecideInput, TaskApprovalDecideResult, TaskApprovalInboundResult, TaskApprovalRecord, TaskApprovalResolveLocalInput, TaskApprovalStore, } from './head-approval.js';
 export { SteerRejectedError } from './steer-control.js';
 export type { SteerRejectionCode } from './steer-control.js';
-export { assertTaskAttemptListLimit, DEFAULT_ACTIVITY_BOUNDS, DEFAULT_ACTIVITY_CAPACITY, DEFAULT_ACTIVITY_TTL_MS, DEFAULT_BOARD_CHANNEL_MAX_BYTES, DEFAULT_BOARD_TITLE_MAX_BYTES, DEFAULT_PRESENCE_DETAIL_MAX_BYTES, DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS, DEFAULT_PRESENCE_TTL_MS, } from './coordination.js';
+export { assertTaskAttemptListLimit, DEFAULT_ACTIVITY_BOUNDS, DEFAULT_ACTIVITY_TTL_MS, DEFAULT_BOARD_CHANNEL_MAX_BYTES, DEFAULT_BOARD_TITLE_MAX_BYTES, DEFAULT_PRESENCE_DETAIL_MAX_BYTES, DEFAULT_PRESENCE_MINIMUM_INTERVAL_MS, DEFAULT_PRESENCE_TTL_MS, } from './coordination.js';
 export type { ActivityBounds } from './coordination.js';
-export { TimelineEventSchema, ActivityAppendRequestSchema, projectTimelineEvents, validateActivityAppend, MAX_ACTIVITY_BYTES, ACTIVITY_TERMINAL_TTL_MS, activityEntryBytes, createActivityEntry, activitySourceHash, } from './activity.js';
-export type { ActivityAppendInput, ActivityCursor, ActivityReadOptions, ActivityStore, ActivityTail, ActivityTailEntry, TimelineEvent, } from './activity.js';
 export { TRUTH_BATCH_MAX_RECORDS, TRUTH_LABEL_MAX_LENGTH, TRUTH_MANIFEST_MAX_LIMIT, TRUTH_RECORD_KEY_MAX_LENGTH, TRUTH_REQUEST_ID_MAX_LENGTH, TruthBodyInputSchema, TruthCommitResponseSchema, TruthRecordKeySchema, TruthRecordMetadataSchema, TruthWriteRequestSchema, truthManifestMetadata, truthRecordMetadata, } from './truth/contract.js';
 export { DEFAULT_MAX_TRUTH_REQUEST_BYTES, DEVICE_PROOF_HEADER, MAX_DEVICE_PROOF_HEADER_BYTES, } from './handlers/truth.js';
 export type { PreparedTruthWrite, TruthBodyInput, TruthCommitInput, TruthCommitResponse, TruthCommitResult, TruthCommitter, TruthObjectDownloads, TruthRecordMetadata, TruthWriteRequest, } from './truth/contract.js';
@@ -2304,7 +1887,7 @@ export { TruthCommitError, isTruthCommitError } from './truth/errors.js';
 export type { TruthCommitErrorCode } from './truth/errors.js';
 export { BLOB_READ_ERROR_CODES, CLOUD_STORE_NAMES, TASK_ABANDON_CAUSES, TASK_ATTEMPT_STATUSES, TASK_ATTEMPT_ACTIVE_STATUSES, TASK_ATTEMPT_UNFINISHED_STATUSES, } from './stores/ports.js';
 export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';
-export type { BlobContent, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, BlobReadResult, BlobWriteResult, CloudBlobStore, CloudStoreName, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult, InboundDedupStore, DeviceScopedStores, InboundRateLimiter, NonceStore, PairingCodeClaims, PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollment, PairingEnrollmentInput, PairingEnrollmentResult, ProofRequestReceipt, ProofRequestReceiptInput, ProofRequestReceiptStore, RateLimitDecision, RateLimitUnit, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskSteerRefusalStore, TaskAttempt, TaskAttemptCommandInput, TaskAttemptCommandResult, TaskAttemptSettleInput, TaskAttemptSettleResult, TaskAttemptListQuery, TaskAttemptCounts, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, TaskCiphertextRefInput, TaskOfferAcceptInput, TaskOfferAcceptResult, AgentEgressRecord, AgentEgressStore, AgentMessageAdmission, TaskAbandonCause, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskCancellationStore, } from './stores/ports.js';
+export type { BlobContent, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, BlobReadResult, BlobWriteResult, CloudBlobStore, CloudStoreName, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult, InboundDedupStore, DeviceScopedStores, InboundRateLimiter, NonceStore, PairingCodeClaims, PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollment, PairingEnrollmentInput, PairingEnrollmentResult, ProofRequestReceipt, ProofRequestReceiptInput, ProofRequestReceiptStore, RateLimitDecision, RateLimitUnit, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskSteerRefusalStore, TaskAttempt, TaskAttemptSettlementKind, TaskAttemptCommandInput, TaskAttemptCommandResult, TaskAttemptSettleInput, TaskAttemptSettleResult, TaskAttemptListQuery, TaskAttemptCounts, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, TaskCiphertextRefInput, TaskOfferAcceptInput, TaskOfferAcceptResult, AgentEgressRecord, AgentEgressStore, AgentMessageAdmission, TaskAbandonCause, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskCancellationStore, } from './stores/ports.js';
 export type { AgentRef } from '@byok-sdk/protocol';
 export { DEDUP_RING_CAPACITY, NONCE_TTL_MS } from './stores/ports.js';
 export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
@@ -2320,7 +1903,6 @@ export type { TaskEventsWake, TaskEventsWakeSubscription } from './task-events-w
 export { createInProcessMailboxWake, createInProcessTaskEventsWake, DEFAULT_MAILBOX_WAKE_FALLBACK_MS, DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS, } from './stores/in-process-wake.js';
 export type { InProcessMailboxWakeOptions, InProcessTaskEventsWakeOptions } from './stores/in-process-wake.js';
 export type { AgentMessageDraftStore, AgentMessageDraftRow, AgentMessageDraftCursor, AgentMessageDraftApplyInput, AgentMessageDraftApplyResult, AgentMessageDraftReadback } from './agent-message-draft.js';
-export * from './timeline-fold/index.js';
 // ==== @byok-sdk/cloud dist/input-images.d.ts ====
 import type { TenantId } from '@byok-sdk/core';
 import type { InputImageBlobRef } from '@byok-sdk/protocol';
@@ -2362,7 +1944,7 @@ export interface RetentionPolicy {
 }
 export declare const DEFAULT_RETENTION_POLICY: RetentionPolicy;
 export declare const DEFAULT_MAINTENANCE_LIMIT = 500;
-export declare const MAINTENANCE_STEPS: readonly ["mailbox", "tasks", "receipts", "nonces", "pairingCodes", "presence", "activity", "approvals", "agentMessageDraft", "deviceAssertionReplay", "quota", "objects", "proofReceipts"];
+export declare const MAINTENANCE_STEPS: readonly ["mailbox", "tasks", "receipts", "nonces", "pairingCodes", "presence", "agentMessageDraft", "deviceAssertionReplay", "quota", "objects", "proofReceipts"];
 export interface ProofReceiptCollectExpiredInput extends CollectExpiredInput {
     readonly recordedBefore: string;
 }
@@ -2478,8 +2060,7 @@ import type { TaskArchiveStore } from '../task-archive.js';
 import type { E2eeMemberStore } from '../e2ee-member.js';
 import { type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/core';
 import type { AttemptRefusal, AttemptReport, ContentHash, MailboxBody, MailboxMessage, PresenceStore, StorageReservation, TenantId, TenantReadiness } from '@byok-sdk/core';
-import type { ActivityStore } from '../activity.js';
-import type { ApprovalTimelineStore } from '../approval-timeline.js';
+import type { TaskApprovalStore } from '../head-approval.js';
 import type { TerminalReceiptParser } from '../attempt-report.js';
 // support
 export interface StoreAgentRef {
@@ -2670,6 +2251,7 @@ export interface AgentMessageAdmission {
     readonly payloadBody: string;
     readonly terminalBody?: string;
 }
+export type TaskAttemptSettlementKind = 'installation' | 'host' | 'retired';
 export interface TaskAttempt {
     readonly tenantId: TenantId;
     readonly taskId: string;
@@ -2680,6 +2262,7 @@ export interface TaskAttempt {
     };
     readonly ownerDeviceId?: string;
     readonly status: TaskAttemptStatus;
+    readonly settlementKind?: TaskAttemptSettlementKind;
     readonly claimedExecutor?: StoredClaimedExecutor;
     readonly claimedRuntimeCapabilities?: StoredRuntimeCapabilities;
     readonly terminalCause?: string;
@@ -2944,7 +2527,7 @@ export interface BlobDeclaration {
 }
 export interface BlobObservation {
     readonly observedByteSize: bigint;
-    readonly observedContentType: string;
+    readonly observedContentType?: string;
 }
 export type BlobWriteResult = {
     readonly ok: true;
@@ -2954,7 +2537,7 @@ export type BlobWriteResult = {
 };
 export interface BlobContent {
     readonly data: Uint8Array;
-    readonly contentType: string;
+    readonly contentType?: string;
 }
 export declare const BLOB_READ_ERROR_CODES: readonly ['blob_upstream_unavailable', 'blob_upstream_stream_interrupted'];
 export type BlobReadErrorCode = (typeof BLOB_READ_ERROR_CODES)[number];
@@ -2991,8 +2574,7 @@ export interface InboundRateLimiter {
     consume(tenant: TenantId, deviceId: string, unit: RateLimitUnit, count: number): Promise<RateLimitDecision>;
 }
 export interface CloudStores {
-    readonly activity: ActivityStore;
-    readonly approvals: ApprovalTimelineStore;
+    readonly approvals: TaskApprovalStore;
     readonly agentMessageDraft: AgentMessageDraftStore;
     readonly devices: DeviceDirectory;
     readonly pairingCodes: PairingCodeStore;
@@ -3010,7 +2592,7 @@ export interface CloudStores {
     readonly taskArchive: TaskArchiveStore;
     readonly e2eeMember?: E2eeMemberStore;
 }
-export declare const CLOUD_STORE_NAMES: readonly ['activity', 'approvals', 'agentMessageDraft', 'devices', 'pairingCodes', 'pairing', 'nonces', 'dedup', 'tasks', 'cancellations', 'receipts', 'steerRefusals', 'egress', 'proofReceipts', 'blobs', 'rateLimiter', 'taskArchive'];
+export declare const CLOUD_STORE_NAMES: readonly ['approvals', 'agentMessageDraft', 'devices', 'pairingCodes', 'pairing', 'nonces', 'dedup', 'tasks', 'cancellations', 'receipts', 'steerRefusals', 'egress', 'proofReceipts', 'blobs', 'rateLimiter', 'taskArchive'];
 export type CloudStoreName = (typeof CLOUD_STORE_NAMES)[number];
 export interface ReceiptCollectExpiredInput extends CollectExpiredInput {
     readonly requestBefore: string;
@@ -3258,8 +2840,7 @@ export interface TaskRedactionStore {
 import type { AgentMessageDraftStore } from './agent-message-draft.js';
 import { type BoardClaimInput, type BoardItem, type BoardItemInput, type BoardListQuery, type BoardPage, type BoardStatusUpdateInput, type BoardUnclaimInput, type ContentHash, type CoreStores, type MailboxAdvanceCursorInput, type MailboxAppendInput, type MailboxCursorState, type MailboxMessage, type MailboxPage, type MailboxReadQuery, type MailboxRecordDeliveryInput, type ObjectManifestEntry, type ObjectReferenceInput, type Principal, type PresenceHint, type PresenceHintInput, type TenantReadiness, type StorageFinalizeInput, type StorageFinalizeResult, type StorageReservation, type StorageReservationInput, type TenantId } from '@byok-sdk/core';
 import type { MailboxWake, MailboxWakeSubscription } from './mailbox-wake.js';
-import type { ActivityAppendInput, ActivityTail, ActivityReadOptions } from './activity.js';
-import type { ApprovalTimelineAppendInput, ApprovalTimelineTail } from './approval-timeline.js';
+import type { TaskApprovalAwaitInput, TaskApprovalDecideInput, TaskApprovalDecideResult, TaskApprovalInboundResult, TaskApprovalRecord, TaskApprovalResolveLocalInput } from './head-approval.js';
 import type { TerminalReceiptParser } from './attempt-report.js';
 import type { BlobObservation, CloudStores, DeviceRecord, AgentEgressRecord, SteerRefusalRecord, StoreAgentRef, StoredClaimedExecutor, StoredHarnessInfo, StoredRuntimeCapabilities, TaskSteerRefusalStore, RateLimitDecision, RateLimitUnit, RequestReceipt, TaskAbandonRequest, TaskAttemptCommandInput, TaskAttemptCommandResult, TaskAttemptSettleInput, TaskAttemptSettleResult, TaskCancellationMutation, TaskCancellationRequest, TaskAttempt, TaskAttemptStatus, TaskOfferAcceptInput, TaskOfferAcceptResult } from './stores/ports.js';
 export interface TenantBoundMailbox {
@@ -3287,14 +2868,11 @@ export interface TenantBoundPresence {
     read(deviceId: string): Promise<PresenceHint | undefined>;
     list(): Promise<readonly PresenceHint[]>;
 }
-export interface TenantBoundActivity {
-    append(input: ActivityAppendInput): Promise<ActivityTail>;
-    read(taskId: string, options?: ActivityReadOptions): Promise<ActivityTail | undefined>;
-    settle(taskId: string, terminalAt: string): Promise<ActivityTail>;
-}
-export interface TenantBoundApprovalTimeline {
-    append(input: ApprovalTimelineAppendInput): Promise<ApprovalTimelineTail>;
-    read(taskId: string): Promise<ApprovalTimelineTail | undefined>;
+export interface TenantBoundTaskApprovals {
+    awaitApproval(input: TaskApprovalAwaitInput): Promise<TaskApprovalInboundResult>;
+    resolveLocal(input: TaskApprovalResolveLocalInput): Promise<TaskApprovalInboundResult>;
+    decide(input: TaskApprovalDecideInput): Promise<TaskApprovalDecideResult>;
+    read(taskId: string): Promise<TaskApprovalRecord | undefined>;
 }
 export interface TenantBoundDevices {
     get(deviceId: string): Promise<DeviceRecord | undefined>;
@@ -3426,8 +3004,7 @@ export interface TenantStores {
     readonly mailbox: TenantBoundMailbox;
     readonly board: TenantBoundBoard;
     readonly presence: TenantBoundPresence;
-    readonly activity: TenantBoundActivity;
-    readonly approvals: TenantBoundApprovalTimeline;
+    readonly approvals: TenantBoundTaskApprovals;
     readonly agentMessageDraft: {
         apply(input: Parameters<AgentMessageDraftStore['apply']>[1]): ReturnType<AgentMessageDraftStore['apply']>;
         read(taskId: string): ReturnType<AgentMessageDraftStore['read']>;
@@ -3491,183 +3068,6 @@ export interface TerminalResult {
     readonly recordedAt: string;
 }
 export declare function projectTerminalResult(taskId: string, receipt: RequestReceipt, claimedExecutor: ClaimedExecutor | undefined): TerminalResult;
-// ==== @byok-sdk/cloud dist/timeline-fold/approval-timeline.d.ts ====
-import { type ApprovalObservation, type ApprovalTimelineTail } from '../approval-timeline.js';
-import { type ApprovalProjectionMetadata, type ApprovalProjectionState, type TaskApprovalSnapshot } from './approval-types.js';
-export declare function createApprovalProjectionState(taskId: string, metadata?: ApprovalProjectionMetadata): ApprovalProjectionState;
-export declare function withApprovalProjectionMetadata(state: ApprovalProjectionState, metadata: ApprovalProjectionMetadata): ApprovalProjectionState;
-export declare function foldApprovalObservation(state: ApprovalProjectionState, input: ApprovalObservation): ApprovalProjectionState;
-export declare function foldApprovalTail(state: ApprovalProjectionState, tail: ApprovalTimelineTail): ApprovalProjectionState;
-export declare function projectApprovalTimeline(state: ApprovalProjectionState): TaskApprovalSnapshot;
-export declare function replayApprovalTimeline(tail: ApprovalTimelineTail): TaskApprovalSnapshot;
-// ==== @byok-sdk/cloud dist/timeline-fold/approval-types.d.ts ====
-import type { ApprovalObservation } from '../approval-timeline.js';
-export declare const APPROVAL_LIFECYCLE_STATES: readonly ['approval-requested', 'approval-responded'];
-export type ApprovalLifecycleState = (typeof APPROVAL_LIFECYCLE_STATES)[number];
-export declare const APPROVAL_DECISION_STATES: readonly ['pending', 'approved', 'rejected'];
-export type ApprovalDecisionState = (typeof APPROVAL_DECISION_STATES)[number];
-export declare const APPROVAL_CORRELATION_STATES: readonly ['paired', 'unpaired-request', 'unpaired-resolution'];
-export type ApprovalCorrelationState = (typeof APPROVAL_CORRELATION_STATES)[number];
-export interface ApprovalProjectionMetadata {
-    readonly dropped: number;
-    readonly capacity?: number;
-    readonly expiresAt?: string;
-    readonly cursor?: number;
-}
-export interface ApprovalProjectionState {
-    readonly taskId: string;
-    readonly observations: readonly ApprovalObservation[];
-    readonly metadata: ApprovalProjectionMetadata;
-}
-export interface ApprovalProjectionItem {
-    readonly kind: 'approval';
-    readonly approvalId?: string;
-    readonly lifecycle: ApprovalLifecycleState;
-    readonly status: ApprovalDecisionState;
-    readonly correlation: ApprovalCorrelationState;
-    readonly firstRevision: number;
-    readonly sourceRevisions: readonly number[];
-    readonly sourceEnvelopeIds: readonly string[];
-    readonly summary?: string;
-    readonly decision?: 'approve' | 'reject';
-    readonly resolvedBy?: 'local' | 'host';
-    readonly resolvedAt?: string;
-}
-export interface TaskApprovalSnapshot {
-    readonly taskId: string;
-    readonly items: readonly ApprovalProjectionItem[];
-    readonly dropped: number;
-    readonly capacity?: number;
-    readonly expiresAt?: string;
-    readonly cursor?: number;
-}
-export declare const APPROVAL_PROJECTION_ERROR_CODES: readonly ['approval_input_invalid', 'approval_task_mismatch', 'approval_identity_collision', 'approval_revision_collision', 'approval_authority_collision'];
-export type ApprovalProjectionErrorCode = (typeof APPROVAL_PROJECTION_ERROR_CODES)[number];
-export declare class ApprovalProjectionError extends Error {
-    readonly code: ApprovalProjectionErrorCode;
-    constructor(code: ApprovalProjectionErrorCode, message: string, options?: ErrorOptions);
-}
-// ==== @byok-sdk/cloud dist/timeline-fold/index.d.ts ====
-export * from './approval-timeline.js';
-export * from './approval-types.js';
-export * from './timeline.js';
-export * from './todo-progress.js';
-export * from './types.js';
-// ==== @byok-sdk/cloud dist/timeline-fold/timeline.d.ts ====
-import { type ActivityTail, type TimelineEvent } from '../activity.js';
-import { type TaskTimelineSnapshot, type TimelineMetadata, type TimelineState } from './types.js';
-export declare function createTimelineState(taskId: string, metadata?: TimelineMetadata): TimelineState;
-export declare function withTimelineMetadata(state: TimelineState, metadata: TimelineMetadata): TimelineState;
-export declare function foldTimelineEvent(state: TimelineState, input: TimelineEvent): TimelineState;
-export declare function projectTimeline(state: TimelineState): TaskTimelineSnapshot;
-export declare function replayTimeline(tail: ActivityTail): TaskTimelineSnapshot;
-// ==== @byok-sdk/cloud dist/timeline-fold/todo-progress.d.ts ====
-import type { TaskTimelineSnapshot, TimelineItem } from './types.js';
-export interface TodoProgress {
-    readonly done: number;
-    readonly total: number;
-}
-export declare function todoProgress(timeline: TaskTimelineSnapshot | readonly TimelineItem[]): TodoProgress | undefined;
-// ==== @byok-sdk/cloud dist/timeline-fold/types.d.ts ====
-import type { ActivityCursor, TimelineEvent } from '../activity.js';
-import type { AgentEventSpill } from '@byok-sdk/protocol';
-export interface TimelineEventKey {
-    readonly sourceEnvelopeId: string;
-    readonly eventIndex: number;
-}
-export interface TimelineOrderKey {
-    readonly taskId: string;
-    readonly revision: number;
-    readonly offset: number;
-}
-export interface TimelineMetadata {
-    readonly log?: {
-        readonly floor: number;
-        readonly after: number;
-        readonly revisions: readonly number[];
-    };
-    readonly dropped: number;
-    readonly capacity?: number;
-    readonly expiresAt?: string;
-    readonly cursor?: ActivityCursor;
-}
-export interface TimelineState {
-    readonly taskId: string;
-    readonly events: readonly TimelineEvent[];
-    readonly metadata: TimelineMetadata;
-}
-export interface TimelineGap {
-    readonly kind: 'batch' | 'event';
-    readonly after: TimelineOrderKey;
-    readonly before: TimelineOrderKey;
-    readonly missing: number;
-}
-// support
-interface TimelineItemBase {
-    readonly eventKeys: readonly TimelineEventKey[];
-    readonly orderKey: TimelineOrderKey;
-}
-export interface TimelineTextFragment {
-    readonly eventKey: TimelineEventKey;
-    readonly text: string;
-}
-export interface TextActivityTimelineItem extends TimelineItemBase {
-    readonly kind: 'text-activity';
-    readonly fragments: readonly TimelineTextFragment[];
-}
-export declare const TOOL_TIMELINE_STATES: readonly ['input-available', 'output-available', 'output-error', 'output-unknown', 'unpaired-use', 'unpaired-result'];
-export type ToolTimelineState = (typeof TOOL_TIMELINE_STATES)[number];
-export interface ToolTimelineItem extends TimelineItemBase {
-    readonly kind: 'tool';
-    readonly tool: string;
-    readonly toolCallId?: string;
-    readonly state: ToolTimelineState;
-    readonly input?: unknown;
-    readonly output?: unknown;
-    readonly inputSpill?: AgentEventSpill;
-    readonly outputSpill?: AgentEventSpill;
-}
-export interface ArtifactTimelineItem extends TimelineItemBase {
-    readonly kind: 'artifact';
-    readonly name: string;
-    readonly contentType: string;
-}
-export interface UsageTimelineItem extends TimelineItemBase {
-    readonly kind: 'usage';
-    readonly inputTokens?: number;
-    readonly cachedInputTokens?: number;
-    readonly outputTokens?: number;
-    readonly reasoningTokens?: number;
-    readonly totalTokens?: number;
-}
-export interface ErrorTimelineItem extends TimelineItemBase {
-    readonly kind: 'error';
-    readonly message: string;
-}
-export interface BoundaryTimelineItem extends TimelineItemBase {
-    readonly kind: 'boundary';
-}
-export interface UnknownTimelineItem extends TimelineItemBase {
-    readonly kind: 'unknown';
-    readonly eventType: string;
-    readonly classification: 'unknown-event' | 'unsupported-known-event';
-}
-export type TimelineItem = TextActivityTimelineItem | ToolTimelineItem | ArtifactTimelineItem | UsageTimelineItem | ErrorTimelineItem | BoundaryTimelineItem | UnknownTimelineItem;
-export interface TaskTimelineSnapshot {
-    readonly taskId: string;
-    readonly items: readonly TimelineItem[];
-    readonly gaps: readonly TimelineGap[];
-    readonly dropped: number;
-    readonly capacity?: number;
-    readonly expiresAt?: string;
-    readonly cursor?: ActivityCursor;
-}
-export declare const TIMELINE_FOLD_ERROR_CODES: readonly ['timeline_input_invalid', 'task_mismatch', 'identity_collision', 'order_collision', 'tool_collision'];
-export type TimelineFoldErrorCode = (typeof TIMELINE_FOLD_ERROR_CODES)[number];
-export declare class TimelineFoldError extends Error {
-    readonly code: TimelineFoldErrorCode;
-    constructor(code: TimelineFoldErrorCode, message: string, options?: ErrorOptions);
-}
 // ==== @byok-sdk/cloud dist/truth/contract.d.ts ====
 import type { ContentHash, TenantId, TruthBodyRef, TruthManifestEntry, TruthManifestQuery, TruthRecord, TruthRecordKind, TruthRecordSelector } from '@byok-sdk/core';
 import { z } from 'zod';

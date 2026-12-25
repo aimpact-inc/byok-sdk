@@ -60,9 +60,7 @@ import {
   type TenantId,
   type TenantReadiness,
 } from '@byok-sdk/core';
-import type { ActivityTail, ActivityReadOptions } from './activity.js';
-import type { ApprovalTimelineTail } from './approval-timeline.js';
-import type { StaleApprovalError } from './approval-control.js';
+import type { StaleApprovalError, TaskApprovalRecord } from './head-approval.js';
 import {
   BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE,
   BYOK_INPUT_PREPARATION_COMPLETION_ROUTE,
@@ -299,8 +297,6 @@ export interface ByokCloudOptions {
   readonly presenceDetailMaxBytes?: number;
   readonly activityMaxEvents?: number;
   readonly activityMaxBytes?: number;
-  readonly activityCapacity?: number;
-  readonly activityTtlMs?: number;
   readonly maxTruthRequestBytes?: number;
   /** Byte cap of one E2EE member device write. The default fits one full chain append (64 entries of 64 KiB). */
   readonly maxE2eeRequestBytes?: number;
@@ -675,7 +671,7 @@ export interface ByokCloud {
     tenant: TenantId,
     taskId: string,
     opts?: ApproveTaskOptions,
-  ): Promise<EnqueuedAgentControl>;
+  ): Promise<EnqueuedAgentControl | undefined>;
   /**
    * Host control plane: refuse the approval a paused task is waiting on, by
    * enqueueing `task.reject` to the device that claimed it. Same gates, same
@@ -687,7 +683,7 @@ export interface ByokCloud {
     tenant: TenantId,
     taskId: string,
     opts?: RejectTaskOptions,
-  ): Promise<EnqueuedAgentControl>;
+  ): Promise<EnqueuedAgentControl | undefined>;
   /**
    * Host control plane: inject steering text and optional images into a RUNNING
    * task by enqueueing `task.steer` to the device that claimed it.
@@ -814,11 +810,8 @@ export interface ByokCloud {
   listPresence(tenant: TenantId): Promise<readonly PresenceHint[]>;
   /** SDK-owned observation only; never a scheduler or execution authority. */
   readTenantReadiness(tenant: TenantId): Promise<TenantReadiness>;
-  readActivity(tenant: TenantId, taskId: string, options?: ActivityReadOptions): Promise<ActivityTail | undefined>;
-  readApprovalTimeline(
-    tenant: TenantId,
-    taskId: string,
-  ): Promise<ApprovalTimelineTail | undefined>;
+  /** Reads the single per-attempt head approval row from `extension_rows` (`area = 'approvals'`). */
+  readApproval(tenant: TenantId, taskId: string): Promise<TaskApprovalRecord | undefined>;
 }
 
 export function createByokCloud(options: ByokCloudOptions): ByokCloud {
@@ -884,7 +877,7 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
 
   const e2eeApi = createE2eeApi({ options, ...enqueue });
 
-  const approvalsApi = createApprovalsApi({ root, controlPlane, options, ...enqueue });
+  const approvalsApi = createApprovalsApi({ root, controlPlane, options });
 
   const steeringApi = createSteeringApi({ root, controlPlane, options, ...enqueue });
 
@@ -900,8 +893,6 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
   const activityBounds: ActivityBounds = {
     maxEvents: options.activityMaxEvents ?? DEFAULT_ACTIVITY_BOUNDS.maxEvents,
     maxBytes: options.activityMaxBytes ?? DEFAULT_ACTIVITY_BOUNDS.maxBytes,
-    capacity: options.activityCapacity ?? DEFAULT_ACTIVITY_BOUNDS.capacity,
-    ttlMs: options.activityTtlMs ?? DEFAULT_ACTIVITY_BOUNDS.ttlMs,
   };
 
   // Auth v2 (§6) — always mounted: without pairing there is no deployment.
@@ -1236,9 +1227,7 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
 
     readTenantReadiness: tenantApi.readTenantReadiness,
 
-    readActivity: taskReadsApi.readActivity,
-
-    readApprovalTimeline: taskReadsApi.readApprovalTimeline,
+    readApproval: taskReadsApi.readApproval,
   };
 }
 

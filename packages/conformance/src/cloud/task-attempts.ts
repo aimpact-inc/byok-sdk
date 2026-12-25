@@ -598,7 +598,6 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
         expect(attempt).toMatchObject({ status: 'offered' });
         expect(attempt?.ownerDeviceId).toBeUndefined();
         expect(await stores.agentMessageDraft.read(TENANT_A, taskId)).toBeUndefined();
-        expect(await stores.activity.read(TENANT_A, taskId)).toBeUndefined();
         expect(await stores.approvals.read(TENANT_A, taskId)).toBeUndefined();
         expect(await stores.receipts.get(TENANT_A, terminalReceiptKey(taskId))).toBeUndefined();
       });
@@ -684,8 +683,8 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
         const offerBlob = contentHash(`sha256:${'1'.repeat(64)}`);
         const settleBlob = contentHash(`sha256:${'2'.repeat(64)}`);
         for (const hash of [offerBlob, settleBlob]) {
-          await base.core.objects.putManifest(TENANT_A, { hash, byteSize: 48n, contentType: 'application/octet-stream' });
-          await base.core.objects.commit(TENANT_A, { hash, observedByteSize: 48n, observedContentType: 'application/octet-stream' });
+          await base.core.objects.putManifest(TENANT_A, { hash, byteSize: 48n });
+          await base.core.objects.commit(TENANT_A, { hash, observedByteSize: 48n });
         }
 
         const makeOfferInput = (taskId: string, messageId: string, byteSize = 48n) => ({

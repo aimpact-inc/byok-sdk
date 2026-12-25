@@ -209,7 +209,7 @@ describe('the Host read surface of a sealed task (#654 E4a)', () => {
 
     expect(await harness.cloud.readTaskAttempt(TENANT_A, taskId)).toEqual({
       tenantId: TENANT_A, taskId, deviceId: device.deviceId, agentRef: TEST_AGENT_REF, ownerDeviceId: device.deviceId, claimedExecutor: PI_EXECUTOR,
-      status: 'complete', offeredAt: expect.any(String), claimedAt: expect.any(String), terminalAt: expect.any(String),
+      status: 'complete', settlementKind: 'installation', offeredAt: expect.any(String), claimedAt: expect.any(String), terminalAt: expect.any(String),
       updatedAt: expect.any(String),
     });
 
@@ -218,16 +218,7 @@ describe('the Host read surface of a sealed task (#654 E4a)', () => {
     expect(await harness.cloud.readTaskResult(TENANT_A, taskId))
       .toEqual({ taskId, state: 'complete', sessionRef: 'session-sealed', agentRef: TEST_AGENT_REF, executor: PI_EXECUTOR, recordedAt: expect.any(String) });
 
-    expect((await harness.cloud.readActivity(TENANT_A, taskId))?.entries).toEqual([{
-      taskId, sourceEnvelopeId: expect.any(String), batchSeq: 1, kind: 'sealed-progress', revision: 1, sourceDropped: 0,
-      receivedAt: expect.any(String), sealed: OUTPUT_MEMBER,
-    }]);
-
-    const approvals = await harness.cloud.readApprovalTimeline(TENANT_A, taskId);
-    expect(approvals?.entries.map(({ event }) => event)).toEqual([
-      { type: 'approval_requested', approvalId: 'approval-1', sealed: OUTPUT_MEMBER },
-      { type: 'approval_resolved', approvalId: 'approval-1', decision: 'approve', resolvedBy: 'local', at: '2026-10-24T00:00:00.000Z' },
-    ]);
+    expect(await harness.cloud.readApproval(TENANT_A, taskId)).toMatchObject({ head: { state: 'closed' } });
   });
 
   it('a plaintext terminal of a sealed task keeps only its closed code', async () => {

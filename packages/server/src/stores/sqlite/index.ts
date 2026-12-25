@@ -21,8 +21,7 @@ import { ProcessLocalPresenceStore } from '../process-local/presence.js';
 import { ProcessLocalQuotaStore } from '../process-local/quota.js';
 import { ProcessLocalStorageLedger } from '../process-local/storage-ledger.js';
 import { ProcessLocalTruthStore } from '../process-local/truth.js';
-import { SqliteActivityStore } from './activity.js';
-import { SqliteApprovalTimelineStore } from './approval-timeline.js';
+import { SqliteTaskApprovalStore } from './approvals.js';
 import {
   SqliteBlobContentProxy,
   SqliteBlobRegistry,
@@ -41,7 +40,7 @@ import { SqliteTaskAttemptStore } from './task-attempts.js';
 import { SqliteTaskCancellationStore } from './task-cancellations.js';
 import { SqliteWakeStore } from './wakes.js';
 
-const SQLITE_SCHEMA_VERSION = '11';
+const SQLITE_SCHEMA_VERSION = '12';
 /** Matches the current wire major; pinned to `PROTOCOL_VERSION` by `mailbox-protocol.test.ts` and injected by Host. */
 const SQLITE_WIRE_EPOCH = 9;
 
@@ -77,8 +76,8 @@ export interface SqliteEmbeddedStores {
   /** Prunes the used device-proof request ids that `cloud.proofReceipts` records. */
   readonly proofReceiptAuthority: ProofReceiptRetentionAuthority;
   /**
-   * Hints after each commit that changed a task's state, activity log or
-   * approval timeline (#1113 A4). The file has one owner process, so this
+   * Hints after each commit that changed a task's state, head approval, or
+   * steer refusals (#1113 A4, ADR-0019). The file has one owner process, so this
    * in-process wake hears every writer.
    */
   readonly taskEventsWake: TaskEventsWake;
@@ -156,8 +155,12 @@ export function createSqliteEmbeddedStores(
     nonces,
     dedup,
     egress: new ProcessLocalAgentEgressStore(dependencies.clock),
-    activity: new SqliteActivityStore(coordinator, dependencies.clock),
-    approvals: new SqliteApprovalTimelineStore(coordinator, dependencies.clock),
+    approvals: new SqliteTaskApprovalStore(
+      coordinator,
+      dependencies.clock,
+      quota,
+      dependencies.parseTerminalReceipt,
+    ),
     devices,
     pairingCodes: { issue: pairing.issue.bind(pairing), collectExpired: pairing.collectExpired.bind(pairing) },
     pairing: { redeemAndRegister: pairing.redeemAndRegister.bind(pairing) },

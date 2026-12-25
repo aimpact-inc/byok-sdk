@@ -2,7 +2,10 @@ import type { TurnCancelResult } from '@byok-sdk/bot-collaboration/host-kit';
 import type { AgentEventSpill } from '@byok-sdk/protocol';
 import type { SurfaceSummaryEnvelope } from '@aimpact-inc/gen-ui-host';
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
+import type { BridgeErrorCode, BridgeMethods, HostState } from '../../bridge/protocol.ts';
+import type { WidgetItemId } from '../../widgets/spec.ts';
 import type {
+  ActivityCard,
   ApprovalProjectionItem,
   TaskApprovalSnapshot,
   TaskTimelineSnapshot,
@@ -12,10 +15,7 @@ import type {
   TimelineOrderKey,
   TodoProgress,
   ToolTimelineState,
-} from '@byok-sdk/server';
-import type { BridgeErrorCode, BridgeMethods, HostState } from '../../bridge/protocol.ts';
-import type { WidgetItemId } from '../../widgets/spec.ts';
-import type { ActivityCard } from '../activity/cards.ts';
+} from '../activity/cards.ts';
 import type {
   CardLabelledId, CardSubject, ExtensionCardField, ExtensionCardReportRef, ExtensionCardRisk,
   WatchCardCondition, WatchCardConfig, WatchCardUsage,

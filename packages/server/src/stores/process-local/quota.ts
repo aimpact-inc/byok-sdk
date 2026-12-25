@@ -229,7 +229,7 @@ export class ProcessLocalQuotaStore implements QuotaStore {
     }
     if (
       input.observedByteSize !== reservation.expectedBytes ||
-      input.observedContentType !== reservation.contentType
+      (input.observedContentType !== undefined && input.observedContentType !== reservation.contentType)
     ) {
       // §12.7.7 step 6: a failed finalize releases the bytes; the uploaded
       // object becomes an orphan candidate for the GC worker.
@@ -245,7 +245,6 @@ export class ProcessLocalQuotaStore implements QuotaStore {
         await this.#objects.commit(tenant, {
           hash: reservation.contentHash,
           observedByteSize: input.observedByteSize,
-          observedContentType: input.observedContentType,
         });
       } catch (error) {
         this.#settle(tenant, key, record, 'aborted');

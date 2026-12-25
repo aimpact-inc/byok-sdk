@@ -2941,24 +2941,29 @@ one low-level agent run and is not task completion. Only `agent_settled`, which
 arrives after automatic retry, compaction, and queued continuations are done,
 maps to BYOK `turn_end`. The SDK does not carry parallel 0.74.x semantics.
 
-## Live activity timeline product boundary
+## Live progress streaming and head approval boundary
 
-The SDK product boundary includes React-free deterministic **Live Activity
-Timeline** folds in `@byok-sdk/cloud` (`replayTimeline`,
-`replayApprovalTimeline`, `todoProgress` and their snapshot/item types). V1 is a
-bounded, lossy, read-only projection of task activity. It is not a conversation
-transcript, a durable event log, a browser application, or a message-composition
-runtime. The folds are React-free and deterministic: they turn typed activity
-and approval tails into BYOK-owned snapshots and own no network, authentication,
-persistence, or presentation.
+Live progress and tool approvals follow two distinct authorities:
 
-The staged implementation has three authorities. Protocol events carry
-observations, the typed activity tail is the one bounded read model, and the
-host BFF is the browser security boundary. Multi-tenant hosts read raw tails via
-`ByokCloud.readActivity` / `readApprovalTimeline`, apply redaction, and fold
-with `@byok-sdk/cloud`. Single-tenant embedded hosts read folded snapshots
-directly via `ByokServer.tasks.timeline` / `tasks.approvals`, with snapshot/item
-types and `todoProgress` re-exported from `@byok-sdk/server`.
+- **Ephemeral live progress (ADR-0018)**: `task.progress` and plaintext
+  `task.artifact` frames are never persisted to SQLite or Postgres and perform
+  zero database writes on admission or duplicate replay (duplicate suppression
+  is tracked in bounded process-local memory). Embedded hosts buffer recent
+  live batches in process memory via `LiveProgressBuffer` (bounded to `16`
+  entries / `64 KiB` per active task and `16 MiB` / `4,096` tasks globally with
+  LRU eviction prioritizing closed tasks) and stream them through
+  `ByokServer.tasks.events` / `TaskHandle.events()`. Hosted `ByokCloud` relays
+  admitted live frames to `observer.onInboundCommitted` with zero DB writes.
+  Hosts that render timelines or todo progress fold `tasks.events` (or observer
+  frames) in memory; the retired persistent activity/timeline tables,
+  `timeline-fold/*`, `ByokCloud.readActivity`, `ByokCloud.readApprovalTimeline`,
+  `ByokServer.tasks.timeline`, `ByokServer.tasks.approvals`, and `todoProgress`
+  are removed.
+- **Durable head approval (ADR-0019)**: Tool approval coordination is governed
+  by the pure `HeadApproval` kernel (`decideHeadApproval` /
+  `decideHeadApprovalWithHistory` in `@byok-sdk/core`), stored as one durable
+  row per attempt in `extension_rows` (`area = 'approvals'`, `key = taskId`)
+  and read via `ByokCloud.readApproval` or `ByokServer.tasks.approval(taskId)`.
 
 ### Tool observation contract
 
@@ -3022,112 +3027,72 @@ pairs by FIFO, tool name, payload content, or time proximity.
 
 Approval does not reuse tool-call identity. The existing `approvalId` on
 `task.await_approval` and `task.approval_resolved` remains the sole approval
-authority. Cloud retains both lifecycle messages in a separate bounded
-`ApprovalTimelineTail`; the timeline folds in `@byok-sdk/cloud` project that
-stream separately from activity as described below.
+authority. Cloud coordinates approvals through `HeadApproval` (`extension_rows`
+area `'approvals'`), independent of ephemeral live progress streaming.
 
-### Bounded approval lifecycle authority
+### Durable head approval authority (ADR-0019)
 
-Approval observations do not enter `ActivityTail`; no `AgentEvent` carries an
-approval. The protocol has no monotonic order key shared by
-`task.progress`, `task.await_approval`, and `task.approval_resolved`, so cloud
-must not fabricate a cross-stream total order. Instead, the approval store
-assigns a monotonic per-task `revision` in arrival order and preserves the
-source envelope ID, host receive time, request summary and native
-`approvalId`, or the exact resolution decision, resolver and resolution time.
+Approval observations do not enter the live progress ring buffer; no
+`AgentEvent` carries an approval. Instead, `CloudStores` includes one required
+`approvals` port (`TaskApprovalStore` / `PostgresTaskApprovalStore`) backed by
+one durable row per attempt in `extension_rows` (`area = 'approvals'`,
+`key = taskId`). Transitions are decided by the pure `HeadApproval` kernel
+(`decideHeadApprovalWithHistory`) inside one store transaction with the attempt
+row, tracking the active waiting request (`PendingApproval`), settled verdicts
+(bounded history `MAX_SETTLED_APPROVAL_HISTORY = 128`), and idempotent replay
+by `approvalId`.
 
-`readApprovalTimeline()` is a host control-plane read returning a bounded,
-lossy tail with `dropped`, `capacity`, `expiresAt`, and its revision cursor. It
-is observation authority, not a durable audit log and not an approval action
-surface. `CloudStores` therefore gains one required `approvals` port in the
-coordinated SDK release; there is no optional no-op store or dual authority.
-Wire v4 requires a non-empty `approvalId` on `task.await_approval`, and the
-cloud persistence authority also rejects empty or whitespace-only IDs.
-Cloud does not infer `pending`, `approved`, or `rejected`, pair by adjacency, or
-associate an approval with a tool call. The separate pure UI fold projects
-`approval-requested | approval-responded`, `pending | approved | rejected`, and
-`paired | unpaired-request | unpaired-resolution`. It correlates only by native
-`approvalId`; resolution-before-request converges, while a missing request ID or
-an unmatched resolution stays explicit. Reusing one ID for conflicting request
-or resolution authority fails closed. Replay and incremental folding are
-deterministically equal and exact overlap is idempotent. Persisted request
-summaries are capped at 16 KiB of UTF-8 data so the count-bounded JSONB tail is
-also byte-bounded in practice.
+`ByokCloud.readApproval(tenant, taskId)` and `ByokServer.tasks.approval(taskId)`
+return the durable `TaskApprovalRecord` (`pendingApproval(record)` projects the
+currently waiting approval, if any). Wire v4+ requires a non-empty `approvalId`
+on `task.await_approval`, and the persistence authority rejects empty or
+whitespace-only IDs as well as summaries exceeding 16 KiB of UTF-8 data. A
+task's `HeadApproval` closes atomically in the same store transaction as the
+attempt write that first closes output (first terminal, accepted Host
+cancellation, abandonment, or device retirement); later approval requests or
+resolutions are refused fail-closed (`task_settled_by_cloud`), and a closed
+head approval can no longer be decided.
 
-### Typed bounded activity authority
+### Ephemeral live progress streaming (ADR-0018)
 
-The public activity authority is a typed bounded tail; the former
-`ActivityEntry { at, detail }` string shape is removed. Each entry retains
-`sourceEnvelopeId`, `taskId`, `batchSeq`, `eventIndex`,
-`receivedAt`, and the parsed `AgentEventOrUnknown`. Event identity is
-`(sourceEnvelopeId, eventIndex)`; ordering and gap detection use
-`(taskId, batchSeq, eventIndex)`. Dedup identity and display order are distinct
-contracts.
+`task.progress` and plaintext `task.artifact` frames carry typed
+`AgentEventOrUnknown` batches and plaintext artifacts without persisting any
+rows to SQLite or Postgres (including zero writes to `inbound_dedup`; duplicate
+live envelopes are suppressed in bounded process-local memory).
 
-`readActivity()` is the single host control-plane read port and returns the
-typed bounded tail with `dropped`, `capacity`, `expiresAt`, and a revision or
-cursor. There is no parallel legacy string endpoint, dual-write, or reader that
-parses historical `detail` strings. Because the tail is explicitly ephemeral,
-the deployment migration stops old writers and waits one full activity TTL
-before enabling the typed reader and writer; expired hints are discarded rather
-than translated into new semantics.
+Output admission closes at the attempt's first terminal or accepted Host
+cancellation (including on a claimed task): later `task.progress` and plaintext
+`task.artifact` frames are refused with `task_settled_by_cloud`.
 
-A task's log and approval timeline close in the same commit as the attempt
-write that first closes the task's output: its first terminal, or an accepted
-Host cancellation, also of a claimed task. Later progress, artifacts and
-approval reports are refused with `task_settled_by_cloud`, a pending request
-can no longer be decided, both expire ten minutes after that instant, and no
-read, replay or later terminal renews them (#1113 A3).
-
-A task events wake hints that a task's state, activity log or approval
-timeline changed, after the commit and with no content: it names only the
-tenant and task, and a reader re-reads the sources. The embedded SQLite
-stores signal their own `taskEventsWake`. Postgres also emits the hint
-through migration 0036's triggers, but the SDK ships no listener for it: a
-Postgres Host injects `createInProcessTaskEventsWake`, so a commit on another
-instance reaches a reader at its next re-read, within `fallbackMs` (5 seconds by
-default) (#1113 A4).
+A task events wake hints that a task's durable state, `HeadApproval` row, or
+in-memory `LiveProgressBuffer` changed, after the commit/append and with no
+content: it names only the tenant and task, and a reader re-reads the sources.
+The embedded SQLite stores and `LiveProgressBuffer` signal `taskEventsWake`.
+Postgres emits the hint through `0001_schema.sql`'s triggers on `task` and
+`extension_rows` (`area = 'approvals'`), while a Postgres Host injects
+`createInProcessTaskEventsWake` so a commit on another instance reaches a
+reader within `fallbackMs` (5 seconds by default) (#1113 A4).
 
 Unknown event types retain their original event index and render as neutral
 placeholders. Known but malformed variants fail closed. Each `progress.text`
-remains an ordered fragment. The fold may group adjacent fragments for view
-organization but preserves every fragment boundary and never claims a canonical
-assistant message without a future `messageId`, `textMode`, and message-boundary
-contract. Dropped count, detected gaps, capacity, and expiry are user-visible
-state, not logging details the UI may hide.
+remains an ordered fragment; consumers may group adjacent fragments for display
+but never fabricate canonical assistant message boundaries. Truncation
+(`events_truncated`) is user-visible state, not a logging detail a UI may hide.
 
 ### Host and scale boundary
 
-The SDK cloud does not expose a device-authenticated browser GET for this
-feature. A consuming host BFF resolves the SaaS user and tenant, calls the host
-control-plane read port, applies content and secret redaction, then serves its
-own browser API or stream. Raw tool input and output never gain browser authority
-from possession of a device credential.
+The SDK cloud does not expose a device-authenticated browser GET for live
+progress or approvals. A consuming host BFF resolves the SaaS user and tenant,
+reads durable `HeadApproval` via `ByokCloud.readApproval(tenant, taskId)` and
+relays live progress from `observer.onInboundCommitted`, applies content and
+secret redaction, then serves its own browser API or stream. Raw tool input and
+output never gain browser authority from possession of a device credential.
 
-In a multi-tenant host BFF, browser input names only a task; host authentication
-and authorization resolve the tenant, `readActivity()` and
-`readApprovalTimeline()` read inside that binding, mandatory per-stream
-redaction runs before either fold (`replayTimeline` / `replayApprovalTimeline`
-from `@byok-sdk/cloud`), and the host serves separate sanitized `activity` and
-`approvals` snapshots. Approval summary content may be redacted, but native
-approval identity, revision, decision, resolver, and resolution time may not
-change. A missing approval tail does not create an approval or retention claim.
-Authentication, authorization, and both tenant-scoped reads happen before a 304
-response. The SDK does not define an approval action browser route, SaaS
-identity provider, public browser route, SSE lifecycle, or `ThreadMessageLike`
-contract.
-
-The embedded server's `tasks.events` reads this same activity log, so it is
-not a second projection authority: its Agent progress and artifacts are the
-log's entries, resumable by a cursor across a restart (see
-[Embedded per-task event feed](#embedded-per-task-event-feed)). A hosted Host
-reads one task's progress with `readActivity(tenant, taskId, { after })`.
-
-At 10x activity volume, the first expected pressure is whole-row JSONB tail
-updates, per-task hot-row contention, and host polling—not the bounded O(events)
-fold. Store conformance and a targeted burst test gate the typed-tail slice. If
-the hint store or polling transport fails that envelope, the remedy is a
-replaceable activity store or host transport, not a second projection authority
+The embedded server's `tasks.events` reads canonical durable task state and
+`HeadApproval` alongside the process-local `LiveProgressBuffer` (see
+[Embedded per-task event feed](#embedded-per-task-event-feed)). Because live
+progress never writes to the database, 10x progress volume produces zero hot-row
+contention in SQLite or Postgres.
 or a general-purpose UI runtime framework.
 
 ### Device assertion exchange for durable connector binding
@@ -5426,73 +5391,78 @@ cancellation or message evidence. A result-document execution without messageEgr
 needs neither that consumer nor message context. Context without messageEgress is
 rejected. Offer acceptance commits the task attempt, offer receipt, optional
 Agent message binding, sealed ciphertext reference, and mailbox row in one atomic
-store transaction; a failed submission rolls back completely with no partial
-attempt or receipt left behind, so a retry with the persisted input submits
-cleanly without replay-repair. This does not authorize a new execution after an
-already-committed submission.
+store transaction; a refusal or pre-commit failure rolls back completely with no
+partial attempt or receipt left behind, while after an uncertain commit error
+where the transaction may already have committed, a retry sees
+`agent_task_already_exists` and recovers via `tasks.offer(taskId)`
+(`readTaskOffer(tenant, taskId)`). This does not authorize a new execution after
+an already-committed submission.
 
 ### Embedded per-task event feed
 
 Embedded `tasks.events(taskId, { after?, from?, signal? })` hands a Host one
-task's state, Agent progress, artifacts and approval requests (with the
-`approvalId` that `tasks.approve`/`reject` take), so a submitted task without a
-TaskHandle can be followed. It is a read-time projection of three authorities
-(#1113): canonical task state and the approval timeline, read the way
-`tasks.get` reads them, and the durable activity log that `readActivity`
-serves. It adds no wire message, store or Cloud port, and holds no history of
-its own. `TaskHandle.events()` reads the same feed without cursors.
+task's state, Agent progress, plaintext artifacts, and approval requests (with
+the `approvalId` that `tasks.approve`/`reject` take), so a submitted task
+without a `TaskHandle` can be followed. It projects three sources (#1113,
+ADR-0018, ADR-0019): canonical durable task state (`tasks.get`), durable
+`HeadApproval` (`tasks.approval`), and the process-local bounded
+`LiveProgressBuffer` (0 DB writes). It adds no wire message or persistent
+activity table. `TaskHandle.events()` reads the same feed without cursors.
 
 - Each read window yields the pending approval request when it is new, the
-  state when it changed, then the activity log's entries in revision order:
-  each event of a progress batch as an `agent` entry and each plaintext
-  artifact as an `artifact` entry. Facts are read before the log, so a
-  terminal state is yielded after a log read that follows it, and ends the
-  feed. The window order is not a causal order across sources that never
-  shared one.
+  state when it changed, then the in-memory `LiveProgressBuffer` entries in
+  revision order: each event of a progress batch as an `agent` entry and each
+  plaintext artifact as an `artifact` entry. Durable facts are read before the
+  live ring, so a terminal state is yielded after reading the live buffer and
+  ends the feed. The window order is not a causal order across sources that
+  never shared one.
 - State is the current fact, coalesced, not a journal of transitions: a reader
   that was not reading while a task moved through several states sees only its
   present state. `ByokServer.events.subscribe()` still announces each
   transition this instance observed.
 - Each entry carries an opaque cursor naming what the reader consumed of each
-  source: the activity log generation and revision with an offset inside a
-  batch, the approval revision and the last state. Resuming inside a progress
-  batch yields the rest of that batch. A cursor stays valid across a restart
-  over the same storage; with SQLite storage the log, the timeline and task
-  state all persist.
+  source: the in-memory ring generation and revision with an offset inside a
+  batch, the approval id/revision, and the last state. Resuming inside a
+  progress batch yields the rest of that batch within the same server process.
+  Across a server restart, durable task state and `HeadApproval` persist in
+  SQLite while `LiveProgressBuffer` starts empty: a reader holding an earlier
+  cursor observes one `{ kind: 'error', reason: 'events_truncated' }` entry and
+  continues from durable state.
 - A read starts after `after`; with `from: 'state'`, at the pending request
-  and the current state, followed only by activity logged from then on;
-  otherwise at the current state followed by all retained activity.
-- Activity a reader had not reached when the log dropped it (the 1,000 entry /
-  4 MiB bounds, archive) is replaced by one `{ kind: 'error', reason:
+  and the current state, followed only by live progress buffered from then on;
+  otherwise at the current state followed by all retained in-memory entries.
+- Progress dropped by the in-memory bounds (`16` entries / `64 KiB` per task,
+  `16 MiB` / `4,096` tasks globally with LRU eviction prioritizing closed
+  tasks) or cleared by a restart is replaced by one `{ kind: 'error', reason:
   'events_truncated' }` entry whose cursor resumes at the start of what is
-  retained. A terminal task stays readable for as long as its activity is
-  retained, then reads as its terminal state alone.
+  retained. A terminal task reads as its terminal state once its in-memory ring
+  is evicted or cleared.
 - Refusals are thrown by the first `next()`, before any entry: `after` and
   `from` together are a `TypeError`; an unknown task is `task_not_found`; a
   cursor this server did not hand out for this task, including one from the
   pre-#1113 relay, is `TaskEventsUnavailableError` `cursor_unknown`. Terminal
   is judged by the `tasks.get` projection, so an accepted Host cancellation is
   terminal even while the attempt reads `cancel_requested`.
-- Readers wait on the stores' task events wake: every committed write of the
-  task's state, activity log or approval timeline, retirement and maintenance
-  included, wakes them, and they then read the stores. A wake may cause an
-  extra read, never an event. A reader no hint reached reads again within the
-  wake's five-second fallback. Wakes are in-process; the embedded server has
-  one storage owner.
-- The embedded server refuses sealed dispatch, so its log holds no sealed
-  progress; a sealed entry is refused rather than dropped. A sealed approval
-  request moves the state to `AwaitApproval` without an `await_approval`
-  entry. Hosted sealed progress stays opaque ciphertext in `readActivity`.
-- Authorization is by taskId within the server's one tenant, as for
-  `tasks.get`, `approve`, `reject` and `cancel`. The feed carries raw tool input
-  and output; the Host authenticates users and redacts before any browser sees
-  it, as in the hosted boundary above.
+- Readers wait on `taskEventsWake`: durable task state and `HeadApproval`
+  commits as well as in-memory `LiveProgressBuffer` pushes wake waiting
+  readers. A wake may cause an extra read, never an event. A reader no hint
+  reached reads again within the wake's five-second fallback. Wakes are
+  in-process; the embedded server has one storage owner.
+- The embedded server refuses sealed dispatch, so its live buffer holds no
+  sealed progress; a sealed entry is refused rather than dropped. A sealed
+  approval request moves the state to `AwaitApproval` without a plaintext
+  summary. Hosted sealed progress is validated and relayed to
+  `observer.onInboundCommitted` without persisting rows.
+- Authorization is by `taskId` within the server's one tenant, as for
+  `tasks.get`, `approve`, `reject`, and `cancel`. The feed carries raw tool
+  input and output; the Host authenticates users and redacts before any browser
+  sees it, as in the hosted boundary above.
 
-Activity admission does not yet close at a task's terminal, and the log has no
-terminal-relative expiry until the lifecycle transactions settle it (#1113 A3);
-archive removes it. The hosted `ByokCloud` gains no stream: a hosted Host
-reads `readActivity(tenant, taskId, { after })` with the returned cursor,
-`readApprovalTimeline`, and `observer.onInboundCommitted`.
+Live progress and approval admission close at the task's first terminal or
+accepted Host cancellation (`task_settled_by_cloud`). The hosted `ByokCloud`
+gains no stream: a hosted Host reads durable approvals via
+`readApproval(tenant, taskId)` and receives live progress frames via
+`observer.onInboundCommitted`.
 
 Embedded `tasks.attempt(taskId)` returns the same canonical durable TaskAttempt
 as Cloud `readTaskAttempt(tenant, taskId)`, including the independent cancellation

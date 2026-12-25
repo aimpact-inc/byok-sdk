@@ -12,18 +12,23 @@ export function sealedCiphertextRef(payload: object): BlobRef | undefined {
 
 /**
  * Whether the blob of a sealed member above the inline limit is committed in
- * this tenant, with the declared size (the schema fixes it at
- * `paddedLength + 16`) and content type. The receiver checks the SHA-256 of
- * the bytes it fetches. This reads only, so a lane runs it before any write.
+ * this tenant with the declared size (`paddedLength + 16`). Content type lives
+ * on the reference row rather than the content-addressed manifest (T42). The
+ * receiver checks the SHA-256 of the bytes it fetches.
  */
 export async function sealedCiphertextCommitted(objects: TenantBoundObjects, ref: BlobRef): Promise<boolean> {
   const object = await objects.get(ref.contentHash as ContentHash);
-  return object?.state === 'committed' && object.byteSize === BigInt(ref.size) && object.contentType === ref.contentType;
+  return object?.state === 'committed' && object.byteSize === BigInt(ref.size);
 }
 
 /** The task holds its ciphertext blob, so orphan GC keeps it while the task lives. `redactTasks` releases it. */
 export async function retainSealedCiphertext(objects: TenantBoundObjects, taskId: string, ref: BlobRef): Promise<void> {
-  await objects.addReference({ hash: ref.contentHash as ContentHash, refKind: SEALED_TASK_REFERENCE_KIND, refId: taskId });
+  await objects.addReference({
+    hash: ref.contentHash as ContentHash,
+    refKind: SEALED_TASK_REFERENCE_KIND,
+    refId: taskId,
+    contentType: ref.contentType,
+  });
 }
 
 /** Releases a blob that no stored row of the task names, such as the blob of a retry that lost. */

@@ -218,11 +218,12 @@ describe('the inbound gate', () => {
     expect((await harness.cloud.readTaskAttempt(TENANT_A, taskId))?.ownerDeviceId).toBe(deviceId);
   });
 
-  it('persists approval lifecycle after the real ownership and dedup gate', async () => {
+  it('persists head approval lifecycle after the real ownership and dedup gate', async () => {
     const { taskId } = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, {
       payload: offerPayload(),
     });
     expect(await handleInboundEnvelope(stores, deviceId, claim(taskId, deviceId)).then((result) => result.outcome)).toBe('accepted');
+    expect(await handleInboundEnvelope(stores, deviceId, createEnvelope('task.started', {}, { taskId })).then((result) => result.outcome)).toBe('accepted');
     const requested = createEnvelope(
       'task.await_approval',
       { summary: 'Allow write', approvalId: 'approval-1' },
@@ -241,21 +242,18 @@ describe('the inbound gate', () => {
 
     expect(await handleInboundEnvelope(stores, deviceId, requested).then((result) => result.outcome)).toBe('accepted');
     expect(await handleInboundEnvelope(stores, deviceId, requested).then((result) => result.outcome)).toBe('duplicate');
+    expect(await harness.cloud.readApproval(TENANT_A, taskId)).toMatchObject({
+      revision: 1,
+      head: { state: 'waiting', approvalId: 'approval-1' },
+      request: { approvalId: 'approval-1', summary: 'Allow write' },
+    });
     expect(await handleInboundEnvelope(stores, deviceId, resolved).then((result) => result.outcome)).toBe('accepted');
 
-    const tail = await harness.cloud.readApprovalTimeline(TENANT_A, taskId);
-    expect(tail?.entries.map((entry) => entry.event)).toEqual([
-      { type: 'approval_requested', summary: 'Allow write', approvalId: 'approval-1' },
-      {
-        type: 'approval_resolved',
-        approvalId: 'approval-1',
-        decision: 'approve',
-        resolvedBy: 'local',
-        at: '2026-08-16T12:00:00.000Z',
-      },
-    ]);
-    expect(tail?.entries.map((entry) => entry.revision)).toEqual([1, 2]);
-    expect(await harness.cloud.readApprovalTimeline(TENANT_B, taskId)).toBeUndefined();
+    expect(await harness.cloud.readApproval(TENANT_A, taskId)).toMatchObject({
+      revision: 2,
+      head: { state: 'resolved', approvalId: 'approval-1', verdict: { decision: 'approve' } },
+    });
+    expect(await harness.cloud.readApproval(TENANT_B, taskId)).toBeUndefined();
   });
 
   it('rejects blank approval identity before recording the envelope in dedup', async () => {
@@ -272,7 +270,7 @@ describe('the inbound gate', () => {
     expect(await handleInboundEnvelope(stores, deviceId, malformed).then((result) => result.outcome)).toBe('rejected');
     expect(await handleInboundEnvelope(stores, deviceId, malformed).then((result) => result.outcome)).toBe('rejected');
     expect(
-      await harness.cloud.readApprovalTimeline(TENANT_A, 'task-invalid-approval'),
+      await harness.cloud.readApproval(TENANT_A, 'task-invalid-approval'),
     ).toBeUndefined();
   });
 

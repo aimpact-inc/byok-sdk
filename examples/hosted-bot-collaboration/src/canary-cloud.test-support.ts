@@ -4,7 +4,7 @@ import type { ByokCloud } from '@byok-sdk/cloud';
 export const CANARY_METHODS = [
   'createPairingCode', 'appendMemberChainEntries', 'readMemberKeyRegistration', 'relayClientPairingMac', 'putScopeKeyPackages',
   'submitAgentExecution', 'submitSealedAgentExecution', 'readTaskOffer', 'readTaskAttempt', 'readDeviceTerminal', 'cancelTask',
-  'listDevices', 'steerSealedTask', 'steerTask', 'readApprovalTimeline', 'approveTask', 'readActivity',
+  'listDevices', 'steerSealedTask', 'steerTask', 'readApproval', 'approveTask',
 ] as const;
 export type CanaryCloud = Pick<ByokCloud, typeof CANARY_METHODS[number]>;
 

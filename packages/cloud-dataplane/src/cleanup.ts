@@ -80,7 +80,6 @@ export interface PostgresCloudCleanupOptions {
 interface ManifestMaintenanceRow {
   readonly hash: string;
   readonly byte_size: bigint;
-  readonly content_type: string;
   readonly state: string;
   readonly gc_accounted_bytes: bigint | null;
   readonly gc_accounted_object: boolean | null;
@@ -337,7 +336,7 @@ export class PostgresCloudCleanup {
   ): Promise<void> {
     const cursor = await this.#readCursor(client, tenant, 'manifest');
     const page = await client.query<ManifestMaintenanceRow>(
-      `SELECT hash, byte_size, content_type, state,
+      `SELECT hash, byte_size, state,
               gc_accounted_bytes, gc_accounted_object
          FROM object_manifest
         WHERE tenant_id = $1
@@ -368,10 +367,7 @@ export class PostgresCloudCleanup {
       }
       if (observed === undefined) {
         counts.missingObjects += 1n;
-      } else if (
-        observed.observedByteSize !== manifest.byte_size ||
-        observed.observedContentType !== manifest.content_type
-      ) {
+      } else if (observed.observedByteSize !== manifest.byte_size) {
         counts.shapeDrift += 1n;
       }
     }
@@ -410,13 +406,12 @@ export class PostgresCloudCleanup {
       if (observed === undefined) continue;
       const witnessed = await client.query(
         `INSERT INTO object_manifest (
-           tenant_id, hash, byte_size, content_type, state, ref_count,
+           tenant_id, hash, byte_size, state, ref_count,
            created_at, updated_at, delete_pending_at,
            gc_accounted_bytes, gc_accounted_object
-         ) VALUES ($1, $2, $3, $4, 'pending', 0, $5, $5, NULL, NULL, NULL)
+         ) VALUES ($1, $2, $3, 'pending', 0, $4, $4, NULL, NULL, NULL)
          ON CONFLICT (tenant_id, hash) DO UPDATE
             SET byte_size = EXCLUDED.byte_size,
-                content_type = EXCLUDED.content_type,
                 state = 'pending', ref_count = 0,
                 created_at = EXCLUDED.created_at,
                 updated_at = EXCLUDED.updated_at,
@@ -429,7 +424,6 @@ export class PostgresCloudCleanup {
           tenant,
           object.hash,
           observed.observedByteSize,
-          observed.observedContentType,
           this.#now(),
         ],
       );

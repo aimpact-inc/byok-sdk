@@ -95,4 +95,18 @@ describe('cloud Agent message draft readback', () => {
       expect(await read()).toMatchObject({ state: 'discarded', text: '' });
     } finally { release(); apply.mockRestore(); }
   });
+  it('preserves draft across host cancel_requested until device settlement (GK-003)', async () => {
+    const { frame, send, read, h, device } = await setup();
+    const executor = { id: 'pi' } as const;
+    expect(await send(createEnvelope('task.claim', { deviceId: device.deviceId, agentRef, executor }, { taskId }))).toEqual({ outcome: 'accepted' });
+    expect(await send(frame('hello'))).toEqual({ outcome: 'accepted' });
+    const cancelled = await h.cloud.cancelTask(TENANT_A, taskId, 'user_cancelled');
+    expect(cancelled.status).toBe('cancel_requested');
+    expect(await read()).toMatchObject({ revision: 1, text: 'hello', state: 'open' });
+    expect(await send(frame('-more', 5, 1))).toEqual({ outcome: 'accepted' });
+    expect(await read()).toMatchObject({ revision: 1, text: 'hello-more', state: 'open' });
+    expect(await send(createEnvelope('task.cancelled', { agentRef, executor }, { taskId }))).toEqual({ outcome: 'accepted' });
+    expect(await h.stores.agentMessageDraft.read(TENANT_A, taskId)).toBeUndefined();
+    expect(await read()).toEqual({ revision: 0, offset: 0, text: '', byteCount: 0, state: 'discarded' });
+  });
 });

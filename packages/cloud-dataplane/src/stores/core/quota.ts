@@ -409,7 +409,7 @@ export class PostgresQuotaStore implements QuotaStore {
     }
     if (
       input.observedByteSize !== existing.reservation.expectedBytes ||
-      input.observedContentType !== existing.reservation.contentType
+      (input.observedContentType !== undefined && input.observedContentType !== existing.reservation.contentType)
     ) {
       // §12.7.7 step 6: a failed finalize releases the bytes and the uploaded
       // object becomes an orphan candidate for the GC worker. Releasing is the
@@ -439,8 +439,7 @@ export class PostgresQuotaStore implements QuotaStore {
                 m.state AS manifest_state,
                 (m.tenant_id IS NOT NULL
                  AND m.state IN ('pending', 'committed')
-                 AND m.byte_size = $4::bigint
-                 AND m.content_type = $5) AS manifest_valid,
+                 AND m.byte_size = $4::bigint) AS manifest_valid,
                 EXISTS (
                   SELECT 1 FROM storage_reservation p
                    WHERE p.tenant_id = r.tenant_id
@@ -503,7 +502,6 @@ export class PostgresQuotaStore implements QuotaStore {
         input.reservationId,
         this.#now(),
         input.observedByteSize,
-        input.observedContentType,
       ],
     );
 

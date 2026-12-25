@@ -134,12 +134,15 @@ describe('host task abandonment', () => {
     await expect(harness.cloud.readTerminalReceipt(TENANT_A, offer.taskId)).resolves.toBeUndefined();
     await expect(harness.cloud.readDeviceTerminal(TENANT_A, offer.taskId)).resolves.toBeUndefined();
     await expect(harness.cloud.readTaskAttempt(TENANT_A, offer.taskId)).resolves.toEqual(settled);
-    await expect(harness.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
+    const hostCancelResult = await harness.cloud.readTaskResult(TENANT_A, offer.taskId);
+    expect(hostCancelResult).toEqual({
+      taskId: offer.taskId,
       state: 'cancelled',
       reason: 'operator stopped it',
-      terminalCause: 'operator stopped it',
+      agentRef: TEST_AGENT_REF,
       recordedAt: cancelled.cancellation?.requestedAt,
     });
+    expect(hostCancelResult).not.toHaveProperty('terminalCause');
   });
 
   it('keeps taking a device report after cancelTask alone before claim', async () => {
@@ -165,18 +168,23 @@ describe('host task abandonment', () => {
     });
   });
 
-  it('keeps the cancellation tombstone as the result of a cancelled task', async () => {
+  it('keeps the tagged Host cancellation result unchanged after abandonment (T55)', async () => {
     const { harness, offer } = await offered();
     const cancelled = await harness.cloud.cancelTask(TENANT_A, offer.taskId, 'operator stopped it');
+    const beforeAbandon = await harness.cloud.readTaskResult(TENANT_A, offer.taskId);
 
     await harness.cloud.abandonTask(TENANT_A, offer.taskId, 'operator');
 
-    await expect(harness.cloud.readTaskResult(TENANT_A, offer.taskId)).resolves.toMatchObject({
+    const afterAbandon = await harness.cloud.readTaskResult(TENANT_A, offer.taskId);
+    expect(afterAbandon).toEqual(beforeAbandon);
+    expect(afterAbandon).toEqual({
+      taskId: offer.taskId,
       state: 'cancelled',
       reason: 'operator stopped it',
-      terminalCause: 'operator stopped it',
+      agentRef: TEST_AGENT_REF,
       recordedAt: cancelled.cancellation?.requestedAt,
     });
+    expect(afterAbandon).not.toHaveProperty('terminalCause');
   });
 
   it('reports a revoked device task as cancelled under device_revoked', async () => {

@@ -143,11 +143,11 @@ export async function runDeployedCanary(config: CanaryConfig, nodeLogs: () => st
         await until(async () => session.steers.includes(steer) ? true : undefined);
         void session.start.approvalChannel!.request(`Approve ${text}`);
       }
-      const approvalId = await until(async () => {
-        const entry = (await cloud.readApprovalTimeline(tenant, taskId))?.entries.find(entry => entry.event.type === 'approval_requested');
-        return (entry?.event as { approvalId: string } | undefined)?.approvalId;
+      const approvalRequest = await until(async () => {
+        const record = await cloud.readApproval(tenant, taskId);
+        return record?.head.state === 'waiting' ? record.request : undefined;
       });
-      await cloud.approveTask(tenant, taskId, { approvalId });
+      await cloud.approveTask(tenant, taskId, { approvalId: approvalRequest.approvalId });
       if (session) {
         await writeFile(path.join(session.workspaceDir, 'notes.txt'), `${text}${'.'.repeat(70_000)}`);
         session.emit({ type: 'artifact', name: 'notes.txt', contentType: 'text/plain' });
@@ -159,7 +159,7 @@ export async function runDeployedCanary(config: CanaryConfig, nodeLogs: () => st
       const terminal = await until(async () => (await cloud.readDeviceTerminal(tenant, taskId))?.envelope);
       assert.ok(terminal.type === 'task.complete', 'task did not complete');
       if (session) await waitForTaskCleanup(device!.daemon, session);
-      return { taskId, agentRef: payload.agentRef, terminal };
+      return { taskId, agentRef: payload.agentRef, terminal, approvalRequest };
     }
     const sealedRun = await run(true, sealedText), plainRun = await run(false, plainText);
     const wire = sealedRun.terminal.payload as { sealed?: Record<string, unknown> };
@@ -171,18 +171,17 @@ export async function runDeployedCanary(config: CanaryConfig, nodeLogs: () => st
     const steer = await pool.query<{ body: string }>(`SELECT body::text AS body FROM outbox
       WHERE body::text LIKE '%"task.steer"%' AND body::text LIKE $1`, [`%${sealedRun.taskId}%`]);
     assert.ok(steer.rows.length === 1, 'sealed steer missing');
-    const activity = (await cloud.readActivity(tenant, sealedRun.taskId))?.entries.filter(entry => 'sealed' in entry) ?? [];
-    const approval = (await cloud.readApprovalTimeline(tenant, sealedRun.taskId))?.entries.map(entry => entry.event)
-      .filter(event => event.type === 'approval_requested' && 'sealed' in event) ?? [];
-    assert.ok(activity.length > 0 && approval.length === 1, 'sealed progress or approval missing');
+    assert.ok('sealed' in sealedRun.approvalRequest, 'sealed approval missing');
+    const approvalSealed = (sealedRun.approvalRequest as { sealed: unknown }).sealed;
+    assert.ok(JSON.stringify(await member!.open('task.await_approval', { taskId: sealedRun.taskId, approvalId: sealedRun.approvalRequest.approvalId },
+      deviceId, sealedRun.agentRef, await ciphertextOf(approvalSealed))).includes(sealedText), 'member did not open approval');
     // SAFETY: this task was submitted sealed above; the task-offer read union does not retain that narrowing.
     const offerPayload = offer as unknown as { payload: { sealed: unknown } };
     const ciphertextNeedles = (await Promise.all([
       ciphertextOf(offerPayload.payload.sealed),
       ciphertextOf((JSON.parse(steer.rows[0]!.body) as { payload: { sealed: unknown } }).payload.sealed),
       Promise.resolve(terminalMember),
-      ...activity.map(entry => ciphertextOf((entry as { sealed: unknown }).sealed)),
-      ...approval.map(event => ciphertextOf((event as { sealed: unknown }).sealed)),
+      ciphertextOf(approvalSealed),
     ])).map(member => member.needle);
     await (remote ?? device)!.close(); device = undefined; remote = undefined;
     // Tail must contain both terminal observations before its scan can count as evidence.

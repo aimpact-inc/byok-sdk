@@ -54,8 +54,10 @@ Evidence for each row:
   Offer acceptance (`acceptOffer`) commits the task attempt, optional sealed
   ciphertext reference, `task-offer:` receipt, optional `agent-message-offer:`
   receipt, and mailbox row in one atomic store transaction; any refusal or
-  failure rolls back all of them, leaving no partial `offered` attempt or
-  undelivered offer receipt.
+  pre-commit failure rolls back all of them, leaving no partial `offered`
+  attempt or undelivered offer receipt. After an uncertain commit error where
+  the transaction may already have committed, a retry hits
+  `agent_task_already_exists` and recovers via `readTaskOffer(tenant, taskId)`.
   `cancelTask` throws `task_not_found` (`packages/cloud/src/api/task-cancellation.ts`).
 - **Resubmit errors.** Resubmitting a committed `taskId` fails with
   `agent_task_already_exists` (or `agent_ref_mismatch` if the target device or
@@ -454,7 +456,7 @@ Deletion paths:
   (`packages/cloud/src/task-redaction.ts`, `packages/cloud-dataplane/src/stores/task-redaction.ts`).
   It replaces the bodies of the task receipts, the admission row and the acked and expired outbox rows with a tombstone.
   The tombstone holds the SHA-256 and the byte length of the body, and the envelope type.
-  It clears the free-text `task` columns, deletes the activity, approval and draft rows,
+  It clears the free-text `task` columns, clears any unclosed `HeadApproval` (`extension_rows` area `'approvals'`) and deletes any remaining `agent_message_draft` rows,
   and deletes the objects that the bodies name when no reference, upload, other receipt body or pending outbox row holds them.
   A replay of the same body still matches, and new content is still a conflict.
   When the task has no terminal receipt, it writes a tombstone there, so a late device terminal stores nothing.
@@ -462,7 +464,7 @@ Deletion paths:
   `listDeadLetters` returns a redacted row with the tombstone as its body.
   It refuses a task that is not terminal or that has a pending outbox row; the Host retries later.
   A failed or refused call can leave the objects deleted and the bodies in place; call it again.
-  Known limit: a late progress or approval report can add a row after a call. A second call deletes it, and the row TTL bounds it.
+  Live progress is never persisted (ADR-0018), and `HeadApproval` closes atomically on terminal settlement (ADR-0019), so late progress or approval reports are refused with `task_settled_by_cloud`.
   The limits are in [security.md](security.md) (Deletion paths).
   It needs the `taskRedactionStore` option. `PostgresTaskRedactionStore` ships from `./runtime`, so it runs on Workers.
 - A `shred` member chain entry deletes the key packages and scope epochs of one sealed scope, in the append that stores it

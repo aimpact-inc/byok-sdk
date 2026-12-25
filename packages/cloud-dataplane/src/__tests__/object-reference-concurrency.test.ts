@@ -94,12 +94,10 @@ describe.skipIf(SKIP_DATAPLANE)('object reference writes under real concurrency'
         await objects.putManifest(TENANT, {
           hash,
           byteSize: BYTE_SIZE,
-          contentType: CONTENT_TYPE,
         });
         await objects.commit(TENANT, {
           hash,
           observedByteSize: BYTE_SIZE,
-          observedContentType: CONTENT_TYPE,
         });
 
         // The barrier. Both racers must contend for this row, so neither can

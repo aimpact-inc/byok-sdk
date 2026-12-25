@@ -173,10 +173,10 @@ export function runBlobConformance(factory: CloudCompositionFactory): void {
         const observation = requireObservation(
           await stores.blobs.observeUpload(TENANT_A, grant.blobId, reservation),
         );
-        expect(observation).toEqual({
-          observedByteSize: BigInt(declaration.size),
-          observedContentType: declaration.contentType,
-        });
+        expect(observation.observedByteSize).toBe(BigInt(declaration.size));
+        if (observation.observedContentType !== undefined) {
+          expect(observation.observedContentType).toBe(declaration.contentType);
+        }
         // Landing bytes is not a hidden commit. Only explicit finalization may
         // make the object downloadable.
         expect(await stores.blobs.getDownloadUrl(TENANT_A, grant.blobId)).toBeUndefined();

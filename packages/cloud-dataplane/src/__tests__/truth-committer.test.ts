@@ -207,7 +207,6 @@ describe.skipIf(SKIP_DATAPLANE)('atomic truth commit authority', () => {
       await harness.objects.putManifest(TENANT, {
         hash,
         byteSize: 128n,
-        contentType: 'application/octet-stream',
       });
       await harness.quota.finalizeReservation(TENANT, {
         reservationId: 'object-1',
@@ -217,7 +216,6 @@ describe.skipIf(SKIP_DATAPLANE)('atomic truth commit authority', () => {
       await harness.objects.putManifest(TENANT, {
         hash: pendingHash,
         byteSize: 64n,
-        contentType: 'application/octet-stream',
       });
 
       const rejected = objectWrite('memory', 'pending', 0, pendingHash, 64n);
@@ -261,7 +259,6 @@ describe.skipIf(SKIP_DATAPLANE)('atomic truth commit authority', () => {
         await harness.objects.putManifest(TENANT, {
           hash,
           byteSize: 32n,
-          contentType: 'application/octet-stream',
         });
         await harness.quota.finalizeReservation(TENANT, {
           reservationId,

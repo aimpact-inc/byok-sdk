@@ -74,24 +74,14 @@ import {
   type SealedSplitEntry,
   type TaskSealing,
 } from '@byok-sdk/protocol';
-import type { AttemptRefusal, ContentHash, TenantId } from '@byok-sdk/core';
-import {
-  validateActivityAppend,
-  type ActivityAppendInput,
-  type ActivityTail,
-} from './activity.js';
-import {
-  DEFAULT_ACTIVITY_BOUNDS,
-  type ActivityBounds,
-} from './coordination.js';
-import {
-  validateApprovalTimelineAppend,
-  type ApprovalTimelineAppendInput,
-} from './approval-timeline.js';
+import type { ApprovalRefusal, AttemptRefusal, ContentHash, TenantId } from '@byok-sdk/core';
+import { DEFAULT_ACTIVITY_BOUNDS, type ActivityBounds } from './coordination.js';
+import { liveDedupFor } from './live-dedup/in-process.js';
+import { validateApprovalAwaitInput } from './head-approval.js';
 import { ByokCloudError, isCloudError } from './errors.js';
 import { projectTerminalToReview } from './board-projection.js';
 import { agentReliabilityKey } from './offer-identity.js';
-import type { TenantBoundActivity, TenantStores } from './tenant-stores.js';
+import type { TenantStores } from './tenant-stores.js';
 import type { TaskAttempt } from './stores/ports.js';
 import {
   canonicalReportJson,
@@ -156,6 +146,7 @@ export const INBOUND_REFUSAL_REASONS = [
   'task_not_found_for_device',
   'task_owned_by_other_device',
   'task_not_claimed',
+  'task_not_running',
   'agent_identity_mismatch',
   'terminal_executor_mismatch',
   // task.claim
@@ -168,6 +159,7 @@ export const INBOUND_REFUSAL_REASONS = [
   'attempt_cancelled',
   'attempt_already_settled',
   'task_settled_by_cloud',
+  'approval_state_conflict',
   // task.fail recovery
   'recovery_report_invalid',
   'recovery_offer_mismatch',
@@ -800,21 +792,20 @@ async function applyInboundGate(
   ) {
     return refuse('sealed_ciphertext_invalid');
   }
-  const activityBatch = activityBatchOf(taskId, envelope);
-  if (activityBatch !== undefined) {
-    try {
-      validateActivityBatch(activityBatch, activityBounds);
-    } catch (caught) {
-      if (isCloudError(caught, 'activity_batch_too_large')) return refuse('activity_batch_too_large');
-      if (isCloudError(caught, 'coordination_input_invalid')) return refuse('activity_batch_invalid');
-      throw caught;
-    }
+  if (envelope.type === 'task.progress') {
+    const progressError = validateProgressEnvelope(envelope, activityBounds);
+    if (progressError !== undefined) return progressError;
   }
-
-  const approvalInput = approvalTimelineAppendInput(taskId, envelope);
-  if (approvalInput !== undefined) {
+  if (envelope.type === 'task.await_approval') {
     try {
-      validateApprovalTimelineAppend(approvalInput);
+      validateApprovalAwaitInput({
+        taskId,
+        sourceEnvelopeId: envelope.id,
+        approvalId: envelope.payload.approvalId,
+        ...(envelope.payload.sealed === undefined
+          ? { summary: envelope.payload.summary }
+          : { sealed: envelope.payload.sealed }),
+      });
     } catch (caught) {
       if (isCloudError(caught, 'coordination_input_invalid')) return refuse('approval_event_invalid');
       throw caught;
@@ -823,11 +814,9 @@ async function applyInboundGate(
 
   let settled: InboundResult | undefined;
   try {
-    settled = await applyLifecycle(stores, deviceId, taskId, envelope, activityBounds, contentRemovedTerminal);
+    settled = await applyLifecycle(stores, deviceId, taskId, attempt, envelope, contentRemovedTerminal);
   } catch (caught) {
     if (isCloudError(caught, 'activity_batch_too_large')) return refuse('activity_batch_too_large');
-    if (isCloudError(caught, 'activity_task_settled') || isCloudError(caught, 'approval_timeline_settled')) return refuse('task_settled_by_cloud');
-    if (isCloudError(caught, 'activity_history_gap')) return refuse('task_settled_by_cloud');
     throw caught;
   }
   if (settled !== undefined) return settled;
@@ -850,6 +839,24 @@ async function completeInboundEnvelope(
 }
 
 /**
+ * Deduplicates live-only frames (`task.progress` and plaintext `task.artifact`)
+ * in bounded process-local memory so accepted and repeated live frames perform
+ * zero database writes (ADR-0018).
+ */
+function completeLiveInboundEnvelope(
+  stores: TenantStores,
+  deviceId: string,
+  envelopeId: string,
+  agentRef: AgentRef | undefined,
+): InboundResult {
+  const scopeKey = agentRef === undefined
+    ? `${stores.tenant}\0${deviceId}`
+    : `${stores.tenant}\0${deviceId}\0${agentRef.agentId}\0${agentRef.profileRevision}`;
+  const duplicate = liveDedupFor(stores).checkAndRecord(scopeKey, envelopeId);
+  return { outcome: duplicate ? 'duplicate' : 'accepted' };
+}
+
+/**
  * The lifecycle half. Deliberately thin: S3a records ownership, the coarse
  * attempt status, the terminal receipt, and bounded activity/approval
  * observations. Plaintext artifacts share the activity log; task results and
@@ -859,8 +866,8 @@ async function applyLifecycle(
   stores: TenantStores,
   deviceId: string,
   taskId: string,
+  attempt: TaskAttempt,
   envelope: Envelope,
-  activityBounds: ActivityBounds,
   contentRemovedTerminal: boolean,
 ): Promise<InboundResult | undefined> {
   switch (envelope.type) {
@@ -898,16 +905,37 @@ async function applyLifecycle(
     case 'task.decline':
       return recordTerminal(stores, deviceId, taskId, envelope, contentRemovedTerminal);
     case 'task.progress': {
-      const batch = activityBatchOf(taskId, envelope);
-      if (batch !== undefined) await appendActivityEvents(stores.activity, batch, activityBounds);
-      return;
+      // ADR-0018: live progress is never persisted to the database; once the
+      // attempt is cancelled or settled, late progress is refused fail-closed.
+      if (attempt.cancellation !== undefined || TERMINAL_TASK_STATUSES.includes(attempt.status)) {
+        return refuse('task_settled_by_cloud');
+      }
+      return completeLiveInboundEnvelope(stores, deviceId, envelope.id, attempt.agentRef);
     }
-    case 'task.await_approval':
-      await stores.approvals.append(approvalTimelineAppendInput(taskId, envelope)!);
-      return;
-    case 'task.approval_resolved':
-      await stores.approvals.append(approvalTimelineAppendInput(taskId, envelope)!);
-      return;
+    case 'task.await_approval': {
+      const result = await stores.approvals.awaitApproval({
+        taskId,
+        sourceEnvelopeId: envelope.id,
+        approvalId: envelope.payload.approvalId,
+        ...(envelope.payload.sealed === undefined
+          ? { summary: envelope.payload.summary }
+          : { sealed: envelope.payload.sealed }),
+        parseTerminalReceipt: parseCanonicalTerminalReceipt,
+      });
+      return approvalInboundOutcome(result);
+    }
+    case 'task.approval_resolved': {
+      const result = await stores.approvals.resolveLocal({
+        taskId,
+        approvalId: envelope.payload.approvalId,
+        verdict:
+          envelope.payload.decision === 'approve'
+            ? { decision: 'approve' }
+            : { decision: 'reject' },
+        parseTerminalReceipt: parseCanonicalTerminalReceipt,
+      });
+      return approvalInboundOutcome(result);
+    }
     case 'task.complete':
       return recordTerminal(stores, deviceId, taskId, envelope, contentRemovedTerminal);
     case 'task.fail':
@@ -915,30 +943,58 @@ async function applyLifecycle(
     case 'task.cancelled':
       return recordTerminal(stores, deviceId, taskId, envelope, contentRemovedTerminal);
     case 'task.artifact': {
-      const activity = activityBatchOf(taskId, envelope);
-      if (activity !== undefined) await appendActivityEvents(stores.activity, activity, activityBounds);
-      // Sealed artifacts remain outside the log until #1045 item 6; their existing blob hold is unchanged.
-      const ref = envelope.payload.sealed === undefined ? undefined : sealedCiphertextRef(envelope.payload);
-      if (ref === undefined) return;
-      // One reference per (blob, task): a replay cannot tell its reference
-      // from the one an earlier delivery added. So an artifact on a terminal
-      // task changes no reference. A new one holds no blob, and a replay keeps
-      // the earlier hold until redaction releases it.
-      const before = await stores.tasks.get(taskId);
-      if (before === undefined || TERMINAL_TASK_STATUSES.includes(before.status)) return;
-      await retainSealedCiphertext(stores.objects, taskId, ref);
-      // Redaction releases the task's references again after it commits, so
-      // only a redaction that has already finished can miss this one.
-      if (await stores.receipts.get(taskRedactionReceiptKey(taskId)) !== undefined) {
-        await releaseSealedCiphertext(stores.objects, taskId, ref);
+      // Sealed artifacts retain their ciphertext blob hold while the task is
+      // non-terminal; on a terminal task a replay cannot tell its reference
+      // from an earlier delivery, so references stay unchanged and the frame
+      // is accepted without mutating holds.
+      if (envelope.payload.sealed !== undefined) {
+        const ref = sealedCiphertextRef(envelope.payload);
+        if (ref === undefined) return;
+        const before = await stores.tasks.get(taskId);
+        if (before === undefined || TERMINAL_TASK_STATUSES.includes(before.status)) return;
+        await retainSealedCiphertext(stores.objects, taskId, ref);
+        // Redaction releases the task's references again after it commits, so
+        // only a redaction that has already finished can miss this one.
+        if (await stores.receipts.get(taskRedactionReceiptKey(taskId)) !== undefined) {
+          await releaseSealedCiphertext(stores.objects, taskId, ref);
+        }
+        return;
       }
-      return;
+      // Plaintext live artifact (ADR-0018): output closes at first terminal or
+      // accepted Host cancellation (#1113 A3); admitted frames perform zero DB writes.
+      if (attempt.cancellation !== undefined || TERMINAL_TASK_STATUSES.includes(attempt.status)) {
+        return refuse('task_settled_by_cloud');
+      }
+      return completeLiveInboundEnvelope(stores, deviceId, envelope.id, attempt.agentRef);
     }
     case 'task.steer_refused':
       return recordSteerRefusal(stores, deviceId, taskId, envelope);
     default:
       return;
   }
+}
+
+function approvalRefusalReason(refusal: ApprovalRefusal): InboundRefusalReason {
+  switch (refusal) {
+    case 'AttemptClosed':
+    case 'Closed':
+      return 'task_settled_by_cloud';
+    case 'AttemptNotRunning':
+      return 'task_not_running';
+    case 'AttemptNotClosing':
+    case 'AlreadyWaiting':
+    case 'NotWaiting':
+    case 'Conflict':
+      return 'approval_state_conflict';
+  }
+}
+
+function approvalInboundOutcome(
+  result: Awaited<ReturnType<TenantStores['approvals']['awaitApproval']>>,
+): InboundResult | undefined {
+  if (result.outcome === 'not_found') return refuse('task_not_found_for_device');
+  if (result.outcome === 'refused') return refuse(approvalRefusalReason(result.refusal));
+  return undefined;
 }
 
 /**
@@ -975,91 +1031,22 @@ function namesSteerOf(body: string, taskId: string): boolean {
   }
 }
 
-/** Every admitted progress envelope has an activity row, including empty batches. */
 const activityEncoder = new TextEncoder();
 
-function validateActivityEvents(
-  events: readonly AgentEventOrUnknown[],
-  dropped: number,
+function validateProgressEnvelope(
+  envelope: Extract<Envelope, { type: 'task.progress' }>,
   bounds: ActivityBounds,
-): void {
-  if (!Number.isSafeInteger(dropped) || dropped < 0) {
-    throw new ByokCloudError(
-      'coordination_input_invalid',
-      'Activity dropped must be a non-negative integer.',
-    );
+): Refused | undefined {
+  if (!Number.isSafeInteger(envelope.payload.seq) || envelope.payload.seq < 0) {
+    return refuse('activity_batch_invalid');
   }
-  if (events.length > bounds.maxEvents) {
-    throw new ByokCloudError(
-      'activity_batch_too_large',
-      `Activity batch must contain 0..${bounds.maxEvents} events.`,
-    );
+  if (envelope.payload.sealed !== undefined) return undefined;
+  const events: readonly AgentEventOrUnknown[] = envelope.payload.events;
+  if (events.length > bounds.maxEvents) return refuse('activity_batch_too_large');
+  if (activityEncoder.encode(JSON.stringify(events)).length > bounds.maxBytes) {
+    return refuse('activity_batch_too_large');
   }
-  const encoded = JSON.stringify(events);
-  if (activityEncoder.encode(encoded).length > bounds.maxBytes) {
-    throw new ByokCloudError(
-      'activity_batch_too_large',
-      `Activity batch exceeds ${bounds.maxBytes} UTF-8 bytes.`,
-    );
-  }
-}
-
-type ActivityBatch = ActivityAppendInput extends infer Input
-  ? Input extends ActivityAppendInput ? Omit<Input, 'ttlMs' | 'capacity'> : never
-  : never;
-
-function validateActivityBatch(input: ActivityBatch, bounds: ActivityBounds): void {
-  if ('events' in input) validateActivityEvents(input.events, input.dropped, bounds);
-  validateActivityAppend({ ...input, ttlMs: bounds.ttlMs, capacity: bounds.capacity });
-}
-
-async function appendActivityEvents(
-  activity: TenantBoundActivity,
-  input: ActivityBatch,
-  bounds: ActivityBounds,
-): Promise<ActivityTail> {
-  validateActivityBatch(input, bounds);
-  return activity.append({ ...input, ttlMs: bounds.ttlMs, capacity: bounds.capacity });
-}
-
-function activityBatchOf(taskId: string, envelope: Envelope): Parameters<typeof appendActivityEvents>[1] | undefined {
-  const source = { taskId, sourceEnvelopeId: envelope.id, dropped: 0 };
-  if (envelope.type === 'task.artifact' && envelope.payload.sealed === undefined) {
-    return { taskId, sourceEnvelopeId: envelope.id, artifact: envelope.payload };
-  }
-  if (envelope.type !== 'task.progress') return undefined;
-  if (envelope.payload.sealed !== undefined) return { ...source, batchSeq: envelope.payload.seq, sealed: envelope.payload.sealed };
-  return { ...source, batchSeq: envelope.payload.seq, events: envelope.payload.events };
-}
-
-function approvalTimelineAppendInput(
-  taskId: string,
-  envelope: Envelope,
-): ApprovalTimelineAppendInput | undefined {
-  switch (envelope.type) {
-    case 'task.await_approval':
-      return {
-        taskId,
-        sourceEnvelopeId: envelope.id,
-        event: envelope.payload.sealed === undefined
-          ? { type: 'approval_requested', summary: envelope.payload.summary, approvalId: envelope.payload.approvalId }
-          : { type: 'approval_requested', approvalId: envelope.payload.approvalId, sealed: envelope.payload.sealed },
-      };
-    case 'task.approval_resolved':
-      return {
-        taskId,
-        sourceEnvelopeId: envelope.id,
-        event: {
-          type: 'approval_resolved',
-          approvalId: envelope.payload.approvalId,
-          decision: envelope.payload.decision,
-          resolvedBy: envelope.payload.resolvedBy,
-          at: envelope.payload.at,
-        },
-      };
-    default:
-      return undefined;
-  }
+  return undefined;
 }
 
 /**

@@ -196,10 +196,6 @@ describe('a sealed offer by ciphertextRef (#654 E3b)', () => {
       const uploaded = await uploadCiphertext(harness, device, ciphertext.subarray(1));
       return { ref: { ...uploaded, size: ciphertext.byteLength }, uploaded };
     }],
-    ['a declared content type that is not the type of the blob', async (harness, device, ciphertext) => {
-      const uploaded = await uploadCiphertext(harness, device, ciphertext, { contentType: 'text/plain' });
-      return { ref: { ...uploaded, contentType: CIPHERTEXT_CONTENT_TYPE }, uploaded };
-    }],
   ];
 
   it.each(refusals)('refuses %s before any task, mailbox or reference state', async (_name, prepare) => {

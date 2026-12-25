@@ -54,12 +54,16 @@ import {
   type TenantId,
 } from '@byok-sdk/core';
 import type { MailboxWake, MailboxWakeSubscription } from './mailbox-wake.js';
+import { bindLiveDedup } from './live-dedup/in-process.js';
 import { DeviceRetiredError } from './errors.js';
-import type { ActivityAppendInput, ActivityTail, ActivityReadOptions } from './activity.js';
 import type {
-  ApprovalTimelineAppendInput,
-  ApprovalTimelineTail,
-} from './approval-timeline.js';
+  TaskApprovalAwaitInput,
+  TaskApprovalDecideInput,
+  TaskApprovalDecideResult,
+  TaskApprovalInboundResult,
+  TaskApprovalRecord,
+  TaskApprovalResolveLocalInput,
+} from './head-approval.js';
 import type { TerminalReceiptParser } from './attempt-report.js';
 import type {
   BlobObservation,
@@ -116,15 +120,11 @@ export interface TenantBoundPresence {
   list(): Promise<readonly PresenceHint[]>;
 }
 
-export interface TenantBoundActivity {
-  append(input: ActivityAppendInput): Promise<ActivityTail>;
-  read(taskId: string, options?: ActivityReadOptions): Promise<ActivityTail | undefined>;
-  settle(taskId: string, terminalAt: string): Promise<ActivityTail>;
-}
-
-export interface TenantBoundApprovalTimeline {
-  append(input: ApprovalTimelineAppendInput): Promise<ApprovalTimelineTail>;
-  read(taskId: string): Promise<ApprovalTimelineTail | undefined>;
+export interface TenantBoundTaskApprovals {
+  awaitApproval(input: TaskApprovalAwaitInput): Promise<TaskApprovalInboundResult>;
+  resolveLocal(input: TaskApprovalResolveLocalInput): Promise<TaskApprovalInboundResult>;
+  decide(input: TaskApprovalDecideInput): Promise<TaskApprovalDecideResult>;
+  read(taskId: string): Promise<TaskApprovalRecord | undefined>;
 }
 
 export interface TenantBoundDevices {
@@ -254,8 +254,7 @@ export interface TenantStores {
   readonly mailbox: TenantBoundMailbox;
   readonly board: TenantBoundBoard;
   readonly presence: TenantBoundPresence;
-  readonly activity: TenantBoundActivity;
-  readonly approvals: TenantBoundApprovalTimeline;
+  readonly approvals: TenantBoundTaskApprovals;
   readonly agentMessageDraft: {
     apply(input: Parameters<AgentMessageDraftStore['apply']>[1]): ReturnType<AgentMessageDraftStore['apply']>;
     read(taskId: string): ReturnType<AgentMessageDraftStore['read']>;
@@ -285,7 +284,7 @@ export function tenantStoresFor(principal: Principal, root: CloudRootStores): Te
   const tenant = principalTenant(principal);
   const { core, cloud, mailboxWake } = root;
 
-  return {
+  const bound: TenantStores = {
     tenant,
     principal,
     mailbox: {
@@ -319,13 +318,21 @@ export function tenantStoresFor(principal: Principal, root: CloudRootStores): Te
       read: (deviceId) => core.presence.read(tenant, deviceId),
       list: () => core.presence.list(tenant),
     },
-    activity: {
-      append: (input) => cloud.activity.append(tenant, input),
-      read: (taskId, options) => cloud.activity.read(tenant, taskId, options),
-      settle: (taskId, terminalAt) => cloud.activity.settle(tenant, taskId, terminalAt),
-    },
     approvals: {
-      append: (input) => cloud.approvals.append(tenant, input),
+      awaitApproval: (input) => cloud.approvals.awaitApproval(tenant, input),
+      resolveLocal: (input) => cloud.approvals.resolveLocal(tenant, input),
+      decide: async (input) => {
+        const result = await cloud.approvals.decide(tenant, input).catch((refusal: unknown) => {
+          if (refusal instanceof MailboxStreamClosedError) {
+            throw new DeviceRetiredError(refusal.deviceId, refusal.closeCause, { cause: refusal });
+          }
+          throw refusal;
+        });
+        if ((result.outcome === 'committed' || result.outcome === 'replayed') && result.message !== undefined) {
+          mailboxWake.appended(tenant, result.message.deviceId);
+        }
+        return result;
+      },
       read: (taskId) => cloud.approvals.read(tenant, taskId),
     },
     agentMessageDraft: {
@@ -419,4 +426,6 @@ export function tenantStoresFor(principal: Principal, root: CloudRootStores): Te
       consume: (deviceId, unit, count) => cloud.rateLimiter.consume(tenant, deviceId, unit, count),
     },
   };
+  bindLiveDedup(bound, cloud);
+  return bound;
 }

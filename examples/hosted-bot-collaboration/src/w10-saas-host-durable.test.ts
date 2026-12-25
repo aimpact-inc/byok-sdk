@@ -683,7 +683,7 @@ describe.skipIf(SKIP_HOSTED_CLOUD)('W10 live Topology H durable Postgres + S3 mu
       async () => {
         const state = await workerB.host.readTaskState(TENANT_A, 'live-revoke-cancel-1');
         expect(state.attempt?.status).toBe('running');
-        expect(state.approvals?.entries.some((e) => e.event.type === 'approval_requested')).toBe(true);
+        expect(state.approval?.head.state).toBe('waiting');
       },
       { timeout: 20_000, interval: 50 },
     );

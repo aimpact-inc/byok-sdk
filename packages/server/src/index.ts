@@ -29,8 +29,6 @@ import {
   TASK_ATTEMPT_STATUSES,
   parseCanonicalTerminalReceipt,
   pendingApproval,
-  replayApprovalTimeline,
-  replayTimeline,
   type ByokCloud,
   type AgentExecutionInput,
   type EnqueuedOffer,
@@ -38,9 +36,8 @@ import {
   type PairingCodeInfo,
   type PendingApproval,
   type SteerRefusalRecord,
-  type TaskApprovalSnapshot,
+  type TaskApprovalRecord,
   type TaskAttempt,
-  type TaskTimelineSnapshot,
   type TerminalResult,
 } from '@byok-sdk/cloud';
 import {
@@ -63,6 +60,7 @@ import {
   readSteerRefusalReason,
   type TaskState,
 } from '@byok-sdk/protocol';
+import { LiveProgressBuffer } from './live-progress.js';
 import { TaskEventRelay } from './relay.js';
 import { toMachineInfo, toTaskResult, toTaskSnapshot, taskStateOf } from './snapshot.js';
 import { composeFacadeStores, serverTenantId } from './stores.js';
@@ -121,7 +119,8 @@ export type {
   UploadInputImage,
 } from './types.js';
 export { TaskEventsUnavailableError } from './types.js';
-export type { InboundRefusalReason, TaskOfferReadback } from '@byok-sdk/cloud';
+export type { InboundRefusalReason, PendingApproval, TaskApprovalRecord, TaskOfferReadback } from '@byok-sdk/cloud';
+export { pendingApproval } from '@byok-sdk/cloud';
 /**
  * M5 (approval targeting, docs/protocol.md §5.3): `TaskHandle.approve`/`reject`'s
  * `opts.approvalId` targeting throws this when the id names an approval the
@@ -149,30 +148,7 @@ export type { SteerRejectionCode } from '@byok-sdk/cloud';
  * own to keep in agreement with one.
  */
 export type { AccessTokenClaims, DeviceRecord, PairingCodeInfo, TenantId, TokenSigner } from '@byok-sdk/cloud';
-export { createHmacTokenSigner, todoProgress } from '@byok-sdk/cloud';
-export type {
-  ActivityCursor,
-  ApprovalCorrelationState,
-  ApprovalDecisionState,
-  ApprovalLifecycleState,
-  ApprovalProjectionItem,
-  ArtifactTimelineItem,
-  BoundaryTimelineItem,
-  ErrorTimelineItem,
-  TaskApprovalSnapshot,
-  TaskTimelineSnapshot,
-  TextActivityTimelineItem,
-  TimelineEventKey,
-  TimelineGap,
-  TimelineItem,
-  TimelineOrderKey,
-  TimelineTextFragment,
-  TodoProgress,
-  ToolTimelineItem,
-  ToolTimelineState,
-  UnknownTimelineItem,
-  UsageTimelineItem,
-} from '@byok-sdk/cloud';
+export { createHmacTokenSigner } from '@byok-sdk/cloud';
 export { SqliteOwnershipError, SqliteSchemaError, SqliteUnavailableError } from './sqlite-support.js';
 export type { SqliteSchemaErrorCode } from './sqlite-support.js';
 export { inspectSqliteStore } from './store-compatibility.js';
@@ -271,6 +247,8 @@ export interface ByokServer {
   tasks: {
     /** Canonical durable attempt, including cancellation intent; not a resource-release observation. */
     attempt(taskId: string): Promise<TaskAttempt | undefined>;
+    /** Durable ADR-0019 head approval record (`head`, pending request, verdicts), or `undefined` if none recorded. */
+    approval(taskId: string): Promise<TaskApprovalRecord | undefined>;
     get(taskId: string): Promise<TaskSnapshot | undefined>;
     /** Actual device terminal, independently of Host cancellation or home release. */
     deviceTerminal(taskId: string): Promise<import('@byok-sdk/cloud').DeviceTerminal | undefined>;
@@ -299,37 +277,27 @@ export interface ByokServer {
     /** Reject the task's pending approval; the same decision and refusals as {@link TaskHandle.reject}. */
     reject(taskId: string, reason?: string, opts?: { approvalId?: string }): Promise<void>;
     /**
-     * Read this tenant's bounded activity tail folded into a timeline snapshot;
-     * undefined when no activity tail is retained.
-     */
-    timeline(taskId: string): Promise<TaskTimelineSnapshot | undefined>;
-    /**
-     * Read this tenant's bounded approval timeline folded into an approval snapshot;
-     * undefined when no approval timeline is retained.
-     */
-    approvals(taskId: string): Promise<TaskApprovalSnapshot | undefined>;
-    /**
-     * Follow one task: its state, the pending approval request, and its Agent
-     * progress and artifacts, read from the durable stores — the same reads as
-     * {@link tasks.get} and `ByokCloud.readActivity` — and woken by commits in
-     * this instance. A cursor survives a server restart on SQLite storage.
+     * Follow one task: its state, the pending head approval request, durable
+     * steer refusals, and bounded in-memory live progress/artifacts (ADR-0018).
+     * Durable state, head approval, and steer refusals survive a SQLite
+     * restart; live progress is in-memory only and starts empty on restart.
      *
      * Each read window yields the pending approval request when it is new, the
-     * steer refusals not yet yielded, the state when it changed, then the
-     * activity log in revision order. Every read, `from: 'state'` included,
+     * steer refusals not yet yielded, the state when it changed, then live
+     * progress entries in revision order. Every read, `from: 'state'` included,
      * starts with all of the task's recorded steer refusals. State is
      * the current fact, coalesced: a reader that was not reading while a task
      * moved through several states sees only where it is now. A terminal state
-     * comes last, after the refusals and the log were read past it, and ends
+     * comes last, after the refusals and live entries were read past it, and ends
      * the feed; a refusal recorded later reads from {@link tasks.readSteerRefusal}.
      *
      * The read starts after `after`; with `from: 'state'`, at the pending
-     * request and current state, followed only by activity logged from then
-     * on; otherwise at the current state followed by all retained activity. An
-     * `events_truncated` entry stands for activity that was dropped before the
-     * reader reached it (log bounds, removal); its cursor resumes at the start
-     * of what is retained. Ends at the terminal, when `signal` aborts, or when
-     * the server closes.
+     * request and current state, followed only by live progress buffered from
+     * then on; otherwise at the current state followed by all retained live
+     * progress. An `events_truncated` entry stands for live progress evicted
+     * before the reader reached it (ring bounds or server restart); its cursor
+     * resumes at the start of what is retained. Ends at the terminal, when
+     * `signal` aborts, or when the server closes.
      *
      * The first `next()` throws, before any entry: a `TypeError` when both
      * `after` and `from` are given, `ByokCloudError` `task_not_found` for an
@@ -459,6 +427,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
   }
 
   const inboundRefusals = Object.fromEntries(INBOUND_REFUSAL_REASONS.map((reason) => [reason, 0])) as Record<InboundRefusalReason, number>;
+  const liveProgress = new LiveProgressBuffer();
   const relay = new TaskEventRelay();
 
   const composition = composeFacadeStores({
@@ -513,7 +482,27 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
         if (readback.tenantId === tenant) projectionWaiters.notify(
           agentHomeProjectionRequestKey(readback.deviceId, readback.agentRef, readback.requestId));
       },
-      onInboundCommitted: (input) => relay.onInboundCommitted(input),
+      onInboundCommitted: (input) => {
+        const { envelope } = input;
+        const taskId = envelope.task_id;
+        if (taskId !== undefined) {
+          if (envelope.type === 'task.progress' && 'events' in envelope.payload) {
+            liveProgress.pushProgress(taskId, envelope.payload.events);
+            composition.taskEventsWake.changed(tenant, taskId);
+          } else if (envelope.type === 'task.artifact' && envelope.payload.sealed === undefined) {
+            liveProgress.pushArtifact(taskId, envelope.payload);
+            composition.taskEventsWake.changed(tenant, taskId);
+          } else if (
+            envelope.type === 'task.complete' ||
+            envelope.type === 'task.fail' ||
+            envelope.type === 'task.decline' ||
+            envelope.type === 'task.cancelled'
+          ) {
+            liveProgress.markClosed(taskId);
+          }
+        }
+        relay.onInboundCommitted(input);
+      },
       onInboundRefused: ({ reason }) => { inboundRefusals[reason] += 1; },
     },
     ...(opts.agentMessage === undefined ? {} : { agentMessage: opts.agentMessage }),
@@ -548,7 +537,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
   hono.all('*', (c) => cloud.fetch(c.req.raw));
 
   async function readPending(taskId: string): Promise<PendingApproval | undefined> {
-    return pendingApproval(await cloud.readApprovalTimeline(tenant, taskId));
+    return pendingApproval(await cloud.readApproval(tenant, taskId));
   }
 
   async function readTerminal(taskId: string): Promise<TerminalResult | undefined> {
@@ -556,13 +545,13 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
   }
 
   async function projectTaskReads(attempt: TaskAttempt) {
-    const [timeline, terminal, offer] = await Promise.all([
-      cloud.readApprovalTimeline(tenant, attempt.taskId),
+    const [approval, terminal, offer] = await Promise.all([
+      cloud.readApproval(tenant, attempt.taskId),
       readTerminal(attempt.taskId),
       cloud.readTaskOffer(tenant, attempt.taskId),
     ]);
-    const pending = pendingApproval(timeline);
-    return { snapshot: toTaskSnapshot(attempt, pending, terminal, offer), timeline, pending };
+    const pending = pendingApproval(approval);
+    return { snapshot: toTaskSnapshot(attempt, pending, terminal, offer), pending };
   }
 
   async function projectTask(attempt: TaskAttempt): Promise<TaskSnapshot> {
@@ -584,20 +573,24 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
   }
 
   /**
-   * The state `tasks.get` would report and the pending approval it read, with
-   * the request as an `await_approval` event when it is a plaintext one with an
-   * `approvalId`; a sealed request has no event.
+   * The state `tasks.get` would report and the pending head approval it read,
+   * with the request as an `await_approval` event when it is a plaintext one;
+   * a sealed request has no plaintext event.
    */
   async function readEventFacts(taskId: string): Promise<TaskEventFacts | undefined> {
     const attempt = await cloud.readTaskAttempt(tenant, taskId);
     if (attempt === undefined) return undefined;
-    const { snapshot, timeline, pending } = await projectTaskReads(attempt);
+    const { snapshot, pending } = await projectTaskReads(attempt);
     if (pending === undefined) return { state: snapshot.state, at: snapshot.updatedAt };
-    const event = timeline?.entries.find((entry) => entry.revision === pending.revision)?.event;
-    const request: ServerTaskEvent | undefined = event?.type === 'approval_requested' && 'summary' in event
-      ? { kind: 'await_approval', summary: event.summary, approvalId: event.approvalId }
-      : undefined;
-    return { state: snapshot.state, at: snapshot.updatedAt, approval: { revision: pending.revision, ...(request === undefined ? {} : { request }) } };
+    const request: ServerTaskEvent | undefined =
+      pending.summary !== undefined
+        ? { kind: 'await_approval', summary: pending.summary, approvalId: pending.approvalId }
+        : undefined;
+    return {
+      state: snapshot.state,
+      at: snapshot.updatedAt,
+      approval: { revision: pending.revision, ...(request === undefined ? {} : { request }) },
+    };
   }
 
   // An in-flight exclusion only; persisted task and receipt stores own identity.
@@ -721,9 +714,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
 
   const eventSources: TaskEventSources = {
     readFacts: (taskId) => track(readEventFacts(taskId)),
-    readActivity: (taskId, after) => track(cloud.readActivity(tenant, taskId, after === undefined ? {} : {
-      after: { version: 1, tenantId: tenant, taskId, generation: after.generation, revision: after.revision },
-    })),
+    readLiveProgress: (taskId, after) => liveProgress.read(taskId, after),
     readSteerRefusals: (taskId, afterRevision, limit) => track(listSteerRefusals(taskId, afterRevision, limit)),
   };
   const eventDeps: TaskEventDeps = { relay, tenant, sources: eventSources, wake: composition.taskEventsWake, shutdown: readShutdown.signal };
@@ -774,6 +765,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
         await Promise.allSettled(liveStoreOperations);
         await projectionWaiters.drain();
         relay.stop();
+        liveProgress.clear();
         await composition.close();
       })
       .then(() => undefined);
@@ -857,6 +849,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
 
     tasks: {
       attempt(taskId) { return cloud.readTaskAttempt(tenant, taskId); },
+      approval(taskId) { return cloud.readApproval(tenant, taskId); },
       deviceTerminal(taskId) { return cloud.readDeviceTerminal(tenant, taskId); },
       offer(taskId) { return cloud.readTaskOffer(tenant, taskId); },
       async *messageDraft(taskId, deviceId, agentRef, options = {}) {
@@ -901,22 +894,16 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
       async cancel(taskId, reason, options) {
         const attempt = await cloud.cancelTask(tenant, taskId, reason, options);
         if (attempt.cancellation !== undefined) {
+          liveProgress.markClosed(taskId);
           relay.noteHostTransition(taskId, 'Cancelled', attempt.cancellation.requestedAt);
         }
       },
       async abandon(taskId, cause) {
+        liveProgress.markClosed(taskId);
         noteAbandoned(relay, await cloud.abandonTask(tenant, taskId, cause), cause);
       },
       approve(taskId, opts) { return approvePendingApproval({ tenant, cloud, relay }, taskId, opts); },
       reject(taskId, reason, opts) { return rejectPendingApproval({ tenant, cloud, relay }, taskId, reason, opts); },
-      async timeline(taskId) {
-        const tail = await cloud.readActivity(tenant, taskId);
-        return tail === undefined ? undefined : replayTimeline(tail);
-      },
-      async approvals(taskId) {
-        const tail = await cloud.readApprovalTimeline(tenant, taskId);
-        return tail === undefined ? undefined : replayApprovalTimeline(tail);
-      },
       events(taskId, options) { return readTaskEvents(eventDeps, taskId, options); },
       async readSteerRefusal(taskId, messageId) {
         const record = await cloud.readSteerRefusal(tenant, taskId, messageId);

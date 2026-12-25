@@ -5,6 +5,10 @@
 // signature reaches it, so changing it still changes the public surface.
 // entry @byok-sdk/core
 //   ATTEMPT_MAX_COMMITS -> dist/attempt.d.ts
+//   ApprovalCommand -> dist/approval.d.ts
+//   ApprovalDecision -> dist/approval.d.ts
+//   ApprovalRefusal -> dist/approval.d.ts
+//   ApprovalVerdict -> dist/approval.d.ts
 //   Attempt -> dist/attempt.d.ts
 //   AttemptAdmission -> dist/attempt.d.ts
 //   AttemptClosing -> dist/attempt.d.ts
@@ -68,11 +72,14 @@
 //   DeviceProofProtectedClaims -> dist/attestation.d.ts
 //   DeviceProofProtectedClaimsSchema -> dist/attestation.d.ts
 //   DeviceProofVerifier -> dist/attestation.d.ts
+//   HeadApproval -> dist/approval.d.ts
+//   IDLE_HEAD_APPROVAL -> dist/approval.d.ts
 //   JsonObject -> dist/attestation.d.ts
 //   JsonValue -> dist/attestation.d.ts
 //   LocalSkillEntry -> dist/local-skill.d.ts
 //   LocalStoreId -> dist/store-compatibility.d.ts
 //   MAILBOX_STREAM_CLOSE_CAUSES -> dist/mailbox.d.ts
+//   MAX_SETTLED_APPROVAL_HISTORY -> dist/approval.d.ts
 //   MailboxAdmission -> dist/mailbox.d.ts
 //   MailboxAdvanceCursorInput -> dist/mailbox.d.ts
 //   MailboxAppendInput -> dist/mailbox.d.ts
@@ -183,6 +190,8 @@
 //   contentHash -> dist/digest.d.ts
 //   createMutableClock -> dist/clock.d.ts
 //   decideAttempt -> dist/attempt.d.ts
+//   decideHeadApproval -> dist/approval.d.ts
+//   decideHeadApprovalWithHistory -> dist/approval.d.ts
 //   deriveSealingKeyId -> dist/sealed-provider-secret.d.ts
 //   deviceAssertionSigningInput -> dist/device-assertion.d.ts
 //   deviceProofCanonicalClaims -> dist/attestation.d.ts
@@ -190,10 +199,12 @@
 //   freezePresenceHarnessFact -> dist/presence.d.ts
 //   freezePresenceRuntimeUnavailable -> dist/presence.d.ts
 //   hasCapability -> dist/capabilities.d.ts
+//   headApprovalWaitingId -> dist/approval.d.ts
 //   isCanonicalTimestamp -> dist/time.d.ts
 //   isContentHash -> dist/digest.d.ts
 //   isCoreConflictError -> dist/errors.d.ts
 //   isCoreError -> dist/errors.d.ts
+//   isHeadApprovalClosed -> dist/approval.d.ts
 //   isLegalBoardTransition -> dist/board.d.ts
 //   isLegalObjectTransition -> dist/blob.d.ts
 //   isSkillPackPathSafe -> dist/local-skill.d.ts
@@ -210,8 +221,11 @@
 //   parseTaskAssertionEnvelope -> dist/device-assertion.d.ts
 //   principalTenant -> dist/principals.d.ts
 //   providerProvisioningRequestDigest -> dist/sealed-provider-secret.d.ts
+//   rememberSettledApproval -> dist/approval.d.ts
+//   sameApprovalVerdictDecision -> dist/approval.d.ts
 //   sealProviderProvisioningRequest -> dist/sealed-provider-secret.d.ts
 //   sealingKeyClaimCanonicalBytes -> dist/sealed-provider-secret.d.ts
+//   shouldCloseHeadApproval -> dist/approval.d.ts
 //   skillPackContentHashInput -> dist/local-skill.d.ts
 //   taskAssertionSigningInput -> dist/device-assertion.d.ts
 //   tenantId -> dist/tenant.d.ts
@@ -406,6 +420,64 @@
 //   resolveSystemTool -> dist/system-tool.d.ts
 //   spawnStartError -> dist/system-tool.d.ts
 //   systemExecutable -> dist/system-tool.d.ts
+// ==== @byok-sdk/core dist/approval.d.ts ====
+import type { Attempt } from './attempt.js';
+export declare const MAX_SETTLED_APPROVAL_HISTORY = 128;
+export type ApprovalVerdict = {
+    readonly decision: 'approve';
+} | {
+    readonly decision: 'reject';
+    readonly reason?: string;
+};
+export type HeadApproval = {
+    readonly state: 'idle';
+} | {
+    readonly state: 'waiting';
+    readonly approvalId: string;
+} | {
+    readonly state: 'decided';
+    readonly approvalId: string;
+    readonly verdict: ApprovalVerdict;
+} | {
+    readonly state: 'resolved';
+    readonly approvalId: string;
+    readonly verdict: ApprovalVerdict;
+} | {
+    readonly state: 'closed';
+};
+export declare const IDLE_HEAD_APPROVAL: HeadApproval;
+export type ApprovalCommand = {
+    readonly type: 'await';
+    readonly approvalId: string;
+} | {
+    readonly type: 'decide';
+    readonly approvalId: string;
+    readonly verdict: ApprovalVerdict;
+} | {
+    readonly type: 'resolve_local';
+    readonly approvalId: string;
+    readonly verdict: ApprovalVerdict;
+} | {
+    readonly type: 'close';
+};
+export type ApprovalRefusal = 'AttemptNotRunning' | 'AttemptClosed' | 'AttemptNotClosing' | 'AlreadyWaiting' | 'NotWaiting' | 'Conflict' | 'Closed';
+export type ApprovalDecision = {
+    readonly decision: 'commit';
+    readonly next: HeadApproval;
+    readonly sendVerdict: boolean;
+} | {
+    readonly decision: 'replay';
+} | {
+    readonly decision: 'refuse';
+    readonly refusal: ApprovalRefusal;
+};
+export declare function headApprovalWaitingId(state: HeadApproval): string | undefined;
+export declare function isHeadApprovalClosed(state: HeadApproval): boolean;
+export declare function sameApprovalVerdictDecision(left: ApprovalVerdict, right: ApprovalVerdict): boolean;
+export declare function shouldCloseHeadApproval(attempt: Attempt): boolean;
+export declare function decideHeadApproval(attempt: Attempt, state: HeadApproval, command: ApprovalCommand): ApprovalDecision;
+export declare function decideHeadApprovalWithHistory(attempt: Attempt, state: HeadApproval, settled: readonly string[], command: ApprovalCommand): ApprovalDecision;
+export declare function rememberSettledApproval(history: readonly string[], previous: HeadApproval, next: HeadApproval): readonly string[];
 // ==== @byok-sdk/core dist/attempt.d.ts ====
 export declare const ATTEMPT_MAX_COMMITS = 4;
 export type AttemptReport = {
@@ -629,7 +701,6 @@ export interface ObjectManifestEntry {
     readonly tenantId: TenantId;
     readonly hash: ContentHash;
     readonly byteSize: bigint;
-    readonly contentType: string;
     readonly state: ObjectState;
     readonly refCount: number;
     readonly createdAt: string;
@@ -641,22 +712,22 @@ export interface ObjectReference {
     readonly hash: ContentHash;
     readonly refKind: string;
     readonly refId: string;
+    readonly contentType?: string;
     readonly createdAt: string;
 }
 export interface ObjectManifestInput {
     readonly hash: ContentHash;
     readonly byteSize: bigint;
-    readonly contentType: string;
 }
 export interface ObjectCommitInput {
     readonly hash: ContentHash;
     readonly observedByteSize: bigint;
-    readonly observedContentType: string;
 }
 export interface ObjectReferenceInput {
     readonly hash: ContentHash;
     readonly refKind: string;
     readonly refId: string;
+    readonly contentType?: string;
 }
 export interface ObjectListQuery {
     readonly state?: ObjectState;
@@ -1475,6 +1546,8 @@ export type { CoreErrorCode } from './errors.js';
 export { assertCanonicalTimestamp, isCanonicalTimestamp, } from './time.js';
 export { ATTEMPT_MAX_COMMITS, attemptAdmitsCalls, attemptAdmitsOutput, attemptOutcome, decideAttempt, offerAttempt, } from './attempt.js';
 export type { Attempt, AttemptAdmission, AttemptClosing, AttemptCommand, AttemptDecision, AttemptMessage, AttemptOutcome, AttemptPhase, AttemptRefusal, AttemptReport, AttemptSettlement, } from './attempt.js';
+export { IDLE_HEAD_APPROVAL, MAX_SETTLED_APPROVAL_HISTORY, decideHeadApproval, decideHeadApprovalWithHistory, headApprovalWaitingId, isHeadApprovalClosed, rememberSettledApproval, shouldCloseHeadApproval, sameApprovalVerdictDecision, } from './approval.js';
+export type { ApprovalCommand, ApprovalDecision, ApprovalRefusal, ApprovalVerdict, HeadApproval, } from './approval.js';
 export { MAILBOX_STREAM_CLOSE_CAUSES, MailboxStreamClosedError, } from './mailbox.js';
 export type { MailboxAdmission, MailboxAdvanceCursorInput, MailboxAppendInput, MailboxBody, MailboxCursorState, MailboxMessage, MailboxMessageState, MailboxPage, MailboxReadQuery, MailboxRecordDeliveryInput, MailboxCloseStreamInput, MailboxCollectExpiredInput, MailboxExpirePendingInput, MailboxReopenStreamInput, MailboxStreamCloseCause, MailboxStore, MailboxUsage, } from './mailbox.js';
 export { BOARD_STATUSES, isLegalBoardTransition, } from './board.js';
@@ -1853,7 +1926,7 @@ export interface StorageReservationInput {
 export interface StorageFinalizeInput {
     readonly reservationId: string;
     readonly observedByteSize: bigint;
-    readonly observedContentType: string;
+    readonly observedContentType?: string;
 }
 export interface StorageFinalizeResult {
     readonly reservation: StorageReservation;

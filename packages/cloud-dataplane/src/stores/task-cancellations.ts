@@ -11,6 +11,7 @@ import {
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';
+import { closeHeadApprovalInTx } from './approvals.js';
 import {
   OUTBOX_COLUMNS,
   type OutboxRow,
@@ -121,6 +122,7 @@ export class PostgresTaskCancellationStore implements TaskCancellationStore {
         RETURNING ${TASK_SELECT_COLUMNS}`,
         [tenant, input.taskId, now, input.reason ?? null, messageId, decided.status],
       );
+      await closeHeadApprovalInTx(client, tenant, input.taskId);
       await client.query('COMMIT');
       return {
         attempt: taskRowToAttempt(updated.rows[0]!),

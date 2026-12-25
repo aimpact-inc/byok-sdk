@@ -7,7 +7,7 @@ import type {
   TaskArchiveWork,
 } from '@byok-sdk/cloud';
 import type { DatabaseSync } from 'node:sqlite';
-import { removeActivityContent } from './activity.js';
+import { closeHeadApprovalInTx } from './approvals.js';
 import { envelopeTaskId } from './task-retirement.js';
 
 const TERMINAL_STATUSES: ReadonlySet<string> = new Set(['complete', 'failed', 'cancelled']);
@@ -128,11 +128,8 @@ export class SqliteTaskArchiveStore implements TaskArchiveStore {
       }
 
       // The process-local draft row goes in `settle`: a rollback here could not restore it.
-      const ephemeralRowsDeleted = removeActivityContent(db, tenant, taskId) + Number(
-        // The closed row stays as the fence; only its observations go.
-        db.prepare("UPDATE approval_timeline_tail SET entries_json = '[]' WHERE tenant_id = ? AND task_id = ? AND entries_json <> '[]'")
-          .run(tenant, taskId).changes,
-      );
+      // Head approval is already closed atomically on terminal/cancel; ensure any residual row is closed with no plaintext request.
+      const ephemeralRowsDeleted = closeHeadApprovalInTx(db, tenant, taskId);
 
       let referencesReleased = 0;
       for (const { refKind, refId } of input.releaseObjectReferences) {

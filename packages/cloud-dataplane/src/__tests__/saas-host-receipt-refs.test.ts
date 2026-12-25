@@ -86,8 +86,8 @@ async function openSubstrate(tenants: readonly TenantId[]): Promise<Substrate> {
 
 /** A committed manifest row: the state a device upload leaves behind. */
 async function committedArtifact(substrate: Substrate, tenant: TenantId, hash = randomHash()): Promise<BlobRef> {
-  await substrate.core.objects.putManifest(tenant, { hash, byteSize: 16n, contentType: ARTIFACT_TYPE });
-  await substrate.core.objects.commit(tenant, { hash, observedByteSize: 16n, observedContentType: ARTIFACT_TYPE });
+  await substrate.core.objects.putManifest(tenant, { hash, byteSize: 16n });
+  await substrate.core.objects.commit(tenant, { hash, observedByteSize: 16n });
   return { blobId: `blob-${hash.slice(7, 15)}`, contentHash: hash, size: 16, contentType: ARTIFACT_TYPE };
 }
 
@@ -292,7 +292,9 @@ describe.skipIf(SKIP_DATAPLANE)(`SaaS Host terminal receipt and object reference
         // The loser's own offloaded body is committed but unpinned: an orphan for GC, never a pin.
         const pinnedBodies = await pool.query<{ hash: string }>(
           `SELECT m.hash FROM object_manifest m
-            WHERE m.tenant_id = $1 AND m.content_type = 'application/json' AND m.ref_count <> 0
+            WHERE m.tenant_id = $1 AND m.ref_count <> 0
+              AND NOT EXISTS (SELECT 1 FROM object_reference ref
+                               WHERE ref.tenant_id = m.tenant_id AND ref.hash = m.hash AND ref.ref_kind = 'saas_host_artifact')
               AND NOT EXISTS (SELECT 1 FROM saas_host_execution_receipt r
                                WHERE r.tenant_id = m.tenant_id AND r.result_object_hash = m.hash)`,
           [TENANT],
@@ -377,7 +379,7 @@ describe.skipIf(SKIP_DATAPLANE)(`SaaS Host terminal receipt and object reference
       const gone = await committedArtifact(substrate, TENANT);
       const missing = randomHash();
       const pending = randomHash();
-      await substrate.core.objects.putManifest(TENANT, { hash: pending, byteSize: 16n, contentType: ARTIFACT_TYPE });
+      await substrate.core.objects.putManifest(TENANT, { hash: pending, byteSize: 16n });
       const missingRef: BlobRef = { ...live, blobId: 'blob-missing', contentHash: missing };
       const pendingRef: BlobRef = { ...live, blobId: 'blob-pending', contentHash: pending };
       const terminal = receipt(TENANT, 'task-legacy', { artifacts: [live, gone, missingRef, pendingRef] });

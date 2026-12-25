@@ -112,12 +112,10 @@ export function runTenantIsolationConformance(factory: CoreCompositionFactory): 
         await stores.objects.putManifest(TENANT_A, {
           hash,
           byteSize: 16n,
-          contentType: 'application/json',
         });
         await stores.objects.commit(TENANT_A, {
           hash,
           observedByteSize: 16n,
-          observedContentType: 'application/json',
         });
 
         // Same bytes, different tenant: a separate manifest row, never a shared one.
@@ -126,7 +124,6 @@ export function runTenantIsolationConformance(factory: CoreCompositionFactory): 
         const foreign = await stores.objects.putManifest(TENANT_B, {
           hash,
           byteSize: 16n,
-          contentType: 'application/json',
         });
         expect(foreign.state).toBe('pending');
       });

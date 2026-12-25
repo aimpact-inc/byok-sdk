@@ -7,6 +7,7 @@ import {
 } from '@byok-sdk/cloud';
 import type { MailboxStreamCloseCause, TenantId } from '@byok-sdk/core';
 import type { DatabaseSync } from 'node:sqlite';
+import { closeHeadApprovalInTx } from './approvals.js';
 import { readTask, readTerminalReceiptBody } from './task-attempts.js';
 
 /**
@@ -79,10 +80,11 @@ function retireAttemptIfOpen(
   );
   if (decided.decision !== 'commit') return false;
   db.prepare(
-    `UPDATE task_attempt SET status = ?, terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
+    `UPDATE task_attempt SET status = ?, terminal_cause = ?, settlement_kind = ?, terminal_at = COALESCE(terminal_at, ?),
        archive_after = COALESCE(archive_after, terminal_at, ?), updated_at = ?
      WHERE tenant_id = ? AND task_id = ?`,
-  ).run(decided.status, decided.terminalCause, now, now, now, tenant, attempt.taskId);
+  ).run(decided.status, decided.terminalCause, decided.settlementKind, now, now, now, tenant, attempt.taskId);
+  closeHeadApprovalInTx(db, tenant, attempt.taskId);
   return true;
 }
 

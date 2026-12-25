@@ -9,7 +9,6 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { migrate } from '../migrate';
 import { PostgresBoardStore } from '../stores/core/board';
-import { PostgresActivityStore } from '../stores/activity';
 import { createDataplaneScope, SKIP_DATAPLANE } from './support/dataplane';
 
 const DEPLOY_SQL = fileURLToPath(new URL('../../../../deploy/sql', import.meta.url));
@@ -23,7 +22,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres board concurrency and I6', () => {
     await migrate(scope.pool, DEPLOY_SQL);
   });
   // Keep the real 32-connection races while avoiding repeated full-schema DDL.
-  beforeEach(async () => { await scope.pool.query('TRUNCATE board_item, tenant_stream, activity_log_entry, activity_log_head'); });
+  beforeEach(async () => { await scope.pool.query('TRUNCATE board_item, tenant_stream'); });
   afterAll(async () => { await scope?.dispose(); });
 
   it('admits exactly one winner across 100 claims and returns its snapshot to all losers', async () => {
@@ -71,26 +70,5 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres board concurrency and I6', () => {
       'b-1',
       'b-2',
     ]);
-  });
-
-  it('serializes a 100-batch activity burst without loss and allocates contiguous arrival revisions', async () => {
-    const activity = new PostgresActivityStore(scope.pool, createMutableClock());
-    await Promise.all(
-      Array.from({ length: 100 }, (_, index) => activity.append(TENANT_A, {
-        taskId: 'activity-race',
-        sourceEnvelopeId: `envelope-${index + 1}`,
-        batchSeq: index + 1,
-        events: [{ type: 'progress', text: `event-${index + 1}` }],
-        dropped: 0,
-        ttlMs: 60_000,
-        capacity: 100,
-      })),
-    );
-    const tail = await activity.read(TENANT_A, 'activity-race');
-    expect(tail?.entries).toHaveLength(100);
-    expect(tail?.entries.map(entry => entry.revision)).toEqual(Array.from({ length: 100 }, (_, index) => index + 1));
-    expect(tail?.entries.map(entry => entry.sourceEnvelopeId).sort()).toEqual(Array.from({ length: 100 }, (_, index) => `envelope-${index + 1}`).sort());
-    expect(tail?.cursor).toMatchObject({ version: 1, revision: 100 });
-    expect(tail?.dropped).toBe(0);
   });
 });

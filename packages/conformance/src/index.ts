@@ -30,13 +30,7 @@ export type {
   CloudConformancePortName,
   CloudConformanceStores,
 } from './cloud/index';
-export { runActivityConformance } from './cloud/activity';
-export type { ActivityCompositionFactory, ActivityCompositionHandle } from './cloud/activity';
-export { runApprovalTimelineConformance } from './cloud/approval-timeline';
-export type {
-  ApprovalTimelineCompositionFactory,
-  ApprovalTimelineCompositionHandle,
-} from './cloud/approval-timeline';
+export { runHeadApprovalConformance } from './cloud/head-approval';
 export { runDeviceAssertionReplayConformance } from './device-assertion-replay';
 export type {
   DeviceAssertionReplayCompositionFactory,

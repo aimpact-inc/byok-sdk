@@ -893,7 +893,7 @@ export class PostgresSaasHostStore implements SaasHostStore {
 
     const existing = await plane.objects.get(tenant, hash);
     if (existing?.state === 'committed') {
-      if (existing.byteSize !== byteSize || existing.contentType !== RECEIPT_CONTENT_TYPE) {
+      if (existing.byteSize !== byteSize) {
         throw new ByokCoreError(
           'storage_integrity_mismatch',
           `Committed object ${hash} disagrees with SaaS Host receipt shape.`,
@@ -920,7 +920,7 @@ export class PostgresSaasHostStore implements SaasHostStore {
         await plane.quota.abortReservation(tenant, reservation.reservationId).catch(() => {});
         if (isCoreError(error, 'object_state_invalid')) {
           const raced = await plane.objects.get(tenant, hash);
-          if (raced?.state === 'committed' && raced.byteSize === byteSize && raced.contentType === RECEIPT_CONTENT_TYPE) {
+          if (raced?.state === 'committed' && raced.byteSize === byteSize) {
             return hash;
           }
         }
@@ -989,10 +989,19 @@ export class PostgresSaasHostStore implements SaasHostStore {
     bodyHash: ContentHash | null,
     result: StoredReceiptResult | undefined,
   ): Promise<void> {
-    const refs: { hash: ContentHash; refKind: string; refId: string }[] = [];
-    if (bodyHash !== null) refs.push({ hash: bodyHash, refKind: RECEIPT_REF_KIND, refId: taskId });
+    const refs: { hash: ContentHash; refKind: string; refId: string; contentType?: string }[] = [];
+    if (bodyHash !== null) {
+      refs.push({ hash: bodyHash, refKind: RECEIPT_REF_KIND, refId: taskId, contentType: RECEIPT_CONTENT_TYPE });
+    }
     for (const ref of result?.artifactRefs ?? []) {
-      if (isContentHash(ref.contentHash)) refs.push({ hash: ref.contentHash, refKind: ARTIFACT_REF_KIND, refId: taskId });
+      if (isContentHash(ref.contentHash)) {
+        refs.push({
+          hash: ref.contentHash,
+          refKind: ARTIFACT_REF_KIND,
+          refId: taskId,
+          ...(ref.contentType === undefined ? {} : { contentType: ref.contentType }),
+        });
+      }
     }
     if (refs.length === 0) return;
     const outcomes = await pinReferencesInTransaction(client, tenant, refs, this.#now());

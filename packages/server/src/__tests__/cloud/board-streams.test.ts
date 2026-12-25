@@ -133,8 +133,8 @@ describe('board coordination surface', () => {
     })).status).toBe('done');
   });
 
-  it('stores envelope progress and refuses direct activity writes without changing history', async () => {
-    const harness = createHarness({ activityCapacity: 2 });
+  it('accepts envelope progress and refuses direct activity writes', async () => {
+    const harness = createHarness();
     const device = await harness.pairDevice(TENANT_A);
     await createBoardFixture(harness, 'projected');
     await grantAgentHome(harness, TENANT_A, device.deviceId);
@@ -168,16 +168,6 @@ describe('board coordination surface', () => {
     expect((await harness.core.board.list(TENANT_A, { afterSeq: 0 })).items[0]!.status).toBe(
       'in_review',
     );
-    const activity = await harness.cloud.readActivity(TENANT_A, 'projected');
-    expect(activity?.entries).toHaveLength(1);
-    expect(activity?.dropped).toBe(0);
-    expect(activity?.entries[0]).toMatchObject({
-      kind: 'progress', sourceEnvelopeId: progress.id, batchSeq: 1, revision: 1,
-      events: [{ type: 'progress', text: 'one' }, { type: 'progress', text: 'two' }, { type: 'turn_end' }],
-    });
-    expect(activity?.cursor).toMatchObject({ version: 1, revision: 1 });
-
-    const append = vi.spyOn(harness.stores.activity, 'append');
     for (const taskId of ['projected', 'unknown-task']) {
       const response = await harness.request('/byok/activity',
         jsonInit(device, {
@@ -190,9 +180,6 @@ describe('board coordination surface', () => {
       );
       expect(response.status).toBe(404);
     }
-    expect(append).not.toHaveBeenCalled();
-    expect(await harness.cloud.readActivity(TENANT_A, 'projected')).toEqual(activity);
-    expect(await harness.cloud.readActivity(TENANT_A, 'unknown-task')).toBeUndefined();
   });
 
   it('bounds producer labels and presence cadence/detail', async () => {

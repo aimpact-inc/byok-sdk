@@ -110,9 +110,11 @@ export interface StorageReservationInput {
 }
 
 /**
- * Finalize payload. Size/type are what the composition observed on the object
- * store, not what the client promised — disagreement is
- * `storage_integrity_mismatch`.
+ * Finalize payload. `observedByteSize` is what the composition observed on the
+ * object store, not what the client promised — disagreement is
+ * `storage_integrity_mismatch`. `observedContentType`, when supplied, is checked
+ * against the reservation's declared type for wire-v9 upload parity while
+ * `object_manifest` itself stays content-type agnostic (reference-side).
  *
  * Hash identity stays on the reservation as the authenticated daemon's
  * declaration (ADR-024). Object-store HEAD does not independently observe a
@@ -122,7 +124,7 @@ export interface StorageReservationInput {
 export interface StorageFinalizeInput {
   readonly reservationId: string;
   readonly observedByteSize: bigint;
-  readonly observedContentType: string;
+  readonly observedContentType?: string;
 }
 
 export interface StorageFinalizeResult {

@@ -8,6 +8,7 @@ import {
   type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
+import { closeHeadApprovalInTx } from './approvals.js';
 import type { SqliteCoordinator } from './coordinator.js';
 import { appendMailbox, mailboxMessage, type MailboxQuota, type MailboxRow } from './mailbox.js';
 import { readTask, readTerminalReceiptBody } from './task-attempts.js';
@@ -65,6 +66,7 @@ export class SqliteTaskCancellationStore implements TaskCancellationStore {
            cancellation_requested_at = ?, cancellation_reason = ?, cancellation_message_id = ?, updated_at = ?
          WHERE tenant_id = ? AND task_id = ?`,
       ).run(decided.status, requestedAt, input.reason ?? null, input.proposedMessageId, requestedAt, tenant, input.taskId);
+      closeHeadApprovalInTx(db, tenant, input.taskId);
       return { attempt: readTask(db, tenant, input.taskId)!, message };
     });
   }

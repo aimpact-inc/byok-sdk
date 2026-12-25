@@ -4,6 +4,8 @@
  * `composeDomains`, so neither domain imports the other. Before a side is bound its read answers empty.
  */
 
+import type { TodoProgress } from './activity/cards.ts';
+
 /** The Bot and Turn a server task runs for. `turnId` is absent for a task K8 runs for no Turn of the Bot. */
 export interface TaskOwner {
   readonly botId: string;
@@ -49,9 +51,11 @@ export class TaskLinks {
   #owners: (taskIds: Iterable<string>) => ReadonlyMap<string, TaskOwner> = () => new Map();
   #approvals: () => Promise<PendingApprovals> = async () => NO_APPROVALS;
   #approvalResolved: (decision: ResolvedToolApproval) => void = () => {};
+  #todoProgress: (taskId: string) => TodoProgress | undefined = () => undefined;
   #ownersBound = false;
   #approvalsBound = false;
   #approvalResolvedBound = false;
+  #todoProgressBound = false;
 
   /** The k8 domain: the owner of each requested task id from K8's live intents or persisted Turn records. */
   bindOwners(owners: (taskIds: Iterable<string>) => ReadonlyMap<string, TaskOwner>): void {
@@ -74,12 +78,23 @@ export class TaskLinks {
     this.#approvalResolved = handler;
   }
 
+  /** The activity domain: live in-process todo progress for tracked tasks. */
+  bindTodoProgress(reader: (taskId: string) => TodoProgress | undefined): void {
+    if (this.#todoProgressBound) throw new Error('Task todo progress is already bound');
+    this.#todoProgressBound = true;
+    this.#todoProgress = reader;
+  }
+
   owners(taskIds: Iterable<string>): ReadonlyMap<string, TaskOwner> {
     return this.#owners(taskIds);
   }
 
   approvals(): Promise<PendingApprovals> {
     return this.#approvals();
+  }
+
+  todoProgress(taskId: string): TodoProgress | undefined {
+    return this.#todoProgress(taskId);
   }
 
   noteApprovalResolved(decision: ResolvedToolApproval): void {
