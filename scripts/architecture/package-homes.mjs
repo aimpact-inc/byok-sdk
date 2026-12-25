@@ -9,11 +9,11 @@ export const homes = {
     entry: ['index.ts'],
     kernel: ['errors.ts', 'principals.ts', 'retention.ts', 'tenant.ts', 'time.ts'],
     wire: [
-      'agent-memory-intent.ts', 'attestation.ts', 'capabilities.ts', 'crypto.ts', 'device-assertion.ts', 'direct-channel/', 'hpke.ts',
+      'attestation.ts', 'capabilities.ts', 'crypto.ts', 'device-assertion.ts', 'direct-channel/', 'hpke.ts',
       'pairing.ts', 'sealed-payload/', 'sealed-provider-secret.ts', 'total-parse.ts', 'webcrypto.ts',
     ],
     store: [
-      'blob.ts', 'board.ts', 'in-memory/', 'mailbox.ts', 'ports-contract.ts', 'presence.ts', 'quota.ts', 'skill-pack.ts', 'sqlite-node.ts',
+      'blob.ts', 'board.ts', 'in-memory/', 'local-skill.ts', 'mailbox.ts', 'ports-contract.ts', 'presence.ts', 'quota.ts', 'sqlite-node.ts',
       'store-compatibility.ts', 'stores.ts', 'truth.ts',
     ],
     runtime: ['provider-model.ts'],
@@ -23,7 +23,7 @@ export const homes = {
     entry: ['index.ts'],
     kernel: ['task-state.ts'],
     wire: [
-      'agent-egress.ts', 'agent-event.ts', 'agent-home-projection.ts', 'agent-memory-intent.ts', 'agent-memory-projection.ts',
+      'agent-egress.ts', 'agent-event.ts', 'agent-home-projection.ts',
       'agent-memory.ts', 'base64url.ts', 'blob.ts', 'bot-turn-outcome-contract.ts', 'bot-turn-outcome.ts', 'capability-constants.ts',
       'codec.ts', 'constants.ts', 'e2ee-member.ts', 'envelope.ts', 'errors.ts', 'failure-reason.ts', 'host-offer-input.ts', 'http-api.ts',
       'input-preparation.ts', 'messages-agent.ts', 'messages-common.ts', 'messages-conn.ts', 'messages-task-lifecycle.ts',
@@ -44,9 +44,9 @@ export const homes = {
     ],
     worker: ['bin/', 'pi-provider-launcher-core.ts', 'pi-provider-projection.ts'],
     device: [
-      'anthropic-client.ts', 'canonical-base64url.ts', 'credential-namespace.ts', 'custody.ts', 'device-sealing-key.ts', 'headers.ts',
+      'anthropic-client.ts', 'credential-namespace.ts', 'custody.ts', 'headers.ts',
       'http.ts', 'openai-client.ts', 'profile-store.ts', 'provider-credential-store.ts', 'provider-key-check.ts',
-      'provider-secret-recovery.ts', 'registry.ts', 'sealed-provisioning.ts', 'sqlite-profile-store.ts', 'sqlite-support.ts',
+      'provider-secret-recovery.ts', 'registry.ts', 'sqlite-profile-store.ts', 'sqlite-support.ts',
       'store-compatibility.ts', 'url.ts',
     ],
     product: [
@@ -67,8 +67,9 @@ export const homes = {
       'file-scope-types.ts', 'input-preparation.ts', 'mcp/authority-error.ts', 'mcp/event-identity.ts', 'mcp/observation.ts',
       'mcp/projection.ts', 'native-interactions.ts', 'runtime-detection.ts', 'runtime-failure.ts', 'runtime-unavailable.ts',
       'runtime-version-policy.ts', 'runtime/compare-runtime-semver.d.ts', 'runtime/compare-runtime-semver.js',
-      'runtime/runtime-reader-types.ts', 'sdk-reserved-mcp.ts', 'service-environment-unavailable.ts', 'testing/stub-runtime-descriptor.ts',
-      'tool-authorization.ts', 'types.ts', 'util/compare-code-units.ts', 'util/plain-data.ts', 'util/rpc-frame.ts',
+      'runtime/runtime-reader-types.ts', 'sdk-reserved-mcp.ts', 'service-environment-unavailable.ts', 'steer-not-delivered.ts',
+      'testing/stub-runtime-descriptor.ts', 'tool-authorization.ts', 'types.ts', 'util/compare-code-units.ts', 'util/plain-data.ts',
+      'util/rpc-frame.ts',
     ],
     platform: [
       'adapters/process-tree.ts', 'adapters/taskkill-pid-set.ts', 'adapters/win32-job-object.ts', 'daemon/device-credential-store.ts',
@@ -96,14 +97,14 @@ export const homes = {
     cli: [
       'bin/agent-message-mcp-server.ts', 'bin/agent-result-mcp-server.ts', 'bin/byok-agent-memory-describe.ts',
       'bin/byok-agent-memory-mcp.ts', 'bin/byok-agent-message-mcp.ts', 'bin/byok-agent-result-mcp.ts', 'bin/byok-agent.ts',
-      'bin/byok-mcp-hub.ts', 'bin/commands/', 'bin/config.ts', 'bin/mcp-hub-runtime.ts', 'bin/official-release.ts',
+      'bin/commands/', 'bin/config.ts', 'bin/official-release.ts',
       'bin/sdk-reserved-helper-runners.ts', 'bin/version.ts', 'diagnostics/', 'lifecycle/', 'sdk-hosting.ts', 'service-payload-manifest.ts',
     ],
   },
   cloud: {
     entry: ['index.ts'],
     store: [
-      'activity.ts', 'agent-memory-projection.ts', 'agent-message-draft.ts', 'agent-reliability.ts', 'approval-control.ts',
+      'activity.ts', 'agent-message-draft.ts', 'agent-reliability.ts', 'approval-control.ts',
       'approval-timeline.ts', 'blob-reservation.ts', 'coordination.ts', 'crypto/', 'e2ee-member.ts', 'errors.ts', 'mailbox-wake.ts',
       'maintenance.ts', 'receipt-retention.ts', 'sealed-comparison.ts', 'stores/', 'task-archive.ts', 'task-events-wake.ts',
       'task-redaction.ts', 'tenant-stores.ts', 'truth/',
