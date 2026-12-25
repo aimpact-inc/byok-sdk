@@ -7,7 +7,7 @@ import { inactive } from './team.js';
 export type QuestionState = TurnsState & {
   readonly questions: Readonly<Record<string, Question>>;
   readonly team: {
-    readonly bots: Readonly<Record<string, { readonly archived: boolean; readonly participation?: 'suspended' }>>;
+    readonly bots: Readonly<Record<string, { readonly archived: boolean; readonly participation?: 'suspended'; readonly stoppedAt?: number }>>;
   };
 };
 
@@ -20,7 +20,11 @@ function expirableQuestion(
   if (question.answer !== undefined || question.closed || question.expiresAt === undefined) return undefined;
   const origin = state.turns[question.turnId]!;
   if (state.threads[origin.threadId]!.state !== 'open') return undefined;
-  if (inactive(state.team.bots[origin.botId])) return undefined;
+  const bot = state.team.bots[origin.botId];
+  if (inactive(bot)) return undefined;
+  // Settled #14: pre-stop questions never auto-expire to default even after Bot resumes.
+  const askedAt = question.createdAt ?? (question.expiresAt - (question.value as SingleChoiceAsk).expires!.minutes * 60_000);
+  if (bot?.stoppedAt !== undefined && askedAt <= bot.stoppedAt) return undefined;
   return {
     botId: origin.botId,
     threadId: origin.threadId,
@@ -49,15 +53,20 @@ export function recordQuestionAnswer(
   question.answeredBy = answeredBy;
   question.answeredAt = now;
   const turnId = hash(['answer', question.id]);
+  const root = answeredBy === 'owner' ? turnId : origin.root;
   addTurn(state, {
     id: turnId,
-    root: answeredBy === 'owner' ? turnId : origin.root,
+    root,
     source: 'answer',
     request: JSON.stringify({ question: question.value, answer, answeredBy }),
     botId: origin.botId,
     threadId: origin.threadId,
     authority: answeredBy === 'owner' ? 'owner' : origin.authority ?? 'bot',
   });
+  // Settled #15: owner answers on a main-dispatched root keep `ofMain = true` so subsequent work still reports back to main.
+  if (answeredBy === 'owner' && state.budgets[origin.root]?.ofMain === true && state.budgets[root]) {
+    state.budgets[root]!.ofMain = true;
+  }
   publish(`question:${question.id}:answered`, json(question));
   return true;
 }

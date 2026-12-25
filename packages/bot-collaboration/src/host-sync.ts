@@ -20,12 +20,12 @@ import {
   type ThreadStatus,
 } from './rules/threads.js';
 import { autoCloseIdleThreads, recordThreadSession, settleThreadCleanups } from './rules/thread-actions.js';
-import { consumeRootReports, defaultReportSummary, flushThreadReports, latestThreadReport, recordThreadTurnReport } from './rules/mailbox.js';
+import { consumeRootReports, defaultReportSummary, flushThreadReports, latestThreadReport, recordThreadTurnReport, renderThreadReportSummary } from './rules/mailbox.js';
 import { threadFacts } from './thread-status.js';
 import { backgroundThread, contextTurns, type CheckedOffer, type ContextTurn } from './schema.js';
 import { intentRows } from './intents.js';
 import { rootBudgetExhausted, type RootBudgetPolicy } from './rules/budget.js';
-import { collaborationDue, reportCardDecisions } from './rules/commands.js';
+import { collaborationDue } from './rules/commands.js';
 import { supersedeWaitingRoutine, syncTurnInLedger, terminalFailure } from './commit.js';
 import { botRoutines } from './routines.js';
 import { dreamReads, reconcileDreamRoutines, syncDreams, type DreamPolicy } from './dream.js';
@@ -298,7 +298,7 @@ export function syncCollaborationLedger(
       meta[thread.id] = {
         status: status.status,
         ...(status.reason === undefined ? {} : { reason: status.reason }),
-        ...(latestReport === undefined ? {} : { latestReportSummary: latestReport.summary }),
+        ...(latestReport === undefined ? {} : { latestReportSummary: renderThreadReportSummary(state, latestReport) }),
       };
     }
     return meta;
@@ -359,7 +359,6 @@ export function syncCollaborationLedger(
     history: injected?.dreams,
     historyMode: !!ctx.options.history,
   });
-  reportCardDecisions(state, emit);
   // ADR-057 D6 & D10 R9: record immutable executor reports for newly concluded executor Turns, and emit IM needs_you notices.
   for (const turn of Object.values(state.turns)) {
     if (turn.threadId === undefined || isMainThread(state, turn.botId, turn.threadId)) continue;

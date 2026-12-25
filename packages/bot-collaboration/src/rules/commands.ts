@@ -6,11 +6,20 @@ import { sealBatchForCancel, validateInputImages, type InputFields } from './coa
 import { releaseRootBudget } from './budget.js';
 import { applyTurnOutcome, type OutcomePorts, type OutcomeState } from './outcome.js';
 import { acceptMessage, type MessageDisposition, type MessageFields } from './message.js';
-import { cancelCardRun, expireCard } from './cards.js';
+import { cancelCardRun, expireCard, recordCardResultTurn, settleCardCall } from './cards.js';
 import { questionDue, recordQuestionAnswer } from './questions.js';
+import {
+  allowStoredStandingRule,
+  NO_ACCOUNT_TARGET,
+  PROPOSE_RULE_ACTION,
+  revokeStoredStandingRule,
+  type ProposeRuleDraft,
+  type StandingRuleScope,
+  type StandingRuleTarget,
+} from './standing-rules.js';
 import type { Autonomy } from './autonomy.js';
 import { mainThreadId, openThreadOf, ThreadError, type ThreadProviderFallback } from './threads.js';
-import { applyThreadReview, closeThread, markThreadViewed, openOwnerThread, ownerForward, renameThread, reopenThread } from './thread-actions.js';
+import { applyThreadReview, clearMainThreadContext, closeThread, markThreadViewed, openOwnerThread, ownerForward, renameThread, reopenThread } from './thread-actions.js';
 import type { MessageRef } from './turn.js';
 import { commit, revisionOf, type CommandRecord, type CommitRequest, type CommitResult, type CommitState, type Disposition, type OutboxIntent } from './commit.js';
 
@@ -22,7 +31,7 @@ export { DEVICE_NOT_BOUND, DEVICE_SWITCHING, OFFER_WAIT_MS, SEALED_ROUTINE_AGENT
   type FreezeExecution, type SealedRoutineTemplate, type SyncBot, type SyncFacts, type SyncOptions, type SyncRefusal, type SyncState, type SyncStep } from './sync.js';
 export { collaborationDue } from './due.js';
 export { compactVeto, type CompactFacts, type CompactState } from './compaction.js';
-export { cancelCardRun, cardCallDue, cardRunning, CONNECTOR_OUTCOME_UNKNOWN, endCardRun, expireCardRuns, expireCards, reportCardDecisions, settleCardCall, settleCardRun,
+export { cancelCardRun, cardCallDue, cardRunning, CONNECTOR_OUTCOME_UNKNOWN, endCardRun, expireCardRuns, expireCards, expireUnknownCards, recordCardLaterOutcome, recordCardResultTurn, settleCardCall, settleCardRun,
   startCardRun } from './cards.js';
 export { expireQuestions, questionDue, recordQuestionAnswer } from './questions.js';
 
@@ -37,7 +46,14 @@ export type KeyedCommand =
   /** A received IM message that the Host classified (docs/host-im-adapter.md §3). `key` is its inbound key. */
   | { kind: 'receive'; inbound: 'owner_input'; key: string; botId: string; request: string; sender: string }
   | { kind: 'answer'; questionId: string; answer: string }
-  | { kind: 'decide'; cardId: string; decision: 'confirmed' | 'rejected' }
+  | {
+      kind: 'decide';
+      cardId: string;
+      decision: 'confirmed' | 'rejected';
+      /** Improvement #15: single-commit ApproveAlways writes card confirmation + Rule row atomically! */
+      always?: boolean;
+      owner?: string;
+    }
   /** K4 callback: the outcome document of a success terminal. `turnId` is the intent key. */
   | { kind: 'outcome'; turnId: string; taskId: string; document: Json }
   /** K4 callback: the first acceptance of an Agent message. */
@@ -49,10 +65,10 @@ export type KeyedCommand =
   /** ADR-057 D7: an owner thread of `botId` and its first Turn. `requestId` is the idempotency key. */
   | { kind: 'open_thread'; botId: string; requestId: string; title: string; provider?: string }
   /**
-   * ADR-057 D4b: an owner forward of `ref` to `threadId` of `botId`. A Bot reply is not stored, so `body` carries it and the
-   * rules check it against the reply's `contentHash`.
+   * ADR-057 D4b + Improvement #17: owner forward of `ref` to `threadId` of `botId`, optionally keyed by `requestId`
+   * so repeated forwards with a new note create new Turns instead of silently dropping the note.
    */
-  | { kind: 'forward'; ref: MessageRef; botId: string; threadId: string; note?: string; body?: string };
+  | { kind: 'forward'; ref: MessageRef; botId: string; threadId: string; note?: string; body?: string; requestId?: string };
 /** The same shape as the channel `Conversation`. */
 export interface Conversation { kind: 'direct' | 'group'; id: string }
 /**
@@ -80,8 +96,13 @@ export type KeylessCommand =
   | { kind: 'review_thread'; threadId: string; viewer: string; endSeq: number; action: 'close' | 'park' | 'later' | 'resume' }
   /** ADR-057 D9 / D11: renames a non-`main` thread. */
   | { kind: 'rename_thread'; threadId: string; title: string }
-  /** ADR-057 D6: `viewer`'s last viewed position of the thread becomes the current `sequence` value. */
-  | { kind: 'mark_thread_viewed'; threadId: string; viewer: string };
+  /** ADR-057 D6 + Improvement #9: `viewer`'s last viewed position moves up to `turnId` (or current `sequence` when omitted). */
+  | { kind: 'mark_thread_viewed'; threadId: string; viewer: string; turnId?: string }
+  /** Settled #16: clears main-thread context while preserving messages, cards, and side threads. */
+  | { kind: 'clear_context'; threadId: string }
+  /** Standing-rule management directly inside the Bot row store (ADR-0084 + Improvements #14/#15). */
+  | { kind: 'allow_rule'; owner: string; scope: StandingRuleScope; action: string; actionDigest?: string; target?: StandingRuleTarget }
+  | { kind: 'revoke_rule'; ruleId: string };
 export type Command = KeyedCommand | KeylessCommand;
 /** The Bot and home rows that the team commands read and change. */
 interface TeamRows {
@@ -235,7 +256,7 @@ export interface CommandStore {
 const CALLBACKS = new Set<Command['kind']>(['outcome', 'message', 'occurrence']);
 const KEYLESS = new Set<Command['kind']>(['set_main_bot', 'retry_persona', 'persona_ready', 'enable_push_route', 'revoke_push_route',
   'resend_delivery', 'cancel_turn', 'cancel_card', 'end_routine', 'set_autonomy', 'close_thread', 'reopen_thread', 'review_thread',
-  'rename_thread', 'mark_thread_viewed']);
+  'rename_thread', 'mark_thread_viewed', 'clear_context', 'allow_rule', 'revoke_rule']);
 export function isKeyless(command: Command): command is KeylessCommand { return KEYLESS.has(command.kind); }
 /** The fields that decide each command's effect: the fields that the existing identity checks compare. */
 export function commandEvidence(command: KeyedCommand): Json {
@@ -246,7 +267,12 @@ export function commandEvidence(command: KeyedCommand): Json {
       ...(command.images === undefined ? {} : { images: json(command.images) }) };
     case 'receive': return { kind: command.kind, inbound: command.inbound, botId: command.botId, key: command.key, request: command.request };
     case 'answer': return { kind: command.kind, questionId: command.questionId, answer: command.answer };
-    case 'decide': return { kind: command.kind, cardId: command.cardId, decision: command.decision };
+    case 'decide': return {
+      kind: command.kind,
+      cardId: command.cardId,
+      decision: command.decision,
+      ...(command.always ? { always: true } : {}),
+    };
     case 'outcome': return { kind: command.kind, taskId: command.taskId, document: command.document };
     case 'message': return { kind: command.kind, taskId: command.message.taskId, messageId: command.message.payload.messageId,
       contentHash: command.message.payload.contentHash };
@@ -255,7 +281,7 @@ export function commandEvidence(command: KeyedCommand): Json {
     case 'open_thread': return { kind: command.kind, botId: command.botId, requestId: command.requestId, title: command.title,
       ...(command.provider === undefined ? {} : { provider: command.provider }) };
     case 'forward': return { kind: command.kind, ref: { turnId: command.ref.turnId, inputId: command.ref.inputId ?? null }, botId: command.botId,
-      threadId: command.threadId, note: command.note ?? null, body: command.body ?? null };
+      threadId: command.threadId, note: command.note ?? null, body: command.body ?? null, ...(command.requestId === undefined ? {} : { requestId: command.requestId }) };
   }
 }
 /** Keeps the error text of each existing identity check. */
@@ -349,18 +375,51 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       // The Host throws a refused decision after its process pass, so an expiry still commits.
       if (card.state === 'expired') return { outcome: 'refused', reasonCode: 'card_expired', reason: 'Card expired' };
       if (card.state !== 'pending') {
+        if (command.always) return { outcome: 'refused', reasonCode: 'card_decided', reason: `Card already ${card.state}` };
         return card.state === command.decision ? accepted() : { outcome: 'refused', reasonCode: 'card_decided', reason: `Card already ${card.state}` };
       }
-      refuseSuspended(state.team, state.turns[card.turnId]!.botId);
+      const ownerBotId = state.turns[card.turnId]!.botId;
+      refuseSuspended(state.team, ownerBotId);
       card.state = command.decision;
       card.decidedAt = now;
-      if (command.decision === 'confirmed') card.confirmedBy = 'owner';
+      if (command.decision === 'confirmed') {
+        card.confirmedBy = 'owner';
+        const ruleOwner = command.owner ?? 'owner';
+        if (card.action.action === PROPOSE_RULE_ACTION) {
+          if (command.always) throw new Error('Cannot approve_always a propose_rule card');
+          // Improvement #14: single-commit propose_rule writes Rule + Card done + action_result Turn in ONE commit!
+          const draft = card.action.draft as unknown as ProposeRuleDraft;
+          const rule = allowStoredStandingRule(state, {
+            owner: ruleOwner,
+            scope: { scope: 'bot', botId: ownerBotId },
+            action: draft.action,
+            actionDigest: card.actionDigest ?? draft.actionDigest,
+            target: card.target ?? draft.target ?? NO_ACCOUNT_TARGET,
+            now,
+          });
+          settleCardCall(card, { result: { rule } });
+          recordCardResultTurn(state, card, publish);
+        } else if (command.always) {
+          // Improvement #15: single-commit ApproveAlways writes card confirmation + Rule row atomically!
+          allowStoredStandingRule(state, {
+            owner: ruleOwner,
+            scope: { scope: 'bot', botId: ownerBotId },
+            action: card.action.action,
+            actionDigest: card.actionDigest,
+            target: card.target ?? NO_ACCOUNT_TARGET,
+            now,
+          });
+        }
+      } else {
+        // Correction #13: rejecting a card emits its projection AND creates its action_result Turn in ONE commit!
+        recordCardResultTurn(state, card, publish);
+      }
       return accepted();
     }
     case 'cancel_card': {
       const card = state.cards[command.cardId];
       if (!card) throw new Error('Card not found');
-      if (!cancelCardRun(card, ports.now())) throw new Error(`Card ${command.cardId} is not running`);
+      if (!cancelCardRun(card, ports.now(), state, publish)) throw new Error(`Card ${command.cardId} is not running`);
       return accepted();
     }
     case 'outcome':
@@ -443,7 +502,9 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
     case 'forward': {
       activeBot(state.team, command.botId);
       refuseSuspended(state.team, command.botId);
+      const turnId = command.requestId !== undefined ? hash(['forward-request', command.threadId, command.requestId]) : undefined;
       return accepted(ownerForward(state, command.ref, { botId: command.botId, threadId: command.threadId,
+        ...(turnId === undefined ? {} : { turnId }),
         ...(command.note === undefined ? {} : { note: command.note }), ...(command.body === undefined ? {} : { body: { text: command.body, digest: need(ports.contentDigest, command.kind)(command.body) } }) }));
     }
     case 'review_thread':
@@ -463,7 +524,23 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
     case 'rename_thread':
       renameThread(state, command.threadId, command.title);
       return accepted();
-    case 'mark_thread_viewed': return accepted(markThreadViewed(state, command.threadId, command.viewer, ports.now()));
+    case 'mark_thread_viewed': return accepted(markThreadViewed(state, command.threadId, command.viewer, ports.now(), command.turnId));
+    case 'clear_context':
+      clearMainThreadContext(state, command.threadId, ports.now());
+      return accepted();
+    case 'allow_rule': {
+      const rule = allowStoredStandingRule(state, {
+        owner: command.owner,
+        scope: command.scope,
+        action: command.action,
+        ...(command.actionDigest === undefined ? {} : { actionDigest: command.actionDigest }),
+        ...(command.target === undefined ? {} : { target: command.target }),
+        now: ports.now(),
+      });
+      return accepted(rule.id);
+    }
+    case 'revoke_rule':
+      return accepted(revokeStoredStandingRule(state, command.ruleId, ports.now()));
     case 'set_autonomy': {
       if (command.autonomy !== 'observe' && command.autonomy !== 'auto') throw new Error('Invalid autonomy');
       const bot = activeBot(state.team, command.botId);
@@ -520,7 +597,8 @@ function cancelTurn(state: CommandState, turnId: string, ports: CommandPorts, pu
   if (intents.intent(target)) return accepted({ target, admitted: true });
   if (!turn.conclusion) {
     turn.status = 'failed'; turn.conclusion = 'cancelled'; turn.cancelReason = 'cancelled';
-    stampTurnEnded(state, turn, ports.now());
+    // Settled #4: cancelling an unstarted turn does NOT overwrite `thread.last`!
+    stampTurnEnded(state, turn, ports.now(), { unstartedCancel: true });
     releaseRootBudget(state, turn.root, target);
     delete turn.blockedReason;
     publish(`bot-turn:${target}`, json({ owner: turn.botId, ...turn }));

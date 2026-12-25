@@ -45,7 +45,6 @@ it('keeps real outcome refusals private to their originating Bot', async () => {
   const memberRefusal = await host().input('private-member', 'Ask once', { threadId: memberThread });
   fixture.ledger.transaction(s => {
     const budget = stateOf(s.application).budgets[memberRefusal]!;
-    budget.continuation = 4;
     budget.threadContinuations = { [memberThread]: 4 };
   });
   await finish(memberRefusal, { continue_thread: { request: 'continue' } });

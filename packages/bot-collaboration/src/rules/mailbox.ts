@@ -23,19 +23,21 @@ import { addTurn, stampTurnEnded, type Turn, type TurnsState } from './turn.js';
 export const THREAD_REPORT_DEBOUNCE_MS = 3_000;
 export const THREAD_REPORT_SUMMARY_MAX_LENGTH = 300;
 
-/** Immutable report snapshot placed in `main`'s inbox. Independent of Turn retention. */
+/**
+ * Immutable report pointer placed in `main`'s inbox (Correction #19 & Settled #15).
+ * Stores `turnId` and structural status facts only — summary is rendered on read instead of
+ * duplicating turn/reply content in storage!
+ */
 export interface ThreadReport {
   readonly id: string;
   readonly botId: string;
   readonly threadId: string;
   readonly status: ThreadStatusValue;
   readonly reason?: ThreadStatusReason;
-  /** Trimmed snapshot capped at `THREAD_REPORT_SUMMARY_MAX_LENGTH` (300) code points. */
-  readonly summary: string;
   readonly turnId: string;
   /** Source root inherited from `turnId` (ADR-057 D1, D6). */
   readonly root: string;
-  /** Source authority inherited from `turnId` (`bot` < `owner`). */
+  /** Source authority inherited from `turnId` (`outside` < `bot` < `owner`). */
   readonly authority: Authority;
   readonly createdAt: number;
   readonly memoryWarning?: ThreadMemoryWarning;
@@ -90,8 +92,50 @@ export function shouldReportThreadTurn(thread: Pick<Thread, 'origin'>, status: T
   return status.status === 'ready_for_review' || status.status === 'needs_you' || status.memoryWarning !== undefined;
 }
 
+/** Renders a concise summary on read for `report` from its live turn/reply/question/card/status (Correction #19: no duplicated stored summary!). */
+export function renderThreadReportSummary(
+  state: Pick<ThreadsState, 'threads'> & {
+    readonly turns?: Readonly<Record<string, { readonly botId?: string; readonly outcome?: Turn['outcome'] }>>;
+    readonly replies?: Readonly<Record<string, { readonly turnId: string; readonly text?: string }>>;
+    readonly questions?: Readonly<Record<string, { readonly value: { readonly question: string } }>>;
+    readonly cards?: Readonly<Record<string, { readonly action: { readonly summary: string } }>>;
+  },
+  report: ThreadReport,
+): string {
+  const turn = state.turns?.[report.turnId];
+  const outcome = turn?.outcome && typeof turn.outcome === 'object' && !Array.isArray(turn.outcome)
+    ? (turn.outcome as { status_note?: unknown })
+    : undefined;
+  const note = typeof outcome?.status_note === 'string' && outcome.status_note.trim() ? outcome.status_note : undefined;
+  let replyText: string | undefined;
+  if (!note && state.replies) {
+    for (const reply of Object.values(state.replies)) {
+      if (reply.turnId === report.turnId && typeof reply.text === 'string' && reply.text.trim()) {
+        replyText = reply.text;
+        break;
+      }
+    }
+  }
+  const questionText = report.reason?.kind === 'question'
+    ? state.questions?.[report.reason.questionId]?.value.question.trim() || undefined
+    : undefined;
+  const cardText = report.reason?.kind === 'card'
+    ? state.cards?.[report.reason.cardId]?.action.summary.trim() || undefined
+    : undefined;
+  const raw = note ?? replyText ?? questionText ?? cardText ?? defaultReportSummary({
+    threadId: report.threadId,
+    status: report.status,
+    ...(report.reason === undefined ? {} : { reason: report.reason }),
+    ...(report.memoryWarning === undefined ? {} : { memoryWarning: report.memoryWarning }),
+  });
+  return reportSummarySnapshot(raw);
+}
+
 /** Length-framed Request text for a `thread_report` Turn carrying one or more reports of the same root. */
-export function threadReportRequest(state: Pick<ThreadsState, 'threads'>, reports: readonly ThreadReport[]): string {
+export function threadReportRequest(
+  state: Pick<ThreadsState, 'threads'> & { readonly turns?: Readonly<Record<string, Turn>> },
+  reports: readonly ThreadReport[],
+): string {
   return reports.map((report, index) => {
     const title = state.threads[report.threadId]?.title ?? report.threadId;
     return frame(`thread report ${index + 1}`, {
@@ -101,7 +145,7 @@ export function threadReportRequest(state: Pick<ThreadsState, 'threads'>, report
       ...(report.reason === undefined ? {} : { reason: report.reason.kind }),
       turnId: report.turnId,
       ...(report.memoryWarning === undefined ? {} : { memoryWarning: [...report.memoryWarning.paths] }),
-    }, report.summary);
+    }, renderThreadReportSummary(state, report));
   }).join('\n');
 }
 
@@ -144,23 +188,24 @@ export function recordThreadTurnReport(
   state: MailboxTurnState,
   turn: Turn,
   status: ThreadStatus,
-  summary: string,
+  _summary: string,
   now: number,
   hasIntent: (turnId: string) => boolean,
 ): ThreadReport | undefined {
   if (turn.threadId === undefined || turn.conclusion === undefined) return undefined;
   const thread = state.threads[turn.threadId];
   if (!thread || !shouldReportThreadTurn(thread, status)) return undefined;
+  // Settled #15: only report work dispatched from main (`ofMain !== false`), skipping owner direct executor messages & routines.
+  const budget = state.budgets[turn.root];
+  if (budget?.ofMain === false) return undefined;
   const id = hash(['thread-report', turn.id]);
   if (state.mailbox && Object.hasOwn(state.mailbox.reports, id)) return undefined;
-  const snapshot = reportSummarySnapshot(summary.trim() ? summary : defaultReportSummary(status));
   const report: ThreadReport = {
     id,
     botId: turn.botId,
     threadId: turn.threadId,
     status: status.status,
     ...(status.reason === undefined ? {} : { reason: status.reason }),
-    summary: snapshot,
     turnId: turn.id,
     root: turn.root,
     authority: turn.authority ?? 'bot',

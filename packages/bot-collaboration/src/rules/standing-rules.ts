@@ -1,34 +1,163 @@
+import { hash } from '@byok-sdk/server/execution-core/canonical';
 import type { Card } from './turn.js';
 
 /** Reserved card action name for a Bot's `propose_rule` proposal; never auto-confirmed by any standing rule. */
 export const PROPOSE_RULE_ACTION = 'propose_rule';
-/** Run deadline of a confirmed `propose_rule` card (one local Host store write). */
-export const PROPOSE_RULE_RUN_DEADLINE_MS = 15_000;
 
-/** Who confirmed a card: the owner directly, or a Host standing rule matching `(botId, action)`. */
+/** Who confirmed a card: the owner directly, or a Host standing rule matching `(owner, scope, action, actionDigest, target)`. */
 export type CardConfirmer = 'owner' | 'rule';
+
+/** Account target scoping for card approvals and standing rules (Settled #12). */
+export type StandingRuleTarget =
+  | { readonly target: 'no_account' }
+  | { readonly target: 'connection'; readonly id: string; readonly label: string };
+
+export type StandingRuleScope =
+  | { readonly scope: 'bot'; readonly botId: string }
+  | { readonly scope: 'all' };
+
+/**
+ * Standing rule row stored inside the Bot row store (`bot.rule`, ADR-0084 + #3524 Improvements #14/#15 & Settled #8/#9/#12).
+ * Keyed by `(owner, scope, action, actionDigest, account)`. Revoked rows keep `revokedAt` so row revisions never repeat.
+ */
+export interface StoredStandingRule {
+  readonly id: string;
+  readonly owner: string;
+  readonly scope: StandingRuleScope;
+  readonly action: string;
+  readonly actionDigest: string;
+  readonly target: StandingRuleTarget;
+  readonly createdAt: number;
+  readonly changedAt: number;
+  readonly revokedAt?: number;
+}
+
+export interface StandingRulesState {
+  standingRules?: Record<string, StoredStandingRule>;
+}
 
 /**
  * Synchronous Host lookup for standing auto-confirm rules (ADR-0084).
- * Returns the matching rule id when `(botId, action)` is covered by an owner-defined standing rule, or `undefined`.
- * Never called for `propose_rule` cards.
+ * Returns the matching rule id when covered by an owner-defined standing rule, or `undefined`.
+ * Never called for `propose_rule` cards or `'outside'` authority turns.
  */
-export type MatchStandingRule = (botId: string, action: string) => string | undefined;
+export type MatchStandingRule = (
+  botId: string,
+  action: string,
+  actionDigest?: string,
+  target?: StandingRuleTarget,
+) => string | undefined;
 
-/** Draft stored on a `propose_rule` card so the Host connector can add the rule after owner confirmation. */
+/** Draft stored on a `propose_rule` card (applied atomically in the owner's `decide` commit, Improvement #14). */
 export interface ProposeRuleDraft {
   readonly botId: string;
   readonly action: string;
   readonly reason: string;
+  readonly actionDigest?: string;
+  readonly target?: StandingRuleTarget;
+}
+
+export const NO_ACCOUNT_TARGET: StandingRuleTarget = Object.freeze({ target: 'no_account' });
+
+export function defaultActionDigest(action: string): string {
+  return hash(['action-contract', action]);
+}
+
+export function standingRuleKey(
+  owner: string,
+  scope: StandingRuleScope,
+  action: string,
+  actionDigest: string,
+  target: StandingRuleTarget = NO_ACCOUNT_TARGET,
+): string {
+  const scopePart = scope.scope === 'all' ? 'all' : `bot:${scope.botId}`;
+  const accountPart = target.target === 'connection' ? `conn:${target.id}` : 'none';
+  return hash(['standing-rule', owner, scopePart, action, actionDigest, accountPart]);
+}
+
+/** Matches an active standing rule stored in the Bot row store (Settled #8 `actionDigest`, #9 `bot`+`owner`, #12 `target.id`). */
+export function matchStoredStandingRule(
+  state: StandingRulesState,
+  owner: string,
+  botId: string,
+  action: string,
+  actionDigest = defaultActionDigest(action),
+  target: StandingRuleTarget = NO_ACCOUNT_TARGET,
+): StoredStandingRule | undefined {
+  const rules = state.standingRules;
+  if (!rules || action === PROPOSE_RULE_ACTION) return undefined;
+  const botKey = standingRuleKey(owner, { scope: 'bot', botId }, action, actionDigest, target);
+  const botRule = Object.hasOwn(rules, botKey) ? rules[botKey] : undefined;
+  if (botRule && botRule.revokedAt === undefined) return botRule;
+  const allKey = standingRuleKey(owner, { scope: 'all' }, action, actionDigest, target);
+  const allRule = Object.hasOwn(rules, allKey) ? rules[allKey] : undefined;
+  if (allRule && allRule.revokedAt === undefined) return allRule;
+  return undefined;
+}
+
+/** Adds or re-enables a standing rule directly in the Bot row store in the caller's commit (Improvements #14 & #15). */
+export function allowStoredStandingRule(
+  state: StandingRulesState,
+  input: {
+    readonly owner: string;
+    readonly scope: StandingRuleScope;
+    readonly action: string;
+    readonly actionDigest?: string;
+    readonly target?: StandingRuleTarget;
+    readonly now: number;
+  },
+): StoredStandingRule {
+  if (input.action === PROPOSE_RULE_ACTION) {
+    throw new Error('Cannot create a standing rule for propose_rule');
+  }
+  const actionDigest = input.actionDigest ?? defaultActionDigest(input.action);
+  const target = input.target ?? NO_ACCOUNT_TARGET;
+  const id = standingRuleKey(input.owner, input.scope, input.action, actionDigest, target);
+  const rules = state.standingRules ??= {};
+  const existing = Object.hasOwn(rules, id) ? rules[id] : undefined;
+  const rule: StoredStandingRule = {
+    id,
+    owner: input.owner,
+    scope: input.scope,
+    action: input.action,
+    actionDigest,
+    target,
+    createdAt: existing?.createdAt ?? input.now,
+    changedAt: input.now,
+  };
+  rules[id] = rule;
+  return rule;
+}
+
+/** Revokes a standing rule by id in the Bot row store (keeps row with `revokedAt`). */
+export function revokeStoredStandingRule(state: StandingRulesState, id: string, now: number): boolean {
+  const rules = state.standingRules;
+  if (!rules || !Object.hasOwn(rules, id)) return false;
+  const existing = rules[id]!;
+  if (existing.revokedAt !== undefined) return false;
+  rules[id] = { ...existing, changedAt: now, revokedAt: now };
+  return true;
+}
+
+/** Lists all active (non-revoked) standing rules in the Bot row store. */
+export function activeStandingRules(state: StandingRulesState, owner?: string): StoredStandingRule[] {
+  return Object.values(state.standingRules ?? {})
+    .filter((rule) => rule.revokedAt === undefined && (owner === undefined || rule.owner === owner))
+    .sort((a, b) => b.changedAt - a.changedAt || a.id.localeCompare(b.id));
 }
 
 /**
  * Applies a standing rule to a newly staged `confirmable_action` card if `match` returns a rule id.
- * Returns `true` when the card was auto-confirmed. Callers never pass `propose_rule` cards.
+ * Returns `true` when the card was auto-confirmed. Callers never pass `propose_rule` cards or `'outside'` turns.
  */
-export function applyStandingRule(card: Card, botId: string, match: MatchStandingRule | undefined, now: number): boolean {
-  if (!match) return false;
-  const ruleId = match(botId, card.action.action);
+export function applyStandingRule(
+  card: Card,
+  botId: string,
+  match: MatchStandingRule | undefined,
+  now: number,
+): boolean {
+  if (!match || card.action.action === PROPOSE_RULE_ACTION) return false;
+  const ruleId = match(botId, card.action.action, card.actionDigest, card.target);
   if (ruleId === undefined) return false;
   card.state = 'confirmed';
   card.decidedAt = now;

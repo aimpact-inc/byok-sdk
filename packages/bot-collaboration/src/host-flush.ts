@@ -11,7 +11,7 @@ import {
 } from '@byok-sdk/server/execution-core';
 import { json, turnForIntent } from './rules/turn.js';
 import { inactive } from './rules/team.js';
-import { applyStandingRule } from './rules/standing-rules.js';
+import { applyStandingRule, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET } from './rules/standing-rules.js';
 import { stateOf, type Card, type CollaborationState, type Turn } from './model.js';
 import type { ThreadRuntimeFacts } from './rules/threads.js';
 import type { CheckedOffer } from './schema.js';
@@ -19,6 +19,7 @@ import {
   cardRunning,
   CONNECTOR_OUTCOME_UNKNOWN,
   endCardRun,
+  recordCardLaterOutcome,
   settleCardCall,
   settleCardRun,
   type Command,
@@ -158,7 +159,8 @@ export function reapCardRuns(runs: Map<string, AbortController>, snapshot: () =>
     const card = cards[id];
     if (card && cardRunning(card)) continue;
     runs.delete(id);
-    if (!card || card.runEnd) controller.abort(new Error(CONNECTOR_OUTCOME_UNKNOWN));
+    // Settled #13: a run deadline does not cancel the connector's in-flight work; only cancel/restart/timeout abort.
+    if (!card || (card.runEnd && card.runEnd !== 'deadline')) controller.abort(new Error(CONNECTOR_OUTCOME_UNKNOWN));
   }
 }
 
@@ -174,15 +176,59 @@ export function startHostCard(ctx: HostFlushContext, card: CardStart): void {
     if (!failure || ctx.isClosed()) return;
     return ctx.exclusive(async () => {
       ctx.write(s => {
-        const row = stateOf(s.application).cards[card.id];
+        const state = stateOf(s.application);
+        const row = state.cards[card.id];
         if (!row || !cardRunning(row)) return;
-        if ('end' in failure) endCardRun(row, failure.end); else settleCardCall(row, { error: failure.error });
+        const emit = (key: string, value: Json) => project(s, key, value);
+        if ('end' in failure) endCardRun(row, failure.end, ctx.now(), state, emit);
+        else settleCardCall(row, { error: failure.error }, state, emit);
       });
       // The start timeout commits before the abort, so a settle that the abort triggers finds the run ended and is refused.
       if ('end' in failure) controller.abort(new Error(CONNECTOR_OUTCOME_UNKNOWN));
       await ctx.process();
     });
   }).catch(() => {});
+}
+
+/** T31 + Settled #13: poll `connector.find` for open `unknown` cards and record the first learned outcome (no new Turn). */
+export async function findHostUnknownCards(ctx: HostFlushContext, ledger?: LedgerState): Promise<boolean> {
+  const find = ctx.options.connector.find;
+  if (!find) return false;
+  const current = ledger ?? ctx.ledger.snapshot();
+  const candidates = Object.values(stateOf(current.application).cards).filter(
+    card => card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open',
+  );
+  if (candidates.length === 0) return false;
+  let touched = false;
+  for (const card of candidates) {
+    if (ctx.isClosed()) break;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<undefined>(resolve => {
+      timer = setTimeout(() => { controller.abort(); resolve(undefined); }, ctx.connectorStartTimeoutMs);
+    });
+    let learned: CardSettle | undefined;
+    try {
+      learned = await Promise.race([
+        Promise.resolve().then(() => find({ id: card.id, action: card.action.action, draft: card.action.draft }, controller.signal)),
+        deadline,
+      ]);
+    } catch {
+      learned = undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!learned || ctx.isClosed()) continue;
+    const recorded = ctx.write(s => {
+      const state = stateOf(s.application);
+      const live = state.cards[card.id];
+      const ok = recordCardLaterOutcome(live, learned!, ctx.now());
+      if (ok && live) project(s, `card:${live.id}:confirmed`, json(live));
+      return ok;
+    });
+    if (recorded) touched = true;
+  }
+  return touched;
 }
 
 export function flushHostCards(ctx: HostFlushContext, ledger?: LedgerState): boolean {
@@ -250,14 +296,26 @@ export async function flushHostPendingCards(
         return false;
       }
       const now = ctx.now();
+      const actionDigest = defaultActionDigest(live.action.action);
+      const target = NO_ACCOUNT_TARGET;
       const card: Card = {
         id: live.id,
         turnId: live.turnId,
         action: { action: live.action.action, summary: live.action.summary, draft: live.action.draft },
         state: 'pending',
         expiresAt: now + 86_400_000,
+        actionDigest,
+        target,
       };
-      applyStandingRule(card, live.botId, ctx.options.matchStandingRule, now);
+      const storedRule = matchStoredStandingRule(state, ctx.owner.id, live.botId, live.action.action, actionDigest, target);
+      if (storedRule) {
+        card.state = 'confirmed';
+        card.decidedAt = now;
+        card.confirmedBy = 'rule';
+        card.confirmedRuleId = storedRule.id;
+      } else {
+        applyStandingRule(card, live.botId, ctx.options.matchStandingRule, now);
+      }
       state.cards[card.id] = card;
       project(s, `card:${card.id}`, json(card));
       if (card.state === 'pending') {
@@ -272,7 +330,10 @@ export async function flushHostPendingCards(
 }
 
 export async function settleHostCard(ctx: HostFlushContext, cardId: string, outcome: CardSettle): Promise<CardSettleResult> {
-  const result = ctx.write(s => settleCardRun(stateOf(s.application).cards[cardId], outcome, ctx.now()));
+  const result = ctx.write(s => {
+    const state = stateOf(s.application);
+    return settleCardRun(state.cards[cardId], outcome, ctx.now(), state, (key, value) => project(s, key, value));
+  });
   await ctx.process();
   return result;
 }
@@ -370,6 +431,7 @@ export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState> {
     ledger = ctx.ledger.snapshot();
     let cardsTouched = flushHostCards(ctx, ledger);
     if (cardsTouched) ledger = ctx.ledger.snapshot();
+    if (await findHostUnknownCards(ctx, ledger)) ledger = ctx.ledger.snapshot();
     const pendingResult = await flushHostPendingCards(ctx, ledger);
     if (pendingResult.autoConfirmed) cardsTouched = flushHostCards(ctx) || cardsTouched;
     if (cardsTouched || pendingResult.touched) {

@@ -3,8 +3,8 @@ import { TURN_SOURCES, type Card, type Json, type MessageRef, type Question, typ
 import { HISTORY_MAX_ITEMS, HISTORY_MAX_BYTES, HISTORY_OMITTED_NOTICE, historyWindow, fitHistory } from './history.js';
 import { systemPrompt, turnRole, type ContextRoutine, type ContextState, type ProviderSummary } from './schema.js';
 import { autonomyOf } from './autonomy.js';
-import { forwardRefs, isMainThread, reactionMessageKey, THREAD_BACKGROUND_TURNS, threadOverview, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
-import { consumedThreadReports, latestThreadReport } from './mailbox.js';
+import { forwardRefs, isMainThread, reactionMessageKey, THREAD_BACKGROUND_TURNS, threadOverview, threadRemembers, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
+import { consumedThreadReports, latestThreadReport, renderThreadReportSummary } from './mailbox.js';
 import { assertCrossBotResourcePolicy, DEFAULT_CROSS_BOT_RESOURCE_POLICY, projectRosterEntry, type CrossBotResourcePolicy } from './context-scope.js';
 
 export const DEFAULT_INSTRUCTION_MAX_BYTES = 65_536;
@@ -244,7 +244,7 @@ function threadContext(state: ContextState, turn: Turn, coordinator?: Coordinato
       if (row.botId !== turn.botId || row.state !== 'open' || row.origin === 'main') continue;
       if (augmented[row.id]?.latestReportSummary !== undefined) continue;
       const latest = latestThreadReport(state, row.id);
-      if (latest) augmented[row.id] = { ...augmented[row.id], latestReportSummary: latest.summary };
+      if (latest) augmented[row.id] = { ...augmented[row.id], latestReportSummary: renderThreadReportSummary(state, latest) };
     }
     mergedMeta = augmented;
   }
@@ -257,7 +257,7 @@ function threadContext(state: ContextState, turn: Turn, coordinator?: Coordinato
     status: report.status,
     ...(report.reason === undefined ? {} : { reason: report.reason }),
     turnId: report.turnId,
-    summary: report.summary,
+    summary: renderThreadReportSummary(state, report),
     ...(report.memoryWarning === undefined ? {} : { memoryWarning: report.memoryWarning }),
   }));
   return {
@@ -330,7 +330,8 @@ export function botHistory(state: BotHistoryState, turn: Turn, injected?: readon
   if (injected?.some(row => row.threadId !== turn.threadId)) throw new Error('Invalid injected history');
   const parent = backgroundThread(state, turn);
   if (injectedBackground?.some(row => row.threadId !== parent)) throw new Error('Invalid injected history');
-  const threadTurns = Object.values({ ...Object.fromEntries(Object.entries(state.turns).filter(([, row]) => mine(row))), [turn.id]: turn });
+  const threadRow = state.threads[turn.threadId];
+  const threadTurns = Object.values({ ...Object.fromEntries(Object.entries(state.turns).filter(([, row]) => mine(row) && threadRemembers(threadRow, row))), [turn.id]: turn });
   const background = parent === undefined ? undefined
     : (injectedBackground ?? Object.values(state.turns).filter(row => row.botId === turn.botId && row.threadId === parent))
       .slice(-THREAD_BACKGROUND_TURNS).map(row => handoffTurn(row));
@@ -388,7 +389,7 @@ export function botTurnInstruction<R extends ContextRoutine>(state: ContextState
       history = { ...history, turns: [...delta, turn],
         cards: history.cards.filter(row => recent.has(row.turnId)), questions: history.questions.filter(row => recent.has(row.turnId)) };
     } else if (last || injected?.some(row => row.id !== turn.id) || state.threads[turn.threadId]?.session || turn.sessionReset === 'resume_failed') {
-      const reports = new Map(Object.values(state.mailbox?.reports ?? {}).map(report => [report.turnId, report.summary]));
+      const reports = new Map(Object.values(state.mailbox?.reports ?? {}).map(report => [report.turnId, renderThreadReportSummary(state, report)]));
       const completed = (injected ?? previous).filter(row => row.id !== turn.id && row.conclusion !== undefined);
       const bounded = completed.slice(-limits.turnLimit);
       const conclusions = bounded.map(row => {

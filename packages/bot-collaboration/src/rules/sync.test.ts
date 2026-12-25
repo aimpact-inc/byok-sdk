@@ -37,10 +37,10 @@ function published() {
 }
 
 describe('syncTurn', () => {
-  it('cancels an intent of an archived Bot only while its execution has not started', () => {
+  it('cancels an intent of an archived Bot whether queued or running (Settled #14)', () => {
     const s = state(true), row = turn(s);
     expect(syncTurn(s, row, facts({ taskId: 'task' }), OPTIONS, () => {})).toEqual({ kind: 'cancel' });
-    expect(syncTurn(s, row, facts({ taskId: 'task' }, true), OPTIONS, () => {})).toBeUndefined();
+    expect(syncTurn(s, row, facts({ taskId: 'task' }, true), OPTIONS, () => {})).toEqual({ kind: 'cancel' });
     expect(syncTurn(state(), turn(state()), facts({ taskId: 'task' }), OPTIONS, () => {})).toBeUndefined();
   });
 

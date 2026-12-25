@@ -1,13 +1,13 @@
 import type { AskUserAction, ConfirmableAction, InputImageBlobRef } from '@byok-sdk/protocol';
 import { sealAtBoundary, validateInputImages, type Authority, type BatchTurn, type CoalesceState } from './coalesce.js';
 import { ThreadError, type SessionResetReason, type ThreadsState } from './threads.js';
-import type { CardConfirmer } from './standing-rules.js';
+import type { CardConfirmer, StandingRuleTarget } from './standing-rules.js';
 import type { RootBudgetPolicy } from './budget.js';
 export type { CardConfirmer };
 
 /**
- * Turn rows and the rows that a Turn makes, as pure rules (#739 D1). The functions change only the rows
- * that the caller gives and do no I/O. `model.ts` stores these rows in the K8 ledger.
+ * Turn rows and the rows that a Turn makes, as pure rules (#739 D1, #3524 Step 4b).
+ * The functions change only the rows that the caller gives and do no I/O.
  */
 /** The same JSON value type as the K4 `Json`. Rules do not import K4 types. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -28,14 +28,11 @@ export interface AcceptedReply {
   turnId: string; messageId: string; contentHash: string; contentType: string; acceptedAt: number;
 }
 
-/**
- * Where a Turn comes from. `continuation` is a self-continuation via `continue_thread`; `thread_open` is the first Turn of a
- * thread that an `open_thread` action opened; `thread_message` is a coordinator message sent via `message_thread`;
- * `thread_report` delivers executor thread reports to `main`; `forward` is a Turn that a Bot's `forward_to_thread` action made
- * (ADR-057 D1, D5, D6). An owner forward is a `user` Turn.
- * Root inheritance (ADR-057 D1): `user`, an owner's `answer`, `routine` and owner forwards start a new root;
- * an expiry default's `answer`, `continuation`, `action_result`, `thread_open`, `thread_message`, `thread_report` and Bot forwards inherit root.
- */
+/** Max queued turns + reserved open ask slots per thread (Settled #1 & #6, Correction #20). */
+export const THREAD_QUEUE_LIMIT = 64;
+/** Max simultaneous open questions + cards per thread (Settled #6, Correction #20). */
+export const THREAD_OPEN_ASKS_LIMIT = 16;
+
 export type TurnSource = 'user' | 'continuation' | 'answer' | 'action_result' | 'routine'
   | 'thread_open' | 'thread_message' | 'thread_report' | 'forward';
 export const TURN_SOURCES: readonly TurnSource[] = ['user', 'continuation', 'answer', 'action_result', 'routine',
@@ -47,13 +44,22 @@ export interface TurnFailure {
   readonly resetsAt?: string;
   readonly scope?: 'account' | 'model' | 'unknown';
 }
-/** An active execution generation reserved against a root's duration/cost budget (ADR-0083). */
+/** An active execution generation reserved against a root's duration budget (ADR-0083). */
 export interface ActiveBudgetRun {
   readonly startedAt: number;
-  readonly estimatedCost?: number;
 }
 /** The message a forward Turn quotes (D4b): an owner input (`inputId`) or the Bot reply of Turn `turnId`. Never a copy of it. */
 export interface MessageRef { turnId: string; inputId?: string }
+
+/** Sum type for how a Turn concluded (Improvement #2). */
+export type TurnEndingState =
+  | { readonly kind: 'succeeded' }
+  | { readonly kind: 'failed'; readonly failure?: TurnFailure; readonly settleCode?: 'outcome_failed' | 'coordination_input_invalid' }
+  | { readonly kind: 'declined'; readonly code?: string }
+  | { readonly kind: 'cancelled'; readonly reason: 'expired' | 'cancelled' | 'turn_stopped' | 'bot_stopped' }
+  | { readonly kind: 'expired' }
+  | { readonly kind: 'superseded' };
+
 export interface Turn {
   /** The provider template bound to the frozen execution. Retargeting the thread cannot change it. */
   provider?: string;
@@ -63,11 +69,15 @@ export interface Turn {
   /** Absolute 1-based position in the thread, assigned at insert. */
   readonly ordinal: number;
   source: TurnSource;
+  /** Priority lane assigned on insert (Improvement #7). */
+  lane?: 'foreground' | 'background';
   request: string; images?: readonly InputImageBlobRef[]; status: 'queued' | 'processing' | 'succeeded' | 'failed' | 'blocked' | 'delivered';
   /** Set at insert and never changed. Absent counts as `bot`: only `owner` turns can manage the team. */
   authority?: Authority;
   /** Input batch Turns: the user inputs that this one reply answers, in arrival order. */
   inputIds?: string[];
+  /** Direct coalescing deadline on queued Turn (Improvement #3). */
+  joinsUntil?: number;
   /** A forward Turn (D4b): the message it quotes. The author, thread and authority come from that record. */
   forwardedFrom?: MessageRef;
   /**
@@ -77,6 +87,8 @@ export interface Turn {
   endSeq?: number;
   /** Host clock timestamp (`now`) when this Turn concluded, used for 7-day auto-close (ADR-057 D9). */
   endedAt?: number;
+  /** Sum-type ending populated at conclusion (Improvement #2). */
+  ending?: TurnEndingState;
   /** K4 cancel reason when `conclusion === 'cancelled'`: `'expired'` means claim raced deadline (failed); `'cancelled'` or absent means owner-cancelled (idle). */
   cancelReason?: 'expired' | 'cancelled';
   /** Structured failure fact from the terminal `task.fail` envelope (ADR-057 D9). */
@@ -90,6 +102,10 @@ export interface Turn {
    * ran out of quota. Each resubmission runs under its own derived K4 intent key.
    */
   accountRetries?: number;
+  /** Settled #18: number of NotStarted requeues already used (0 or 1). */
+  notStartedRetries?: number;
+  /** O(1) idempotency guard for root budget settlement of this Turn's settled execution (Improvement #8: no unbounded `Budget.settled` map). */
+  budgetSettledTaskId?: string;
   /** History mode: the hash of the injected history that this Turn's offer froze (#739 Q4b). */
   historyDigest?: string;
   /**
@@ -130,17 +146,35 @@ export function turnForIntent<T extends IntentKeyed>(turns: Readonly<Record<stri
 }
 /** Why a started card ended with `CONNECTOR_OUTCOME_UNKNOWN` (ADR-058 D4). */
 export type CardRunEnd = 'deadline' | 'cancelled' | 'restart' | 'start_timeout';
+/** Late discovery for an `unknown` card outcome (Settled #13). */
+export type CardOutcomeLater =
+  | { readonly kind: 'open' }
+  | { readonly kind: 'learned'; readonly at: number; readonly result?: Json; readonly error?: string }
+  | { readonly kind: 'not_found_out'; readonly at: number };
+/** Sum-type card outcome (Improvement #11, Settled #7 & #13). */
+export type CardOutcome =
+  | { readonly kind: 'done'; readonly result?: Json }
+  | { readonly kind: 'failed'; readonly error: string }
+  | { readonly kind: 'not_run'; readonly reason: 'cancelled' | 'too_late' | 'bot_stopped' | 'thread_closed' | 'rule_revoked' | 'not_offered' | 'contract_changed'; readonly error: string }
+  | { readonly kind: 'unknown'; readonly end: CardRunEnd; readonly at: number; readonly later: CardOutcomeLater };
+
 export interface Card {
   id: string; turnId: string; action: ConfirmableAction<Json>;
+  /** Contract digest of this card's action (Settled #8). */
+  actionDigest?: string;
+  /** Account target scoping for approval & standing rules (Settled #12). */
+  target?: StandingRuleTarget;
   state: 'pending' | 'confirmed' | 'rejected' | 'expired'; expiresAt: number;
-  /** Epoch ms when the owner confirmed or rejected the card (ADR-0082). */
+  /** Epoch ms when the owner or standing rule confirmed or rejected the card (ADR-0082, Settled #7). */
   decidedAt?: number;
   /**
    * The connector run (ADR-058 D4): written in the transaction that claims the card's one `start`, before the call. A card
    * with a run and no outcome is running until its settle, its cancel, or `deadlineAt`.
    */
-  run?: { deadlineAt: number };
-  result?: Json; error?: string; conclusion?: 'succeeded' | 'failed'; decisionReported?: boolean;
+  run?: { deadlineAt: number; claimId?: string };
+  /** Structured outcome sum type (Improvement #11, Settled #13). */
+  outcome?: CardOutcome;
+  result?: Json; error?: string; conclusion?: 'succeeded' | 'failed';
   /** ADR-057 D4a: the card's thread was closed when its result came, so no `action_result` Turn reports it. */
   threadClosed?: true;
   /** Set when the run ended with `CONNECTOR_OUTCOME_UNKNOWN`. */
@@ -170,6 +204,10 @@ export interface Question {
   id: string;
   turnId: string;
   value: AskUserAction;
+  /** Authority of the Turn that asked (Settled #17: lets product surface `'outside'`). */
+  authority?: Authority;
+  /** Creation time of the question (Settled #14: pre-stop questions never auto-expire). */
+  createdAt?: number;
   /** Epoch ms when an unanswered `single_choice` question with `value.expires` auto-answers with `value.expires.default`. */
   expiresAt?: number;
   answer?: string;
@@ -179,33 +217,55 @@ export interface Question {
   closed?: true;
 }
 /**
- * A refused action. `threadId` is the thread of the Turn that proposed it: only the next Turn of
- * the same thread consumes it (D4).
+ * A refused or observed (`reason: 'observe'`) action on `TurnEnd` (Improvement #16).
+ * `threadId` is the thread of the Turn that proposed it: only the next Turn of the same thread consumes it (D4).
  */
-export interface Rejection { botId: string; threadId: string; taskId: string; action: string; reason: string; consumedBy?: string }
+export interface Rejection {
+  botId: string;
+  threadId: string;
+  taskId: string;
+  action: string;
+  reason: string;
+  /** Full frozen-schema action payload when available (Improvement #16, merged wouldDo). */
+  detail?: Json;
+  turnId?: string;
+  at?: number;
+  consumedBy?: string;
+}
 /**
- * Per root (ADR-057 D5, ADR-0083, ADR-0085).
- * - `continuation`: root total self-continuations (<= 16); `threadContinuations`: per-thread self-continuations (<= 4).
- * - `thread`: accepted `open_thread` items (<= 4).
- * - `threadMessage`: accepted `message_thread` items (<= 8).
- * - `spentDurationMs` / `spentCost` / `spentTokens`: settled execution duration, cost, and tokens; `active` holds in-flight runs; `settled` deduplicates settlement.
- * - `policy`: optional per-root budget override merged over the Host's default `RootBudgetPolicy`.
+ * Per root (ADR-057 D5, ADR-0083, ADR-0085, #3524):
+ * - Correction #18: drops duplicate stored `continuation`; sums `threadContinuations` for `ROOT_CONTINUATION_LIMIT = 16`.
+ * - Improvement #8: drops unbounded `settled` map; removes settled runs from `active`.
+ * - Improvement #10: drops `spentCost`.
+ * - Settled #15: `ofMain` marks main-origin roots eligible for executor thread reports.
  */
 export interface Budget {
-  continuation: number;
   thread: number;
   threadMessage: number;
   spentDurationMs: number;
-  spentCost: number;
   spentTokens: number;
+  /** True when the root originated on the Bot's `main` thread (Settled #15). */
+  ofMain?: boolean;
   policy?: RootBudgetPolicy;
   threadContinuations?: Record<string, number>;
   active?: Record<string, ActiveBudgetRun>;
-  settled?: Record<string, true>;
 }
-export function newBudget(): Budget { return { continuation: 0, thread: 0, threadMessage: 0, spentDurationMs: 0, spentCost: 0, spentTokens: 0 }; }
+export function newBudget(ofMain?: boolean): Budget {
+  return {
+    thread: 0,
+    threadMessage: 0,
+    spentDurationMs: 0,
+    spentTokens: 0,
+    ...(ofMain === undefined ? {} : { ofMain }),
+  };
+}
 /** The rows that adding a Turn changes. */
-export interface TurnsState extends CoalesceState, Pick<ThreadsState, 'threads'> { turns: Record<string, Turn>; budgets: Record<string, Budget> }
+export interface TurnsState extends CoalesceState, Pick<ThreadsState, 'threads'> {
+  turns: Record<string, Turn>;
+  budgets: Record<string, Budget>;
+  questions?: Readonly<Record<string, Question>>;
+  cards?: Readonly<Record<string, Card>>;
+}
 /** An `answer` Turn that the owner's own answer started. It is the root of its work; an expiry default continues the asking root. */
 export function isOwnerAnswer(turn: Pick<Turn, 'id' | 'root' | 'source'>): boolean {
   return turn.source === 'answer' && turn.root === turn.id;
@@ -216,17 +276,107 @@ export interface TurnFields {
   inputIds?: string[]; sealedRoutine?: SealedRoutineRef;
   forwardedFrom?: MessageRef;
 }
+
+/** Counts currently open questions + open cards on `threadId` (Settled #6 & Correction #20). */
+export function openAskCountForThread(
+  state: Pick<TurnsState, 'turns' | 'questions' | 'cards'>,
+  threadId: string,
+): number {
+  let count = 0;
+  for (const q of Object.values(state.questions ?? {})) {
+    if (q.answer === undefined && !q.closed && state.turns[q.turnId]?.threadId === threadId) count += 1;
+  }
+  for (const c of Object.values(state.cards ?? {})) {
+    const open = c.state === 'pending' || (c.state === 'confirmed' && c.result === undefined && c.error === undefined);
+    if (open && state.turns[c.turnId]?.threadId === threadId) count += 1;
+  }
+  return count;
+}
+
 /**
- * ADR-057 D9: every terminal path of a Turn stamps both `endSeq` (monotonic ledger sequence for review/unread ordering)
- * and `endedAt` (Host clock, for 7-day auto-close). Idempotent once stamped.
+ * ADR-057 D9 + Settled #4: stamps `endSeq`, `endedAt`, and sum-type `ending` on Turn conclusion.
+ * Pass `options.unstartedCancel = true` when cancelling an unstarted queued Turn so `thread.last`
+ * keeps the prior result & unseen reminder while updating `thread.idleFrom` (Settled #4).
  */
-export function stampTurnEnded(state: { sequence: number }, turn: Turn, now: number): void {
+export function stampTurnEnded(
+  state: { sequence: number; threads?: Record<string, { last?: unknown; idleFrom?: number; queue?: string[]; running?: string }> },
+  turn: Turn,
+  now: number,
+  options?: { readonly unstartedCancel?: boolean },
+): void {
   if (turn.endSeq === undefined) turn.endSeq = ++state.sequence;
   if (turn.endedAt === undefined) turn.endedAt = now;
+  if (turn.ending === undefined && turn.conclusion !== undefined) {
+    switch (turn.conclusion) {
+      case 'succeeded':
+      case 'delivered':
+        turn.ending = { kind: 'succeeded' };
+        break;
+      case 'declined':
+        turn.ending = { kind: 'declined' };
+        break;
+      case 'cancelled':
+        turn.ending = { kind: 'cancelled', reason: turn.cancelReason ?? 'cancelled' };
+        break;
+      case 'expired':
+        turn.ending = { kind: 'expired' };
+        break;
+      case 'superseded':
+        turn.ending = { kind: 'superseded' };
+        break;
+      default:
+        turn.ending = {
+          kind: 'failed',
+          ...(turn.failure === undefined ? {} : { failure: turn.failure }),
+          ...(turn.settleCode === undefined ? {} : { settleCode: turn.settleCode }),
+        };
+    }
+  }
+  const thread = state.threads?.[turn.threadId];
+  if (thread) {
+    if (thread.queue) thread.queue = thread.queue.filter(id => id !== turn.id);
+    if (thread.running === turn.id) delete thread.running;
+    if (options?.unstartedCancel) {
+      // Settled #4: cancelling an unstarted turn does NOT overwrite `last`; updates idle clock instead.
+      thread.idleFrom = Math.max(thread.idleFrom ?? 0, now);
+    } else {
+      const outcomeObj = turn.outcome && typeof turn.outcome === 'object' && !Array.isArray(turn.outcome)
+        ? (turn.outcome as { status_note?: unknown })
+        : undefined;
+      const statusNote = typeof outcomeObj?.status_note === 'string' ? outcomeObj.status_note : undefined;
+      thread.last = {
+        turnId: turn.id,
+        status: turn.status,
+        ...(turn.conclusion === undefined ? {} : { conclusion: turn.conclusion }),
+        ...(turn.cancelReason === undefined ? {} : { cancelReason: turn.cancelReason }),
+        endSeq: turn.endSeq,
+        endedAt: turn.endedAt,
+        ...(turn.failure === undefined ? {} : { failure: turn.failure }),
+        ...(turn.memoryWarning === undefined ? {} : { memoryWarning: turn.memoryWarning }),
+        ...(turn.sessionReset === undefined ? {} : { sessionReset: turn.sessionReset }),
+        ...(statusNote === undefined ? {} : { statusNote }),
+      };
+    }
+  }
 }
+
+function laneForNewTurn(fields: Pick<TurnFields, 'source' | 'authority'>): 'foreground' | 'background' {
+  if (
+    fields.source === 'routine'
+    || fields.source === 'thread_open'
+    || fields.source === 'thread_message'
+    || fields.source === 'forward'
+    || (fields.source === 'user' && fields.authority !== 'owner')
+  ) {
+    return 'background';
+  }
+  return 'foreground';
+}
+
 /**
  * Idempotent by id. Authority and thread come from the caller; nothing resets them.
  * A new Turn first seals its thread's open input batch, keeping arrival order.
+ * Enforces Settled #1 & #6 (Correction #20): max 64 queued turns + reserved open ask slots per thread.
  */
 export function addTurn(state: TurnsState, fields: TurnFields): Turn {
   const turn = validateInputImages(fields);
@@ -246,7 +396,23 @@ function insertTurn(state: TurnsState, fields: TurnFields): Turn {
   if (thread?.botId !== fields.botId) throw new Error('A Turn belongs to a thread of its own Bot');
   // D4a: a closed thread takes no new Turn.
   if (thread.state === 'closed') throw new ThreadError('thread_closed', 'The thread is closed');
-  state.turns[fields.id] = { ...fields, status: 'queued', ordinal: ++thread.lastTurnOrdinal };
-  state.budgets[fields.root] ??= newBudget();
-  return state.turns[fields.id]!;
+  // Settled #1 & #6 (Correction #20): cap queued turns + reserved open asks at 64.
+  // Answer and action_result turns consume a slot already reserved by their open ask.
+  if (fields.source !== 'answer' && fields.source !== 'action_result') {
+    const queuedCount = Object.values(state.turns).filter(
+      (t) => t.threadId === fields.threadId && !t.conclusion && t.status !== 'processing',
+    ).length;
+    const openAsks = openAskCountForThread(state, fields.threadId);
+    if (queuedCount + openAsks >= THREAD_QUEUE_LIMIT) {
+      throw new ThreadError('queue_full', `Thread queue reached limit of ${THREAD_QUEUE_LIMIT} items`);
+    }
+  }
+  const lane = laneForNewTurn(fields);
+  const created: Turn = { ...fields, lane, status: 'queued', ordinal: ++thread.lastTurnOrdinal };
+  state.turns[fields.id] = created;
+  (thread.queue ??= []).push(created.id);
+  state.budgets[fields.root] ??= newBudget(
+    thread.origin === 'main' || fields.source === 'thread_open' || fields.source === 'thread_message',
+  );
+  return created;
 }

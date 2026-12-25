@@ -58,14 +58,37 @@ export interface ProjectionOutboxLimits { maxCount?: number; maxBytes?: number }
  * It must not change the state. An application registers it once, so a plain `compact` call cannot skip it.
  */
 export type CompactVeto = (state: Readonly<LedgerState>, intentKey: string) => string | undefined;
+export interface ApplicationRowEntry {
+  readonly key: string;
+  readonly body: string;
+}
+
+/**
+ * Optional row codec decomposing structured `LedgerState.application` state into individual
+ * per-entity rows in `extension_rows` / `extension_places` (avoiding monolithic JSON blobs).
+ */
+export interface ApplicationRowCodec {
+  /** Prefix of `extension_rows.area` owned by this codec (e.g. `'k8.'`). */
+  readonly areaPrefix: string;
+  /** Reconstruct `application` keys from ordered per-area row lists. */
+  read(areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>): Record<string, Json>;
+  /** Decompose `application` into ordered per-area row lists plus remaining plain `k4.application` keys. */
+  write(application: Record<string, Json>): {
+    readonly areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>;
+    readonly remaining: Record<string, Json>;
+  };
+}
+
 export interface HostLedgerOptions {
   projectionOutboxLimits?: ProjectionOutboxLimits;
   compactVeto?: CompactVeto;
   /**
-   * The format of each layer stored in this ledger besides K4's own `k4` row, by owner, for example K8's `{ k8: 12 }`.
+   * The format of each layer stored in this ledger besides K4's own `k4` row, by owner, for example K8's `{ k8: 13 }`.
    * An existing ledger opens only when its `host_store_format` rows are exactly these plus `k4`.
    */
   expectedFormats?: Readonly<Record<string, number>>;
+  /** Optional row codec storing structured `application` maps/lists as individual `extension_rows` entries. */
+  applicationCodec?: ApplicationRowCodec;
   /** Optional instrumentation counters tracking exact SQLite row & index operations. */
   rowMetrics?: ExtensionRowMetrics;
 }
@@ -365,10 +388,12 @@ function retiredKey(kind: TombstoneKind | 'row', identity: string): string {
 
 function intentPlaces(intent: Intent): RowPlace[] {
   if (intent.conclusion) return [];
-  return [
-    { index: 'open', group: '', at: BigInt(intent.sequence) },
-    { index: 'agent', group: intent.agent, at: BigInt(intent.sequence) },
-  ];
+  const seq = typeof intent.sequence === 'number' && Number.isSafeInteger(intent.sequence) ? intent.sequence : 0;
+  const places: RowPlace[] = [{ index: 'open', group: '', at: BigInt(seq) }];
+  if (typeof intent.agent === 'string') {
+    places.push({ index: 'agent', group: intent.agent, at: BigInt(seq) });
+  }
+  return places;
 }
 
 function outboxPlacesFor(db: DatabaseSync, tenant: string, key: string, row: Outbox): RowPlace[] {
@@ -474,13 +499,22 @@ function readAreaMap<T>(
   tenant: string,
   area: string,
   metrics?: ExtensionRowMetrics,
-): { map: Record<string, T>; raw: Map<string, string> } {
-  const rows = sqlOf(db).selectArea.all(tenant, area) as { key: string; body: string }[];
+): { map: Record<string, T>; raw: Map<string, { body: string; ord: bigint }> } {
+  const stmt = db.prepare(
+    `SELECT r.key, r.body, COALESCE(p.at, 0) AS ord
+     FROM extension_rows r
+     LEFT JOIN extension_places p
+       ON p.tenant_id = r.tenant_id AND p.area = r.area AND p.key = r.key AND p.name = 'ord' AND p.grp = ''
+     WHERE r.tenant_id = ? AND r.area = ?
+     ORDER BY ord, r.key`,
+  );
+  stmt.setReadBigInts(true);
+  const rows = stmt.all(tenant, area) as { key: string; body: string; ord: bigint }[];
   if (metrics) metrics.rowsRead += rows.length;
   const map: Record<string, T> = {};
-  const raw = new Map<string, string>();
+  const raw = new Map<string, { body: string; ord: bigint }>();
   for (const row of rows) {
-    raw.set(row.key, row.body);
+    raw.set(row.key, { body: row.body, ord: row.ord });
     map[row.key] = JSON.parse(row.body) as T;
   }
   return { map, raw };
@@ -490,17 +524,31 @@ function diffAndPersistMap<T>(
   db: DatabaseSync,
   tenant: string,
   area: string,
-  beforeRaw: Map<string, string>,
+  beforeRaw: Map<string, { body: string; ord: bigint }>,
   afterMap: Record<string, T>,
   placesFor?: (value: T, key: string) => readonly RowPlace[],
   metrics?: ExtensionRowMetrics,
 ): boolean {
   let mutated = false;
+  let maxOrd = -1n;
   for (const [key, value] of Object.entries(afterMap)) {
     const body = JSON.stringify(value);
-    if (beforeRaw.get(key) === body) continue;
+    const prev = beforeRaw.get(key);
+    const ord = prev !== undefined && prev.ord > maxOrd ? prev.ord : maxOrd + 1n;
+    maxOrd = ord;
+    if (prev !== undefined && prev.body === body && prev.ord === ord) continue;
     mutated = true;
-    upsertManagedRow(db, tenant, area, key, body, null, placesFor ? placesFor(value, key) : [], metrics);
+    const extraPlaces = placesFor ? placesFor(value, key) : [];
+    upsertManagedRow(
+      db,
+      tenant,
+      area,
+      key,
+      body,
+      null,
+      [{ index: 'ord', group: '', at: ord }, ...extraPlaces],
+      metrics,
+    );
   }
   for (const key of beforeRaw.keys()) {
     if (Object.hasOwn(afterMap, key)) continue;
@@ -510,8 +558,86 @@ function diffAndPersistMap<T>(
   return mutated;
 }
 
-function isK4ManagedArea(area: string): boolean {
-  return area.startsWith('k4.') || area.startsWith(APP_NAMESPACE_PREFIX);
+function isK4ManagedArea(area: string, codec?: ApplicationRowCodec): boolean {
+  return area.startsWith('k4.') || area.startsWith(APP_NAMESPACE_PREFIX)
+    || (codec !== undefined && area.startsWith(codec.areaPrefix));
+}
+
+function readCodecAreas(
+  db: DatabaseSync,
+  tenant: string,
+  areaPrefix: string,
+  metrics?: ExtensionRowMetrics,
+): {
+  areas: Map<string, ApplicationRowEntry[]>;
+  raw: Map<string, Map<string, { body: string; ord: bigint }>>;
+} {
+  const stmt = db.prepare(
+    `SELECT r.area, r.key, r.body, COALESCE(p.at, 0) AS ord
+     FROM extension_rows r
+     LEFT JOIN extension_places p
+       ON p.tenant_id = r.tenant_id AND p.area = r.area AND p.key = r.key AND p.name = 'ord' AND p.grp = ''
+     WHERE r.tenant_id = ? AND r.area LIKE ?
+     ORDER BY r.area, ord, r.key`,
+  );
+  stmt.setReadBigInts(true);
+  const rows = stmt.all(tenant, `${areaPrefix}%`) as { area: string; key: string; body: string; ord: bigint }[];
+  if (metrics) metrics.rowsRead += rows.length;
+  const areas = new Map<string, ApplicationRowEntry[]>();
+  const raw = new Map<string, Map<string, { body: string; ord: bigint }>>();
+  for (const row of rows) {
+    let list = areas.get(row.area);
+    if (!list) areas.set(row.area, list = []);
+    list.push({ key: row.key, body: row.body });
+    let areaRaw = raw.get(row.area);
+    if (!areaRaw) raw.set(row.area, areaRaw = new Map());
+    areaRaw.set(row.key, { body: row.body, ord: row.ord });
+  }
+  return { areas, raw };
+}
+
+function diffCodecAreas(
+  db: DatabaseSync,
+  tenant: string,
+  areaPrefix: string,
+  beforeRaw: Map<string, Map<string, { body: string; ord: bigint }>>,
+  afterAreas: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+  metrics?: ExtensionRowMetrics,
+): void {
+  for (const [area, entries] of afterAreas) {
+    if (!area.startsWith(areaPrefix)) {
+      throw new Error(`ApplicationRowCodec area ${area} must start with ${areaPrefix}`);
+    }
+    const before = beforeRaw.get(area);
+    const seen = new Set<string>();
+    let maxOrd = -1n;
+    for (const entry of entries) {
+      seen.add(entry.key);
+      const prev = before?.get(entry.key);
+      const ord = prev !== undefined && prev.ord > maxOrd ? prev.ord : maxOrd + 1n;
+      maxOrd = ord;
+      if (prev !== undefined && prev.body === entry.body && prev.ord === ord) continue;
+      upsertManagedRow(
+        db,
+        tenant,
+        area,
+        entry.key,
+        entry.body,
+        null,
+        [{ index: 'ord', group: '', at: ord }],
+        metrics,
+      );
+    }
+    if (before) {
+      for (const key of before.keys()) {
+        if (!seen.has(key)) deleteManagedRow(db, tenant, area, key, metrics);
+      }
+    }
+  }
+  for (const [area, before] of beforeRaw) {
+    if (afterAreas.has(area)) continue;
+    for (const key of before.keys()) deleteManagedRow(db, tenant, area, key, metrics);
+  }
 }
 
 /**
@@ -523,6 +649,7 @@ export class HostLedger {
   private readonly db: DatabaseSync;
   private readonly outboxListeners = new Set<() => void>();
   private readonly projectionLimits?: Readonly<ProjectionOutboxLimits>;
+  private readonly applicationCodec?: ApplicationRowCodec;
   private readonly metrics?: ExtensionRowMetrics;
   /** An application checks this identity to prove that its veto guards every compaction. */
   readonly compactVeto?: CompactVeto;
@@ -557,6 +684,13 @@ export class HostLedger {
     }
     if (!filename || !tenant.trim()) throw new Error('Select a Host database and tenant');
     this.#tenantId = makeTenantId(tenant);
+    if (options.applicationCodec !== undefined) {
+      if (!options.applicationCodec.areaPrefix || options.applicationCodec.areaPrefix.startsWith('k4.')
+        || options.applicationCodec.areaPrefix.startsWith(APP_NAMESPACE_PREFIX)) {
+        throw new Error('ApplicationRowCodec must use an application-owned area prefix');
+      }
+      this.applicationCodec = options.applicationCodec;
+    }
     this.metrics = options.rowMetrics;
     const formats = this.formats = expectedFormats(options.expectedFormats);
     readSqliteFileUnchanged(filename, (db) => admitFormat(db, formats));
@@ -688,14 +822,15 @@ export class HostLedger {
   #readFullState(): {
     state: LedgerState;
     metaRaw: string;
-    intentsRaw: Map<string, string>;
-    executionsRaw: Map<string, string>;
-    routinesRaw: Map<string, string>;
-    occurrencesRaw: Map<string, string>;
-    slotsRaw: Map<string, string>;
-    outboxRaw: Map<string, string>;
-    appliedRaw: Map<string, string>;
-    applicationRaw: Map<string, string>;
+    intentsRaw: Map<string, { body: string; ord: bigint }>;
+    executionsRaw: Map<string, { body: string; ord: bigint }>;
+    routinesRaw: Map<string, { body: string; ord: bigint }>;
+    occurrencesRaw: Map<string, { body: string; ord: bigint }>;
+    slotsRaw: Map<string, { body: string; ord: bigint }>;
+    outboxRaw: Map<string, { body: string; ord: bigint }>;
+    appliedRaw: Map<string, { body: string; ord: bigint }>;
+    applicationRaw: Map<string, { body: string; ord: bigint }>;
+    codecRaw?: Map<string, Map<string, { body: string; ord: bigint }>>;
   } {
     const s = sqlOf(this.db);
     const metaRow = s.selectRow.get(this.tenant, AREA_META, META_KEY) as { body: string } | undefined;
@@ -710,6 +845,14 @@ export class HostLedger {
     const outbox = readAreaMap<Outbox>(this.db, this.tenant, AREA_OUTBOX, this.metrics);
     const applied = readAreaMap<true>(this.db, this.tenant, AREA_APPLIED, this.metrics);
     const application = readAreaMap<Json>(this.db, this.tenant, AREA_APPLICATION, this.metrics);
+    let codecRaw: Map<string, Map<string, { body: string; ord: bigint }>> | undefined;
+    if (this.applicationCodec) {
+      const loadedCodec = readCodecAreas(this.db, this.tenant, this.applicationCodec.areaPrefix, this.metrics);
+      codecRaw = loadedCodec.raw;
+      if (loadedCodec.areas.size > 0) {
+        Object.assign(application.map, this.applicationCodec.read(loadedCodec.areas));
+      }
+    }
 
     const state: LedgerState = {
       sequence: meta.sequence,
@@ -737,6 +880,7 @@ export class HostLedger {
       outboxRaw: outbox.raw,
       appliedRaw: applied.raw,
       applicationRaw: application.raw,
+      ...(codecRaw === undefined ? {} : { codecRaw }),
     };
   }
 
@@ -924,7 +1068,20 @@ export class HostLedger {
         this.metrics,
       );
       diffAndPersistMap(this.db, this.tenant, AREA_APPLIED, loaded.appliedRaw, state.applied, undefined, this.metrics);
-      diffAndPersistMap(this.db, this.tenant, AREA_APPLICATION, loaded.applicationRaw, state.application, undefined, this.metrics);
+      if (this.applicationCodec) {
+        const encoded = this.applicationCodec.write(state.application);
+        diffCodecAreas(
+          this.db,
+          this.tenant,
+          this.applicationCodec.areaPrefix,
+          loaded.codecRaw ?? new Map(),
+          encoded.areas,
+          this.metrics,
+        );
+        diffAndPersistMap(this.db, this.tenant, AREA_APPLICATION, loaded.applicationRaw, encoded.remaining, undefined, this.metrics);
+      } else {
+        diffAndPersistMap(this.db, this.tenant, AREA_APPLICATION, loaded.applicationRaw, state.application, undefined, this.metrics);
+      }
 
       if (outboxChanged) {
         addedProjection = Object.entries(state.outbox).some(([key, row]) => row.kind === 'projection' && !priorOutbox.has(key));
@@ -1219,11 +1376,12 @@ export class HostLedger {
       expiresAt: row.wake === null ? null : Number(row.wake),
     }));
 
-    const extRowsRaw = this.db.prepare(
+    const extRowsRaw = (this.db.prepare(
       `SELECT area, key, revision, wake, body FROM extension_rows
        WHERE tenant_id = ? AND area NOT LIKE 'k4.%' AND area NOT LIKE 'app.%'
        ORDER BY area, key`,
-    ).all(this.tenant) as { area: string; key: string; revision: number | bigint; wake: number | bigint | null; body: string }[];
+    ).all(this.tenant) as { area: string; key: string; revision: number | bigint; wake: number | bigint | null; body: string }[])
+      .filter((row) => !isK4ManagedArea(row.area, this.applicationCodec));
     const placesStmt = this.db.prepare(
       `SELECT name, grp, at FROM extension_places
        WHERE tenant_id = ? AND area = ? AND key = ?
@@ -1326,38 +1484,26 @@ export class HostLedger {
         ...(body.memory === undefined ? {} : { memory: body.memory }),
       };
       upsertManagedRow(this.db, this.tenant, AREA_META, META_KEY, JSON.stringify(nextMeta), null, [], this.metrics);
-      for (const [key, val] of Object.entries(body.intents)) {
-        upsertManagedRow(this.db, this.tenant, AREA_INTENT, key, JSON.stringify(val), null, intentPlaces(val), this.metrics);
-      }
-      for (const [key, val] of Object.entries(body.executions)) {
-        upsertManagedRow(this.db, this.tenant, AREA_EXECUTION, key, JSON.stringify(val), null, [], this.metrics);
-      }
-      for (const [key, val] of Object.entries(body.routines)) {
-        upsertManagedRow(this.db, this.tenant, AREA_ROUTINE, key, JSON.stringify(val), null, [], this.metrics);
-      }
-      for (const [key, val] of Object.entries(body.occurrences)) {
-        upsertManagedRow(this.db, this.tenant, AREA_OCCURRENCE, key, JSON.stringify(val), null, [], this.metrics);
-      }
-      for (const [key, val] of Object.entries(body.slots)) {
-        upsertManagedRow(this.db, this.tenant, AREA_SLOT, key, JSON.stringify(val), null, [], this.metrics);
-      }
-      for (const [key, val] of Object.entries(body.outbox)) {
-        upsertManagedRow(
-          this.db,
-          this.tenant,
-          AREA_OUTBOX,
-          key,
-          JSON.stringify(val),
-          null,
-          outboxPlacesFor(this.db, this.tenant, key, val),
-          this.metrics,
-        );
-      }
-      for (const [key, val] of Object.entries(body.applied)) {
-        upsertManagedRow(this.db, this.tenant, AREA_APPLIED, key, JSON.stringify(val), null, [], this.metrics);
-      }
-      for (const [key, val] of Object.entries(body.application)) {
-        upsertManagedRow(this.db, this.tenant, AREA_APPLICATION, key, JSON.stringify(val), null, [], this.metrics);
+      const persistOrdered = <T>(area: string, map: Record<string, T>, placesFor?: (value: T, key: string) => readonly RowPlace[]) => {
+        let ord = 0n;
+        for (const [key, val] of Object.entries(map)) {
+          const extra = placesFor ? placesFor(val, key) : [];
+          upsertManagedRow(this.db, this.tenant, area, key, JSON.stringify(val), null, [{ index: 'ord', group: '', at: ord++ }, ...extra], this.metrics);
+        }
+      };
+      persistOrdered(AREA_INTENT, body.intents, intentPlaces);
+      persistOrdered(AREA_EXECUTION, body.executions);
+      persistOrdered(AREA_ROUTINE, body.routines);
+      persistOrdered(AREA_OCCURRENCE, body.occurrences);
+      persistOrdered(AREA_SLOT, body.slots);
+      persistOrdered(AREA_OUTBOX, body.outbox, (val, key) => outboxPlacesFor(this.db, this.tenant, key, val));
+      persistOrdered(AREA_APPLIED, body.applied);
+      if (this.applicationCodec) {
+        const encoded = this.applicationCodec.write(body.application);
+        diffCodecAreas(this.db, this.tenant, this.applicationCodec.areaPrefix, new Map(), encoded.areas, this.metrics);
+        persistOrdered(AREA_APPLICATION, encoded.remaining);
+      } else {
+        persistOrdered(AREA_APPLICATION, body.application);
       }
       const insertStrict = this.db.prepare(
         `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
@@ -1384,7 +1530,7 @@ export class HostLedger {
       }
       if (Array.isArray(dump.extensionRows)) {
         for (const ext of dump.extensionRows) {
-          if (isK4ManagedArea(ext.area)) throw new Error(`Invalid switch dump extension row area ${ext.area}`);
+          if (isK4ManagedArea(ext.area, this.applicationCodec)) throw new Error(`Invalid switch dump extension row area ${ext.area}`);
           this.db.prepare(
             `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
              VALUES (?, ?, ?, ?, ?, ?)`,

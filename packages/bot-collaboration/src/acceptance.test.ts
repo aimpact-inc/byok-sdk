@@ -40,11 +40,10 @@ it('keeps an expired card in the next ContextPack without creating a model turn'
   const root = await bot!.input('ignored-card', 'Prepare a draft', { threadId });
   await finish(root, { confirmable_action: [action] });
   const card = Object.values(bot!.snapshot().cards)[0]!;
-  // Let the initial needs_you report for the pending card flush and complete before testing 24h expiry.
+  // Settled #15: owner-direct executor input (`ofMain: false`) produces no thread_report Turn on main.
   now += 3_000;
   await bot!.drain();
-  const reportTurn = Object.values(bot!.snapshot().turns).find(t => t.source === 'thread_report')!;
-  await finish(reportTurn.id);
+  expect(Object.values(bot!.snapshot().turns).some(t => t.source === 'thread_report')).toBe(false);
   const starts = fixture!.adapter.starts.length;
   now += 86_400_001 - 3_000;
   await bot!.drain();
@@ -113,7 +112,7 @@ it('ADR-058 D4: cancelCard aborts a running card, ends it as cancelled and refus
   await finish(result.id);
 });
 
-it('ADR-058 D4: ends a running card at its run deadline with the unknown outcome and aborts its signal', async () => {
+it('ADR-058 D4 + #3524 Settled #13: ends a running card at its run deadline with the unknown outcome without aborting its signal', async () => {
   let now = Date.now(), signal: AbortSignal | undefined;
   await setup({ now: () => now, connector: { start: (_card, startSignal) => { signal = startSignal; } } });
   const threadId = await workThread();
@@ -127,7 +126,8 @@ it('ADR-058 D4: ends a running card at its run deadline with the unknown outcome
   now = deadlineAt;
   await bot!.drain();
   expect(bot!.snapshot().cards[card.id]).toMatchObject({ error: CONNECTOR_OUTCOME_UNKNOWN, runEnd: 'deadline' });
-  expect(signal?.aborted).toBe(true);
+  // Settled #13: run_deadline leaves in-flight connector work running so `find` can learn the outcome later.
+  expect(signal?.aborted).toBe(false);
   expect(await bot!.settleCard(card.id, { result: { externalId: 'late' } })).toMatchObject({ outcome: 'refused' });
 });
 
@@ -168,7 +168,7 @@ it('does not restore an uploaded decision projection after sync or restart', asy
   await bot.recover();
   await bot.core.flushProjections(upload);
   expect(ids.filter(id => id === `card:${card.id}:rejected`)).toHaveLength(1);
-  expect(bot.snapshot().cards[card.id]!.decisionReported).toBe(true);
+  expect(bot.snapshot().cards[card.id]!.state).toBe('rejected');
 });
 
 it('rejects conflicting decisions and preserves same-decision replay', async () => {
@@ -192,7 +192,6 @@ it('applies routine policy on main and publishes cards before questions on execu
   const root = await bot!.input('ordered-actions', 'Prepare actions', { threadId });
   fixture!.ledger.transaction(s => {
     const budget = stateOf(s.application).budgets[root]!;
-    budget.continuation = 4;
     budget.threadContinuations = { [threadId]: 4 };
   });
   await finish(root, {
@@ -218,8 +217,6 @@ it('refreshes expiry before freezing the next input without an intervening drain
   const card = Object.values(bot!.snapshot().cards)[0]!;
   now += 3_000;
   await bot!.drain();
-  const reportTurn = Object.values(bot!.snapshot().turns).find(t => t.source === 'thread_report')!;
-  await finish(reportTurn.id);
   now += 86_400_001 - 3_000;
   const next = await bot!.input('expiry-direct-input', 'What changed?', { threadId });
   const offer = await fixture!.server.tasks.offer(bot!.core.intent(next)!.taskId);

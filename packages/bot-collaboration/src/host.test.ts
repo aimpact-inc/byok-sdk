@@ -123,7 +123,7 @@ it('runs submit_result -> continue_thread -> confirmation -> connector -> action
   const root = await bot.input('long-task', 'Prepare a message', { threadId });
   await finish(root, { continue_thread: { request: 'Prepare the final draft' } });
   const child = Object.values(bot.snapshot().turns).find(t => t.source === 'continuation')!;
-  expect(bot.snapshot().budgets[root]).toMatchObject({ continuation: 1, thread: 0, threadMessage: 0, threadContinuations: { [threadId]: 1 } });
+  expect(bot.snapshot().budgets[root]).toMatchObject({ thread: 0, threadMessage: 0, threadContinuations: { [threadId]: 1 } });
   await finish(child.id, { confirmable_action: [{ action: 'send_message', summary: 'Send draft', draft: { text: 'Hello' } }] });
   const card = Object.values(bot.snapshot().cards)[0]!;
   expect(card.state).toBe('pending');
@@ -159,7 +159,7 @@ it('records a Host tool question on the active Turn before its outcome', async (
   const task = { botId: 'main', threadId, taskId, turnId };
   expect(await bot.askFromTask(task, 'Sign in to continue')).toBe(true);
   expect(await bot.askFromTask(task, 'Sign in to continue')).toBe(true);
-  expect(Object.values(bot.snapshot().questions)).toEqual([
+  expect(Object.values(bot.snapshot().questions)).toMatchObject([
     { id: expect.any(String), turnId, value: { answerKind: 'text', question: 'Sign in to continue' } },
   ]);
   await finish(turnId);
@@ -201,7 +201,7 @@ it('caps self continuations at four and includes policy rejection in the next fr
     await finish(id, { continue_thread: { request: `step ${i}` } });
     if (i < 4) id = Object.values(bot.snapshot().turns).filter(t => t.source === 'continuation').at(-1)!.id;
   }
-  expect(bot.snapshot().budgets[root]).toMatchObject({ continuation: 4, thread: 0, threadMessage: 0, threadContinuations: { [threadId]: 4 } });
+  expect(bot.snapshot().budgets[root]).toMatchObject({ thread: 0, threadMessage: 0, threadContinuations: { [threadId]: 4 } });
   expect(Object.values(bot.snapshot().turns)).toHaveLength(5);
   expect(contextPack(bot.snapshot()).rejectedActions).toContainEqual(expect.objectContaining({ action: 'continue_thread', reason: 'Continuation budget is 4' }));
   const next = await bot.input('next', 'What happened?', { threadId });
@@ -420,7 +420,7 @@ it('drains immediate real SDK terminals to a fixed point without stranding a con
   const root = await bot.input('immediate-chain', 'Work through this chain', { threadId });
   expect(Object.values(bot.snapshot().turns)).toHaveLength(5);
   expect(Object.values(bot.snapshot().turns).every(turn => turn.status === 'succeeded')).toBe(true);
-  expect(bot.snapshot().budgets[root]).toMatchObject({ continuation: 4, thread: 0, threadMessage: 0, threadContinuations: { [threadId]: 4 } });
+  expect(bot.snapshot().budgets[root]).toMatchObject({ thread: 0, threadMessage: 0, threadContinuations: { [threadId]: 4 } });
   expect(fixture.adapter.starts).toHaveLength(5);
   expect(bot.snapshot().rejected).toContainEqual(expect.objectContaining({ action: 'continue_thread', reason: 'Continuation budget is 4' }));
 });
@@ -433,7 +433,6 @@ it('gives a user answer a new stable continuation budget', async () => {
   await finish(root, { ask_user: { question: 'Continue?', answerKind: 'text' } });
   fixture.ledger.transaction(s => {
     const budget = stateOf(s.application).budgets[root]!;
-    budget.continuation = 4;
     budget.threadContinuations = { [threadId]: 4 };
   });
   const question = Object.values(bot.snapshot().questions)[0]!;
@@ -443,8 +442,8 @@ it('gives a user answer a new stable continuation budget', async () => {
   expect(answer.root).toBe(answer.id);
   expect(bot.core.intent(answer.id)?.source).toBe('user');
   await finish(answer.id, { continue_thread: { request: 'Continue after the answer' } });
-  expect(bot.snapshot().budgets[root]!.continuation).toBe(4);
-  expect(bot.snapshot().budgets[answer.id]!.continuation).toBe(1);
+  expect(bot.snapshot().budgets[root]!.threadContinuations?.[threadId]).toBe(4);
+  expect(bot.snapshot().budgets[answer.id]!.threadContinuations?.[threadId]).toBe(1);
   expect(Object.values(bot.snapshot().turns).filter(t => t.source === 'answer')).toHaveLength(1);
   const child = Object.values(bot.snapshot().turns).find(t => t.source === 'continuation')!;
   await finish(child.id);

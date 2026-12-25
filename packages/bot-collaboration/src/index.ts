@@ -3,6 +3,9 @@
 export { inspectLedger } from './store-compatibility.js';
 export { BotCollaboration } from './host.js';
 export { botCompactVeto, botLedgerOptions } from './compaction.js';
+export { botCollaborationRowCodec } from './row-codec.js';
+export { BOT_AREAS, BotRowRefusalError, BotRowStore } from './row-store/index.js';
+export type { BotRowStoreOptions } from './row-store/index.js';
 export type { AgentMessageInput, BotOptions, HostIntentCancelResult, HostIntentHandler, HostIntentMessageHandler, MessageServer } from './host.js';
 export type { BotRoutine, RoutineSummary } from './routines.js';
 export { TeamModeError, teamSnapshot, type TeamModeCode, type TeamSnapshot, type TeamSnapshotBot } from './rules/team.js';

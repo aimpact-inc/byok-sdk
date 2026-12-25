@@ -4,7 +4,7 @@ import type { Turn } from './turn.js';
 import type { Autonomy } from './autonomy.js';
 import { RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS } from './cards.js';
 import { forwardRefs, isMainThread, NEW_THREADS, reactRefs, threadOverview, type Thread, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
-import { PROPOSE_RULE_ACTION, PROPOSE_RULE_RUN_DEADLINE_MS } from './standing-rules.js';
+import { PROPOSE_RULE_ACTION } from './standing-rules.js';
 import type { ContextBotWorkspace } from './context-scope.js';
 import type { MailboxState } from './mailbox.js';
 
@@ -93,7 +93,7 @@ const confirmableFragment = (specs: readonly ConfirmableSpec[]) =>
  * The run deadline of `action` in a checked offer, or undefined when the offer has no such branch.
  */
 export function runDeadlineOf(offer: CheckedOffer | undefined, action: string): number | undefined {
-  if (action === PROPOSE_RULE_ACTION) return PROPOSE_RULE_RUN_DEADLINE_MS;
+  if (action === PROPOSE_RULE_ACTION) return undefined;
   return (offer?.confirmable ?? DEFAULT_CONFIRMABLE).find(spec => spec.action === action)?.runDeadlineMs;
 }
 /**

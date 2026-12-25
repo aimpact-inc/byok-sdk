@@ -233,7 +233,9 @@ export function unitOf(ledgerPath: string, state: LedgerState, root: string): Un
   const pick = <T>(rows: Record<string, T>) => Object.fromEntries(Object.entries(rows).filter(([key]) => ids.some(id => key.includes(id))));
   const db = new DatabaseSync(ledgerPath, { readOnly: true });
   try {
-    const rows = (db.prepare('SELECT namespace, id, body AS value, expires_at AS expiresAt FROM host_application_row').all() as Unit['rows'])
+    const rows = (db.prepare(
+      "SELECT substr(area, 5) AS namespace, key AS id, body AS value, wake AS expiresAt FROM extension_rows WHERE area LIKE 'app.%'",
+    ).all() as Unit['rows'])
       .filter(row => ids.some(id => row.id.includes(id)));
     return { root, generations, intents: pick(state.intents), executions: pick(state.executions), applied: pick(state.applied), rows };
   } finally { db.close(); }

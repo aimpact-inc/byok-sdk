@@ -17,7 +17,7 @@ import { rootBudgetOverride, rootBudgetPolicy, rootBudgetSpent, type RootBudgetP
 import type { IntentCancelResult, TurnCancelResult } from './rules/cancel.js';
 import type { Command, CommandPorts, KeylessCommand } from './rules/commands.js';
 import type { OutcomePorts } from './rules/outcome.js';
-import type { MatchStandingRule } from './rules/standing-rules.js';
+import { activeStandingRules, type MatchStandingRule, type StandingRuleScope, type StandingRuleTarget, type StoredStandingRule } from './rules/standing-rules.js';
 import { type MessageDisposition } from './rules/message.js';
 import { commitInRows, retainInLedger, writeLedger, type CardConnector, type CardStart, type CommitResult } from './commit.js';
 import type { CardSettle, CardSettleResult } from './rules/cards.js';
@@ -188,8 +188,8 @@ export interface BotOptions {
    */
   hostIntentMessages?: Readonly<Record<string, HostIntentMessageHandler>>;
   /**
-   * Dreaming (#1475). Absent: on, one dream per Bot per day that had a completed Turn, at 03:00 local time, on the Bot's own model.
-   * `false`: off for the whole Host, and open dream routines end. See the README for the cost.
+   * Dreaming (#1475, ADR-0049 D2). Absent or `false`: off for the whole Host, and open dream routines end.
+   * Supply `{}` or options to opt in (one dream per Bot per day that had a completed Turn, at 03:00 local time).
    */
   dreaming?: DreamingOptions | false;
   /** Passed to the K4 core. Default 100. */
@@ -262,8 +262,8 @@ export interface BotOptions {
    */
   deviceConcurrency?: number;
   /**
-   * User-adjustable per-root execution duration and cost budget.
-   * Defaults to `maxDurationMs = 2 * 60 * 60 * 1000` (2 hours) and no `maxCost` cap.
+   * User-adjustable per-root execution duration and token budget.
+   * Defaults to `maxDurationMs = 2 * 60 * 60 * 1000` (2 hours).
    */
   rootBudget?: RootBudgetPolicy;
   /**
@@ -476,12 +476,12 @@ export class BotCollaboration {
       if (this.writeRootBudget(root, policy)) await this.process();
     });
   }
-  /** Cumulative spent + live active duration, cost, and tokens for `root`, including retained roots (ADR-0085). */
-  rootBudgetSpent(root: string): { durationMs: number; cost: number; tokens: number; settledDurationMs: number; settledCost: number; settledTokens: number } {
+  /** Cumulative spent + live active duration and tokens for `root`, including retained roots (ADR-0085, #3524). */
+  rootBudgetSpent(root: string): { durationMs: number; tokens: number; settledDurationMs: number; settledTokens: number } {
     const state = this.snapshot();
     if (Object.hasOwn(state.budgets, root)) return rootBudgetSpent(state, root, this.now());
     const archived = this.ledger.transaction((_, rows) => rows.get('budgets', root) as Budget | undefined);
-    if (!archived) return { durationMs: 0, cost: 0, tokens: 0, settledDurationMs: 0, settledCost: 0, settledTokens: 0 };
+    if (!archived) return { durationMs: 0, tokens: 0, settledDurationMs: 0, settledTokens: 0 };
     return rootBudgetSpent({ budgets: { [root]: archived } }, root, this.now());
   }
   private writeRootBudget(root: string, policy: RootBudgetPolicy | null): boolean {
@@ -578,22 +578,44 @@ export class BotCollaboration {
   completeThreadCleanup(cleanupId: string): Promise<boolean> {
     return this.exclusive(async () => this.write(s => completeThreadCleanup(stateOf(s.application), cleanupId)));
   }
-  /** ADR-057 D6: records the caller's last viewed position of a thread. Returns it, a `sequence` value. */
-  markThreadViewed(threadId: string, ...by: PrincipalArg): Promise<number> {
+  /** ADR-057 D6 + Improvement #9: records the caller's last viewed position (or explicit `turnId`) of a thread. Returns a `sequence` value. */
+  markThreadViewed(threadId: string, ...by: PrincipalArg): Promise<number>;
+  markThreadViewed(threadId: string, options: { readonly turnId?: string }, ...by: PrincipalArg): Promise<number>;
+  markThreadViewed(threadId: string, ...args: unknown[]): Promise<number> {
+    const first = args[0];
+    const hasOpts = first !== undefined && typeof first === 'object' && first !== null && !('kind' in first);
+    const opts = hasOpts ? (first as { readonly turnId?: string }) : undefined;
+    const by = (hasOpts ? args.slice(1) : args) as PrincipalArg;
     return this.exclusive(async () => {
-      const position = valueOf<number>(this.commitKeyless({ kind: 'mark_thread_viewed', threadId, viewer: this.ownerOnly(by, 'markThreadViewed', threadId).id }));
+      const position = valueOf<number>(this.commitKeyless({
+        kind: 'mark_thread_viewed',
+        threadId,
+        viewer: this.ownerOnly(by, 'markThreadViewed', threadId).id,
+        ...(opts?.turnId === undefined ? {} : { turnId: opts.turnId }),
+      }));
       // A view or a reopen can start the idle clock (D9) without a pass, so the auto-close timer re-arms here.
       this.armTimer();
       return position;
     });
   }
-  /** ADR-057 D4b: forwards an owner input or a Bot reply to `threadId` of `botId`. */
-  forward(ref: MessageRef, target: { botId: string; threadId: string; note?: string; body?: string; rootBudget?: RootBudgetPolicy }, ...by: PrincipalArg): Promise<string> {
+  /** Settled #16: clears the `main` thread's conversation context for `botId` without dropping open cards/questions/threads. */
+  clearContext(botId = this.options.botId, ...by: PrincipalArg): Promise<void> {
+    return this.exclusive(async () => {
+      this.ownerOnly(by, 'clearContext', botId);
+      this.commitKeyless({ kind: 'clear_context', threadId: mainThreadId(botId) });
+      await this.process();
+    });
+  }
+  /** ADR-057 D4b + Settled #18: forwards an owner input or a Bot reply to `threadId` of `botId`. */
+  forward(ref: MessageRef, target: { botId: string; threadId: string; note?: string; body?: string; rootBudget?: RootBudgetPolicy; requestId?: string }, ...by: PrincipalArg): Promise<string> {
     return this.exclusive(async () => {
       this.ownerOnly(by, 'forward', target.threadId);
-      const { rootBudget, ...forwardTarget } = target;
+      const { rootBudget, requestId, ...forwardTarget } = target;
       const override = rootBudget === undefined ? undefined : rootBudgetOverride(rootBudget);
-      const result = this.commitOwner(hash(['forward', ref.turnId, ref.inputId ?? null, forwardTarget.threadId]), { kind: 'forward', ref, ...forwardTarget });
+      const commandId = requestId !== undefined
+        ? hash(['forward', requestId])
+        : hash(['forward', ref.turnId, ref.inputId ?? null, forwardTarget.threadId]);
+      const result = this.commitOwner(commandId, { kind: 'forward', ref, ...forwardTarget, ...(requestId === undefined ? {} : { requestId }) });
       const turnId = turnOf(result);
       if (override !== undefined) this.writeRootBudget(this.snapshot().turns[turnId]?.root ?? turnId, override);
       await this.process();
@@ -650,7 +672,7 @@ export class BotCollaboration {
   }
   private commitBotOutcome(state: CollaborationState, key: string, taskId: string, document: unknown, tx: OutcomeTransaction): void {
     commitBotOutcomeInHost({
-      ledger: this.ledger, now: this.now, rootBudget: this.rootBudget, connector: this.options.connector, pendingTurnCancels: this.pendingTurnCancels,
+      ledger: this.ledger, now: this.now, owner: this.owner.id, rootBudget: this.rootBudget, connector: this.options.connector, pendingTurnCancels: this.pendingTurnCancels,
       matchStandingRule: this.options.matchStandingRule,
       commitCallback: (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports),
       deliverPort: (st, id) => this.deliverPort(st, id),
@@ -752,9 +774,56 @@ export class BotCollaboration {
   async answer(id: string, answer: string, ...by: PrincipalArg): Promise<void> {
     await this.exclusive(() => { this.ownerOnly(by, 'answer', id); return answerHostQuestion(hostContexts.get(this)!.cmd, id, answer); });
   }
-  /** For IM, call it only from a verified button callback, never for a text command (R2). */
-  async decide(id: string, decision: 'confirmed' | 'rejected', ...by: PrincipalArg): Promise<void> {
-    await this.exclusive(() => { this.ownerOnly(by, 'decide', id); return decideHostCard(hostContexts.get(this)!.cmd, id, decision); });
+  /**
+   * For IM, call it only from a verified button callback, never for a text command (R2).
+   * Pass `{ always: true }` for single-commit `ApproveAlways` (Improvement #15: confirms card + writes Rule row atomically).
+   */
+  decide(id: string, decision: 'confirmed' | 'rejected', ...by: PrincipalArg): Promise<void>;
+  decide(id: string, decision: 'confirmed' | 'rejected', options: { readonly always?: boolean }, ...by: PrincipalArg): Promise<void>;
+  async decide(id: string, decision: 'confirmed' | 'rejected', ...args: unknown[]): Promise<void> {
+    const first = args[0];
+    const hasOpts = first !== undefined && typeof first === 'object' && first !== null && !('kind' in first);
+    const opts = hasOpts ? (first as { readonly always?: boolean }) : undefined;
+    const by = (hasOpts ? args.slice(1) : args) as PrincipalArg;
+    await this.exclusive(() => {
+      const principal = this.ownerOnly(by, 'decide', id);
+      return decideHostCard(hostContexts.get(this)!.cmd, id, decision, {
+        ...(opts?.always ? { always: true } : {}),
+        owner: principal.id,
+      });
+    });
+  }
+  /** ADR-0084 + #3524: lists all active standing rules stored in the Bot row store. */
+  standingRules(owner = this.owner.id): StoredStandingRule[] {
+    return activeStandingRules(this.snapshot(), owner);
+  }
+  /** ADR-0084 + #3524: adds or re-enables a standing rule directly in the Bot row store. */
+  allowRule(
+    input: { readonly scope: StandingRuleScope; readonly action: string; readonly actionDigest?: string; readonly target?: StandingRuleTarget },
+    ...by: PrincipalArg
+  ): Promise<StoredStandingRule> {
+    return this.exclusive(async () => {
+      const principal = this.ownerOnly(by, 'allowRule', input.action);
+      const result = this.commitKeyless({
+        kind: 'allow_rule',
+        owner: principal.id,
+        scope: input.scope,
+        action: input.action,
+        ...(input.actionDigest === undefined ? {} : { actionDigest: input.actionDigest }),
+        ...(input.target === undefined ? {} : { target: input.target }),
+      });
+      await this.process();
+      return valueOf<StoredStandingRule>(result);
+    });
+  }
+  /** ADR-0084 + #3524: revokes a standing rule by id in the Bot row store. */
+  revokeRule(ruleId: string, ...by: PrincipalArg): Promise<boolean> {
+    return this.exclusive(async () => {
+      this.ownerOnly(by, 'revokeRule', ruleId);
+      const result = this.commitKeyless({ kind: 'revoke_rule', ruleId });
+      await this.process();
+      return valueOf<boolean>(result);
+    });
   }
   /** Owner view of the Bot routines of `botId`, or of every Bot, in K4 row order. */
   routines(botId?: string): RoutineSummary[] { return listHostRoutines(this.ledger, botId); }

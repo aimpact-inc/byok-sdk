@@ -846,24 +846,33 @@ it('keeps the last Turns of a closed thread through retention, so its reopened f
     .toMatchObject({ conclusions: [{ turnId, conclusion: 'succeeded' }] });
 });
 
-it('reports each finished executor Turn to main once, and main consumes each report (ADR-057 D6)', async () => {
+it('reports each finished main-dispatched executor Turn to main once, skips direct owner thread input (Settled #15)', async () => {
   let now = Date.now();
   bot = openBot({}, { now: () => now, dreaming: false });
-  botDocument = () => ({});
-  const { threadId, turnId: first } = await threadInput(bot, 'main', 'reported');
+  let dispatched = false;
+  botDocument = () => {
+    if (!dispatched) {
+      dispatched = true;
+      return { open_thread: [{ localId: 'new_thread_1', title: 'Task', request: 'Run it', provider: 'default', reason: 'worker' }] };
+    }
+    return {};
+  };
+  await bot.input('from-main', 'Dispatch a task', { threadId: bot.mainThreadId() });
+  await bot.drain();
+  const thread = Object.values(bot.snapshot().threads).find(row => row.origin === 'bot')!;
+  const first = Object.values(bot.snapshot().turns).find(turn => turn.threadId === thread.id && turn.source === 'thread_open')!.id;
+  now += 5_000;
+  await bot.drain();
+  // Owner direct message to an executor thread has `ofMain: false` and does NOT trigger a main report (Settled #15).
+  const direct = await bot.input('follow-up', 'Follow-up', { threadId: thread.id });
   await bot.drain();
   now += 5_000;
   await bot.drain();
-  const second = await bot.input('follow-up', 'Follow-up', { threadId });
-  await bot.drain();
-  now += 5_000;
-  await bot.drain();
-  const reports = Object.values(bot.snapshot().mailbox?.reports ?? {}).filter(report => report.threadId === threadId);
-  expect(reports.map(report => report.turnId).sort()).toEqual([first, second].sort());
-  for (const report of reports) {
-    expect(bot.snapshot().turns[report.consumedBy!]).toMatchObject({ threadId: bot.mainThreadId(), source: 'thread_report' });
-  }
-  expect(bot.snapshot().threads[threadId]?.state).toBe('open');
+  const reports = Object.values(bot.snapshot().mailbox?.reports ?? {}).filter(report => report.threadId === thread.id);
+  expect(reports.map(report => report.turnId)).toEqual([first]);
+  expect(reports.some(report => report.turnId === direct)).toBe(false);
+  expect(bot.snapshot().turns[reports[0]!.consumedBy!]).toMatchObject({ threadId: bot.mainThreadId(), source: 'thread_report' });
+  expect(bot.snapshot().threads[thread.id]?.state).toBe('open');
 });
 
 it('starts the second routine occurrence fresh with the thread digest and no session reset', async () => {
@@ -1120,6 +1129,8 @@ it.each([
     models: { default: model('opus'), 'same-account': model('haiku'), remote: model('opus', 'pi', 'other-device'), api: model('glm-5.4') },
   });
   const { threadId, turnId } = await threadInput(bot, 'main', 'exhausted');
+  // Mark root as main-dispatched so Settled #15 routes the exhaustion needs_you report to main's mailbox.
+  bot.ledger.transaction(s => { stateOf(s.application).budgets[turnId]!.ofMain = true; });
   botTerminals.set(bot.core.intent(turnId)!.taskId, { type: 'task.fail', payload: {
     failure: { class: 'quota', scope, ...(clockReset ? { resetsAt: explicitReset } : {}) }, reason: 'Quota limit',
   } });

@@ -7,7 +7,8 @@ import { frame } from './frame.js';
  * gives, does no I/O and takes `now` from the caller. The Host gives the facts of each Bot. It adds one
  * user Turn for each returned sealed batch, in the returned order, before any other Turn.
  */
-export type Authority = 'owner' | 'bot';
+/** Authority hierarchy: `'outside' < 'bot' < 'owner'` (Settled #17, Improvement #12). */
+export type Authority = 'outside' | 'bot' | 'owner';
 /** One durable record per user input while input coalescing is in use. `key` is the caller's input key. */
 export interface UserInput extends InputFields { bytes: number; receivedAt: number; batchId: string }
 export type SealReason = 'idle' | 'window' | 'items' | 'bytes' | 'images' | 'boundary' | 'key_changed' | 'cancel' | 'policy_off' | 'archived'
@@ -67,9 +68,12 @@ export function coalescePolicy(options: Partial<CoalescePolicy>, contextMaxBytes
   check('maxBytes', 1024, Math.floor(contextMaxBytes / 4));
   return policy;
 }
-/** Inputs merge only when the Bot, thread, sender, authority and Bot configuration are the same (ADR-057 D4). */
-function coalesceKey({ botId, threadId, sender, authority }: InputFields, bot: BotFacts): string {
-  return hash(['input-batch', botId, threadId, sender, authority, ...bot.configKey]);
+/**
+ * Inputs merge when Bot, thread, sender, and authority match (Settled #2: Bot model/profile
+ * changes do not split coalescing because the Turn reads config when it starts).
+ */
+function coalesceKey({ botId, threadId, sender, authority }: InputFields): string {
+  return hash(['input-batch', botId, threadId, sender, authority]);
 }
 /** A sealed batch is a queued Turn, so its Bot is busy after the seal. */
 function busyAfterSeal(bot: BotFacts | undefined): BotFacts | undefined {
@@ -110,7 +114,7 @@ export function sealAtBoundary(state: CoalesceState, botId: string, threadId: st
 function sealIfDue(state: CoalesceState, batch: InputBatch, bot: BotFacts | undefined, policy: CoalescePolicy | undefined, now: number): BatchTurn | undefined {
   const first = state.inputs![batch.id]!;
   const reason: SealReason | undefined = !policy ? 'policy_off' : !bot || bot.archived ? 'archived'
-    : coalesceKey(first, bot) !== batch.key ? 'key_changed'
+    : coalesceKey(first) !== batch.key ? 'key_changed'
     : now >= batch.sealAt ? 'window' : !bot.busy ? 'idle' : undefined;
   return reason && sealInputBatch(state, batch, reason);
 }
@@ -151,13 +155,15 @@ export function admitUserInput(state: CoalesceState, input: InputFields, facts: 
   if (due) { sealed.push(due); bot = busyAfterSeal(bot); open = undefined; }
   if (!policy || facts.turn) return { id: input.id, turn: true, sealed };
   const row: UserInput = { ...input, bytes: Buffer.byteLength(input.request, 'utf8'), receivedAt: now, batchId: input.id };
-  const key = coalesceKey(input, bot!);
+  const key = coalesceKey(input);
   if (open) {
     let reason: SealReason | undefined = open.key !== key ? 'key_changed' : open.inputIds.length >= policy.maxItems ? 'items' : undefined;
     if (!reason) {
       const member = { ...row, batchId: open.id };
-      const request = batchRequest([...open.inputIds.map(id => state.inputs![id]!), member]);
-      const bytes = Buffer.byteLength(request, 'utf8');
+      const members = [...open.inputIds.map(id => state.inputs![id]!), member];
+      const request = batchRequest(members);
+      // Settled #3: byte cap counts message bodies only, never framing overhead.
+      const bytes = members.reduce((sum, item) => sum + item.bytes, 0);
       const images = open.images && row.images ? [...open.images, ...row.images] : open.images ?? row.images;
       if (bytes > policy.maxBytes) reason = 'bytes';
       else if (open.images && row.images && !InputImagesSchema.safeParse(images).success) reason = 'images';

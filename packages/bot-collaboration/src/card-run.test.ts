@@ -3,7 +3,7 @@ import { openTeam, teamHelper, type TestTeam } from './__tests__/team.test-suppo
 import type { CardStart } from './commit';
 import type { Card } from './model';
 import { DEFAULT_CONFIRMABLE } from './schema';
-import { PROPOSE_RULE_ACTION, PROPOSE_RULE_RUN_DEADLINE_MS } from './rules/standing-rules';
+import { PROPOSE_RULE_ACTION } from './rules/standing-rules';
 
 // ADR-058 D4 acceptance: a long external effect does not hold the Host pass.
 let fixture: TestTeam;
@@ -46,7 +46,7 @@ it('a 3-minute card runs while another Bot\'s input becomes a Turn and its messa
   expect(started[0]!.signal.aborted).toBe(false);
   const result = Object.values(t.host().snapshot().turns).find(row => row.source === 'action_result')!;
   expect(result).toMatchObject({ botId: 'main', root });
-  expect(JSON.parse(result.request)).toEqual({ cardId: card.id, state: 'confirmed', conclusion: 'succeeded', result: { observed: 'Example Domain' } });
+  expect(JSON.parse(result.request)).toMatchObject({ cardId: card.id, state: 'confirmed', conclusion: 'succeeded', result: { observed: 'Example Domain' } });
   await t.finish(result.id);
 });
 
@@ -105,13 +105,17 @@ it('ADR-0084: standing rule auto-confirms and starts a matching card immediately
   expect(manualCard.state).toBe('pending');
   expect(proposeCard.state).toBe('pending');
   await t.host().decide(proposeCard.id, 'confirmed');
-  expect(t.host().snapshot().cards[proposeCard.id]).toMatchObject({ state: 'confirmed', confirmedBy: 'owner' });
-  expect(started.at(-1)).toEqual({
-    id: proposeCard.id,
-    action: PROPOSE_RULE_ACTION,
-    draft: { botId: 'main', action: 'browser_run', reason: 'Owner confirmed browser_run twice' },
-    deadlineAt: now + PROPOSE_RULE_RUN_DEADLINE_MS,
+  // Improvement #14: confirming `propose_rule` creates the stored Rule + settles the card + enqueues `action_result`
+  // in ONE commit without starting any external connector!
+  expect(t.host().snapshot().cards[proposeCard.id]).toMatchObject({
+    state: 'confirmed',
+    confirmedBy: 'owner',
+    conclusion: 'succeeded',
   });
+  expect(t.host().standingRules()).toEqual([
+    expect.objectContaining({ action: 'browser_run', scope: { scope: 'bot', botId: 'main' } }),
+  ]);
+  expect(started.every(s => s.action !== PROPOSE_RULE_ACTION)).toBe(true);
 });
 
 it('#3525: connector.needsPrepare + prepareCard defers card staging, commits staged Card on ok, and records Rejection on failure', async () => {

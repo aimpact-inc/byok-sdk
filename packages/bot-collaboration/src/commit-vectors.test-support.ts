@@ -225,7 +225,8 @@ export function commitVectors({ describe, it, expect }: VectorTestApi, name: str
       // The would-do projection is part of the commit result, so a recorded replay carries it too. L records no callback command.
       expect(first.outbox).toEqual([{ kind: 'projection', id: `would-do:${wouldDoRows(state)[0]!.id}` }]);
       if (replay.revision === first.revision) expect(replay).toEqual(first);
-      expect(state.rejected).toEqual([]);
+      // Improvement #16: observe gate also records a `reason: 'observe'` rejection with detail (idempotent on replay).
+      expect(state.rejected).toEqual([expect.objectContaining({ botId: 'main', action: 'create_routine', reason: 'observe' })]);
     });
 
     it('returns the outbox rows that the commit wrote', async () => {
@@ -458,7 +459,7 @@ export function cardVectors({ describe, it, expect }: VectorTestApi, name: strin
       });
       await subject.sync(VECTOR_NOW + 10);
       const state = await subject.state();
-      expect(state.cards.c1).toMatchObject({ state: 'expired', decisionReported: true });
+      expect(state.cards.c1).toMatchObject({ state: 'expired' });
       expect(await subject.projection('card:c1:expired')).toEqual([expect.objectContaining({ id: 'c1', state: 'expired' })]);
       expect(state.turns[result]).toBeUndefined();
       // The Turn that froze in the same sync sees the expiry in its ContextPack.
@@ -485,17 +486,13 @@ export function cardVectors({ describe, it, expect }: VectorTestApi, name: strin
       expect(await subject.stored()).toBe(before);
     });
 
-    it('holds a confirmed card until its action has a result, then reports it with the result', async () => {
+    it('holds a confirmed card without emitting a projection or Turn until settled (Correction #13)', async () => {
       const subject = await opened(VECTOR_NOW + 60_000);
       await decide(subject, 'confirmed');
       await subject.sync(VECTOR_NOW);
       expect(await subject.projection('card:c1:confirmed')).toEqual([]);
       expect((await subject.state()).turns[result]).toBeUndefined();
-      await subject.change(state => { Object.assign(state.cards.c1!, { result: { sent: true }, conclusion: 'succeeded' }); });
-      await subject.sync(VECTOR_NOW);
-      expect(await subject.projection('card:c1:confirmed')).toEqual([expect.objectContaining({ id: 'c1', state: 'confirmed', result: { sent: true } })]);
-      expect((await subject.state()).turns[result]).toMatchObject({ source: 'action_result',
-        request: JSON.stringify({ cardId: 'c1', state: 'confirmed', conclusion: 'succeeded', result: { sent: true } }) });
+      // Settled cards create their projection & action_result Turn atomically inside `settleCardRun` / `cancelCardRun` (covered by cardCallVectors).
     });
   });
 }

@@ -165,10 +165,22 @@ export async function answerHostQuestion(ctx: HostCommandContext, id: string, an
   if (error) throw new Error(error);
 }
 
-export async function decideHostCard(ctx: HostCommandContext, id: string, decision: 'confirmed' | 'rejected'): Promise<void> {
+export async function decideHostCard(
+  ctx: HostCommandContext,
+  id: string,
+  decision: 'confirmed' | 'rejected',
+  options?: { readonly always?: boolean; readonly owner?: string },
+): Promise<void> {
   let error: string | undefined;
   try {
-    const { disposition } = ctx.commitOwner(hash(['decide', id]), { kind: 'decide', cardId: id, decision });
+    const command: Command = {
+      kind: 'decide',
+      cardId: id,
+      decision,
+      ...(options?.always ? { always: true } : {}),
+      ...(options?.owner ? { owner: options.owner } : {}),
+    };
+    const { disposition } = ctx.commitOwner(hash(['decide', id]), command);
     if (disposition.outcome === 'refused') error = disposition.reason;
   } catch (cause) {
     // A different decision for a decided card throws after the process pass, as a refused decision does.

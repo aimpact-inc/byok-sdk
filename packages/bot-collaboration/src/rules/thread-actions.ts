@@ -3,7 +3,7 @@ import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { cancelCardRun, cardCallDue, cardRunning } from './cards.js';
 import { addTurn, isOwnerAnswer, json, newBudget, stampTurnEnded, type AcceptedReply, type Card, type IntentFact, type MessageRef, type PendingCard, type Publish, type Question, type Turn, type TurnsState } from './turn.js';
 import { discardThreadBatch, type Authority } from './coalesce.js';
-import { DEFAULT_ROOT_BUDGET, releaseRootBudget, ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, THREAD_CONTINUATION_LIMIT, type RootBudgetPolicy } from './budget.js';
+import { DEFAULT_ROOT_BUDGET, releaseRootBudget, ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, rootContinuationCount, THREAD_CONTINUATION_LIMIT, type RootBudgetPolicy } from './budget.js';
 import { observes, type AutonomyGate } from './autonomy.js';
 import { frame } from './frame.js';
 import { activeThreads, addThread, BOT_ACTIVE_THREADS_MAX, botThreadId, closeWaitingOn, cutTitle, forwardRef, forwardTurnId, isMainThread, latestEndedTurn,
@@ -137,9 +137,9 @@ export function applyContinueThread(
     const threadId = turn.threadId;
     const threadCont = limits.threadContinuations?.[threadId] ?? 0;
     if (threadCont >= THREAD_CONTINUATION_LIMIT) throw new Error(`Continuation budget is ${THREAD_CONTINUATION_LIMIT}`);
-    if (limits.continuation >= ROOT_CONTINUATION_LIMIT) throw new Error(`Root continuation budget is ${ROOT_CONTINUATION_LIMIT}`);
+    // Correction #18: keep BOTH per-thread limit 4 and per-root limit 16, summing threadContinuations!
+    if (rootContinuationCount(limits) >= ROOT_CONTINUATION_LIMIT) throw new Error(`Root continuation budget is ${ROOT_CONTINUATION_LIMIT}`);
     if (rootBudgetExhausted(state, turn.root, rootBudget, now)) throw new ThreadError('budget_exhausted', 'Root budget exhausted');
-    limits.continuation++;
     (limits.threadContinuations ??= {})[threadId] = threadCont + 1;
     addTurn(state, { id, root: turn.root, source: 'continuation', request: action.request, botId: turn.botId, threadId,
       authority: turn.authority ?? 'bot' });
@@ -288,15 +288,20 @@ export function applyBotReact(state: Pick<ThreadActionState, 'threads' | 'reacti
   }));
 }
 /**
- * D4b owner forward: the message goes to `threadId` of any Bot as a new root `user` Turn. Its authority is the lower of the
- * owner and the message's author, and the note has that authority too. Returns the forward Turn id; a repeat returns the
- * same id and writes nothing.
+ * D4b + Improvement #17 owner forward: the message goes to `threadId` of any Bot as a new root `user` Turn.
+ * Its authority is the lower of the owner and the message's author, and the note has that authority too.
+ * When `target.turnId` is supplied (from the command's request key / Receipt), repeated forwards of the same
+ * message with a new note create new Turns instead of silently dropping the note!
  */
-export function ownerForward(state: ThreadActionState, ref: MessageRef, target: { botId: string; threadId: string; note?: string; body?: QuotedBody }): string {
+export function ownerForward(
+  state: ThreadActionState,
+  ref: MessageRef,
+  target: { botId: string; threadId: string; note?: string; body?: QuotedBody; turnId?: string },
+): string {
   const thread = openThreadOf(state, target.threadId, target.botId);
   if (target.note !== undefined && (typeof target.note !== 'string' || !target.note.trim())) throw new ThreadError('invalid_title', 'A forward note is not blank');
   const message = quotedMessage(state, ref, target.body);
-  const id = forwardTurnId(message.ref, thread.id);
+  const id = target.turnId ?? forwardTurnId(message.ref, thread.id);
   if (Object.hasOwn(state.turns, id)) return id;
   const authority = lowerAuthority('owner', message.author);
   addTurn(state, { id, root: id, source: 'user', request: forwardRequest({ ...message, ...forwardAttribution(state, message) }, target.note, authority), botId: thread.botId, threadId: thread.id,
@@ -350,7 +355,7 @@ export function closeThread(state: ThreadActionState, threadId: string, now: num
     if (intent && (intent.conclusion || facts.submitted(turn.id))) { waitingTurnIds.push(turn.id); continue; }
     if (intent) { cancel.push(turn.id); continue; }
     turn.status = 'failed'; turn.conclusion = 'cancelled'; turn.cancelReason = 'cancelled';
-    stampTurnEnded(state, turn, now);
+    stampTurnEnded(state, turn, now, { unstartedCancel: true });
     releaseRootBudget(state, turn.root, turn.id);
     delete turn.blockedReason;
     publish(`bot-turn:${turn.id}`, json({ owner: turn.botId, ...turn }));
@@ -359,7 +364,10 @@ export function closeThread(state: ThreadActionState, threadId: string, now: num
   for (const card of Object.values(state.cards)) {
     if (!inThread(card.turnId)) continue;
     if (card.state === 'pending') card.state = 'expired';
-    else if (cardCallDue(card) || cardRunning(card)) cancelCardRun(card, now);
+    else if (cardCallDue(card) || cardRunning(card)) {
+      cancelCardRun(card, now);
+      card.threadClosed = true;
+    }
   }
   if (state.pendingCards) {
     for (const pending of Object.values(state.pendingCards)) {
@@ -530,14 +538,45 @@ export function reopenThread(state: Pick<ThreadsState, 'threads'>, threadId: str
   return thread;
 }
 /**
- * D6: records the owner's last viewed position of a thread as the current `sequence` value. A view that takes the thread
- * from `ready_for_review` to `idle` starts its idle clock (D9); any other view leaves the clock alone.
+ * Settled #16: clears the main thread's remembered context without deleting messages or threads.
+ * Unstarted queued turns stay in `waitingTurnIds`; a running turn finishes without resuming its session.
  */
-export function markThreadViewed(state: Pick<ThreadActionState, 'threads' | 'threadViews' | 'sequence'> & StateThreadFactsSlice, threadId: string,
-  viewer: string, now: number): number {
+export function clearMainThreadContext(
+  state: Pick<ThreadActionState, 'threads' | 'turns'>,
+  threadId: string,
+  now: number,
+): Thread {
+  const thread = threadOf(state, threadId);
+  if (thread.origin !== 'main') throw new ThreadError('not_main_thread', 'ClearContext is allowed only on the main thread');
+  const waitingTurnIds = Object.values(state.turns)
+    .filter((turn) => turn.threadId === threadId && !turn.conclusion && turn.status !== 'processing')
+    .map((turn) => turn.id);
+  thread.cleared = { at: now, afterOrdinal: thread.lastTurnOrdinal, waitingTurnIds };
+  delete thread.session;
+  delete thread.sessionSlot;
+  return thread;
+}
+
+/**
+ * D6 + Improvement #9: records the owner's last viewed position of a thread. When `viewedTurnId` is passed,
+ * records up to that Turn's `endSeq` so a concurrent newer result is not falsely marked viewed.
+ * A view that takes the thread from `ready_for_review` to `idle` starts its idle clock (D9).
+ */
+export function markThreadViewed(
+  state: Pick<ThreadActionState, 'threads' | 'threadViews' | 'sequence'> & StateThreadFactsSlice,
+  threadId: string,
+  viewer: string,
+  now: number,
+  viewedTurnId?: string,
+): number {
   const thread = threadOf(state, threadId);
   const before = threadStatus(thread, stateThreadFacts(state, threadId)).status;
-  (state.threadViews[threadId] ??= {})[viewer] = state.sequence;
+  const targetSeq = viewedTurnId !== undefined
+    ? (state.turns[viewedTurnId]?.threadId === threadId ? state.turns[viewedTurnId]?.endSeq : undefined) ?? state.sequence
+    : state.sequence;
+  const prior = state.threadViews[threadId]?.[viewer] ?? -1;
+  const nextSeq = Math.max(prior, targetSeq);
+  (state.threadViews[threadId] ??= {})[viewer] = nextSeq;
   if (before === 'ready_for_review' && threadStatus(thread, stateThreadFacts(state, threadId)).status === 'idle') thread.idleFrom = now;
-  return state.sequence;
+  return nextSeq;
 }

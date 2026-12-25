@@ -11,7 +11,7 @@ import { retainRoots, type RetentionStore } from './retention';
 import { retentionVectors, type RetentionSubject } from './retention-vectors.test-support';
 import type { CommandRecord } from './rules/commit';
 import { DatabaseSync } from 'node:sqlite';
-import { commitCommand, expireCards, refuseRetired, reportCardDecisions, RetiredIdentityError, type AdmittedIds, type Command,
+import { commitCommand, expireCards, refuseRetired, RetiredIdentityError, type AdmittedIds, type Command,
   type CommandPorts } from './rules/commands';
 import { cardVectors, coalesceVectors, commitVectors, seedCollaboration, SYNC_OPTIONS,
   syncVectors, VECTOR_NOW, type CardSubject, type CoalesceSubject, type CommitSubject, type SeedTeam,
@@ -111,7 +111,7 @@ function tables(file: string, tenant: string): string {
   try {
     const dump: Record<string, unknown> = {};
     for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all() as Array<{ name: string }>) {
-      const rows = name === 'host_store_format' ? db.prepare(`SELECT * FROM ${name}`).all() : db.prepare(`SELECT * FROM ${name} WHERE tenant=?`).all(tenant);
+      const rows = name === 'host_store_format' ? db.prepare(`SELECT * FROM ${name}`).all() : db.prepare(`SELECT * FROM ${name} WHERE tenant_id=?`).all(tenant);
       dump[name] = rows.map(row => JSON.stringify(row)).sort();
     }
     return JSON.stringify(dump);
@@ -148,9 +148,8 @@ function cardSubject(): CardSubject {
   return { ...base, sync: now => {
     ledger.transaction((s, rows) => {
       const state = stateOf(s.application);
-      expireCards(state, now);
+      expireCards(state, now, (id, value) => project(s, id, value));
       for (const turn of Object.values(state.turns)) syncTurnInLedger(ledger, s, rows, turn, { ...SYNC_OPTIONS, now });
-      reportCardDecisions(state, (id, value) => project(s, id, value));
     });
   } };
 }

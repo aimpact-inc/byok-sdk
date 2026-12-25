@@ -64,11 +64,10 @@ export interface SyncState<E extends FreezeExecution> extends ContextState, BotH
   /** The K8 `sequence` counter. Every terminal path stamps `endSeq` from it (ADR-057 D9). */
   sequence: number;
 }
-/** Observed execution timing/cost/tokens of one generation of a Turn's K4 intent (ADR-0083, ADR-0085). */
+/** Observed execution timing/tokens of one generation of a Turn's K4 intent (ADR-0083, ADR-0085). */
 export interface ExecutionUsageFact {
   readonly taskId: string;
   readonly durationMs?: number;
-  readonly cost?: number;
   readonly tokens?: number;
   readonly startedAt?: number;
   readonly endedAt?: number;
@@ -219,7 +218,8 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
       if (state.budgets && facts.executionStarted(turn.id)) {
         reserveRootBudget(state as { budgets: Record<string, Budget> }, turn.root, intent.taskId, facts.executionStartedAt?.(turn.id) ?? options.now);
       }
-      return (stopped || turn.conclusion === 'cancelled') && !facts.executionStarted(turn.id) ? { kind: 'cancel' } : undefined;
+      // Settled #14: suspended/archived Bot interrupts RUNNING runs too (`stopped` cancels even after claim!).
+      return stopped || (turn.conclusion === 'cancelled' && !facts.executionStarted(turn.id)) ? { kind: 'cancel' } : undefined;
     }
     // Work that never started did not consume its rejected actions.
     if (intent.conclusion !== 'succeeded' && !facts.executionStarted(turn.id)) {
@@ -231,8 +231,8 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
       turn.status = intent.conclusion === 'succeeded' ? 'succeeded' : 'failed';
     }
     const newlyConcluded = turn.conclusion === undefined;
+    turn.conclusion = intent.conclusion;
     if (newlyConcluded) {
-      stampTurnEnded(state, turn, options.now);
       if (intent.conclusion === 'cancelled' && intent.cancelReason !== undefined) turn.cancelReason = intent.cancelReason;
       if (intent.conclusion === 'failed') {
         const failure = facts.failure?.(turn.id);
@@ -240,22 +240,28 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
       }
       const warning = facts.memoryWarning?.(turn.id);
       if (warning?.length) turn.memoryWarning = [...warning];
+      stampTurnEnded(state, turn, options.now);
     }
-    turn.conclusion = intent.conclusion;
     if (state.budgets) {
       const budgetState = state as { budgets: Record<string, Budget> };
       const usages = facts.executionUsages?.(turn.id);
       if (usages?.length) {
         for (const usage of usages) {
+          if (turn.budgetSettledTaskId === usage.taskId) continue;
+          const force = newlyConcluded && usage.taskId === intent.taskId;
           settleRootBudget(budgetState, turn.root, usage.taskId, {
             ...(usage.durationMs === undefined ? {} : { durationMs: usage.durationMs }),
-            ...(usage.cost === undefined ? {} : { cost: usage.cost }),
             ...(usage.tokens === undefined ? {} : { tokens: usage.tokens }),
             endedAt: usage.endedAt ?? turn.endedAt ?? options.now,
+            ...(force ? { force: true } : {}),
           });
+          if (usage.taskId === intent.taskId) turn.budgetSettledTaskId = usage.taskId;
         }
       } else if (facts.executionStarted(turn.id)) {
-        settleRootBudget(budgetState, turn.root, intent.taskId, { endedAt: turn.endedAt ?? options.now });
+        if (turn.budgetSettledTaskId !== intent.taskId) {
+          settleRootBudget(budgetState, turn.root, intent.taskId, { endedAt: turn.endedAt ?? options.now });
+          turn.budgetSettledTaskId = intent.taskId;
+        }
       } else {
         releaseRootBudget(budgetState, turn.root, intent.taskId);
       }
@@ -282,9 +288,10 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
     return undefined;
   }
   // An archived or suspended Bot never starts this Turn. A concluded Turn keeps its conclusion.
+  // Settled #4: draining unstarted queue on Bot stop does NOT overwrite `thread.last`.
   if (!turn.conclusion && stopped) {
     turn.status = 'failed'; turn.conclusion = 'cancelled'; turn.cancelReason = 'cancelled';
-    stampTurnEnded(state, turn, options.now);
+    stampTurnEnded(state, turn, options.now, { unstartedCancel: true });
     if (state.budgets) releaseRootBudget(state as { budgets: Record<string, Budget> }, turn.root, turn.id);
   }
   if (turn.conclusion) return { kind: 'ended' };

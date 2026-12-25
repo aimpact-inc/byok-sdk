@@ -1,5 +1,5 @@
 import type { Card } from './turn.js';
-import { cardRunning } from './cards.js';
+import { CARD_APPROVAL_START_MS, CARD_UNKNOWN_FIND_MS, cardCallDue, cardRunning } from './cards.js';
 import type { CoalesceState } from './coalesce.js';
 import { mailboxDue, type MailboxState } from './mailbox.js';
 import { questionDue, type QuestionState } from './questions.js';
@@ -7,10 +7,11 @@ import type { StateThreadFactsSlice, Thread, ThreadStatus } from './threads.js';
 import { autoCloseDue } from './thread-actions.js';
 
 /**
- * The times when a Host sync has collaboration work to do (#793 S4, ADR-057 D6/D9, ADR-0082): each open input batch's
- * seal, each pending card's expiry, each running card's run deadline (ADR-058 D4), expiring questions (`questionDue`),
- * mailbox report debounce flushes (`mailboxDue`), and 7-day idle thread auto-close (`autoCloseDue`).
- * L arms its timer with them; H stores their minimum as its scope's due time. Routine slots are K4's.
+ * The times when a Host sync has collaboration work to do (#793 S4, ADR-057 D6/D9, ADR-0082, #3524):
+ * each open input batch's seal, each pending card's expiry, each approved card's 24h start deadline (Settled #7),
+ * each running card's run deadline (ADR-058 D4), each open unknown card's 24h `find` expiry (Settled #13),
+ * expiring questions (`questionDue`), mailbox report debounce flushes (`mailboxDue`), and 7-day idle thread
+ * auto-close (`autoCloseDue`). L arms its timer with them; H stores their minimum as its scope's due time.
  */
 export function collaborationDue(
   state: CoalesceState & {
@@ -29,7 +30,9 @@ export function collaborationDue(
   return [
     ...Object.values(state.inputBatches ?? {}).filter(batch => batch.state === 'open').map(batch => batch.sealAt),
     ...Object.values(state.cards).filter(card => card.state === 'pending').map(card => card.expiresAt),
+    ...Object.values(state.cards).filter(card => cardCallDue(card) && card.decidedAt !== undefined).map(card => card.decidedAt! + CARD_APPROVAL_START_MS),
     ...Object.values(state.cards).filter(cardRunning).map(card => card.run!.deadlineAt),
+    ...Object.values(state.cards).filter(card => card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open').map(card => card.outcome!.kind === 'unknown' ? card.outcome!.at + CARD_UNKNOWN_FIND_MS : 0),
     ...(state.questions && state.turns && state.threads && state.budgets && state.team
       ? questionDue({
         questions: state.questions,

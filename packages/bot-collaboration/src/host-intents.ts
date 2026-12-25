@@ -154,6 +154,7 @@ export function applyHostOutcome(
 export interface BotOutcomeContext {
   readonly ledger: HostLedger;
   readonly now: () => number;
+  readonly owner: string;
   readonly rootBudget: RootBudgetPolicy;
   readonly connector: BotOptions['connector'];
   readonly matchStandingRule?: BotOptions['matchStandingRule'];
@@ -181,15 +182,16 @@ export function commitBotOutcomeInHost(
   const committed = ctx.ledger.snapshot();
   // Settle this execution's observed duration/tokens before applying its outcome so root budget gates see this Turn's spend immediately (idempotent by taskId).
   const turn = state.turns[key];
-  if (turn) {
+  if (turn && turn.budgetSettledTaskId !== taskId) {
     const usage = usageOfExecution(taskId, true, committed.executions[taskId]?.attempt, tx.terminal.envelope);
     if (usage) {
       settleRootBudget(state, turn.root, usage.taskId, {
         ...(usage.durationMs === undefined ? {} : { durationMs: usage.durationMs }),
-        ...(usage.cost === undefined ? {} : { cost: usage.cost }),
         ...(usage.tokens === undefined ? {} : { tokens: usage.tokens }),
         endedAt: usage.endedAt ?? ctx.now(),
+        force: true,
       });
+      turn.budgetSettledTaskId = taskId;
     }
   }
   ctx.commitCallback(state, tx.rows, taskId, { kind: 'outcome', turnId: key, taskId, document: document as Json }, {
@@ -223,6 +225,7 @@ export function commitBotOutcomeInHost(
       },
       ...(ctx.connector.needsPrepare ? { needsPrepare: (action, draft, botId) => ctx.connector.needsPrepare!(action, draft, botId) } : {}),
       ...(ctx.matchStandingRule ? { matchStandingRule: ctx.matchStandingRule } : {}),
+      owner: ctx.owner,
     },
   });
 }

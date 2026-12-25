@@ -61,7 +61,7 @@ it('refuses management without owner authority, and queues no delivery without a
   const { state, ports, log } = setup('bot', false, 'main');
   applyTurnOutcome(state, 't1', 'task', { team_note: { text: 'Note' }, ask_user: { question: 'Go?', answerKind: 'text' } }, ports);
   expect(log).toEqual([`publish question:${hash(['task', 'ask_user'])}`]);
-  expect(state.rejected).toEqual([{ botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'team_note', reason: 'Management needs owner authority' }]);
+  expect(state.rejected).toEqual([expect.objectContaining({ botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'team_note', reason: 'Management needs owner authority' })]);
 });
 
 it('records an archived Bot outcome as audit only, and refuses a document outside the frozen schema', () => {
@@ -90,8 +90,8 @@ it('ADR-057 D2 / D5 / ADR-0083: main Turn refuses confirmable_action and continu
   expect(Object.keys(state.cards)).toEqual([]);
   expect(Object.values(state.turns).filter(t => t.source === 'continuation')).toEqual([]);
   expect(state.rejected).toEqual([
-    { botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'confirmable_action', reason: 'Coordinator main Turn cannot propose confirmable_action' },
-    { botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'continue_thread', reason: 'Coordinator main Turn cannot continue its thread' },
+    expect.objectContaining({ botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'confirmable_action', reason: 'Coordinator main Turn cannot propose confirmable_action' }),
+    expect.objectContaining({ botId: 'main', threadId: mainThreadId('main'), taskId: 'task', action: 'continue_thread', reason: 'Coordinator main Turn cannot continue its thread' }),
   ]);
 });
 
@@ -100,7 +100,7 @@ it('ADR-0083: continue_thread creates a continuation Turn and enforces per-threa
   applyTurnOutcome(state, 't1', 'task-1', { continue_thread: { request: 'Step 2' } }, ports);
   const contId = hash(['task-1', 'continue_thread']);
   expect(state.turns[contId]).toMatchObject({ id: contId, root: 't1', source: 'continuation', request: 'Step 2', botId: 'main', threadId, authority: 'owner' });
-  expect(state.budgets.t1).toMatchObject({ continuation: 1, threadContinuations: { [threadId]: 1 } });
+  expect(state.budgets.t1).toMatchObject({ threadContinuations: { [threadId]: 1 } });
   expect(state.rejected).toEqual([]);
 
   // Per-thread limit (THREAD_CONTINUATION_LIMIT = 4)
@@ -108,16 +108,15 @@ it('ADR-0083: continue_thread creates a continuation Turn and enforces per-threa
   applyTurnOutcome(state, 't1', 'task-cap', { continue_thread: { request: 'Too many in thread' } }, ports);
   expect(state.rejected).toContainEqual(expect.objectContaining({ taskId: 'task-cap', action: 'continue_thread', reason: `Continuation budget is ${THREAD_CONTINUATION_LIMIT}` }));
 
-  // Per-root limit (ROOT_CONTINUATION_LIMIT = 16)
-  state.budgets.t1!.threadContinuations![threadId] = 0;
-  state.budgets.t1!.continuation = ROOT_CONTINUATION_LIMIT;
+  // Per-root limit (ROOT_CONTINUATION_LIMIT = 16, summed across threadContinuations)
+  state.budgets.t1!.threadContinuations = { [threadId]: 0, 'other-1': 4, 'other-2': 4, 'other-3': 4, 'other-4': 4 };
   applyTurnOutcome(state, 't1', 'task-root-cap', { continue_thread: { request: 'Too many in root' } }, ports);
   expect(state.rejected).toContainEqual(expect.objectContaining({ taskId: 'task-root-cap', action: 'continue_thread', reason: `Root continuation budget is ${ROOT_CONTINUATION_LIMIT}` }));
 
-  // Exhausted per-root duration/cost budget
-  state.budgets.t1!.continuation = 0;
+  // Exhausted per-root duration budget
+  state.budgets.t1!.threadContinuations = { [threadId]: 0 };
   reserveRootBudget(state, 't1', 'run-1', 0);
-  settleRootBudget(state, 't1', 'run-1', { durationMs: 500, cost: 2 });
+  settleRootBudget(state, 't1', 'run-1', { durationMs: 500 });
   applyTurnOutcome(state, 't1', 'task-budget', { continue_thread: { request: 'Over budget' } }, { ...ports, rootBudget: { maxDurationMs: 400 } });
   expect(state.rejected).toContainEqual(expect.objectContaining({ taskId: 'task-budget', action: 'continue_thread', reason: 'budget_exhausted' }));
 
@@ -131,22 +130,22 @@ it('tracks rootBudgetPolicy validation and reserve -> settle / release idempoten
   expect(rootBudgetPolicy(undefined)).toEqual(DEFAULT_ROOT_BUDGET);
   expect(DEFAULT_ROOT_BUDGET.maxDurationMs).toBe(DEFAULT_ROOT_MAX_DURATION_MS);
   expect(() => rootBudgetPolicy({ maxDurationMs: 0 })).toThrow();
-  expect(() => rootBudgetPolicy({ maxCost: -1 })).toThrow();
+  expect(() => rootBudgetPolicy({ maxTokens: -1 })).toThrow();
 
   const { state } = setup('owner', false, 'owner');
   reserveRootBudget(state, 'r1', 'task-a', 100);
   reserveRootBudget(state, 'r1', 'task-a', 999); // replay keeps original start time
-  expect(rootBudgetSpent(state, 'r1', 250)).toEqual({ durationMs: 150, cost: 0, tokens: 0, settledDurationMs: 0, settledCost: 0, settledTokens: 0 });
+  expect(rootBudgetSpent(state, 'r1', 250)).toEqual({ durationMs: 150, tokens: 0, settledDurationMs: 0, settledTokens: 0 });
   expect(rootBudgetExhausted(state, 'r1', { maxDurationMs: 150 }, 250)).toBe(true);
-  settleRootBudget(state, 'r1', 'task-a', { durationMs: 150, cost: 0.5, tokens: 300 });
-  settleRootBudget(state, 'r1', 'task-a', { durationMs: 999, cost: 99, tokens: 999 }); // replay is idempotent
-  expect(rootBudgetSpent(state, 'r1', 500)).toEqual({ durationMs: 150, cost: 0.5, tokens: 300, settledDurationMs: 150, settledCost: 0.5, settledTokens: 300 });
+  settleRootBudget(state, 'r1', 'task-a', { durationMs: 150, tokens: 300 });
+  settleRootBudget(state, 'r1', 'task-a', { durationMs: 999, tokens: 999 }); // replay is idempotent
+  expect(rootBudgetSpent(state, 'r1', 500)).toEqual({ durationMs: 150, tokens: 300, settledDurationMs: 150, settledTokens: 300 });
   expect(rootBudgetExhausted(state, 'r1', { maxTokens: 300 }, 500)).toBe(true);
   expect(rootBudgetExhausted(state, 'r1', { maxTokens: 301 }, 500)).toBe(false);
 
   reserveRootBudget(state, 'r1', 'task-b', 300);
   releaseRootBudget(state, 'r1', 'task-b');
-  expect(rootBudgetSpent(state, 'r1', 500)).toEqual({ durationMs: 150, cost: 0.5, tokens: 300, settledDurationMs: 150, settledCost: 0.5, settledTokens: 300 });
+  expect(rootBudgetSpent(state, 'r1', 500)).toEqual({ durationMs: 150, tokens: 300, settledDurationMs: 150, settledTokens: 300 });
 });
 
 it('ADR-057 D5 / D10 / ADR-0082: ask_user single_choice requires valid recommended + undoable, supports expires, and plumbs through record, delivery, answer and ContextPack', () => {
@@ -177,7 +176,7 @@ it('ADR-057 D5 / D10 / ADR-0082: ask_user single_choice requires valid recommend
   };
   applyTurnOutcome(state, 't1', 'task', { ask_user: ask }, ports);
   const qid = hash(['task', 'ask_user']);
-  expect(state.questions[qid]).toEqual({ id: qid, turnId: 't1', value: ask });
+  expect(state.questions[qid]).toMatchObject({ id: qid, turnId: 't1', value: ask, authority: 'owner', createdAt: 1000 });
   expect(delivered).toEqual([{
     key: `question:${qid}`,
     text: 'Which thread should handle this?\n- Existing thread A (recommended) — Continues in the active workspace\n- Open a new thread — Starts an isolated workspace',
@@ -188,14 +187,14 @@ it('ADR-057 D5 / D10 / ADR-0082: ask_user single_choice requires valid recommend
   const answerTurn = state.turns[hash(['answer', qid])]!;
   expect(JSON.parse(answerTurn.request)).toEqual({ question: ask, answer: 'a', answeredBy: 'owner' });
   const { context } = botTurnInstruction(state, answerTurn, { turnLimit: 12, contextMaxBytes: 32_768, instructionMaxBytes: 65_536 });
-  expect((context as { questions: unknown[] }).questions).toEqual([{ id: qid, turnId: 't1', value: ask, answer: 'a', answeredBy: 'owner', answeredAt: 2000 }]);
+  expect((context as { questions: unknown[] }).questions).toMatchObject([{ id: qid, turnId: 't1', value: ask, answer: 'a', answeredBy: 'owner', answeredAt: 2000 }]);
 
   // Non-undoable expiring single_choice computes expiresAt from now + minutes and notes both in delivery text.
   const expiring = setup('owner');
   const askExpiring = { ...ask, undoable: false, expires: { minutes: 15, default: 'new' } };
   applyTurnOutcome(expiring.state, 't1', 'task-exp', { ask_user: askExpiring }, expiring.ports);
   const qidExp = hash(['task-exp', 'ask_user']);
-  expect(expiring.state.questions[qidExp]).toEqual({ id: qidExp, turnId: 't1', value: askExpiring, expiresAt: 1000 + 15 * 60_000 });
+  expect(expiring.state.questions[qidExp]).toMatchObject({ id: qidExp, turnId: 't1', value: askExpiring, expiresAt: 1000 + 15 * 60_000, authority: 'owner', createdAt: 1000 });
   expect(expiring.delivered).toEqual([{
     key: `question:${qidExp}`,
     text: 'Which thread should handle this?\n- Existing thread A (recommended) — Continues in the active workspace\n- Open a new thread — Starts an isolated workspace\nNote: this choice cannot be undone.\nDefaults to "Open a new thread" after 15 min if unanswered.',
@@ -259,6 +258,6 @@ it('ADR-0084: auto-confirms matching confirmable_action cards via standing rule,
   }, mainRefused.ports);
   expect(Object.keys(mainRefused.state.cards)).toEqual([]);
   expect(mainRefused.state.rejected).toEqual([
-    { botId: 'main', threadId: mainThreadId('main'), taskId: 'task-main-prop', action: 'propose_rule', reason: 'Coordinator main Turn cannot propose a standing rule' },
+    expect.objectContaining({ botId: 'main', threadId: mainThreadId('main'), taskId: 'task-main-prop', action: 'propose_rule', reason: 'Coordinator main Turn cannot propose a standing rule' }),
   ]);
 });

@@ -1,13 +1,13 @@
 import { BOT_TURN_OUTCOME_CONTRACT, validateResultOutcome, type AskUserAction, type BotTurnOutcome, type ResultSchema } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { json, type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
+import { json, openAskCountForThread, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
 import type { RootBudgetPolicy } from './budget.js';
 import { inactive } from './team.js';
-import { autonomyGate, observes, type Autonomy, type AutonomyState } from './autonomy.js';
+import { autonomyGate, observes, wouldDoId, type Autonomy, type AutonomyState } from './autonomy.js';
 import { isMainThread, ThreadError, type ThreadRuntimeFacts } from './threads.js';
 import { addRoutineThread, applyBotForward, applyBotReact, applyContinueThread, applyMessageThread, applyOpenThread, applyResolveThread,
   applyRetargetThread, applyRetitleThread, refuseClosedThread, type ResolveProvider, type ThreadActionState } from './thread-actions.js';
-import { applyStandingRule, PROPOSE_RULE_ACTION, type MatchStandingRule } from './standing-rules.js';
+import { applyStandingRule, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, type MatchStandingRule, type StandingRulesState } from './standing-rules.js';
 
 /**
  * The outcome of one Bot Turn as pure rules (#739 D1): the frozen-schema check, the audit-only cases,
@@ -20,7 +20,7 @@ export interface OutcomeBot {
   readonly id: string; readonly name: string; readonly archived: boolean; readonly participation?: 'suspended';
   readonly mainBot: boolean; readonly autonomy?: Autonomy;
 }
-export interface OutcomeState extends ThreadActionState, AutonomyState {
+export interface OutcomeState extends ThreadActionState, AutonomyState, StandingRulesState {
   team: { bots: Readonly<Record<string, OutcomeBot>> };
   schemas: Record<string, ResultSchema>; cards: Record<string, Card>; pendingCards?: Record<string, PendingCard>; questions: Record<string, Question>;
   rejected: Rejection[]; audit: string[]; sequence: number;
@@ -59,6 +59,8 @@ export interface OutcomePorts {
    * Never invoked for `propose_rule` cards.
    */
   matchStandingRule?: MatchStandingRule;
+  /** Owner principal id for matching standing rules stored inside the Bot row store. Default `'owner'`. */
+  owner?: string;
 }
 /** Formats an `ask_user` prompt for delivery, preserving `recommended`, `consequence`, `undoable` and `expires` on `single_choice` (ADR-057 D5/D10, ADR-0082). */
 function formatAskUser(question: AskUserAction): string {
@@ -80,13 +82,16 @@ export function recordAskUser(
   state: Pick<OutcomeState, 'questions'>, turn: Turn, id: string, question: AskUserAction,
   ports: Pick<OutcomePorts, 'now' | 'publish' | 'deliver'>,
 ): void {
+  const now = ports.now();
   const expiresAt = question.answerKind === 'single_choice' && question.expires !== undefined
-    ? ports.now() + question.expires.minutes * 60_000
+    ? now + question.expires.minutes * 60_000
     : undefined;
   state.questions[id] = {
     id,
     turnId: turn.id,
     value: question,
+    ...(turn.authority === undefined ? {} : { authority: turn.authority }),
+    createdAt: now,
     ...(expiresAt === undefined ? {} : { expiresAt }),
   };
   ports.publish(`question:${id}`, json(state.questions[id]));
@@ -102,8 +107,17 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   const outcome = document as BotTurnOutcome;
   turn.outcome = json(document);
   // A refused action is visible to the next Turn of the same thread only (ADR-057 D4). A thread refusal records its code.
-  const reject = (action: string, reason: string) => {
-    state.rejected.push({ botId: turn.botId, threadId: turn.threadId, taskId, action, reason });
+  const reject = (action: string, reason: string, detail?: Json) => {
+    state.rejected.push({
+      botId: turn.botId,
+      threadId: turn.threadId,
+      taskId,
+      action,
+      reason,
+      ...(detail === undefined ? {} : { detail }),
+      turnId: turn.id,
+      at: ports.now(),
+    });
   };
   const accept: Accept = (action, work) => {
     try { work(); } catch (error) {
@@ -114,9 +128,61 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   if (inactive(bot)) {
     state.audit.push(`Outcome audit only: ${taskId}`); return;
   }
-  // #1229: the rules build the gate from the state, so no Host adapter can leave it out. `ports.publish` is the
-  // command layer's publish, so each would-do projection is also an outbox intent.
-  const gate = autonomyGate(state, turn.id, taskId, ports.now, ports.publish);
+  const canStageAsk = (action: string, detail?: Json): boolean => {
+    const openAsks = openAskCountForThread(state, turn.threadId);
+    if (openAsks >= THREAD_OPEN_ASKS_LIMIT) {
+      reject(action, 'open_asks_limit', detail);
+      return false;
+    }
+    const queuedCount = Object.values(state.turns).filter(
+      (t) => t.threadId === turn.threadId && !t.conclusion && t.status !== 'processing',
+    ).length;
+    if (queuedCount + openAsks >= THREAD_QUEUE_LIMIT) {
+      reject(action, 'queue_full', detail);
+      return false;
+    }
+    return true;
+  };
+  const closed = (action: string) => {
+    if (turn.threadId === undefined || state.threads[turn.threadId]?.state !== 'closed') return false;
+    accept(action, () => refuseClosedThread(state, turn));
+    return true;
+  };
+  // Settled #17: `'outside'` authority turns can ONLY reply or `ask_user`. Refuse ALL deeds, cards, and rules BEFORE checking any deed!
+  if (turn.authority === 'outside') {
+    const refuseAll = (action: string, items: readonly unknown[] | undefined) => {
+      if (!items?.length) return;
+      for (const item of items) reject(action, 'outside_authority', json(item));
+    };
+    refuseAll('create_routine', outcome.create_routine);
+    refuseAll('update_routine', outcome.update_routine);
+    refuseAll('cancel_routine', outcome.cancel_routine);
+    refuseAll('confirmable_action', outcome.confirmable_action);
+    if (outcome.propose_rule) reject('propose_rule', 'outside_authority', json(outcome.propose_rule));
+    refuseAll('open_thread', outcome.open_thread);
+    refuseAll('message_thread', outcome.message_thread);
+    refuseAll('forward_to_thread', outcome.forward_to_thread);
+    refuseAll('retitle_thread', outcome.retitle_thread);
+    refuseAll('retarget_thread', outcome.retarget_thread);
+    refuseAll('react', outcome.react);
+    refuseAll('resolve_thread', outcome.resolve_thread);
+    if (outcome.continue_thread) reject('continue_thread', 'outside_authority', json(outcome.continue_thread));
+    if (outcome.ask_user && !closed('ask_user') && canStageAsk('ask_user', json(outcome.ask_user))) {
+      recordAskUser(state, turn, hash([taskId, 'ask_user']), outcome.ask_user, ports);
+    }
+    return;
+  }
+  // #1229 + Improvement #16: observe gate writes both wouldDo projection AND merged TurnEnd rejection with full detail!
+  const baseGate = autonomyGate(state, turn.id, taskId, ports.now, ports.publish);
+  const gate = {
+    autonomy: baseGate.autonomy,
+    record: (action: 'create_routine' | 'open_thread', index: number, detail: Json) => {
+      const id = wouldDoId(taskId, action, index);
+      const alreadyRecorded = Boolean(state.wouldDo && Object.hasOwn(state.wouldDo, id));
+      baseGate.record(action, index, detail);
+      if (!alreadyRecorded) reject(action, 'observe', detail);
+    },
+  };
   const main = isMainThread(state, turn.botId, turn.threadId);
   const managed: Accept = (kind, work) => accept(kind, () => {
     // Another Bot's request never drives management, at any depth (§6.1).
@@ -126,7 +192,6 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   });
   ports.manage(turn, outcome, managed);
   // K4 routine commands refuse before any write, so a rejected action changes no routine. Coordinator (`main`) only (ADR-057 D2).
-  // #1229: an observing Bot records the routine it would have created. No routine row, wake or occurrence is written.
   outcome.create_routine?.forEach((action, index) => {
     if (!main) {
       accept('create_routine', () => { throw new ThreadError('not_main_thread', 'Only the main thread can manage routines'); });
@@ -143,12 +208,11 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
     if (!main) throw new ThreadError('not_main_thread', 'Only the main thread can manage routines');
     ports.cancelRoutine(turn, action);
   }));
-  // ADR-057 D4a: a Turn of a closed thread still finishes, but it opens no card, question, thread or forward there.
-  // Only the thread refusal is a rejected action; a projection conflict still aborts the whole commit.
-  const closed = (action: string) => {
-    if (turn.threadId === undefined || state.threads[turn.threadId]?.state !== 'closed') return false;
-    accept(action, () => refuseClosedThread(state, turn));
-    return true;
+  const ruleOwner = ports.owner ?? 'owner';
+  const matchRule: MatchStandingRule = (botId, action, actionDigest, target) => {
+    const stored = matchStoredStandingRule(state, ruleOwner, botId, action, actionDigest, target);
+    if (stored) return stored.id;
+    return ports.matchStandingRule?.(botId, action, actionDigest, target);
   };
   outcome.confirmable_action?.forEach((action, index) => {
     if (main) {
@@ -158,10 +222,11 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
       return;
     }
     if (closed('confirmable_action')) return;
+    if (!canStageAsk('confirmable_action', json(action))) return;
     const draft = json(action.draft);
     const refusal = ports.validateDraft?.(action.action, draft, turn.botId);
     if (refusal !== undefined) {
-      reject('confirmable_action', refusal);
+      reject('confirmable_action', refusal, draft);
       return;
     }
     const id = hash([taskId, 'confirmable_action', index]);
@@ -174,9 +239,16 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
       (state.pendingCards ??= {})[id] = pending;
       return;
     }
-    const card: Card = { id, turnId: turn.id, action: { action: action.action, summary: action.summary, draft },
-      state: 'pending', expiresAt: ports.now() + 86_400_000 };
-    applyStandingRule(card, turn.botId, ports.matchStandingRule, ports.now());
+    const card: Card = {
+      id,
+      turnId: turn.id,
+      action: { action: action.action, summary: action.summary, draft },
+      actionDigest: defaultActionDigest(action.action),
+      target: NO_ACCOUNT_TARGET,
+      state: 'pending',
+      expiresAt: ports.now() + 86_400_000,
+    };
+    applyStandingRule(card, turn.botId, matchRule, ports.now());
     state.cards[id] = card;
     ports.publish(`card:${id}`, json(card));
     if (card.state === 'pending') ports.deliver?.(turn, `card:${id}`, action.summary);
@@ -186,22 +258,29 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
       accept('propose_rule', () => {
         throw new Error('Coordinator main Turn cannot propose a standing rule');
       });
-    } else if (!closed('propose_rule')) {
+    } else if (!closed('propose_rule') && canStageAsk('propose_rule', json(outcome.propose_rule))) {
       const proposal = outcome.propose_rule;
       const id = hash([taskId, 'propose_rule']);
       const draft = json({ botId: turn.botId, action: proposal.action, reason: proposal.reason });
       // Standing-rule proposals always require owner confirmation; never call matchStandingRule.
-      const card: Card = { id, turnId: turn.id, action: { action: PROPOSE_RULE_ACTION, summary: proposal.reason, draft },
-        state: 'pending', expiresAt: ports.now() + 86_400_000 };
+      const card: Card = {
+        id,
+        turnId: turn.id,
+        action: { action: PROPOSE_RULE_ACTION, summary: proposal.reason, draft },
+        actionDigest: defaultActionDigest(proposal.action),
+        target: NO_ACCOUNT_TARGET,
+        state: 'pending',
+        expiresAt: ports.now() + 86_400_000,
+      };
       state.cards[id] = card;
       ports.publish(`card:${id}`, json(card));
       ports.deliver?.(turn, `card:${id}`, proposal.reason);
     }
   }
-  if (outcome.ask_user && !closed('ask_user')) {
+  if (outcome.ask_user && !closed('ask_user') && canStageAsk('ask_user', json(outcome.ask_user))) {
     recordAskUser(state, turn, hash([taskId, 'ask_user']), outcome.ask_user, ports);
   }
-  // D5 / D7 / #2751 / ADR-0083: thread actions, reactions, the refused resolve_thread, then continue_thread.
+  // D5 / D7 / #2751 / ADR-0083: thread actions, reactions, the refused resolve_thread (Correction #10), then continue_thread.
   applyOpenThread(state, turn, taskId, outcome, ports.now(), accept, gate, ports.resolveProvider, ports.threadRuntime, ports.rootBudget);
   applyMessageThread(state, turn, taskId, outcome, accept, ports.now(), ports.rootBudget);
   applyBotForward(state, turn, outcome, accept, ports.now(), ports.rootBudget);

@@ -136,7 +136,7 @@ function protection(state: CollaborationState, m: Members, facts: RetentionFacts
   }
   for (const id of m.cards) {
     const card = state.cards[id]!;
-    if (card.state === 'pending' || card.state === 'confirmed' && card.result === undefined && card.error === undefined || !card.decisionReported) {
+    if (card.state === 'pending' || card.state === 'confirmed' && card.result === undefined && card.error === undefined && card.outcome === undefined) {
       return 'A card of the root is not settled';
     }
   }
