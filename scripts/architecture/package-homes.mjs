@@ -13,7 +13,7 @@ export const homes = {
       'pairing.ts', 'sealed-payload/', 'sealed-provider-secret.ts', 'total-parse.ts', 'webcrypto.ts',
     ],
     store: [
-      'blob.ts', 'board.ts', 'in-memory/', 'local-skill.ts', 'mailbox.ts', 'ports-contract.ts', 'presence.ts', 'quota.ts', 'sqlite-node.ts',
+      'blob.ts', 'board.ts', 'clock.ts', 'local-skill.ts', 'mailbox.ts', 'ports-contract.ts', 'presence.ts', 'quota.ts', 'sqlite-node.ts',
       'store-compatibility.ts', 'stores.ts', 'truth.ts',
     ],
     runtime: ['provider-model.ts'],
@@ -105,7 +105,7 @@ export const homes = {
     entry: ['index.ts'],
     store: [
       'activity.ts', 'agent-message-draft.ts', 'agent-reliability.ts', 'approval-control.ts',
-      'approval-timeline.ts', 'blob-reservation.ts', 'coordination.ts', 'crypto/', 'e2ee-member.ts', 'errors.ts', 'mailbox-wake.ts',
+      'approval-timeline.ts', 'blob-url-ttl.ts', 'coordination.ts', 'crypto/', 'e2ee-member.ts', 'errors.ts', 'mailbox-wake.ts',
       'maintenance.ts', 'receipt-retention.ts', 'sealed-comparison.ts', 'stores/', 'task-archive.ts', 'task-events-wake.ts',
       'task-redaction.ts', 'tenant-stores.ts', 'truth/',
     ],
@@ -123,7 +123,7 @@ export const homes = {
   server: {
     kernel: ['execution-core/canonical.ts', 'execution-core/model.ts', 'execution-core/transitions.ts'],
     store: [
-      'embedded-blob-storage-contract.ts', 'embedded-blob-storage.ts', 'execution-core/ledger.ts', 'rate-limiter.ts', 'sqlite-support.ts',
+      'embedded-blob-access.ts', 'execution-core/ledger.ts', 'rate-limiter.ts', 'sqlite-support.ts',
       'store-compatibility.ts', 'stores.ts', 'stores/', 'wakes/store.ts', 'wakes/types.ts',
     ],
     host: [
