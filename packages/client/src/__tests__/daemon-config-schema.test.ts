@@ -63,7 +63,7 @@ describe('generated DaemonConfig schema (#1094)', () => {
     expect(manifest.files).toContain('daemon-config.schema.json');
     expect(schema['x-byok-schemaVersion']).toBe(DAEMON_CONFIG_SCHEMA_VERSION);
     expect(schema.required).toEqual(['productName', 'productId', 'serverUrl']);
-    for (const field of ['machineId', 'providerProvisioning', 'inputPreparation']) {
+    for (const field of ['machineId', 'inputPreparation']) {
       expect(schema.properties[field]).toMatchObject({ 'x-byok-surface': 'embedded-only', not: {} });
     }
     // One policy document for a config file and an embedded Host alike.

@@ -6,15 +6,10 @@ import { readSqliteFileUnchanged, SQLITE_USER_OBJECT, SqliteReadOnlyOpenError, s
 import {
   PROVIDER_CONFIGURATION_LOCK_WAIT_MS,
   PROVIDER_CUSTODY_OPERATIONS,
-  PROVIDER_CUSTODY_RECEIPT_LIMIT,
   ProcessLocalMutex,
-  parseProviderProvisioningResult,
   type ProviderConfigurationLock,
   type ProviderCustodyCommit,
   type ProviderCustodyPending,
-  type ProviderCustodyReceipt,
-  type ProviderCustodyReservation,
-  type ProviderKeyCheckOutcome,
 } from './custody.js';
 import { createCredentialNamespaceId, readCredentialNamespaceId } from './credential-namespace.js';
 import { ByokKeysError } from './errors.js';
@@ -154,9 +149,12 @@ CREATE TABLE IF NOT EXISTS provider_store_metadata (
 
 /**
  * Credential-custody state (`custody.ts`), in the same database as the
- * profiles so the final custody write — profile mutation, receipt, watermark,
- * pending clear — is one SQLite transaction. None of these tables holds a
- * secret.
+ * profiles so the final custody write — profile mutation, pending clear — is
+ * one SQLite transaction. None of these tables holds a secret.
+ *
+ * Only `provider_custody_pending` is in use, and its request columns stay
+ * NULL. The rest held the requests of Hosts that sent provider keys. It stays
+ * because a store opens only when its schema is exactly this one.
  */
 const CUSTODY_TABLES: Readonly<Record<string, string>> = {
   provider_custody_pending: `
@@ -309,26 +307,8 @@ function sleep(milliseconds: number): Promise<void> {
 
 interface PendingRow {
   operation: string;
-  operation_generation: number | null;
   profile_ref: string;
-  request_digest: string | null;
-  request_id: string | null;
   since: string;
-}
-
-interface ReservationRow {
-  operation_generation: number;
-  profile_ref: string;
-  request_digest: string;
-  request_id: string;
-}
-
-interface ReceiptRow {
-  operation_generation: number;
-  profile_ref: string;
-  request_digest: string;
-  request_id: string;
-  result: string;
 }
 
 interface ProfileRow {
@@ -573,81 +553,23 @@ export class SqliteProviderProfileStore implements ProviderProfileStore {
     return {
       profileRef: row.profile_ref,
       operation: row.operation as ProviderCustodyPending['operation'],
-      requestId: row.request_id,
-      requestDigest: row.request_digest,
-      operationGeneration: row.operation_generation === null ? null : Number(row.operation_generation),
       since: row.since,
     };
   }
 
-  async getReservation(requestId: string): Promise<ProviderCustodyReservation | undefined> {
-    const row = this.#database
-      .prepare('SELECT * FROM provider_custody_reservation WHERE request_id = ?')
-      .get(requestId) as ReservationRow | undefined;
-    return row === undefined
-      ? undefined
-      : {
-        requestId: row.request_id,
-        requestDigest: row.request_digest,
-        profileRef: row.profile_ref,
-        operationGeneration: Number(row.operation_generation),
-      };
-  }
-
   async markPending(pending: ProviderCustodyPending): Promise<void> {
-    if ((pending.requestId === null) !== (pending.requestDigest === null)
-      || (pending.requestId !== null && pending.operationGeneration === null)) {
-      throw new ByokKeysError('PROVIDER_CUSTODY_STATE_INVALID', 'A provisioning pending marker requires request id, digest and generation together');
-    }
-    this.#transaction(() => {
-      if (pending.requestId !== null) {
-        // Store-wide request identity, in the same transaction as the marker
-        // and the watermark: one digest per id, never over a receipt.
-        const receipt = this.#database
-          .prepare('SELECT 1 AS present FROM provider_custody_receipt WHERE request_id = ?')
-          .get(pending.requestId);
-        const existing = this.#database
-          .prepare('SELECT request_digest FROM provider_custody_reservation WHERE request_id = ?')
-          .get(pending.requestId) as { request_digest: string } | undefined;
-        if (receipt !== undefined || (existing !== undefined && existing.request_digest !== pending.requestDigest)) {
-          throw new ByokKeysError('PROVIDER_CUSTODY_STATE_INVALID', 'Provisioning request id is already reserved');
-        }
-        this.#database
-          .prepare(
-            `INSERT INTO provider_custody_reservation (request_id, request_digest, profile_ref, operation_generation)
-             VALUES (?, ?, ?, ?)
-             ON CONFLICT(request_id) DO NOTHING`,
-          )
-          .run(pending.requestId, pending.requestDigest, pending.profileRef, pending.operationGeneration);
-      }
-      this.#database
-        .prepare(
-          `INSERT INTO provider_custody_pending (profile_ref, operation, request_id, request_digest, operation_generation, since)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT(profile_ref) DO UPDATE SET
-             operation = excluded.operation,
-             request_id = excluded.request_id,
-             request_digest = excluded.request_digest,
-             operation_generation = excluded.operation_generation,
-             since = excluded.since`,
-        )
-        .run(pending.profileRef, pending.operation, pending.requestId, pending.requestDigest, pending.operationGeneration, pending.since);
-      if (pending.operationGeneration !== null) this.#raiseWatermark(pending.profileRef, pending.operationGeneration);
-    });
-  }
-
-  async getOperationWatermark(profileRef: ProviderProfileRef): Promise<number | undefined> {
-    const row = this.#database
-      .prepare('SELECT operation_generation FROM provider_custody_watermark WHERE profile_ref = ?')
-      .get(profileRef) as { operation_generation: number } | undefined;
-    return row === undefined ? undefined : Number(row.operation_generation);
-  }
-
-  async getReceipt(requestId: string): Promise<ProviderCustodyReceipt | undefined> {
-    const row = this.#database
-      .prepare('SELECT * FROM provider_custody_receipt WHERE request_id = ?')
-      .get(requestId) as ReceiptRow | undefined;
-    return row === undefined ? undefined : parseReceiptRow(row);
+    // The marker of an old Host request still has values in its request columns.
+    this.#database
+      .prepare(
+        `INSERT INTO provider_custody_pending (profile_ref, operation, since) VALUES (?, ?, ?)
+         ON CONFLICT(profile_ref) DO UPDATE SET
+           operation = excluded.operation,
+           request_id = NULL,
+           request_digest = NULL,
+           operation_generation = NULL,
+           since = excluded.since`,
+      )
+      .run(pending.profileRef, pending.operation, pending.since);
   }
 
   async commitCustody(commit: ProviderCustodyCommit): Promise<void> {
@@ -657,58 +579,10 @@ export class SqliteProviderProfileStore implements ProviderProfileStore {
       if (commit.mutation.kind === 'delete') {
         this.#database.prepare('DELETE FROM provider_profile WHERE profile_ref = ?').run(commit.profileRef);
       }
-      if (commit.receipt !== undefined) this.#writeReceipt(commit.receipt);
       if (commit.clearPending) {
         this.#database.prepare('DELETE FROM provider_custody_pending WHERE profile_ref = ?').run(commit.profileRef);
       }
     });
-  }
-
-  async recordKeyCheck(requestId: string, operationGeneration: number, keyCheck: ProviderKeyCheckOutcome): Promise<boolean> {
-    let recorded = false;
-    this.#transaction(() => {
-      const row = this.#database
-        .prepare('SELECT * FROM provider_custody_receipt WHERE request_id = ?')
-        .get(requestId) as ReceiptRow | undefined;
-      if (row === undefined || Number(row.operation_generation) !== operationGeneration) return;
-      const watermark = this.#database
-        .prepare('SELECT operation_generation FROM provider_custody_watermark WHERE profile_ref = ?')
-        .get(row.profile_ref) as { operation_generation: number } | undefined;
-      if (watermark === undefined || Number(watermark.operation_generation) !== operationGeneration) return;
-      const receipt = parseReceiptRow(row);
-      this.#database
-        .prepare('UPDATE provider_custody_receipt SET result = ? WHERE request_id = ?')
-        .run(JSON.stringify({ ...receipt.result, keyCheck }), requestId);
-      recorded = true;
-    });
-    return recorded;
-  }
-
-  #raiseWatermark(profileRef: ProviderProfileRef, operationGeneration: number): void {
-    this.#database
-      .prepare(
-        `INSERT INTO provider_custody_watermark (profile_ref, operation_generation) VALUES (?, ?)
-         ON CONFLICT(profile_ref) DO UPDATE SET
-           operation_generation = MAX(provider_custody_watermark.operation_generation, excluded.operation_generation)`,
-      )
-      .run(profileRef, operationGeneration);
-  }
-
-  #writeReceipt(receipt: ProviderCustodyReceipt): void {
-    this.#database
-      .prepare(
-        `INSERT INTO provider_custody_receipt (request_id, profile_ref, operation_generation, request_digest, result)
-         VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(receipt.requestId, receipt.profileRef, receipt.operationGeneration, receipt.requestDigest, JSON.stringify(receipt.result));
-    this.#raiseWatermark(receipt.profileRef, receipt.operationGeneration);
-    this.#database.prepare('DELETE FROM provider_custody_reservation WHERE request_id = ?').run(receipt.requestId);
-    this.#database
-      .prepare(
-        `DELETE FROM provider_custody_receipt
-         WHERE seq <= (SELECT MAX(seq) FROM provider_custody_receipt) - ?`,
-      )
-      .run(PROVIDER_CUSTODY_RECEIPT_LIMIT);
   }
 
   async setEnabled(profileRef: ProviderProfileRef): Promise<ModelProviderProfile> {
@@ -757,22 +631,6 @@ function parseRow(row: ProfileRow): ModelProviderProfile {
     pi_model: piModel,
     enabled: row.enabled === 1,
   });
-}
-
-function parseReceiptRow(row: ReceiptRow): ProviderCustodyReceipt {
-  let result: unknown;
-  try {
-    result = JSON.parse(row.result);
-  } catch {
-    throw new ByokKeysError('PROVIDER_CUSTODY_STATE_INVALID', 'Stored provider provisioning result is not valid JSON');
-  }
-  return {
-    requestId: row.request_id,
-    profileRef: row.profile_ref,
-    operationGeneration: Number(row.operation_generation),
-    requestDigest: row.request_digest,
-    result: parseProviderProvisioningResult(result),
-  };
 }
 
 /** Create the sibling lock file owner-only, once, from a writable open. No-op for `:memory:`. */

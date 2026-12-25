@@ -2,7 +2,6 @@ import { agentMemoryBackendProof, recoverAgentMemoryBackend } from './services.j
 import { AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY } from '@byok-sdk/protocol';
 import { computeCapabilities } from './support.js';
 import { AgentHomeProjectionCompletionClient } from '../agent-home-projection-client.js';
-import { createProviderProvisioningNoticeProcessor } from '../provider-provisioning.js';
 import { InputPreparationCompletionClient } from '../input-preparation-completion-client.js';
 import { createRemoteInputPreparationHandler } from '../input-preparation-remote.js';
 import { HARNESS_SERVICE_TIER_CAPABILITY, INPUT_IMAGES_CAPABILITY, RUNTIME_ACCOUNTS_CAPABILITY } from '@byok-sdk/protocol/constants';
@@ -29,7 +28,6 @@ export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 
     config.agentEgress !== undefined,
     agentContentReadPolicies,
     daemonState.inputPreparationService !== undefined,
-    config.providerProvisioning !== undefined,
     agentMemoryBackend !== undefined,
     { enabled: config.nativeSessions, sessionDir: config.piByokLauncher?.sessionDir },
   );
@@ -52,12 +50,6 @@ export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 
         deviceId: record.deviceId,
       })
     : undefined;
-
-  const processProviderProvisioningNotice = createProviderProvisioningNoticeProcessor({
-    tenantId: record.tenantId,
-    deviceId: record.deviceId,
-    handler: config.providerProvisioning,
-  });
 
   /**
    * C07 G4-remote. Constructed UNCONDITIONALLY, unlike the projection client
@@ -153,8 +145,7 @@ export function composeStartLanes(daemonScope: DaemonScope, run: Pick<StartRun, 
     daemonScope.notifyCapabilitySettlement?.();
   });
   return {
-    capabilities, agentHomeProjectionCompletion, processProviderProvisioningNotice,
-    handleRemoteInputPreparation, opened,
+    capabilities, agentHomeProjectionCompletion, handleRemoteInputPreparation, opened,
   };
 }
 

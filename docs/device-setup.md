@@ -1322,7 +1322,6 @@ linked JSON schema for full array/union shapes and descriptions.
 | `deviceAssertion.audiences` | required when parent is set | array |
 | `deviceAssertion.ttlMs` | advanced | number |
 | `inputPreparation` | embedded-only | embedded-only |
-| `providerProvisioning` | embedded-only | embedded-only |
 <!-- generated:fields:end -->
 
 ## Error codes

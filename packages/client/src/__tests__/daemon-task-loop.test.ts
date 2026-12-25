@@ -4,6 +4,7 @@ import { testScratchRoot } from "./fixtures/execution-scratch";
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SteerNotDeliveredError } from '../steer-not-delivered';
 import { HARNESS_SERVICE_TIER_CAPABILITY, createEnvelope, steerRefusalEnvelopeId } from '@byok-sdk/protocol';
@@ -155,15 +156,28 @@ describe('daemon task loop (stub adapter + in-process HTTP server)', () => {
     await vi.waitFor(() => expect(daemon?.status().activeTaskCount).toBe(0));
   });
 
-  it('acknowledges a leftover memory intent notice and runs the offer behind it', async () => {
+  const LEFTOVER_ID = '00000000-0000-4000-8000-000000000001';
+  it.each([
+    {
+      capability: 'agent-memory-intent.v1',
+      notice: (seq: number) => createEnvelope('agent.memory.intent.available', { intentId: LEFTOVER_ID, agentRef: { ...freshTestAgentRef(), profileRevision: '1' } }, { seq }),
+    },
+    {
+      capability: 'provider-provisioning.v1',
+      notice: (seq: number) => createEnvelope('provider.provisioning.available', { requestId: LEFTOVER_ID }, { seq }),
+    },
+  ])('acknowledges a leftover $capability notice, logs no part of it and runs the offer behind it', async ({ capability, notice }) => {
+    const consoles = (['debug', 'info', 'log', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level));
+    onTestFinished(() => consoles.forEach((spy) => spy.mockRestore()));
     const adapter = new StubRuntimeAdapter();
     const storeDir = await tmpDir('byok-leftover-memory-notice-');
     await setupDaemon(adapter, { storeDir });
     const hello = await server.waitFor((e) => e.type === 'conn.hello');
-    expect(hello.type === 'conn.hello' && hello.payload.capabilities).not.toContain('agent-memory-intent.v1');
+    expect(hello.type === 'conn.hello' && hello.payload.capabilities).not.toContain(capability);
 
     const agentRef = freshTestAgentRef();
-    server.send(createEnvelope('agent.memory.intent.available', { intentId: '00000000-0000-4000-8000-000000000001', agentRef: { ...agentRef, profileRevision: '1' } }, { seq: server.nextSeq() }));
+    const leftover = notice(server.nextSeq());
+    server.send(leftover);
     const offer = createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef, ...FRESH_OFFER, instruction: 'after the notice' }, { taskId: 'after-notice', seq: server.nextSeq() });
     server.send(offer);
 
@@ -172,6 +186,8 @@ describe('daemon task loop (stub adapter + in-process HTTP server)', () => {
     await vi.waitFor(async () => expect(await new CursorStore(storeDir).load(server.url, 'device-1')).toBe(offer.seq));
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     await server.waitFor((e) => e.type === 'task.complete' && e.task_id === 'after-notice');
+    const logged = inspect(consoles.flatMap((spy) => spy.mock.calls), { depth: Infinity, maxArrayLength: null, maxStringLength: null });
+    for (const part of [LEFTOVER_ID, leftover.id, leftover.type]) expect(logged).not.toContain(part);
   });
 
   it('cancel mid-task calls interrupt and reports the explicit task.cancelled message (M1 gap #6)', async () => {

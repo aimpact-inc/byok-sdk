@@ -1,5 +1,5 @@
 /**
- * Static boundaries for sealed provisioning (plan §1, S1 rules): keys adds no
+ * Static boundaries of key custody: keys adds no
  * network listener, never imports the dispatch packages, and never logs.
  */
 import { readFileSync, readdirSync } from 'node:fs';

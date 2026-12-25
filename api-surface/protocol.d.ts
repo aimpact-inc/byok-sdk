@@ -297,11 +297,6 @@
 //   PROVIDER_ENUM_MAX -> dist/bot-turn-outcome.d.ts
 //   PROVIDER_MODEL_CAPABILITIES -> dist/provider-profile-binding.d.ts
 //   PROVIDER_PROVISIONING_CAPABILITY -> dist/capability-constants.d.ts
-//   PROVIDER_PROVISIONING_HOST_TERMINAL_CODES -> dist/provider-provisioning.d.ts
-//   PROVIDER_PROVISIONING_KEY_CHECK_RESULTS -> dist/provider-provisioning.d.ts
-//   PROVIDER_PROVISIONING_OPERATIONS -> dist/provider-provisioning.d.ts
-//   PROVIDER_PROVISIONING_REJECTION_CODES -> dist/provider-provisioning.d.ts
-//   PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION -> dist/provider-provisioning.d.ts
 //   PairDeviceDigestInput -> dist/pair-device-digest.d.ts
 //   PairDeviceDigestSchema -> dist/pair-device-digest.d.ts
 //   PairRequest -> dist/http-api.d.ts
@@ -330,10 +325,6 @@
 //   ProviderProfileRefSchema -> dist/provider-profile-binding.d.ts
 //   ProviderProvisioningAvailablePayload -> dist/provider-provisioning.d.ts
 //   ProviderProvisioningAvailablePayloadSchema -> dist/provider-provisioning.d.ts
-//   ProviderProvisioningCompletion -> dist/provider-provisioning.d.ts
-//   ProviderProvisioningOperation -> dist/provider-provisioning.d.ts
-//   ProviderProvisioningReadback -> dist/provider-provisioning.d.ts
-//   ProviderProvisioningReadbackSchema -> dist/provider-provisioning.d.ts
 //   QUOTA_ACCOUNTS -> dist/model-profiles.d.ts
 //   QuotaAccount -> dist/model-profiles.d.ts
 //   REACTION_EMOJI_MAX_BYTES -> dist/reaction-emoji.d.ts
@@ -2885,8 +2876,8 @@ export { SEALED_DECLINE_CODES, SEALED_INLINE_MAX_PADDED_LENGTH, SEALED_PAYLOAD_C
 export type { SealedDeclineCode, SealedDigestRule, SealableMessageType, SealedPayload, SealedPayloadCategory, SealedSplitEntry, TaskSealing, } from './sealed-payload.js';
 export { PROVIDER_MODEL_CAPABILITIES, ProviderProfileRefSchema, ProviderModelCapabilitySchema, ProviderProfileBindingSchema, } from './provider-profile-binding.js';
 export type { ProviderProfileRef, ProviderModelCapability, ProviderProfileBinding, } from './provider-profile-binding.js';
-export { PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION, PROVIDER_PROVISIONING_OPERATIONS, PROVIDER_PROVISIONING_REJECTION_CODES, PROVIDER_PROVISIONING_KEY_CHECK_RESULTS, PROVIDER_PROVISIONING_HOST_TERMINAL_CODES, ProviderProvisioningAvailablePayloadSchema, ProviderProvisioningReadbackSchema, } from './provider-provisioning.js';
-export type { ProviderProvisioningAvailablePayload, ProviderProvisioningOperation, ProviderProvisioningCompletion, ProviderProvisioningReadback, } from './provider-provisioning.js';
+export { ProviderProvisioningAvailablePayloadSchema } from './provider-provisioning.js';
+export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
 export { AgentEventSchema, AgentEventOrUnknownSchema, HARNESS_TODO_TOOLS, isKnownAgentEvent, partitionAgentEvents, } from './agent-event.js';
 export type { AgentEvent, HarnessTodoTool, AgentEventSpill, AgentEventOrUnknown, } from './agent-event.js';
 export { AgentEgressPolicySchema, ContentReadPolicySchema, AgentContentReadSurfaceSchema, AgentContentActorSchema, AgentContentDecodeAsSchema, AgentContentMimeTypeSchema, AgentContentReadDenialReasonSchema, AgentEgressContentHashSchema, AgentEgressPolicyRevisionSchema, AgentMessageContractSchema, AgentMessageContentTypeSchema, AgentMessageServerContextSchema, AgentMessageEgressRequirementSchema, AGENT_MESSAGE_MAX_BYTES, AGENT_MESSAGE_DRAFT_FRAME_MAX_BYTES, } from './agent-egress.js';
@@ -6514,188 +6505,10 @@ export declare const ProviderProfileBindingSchema: z.ZodObject<{
 export type ProviderProfileBinding = z.infer<typeof ProviderProfileBindingSchema>;
 // ==== @byok-sdk/protocol dist/provider-provisioning.d.ts ====
 import { z } from 'zod';
-export declare const PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION: 'provider-secret-sealing-key.register';
 export declare const ProviderProvisioningAvailablePayloadSchema: z.ZodObject<{
     requestId: z.ZodUUID;
 }, z.core.$strict>;
 export type ProviderProvisioningAvailablePayload = z.infer<typeof ProviderProvisioningAvailablePayloadSchema>;
-export declare const PROVIDER_PROVISIONING_OPERATIONS: readonly ['configure', 'update_model', 'replace_secret', 'delete'];
-// support
-export declare const ProviderProvisioningOperationSchema: z.ZodEnum<{
-    configure: "configure";
-    delete: "delete";
-    replace_secret: "replace_secret";
-    update_model: "update_model";
-}>;
-export type ProviderProvisioningOperation = z.infer<typeof ProviderProvisioningOperationSchema>;
-export declare const PROVIDER_PROVISIONING_REJECTION_CODES: readonly ['request_invalid', 'request_conflict', 'request_expired', 'request_not_yet_valid', 'request_window_invalid', 'sealing_key_rotated', 'enrollment_mismatch', 'agent_not_placed', 'config_digest_mismatch', 'operation_generation_stale', 'profile_changed', 'profile_not_found', 'credential_scope_mismatch', 'provider_kind_unsupported', 'pi_model_invalid', 'capabilities_invalid', 'seal_open_failed', 'secret_invalid', 'local_commit_interrupted', 'secret_store_unavailable'];
-export declare const PROVIDER_PROVISIONING_HOST_TERMINAL_CODES: readonly ["request_expired", "sealing_key_rotated"];
-export declare const PROVIDER_PROVISIONING_KEY_CHECK_RESULTS: readonly ['ok', 'credential_rejected', 'rate_limited', 'quota_or_billing', 'model_not_permitted', 'provider_error', 'unreachable', 'timeout', 'not_run'];
-// support
-export declare const ProviderProvisioningCompletionSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
-    requestId: z.ZodUUID;
-    operation: z.ZodEnum<{
-        configure: "configure";
-        delete: "delete";
-        replace_secret: "replace_secret";
-        update_model: "update_model";
-    }>;
-    operationGeneration: z.ZodString;
-    operationDigest: z.ZodString;
-    outcome: z.ZodLiteral<"applied">;
-    providerStatus: z.ZodNullable<z.ZodObject<{
-        profileRef: z.ZodString;
-        providerKind: z.ZodString;
-        modelId: z.ZodString;
-        capabilities: z.ZodArray<z.ZodEnum<{
-            "image-input": "image-input";
-        }>>;
-        secretConfigured: z.ZodBoolean;
-    }, z.core.$strict>>;
-    binding: z.ZodNullable<z.ZodObject<{
-        profileRef: z.ZodString;
-        profileRevision: z.ZodString;
-        profileHash: z.ZodString;
-        requiredCapabilities: z.ZodArray<z.ZodEnum<{
-            "image-input": "image-input";
-        }>>;
-    }, z.core.$strict>>;
-    keyCheck: z.ZodObject<{
-        result: z.ZodEnum<{
-            credential_rejected: "credential_rejected";
-            model_not_permitted: "model_not_permitted";
-            not_run: "not_run";
-            ok: "ok";
-            provider_error: "provider_error";
-            quota_or_billing: "quota_or_billing";
-            rate_limited: "rate_limited";
-            timeout: "timeout";
-            unreachable: "unreachable";
-        }>;
-    }, z.core.$strict>;
-}, z.core.$strict>, z.ZodObject<{
-    requestId: z.ZodUUID;
-    operation: z.ZodEnum<{
-        configure: "configure";
-        delete: "delete";
-        replace_secret: "replace_secret";
-        update_model: "update_model";
-    }>;
-    operationGeneration: z.ZodString;
-    operationDigest: z.ZodString;
-    outcome: z.ZodLiteral<"rejected">;
-    code: z.ZodEnum<{
-        agent_not_placed: "agent_not_placed";
-        capabilities_invalid: "capabilities_invalid";
-        config_digest_mismatch: "config_digest_mismatch";
-        credential_scope_mismatch: "credential_scope_mismatch";
-        enrollment_mismatch: "enrollment_mismatch";
-        local_commit_interrupted: "local_commit_interrupted";
-        operation_generation_stale: "operation_generation_stale";
-        pi_model_invalid: "pi_model_invalid";
-        profile_changed: "profile_changed";
-        profile_not_found: "profile_not_found";
-        provider_kind_unsupported: "provider_kind_unsupported";
-        request_conflict: "request_conflict";
-        request_expired: "request_expired";
-        request_invalid: "request_invalid";
-        request_not_yet_valid: "request_not_yet_valid";
-        request_window_invalid: "request_window_invalid";
-        seal_open_failed: "seal_open_failed";
-        sealing_key_rotated: "sealing_key_rotated";
-        secret_invalid: "secret_invalid";
-        secret_store_unavailable: "secret_store_unavailable";
-    }>;
-}, z.core.$strict>], "outcome">;
-export type ProviderProvisioningCompletion = z.infer<typeof ProviderProvisioningCompletionSchema>;
-export declare const ProviderProvisioningReadbackSchema: z.ZodObject<{
-    tenantId: z.ZodString;
-    deviceId: z.ZodString;
-    requestId: z.ZodUUID;
-    disposition: z.ZodEnum<{
-        conflict: "conflict";
-        host_terminal: "host_terminal";
-        idempotent: "idempotent";
-        recorded: "recorded";
-    }>;
-    completion: z.ZodDiscriminatedUnion<[z.ZodObject<{
-        requestId: z.ZodUUID;
-        operation: z.ZodEnum<{
-            configure: "configure";
-            delete: "delete";
-            replace_secret: "replace_secret";
-            update_model: "update_model";
-        }>;
-        operationGeneration: z.ZodString;
-        operationDigest: z.ZodString;
-        outcome: z.ZodLiteral<"applied">;
-        providerStatus: z.ZodNullable<z.ZodObject<{
-            profileRef: z.ZodString;
-            providerKind: z.ZodString;
-            modelId: z.ZodString;
-            capabilities: z.ZodArray<z.ZodEnum<{
-                "image-input": "image-input";
-            }>>;
-            secretConfigured: z.ZodBoolean;
-        }, z.core.$strict>>;
-        binding: z.ZodNullable<z.ZodObject<{
-            profileRef: z.ZodString;
-            profileRevision: z.ZodString;
-            profileHash: z.ZodString;
-            requiredCapabilities: z.ZodArray<z.ZodEnum<{
-                "image-input": "image-input";
-            }>>;
-        }, z.core.$strict>>;
-        keyCheck: z.ZodObject<{
-            result: z.ZodEnum<{
-                credential_rejected: "credential_rejected";
-                model_not_permitted: "model_not_permitted";
-                not_run: "not_run";
-                ok: "ok";
-                provider_error: "provider_error";
-                quota_or_billing: "quota_or_billing";
-                rate_limited: "rate_limited";
-                timeout: "timeout";
-                unreachable: "unreachable";
-            }>;
-        }, z.core.$strict>;
-    }, z.core.$strict>, z.ZodObject<{
-        requestId: z.ZodUUID;
-        operation: z.ZodEnum<{
-            configure: "configure";
-            delete: "delete";
-            replace_secret: "replace_secret";
-            update_model: "update_model";
-        }>;
-        operationGeneration: z.ZodString;
-        operationDigest: z.ZodString;
-        outcome: z.ZodLiteral<"rejected">;
-        code: z.ZodEnum<{
-            agent_not_placed: "agent_not_placed";
-            capabilities_invalid: "capabilities_invalid";
-            config_digest_mismatch: "config_digest_mismatch";
-            credential_scope_mismatch: "credential_scope_mismatch";
-            enrollment_mismatch: "enrollment_mismatch";
-            local_commit_interrupted: "local_commit_interrupted";
-            operation_generation_stale: "operation_generation_stale";
-            pi_model_invalid: "pi_model_invalid";
-            profile_changed: "profile_changed";
-            profile_not_found: "profile_not_found";
-            provider_kind_unsupported: "provider_kind_unsupported";
-            request_conflict: "request_conflict";
-            request_expired: "request_expired";
-            request_invalid: "request_invalid";
-            request_not_yet_valid: "request_not_yet_valid";
-            request_window_invalid: "request_window_invalid";
-            seal_open_failed: "seal_open_failed";
-            sealing_key_rotated: "sealing_key_rotated";
-            secret_invalid: "secret_invalid";
-            secret_store_unavailable: "secret_store_unavailable";
-        }>;
-    }, z.core.$strict>], "outcome">;
-    completedAt: z.ZodISODateTime;
-}, z.core.$strict>;
-export type ProviderProvisioningReadback = z.infer<typeof ProviderProvisioningReadbackSchema>;
 // ==== @byok-sdk/protocol dist/reaction-emoji.d.ts ====
 export declare const REACTION_EMOJI_MAX_BYTES = 32;
 export declare function isReactionEmoji(emoji: unknown): emoji is string;

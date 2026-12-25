@@ -54,9 +54,6 @@ export const scriptTestInputs = Object.freeze({
     /^scripts\/api-surface\/(?:oar-bridge-types\.ts|tsconfig\.oar-bridge\.json)$/,
     /^tsconfig\.json$/,
   ] },
-  'scripts/api-surface/check-provisioning-code-alignment.test.mjs': { install: true, inputs: [
-    /^packages\/(?:keys|protocol)\/(?:src\/|package\.json$|tsup\.config\.ts$)/,
-  ] },
   'scripts/api-surface/check-version-authority.test.mjs': { inputs: [
     /^scripts\/api-surface\/check-version-authority\.mjs$/,
   ] },

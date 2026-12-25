@@ -72,7 +72,7 @@ test('dependent-only changes run every selected workspace check without the pack
       'scripts/ci/permanent-skips.test.mjs',
       ...(changed.startsWith('packages/client/')
         ? ['scripts/api-surface/check-oar-bridge.test.mjs']
-        : ['scripts/release/check-upgrade-manifest.test.mjs', 'scripts/api-surface/check-provisioning-code-alignment.test.mjs']),
+        : ['scripts/release/check-upgrade-manifest.test.mjs']),
     ].sort(), changed);
     const expected = plan.dirs.flatMap(dir => {
       const { scripts } = JSON.parse(readFileSync(path.join(root, dir, 'package.json'), 'utf8'));
@@ -99,7 +99,7 @@ test('a selected reader failure stops workspace execution', posixOnly, () => {
   const plan = planCi({ event: 'push', sha, base, paths: ['packages/keys/src/index.ts'] });
   const result = runTargeted(plan, root, 23);
   assert.equal(result.status, 23, result.stderr);
-  assert.ok(result.readers.includes('scripts/api-surface/check-provisioning-code-alignment.test.mjs'));
+  assert.ok(result.readers.includes('scripts/release/check-upgrade-manifest.test.mjs'));
   assert.deepEqual(result.calls, []);
 });
 

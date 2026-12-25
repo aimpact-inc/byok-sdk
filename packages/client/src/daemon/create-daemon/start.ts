@@ -86,8 +86,7 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
     sealedRun, recoveredHeldOffers, recordRecoveryFailure, harnesses, runtimeUnavailable, blobClient, agentMemoryBackend,
   } = run;
   const {
-    capabilities, agentHomeProjectionCompletion, processProviderProvisioningNotice,
-    handleRemoteInputPreparation, opened,
+    capabilities, agentHomeProjectionCompletion, handleRemoteInputPreparation, opened,
   } = composeStartLanes(daemonScope, { agentMemoryBackend, record, blobClient, sealedRun, harnesses });
 
   const {
@@ -106,19 +105,17 @@ export async function runStartUnderLease(daemonScope: DaemonScope, requestEpoch:
   }
   const {
     replayRecoveryTerminals, handleAgentHomeProjectionEnvelope, handleAgentInputPreparationEnvelope,
-    handleProviderProvisioningEnvelope,
     handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope, handleAgentContentReadEnvelope,
   } = composeStartEnvelopes(daemonScope, {
     resultReplyRecoveryTasks, activeJournal, journalIdentity, recordRecoveryFailure,
     replaceRefusedTerminal, agentHomeProjectionCompletion, handleRemoteInputPreparation,
-    processProviderProvisioningNotice, record, capabilities,
-    blobClient,
+    record, capabilities, blobClient,
   });
 
   const heldOffers = composeHeldOffers(daemonScope, { activeJournal, journalIdentity, sealedRun });
   daemonState.connection = createStartConnection(daemonScope, heldOffers, {
     record, capabilities, harnesses, runtimeUnavailable, handleAgentHomeProjectionEnvelope,
-    handleAgentInputPreparationEnvelope, handleProviderProvisioningEnvelope,
+    handleAgentInputPreparationEnvelope,
     handleE2eeKeyPackageEnvelope, handleAgentEgressEnvelope,
     handleAgentContentReadEnvelope, activePressureEngine, journalIdentity, activeJournal,
     refuseOverBoundEnvelope, resultReplyRecoveryTasks, sendEnvelope, opened, replayRecoveryTerminals,

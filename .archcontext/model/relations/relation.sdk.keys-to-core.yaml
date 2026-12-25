@@ -5,5 +5,5 @@
   "source": "module.sdk.keys",
   "target": "module.sdk.core",
   "synchrony": "synchronous",
-  "intent": "Use the provider provisioning operations and request digests of core."
+  "intent": "Use the SQLite, system tool and provider model helpers of core."
 }

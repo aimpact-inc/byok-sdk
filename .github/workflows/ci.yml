@@ -986,12 +986,11 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
 
-      # SDK Windows v1 gate for sealed provider provisioning (plan A11): the
-      # device sealing key, configure/replace/delete custody, and the
+      # Windows gate for provider key custody: configure/replace/delete and the
       # launcher's custody snapshot against the REAL Windows Credential
       # Manager, as the runner's own user (the daemon and the launcher share
       # one user). The flag makes the suite hard-fail rather than skip.
-      - name: Sealed provisioning on the real Windows Credential Manager
+      - name: Provider key custody on the real Windows Credential Manager
         if: startsWith(matrix.os, 'windows-')
         env:
           BYOK_TEST_WINDOWS_CREDENTIAL_MANAGER: '1'
@@ -1602,9 +1601,8 @@ jobs:
             Write-Host "[lowpriv] bun: $((Get-Command bun).Source)"
 
             # The clean checkout has no built workspace artifacts, and the keys
-            # suite resolves `@byok-sdk/core` (custody, sealed provisioning)
-            # through its dist-only package entry, so build it before that
-            # suite loads it.
+            # suite resolves `@byok-sdk/core` through its dist-only package
+            # entry, so build it before that suite loads it.
             # The other two legs get the equivalent build from pack-and-smoke.mjs,
             # which runs later in this child and rebuilds the full workspace for
             # packing.

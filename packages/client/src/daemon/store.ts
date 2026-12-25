@@ -72,8 +72,8 @@ export const DEVICE_ENROLLMENT_PROOF_KEY_EPOCH = 0;
 
 /**
  * Non-secret identity of the current authenticated enrollment: everything a
- * host needs to address this device and to build device proofs or sealed
- * provisioning identity snapshots, and nothing that authenticates it.
+ * host needs to address this device and to build device proofs, and nothing
+ * that authenticates it.
  */
 export interface DeviceEnrollmentIdentity {
   /** Authenticated tenant binding written only by pairing. */
@@ -83,15 +83,6 @@ export interface DeviceEnrollmentIdentity {
   readonly proofKeyId: string;
   /** Device-proof `keyEpoch` the enrollment key is registered under. */
   readonly proofKeyEpoch: number;
-  /**
-   * Sealed provisioning `enrollmentRevision`: the decimal string of
-   * `proofKeyEpoch`. A Host issues the same value from its device row
-   * (`String(proof_key_epoch)`) as `expectedEnrollmentRevision`. It is
-   * monotonic across proof-key rotation for one device id; re-pair mints a new
-   * device id, so `(tenantId, deviceId, enrollmentRevision)` names exactly one
-   * enrollment key.
-   */
-  readonly enrollmentRevision: string;
 }
 
 /** Cold read of the enrollment identity; the non-paired states match {@link DeviceEnrollmentStatus}. */
@@ -457,7 +448,6 @@ export function enrollmentIdentityOf(record: DeviceMetadata): DeviceEnrollmentId
     deviceId: record.deviceId,
     proofKeyId: DEVICE_ENROLLMENT_PROOF_KEY_ID,
     proofKeyEpoch: DEVICE_ENROLLMENT_PROOF_KEY_EPOCH,
-    enrollmentRevision: String(DEVICE_ENROLLMENT_PROOF_KEY_EPOCH),
   };
 }
 
@@ -474,8 +464,7 @@ export async function readDeviceEnrollmentStatus(
 
 /**
  * Read the non-secret identity of the current enrollment: tenant, device and
- * the device-proof key id/epoch, plus the derived sealed-provisioning
- * `enrollmentRevision`. Never returns the access token, private key or public
+ * the device-proof key id/epoch. Never returns the access token, private key or public
  * key, never writes, and uses the same classification as
  * {@link readDeviceEnrollmentStatus}. It reads the calling process's OS
  * credential set, so it observes the enrollment of the account the daemon runs

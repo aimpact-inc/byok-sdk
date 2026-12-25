@@ -1,7 +1,7 @@
 /**
  * The task-free `e2ee.key_package.available` notice (#654 E2d-2; E2c-3,
- * design §7.4 notice-and-fetch). Like `provider.provisioning.available`, it
- * is consumed before the journal append and never journaled.
+ * design §7.4 notice-and-fetch). It is consumed before the journal append and
+ * never journaled.
  *
  * Resolving acknowledges the notice. Only a Host read that failed or timed out
  * throws, which keeps the mailbox row and the cursor. A final Host answer, any

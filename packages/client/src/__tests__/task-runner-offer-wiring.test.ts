@@ -208,7 +208,7 @@ describe('native session dream wiring', () => {
     [true, 'darwin', undefined, true, false], [true, 'darwin', '/sessions', false, false],
   ] as const)('declares only with switch=%s platform=%s directory=%s lane=%s', (enabled, platform, sessionDir, lane, expected) => {
     const { adapter, stub } = memoryAdapter();
-    const flags = computeCapabilities([lane ? adapter : stub], true, false, false, undefined, false, false, false,
+    const flags = computeCapabilities([lane ? adapter : stub], true, false, false, undefined, false, false,
       { enabled, platform, sessionDir });
     expect(flags.includes('native-sessions')).toBe(expected);
   });

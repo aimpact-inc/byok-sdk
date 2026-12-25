@@ -78,6 +78,17 @@ test('root test command permits only existing additive CI tests, retaining comma
     assert.throws(() => selectImpact(['package.json'], f));
   }
 });
+test('root admits only the removal of the retired provisioning check, together with its file', t => {
+  const f = fixture(t), old = f.rootManifest.scripts['test:scripts'];
+  const retired = 'scripts/api-surface/check-provisioning-code-alignment.test.mjs';
+  f.write(retired, ''); f.write('package.json', { scripts: { 'test:scripts': `${old} ${retired}` } }); commit(f, 'provisioning check');
+  f.write('package.json', { scripts: { 'test:scripts': old } });
+  assert.throws(() => selectImpact(['package.json'], f), 'the file still exists');
+  rmSync(join(f.cwd, retired));
+  assert.equal(selectImpact(['package.json'], f).reason, 'root-ci-scripts');
+  f.write('package.json', { scripts: { 'test:scripts': 'node --test --test-concurrency=1 scripts/ci/new.test.mjs' } });
+  assert.throws(() => selectImpact(['package.json'], f), 'another test left the command too');
+});
 test('root admits only rh script changes', t => {
   const f = fixture(t), old = f.rootManifest.scripts['test:scripts'];
   const scripts = extra => ({ ...f.rootManifest, scripts: { ...f.rootManifest.scripts, ...extra } });

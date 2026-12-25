@@ -58,9 +58,6 @@ export function resolveDaemonConfig(input: Pick<DaemonInputs, 'overrides' | 'con
     ? undefined : admitToolAuthorizationPolicy(config.toolAuthorization);
   const toolAuthorizationResolver: ToolAuthorizationResolver | undefined = toolAuthorization === undefined
     ? undefined : deriveToolAuthorizationResolver(toolAuthorization);
-  if (config.providerProvisioning !== undefined && typeof config.providerProvisioning !== 'function') {
-    throw new Error('DaemonConfig.providerProvisioning must be a handler function when present');
-  }
   if (config.agentMemoryExport === true && config.agentHome === undefined) {
     throw new Error('DaemonConfig.agentMemoryExport requires agentHome');
   }

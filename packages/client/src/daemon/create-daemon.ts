@@ -63,9 +63,6 @@ import {
 import { type AgentEgressReliableAppendResult } from './agent-egress-controller.js';
 import { type AgentEgressStatus } from './agent-egress-policy.js';
 import type { AgentReliableEgressRecord } from './agent-egress-spool.js';
-import {
-  type ProviderProvisioningHandler,
-} from './provider-provisioning.js';
 import { exportAgentMemoryHome, type AgentMemoryExportOptions } from './agent-memory-export.js';
 import { type SdkHelperHostConfig } from '../sdk-reserved-helper-host.js';
 import { assertRuntimeEnvironmentPolicies, buildRuntimeAdapters, type DaemonRuntimesConfig } from '../adapters/runtime-adapters.js';
@@ -530,21 +527,6 @@ export interface DaemonConfig {
    * believes a limit is in force.
    */
   inputPreparation?: InputPreparationDaemonConfig;
-  /**
-   * Host consumer for the task-free `provider.provisioning.available` notice
-   * (sealed provider provisioning). See {@link ProviderProvisioningHandler}.
-   *
-   * OFF by default, and the `provider-provisioning.v1` capability is advertised
-   * only while a handler is present, so a Host never enqueues a notice this
-   * daemon cannot consume. A notice that arrives anyway (a stale row, or a
-   * sender that ignored the capability) is NOT acknowledged: the daemon throws,
-   * the mailbox row is retained and the cursor stays behind it.
-   *
-   * The handler receives only `{ requestId }` and resolves with the Host's
-   * durable terminal readback; the cursor advances only after that readback
-   * validates against this tenant, device and request.
-   */
-  providerProvisioning?: ProviderProvisioningHandler;
 }
 
 /**

@@ -185,7 +185,7 @@ find "$SDK_SRC" -type f \( -name '*.test.ts' -o -name '*.spec.ts' -o -path '*/__
 - `core !→ protocol`、`core !→ node`：core 必须保持 protocol-free、Node-free，由包内 constraint test 执行（ADR-003）。
 - `client → core`（S6-c 当前事实）：只消费 proof canonicalizer 与 truth selector contracts，不依赖 cloud implementation。
 - `server → core`（当前事实）：server 运行时 import core 的 store 契约与 InMemory 实现（`packages/server/src/stores.ts`）。
-- `keys → core`（当前事实）：keys 只 import core 的 provider provisioning 与 sealing 契约（如 `packages/keys/src/custody.ts`）；`check:release-graph` 要求 core 是 keys 唯一的 workspace 依赖，keys 不得到达 protocol。
+- `keys → core`（当前事实）：keys 只 import core 的 SQLite、system-tool 与 provider-model helper 和 `StoreCompatibility` 类型（如 `packages/keys/src/sqlite-profile-store.ts`）；`check:release-graph` 要求 core 是 keys 唯一的 workspace 依赖，keys 不得到达 protocol。
 - `cloud → core`、`cloud → protocol`（当前事实）：`packages/cloud/src/**` 真实 import 这两个包。
 - `keys` 与 dispatch 三包之间的零边是安全 invariant，不是尚未整理的偶然状态。
 - 任何 aligned train package `!→ keys`：keys 是 secret-plane package，必须由 consumer 显式单独安装。

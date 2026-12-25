@@ -370,7 +370,6 @@
 //   OutboundRejection -> dist/daemon/outbound-settlement.d.ts
 //   OutboundStatus -> dist/daemon/outbound-settlement.d.ts
 //   PI_PACKAGE_NAME -> dist/adapters/pi/resolve-bin.d.ts
-//   PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS -> dist/daemon/provider-provisioning.d.ts
 //   PairingAttemptRefusedError -> dist/daemon/daemon-errors.d.ts
 //   PairingBusyError -> dist/daemon/daemon-errors.d.ts
 //   PairingCodeRejectedError -> dist/daemon/daemon-errors.d.ts
@@ -387,10 +386,6 @@
 //   ProgressBatcherOptions -> dist/daemon/progress-batcher.d.ts
 //   ProjectedSkill -> dist/types.d.ts
 //   ProtectedClassId -> dist/daemon/retention/registry.d.ts
-//   ProviderProvisioningHandler -> dist/daemon/provider-provisioning.d.ts
-//   ProviderProvisioningNotice -> dist/daemon/provider-provisioning.d.ts
-//   ProviderProvisioningNoticeError -> dist/daemon/provider-provisioning.d.ts
-//   ProviderProvisioningNoticeFailureReason -> dist/daemon/provider-provisioning.d.ts
 //   RESULT_NOT_SUBMITTED_REASON_PREFIX -> dist/daemon/task-runner/result-reason-prefixes.d.ts
 //   RESULT_UNREADABLE_REASON_PREFIX -> dist/daemon/task-runner/result-reason-prefixes.d.ts
 //   RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON -> dist/runtime-failure.d.ts
@@ -2611,7 +2606,6 @@ import { type RetentionTimers } from './retention/sweeper.js';
 import { type ProgressBatcherOptions } from './progress-batcher.js';
 import { type AgentEgressReliableAppendResult } from './agent-egress-controller.js';
 import { type AgentEgressStatus } from './agent-egress-policy.js';
-import { type ProviderProvisioningHandler } from './provider-provisioning.js';
 import { type AgentMemoryExportOptions } from './agent-memory-export.js';
 import { type SdkHelperHostConfig } from '../sdk-reserved-helper-host.js';
 import { type DaemonRuntimesConfig } from '../adapters/runtime-adapters.js';
@@ -2707,7 +2701,6 @@ export interface DaemonConfig {
     presence?: PresenceConfig;
     deviceAssertion?: DeviceAssertionConfig;
     inputPreparation?: InputPreparationDaemonConfig;
-    providerProvisioning?: ProviderProvisioningHandler;
 }
 export interface InputPreparationDaemonConfig {
     limits: InputPreparationLimitsPolicyV1;
@@ -3817,20 +3810,6 @@ export interface ProgressBatcherOptions {
     maxBatchSize?: number;
     flushIntervalMs?: number;
 }
-// ==== @byok-sdk/client dist/daemon/provider-provisioning.d.ts ====
-import { type ProviderProvisioningReadback } from '@byok-sdk/protocol';
-export interface ProviderProvisioningNotice {
-    readonly requestId: string;
-}
-export type ProviderProvisioningHandler = (notice: ProviderProvisioningNotice) => Promise<ProviderProvisioningReadback>;
-export declare const PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS: readonly ['handler_unconfigured', 'handler_failed', 'readback_invalid', 'readback_mismatch'];
-export type ProviderProvisioningNoticeFailureReason = (typeof PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS)[number];
-export declare class ProviderProvisioningNoticeError extends Error {
-    #private;
-    constructor(reason: ProviderProvisioningNoticeFailureReason, requestId: string);
-    get reason(): ProviderProvisioningNoticeFailureReason;
-    get requestId(): string;
-}
 // ==== @byok-sdk/client dist/daemon/remote-mcp-oauth.d.ts ====
 import type { McpHttpServerConfig, McpRemoteClient, McpStdioServerConfig } from '../types.js';
 import { type DeviceCredentialConfig } from './device-credential-store.js';
@@ -4099,7 +4078,6 @@ export interface DeviceEnrollmentIdentity {
     readonly deviceId: string;
     readonly proofKeyId: string;
     readonly proofKeyEpoch: number;
-    readonly enrollmentRevision: string;
 }
 export type DeviceEnrollmentIdentityStatus = {
     readonly state: 'unpaired';
@@ -4638,8 +4616,6 @@ export { APPROVAL_REQUIRES_HOST } from './daemon/approvals.js';
 export type { ApprovalKind, LocalToolApprovalPolicy } from './daemon/approvals.js';
 export { RESULT_NOT_SUBMITTED_REASON_PREFIX, RESULT_UNREADABLE_REASON_PREFIX } from './daemon/task-runner/result-reason-prefixes.js';
 export type { Daemon, EmbeddedPairingServer, DaemonConfig, DaemonOfferOptions, HostMcpToolAuthorizer, HostMcpToolCallContext, DaemonStatus, DaemonOverrides, DaemonBranding, DeviceAssertionConfig, InputPreparationDaemonConfig, AgentEgressConfig, AgentContentReadConfig, AgentContentReadSurfaceConfig, AgentReliableEgressInput, } from './daemon/create-daemon.js';
-export { ProviderProvisioningNoticeError, PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS, } from './daemon/provider-provisioning.js';
-export type { ProviderProvisioningHandler, ProviderProvisioningNotice, ProviderProvisioningNoticeFailureReason, } from './daemon/provider-provisioning.js';
 export { AgentMemorySnapshotLimitError, AgentMemoryRevisionConflictError, isAgentMemorySecureFilesystemAvailable, AGENT_MEMORY_AUDIT_FILENAME, } from './daemon/agent-memory.js';
 export type { AgentEgressLaneStatus, AgentEgressStatus, } from './daemon/agent-egress-policy.js';
 export { AGENT_CONTENT_READ_CAPABILITIES, } from './daemon/agent-content-read.js';

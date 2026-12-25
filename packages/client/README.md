@@ -942,18 +942,13 @@ while filesystem-safety failures remain errors, and so does
 `DeviceStoreBindingMismatchError` for an OS enrollment this storeDir did not
 pair.
 
-A host that must address this device itself (for example to register the
-sealed-provisioning sealing key) reads the non-secret enrollment identity with
-`readDeviceEnrollmentIdentity({ productId, storeDir })`: the same three states,
-and when paired `{ tenantId, deviceId, proofKeyId, proofKeyEpoch,
-enrollmentRevision }`. `enrollmentRevision` is `String(proofKeyEpoch)`, the
-value a Host issues from its device row (`proof_key_epoch`) as the sealed
-request's `expectedEnrollmentRevision`. It then signs host-defined device
-proofs with the stored enrollment key through a scoped signer; the key never
-leaves the SDK:
+A host that must address this device itself reads the non-secret enrollment
+identity with `readDeviceEnrollmentIdentity({ productId, storeDir })`: the same
+three states, and when paired `{ tenantId, deviceId, proofKeyId,
+proofKeyEpoch }`. It then signs host-defined device proofs with the stored
+enrollment key through a scoped signer; the key never leaves the SDK:
 
 ```ts
-import { PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION } from '@byok-sdk/protocol';
 import { createStoredDeviceProofSigner, readDeviceEnrollmentIdentity } from '@byok-sdk/client';
 
 const enrollment = await readDeviceEnrollmentIdentity({ productId, storeDir });
@@ -963,10 +958,10 @@ const signer = createStoredDeviceProofSigner({
   productId,
   storeDir,
   identity,
-  operations: [PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION],
+  operations: ['acme.device-key.register'],
 });
-const proof = await signer.sign({ method: 'PUT', path, operation: PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION,
-  resource, requestId, body: sealingKeyClaimBytes });
+const proof = await signer.sign({ method: 'PUT', path, operation: 'acme.device-key.register',
+  resource, requestId, body });
 ```
 
 The options and every request are copied once into inert plain data (own

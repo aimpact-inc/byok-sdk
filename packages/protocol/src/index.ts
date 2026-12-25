@@ -50,21 +50,8 @@ export type {
   ProviderProfileBinding,
 } from './provider-profile-binding.js';
 
-export {
-  PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION,
-  PROVIDER_PROVISIONING_OPERATIONS,
-  PROVIDER_PROVISIONING_REJECTION_CODES,
-  PROVIDER_PROVISIONING_KEY_CHECK_RESULTS,
-  PROVIDER_PROVISIONING_HOST_TERMINAL_CODES,
-  ProviderProvisioningAvailablePayloadSchema,
-  ProviderProvisioningReadbackSchema,
-} from './provider-provisioning.js';
-export type {
-  ProviderProvisioningAvailablePayload,
-  ProviderProvisioningOperation,
-  ProviderProvisioningCompletion,
-  ProviderProvisioningReadback,
-} from './provider-provisioning.js';
+export { ProviderProvisioningAvailablePayloadSchema } from './provider-provisioning.js';
+export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
 
 export {
   AgentEventSchema,

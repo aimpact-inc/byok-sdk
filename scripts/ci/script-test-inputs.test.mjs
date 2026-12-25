@@ -24,7 +24,7 @@ test('artifact readers select generically, deduplicate, and carry their install 
   assert.ok(!scriptChecksForPaths(['docs/unrelated.md']).tests.includes(upgrade));
   assert.ok(!scriptChecksForPaths(['packages/server/src/unrelated.ts']).tests.includes(upgrade));
   assert.ok(scriptChecksForPaths(['README.md']).tests.includes('scripts/release/install-matrix.test.mjs'));
-  assert.ok(needsBuild(planCi({ event: 'push', sha: 'a'.repeat(40), paths: ['scripts/api-surface/check-provisioning-code-alignment.test.mjs'] })));
+  assert.ok(needsBuild(planCi({ event: 'push', sha: 'a'.repeat(40), paths: ['scripts/api-surface/check-oar-bridge.test.mjs'] })));
   assert.throws(() => selectImpact(['scripts/release/unreviewed.mjs']), /unmapped/,
     'an input declaration cannot bypass path admission');
 });
@@ -41,7 +41,6 @@ test('reader inventory includes copied fixtures, native identity and built cross
     ['packages/client/native/agent-memory-fs/Cargo.lock', 'scripts/release/agent-memory-helper-source.test.mjs'],
     ['packages/client/src/util/agent-memory-helper-release-pin.ts', 'scripts/release/agent-memory-helper-source.test.mjs'],
     ['packages/client/src/runtime/oar-suggested-versions.d.ts', 'scripts/api-surface/check-oar-bridge.test.mjs'],
-    ['packages/protocol/src/provisioning.ts', 'scripts/api-surface/check-provisioning-code-alignment.test.mjs'],
     ['packages/client/src/adapters/pi/official-pi-closure.json', 'scripts/release/beta-release.test.mjs'],
     ['packages/core/README.md', 'scripts/release/pack-and-smoke.test.mjs'],
     ['scripts/api-surface/module-scan.mjs', 'scripts/release/pack-and-smoke.test.mjs'],
