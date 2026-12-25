@@ -54,6 +54,7 @@ import {
   type TenantId,
 } from '@byok-sdk/core';
 import type { MailboxWake, MailboxWakeSubscription } from './mailbox-wake.js';
+import { bindLiveDedup } from './live-dedup/in-process.js';
 import { DeviceRetiredError } from './errors.js';
 import type {
   TaskApprovalAwaitInput,
@@ -283,7 +284,7 @@ export function tenantStoresFor(principal: Principal, root: CloudRootStores): Te
   const tenant = principalTenant(principal);
   const { core, cloud, mailboxWake } = root;
 
-  return {
+  const bound: TenantStores = {
     tenant,
     principal,
     mailbox: {
@@ -425,4 +426,6 @@ export function tenantStoresFor(principal: Principal, root: CloudRootStores): Te
       consume: (deviceId, unit, count) => cloud.rateLimiter.consume(tenant, deviceId, unit, count),
     },
   };
+  bindLiveDedup(bound, cloud);
+  return bound;
 }

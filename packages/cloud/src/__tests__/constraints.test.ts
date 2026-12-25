@@ -128,7 +128,7 @@ describe('statelessness', () => {
   /** The wake hints, bounded live-frame dedup ring, and default store of the experimental SaaS Host. */
   const IN_PROCESS_STATE = new Set([
     'stores/in-process-wake.ts',
-    'stores/in-process-live-dedup.ts',
+    'live-dedup/in-process.ts',
     'stores/process-local-saas-host.ts',
   ]);
 

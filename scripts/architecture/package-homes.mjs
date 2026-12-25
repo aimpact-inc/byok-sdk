@@ -104,7 +104,7 @@ export const homes = {
   cloud: {
     entry: ['index.ts'],
     store: [
-      'agent-message-draft.ts', 'attempt-report.ts', 'attempt-transition.ts', 'blob-url-ttl.ts', 'coordination.ts', 'crypto/', 'e2ee-member.ts', 'errors.ts', 'head-approval.ts', 'mailbox-wake.ts',
+      'agent-message-draft.ts', 'attempt-report.ts', 'attempt-transition.ts', 'blob-url-ttl.ts', 'coordination.ts', 'crypto/', 'e2ee-member.ts', 'errors.ts', 'head-approval.ts', 'live-dedup/', 'mailbox-wake.ts',
       'maintenance.ts', 'receipt-retention.ts', 'sealed-comparison.ts', 'stores/', 'task-archive.ts', 'task-events-wake.ts',
       'task-redaction.ts', 'tenant-stores.ts', 'truth/',
     ],

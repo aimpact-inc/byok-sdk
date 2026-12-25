@@ -2,14 +2,18 @@
  * Bounded process-local duplicate tracker for live-only inbound frames
  * (`task.progress` and plaintext `task.artifact`, ADR-0018).
  *
- * Isolating this in-process collection under `stores/in-process-*.ts` keeps
- * `tenant-stores.ts` and inbound handlers stateless while preserving duplicate
- * suppression and observer semantics with zero database writes.
+ * Scoped to the underlying `CloudStores` instance (via `bindLiveDedup`) with a
+ * per-facade fallback for synthetic `TenantStores` objects so both HTTP
+ * `POST /byok/messages` and direct `handleInboundEnvelope` callers share the
+ * exact same duplicate suppression and observer semantics with zero database
+ * writes while keeping `tenant-stores.ts` and handlers stateless.
  */
-import type { LiveEnvelopeDedup } from '../coordination.js';
-
 const LIVE_DEDUP_MAX_SCOPES = 4_096;
 const LIVE_DEDUP_MAX_IDS_PER_SCOPE = 10_000;
+
+export interface LiveEnvelopeDedup {
+  checkAndRecord(scopeKey: string, envelopeId: string): boolean;
+}
 
 class BoundedLiveEnvelopeDedup implements LiveEnvelopeDedup {
   readonly #scopes = new Map<string, Set<string>>();
@@ -40,6 +44,23 @@ class BoundedLiveEnvelopeDedup implements LiveEnvelopeDedup {
   }
 }
 
-export function createInProcessLiveDedup(): LiveEnvelopeDedup {
-  return new BoundedLiveEnvelopeDedup();
+const liveDedupByOwner = new WeakMap<object, LiveEnvelopeDedup>();
+const liveDedupByBound = new WeakMap<object, LiveEnvelopeDedup>();
+
+export function bindLiveDedup(bound: object, owner: object): void {
+  let dedup = liveDedupByOwner.get(owner);
+  if (dedup === undefined) {
+    dedup = new BoundedLiveEnvelopeDedup();
+    liveDedupByOwner.set(owner, dedup);
+  }
+  liveDedupByBound.set(bound, dedup);
+}
+
+export function liveDedupFor(bound: object): LiveEnvelopeDedup {
+  let dedup = liveDedupByBound.get(bound);
+  if (dedup === undefined) {
+    dedup = new BoundedLiveEnvelopeDedup();
+    liveDedupByBound.set(bound, dedup);
+  }
+  return dedup;
 }

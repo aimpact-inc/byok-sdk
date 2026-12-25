@@ -24,11 +24,6 @@ export const DEFAULT_ACTIVITY_BOUNDS: ActivityBounds = {
   maxBytes: 65536,
 };
 
-/** Bounded process-local duplicate tracker for live-only inbound frames (ADR-0018). */
-export interface LiveEnvelopeDedup {
-  checkAndRecord(scopeKey: string, envelopeId: string): boolean;
-}
-
 export function assertBoardLabels(
   channel: string,
   title: string,

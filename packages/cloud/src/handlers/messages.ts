@@ -42,12 +42,11 @@ import {
 } from '@byok-sdk/protocol';
 import type { AgentMessageConsumers } from '../agent-message-disposition.js';
 import {
-  handleInboundEnvelopeWithLiveDedup,
+  handleInboundEnvelope,
   readAgentMessageDisposition,
   type ByokCloudObserver,
   type InboundRefusalReason,
 } from '../inbound.js';
-import { createInProcessLiveDedup } from '../stores/in-process-live-dedup.js';
 import type { ActivityBounds } from '../coordination.js';
 import type { AgentEgressRecord } from '../stores/ports.js';
 import type { TenantStores } from '../tenant-stores.js';
@@ -176,7 +175,6 @@ export function messagesHandler(deps: MessagesRouteDeps) {
 }
 
 function batchHandler(deps: MessagesRouteDeps) {
-  const liveDedup = createInProcessLiveDedup();
   return async (c: Context): Promise<Response> => {
     // No request debit: the batch spends its envelopes below instead (see
     // `admitDeviceRequest`).
@@ -204,7 +202,7 @@ function batchHandler(deps: MessagesRouteDeps) {
         continue;
       }
       const envelope = decoded.data;
-      const result = await handleInboundEnvelopeWithLiveDedup(
+      const result = await handleInboundEnvelope(
         stores,
         device.deviceId,
         envelope,
@@ -212,7 +210,6 @@ function batchHandler(deps: MessagesRouteDeps) {
         envelope.type === 'agent.message.publish' ? deps.agentMessage : undefined,
         deps.observer,
         deps.clock.now().toISOString(),
-        liveDedup,
       );
       const { outcome } = result;
       outcomes.push({ id: envelope.id, outcome, ...(result.outcome === 'rejected' ? { reason: WIRE_REFUSAL_REASONS[result.reason] } : {}) });

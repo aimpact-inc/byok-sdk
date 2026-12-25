@@ -15,7 +15,7 @@
  */
 import { tenantId, type TenantId } from '@byok-sdk/core';
 import { createEnvelope, type Envelope } from '@byok-sdk/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { handleInboundEnvelope, type ByokCloudObserver, type InboundCommitted } from '../../../../cloud/src/inbound';
 import { tenantStoresFor, type TenantStores } from '../../../../cloud/src/tenant-stores';
 import { TENANT_A, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload, type CloudHarness } from './support/harness';
@@ -262,5 +262,57 @@ describe('observer.onInboundCommitted', () => {
     ).then((result) => result.outcome);
 
     expect(seen.map((input) => input.tenantId)).toEqual([TENANT_A, other]);
+  });
+
+  it('deduplicates direct handleInboundEnvelope replays for task.progress and plaintext task.artifact with zero store writes', async () => {
+    const harness = createHarness();
+    const device = await harness.pairDevice(TENANT_A);
+    await grantAgentHome(harness, TENANT_A, device.deviceId);
+    const stores = storesFor(harness, device.deviceId);
+    const { taskId } = await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, {
+      payload: offerPayload('live-direct-replay'),
+    });
+    expect((await handleInboundEnvelope(stores, device.deviceId, claim(taskId, device.deviceId))).outcome).toBe('accepted');
+    expect((await handleInboundEnvelope(stores, device.deviceId, createEnvelope('task.started', {}, { taskId }))).outcome).toBe('accepted');
+
+    const { seen, observer } = recorder();
+    const dedupCheck = vi.spyOn(harness.stores.dedup, 'checkAndRecord');
+    const dedupCheckAgent = vi.spyOn(harness.stores.dedup, 'checkAndRecordAgent');
+    const recordReceipt = vi.spyOn(harness.stores.receipts, 'record');
+    const applyCommand = vi.spyOn(harness.stores.tasks, 'applyCommand');
+    const settleAttempt = vi.spyOn(harness.stores.tasks, 'settleAttempt');
+    const recordStatus = vi.spyOn(harness.stores.tasks, 'recordStatus');
+    const appendMailbox = vi.spyOn(harness.core.mailbox, 'append');
+    const addObjectRef = vi.spyOn(harness.core.objects, 'addReference');
+
+    const progress = createEnvelope('task.progress', { seq: 1, events: [] }, { taskId });
+    const artifact = createEnvelope(
+      'task.artifact',
+      { name: 'notes.txt', contentType: 'text/plain', inline: 'hello live' },
+      { taskId },
+    );
+
+    // First delivery accepts and notifies the observer once per live frame.
+    expect((await handleInboundEnvelope(stores, device.deviceId, progress, undefined, undefined, observer)).outcome).toBe('accepted');
+    expect((await handleInboundEnvelope(stores, device.deviceId, artifact, undefined, undefined, observer)).outcome).toBe('accepted');
+
+    // Replay through the same TenantStores facade returns duplicate without re-notifying.
+    expect((await handleInboundEnvelope(stores, device.deviceId, progress, undefined, undefined, observer)).outcome).toBe('duplicate');
+    expect((await handleInboundEnvelope(stores, device.deviceId, artifact, undefined, undefined, observer)).outcome).toBe('duplicate');
+
+    // Replay through a fresh TenantStores facade over the same CloudStores shares the tracker.
+    const freshStores = storesFor(harness, device.deviceId);
+    expect((await handleInboundEnvelope(freshStores, device.deviceId, progress, undefined, undefined, observer)).outcome).toBe('duplicate');
+    expect((await handleInboundEnvelope(freshStores, device.deviceId, artifact, undefined, undefined, observer)).outcome).toBe('duplicate');
+
+    expect(seen.map((input) => input.envelope.id)).toEqual([progress.id, artifact.id]);
+    expect(dedupCheck).not.toHaveBeenCalled();
+    expect(dedupCheckAgent).not.toHaveBeenCalled();
+    expect(recordReceipt).not.toHaveBeenCalled();
+    expect(applyCommand).not.toHaveBeenCalled();
+    expect(settleAttempt).not.toHaveBeenCalled();
+    expect(recordStatus).not.toHaveBeenCalled();
+    expect(appendMailbox).not.toHaveBeenCalled();
+    expect(addObjectRef).not.toHaveBeenCalled();
   });
 });
