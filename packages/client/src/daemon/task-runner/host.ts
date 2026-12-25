@@ -161,10 +161,11 @@ export interface HostEffectContext {
 }
 
 export interface HostEffectResult {
-  /** Completion input appended at the mailbox tail after a barrier settles. */
+  /** Completion input appended at the mailbox tail (or prepended when `priority === 'front'`) after an effect settles. */
   readonly completion?: {
     readonly input: DeviceInput;
     readonly meta?: HostInputMeta;
+    readonly priority?: 'front' | 'back';
     readonly onReject?: (error: unknown) => void;
   };
   /** Stops executing remaining effects in this decision (e.g. commit failed before release_workspace). */
@@ -227,6 +228,7 @@ export class TaskRunnerHost {
   private readonly approvalRequests = new Map<string, HostApprovalRequest>();
   private readonly terminalIntents = new Map<string, HostTerminalIntent>();
   private readonly messageCompletions = new Map<string, HostMessageCompletion>();
+  private readonly completionSuppressed = new Set<string>();
   private readonly handlers = new Map<DeviceEffect['kind'], HostEffectHandler>();
   private persistMode: 'sync' | 'async' = 'sync';
   private generation = 0;
@@ -550,6 +552,11 @@ export class TaskRunnerHost {
     return completion;
   }
 
+  /** Prevents any queued or later `completed` input from committing after a task-terminal approval rejection commits. */
+  suppressCompletion(taskId: string): void {
+    this.completionSuppressed.add(taskId);
+  }
+
   /* ----------------------- task/offer cleanup ---------------------------- */
 
   /**
@@ -578,6 +585,7 @@ export class TaskRunnerHost {
     this.dropApprovals(taskId, 'task is not currently active on this device');
     this.terminalIntents.delete(taskId);
     this.messageCompletions.delete(taskId);
+    this.completionSuppressed.delete(taskId);
   }
 
   /** Terminal cleanup after a claimed task finishes. */
@@ -591,6 +599,7 @@ export class TaskRunnerHost {
     this.dropApprovals(taskId, 'task is not currently active on this device');
     this.terminalIntents.delete(taskId);
     this.messageCompletions.delete(taskId);
+    this.completionSuppressed.delete(taskId);
   }
 
   /** Whether a barrier or atomic group currently owns this task's mailbox. */
@@ -753,10 +762,11 @@ export class TaskRunnerHost {
     if (mailbox.draining) return;
     mailbox.draining = true;
     while (mailbox.queue.length > 0) {
-      const queued = mailbox.queue[0]!;
+      // Shift before `applyInput` so synchronous `priority: 'front'` completions
+      // land ahead of already-queued items without displacing the current item.
+      const queued = mailbox.queue.shift()!;
       const custom = (queued.meta as HostInputMeta & { readonly __custom?: () => void }).__custom;
       if (custom !== undefined) {
-        mailbox.queue.shift();
         mailbox.draining = false;
         custom();
         return;
@@ -765,12 +775,10 @@ export class TaskRunnerHost {
       try {
         applied = this.applyInput(queued.taskId, queued.input, queued.meta, mailbox, true);
       } catch (error) {
-        mailbox.queue.shift();
         queued.reject(error);
         continue;
       }
       if (applied.pending === undefined) {
-        mailbox.queue.shift();
         const terminalReceipt = this.terminalIntents.get(queued.taskId)?.receipt;
         queued.resolve({
           ...applied.result,
@@ -778,7 +786,6 @@ export class TaskRunnerHost {
         });
         continue;
       }
-      mailbox.queue.shift();
       void applied.pending.then(
         () => {
           const terminalReceipt = this.terminalIntents.get(queued.taskId)?.receipt;
@@ -807,9 +814,10 @@ export class TaskRunnerHost {
     input: DeviceInput,
     meta: HostInputMeta = {},
     onReject?: (error: unknown) => void,
+    priority: 'front' | 'back' = 'back',
   ): void {
     const normalized = this.normalizeMeta(taskId, meta);
-    mailbox.queue.push({
+    const entry: QueuedInput = {
       taskId,
       input,
       meta: normalized,
@@ -823,7 +831,9 @@ export class TaskRunnerHost {
           console.error('[byok/client] TaskRunnerHost completion input failed', error);
         }
       },
-    });
+    };
+    if (priority === 'front') mailbox.queue.unshift(entry);
+    else mailbox.queue.push(entry);
   }
 
   private applyInput(
@@ -847,6 +857,15 @@ export class TaskRunnerHost {
       if (meta.cancelReason !== undefined) offer.cancelReason = meta.cancelReason;
       if (meta.declineCode !== undefined) offer.declineCode = meta.declineCode;
       if (meta.strict !== undefined) offer.strict = meta.strict;
+    }
+
+    if (input.kind === 'completed' && this.completionSuppressed.has(taskId)) {
+      return {
+        result: {
+          decision: { decision: 'keep', effects: [] },
+          execution: this.executions.get(taskId) ?? null,
+        },
+      };
     }
 
     const current = this.executions.get(taskId) ?? null;
@@ -931,6 +950,7 @@ export class TaskRunnerHost {
                 resolved.completion.input,
                 resolved.completion.meta,
                 resolved.completion.onReject,
+                resolved.completion.priority,
               );
             }
             if (resolved?.abortRemainingEffects === true) return undefined;
@@ -951,6 +971,7 @@ export class TaskRunnerHost {
           persistOutcome.completion.input,
           persistOutcome.completion.meta,
           persistOutcome.completion.onReject,
+          persistOutcome.completion.priority,
         );
       }
       const result: HostDispatchResult = { decision, execution: decision.next };
@@ -993,6 +1014,7 @@ export class TaskRunnerHost {
               resolved.completion.input,
               resolved.completion.meta,
               resolved.completion.onReject,
+              resolved.completion.priority,
             );
           }
           if (resolved?.abortRemainingEffects === true) return undefined;
@@ -1007,6 +1029,7 @@ export class TaskRunnerHost {
           outcome.completion.input,
           outcome.completion.meta,
           outcome.completion.onReject,
+          outcome.completion.priority,
         );
       }
       if (outcome.abortRemainingEffects === true) return undefined;

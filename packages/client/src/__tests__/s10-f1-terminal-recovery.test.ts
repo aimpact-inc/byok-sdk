@@ -11,6 +11,7 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import { RuntimeExecutionFailure } from '../runtime-failure';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
+import { PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX } from '../daemon/task-runner/constants';
 import { contextFor } from '../daemon/task-runner/context';
 import { hostFor } from '../daemon/task-runner/host';
 import { PI_MEMORY_LANE } from '../adapters/pi/memory-lane-contract';
@@ -874,15 +875,14 @@ it('D5B-203: accepted disposition retains completion gate when completed persist
 
 it('D5B-GK-002a: empty turn_end after failed message_decided persist processes retained disposition first and preserves completion gate across completed persist failure', async () => {
   let failDecidedOnce = true;
-  let failCompletedOnce = true;
+  let blockCompleted = true;
   const h = await cancellationFixture({
     persistExecution: async ({ input }) => {
       if (input.kind === 'message_decided' && failDecidedOnce) {
         failDecidedOnce = false;
         throw new Error('message_decided persist failed');
       }
-      if (input.kind === 'completed' && failCompletedOnce) {
-        failCompletedOnce = false;
+      if (input.kind === 'completed' && blockCompleted) {
         throw new Error('completed persist failed on turn_end');
       }
     },
@@ -926,14 +926,15 @@ it('D5B-GK-002a: empty turn_end after failed message_decided persist processes r
     expect(hostFor(h.runner).peekMessageCompletion(TASK)).toBeDefined();
     expect(contextFor(h.runner).tasks.get(TASK)?.acceptedMessageDisposition).toBe(published.messageId);
 
-    // Replaying `agent.message.disposition` retries `completed` and finishes cleanly.
+    // Unblock persistence and replay `agent.message.disposition`: retries `completed` and finishes cleanly.
+    blockCompleted = false;
     await h.runner.handleEnvelope(disp);
     await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1));
     expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.complete' });
     expect(h.runner.activeTaskCount).toBe(0);
   } finally {
     failDecidedOnce = false;
-    failCompletedOnce = false;
+    blockCompleted = false;
     await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
     h.runner.stopAcceptingOffers();
   }
@@ -994,6 +995,138 @@ it('D5B-GK-002b: nonempty turn_end after failed message_decided persist never cr
     expect(h.runner.activeTaskCount).toBe(0);
   } finally {
     blockDecided = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('D5B-GK-005a: early-accepted message followed by transient completed persist failure on turn_end retries automatically and delivers task.complete', async () => {
+  let failCompletedOnce = true;
+  let completedAttempts = 0;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'completed') {
+        completedAttempts += 1;
+        if (failCompletedOnce) {
+          failCompletedOnce = false;
+          throw new Error('transient completed persist failure');
+        }
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+      messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+    }, { taskId: TASK, seq: 1 }));
+    const token = reservedMcpToken(h.adapter.startCalls[0]!.ctx.mcpServers!.byokagentmessage);
+
+    const published = await h.runner.publishAgentMessage({ contextToken: token, body: 'early reply' });
+    await vi.waitFor(() => expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1));
+    const pub = h.sent.find((e) => e.type === 'agent.message.publish')!;
+    const pubPayload = pub.payload as { cursor: number; sessionRef: string; contentHash: string };
+    // Disposition arrives and commits `said.accepted === true` BEFORE `turn_end` (so Host will never redeliver it).
+    await h.runner.handleEnvelope(createEnvelope('agent.message.disposition', {
+      agentRef: AGENT,
+      sessionRef: pubPayload.sessionRef,
+      contract: 'chat.v1',
+      messageId: published.messageId,
+      cursor: pubPayload.cursor,
+      contentHash: pubPayload.contentHash,
+      receiptId: '00000000-0000-4000-8000-000000000206',
+      outcome: 'accepted',
+    }, { taskId: TASK, seq: 2 }));
+    expect(hostFor(h.runner).current(TASK)?.said).toEqual({ message: published.messageId, accepted: true });
+
+    h.adapter.sessions[0]!.emit({ type: 'progress', text: 'done' });
+    h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+
+    await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1), { timeout: 3_000 });
+    expect(completedAttempts).toBe(2);
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.complete', payload: { summary: 'done' } });
+    await vi.waitFor(() => expect(h.runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+  } finally {
+    failCompletedOnce = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('D5B-GK-005b: ordinary task transient completed persist failure on turn_end retries automatically and delivers task.complete', async () => {
+  let failCompletedOnce = true;
+  let completedAttempts = 0;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'completed') {
+        completedAttempts += 1;
+        if (failCompletedOnce) {
+          failCompletedOnce = false;
+          throw new Error('transient ordinary completed persist failure');
+        }
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'work', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    }, { taskId: TASK, seq: 1 }));
+
+    h.adapter.sessions[0]!.emit({ type: 'progress', text: 'ordinary result' });
+    h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+
+    await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1), { timeout: 3_000 });
+    expect(completedAttempts).toBe(2);
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.complete', payload: { summary: 'ordinary result' } });
+    await vi.waitFor(() => expect(h.runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+  } finally {
+    failCompletedOnce = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('D5B-GK-006: prepared task missing usage with transient fail persist failure retries and delivers usage_unavailable (never adapter contract violation)', async () => {
+  let failOnce = true;
+  let failAttempts = 0;
+  const h = await cancellationFixture({
+    persistExecution: async ({ input }) => {
+      if (input.kind === 'fail') {
+        failAttempts += 1;
+        if (failOnce) {
+          failOnce = false;
+          throw new Error('transient usage_unavailable fail persist failure');
+        }
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'prepared', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    }, { taskId: TASK, seq: 1 }));
+    // Mark task as a prepared Execution that observed no provider usage before `turn_end`.
+    contextFor(h.runner).tasks.get(TASK)!.prepared = {
+      requestDigest: `sha256:${'a'.repeat(64)}`,
+      contextWindow: 128_000,
+      calls: 0,
+    };
+
+    h.adapter.sessions[0]!.emit({ type: 'progress', text: 'unchecked output' });
+    h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+
+    await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1), { timeout: 3_000 });
+    expect(failAttempts).toBe(2);
+    const failed = terminals(h.sent)[0]!;
+    expect(failed.type).toBe('task.fail');
+    const payload = failed.payload as { reason: string; retryable: boolean };
+    expect(payload.reason.startsWith(`${PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX}:`)).toBe(true);
+    expect(payload.reason).not.toContain('runtime adapter');
+    expect(payload.retryable).toBe(false);
+    await vi.waitFor(() => expect(h.runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+  } finally {
+    failOnce = false;
     await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
     h.runner.stopAcceptingOffers();
   }

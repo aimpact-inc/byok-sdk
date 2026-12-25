@@ -16,7 +16,13 @@ import {
   PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX,
 } from './constants.js';
 import { revokeAgentResultContext, type TaskRunnerContext } from './context.js';
-import { fail, settleSemanticTerminal, successfulCompletionPlan } from './finish.js';
+import {
+  commitOrRetrySemanticTerminal,
+  fail,
+  semanticFailPlan,
+  settleSemanticTerminal,
+  successfulCompletionPlan,
+} from './finish.js';
 import { failActiveTaskForResourceLimit, teardownActiveTask } from './lifecycle.js';
 import { RESULT_NOT_SUBMITTED_REASON_PREFIX, RESULT_UNREADABLE_REASON_PREFIX } from './result-reason-prefixes.js';
 import {
@@ -186,11 +192,15 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
     // A prepared result nobody can check against its byte bound is not
     // a success. Fail closed rather than completing without evidence.
     active.batcher.flush();
-    await fail(
+    await commitOrRetrySemanticTerminal(
       ctx,
-      active.taskId,
-      `${PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX}: this prepared Execution settled with no provider usage observed`,
-      false,
+      active,
+      semanticFailPlan(
+        ctx,
+        active,
+        `${PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX}: this prepared Execution settled with no provider usage observed`,
+        false,
+      ),
     );
     return;
   }
@@ -198,7 +208,9 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
   active.batcher.flush();
   const commitRefusal = await agentMemoryCommitRefusalReason(ctx, active);
   if (commitRefusal !== undefined) {
-    if (canPublishAgentMessage(ctx, active)) await fail(ctx, active.taskId, commitRefusal, false);
+    if (canPublishAgentMessage(ctx, active)) {
+      await commitOrRetrySemanticTerminal(ctx, active, semanticFailPlan(ctx, active, commitRefusal, false));
+    }
     return;
   }
   const finalOutput = active.summaryParts.join('');
@@ -313,7 +325,11 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
         if (outcome.failure !== undefined) throw err; // preserve the runtime-boundary failure projection
         if (!canPublishAgentMessage(ctx, active)) return;
         ctx.host.clearMessageCompletion(active.taskId);
-        await fail(ctx, active.taskId, refusalReason ?? `failed to deliver the required Agent message: ${errorMessage(err)}`, false).catch(() => undefined);
+        await commitOrRetrySemanticTerminal(
+          ctx,
+          active,
+          semanticFailPlan(ctx, active, refusalReason ?? `failed to deliver the required Agent message: ${errorMessage(err)}`, false),
+        );
         return;
       }
     }
@@ -321,17 +337,13 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
     await recordFailure();
     if (!canPublishAgentMessage(ctx, active)) return;
   }
-  try {
-    if (failureReason !== undefined) await fail(ctx, active.taskId, failureReason, false);
-    else await publishSuccessfulCompletion(ctx, active, finalOutput, outcome.document);
-  } catch (err) {
-    // Terminal persistence failure must NOT fall into `pump`'s runtime-boundary
-    // catch and be misclassified as an adapter failure; keep any open completion
-    // gate and retained disposition intact for disposition redelivery.
-    if (!taskTearingDown(ctx, active.taskId)) {
-      console.error(`[byok/client] terminal persistence failed on turn_end for task ${active.taskId}: ${errorMessage(err)}`);
-    }
-  }
+  await commitOrRetrySemanticTerminal(
+    ctx,
+    active,
+    failureReason !== undefined
+      ? semanticFailPlan(ctx, active, failureReason, false)
+      : successfulCompletionPlan(ctx, active, finalOutput, outcome.document),
+  );
   return;
 }
 
@@ -352,11 +364,15 @@ async function resolveStagedResult(
     const empty = submitAttempted ? undefined : validateResultOutcome(resultContract, {});
     if (empty?.ok === true) return { deliver: true, document: empty.canonical };
     if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-missing' };
-    await fail(
+    await commitOrRetrySemanticTerminal(
       ctx,
-      active.taskId,
-      `${RESULT_NOT_SUBMITTED_REASON_PREFIX}: the offer requires result contract ${resultContract.contract}, but the runtime ended its turn without a staged ${AGENT_RESULT_TOOL_NAME} outcome`,
-      false,
+      active,
+      semanticFailPlan(
+        ctx,
+        active,
+        `${RESULT_NOT_SUBMITTED_REASON_PREFIX}: the offer requires result contract ${resultContract.contract}, but the runtime ended its turn without a staged ${AGENT_RESULT_TOOL_NAME} outcome`,
+        false,
+      ),
     );
     return { deliver: false };
   }
@@ -364,7 +380,11 @@ async function resolveStagedResult(
     || record.agentRef.agentId !== active.agentRef.agentId
     || record.agentRef.profileRevision !== active.agentRef.profileRevision) {
     if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-unreadable' };
-    await fail(ctx, active.taskId, `${RESULT_UNREADABLE_REASON_PREFIX}: the staged result does not belong to this task's contract and Agent`, false);
+    await commitOrRetrySemanticTerminal(
+      ctx,
+      active,
+      semanticFailPlan(ctx, active, `${RESULT_UNREADABLE_REASON_PREFIX}: the staged result does not belong to this task's contract and Agent`, false),
+    );
     return { deliver: false };
   }
   return { deliver: true, document: record.outcome };

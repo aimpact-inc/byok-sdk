@@ -11,7 +11,16 @@ import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { MAX_DURATION_EXCEEDED_REASON_PREFIX } from './constants.js';
 import { notifyHomeChanged, type TaskRunnerContext } from './context.js';
 import { decideDevice, type DeviceNotSteered } from './device-machine.js';
-import { activeCancelPlan, hasRetryableTerminalFailure, interruptBounded, retryTerminalFinalization, settleSemanticTerminal, terminalEffectsHost, trackFinalization } from './finish.js';
+import {
+  activeCancelPlan,
+  hasRetryableTerminalFailure,
+  interruptBounded,
+  retryPendingSemanticTerminal,
+  retryTerminalFinalization,
+  settleSemanticTerminal,
+  terminalEffectsHost,
+  trackFinalization,
+} from './finish.js';
 import type { HostDispatchResult } from './host.js';
 import { materializeInputImages } from './input-images.js';
 import { revokeAllHostToolsetContexts, revokeHostToolsetContexts } from './mcp-contexts.js';
@@ -30,6 +39,13 @@ export function stopAcceptingOffers(ctx: TaskRunnerContext): void {
   if (!host.stopAcceptingOffers()) return;
   revokeAllHostToolsetContexts(ctx);
   ctx.startupOwnership.stopRetry();
+  for (const active of ctx.tasks.values()) {
+    const pending = active.pendingSemanticTerminal;
+    if (pending?.retryTimer !== undefined) {
+      clearTimeout(pending.retryTimer);
+      pending.retryTimer = undefined;
+    }
+  }
   for (const abort of ctx.inFlightBlobAborts.values()) abort.abort();
   notifyHomeChanged(ctx);
 }
@@ -86,6 +102,26 @@ export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, r
     return;
   }
   if (current.phase.phase === 'running' || current.phase.phase === 'starting') {
+    if (active.pendingRejectedApproval !== undefined) {
+      const disposed = await settleSemanticTerminal(ctx, active);
+      if (!disposed) {
+        throw new RuntimeDisposalFailure({
+          stage: 'quiescence',
+          reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
+        });
+      }
+      return;
+    }
+    if (active.pendingSemanticTerminal !== undefined) {
+      const disposed = await retryPendingSemanticTerminal(ctx, active);
+      if (!disposed) {
+        throw new RuntimeDisposalFailure({
+          stage: 'quiescence',
+          reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
+        });
+      }
+      return;
+    }
     const receipt = host.dispatchTerminal(
       active.taskId,
       { kind: 'fail', reason: shutdownReason, retryable: true },

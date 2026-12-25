@@ -13,7 +13,12 @@ import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { DEFAULT_APPROVAL_TIMEOUT_MS } from './constants.js';
 import type { TaskRunnerContext } from './context.js';
 import { DEVICE_MAX_WAITING_APPROVALS, type DeviceVerdict } from './device-machine.js';
-import { settleSemanticTerminal, terminalEffectsHost, trackFinalization } from './finish.js';
+import {
+  clearPendingSemanticTerminal,
+  settleSemanticTerminal,
+  terminalEffectsHost,
+  trackFinalization,
+} from './finish.js';
 import type { HostApprovalRequest, TaskRunnerHost } from './host.js';
 import { interruptBounded } from './lifecycle.js';
 import { taskTearingDown, taskTerminalSelected } from './support.js';
@@ -215,15 +220,20 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
             },
           };
       if (active !== undefined && rejectionPlan !== undefined) {
+        clearPendingSemanticTerminal(active);
         active.pendingRejectedApproval = { approvalId, reason: failReason, plan: rejectionPlan };
+        host.suppressCompletion(taskId);
       }
-      // Suppress any queued `ask_host` in this decision and fail immediately;
-      // `fail`'s `revoke_tools` drains any remaining queued requests fail-closed.
+      // Prepend `{ kind: 'fail' }` ahead of any already-queued mailbox item
+      // (e.g. a `turn_end` `completed` queued while `host_decided` persisted)
+      // and suppress any queued `ask_host` in this decision; `fail`'s
+      // `revoke_tools` drains any remaining queued requests fail-closed.
       return {
         abortRemainingEffects: true,
         completion: {
           input: { kind: 'fail', reason: failReason, retryable: false },
           ...(rejectionPlan === undefined ? {} : { meta: { terminalPlan: rejectionPlan } }),
+          priority: 'front',
           onReject: (error) => {
             request.failCompletionError = error;
           },

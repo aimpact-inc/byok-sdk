@@ -466,6 +466,108 @@ describe('TaskRunner approval host wiring (S5)', () => {
     expect(runner.activeTaskCount).toBe(0);
     forgetHost(runner);
   });
+
+  it('D5B-GK-004: turn_end queued behind suspended task-terminal host_decided persist cannot overtake fail (including when fail persist also rejects)', async () => {
+    // Subcase A: `host_decided` persist suspended while `turn_end` queues `completed`;
+    // once `host_decided` commits, `fail` prepends ahead of `completed` and wins.
+    {
+      const adapter = new StubRuntimeAdapter();
+      const sent: Envelope[] = [];
+      let enteredDecided!: () => void;
+      const decidedEntered = new Promise<void>((resolve) => { enteredDecided = resolve; });
+      let releaseDecided!: () => void;
+      const decidedGate = new Promise<void>((resolve) => { releaseDecided = resolve; });
+      const { runner } = makeRunner(adapter, sent, {
+        persistExecution: async ({ input }) => {
+          if (input.kind === 'host_decided') {
+            enteredDecided();
+            await decidedGate;
+          }
+        },
+      });
+      const taskId = 'task-d5b-gk-004-prepend';
+      await runner.handleEnvelope(offerEnvelope(taskId));
+
+      const outcome = runner.requestApproval(taskId, 'Continue?', undefined, 'task-terminal');
+      await vi.waitFor(() => expect(awaitApprovals(sent)).toHaveLength(1));
+      const approvalId = awaitApprovals(sent)[0]!.payload.approvalId;
+
+      const rejectPromise = runner.handleEnvelope(
+        createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 2 }),
+      );
+      await decidedEntered;
+
+      // Deliver `turn_end` while `host_decided` persist is suspended so `completed` queues behind it.
+      adapter.sessions[0]!.emit({ type: 'progress', text: 'late output' });
+      adapter.sessions[0]!.emit({ type: 'turn_end' });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+
+      releaseDecided();
+      await rejectPromise;
+      await expect(outcome).resolves.toEqual({ approved: false, reason: 'denied' });
+      expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.complete')).toHaveLength(0);
+      expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.fail')).toHaveLength(1);
+      expect(sent.find((e) => e.task_id === taskId && e.type === 'task.fail')?.payload)
+        .toMatchObject({ reason: 'denied', retryable: false });
+      expect(runner.activeTaskCount).toBe(0);
+      forgetHost(runner);
+    }
+
+    // Subcase B: double fault — `host_decided` suspended while `turn_end` queues `completed`,
+    // then follow-up `fail` persist ALSO rejects once; queued `completed` is dropped and replay commits `task.fail`.
+    {
+      const adapter = new StubRuntimeAdapter();
+      const sent: Envelope[] = [];
+      let enteredDecided!: () => void;
+      const decidedEntered = new Promise<void>((resolve) => { enteredDecided = resolve; });
+      let releaseDecided!: () => void;
+      const decidedGate = new Promise<void>((resolve) => { releaseDecided = resolve; });
+      let blockFailPersist = true;
+      const { runner } = makeRunner(adapter, sent, {
+        persistExecution: async ({ input }) => {
+          if (input.kind === 'host_decided') {
+            enteredDecided();
+            await decidedGate;
+          }
+          if (input.kind === 'fail' && blockFailPersist) {
+            throw new Error('fail persist unavailable after suspended host_decided');
+          }
+        },
+      });
+      const taskId = 'task-d5b-gk-004-double-fault';
+      await runner.handleEnvelope(offerEnvelope(taskId));
+
+      const outcome = runner.requestApproval(taskId, 'Continue?', undefined, 'task-terminal');
+      await vi.waitFor(() => expect(awaitApprovals(sent)).toHaveLength(1));
+      const approvalId = awaitApprovals(sent)[0]!.payload.approvalId;
+
+      const rejectPromise = runner.handleEnvelope(
+        createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 2 }),
+      );
+      await decidedEntered;
+
+      adapter.sessions[0]!.emit({ type: 'progress', text: 'late output' });
+      adapter.sessions[0]!.emit({ type: 'turn_end' });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+
+      releaseDecided();
+      await expect(rejectPromise).rejects.toThrow('fail persist unavailable after suspended host_decided');
+      await expect(outcome).resolves.toEqual({ approved: false, reason: 'denied' });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.complete')).toHaveLength(0);
+      expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.fail')).toHaveLength(0);
+      expect(hostFor(runner).current(taskId)?.phase.phase).toBe('running');
+
+      blockFailPersist = false;
+      await runner.handleEnvelope(createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 3 }));
+      expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.complete')).toHaveLength(0);
+      expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.fail')).toHaveLength(1);
+      expect(sent.find((e) => e.task_id === taskId && e.type === 'task.fail')?.payload)
+        .toMatchObject({ reason: 'denied', retryable: false });
+      expect(runner.activeTaskCount).toBe(0);
+      forgetHost(runner);
+    }
+  });
 });
 
 /* ------------------------- host-level FIFO (#1218) ------------------------- */
