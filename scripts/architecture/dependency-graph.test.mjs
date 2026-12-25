@@ -218,6 +218,33 @@ test('package directions follow architecture.toml, the TypeScript exceptions and
   ]);
 });
 
+test('renamed barrel re-exports check symbol exceptions by resolved name and cyclic star barrels terminate', t => {
+  const renamed = directionFixture(t, {
+    core: { entry: ['index.ts'], kernel: ['tenant.ts'], wire: ['wire.ts'] },
+  }, {
+    'core/src/tenant.ts': 'export type TenantId = string; export const isTenantId = 1, other = 2;',
+    'core/src/index.ts': "export { other as TenantId, TenantId as AliasTenantId, isTenantId as checkTenant } from './tenant.js';",
+    'core/src/wire.ts': "import { TenantId, checkTenant, type AliasTenantId } from './index.js'; export const ok = [TenantId, checkTenant];",
+  });
+  assert.deepEqual(renamed.violations(), ['core/wire.ts -> core/tenant.ts: value other']);
+
+  const cyclic = directionFixture(t, {
+    cloud: { entry: ['a.ts', 'b.ts'], host: ['leaf.ts'], store: ['from-a.ts', 'from-b.ts'] },
+  }, {
+    'cloud/src/a.ts': "export * from './b.js';",
+    'cloud/src/b.ts': "export * from './a.js'; export * from './leaf.js';",
+    'cloud/src/leaf.ts': 'export const read = 1;',
+    'cloud/src/from-a.ts': "import { read } from './a.js'; export const a = read;",
+    'cloud/src/from-b.ts': "import { read } from './b.js'; export const b = read;",
+  });
+  assert.deepEqual(cyclic.violations(), [
+    'cloud/from-a.ts -> cloud/leaf.ts: value read',
+    'cloud/from-b.ts -> cloud/leaf.ts: value read',
+  ]);
+  cyclic.write('packages/cloud/src/from-a.ts', "import { missing } from './a.js'; export const a = missing;");
+  assert.throws(() => cyclic.violations(), /does not export missing/);
+});
+
 test('the package directions baseline never grows, and every source has a home', t => {
   const f = directionFixture(t, { cloud: { store: ['stores/'], host: ['inbound.ts'] } }, {
     'cloud/src/inbound.ts': 'export const read = 1, write = 2;',

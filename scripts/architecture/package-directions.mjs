@@ -92,34 +92,40 @@ export function inspectPackageDirections(root, homes = sourceHomes) {
     const declaration = target?.replace(/\.([cm]?)js$/, '.d.$1ts');
     return kind === 'type' && sources.has(declaration) ? declaration : target;
   };
-  const provides = (file, name) => {
+  const provides = (file, name, kind, seen) => {
     const source = sources.get(file);
-    if (!source) return false;
-    return source.declared.has(name) || source.forwards.has(name) || source.stars.some(star => provides(resolve(file, star, 'value'), name));
+    const key = `${file}\0${name}`;
+    if (!source || seen.has(key)) return false;
+    seen.add(key);
+    return source.declared.has(name) || source.forwards.has(name)
+      || source.stars.some(star => provides(resolve(file, star, kind), name, kind, seen));
   };
   /** A module that only re-exports is no destination: this follows a symbol to the last module of the workspace behind it. */
-  const origin = (file, name, kind) => {
+  const origin = (file, name, kind, seen = new Set()) => {
     const source = sources.get(file);
-    if (!source?.barrel || name === WHOLE_MODULE || name === SIDE_EFFECT) return file;
+    const key = `${file}\0${name}`;
+    if (!source?.barrel || name === WHOLE_MODULE || name === SIDE_EFFECT || seen.has(key)) return { file, name };
+    seen.add(key);
     const forward = source.forwards.get(name);
     if (forward) {
       const target = resolve(file, forward.specifier, kind);
-      return target ? origin(target, forward.name, kind) : file;
+      return target ? origin(target, forward.name, kind, seen) : { file, name };
     }
-    const target = source.stars.map(star => resolve(file, star, kind)).find(star => provides(star, name));
+    const target = source.stars.map(star => resolve(file, star, kind)).find(star => provides(star, name, kind, new Set(seen)));
     if (!target) throw new Error(`${file}: does not export ${name}`);
-    return origin(target, name, kind);
+    return origin(target, name, kind, seen);
   };
   const allowed = (from, to, symbol) => from === to || outside.includes(from) || directions.get(from).includes(to)
     || typescriptDirections.some(rule => rule.from === from && rule.to === to && (rule.symbols?.includes(symbol) ?? true));
 
   const violations = new Map();
   for (const [from, { edges }] of sources) for (const { specifier, symbols } of edges) for (const { name: symbol, kind } of symbols) {
-    const target = resolve(from, specifier, kind), to = target && origin(target, symbol, kind);
-    if (!to) continue;
+    const target = resolve(from, specifier, kind);
+    if (!target) continue;
+    const { file: to, name: resolved } = origin(target, symbol, kind);
     const fromHome = homeOf(from), toHome = homeOf(to);
-    if (fromHome === undefined || toHome === undefined || allowed(fromHome, toHome, symbol)) continue;
-    const violation = { from, to, kind, symbol, fromHome, toHome };
+    if (fromHome === undefined || toHome === undefined || allowed(fromHome, toHome, resolved)) continue;
+    const violation = { from, to, kind, symbol: resolved, fromHome, toHome };
     violations.set(identity(violation), violation);
   }
   const unused = [...paths.keys()].filter(entry => ![...sources.keys()].some(file => file === entry || (entry.endsWith('/') && file.startsWith(entry))));
