@@ -335,8 +335,11 @@ describe.skipIf(SKIP_DATAPLANE)(`object suite [postgres + seaweedfs]${SKIP_DATAP
         'storage_integrity_mismatch',
       );
 
-      // (c) The same hash re-declared under a different shape. Refused here,
-      // rather than silently handed a URL signed for the FIRST declaration.
+      // (c) The same hash re-declared under a different byte size is refused
+      // here, rather than silently handed a URL signed for a conflicting size.
+      // Content types live on object_reference (not object_manifest), so
+      // re-declaring the same pending hash with a different contentType is
+      // admitted for the same byte size.
       const reservation = reservationFor(TENANT_A, item);
       await blobs.createUpload(TENANT_A, reservation);
       await expectCoreError(
@@ -349,16 +352,14 @@ describe.skipIf(SKIP_DATAPLANE)(`object suite [postgres + seaweedfs]${SKIP_DATAP
         ),
         'storage_integrity_mismatch',
       );
-      await expectCoreError(
-        blobs.createUpload(
-          TENANT_A,
-          reservationFor(TENANT_A, item, {
-            ...item.declaration,
-            contentType: 'application/json',
-          }),
-        ),
-        'storage_integrity_mismatch',
+      const retypedGrant = await blobs.createUpload(
+        TENANT_A,
+        reservationFor(TENANT_A, item, {
+          ...item.declaration,
+          contentType: 'application/json',
+        }),
       );
+      expect(retypedGrant.blobId).toBe(item.hash);
 
       // (d) What is actually AT the key disagrees with what was declared. The
       // bytes are planted with root credentials, so this is the case a signed
