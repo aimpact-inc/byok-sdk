@@ -97,17 +97,10 @@ export function dependencyLockImpact(before, after, { cwd, admitted = [] }) {
     }
     if (fields.some(field => !isDeepStrictEqual(before.workspaces[dir]?.[field] ?? {}, record[field] ?? {}))) roots.add(dir);
     const old = structuredClone(before.workspaces[dir]), next = structuredClone(record);
-    // #2396: admit only the new client MCP hub bin declared by its manifest.
-    if (dir === 'packages/client' && plain(next.bin) && !Object.hasOwn(old.bin ?? {}, 'byok-mcp-hub')
-      && next.bin['byok-mcp-hub'] === './dist/bin/byok-mcp-hub.js'
-      && manifest.bin?.['byok-mcp-hub'] === next.bin['byok-mcp-hub']) {
-      delete next.bin['byok-mcp-hub'];
-      if (old.bin === undefined && Object.keys(next.bin).length === 0) delete next.bin;
-    }
-    // Match the removed local Team MCP bin in both the lockfile and package manifest.
-    if (dir === 'packages/client' && old.bin?.['byok-agent-team-mcp'] === './dist/bin/byok-agent-team-mcp.js'
-      && !Object.hasOwn(next.bin ?? {}, 'byok-agent-team-mcp') && !Object.hasOwn(manifest.bin ?? {}, 'byok-agent-team-mcp')) {
-      delete old.bin['byok-agent-team-mcp'];
+    // Match the removed MCP hub bin in both the lockfile and package manifest.
+    if (dir === 'packages/client' && old.bin?.['byok-mcp-hub'] === './dist/bin/byok-mcp-hub.js'
+      && !Object.hasOwn(next.bin ?? {}, 'byok-mcp-hub') && !Object.hasOwn(manifest.bin ?? {}, 'byok-mcp-hub')) {
+      delete old.bin['byok-mcp-hub'];
       roots.add(dir);
     }
     // #2411: only K8's removed Vitest optional peer may change this metadata.

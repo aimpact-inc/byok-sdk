@@ -50,46 +50,8 @@ export type {
   ProviderProfileBinding,
 } from './provider-profile-binding.js';
 
-export {
-  PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION,
-  PROVIDER_PROVISIONING_OPERATIONS,
-  PROVIDER_PROVISIONING_REJECTION_CODES,
-  PROVIDER_PROVISIONING_KEY_CHECK_RESULTS,
-  PROVIDER_PROVISIONING_HOST_TERMINAL_CODES,
-  ProviderProvisioningAvailablePayloadSchema,
-  ProviderProvisioningReadbackSchema,
-} from './provider-provisioning.js';
-export type {
-  ProviderProvisioningAvailablePayload,
-  ProviderProvisioningOperation,
-  ProviderProvisioningCompletion,
-  ProviderProvisioningReadback,
-} from './provider-provisioning.js';
-
-export {
-  AGENT_MEMORY_INTENT_REJECTION_CODES,
-  AgentMemoryIntentRevisionSchema,
-  AgentMemoryIntentOperationDigestSchema,
-  AgentMemoryIntentPathSchema,
-  AgentMemoryIntentApprovalRefSchema,
-  AgentMemoryIntentV1Schema,
-  AgentMemoryIntentCompletionSchema,
-  AgentMemoryIntentReadbackSchema,
-  AgentMemoryIntentFetchRequestSchema,
-  agentMemoryIntentFetchResponseSchemaFor,
-} from './agent-memory-intent.js';
-export type {
-  AgentMemoryIntentOperation,
-  AgentMemoryIntentV1,
-  AgentMemoryIntentHostTerminalCode,
-  AgentMemoryIntentRejectionCode,
-  AgentMemoryIntentFileObservation,
-  AgentMemoryIntentCompletion,
-  AgentMemoryIntentReadbackDisposition,
-  AgentMemoryIntentReadback,
-  AgentMemoryIntentReservation,
-  AgentMemoryIntentFetchResponse,
-} from './agent-memory-intent.js';
+export { ProviderProvisioningAvailablePayloadSchema } from './provider-provisioning.js';
+export type { ProviderProvisioningAvailablePayload } from './provider-provisioning.js';
 
 export {
   AgentEventSchema,
@@ -174,24 +136,6 @@ export type {
   InputPreparationRejectionReason,
   PreparedOfferDeclineCode,
 } from './input-preparation.js';
-
-export {
-  AGENT_MEMORY_PROJECTION_MAX_REDACTED_BYTES,
-  AGENT_MEMORY_PROJECTION_MAX_ORDERING_VALUE,
-  AgentMemoryProjectionMutationSchema,
-  AgentMemoryProjectionPlainMutationSchema,
-  AgentMemoryProjectionReceiptSchema,
-  AgentMemoryProjectionEraseResultSchema,
-  agentMemoryProjectionBase64UrlByteLength,
-} from './agent-memory-projection.js';
-export type {
-  AgentMemoryProjectionMeteringReceipt,
-  AgentMemoryProjectionMutation,
-  AgentMemoryProjectionPlainMutation,
-  AgentMemoryProjectionSealedMutation,
-  AgentMemoryProjectionReceipt,
-  AgentMemoryProjectionEraseResult,
-} from './agent-memory-projection.js';
 
 
 export {
@@ -421,7 +365,6 @@ export {
   MessagesSendResponseSchema,
   AgentHomeProjectionCompletionRequestSchema,
   AgentHomeProjectionReadbackSchema,
-  AgentMemoryProjectionCommitRequestSchema,
   MAX_MESSAGES_PER_BATCH,
   MESSAGES_SEND_MAX_BODY_BYTES,
   BYOK_PAIR_PATH,
@@ -432,7 +375,6 @@ export {
   BYOK_MESSAGES_PATH,
   BYOK_AGENT_HOME_PROJECTION_COMPLETION_ROUTE,
   byokAgentHomeProjectionCompletionPath,
-  BYOK_AGENT_MEMORY_PROJECTIONS_PATH,
   BYOK_PRESENCE_PATH,
   BYOK_BOARD_PATH,
   BYOK_BOARD_STREAM_PATH,
@@ -446,9 +388,6 @@ export {
   BYOK_E2EE_CHAIN_PATH,
   BYOK_E2EE_KEY_PACKAGES_PATH,
   BYOK_E2EE_PAIRING_MAC_PATH,
-  BYOK_SKILL_PACKS_PATH,
-  BYOK_SKILL_PACK_FILE_ROUTE,
-  byokSkillPackFilePath,
   BYOK_BLOBS_PATH,
   BYOK_BLOB_FINALIZE_ROUTE,
   BYOK_BLOB_URL_ROUTE,
@@ -488,8 +427,6 @@ export type {
   MessagesSendResponse,
   AgentHomeProjectionCompletionRequest,
   AgentHomeProjectionReadback,
-  AgentMemoryProjectionCommitRequest,
-  AgentMemoryProjectionCommitResponse,
   InputPreparationCompletionRequest,
   InputPreparationReadback,
 } from './http-api.js';

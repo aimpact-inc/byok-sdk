@@ -334,7 +334,7 @@ function assertSameProfileRecord(current: ModelProviderProfile | undefined, expe
 }
 
 /**
- * The launcher's credential read, as one custody snapshot (plan D5, A4):
+ * The launcher's credential read, as one custody snapshot:
  * under the configuration lock, re-read the profile and require it to be the
  * exact record the projection was built from, refuse while a pending marker
  * exists, and only then read the key. A concurrent or interrupted credential

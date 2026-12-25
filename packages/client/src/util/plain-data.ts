@@ -2,7 +2,7 @@ import { types as utilTypes } from 'node:util';
 
 /**
  * One definition of "inert plain data" for values a host hands the SDK
- * (provisioning readbacks, public options, requests). A value is copied ONCE,
+ * (public options, requests). A value is copied ONCE,
  * reading each property exactly once through its own data descriptor, so no
  * getter, setter, Proxy trap, `toJSON` or prototype can run after the copy or
  * change a value between its check and its use.

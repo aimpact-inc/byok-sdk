@@ -13,8 +13,7 @@ through 0.57.1 stay on v9. The
 **Wire major 9 (#2780).** Hello and presence share an optional version policy
 projection. When present, it requires `minimumVersion` and allows only
 `state: 'allow' | 'block'` (§11.4.1). The closed `RuntimeId` enum is `pi`,
-`claude`, `codex` or `agy`. Terminal inference usage, Agent-memory projection
-mutations and receipts, and content reads and receipts use this enum. Claims
+`claude`, `codex` or `agy`. Terminal inference usage, and content reads and receipts use this enum. Claims
 identify the selected harness through `task.claim.executor.id` (`HarnessId`).
 Wire v8 and v9 refuse each other. Drain work, upgrade peers together and start
 v9 on fresh stores.
@@ -295,7 +294,8 @@ token and reads it as `unknown`.
   with 559 envelope and 45 HTTP lines. It also registers the published
   0.51.0 with 562 envelope and 46 HTTP lines, and the published 0.52.0,
   0.53.0, 0.54.0, 0.55.0, 0.56.0, 0.57.0 and 0.57.1 with the
-  same 562 envelope and 46 HTTP lines. The
+  same 562 envelope and 46 HTTP lines. The later HTTP lines, first of all the
+  bodies about input preparations, have not been published yet. The
   published decoders supply the same-major compatibility baseline.
 - **Published rejection oracle.** `byok-protocol-previous` pins the
   published 0.48.0 registry tarball. Its decoder rejects v9 envelopes,
@@ -371,7 +371,7 @@ stay gates. The v3 reset already made the v2 strip-safe
 rows and the v2 `result-document` gate baseline. `WIRE_ADDITIONS` keeps only
 gated rows, most of which name device capabilities a daemon advertises only
 when it is configured for the surface (Agent home, readers, egress, input
-preparation, provisioning, memory intents). Senders still take admission
+preparation). The rows of the two retired notices (§2.3, §2.4) stay too. Senders still take admission
 flags from `requiredReceiverCapabilities`.
 
 Both `task.offer` branches are strict, and so is every nested control object
@@ -440,6 +440,17 @@ envelope was then v1. Binding and observation digests use domain v2. This is a p
 upgrade, with no old reader, mode default or dual token. Drain pre-cut preparation
 requests and prepared Executions first. The exception does not change unrelated
 strict messages; downstream deployment is separate from this source cut.
+
+**The runtime of a preparation receipt.** `binding.runtime` has two strict forms:
+the closure of an npm package (`packageName`, `tarballIntegrity`,
+`closureDigest` and the other digests), and one program (`name`, `version`,
+`commit`), such as pi-runtime, which has no npm closure. The second form was
+added within v9. The owner approved this on 2026-12-24 as an exception to path 1
+([byok-rust ADR-0015](https://github.com/aimpact-inc/byok-rust/blob/main/docs/adr/0015-prepared-input.md)).
+A Host that rules on the second form writes `ruledRuntime` as
+`name@version+commit`. The devices of this SDK keep sending the first form. A
+server from before the addition refuses the completion of a device that sends
+the second form, so upgrade the Host first.
 
 **Unknown observability remains ignorable; unknown executable work is not acknowledged.**
 An unrecognized executable message has no durable disposition, so the daemon
@@ -775,8 +786,8 @@ append/send; receipt and ack are delivery facts, not session authority.
 | `agent.egress.ack` | S→D | optional | **required** | exact `agentRef`, `sessionRef`, `policyRevision`, `eventId`, `cursor`, `receiptId` | Cloud durably recorded one reliable Agent event |
 | `agent.content.read` | S→D | optional | **required** | `requestId`, surface, actor, exact Agent/session/runtime/cwd, policy revision, relative target, MIME, decode mode, bounded policy | An independently authorized explicit content read is requested |
 | `agent.home.projection` | S→D | forbidden | **required** | exact `requestId`, AgentRef/profile revision, SHA-256 projection identity, bounded opaque JSON | A durable task-free projection targets one exact capable device |
-| `provider.provisioning.available` | S→D | forbidden | **required** | exactly `{ requestId }` (strict; nothing else) | A Host holds a sealed provider provisioning request for one exact device advertising `provider-provisioning.v1` (§2.3) |
-| `agent.memory.intent.available` | S→D | forbidden | **required** | exactly `{ intentId, agentRef }` (strict; nothing else) | A Host holds an approved Agent memory intent for one exact device advertising `agent-memory-intent.v1` (§2.4) |
+| `provider.provisioning.available` | S→D | forbidden | **required** | exactly `{ requestId }` (strict; nothing else) | Retired: no device advertises `provider-provisioning.v1` (§2.3) |
+| `agent.memory.intent.available` | S→D | forbidden | **required** | exactly `{ intentId, agentRef }` (strict; nothing else) | Retired: no Host sends it and no device advertises `agent-memory-intent.v1` (§2.4) |
 | `e2ee.key_package.available` | S→D | forbidden | **required** | exactly `{ scopeId, epoch }` (strict; nothing else) | A Host stored a scope key package for the member of one exact device advertising `sealed-content-v2` (§2.7) |
 | `task.approve` | S→D | **required** | **required** | `approvalId` (required — §5.3) | `TaskHandle.approve()` while `AwaitApproval` |
 | `task.reject` | S→D | **required** | **required** | `reason?`, `approvalId` (required — §5.3) | `TaskHandle.reject()` while `AwaitApproval` |
@@ -912,7 +923,8 @@ A daemon-to-server report (wire v7, #2009): the device received this
 - `input_too_large`: the steer text is larger than the runtime accepts.
 - `steer_unsupported`: the runtime running the task cannot take a steer.
 - `task_not_active`: the task is not running on this device, for example it
-  already ended.
+  already ended, or its turn ended before the runtime took the text into the
+  conversation.
 
 `reason` is an open vocabulary (#1121), like the decline code: a well-formed
 reason this version does not know is accepted and kept, and
@@ -1230,8 +1242,7 @@ cloud read model (`readTaskResult`) projects it verbatim.
 **`MEMORY.md` takes at most 8 KiB (#1439).** `RESIDENT_MEMORY_MAX_BYTES`
 (8192 UTF-8 bytes, exported by `@byok-sdk/protocol`) bounds the resident
 memory file. The device refuses a `memory_save` replace of `MEMORY.md` whose
-new content is larger, and rejects a Host intent that would write such content
-with `content_invalid`. Only the new content is checked, so a smaller replace
+new content is larger. Only the new content is checked, so a smaller replace
 of an over-limit file succeeds. Files under `notes/` keep the 256 KiB file
 limit. A runtime can still write a larger `MEMORY.md` with its own file tools.
 Then the terminal of a writer Attempt that became active (`task.complete`,
@@ -1404,8 +1415,7 @@ too.
   check itself hits an I/O failure, the terminal is unchanged and the next copy
   decides. A write that lands after the check, while the session closes, is seen
   only by that next copy.
-- While a home is refused, projection stops with a local log line, and
-  `exportAgentMemory` throws. The Known limit paragraph above says how to repair
+- While a home is refused, `exportAgentMemory` throws. The Known limit paragraph above says how to repair
   it. The SDK never deletes or merges memory itself.
 - `memory_save` refuses a replace that would take the home past
   `AGENT_MEMORY_MAX_SNAPSHOT_FILES` or `AGENT_MEMORY_MAX_SNAPSHOT_BYTES`, and the
@@ -1413,20 +1423,17 @@ too.
   grow the home, and every delete, still run, so a home already over can shrink.
   A note the device cannot measure refuses the save, as it refuses a snapshot,
   with the same guidance.
-  A Host intent has no such check, because its refusal codes are a closed set.
-  The Host sees the projection and knows the limits, so a Host write past a limit
-  is the Host's to repair.
 - The restore runs after the terminal goes out and before the device releases
-  the home, so the next writer, intent, export and projection see the restored
+  the home, so the next writer and export see the restored
   files. `residentMemoryOverLimit` still reports what the runtime left, measured
-  before any restore. The projection shows the restored files. When the restore
-  fails, the device skips the projection, keeps the copy and releases the home;
-  the over-limit restore of `MEMORY.md` still runs by its own condition.
+  before any restore. When the restore fails, the device keeps the copy and
+  releases the home; the over-limit restore of `MEMORY.md` still runs by its own condition.
 - The terminal in the device journal decides, and the device does not wait for
-  the server to accept it. When the server refuses a `task.complete`, the writes
-  stay and the projection goes out as usual. The exception is a sealed result sent
-  by `ciphertextRef`: the device replaces the refused terminal with `task.fail`,
-  and the journal's `local_state` becomes `terminal:fail`. If that refusal comes
+  the server to accept it. When the server refuses a `task.complete` because
+  another executor or Agent owns the task or the task is settled, the writes
+  stay. After any other refusal the device replaces the refused terminal with
+  `task.fail` (§2.5), and the journal's `local_state` becomes `terminal:failed`.
+  If that refusal comes
   before the task's end reads the journal, or refuses a resend after a crash,
   memory is restored, which matches the `task.fail` the Host sees. `abandonTask`
   does not tell the device, so its runtime runs on and its `task.complete` is
@@ -1441,320 +1448,42 @@ too.
   its manifest. That last one means `.byok/` was changed or damaged, and it stays
   until someone fixes it on the device.
 
-A daemon advertises `agent-memory-commit-on-success` only on the proven strict
-backend `agent-memory-intent.v1` needs, without the Host transport: Linux native
-with a strict directory sync, or macOS with the verified helper. Windows does not
-advertise it, because it has no power-loss proof. A helper that fails verification
-fails the start of a daemon configured with `agentMemoryIntents`; any other daemon
+A daemon advertises `agent-memory-commit-on-success` only on a proven strict
+backend: Linux native with a strict directory sync, or macOS with the verified
+helper. The write must be a durable barrier: temp-file fsync, rename, directory
+fsync. A startup probe on the actual Agent-home volume shows that it honors the
+directory fsync. Windows does not advertise the flag, because it has no
+power-loss proof; [ADR-0042](adr/ADR-0042-windows-ntfs-ledger-barrier.md) states
+what that proof needs. A daemon whose helper fails verification
 starts without the flag and logs why. A daemon that lost the backend declines the
 field without retry.
 
 ### 2.3 Task-free sealed provider provisioning notice
 
-`provider.provisioning.available` is an additive message type gated by the
-additive device capability `provider-provisioning.v1`
-(`PROVIDER_PROVISIONING_CAPABILITY`). A daemon advertises it only while its
-Host injected a `providerProvisioning` handler, and a Host must not enqueue the
-notice to a device whose durable capabilities lack it. It forbids `task_id`,
-requires `seq`, and its payload is `.strict()` with exactly one field:
+This notice is retired. A Host used `provider.provisioning.available` to tell a device that it held
+a sealed provider key request. #3504 removed that function from the device. No
+device advertises `provider-provisioning.v1` (`PROVIDER_PROVISIONING_CAPABILITY`),
+so no Host may send the notice. Wire v9 is frozen, so the type, its strict payload
+`{ requestId }` and the capability name stay in the schema.
 
-```text
-{ requestId }   // UUID; any other field is a validation failure, never stripped
-```
-
-The notice is deliberately notice-and-fetch. Configuration, sealed provider
-secret and every provider or Agent identity travel only over the Host's own
-device-authenticated routes, which this SDK does not define. A mailbox retains
-unacknowledged rows and the daemon journals ordinary rows before it
-acknowledges them, so ciphertext inside the envelope would outlive the
-provisioning window in two places; the strict one-field payload makes that
-unrepresentable. The daemon consumes the notice ahead of the journal append and
-never records it there.
-
-The daemon hands the handler a fresh `{ requestId }` and waits for the Host's
-durable terminal readback (`ProviderProvisioningReadbackSchema`):
-
-```text
-{ tenantId, deviceId, requestId,
-  disposition: recorded | idempotent | conflict | host_terminal,
-  completion,            // the terminal fact the Host has STORED
-  completedAt }
-```
-
-`completion` (`ProviderProvisioningCompletionSchema`) is the credential-free
-result the device reported, discriminated by `outcome`. Both arms carry
-`requestId`, `operation` (`configure | update_model | replace_secret |
-delete`), the non-secret monotonic `operationGeneration` (canonical positive
-decimal, at most the PostgreSQL BIGINT maximum) and `operationDigest`
-(lowercase `sha256:`). `operationDigest` is pinned to the `@byok-sdk/core`
-`providerProvisioningRequestDigest(request)` of the immutable sealed request,
-the same value `@byok-sdk/keys` returns as `result.requestDigest`; a Host
-compares completions and stores its receipt against that value and no other
-digest. `applied` adds `providerStatus` (`profileRef`,
-`providerKind`, `modelId`, `capabilities`, `secretConfigured`; no endpoint,
-auth mode or secret) and the exact `ProviderProfileBinding`, both `null` for
-`delete` and only for `delete`; `configure` and `replace_secret` must report
-`secretConfigured: true`, and `replace_secret` reports the unchanged binding.
-Every `applied` result also carries the required hint `keyCheck: { result }`,
-one of `ok | credential_rejected | rate_limited | quota_or_billing |
-model_not_permitted | provider_error | unreachable | timeout | not_run`: the
-device's single post-apply vendor check of the stored key, with no vendor
-text, status or detail. It is advisory for the Host UI and never a readiness input; `delete`
-must report `not_run`.
-`rejected` adds one closed-set `code`; codes name the failed check and never a
-value. The set (`PROVIDER_PROVISIONING_REJECTION_CODES`) is `request_invalid`,
-`request_conflict`, `request_expired`, `request_not_yet_valid`,
-`request_window_invalid`, `sealing_key_rotated`, `enrollment_mismatch`,
-`agent_not_placed`, `config_digest_mismatch`, `operation_generation_stale`,
-`profile_changed`, `profile_not_found`, `credential_scope_mismatch`,
-`provider_kind_unsupported`, `pi_model_invalid`, `capabilities_invalid`,
-`seal_open_failed`, `secret_invalid`, `local_commit_interrupted` (also any
-request that finds an operation still pending locally) and
-`secret_store_unavailable`. Every rejection after the profile's generation
-watermark check is recorded as the device's durable result and consumes the
-generation, except `secret_store_unavailable` when the device's credential
-store reports itself unavailable before any write: that rejection is not
-recorded and does not consume the generation, so the same request, or a new one
-at the same generation, applies once the store is available. A
-`secret_store_unavailable` from a failed credential write is recorded and
-leaves the operation pending, as before. The two return the same code, so the
-device's notice handler tells them apart with the local readback for
-`requestId` + `requestDigest` (`readSealedProvisioningResult`): `absent` means
-unrecorded, and the handler must not submit a completion and must throw, so the
-notice stays unacknowledged and the Host keeps the request and its ciphertext
-for a replay once the store is available (still bound by the time window,
-identity, expected profile and watermark); `completed` means the device has a
-recorded result, and the handler completes the readback's `result` (the
-recorded rejection, or `applied` when another local call applied the same
-request in the meantime), not the rejection it first received; `conflict`
-(another local request holds the id with a different digest) or `interrupted`
-(a local call reserved the request and has not recorded a result) means the
-handler applies the same request again and completes that result, which
-settles the id before any credential-store check: `request_conflict`, the
-other call's recorded result once it finishes under the configuration lock, or
-a recorded `local_commit_interrupted` when it never will; if that call throws,
-the handler throws and the notice stays unacknowledged. A Host that has
-already stored an unrecorded `secret_store_unavailable` as terminal cannot
-replace it by replaying the same request (a different result is `conflict`);
-it submits a new request instead. Re-sending an identical completion yields `idempotent` with the stored
-result and no rewrite; a different digest or result yields `conflict` with the
-stored result unchanged. `host_terminal` is valid only for a rejected
-completion the Host recorded on its own authority (`request_expired`,
-`sealing_key_rotated`), for example a request that expired before the device
-fetched it.
-
-Every readback is terminal; there is no `pending`. The cursor advances exactly
-when the handler resolves with a readback that validates and names this
-daemon's tenant, device and request, including expired, rotated, rejected and
-conflicting outcomes, so a notice can never wedge the mailbox on a
-deterministic end state. A missing handler, a handler throw (transport or other
-unknown failure), or an invalid or mismatched readback leaves the row
-unacknowledged and the cursor behind it.
-
-The handler answers a redelivered or retried notice receipt-first: before it
-needs any ciphertext, sealing key or placement, it reads the device's durable
-local result for `requestId` + `requestDigest` (`@byok-sdk/keys`
-`readSealedProvisioningResult`) and reports that stored result. The Host's
-device-authenticated fetch response for a request therefore must return
-`{ requestId, requestDigest }` for every request it still knows, including a
-terminal request whose ciphertext the Host has already deleted; only the sealed
-secret may be absent from such a response, never the request identity or its
-digest.
-
-The device-proof operation a device signs when it registers its provider-secret
-sealing public key is `provider-secret-sealing-key.register`
-(`PROVIDER_SECRET_SEALING_KEY_REGISTER_OPERATION`); a client-based device signs
-it with `createStoredDeviceProofSigner`. Assertion audiences and route paths
-are Host vocabulary and are not part of this protocol.
-
-`expectedEnrollmentRevision` is the decimal string of the device-proof key
-epoch the device's enrollment key is registered under: the Host issues
-`String(proof_key_epoch)` from its device row, and a client-based device reads
-the same value as `enrollmentRevision` from `readDeviceEnrollmentIdentity`
-(together with `tenantId`, `deviceId`, `proofKeyId` and `proofKeyEpoch`). It is
-monotonic across proof-key rotation for one device id; re-pair mints a new
-device id.
-
-`@byok-sdk/cloud` has no Host method that appends this notice and records no
-provisioning receipt: completion and readback are Host authority.
+A Host queued the notice only for a device that advertised the capability. A
+notice from before the device's upgrade can therefore still be in the mailbox. The
+device writes it to its journal, does nothing with it and moves its cursor, so the
+messages after it are delivered. It fetches nothing and sends no completion. The
+payload is an opaque request id, so the journal row holds no key and no ciphertext.
 
 ### 2.4 Task-free Agent memory intent notice
 
-`agent.memory.intent.available` is an additive message type gated by the
-additive device capability `agent-memory-intent.v1`
-(`AGENT_MEMORY_INTENT_CAPABILITY`). Both fall under the Freeze rule's additive
-bullets: `PROTOCOL_VERSION` stays `1` and input-preparation v8 is unchanged.
-It forbids `task_id`, requires `seq`, and
-its payload (`AgentMemoryIntentAvailablePayloadSchema`) is `.strict()` with
-exactly two fields:
+This notice is retired. A Host used `agent.memory.intent.available` to tell a device that it held an
+approved change of one memory file. #3503 removed that function from the Host and
+the device. No Host sends the notice, and no device advertises
+`agent-memory-intent.v1`. Wire v9 is frozen, so the type, its strict payload
+`{ intentId, agentRef }` and the capability name stay in the schema.
 
-```text
-{ intentId,   // UUID the Host minted when the owner approved the intent
-  agentRef }  // strict { agentId, profileRevision }; profileRevision is a
-              // canonical positive decimal; any other field is a validation
-              // failure, never stripped
-```
-
-The Host is the only approval authority for a memory intent; the device-local
-Agent home (`MEMORY.md`, `notes/**`) remains the only memory content
-authority. The notice is notice-and-fetch for the same reason as §2.3: path,
-operation, revisions and content never ride the mailbox or the device journal.
-The daemon consumes the notice ahead of the journal append and never records
-it there. `agentRef` only routes the Agent-home lease and the local ledger; it
-must equal the fetched intent's `agentRef`. Design record:
-device memory CAS contract (`docs/researches/2026-09-28-hermes-device-memory-cas-contract.md`, untracked since #390).
-
-**Intent and digest.** The immutable intent (`AgentMemoryIntentV1Schema`) is
-`{ intentId, agentRef, path, operation: replace | delete, baseRevision,
-targetRevision, content?, approvalRef, operationDigest }`. Revisions are
-lowercase `sha256:` over the file bytes, and a missing file has the
-empty-bytes digest. `replace` requires `targetRevision` different from
-`baseRevision`. `delete` requires `targetRevision: null` and never has
-`content`. `content` (well-formed Unicode, at most 256 KiB as UTF-8) appears only
-on a `release` of a `replace`. `path` is only syntactically bounded on the wire
-(1–1024 printable ASCII characters without quote or backslash); the device
-applies its own memory path rule. `approvalRef` (1–128 characters of
-`[A-Za-z0-9._:-]`) is recorded and never evaluated. `operationDigest` is
-`@byok-sdk/core` `agentMemoryIntentOperationDigest(...)`: `sha256:` over
-`canonicalizeJson({ v: 'byok-agent-memory-intent-v1', tenantId, deviceId,
-intentId, agentRef, path, operation, baseRevision, targetRevision,
-approvalRef })`, where `tenantId` and `deviceId` are the SDK tenant and device.
-
-**Fetch.** A Host injects `DaemonConfig.agentMemoryIntents`, a transport with
-`fetch` and `complete`. It authenticates the device on its own routes, and
-audiences and route paths are Host vocabulary. The daemon calls
-`fetch({ intentId, agentRef, reservation })`. `reservation` is `held` when the
-device reserved a ledger slot and `none` when it could not. The answer is copied
-into inert plain data and parsed with
-`agentMemoryIntentFetchResponseSchemaFor(reservation)`:
-
-| `disposition` | Allowed for | Carries |
-|---|---|---|
-| `release` | `held` | `intent`; `content` only for `replace` |
-| `withheld` | `held` | `intent` without content and one Host code: `intent_revoked`, `intent_expired`, `placement_changed` or `profile_revision_changed` |
-| `terminal` | `held`, `none` | `intent` without content and the Host's stored `readback` |
-| `deferred` | `none` | `intent` without content; the Host changed nothing and released nothing |
-
-**Device processing.** Every intent of one Agent is processed serially in the
-daemon process. Network I/O never runs while the Agent-home writer lease is
-held. The lease is the same task-free lease `agent.home.projection` uses, so an
-active execution in that home makes the device report `home_busy`. The device
-ledger `.byok/agent-memory-intents-v1.json` is the at-most-once authority. A
-serialized record is at most 2048 bytes and the ledger holds at most 511
-records. An append prunes only records whose `ackedAt` is durable, oldest
-first, so an unacknowledged record is never evicted.
-
-1. With the lease held, the daemon looks up `intentId`. A stored terminal is
-   rewritten as a durable barrier and completed again. A leftover `applying`
-   record is never re-executed: it becomes `uncertain` with the current file
-   observation. Without a record, the daemon fetches with `held`, or with
-   `none` when the ledger is full.
-2. Identity gate: this check runs first for every `release` and `withheld`
-   answer, before any body check. The intent's `agentRef` must equal the
-   notice, and `operationDigest` recomputed with this device's enrolled tenant
-   and device must equal the intent's value. Any mismatch is `fetch_invalid`:
-   zero ledger writes, zero CAS, no completion, and the notice is not
-   acknowledged.
-3. After the gate, a path outside the memory path rule, a `delete` of
-   `MEMORY.md`, or a body that is missing, oversized, not well-formed or whose
-   `sha256(utf8(content))` differs from `targetRevision` becomes a durable
-   `rejected` record with `path_invalid`, `memory_md_not_deletable` or
-   `content_invalid`. A `withheld` Host code becomes a `rejected` record with
-   that code. A rejected intent has zero memory writes.
-4. Otherwise, with the lease held, the daemon makes `applying` durable, runs
-   the existing sha256 CAS once with `baseRevision` as the expected revision,
-   and makes the terminal durable: `applied`, `conflict` or `uncertain`.
-   `applied` requires the result to match the operation. For `replace` that is
-   `exists: true` and revision `targetRevision`; for `delete` it is
-   `exists: false` and the empty-bytes digest. Any other CAS result, or any
-   failure other than a revision conflict, is `uncertain` with the current
-   observation. A revision conflict is `conflict` only on a backend that proves
-   a conflict renamed nothing. The CAS directory fsync is strict, as for the
-   ledger. A refused directory fsync after the rename, `EINVAL` and `EPERM`
-   included, is such a failure. The Host never receives `applied` for a memory
-   result that no barrier made durable.
-5. The completion (`AgentMemoryIntentCompletionSchema`, content-free) goes to
-   the Host only after its terminal record was durably written.
-6. The Host answers with its durable readback (`AgentMemoryIntentReadbackSchema`):
-   `{ tenantId, deviceId, intentId, disposition: recorded | idempotent |
-   conflict | host_terminal, completion, recordedAt }`. It must name this
-   tenant, device, intent and completion identity. For `recorded` and
-   `idempotent`, `completion` must equal what was sent; otherwise the reason is
-   `readback_mismatch`. A `conflict` readback, or `host_terminal` against a
-   local terminal, contradicts the device fact. The daemon writes a
-   metadata-only integrity audit and reports the
-   `agent-memory-intent-integrity` daemon event.
-7. With the lease held again, the daemon rewrites the record with `ackedAt` as
-   a durable barrier. Only then does the handler resolve and the mailbox cursor
-   advance.
-
-A `terminal` fetch answer is used only when the device has no record. It is
-accepted only for this tenant, device, intent, Agent and recomputed digest.
-The only accepted dispositions are `host_terminal`, `recorded` and
-`idempotent`; a `conflict` readback is `readback_invalid`. An `applied` result
-must also match the operation. An accepted `terminal` resolves the notice with
-zero ledger writes. A `deferred` answer is `ledger_full`.
-
-`rejected` codes form a closed set (`AGENT_MEMORY_INTENT_REJECTION_CODES`). This
-device produces only `path_invalid`, `memory_md_not_deletable`,
-`content_invalid` and the four Host codes. `intent_invalid`,
-`intent_digest_mismatch`, `agent_ref_mismatch` and `agent_home_unavailable`
-remain in the wire enum, but this device does not produce them. An identity or
-digest mismatch is handled by the identity gate as `fetch_invalid`, with no
-completion. A notice is left unacknowledged, with the row and cursor kept for
-redelivery, with exactly one of these reasons: `transport_unconfigured`,
-`filesystem_unavailable`, `home_busy`, `fetch_failed`, `fetch_invalid`,
-`complete_failed`, `readback_invalid`, `readback_mismatch`, `local_io_failed`,
-`ledger_full` or `ledger_invalid`. The error carries only the reason and
-`intentId`.
-
-**Advertisement.** A daemon advertises `agent-memory-intent.v1` only when all
-of these hold: the Host configured `agentMemoryIntents`, `agentHome` is
-configured, the platform's secure memory filesystem is available, and the
-backend's ledger write is a proven durable barrier (temp-file fsync, rename,
-directory fsync). For the native Linux descriptor backend, the last condition
-also needs a startup probe showing that the Agent-home storage root honors a
-directory fsync. On macOS, the SDK verifies its release helper and probes the
-actual Agent-home volume with strict `F_FULLFSYNC`. The verified helper provides
-the ledger barrier and conflict-before-rename ordering, so that daemon can
-advertise. Missing or invalid helper assets cannot admit memory tools. An
-explicit intent configuration with invalid assets fails before startup.
-Windows does not advertise. The Windows x64 SDK helper admits the memory
-tools, but its backend reports no strict ledger barrier. For Windows B, the
-accepted model S covers process crash, OS crash and power loss. The proposed
-domain is local NTFS on an explicit OS build with a normal user token and
-storage that honors flush.
-It excludes SMB, synced directories and other file systems. Windows B stays
-false until the ledger, memory replace/delete, metadata, name changes and new
-parent directories meet the full recovery contract. A successful file flush,
-process kill test or readback does not grant B. Sections 3 and 7 of
-`docs/adr/ADR-0042-windows-ntfs-ledger-barrier.md` define that
-contract and its fallible acceptance. The Windows requirement of Q14 stays
-open. A notice that reaches a daemon without
-the capability fails `transport_unconfigured` or `filesystem_unavailable`
-before any fetch. There is no control-socket method for intents.
-
-A Host built on `@byok-sdk/cloud` appends the notice with
-`enqueueAgentMemoryIntentNotice(tenant, deviceId, { intentId, agentRef })`.
-It validates the strict payload first, so an extra or missing field is a
-validation failure before any admission read. It then refuses, with
-`agent_capability_missing` and no mailbox row, a device whose durable
-capability snapshot lacks `agent-memory-intent.v1` or whose device row is
-missing or revoked. The mailbox message id is derived from
-`sha256({ domain: 'byok:agent-memory-intent-notice', tenant, deviceId,
-intentId })`, so while the original mailbox row is retained a retried enqueue
-returns the existing row and seq, and a retry that names a different `agentRef`
-for the same intent fails `mailbox_receipt_mismatch`. After acked-row retention
-cleanup (`mailboxAckedRetentionMs`) or a dead-letter reap
-(`mailboxDeadLetterRetentionMs`) a retry appends a new row with a new seq
-and `agentRef` is no longer compared, so the Host must keep `agentRef` fixed
-per `intentId`. The device replays safely (ledger idempotent readback, or the
-terminal fetch after prune). A mismatched `agentId`, or a mismatched
-`profileRevision` once the device ledger row is pruned, fails closed
-(`fetch_invalid` or `readback_invalid`); while the row is live the device
-replays its stored completion without comparing the notice's `profileRevision`
-(no memory write, no second CAS). Cloud records no intent receipt: approval, release,
-completion and readback are Host authority on Host routes.
+A Host queued the notice only for a device that advertised the capability. A
+notice from before the device's upgrade can therefore still be in the mailbox. The
+device writes it to its journal, does nothing with it and moves its cursor, so the
+messages after it are delivered. It fetches nothing and sends no completion.
 
 ### 2.5 Sealed payload v1 (#654, gated addition)
 
@@ -1830,7 +1559,7 @@ without advertising `sealed-content-v2` declines it before opening it (Freeze
 rule).
 
 A prepared offer (`preparation`), input preparation, egress and drafts are
-not sealed. Agent messages and memory projections are sealed only under v2. The split table forbids
+not sealed. Agent messages and memory evidence are sealed only under v2. The split table forbids
 `preparation` on the sealed `task.offer` branch.
 
 **Sealing policy.** A sealed offer carries `sealing: { scopeId, epoch,
@@ -1850,6 +1579,20 @@ it logs that E2EE stays off until the Host is upgraded. The first
 `conn.hello` of a run never carries the flag; a refreshed hello adds it, and
 removes it again when the member is lost.
 
+- **Offers before the device knows.** After a start the device has to read the
+  member chain and the deployment's capability declaration again. A sealed
+  offer that arrives before both are known waits on the device; an offer
+  without `sealing` never waits for it. The device acknowledges the waiting
+  offer once it is in its journal, so it holds no other task's cursor, and a
+  restart makes it wait again. It has not claimed the task: the Host sees it
+  as offered, and a `task.cancel` ends it. The wait ends at the offer's
+  `limits.maxDurationMs` (else the device's default), counted from the first
+  receipt, and without a limit it has no end of its own. The run after it has
+  the full limit. An offer past its limit is declined with
+  `sealed_key_unavailable`, also when the member came back in the meantime,
+  for example after the computer slept. When the Host refuses the member for
+  good or answers without a usable declaration, the offer takes the ordinary
+  admission and is declined for the missing flag.
 - **Usable scope.** The scope must be in the verified chain state (a shred
   removes it), and its latest `scope-policy` must hold the device and no
   other device (design §7.9, requirement 1). Else the offer is declined with
@@ -1858,6 +1601,10 @@ removes it again when the member is lost.
   category of the scope policy (design §6.2). Else `sealing_policy_mismatch`.
   This also covers a routine template; a template's old epoch or chain head
   is only a hint.
+- **Plaintext message.** An offer that seals `task-output` and carries
+  `messageEgress` also seals `agent-message`. Else `sealing_policy_mismatch`:
+  no member signs `messageEgress`, so a Host could add it to read in the
+  message what the output seals.
 - **Sender view.** Before it opens a sealed member (offer, steer, routine
   template), the daemon looks up the header's `sender`. The header's
   `chainHead` must be on the verified chain (the daemon catches up when it is
@@ -2102,19 +1849,36 @@ expire, so the cloud refuses either one with `ciphertextRef`
 (`sealed_payload_unsupported`). The device uploads a ciphertext blob first.
 If the device sends the terminal more than one day after the upload, orphan
 GC may have deleted the blob, and the Host then refuses the terminal.
-When the Host refuses a terminal sent by `ciphertextRef` (a `rejected`
-outcome, for example because orphan GC has deleted the blob after
-the device was offline for more than 24 hours), the daemon replaces that
-terminal once and sends the replacement (owner batch §77b). The Host records
-nothing for a refused terminal, so it receives exactly one terminal for the
-task. The replacement is the sealed `task.fail` with `reason`
-`terminal_result_unsealable` when the member that sealed the refused terminal
-is ready in this run. Otherwise it is the closed plaintext form, `task.fail`
-with `reason` `sealed_key_unavailable`. The journal replaces the refused
+When the Host refuses a terminal, sealed or not (a `rejected` outcome), the
+daemon replaces it once by a terminal without content and sends that (owner
+batch §77b). The `reason` of the outcome decides:
+
+| `reason` | Replaced |
+| --- | --- |
+| `payload_invalid`, `limit_exceeded`, `unsupported`, `type_unsupported`, or one the daemon does not know | Yes |
+| `not_permitted`: another device, executor or Agent owns the task, or it has no claim | No |
+| `state_conflict`: the task is settled | No |
+| `protocol_version_unsupported`: the Host reads nothing of this wire major | No |
+
+The Host records nothing for a refused terminal, so it receives exactly one
+terminal for the task. A refused `task.complete` or `task.fail` becomes a
+`task.fail`; a `task.decline` or a `task.cancelled` keeps its type, because the
+Host takes no `task.fail` before a claim. The replacement carries `executor`,
+`agentRef`, the `retryable` of a refused `task.fail` or `task.decline`, and the
+`reason` `terminal_refused_by_host` (none on a `task.cancelled`). It has no
+`usage` and no memory evidence, because the Host does not say which field it
+refused. A result sent by `ciphertextRef` is refused for its blob, for example
+because orphan GC has deleted it after the device was offline for more than 24
+hours: its replacement keeps those fields, and its `reason` is
+`terminal_result_unsealable`.
+
+The replacement of a task that seals its output is sealed when the member that
+sealed the refused terminal is ready in this run. Otherwise it is the closed
+plaintext form, with `reason` `sealed_key_unavailable`. The journal replaces the refused
 terminal in place, keeps its hash as a transition of the task, and ignores a
 late acknowledgement of the refused bytes. A refusal journaled before a restart
-is replaced after the start and the member resume. The replacement is inline, so a refused
-replacement settles once, and a refused inline terminal is not replaced. No
+is replaced after the start and the member resume. A refused replacement
+settles, and is not replaced again. No
 answer, or a non-2xx answer, of `POST /byok/messages` is not a refusal: the
 daemon sends the same bytes again.
 
@@ -2122,10 +1886,11 @@ The cloud advertises no server flag for sealed output (#1573): it accepts the
 sealed branch of all seven task outputs by the task's frozen `sealing`, and it
 holds the blob of a sealed terminal or artifact sent by `ciphertextRef`. A
 terminal whose ciphertext blob the server refuses for good becomes the sealed
-`task.fail` with `reason` `terminal_result_unsealable`: a 4xx other than 408
-or 429, except a 401 or 403 from the signed content URL, which the device
-retries with a new reservation. §7.1 answers 401 for a missing, malformed or
-expired signature; an external presigned store may answer 403 instead.
+`task.fail` with `reason` `terminal_result_unsealable`: a 4xx other than 401,
+408, 425 or 429, or the typed `device_not_registered` 401 (§6.3). The device
+retries every other failure with a new reservation, and also a 403 from the
+signed content URL. §7.1 answers 401 for a missing, malformed or expired
+signature; an external presigned store may answer 403 instead.
 
 **Drafts.** An `agent.message.draft` is plaintext. So the Host
 refuses a draft for a task whose offer has any `sealing`, with
@@ -2139,7 +1904,7 @@ v1 suite, keys and binding rules. The design is
 | Category | Flag | What it seals |
 | --- | --- | --- |
 | `agent-message` | `sealed-payload-v2` | the `body` of `agent.message.publish` |
-| `memory-projection` | `sealed-payload-v2` | the memory projection snapshot, and the terminal memory evidence |
+| `memory-projection` | `sealed-payload-v2` | the terminal memory evidence |
 
 - **Policy.** `memory-projection` is legal only with `task-output` in the same
   `categories`; `TaskSealingSchema` refuses it alone, because its evidence
@@ -2175,12 +1940,6 @@ v1 suite, keys and binding rules. The design is
   task output then refuses a plaintext terminal that carries it:
   `isSealedTaskPlainOutput(type, payload, categories)` takes the frozen
   categories. Without the category, the v1 rule is unchanged.
-- **Memory projection.** The sealed mutation of
-  `POST /byok/agent-memory-projections` carries `sealed` in place of
-  `snapshot`, inline only: its padded length is at most 256 KiB, and the
-  schema refuses `ciphertextRef`. The sealed receipt carries `contentMac`,
-  `paddedLength` and `metering.acceptedPaddedBytes`, and no `redactedHash`.
-  The Host-issued projection grant gates this branch, not an envelope row.
 - **Device rules (#1045 S2).** The daemon advertises `sealed-payload-v2`
   exactly when it advertises `sealed-content-v2`. It needs a sealing key
   before a task that seals `agent-message` runs, as for `task-output`. It seals a message body once,
@@ -2189,16 +1948,6 @@ v1 suite, keys and binding rules. The design is
   matches a disposition by `contentMac` for a sealed message and by
   `contentHash` for a plaintext one. A closed plaintext terminal of a task
   that seals `memory-projection` drops `agentHomeMemoryChange`.
-- **Projection sealing.** A grant with `sealing: { scopeId, epoch }` names an
-  Agent scope of the member chain, separate from task scopes. Its policy must
-  be exactly `memory-projection`. The opened content is
-  `{"redactedBytes": "<base64url>"}`, at most 262,140 bytes, bound to family
-  `agent.memory.projection`, direction `daemon-to-server`, identity
-  `{ agentId, writerEpoch, sourceSeq, mutationId }`, the writing device, the
-  Agent and categories `['memory-projection']`. Without a usable key the
-  device appends no mutation. One writer epoch has one form: a pending record
-  whose form differs from its grant stops the outbox unsent.
-
 - **Cloud message admission (#1045 S3).** A submission whose `sealing` names `agent-message`
   and that carries `messageEgress` is refused with
   `agent_message_sealed_consumer_missing` before any write while
@@ -2218,24 +1967,8 @@ v1 suite, keys and binding rules. The design is
   `readAgentMessageDisposition` return either form. Only a member can open
   the body.
 
-- **Cloud projection storage (#1045 S4).** The Host's
-  `AgentMemoryProjectionAuthorizer` returns the `sealing` of the grant it
-  issued with an authorized result. A grant with `sealing` takes only a
-  snapshot sealed under exactly that scope and epoch, and a grant without it
-  only a plaintext snapshot; anything else is refused with 409
-  `agent_memory_projection_sealing_mismatch` before the store is called. The
-  route never decodes or opens a sealed snapshot. The store keeps the sealed
-  member as received in `agent_memory_projection_head.sealed_member` and the
-  receipt's `contentMac` and padded length (migration 0037); a row holds one
-  form, and neither table keeps a plaintext hash or byte count of sealed
-  content. A replay at the same writer epoch and source sequence is
-  idempotent when its form, `contentMac` and padded length match, and a
-  replay mismatch otherwise. Erase and its epoch fence are unchanged. The
-  Agent memory scope belongs to the member chain and is separate from task
-  scopes, so a task redaction's scope shred does not touch it.
-
 The embedded `@byok-sdk/server` dispatches no sealed task, so it takes
-plaintext Agent messages and memory projections only.
+plaintext Agent messages only.
 
 ### 2.6 E2EE member routes (#654 E2c-2)
 
@@ -2400,8 +2133,11 @@ command and not only the string.
 - Each later start walks the chain from seq 1 again. The stored head must be
   on the new walk, with the same hash at the same seq. A shorter chain or
   another history keeps E2EE off for that run, so a Host cannot rewind the
-  chain to hide a `remove`. The start retries the chain read for 10 minutes
-  (`MEMBER_REWALK_TIMEOUT_MS`), then keeps E2EE off for that run. It also
+  chain to hide a `remove`. The start retries the chain read, with a backoff
+  from 2 s to 64 s (`MEMBER_REWALK_MAX_DELAY_MS`), until the Host answers or
+  the daemon stops. A final answer keeps E2EE off for that run: a 4xx other
+  than 401, 408, 425 and 429, or the typed `device_not_registered` 401 (§6.3).
+  The same rule decides whether a failed registration is tried again. It also
   deletes a `pv` left over from a pairing whose delete failed.
 - Without `pv`, or with an expired one, the device is no member. Missing or
   malformed member keys are never replaced: the Host keeps the first bundle
@@ -2528,7 +2264,7 @@ fetches the packages addressed to its member from
   it cannot decode.
 
 **Device handling (#654 E2d-2).** The daemon consumes the notice before its
-journal, like `provider.provisioning.available`, and never journals it.
+journal and never journals it.
 
 - It first catches the member chain up from its verified head, and stores
   the new head. An invalid entry, or a chain that no longer holds the device
@@ -2538,9 +2274,9 @@ journal, like `provider.provisioning.available`, and never journals it.
   `scope-policy` holds both the device and the sender. The sender's signing
   key comes from the verified chain. The opened key stays in memory.
 - Each Host read is cut off after 60 s (`MEMBER_REQUEST_TIMEOUT_MS`).
-- It keeps the row (does not acknowledge) only while the member is still
-  resuming at start, or when a Host read fails or times out. It acknowledges
-  every other end with a log line: no member, an unknown scope, a missing
+- It keeps the row (does not acknowledge) only when a Host read fails or
+  times out. It acknowledges every other end with a log line: no member, a
+  member that is still resuming at start, an unknown scope, a missing
   package, a package that does not open, or a final Host answer (a 4xx other
   than 429, a chain or body past its cap, more than one package). The first
   open or seal at that epoch fetches again on its cache miss (E2d-3).
@@ -2679,7 +2415,7 @@ after a restart.
 ```ts
 interface OfferAdmissionTimings {
   totalMs: number;                    // required
-  agentHomeWaitMs?: number;           // waiting for a finishing Attempt in the same Agent home
+  agentHomeWaitMs?: number;           // waiting for a finishing Attempt or a withdrawn offer in the same Agent home
   messageHelperPreflightMs?: number;  // the Agent message helper preflight
   resultHelperPreflightMs?: number;   // the Agent result helper preflight
   toolsetProbeMs?: number;            // the MCP toolset tools/list probes, together
@@ -3792,6 +3528,10 @@ this window can reach unfinished offers; a full window remains an observable
 capacity limit, not a promise of unbounded control bypass. Retention validation
 always uses ACK, so navigating ahead cannot conceal an expired replay gap.
 
+An answer that takes more than 120 seconds, from the request to its last byte,
+or that is over 64 MiB is a failed poll. A Host therefore keeps its hold at or
+below 90 seconds.
+
 **Handshake and readiness.** The daemon establishes each session through the
 HTTP layer's bearer auth and a lone `POST /byok/messages` carrying only the
 bounded `conn.hello` capability snapshot. The route accepts that one non-task
@@ -3801,7 +3541,7 @@ proves the credentials, the enrollment, and the product and protocol match in
 one round trip, without waiting for work or a held poll. Only an open session
 polls and sends other messages, so `conn.hello` is the first message of every
 session, including after every reconnect. Any route failure (a failed or
-unusable poll, a failed send) ends the session; the daemon's one reconnect
+unusable poll, a failed send that is not a refused batch, §8.2) ends the session; the daemon's one reconnect
 loop handshakes again after a deterministic fleet-jittered delay. A rejected
 hello, a revoked device (§6.3), or a lost replay cursor (§9) ends the
 daemon's run as halted instead; it does not reconnect. So does a hello the
@@ -3997,7 +3737,9 @@ client-side default: a session opens only on an accepted handshake, so work
 never runs before an advertisement. The reference cloud's deployment default is
 50 events and 65536 bytes (`DEFAULT_ACTIVITY_BOUNDS`). The latest advertisement applies to new progress pushes; oversized
 progress text splits at code point boundaries, preserving the concatenated text.
-Non-splittable oversized events fail explicitly. The public Host byte-budget
+An oversized `error` message is redacted and shortened to its start and end around a
+`…[truncated N bytes]` marker. Any other event that does not fit, or a budget too small
+for the marker, fails explicitly. The public Host byte-budget
 option is removed; timing and a smaller event count remain Host choices.
 
 Wire v3 makes `outcomes` and `ingress` required where the server produces them
@@ -4032,11 +3774,20 @@ batch waits until there is room.
 refused closed when the Host never issued the tenant a storage entitlement (the
 status the blob routes use for the same condition, §7). Unlike 507 this does not
 clear with time: it needs operator action, because the Host has to issue the
-tenant a storage entitlement. The daemon keeps the batch unchanged and resends
-it with backoff; resending is safe for the same reason as for 507, and it
-succeeds once the entitlement exists. The distinct status lets operators and
+tenant a storage entitlement. The daemon keeps the envelopes and resends them
+as a refused batch (below); resending is safe for the same reason as for 507,
+and it succeeds once the entitlement exists. The distinct status lets operators and
 Hosts tell this case apart from a full mailbox (507) and from a server fault
 (500).
+
+**A refused batch goes out again one by one.** A 4xx answer other than 401 and
+429 can be about one envelope of the batch, so the daemon posts each envelope
+of that batch in a request of its own, in order, within the same session. An
+envelope refused alone stays first of its task and is sent again with backoff:
+the later envelopes of the task wait for it, and other tasks go on. A
+`task.progress` or an `agent.message.draft` refused alone is dropped, so it
+does not hold back the end of its task. A 401, a 429, a 5xx (507 included) and
+no answer are about the device or the server: the batch stays as it is.
 
 **Chunking an oversized outbound queue is a client-side implementation
 detail, not a new wire rule.** A daemon that has accumulated more than
@@ -4750,7 +4501,9 @@ cancellation can suppress them. An acknowledged or committed unfinished task
 produces `task.fail` with `reason: daemon_interrupted`, `retryable: false`, and
 its original exact AgentRef, unless the same process still holds that task's
 terminal for commit after a failed stop; that terminal is sent instead. The
-interruption marker and report bytes commit atomically. Startup never
+interruption marker and report bytes commit atomically. An acknowledged sealed
+offer without that admission write only waited for the member (§2.5), so no
+runtime ran: it waits again. Startup never
 automatically repeats runtime side effects. The
 existing tenant/task_id remains an immutable execution identity; dispatch with
 an already delivered identity is refused even after mailbox retention.
@@ -4772,8 +4525,10 @@ an already delivered identity is refused even after mailbox retention.
 - After a claim, `task.complete`, `task.fail` and `task.cancelled` echo that
   exact executor (§3.1). The Host rejects a missing or different identity.
 
-Independent inbound handlers retain per-task control order, with one
-exception: `task.cancel` does not wait for an earlier control of its task to
+Independent inbound handlers retain per-task control order, with two
+exceptions. Only a later `task.steer` waits for a `task.steer`: a runtime can
+take the text in only after a tool call that a later `task.approve` lets run.
+And `task.cancel` does not wait for an earlier control of its task to
 finish, and later controls of that task wait for the cancel (#2304). An
 earlier control can be waiting on the runtime, as a `task.steer` waits for the
 runtime to take its input, and a runtime that never answers would otherwise

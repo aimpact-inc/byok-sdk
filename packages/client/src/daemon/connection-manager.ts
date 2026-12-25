@@ -31,6 +31,14 @@ export const MAX_OUTBOX_EPHEMERAL_BYTES = 8 * 1024 * 1024;
 /** Envelopes the outbox may drop under {@link MAX_OUTBOX_EPHEMERAL_BYTES}: live views whose loss leaves a gap, not a wrong state. */
 const OUTBOX_DROPPABLE_TYPES: ReadonlySet<Envelope['type']> = new Set(['task.progress', 'agent.message.draft']);
 
+/** 4xx answers to the lone `conn.hello` that say nothing about the wire major; the handshake is tried again. */
+const HELLO_RETRY_STATUSES: ReadonlySet<number> = new Set([403, 409, 413]);
+
+/** Envelopes of one lane go out in order. An envelope without a task is a lane of its own. */
+function laneOf(envelope: Envelope): string {
+  return envelope.task_id ?? envelope.id;
+}
+
 /**
  * The daemon's one long-poll session: `open` from the moment the server
  * accepts this session's `conn.hello` until any route fails, `connecting`
@@ -108,7 +116,7 @@ export interface ConnectionManagerOptions {
   /** Await durable disposition before retiring the exact accepted/rejected bytes. */
   onOutboundSettled?: (settlements: readonly OutboundSettlement[]) => Promise<void>;
   onOutboundQueued?: (envelope: Envelope) => void;
-  /** An ephemeral envelope left the outbox unsent because the outbox passed {@link MAX_OUTBOX_EPHEMERAL_BYTES}. */
+  /** An ephemeral envelope left the outbox undelivered: the outbox passed {@link MAX_OUTBOX_EPHEMERAL_BYTES}, or the server refused it alone. */
   onOutboundDropped?: (envelope: Envelope) => void;
   beforeOutboundPost?: (envelopes: readonly Envelope[]) => void;
   /**
@@ -200,6 +208,7 @@ export class ConnectionManager {
   private cursorInitialization: Promise<void> | undefined;
   private completionTail: Promise<void> = Promise.resolve();
   private readonly controlTails = new Map<string, Promise<void>>();
+  private readonly steerTails = new Map<string, Promise<void>>();
   /**
    * Design B: the ONE outbound queue holds `Envelope` OBJECTS,
    * never re-encoded/rebuilt strings, so a
@@ -230,6 +239,11 @@ export class ConnectionManager {
    */
   private readonly queuedIds = new Map<string, number>();
   private ephemeralBytes = 0;
+  /** Ids that go out in a request of their own: those of a refused batch, any of which can be the cause. */
+  private readonly postAlone = new Set<string>();
+  /** Lanes whose first envelope was refused alone. The lane waits until `until`; the others go on. */
+  private readonly restingLanes = new Map<string, { readonly tries: number; readonly until: number }>();
+  private laneTimer: ReturnType<typeof setTimeout> | undefined;
   private draining = false;
   private stopped = false;
   private haltReason: ConnectionHaltReason | undefined;
@@ -354,12 +368,14 @@ export class ConnectionManager {
         this.refreshInventory = false;
         hello = this.createHelloEnvelope();
       }
-      const answer = await this.longPoll.postBatch([hello], signal);
+      const posted = await this.longPoll.postBatch([hello], signal);
       if (this.isEnded()) return;
-      if (answer !== undefined && 'refusedStatus' in answer) {
-        this.haltOnNegotiation(answer);
+      const refused = posted !== undefined && 'refusedStatus' in posted;
+      if (refused && !HELLO_RETRY_STATUSES.has(posted.refusedStatus)) {
+        this.haltOnNegotiation(posted);
         return;
       }
+      const answer = refused ? undefined : posted;
       if (answer !== undefined) {
         try {
           await this.opts.onOutboundSettled?.([settlementFor(hello, answer.outcomes[0]!)]);
@@ -505,6 +521,7 @@ export class ConnectionManager {
   private forget(envelope: Envelope): void {
     this.ephemeralBytes -= this.queuedIds.get(envelope.id) ?? 0;
     this.queuedIds.delete(envelope.id);
+    this.postAlone.delete(envelope.id);
   }
 
   /**
@@ -553,7 +570,9 @@ export class ConnectionManager {
    * Wave 1's server-side dedup expects). A route failure ends the session —
    * the reconnect loop handshakes again and the next open session resumes
    * the drain; a local durable-disposition failure is retried within the
-   * session after a short backoff.
+   * session after a short backoff. A batch that the server refuses with a 4xx
+   * goes out again one by one, and an envelope that is refused alone holds
+   * back only its own lane (`restLane`).
    * Runs only while the session is open, so it never sends ahead of the
    * session's `conn.hello`. Re-entrancy is guarded by `draining`: a call
    * arriving while a drain is already in progress just returns — the
@@ -568,7 +587,7 @@ export class ConnectionManager {
     // retains the exact chunk for the ordinary retry paths below.
     // A type this session's server answered `type_unsupported` settles
     // locally as that same rejection, without being posted again.
-    type Retained = { readonly envelopes: Envelope[]; readonly cause: 'route' | 'local' };
+    type Retained = { readonly envelopes: Envelope[]; readonly cause: 'route' | 'refused' | 'local' };
     const postAndSettle = async (batch: Envelope[], generation: number): Promise<Retained | undefined> => {
       if (this.isEnded()) return { envelopes: batch, cause: 'route' };
       try {
@@ -579,7 +598,8 @@ export class ConnectionManager {
         if (toPost.length > 0) {
           this.opts.beforeOutboundPost?.(toPost);
           const result = await this.longPoll.postBatch(toPost);
-          if (result === undefined || 'refusedStatus' in result) return { envelopes: batch, cause: 'route' };
+          if (result === undefined) return { envelopes: batch, cause: 'route' };
+          if ('refusedStatus' in result) return { envelopes: batch, cause: 'refused' };
           if (result.ingress !== undefined) this.ingressBudget = result.ingress;
           for (const outcome of result.outcomes) byId.set(outcome.id, outcome);
           if (generation === this.sessionGeneration) {
@@ -622,14 +642,11 @@ export class ConnectionManager {
         if (this.state !== 'open' || this.isEnded()) return;
 
         const generation = this.sessionGeneration;
-        // Cut at the count cap or before the encoded body would pass the byte cap
-        // (`{"messages":[` + `]}` is 15 bytes, one comma between envelopes); one envelope always goes.
-        let count = 0;
-        for (let bytes = 14; count < Math.min(this.outbox.length, MAX_MESSAGES_PER_BATCH); count++) {
-          bytes += Buffer.byteLength(JSON.stringify(this.outbox[count])) + 1;
-          if (count > 0 && bytes > MESSAGES_SEND_MAX_BODY_BYTES) break;
+        const batch = this.takeBatch();
+        if (batch.length === 0) {
+          this.drainWhenLaneRested();
+          return;
         }
-        const batch = this.outbox.splice(0, count);
         // tracked for the DURATION of the `postBatch` await —
         // `batch` has already left `this.outbox` (spliced out above) but
         // isn't confirmed delivered yet, so a plain `this.outbox.length`
@@ -648,7 +665,10 @@ export class ConnectionManager {
           this.inFlightBatch = [];
         }
         if (retained === undefined) {
-          for (const envelope of batch) this.forget(envelope);
+          for (const envelope of batch) {
+            this.forget(envelope);
+            this.restingLanes.delete(laneOf(envelope));
+          }
           if (this.isEnded()) return;
           if (posts) {
             this.uploadRetryAttempt = 0;
@@ -667,7 +687,15 @@ export class ConnectionManager {
         // (synchronously, before `postBatch` resolves), so this check catches
         // it before any backoff is scheduled.
         if (this.isEnded()) return;
-        if (retained.cause === 'route') {
+        if (retained.cause === 'refused' && batch.length > 1) {
+          for (const envelope of batch) this.postAlone.add(envelope.id);
+          continue;
+        }
+        if (retained.cause === 'refused' && batch[0]!.type !== 'conn.hello') {
+          this.restLane(batch[0]!);
+          continue;
+        }
+        if (retained.cause !== 'local') {
           // A request of an earlier session failed after a newer one opened:
           // that session's handshake has already gone first, so retry now.
           if (generation !== this.sessionGeneration) continue;
@@ -681,6 +709,56 @@ export class ConnectionManager {
     } finally {
       this.draining = false;
     }
+  }
+
+  /**
+   * Takes the next batch out of the outbox, in order and without the resting
+   * lanes. Cut at the count cap or before the encoded body would pass the byte
+   * cap (`{"messages":[` + `]}` is 15 bytes, one comma between envelopes); one
+   * envelope always goes, and one of `postAlone` goes alone.
+   */
+  private takeBatch(): Envelope[] {
+    const now = performance.now();
+    const batch: Envelope[] = [];
+    let bytes = 14;
+    for (const envelope of this.outbox) {
+      if ((this.restingLanes.get(laneOf(envelope))?.until ?? 0) > now) continue;
+      const alone = this.postAlone.has(envelope.id);
+      bytes += Buffer.byteLength(JSON.stringify(envelope)) + 1;
+      if (batch.length > 0 && (alone || bytes > MESSAGES_SEND_MAX_BODY_BYTES)) break;
+      batch.push(envelope);
+      if (alone || batch.length === MAX_MESSAGES_PER_BATCH) break;
+    }
+    for (const envelope of batch) this.outbox.splice(this.outbox.indexOf(envelope), 1);
+    return batch;
+  }
+
+  /**
+   * The server refused this envelope, the first of the outbox, in a request of
+   * its own. Its lane waits for a delay that grows, because a later envelope of
+   * the task must not overtake it. A droppable one is dropped, so a view that
+   * no server takes does not hold back the end of its task.
+   */
+  private restLane(envelope: Envelope): void {
+    const tries = (this.restingLanes.get(laneOf(envelope))?.tries ?? -1) + 1;
+    const delay = this.fleetJitter.delay('upload', tries, this.opts.longPollRetryDelayMs ?? 2000);
+    this.restingLanes.set(laneOf(envelope), { tries, until: performance.now() + delay });
+    if (!OUTBOX_DROPPABLE_TYPES.has(envelope.type)) {
+      this.postAlone.add(envelope.id);
+      return;
+    }
+    this.outbox.shift();
+    this.forget(envelope);
+    this.opts.onOutboundDropped?.(envelope);
+  }
+
+  /** Every queued envelope is of a resting lane: drains again when the first of them has rested. */
+  private drainWhenLaneRested(): void {
+    let until = Infinity;
+    for (const envelope of this.outbox) until = Math.min(until, this.restingLanes.get(laneOf(envelope))!.until);
+    clearTimeout(this.laneTimer);
+    this.laneTimer = setTimeout(() => { void this.drainOutbox(); }, Math.ceil(until - performance.now()));
+    this.laneTimer.unref();
   }
 
   /**
@@ -870,15 +948,21 @@ export class ConnectionManager {
     // controls among themselves retain arrival order, except `task.cancel`:
     // it never waits behind an earlier control, whose handler may wait on a
     // runtime that never answers (#2304). Controls after it queue behind it.
+    // Only a later steer waits behind a `task.steer`: a runtime can take the
+    // text in only after the tool call that a later `task.approve` lets run.
     const controlKey = envelope.task_id !== undefined && envelope.type !== 'task.offer'
       ? envelope.task_id : undefined;
-    const prior = controlKey === undefined || envelope.type === 'task.cancel'
-      ? Promise.resolve() : (this.controlTails.get(controlKey) ?? Promise.resolve());
+    // With nothing ahead, `prior` settles at once, also for a steer: a
+    // `Promise.all` settles later, and another task's cancel would overtake.
+    const tails = envelope.type === 'task.steer' ? this.steerTails : this.controlTails;
+    const ahead = controlKey === undefined || envelope.type === 'task.cancel' ? undefined : this.controlTails.get(controlKey);
+    const steerAhead = controlKey === undefined || envelope.type !== 'task.steer' ? undefined : this.steerTails.get(controlKey);
+    const prior: Promise<unknown> = steerAhead === undefined ? ahead ?? Promise.resolve() : Promise.all([ahead, steerAhead]);
     const operation = prior.then(() => this.process(envelope, tracked));
     if (controlKey !== undefined) {
-      this.controlTails.set(controlKey, operation);
+      tails.set(controlKey, operation);
       void operation.finally(() => {
-        if (this.controlTails.get(controlKey) === operation) this.controlTails.delete(controlKey);
+        if (tails.get(controlKey) === operation) tails.delete(controlKey);
       });
     }
     this.processingChain = Promise.all([this.processingChain, operation]).then(() => undefined);

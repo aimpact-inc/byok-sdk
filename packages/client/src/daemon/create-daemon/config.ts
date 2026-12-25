@@ -58,28 +58,13 @@ export function resolveDaemonConfig(input: Pick<DaemonInputs, 'overrides' | 'con
     ? undefined : admitToolAuthorizationPolicy(config.toolAuthorization);
   const toolAuthorizationResolver: ToolAuthorizationResolver | undefined = toolAuthorization === undefined
     ? undefined : deriveToolAuthorizationResolver(toolAuthorization);
-  if (config.providerProvisioning !== undefined && typeof config.providerProvisioning !== 'function') {
-    throw new Error('DaemonConfig.providerProvisioning must be a handler function when present');
-  }
-  if (
-    config.agentMemoryIntents !== undefined &&
-    (config.agentMemoryIntents === null ||
-      typeof config.agentMemoryIntents !== 'object' ||
-      typeof config.agentMemoryIntents.fetch !== 'function' ||
-      typeof config.agentMemoryIntents.complete !== 'function')
-  ) {
-    throw new Error('DaemonConfig.agentMemoryIntents must be a transport with fetch and complete functions when present');
-  }
   if (config.agentMemoryExport === true && config.agentHome === undefined) {
     throw new Error('DaemonConfig.agentMemoryExport requires agentHome');
   }
   const agentMemoryMcpEnabled = config.agentMemoryMcp !== 'off';
-  if (config.agentMemory !== undefined && config.agentHome === undefined) {
-    throw new Error('DaemonConfig.agentMemory requires DaemonConfig.agentHome for the exact Agent memory authority');
-  }
   if (config.agentMemoryHelperAssetRoot !== undefined) {
     if (config.agentHome === undefined) throw new Error('DaemonConfig.agentMemoryHelperAssetRoot requires agentHome');
-    // Explicit configuration must fail closed even without projection or intent transport.
+    // Explicit configuration must fail closed even when nothing needs the helper.
     resolveAgentMemoryFilesystemHelper(config.agentMemoryHelperAssetRoot);
   }
   if (config.sdkHelperHost !== undefined) {
@@ -91,7 +76,7 @@ export function resolveDaemonConfig(input: Pick<DaemonInputs, 'overrides' | 'con
   // What the effective-config report says about the helper (#603, #614).
   let memoryHelper: DaemonMemoryHelperResolution;
   const memoryWanted = config.agentHome !== undefined
-    && (agentMemoryMcpEnabled || config.agentMemory !== undefined || config.agentMemoryIntents !== undefined || config.agentMemoryExport === true);
+    && (agentMemoryMcpEnabled || config.agentMemoryExport === true);
   if (!memoryWanted) {
     memoryHelper = { state: 'not-needed' };
   } else if (isAgentMemoryFilesystemHelperSupported()) {
@@ -100,16 +85,13 @@ export function resolveDaemonConfig(input: Pick<DaemonInputs, 'overrides' | 'con
       resolveAgentMemoryFilesystemHelperBin = () => resolveAgentMemoryFilesystemHelper(config.agentMemoryHelperAssetRoot);
       memoryHelper = { state: 'resolved', path: helperPath };
     } catch (error) {
-      if (config.agentMemoryHelperAssetRoot !== undefined || config.agentMemory !== undefined || config.agentMemoryIntents !== undefined || config.agentMemoryExport === true) throw error;
+      if (config.agentMemoryHelperAssetRoot !== undefined || config.agentMemoryExport === true) throw error;
       memoryHelper = { state: 'missing', reason: error instanceof Error ? error.message : String(error) };
     }
   } else {
     memoryHelper = isAgentMemorySecureFilesystemAvailable(false) ? { state: 'native' } : { state: 'unsupported-platform' };
   }
   const externalAgentMemoryFilesystem = resolveAgentMemoryFilesystemHelperBin !== undefined;
-  if (config.agentMemory !== undefined && !isAgentMemorySecureFilesystemAvailable(externalAgentMemoryFilesystem)) {
-    throw new Error('DaemonConfig.agentMemory requires a platform with safe descriptor-relative filesystem operations');
-  }
   if (config.agentMemoryExport === true && !isAgentMemorySecureFilesystemAvailable(externalAgentMemoryFilesystem)) {
     throw new Error('DaemonConfig.agentMemoryExport requires a secure Linux, macOS or Windows x64 memory backend');
   }
@@ -140,8 +122,8 @@ export function resolveDaemonConfig(input: Pick<DaemonInputs, 'overrides' | 'con
     ? undefined : Object.freeze([...new Set(config.readerToolsetDefaults)]);
   for (const id of readerToolsetDefaults ?? []) {
     const reserved = config.hostReservedToolsets;
-    if (reserved === undefined || !Object.hasOwn(reserved, id) || reserved[id]!.exposure === 'search') {
-      throw new TypeError(`DaemonConfig.readerToolsetDefaults requires a directly exposed Host-reserved toolset: ${JSON.stringify(id)}`);
+    if (reserved === undefined || !Object.hasOwn(reserved, id)) {
+      throw new TypeError(`DaemonConfig.readerToolsetDefaults requires a Host-reserved toolset: ${JSON.stringify(id)}`);
     }
   }
   const piByokLauncher = resolvePiByokLauncher(config);

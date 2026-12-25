@@ -1,0 +1,1 @@
+- **Changed (desktop, #3502).** On the first start the app removes the stored `exposure` setting from `host/mcp-toolsets.json`. The file stays at `schemaVersion: 2`, so an earlier app version can still read it.

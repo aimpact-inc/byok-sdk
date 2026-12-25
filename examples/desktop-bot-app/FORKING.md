@@ -217,7 +217,7 @@ Restore the original export and rebuild to remove the demo. Its ID stays on alre
 
 Declare each trusted data producer in `extensions/host.ts` through the Host composition option
 `snapshotSources`, for example `[{ toolsetId: 'research', server: 'quotes', tool: 'get_history' }]`.
-Use a product-reserved toolset with direct exposure. The Host matches the frozen task binding
+Use a product-reserved toolset. The Host matches the frozen task binding
 and the exact server and tool on every render. Only register tools that supply their own data.
 A read permission alone does not establish a source. The reference extension registers only
 Market data tools that supply a widget projection. See [ADR-068 D3.3](../../docs/adr/ADR-0068-gen-ui-a2ui.md).

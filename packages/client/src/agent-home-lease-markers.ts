@@ -39,10 +39,10 @@ export const LEASE_TEMP_MAX_BYTES = 64 * 1024;
 
 /**
  * How long an execution claim waits, once, for a standalone holder of the same
- * home to release. The memory intent's last write takes the lease only after
- * the Host answered its completion, so a task the Host dispatches at once can
- * meet it at acquire time; under fsync stress that hold reached 1088 ms. 5 s
- * covers it with margin and stays far below a 60 s task deadline.
+ * home to release. A task-free home projection or memory export takes the lease
+ * outside every task, so a task the Host dispatches at once can meet it at
+ * acquire time; under fsync stress such a hold reached 1088 ms. 5 s covers it
+ * with margin and stays far below a 60 s task deadline.
  */
 export const STANDALONE_HOLDER_WAIT_MS = 5_000;
 

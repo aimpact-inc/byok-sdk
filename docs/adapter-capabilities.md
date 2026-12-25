@@ -89,21 +89,6 @@ checks the running model's image support before delivery.
 | Turns off the transcript store | `isolation.sessionPersistence` | no | yes | no | no | no | no | no | no |
 <!-- generated:capability-matrix:end -->
 
-### MCP toolset search
-
-Search qualification additionally binds the installed version, host platform,
-SDK launch mode and lane. The `mcpToolsets` capability above describes the
-adapter's support for task-scoped toolsets.
-
-| Runtime | Ordinary search qualification |
-| --- | --- |
-| dsh | `0.2.2-rc.1` on macOS arm64, SDK-built, `sandbox: 'danger-full-access'`, `BYOK_DSH_BIN` executable source, Node distribution helper and SDK authorization `all` |
-| Pi | `1.9.1` on macOS arm64, SDK-built, `agentUserContext: 'inherit'`, default SDK launcher and bundled Pi entry, Node distribution helper and SDK authorization `auto` or `all` |
-| Claude, Codex, Grok, agy, OpenCode 1.x and 2.x | Closed |
-
-The [runtime evidence](researches/2026-11-19-mcp-search-runtime-qualification.md)
-records the exact launch conditions and the unavailable combinations.
-
 ## Pi background subagents in packaged products (#1589)
 
 Bun-compiled executables with shipped install-root assets support native
@@ -281,6 +266,10 @@ second registry.
   follow-up sent while that turn runs a blocking command reaches the model
   only after the turn's last tool result, and the session reports exactly
   three turn ends (task, own turn, follow-up).
+- Pi's `steer` resolves when Pi reports the message in the conversation, not when
+  Pi queues it. A steer that is still queued when the turn settles, or when the
+  process ends, is rejected, and the daemon reports it as `task.steer_refused`
+  with `task_not_active`.
 - Codex steering targets the exact active `expectedTurnId`. An adapter without
   `steer` returns a typed rejection.
 - A Codex release older than a method OAR needs (for example
@@ -1970,8 +1959,7 @@ built-in runtime name does not inherit them.
 
 ## Host-provided skills by runtime (#1846)
 
-Register local `SKILL.md` files or directories and installed pack names in
-`DaemonConfig.skills`. Select them for each Agent offer with `requiredSkills`
+Register local `SKILL.md` files or directories in `DaemonConfig.skills`. Select them for each Agent offer with `requiredSkills`
 (or locally for ordinary local `memory-reader` offers via the
 `cloudflareCli.skillId` a Host returns from `resolveOfferOptions`). The daemon resolves the requested IDs
 from one snapshot and copies the verified files into the task's scratch
@@ -2001,9 +1989,8 @@ reaches the model and an unselected one stays out. The daemon advertises
 `skill-selection` when a configured adapter declares support. User skills
 follow the runtime's existing `isolation.userSkills` behavior.
 
-Use `installSkillPacks` to fill the content-addressed store for registry
-`{ pack }` sources. See [Task-scoped skills](spec.md#task-scoped-skills) for
-admission, lane restrictions and migration.
+See [Task-scoped skills](spec.md#task-scoped-skills) for admission, lane
+restrictions and migration.
 
 ## References and ownership
 

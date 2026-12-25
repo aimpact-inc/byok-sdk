@@ -689,7 +689,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     const calls: Call[] = [];
     const base = settingsShell(calls)["byok-nsh-adapter"];
     const docs = {
-      id: "docs", exposure: "direct", lifecycle: "ready", servers: [], connection: true,
+      id: "docs", lifecycle: "ready", servers: [], connection: true,
       definitionRevision: "definition-1", observedTools: null, usedByBots: [],
     } as unknown as ToolsetRegistryView["toolsets"][number];
     let toolsets: ToolsetRegistryView["toolsets"] = [docs];
@@ -723,7 +723,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
     await app.press("id:settings-nav-mcp");
     await app.waitFor("id:mcp-toolset-docs");
     expect(app.accessibility("id:mcp-toolset-docs-status")?.label).toBe("Ready");
-    for (const removed of ["id:mcp-edit", "id:mcp-detail-exposure", "id:mcp-detail-approved"]) expect(app.shows(removed)).toBe(false);
+    for (const removed of ["id:mcp-edit", "id:mcp-detail-approved"]) expect(app.shows(removed)).toBe(false);
 
     await app.press("id:mcp-add");
     await app.waitFor("id:tool-add-address");
@@ -752,7 +752,7 @@ describe("SettingsScreen (#2461 Slice 5)", () => {
   test("lists each toolset's tools by server once a task has probed them", async () => {
     const base = settingsShell([])["byok-nsh-adapter"];
     const toolset = (id: string, servers: string[], observedTools: ToolsetRegistryView["toolsets"][number]["observedTools"]) => ({
-      id, exposure: "direct" as const, lifecycle: "unobserved" as const,
+      id, lifecycle: "unobserved" as const,
       servers: servers.map((name) => ({ name, command: `/opt/mcp/${name}`, args: [], approveTools: [] })),
       definitionRevision: `definition-${id}`, observedTools, usedByBots: [],
     });

@@ -109,6 +109,17 @@ describe('ProgressBatcher', () => {
       expect(emitted.flat().map((event) => event.type === 'progress' ? event.text : '').join('')).toBe(text);
     });
 
+    it('shortens an oversize error to its start and end and never cuts a secret', () => {
+      const emitted: AgentEvent[][] = [];
+      const batcher = new ProgressBatcher((_seq, events) => emitted.push(events), {}, () => ({ activityMaxEvents: 2, activityMaxBytes: 1024 }));
+      const secret = `sk-${'a1'.repeat(300)}`;
+      batcher.push({ type: 'error', message: `first line "\\ ${'x'.repeat(200)} ${secret} ${'\n中😀'.repeat(200)} ${secret} last line`, agentPath: ['child'] });
+      batcher.flush();
+      expect(eventsBytes(emitted[0]!)).toBeLessThanOrEqual(1024);
+      expect(emitted).toEqual([[{ type: 'error', agentPath: ['child'], message: expect.stringMatching(/^first line "\\ x+.*…\[truncated \d+ bytes\].* last line$/su) }]]);
+      expect(JSON.stringify(emitted)).not.toContain('a1a1');
+    });
+
     it('reads changes in the advertised event count and byte ceiling', () => {
       let budget = { activityMaxEvents: 2, activityMaxBytes: 100 };
       const emitted: AgentEvent[][] = [];
@@ -121,7 +132,7 @@ describe('ProgressBatcher', () => {
       expect(eventsBytes(emitted[1]!)).toBeLessThanOrEqual(50);
     });
 
-    it('rejects an unsplittable event and rejects the removed Host option', () => {
+    it('rejects an event whose budget cannot hold a shortened form and rejects the removed Host option', () => {
       const batcher = new ProgressBatcher(() => {}, {}, () => ({ activityMaxEvents: 1, activityMaxBytes: 50 }));
       expect(() => batcher.push({ type: 'error', message: 'x'.repeat(100) })).toThrow(ProgressEventTooLargeError);
       expect(() => new ProgressBatcher(() => {}, { maxBatchBytes: 50 } as never, testIngressBudget)).toThrow(/Unknown progressBatch option/);

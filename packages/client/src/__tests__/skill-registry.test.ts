@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -6,11 +5,8 @@ import path from 'node:path';
 import {
   SKILL_PACK_ENTRY_PATH,
   SKILL_PACK_FILE_MAX_BYTES,
-  SKILL_PACK_MANIFEST_SCHEMA_ID,
   SKILL_PACK_MAX_BYTES,
   SKILL_PACK_MAX_FILES,
-  contentHash,
-  skillPackContentHashInput,
 } from '@byok-sdk/core';
 import { CONFIGURED_SKILLS_MAX_ITEMS } from '@byok-sdk/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -35,16 +31,6 @@ import {
   type ControlStatusResult,
 } from '../daemon/control-protocol';
 import { createDaemonWithAdapters, type Daemon, type DaemonConfig } from '../daemon/create-daemon';
-import { resolveStorageConfig } from '../daemon/retention/config';
-import { StoragePressure } from '../daemon/retention/pressure';
-import { createRetentionRegistry } from '../daemon/retention/producers';
-import { ScratchRoot } from '../daemon/retention/scratch';
-import { RetentionSweeper } from '../daemon/retention/sweeper';
-import {
-  SKILL_PACK_LOCK_FILENAME,
-  SKILL_PACK_LOCK_SCHEMA,
-  skillPacksRoot,
-} from '../daemon/skill-pack-installer';
 import {
   SkillProjectionIntegrityError,
   projectResolvedSkills,
@@ -55,7 +41,6 @@ import {
   SkillRevisionConflictError,
 } from '../daemon/skill-registry';
 import type { ControlSkillReloadReceipt, SkillSource } from '../types';
-import { acquirePathMutationGate, PathMutationGateBusyError } from '../util/path-mutation-gate';
 import { testScratchRoot } from './fixtures/execution-scratch';
 import { FRESH_DAEMON_EGRESS } from './fixtures/fresh-offer';
 import { waitForDaemonOpen } from './fixtures/lifecycle-barrier';
@@ -66,17 +51,11 @@ import { TestServer } from './fixtures/test-server';
 const tempDirs: string[] = [];
 const activeDaemons: Daemon[] = [];
 const activeServers: TestServer[] = [];
-const activeSweepers: RetentionSweeper[] = [];
 
 async function tmpDir(prefix: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
-
-function sha256(bytes: string | Uint8Array): ReturnType<typeof contentHash> {
-  const buf = typeof bytes === 'string' ? Buffer.from(bytes, 'utf8') : bytes;
-  return contentHash(`sha256:${createHash('sha256').update(buf).digest('hex')}`);
 }
 
 function skillMarkdown(name: string, description: string, body = 'Follow the instructions.\n'): string {
@@ -96,68 +75,6 @@ async function writeLocalSkillDir(
   return dir;
 }
 
-async function installSyntheticPack(
-  dataDir: string,
-  opts: {
-    readonly name: string;
-    readonly version: string;
-    readonly description: string;
-    readonly files: Readonly<Record<string, string>>;
-    readonly writeLock?: boolean;
-  },
-): Promise<{ readonly contentHash: string; readonly revisionDir: string; readonly lockPath: string }> {
-  const fileEntries = Object.entries(opts.files).map(([rel, content]) => ({
-    path: rel,
-    content,
-    contentHash: sha256(content),
-    byteSize: Buffer.byteLength(content, 'utf8'),
-  }));
-  const packHash = sha256(
-    skillPackContentHashInput({
-      name: opts.name,
-      version: opts.version,
-      description: opts.description,
-      files: fileEntries.map((entry) => ({
-        path: entry.path,
-        contentHash: entry.contentHash,
-        byteSize: entry.byteSize,
-      })),
-    }),
-  );
-  const hex = (packHash as string).slice('sha256:'.length);
-  const packRoot = path.join(skillPacksRoot(dataDir), opts.name);
-  const revisionDir = path.join(packRoot, hex);
-  await fs.mkdir(revisionDir, { recursive: true, mode: 0o700 });
-  for (const entry of fileEntries) {
-    const dest = path.join(revisionDir, ...entry.path.split('/'));
-    await fs.mkdir(path.dirname(dest), { recursive: true, mode: 0o700 });
-    await fs.writeFile(dest, entry.content, { encoding: 'utf8', mode: 0o600 });
-  }
-  const lockPath = path.join(packRoot, SKILL_PACK_LOCK_FILENAME);
-  if (opts.writeLock !== false) {
-    const lock = {
-      schema: SKILL_PACK_LOCK_SCHEMA,
-      name: opts.name,
-      version: opts.version,
-      description: opts.description,
-      content_hash: packHash as string,
-      source: 'https://skills.example',
-      installed_at: '2026-11-28T00:00:00.000Z',
-      files: fileEntries.map((entry) => ({
-        path: entry.path,
-        sha256: entry.contentHash as string,
-        bytes: entry.byteSize,
-      })),
-    };
-    await fs.writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
-  }
-  return {
-    contentHash: packHash as string,
-    revisionDir: await fs.realpath(revisionDir),
-    lockPath,
-  };
-}
-
 function expectRegistryError(fn: () => unknown, code: SkillRegistryError['code']): SkillRegistryError {
   let thrown: unknown;
   try {
@@ -171,13 +88,12 @@ function expectRegistryError(fn: () => unknown, code: SkillRegistryError['code']
 }
 
 afterEach(async () => {
-  for (const sweeper of activeSweepers.splice(0)) await sweeper.stop();
   for (const daemon of activeDaemons.splice(0)) await daemon.stop();
   for (const server of activeServers.splice(0)) await server.close();
   for (const dir of tempDirs.splice(0)) await fs.rm(dir, { recursive: true, force: true });
 });
 
-describe('SkillRegistry: source resolution ({ path } file vs directory, { pack })', () => {
+describe('SkillRegistry: source resolution (file vs directory)', () => {
   it('resolves a single SKILL.md file without sweeping sibling files in its parent directory', async () => {
     const folder = await writeLocalSkillDir({
       [SKILL_PACK_ENTRY_PATH]: skillMarkdown('single-skill', 'Standalone skill.'),
@@ -218,56 +134,23 @@ describe('SkillRegistry: source resolution ({ path } file vs directory, { pack }
     );
   });
 
-  it('resolves a directory with nested companion files deterministically and pins { pack } to its <content-hash> dir', async () => {
+  it('resolves a directory with nested companion files deterministically', async () => {
     const localDir = await writeLocalSkillDir({
       [SKILL_PACK_ENTRY_PATH]: skillMarkdown('review-local', 'Review local diffs.'),
       'references/style.md': '# Style guide\n',
       'notes.md': 'Check edge cases.\n',
     });
-    const dataDir = await tmpDir('byok-skill-store-');
-    const installed = await installSyntheticPack(dataDir, {
-      name: 'git-workflow',
-      version: '1.2.3',
-      description: 'Structured git workflow.',
-      files: {
-        [SKILL_PACK_ENTRY_PATH]: skillMarkdown('git-workflow', 'Structured git workflow.'),
-        'references/commits.md': 'Keep commits atomic.\n',
-      },
-    });
-
-    const registry = new SkillRegistry(
-      {
-        workflow: { pack: 'git-workflow' },
-        review: { path: localDir },
-      },
-      { dataDir },
-    );
+    const registry = new SkillRegistry({ review: { path: localDir } });
 
     const snap = registry.snapshot();
-    expect(snap.configuredSkills).toEqual(['review', 'workflow']);
+    expect(snap.configuredSkills).toEqual(['review']);
     expect(snap.revision).toMatch(/^sha256:[0-9a-f]{64}$/);
 
     const review = snap.skills.get('review')!;
     expect(review.sourceKind).toBe('directory');
     expect(review.files.map((file) => file.path)).toEqual([SKILL_PACK_ENTRY_PATH, 'notes.md', 'references/style.md']);
-    expect(review.packVersion).toBeUndefined();
-
-    const workflow = snap.skills.get('workflow')!;
-    expect(workflow.sourceKind).toBe('pack');
-    expect(workflow.rootDir).toBe(installed.revisionDir);
-    expect(workflow.packVersion).toBe('1.2.3');
-    expect(workflow.contentHash).toBe(installed.contentHash);
-    expect([...registry.pinnedPackDirectories()]).toEqual([installed.revisionDir]);
-    expect(registry.status().skills.find((row) => row.id === 'workflow')).toMatchObject({
-      id: 'workflow',
-      source: { pack: 'git-workflow' },
-      name: 'git-workflow',
-      packVersion: '1.2.3',
-      status: 'verified',
-    });
     expect(toControlSkillRegistryStatus(registry.status()).skills).toEqual([
       { id: 'review', sourceKind: 'path', name: 'review-local', contentHash: review.contentHash, status: 'verified' },
-      { id: 'workflow', sourceKind: 'pack', name: 'git-workflow', contentHash: workflow.contentHash, packVersion: '1.2.3', status: 'verified' },
     ]);
   });
 });
@@ -292,27 +175,16 @@ describe('SkillRegistry: frontmatter, path, link, cap, and config rejections', (
     expectRegistryError(() => new SkillRegistry({ broken: { path: dir } }), 'frontmatter_invalid');
   });
 
-  it('rejects missing SKILL.md, non-UTF-8 SKILL.md, and pack name mismatch', async () => {
+  it('rejects missing SKILL.md and non-UTF-8 SKILL.md', async () => {
     const emptyDir = await writeLocalSkillDir({ 'README.md': 'no entry file\n' });
     expectRegistryError(() => new SkillRegistry({ missing: { path: emptyDir } }), 'entry_missing');
 
     const badUtf8Dir = await tmpDir('byok-skill-utf8-');
     await fs.writeFile(path.join(badUtf8Dir, SKILL_PACK_ENTRY_PATH), Buffer.from([0xff, 0xfe, 0x00]));
     expectRegistryError(() => new SkillRegistry({ utf8: { path: badUtf8Dir } }), 'frontmatter_invalid');
-
-    const dataDir = await tmpDir('byok-skill-pack-mismatch-');
-    await installSyntheticPack(dataDir, {
-      name: 'expected-name',
-      version: '1.0.0',
-      description: 'Mismatched frontmatter name.',
-      files: {
-        [SKILL_PACK_ENTRY_PATH]: skillMarkdown('other-name', 'Mismatched frontmatter name.'),
-      },
-    });
-    expectRegistryError(() => new SkillRegistry({ mismatch: { pack: 'expected-name' } }, { dataDir }), 'frontmatter_invalid');
   });
 
-  it('rejects prototype keys, invalid SkillIds, malformed SkillSource unions, relative paths, and >64 skills', async () => {
+  it('rejects prototype keys, invalid SkillIds, malformed sources, removed { pack } sources, relative paths, and >64 skills', async () => {
     const dir = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: skillMarkdown('valid', 'Valid.') });
     for (const badId of ['prototype', 'constructor', 'UPPER', '-leading-dash', '']) {
       expectRegistryError(() => new SkillRegistry({ [badId]: { path: dir } }), 'invalid_skill_id');
@@ -322,7 +194,7 @@ describe('SkillRegistry: frontmatter, path, link, cap, and config rejections', (
 
     expectRegistryError(() => new SkillRegistry({ bad: {} as SkillSource }), 'invalid_config');
     expectRegistryError(
-      () => new SkillRegistry({ bad: { path: dir, pack: 'p' } as unknown as SkillSource }),
+      () => new SkillRegistry({ bad: { pack: 'p' } as unknown as SkillSource }),
       'invalid_config',
     );
     expectRegistryError(
@@ -375,7 +247,7 @@ describe('SkillRegistry: frontmatter, path, link, cap, and config rejections', (
     expectRegistryError(() => new SkillRegistry({ space: { path: spaceDir } }), 'path_unsafe');
   });
 
-  it.skipIf(process.platform === 'win32')('rejects symlinks (root, file, subdirectory, pack store) and hard links', async () => {
+  it.skipIf(process.platform === 'win32')('rejects symlinks (root, file, subdirectory) and hard links', async () => {
     const realDir = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: skillMarkdown('real', 'Real skill.') });
     const linkParent = await tmpDir('byok-skill-link-');
     const rootLink = path.join(linkParent, 'linked-skill');
@@ -399,17 +271,6 @@ describe('SkillRegistry: frontmatter, path, link, cap, and config rejections', (
     await fs.writeFile(hardTarget, 'shared\n', 'utf8');
     await fs.link(hardTarget, path.join(hardLinkDir, 'linked.md'));
     expectRegistryError(() => new SkillRegistry({ hl: { path: hardLinkDir } }), 'hardlink_forbidden');
-
-    const dataDir = await tmpDir('byok-skill-pack-symlink-');
-    const installed = await installSyntheticPack(dataDir, {
-      name: 'linked-pack',
-      version: '1.0.0',
-      description: 'Pack with symlinked file.',
-      files: { [SKILL_PACK_ENTRY_PATH]: skillMarkdown('linked-pack', 'Pack with symlinked file.') },
-    });
-    await fs.rm(path.join(installed.revisionDir, SKILL_PACK_ENTRY_PATH));
-    await fs.symlink(decoyFile, path.join(installed.revisionDir, SKILL_PACK_ENTRY_PATH));
-    expectRegistryError(() => new SkillRegistry({ lp: { pack: 'linked-pack' } }, { dataDir }), 'symlink_forbidden');
   });
 
   it('enforces per-file byte cap, whole-skill byte cap, and file-count cap', async () => {
@@ -438,21 +299,9 @@ describe('SkillRegistry: frontmatter, path, link, cap, and config rejections', (
     expectRegistryError(() => new SkillRegistry({ overcount: { path: overCountDir } }), 'file_count_over_cap');
   });
 
-  it('rejects missing paths, uninstalled packs, and tampered pack locks or directories', async () => {
+  it('rejects missing paths', async () => {
     const missingPath = path.join(await tmpDir('byok-skill-missing-'), 'does-not-exist');
     expectRegistryError(() => new SkillRegistry({ ghost: { path: missingPath } }), 'path_not_found');
-
-    const dataDir = await tmpDir('byok-skill-empty-store-');
-    expectRegistryError(() => new SkillRegistry({ absent: { pack: 'missing-pack' } }, { dataDir }), 'pack_not_installed');
-
-    const installed = await installSyntheticPack(dataDir, {
-      name: 'tampered-pack',
-      version: '1.0.0',
-      description: 'Tampered pack.',
-      files: { [SKILL_PACK_ENTRY_PATH]: skillMarkdown('tampered-pack', 'Tampered pack.') },
-    });
-    await fs.writeFile(path.join(installed.revisionDir, 'injected.md'), 'unpinned\n', 'utf8');
-    expectRegistryError(() => new SkillRegistry({ tampered: { pack: 'tampered-pack' } }, { dataDir }), 'pack_corrupt');
   });
 });
 
@@ -580,55 +429,6 @@ describe('A/B integrity contract (#7221522492) & projectResolvedSkills', () => {
     expect(await fs.readFile(path.join(projectedB[0]!.dir, 'references/check.md'), 'utf8')).toBe('Check B.\n');
   });
 
-  it('pins { pack } to <content-hash> dir: projects verified A even after lock.json moves to B, refuses if A dir is deleted, and switches to B only after reload', async () => {
-    const dataDir = await tmpDir('byok-skill-pack-ab-');
-    const contentA = skillMarkdown('review-pack', 'Pack A.', 'Pack body A.\n');
-    const contentB = skillMarkdown('review-pack', 'Pack B.', 'Pack body B.\n');
-
-    const packA = await installSyntheticPack(dataDir, {
-      name: 'review-pack',
-      version: '1.0.0',
-      description: 'Pack A.',
-      files: { [SKILL_PACK_ENTRY_PATH]: contentA },
-    });
-
-    const registry = new SkillRegistry({ review: { pack: 'review-pack' } }, { dataDir });
-    const snapA = registry.snapshot();
-    const skillA = snapA.skills.get('review')!;
-    expect(skillA.rootDir).toBe(packA.revisionDir);
-
-    // Install pack B: lock.json now points to B, while pack A's <content-hash> dir still exists.
-    const packB = await installSyntheticPack(dataDir, {
-      name: 'review-pack',
-      version: '2.0.0',
-      description: 'Pack B.',
-      files: { [SKILL_PACK_ENTRY_PATH]: contentB },
-    });
-    expect(packB.revisionDir).not.toBe(packA.revisionDir);
-
-    // Without reloading, snapshot A STILL projects verified A (never silently following lock.json to B).
-    const projectedStillA = await projectResolvedSkills([skillA], await tmpDir('byok-skill-pack-still-a-'));
-    expect(await fs.readFile(path.join(projectedStillA[0]!.dir, SKILL_PACK_ENTRY_PATH), 'utf8')).toBe(contentA);
-
-    // Delete pack A's pinned dir without reloading -> refuses with SkillProjectionIntegrityError, never falls back to B.
-    await fs.rm(packA.revisionDir, { recursive: true, force: true });
-    const targetDeletedA = await tmpDir('byok-skill-pack-del-a-');
-    await expect(projectResolvedSkills([skillA], targetDeletedA)).rejects.toThrow(SkillProjectionIntegrityError);
-    await expect(projectResolvedSkills([skillA], targetDeletedA)).rejects.toMatchObject({
-      reason: 'root_missing',
-      skillId: 'review',
-    });
-    expect(await fs.readdir(targetDeletedA)).toEqual([]);
-
-    // After reload, snapshot pins B and projects verified B.
-    const reloaded = registry.reload({ review: { pack: 'review-pack' } }, snapA.revision);
-    expect(reloaded.changed).toBe(true);
-    expect(reloaded.skills[0]?.packVersion).toBe('2.0.0');
-    const skillB = registry.snapshot().skills.get('review')!;
-    const projectedB = await projectResolvedSkills([skillB], await tmpDir('byok-skill-pack-b-'));
-    expect(await fs.readFile(path.join(projectedB[0]!.dir, SKILL_PACK_ENTRY_PATH), 'utf8')).toBe(contentB);
-  });
-
   it('refuses a pre-existing target directory without deleting pre-existing user files', async () => {
     const dir = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: skillMarkdown('safe', 'Safe.') });
     const skill = new SkillRegistry({ safe: { path: dir } }).snapshot().skills.get('safe')!;
@@ -644,111 +444,49 @@ describe('A/B integrity contract (#7221522492) & projectResolvedSkills', () => {
     });
     expect(await fs.readFile(userFile, 'utf8')).toBe('user data');
   });
-});
 
-describe('Retention protection & skill-pack-store path mutation gate', () => {
-  it('protects pinned pack directories from skill-pack-old sweeps while reclaiming unpinned revisions and post-reload old revisions', async () => {
-    const storeDir = await tmpDir('byok-skill-retention-');
-    const packA = await installSyntheticPack(storeDir, {
-      name: 'pinned-pack',
-      version: '1.0.0',
-      description: 'Pack A.',
-      files: { [SKILL_PACK_ENTRY_PATH]: skillMarkdown('pinned-pack', 'Pack A.', 'A\n') },
+  it('refuses a linked source directory, source root or target root even when the bytes match', async () => {
+    const dir = await writeLocalSkillDir({
+      [SKILL_PACK_ENTRY_PATH]: skillMarkdown('linked', 'Linked.'),
+      'references/check.md': 'Check.\n',
     });
-    const registry = new SkillRegistry({ s: { pack: 'pinned-pack' } }, { dataDir: storeDir });
-
-    // Create an unpinned older revision C (no lock) and then move lock.json to B.
-    const packC = await installSyntheticPack(storeDir, {
-      name: 'pinned-pack',
-      version: '0.9.0',
-      description: 'Pack C.',
-      files: { [SKILL_PACK_ENTRY_PATH]: skillMarkdown('pinned-pack', 'Pack C.', 'C\n') },
-      writeLock: false,
-    });
-    const packB = await installSyntheticPack(storeDir, {
-      name: 'pinned-pack',
-      version: '2.0.0',
-      description: 'Pack B.',
-      files: { [SKILL_PACK_ENTRY_PATH]: skillMarkdown('pinned-pack', 'Pack B.', 'B\n') },
-    });
-
-    // Backdate A and C well past the 24h skill-pack-old TTL.
-    const ancient = new Date('2026-10-01T00:00:00.000Z');
-    await fs.utimes(packA.revisionDir, ancient, ancient);
-    await fs.utimes(packC.revisionDir, ancient, ancient);
-
-    const now = new Date('2026-11-28T00:00:00.000Z');
-    const storageConfig = resolveStorageConfig(storeDir, { scratchRoot: testScratchRoot() });
-    const scratch = new ScratchRoot(storageConfig.scratchRoot, () => now);
-    await scratch.open(storeDir);
-    const retentionRegistry = createRetentionRegistry({
-      storeDir,
-      scratch,
-      config: storageConfig,
-      clock: () => now,
-      journal: () => undefined,
-      identity: () => undefined,
-      preparation: () => undefined,
-      pinnedSkillPackDirs: () => registry.pinnedPackDirectories(),
-    });
-    const sweeper = new RetentionSweeper({
-      registry: retentionRegistry,
-      config: storageConfig,
-      clock: () => now,
-      pressure: new StoragePressure(),
-      freeBytes: async () => 1_000_000_000,
-      jitter: (_seq, ms) => ms,
-    });
-    activeSweepers.push(sweeper);
-
-    await sweeper.runPass('periodic');
-    // Pinned A and locked B survive; unpinned C is swept.
-    await expect(fs.stat(packA.revisionDir)).resolves.toBeDefined();
-    await expect(fs.stat(packB.revisionDir)).resolves.toBeDefined();
-    await expect(fs.stat(packC.revisionDir)).rejects.toThrow();
-
-    // Pass 1 measured before sweeping: only unpinned C belonged to `skill-pack-old` (not pinned A).
-    const preSweepOld = sweeper.snapshot().classes.find((entry) => entry.classId === 'skill-pack-old');
-    const packCBytes = Buffer.byteLength(skillMarkdown('pinned-pack', 'Pack C.', 'C\n'), 'utf8');
-    expect(preSweepOld?.bytes).toBe(packCBytes);
-
-    // Post-sweep measurement: pinned A and locked B are both protected `skill-pack-current`, with 0 bytes in `skill-pack-old`.
-    const postSweepClasses = await retentionRegistry.measure();
-    expect(postSweepClasses.find((entry) => entry.classId === 'skill-pack-old')?.bytes).toBe(0);
-    expect(postSweepClasses.find((entry) => entry.classId === 'skill-pack-current')?.bytes).toBeGreaterThan(packCBytes);
-
-    // Once reload moves the snapshot to B, A is no longer pinned and the next sweep reclaims it.
-    registry.reload({ s: { pack: 'pinned-pack' } }, registry.snapshot().revision);
-    await sweeper.runPass('periodic');
-    await expect(fs.stat(packA.revisionDir)).rejects.toThrow();
-    await expect(fs.stat(packB.revisionDir)).resolves.toBeDefined();
-  });
-
-  it('acquires the skill-pack-store path mutation gate while projecting { pack } skills', async () => {
-    const dataDir = await tmpDir('byok-skill-gate-');
-    await installSyntheticPack(dataDir, {
-      name: 'gated-pack',
-      version: '1.0.0',
-      description: 'Gated pack.',
-      files: { [SKILL_PACK_ENTRY_PATH]: skillMarkdown('gated-pack', 'Gated pack.') },
-    });
-    const skill = new SkillRegistry({ gated: { pack: 'gated-pack' } }, { dataDir }).snapshot().skills.get('gated')!;
-
-    const heldGate = await acquirePathMutationGate({
-      scope: 'skill-pack-store',
-      targetPath: skillPacksRoot(dataDir),
-    });
-    try {
-      await expect(projectResolvedSkills([skill], await tmpDir('byok-skill-gate-out-'))).rejects.toThrow(
-        PathMutationGateBusyError,
-      );
-    } finally {
-      await heldGate.release();
+    const skill = new SkillRegistry({ linked: { path: dir } }).snapshot().skills.get('linked')!;
+    const outside = await tmpDir('byok-skill-outside-');
+    for (const linked of [path.join(dir, 'references'), dir]) {
+      const moved = path.join(outside, 'moved');
+      await fs.rename(linked, moved);
+      await fs.symlink(moved, linked, 'dir');
+      const target = await tmpDir('byok-skill-proj-link-');
+      await expect(projectResolvedSkills([skill], target)).rejects.toMatchObject({
+        name: 'SkillProjectionIntegrityError',
+        reason: 'symlink_detected',
+      });
+      expect(await fs.readdir(target)).toEqual([]);
+      await fs.unlink(linked);
+      await fs.rename(moved, linked);
     }
 
-    // After releasing the gate, projection succeeds cleanly.
-    const projected = await projectResolvedSkills([skill], await tmpDir('byok-skill-gate-ok-'));
-    expect(projected).toHaveLength(1);
+    const target = path.join(await tmpDir('byok-skill-proj-link-'), 'target');
+    await fs.symlink(outside, target, 'dir');
+    await expect(projectResolvedSkills([skill], target)).rejects.toMatchObject({
+      name: 'SkillProjectionIntegrityError',
+      reason: 'target_unsafe',
+    });
+    expect(await fs.readdir(outside)).toEqual([]);
+  });
+
+  it('applies the 200-character path limit to the path in the skill, below a target whose parent is a link', async () => {
+    const longPath = (length: number) => `references/${'a'.repeat(length - 'references/'.length - '.md'.length)}.md`;
+    const entry = skillMarkdown('long', 'Long path.');
+    const overLimit = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: entry, [longPath(201)]: 'Long.\n' });
+    expectRegistryError(() => new SkillRegistry({ long: { path: overLimit } }), 'path_unsafe');
+
+    const atLimit = await writeLocalSkillDir({ [SKILL_PACK_ENTRY_PATH]: entry, [longPath(200)]: 'Long.\n' });
+    const skill = new SkillRegistry({ long: { path: atLimit } }).snapshot().skills.get('long')!;
+    const alias = path.join(await tmpDir('byok-skill-proj-alias-'), 'alias');
+    await fs.symlink(await tmpDir('byok-skill-proj-real-'), alias, 'dir');
+    const [projected] = await projectResolvedSkills([skill], path.join(alias, 'root', 'target'));
+    expect(await fs.readFile(path.join(projected!.dir, longPath(200)), 'utf8')).toBe('Long.\n');
   });
 });
 
@@ -760,17 +498,17 @@ describe('DaemonConfig.skills schema, Daemon.status().skills, reloadSkills, and 
 
     expect(
       validateDaemonConfig(
-        { ...base, skills: { local: { path: skillDir }, packed: { pack: 'git-workflow' } } },
+        { ...base, skills: { local: { path: skillDir } } },
         { source: 'cli' },
       ),
     ).toEqual({ ok: true, issues: [] });
 
-    const invalidBoth = validateDaemonConfig(
-      { ...base, skills: { bad: { path: skillDir, pack: 'git-workflow' } } },
+    const removedPack = validateDaemonConfig(
+      { ...base, skills: { bad: { pack: 'git-workflow' } } },
       { source: 'cli' },
     );
-    expect(invalidBoth.ok).toBe(false);
-    expect(invalidBoth.issues[0]?.path).toContain('skills.bad');
+    expect(removedPack.ok).toBe(false);
+    expect(removedPack.issues[0]?.path).toContain('skills.bad');
 
     const invalidEmpty = validateDaemonConfig({ ...base, skills: { bad: {} } }, { source: 'cli' });
     expect(invalidEmpty.ok).toBe(false);

@@ -110,7 +110,7 @@ appliesTo:
   1. **状态与 server 准入**：
      - Host（K8 或 `server.tasks.attempt`）已 cancel 或 End → `WIDGET_TASK_INACTIVE`。
      - 索引为 `incomplete`（溢出）或 `unavailable`（重启后无内存索引、未知/已结束、或 `#654` 密封任务）→ `SNAPSHOT_REF_UNAVAILABLE`。
-     - `snapshotRef.server` 属于该 task 的 `exposure: 'search'` toolset → 立即报 `SNAPSHOT_REF_UNAVAILABLE`（改用 `direct` 暴露，重试无效）。
+     - `snapshotRef.server` 属于该 task 的 `exposure: 'search'` toolset → 立即报 `SNAPSHOT_REF_UNAVAILABLE`（改用 `direct` 暴露，重试无效）。（修订注，#3502：`exposure` 设置与 search 暴露已移除，toolset 一律直接暴露，本条与下文的 `search` 分支不再出现。）
      - `snapshotRef.server` 不属于该 task 冻结的 `requiredToolsets` → 立即报 `SNAPSHOT_REF_UNRESOLVED`（不必等待）。
   2. **匹配 `tool_use`**：在索引当前已记录的根级直接 `tool_use` 中筛选同 `{server, tool}` 的条目（仅当 `payloadOmitted` 缺省、`input` 为普通 JSON 对象且与 `snapshotRef.input` 深相等时算「已证明匹配」），按下列顺序判定，且等待前、每次唤醒后与提交前末次同步检查均执行同一顺序：
      - **(a)** 有 `snapshotId` 时，在已证明匹配的调用中，必须恰有一条编号相同，且无输入不确定的候选，否则报 `SNAPSHOT_REF_UNAVAILABLE`。选中后仍执行规则 3。编号只用于选择，不能授予权限。

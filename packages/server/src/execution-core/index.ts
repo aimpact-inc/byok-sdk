@@ -10,8 +10,6 @@ export { DEFAULT_RETRY, frozenInput, isOccurrenceIntentKey, occurrenceIntentKey,
 export type { IntentInput, LedgerIntentInput, Intent, ExecutionTemplate, SealedExecutionTemplate, IntentExecution, SealedAgentExecutionInput, FrozenExecutionInput, RetryPolicy, AgentRoutineDefinition, HostJobRoutineDefinition, HostJobSpec, HostJobRun, HostJobResult, HostJobHandler,
   HostOccurrenceRoutineDefinition, HostOccurrenceRun, RoutineDefinition, Routine, Occurrence, Conclusion, Json } from './model.js';
 
-export { HostMemoryPage, MemoryBlockedError, memoryRevision, EMPTY_MEMORY_REVISION } from './memory.js';
-export type { MemoryApproval, MemoryBinding, MemoryOptions, MemoryContextPack } from './memory.js';
 export { hash, canonical, isSealed, project, time, validateJson } from './model.js';
 export type { LedgerState, IgnoredWakeAudit } from './model.js';
 export { enqueue, agentKey, fifoHeads, queuedExpiry, settle } from './transitions.js';
@@ -23,5 +21,3 @@ export { WAKE_HORIZON_MS, IGNORED_WAKE_AUDIT_LIMIT, parseRoutineWakeKey, routine
   stageVersion, setLifecycle, switchVersion, nextWake, validateRoutineDefinition, occurrenceRun, routineCommands, applyPlan, auditCalendarError,
   scheduleNext } from './routines.js';
 export type { RoutineValidation, RoutineCommands, RoutineCommandOptions } from './routines.js';
-
-export type { MemoryRestoreInput, MemoryRestoreResult, MemoryRestoreFileResult } from './memory-restore.js';

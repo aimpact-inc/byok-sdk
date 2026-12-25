@@ -1,7 +1,7 @@
 # @byok-sdk/cloud-dataplane
 
 The durable data plane for the BYOK SDK's hosted device surface: Postgres
-implementations of **all ten cloud-local store ports and all seven `@byok-sdk/core`
+implementations of **all ten cloud-local store ports and all six `@byok-sdk/core`
 ports**, the R2/S3 object adapter that backs the blob port, and the forward-only
 migration runner that creates the tables they read.
 
@@ -9,7 +9,7 @@ Two store compositions, two maintenance classes and one transaction authority sh
 `CloudStores` bundle (`activity`, `devices`, `pairingCodes`, `nonces`, `dedup`, `tasks`,
 `receipts`, `proofReceipts`, `blobs`, `rateLimiter`); `createPostgresCoreStores`
 supplies the full `CoreStores` bundle (`mailbox`, `board`, `truth`, `presence`,
-`objects`, `quota`, `skillPacks`). Both return every port rather than a subset,
+`objects`, `quota`). Both return every port rather than a subset,
 because the conformance suites certify a composition as a whole — there is no
 partial bundle for them to run. `PostgresCloudCleanup` is the host-only
 operational class and `PostgresTenantErasure` the Node-only destructive operator
@@ -506,9 +506,30 @@ A consequence of per-file transactions: a statement that cannot run inside one
 for readiness/readback checks. It reads the package migration files and the
 existing `byok_schema_migration` ledger, returning exact rows in migration order
 only when every version and checksum matches. Missing rows, unexpected rows,
-checksum drift, and an absent ledger table throw one aggregate
-`MigrationStateMismatchError` with stable `issues` ordering. Verification never
-creates the ledger or applies migrations; `./runtime` does not export it.
+checksum drift, an absent ledger table, and `synchronous_commit = off` throw one
+aggregate `MigrationStateMismatchError` with stable `issues` ordering.
+Verification never creates the ledger or applies migrations; `./runtime` does
+not export it.
+
+With `synchronous_commit = off`, Postgres confirms a commit before it is on
+disk, so a server crash can lose a message the stores already accepted. The
+`synchronous_commit_off` issue carries the `ALTER ROLE` statement that corrects
+it. `on`, `local`, `remote_write` and `remote_apply` pass, and the SDK never sets
+the value itself. **A Host that does not call `verifyMigrations` is not
+checked**: `migrate` and the stores do not read the setting.
+
+The check reads one connection of the pool it is given. Postgres takes the
+default from the login role and the database when a connection opens, so:
+
+- Pass a pool that logs in with the role, database and connection options of the
+  stores. A separate migration role can have a different value.
+- Behind a connection pooler, the value is the one of the pooler's own server
+  connection. A Worker cannot run this check: run it in Node with the role and
+  database of the Hyperdrive origin. Hyperdrive resets a `SET` between
+  transactions, so its connections keep that role's default.
+- The correction applies to new connections only. Restart the Host's pool and
+  the pooler (`cf hyperdrive restart <id>`), then verify again. If the value is
+  still `off` on a new connection, the connection options set it.
 
 ## Pool
 

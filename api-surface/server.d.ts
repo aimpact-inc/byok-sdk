@@ -104,7 +104,6 @@
 //   CompactionResult -> dist/execution-core/ledger.d.ts
 //   Conclusion -> dist/execution-core/model.d.ts
 //   DEFAULT_RETRY -> dist/execution-core/model.d.ts
-//   EMPTY_MEMORY_REVISION -> dist/execution-core/memory.d.ts
 //   ExecutionServer -> dist/execution-core/core.d.ts
 //   ExecutionTemplate -> dist/execution-core/model.d.ts
 //   FrozenExecutionInput -> dist/execution-core/model.d.ts
@@ -123,7 +122,6 @@
 //   HostLedgerRead -> dist/execution-core/ledger.d.ts
 //   HostLedgerReadState -> dist/execution-core/ledger.d.ts
 //   HostLedgerTenantRead -> dist/execution-core/ledger.d.ts
-//   HostMemoryPage -> dist/execution-core/memory.d.ts
 //   HostOccurrenceRoutineDefinition -> dist/execution-core/model.d.ts
 //   HostOccurrenceRun -> dist/execution-core/model.d.ts
 //   HostOptions -> dist/execution-core/core.d.ts
@@ -141,14 +139,6 @@
 //   LedgerIntentInput -> dist/execution-core/model.d.ts
 //   LedgerState -> dist/execution-core/model.d.ts
 //   MIN_TOMBSTONE_RETENTION_MS -> dist/execution-core/ledger.d.ts
-//   MemoryApproval -> dist/execution-core/memory.d.ts
-//   MemoryBinding -> dist/execution-core/memory.d.ts
-//   MemoryBlockedError -> dist/execution-core/memory.d.ts
-//   MemoryContextPack -> dist/execution-core/memory.d.ts
-//   MemoryOptions -> dist/execution-core/memory.d.ts
-//   MemoryRestoreFileResult -> dist/execution-core/memory-restore.d.ts
-//   MemoryRestoreInput -> dist/execution-core/memory-restore.d.ts
-//   MemoryRestoreResult -> dist/execution-core/memory-restore.d.ts
 //   MessageDecision -> dist/execution-core/core.d.ts
 //   MessageTransaction -> dist/execution-core/core.d.ts
 //   NextOccurrence -> dist/execution-core/schedule.d.ts
@@ -186,7 +176,6 @@
 //   hash -> dist/execution-core/canonical.d.ts
 //   isOccurrenceIntentKey -> dist/execution-core/model.d.ts
 //   isSealed -> dist/execution-core/model.d.ts
-//   memoryRevision -> dist/execution-core/memory.d.ts
 //   nextIntervalOccurrence -> dist/execution-core/schedule.d.ts
 //   nextWake -> dist/execution-core/routines.d.ts
 //   occurrenceIntentKey -> dist/execution-core/model.d.ts
@@ -224,7 +213,6 @@ export declare function canonical(value: unknown): string;
 import type { ByokServer } from '../index.js';
 import type { CreateByokServerOptions } from '../types.js';
 import type { DueWake } from '../wakes/types.js';
-import { type HostMemoryPage } from './memory.js';
 import { HostLedger, type ApplicationRows } from './ledger.js';
 import { type HostJobHandler, type HostOccurrenceRun, type Intent, type IntentInput, type Json, type LedgerState, type Routine, type RoutineDefinition, type Terminal } from './model.js';
 import { type NextOccurrence } from './schedule.js';
@@ -269,7 +257,6 @@ export interface HostOptions {
     hostJobExecution?: 'promote' | 'fail';
     executionRoutines?: 'allow' | 'refuse';
     occurrenceHooks?: Readonly<Record<string, OccurrenceHook>>;
-    memory?: HostMemoryPage;
     now?: () => number;
     reconcileMs?: number;
     nextOccurrence?: NextOccurrence;
@@ -290,9 +277,6 @@ export declare class HostExecutionCore {
     private draining?;
     private again;
     private stopped;
-    private stopMemoryUpdates?;
-    private stopMemoryLedgerBinding?;
-    private memoryWaking;
     private eventIterator?;
     private eventPump?;
     private eventsActive;
@@ -350,9 +334,7 @@ export declare class HostExecutionCore {
     private delivered;
     private admits;
     private submit;
-    private assertMemoryDispatchable;
-    private resumeMemory;
-    private memoryFailure;
+    private resumeMemoryBlocked;
     private begin;
     private reconcile;
     private finish;
@@ -367,8 +349,6 @@ export { nextIntervalOccurrence } from './schedule.js';
 export type { NextOccurrence } from './schedule.js';
 export { DEFAULT_RETRY, frozenInput, isOccurrenceIntentKey, occurrenceIntentKey, occurrenceOfIntentKey, taskId, validateRetry } from './model.js';
 export type { IntentInput, LedgerIntentInput, Intent, ExecutionTemplate, SealedExecutionTemplate, IntentExecution, SealedAgentExecutionInput, FrozenExecutionInput, RetryPolicy, AgentRoutineDefinition, HostJobRoutineDefinition, HostJobSpec, HostJobRun, HostJobResult, HostJobHandler, HostOccurrenceRoutineDefinition, HostOccurrenceRun, RoutineDefinition, Routine, Occurrence, Conclusion, Json } from './model.js';
-export { HostMemoryPage, MemoryBlockedError, memoryRevision, EMPTY_MEMORY_REVISION } from './memory.js';
-export type { MemoryApproval, MemoryBinding, MemoryOptions, MemoryContextPack } from './memory.js';
 export { hash, canonical, isSealed, project, time, validateJson } from './model.js';
 export type { LedgerState, IgnoredWakeAudit } from './model.js';
 export { enqueue, agentKey, fifoHeads, queuedExpiry, settle } from './transitions.js';
@@ -378,9 +358,7 @@ export { routineTemplateBinding } from './sealed-routine.js';
 export type { RoutineRef, SealedTaskInput } from './sealed-routine.js';
 export { WAKE_HORIZON_MS, IGNORED_WAKE_AUDIT_LIMIT, parseRoutineWakeKey, routineWakeKey, versionSwitchDue, promoteOccurrence, concludeOccurrence, recordOccurrence, createRoutine, stageVersion, setLifecycle, switchVersion, nextWake, validateRoutineDefinition, occurrenceRun, routineCommands, applyPlan, auditCalendarError, scheduleNext } from './routines.js';
 export type { RoutineValidation, RoutineCommands, RoutineCommandOptions } from './routines.js';
-export type { MemoryRestoreInput, MemoryRestoreResult, MemoryRestoreFileResult } from './memory-restore.js';
 // ==== @byok-sdk/server dist/execution-core/ledger.d.ts ====
-import type { MemoryIntentRow } from './memory.js';
 import { type Json, type LedgerState } from './model.js';
 export interface ProjectionOutboxLimits {
     maxCount?: number;
@@ -426,7 +404,6 @@ export declare class RetiredIntentIdentityError extends Error {
 export interface CompactionOptions {
     acknowledgedIntentKeys: readonly string[];
     acknowledgedOccurrenceKeys?: readonly string[];
-    acknowledgedMemoryIntentIds?: readonly string[];
     now: number;
     tombstoneRetentionMs: number;
 }
@@ -435,8 +412,6 @@ export interface CompactionResult {
     alreadyCompactedIntents: number;
     executions: number;
     occurrences: number;
-    memoryIntents: number;
-    alreadyCompactedMemoryIntents: number;
     expiredTombstones: number;
     beforeBytes: number;
     afterBytes: number;
@@ -455,7 +430,7 @@ export interface LedgerDumpRow {
 export interface LedgerDumpMemoryTombstone {
     intentId: string;
     approval: string;
-    row: MemoryIntentRow;
+    row: Json;
     expiresAt: number;
 }
 export interface LedgerDump {
@@ -480,7 +455,6 @@ export declare class HostLedger {
     private rowStatements?;
     private rows;
     hasTombstone(kind: TombstoneKind, identity: string, now: number): boolean;
-    retiredMemoryIntent(by: 'intent' | 'approval', identity: string, now: number): MemoryIntentRow | undefined;
     compact(options: CompactionOptions): CompactionResult;
     dumpForSwitch(): LedgerDump;
     private readDump;
@@ -516,131 +490,7 @@ export type HostLedgerRead = {
     message: string;
 };
 export declare function readHostLedger(path: string): HostLedgerRead;
-// ==== @byok-sdk/server dist/execution-core/memory-restore.d.ts ====
-import type { MemoryBinding } from './memory.js';
-import { type AgentMemoryExport, type AgentMemoryFile } from '@byok-sdk/protocol/agent-memory';
-export interface MemoryRestoreInput extends MemoryBinding {
-    restoreId: string;
-    files: readonly AgentMemoryFile[];
-    mode: 'initial' | 'overwrite';
-    observed?: AgentMemoryExport;
-    expiresAt: number;
-}
-export interface MemoryRestoreFileResult {
-    path: string;
-    operation: 'replace' | 'delete';
-    intentId?: string;
-    outcome: 'pending' | 'unchanged' | 'applied' | 'conflict' | 'rejected' | 'uncertain';
-}
-export interface MemoryRestoreResult extends MemoryBinding {
-    restoreId: string;
-    status: 'preparing' | 'applying' | 'applied' | 'conflict' | 'rejected' | 'uncertain' | 'cancelled';
-    files: MemoryRestoreFileResult[];
-}
-// support
-export interface MemoryRestoreRow extends MemoryRestoreResult {
-    requestHash: string;
-    request?: MemoryRestoreInput;
-}
-// ==== @byok-sdk/server dist/execution-core/memory.d.ts ====
-import { type AgentMemoryIntentReadback, type AgentMemoryIntentV1, type AgentMemoryProjectionMutation } from '@byok-sdk/protocol';
-import { HostLedger } from './ledger.js';
-import { type MemoryRestoreInput, type MemoryRestoreResult, type MemoryRestoreRow } from './memory-restore.js';
-import type { AgentMemoryExport, AgentMemoryIntentTransport, AgentMemoryProjectionPort } from '@byok-sdk/protocol/agent-memory';
-export declare class MemoryBlockedError extends Error {
-}
-export declare function memoryRevision(text: string): string;
-export declare const EMPTY_MEMORY_REVISION: string;
-// support
-type AgentRef = AgentMemoryIntentV1['agentRef'];
-export interface MemoryBinding {
-    deviceId: string;
-    agentRef: AgentRef;
-}
-export interface MemoryApproval extends MemoryBinding {
-    approvalRef: string;
-    path: string;
-    operation: 'replace' | 'delete';
-    content?: string;
-    baseRevision?: string;
-    expiresAt: number;
-}
-// support
-export interface MemoryIntentRow {
-    deviceId: string;
-    requestHash: string;
-    intent: AgentMemoryIntentV1;
-    expiresAt: number;
-    noticePending: boolean;
-    releasedAt?: string;
-    revoked?: true;
-    readback?: AgentMemoryIntentReadback;
-    restoreId?: string;
-}
-// support
-export interface ResidentProjection {
-    mutation: AgentMemoryProjectionMutation;
-    projectedAt: string;
-    text: string | null;
-    invalidatedByIntent?: string;
-    refreshTaskIds?: string[];
-}
-// support
-export interface MemoryState {
-    restores?: Record<string, MemoryRestoreRow>;
-    intents: Record<string, MemoryIntentRow>;
-    approvals: Record<string, string>;
-    projections: Record<string, ResidentProjection>;
-}
-export interface MemoryContextPack {
-    residentMemory?: {
-        text: string;
-        projectedAt: string;
-        mutationId: string;
-        policyRevision: string;
-    };
-}
-export interface MemoryOptions {
-    exportMemory?(binding: MemoryBinding): Promise<AgentMemoryExport>;
-    now?: () => number;
-    isCurrent(binding: MemoryBinding): boolean;
-    notify(deviceId: string, notice: {
-        intentId: string;
-        agentRef: AgentRef;
-    }): Promise<unknown>;
-    authorizeProjection(deviceId: string, mutation: AgentMemoryProjectionMutation): boolean;
-}
-export declare class HostMemoryPage {
-    readonly ledger: HostLedger;
-    private readonly options;
-    private readonly listeners;
-    onChange(listener: (binding: MemoryBinding) => Promise<void>): () => void;
-    private changed;
-    private readonly restores;
-    private readonly executionLedgers;
-    bindExecutionLedger(ledger: HostLedger): () => void;
-    private assertRestoreLedger;
-    constructor(ledger: HostLedger, options: MemoryOptions);
-    restore(input: MemoryRestoreInput): Promise<MemoryRestoreResult>;
-    restoreResult(binding: MemoryBinding, restoreId: string): MemoryRestoreResult | undefined;
-    cancelRestore(binding: MemoryBinding, restoreId: string): Promise<MemoryRestoreResult>;
-    recoverRestores(): Promise<void>;
-    private now;
-    intent(intentId: string): MemoryIntentRow | undefined;
-    approve(input: MemoryApproval): Promise<MemoryIntentRow>;
-    private prepare;
-    revoke(intentId: string): void;
-    flushNotices(): Promise<void>;
-    refreshExecution(binding: MemoryBinding, taskId: string): void;
-    transport(deviceId: string): AgentMemoryIntentTransport;
-    private identity;
-    private record;
-    projectionPort(deviceId: string): AgentMemoryProjectionPort;
-    assertDispatchable(binding: MemoryBinding): void;
-    contextPack(binding: MemoryBinding): MemoryContextPack;
-}
 // ==== @byok-sdk/server dist/execution-core/model.d.ts ====
-import type { MemoryState } from './memory.js';
 import { canonical, hash } from './canonical.js';
 import type { AgentExecutionInput } from '@byok-sdk/cloud';
 import type { ByokServer } from '../index.js';
@@ -844,7 +694,7 @@ export interface IgnoredWakeAudit {
 export interface LedgerState {
     sequence: number;
     scanSequence: number;
-    memory?: MemoryState;
+    memory?: Record<string, Record<string, Json>>;
     ignoredWakes?: IgnoredWakeAudit[];
     intents: Record<string, Intent>;
     executions: Record<string, Execution>;
@@ -965,7 +815,7 @@ export type { DueWake, WakeRecord, WakeScheduleInput, WakeScheduleResult, WakeCo
 import { type MaintenanceReport } from '@byok-sdk/cloud';
 export type { AgentExecutionInput } from '@byok-sdk/cloud';
 import { Hono } from 'hono';
-import { type AgentExecutionInput, type AgentMemoryIntentNoticeInput, type EnqueuedAgentControl, type EnqueuedOffer, type PairingCodeInfo, type TaskApprovalSnapshot, type TaskAttempt, type TaskTimelineSnapshot } from '@byok-sdk/cloud';
+import { type AgentExecutionInput, type EnqueuedOffer, type PairingCodeInfo, type TaskApprovalSnapshot, type TaskAttempt, type TaskTimelineSnapshot } from '@byok-sdk/cloud';
 import { type InputImageBlobRef, type AgentRef, type AgentMessagePublishPayload, type AgentMessageDispositionPayload } from '@byok-sdk/protocol';
 export { InputImageUploadError } from './input-images.js';
 export { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from './task-assertion.js';
@@ -1014,7 +864,6 @@ export interface ByokServer {
     dispatch(input: DispatchInput): Promise<TaskHandle>;
     requestAgentContentRead(input: AgentContentReadRequest): Promise<void>;
     enqueueAgentHomeProjection(input: AgentHomeProjectionRequest): Promise<AgentHomeProjectionStatusReadback>;
-    enqueueAgentMemoryIntentNotice(deviceId: string, input: AgentMemoryIntentNoticeInput): Promise<EnqueuedAgentControl>;
     readAgentHomeProjection(deviceId: string, agentRef: AgentRef, requestId: string): Promise<AgentHomeProjectionStatusReadback | undefined>;
     awaitAgentHomeProjection(deviceId: string, agentRef: AgentRef, requestId: string, options?: {
         signal?: AbortSignal;

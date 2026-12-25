@@ -17,7 +17,7 @@ export function marketDataToolset(command: string, args: readonly string[]): Pro
     attachment: 'selectable',
     defaultSelected: true,
     allowWithoutAsking: true,
-    config: { exposure: 'direct', mcpServers: {
+    config: { mcpServers: {
       [MARKET_DATA_TOOLSET_ID]: { command, args: [...args, MARKET_DATA_MCP_COMMAND], approveTools: MARKET_TOOL_CATALOG.map(tool => tool.name) },
     } },
   };

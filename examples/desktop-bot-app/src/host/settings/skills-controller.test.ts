@@ -12,9 +12,7 @@ import { SkillsDamagedError, skillsFile, skillsStore, type SkillsFile } from './
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'skills-controller-'));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
-  const dataDir = path.join(root, 'daemon');
-  await mkdir(dataDir);
-  return { root, dataDir, store: skillsStore(skillsFile(root)) };
+  return { root, store: skillsStore(skillsFile(root)) };
 }
 
 async function folder(root: string, id: string): Promise<string> {
@@ -32,9 +30,9 @@ Example instructions.
 
 const noUsers: SkillsUsePolicy = { bots: () => [], active: () => [], openTurns: () => [] };
 
-async function start(store: ReturnType<typeof skillsStore>, dataDir: string, policy = noUsers) {
+async function start(store: ReturnType<typeof skillsStore>, policy = noUsers) {
   const library = await readSkillsLibrary(store, () => false);
-  const registry = new SkillRegistry(library.verified, { dataDir });
+  const registry = new SkillRegistry(library.verified);
   const daemon: SkillsDaemon = {
     status: () => ({ skills: registry.status() }),
     reloadSkills: (skills, revision) => registry.reload(skills, revision),
@@ -45,14 +43,15 @@ async function start(store: ReturnType<typeof skillsStore>, dataDir: string, pol
   return { library, registry, controller, changed };
 }
 
-const pack = { pack: 'uninstalled-pack' };
+/** A source this SDK no longer accepts, as an older library file holds it. */
+const pack = { pack: 'uninstalled-pack' } as unknown as SkillsFile['skills'][string];
 const packed = (count: number): SkillsFile['skills'] =>
   Object.fromEntries(Array.from({ length: count }, (_, i) => [`skill-${i}`, pack]));
 
 describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   it('reserves the Cloudflare CLI skill id before any Host source is registered', async () => {
-    const { root, store, dataDir } = await fixture();
-    const { controller, registry, changed } = await start(store, dataDir);
+    const { root, store } = await fixture();
+    const { controller, registry, changed } = await start(store);
     const id = CLOUDFLARE_CLI_SKILL_ID;
     const skillDir = await folder(root, id);
     const { revision: expectedRevision } = await controller.list();
@@ -65,7 +64,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('loads verified sources, lists broken references and checks Bot selections', async () => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const ready = await folder(root, 'ready');
     const missing = path.join(root, 'missing');
     const saved: SkillsFile = { schemaVersion: 1, skills: { ready: { path: ready }, missing: { path: missing }, pack } };
@@ -77,12 +76,12 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
         { id: 'archive', name: 'Old Writer', archived: true, skills: ['ready'] },
       ],
     };
-    const { library, controller } = await start(store, dataDir, policy);
+    const { library, controller } = await start(store, policy);
     expect(library.saved).toEqual(saved);
     expect(library.verified).toEqual({ ready: { path: ready } });
     expect(library.broken).toMatchObject([
       { id: 'missing', status: 'missing', code: 'path_not_found', message: expect.any(String) },
-      { id: 'pack', status: 'missing', code: 'pack_not_installed', message: expect.any(String) },
+      { id: 'pack', status: 'invalid', code: 'invalid_config', message: expect.any(String) },
     ]);
 
     const view = await controller.list();
@@ -103,9 +102,10 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
     ['over the SDK limit', () => packed(CONFIGURED_SKILLS_MAX_ITEMS + 1)],
     ['an invalid own id', () => ({ ['__proto__']: pack })],
     ['a structurally invalid source', () => ({ invalid: { path: 'relative' } })],
+    ['an entry that is not an object', () => ({ invalid: null as unknown as SkillsFile['skills'][string] })],
   ] as const)('refuses startup and reload with %s and preserves the saved file', async (_label, sources) => {
-    const { store, dataDir } = await fixture();
-    const { controller, registry } = await start(store, dataDir);
+    const { store } = await fixture();
+    const { controller, registry } = await start(store);
     const initial = await controller.list();
     const before = registry.status().revision;
     await store.write({ schemaVersion: 1, skills: sources() });
@@ -118,23 +118,23 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('lists a saved UNC source as invalid and excludes it from the verified library', async () => {
-    const { store, dataDir } = await fixture();
+    const { store } = await fixture();
     const source = { path: '//server.invalid/share' };
     await store.write({ schemaVersion: 1, skills: { remote: source } });
-    const { controller, library } = await start(store, dataDir);
+    const { controller, library } = await start(store);
     expect(library.verified).toEqual({});
     expect((await controller.list()).skills.find(skill => skill.id === 'remote'))
       .toMatchObject({ status: 'invalid', code: 'path_unsafe', source });
   });
 
   it('marks a saved folder with a new unsafe filename invalid and continues to load other skills', async () => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const unsafe = await folder(root, 'unsafe');
     const ready = await folder(root, 'ready');
     const saved = { schemaVersion: 1, skills: { unsafe: { path: unsafe }, ready: { path: ready } } } as const;
     await store.write(saved);
     const policy: SkillsUsePolicy = { ...noUsers, bots: () => [{ id: 'bot', name: 'Bot', archived: false, skills: ['unsafe'] }] };
-    const { controller, registry } = await start(store, dataDir, policy);
+    const { controller, registry } = await start(store, policy);
     await writeFile(path.join(unsafe, 'bad file.md'), 'content');
     const bytes = await readFile(store.file, 'utf8');
     const loaded = await readSkillsLibrary(store, () => false);
@@ -150,13 +150,13 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('updates the revision when saved sources or broken results change without an SDK revision change', async () => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const first = path.join(root, 'first');
     const second = path.join(root, 'second');
     await mkdir(first);
     await mkdir(second);
     await store.write({ schemaVersion: 1, skills: { local: { path: first } } });
-    const { controller, registry } = await start(store, dataDir);
+    const { controller, registry } = await start(store);
     const sdkRevision = registry.status().revision;
     const initial = await controller.list();
     await store.write({ schemaVersion: 1, skills: { local: { path: second } } });
@@ -174,11 +174,11 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('refuses a stale remove when a missing folder becomes invalid without an SDK revision change', async () => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const local = path.join(root, 'local');
     const saved = { schemaVersion: 1, skills: { local: { path: local } } } as const;
     await store.write(saved);
-    const { controller, registry, changed } = await start(store, dataDir);
+    const { controller, registry, changed } = await start(store);
     const before = await controller.list();
     const sdkRevision = registry.status().revision;
     expect(before.skills).toMatchObject([{ id: 'local', status: 'missing', code: 'path_not_found' }]);
@@ -198,7 +198,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('queues reads and selection checks until an add commits and retains entries that go missing', async () => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const prior = await folder(root, 'prior');
     const added = await folder(root, 'added');
     await store.write({ schemaVersion: 1, skills: { prior: { path: prior } } });
@@ -210,7 +210,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
       enterWrite();
       await canWrite;
       await store.write(next);
-    } }, dataDir);
+    } });
     const { revision } = await controller.list();
     await rm(prior, { recursive: true });
     const result = controller.add({ id: 'added', path: added, expectedRevision: revision });
@@ -232,10 +232,10 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
     { id: 'overflow', count: CONFIGURED_SKILLS_MAX_ITEMS, code: 'skill_library_full' },
     { id: 'skill-0', count: 1, code: 'skill_already_saved' },
   ])('refuses add with $code before writing the file', async ({ id, count, code }) => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const saved = { schemaVersion: 1, skills: packed(count) } as const;
     await store.write(saved);
-    const { controller, registry } = await start(store, dataDir);
+    const { controller, registry } = await start(store);
     const initial = await controller.list();
     const sdkRevision = registry.status().revision;
     await expect(controller.add({ id, path: path.join(root, 'absent'), expectedRevision: initial.revision }))
@@ -246,11 +246,11 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('locates a missing folder for a skill a Bot uses, and refuses a folder that does not verify or an id not saved (#2704)', async () => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const moved = path.join(root, 'old-place');
     await store.write({ schemaVersion: 1, skills: { local: { path: moved } } });
     const policy: SkillsUsePolicy = { ...noUsers, bots: () => [{ id: 'writer', name: 'Writer', archived: false, skills: ['local'] }] };
-    const { controller, changed } = await start(store, dataDir, policy);
+    const { controller, changed } = await start(store, policy);
     const before = await controller.list();
     expect(before.skills).toMatchObject([{ id: 'local', status: 'missing', usedByBots: [{ id: 'writer' }] }]);
 
@@ -272,8 +272,8 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('refuses adding a UNC path before saving it', async () => {
-    const { store, dataDir } = await fixture();
-    const { controller } = await start(store, dataDir);
+    const { store } = await fixture();
+    const { controller } = await start(store);
     const { revision } = await controller.list();
     await expect(controller.add({ id: 'remote', path: '\\\\server.invalid\\share', expectedRevision: revision }))
       .resolves.toMatchObject({ ok: false, code: 'path_unsafe' });
@@ -281,9 +281,9 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('returns the registry refusal if the added skill changes before the daemon reloads it', async () => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const dir = await folder(root, 'local');
-    const { controller, registry, changed } = await start(store, dataDir);
+    const { controller, registry, changed } = await start(store);
     const before = await controller.list();
     const sdkRevision = registry.status().revision;
     const reload = registry.reload.bind(registry);
@@ -301,10 +301,10 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('refuses stale revisions for both edits and selection checks', async () => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const ready = await folder(root, 'ready');
     await store.write({ schemaVersion: 1, skills: { ready: { path: ready } } });
-    const { controller, registry } = await start(store, dataDir);
+    const { controller, registry } = await start(store);
     const initial = await controller.list();
     const initialSdkRevision = registry.status().revision;
     await writeFile(path.join(ready, 'notes.md'), 'new content');
@@ -317,7 +317,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('refuses removal for live Bots and active intents, then removes an unused reference without touching its folder', async () => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const local = await folder(root, 'local');
     await store.write({ schemaVersion: 1, skills: { local: { path: local } } });
     const bots = [
@@ -325,7 +325,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
       { id: 'old', name: 'Reviewer', archived: true, skills: ['local'] },
     ];
     const active = [{ botId: 'old', skills: ['local'] }];
-    const { controller } = await start(store, dataDir, { bots: () => bots, active: () => active, openTurns: () => active });
+    const { controller } = await start(store, { bots: () => bots, active: () => active, openTurns: () => active });
     const { revision } = await controller.list();
     await expect(controller.remove({ id: 'unknown', expectedRevision: revision }))
       .resolves.toMatchObject({ ok: false, code: 'skill_not_saved' });
@@ -345,10 +345,10 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it('refuses reload that drops a saved id still used by a Bot and accepts the unchanged file once unused', async () => {
-    const { store, dataDir } = await fixture();
+    const { store } = await fixture();
     await store.write({ schemaVersion: 1, skills: { pack } });
     const bots = [{ id: 'bot', name: 'Writer', archived: false, skills: ['pack'] }];
-    const { controller } = await start(store, dataDir, { ...noUsers, bots: () => bots });
+    const { controller } = await start(store, { ...noUsers, bots: () => bots });
     const initial = await controller.list();
     const edited = '{ "schemaVersion": 1, "skills": {} }\n';
     await writeFile(store.file, edited);
@@ -360,7 +360,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
   });
 
   it.each([false, true])('keeps the committed state when write fails with rollback failure = %s', async rollbackFails => {
-    const { root, store, dataDir } = await fixture();
+    const { root, store } = await fixture();
     const prior = await folder(root, 'prior');
     const added = await folder(root, 'added');
     const saved = { schemaVersion: 1, skills: { prior: { path: prior } } } as const;
@@ -369,7 +369,7 @@ describe.runIf(process.env.CI === 'true')('Host skills controller', () => {
     const { controller, registry } = await start({ ...store, async write() {
       if (rollbackFails) await rm(prior, { recursive: true });
       throw writeError;
-    } }, dataDir);
+    } });
     const initial = await controller.list();
     const result = controller.add({ id: 'added', path: added, expectedRevision: initial.revision });
     if (rollbackFails) {

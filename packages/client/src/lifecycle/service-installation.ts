@@ -3,12 +3,11 @@ import type { StoreCompatibilityVerdict } from '@byok-sdk/core';
 import { createManagedServiceLifecycle, type CreateServiceLifecycleOptions } from './create-service-lifecycle.js';
 import type { ManagedServiceLifecycle } from './managed-lifecycle.js';
 import { type ServicePayloadManifest } from '../service-payload-manifest.js';
-import { readInstallPointer } from '../util/service-installation-record.js';
 import type { ServiceDefinition, ServiceInstallOptions, ServiceLifecycle, ServiceProgram } from './service-types.js';
 import { releaseStoreLeasesForUninstallWith } from './service-installation-errors.js';
 import { createServiceInstallationOperations } from './service-installation-operations.js';
 import { readPayload } from './service-installation-payload.js';
-import { readUpgradeReceipt, runsFromCurrent } from './service-installation-receipt.js';
+import { runsFromCurrent } from './service-installation-receipt.js';
 
 /**
  * One store the candidate's precheck reports (#1328): an SDK `LocalStoreId`
@@ -47,7 +46,7 @@ export interface ServiceDaemonStore {
 /**
  * What an installation is told to do (#1097). `program` and `precheck`
  * receive a version directory: `program` gets `<installRoot>/current`, so the
- * unit and launcher never change across upgrades; `precheck` gets the staged
+ * unit and launcher never change across versions; `precheck` gets the staged
  * candidate's own directory.
  */
 export interface ServiceInstallationOptions {
@@ -94,7 +93,7 @@ export interface ServiceInstallationOptions {
   healthTimeoutMs?: number;
   /**
    * Every daemon store the service process owns, leased on a first install
-   * and read after stopping the service on upgrade, rollback and recover.
+   * and when recover() restores stores.
    */
   daemonStores?(): Promise<readonly ServiceDaemonStore[]>;
   /** How long a stop may take to leave every daemon store quiescent, shared by all of them. Default 30000. */
@@ -109,7 +108,9 @@ export interface ServiceInstallationOptions {
 }
 
 /**
- * The upgrade receipt a Host UI reads (`upgrade-receipt.json`, version 2, #2011).
+ * The receipt a Host UI reads (`upgrade-receipt.json`, version 2, #2011). A
+ * same-id reinstall journals a `repair` in it; every other receipt is one an
+ * upgrade or rollback by SDK 0.57 or older left, or what recover() made of it.
  */
 export interface ServiceUpgradeReceipt {
   format: 'byok-service-upgrade-receipt';
@@ -119,7 +120,7 @@ export interface ServiceUpgradeReceipt {
   kind?: 'upgrade' | 'rollback' | 'repair';
   from: string;
   to: string;
-  /** Where `previous` pointed before this upgrade; a restore of `from` puts it back, so an earlier upgrade can still be rolled back. */
+  /** Where `previous` pointed before this upgrade; a restore of `from` puts it back. */
   previous?: string;
   at: string;
   code?: ServiceInstallationErrorCode;
@@ -127,15 +128,13 @@ export interface ServiceUpgradeReceipt {
 }
 
 /**
- * Every mutation (install, upgrade, rollback, recover, uninstall) first
- * passes the lifecycle's owner check and holds the install-root gate.
+ * Every mutation (install, recover, uninstall) first passes the
+ * lifecycle's owner check and holds the install-root gate.
  */
 export interface ServiceInstallation {
   /** The service lifecycle whose program runs `<installRoot>/current`. */
   readonly lifecycle: ServiceLifecycle;
   install(payloadDir: string, opts?: ServiceInstallOptions): Promise<void>;
-  upgrade(payloadDir: string): Promise<ServiceUpgradeReceipt>;
-  rollback(): Promise<ServiceUpgradeReceipt>;
   recover(): Promise<ServiceUpgradeReceipt | undefined>;
   uninstall(): Promise<ServiceUninstallResult>;
   /** The last receipt, or `undefined`. */
@@ -145,11 +144,9 @@ export interface ServiceInstallation {
 }
 
 const ERROR_MESSAGES = {
-  installation_absent: 'No version is installed under this install root. Install a payload first.',
-  installation_exists: 'A version is already installed under this install root. Upgrade it instead.',
+  installation_exists: 'Another version is installed under this install root. Nothing was changed. To replace it, run uninstall() (CLI: byok-agent uninstall), then install this payload: the stores and the pairing stay, the installed version and its snapshots are removed.',
   payload_invalid: 'The payload manifest is missing, malformed, or does not match the payload files.',
   payload_name_collision: 'Two payload paths differ only in letter case or Unicode normalization, so a volume that ignores either stores them as one. Nothing was changed; rename one of',
-  version_current: 'The payload is the version already running.',
   version_conflict: 'A different payload with the same version id is already staged.',
   upgrade_pending: 'An earlier upgrade, rollback or install was interrupted or left its stores unrestored. Run recover() (CLI: byok-agent upgrade recover) first.',
   store_preparation_failed: 'Store preparation failed with an error of its own (the cause). Nothing was switched; the stores are as before.',
@@ -165,14 +162,13 @@ const ERROR_MESSAGES = {
   install_health_check_failed: 'The service failed to install, activate or pass its health check; the installation was removed.',
   health_check_failed: 'The new version failed its health check; the previous version and its store snapshot were restored.',
   rollback_unhealthy: 'The previous version was restored but failed its health check too.',
-  no_rollback: 'There is no previous version with a store snapshot to roll back to.',
   install_snapshot_leftover: 'An install snapshot from an earlier call remains under snapshots/ and may hold the only copy of the stores. Nothing was installed or started; compare its snapshot.json with the stores, remove it, then retry.',
   receipt_upgrade_required: 'Pending SDK 0.42 receipt: run recover() with SDK 0.42 first.',
-  snapshot_upgrade_required: 'A snapshot SDK 0.42 took would be restored. Nothing was changed; with SDK 0.42, finish or abandon that upgrade (recover() or rollback()), then upgrade with this version.',
+  snapshot_upgrade_required: 'A snapshot SDK 0.42 took would be restored. Nothing was changed; with SDK 0.42, finish or abandon that upgrade (recover() or rollback()), then retry with this version.',
   receipt_state_inconsistent: 'The receipt does not match the version pointers. Nothing was changed.',
-  switch_unhealthy: 'The new version stays current but is unhealthy. Call rollback(), or keep it.',
+  switch_unhealthy: 'The new version stays current but is unhealthy. Its stores and the snapshot taken before it are kept; uninstall() removes that snapshot.',
   repair_interrupted: 'A same-version reinstall was interrupted. Run install() again.',
-  service_program_not_current: 'The service unit must be the one this SDK writes, running from <installRoot>/current. Reinstall the payload installed now (install() with the current version id) to rewrite the unit, then retry.',
+  service_program_not_current: 'The service program must run from <installRoot>/current: its command or an argument must lie under that directory.',
   install_root_foreign_owner: 'The install root belongs to another user. Nothing was changed; run the operation as that user or choose an install root this user owns.',
   install_root_ancestor_unsafe: 'Another user could replace the install root. Nothing was changed; move it, or fix the owner or mode of',
   snapshots_symlinked: 'A path under the install root\'s snapshots/ is a symbolic link. Nothing changed; replace the link, then retry.',
@@ -203,23 +199,6 @@ export class ServiceInstallationError extends Error {
   constructor(readonly code: ServiceInstallationErrorCode, readonly stores?: readonly ServiceStoreVerdict[], options?: ErrorOptions) {
     super(ERROR_MESSAGES[code], options);
     this.name = 'ServiceInstallationError';
-  }
-}
-
-/**
- * @internal The running version and the last receipt of an install root,
- * read from disk only: no service definition, unit or service manager is
- * involved, so a status read needs none of their inputs (WinSW paths).
- */
-export async function readServiceInstallationState(installRoot: string): Promise<{ current: string | undefined; receipt: ServiceUpgradeReceipt | undefined; receiptError?: 'receipt_upgrade_required' }> {
-  const root = path.resolve(installRoot);
-  const current = await readInstallPointer(root, 'current');
-  try {
-    return { current, receipt: await readUpgradeReceipt(root, ServiceInstallationError) };
-  } catch (error) {
-    // A version 1 receipt is reported, never read or rewritten here (#2011).
-    if (error instanceof ServiceInstallationError && error.code === 'receipt_upgrade_required') return { current, receipt: undefined, receiptError: error.code };
-    throw error;
   }
 }
 

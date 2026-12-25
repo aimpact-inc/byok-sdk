@@ -63,7 +63,7 @@ describe('generated DaemonConfig schema (#1094)', () => {
     expect(manifest.files).toContain('daemon-config.schema.json');
     expect(schema['x-byok-schemaVersion']).toBe(DAEMON_CONFIG_SCHEMA_VERSION);
     expect(schema.required).toEqual(['productName', 'productId', 'serverUrl']);
-    for (const field of ['machineId', 'providerProvisioning', 'agentMemoryIntents', 'inputPreparation']) {
+    for (const field of ['machineId', 'inputPreparation']) {
       expect(schema.properties[field]).toMatchObject({ 'x-byok-surface': 'embedded-only', not: {} });
     }
     // One policy document for a config file and an embedded Host alike.
@@ -85,10 +85,7 @@ describe('generated DaemonConfig schema (#1094)', () => {
     expect(schema.properties.agentHome.properties.projection).toMatchObject({ 'x-byok-surface': 'embedded-only' });
     expect(schema.properties.localAgentRelease).toMatchObject({ 'x-byok-surface': 'distribution-owned', not: {} });
     expect(schema.properties.codexSandbox).toMatchObject({ enum: ['danger-full-access', 'inherit', 'read-only', 'workspace-write'] });
-    expect(schema.properties.mcpToolsets.additionalProperties).toMatchObject({
-      required: ['mcpServers'],
-      properties: { exposure: { enum: ['direct', 'search'] } },
-    });
+    expect(schema.properties.mcpToolsets.additionalProperties).toMatchObject({ required: ['mcpServers'], additionalProperties: false });
     // Closed like the validator: every object without an index signature refuses other keys.
     expect(schema.additionalProperties).toBe(false);
     expect(schema.properties.agentHome.additionalProperties).toBe(false);
@@ -140,14 +137,11 @@ describe('validateDaemonConfig', () => {
     expect(embedded).toEqual({ ok: true, issues: [] });
   });
 
-  it('loads search exposure from a config file and rejects unknown exposure values', async () => {
-    const config = (exposure: string) => ({
+  it.each(['direct', 'search'])('rejects a config file whose toolset sets exposure to %s', async (exposure) => {
+    const file = await writeConfig({
       ...base, mcpToolsets: { docs: { exposure, mcpServers: { srv: { command: process.execPath } } } },
     });
-    const accepted = loadConfig(await writeConfig(config('search')));
-    expect(accepted.mcpToolsets?.docs?.exposure).toBe('search');
-    const invalid = await writeConfig(config('auto'));
-    expect(() => loadConfig(invalid)).toThrow(/mcpToolsets\.docs\.exposure/);
+    expect(() => loadConfig(file)).toThrow(/mcpToolsets\.docs\.exposure/);
   });
 
   it('accepts a declared property named like a schema annotation', () => {

@@ -2,7 +2,6 @@ import { homedir } from 'node:os';
 import { lstatSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 import type { AgentRef } from './agent-home.js';
-import type { McpHubGateAuthority } from './mcp/hub-authorization.js';
 
 /**
  * The only product tool-authorization modes, chosen by the local Host per task
@@ -635,7 +634,6 @@ export interface CancellableToolAuthorizationGate extends ToolAuthorizationGate 
  * through a bundler, and the brand carries the one list both sides need.
  */
 const FILE_SCOPE_GATE_MARKER = Symbol.for('byok.tool-authorization.file-scope-tools');
-const HUB_GATE_MARKER = Symbol.for('byok.tool-authorization.mcp-hub');
 
 function scopedFileToolNames(gate: ToolAuthorizationGate): readonly string[] | undefined {
   const value = (gate.authorize as unknown as Record<symbol, unknown>)[FILE_SCOPE_GATE_MARKER];
@@ -756,38 +754,25 @@ export function createAutoToolAuthorizationGate(input: {
         signal?.throwIfAborted();
         // A runtime label is not an MCP authority. Only an exact admitted mapping
         // may attach identity to a gate request, even if the request supplies one.
-        // Resolve runtime identity when a selector or an installed hub needs it.
+        // Resolve runtime identity only when a selector needs it.
         const { mcp: _untrustedMcp, ...nativeCall } = rawCall;
         call = nativeCall;
-        const boundHub = (gate.authorize as typeof gate.authorize & { [HUB_GATE_MARKER]?: McpHubGateAuthority })[HUB_GATE_MARKER];
-        const hub = boundHub?.outerToolName === nativeCall.toolName ? boundHub : undefined;
         let mcp: ToolCall['mcp'] | 'expired';
         if (resolveMcpIdentity === undefined) mcp = input.mcpIdentities?.get(nativeCall.toolName);
-        else if (needsMcpIdentity || hub !== undefined) mcp = await Promise.race([resolveMcpIdentity(), expired]);
-        const identityUnavailable = (): ToolAuthorizationVerdict => finish({
-          decision: 'deny', code: 'tool_authorization_unavailable', reason: 'trusted MCP tool identity is unavailable',
-        });
+        else if (needsMcpIdentity) mcp = await Promise.race([resolveMcpIdentity(), expired]);
         const timedOut = (): ToolAuthorizationVerdict => {
           withdraw.abort();
           return finish({ decision: 'deny', code: 'tool_authorization_unavailable', reason: `tool authorization timed out after ${input.timeoutMs}ms` });
         };
         const allow = (): ToolAuthorizationVerdict => {
           signal?.throwIfAborted();
-          return hub !== undefined && !hub.isActive() ? identityUnavailable() : finish({ decision: 'allow' });
+          return finish({ decision: 'allow' });
         };
         if (mcp === 'expired') return timedOut();
-        if (hub !== undefined) {
-          const inner = await Promise.race([hub.resolve(nativeCall, mcp), expired]);
-          if (inner === 'expired') return timedOut();
-          if (inner === undefined) return identityUnavailable();
-          // Installed hubs decide the exact call at dispatch. Native hooks
-          // still authenticate the outer identity and validate the binding.
-          if (hub.dispatch !== undefined && !hub.dispatch.calls.has(rawCall)) return allow();
-          call = inner;
-        } else {
-          if (needsMcpIdentity && nativeCall.toolName.startsWith('mcp__') && mcp === undefined) return identityUnavailable();
-          if (mcp !== undefined) call = { ...nativeCall, mcp };
-        }
+        if (needsMcpIdentity && nativeCall.toolName.startsWith('mcp__') && mcp === undefined) return finish({
+          decision: 'deny', code: 'tool_authorization_unavailable', reason: 'trusted MCP tool identity is unavailable',
+        });
+        if (mcp !== undefined) call = { ...nativeCall, mcp };
         // A task-scoped gateway owns the decision for these exact tools.
         if (call.mcp !== undefined && input.mediatedMcpServers?.has(call.mcp.server)) return allow();
         risk = classifyToolCall(call, input.workspace, input.home, rules, { platform: input.platform });
@@ -805,9 +790,6 @@ export function createAutoToolAuthorizationGate(input: {
         if (risk.level === 'normal') return allow();
         if (onAsk === 'refuse') return finish({
           decision: 'deny', code: 'tool_authorization_denied', reason: NON_INTERACTIVE_REFUSAL,
-        });
-        if (hub?.dispatch?.canRequestApproval() === false) return finish({
-          decision: 'deny', code: 'tool_authorization_unavailable', reason: 'tool approval is unavailable during runtime startup',
         });
         const summary = call.toolName === 'subagent_launch'
           ? describeWorkflowChildLaunch(call, risk, workflowChildLaunchEffects(call, input.workspace, input.home ?? homedir(), rules, { platform: input.platform }))

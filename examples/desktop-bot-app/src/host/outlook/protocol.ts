@@ -64,7 +64,6 @@ export interface OutlookServerCommand {
 /** Reserved toolset definition. The daemon appends the task context path after `serverUrl` because of `taskContext`. */
 export function outlookToolset({ command, args }: OutlookServerCommand, serverUrl: string): HostReservedToolsetConfig {
   return {
-    exposure: 'direct',
     mcpServers: {
       [OUTLOOK_TOOLSET_ID]: { command, args: [...args, serverUrl], taskContext: true, approveTools: Object.keys(OUTLOOK_TOOL_ROUTES) },
     },

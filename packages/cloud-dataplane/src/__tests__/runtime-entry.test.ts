@@ -51,7 +51,6 @@ const ONLINE_EXPORTS = [
   'PostgresTaskAttemptStore',
   'PostgresTaskSteerRefusalStore',
   'PostgresTaskCancellationStore',
-  'PostgresAgentMemoryProjectionStore',
   'PostgresTaskRedactionStore',
   'PostgresE2eeMemberStore',
   'DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES',
@@ -81,7 +80,6 @@ const ONLINE_EXPORTS = [
   'PostgresObjectStore',
   'PostgresPresenceStore',
   'PostgresQuotaStore',
-  'PostgresSkillPackStore',
   'PostgresTruthStore',
   'createPostgresCoreStores',
   // truth

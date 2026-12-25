@@ -655,8 +655,8 @@ const toolResult = (ref: SnapshotRef, output: unknown): ResultObservation =>
 const structured = (structuredContent: unknown) => ({ content: [], structuredContent });
 const textContent = (text: string) => ({ type: 'text', text });
 
-function observations(entries: readonly Observation[], exposure: 'direct' | 'search' = 'direct'): Observations {
-  return { status: 'active', revision: entries.length, toolsetServers: { findata: { exposure, toolsetId: 'findata' } }, entries };
+function observations(entries: readonly Observation[]): Observations {
+  return { status: 'active', revision: entries.length, toolsetServers: { findata: { toolsetId: 'findata' } }, entries };
 }
 
 const earlierTask = hostFixture('called only in an earlier task');
@@ -676,7 +676,6 @@ describe('finance observation resolution', () => {
   const cases = [
     ['overflow', { status: 'incomplete' }, overflow.error, overflow.args.snapshotRef],
     ['unavailable index', { status: 'unavailable' }, 'SNAPSHOT_REF_UNAVAILABLE'],
-    ['search exposure', observations([], 'search'), 'SNAPSHOT_REF_UNAVAILABLE'],
     ['server outside frozen toolsets', observations([]), 'SNAPSHOT_REF_UNRESOLVED', { ...priceRef, server: 'other' }],
     ['same arguments with an uncertain candidate', observations([omittedUse, priceUse, toolUse(priceRef, 'another-call')]), duplicate.error, duplicate.args.snapshotRef],
     ['omitted input despite a proven match', observations([priceUse, priceResult, omittedUse]), 'SNAPSHOT_REF_UNAVAILABLE'],
@@ -843,7 +842,7 @@ describe('render_widget with task observations', () => {
     indexes.set(taskId, observations([toolUse(echo), toolResult(echo, structured(price.payload))]));
     expect(await render({ ...price.args, snapshotRef: echo })).toMatchObject({ ok: false, failure: { error: 'SNAPSHOT_REF_UNAVAILABLE' } });
     indexes.set(taskId, { status: 'active', revision: 2, entries: [priceUse, priceResult],
-      toolsetServers: { findata: { exposure: 'direct', toolsetId: 'other' } } });
+      toolsetServers: { findata: { toolsetId: 'other' } } });
     expect(await render(price.args)).toMatchObject({ ok: false, failure: { error: 'SNAPSHOT_REF_UNAVAILABLE' } });
     expect(store.widgets(WRITER.id)).toHaveLength(0);
   });
@@ -945,7 +944,7 @@ describe('render_widget with task observations', () => {
     const { revision } = await handlers['settings.toolsets'](undefined);
     const saved = await host.toolsets.saveToolset({
       id: 'findata', expectedRevision: revision,
-      config: { exposure: 'direct', mcpServers: { [snapshotRef.server]: { command: process.execPath } } },
+      config: { mcpServers: { [snapshotRef.server]: { command: process.execPath } } },
     });
     if (!saved.ok) throw new Error(saved.message);
     await first.session.finish({}, true, 'Done');
@@ -1149,7 +1148,6 @@ it('treats any parse error as a bad envelope, and the late route answers at once
 
 it('declares exactly the context and the four tool grants', () => {
   expect(widgetToolset({ command: '/host', args: ['entry'] }, 'http://127.0.0.1:1')).toEqual({
-    exposure: 'direct',
     mcpServers: {
       'byok-desktop-widgets': { command: '/host', args: ['entry', 'http://127.0.0.1:1'], taskContext: true, approveTools: ['render_widget', 'compose_report', 'patch_report', 'read_report'] },
     },

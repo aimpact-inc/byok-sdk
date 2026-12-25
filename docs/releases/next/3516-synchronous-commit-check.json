@@ -1,0 +1,11 @@
+[
+  {
+    "id": "verify-migrations-synchronous-commit",
+    "impact": "breaking",
+    "summary": "@byok-sdk/cloud-dataplane verifyMigrations also fails when synchronous_commit is off on the connection it reads: MigrationStateMismatchError carries the new MigrationStateIssue kind synchronous_commit_off, whose correction is the ALTER ROLE statement to run. Run it, reopen the pools, and handle the new kind in an exhaustive switch.",
+    "migration": "docs/releases/next/3516-synchronous-commit-check.md#verifymigrations-refuses-synchronous_commit--off",
+    "items": [
+      "export:@byok-sdk/cloud-dataplane#MigrationStateIssue"
+    ]
+  }
+]

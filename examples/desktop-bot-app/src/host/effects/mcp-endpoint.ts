@@ -13,7 +13,6 @@ export function effectsReservedToolsets(runner: RunnerCommand, serverUrl: string
   const entry = (kind: EffectKind): HostReservedToolsetConfig => {
     const serverName = kind === 'browser' ? BROWSER_TOOLSET_ID : DESKTOP_TOOLSET_ID;
     return {
-      exposure: 'direct',
       mcpServers: {
         [serverName]: {
           command: runner.command,

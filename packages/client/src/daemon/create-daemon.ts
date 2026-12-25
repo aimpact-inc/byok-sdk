@@ -63,15 +63,9 @@ import {
 import { type AgentEgressReliableAppendResult } from './agent-egress-controller.js';
 import { type AgentEgressStatus } from './agent-egress-policy.js';
 import type { AgentReliableEgressRecord } from './agent-egress-spool.js';
-import {
-  type ProviderProvisioningHandler,
-} from './provider-provisioning.js';
 import { exportAgentMemoryHome, type AgentMemoryExportOptions } from './agent-memory-export.js';
 import { type SdkHelperHostConfig } from '../sdk-reserved-helper-host.js';
 import { assertRuntimeEnvironmentPolicies, buildRuntimeAdapters, type DaemonRuntimesConfig } from '../adapters/runtime-adapters.js';
-import {
-  type AgentMemoryHostedProjection,
-} from './agent-memory.js';
 import {
   type AgentContentReadRoot,
 } from './agent-content-read.js';
@@ -88,7 +82,7 @@ import type { ToolAuthorizationPolicy } from '../tool-authorization.js';
 import { describeEffectiveDaemonConfig, type DaemonEffectiveConfig } from './config-schema/effective.js';
 import { DaemonConfigInvalidError } from '../daemon-config-invalid-error.js';
 import { toolAuthorizationIssues } from './config-schema/static-tool-authorization.js';
-import type { AgentMemoryExport, AgentMemoryIntentTransport } from '@byok-sdk/protocol/agent-memory';
+import type { AgentMemoryExport } from '@byok-sdk/protocol/agent-memory';
 
 /**
  * Optional white-label product display info — purely opaque passthrough
@@ -215,11 +209,9 @@ export interface DaemonConfig {
   };
   /** Task memory MCP admission. Absent/auto preserves platform-based admission; off disables both ordinary and prepared memory tools,
    * and drops the Agent memory guidance from Agent task instructions. `status().agentMemoryMcp` reports the effective admission.
-   * This does not disable explicit hosted projection/intent transports, and is not a filesystem sandbox. */
+   * This is not a filesystem sandbox. */
   agentMemoryMcp?: 'auto' | 'off';
-  /** Optional, one-way hosted projection. Without all guards it has zero network activity. */
-  agentMemory?: AgentMemoryHostedProjection;
-  /** Explicit raw local Host export opt-in. No control/wire endpoint, upload, or projection callback. Requires agentHome and the admitted Linux, macOS or Windows x64 memory backend. */
+  /** Explicit raw local Host export opt-in. No control/wire endpoint or upload. Requires agentHome and the admitted Linux, macOS or Windows x64 memory backend. */
   agentMemoryExport?: true;
   /** Absolute directory copied by copyAgentMemoryHelperAssets. Only SDK release assets are admitted; not a helper executable or digest override. */
   agentMemoryHelperAssetRoot?: string;
@@ -380,8 +372,7 @@ export interface DaemonConfig {
    * Device-local registry behind wire-level `requiredToolsets` ids. Only
    * logical ids cross the SaaS wire; MCP executable definitions stay here.
    * Toolsets define local stdio servers or embedded Host connections.
-   * Connections require direct exposure and an ordinary task gateway.
-   * Search exposure requires a qualified runtime and an ordinary offer.
+   * Connections require an ordinary task gateway.
    */
   mcpToolsets?: Record<string, McpToolsetConfig>;
   /** Embedded Host lookup for locally approved toolset connections. Never supplied by the task or CLI. */
@@ -400,10 +391,9 @@ export interface DaemonConfig {
   readerToolsetDefaults?: readonly string[];
   /**
    * Device-local skill registry behind wire-level `requiredSkills` ids. Only
-   * logical ids cross the SaaS wire; local paths, installed pack names, and
-   * skill file bytes stay on the device. Each entry is `{ path }` (an absolute
-   * `SKILL.md` file or skill directory) or `{ pack }` (an installed skill pack
-   * name pinned to its locked content hash).
+   * logical ids cross the SaaS wire; local paths and skill file bytes
+   * stay on the device. Each entry is `{ path }`: an absolute `SKILL.md` file or
+   * skill directory.
    */
   skills?: Record<string, SkillSource>;
   /**
@@ -537,37 +527,6 @@ export interface DaemonConfig {
    * believes a limit is in force.
    */
   inputPreparation?: InputPreparationDaemonConfig;
-  /**
-   * Host consumer for the task-free `provider.provisioning.available` notice
-   * (sealed provider provisioning). See {@link ProviderProvisioningHandler}.
-   *
-   * OFF by default, and the `provider-provisioning.v1` capability is advertised
-   * only while a handler is present, so a Host never enqueues a notice this
-   * daemon cannot consume. A notice that arrives anyway (a stale row, or a
-   * sender that ignored the capability) is NOT acknowledged: the daemon throws,
-   * the mailbox row is retained and the cursor stays behind it.
-   *
-   * The handler receives only `{ requestId }` and resolves with the Host's
-   * durable terminal readback; the cursor advances only after that readback
-   * validates against this tenant, device and request.
-   */
-  providerProvisioning?: ProviderProvisioningHandler;
-  /**
-   * Host transport for the task-free `agent.memory.intent.available` notice
-   * (Host-approved Agent memory intents). See {@link AgentMemoryIntentTransport}.
-   *
-   * OFF by default. The `agent-memory-intent.v1` capability is advertised only
-   * while this transport is present AND `agentHome` is configured AND the
-   * secure memory filesystem is available AND that backend's ledger write is
-   * a proven durable barrier (temp sync, rename, directory sync). Linux uses
-   * native descriptors. macOS uses the verified SDK helper after a strict
-   * full-sync volume probe. Windows does not advertise: its helper has no
-   * OS-crash or power-loss proof. A notice that arrives without the capability is NOT
-   * acknowledged: it fails `transport_unconfigured` or
-   * `filesystem_unavailable` before any fetch. There is no control-socket
-   * method for intents; the only entry is the mailbox notice.
-   */
-  agentMemoryIntents?: AgentMemoryIntentTransport;
 }
 
 /**
@@ -1053,7 +1012,6 @@ function buildDaemon(
   const retentionRegistry = createRetentionRegistry({
     storeDir, scratch: scratchRoot, config: storageConfig, clock: retentionClock,
     journal: () => daemonState.journal, identity: () => daemonState.retentionIdentity, preparation: () => daemonState.inputPreparationService,
-    pinnedSkillPackDirs: () => skillRegistry.pinnedPackDirectories(),
     ...(agentHomeManager === undefined ? {} : { home: agentHomeManager }),
     ...(agentSessionHandoffs === undefined ? {} : { handoffs: agentSessionHandoffs }),
     ...(piByokLauncher === undefined ? {} : { piSessionDir: piByokLauncher.sessionDir }),

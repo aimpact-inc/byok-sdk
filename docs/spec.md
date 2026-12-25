@@ -153,110 +153,46 @@ never enter TruthStore, protocol, cloud provider clients, or status output. A
 failed profile write restores a secret changed by that same configure call or
 surfaces an explicit rollback failure. The standalone Pi custody launcher
 continues to use an explicitly selected, read-only SQLite profile database.
-Keys adds no network listener, and dispatch does not depend on keys. Remote
-secret provisioning exists only in the sealed, device-pulled form below; there
-is no other remote path that writes a provider secret.
+Keys adds no network listener, and dispatch does not depend on keys. A provider
+key reaches a device only from the user of that device; there is no remote path
+that writes a provider secret.
 
-## Sealed remote provider provisioning
+## Provider key custody
 
-A provider API key may be entered in a host's web UI. The browser seals it
-end-to-end to the target device's sealing public key; the host's API, control
-plane, database and logs handle only ciphertext, which is deleted when the
-device confirms or its TTL (at most 15 minutes) expires, and no server path
-persists or logs plaintext. The device fetches the request itself with a
-device assertion (the cloud notice carries only a request id), opens it in
-memory, and stores the key only in its operating-system credential store.
-Residual trust: the host's web code itself and its first device public-key
-directory. A tampered web front end can capture the key as it is typed; a
-party able to rewrite that directory can replace both the device identity and
-the sealing key. The design defends server-side storage, logging, relay and
-configuration tampering, not a malicious front end. HPKE base mode does not
-authenticate the sender; authorization of an operation rests on the host's
-authenticated session and device assertion.
+The user of a device enters a provider key on that device, through
+`ProviderRegistry.configure` or `replaceSecret`. The key is stored only in the
+local `SecretStore`, and each launch hands it to one runtime process.
 
-- **One byte authority.** `@byok-sdk/core` owns the request schema, canonical
-  AAD and sealing-key claim bytes, 256-byte plaintext padding with a 2-byte
-  length prefix, and one-shot RFC 9180 base-mode seal/open for the single suite
+- **Host requests are removed (#3504).** Until 0.57 a Host could collect a key in
+  its web page, seal it to a key of the device and let the device fetch it. No
+  device advertises `provider-provisioning.v1` any more, and `@byok-sdk/keys`
+  has no code that opens such a request. A device acknowledges a leftover
+  `provider.provisioning.available` notice and does nothing with it. A key that
+  came this way before the upgrade is an ordinary stored key. The user sees,
+  replaces and deletes it like a key they typed.
+- **Core keeps the byte format.** `@byok-sdk/core` still exports the request
+  schema, the canonical AAD, the padding and the one-shot RFC 9180 base-mode
+  seal and open for the single suite
   `DHKEM(P-256, HKDF-SHA256) / HKDF-SHA256 / AES-128-GCM`, built only on
-  WebCrypto primitives, with no negotiation and no reusable context. The AAD
-  binds tenant, device, sealing key id, request id, agent, operation, the
-  non-secret monotonic operation generation, the expected provider triple, the
-  expected enrollment and placement revisions, the config digest and the time
-  window. RFC 9180 Appendix A.3.1 vectors, Project Wycheproof ECDH P-256 and
-  AES-GCM vectors, bidirectional `@hpke/core` and `rust-hpke` interop, and
-  hardened NSH QuickJS (`Policy::harden`) parity pass in CI; that is not an
-  audit. The dedicated review of the self-implemented HPKE ran during
-  acceptance (Codex acceptance report sdk-1, 2026-09-28): RFC 9180 §4/§5/§7 and
-  A.3.1 — labeled KDF, KEM context, nonce/sequence, SEC1 point validation, the
-  one-shot API and negative coverage — with Node/Bun conformance and
-  `@hpke/core` interop, PASS for that scope. It is an internal code review, not
-  an external audit; the owner approved one external audit covering `hpke.ts`,
-  `sealed-payload/*`, and `@byok-sdk/core/direct-channel` to begin once Phase 2
-  freezes, and it does not cover the browser matrix (Chromium/WebKit/Gecko,
-  Ed25519 end to end), which downstream Host H2 integration will cover.
-- **Sealing key.** The device's long-lived P-256 sealing key lives in its
-  credential store, bound to the current enrollment; a new enrollment always
-  generates a new key at the next epoch and rotation deletes the old private
-  key. There is no forward secrecy for past ciphertexts if that private key
-  leaks: TTL only shortens online retention and rotation only limits exposure
-  across epochs. Keys never reads the client's enrollment identity key; the
-  host signs the sealing-key claim with it through `@byok-sdk/client`
-  `createStoredDeviceProofSigner`, allowlisting the device-proof operation
-  `provider-secret-sealing-key.register`.
-- **Device validation.** Before any write the device checks enrollment and key
-  id, that the agent is placed on it, the config digest, the HPKE open, request
-  replay (same id and digest returns the stored result; a different digest is a
-  conflict), the per-profile generation high-watermark (which survives delete,
-  so an older request stays rejected regardless of count or clock), a window of
-  `0 < expiresAt - issuedAt <= 15 min` with bounded clock skew, that the
-  provider kind is in the SDK vendor catalog (never `custom`; the endpoint is
-  derived from the catalog, never supplied by the cloud), the `pi_model`
-  schema, and the expected provider triple. `update_model` keeps the stored key
-  only when kind, endpoint, auth mode and adapter are exactly unchanged;
-  `replace_secret` must match the current credential scope and changes neither
-  the provider revision nor its hash. Results and errors are closed-set codes
-  that never carry plaintext or operating-system error detail. An optional key
-  check after a change is a bounded, closed-set hint, never a readiness
-  decision.
-- **Order, identity and generations.** For a request addressed to this
-  tenant and device, the durable local result for its request id and
-  immutable request digest is returned before the current sealing key,
-  placement or ciphertext is consulted; a readback-only path needs only the
-  request id and the digest the Host stored at submission, so key rotation,
-  a placement change or a deleted ciphertext never rewrites a historical
-  result. The canonical device handler reads that durable result first and
-  fetches/applies/completes only undecided operations. Requests bind the
-  expected enrollment and placement revisions; the device re-reads an exact
-  identity snapshot inside the configuration lock right before any
-  credential-store write and rejects any difference. A client-based device
-  reads the snapshot's tenant, device and enrollment revision with
-  `readDeviceEnrollmentIdentity`; the enrollment revision is the decimal
-  string of the enrollment's device-proof key epoch, which a Host issues from
-  its device row as `String(proof_key_epoch)`. Current client source projects
-  the fixed pairing key `identity` at epoch `0` (revision `"0"`); re-pair mints
-  a new device id. A future proof-key rotation must carry its authenticated
-  epoch into the local record and replace that projection in the same cut.
-  The current enrollment read is not rotation observation.
-  That fence covers only
-  placement/enrollment writers that update the local record under the same
-  configuration lock. A generation is consumed when its pending marker is
-  written, so an older request never overtakes an interrupted newer one; the
-  interrupted request is reported, not redone, and recovery needs a higher
-  generation that re-supplies the key, or a delete. The request id and its
-  digest are reserved store-wide in that same transaction, sharing one lookup
-  scope with completed receipts: a reused id with a different digest is a
-  conflict with no write on any profile and never displaces the original
-  request's pending or completed facts.
+  WebCrypto primitives, with no negotiation and no reusable context. Sealed task
+  content uses the same HPKE code. RFC 9180 Appendix A.3.1 vectors, Project
+  Wycheproof ECDH P-256 and AES-GCM vectors, bidirectional `@hpke/core` and
+  `rust-hpke` interop, and hardened NSH QuickJS (`Policy::harden`) parity pass in
+  CI; that is not an audit. An internal code review of the self-implemented HPKE
+  (2026-09-28) passed for RFC 9180 §4/§5/§7 and A.3.1. The owner approved one
+  external audit covering `hpke.ts`, `sealed-payload/*`, and
+  `@byok-sdk/core/direct-channel` to begin once Phase 2 freezes; it does not
+  cover the browser matrix (Chromium/WebKit/Gecko).
 - **Custody.** Every credential writer and reader holds the profile store's
   configuration lock — cross-process for the SQLite store and released by the
   operating system if the holder dies. A writer records a secret-free pending
   marker in the profile database before the credential-store write and clears
-  it in the same SQLite transaction that commits the profile, the operation
-  receipt and the generation watermark. The launcher, its admission check, the
-  registry client and the key check read profile, pending state and key as one
-  locked snapshot and refuse while a marker exists, so an "old profile + new
-  key" pair is never readable. A marker left by a crash is never resolved by
-  guessing: only a new operation that supplies a key, or a delete, clears it.
+  it in the same SQLite transaction that commits the profile. The launcher, its
+  admission check and the registry client read profile, pending
+  state and key as one locked snapshot and refuse while a marker exists, so an
+  "old profile + new key" pair is never readable. A marker left by a crash is
+  never resolved by guessing: only a new operation that supplies a key, or a
+  delete, clears it.
 
 Pi execution requires an explicit `pi_model` configuration in that local
 profile: context window, maximum output tokens, reasoning support, selected
@@ -298,7 +234,7 @@ infer it.
 
 Each newly created provider store owns a stable `credentialNamespaceId` matching
 `ps_[0-9a-f]{32}`. SQLite creates the metadata row in the same transaction as
-the rest of the schema. Registry, provisioning and launcher calls take the
+the rest of the schema. Registry and launcher calls take the
 Host's base `SecretStore` and scope it once with that store's namespace. Native
 credential addresses have the form `<base>.scope.<namespace>.<name>`. Copies
 retain the same identity and credentials. An independently provisioned store
@@ -941,7 +877,7 @@ See [0.24 release and migration notes](releases/v0.24.0.md) for exact source
 evidence, package set, cutover/rollback and the distinct SDK/Host acceptance gates.
 
 The 0.23.0 train is published (see below). It adds sealed remote provider
-provisioning (see "Sealed remote provider provisioning" below). keys 0.8.0 is a
+provisioning (removed by #3504, see "Provider key custody" below). keys 0.8.0 is a
 MINOR: it adds credential custody and sealed provisioning authority and makes a
 pre-1.0 breaking change to `ProviderProfileStore`, which now requires the
 custody methods. Sealed requests now require `expectedEnrollmentRevision` and
@@ -2804,15 +2740,18 @@ next to them. It holds no scope key in plaintext, so it cannot open them.
 - A missing key, a member that does not open and a policy mismatch are
   refused. Nothing falls back to plaintext. A device that cannot open a sealed
   offer declines it with one of the four sealed decline codes.
+- A device that has not read its membership or the deployment's declaration
+  yet, for example after a restart without a network, makes a sealed offer
+  wait instead of declining it. The task stays offered, can be cancelled, and
+  is declined at its time limit.
 - The sender signs each sealed member with its member key. The receiver checks
   the sender and this signature before it uses the scope key. The capability
   flag `sealed-content-v2` names the version of the sealed content.
 - v1 seals `task-input` and `task-output`. v2 (#1045) adds `agent-message`,
   the body of the task's Agent message, which the cloud hands to
   `agentMessage.consumeSealed`, and `memory-projection`, which moves the
-  terminal's memory evidence into the `task-output` ciphertext. A memory
-  projection grant with `sealing` seals the hosted snapshot under an Agent
-  memory scope. The form is frozen: a task or grant that seals a category
+  terminal's memory evidence into the `task-output` ciphertext. The form is
+  frozen: a task that seals a category
   refuses its plaintext form, and one that does not refuses the sealed form.
   Input preparation, drafts, egress payloads and truth `memory` records stay
   plaintext. A sealed task streams no draft.
@@ -3237,65 +3176,10 @@ all and writes no file. A declared server still receives the trailing context
 path. It names no file, so `requestTaskAssertion` refuses with
 `context_token_invalid`.
 
-## Skill pack delivery
-
-A SaaS product using this SDK can distribute curated, declarative content — an
-`agentskills.io`-compatible `SKILL.md` plus its static companion files — to the
-coding agents running on its users' machines. The channel is pull-based: a
-deployment publishes a tenant-scoped catalogue, and a paired device fetches,
-verifies and installs from it. Nothing is pushed into a task.
-
-Availability is a declaration, not a discovery: a deployment that serves the
-channel names `skills.pack` in its capability declaration, and a device that
-does not read that name installs nothing and reports why. There is no probing of
-endpoints and no interpretation of status codes.
-
-A skill pack carries content and nothing else. Its manifest has no field for a
-command, an entrypoint, a hook, an environment variable, or a credential, and a
-manifest carrying one is rejected rather than ignored. The same rule applies to
-the `SKILL.md` frontmatter, which may declare only a name, a description and a
-license (the terms a published skill is shared under; it asks nothing of a
-runtime, #2896). A frontmatter value is one line: plain, single-quoted (`''` is
-a quote) or double-quoted (`\"` and `\\` are the only escapes). A local skill
-folder may also declare `compatibility`, `metadata` and `allowed-tools`; the
-daemon cuts them out before a runtime sees the file.
-
-A pack holds at most 128 files and 4 MiB in total, 256 KiB per file
-(`SKILL_PACK_MAX_FILES`, `SKILL_PACK_MAX_BYTES`, `SKILL_PACK_FILE_MAX_BYTES`).
-Each path segment starts with a letter, a digit or `_` and holds only those,
-`.` and `-`, so `__init__.py` passes while `..`, dotfiles and option-like
-names do not. The limits hold Anthropic's published Excel, Word and
-PowerPoint skills (owner decision 2026-12-08, #2896).
-This is the credential-isolation boundary stated in a second place: the channel
-cannot deliver something to execute, so no downstream host has to decide whether
-to execute it.
-
-Every limit the channel declares is enforced where the bytes arrive. The device
-checks each file's path against a relative-path rule that cannot express a
-parent-directory hop or an absolute path, measures each file and the pack total
-in bytes against fixed caps, verifies each file's sha256 against the manifest,
-re-derives the pack's own content hash from its file rows, and validates the
-entry file's frontmatter. Any failure refuses the whole pack; there is no
-partial install and no degraded mode.
-
-An installed pack lives in the SDK's own store under
-`<dataDir>/skill-packs/<name>/<content-hash>/`, with a `lock.json` recording the
-content hash, the source deployment, the install time, and the file list, plus
-an append-only audit line for each install, refusal, and projection. Because the
-revision directory is content-addressed and the lock is written last, a
-re-install of unchanged content is a no-op and an interrupted install never
-replaces a working pack.
-
-Where a vendor CLI keeps its skills is host policy, not SDK policy. The SDK owns
-its store and exposes two calls — list what is installed, and project one pack
-into a directory the host names. Projection copies bytes rather than linking
-them, and re-verifies each file against the lock on the way out; the SDK never
-writes into `~/.claude/skills` or any equivalent directory on a host's behalf.
-
 ## Task-scoped skills
 
 A SaaS task may require one or more host-configured skills without putting
-local paths, pack names, or skill files on the SaaS wire. The Agent offer names
+local paths or skill files on the SaaS wire. The Agent offer names
 them in its optional `requiredSkills` field: 1–16 unique logical `SkillId`
 values (`1–128` characters, `/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/u`, the same
 vocabulary as `ToolsetId`). The field is a gated wire addition: the server and
@@ -3314,30 +3198,34 @@ update the registry through `Daemon.status().skills` and
 
 The device operator configures logical ids in `DaemonConfig.skills:
 Record<SkillId, SkillSource>` (at most `CONFIGURED_SKILLS_MAX_ITEMS = 64`),
-where each `SkillSource` is either `{ path }` (an absolute path to a `SKILL.md`
-file or skill directory) or `{ pack }` (an installed skill-pack name). Registry
-construction and reload are synchronous so `createDaemon` stays synchronous;
-same-content reload is a no-op and an invalid reload keeps the previous
-snapshot.
+where each `SkillSource` is `{ path }`, an absolute path to a `SKILL.md` file or
+skill directory. The local library is the only source of skills: a Host cannot
+send skill content to a device. Registry construction and reload are synchronous
+so `createDaemon` stays synchronous; same-content reload is a no-op and an
+invalid reload keeps the previous snapshot.
 
-Skill content follows the skill-pack content-only rules everywhere: `SKILL.md`
-frontmatter declares only `name`, `description` and an optional `license`; executable, entrypoint,
-hook, environment and credential fields are rejected. A `{ path }` source may
-also declare the other public Agent Skills fields, `compatibility`, `metadata`
-and `allowed-tools`. They never take effect: projection writes the `SKILL.md`
+A skill carries content and nothing else. `SKILL.md` frontmatter declares `name`,
+`description` and an optional `license` (the terms a published skill is shared
+under, #2896); executable, entrypoint, hook, environment and credential fields
+are rejected. A value is one line: plain, single-quoted (`''` is a quote) or
+double-quoted (`\"` and `\\` are the only escapes). A skill may also declare the
+other public Agent Skills fields, `compatibility`, `metadata` and
+`allowed-tools`. They never take effect: projection writes the `SKILL.md`
 without them, because a runtime reads that file itself and would honor
-`allowed-tools`. A `{ pack }` source with one of them is rejected. In all sources,
-relative-path safety plus per-file and total byte caps are enforced where bytes
-are read.
+`allowed-tools`.
+
+A skill holds at most 128 files and 4 MiB in total, 256 KiB per file
+(`SKILL_PACK_MAX_FILES`, `SKILL_PACK_MAX_BYTES`, `SKILL_PACK_FILE_MAX_BYTES`).
+Each path segment starts with a letter, a digit or `_` and holds only those,
+`.` and `-`, so `__init__.py` passes while `..`, dotfiles and option-like
+names do not. The limits hold Anthropic's published Excel, Word and
+PowerPoint skills (owner decision 2026-12-08, #2896). Paths and sizes are
+checked where the bytes are read.
 
 Each validated registry snapshot locks the actual bytes to project, not mutable
 names: every resolved skill records its canonical relative file list, per-file
-SHA-256 and byte length, and an aggregate content hash. A `{ pack }` source
-pins the exact installed content-hash revision directory
-(`<dataDir>/skill-packs/<name>/<content-hash>/`), never the mutable name lock.
-The registry revision changes only when effective content changes. Retention of
-older pack revisions is unchanged in v1; if a pinned directory is removed
-outside the daemon, pre-claim projection declines.
+SHA-256 and byte length, and an aggregate content hash. The registry revision
+changes only when effective content changes.
 
 ### Pre-claim admission, projection, and lane rules
 
@@ -3352,9 +3240,7 @@ snapshot into a task-scoped directory under `<index>-<id>` subdirectories (so
 no Windows reserved device name becomes a directory segment), re-verifying
 every file's byte length and SHA-256 against the snapshot. Missing or modified
 bytes decline non-retryably before claim rather than running new content under
-an earlier snapshot's revision. Pack-backed projection waits for the shared
-`skill-pack-store` gate within the offer's startup deadline. A store that
-remains busy produces a retryable pre-claim decline. The daemon passes `{ id, name, description, dir }[]`
+an earlier snapshot's revision. The daemon passes `{ id, name, description, dir }[]`
 to the adapter at start. Skills are forbidden in the internal dreaming `memory`
 lane. User-level skills keep loading beside Host
 skills; `isolation.userSkills` stays a fixed adapter fact with no per-task wire
@@ -3384,8 +3270,7 @@ on ordinary `memory-reader` offers (ADR-058 D1).
 There is no compatibility path for the older skill seams:
 `runtimes.pi.agentSkillPaths` and `PiAdapterOptions.agentSkillPaths` are
 removed (a Host wanting a skill in every task lists it in its templates), and
-`projectSkillPack` folds into pre-claim projection while `installSkillPacks`
-continues to populate the store referenced by `{ pack }` sources.
+so are the skill packs that a Host published and a device installed.
 
 ### K8 Bot skills
 
@@ -3828,20 +3713,18 @@ into one content-addressed snapshot, resolves every requested id from exactly on
 snapshot before claim, and rejects missing ids or colliding server names.
 Runtime selection also requires an adapter that advertises `mcpToolsets`; no
 semantic fallback to a tool-less runtime exists.
-The Host is responsible for credentials its connectors echo in tool replies
-in both direct and search exposure.
+The Host is responsible for credentials its connectors echo in tool replies.
+A toolset's native tools are mounted directly in the runtime. There is no
+setting that defers or replaces them.
 
 An embedded Host can also configure a user server as `{ connectionId }`
 ([ADR-0081](adr/ADR-0081-connected-user-toolsets.md), #2978).
 `DaemonConfig.resolveMcpConnection` binds this local reference to the toolset
 and server. A changed binding requires a new ID. Missing or revoked connections
-cannot be selected. These servers require direct exposure, ordinary tasks and
-a loopback gateway. The gateway applies the Host's per-tool authorization and
+cannot be selected. These servers require ordinary tasks and a loopback
+gateway. The gateway applies the Host's per-tool authorization and
 passes only the task-local endpoint to the adapter. Revocation aborts the
 binding's active work. Discovery and wire selection still use toolset IDs.
-
-In search mode, the outer runtime's MCP call timeout bounds the approval
-window for high-risk tool calls.
 
 > **Operator note:** Built-in browser (`agent-browser`) and desktop
 > (`cua-driver mcp`) MCP servers, exposed as the Host-owned task servers
@@ -3853,32 +3736,6 @@ window for high-risk tool calls.
 > an unmanaged external browser MCP server directly outside
 > `byok-effects-runner`, the operator remains responsible for detached browser
 > daemon lifecycle and profile isolation.
-
-### Search exposure
-
-`McpToolsetConfig.exposure` defaults to `direct`. A qualified ordinary Attempt
-can select one or more `search` toolsets and receive one SDK-owned `byoktools`
-stdio server. Selected direct toolsets keep their native names and mounting.
-If a selected server occupies the hub name, admission declines the search
-Attempt before claim. The name remains available in direct-only tasks.
-
-- `tool_search({ query })` freezes the selected search catalog on first use.
-  It searches server names, tool names, and descriptions lexically and returns up to five
-  `{ server, tool, description, inputSchema }` entries within a 256 KiB budget.
-- `call_tool({ server, tool, arguments })` requires the exact server and tool
-  from that frozen catalog. It validates the inner arguments and routes the
-  call over stdio using the task's workspace and the target server's private
-  launch context. The hub checks task liveness before dispatch.
-- SDK tool authorization uses the inner identity and arguments. The existing
-  `mcp` field on a qualified hub `tool_use` identifies the inner attempt when
-  the outer identity, call ID, raw arguments and frozen catalog agree.
-  `tool_search` and hub `tool_result` events keep the outer identity. A target
-  server receipt establishes execution.
-
-Search is qualified only for the combinations in the
-[adapter capabilities](adapter-capabilities.md#mcp-toolset-search) table.
-Prepared inputs, native-sessions, durable lanes, and injected adapters require
-`direct`.
 
 `command` must be an absolute path. A definition carrying a bare name, a
 relative path (`mcp_toolset_command_not_absolute`) or a command starting with
@@ -4036,13 +3893,11 @@ An embedded Host holding the `Daemon` instance can call
 `readTaskMcpObservations(taskId)` synchronously. An active snapshot contains a
 revision starting at zero, a server-to-toolset binding map frozen at admission,
 and the entries recorded so far in pump order. Reloading the toolset registry
-affects future offers. Bindings include both `direct` and `search` exposure so
-the Host can reject a `search` binding immediately for `snapshotRef`. Search
-results retain the outer hub identity.
+affects future offers.
 
 The task pump records adapter-projected `tool_use` and `tool_result` events
-with MCP identity from the root agent and a selected direct Host toolset
-server. It records them before hub attribution and `spillOversizedEvent`.
+with MCP identity from the root agent and a selected Host toolset server. It
+records them before `spillOversizedEvent`.
 An earlier event's pending spill can still hold up the sequential pump. The
 index uses the event's UTF-8 JSON size and the current effective
 `min(maxInlineEventBytes, 64 KiB)` ceiling. An already spilled, unserializable,
@@ -4231,12 +4086,15 @@ The skill seam per runtime is in the
 [adapter capability document](adapter-capabilities.md#host-provided-skills-by-runtime-1846).
 
 The [vertical plugin and Creator Mode PRD](researches/2026-12-20-vertical-plugin-creator-mode-prd.md) and three
-proposals, all under review and none decided, describe a declarative plugin
-layer on top of these seams. They are early design for goals that #3161 defers
-this quarter and do not change its scope. None of it is scheduled or released:
+proposals describe a declarative plugin layer on top of these seams. The first
+proposal is replaced. The PRD and the other two are under review and none is
+decided. They are early design for goals that #3161 defers this quarter and do
+not change its scope. None of it is scheduled or released:
 
-- The [plugin manifest and Loader proposal](researches/2026-12-20-plugin-manifest-loader-proposal.md)
-  defines `byok.plugin.json`, the fail-closed Loader and the Host policy projection.
+- **Replaced:** the [plugin manifest and Loader proposal](researches/2026-12-20-plugin-manifest-loader-proposal.md)
+  with its own `byok.plugin.json` format. The desktop example installs packages
+  in the public Agent Plugins 1.1.0 format (`plugin.json`, `mcp.json`,
+  `skills/`) instead, and nothing reads `byok.plugin.json`.
 - The [dev-ui leaf catalog proposal](researches/2026-12-20-dev-ui-leaf-catalog-proposal.md)
   defines the passive components that plugin results can render.
 - The [plugin script runner proposal](researches/2026-12-20-plugin-script-runner-proposal.md)
@@ -4602,8 +4460,7 @@ Local Host memory export is a separate, explicitly enabled in-process API.
 is absent. It does not add a control socket command, wire capability, upload,
 restore, task, runtime, or projection callback. The daemon need not be started
 or paired. The Host owns authorization, destination, encryption, and retention
-of the returned raw content; it must never pass this result to the redacted
-projection port or log its contents.
+of the returned raw content; it must never log its contents.
 
 Export validates the complete requested AgentRef and holds the existing
 canonical-home writer lease through capture and helper shutdown. A competing
@@ -4632,7 +4489,7 @@ Memory names are the same on every platform. A path segment may not be a
 Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`),
 with or without an extension, and may not end in `.`. Below `notes`, two names
 in one directory may not differ only in ASCII letter case; an existing name
-with upper case stays usable while it has no such pair. Recall, save, intents
+with upper case stays usable while it has no such pair. Recall, save
 and observation refuse such a path and a file with more than one hard link.
 When two such names already exist, both are refused. Capture leaves all of
 these entries out, and they still count toward the 512-entry bound. Capture
@@ -4650,30 +4507,17 @@ acquiring, after initialization, between file reads, and before return; it does
 not interrupt an in-flight native filesystem call. Helper and lease cleanup run
 on success, abort, and error. This API alone makes no cross-device restore claim.
 
-Host-approved memory intents are another task-free control. The Host approves
-one exact `replace` or `delete` of one memory file and remains the only approval
-authority; the device-local `MEMORY.md` and `notes/**` remain the only memory
-content authority. Cloud admits the strict `{ intentId, agentRef }` notice only
-for a device whose durable capability snapshot carries `agent-memory-intent.v1`
-and that is not revoked, and it keeps no intent receipt. The embedded server exposes
-`enqueueAgentMemoryIntentNotice(deviceId, input)` with the same admission and
-deduplication rules, binding its own tenant. It adds no Host approval or completion
-route. The daemon fetches the
-immutable intent over the Host's own device-authenticated transport. It binds
-the intent to the notice Agent and to its own enrolled tenant and device
-through the recomputed `operationDigest`, and it applies the existing sha256
-CAS at most once under the task-free Agent-home lease. The ledger
-`.byok/agent-memory-intents-v1.json` makes `applying` durable before the CAS.
-The CAS directory fsync is strict. If it fails after the rename, the terminal
-is `uncertain`, never `applied`.
-The ledger makes the terminal durable before the content-free completion, and makes
-`ackedAt` durable after the Host readback matches. Only then does the cursor
-advance. A leftover `applying` record is reported `uncertain` and never
-re-executed. Busy, fetch, readback, identity or I/O failures leave the cursor
-in place. The capability is advertised only on a backend whose ledger write
+Only the Agent's own tasks and dreaming change an Agent's memory (#3503). The Host
+has no command that changes or restores it, and the device sends no copy of it to
+the Host. A leftover `agent.memory.intent.available` notice is acknowledged and
+does nothing (`docs/protocol.md` §2.4). A home of an earlier release can still
+hold `.byok/agent-memory-intents-v1.json` and
+`.byok/agent-memory-redacted-outbox-v2.json`; no code reads or deletes them.
+
+`agent-memory-commit-on-success` is advertised only on a backend whose write
 provably includes a directory barrier. Linux uses its native descriptor backend.
 macOS uses the SDK release helper on a volume that accepts strict `F_FULLFSYNC`.
-Windows does not advertise: its helper backend has no strict ledger barrier
+Windows does not advertise it: its helper backend has no strict ledger barrier
 (see below). The macOS helper uses `F_FULLFSYNC` for temporary
 files and pinned parent directories. It never falls back to ordinary `fsync`.
 Before advertising, the daemon opens the helper on the actual home volume.
@@ -4683,9 +4527,9 @@ same-file checks, each open reads the `fstatfs` flags of the pinned root
 handle, not the path. A volume without `MNT_LOCAL`, for example an SMB, NFS or
 AFP mount, fails the open with `unsafe_root` before any chain barrier. A failed
 query also fails the open. On a remote mount, `F_FULLFSYNC` and rename
-durability depend on the server. On such a home each memory recall or save,
-the hosted projection and the task-free export fail, and the daemon does not
-advertise `agent-memory-intent.v1`. Each operation below the root also
+durability depend on the server. On such a home each memory recall or save and
+the task-free export fail, and the daemon does not
+advertise `agent-memory-commit-on-success`. Each operation below the root also
 requires every directory and file on its path to be on the device of its
 parent directory. The helper compares the `lstat` device before it opens the
 entry. A mount below the home, for example a network volume over `notes`,
@@ -4707,10 +4551,9 @@ instruction keeps only the line that puts the result in the final reply. Under
 example macOS or Windows x64 without the release helper, or Windows arm64): that guidance is the
 file-based memory that existed before the memory MCP. This switch does not
 change the wire, Agent-home initialization/leases, runtime filesystem
-authority, or the explicit hosted projection and memory intent transport
-opt-ins. An off switch alone does not resolve native helper assets; configured
-projection/intents still require their existing helper and platform proofs. An
-explicit `agentMemoryHelperAssetRoot` is always validated at daemon
+authority, or the explicit memory export opt-in. An off switch alone does not
+resolve native helper assets; a configured export still requires its helper and
+platform proof. An explicit `agentMemoryHelperAssetRoot` is always validated at daemon
 construction, independent of `off`: an invalid root fails construction, and a
 valid root is read and digested once, even when no task opens the helper.
 
@@ -4828,8 +4671,8 @@ Attempt wrote. A reader never restores, because it runs beside a writer. Nothing
 is restored without a start copy or without the memory filesystem (a native
 Linux descriptor backend or the release helper). A failed compare-and-swap is
 audited and not retried, and a crash before the restore loses the copy. On a
-daemon that carries the file, the next fresh task then fails until a Host intent
-or a write task with `agentMemory: 'none'` repairs it. The compare hashes raw
+daemon that carries the file, the next fresh task then fails until
+a write task with `agentMemory: 'none'` repairs it. The compare hashes raw
 bytes, with no size limit and no UTF-8 requirement, so the restore handles a file
 of any size, on both backends. See
 [protocol.md §2.2](protocol.md#22-task-free-agent-home-projection) for the repair
@@ -4863,8 +4706,7 @@ only on macOS (Darwin arm64/x64) and Windows x64; omit it on Linux and Windows
 arm64. A configured
 root on other platforms is rejected. Failed copies remove files created by the
 call and preserve any pre-existing empty destination directory.
-An explicit invalid root fails daemon construction even without a configured
-memory projection or intent feed. Resolution and every helper open verify the
+An explicit invalid root fails daemon construction. Resolution and every helper open verify the
 manifest metadata, source digest and both target digests against the committed
 release identity compiled into the SDK, and the binary against that identity's
 content digest. Assets must come from the same SDK build as the Host bundle.
@@ -4905,7 +4747,7 @@ algorithm, to equal the compiled pin. `copyAgentMemoryHelperAssets({ outDir, pla
 'win32' })` copies the Windows target and the manifest.
 
 On Windows x64 the daemon resolves and opens this helper. It admits memory
-recall and save, hosted projection and the task-free export. The helper accepts
+recall and save and the task-free export. The helper accepts
 an Agent home only on a local NTFS volume. It refuses a remote volume first,
 from the handle's device information, so an SMB share whose server reports NTFS
 also fails the open with `unsafe_root`; another file system fails the same way.
@@ -4915,25 +4757,20 @@ file and directory, so one file stays atomic under a process crash. Windows
 flushes the pinned home chain up to the explicit ancestor during `open`.
 The standalone `root-barrier` command is admitted on Darwin. Windows evidence
 covers process termination while the OS and storage keep running. The
-Windows helper intent backend therefore has `conflictProvesNoRename: true` and
-`strictLedgerBarrier: false`, and the daemon does not advertise
-`agent-memory-intent.v1` on Windows.
+Windows helper backend therefore has `strictLedgerBarrier: false`, and the daemon
+does not advertise `agent-memory-commit-on-success` on Windows.
 
 For Windows B, the accepted fault model S covers process crash, OS crash and
 power loss. Its proposed support domain is local NTFS on an explicit OS
 build with a normal user token and storage that honors full flush requests.
 SMB, synced directories and other file systems are excluded. Admission needs
 proof that ledger bytes, memory replace/delete results, required metadata,
-name changes and new parent directories survive that fault set. The order is
-durable applying, CAS, durable memory result, durable terminal, matching Host
-complete/readback, durable ackedAt, then cursor advance. A barrier error blocks
-the next step. Corrupt ledger recovery must fail closed. A file flush or
-visible readback alone does not prove that order. Windows B and
-`agent-memory-intent.v1` remain BLOCKED until the proof and recovery
+name changes and new parent directories survive that fault set. A barrier error
+blocks the next step. A file flush or visible readback alone does not prove that
+order. Windows B remains BLOCKED until the proof and recovery
 experiments pass. Windows x64 recall and save do not need B. Linux
 checks do not complete Q14's Windows requirement. The acceptance contract is
 `docs/adr/ADR-0042-windows-ntfs-ledger-barrier.md` sections 3 and 7.
-Wire and failure detail: `docs/protocol.md` §2.4.
 
 The daemon publishes the authenticated `conn.hello` capability snapshot as the
 first long-poll message; the hosted composition persists that snapshot before
@@ -5145,14 +4982,13 @@ The public enrollment boundary is credential-blind: `Daemon.pair()` returns
 `{deviceId}`, while the cold read model is exactly `unpaired | paired{deviceId}
 | re_pair_required`. `readDeviceEnrollmentIdentity` uses the same
 classification and, when paired, returns only the non-secret identity
-`{tenantId, deviceId, proofKeyId, proofKeyEpoch, enrollmentRevision}`: the
+`{tenantId, deviceId, proofKeyId, proofKeyEpoch}`: the
 authenticated pair-time tenant, the device id, the device-proof key the
 enrollment key is registered under (the pairing contract registers it as
 `identity`/`0`, the cloud device row's `proof_key_id`/`proof_key_epoch`; the
 pair response carries neither, so the client projects that contract, held
 equal to cloud by a drift test, and a future rotation must carry the epoch
-into the local record in the same cut), and `enrollmentRevision =
-String(proofKeyEpoch)`. Both reads write nothing. Host device proofs go
+into the local record in the same cut). Both reads write nothing. Host device proofs go
 through `createStoredDeviceProofSigner({ productId, storeDir, identity,
 operations })`: it holds no key material, refuses an operation outside the
 host's explicit allowlist before reading the enrollment, re-reads the OS
@@ -5305,7 +5141,7 @@ Every daemon journals its tasks durably (#924). The existing tenant-scoped taskI
 
 On the durable Pi lane, checkpointed continuation is permitted only within one execution while the daemon still holds that execution's home lease (for example a crash of the `byok-pi-durable` child). It never survives a daemon restart as the same execution: the existing `daemon_interrupted` terminal rule applies, and any continuation is an explicit new Host execution with a new taskId. After a terminal that includes `daemon_interrupted`, the next execution MUST NOT resume leftover pending, running, or queued work from prior replica storage: use a fresh per-execution storage file, adjudicate leftovers before opening it, and discard unknown submissions before any `submit` or `resume`. Opening a replica whose last execution is terminal in the journal MUST NOT start the scheduler before the replica is reset. The durable submission `requestId` equals the execution taskId. Tool replay is off by default. Only tools on a frozen read-only allowlist may declare `replay: "safe"`; shell and every tool with write or external effects may not. Two layers: (1) the harness never auto-reruns a committed non-replayable tool call; (2) any model re-issue after an `interrupted` tool result is model behavior and is not covered by this daemon-restart promise. For slice 1, if the child crashes with an in-flight non-replay-safe tool, the execution ends in `task.fail` without `resume`. Slice 1 also sets harness `retry.maxRetries: 0` and `compaction.enabled: false`, which disables normal auto-retry but does not disable checkpoint model-request resends. Owner permits those resends only within the same execution and current lease, with no in-flight tool; usage is reported as ordinary observed usage, including any reported spend of the interrupted attempt, without a prepared charge-once guarantee. The daemon records a durable respawn-intent before relaunch, retains the execution lease through confirmed child disposal, and permits at most two child respawns in slice 1. Only the same taskId and leaseId with no in-flight tool may resume; unknown replica submissions are rejected before scheduling. A daemon restart during respawn still resolves to daemon_interrupted. Retrying produces no intermediate terminal error followed by success; exhausted recovery produces one terminal failure.
 
-A durable pre-claim admission write separates unexecuted offers from possibly executed work. An unacknowledged offer without that commitment awaits authoritative mailbox redelivery, including cancellation suppression. A received offer with a stored authoritative cancellation remains cancelled and produces no interruption terminal. A received offer whose only stored cancellation preceded it in mailbox sequence still awaits redelivery; restart correctness for that offer relies on the server contract that mailbox replay suppresses a cancelled task's offer (Hosted task cancellation authority). A custom Host whose server does not honor that contract is outside this guarantee. Any other acknowledged or committed unfinished execution produces task.fail with reason daemon_interrupted and retryable false. Its original AgentRef, complete canonical terminal bytes and interruption marker commit atomically. A marker alone cannot conceal unfinished work.
+A durable pre-claim admission write separates unexecuted offers from possibly executed work. An unacknowledged offer without that commitment awaits authoritative mailbox redelivery, including cancellation suppression. A received offer with a stored authoritative cancellation remains cancelled and produces no interruption terminal. A received offer whose only stored cancellation preceded it in mailbox sequence still awaits redelivery; restart correctness for that offer relies on the server contract that mailbox replay suppresses a cancelled task's offer (Hosted task cancellation authority). A custom Host whose server does not honor that contract is outside this guarantee. An acknowledged sealed offer without the admission write only waited for the device's member (protocol §2.5): it waits again, and the cloud refuses the claim of a task that ended in the meantime. Any other acknowledged or committed unfinished execution produces task.fail with reason daemon_interrupted and retryable false. Its original AgentRef, complete canonical terminal bytes and interruption marker commit atomically. A marker alone cannot conceal unfinished work.
 
 Recovery terminal delivery waits when the same execution has an activated durable Agent message without an exact persisted disposition. An explicit local cancellation durably revokes its message in that same outbox before publishing cancellation terminal truth; revoked records are not replayable. This also covers staged drafts cancelled before adapter.start() returns a Session. Startup ownership is retained if revocation fails; cancellation settlement precedes terminal commit and lease release, while late Session disposal still requires its own receipt. Ordinary failure preserves admission recovery for a message already handed to transport. The outbox and journal remain the only durable authorities: restart reconstructs this dependency, retries the original message, and sends the original terminal after accepted, held or refused disposition is durable. Transport errors or mismatched dispositions cannot release the gate. Other executions settle independently; no runtime is rerun and cloud cancellation/admission rules remain unchanged.
 
@@ -5339,7 +5175,7 @@ Closed DeviceOperatorError codes carry no raw OS errors or secrets. Hosts own
 supervisor stop/restore and independent readiness verification. The SDK does not
 create a remote maintenance channel or automatically replay tasks.
 
-The journal owns one immutable terminal byte record, including pre-claim declines. ConnectionManager uses its existing authenticated POST queue and retries the exact original envelope. Accepted transport disposition is durably recorded as confirmed before local delivery state is retired; an acknowledgement write failure retains the original batch. Every rejected envelope emits a payload-free `outbound-rejected` event and increments `status().outbound` (also control status). A rejected terminal is durably failed with its coarse wire reason in `last_error` before retirement; support bundles report `journal.failedTerminalCount` and live outbound counts. `byok-agent tasks` marks refused terminal rows `delivery=rejected`, preserving the local terminal state even after restart; its rejection record carries a closed `taskState` and no payload. A refused progress batch is counted and reported without marking terminal delivery. Progress and terminal observer events follow successful settlement. Rejection is a delivery fact, separate from operational liveness health. Since wire v3 every answer correlates each envelope with its own outcome, and a rejected outcome carries its reason. Confirmation records delivery acceptance; the cloud's immutable first terminal and cancellation authority remain product truth.
+The journal owns one immutable terminal byte record, including pre-claim declines. ConnectionManager uses its existing authenticated POST queue and retries the exact original envelope. Accepted transport disposition is durably recorded as confirmed before local delivery state is retired; an acknowledgement write failure retains the original batch. Every rejected envelope emits a payload-free `outbound-rejected` event and increments `status().outbound` (also control status). A rejected terminal is durably failed with its coarse wire reason in `last_error` before retirement, and then replaced once by a terminal without content, unless another executor or Agent owns the task or it is settled ([protocol §2.5](protocol.md)); support bundles report `journal.failedTerminalCount` and live outbound counts. `byok-agent tasks` marks refused terminal rows `delivery=rejected`, preserving the local terminal state even after restart; its rejection record carries a closed `taskState` and no payload. A refused progress batch is counted and reported without marking terminal delivery. Progress and terminal observer events follow successful settlement. Rejection is a delivery fact, separate from operational liveness health. Since wire v3 every answer correlates each envelope with its own outcome, and a rejected outcome carries its reason. Confirmation records delivery acceptance; the cloud's immutable first terminal and cancellation authority remain product truth.
 
 `Daemon.whenTaskSettled(taskId, { signal })` is the per-task awaitable for "terminal settled and runtime released"; a Host uses it instead of combining the five local terminal events (`completed`, `failed`, `cancelled`, a terminal `outbound-rejected`, `execution-record`) with its own close tracking. For a task that produces a local terminal, it resolves `{ terminal, delivery, disposal }` no earlier than the local event of the terminal's first outbound settlement (`delivery` `accepted`, which includes a duplicate, or `rejected`), and only after the task's runtime owner, the active session or startup ownership, reported its first disposal outcome. `disposal` is `failed` exactly when `runtime-disposal-failed` was emitted for the task's runtime (a failed release of an offer-owned scratch emits it with `runtimeId: 'scratch'` but never sets `failed`; the daemon tells the two apart by which owner reported the failure, so a custom harness whose id is `scratch` still sets `failed`), and `none` when this daemon holds no runtime and no disposal receipt for it: a decline, a failure before start, and every task that settled before a restart, because no durable record says a runtime was released. A task the running daemon has not seen is read from the journal; a terminal still pending there waits for its replay. After a restart the result reflects the journal's current truth: a refused terminal that was replaced reads as its replacement (for example `failed`/`accepted`), never the reverse. A task with no journal row that the daemon has not seen offered rejects with `DaemonTaskUnknownError` (`daemon_task_unknown`) without waiting. Before `start()` it rejects as `approve()` does, and an abort rejects with `signal.reason` and leaves the task untouched. `stop()` rejects no pending wait, so a Host whose wait can span `stop()` passes a signal; after `stop()` an unseen id rejects with the closed journal's error. The result reads a per-Daemon registry fed by the outbound settlement site, the runtime owners, durable inbound cancellation and the journal, not public events; no wire message, event kind, event order or table changes.
 
@@ -5487,7 +5323,10 @@ Cloud `readTaskResult` and the embedded `TaskResult` (`tasks.get().result`,
 `handle.result()`) copy the code verbatim (#496). If the code is absent, these
 projections omit it. Hosts classify busy through this code on the cloud result,
 the embedded `TaskResult` or the canonical `tasks.deviceTerminal` envelope.
-Hosts never parse `reason` for classification. A failed task's runtime
+Hosts never parse `reason` for classification. The execution core does not
+decide a retry by the code: a pre-claim decline runs again, within the attempts,
+delays and deadline of its intent, only when the device sent `retryable: true`.
+A failed task's runtime
 failure class is copied the same way, as `TerminalResult.failure` and
 `TaskResult.failure` (#869). The `task.decline.code` field
 landed as an additive optional field on wire v2 and is carried unchanged on
@@ -6460,7 +6299,11 @@ product meter. Downstream Hosts supply those extensions through
   approvals use the ordinary owner approval path. A tool of a plugin or of a
   server added by address asks unless the owner decided otherwise. Its decision
   is stored under the toolset's definition revision, so it never carries over
-  to another address with the same name.
+  to another address with the same name. Removing a plugin or a server added by
+  address, or a plugin update that drops or moves a server, deletes the
+  decisions on the tools that leave: they ask again if the server comes back. A
+  refused removal, turning a plugin off, or an update that keeps the server's
+  address keeps them.
 - [#2938](https://github.com/aimpact-inc/byok-sdk/issues/2938) removed request
   origin from K8 input, batching, Turn projections, offer admission and usage
   reports. K8 ledger format 10, hosted scope version 9 and switch export
@@ -7119,7 +6962,7 @@ wire contracts do not change.
 
 ### Client intermediate retention (#399)
 
-`DaemonConfig.storage` owns optional budget, scratchRoot, skillPackDataDirs and retention cadence/limits/expiring TTLs. Defaults: 15-minute sweeps, 5-minute pressure sweeps, 256 deletions, 10-second soft pass limit, runtime/old skill revisions 24 hours, daemon/home temps one hour, reader runs seven days, Agent result records seven days and 256 per home, confirmed journal receipts, session ledgers and terminal evidence 30 days, Pi BYOK session files 31 days. Every class declares a bound or an exemption (docs/host-local-storage-layout.md#retention-bounds). Agent result records are still swept under storage pressure. Home temps cannot be configured below one hour; confirmed journal TTL must exceed the seven-day mailbox redelivery window; the Pi session TTL must be at least the session-ledger TTL plus one day. Input preparation retains its own absolute artifact/record horizons and pins; only its timer moves to the unified sweeper. Current skill revisions are resolved from installer lock.json under a shared publication gate. One usage measurement visits at most 65,536 entries across the store, scratch, skill, Agent-home and Pi sessionDir roots in that order. Past that bound it stops: each class whose root it did not finish reports `truncated: true` with lower-bound `bytes`/`entries`, and a class whose roots it never reached is also `measured: false`. Pressure is computed from the lower-bound used bytes and the complete free-space reading; truncation alone neither latches emergency nor fails startup, and an error-free truncated measurement can clear an emergency latch. Real I/O, root identity, journal usage and free-space errors still fail closed.
+`DaemonConfig.storage` owns optional budget, scratchRoot and retention cadence/limits/expiring TTLs. Defaults: 15-minute sweeps, 5-minute pressure sweeps, 256 deletions, 10-second soft pass limit, runtime temps 24 hours, daemon/home temps one hour, reader runs seven days, Agent result records seven days and 256 per home, confirmed journal receipts, session ledgers and terminal evidence 30 days, Pi BYOK session files 31 days. Every class declares a bound or an exemption (docs/host-local-storage-layout.md#retention-bounds). Agent result records are still swept under storage pressure. Home temps cannot be configured below one hour; confirmed journal TTL must exceed the seven-day mailbox redelivery window; the Pi session TTL must be at least the session-ledger TTL plus one day. Input preparation retains its own absolute artifact/record horizons and pins; only its timer moves to the unified sweeper. One usage measurement visits at most 65,536 entries across the store, scratch, Agent-home and Pi sessionDir roots in that order. Past that bound it stops: each class whose root it did not finish reports `truncated: true` with lower-bound `bytes`/`entries`, and a class whose roots it never reached is also `measured: false`. Pressure is computed from the lower-bound used bytes and the complete free-space reading; truncation alone neither latches emergency nor fails startup, and an error-free truncated measurement can clear an emergency latch. Real I/O, root identity, journal usage and free-space errors still fail closed.
 
 Reader-run retention reads the complete session reference authority under the idle-home lease using the original pass inspection and soft-time budget. Only after a complete read does its 250 ms deletion window begin; deletion also consumes the remaining pass budget. An incomplete reference scan protects all reader runs in that home, without caching a partial map across passes. A slow home may therefore hold its maintenance lease for the remaining pass soft budget, delaying writer admission; a soft limit does not interrupt an outstanding filesystem call. Progress requires the full scan and some deletion work to fit in that budget.
 

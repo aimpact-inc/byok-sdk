@@ -181,10 +181,9 @@ const PositiveIntegerSchema = z.number().int().positive().max(Number.MAX_SAFE_IN
 /**
  * One sealed content (§8.1) of one category. The outer fields are what the
  * Host reads; the ciphertext is the padded frame plus the 16-byte AES-GCM tag.
- * A message type fixes its category, so its schema names it as a literal. An
- * inline-only content refuses a padded length above the inline maximum.
+ * A message type fixes its category, so its schema names it as a literal.
  */
-function sealedPayloadSchema<Category extends z.ZodType<SealedPayloadCategory>>(category: Category, inlineOnly = false) {
+function sealedPayloadSchema<Category extends z.ZodType<SealedPayloadCategory>>(category: Category) {
   return z
     .object({
       v: z.literal(SEALED_PAYLOAD_VERSION),
@@ -218,10 +217,6 @@ function sealedPayloadSchema<Category extends z.ZodType<SealedPayloadCategory>>(
     .superRefine((sealed, ctx) => {
       const ciphertextLength = sealed.paddedLength + AEAD_TAG_BYTES;
       const inline = sealed.paddedLength <= SEALED_INLINE_MAX_PADDED_LENGTH;
-      if (inlineOnly && !inline) {
-        ctx.addIssue({ code: 'custom', path: ['paddedLength'], message: `an inline-only content has a padded length up to ${SEALED_INLINE_MAX_PADDED_LENGTH}` });
-        return;
-      }
       if (inline) {
         if (sealed.ciphertextRef !== undefined || sealed.ciphertext === undefined) {
           ctx.addIssue({ code: 'custom', path: ['ciphertext'], message: `a padded length up to ${SEALED_INLINE_MAX_PADDED_LENGTH} carries inline ciphertext only` });
@@ -247,12 +242,6 @@ export const SealedTaskInputSchema = sealedPayloadSchema(z.literal('task-input')
 export const SealedTaskOutputSchema = sealedPayloadSchema(z.literal('task-output'));
 /** The sealed member of an `agent.message.publish` (#1045 C2). */
 export const SealedAgentMessageSchema = sealedPayloadSchema(z.literal('agent-message'));
-/**
- * The sealed member of a memory projection (#1045 C4). It is inline only
- * (owner decision O2): the Host keeps one latest snapshot per Agent and holds
- * no ciphertext blob for it.
- */
-export const SealedMemoryProjectionSchema = sealedPayloadSchema(z.literal('memory-projection'), true);
 
 function isCanonicalCategoryList(categories: readonly string[]): boolean {
   return categories.every((category, index) => index === 0

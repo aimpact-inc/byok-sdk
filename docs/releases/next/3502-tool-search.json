@@ -1,0 +1,17 @@
+[
+  {
+    "id": "mcp-tool-search-removed",
+    "impact": "breaking",
+    "summary": "On-demand MCP tool search and the byok-mcp-hub process are removed. Every selected toolset is mounted directly. Delete `exposure` from every mcpToolsets and hostReservedToolsets entry, also where it is `direct`: the configuration is refused while the field is there.",
+    "migration": "docs/releases/next/3502-tool-search.md#mcp-tool-search-removed-3502",
+    "items": [
+      "bin:byok-mcp-hub",
+      "config:mcpToolsets",
+      "export:@byok-sdk/client#DaemonTaskMcpServerBinding",
+      "export:@byok-sdk/client#HostReservedToolsetConfig",
+      "export:@byok-sdk/client#MCP_TOOLSET_VALIDATION_ERROR_CODES",
+      "export:@byok-sdk/client#McpToolsetConfig",
+      "export:@byok-sdk/client#SdkReservedHelperKind"
+    ]
+  }
+]

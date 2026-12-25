@@ -5,7 +5,7 @@ const coreSource = resolve('../core/src');
 const publicCoreModules = new Set([
   'blob', 'errors', 'retention', 'tenant', 'time',
   'in-memory/board', 'in-memory/clock', 'in-memory/mailbox', 'in-memory/presence',
-  'in-memory/quota', 'in-memory/skill-pack', 'in-memory/storage-ledger', 'in-memory/truth',
+  'in-memory/quota', 'in-memory/storage-ledger', 'in-memory/truth',
 ].map(module => resolve(coreSource, module + '.js')));
 const bundledCoreModules = new Set([
   'in-memory/index', 'in-memory/blob', 'in-memory/archive-access', 'in-memory/device-assertion-replay',

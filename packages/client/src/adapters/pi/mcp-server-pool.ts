@@ -212,14 +212,12 @@ export class McpServerPool implements McpToolCallHost {
         label: `MCP toolset server "${name}"`,
         frozen: config.observation[name],
       };
-    }, {
-      describe: (serverName, client, tools) => ({
-        serverName,
-        serverInfo: client.serverInfo(),
-        protocolVersion: client.protocolVersion(),
-        tools: tools.map((tool) => parseMcpTool(serverName, tool, fail)),
-      }),
-    });
+    }, (serverName, client, tools) => ({
+      serverName,
+      serverInfo: client.serverInfo(),
+      protocolVersion: client.protocolVersion(),
+      tools: tools.map((tool) => parseMcpTool(serverName, tool, fail)),
+    }));
   }
 
   call(tool: McpToolProjection, args: Readonly<Record<string, unknown>>, signal?: AbortSignal) {

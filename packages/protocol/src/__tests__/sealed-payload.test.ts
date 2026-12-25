@@ -38,7 +38,6 @@ import {
 import { SEALED_PAYLOAD_MAX_PADDED_LENGTH } from '../sealed-payload';
 import { canonicalBase64UrlByteLength as sealedBase64UrlByteLength } from '../base64url';
 import { E2eeMemberKeyBundleSchema } from '../e2ee-member';
-import { agentMemoryProjectionBase64UrlByteLength } from '../agent-memory-projection';
 
 type Json = { [key: string]: unknown };
 
@@ -136,9 +135,6 @@ describe('sealed payload: canonical base64url', () => {
         expect(sealedBase64UrlByteLength(value), value).toBe(canonical ? bytes : undefined);
       }
     }
-    // Projection snapshots deliberately accept noncanonical unused tail bits.
-    expect(agentMemoryProjectionBase64UrlByteLength('AB')).toBe(1);
-    expect(agentMemoryProjectionBase64UrlByteLength('AAB')).toBe(2);
   });
 
   it('reads canonical unpadded base64url only', () => {

@@ -44,7 +44,7 @@ test('commits each validated market snapshot through render_widget using its ori
     daemon: {
       readTaskMcpObservations: () => ({
         status: 'active', revision: observations.length, entries: observations,
-        toolsetServers: { [MARKET_DATA_TOOLSET_ID]: { exposure: 'direct', toolsetId: MARKET_DATA_TOOLSET_ID } },
+        toolsetServers: { [MARKET_DATA_TOOLSET_ID]: { toolsetId: MARKET_DATA_TOOLSET_ID } },
       }),
       waitForTaskMcpObservations: () => { throw new Error('Expected an immediate match'); },
     },
@@ -151,7 +151,6 @@ test('attaches Market data as a selectable direct read and keeps an existing Bot
   const policy = productToolsetPolicy([marketDataToolset('byok-host', [])], []);
   expect(policy.requiredIds).toEqual([]);
   expect(policy.defaults).toEqual([MARKET_DATA_TOOLSET_ID]);
-  expect(policy.configs[MARKET_DATA_TOOLSET_ID]?.exposure).toBe('direct');
   expect(policy.mcpToolRules).toHaveLength(9);
   expect(policy.mcpToolRules.every(rule => rule.access === 'read' && rule.decision === 'allow')).toBe(true);
 
@@ -242,7 +241,7 @@ test('refuses widget snapshot evidence across tasks, omitted products, or user M
       { type: 'tool_use', toolCallId: 'q2', mcp: { server, tool: 'get_quote_snapshot' }, input: args },
       { type: 'tool_result', toolCallId: 'q2', mcp: { server, tool: 'get_quote_snapshot' }, isError: false, output },
     ],
-    toolsetServers: { [server]: { exposure: 'direct', toolsetId } },
+    toolsetServers: { [server]: { toolsetId } },
   });
 
   // Same-task snapshotId resolves only for its own task and declared snapshotSources.
@@ -272,7 +271,7 @@ test('refuses widget snapshot evidence across tasks, omitted products, or user M
           { type: 'tool_use', toolCallId: 'q1', mcp: { server, tool: 'get_quote_snapshot' }, input: args },
           { type: 'tool_result', toolCallId: 'q1', mcp: { server, tool: 'get_quote_snapshot' }, isError: false, output },
         ],
-        toolsetServers: { [server]: { exposure: 'direct', toolsetId } },
+        toolsetServers: { [server]: { toolsetId } },
       }),
       waitForTaskMcpObservations: () => { throw new Error('Expected immediate snapshot resolution'); },
     },

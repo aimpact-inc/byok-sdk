@@ -165,20 +165,18 @@ test('standalone probe workflows select only the CI script checks', () => {
   assert.doesNotMatch(workflow, /actions\/checkout|pull_request|push:/);
 });
 
-test('A7 harness paths run the Node verifier in the existing targeted job (#605)', () => {
-  const paths = ['bridge.mjs', 'evidence.mjs', 'run.mjs', 'verify.mjs', 'verifier.test.mjs', 'result.schema.json']
-    .map(name => `scripts/agent-memory-a7/${name}`);
-  for (const path of paths) {
+test('the removed A7 harness paths select only the CI script checks', () => {
+  for (const name of ['bridge.mjs', 'evidence.mjs', 'run.mjs', 'verify.mjs', 'verifier.test.mjs', 'result.schema.json']) {
+    const path = `scripts/agent-memory-a7/${name}`;
     assert.deepEqual(selectImpact([path]), { dirs: [], files: [path], families: [], reason: 'root-ci-scripts' });
   }
   assert.throws(() => selectImpact(['scripts/agent-memory-a7/unreviewed.mjs']), /Reviewed CI mapping required/);
   const runner = readFileSync(new URL('scripts/ci/run-targeted.mjs', root), 'utf8');
-  assert.match(runner, /path\.startsWith\('scripts\/agent-memory-a7\/'\).*extraTests\.push\('scripts\/agent-memory-a7\/verifier\.test\.mjs'\)/);
   assert.match(runner, /spawnSync\(process\.execPath, \['--test', '--test-concurrency=1',/);
   const workflow = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8');
   const targeted = workflow.slice(workflow.indexOf('\n  targeted:'), workflow.indexOf('\n  build-test:'));
-  assert.match(targeted, /fetch-depth: 0/); // pinned checker commit is available
-  assert.match(targeted, /oven-sh\/setup-bun@/); // the fixture builds its own dependencies
+  assert.match(targeted, /fetch-depth: 0/); // the planner compares with the base
+  assert.match(targeted, /oven-sh\/setup-bun@/); // the owning workspaces run through Bun
   assert.match(targeted, /node scripts\/ci\/run-targeted\.mjs/);
 });
 
@@ -331,14 +329,7 @@ test('client source/deleted tests select reverse dependents and only the datapla
   }
 });
 
-test('#1106: the moved K4 source still selects the example memory jobs and the K4 Windows qualification', () => {
-  for (const path of ['packages/server/src/execution-core/memory.ts', 'packages/server/src/execution-core/memory-restore.ts']) {
-    const impact = selectImpact([path]);
-    assert.ok(impact.dirs.includes('packages/server'), path);
-    assert.ok(impact.dirs.includes('examples/host-execution-core'), path);
-    assert.ok(impact.families.includes('agent-memory-export-linux'), path);
-    assert.ok(impact.families.includes('adapter-lifecycle-smoke'), path);
-  }
+test('#1106: the moved K4 source selects the K4 example and its Windows qualification', () => {
   const ledger = selectImpact(['packages/server/src/execution-core/ledger.ts']);
   assert.ok(ledger.dirs.includes('examples/host-execution-core'));
   assert.ok(ledger.families.includes('adapter-lifecycle-smoke'));
@@ -402,7 +393,7 @@ test('a platform family is selected only by a path it owns', () => {
   const owned = {
     'agent-memory-export-linux': 'packages/client/src/daemon/agent-memory-export.ts',
     'agent-memory-helper-non-darwin': 'packages/client/native/agent-memory-fs/src/main.rs',
-    'agent-memory-helper': 'packages/client/src/daemon/agent-memory-intent.ts',
+    'agent-memory-helper': 'packages/client/src/daemon/agent-memory-commit.ts',
     'execution-recovery-native': 'packages/client/src/daemon/journal/sqlite-journal.ts',
     'adapter-lifecycle-smoke': 'packages/client/src/adapters/codex/codex-adapter.ts',
     'windows-client': 'packages/client/src/daemon/auth-manager.ts',
@@ -820,12 +811,6 @@ test('schema, native memory and SEA changes retain relevant qualification', () =
 
 test('the removed Windows memory workflow selects the families that run its checks', () => {
   assert.deepEqual(selectImpact(['.github/workflows/agent-memory-windows.yml']).families, ['agent-memory-helper', 'agent-memory-helper-non-darwin']);
-});
-
-test('the W5 power-cut harness selects the helper job that runs it (#605)', () => {
-  for (const path of ['packages/client/src/__tests__/agent-memory-powercut.test.ts', 'packages/client/src/__tests__/agent-memory-powercut/drivers.ts']) {
-    assert.ok(selectImpact([path]).families.includes('agent-memory-helper'), path);
-  }
 });
 
 test('the native canary validates the current different-workspace refusal', () => {

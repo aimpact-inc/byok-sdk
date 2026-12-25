@@ -140,6 +140,8 @@ export interface DaemonState {
     controller: AbortController;
     completion: Promise<void>;
     outcome: 'pending' | 'read' | 'failed' | 'timeout' | 'aborted';
+    /** With `failed`: the deployment answered without a usable declaration, so no later read of this connection helps. */
+    answered?: boolean;
   } | undefined;
   /**
    * Monotonic per-daemon-instance counter incremented synchronously on every

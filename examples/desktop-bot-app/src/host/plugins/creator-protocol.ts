@@ -33,7 +33,6 @@ export type PluginCheckOutcome =
   | { readonly ok: false; readonly failure: { readonly error: string; readonly message: string } };
 
 export const pluginCheckToolset = ({ command, args }: PluginCheckServerCommand, serverUrl: string): HostReservedToolsetConfig => ({
-  exposure: 'direct',
   mcpServers: { [PLUGIN_CHECK_TOOLSET_ID]: { command, args: [...args, serverUrl], taskContext: true, approveTools: [CHECK_PLUGIN_FOLDER_TOOL] } },
 });
 

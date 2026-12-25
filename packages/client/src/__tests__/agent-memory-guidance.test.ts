@@ -152,7 +152,7 @@ describe('Agent memory guidance', () => {
     }
   });
 
-  it('rejects explicit hosted Agent memory configuration where the secure filesystem primitive is unavailable', async () => {
+  it('rejects the explicit memory export where the secure filesystem primitive is unavailable', async () => {
     if (isAgentMemorySecureFilesystemAvailable(process.platform === 'darwin')) return;
     const hostStorageRoot = await makeRoot();
 
@@ -162,8 +162,8 @@ describe('Agent memory guidance', () => {
       productId: 'agent-memory-unsupported-platform-test',
       serverUrl: 'http://localhost:1',
       agentHome: { hostStorageRoot },
-      agentMemory: {},
-    }, [new StubRuntimeAdapter('pi')])).toThrow('requires a platform with safe descriptor-relative filesystem operations');
+      agentMemoryExport: true,
+    }, [new StubRuntimeAdapter('pi')])).toThrow('DaemonConfig.agentMemoryExport requires a secure Linux, macOS or Windows x64 memory backend');
     expect(resolveAgentMemoryMcpBin()).toBeUndefined();
   });
 
@@ -177,7 +177,6 @@ describe('Agent memory guidance', () => {
       productId: 'agent-memory-external-helper-test',
       serverUrl: 'http://localhost:1',
       agentHome: { hostStorageRoot },
-      agentMemory: {},
       agentMemoryFilesystem: { helperBin },
     } as const;
 

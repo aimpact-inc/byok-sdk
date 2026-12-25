@@ -4,7 +4,9 @@ import { testScratchRoot } from "./fixtures/execution-scratch";
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { SteerNotDeliveredError } from '../steer-not-delivered';
 import { HARNESS_SERVICE_TIER_CAPABILITY, createEnvelope, steerRefusalEnvelopeId } from '@byok-sdk/protocol';
 import { createDaemonWithAdapters, type Daemon } from '../daemon/create-daemon';
 import { RuntimeExecutionFailure, RUNTIME_ADAPTER_CONTRACT_VIOLATION_REASON } from '../runtime-failure';
@@ -152,6 +154,40 @@ describe('daemon task loop (stub adapter + in-process HTTP server)', () => {
     expect(session?.closeCalled).toBe(true);
 
     await vi.waitFor(() => expect(daemon?.status().activeTaskCount).toBe(0));
+  });
+
+  const LEFTOVER_ID = '00000000-0000-4000-8000-000000000001';
+  it.each([
+    {
+      capability: 'agent-memory-intent.v1',
+      notice: (seq: number) => createEnvelope('agent.memory.intent.available', { intentId: LEFTOVER_ID, agentRef: { ...freshTestAgentRef(), profileRevision: '1' } }, { seq }),
+    },
+    {
+      capability: 'provider-provisioning.v1',
+      notice: (seq: number) => createEnvelope('provider.provisioning.available', { requestId: LEFTOVER_ID }, { seq }),
+    },
+  ])('acknowledges a leftover $capability notice, logs no part of it and runs the offer behind it', async ({ capability, notice }) => {
+    const consoles = (['debug', 'info', 'log', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level));
+    onTestFinished(() => consoles.forEach((spy) => spy.mockRestore()));
+    const adapter = new StubRuntimeAdapter();
+    const storeDir = await tmpDir('byok-leftover-memory-notice-');
+    await setupDaemon(adapter, { storeDir });
+    const hello = await server.waitFor((e) => e.type === 'conn.hello');
+    expect(hello.type === 'conn.hello' && hello.payload.capabilities).not.toContain(capability);
+
+    const agentRef = freshTestAgentRef();
+    const leftover = notice(server.nextSeq());
+    server.send(leftover);
+    const offer = createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef, ...FRESH_OFFER, instruction: 'after the notice' }, { taskId: 'after-notice', seq: server.nextSeq() });
+    server.send(offer);
+
+    await server.waitFor((e) => e.type === 'task.started' && e.task_id === 'after-notice');
+    // The cursor only passes the offer once the notice in front of it is acknowledged.
+    await vi.waitFor(async () => expect(await new CursorStore(storeDir).load(server.url, 'device-1')).toBe(offer.seq));
+    adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await server.waitFor((e) => e.type === 'task.complete' && e.task_id === 'after-notice');
+    const logged = inspect(consoles.flatMap((spy) => spy.mock.calls), { depth: Infinity, maxArrayLength: null, maxStringLength: null });
+    for (const part of [LEFTOVER_ID, leftover.id, leftover.type]) expect(logged).not.toContain(part);
   });
 
   it('cancel mid-task calls interrupt and reports the explicit task.cancelled message (M1 gap #6)', async () => {
@@ -490,15 +526,16 @@ describe('daemon task loop (stub adapter + in-process HTTP server)', () => {
   // Wire v7: a steer the device did not deliver is reported, under an id derived from the steer's id.
   it.each([
     ['task_not_active', 'a task that is not active'],
+    ['task_not_active', 'a turn that ends before the runtime takes it'],
     ['steer_unsupported', 'a runtime without a steering channel'],
     ['input_too_large', 'a runtime that refuses the input as too large'],
-  ] as const)('reports task.steer_refused %s for a steer to %s', async (reason, _target) => {
+  ] as const)('reports task.steer_refused %s for a steer to %s', async (reason, target) => {
     const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, {
       steer: reason !== 'steer_unsupported', resume: true, approvalInteractive: true, mcpToolsets: true,
     });
     await setupDaemon(adapter);
     const taskId = `task-steer-${reason}`;
-    if (reason !== 'task_not_active') {
+    if (target !== 'a task that is not active') {
       server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x' },
         { taskId, seq: server.nextSeq() }));
       await server.waitFor((e) => e.type === 'task.started' && e.task_id === taskId);
@@ -507,7 +544,7 @@ describe('daemon task loop (stub adapter + in-process HTTP server)', () => {
         adapter.sessions[0]!.steerError = new RuntimeExecutionFailure({
           phase: 'run', retry: 'non-retryable', reason: 'steer exceeds the runtime input bound', failure: { class: 'input_too_large' },
         });
-      }
+      } else if (reason === 'task_not_active') adapter.sessions[0]!.steerError = new SteerNotDeliveredError();
     }
     const steer = createEnvelope('task.steer', { text: 'focus on tests' }, { taskId, seq: server.nextSeq() });
     server.send(steer);
@@ -568,6 +605,30 @@ describe('daemon task loop (stub adapter + in-process HTTP server)', () => {
     expect(server.received.filter((e) => e.task_id === taskId && e.type === 'task.cancelled')).toHaveLength(1);
     expect(server.received.filter((e) => e.task_id === taskId && e.type === 'task.steer_refused')).toHaveLength(outcome === 'resolves' ? 0 : 1);
     expect(server.received.slice(settled).filter((e) => e.task_id === taskId && e.type !== 'task.steer_refused')).toEqual([]);
+  });
+
+  it('an approval reaches a runtime whose steer waits for the tool call that needs it', async () => {
+    const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true });
+    await setupDaemon(adapter);
+    const taskId = 'task-steer-approval';
+    server.send(createEnvelope('task.offer', { target: { lane: 'auto' }, agentRef: freshTestAgentRef(), ...FRESH_OFFER, instruction: 'x' },
+      { taskId, seq: server.nextSeq() }));
+    await server.waitFor((e) => e.type === 'task.started' && e.task_id === taskId);
+    await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1));
+    const session = adapter.sessions[0]!;
+    const release = session.blockSteer();
+    const decided = session.requestApproval('run the tests');
+    const pending = await server.waitFor((e) => e.type === 'task.await_approval' && e.task_id === taskId);
+    if (pending.type !== 'task.await_approval') throw new Error('unreachable');
+    server.send(createEnvelope('task.steer', { text: 'first' }, { taskId, seq: server.nextSeq() }));
+    server.send(createEnvelope('task.steer', { text: 'second' }, { taskId, seq: server.nextSeq() }));
+    await vi.waitFor(() => expect(session.steerAttempts).toBe(1));
+    server.send(createEnvelope('task.approve', { approvalId: pending.payload.approvalId }, { taskId, seq: server.nextSeq() }));
+    await decided;
+    expect(session.approvalResults).toEqual([{ approved: true }]);
+    expect(session.steerAttempts).toBe(1);
+    release();
+    await vi.waitFor(() => expect(session.steerCalls).toEqual(['first', 'second']));
   });
 
   describe('task.claim reports the actually-selected runtime (M5, requested vs. claimed)', () => {

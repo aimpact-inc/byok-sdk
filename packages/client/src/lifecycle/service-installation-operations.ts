@@ -12,9 +12,7 @@ import {
 import type { HeldServiceLifecycle, ManagedServiceLifecycle } from './managed-lifecycle.js';
 import type {
   ServiceInstallation,
-  ServiceInstallationErrorCode,
   ServiceInstallationOptions,
-  ServiceStoreVerdict,
   ServiceUninstallResult,
   ServiceUpgradeReceipt,
 } from './service-installation.js';
@@ -105,12 +103,8 @@ export function createServiceInstallationOperations(
     if ((await fs.stat(root)).uid !== euid) throw foreignOwnerError();
   }
 
-  function readPointer(name: InstallPointer): Promise<string | undefined> {
-    return readInstallPointer(root, name);
-  }
-
-  async function currentVersion(): Promise<string | undefined> {
-    return readPointer('current');
+  function currentVersion(): Promise<string | undefined> {
+    return readInstallPointer(root, 'current');
   }
 
   function setPointer(name: InstallPointer, id: string | undefined): Promise<void> {
@@ -131,11 +125,6 @@ export function createServiceInstallationOperations(
 
   function writeBack(prior: ServiceUpgradeReceipt | undefined): Promise<void> {
     return writeBackReceipt(receiptPath, prior);
-  }
-
-  /** upgrade() and rollback() rely on `current` gating every start, so the unit must be the one this SDK writes (#2011). */
-  async function requireExactUnit(): Promise<void> {
-    if ((await lifecycle.inspect()).state !== 'exact') throw new Err('service_program_not_current');
   }
 
   /** Only `recover()` may act while a receipt is `pending`. */
@@ -173,8 +162,6 @@ export function createServiceInstallationOperations(
     Err,
     getServiceDirs: () => serviceDirs,
     currentVersion,
-    setPointer,
-    writePending,
     stopQuiescent,
     removeUnit,
   });
@@ -217,38 +204,33 @@ export function createServiceInstallationOperations(
       if (name !== current && name !== previous) await fs.rm(path.join(versionsDir, name), { recursive: true, force: true });
     }
     for (const name of await listDir(snapshotsDir)) {
-      // The upgrade is committed: a snapshot that cannot be removed is left
-      // for the prune of the next successful upgrade to try again.
+      // The switch is committed: a snapshot that cannot be removed stays until uninstall().
       if (name !== current && !name.startsWith(INSTALL_SNAPSHOT_PREFIX)) await fs.rm(path.join(snapshotsDir, name), { recursive: true, force: true }).catch(() => undefined);
     }
   }
 
   /**
-   * Starts the version `current` points at and writes the final receipt (#2011).
+   * Starts `running`, the version `current` points at, and writes the final
+   * receipt (#2011). A version that does not become healthy is the receipt's
+   * `failed`, not an error.
    */
-  async function settle(
-    journal: Journal,
-    running: string,
-    prior: readonly unknown[],
-    fallback?: ServiceInstallationErrorCode,
-    started?: Awaited<ReturnType<typeof startHealthy>>,
-  ): Promise<{ receipt: ServiceUpgradeReceipt; unhealthy?: unknown }> {
-    const health = started ?? await startHealthy();
-    const code = journal.code ?? fallback;
+  async function settle(journal: Journal, running: string): Promise<ServiceUpgradeReceipt> {
+    const health = await startHealthy();
+    const code = journal.code ?? 'upgrade_pending';
     const fields = { from: journal.from, to: journal.to, ...(journal.previous === undefined ? {} : { previous: journal.previous }), ...(journal.stores === undefined ? {} : { stores: journal.stores }) };
     const final: Omit<StoredReceipt, 'format' | 'version' | 'at'> = running === journal.to
       ? (health.ok ? { state: 'switched', ...fields } : { state: 'failed', ...fields, code: 'switch_unhealthy' })
       : !health.ok ? { state: 'failed', ...fields, code: 'rollback_unhealthy' }
-        : { state: code === undefined || ROLLED_BACK_CODES.has(code) ? 'rolled-back' : 'failed', ...fields, ...(code === undefined ? {} : { code }) };
+        : { state: ROLLED_BACK_CODES.has(code) ? 'rolled-back' : 'failed', ...fields, code };
     let receipt: ServiceUpgradeReceipt;
     try {
       receipt = await writeReceipt(final);
     } catch (error) {
-      throw unfinishedFailure([...prior, ...(health.ok ? [] : [health.cause]), error], 'The final receipt could not be written.', Err);
+      throw unfinishedFailure([...(health.ok ? [] : [health.cause]), error], 'The final receipt could not be written.', Err);
     }
     if (receipt.state === 'switched') await prune(journal.to, journal.from);
     else if (running === journal.from) await fs.rm(path.join(snapshotsDir, journal.to), { recursive: true, force: true }).catch(() => undefined);
-    return health.ok ? { receipt } : { receipt, unhealthy: health.cause };
+    return receipt;
   }
 
   /**
@@ -256,45 +238,17 @@ export function createServiceInstallationOperations(
    * restores the snapshot taken for `to` when it is complete, puts back
    * `previous`, then points `current` at `from` and settles.
    */
-  async function restoreFrom(
-    journal: Journal,
-    release: () => Promise<unknown[]>,
-    prior: readonly unknown[],
-    fallback?: ServiceInstallationErrorCode,
-  ): Promise<{ receipt: ServiceUpgradeReceipt; unhealthy?: unknown }> {
+  async function restoreFrom(journal: Journal, release: () => Promise<unknown[]>): Promise<ServiceUpgradeReceipt> {
     try {
       if (await exists(path.join(snapshotsDir, journal.to, 'snapshot.json'))) await snapshots.restoreSnapshot(journal.to);
       await setPointer('previous', journal.previous);
       await setPointer('current', journal.from);
     } catch (error) {
-      throw unfinishedFailure([...prior, error, ...await release()], `The stores or version pointers could not be restored; the snapshot is retained at ${path.join(snapshotsDir, journal.to)}.`, Err);
+      throw unfinishedFailure([error, ...await release()], `The stores or version pointers could not be restored; the snapshot is retained at ${path.join(snapshotsDir, journal.to)}.`, Err);
     }
     const released = await release();
-    if (released.length > 0) throw unfinishedFailure([...prior, ...released], RELEASE_NOTE, Err);
-    return settle(journal, journal.from, prior, fallback);
-  }
-
-  /**
-   * Discards what `journal.to` wrote: stops it, leases the stores, journals
-   * the rollback, removes `current`, then restores `from`.
-   */
-  async function rollBack(journal: Journal, prior: readonly unknown[]): Promise<{ receipt: ServiceUpgradeReceipt; unhealthy?: unknown }> {
-    let release: () => Promise<unknown[]>;
-    try {
-      release = await stopQuiescent();
-    } catch (error) {
-      throw prior.length === 0 ? error : unfinishedFailure([...prior, error], STOP_NOTE, Err);
-    }
-    let journaled = prior.length > 0;
-    try {
-      await writePending(journal);
-      journaled = true;
-      await setPointer('current', undefined);
-    } catch (error) {
-      const later = await release();
-      throw journaled ? unfinishedFailure([...prior, error, ...later], 'The rollback could not begin.', Err) : joinLater(error, later, Err);
-    }
-    return restoreFrom(journal, release, prior);
+    if (released.length > 0) throw unfinishedFailure(released, RELEASE_NOTE, Err);
+    return settle(journal, journal.from);
   }
 
   /** A same-id reinstall rewrites the unit and launcher and must pass the same health check as a first install. */
@@ -326,7 +280,7 @@ export function createServiceInstallationOperations(
       let prepared: Awaited<ReturnType<typeof snapshots.prepareStores>> | undefined;
       if (installed === undefined) {
         try {
-          prepared = await snapshots.prepareStores(id, snapshotId, true, stopMarked);
+          prepared = await snapshots.prepareStores(id, snapshotId, stopMarked);
         } catch (error) {
           if (!(error instanceof PreparationFailure)) throw error;
           const later: unknown[] = [];
@@ -421,80 +375,6 @@ export function createServiceInstallationOperations(
     });
   }
 
-  function upgrade(payloadDir: string): Promise<ServiceUpgradeReceipt> {
-    return rootOwned(async () => {
-      await refusePending();
-      const from = await currentVersion();
-      if (from === undefined) throw new Err('installation_absent');
-      await requireExactUnit();
-      const { id: to } = await stagePayload(payloadDir, await readPayload(payloadDir, Err), versionsDir, opts.verifyPayload, Err);
-      if (to === from) throw new Err('version_current');
-      const previous = await readPointer('previous');
-      const journal: Journal = { kind: 'upgrade', from, to, ...(previous === undefined ? {} : { previous }) };
-
-      // A failed attempt after its snapshot leaves snapshots/<to>. Remove it
-      // before the intent: recover() restores any snapshot it finds for `to`.
-      await snapshots.refuseLinkedSnapshots(path.join(snapshotsDir, to));
-      await fs.rm(path.join(snapshotsDir, to), { recursive: true, force: true });
-      // Write-ahead: the service may be stopped and `current` removed from here on.
-      await writePending(journal);
-      let stores: ServiceStoreVerdict[];
-      let release: () => Promise<unknown[]>;
-      try {
-        ({ stores, release } = await snapshots.prepareStores(to, to, false, true, journal));
-      } catch (error) {
-        if (!(error instanceof PreparationFailure)) throw error;
-        const [primary, ...later] = error.errors;
-        // Partial stores, or a refusal without an installation code: `current` stays absent.
-        if (error.unfinished !== undefined || !(primary instanceof Err)) {
-          throw unfinishedFailure(error.errors, error.unfinished ?? 'Store preparation failed; the previous version stays stopped.', Err);
-        }
-        // The refusal's code is journaled before `current` is back, so recover() can finish it.
-        const refused: Journal = { ...journal, code: primary.code, ...(primary.stores ? { stores: [...primary.stores] } : {}) };
-        try {
-          await writePending(refused);
-          await setPointer('current', from);
-        } catch (pointerError) {
-          throw unfinishedFailure([...error.errors, pointerError], 'The previous version could not be made current again.', Err);
-        }
-        const { unhealthy } = await settle(refused, from, error.errors);
-        throw joinLater(primary, unhealthy === undefined ? later : [...later, unhealthy], Err);
-      }
-
-      // The commit point is `current` = `to`: the stores are journaled first, then `previous`.
-      const committed: Journal = { ...journal, stores };
-      try {
-        await writePending(committed);
-        await setPointer('previous', from);
-        await setPointer('current', to);
-      } catch (error) {
-        throw unfinishedFailure([error, ...await release()], 'The version pointers could not be switched.', Err);
-      }
-      const released = await release();
-      if (released.length > 0) throw unfinishedFailure(released, RELEASE_NOTE, Err);
-      const health = await startHealthy();
-      if (!health.ok) {
-        const failure = new Err('health_check_failed', undefined, { cause: health.cause });
-        const { unhealthy } = await rollBack({ ...committed, code: 'health_check_failed' }, [failure]);
-        throw joinLater(failure, unhealthy === undefined ? [] : [unhealthy], Err);
-      }
-      return (await settle(committed, to, [], undefined, health)).receipt;
-    });
-  }
-
-  function rollback(): Promise<ServiceUpgradeReceipt> {
-    return rootOwned(async () => {
-      await refusePending();
-      const [current, previous] = [await currentVersion(), await readPointer('previous')];
-      if (current !== undefined) await snapshots.refuseLinkedSnapshot(current);
-      if (current === undefined || previous === undefined || !(await exists(path.join(snapshotsDir, current, 'snapshot.json')))) {
-        throw new Err('no_rollback');
-      }
-      await requireExactUnit();
-      return (await rollBack({ kind: 'rollback', from: previous, to: current }, [])).receipt;
-    });
-  }
-
   /**
    * Resolves a pending receipt by {@link RECOVER}. A recorded migrate group
    * that still runs is left alone. A version 1 final receipt is rewritten
@@ -530,7 +410,7 @@ export function createServiceInstallationOperations(
           await writeBack(last.prior);
           throw new Err('repair_interrupted');
         case 'unhealthy':
-          // The candidate's writes are kept, and so is the snapshot rollback() restores: the Host decides.
+          // The candidate's writes are kept, and so is the snapshot taken before them: the Host decides.
           return writeReceipt({ state: 'failed', from: last.from, to: last.to, ...(last.previous === undefined ? {} : { previous: last.previous }), code: 'switch_unhealthy' });
         case 'restore': {
           let release: () => Promise<unknown[]>;
@@ -539,10 +419,10 @@ export function createServiceInstallationOperations(
           } catch (error) {
             throw unfinishedFailure([error], STOP_NOTE, Err);
           }
-          return (await restoreFrom(journal, release, [], 'upgrade_pending')).receipt;
+          return restoreFrom(journal, release);
         }
         default:
-          return (await settle(journal, current!, [], 'upgrade_pending')).receipt;
+          return settle(journal, current!);
       }
     });
   }
@@ -575,5 +455,5 @@ export function createServiceInstallationOperations(
     });
   }
 
-  return { lifecycle, install, upgrade, rollback, recover, uninstall, receipt: readReceipt, currentVersion };
+  return { lifecycle, install, recover, uninstall, receipt: readReceipt, currentVersion };
 }

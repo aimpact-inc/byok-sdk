@@ -119,7 +119,7 @@ export class RetentionSweeper {
     for (const id of order) {
       if (startupFailure !== undefined) break;
       if (trigger === 'startup' && id === 'exec-sdk') continue;
-      if (pressure.state !== 'normal' && ['confirmed-journal', 'reader-run', 'home-temp', 'skill-pack-old'].includes(id)) continue;
+      if (pressure.state !== 'normal' && ['confirmed-journal', 'reader-run', 'home-temp'].includes(id)) continue;
       if (!budget.available()) break;
       try { await registry.sweep(id, budget); }
       catch (error) {

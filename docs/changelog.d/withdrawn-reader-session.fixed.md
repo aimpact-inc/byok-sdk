@@ -1,0 +1,1 @@
+- **Fixed (client).** A new task that resumes a `memory-reader` session, for example the next message in a Bot thread, is no longer declined with `agent_home_reader_busy` only because an offer of the same session that was just cancelled has not released it yet. The device waits for that offer within the startup deadline of the new task.

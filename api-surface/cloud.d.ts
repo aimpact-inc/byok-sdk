@@ -31,17 +31,6 @@
 //   AgentHomeProjectionInput -> dist/cloud.d.ts
 //   AgentHomeProjectionReceiptInput -> dist/agent-home-projections.d.ts
 //   AgentHomeProjectionStatusInput -> dist/cloud.d.ts
-//   AgentMemoryIntentNoticeInput -> dist/cloud.d.ts
-//   AgentMemoryProjectionAuthorization -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionAuthorizer -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionAuthorizerInput -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionCommitInput -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionEraseResult -> @byok-sdk/protocol#AgentMemoryProjectionEraseResult
-//   AgentMemoryProjectionMeteringReceipt -> @byok-sdk/protocol#AgentMemoryProjectionMeteringReceipt
-//   AgentMemoryProjectionMutation -> @byok-sdk/protocol#AgentMemoryProjectionMutation
-//   AgentMemoryProjectionReceipt -> @byok-sdk/protocol#AgentMemoryProjectionReceipt
-//   AgentMemoryProjectionSealing -> dist/agent-memory-projection.d.ts
-//   AgentMemoryProjectionStore -> dist/agent-memory-projection.d.ts
 //   AgentMessageAdmission -> dist/stores/ports.d.ts
 //   AgentMessageConsumeInput -> dist/agent-message-disposition.d.ts
 //   AgentMessageConsumers -> dist/agent-message-disposition.d.ts
@@ -128,7 +117,6 @@
 //   DEFAULT_PRESENCE_TTL_MS -> dist/coordination.d.ts
 //   DEFAULT_PROOF_RECEIPT_RETENTION_MS -> dist/maintenance.d.ts
 //   DEFAULT_RETENTION_POLICY -> dist/maintenance.d.ts
-//   DEFAULT_SKILL_PACK_PAGE_LIMIT -> dist/handlers/skill-packs.d.ts
 //   DEFAULT_TASK_EVENTS_WAKE_FALLBACK_MS -> dist/stores/in-memory/mailbox-wake.d.ts
 //   DEVICE_IDENTITY_PROOF_KEY_EPOCH -> dist/auth/plane.d.ts
 //   DEVICE_IDENTITY_PROOF_KEY_ID -> dist/auth/plane.d.ts
@@ -1100,57 +1088,6 @@ export declare function agentHomeProjectionRequestKey(deviceId: string, agentRef
 export declare function agentHomeProjectionCompletionKey(deviceId: string, agentRef: AgentHomeProjectionPayload['agentRef'], requestId: string): string;
 export declare function readAgentHomeProjectionStatus(receipts: TenantBoundReceipts, tenant: TenantId, deviceId: string, input: AgentHomeProjectionReceiptInput): Promise<AgentHomeProjectionReadback | undefined>;
 export declare function recordAgentHomeProjectionCompletion(receipts: TenantBoundReceipts, tenant: TenantId, deviceId: string, receiptInput: AgentHomeProjectionCompletionRequest): Promise<AgentHomeProjectionReadback>;
-// ==== @byok-sdk/cloud dist/agent-memory-projection.d.ts ====
-import type { TenantId } from '@byok-sdk/core';
-import { type AgentMemoryProjectionMutation, type AgentMemoryProjectionPlainMutation, type AgentMemoryProjectionReceipt, type AgentMemoryProjectionSealedMutation, type AgentMemoryProjectionEraseResult } from '@byok-sdk/protocol';
-export type { AgentMemoryProjectionMeteringReceipt, AgentMemoryProjectionMutation, AgentMemoryProjectionReceipt, AgentMemoryProjectionEraseResult, } from '@byok-sdk/protocol';
-export interface AgentMemoryProjectionAuthorizerInput {
-    readonly tenantId: TenantId;
-    readonly deviceId: string;
-    readonly taskId: string;
-    readonly agentRef: AgentMemoryProjectionMutation['agentRef'];
-    readonly sessionRef: AgentMemoryProjectionMutation['sessionRef'];
-    readonly runtimeId: AgentMemoryProjectionMutation['runtimeId'];
-    readonly grantRef: AgentMemoryProjectionMutation['grantRef'];
-    readonly writerEpoch: AgentMemoryProjectionMutation['writerEpoch'];
-    readonly policyRevision: AgentMemoryProjectionMutation['policyRevision'];
-}
-export interface AgentMemoryProjectionSealing {
-    readonly scopeId: string;
-    readonly epoch: number;
-}
-export type AgentMemoryProjectionAuthorization = {
-    readonly outcome: 'authorized';
-    readonly sealing?: AgentMemoryProjectionSealing;
-} | {
-    readonly outcome: 'denied';
-    readonly reasonCode: string;
-};
-export interface AgentMemoryProjectionAuthorizer {
-    authorize(input: AgentMemoryProjectionAuthorizerInput): Promise<AgentMemoryProjectionAuthorization>;
-    revoke(input: {
-        readonly tenantId: TenantId;
-        readonly agentId: string;
-    }): Promise<void>;
-}
-export type AgentMemoryProjectionCommitInput = {
-    readonly tenantId: TenantId;
-    readonly deviceId: string;
-    readonly mutation: AgentMemoryProjectionPlainMutation;
-    readonly redactedBytes: Uint8Array;
-} | {
-    readonly tenantId: TenantId;
-    readonly deviceId: string;
-    readonly mutation: AgentMemoryProjectionSealedMutation;
-    readonly redactedBytes?: never;
-};
-export interface AgentMemoryProjectionStore {
-    commit(input: AgentMemoryProjectionCommitInput): Promise<AgentMemoryProjectionReceipt>;
-    erase(input: {
-        readonly tenantId: TenantId;
-        readonly agentId: string;
-    }): Promise<AgentMemoryProjectionEraseResult>;
-}
 // ==== @byok-sdk/cloud dist/agent-message-disposition.d.ts ====
 import { type AgentMessagePublishPlainPayload, type AgentMessagePublishSealedPayload, type AgentMessageServerContext } from '@byok-sdk/protocol';
 import type { TenantId } from '@byok-sdk/core';
@@ -1496,8 +1433,6 @@ export declare const CLOUD_CAPABILITIES: {
     readonly presenceHints: 'presence.hints';
     readonly activityTail: 'activity.tail';
     readonly truthRecords: 'truth.records';
-    readonly skillPacks: 'skills.pack';
-    readonly agentMemoryProjection: 'agent.memory.projection';
     readonly inputPreparation: 'agent.input.preparation';
     readonly hostMcpTaskContext: 'host-mcp-task-context';
     readonly e2eeMember: 'e2ee.member';
@@ -1506,8 +1441,6 @@ export declare const CLOUD_CAPABILITIES: {
 export type CloudCapability = (typeof CLOUD_CAPABILITIES)[keyof typeof CLOUD_CAPABILITIES];
 export interface FullCapabilityDeclarationOptions {
     readonly includeTruthRecords?: boolean;
-    readonly includeSkillPacks?: boolean;
-    readonly includeAgentMemoryProjection?: boolean;
     readonly includeHostMcpTaskContext?: boolean;
     readonly includeE2eeMember?: boolean;
 }
@@ -1515,8 +1448,6 @@ export interface FullCapabilityDeclarationOptions {
 export declare const CAPABILITY_PORTS: {
     readonly "blobs.contentproxy": readonly ["blobContentProxy"];
     readonly "truth.records": readonly ["truthCommitter", "truthObjectDownloads"];
-    readonly "skills.pack": readonly ["skillPacks"];
-    readonly "agent.memory.projection": readonly ["agentMemoryProjectionAuthorizer", "agentMemoryProjectionStore"];
     readonly "e2ee.member": readonly ["cloud.e2eeMember"];
 };
 // support
@@ -1535,10 +1466,10 @@ import { type MaintenanceInput, type MaintenanceReport, type ProofReceiptRetenti
 import type { DeviceAssertionReplayAuthority } from '@byok-sdk/core';
 import { type TaskAgentMessage } from './task-agent-message.js';
 import { type AgentExecutionInput, type SealedAgentExecutionInput } from './agent-execution.js';
-import { type BoardItem, type BoardItemInput, type CapabilityDeclaration, type Clock, type CoreStores, type PresenceHint, type SkillPackStore, type TenantId, type TenantReadiness } from '@byok-sdk/core';
+import { type BoardItem, type BoardItemInput, type CapabilityDeclaration, type Clock, type CoreStores, type PresenceHint, type TenantId, type TenantReadiness } from '@byok-sdk/core';
 import type { ActivityTail, ActivityReadOptions } from './activity.js';
 import type { ApprovalTimelineTail } from './approval-timeline.js';
-import { BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type Envelope, type AgentEgressPolicy, type InputPreparationOfferBinding, type SessionSelection, type TaskOfferPayload, type AgentRef, type AgentContentReadPayload, type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessageServerContext, type AgentHomeProjectionPayload, type AgentHomeProjectionReadback, type AgentInputPreparationPayload, type AgentMemoryIntentAvailablePayload, type InputPreparationReadback, type AgentMemoryProjectionEraseResult, type TaskSteerSealedPayload, type E2eeClientPairingMac, type E2eeKeyPackageAvailablePayload, type E2eeMemberChainEntry, type E2eeMemberKeyBundle, type E2eeScopeKeyPackage, type E2eeScopeKeyPackageSchema } from '@byok-sdk/protocol';
+import { BYOK_CHALLENGE_PATH, BYOK_PAIR_PATH, BYOK_TOKEN_PATH, type Envelope, type AgentEgressPolicy, type InputPreparationOfferBinding, type SessionSelection, type TaskOfferPayload, type AgentRef, type AgentContentReadPayload, type AgentMessageDispositionPayload, type AgentMessagePublishPayload, type AgentMessageServerContext, type AgentHomeProjectionPayload, type AgentHomeProjectionReadback, type AgentInputPreparationPayload, type InputPreparationReadback, type TaskSteerSealedPayload, type E2eeClientPairingMac, type E2eeKeyPackageAvailablePayload, type E2eeMemberChainEntry, type E2eeMemberKeyBundle, type E2eeScopeKeyPackage, type E2eeScopeKeyPackageSchema } from '@byok-sdk/protocol';
 import type { TokenSigner } from './auth/tokens.js';
 import type { CloudCrypto } from './crypto/port.js';
 import { type RouteDescriptor } from './router/registry.js';
@@ -1546,7 +1477,6 @@ import { type ByokCloudObserver } from './inbound.js';
 import type { AgentMessageConsumers } from './agent-message-disposition.js';
 import { type AgentHomeProjectionReceiptInput } from './agent-home-projections.js';
 import { type InputPreparationReceiptInput } from './input-preparations.js';
-import type { AgentMemoryProjectionAuthorizer, AgentMemoryProjectionStore } from './agent-memory-projection.js';
 import type { BlobContentProxy, CloudStores, DeviceRecord, AgentEgressRecord, PairingCodeInfo, RequestReceipt, SteerRefusalRecord, TaskAbandonCause, TaskAttempt, TaskAttemptListQuery, TaskAttemptPage } from './stores/ports.js';
 import { type DeviceTerminal, type TerminalResult } from './terminal-result.js';
 import type { MailboxWake } from './mailbox-wake.js';
@@ -1565,7 +1495,6 @@ export interface ByokCloudOptions {
     readonly blobContentProxy?: BlobContentProxy;
     readonly truthCommitter?: TruthCommitter;
     readonly truthObjectDownloads?: TruthObjectDownloads;
-    readonly skillPacks?: SkillPackStore;
     readonly crypto: CloudCrypto;
     readonly tokenSigner: TokenSigner;
     readonly clock: Clock;
@@ -1575,8 +1504,6 @@ export interface ByokCloudOptions {
     readonly agentMessage?: AgentMessageConsumers;
     readonly observer?: ByokCloudObserver;
     readonly publicRouteLimiter?: PublicRouteLimiter;
-    readonly agentMemoryProjectionAuthorizer?: AgentMemoryProjectionAuthorizer;
-    readonly agentMemoryProjectionStore?: AgentMemoryProjectionStore;
     readonly taskRedactionStore?: TaskRedactionStore;
     readonly maxBlobSizeBytes?: number;
     readonly longPollHoldMs?: number;
@@ -1597,7 +1524,6 @@ export interface ByokCloudOptions {
     readonly activityTtlMs?: number;
     readonly maxTruthRequestBytes?: number;
     readonly maxE2eeRequestBytes?: number;
-    readonly skillPackPageLimit?: number;
 }
 export type LimitedPublicRoute = {
     readonly method: 'POST';
@@ -1644,7 +1570,6 @@ export interface AgentContentReadInput {
     readonly payload: AgentContentReadPayload;
 }
 export type AgentHomeProjectionInput = AgentHomeProjectionPayload;
-export type AgentMemoryIntentNoticeInput = AgentMemoryIntentAvailablePayload;
 export type AgentHomeProjectionStatusInput = AgentHomeProjectionReceiptInput;
 export type InputPreparationInput = AgentInputPreparationPayload;
 export type InputPreparationStatusInput = InputPreparationReceiptInput;
@@ -1701,10 +1626,8 @@ export interface ByokCloud {
     enqueueAgentHomeProjection(tenant: TenantId, deviceId: string, input: AgentHomeProjectionInput): Promise<EnqueuedAgentHomeProjection>;
     getAgentHomeProjectionStatus(tenant: TenantId, deviceId: string, input: AgentHomeProjectionStatusInput): Promise<AgentHomeProjectionReadback | undefined>;
     enqueueInputPreparation(tenant: TenantId, deviceId: string, input: InputPreparationInput): Promise<EnqueuedInputPreparation>;
-    enqueueAgentMemoryIntentNotice(tenant: TenantId, deviceId: string, input: AgentMemoryIntentNoticeInput): Promise<EnqueuedAgentControl>;
     enqueueScopeKeyPackageNotice(tenant: TenantId, deviceId: string, input: E2eeKeyPackageAvailablePayload): Promise<EnqueuedAgentControl>;
     getInputPreparationStatus(tenant: TenantId, deviceId: string, input: InputPreparationStatusInput): Promise<InputPreparationReadback | undefined>;
-    eraseAgentMemoryProjection(tenant: TenantId, agentId: string): Promise<AgentMemoryProjectionEraseResult>;
     redactTasks(tenant: TenantId, input: {
         readonly taskIds: readonly string[];
     }): Promise<TaskRedactionResult>;
@@ -1776,7 +1699,7 @@ export interface ByokCloud {
 }
 export declare function createByokCloud(options: ByokCloudOptions): ByokCloud;
 // ==== @byok-sdk/cloud dist/composition/in-memory.d.ts ====
-import { type CapabilityDeclaration, type Clock, type CoreStores, type SkillPackStore } from '@byok-sdk/core';
+import { type CapabilityDeclaration, type Clock, type CoreStores } from '@byok-sdk/core';
 import { type TokenSigner } from '../auth/tokens.js';
 import type { CloudCrypto } from '../crypto/port.js';
 import { type ByokCloud, type ByokCloudOptions } from '../cloud.js';
@@ -1784,7 +1707,6 @@ import type { MailboxWake } from '../mailbox-wake.js';
 import type { ProofReceiptRetentionOptions } from '../maintenance.js';
 import type { BlobContentProxy, CloudStores } from '../stores/ports.js';
 import type { TruthCommitter, TruthObjectDownloads } from '../truth/contract.js';
-import type { AgentMemoryProjectionAuthorizer, AgentMemoryProjectionStore } from '../agent-memory-projection.js';
 export interface InMemoryByokCloudOptions {
     readonly clock?: Clock;
     readonly crypto?: CloudCrypto;
@@ -1813,13 +1735,9 @@ export interface InMemoryByokCloudOptions {
     readonly truthCommitter?: TruthCommitter;
     readonly truthObjectDownloads?: TruthObjectDownloads;
     readonly maxTruthRequestBytes?: number;
-    readonly skillPacks?: SkillPackStore;
-    readonly skillPackPageLimit?: number;
     readonly agentMessage?: ByokCloudOptions['agentMessage'];
     readonly observer?: ByokCloudOptions['observer'];
     readonly publicRouteLimiter?: ByokCloudOptions['publicRouteLimiter'];
-    readonly agentMemoryProjectionAuthorizer?: AgentMemoryProjectionAuthorizer;
-    readonly agentMemoryProjectionStore?: AgentMemoryProjectionStore;
     readonly e2eeMember?: boolean;
 }
 export interface InMemoryByokCloud {
@@ -2272,15 +2190,6 @@ export declare const CLOUD_ERROR_CODES: {
     readonly input_preparation_completion_conflict: 'input_preparation_completion_conflict';
     readonly input_preparation_receipt_mismatch: 'input_preparation_receipt_mismatch';
     readonly input_preparation_receipt_invalid: 'input_preparation_receipt_invalid';
-    readonly agent_memory_projection_task_mismatch: 'agent_memory_projection_task_mismatch';
-    readonly agent_memory_projection_authorization_denied: 'agent_memory_projection_authorization_denied';
-    readonly agent_memory_projection_hash_mismatch: 'agent_memory_projection_hash_mismatch';
-    readonly agent_memory_projection_replay_mismatch: 'agent_memory_projection_replay_mismatch';
-    readonly agent_memory_projection_stale_epoch: 'agent_memory_projection_stale_epoch';
-    readonly agent_memory_projection_erased_epoch: 'agent_memory_projection_erased_epoch';
-    readonly agent_memory_projection_epoch_exhausted: 'agent_memory_projection_epoch_exhausted';
-    readonly agent_memory_projection_sequence_gap: 'agent_memory_projection_sequence_gap';
-    readonly agent_memory_projection_sealing_mismatch: 'agent_memory_projection_sealing_mismatch';
 };
 export type CloudErrorCode = (typeof CLOUD_ERROR_CODES)[keyof typeof CLOUD_ERROR_CODES];
 export declare class ByokCloudError extends Error {
@@ -2310,8 +2219,6 @@ export declare const DEFAULT_BOARD_STREAM_HEARTBEAT_INTERVAL_MS = 15000;
 export declare const DEFAULT_BOARD_STREAM_RECONCILIATION_INTERVAL_MS = 120000;
 // ==== @byok-sdk/cloud dist/handlers/device-proof-request.d.ts ====
 export declare const MAX_DEVICE_PROOF_HEADER_BYTES: number;
-// ==== @byok-sdk/cloud dist/handlers/skill-packs.d.ts ====
-export declare const DEFAULT_SKILL_PACK_PAGE_LIMIT = 50;
 // ==== @byok-sdk/cloud dist/handlers/truth.d.ts ====
 import { DEVICE_PROOF_HEADER } from '@byok-sdk/core';
 export { DEVICE_PROOF_HEADER };
@@ -2367,19 +2274,17 @@ export { createByokCloud } from './cloud.js';
 export { assertCommittedInputImages } from './input-images.js';
 export type { TaskAgentMessage } from './task-agent-message.js';
 export type { AgentMessageConsumers, AgentMessageConsumeInput, AgentMessageDecision } from './agent-message-disposition.js';
-export type { ByokCloud, ByokCloudOptions, LimitedPublicRoute, PublicRouteLimiter, AgentDispatchInput, AgentEgressDispatchInput, AgentContentReadInput, AgentHomeProjectionInput, AgentMemoryIntentNoticeInput, AgentHomeProjectionStatusInput, InputPreparationInput, InputPreparationStatusInput, ApproveTaskOptions, RejectTaskOptions, EnqueuedAgentControl, EnqueuedAgentHomeProjection, EnqueuedInputPreparation, EnqueuedOffer, TaskOfferReadback, } from './cloud.js';
+export type { ByokCloud, ByokCloudOptions, LimitedPublicRoute, PublicRouteLimiter, AgentDispatchInput, AgentEgressDispatchInput, AgentContentReadInput, AgentHomeProjectionInput, AgentHomeProjectionStatusInput, InputPreparationInput, InputPreparationStatusInput, ApproveTaskOptions, RejectTaskOptions, EnqueuedAgentControl, EnqueuedAgentHomeProjection, EnqueuedInputPreparation, EnqueuedOffer, TaskOfferReadback, } from './cloud.js';
 export { agentHomeProjectionCompletionKey, agentHomeProjectionRequestKey, readAgentHomeProjectionStatus, recordAgentHomeProjectionCompletion, } from './agent-home-projections.js';
 export type { AgentHomeProjectionReceiptInput } from './agent-home-projections.js';
 export { inputPreparationCompletionKey, inputPreparationRequestKey, readInputPreparationStatus, recordInputPreparationCompletion, sameInputPreparationRequest, } from './input-preparations.js';
 export type { InputPreparationReceiptInput } from './input-preparations.js';
 export { AGENT_HOME_CONTRACT_CAPABILITY, DEFAULT_EVENTS_PAGE_LIMIT, DEFAULT_LONG_POLL_HOLD_MS, DEFAULT_MAX_BLOB_SIZE_BYTES, } from './cloud.js';
 export { DEFAULT_BOARD_PAGE_LIMIT, DEFAULT_BOARD_STREAM_HEARTBEAT_INTERVAL_MS, DEFAULT_BOARD_STREAM_QUERY_INTERVAL_MS, DEFAULT_BOARD_STREAM_RECONCILIATION_INTERVAL_MS, } from './handlers/board.js';
-export { DEFAULT_SKILL_PACK_PAGE_LIMIT } from './handlers/skill-packs.js';
 export { createInMemoryByokCloud } from './composition/in-memory.js';
 export type { InMemoryByokCloud, InMemoryByokCloudOptions } from './composition/in-memory.js';
 export { ByokCloudError, CLOUD_ERROR_CODES, DeviceRetiredError, TaskOfferAppendRefusedError, isCloudError } from './errors.js';
 export type { CloudErrorCode } from './errors.js';
-export type { AgentMemoryProjectionAuthorization, AgentMemoryProjectionEraseResult, AgentMemoryProjectionAuthorizer, AgentMemoryProjectionAuthorizerInput, AgentMemoryProjectionCommitInput, AgentMemoryProjectionMeteringReceipt, AgentMemoryProjectionMutation, AgentMemoryProjectionReceipt, AgentMemoryProjectionSealing, AgentMemoryProjectionStore, } from './agent-memory-projection.js';
 export type { TaskArchiveCounts, TaskArchiveListInput, TaskArchiveStepCounts, TaskArchiveStore, TaskArchiveStoreInput, TaskArchiveStoreResult, TaskArchiveWork, } from './task-archive.js';
 export { taskArchiveInput } from './task-archive.js';
 export { TASK_REDACTION_MAX_TASKS } from './task-redaction.js';

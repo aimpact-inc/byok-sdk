@@ -50,10 +50,9 @@ export interface DaemonEffectiveMcpServer {
 /** Redacted summary of one configured skill in the effective config report. */
 export interface DaemonEffectiveSkill {
   readonly id: SkillId;
-  readonly sourceKind: 'path' | 'pack';
+  readonly sourceKind: 'path';
   readonly name: string;
   readonly contentHash: ContentHash;
-  readonly packVersion?: string;
 }
 
 /** Redacted, content-addressed summary of the daemon's configured skill registry. */
@@ -257,15 +256,14 @@ export function describeEffectiveDaemonConfig(input: EffectiveDaemonConfigInput)
     }
   }
 
-  const skillStatus = input.skills ?? new SkillRegistry(config.skills, { dataDir: storeDir }).status();
+  const skillStatus = input.skills ?? new SkillRegistry(config.skills).status();
   const skills: DaemonEffectiveSkills = {
     revision: skillStatus.revision,
     entries: skillStatus.skills.map((entry) => ({
       id: entry.id,
-      sourceKind: 'path' in entry.source ? 'path' : 'pack',
+      sourceKind: 'path',
       name: entry.name,
       contentHash: entry.contentHash,
-      ...(entry.packVersion === undefined ? {} : { packVersion: entry.packVersion }),
     })),
   };
 

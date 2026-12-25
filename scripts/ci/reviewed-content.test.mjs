@@ -78,6 +78,17 @@ test('root test command permits only existing additive CI tests, retaining comma
     assert.throws(() => selectImpact(['package.json'], f));
   }
 });
+test('root admits only the removal of the retired provisioning check, together with its file', t => {
+  const f = fixture(t), old = f.rootManifest.scripts['test:scripts'];
+  const retired = 'scripts/api-surface/check-provisioning-code-alignment.test.mjs';
+  f.write(retired, ''); f.write('package.json', { scripts: { 'test:scripts': `${old} ${retired}` } }); commit(f, 'provisioning check');
+  f.write('package.json', { scripts: { 'test:scripts': old } });
+  assert.throws(() => selectImpact(['package.json'], f), 'the file still exists');
+  rmSync(join(f.cwd, retired));
+  assert.equal(selectImpact(['package.json'], f).reason, 'root-ci-scripts');
+  f.write('package.json', { scripts: { 'test:scripts': 'node --test --test-concurrency=1 scripts/ci/new.test.mjs' } });
+  assert.throws(() => selectImpact(['package.json'], f), 'another test left the command too');
+});
 test('root admits only rh script changes', t => {
   const f = fixture(t), old = f.rootManifest.scripts['test:scripts'];
   const scripts = extra => ({ ...f.rootManifest, scripts: { ...f.rootManifest.scripts, ...extra } });
@@ -608,32 +619,25 @@ test('reviewed package manifests admit adding or removing #byok- imports into di
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 
-test('#2396: client admits its MCP hub bin and private runtime import', t => {
+test('#3502: only removing the exact MCP hub bin and its private import qualifies the client', t => {
   const f = fixture(t), path = 'packages/client/package.json';
-  const manifest = { ...f.manifest, bin: { 'byok-agent-team-mcp': './dist/bin/byok-agent-team-mcp.js' },
-    imports: { '#existing': './dist/existing.js' } };
-  f.write(path, manifest); rebase(f, 'client before MCP hub');
-  const bin = { ...manifest.bin, 'byok-mcp-hub': './dist/bin/byok-mcp-hub.js' };
-  const imports = { ...manifest.imports, '#byok-mcp-hub-runtime': {
-    types: './dist/bin/mcp-hub-runtime.d.ts', default: './dist/bin/mcp-hub-runtime.js',
-  } };
-  const write = changes => f.write(path, { ...manifest, bin, imports, ...changes });
-  write({});
-  assert.ok(selectImpact([path], f).dirs.includes('packages/client'));
-  write({ imports: manifest.imports });
-  assert.ok(selectImpact([path], f).dirs.includes('packages/client'));
-  for (const changes of [
-    { bin: { ...bin, 'byok-mcp-hub': './dist/bin/other.js' } },
-    { bin: { ...bin, 'byok-other': './dist/bin/other.js' } },
-    { imports: { ...imports, '#byok-mcp-hub-runtime': '../other.js' } },
-    { description: 'unreviewed' },
-  ]) {
-    write(changes);
+  const kept = { bin: { existing: './dist/bin/existing.js' }, imports: { '#existing': './dist/existing.js' } };
+  const hub = target => ({
+    bin: { ...kept.bin, 'byok-mcp-hub': target },
+    imports: { ...kept.imports, '#byok-mcp-hub-runtime': { types: './dist/bin/mcp-hub-runtime.d.ts', default: './dist/bin/mcp-hub-runtime.js' } },
+  });
+  const write = changes => f.write(path, { ...f.manifest, ...changes });
+  write(hub('./dist/bin/byok-mcp-hub.js')); rebase(f, 'published MCP hub bin');
+  write(kept);
+  const plan = selectImpact([path], f);
+  assert.ok(plan.dirs.includes('packages/client'));
+  assert.ok(plan.families.includes('npm-release-pack'));
+  for (const changes of [{ bin: {} }, { bin: { ...kept.bin, 'byok-mcp-hub': './dist/bin/other.js' } }, { description: 'unreviewed' }]) {
+    write({ ...kept, ...changes });
     assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
   }
-  write({ bin: { ...bin, 'byok-mcp-hub': './dist/bin/old.js' } });
-  rebase(f, 'client with a different MCP hub bin');
-  write({});
+  write(hub('./dist/bin/old.js')); rebase(f, 'client with a different MCP hub bin');
+  write(kept);
   assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
 });
 

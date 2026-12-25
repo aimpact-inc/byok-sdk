@@ -89,7 +89,6 @@ export function widgetServerCommand(options?: { readonly finance?: boolean }): W
 /** The fixture data toolset. Codex exposes only the tools that `approveTools` lists, so it lists all of them. */
 export function fixtureToolset(): McpToolsetConfig {
   return {
-    exposure: 'direct',
     mcpServers: { [FIXTURE_TOOLSET_ID]: { command: process.execPath, args: [here('./fixture-mcp.ts')], approveTools: FIXTURE_TOOLS.map(({ name }) => name) } },
   };
 }

@@ -297,13 +297,12 @@ export type AgentHomeProjectionPayload = z.infer<typeof AgentHomeProjectionPaylo
 
 /**
  * Server -> daemon: a Host-approved Agent memory intent is waiting for this
- * device (capability `agent-memory-intent.v1`, see `agent-memory-intent.ts`).
+ * device (capability `agent-memory-intent.v1`).
  *
- * `.strict()` and exactly two fields. There is deliberately no path, operation,
- * revision or content: the device fetches the immutable intent from the Host
- * under its own device authentication, so a mailbox row or journal line never
- * holds memory content. `agentRef` routes the home lease and the local ledger
- * and must equal the fetched intent's `agentRef`.
+ * No Host sends this and no device advertises the capability any more. Wire v9
+ * keeps the type, so a device acknowledges a notice that an older Host left in
+ * its mailbox and reads the messages after it. `.strict()` and exactly two
+ * fields: a mailbox row or journal line never holds memory content.
  */
 export const AgentMemoryIntentAvailablePayloadSchema = z
   .object({

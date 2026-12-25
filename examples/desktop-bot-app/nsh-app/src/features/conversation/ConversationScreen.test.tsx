@@ -1491,7 +1491,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
   test("Tools: offers every toolset, flags collisions without saving them, and saves the selection with its registry revision", async () => {
     const calls: Call[] = [];
     const toolsets: ToolsetView[] = ["docs", "copy", "private"].map((id) => ({
-      id, botAdmitted: false, lifecycle: "unobserved", exposure: "direct",
+      id, botAdmitted: false, lifecycle: "unobserved",
       definitionRevision: id, observedTools: null, usedByBots: id === "docs" ? [{ id: "a", name: "Bot a" }] : [],
       servers: [{ name: "shared", command: "/opt/mcp", args: [], approveTools: [] }],
     }));
@@ -1529,7 +1529,7 @@ describe("ConversationScreen (#2461 Slice 4)", () => {
 
   test("Tools: one switch turns a whole plugin on or off for the Bot, and its skills and tools are not listed again below", async () => {
     const calls: Call[] = [];
-    const entry = { exposure: "direct", lifecycle: "unobserved", definitionRevision: "d", observedTools: null, usedByBots: [] };
+    const entry = { lifecycle: "unobserved", definitionRevision: "d", observedTools: null, usedByBots: [] };
     const app = await openConversation(conversationShell(calls,
       (params) => snapshot([bot("a", { toolsets: ["docs", "quotes"], skills: ["earnings"] })], params.botId === null ? undefined : { botId: "a", items: [] }),
       (method) => {

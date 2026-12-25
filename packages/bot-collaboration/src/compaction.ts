@@ -169,8 +169,8 @@ export function settledSchemaTurnIds(ledger: LedgerState, compactedIntentKeys: R
 /** The result of a `compact` that has nothing to compact. */
 export function unchangedCompaction(ledger: LedgerState): CompactionResult {
   const bytes = Buffer.byteLength(JSON.stringify(ledger));
-  return { compactedIntents: 0, alreadyCompactedIntents: 0, executions: 0, occurrences: 0, memoryIntents: 0,
-    alreadyCompactedMemoryIntents: 0, expiredTombstones: 0, beforeBytes: bytes, afterBytes: bytes };
+  return { compactedIntents: 0, alreadyCompactedIntents: 0, executions: 0, occurrences: 0,
+    expiredTombstones: 0, beforeBytes: bytes, afterBytes: bytes };
 }
 
 /**

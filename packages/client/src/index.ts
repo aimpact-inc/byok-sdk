@@ -242,33 +242,10 @@ export type {
   AgentReliableEgressInput,
 } from './daemon/create-daemon.js';
 export {
-  ProviderProvisioningNoticeError,
-  PROVIDER_PROVISIONING_NOTICE_FAILURE_REASONS,
-} from './daemon/provider-provisioning.js';
-export type {
-  ProviderProvisioningHandler,
-  ProviderProvisioningNotice,
-  ProviderProvisioningNoticeFailureReason,
-} from './daemon/provider-provisioning.js';
-export {
-  AgentMemoryIntentNoticeError,
-  AGENT_MEMORY_INTENT_NOTICE_FAILURE_REASONS,
-} from './daemon/agent-memory-intent.js';
-export type {
-  AgentMemoryIntentNoticeFailureReason,
-} from './daemon/agent-memory-intent.js';
-export {
   AgentMemorySnapshotLimitError,
-  AgentMemoryOutboxVersionUnsupportedError,
   AgentMemoryRevisionConflictError,
   isAgentMemorySecureFilesystemAvailable,
   AGENT_MEMORY_AUDIT_FILENAME,
-  AGENT_MEMORY_OUTBOX_FILENAME,
-} from './daemon/agent-memory.js';
-export type {
-  AgentMemoryRedactor,
-  AgentMemoryProjectionGrant,
-  AgentMemoryHostedProjection,
 } from './daemon/agent-memory.js';
 export type {
   AgentEgressLaneStatus,
@@ -311,7 +288,6 @@ export type {
   ResolvedSkillSnapshot,
   SkillConfigInput,
   SkillRegistryErrorCode,
-  SkillRegistryOptions,
   SkillRegistrySnapshot,
 } from './daemon/skill-registry.js';
 export {
@@ -507,32 +483,6 @@ export type {
   DeviceProofSignerErrorCode,
   HostDeviceProofSigner,
 } from './daemon/device-proof-signer.js';
-/**
- * Plan `skill-pack-delivery-channel`: the device half of the `skills.pack`
- * channel. The install pipeline and the projection API are public because the
- * HOST, not this SDK, decides where a vendor CLI keeps its skills (K4) — a host
- * installs packs and projects the pack it wants into the directory its
- * own runtime reads. Nothing here ever writes to a vendor CLI's skill directory.
- */
-export {
-  SKILL_PACKS_CAPABILITY,
-  SKILL_PACKS_DIRNAME,
-  SKILL_PACK_AUDIT_FILENAME,
-  SKILL_PACK_INSTALL_ERROR_CODES,
-  SKILL_PACK_LOCK_FILENAME,
-  SKILL_PACK_LOCK_SCHEMA,
-  SKILL_PACK_RESPONSE_MAX_BYTES,
-  SkillPackInstallError,
-  installSkillPacks,
-  skillPacksRoot,
-} from './daemon/skill-pack-installer.js';
-export type {
-  InstallSkillPacksOptions,
-  InstalledSkillPack,
-  SkillPackInstallErrorCode,
-  SkillPackInstallResult,
-  SkillPackLock,
-} from './daemon/skill-pack-installer.js';
 export type { ConnectionState } from './daemon/connection-manager.js';
 export { DaemonTaskUnknownError, type DaemonTaskSettlement, type DaemonTaskTerminal } from './daemon/task-settlement.js';
 export { DAEMON_HALT_REASONS, DaemonHaltError, DaemonNotOpenError, isDaemonHaltReason } from './daemon/daemon-lifecycle.js';
@@ -582,8 +532,8 @@ export { generateWinswXml } from './lifecycle/winsw.js';
 // contract and the daemon-owned rotated log.
 export { AGENT_PAYLOAD_ENTRY, agentServiceDefinition, agentServiceInstallation } from './lifecycle/agent-service.js';
 export type { AgentServiceDefinitionInput, AgentServiceInstallationInput } from './lifecycle/agent-service.js';
-// #1097 slice 2: versioned installs from a Host-verified payload, upgrade with
-// the candidate's store precheck and snapshot, health-checked switch, rollback.
+// #1097 slice 2: health-checked installs from a Host-verified payload, with the
+// candidate's store precheck and snapshot.
 export { createServiceInstallation, readPayloadManifest, ServiceInstallationError } from './lifecycle/service-installation.js';
 export { readServiceInstallationRecord } from './util/service-installation-record.js';
 export type { ServiceInstallationRecord } from './util/service-installation-record.js';

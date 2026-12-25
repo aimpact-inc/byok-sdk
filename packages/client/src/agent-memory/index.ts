@@ -21,7 +21,7 @@
  * - `prependAgentMemoryGuidance`     — the prompt half of the path contract.
  * - `checkAgentMemoryHome`           — the device's pre-start memory verdict for one home.
  *
- * Three things are deliberately absent, and this file is the record of why.
+ * Two things are deliberately absent, and this file is the record of why.
  *
  * 1. The control client. `connectControlClient`/`ControlClient` are not
  *    exported from this package at all (see `src/index.ts`) and must not become
@@ -36,12 +36,6 @@
  *    bundle; the subpath exists so it does not. `__tests__/agent-memory-entry-
  *    constraints.test.ts` walks this module graph and `scripts/check-agent-
  *    memory-entry.mjs` re-checks the built bundle.
- *
- * 3. Hosted projection. `AgentMemoryRedactor`, `AgentMemoryProjectionPort`,
- *    `AgentMemoryHostedProjection` and `snapshotAndProjectAgentMemory` stay off
- *    this entry. Projection is a network surface, and a credential-blind
- *    transport for it does not exist yet; an embedded host gets the local
- *    snapshot and nothing that sends it anywhere.
  *
  * Platform semantics are unchanged by this entry, not re-stated in it: Linux
  * uses the native descriptor backend, and macOS and Windows x64 require the

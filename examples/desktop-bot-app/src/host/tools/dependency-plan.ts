@@ -7,7 +7,7 @@ import { programResolver } from './scan.ts';
 import type { CatalogInstallKind, CatalogInstallPlan, CatalogMissing, CatalogProgram } from './types.ts';
 
 export const catalogInstallKinds = ['files', 'libreoffice'] as const;
-/** Catalog dependencies and skill packs live outside the snapshotted `host/` store. */
+/** Catalog dependencies live outside the snapshotted `host/` store. */
 export const catalogToolsRoot = (hostStorageRoot: string) => path.join(hostStorageRoot, 'tools');
 export const dependencyDir = (root: string, kind: CatalogInstallKind) => path.join(root, kind === 'files' ? 'env' : kind);
 export const installedFile = (dir: string) => path.join(dir, 'installed.json');

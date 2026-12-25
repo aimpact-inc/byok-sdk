@@ -430,7 +430,7 @@ describe('settings domain', () => {
     await writeFile(path.join(folder, 'SKILL.md'), '---\nname: review\ndescription: Review changes\n---\nReview changes.\n');
     await store.write({ schemaVersion: 1, skills: { missing: { path: missing } } });
     const library = await readSkillsLibrary(store, () => false);
-    const registry = new SkillRegistry(library.verified, { dataDir: hostStorageRoot });
+    const registry = new SkillRegistry(library.verified);
     const skills = new SkillsController({
       status: () => ({ skills: registry.status() }),
       reloadSkills: (config, revision) => registry.reload(config, revision),
@@ -583,6 +583,23 @@ describe('Settings › MCP external-effect refusal (ADR-058 D6)', () => {
     expect(await controller.toolsets()).toEqual(view);
     expect(reloads).toHaveLength(2);
   });
+});
+
+it('drops the removed exposure setting from a stored MCP registry', async () => {
+  const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'mcp-registry-v2-'));
+  onTestFinished(() => rm(hostStorageRoot, { recursive: true, force: true }));
+  const store = mcpToolsetsStore(mcpToolsetsFile(hostStorageRoot));
+  const config = { mcpServers: { main: { command: '/opt/docs-mcp' } } };
+  const source = { plugin: 'docs-plugin' };
+  await mkdir(path.dirname(store.file), { recursive: true });
+  await writeFile(store.file, JSON.stringify({ schemaVersion: 2, toolsets: {
+    direct: { config: { exposure: 'direct', ...config } },
+    search: { config: { exposure: 'search', ...config }, source },
+    plain: { config },
+  } }));
+  const converted = { schemaVersion: 2, toolsets: { direct: { config }, search: { config, source }, plain: { config } } };
+  await expect(store.read()).resolves.toEqual(converted);
+  expect(JSON.parse(await readFile(store.file, 'utf8'))).toEqual(converted);
 });
 
 describe('Settings › MCP observed tools', () => {

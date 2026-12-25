@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ByokCloudError } from '@byok-sdk/cloud';
 import { INPUT_IMAGE_REF_ERROR } from '../../input-image-ref-error';
-import { FrozenOfferMismatchError, HostExecutionCore, HostLedger, submitFrozen, type ExecutionServer, type FrozenInput, type FrozenOffer, type FrozenSubmitPort } from '../../execution-core/index';
+import { enqueue, FrozenOfferMismatchError, HostExecutionCore, HostLedger, submitFrozen, type ExecutionServer, type FrozenInput, type FrozenOffer, type FrozenSubmitPort } from '../../execution-core/index';
 
 const input: FrozenInput = {
   taskId: 'task-1',
@@ -146,5 +146,28 @@ it('K4 never submits a begun intent whose readback is undelivered at waitUntil',
     expect(offer).toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
     expect(core.intent('turn')).toMatchObject({ cancelReason: 'expired', conclusion: 'expired' });
+  } finally { await core.close(); ledger.close(); rmSync(root, { recursive: true, force: true }); }
+});
+
+it('K4 submits an intent that an earlier release held for its Agent memory, and keeps the stored memory state', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'k4-memory-held-'));
+  const ledger = new HostLedger(join(root, 'host.sqlite'), 'test');
+  const submit = vi.fn(async () => {});
+  const server = { executions: { submit }, tasks: { offer: async () => undefined, deviceTerminal: async () => undefined, attempt: async () => undefined, cancel: vi.fn() },
+    wakes: { schedule: vi.fn(), cancel: vi.fn(), pending: async () => [] } } as unknown as ExecutionServer;
+  const memory = { intents: { stored: { deviceId: input.deviceId } }, approvals: {}, projections: {} };
+  ledger.transaction(state => {
+    const row = enqueue(state, ledger.tenant, { key: 'held', source: 'user', waitUntil: 60_000, execution: { deviceId: input.deviceId, payload: input.payload } });
+    row.phase = 'memory_blocked';
+    row.memoryBlocked = { resume: 'queued', reason: 'Memory restore in progress' };
+    state.memory = memory;
+  });
+  const core = new HostExecutionCore(server, ledger, { now: () => 1000 });
+  try {
+    await core.recover();
+    expect(submit).toHaveBeenCalled();
+    expect(core.intent('held')).toMatchObject({ phase: 'inflight', attempts: 1 });
+    expect(core.intent('held')).not.toHaveProperty('memoryBlocked');
+    expect(ledger.snapshot().memory).toEqual(memory);
   } finally { await core.close(); ledger.close(); rmSync(root, { recursive: true, force: true }); }
 });

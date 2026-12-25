@@ -451,9 +451,9 @@ describe('daemon restart through a Windows name alias of the store (#1030)', () 
     expect(alias).not.toBe(store);
     expect(foldNameAliases(alias)).toBe(store);
     expect(foldNameAliases(path.join(alias, 'later'))).toBe(path.join(store, 'later'));
-    expect(resolveStorageConfig(alias, { scratchRoot: path.join(alias, 's'), skillPackDataDirs: [alias] }))
-      .toMatchObject({ scratchRoot: path.join(store, 's'), skillPackDataDirs: [store] });
-    expect(resolveStorageConfig(alias)).toMatchObject({ scratchRoot: defaultScratchRoot(store), skillPackDataDirs: [store] });
+    expect(resolveStorageConfig(alias, { scratchRoot: path.join(alias, 's') }))
+      .toMatchObject({ scratchRoot: path.join(store, 's') });
+    expect(resolveStorageConfig(alias)).toMatchObject({ scratchRoot: defaultScratchRoot(store) });
     // Every identity derived from the store uses the folded spelling.
     expect(DeviceStore.resolveDir('acme-fold', alias)).toBe(store);
     expect(controlEndpointPath('acme-fold', DeviceStore.resolveDir('acme-fold', alias))).toBe(controlEndpointPath('acme-fold', store));
@@ -475,7 +475,7 @@ describe('daemon restart through a Windows name alias of the store (#1030)', () 
     await fs.symlink(store, link);
     expect(foldNameAliases(link)).toBe(store);
     expect(foldNameAliases(path.join(link, 'missing', 'tail'))).toBe(path.join(store, 'missing', 'tail'));
-    expect(resolveStorageConfig(link).skillPackDataDirs).toEqual([store]);
+    expect(resolveStorageConfig(link).scratchRoot).toBe(defaultScratchRoot(store));
     expect(DeviceStore.resolveDir('acme-link', link)).toBe(store);
   });
 

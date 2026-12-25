@@ -9,8 +9,7 @@ import { sessionFileName, type AgentSessionHandoffStore } from '../agent-session
 import type { InputPreparationService } from '../input-preparation-service.js';
 import type { JournalIdentity, LocalTaskJournal } from '../journal/journal.js';
 import { withRelease } from '../../util/with-release.js';
-import { acquirePathMutationGate, PathMutationGateBusyError, withGateReleaseFailures } from '../../util/path-mutation-gate.js';
-import { readInstalledSkillPack, skillPacksRoot } from '../skill-pack-installer.js';
+import { PathMutationGateBusyError, withGateReleaseFailures } from '../../util/path-mutation-gate.js';
 import { LocalStorageConfigError, type ResolvedStorageConfig } from './config.js';
 import { EXPIRING_CLASS_IDS, PROTECTED_CLASS_BOUNDS, PROTECTED_CLASS_IDS, RetentionRegistry, type ClassAuthority, type ProtectedClassId, type ClassUsage, type ExpiringClassId, type RetentionClassId, type SweepBudget } from './registry.js';
 import { heldLogin } from '../../adapters/grok/held-login.js';
@@ -37,8 +36,6 @@ interface ProducerOptions {
   readonly piSessionDir?: string;
   /** `<home>/.gemini/antigravity-cli` of `DaemonConfig.runtimes.agy`: the SDK owns that home, so it expires what agy keeps there, next to each Agent home's `.byok/agy/`. */
   readonly agySessionStore?: string;
-  /** Canonical `<dataDir>/skill-packs/<name>/<sha256-hex>` revision directories pinned by the live SkillRegistry snapshot. */
-  readonly pinnedSkillPackDirs?: () => ReadonlySet<string>;
   readonly clock: () => Date;
   /** Entries one usage walk visits before it stops and reports truncated classes. */
   readonly usageScanLimit?: number;
@@ -435,36 +432,6 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
       if (!idle) budget.busy(entry.name);
     }
   }
-  async function sweepSkills(budget: SweepBudget): Promise<void> {
-    for (const dataDir of config.skillPackDataDirs) {
-      const root = skillPacksRoot(dataDir);
-      if (!await existingDirectory(root) || !budget.available()) continue;
-      let gate;
-      try { gate = await acquirePathMutationGate({ scope: 'skill-pack-store', targetPath: root }); }
-      catch (error) { if (error instanceof PathMutationGateBusyError) continue; throw error; }
-      await withRelease(async () => {
-        const pinned = options.pinnedSkillPackDirs?.() ?? new Set<string>();
-        const isPinned = async (directory: string): Promise<boolean> => {
-          if (pinned.size === 0) return false;
-          if (pinned.has(directory)) return true;
-          const canonical = await fs.realpath(directory).catch(() => undefined);
-          return canonical !== undefined && pinned.has(canonical);
-        };
-        for await (const entry of entries('skill-pack-old', root, budget)) {
-          if (!entry.isDirectory()) continue;
-          const pack = await readInstalledSkillPack(dataDir, entry.name);
-          if (pack === undefined) continue;
-          const packRoot = path.dirname(pack.directory);
-          for await (const entry of entries('skill-pack-old', packRoot, budget)) {
-            const directory = path.join(packRoot, entry.name);
-            if (!entry.isDirectory() || !/^[a-f0-9]{64}$/u.test(entry.name) || directory === pack.directory || await isPinned(directory)) continue;
-            const stat = await fs.lstat(directory);
-            if (budget.now.getTime() - stat.mtimeMs >= config.ttlMs['skill-pack-old']) await remove(packRoot, directory, budget);
-          }
-        }
-      }, () => gate.release());
-    }
-  }
   async function sweepPiSessions(budget: SweepBudget): Promise<void> {
     if (piSessionDir === undefined) return;
     let rebinding;
@@ -567,7 +534,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
   }
   const sweep: Record<ExpiringClassId, (budget: SweepBudget) => Promise<void>> = {
     'exec-sdk': sweepExecSdk, 'exec-runtime': sweepRuntime, 'daemon-temp': sweepDaemon, 'durable-replica': sweepReplicas,
-    'confirmed-journal': sweepJournal, 'input-preparation': sweepPreparation, 'skill-pack-old': sweepSkills,
+    'confirmed-journal': sweepJournal, 'input-preparation': sweepPreparation,
     'reader-run': budget => sweepHome('reader-run', budget), 'agent-result': budget => sweepHome('agent-result', budget),
     'home-temp': budget => sweepHome('home-temp', budget), 'session-ledger': budget => sweepHome('session-ledger', budget),
     'terminal-evidence': budget => sweepHome('terminal-evidence', budget), 'pi-session-dir': sweepPiSessions,
@@ -580,26 +547,13 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     const now = clock(), all = [...EXPIRING_CLASS_IDS, ...PROTECTED_CLASS_IDS];
     const result = new Map<RetentionClassId, ClassUsage>(all.map(classId => [classId,
       { classId, protected: PROTECTED_CLASS_IDS.includes(classId as typeof PROTECTED_CLASS_IDS[number]), measured: false, truncated: false, bytes: 0, entries: 0, oldestAgeMs: null }]));
-    const pinnedSkills = options.pinnedSkillPackDirs?.() ?? new Set<string>();
-    const currentSkills = new Set<string>(pinnedSkills);
     // Host-owned roots can hold any number of entries, so one walk stops at a bound
     // and reports lower bounds instead of failing measurement and latching emergency.
     const limit = options.usageScanLimit ?? 65_536;
     let scanned = 0, exhausted = false;
     const admit = (): boolean => { if (scanned >= limit) exhausted = true; else scanned++; return !exhausted; };
-    for (const root of config.skillPackDataDirs) {
-      if (exhausted) break;
-      const directory = await fs.opendir(skillPacksRoot(root)).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
-      if (directory === undefined) continue;
-      for await (const entry of directory) {
-        if (!admit()) break;
-        if (!entry.isDirectory()) continue;
-        const pack = await readInstalledSkillPack(root, entry.name);
-        if (pack !== undefined) currentSkills.add(pack.directory);
-      }
-    }
     const homes = options.home === undefined ? undefined : path.join(options.home.layout.hostRootInput(), 'agents');
-    const roots = [...new Set([storeDir, scratch.root, ...config.skillPackDataDirs.map(skillPacksRoot), homes, piSessionDir, agySessionStore].filter((root): root is string => root !== undefined))];
+    const roots = [...new Set([storeDir, scratch.root, homes, piSessionDir, agySessionStore].filter((root): root is string => root !== undefined))];
     const topRoots = roots.filter(root => !roots.some(other => other !== root && inside(other, root)));
     const replicaStates = new Map<string, Promise<boolean>>();
     async function classify(file: string, stat: Stats): Promise<RetentionClassId> {
@@ -622,15 +576,6 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
       if (inside(path.join(storeDir, 'owned-processes'), file)) return 'owned-processes';
       if (path.dirname(file) === storeDir && /^daemon\.db(?:-wal|-shm)?$/u.test(path.basename(file))) return 'journal';
       if (inside(path.join(storeDir, 'input-preparation'), file)) return 'input-preparation';
-      for (const dataDir of config.skillPackDataDirs) {
-        const root = skillPacksRoot(dataDir);
-        if (inside(root, file)) {
-          const parts = path.relative(root, file).split(path.sep), revision = path.join(root, ...parts.slice(0, 2));
-          const isCurrent = currentSkills.has(revision)
-            || (pinnedSkills.size > 0 && pinnedSkills.has(await fs.realpath(revision).catch(() => revision)));
-          return parts.length > 2 && /^[a-f0-9]{64}$/u.test(parts[1]!) && !isCurrent && [...currentSkills].some(current => path.dirname(current) === path.dirname(revision)) ? 'skill-pack-old' : 'skill-pack-current';
-        }
-      }
       if (homes !== undefined && inside(homes, file)) {
         const parts = path.relative(homes, file).split(path.sep).slice(1);
         const relative = parts.join('/');
@@ -692,12 +637,10 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     const homeScoped = ['reader-run','agent-result','home-temp','session-ledger','agent-content','byok-authority','agent-home-lease','terminal-evidence','codex-session-store','grok-session-store'].includes(id);
     const ttlMs = expiring ? config.ttlMs[id as ExpiringClassId] : undefined;
     const replicaScoped = id === 'durable-replica' || id === 'durable-replica-live';
-    const skillScoped = id === 'skill-pack-old' || id === 'skill-pack-current';
     const homeRoots = options.home === undefined ? [] : [path.join(options.home.layout.hostRootInput(), 'agents')];
     const roots = id === 'exec-sdk' || id === 'exec-runtime' ? [execRoot]
       : id === 'daemon-temp' ? [daemonRoot] : replicaScoped ? [replicas]
       : homeScoped ? homeRoots
-      : skillScoped ? config.skillPackDataDirs.map(skillPacksRoot)
       : id === 'pi-session-dir' ? (piSessionDir === undefined ? [] : [piSessionDir])
       : id === 'agy-session-store' ? [...(agySessionStore === undefined ? [] : [agySessionStore]), ...homeRoots]
       : id === 'runtime-session-external' ? []

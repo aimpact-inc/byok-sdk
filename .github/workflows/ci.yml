@@ -472,10 +472,6 @@ jobs:
         env:
           BYOK_REQUIRE_MEMORY_EXPORT_TESTS: '1'
         run: bun run --filter @byok-sdk/client test -- src/__tests__/agent-memory-export.test.ts
-      - name: Qualify synthetic restore through embedded notifications
-        env:
-          BYOK_REQUIRE_MEMORY_RESTORE_LINUX: '1'
-        run: bun run --filter @byok-sdk/example-host-execution-core test -- src/memory-restore.test.ts src/memory-linux.test.ts
 
   agent-memory-helper-artifacts:
     needs: select
@@ -804,34 +800,10 @@ jobs:
           if ($volume.FileSystemType -ne 'NTFS') { throw "temp volume is $($volume.FileSystemType)" }
           "temp volume $($volume.DriveLetter): $($volume.FileSystemType)"
 
-      - name: Run SDK helper, intent and capability contracts
+      - name: Run SDK helper and capability contracts
         timeout-minutes: 10
         run: |
-          bun run --filter @byok-sdk/client test -- src/__tests__/agent-memory-fs-helper.test.ts src/__tests__/agent-memory-commit.test.ts src/__tests__/agent-memory-helper-release.test.ts src/__tests__/agent-memory-helper-assets.test.ts src/__tests__/agent-memory-helper-asset-root-daemon.test.ts src/__tests__/agent-memory-helper-release-errors.test.ts src/__tests__/agent-memory-helper-admission.test.ts src/__tests__/agent-memory-mcp-admission.test.ts src/__tests__/agent-memory-helper-crash.test.ts src/__tests__/agent-memory-intent.test.ts src/__tests__/daemon-conn-hello-capabilities.test.ts src/__tests__/agent-home-directory-barrier.test.ts src/__tests__/agent-memory-helper-identity.test.ts src/__tests__/agent-memory-windows-gate.test.ts src/__tests__/agent-memory-helper-protocol-four.test.ts src/__tests__/agent-memory-helper-p1-regressions.test.ts
-
-      # The W5 power-cut harness (#605) kills and restarts device processes.
-      # Its own time limit ends a hang with the log so far; the sampler and
-      # the next step show the processes it left and what they used.
-      - name: Run the W5 process-crash power-cut harness
-        timeout-minutes: 5
-        run: |
-          if [ "$RUNNER_OS" != Windows ]; then
-            (trap 'kill "$nap" 2>/dev/null; exit' TERM
-              while :; do
-                date -u +%T
-                ps -axo pid,pgid,ppid,stat,%cpu,rss,etime,command | grep -E 'vitest|/bun |bun run|agent-memory|byok-|createServer' | grep -v grep | cut -c1-400 || true
-                sleep 15 & nap=$!; wait "$nap"
-              done) > "$RUNNER_TEMP/w5-processes.log" 2>&1 &
-            sampler=$!
-            trap 'kill "$sampler" 2>/dev/null || true' EXIT
-          fi
-          bun run --filter @byok-sdk/client test -- --reporter=verbose --reporter=hanging-process src/__tests__/agent-memory-powercut.test.ts
-
-      - name: Show processes during and after the W5 harness
-        if: always() && runner.os != 'Windows'
-        run: |
-          cat "$RUNNER_TEMP/w5-processes.log" || true
-          ps -axo pid,pgid,ppid,stat,%cpu,rss,etime,command
+          bun run --filter @byok-sdk/client test -- src/__tests__/agent-memory-fs-helper.test.ts src/__tests__/agent-memory-commit.test.ts src/__tests__/agent-memory-helper-release.test.ts src/__tests__/agent-memory-helper-assets.test.ts src/__tests__/agent-memory-helper-asset-root-daemon.test.ts src/__tests__/agent-memory-helper-release-errors.test.ts src/__tests__/agent-memory-helper-admission.test.ts src/__tests__/agent-memory-mcp-admission.test.ts src/__tests__/agent-memory-helper-crash.test.ts src/__tests__/daemon-conn-hello-capabilities.test.ts src/__tests__/agent-home-directory-barrier.test.ts src/__tests__/agent-memory-helper-identity.test.ts src/__tests__/agent-memory-windows-gate.test.ts src/__tests__/agent-memory-helper-protocol-four.test.ts src/__tests__/agent-memory-helper-p1-regressions.test.ts
 
       - name: Qualify task-free export against the release helper
         env:
@@ -855,10 +827,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Node junction smoke failed' }
           bun packages/client/scripts/agent-memory-windows-junction-smoke.mjs $helper
           if ($LASTEXITCODE -ne 0) { throw 'Bun junction smoke failed' }
-
-      # Node runs the same flow in agent-memory-intent.test.ts (W4).
-      - name: Run the intent processor over the real helper under Bun
-        run: bun packages/client/scripts/agent-memory-intent-helper-smoke.mjs
 
       # npm-release-pack verifies the Windows pack.
       - name: Verify the installed release artifacts and re-signing policy
@@ -1002,7 +970,6 @@ jobs:
       # 210 ms). runner.temp is on the local NVMe disk (fsync p50 0.1 ms).
       # Keep the temp root there. Do not weaken the durability settings.
       # See docs/researches/2026-10-22-windows-k8-fsync-stalls.md.
-      # Full K4 discovery preserves the existing Linux-only device-memory skips.
       - name: K4 Windows Host execution qualification
         if: matrix.os == 'windows-latest'
         run: bun run --cwd examples/host-execution-core test
@@ -1019,12 +986,11 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
 
-      # SDK Windows v1 gate for sealed provider provisioning (plan A11): the
-      # device sealing key, configure/replace/delete custody, and the
+      # Windows gate for provider key custody: configure/replace/delete and the
       # launcher's custody snapshot against the REAL Windows Credential
       # Manager, as the runner's own user (the daemon and the launcher share
       # one user). The flag makes the suite hard-fail rather than skip.
-      - name: Sealed provisioning on the real Windows Credential Manager
+      - name: Provider key custody on the real Windows Credential Manager
         if: startsWith(matrix.os, 'windows-')
         env:
           BYOK_TEST_WINDOWS_CREDENTIAL_MANAGER: '1'
@@ -1635,9 +1601,8 @@ jobs:
             Write-Host "[lowpriv] bun: $((Get-Command bun).Source)"
 
             # The clean checkout has no built workspace artifacts, and the keys
-            # suite resolves `@byok-sdk/core` (custody, sealed provisioning)
-            # through its dist-only package entry, so build it before that
-            # suite loads it.
+            # suite resolves `@byok-sdk/core` through its dist-only package
+            # entry, so build it before that suite loads it.
             # The other two legs get the equivalent build from pack-and-smoke.mjs,
             # which runs later in this child and rebuilds the full workspace for
             # packing.

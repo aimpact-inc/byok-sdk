@@ -18,7 +18,7 @@ import {
 import { generateWinswXml } from '../lifecycle/winsw';
 import { AGENT_PAYLOAD_ENTRY, agentServiceDefinition, agentServiceInstallation } from '../lifecycle/agent-service';
 import { ServiceInstallationError, type ServiceInstallation, type ServiceUpgradeReceipt } from '../lifecycle/service-installation';
-import { runUpgradeInstallationCommand, runUpgradeStatusCommand } from '../bin/commands/upgrade';
+import { runUpgradeRecoverCommand } from '../bin/commands/upgrade';
 import { appendAuditRecord } from './fixtures/audit-records';
 import { formatHaltRemedy } from '../diagnostics/format';
 
@@ -302,8 +302,6 @@ describe('#1097 slice 2: payload installations through the CLI', () => {
       calls,
       lifecycle: {} as ServiceLifecycle,
       install: async (payload, opts) => { calls.push(`install ${payload} ${JSON.stringify(opts)}`); },
-      upgrade: async (payload) => { calls.push(`upgrade ${payload}`); return receipt; },
-      rollback: async () => { calls.push('rollback'); return { ...receipt, state: 'rolled-back' }; },
       recover: async () => { calls.push('recover'); return undefined; },
       uninstall: async () => { calls.push('uninstall'); return { keptAgentHomeLeases: 0 }; },
       receipt: async () => receipt,
@@ -358,42 +356,16 @@ describe('#1097 slice 2: payload installations through the CLI', () => {
     }
   });
 
-  it('upgrade status reads the install root alone: no service definition, so no WinSW inputs', async () => {
-    const installRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-cli-upgrade-status-'));
-    try {
-      const lines: string[] = [];
-      await runUpgradeStatusCommand(installRoot, { json: true, log: (line) => lines.push(line) });
-      expect(JSON.parse(lines[0]!)).toEqual({ current: null, receipt: null });
-      await fs.mkdir(path.join(installRoot, 'versions', '2.0.0'), { recursive: true });
-      await fs.symlink(path.join('versions', '2.0.0'), path.join(installRoot, 'current'));
-      const receipt: ServiceUpgradeReceipt = { format: 'byok-service-upgrade-receipt', version: 2, state: 'switched', from: '1.0.0', to: '2.0.0', at: 'now' };
-      await fs.writeFile(path.join(installRoot, 'upgrade-receipt.json'), JSON.stringify(receipt));
-      await runUpgradeStatusCommand(installRoot, { json: true, log: (line) => lines.push(line) });
-      await runUpgradeStatusCommand(installRoot, { json: false, log: (line) => lines.push(line) });
-      expect(JSON.parse(lines[1]!)).toEqual({ current: '2.0.0', receipt });
-      expect(lines.slice(2)).toEqual(['current: 2.0.0', 'receipt: switched from=1.0.0 to=2.0.0 at=now']);
-      // A version 1 receipt is reported as its typed refusal, unread and unchanged (#2011).
-      const v1 = JSON.stringify({ ...receipt, version: 1, state: 'pending' });
-      await fs.writeFile(path.join(installRoot, 'upgrade-receipt.json'), v1);
-      lines.length = 0;
-      await runUpgradeStatusCommand(installRoot, { json: true, log: (line) => lines.push(line) });
-      await runUpgradeStatusCommand(installRoot, { json: false, log: (line) => lines.push(line) });
-      const refusal = new ServiceInstallationError('receipt_upgrade_required');
-      expect(JSON.parse(lines[0]!)).toEqual({ current: '2.0.0', receipt: null, receiptError: { code: refusal.code, message: refusal.message } });
-      expect(lines.slice(1)).toEqual(['current: 2.0.0', `receipt: refused code=receipt_upgrade_required ${refusal.message}`]);
-      expect(await fs.readFile(path.join(installRoot, 'upgrade-receipt.json'), 'utf8')).toBe(v1);
-    } finally {
-      await fs.rm(installRoot, { recursive: true, force: true });
-    }
-  });
-
-  it('upgrade apply|rollback report the current version and receipt', async () => {
+  it('upgrade recover reports the current version and the receipt it settled', async () => {
     const installation = fakeInstallation();
     const lines: string[] = [];
-    await runUpgradeInstallationCommand(installation, { action: 'apply', payload: 'p2', json: true, log: (line) => lines.push(line) });
-    await runUpgradeInstallationCommand(installation, { action: 'rollback', json: false, log: (line) => lines.push(line) });
-    expect(installation.calls).toEqual([`upgrade ${path.resolve('p2')}`, 'rollback']);
-    expect(JSON.parse(lines[0]!)).toMatchObject({ current: '2', receipt: { state: 'switched' } });
-    expect(lines.slice(1)).toEqual(['current: 2', 'receipt: rolled-back from=1 to=2 at=now']);
+    await runUpgradeRecoverCommand(installation, { json: true, log: (line) => lines.push(line) });
+    const receipt: ServiceUpgradeReceipt = { format: 'byok-service-upgrade-receipt', version: 2, state: 'rolled-back', from: '1', to: '2', code: 'upgrade_pending', at: 'now' };
+    installation.recover = async () => receipt;
+    await runUpgradeRecoverCommand(installation, { json: true, log: (line) => lines.push(line) });
+    await runUpgradeRecoverCommand(installation, { json: false, log: (line) => lines.push(line) });
+    expect(installation.calls).toEqual(['recover']);
+    expect(lines.slice(0, 2).map((line) => JSON.parse(line) as unknown)).toEqual([{ current: '2', receipt: null }, { current: '2', receipt }]);
+    expect(lines.slice(2)).toEqual(['current: 2', 'receipt: rolled-back from=1 to=2 at=now code=upgrade_pending']);
   });
 });

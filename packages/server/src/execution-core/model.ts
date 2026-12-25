@@ -1,4 +1,3 @@
-import type { MemoryState } from './memory.js';
 import { canonical, hash } from './canonical.js';
 import type { AgentExecutionInput } from '@byok-sdk/cloud';
 import type { ByokServer } from '../index.js';
@@ -41,6 +40,7 @@ export interface IntentInput {
 export type LedgerIntentInput = Omit<IntentInput, 'execution'> & { execution: IntentExecution };
 export interface Intent extends LedgerIntentInput {
   id: string; agent: string; sequence: number; retry: RetryPolicy;
+  /** `memory_blocked` and `memoryBlocked` occur only in a stored row of an earlier release, until a core opens its ledger. */
   phase: 'queued' | 'inflight' | 'backoff' | 'memory_blocked' | 'settled';
   memoryBlocked?: { resume: 'queued' | 'backoff'; reason: string };
   preparationError?: string;
@@ -112,7 +112,8 @@ export interface IgnoredWakeAudit {
 }
 export interface LedgerState {
   sequence: number; scanSequence: number;
-  memory?: MemoryState;
+  /** Memory intents, restores and projections of an earlier release. Nothing reads them, and a topology switch refuses them. */
+  memory?: Record<string, Record<string, Json>>;
   /** Bounded diagnostic history; absent until the first ignored delivery. */
   ignoredWakes?: IgnoredWakeAudit[];
   intents: Record<string, Intent>; executions: Record<string, Execution>;

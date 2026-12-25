@@ -10,7 +10,6 @@ import type { ResolvedMcpServers } from './task-runner/mcp-contexts.js';
 
 export interface DaemonTaskMcpServerBinding {
   readonly toolsetId: string;
-  readonly exposure: 'direct' | 'search';
 }
 
 export type DaemonTaskMcpObservation =
@@ -77,10 +76,7 @@ export class TaskMcpObservationIndex {
     const bindings = Object.create(null) as Record<string, DaemonTaskMcpServerBinding>;
     if (resolvedMcp?.ok) {
       for (const [server, toolsetId] of resolvedMcp.toolsetIdByServer) {
-        bindings[server] = Object.freeze({
-          toolsetId,
-          exposure: Object.hasOwn(resolvedMcp.searchServers, server) ? 'search' : 'direct',
-        });
+        bindings[server] = Object.freeze({ toolsetId });
       }
     }
     this.toolsetServers = Object.freeze(bindings);
@@ -113,7 +109,7 @@ export class TaskMcpObservationIndex {
   record(event: AgentEvent, maxInlineEventBytes: number): void {
     if (this.status !== 'active' || (event.type !== 'tool_use' && event.type !== 'tool_result')
       || event.agentPath !== undefined || event.mcp === undefined
-      || this.toolsetServers[event.mcp.server]?.exposure !== 'direct') return;
+      || this.toolsetServers[event.mcp.server] === undefined) return;
 
     const { server, tool } = event.mcp;
     const identity = { mcp: { server, tool }, ...(event.toolCallId === undefined ? {} : { toolCallId: event.toolCallId }) };

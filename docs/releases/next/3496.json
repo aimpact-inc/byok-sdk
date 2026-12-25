@@ -1,0 +1,9 @@
+[
+  {
+    "id": "sealed-output-message-egress",
+    "impact": "breaking",
+    "summary": "A device now declines a task.offer before claim when messageEgress is present and sealing.categories includes task-output without agent-message. Hosts that request an Agent message must seal agent-message too. Otherwise omit messageEgress.",
+    "migration": "docs/releases/next/3496.md#seal-the-requested-agent-message",
+    "items": ["behavior:sealed-output-message-egress"]
+  }
+]

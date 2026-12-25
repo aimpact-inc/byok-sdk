@@ -569,7 +569,6 @@ async function startTopologyHSaasHarness(): Promise<SaaSHarness> {
             : {
                 mcpToolsets: {
                   [renewals.extensionId]: {
-                    exposure: 'direct',
                     mcpServers: {
                       crm_renewals: {
                         command: process.execPath,

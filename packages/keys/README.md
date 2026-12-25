@@ -124,8 +124,7 @@ leave the map out.
 ### Recover provider credentials from an offline store
 
 Each provider store owns a stable `credentialNamespaceId`. Pass the base
-`SecretStore` to `ProviderRegistry`, `applySealedProviderProvisioning` and the
-Pi launcher. They apply the store's namespace. For direct credential tools,
+`SecretStore` to `ProviderRegistry` and the Pi launcher. They apply the store's namespace. For direct credential tools,
 open `base.scope(profileStore.credentialNamespaceId)` and use
 `modelProviderSecretName(profileRef)` within it. Custom profile stores must
 persist a unique `ps_` identifier with 32 lowercase hexadecimal digits when
@@ -307,95 +306,12 @@ The full declaration of the boundary between the two security models is
 [`docs/security.md`](../../docs/security.md), section *Key management
 (`@byok-sdk/keys`) is a separate package with a separate security model*.
 
-## Sealed remote provisioning
+## Key custody
 
-A host may let users enter a provider key in its web UI without the key ever
-being readable by its servers. The browser seals the key with
-`@byok-sdk/core`'s one-shot HPKE (`DHKEM(P-256, HKDF-SHA256)` / HKDF-SHA256 /
-AES-128-GCM, WebCrypto only) to this device's long-lived sealing key; the cloud
-relays ciphertext only; the device fetches the request itself (no listener)
-and calls `applySealedProviderProvisioning`.
+A provider key comes only from the user of the device, through
+`ProviderRegistry.configure` or `replaceSecret`. The SDK has no path by which a
+Host sends one.
 
-- `DeviceSealingKeyStore` keeps the P-256 sealing key in the OS credential
-  store (entry `device-sealing-p256-v1`), bound to the current enrollment: a
-  new enrollment always gets a new key at the next epoch, and `rotate()`
-  replaces the private key. There is no forward secrecy for past ciphertexts
-  if that private key leaks; short ciphertext TTLs and rotation only bound
-  exposure.
-- `applySealedProviderProvisioning` validates enrollment, sealing key id,
-  placement, config digest, the HPKE open (which authenticates every header
-  field), request replay, the per-profile `operationGeneration` watermark, the
-  15-minute time window, the catalog provider kind (never `custom`: the
-  endpoint is derived from `MODEL_PROVIDER_VENDORS`), `pi_model`, the expected
-  provider triple and the credential scope, then applies `configure`,
-  `update_model`, `replace_secret` or `delete`. It returns a credential-free
-  `ProviderProvisioningResult` with a closed-set rejection code, and runs an
-  optional bounded key check whose outcome is a hint only.
-- **Canonical host handler order** (the device's `providerProvisioning`
-  notice handler; `requestId` is the only notice payload):
-  1. If the Host reports the request terminal or its ciphertext is gone, it
-     still returns `{ requestId, requestDigest }` (the digest it stored at
-     submission, `providerProvisioningRequestDigest(request)`); call
-     `readSealedProvisioningResult({ profileStore, requestId, requestDigest })`
-     and report a `completed` result as-is. It needs no ciphertext, no sealing
-     key and no placement, and never decrypts or writes.
-  2. Otherwise fetch the request and call `applySealedProviderProvisioning`.
-     It checks tenant/device ownership, then returns any durable local result
-     for that `requestId` + digest **before** consulting the current sealing
-     key, placement or ciphertext (so rotation or a placement change never
-     rewrites a historical fact; a different digest is `request_conflict`),
-     and only then validates and applies.
-  3. If the result is `rejected` with `secret_store_unavailable`, call
-     `readSealedProvisioningResult` for the same `requestId` + digest. When it
-     returns `absent`, the device recorded nothing (its credential store was
-     unavailable before any write): do not complete to the Host and throw from
-     the handler, so the notice stays unacknowledged, the Host keeps the
-     request and its ciphertext, and redelivery applies it once the store is
-     back (still subject to the time window, identity, expected profile and
-     generation watermark). When it returns `completed`, the device has a
-     recorded result for this request: either this call's failed credential
-     write, or another local call that applied the same request after this
-     one saw the store unavailable. Continue to step 4 with `readback.result`
-     (which may be `applied`), not the rejection this call returned. When it
-     returns `conflict` (another request now holds this `requestId` locally)
-     or `interrupted` (a local call reserved this request after this one and
-     has not recorded a result), call `applySealedProviderProvisioning` again
-     with the same request and continue to step 4 with that result. It
-     settles the id before any credential-store check: `request_conflict`
-     for a conflict, and for a reservation it takes the configuration lock,
-     so it returns the other call's recorded result once that call finishes,
-     or records `local_commit_interrupted` if it never will. If it throws,
-     throw from the handler and leave the notice unacknowledged.
-  4. Complete to the Host with the credential-free result and advance the
-     notice cursor only after the Host's durable readback.
-- **Identity fence.** Requests bind `expectedEnrollmentRevision` and
-  `expectedPlacementRevision` (in the AAD). `readIdentity(agentId)` must
-  return an exact snapshot (tenant, device, enrollment revision, and the
-  agent's placement revision or `null`); it is read before decryption and
-  again inside the configuration lock immediately before any credential-store
-  write, and any difference rejects with zero credential-store writes. The
-  fence covers exactly the placement/enrollment writers that update the local
-  record while holding `withConfigurationLock(profileStore, …)`; a writer that
-  changes placement outside that lock is not fenced by this check. A
-  `@byok-sdk/client` host takes tenant, device and `enrollmentRevision` from
-  `readDeviceEnrollmentIdentity` (`enrollmentRevision = String(proofKeyEpoch)`,
-  which the Host issues from its device row's `proof_key_epoch`).
-- **Request identity.** Before any side effect, a request's id and immutable
-  digest are reserved store-wide (not per profile) in the same transaction
-  that writes its pending marker and raises its watermark; its receipt later
-  replaces the reservation in the same lookup scope. The same id with the same
-  digest settles to the stored result or, if it never finished, to
-  `local_commit_interrupted` (never redone); the same id with a different
-  digest is `request_conflict` with zero writes and leaves the original's
-  pending marker and receipt untouched, on any profile.
-  `readSealedProvisioningResult` reports `interrupted` for a reserved but
-  unfinished request. The in-memory and TruthStore adapters keep this state
-  process-local, as with the rest of their custody state.
-- **Generations.** An operation's generation is consumed the moment its
-  pending marker is written (same transaction), so an older request can never
-  overtake an interrupted newer one. The interrupted request itself reports
-  `local_commit_interrupted` and is never redone; recovery is a higher
-  generation that re-supplies the key, or a delete.
 - `ProviderRegistry.replaceSecret(profileRef, secret)` changes only the
   credential; profile revision and hash — and every exact binding a Host
   holds — stay the same.
@@ -403,9 +319,8 @@ and calls `applySealedProviderProvisioning`.
   profile store's configuration lock (cross-process for SQLite: an EXCLUSIVE
   lock on the `<db>.config-lock` sibling, released by the OS if the process
   dies). Writers record a secret-free pending marker before the OS write and
-  clear it in the same SQLite transaction that commits the profile, receipt and
-  watermark. Readers — the registry client, the launcher and the key check —
-  refuse while a marker exists, so "old profile + new key" is never readable.
+  clear it in the same SQLite transaction that commits the profile. Readers —
+  the registry client and the launcher — refuse while a marker exists, so "old profile + new key" is never readable.
   A marker left by a crash is never resolved by guessing; only a change that
   supplies a new key (or a delete) clears it.
 
@@ -690,9 +605,7 @@ whatever `index.ts` re-exports; nothing here is reachable by deep import.
 | `sqlite-profile-store.ts` | `SqliteProviderProfileStore` — on-disk profile persistence on `node:sqlite` |
 | `sqlite-support.ts` | Runtime `node:sqlite` capability detection and owner-only database file/directory creation |
 | `registry.ts` | `ProviderRegistry` — the configure / replaceSecret / list / resolve / delete lifecycle that binds a profile store to a secret store under the custody lock and hands back a ready client |
-| `custody.ts` | Credential-custody contract: configuration lock, pending markers, operation watermarks, receipts, and the closed rejection / key-check code sets |
-| `device-sealing-key.ts` | `DeviceSealingKeyStore` — the enrollment-bound P-256 sealing key in the OS credential store |
-| `sealed-provisioning.ts` | `applySealedProviderProvisioning` — device-side validation and crash-safe commit of a sealed provisioning request |
+| `custody.ts` | Credential-custody contract: configuration lock and pending markers |
 | `provider-key-check.ts` | `checkProviderKey` — one bounded live check with a closed-set outcome; a reasoning-only length response gets one 2048-token retry within the same deadline |
 | `pi-provider-projection.ts` | Credential-blind Pi `models.json` projection for one validated profile/model |
 | `pi-provider-launcher-core.ts` | Closed launcher argv contract, the public `runPiProviderLauncher` entry, the custody snapshot the launcher reads its key through, and auth-mode-aware exact secret resolution |

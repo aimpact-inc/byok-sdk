@@ -101,8 +101,8 @@ export const CONFIGURED_SKILLS_MAX_ITEMS = 64;
 
 /**
  * Logical, host-owned skill identifier. A task may request this name, but the
- * local path or installed skill pack behind it exists only in the daemon's
- * local configuration and never crosses the SaaS wire.
+ * local path behind it exists only in the daemon's local configuration and
+ * never crosses the SaaS wire.
  */
 export const SkillIdSchema = z
   .string()

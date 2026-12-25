@@ -253,18 +253,16 @@ describe('Pi launch path — single-file product re-entry (sdkHelperHost)', () =
         for (const relative of await sdk.copyPiRuntimeAssets({ outDir: assetRoot, form: 'interpreter+bundle' })) {
           await fs.chmod(path.join(assetRoot, relative), 0o444);
         }
-        const context = path.join(runDir, 'mcp hub context.json');
+        const context = path.join(runDir, 'mcp helper context.json');
         await fs.writeFile(context, JSON.stringify({ storeDir: runDir, productId: 'fixture', contextToken: 'synthetic-token',
-          authorization: 'all',
-          binding: { catalogPath: path.join(runDir, 'catalog.json'), attemptId: 'fixture', launchCwd: runDir,
-            mcpEnv: {}, mcpServers: {} } }), { mode: 0o600 });
-        const hubBin = sdk.resolveSdkReservedHelperBin('mcp-hub', { mode: 'self-executable', executable: interpreter, entry: bundle });
-        const hub = new McpStdioClient({ command: hubBin.command, args: [...hubBin.args, context] }, { cwd: runDir, env });
+          mode: 'read', toolList: 'granted' }), { mode: 0o600 });
+        const helperBin = sdk.resolveSdkReservedHelperBin('agent-memory-mcp', { mode: 'self-executable', executable: interpreter, entry: bundle });
+        const helper = new McpStdioClient({ command: helperBin.command, args: [...helperBin.args, context] }, { cwd: runDir, env });
         try {
-          await hub.connect();
-          expect((await hub.listTools()).map(tool => tool.name)).toEqual(['tool_search', 'call_tool']);
+          await helper.connect();
+          expect((await helper.listTools()).map(tool => tool.name)).toEqual(['memory_recall']);
         } finally {
-          await hub.close();
+          await helper.close();
         }
         const paths: Record<string, string> = {}; const tier1: string[] = []; const nativeBlockers: string[] = [];
         for (const kind of ['instruction', 'prepared'] as const) {

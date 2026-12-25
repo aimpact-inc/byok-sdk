@@ -7,7 +7,6 @@
 //   AnthropicMessage -> dist/anthropic-client.d.ts
 //   AnthropicMessageRequest -> dist/anthropic-client.d.ts
 //   AnthropicMessagesClient -> dist/anthropic-client.d.ts
-//   ApplySealedProviderProvisioningOptions -> dist/sealed-provisioning.d.ts
 //   BYOK_KEYS_ERROR_CODES -> dist/errors.d.ts
 //   ByokKeysError -> dist/errors.d.ts
 //   ByokKeysErrorCode -> dist/errors.d.ts
@@ -18,11 +17,6 @@
 //   DEFAULT_KEYCHAIN_SECRET_STORAGE_PREFIX -> dist/macos-keychain.d.ts
 //   DEFAULT_SECRET_ENVELOPE_PREFIX -> dist/secret-scope.d.ts
 //   DEFAULT_SECRET_SERVICE_PREFIX -> dist/secret-store.d.ts
-//   DEVICE_SEALING_SECRET_NAME -> dist/device-sealing-key.d.ts
-//   DeviceSealingEnrollment -> dist/device-sealing-key.d.ts
-//   DeviceSealingKey -> dist/device-sealing-key.d.ts
-//   DeviceSealingKeyStore -> dist/device-sealing-key.d.ts
-//   DeviceSealingSecretName -> dist/device-sealing-key.d.ts
 //   DiscoveredModel -> dist/model-discovery.d.ts
 //   EnvelopeScopedSecretStore -> dist/secret-scope.d.ts
 //   ExactProviderProfileBinding -> dist/provider-profile-binding.d.ts
@@ -56,12 +50,9 @@
 //   PI_THINKING_LEVELS -> dist/pi-model-catalog.generated.d.ts
 //   PROVIDER_AUTH_MODES -> dist/provider-profile.d.ts
 //   PROVIDER_CONFIGURATION_LOCK_WAIT_MS -> dist/custody.d.ts
-//   PROVIDER_CUSTODY_RECEIPT_LIMIT -> dist/custody.d.ts
-//   PROVIDER_KEY_CHECK_OUTCOMES -> dist/custody.d.ts
+//   PROVIDER_KEY_CHECK_OUTCOMES -> dist/provider-key-check.d.ts
 //   PROVIDER_KEY_CHECK_TIMEOUT_MS -> dist/provider-key-check.d.ts
 //   PROVIDER_MODEL_CAPABILITIES -> dist/provider-profile.d.ts
-//   PROVIDER_PROVISIONING_MAX_CLOCK_SKEW_MS -> dist/sealed-provisioning.d.ts
-//   PROVIDER_PROVISIONING_REJECTIONS -> dist/custody.d.ts
 //   PROVIDER_PROVISIONING_SECRET_MAX_BYTES -> dist/secret-value.d.ts
 //   PROVIDER_RESPONSE_MAX_BYTES -> dist/http.d.ts
 //   PROVIDER_TIMEOUT_MS -> dist/http.d.ts
@@ -80,27 +71,19 @@
 //   ProviderCustodyCommit -> dist/custody.d.ts
 //   ProviderCustodyOperation -> dist/custody.d.ts
 //   ProviderCustodyPending -> dist/custody.d.ts
-//   ProviderCustodyReceipt -> dist/custody.d.ts
 //   ProviderFetch -> dist/http.d.ts
 //   ProviderKeyCheckOptions -> dist/provider-key-check.d.ts
-//   ProviderKeyCheckOutcome -> dist/custody.d.ts
+//   ProviderKeyCheckOutcome -> dist/provider-key-check.d.ts
 //   ProviderModelCapability -> dist/provider-profile.d.ts
 //   ProviderModelCapabilitySchema -> dist/provider-profile.d.ts
 //   ProviderProfileRef -> dist/provider-profile.d.ts
 //   ProviderProfileRefSchema -> dist/provider-profile.d.ts
 //   ProviderProfileStore -> dist/profile-store.d.ts
-//   ProviderProvisioningBinding -> dist/custody.d.ts
-//   ProviderProvisioningCutPoint -> dist/sealed-provisioning.d.ts
-//   ProviderProvisioningFaultSeam -> dist/sealed-provisioning.d.ts
-//   ProviderProvisioningIdentitySnapshot -> dist/sealed-provisioning.d.ts
-//   ProviderProvisioningRejection -> dist/custody.d.ts
-//   ProviderProvisioningResult -> dist/custody.d.ts
 //   ProviderRegistry -> dist/registry.d.ts
 //   ProviderRegistryOptions -> dist/registry.d.ts
 //   ProviderStatus -> dist/registry.d.ts
 //   SECRET_NAMESPACE_PATTERN -> dist/secret-name.d.ts
 //   SECRET_NAME_PATTERN -> dist/secret-name.d.ts
-//   SealedProvisioningReadback -> dist/sealed-provisioning.d.ts
 //   SecretScope -> dist/secret-scope.d.ts
 //   SecretStore -> dist/secret-store.d.ts
 //   SqliteProviderProfileStore -> dist/sqlite-profile-store.d.ts
@@ -108,7 +91,6 @@
 //   WindowsCredentialManagerSecretStore -> dist/windows-credential-manager.d.ts
 //   WindowsCredentialManagerSecretStoreOptions -> dist/windows-credential-manager.d.ts
 //   anthropicMessageText -> dist/anthropic-client.d.ts
-//   applySealedProviderProvisioning -> dist/sealed-provisioning.d.ts
 //   assertExactProviderProfileBinding -> dist/provider-profile-binding.d.ts
 //   assertLiveModelResponse -> dist/http.d.ts
 //   assertPiLaunchArgs -> dist/pi-provider-projection.d.ts
@@ -142,7 +124,6 @@
 //   parsePiProviderLauncherOptions -> dist/pi-provider-launcher-core.d.ts
 //   providerHeaders -> dist/headers.d.ts
 //   readModelProviderResponse -> dist/http.d.ts
-//   readSealedProvisioningResult -> dist/sealed-provisioning.d.ts
 //   removeRetiredProviderCredentials -> dist/provider-secret-recovery.d.ts
 //   requiredProviderSecret -> dist/headers.d.ts
 //   runCommand -> dist/command-runner.d.ts
@@ -233,54 +214,15 @@ export interface CommandResult {
 export type CommandRunner = (executable: string, args: string[], stdin?: string) => Promise<CommandResult>;
 export declare function runCommand(executable: string, args: string[], stdin?: string): Promise<CommandResult>;
 // ==== @byok-sdk/keys dist/custody.d.ts ====
-import { type ProviderProvisioningOperation } from '@byok-sdk/core';
 import type { ModelProviderProfile, ProviderProfileRef } from './provider-profile.js';
-export type ProviderCustodyOperation = ProviderProvisioningOperation;
-export declare const PROVIDER_CUSTODY_RECEIPT_LIMIT = 256;
+// support
+export declare const PROVIDER_CUSTODY_OPERATIONS: readonly ['configure', 'update_model', 'replace_secret', 'delete'];
+export type ProviderCustodyOperation = (typeof PROVIDER_CUSTODY_OPERATIONS)[number];
 export declare const PROVIDER_CONFIGURATION_LOCK_WAIT_MS = 10000;
 export interface ProviderCustodyPending {
     readonly profileRef: ProviderProfileRef;
     readonly operation: ProviderCustodyOperation;
-    readonly requestId: string | null;
-    readonly requestDigest: string | null;
-    readonly operationGeneration: number | null;
     readonly since: string;
-}
-// support
-export interface ProviderCustodyReservation {
-    readonly requestId: string;
-    readonly requestDigest: string;
-    readonly profileRef: ProviderProfileRef;
-    readonly operationGeneration: number;
-}
-export declare const PROVIDER_PROVISIONING_REJECTIONS: readonly ['request_invalid', 'enrollment_mismatch', 'sealing_key_rotated', 'agent_not_placed', 'config_digest_mismatch', 'seal_open_failed', 'request_conflict', 'operation_generation_stale', 'request_window_invalid', 'request_not_yet_valid', 'request_expired', 'provider_kind_unsupported', 'pi_model_invalid', 'capabilities_invalid', 'profile_changed', 'profile_not_found', 'credential_scope_mismatch', 'local_commit_interrupted', 'secret_invalid', 'secret_store_unavailable'];
-export type ProviderProvisioningRejection = (typeof PROVIDER_PROVISIONING_REJECTIONS)[number];
-export declare const PROVIDER_KEY_CHECK_OUTCOMES: readonly ['not_run', 'ok', 'credential_rejected', 'rate_limited', 'quota_or_billing', 'model_not_permitted', 'unreachable', 'timeout', 'provider_error'];
-export type ProviderKeyCheckOutcome = (typeof PROVIDER_KEY_CHECK_OUTCOMES)[number];
-export interface ProviderProvisioningBinding {
-    readonly profileRef: ProviderProfileRef;
-    readonly profileRevision: string;
-    readonly profileHash: string;
-    readonly modelId: string;
-}
-export interface ProviderProvisioningResult {
-    readonly requestId: string | null;
-    readonly requestDigest: string | null;
-    readonly operation: ProviderCustodyOperation | null;
-    readonly operationGeneration: number | null;
-    readonly outcome: 'applied' | 'rejected';
-    readonly code: ProviderProvisioningRejection | null;
-    readonly profileRef: ProviderProfileRef | null;
-    readonly binding: ProviderProvisioningBinding | null;
-    readonly secretConfigured: boolean | null;
-    readonly keyCheck: ProviderKeyCheckOutcome;
-}
-export interface ProviderCustodyReceipt {
-    readonly requestId: string;
-    readonly profileRef: ProviderProfileRef;
-    readonly operationGeneration: number;
-    readonly requestDigest: string;
-    readonly result: ProviderProvisioningResult;
 }
 export interface ProviderCustodyCommit {
     readonly profileRef: ProviderProfileRef;
@@ -292,7 +234,6 @@ export interface ProviderCustodyCommit {
     } | {
         readonly kind: 'none';
     };
-    readonly receipt?: ProviderCustodyReceipt;
     readonly clearPending: boolean;
 }
 export interface ProviderConfigurationLock {
@@ -301,30 +242,6 @@ export interface ProviderConfigurationLock {
 export declare function withConfigurationLock<T>(store: {
     acquireConfigurationLock(): Promise<ProviderConfigurationLock>;
 }, body: () => Promise<T>): Promise<T>;
-// ==== @byok-sdk/keys dist/device-sealing-key.d.ts ====
-import { type SealingPublicJwk, type WebCryptoKey } from '@byok-sdk/core';
-import type { SecretStore } from './secret-store.js';
-export declare const DEVICE_SEALING_SECRET_NAME = "device-sealing-p256-v1";
-export type DeviceSealingSecretName = typeof DEVICE_SEALING_SECRET_NAME;
-export interface DeviceSealingEnrollment {
-    readonly tenantId: string;
-    readonly deviceId: string;
-}
-export interface DeviceSealingKey {
-    readonly keyId: string;
-    readonly epoch: number;
-    readonly publicJwk: SealingPublicJwk;
-    readonly privateKey: WebCryptoKey;
-    readonly enrollment: DeviceSealingEnrollment;
-}
-export declare class DeviceSealingKeyStore {
-    #private;
-    constructor(options: {
-        secretStore: SecretStore<DeviceSealingSecretName>;
-    });
-    loadOrCreate(enrollment: DeviceSealingEnrollment): Promise<DeviceSealingKey>;
-    rotate(enrollment: DeviceSealingEnrollment): Promise<DeviceSealingKey>;
-}
 // ==== @byok-sdk/keys dist/errors.d.ts ====
 export declare class ByokKeysError extends Error {
     readonly code: string;
@@ -339,7 +256,6 @@ export declare const BYOK_KEYS_ERROR_CODES: {
     readonly CREDENTIAL_MANAGER_SECRET_INVALID: 'CREDENTIAL_MANAGER_SECRET_INVALID';
     readonly CREDENTIAL_MANAGER_UNAVAILABLE: 'CREDENTIAL_MANAGER_UNAVAILABLE';
     readonly CREDENTIAL_MANAGER_WRITE_FAILED: 'CREDENTIAL_MANAGER_WRITE_FAILED';
-    readonly DEVICE_SEALING_KEY_INVALID: 'DEVICE_SEALING_KEY_INVALID';
     readonly KEYCHAIN_ARGUMENT_INVALID: 'KEYCHAIN_ARGUMENT_INVALID';
     readonly KEYCHAIN_DELETE_FAILED: 'KEYCHAIN_DELETE_FAILED';
     readonly KEYCHAIN_READ_FAILED: 'KEYCHAIN_READ_FAILED';
@@ -365,7 +281,6 @@ export declare const BYOK_KEYS_ERROR_CODES: {
     readonly PROVIDER_CHANGE_COMMITTED: 'PROVIDER_CHANGE_COMMITTED';
     readonly PROVIDER_CONFIGURATION_BUSY: 'PROVIDER_CONFIGURATION_BUSY';
     readonly PROVIDER_CONFIGURATION_PENDING: 'PROVIDER_CONFIGURATION_PENDING';
-    readonly PROVIDER_CUSTODY_STATE_INVALID: 'PROVIDER_CUSTODY_STATE_INVALID';
     readonly PROVIDER_NOT_CONFIGURED: 'PROVIDER_NOT_CONFIGURED';
     readonly PROVIDER_PROFILE_INVALID: 'PROVIDER_PROFILE_INVALID';
     readonly PROVIDER_PROFILE_CONFLICT: 'PROVIDER_PROFILE_CONFLICT';
@@ -448,16 +363,12 @@ export { SqliteProviderProfileStore } from './sqlite-profile-store.js';
 export type { SqliteProviderProfileStoreOptions } from './sqlite-profile-store.js';
 export { inspectProviderProfileStore } from './store-compatibility.js';
 export { listProviderProfileSecretNames, removeRetiredProviderCredentials } from './provider-secret-recovery.js';
-export { PROVIDER_CONFIGURATION_LOCK_WAIT_MS, PROVIDER_CUSTODY_RECEIPT_LIMIT, PROVIDER_KEY_CHECK_OUTCOMES, PROVIDER_PROVISIONING_REJECTIONS, withConfigurationLock, } from './custody.js';
-export type { ProviderConfigurationLock, ProviderCustodyCommit, ProviderCustodyOperation, ProviderCustodyPending, ProviderCustodyReceipt, ProviderKeyCheckOutcome, ProviderProvisioningBinding, ProviderProvisioningRejection, ProviderProvisioningResult, } from './custody.js';
-export { DEVICE_SEALING_SECRET_NAME, DeviceSealingKeyStore } from './device-sealing-key.js';
-export type { DeviceSealingEnrollment, DeviceSealingKey, DeviceSealingSecretName, } from './device-sealing-key.js';
-export { PROVIDER_PROVISIONING_MAX_CLOCK_SKEW_MS, applySealedProviderProvisioning, readSealedProvisioningResult, } from './sealed-provisioning.js';
-export type { ApplySealedProviderProvisioningOptions, ProviderProvisioningIdentitySnapshot, SealedProvisioningReadback, ProviderProvisioningCutPoint, ProviderProvisioningFaultSeam, } from './sealed-provisioning.js';
+export { PROVIDER_CONFIGURATION_LOCK_WAIT_MS, withConfigurationLock, } from './custody.js';
+export type { ProviderConfigurationLock, ProviderCustodyCommit, ProviderCustodyOperation, ProviderCustodyPending, } from './custody.js';
 export { discoverProviderModels } from './model-discovery.js';
 export type { DiscoveredModel, ModelDiscoveryConnection } from './model-discovery.js';
-export { PROVIDER_KEY_CHECK_TIMEOUT_MS, checkProviderKey } from './provider-key-check.js';
-export type { ProviderKeyCheckOptions } from './provider-key-check.js';
+export { PROVIDER_KEY_CHECK_OUTCOMES, PROVIDER_KEY_CHECK_TIMEOUT_MS, checkProviderKey } from './provider-key-check.js';
+export type { ProviderKeyCheckOptions, ProviderKeyCheckOutcome } from './provider-key-check.js';
 export { ProviderRegistry } from './registry.js';
 export type { ModelProviderClient, ProviderConfiguration, ProviderRegistryOptions, ProviderStatus, } from './registry.js';
 export { PI_AUTH_NONE_API_KEY, PI_PROJECTED_KEY_ENV, assertPiLaunchArgs, buildPiProviderProjection, } from './pi-provider-projection.js';
@@ -912,18 +823,14 @@ export declare function assertPiLaunchArgs(profile: ModelProviderProfile, modelI
 // ==== @byok-sdk/keys dist/pi-runtime-defaults.generated.d.ts ====
 export declare const PI_DEFAULT_THINKING_LEVEL = "medium";
 // ==== @byok-sdk/keys dist/profile-store.d.ts ====
-import { type ProviderConfigurationLock, type ProviderCustodyCommit, type ProviderCustodyPending, type ProviderCustodyReceipt, type ProviderCustodyReservation, type ProviderKeyCheckOutcome } from './custody.js';
+import { type ProviderConfigurationLock, type ProviderCustodyCommit, type ProviderCustodyPending } from './custody.js';
 import { type ModelProviderProfile, type ProviderProfileRef } from './provider-profile.js';
 export interface ProviderProfileStore {
     readonly credentialNamespaceId: string;
     acquireConfigurationLock(): Promise<ProviderConfigurationLock>;
     getPending(profileRef: ProviderProfileRef): Promise<ProviderCustodyPending | undefined>;
     markPending(pending: ProviderCustodyPending): Promise<void>;
-    getReservation(requestId: string): Promise<ProviderCustodyReservation | undefined>;
-    getOperationWatermark(profileRef: ProviderProfileRef): Promise<number | undefined>;
-    getReceipt(requestId: string): Promise<ProviderCustodyReceipt | undefined>;
     commitCustody(commit: ProviderCustodyCommit): Promise<void>;
-    recordKeyCheck(requestId: string, operationGeneration: number, keyCheck: ProviderKeyCheckOutcome): Promise<boolean>;
     close(): Promise<void>;
     delete(profileRef: ProviderProfileRef): Promise<boolean>;
     get(profileRef: ProviderProfileRef): Promise<ModelProviderProfile | undefined>;
@@ -936,14 +843,10 @@ export declare class InMemoryProviderProfileStore implements ProviderProfileStor
     #private;
     readonly credentialNamespaceId: string;
     close(): Promise<void>;
-    getReservation(requestId: string): Promise<ProviderCustodyReservation | undefined>;
     acquireConfigurationLock(): Promise<ProviderConfigurationLock>;
     getPending(profileRef: ProviderProfileRef): Promise<ProviderCustodyPending | undefined>;
     markPending(pending: ProviderCustodyPending): Promise<void>;
-    getOperationWatermark(profileRef: ProviderProfileRef): Promise<number | undefined>;
-    getReceipt(requestId: string): Promise<ProviderCustodyReceipt | undefined>;
     commitCustody(commit: ProviderCustodyCommit): Promise<void>;
-    recordKeyCheck(requestId: string, operationGeneration: number, keyCheck: ProviderKeyCheckOutcome): Promise<boolean>;
     delete(profileRef: ProviderProfileRef): Promise<boolean>;
     get(profileRef: ProviderProfileRef): Promise<ModelProviderProfile | undefined>;
     getEnabled(): Promise<ModelProviderProfile | undefined>;
@@ -994,15 +897,16 @@ export type ModelProviderVendorId = keyof typeof MODEL_PROVIDER_VENDORS;
 export declare const MODEL_PROVIDER_VENDOR_IDS: readonly ModelProviderVendorId[];
 export declare function modelProviderVendor(kind: string): ModelProviderVendor | undefined;
 // ==== @byok-sdk/keys dist/provider-key-check.d.ts ====
-import type { ProviderKeyCheckOutcome } from './custody.js';
 import { type ProviderFetch } from './http.js';
 import type { ModelProviderProfile } from './provider-profile.js';
+export declare const PROVIDER_KEY_CHECK_OUTCOMES: readonly ['ok', 'credential_rejected', 'rate_limited', 'quota_or_billing', 'model_not_permitted', 'unreachable', 'timeout', 'provider_error'];
+export type ProviderKeyCheckOutcome = (typeof PROVIDER_KEY_CHECK_OUTCOMES)[number];
 export declare const PROVIDER_KEY_CHECK_TIMEOUT_MS = 10000;
 export interface ProviderKeyCheckOptions {
     readonly fetchImpl?: ProviderFetch;
     readonly timeoutMs?: number;
 }
-export declare function checkProviderKey(profile: ModelProviderProfile, secret: string, options?: ProviderKeyCheckOptions): Promise<Exclude<ProviderKeyCheckOutcome, 'not_run'>>;
+export declare function checkProviderKey(profile: ModelProviderProfile, secret: string, options?: ProviderKeyCheckOptions): Promise<ProviderKeyCheckOutcome>;
 // ==== @byok-sdk/keys dist/provider-profile-binding.d.ts ====
 import { type ModelProviderProfile, type ProviderModelCapability, type ProviderProfileRef } from './provider-profile.js';
 export interface ExactProviderProfileBinding {
@@ -1217,54 +1121,6 @@ export declare class ProviderRegistry {
     resolveDefaultModelProvider(): Promise<ModelProviderClient | undefined>;
     setDefaultModelProvider(profileRef: ProviderProfileRef): Promise<ProviderStatus>;
 }
-// ==== @byok-sdk/keys dist/sealed-provisioning.d.ts ====
-import { type ProviderProvisioningResult } from './custody.js';
-import type { DeviceSealingKey } from './device-sealing-key.js';
-import { type ProviderKeyCheckOptions } from './provider-key-check.js';
-import { type ProviderProfileRef } from './provider-profile.js';
-import type { ProviderProfileStore } from './profile-store.js';
-import { type ModelProviderSecretName, type SecretStore } from './secret-store.js';
-export declare const PROVIDER_PROVISIONING_MAX_CLOCK_SKEW_MS: number;
-export type ProviderProvisioningCutPoint = 'after-pending' | 'after-secret-write' | 'after-commit';
-export interface ProviderProvisioningFaultSeam {
-    onCutPoint?(point: ProviderProvisioningCutPoint): void | Promise<void>;
-}
-export interface ApplySealedProviderProvisioningOptions {
-    readonly request: unknown;
-    readonly profileStore: ProviderProfileStore;
-    readonly secretStore: SecretStore<ModelProviderSecretName>;
-    readonly sealingKey: DeviceSealingKey;
-    readonly resolveProfileRef: (agentId: string) => ProviderProfileRef;
-    readonly readIdentity: (agentId: string) => Promise<ProviderProvisioningIdentitySnapshot>;
-    readonly now: () => Date;
-    readonly keyCheck?: ProviderKeyCheckOptions;
-    readonly faults?: ProviderProvisioningFaultSeam;
-}
-export interface ProviderProvisioningIdentitySnapshot {
-    readonly tenantId: string;
-    readonly deviceId: string;
-    readonly enrollmentRevision: string;
-    readonly placement: {
-        readonly agentId: string;
-        readonly placementRevision: string;
-    } | null;
-}
-export type SealedProvisioningReadback = {
-    readonly status: 'completed';
-    readonly result: ProviderProvisioningResult;
-} | {
-    readonly status: 'conflict';
-} | {
-    readonly status: 'interrupted';
-} | {
-    readonly status: 'absent';
-};
-export declare function readSealedProvisioningResult(input: {
-    readonly profileStore: ProviderProfileStore;
-    readonly requestId: string;
-    readonly requestDigest: string;
-}): Promise<SealedProvisioningReadback>;
-export declare function applySealedProviderProvisioning(options: ApplySealedProviderProvisioningOptions): Promise<ProviderProvisioningResult>;
 // ==== @byok-sdk/keys dist/secret-name.d.ts ====
 export declare const SECRET_NAME_PATTERN: RegExp;
 export declare const SECRET_NAMESPACE_PATTERN: RegExp;
@@ -1324,7 +1180,7 @@ export declare class InMemorySecretStore<TName extends string = string> implemen
 // ==== @byok-sdk/keys dist/secret-value.d.ts ====
 export declare const PROVIDER_PROVISIONING_SECRET_MAX_BYTES = 2560;
 // ==== @byok-sdk/keys dist/sqlite-profile-store.d.ts ====
-import { type ProviderConfigurationLock, type ProviderCustodyCommit, type ProviderCustodyPending, type ProviderCustodyReceipt, type ProviderCustodyReservation, type ProviderKeyCheckOutcome } from './custody.js';
+import { type ProviderConfigurationLock, type ProviderCustodyCommit, type ProviderCustodyPending } from './custody.js';
 import { type ProviderProfileStore } from './profile-store.js';
 import { type ModelProviderProfile, type ProviderProfileRef } from './provider-profile.js';
 export interface SqliteProviderProfileStoreOptions {
@@ -1344,12 +1200,8 @@ export declare class SqliteProviderProfileStore implements ProviderProfileStore 
     save(profile: ModelProviderProfile): Promise<ModelProviderProfile>;
     acquireConfigurationLock(): Promise<ProviderConfigurationLock>;
     getPending(profileRef: ProviderProfileRef): Promise<ProviderCustodyPending | undefined>;
-    getReservation(requestId: string): Promise<ProviderCustodyReservation | undefined>;
     markPending(pending: ProviderCustodyPending): Promise<void>;
-    getOperationWatermark(profileRef: ProviderProfileRef): Promise<number | undefined>;
-    getReceipt(requestId: string): Promise<ProviderCustodyReceipt | undefined>;
     commitCustody(commit: ProviderCustodyCommit): Promise<void>;
-    recordKeyCheck(requestId: string, operationGeneration: number, keyCheck: ProviderKeyCheckOutcome): Promise<boolean>;
     setEnabled(profileRef: ProviderProfileRef): Promise<ModelProviderProfile>;
 }
 // ==== @byok-sdk/keys dist/sqlite-support.d.ts ====

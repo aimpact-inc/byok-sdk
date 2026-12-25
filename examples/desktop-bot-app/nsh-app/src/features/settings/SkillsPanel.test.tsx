@@ -28,27 +28,22 @@ describe("SkillsPanel (#2562 S3, #2700)", () => {
     expect(app.shows("id:skill-review-status >> text:▲")).toBe(true);
     expect(app.shows("id:skill-review-status >> text:Folder missing")).toBe(true);
     expect(app.shows("id:skill-review >> text:path_not_found: no such folder")).toBe(false);
-
-    const verified = await launch("verified pack");
-    expect(verified.shows("id:skill-charts >> text:charts")).toBe(true);
-    expect(verified.shows("id:skill-charts-status >> text:Verified")).toBe(true);
-    expect(verified.texts().join(" ")).not.toContain("sha256:");
-    expect(verified.texts().join(" ")).not.toContain("1.2.0");
+    expect(app.texts().join(" ")).not.toContain("sha256:");
   });
 
-  test("an empty library says so, and a saved pack shows in the library with its own status", async () => {
+  test("an empty library says so, and a skill that cannot be used shows in the library with its own status", async () => {
     const app = await launch("empty");
     expect(app.shows(`id:skills-library >> text:${en["skills.empty"]}`)).toBe(true);
 
-    await app.press("id:show-saved pack");
+    await app.press("id:show-unusable skill");
     expect(app.shows(`text:${en["skills.empty"]}`)).toBe(false);
     expect(app.shows("id:skill-tables-status >> text:✕")).toBe(true);
     expect(app.shows("id:skill-tables-status >> text:Can’t be used")).toBe(true);
-    expect(app.shows("id:skill-tables >> text:pack_corrupt: wrong hash")).toBe(false);
+    expect(app.shows("id:skill-tables >> text:frontmatter_invalid: bad SKILL.md")).toBe(false);
   });
 
   test("the status glyphs colour only the skills that cannot be used", async () => {
-    const app = await launch("saved pack");
+    const app = await launch("unusable skill");
     expect(app.accessibility("id:skill-notes-status")?.label).toContain("Found");
     expect(app.accessibility("id:skill-tables-status")?.label).toContain("Can’t be used");
     await app.press("id:show-folders");
@@ -75,16 +70,16 @@ describe("SkillsPanel (#2562 S3, #2700)", () => {
     expect(called(app, "add")).toBe(true);
   });
 
-  test("Locate shows only on a folder skill that no longer verifies, names its skill, and calls back (#2704)", async () => {
+  test("Locate shows only on a skill that no longer verifies, names its skill, and calls back (#2704)", async () => {
     const app = await launch("folders");
     expect(app.shows("id:skill-notes-locate")).toBe(false);
     expect(app.accessibility("id:skill-review-locate")?.label).toBe("Locate the folder of review");
     await app.press("id:skill-review-locate");
     expect(called(app, "locate review")).toBe(true);
     await app.press("id:show-broken kinds");
-    // An invalid folder can be pointed elsewhere too; a pack has no folder to locate.
+    // An invalid folder can be pointed elsewhere too.
     expect(app.shows("id:skill-review-locate")).toBe(true);
-    expect(app.shows("id:skill-tables-locate")).toBe(false);
+    expect(app.shows("id:skill-tables-locate")).toBe(true);
     await app.press("id:show-locating");
     expect(app.enabled("id:skill-review-locate")).toBe(false);
     expect(app.enabled("id:skills-add")).toBe(false);

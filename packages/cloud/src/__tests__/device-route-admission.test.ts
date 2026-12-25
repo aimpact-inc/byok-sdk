@@ -3,14 +3,13 @@
  *
  * The checks walk the router's own inventory (`cloud.routes`) of a composition
  * that supplies every port-bound capability, so an optional route (truth
- * records, E2EE members, skill packs, Agent-memory projection) is covered the
- * same way as a default one, and a route added tomorrow is covered without
- * editing this file. Body reads are detected by what a route actually pulls
+ * records, E2EE members) is covered the same way as a default one, and a route
+ * added tomorrow is covered without editing this file. Body reads are detected by what a route actually pulls
  * from its request stream: `c.req.json()`, `c.req.raw.arrayBuffer()` and every
  * other read API drain the same stream, so no API escapes the measurement.
  */
 import { createHash } from 'node:crypto';
-import { InMemorySkillPackStore, type TenantId } from '@byok-sdk/core';
+import type { TenantId } from '@byok-sdk/core';
 import { createEnvelope, PROTOCOL_VERSION, type CreateBlobResponse, type Envelope, type MessagesSendResponse, type PairResponse } from '@byok-sdk/protocol';
 import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../auth/tokens';
@@ -19,7 +18,6 @@ import { createByokCloud, type ByokCloud } from '../cloud';
 import { createInMemoryByokCloud } from '../composition/in-memory';
 import { createInProcessMailboxWake } from '@byok-sdk/cloud';
 import { routeKey } from '../router/registry';
-import { InMemoryAgentMemoryProjectionAuthorizer, InMemoryAgentMemoryProjectionStore } from './support/agent-memory-projection';
 import type { CloudStores, InboundRateLimiter, RateLimitUnit } from '../stores/ports';
 import type { TruthCommitter, TruthObjectDownloads } from '../truth/contract';
 import { CLOUD_ORIGIN, PRODUCT_ID, TENANT_A, createDeviceKeys } from './support/harness';
@@ -62,9 +60,6 @@ function createFullHarness(): FullHarness {
     blobContentProxy: base.blobContentProxy,
     truthCommitter: UNREACHED_TRUTH,
     truthObjectDownloads: UNREACHED_TRUTH,
-    skillPacks: new InMemorySkillPackStore(),
-    agentMemoryProjectionAuthorizer: new InMemoryAgentMemoryProjectionAuthorizer(),
-    agentMemoryProjectionStore: new InMemoryAgentMemoryProjectionStore(base.clock, base.crypto),
     cloud: base.stores,
   } satisfies Required<CapabilityPorts>;
   const cloud = createByokCloud({

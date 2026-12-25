@@ -1,6 +1,5 @@
 import { EXPIRING_CLASS_IDS, type ExpiringClassId } from './registry.js';
 import { defaultScratchRoot, validateScratchRoot } from './scratch.js';
-import path from 'node:path';
 import { foldNameAliases } from '../../util/fold-name-aliases.js';
 
 export class LocalStorageConfigError extends Error {
@@ -17,8 +16,6 @@ export interface StorageBudgetInput {
 export interface StorageConfig {
   scratchRoot?: string;
   budget?: StorageBudgetInput;
-  /** Exact SDK skill-pack dataDir roots used by installSkillPacks. */
-  skillPackDataDirs?: readonly string[];
   retention?: {
     sweepIntervalMs?: number;
     pressureSweepIntervalMs?: number;
@@ -47,7 +44,7 @@ export interface StorageBudget {
 export const DEFAULT_RETENTION_TTL_MS: Readonly<Record<ExpiringClassId, number>> = Object.freeze({
   'exec-sdk': 0, 'exec-runtime': 86_400_000, 'daemon-temp': 3_600_000, 'durable-replica': 0,
   'input-preparation': 0, 'confirmed-journal': 30 * 86_400_000, 'reader-run': 7 * 86_400_000,
-  'agent-result': 7 * 86_400_000, 'home-temp': 3_600_000, 'skill-pack-old': 86_400_000,
+  'agent-result': 7 * 86_400_000, 'home-temp': 3_600_000,
   'session-ledger': 30 * 86_400_000, 'terminal-evidence': 30 * 86_400_000, 'pi-session-dir': 31 * 86_400_000,
   'agy-session-store': 31 * 86_400_000, 'codex-session-store': 31 * 86_400_000, 'grok-session-store': 31 * 86_400_000,
 });
@@ -93,16 +90,12 @@ export function resolveStorageConfig(storeDir: string, input: StorageConfig = {}
   }
   // A public entry: fold the store once here; both defaults derive from it.
   const store = foldNameAliases(storeDir);
-  const configuredRoots = input.skillPackDataDirs;
-  if (configuredRoots != null && (!Array.isArray(configuredRoots) || configuredRoots.some(root => typeof root !== 'string' || !path.isAbsolute(root)))) throw new LocalStorageConfigError('skillPackDataDirs');
-  const roots = configuredRoots == null ? [store] : configuredRoots.map(foldNameAliases);
   const sweepIntervalMs = integer(retention.sweepIntervalMs ?? 900_000, 'retention.sweepIntervalMs');
   const pressureSweepIntervalMs = integer(retention.pressureSweepIntervalMs ?? 300_000, 'retention.pressureSweepIntervalMs');
   if (sweepIntervalMs > 2_147_483_647 || pressureSweepIntervalMs > sweepIntervalMs) throw new LocalStorageConfigError('retention.intervals');
   return Object.freeze({
     scratchRoot: validateScratchRoot(input.scratchRoot === undefined ? defaultScratchRoot(store) : foldNameAliases(validateScratchRoot(input.scratchRoot))),
     budget: input.budget === undefined ? undefined : resolveStorageBudget(input.budget),
-    skillPackDataDirs: Object.freeze([...roots]),
     sweepIntervalMs,
     pressureSweepIntervalMs,
     maxDeletionsPerPass: integer(retention.maxDeletionsPerPass ?? 256, 'retention.maxDeletionsPerPass'),

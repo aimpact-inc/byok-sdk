@@ -673,7 +673,7 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
   use Bot skills yet (none when every AI can). Statuses: Found / Verified quiet `✓`; Folder missing danger `▲`; Can't be used
   danger `✕` (a broken skill blocks the Bots that use it, so it is coloured). There is no Locate action: the library has
   no call to repoint a folder, so a missing folder is removed and added again.
-- **MCP**: master/detail. Toolsets list with status, then the selected toolset's exposure, preapproved tools,
+- **MCP**: master/detail. Toolsets list with status, then the selected toolset's preapproved tools,
   availability to Bots, users, Edit and Remove (no servers, commands or revisions). Add and Edit
   replace the detail pane with the editor. Statuses: Ready quiet `●`; Not checked yet quiet `?`; Starting quiet `◐`;
   Needs sign-in warning `▲`; Partly working warning `!`; Stopped working danger `✕`; Can't run here danger `⊘`.

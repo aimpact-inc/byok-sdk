@@ -23,12 +23,13 @@ install` is run again. Signing, notarization, and distribution of any
 bundled binary (e.g. `WinSW.exe`) are the product's responsibility, not the
 SDK's.
 
-## Versioned installs and upgrades
+## Versioned installs
 
 A service installed from a payload (`byok-agent install --payload`, or
-`createServiceInstallation` in a Host) runs `<installRoot>/current` and is
-upgraded, health-checked and rolled back by the SDK together with a snapshot
-of its stores. See [device setup](../../docs/device-setup.md#versioned-installs).
+`createServiceInstallation` in a Host) runs `<installRoot>/current`. The SDK
+snapshots its stores, checks its health and restores the stores when the
+install fails. To replace the version, uninstall, then install the new
+payload. See [device setup](../../docs/device-setup.md#versioned-installs).
 [`examples/service-upgrade/upgrade-smoke.mjs`](../../examples/service-upgrade/upgrade-smoke.mjs)
 proves it on each platform's real manager.
 

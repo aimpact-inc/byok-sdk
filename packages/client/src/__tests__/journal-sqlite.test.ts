@@ -653,11 +653,22 @@ describe('SqliteLocalTaskJournal', () => {
       });
       const secondBytes = JSON.stringify({ v: 1, id: 'env-2', type: 'task.offer', task_id: 'task-2' });
       await journal.appendEnvelope(envelopeRecord({ taskId: 'task-2', envelopeId: 'env-2', seq: 2, bytes: secondBytes, bytesHash: journalHash(secondBytes) }));
+      await journal.recordAdmission({ taskId: 'task-2', admitted: true, claimedRuntime: 'pi', decidedAt: '2026-08-07T00:00:00.000Z' });
       const wrongIdentity: JournalIdentity = { ...IDENTITY, deviceId: 'dev_other' };
 
       await expect(journal.readTask('task-1', wrongIdentity)).rejects.toThrow('journal enrollment identity mismatch');
       await expect(journal.listRecoveryTasks(wrongIdentity)).rejects.toThrow('journal enrollment identity mismatch');
       await expect(journal.listPendingTerminals(wrongIdentity)).rejects.toThrow('journal enrollment identity mismatch');
+    });
+
+    it('leaves an offer that an earlier enrollment received and never claimed out of recovery', async () => {
+      const journal = build(await tmpStore());
+      await journal.appendEnvelope(envelopeRecord());
+      const repaired: JournalIdentity = { ...IDENTITY, deviceId: 'dev_other' };
+      await expect(journal.listRecoveryTasks(repaired)).resolves.toEqual([]);
+      await expect(journal.listRecoveryTasks(IDENTITY)).resolves.toHaveLength(1);
+      await journal.recordAdmission({ taskId: 'task-1', admitted: true, claimedRuntime: 'pi', decidedAt: '2026-08-07T00:00:00.000Z' });
+      await expect(journal.listRecoveryTasks(repaired)).rejects.toThrow('journal enrollment identity mismatch');
     });
 
     it('confirms the exact terminal idempotently and rejects a mismatched acknowledgement', async () => {

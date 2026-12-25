@@ -186,12 +186,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
           ],
           "additionalProperties": false
         },
-        "skillPackDataDirs": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "retention": {
           "type": "object",
           "properties": {
@@ -250,9 +244,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
                   "type": "number"
                 },
                 "session-ledger": {
-                  "type": "number"
-                },
-                "skill-pack-old": {
                   "type": "number"
                 },
                 "terminal-evidence": {
@@ -323,59 +314,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
         "auto",
         "off"
       ]
-    },
-    "agentMemory": {
-      "type": "object",
-      "properties": {
-        "capability": {
-          "const": "agent.memory.projection"
-        },
-        "grant": {
-          "type": "object",
-          "properties": {
-            "grantRef": {
-              "type": "string"
-            },
-            "writerEpoch": {
-              "type": "number"
-            },
-            "policyRevision": {
-              "type": "string"
-            },
-            "sealing": {
-              "type": "object",
-              "properties": {
-                "scopeId": {
-                  "type": "string"
-                },
-                "epoch": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "scopeId",
-                "epoch"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "grantRef",
-            "writerEpoch",
-            "policyRevision"
-          ],
-          "additionalProperties": false
-        },
-        "redactor": {
-          "x-byok-surface": "embedded-only",
-          "not": {}
-        },
-        "port": {
-          "x-byok-surface": "embedded-only",
-          "not": {}
-        }
-      },
-      "additionalProperties": false
     },
     "agentMemoryExport": {
       "const": true
@@ -1571,12 +1509,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "exposure": {
-            "enum": [
-              "direct",
-              "search"
-            ]
-          },
           "mcpServers": {
             "type": "object",
             "additionalProperties": {
@@ -1647,32 +1579,16 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
     "skills": {
       "type": "object",
       "additionalProperties": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "path": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "path"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "pack": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "pack"
-            ],
-            "additionalProperties": false
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
           }
-        ]
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
       }
     },
     "dangerouslyAllowInsecureRemote": {
@@ -1752,14 +1668,6 @@ export const DAEMON_CONFIG_SCHEMA: DaemonConfigJsonSchema = {
       "additionalProperties": false
     },
     "inputPreparation": {
-      "x-byok-surface": "embedded-only",
-      "not": {}
-    },
-    "providerProvisioning": {
-      "x-byok-surface": "embedded-only",
-      "not": {}
-    },
-    "agentMemoryIntents": {
       "x-byok-surface": "embedded-only",
       "not": {}
     }

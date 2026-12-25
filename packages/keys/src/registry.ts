@@ -112,10 +112,9 @@ export interface ProviderRegistryOptions {
 /**
  * Build the normalized profile `configure` would persist: registry-owned
  * `kind`, a monotonic `updated_at` revision strictly after the previous one,
- * and the previous `created_at`. Shared with the sealed provisioning applier
- * so there is one revision authority.
+ * and the previous `created_at`.
  */
-export function buildConfiguredProfile(
+function buildConfiguredProfile(
   previous: ModelProviderProfile | undefined,
   configuration: ProviderConfiguration,
   now: () => Date,
@@ -194,9 +193,8 @@ export function providerStatusOf(
  * The configure/resolve boundary, ported from `providers.ts:1180-1229`
  * (`configure`) and `providers.ts:1331-1354` (`resolveDefaultModelProvider`).
  *
- * Both halves of a provider's configuration are written here (and, for
- * remotely sealed changes, by `applySealedProviderProvisioning` under the same
- * custody protocol): the non-secret profile goes to the injected
+ * Both halves of a provider's configuration are written here and nowhere
+ * else: the non-secret profile goes to the injected
  * {@link ProviderProfileStore}, the API key goes to the injected
  * {@link SecretStore}.
  *
@@ -312,7 +310,7 @@ export class ProviderRegistry {
   /**
    * Replace only the credential of an existing authenticating profile. The
    * profile record is untouched, so its revision and hash — and every exact
-   * binding a Host holds — stay valid (plan D4).
+   * binding a Host holds — stay valid.
    *
    * Like {@link configure}, it returns the state it committed, which may be
    * stale once the lock is released, and rejects with
@@ -348,9 +346,6 @@ export class ProviderRegistry {
       await this.#profiles.markPending({
         profileRef,
         operation: 'delete',
-        requestId: null,
-        requestDigest: null,
-        operationGeneration: null,
         since: this.#now().toISOString(),
       });
       await secretStoreCall(() => this.#secrets.delete(modelProviderSecretName(profileRef)));
@@ -499,9 +494,6 @@ export class ProviderRegistry {
     await this.#profiles.markPending({
       profileRef,
       operation,
-      requestId: null,
-      requestDigest: null,
-      operationGeneration: null,
       since: this.#now().toISOString(),
     });
     try {

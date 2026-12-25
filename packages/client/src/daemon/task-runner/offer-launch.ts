@@ -41,17 +41,12 @@ import {
 import { FileScopeGuardError, resolveFileScopeGrant, type FileScopeAudit, type FileScopeGrant } from '../../file-scope-guard.js';
 import { bindFileScopeGate } from '../../file-scope-gate-binding.js';
 import { mcpEventIdentities } from '../../mcp/event-identity.js';
-import { bindMcpHubAuthorization } from '../../mcp/hub-authorization.js';
-import { MCP_HUB_SERVER_NAME } from '../../mcp/hub/protocol.js';
-import { bindCodexMcpHubInstallation } from '../../adapters/codex/hub-tool-grants.js';
-import { projectSearchMcpEnvironment } from '../search-runtime-qualification.js';
-import { sealMcpHub } from './mcp-contexts.js';
 import { DEFAULT_APPROVAL_TIMEOUT_MS } from './constants.js';
 import { hostFor } from './host.js';
 
 export interface OfferManifestInput
   extends Pick<OfferRequest, 'agentRef' | 'agentMemory' | 'preparation' | 'preparedMemorySelected' | 'readerAttempt' | 'sessionRef'>,
-    Pick<OfferRuntime, 'env' | 'mcpEnv' | 'mcpToolsetTools' | 'offered' | 'pick' | 'prepared' | 'scratch' | 'searchServers' | 'innerNonces' | 'projectedSkills' | 'projectedSkillsRoot' | 'disableNativeWriteTools'>,
+    Pick<OfferRuntime, 'env' | 'mcpEnv' | 'mcpToolsetTools' | 'offered' | 'pick' | 'prepared' | 'scratch' | 'projectedSkills' | 'projectedSkillsRoot' | 'disableNativeWriteTools'>,
     Pick<OfferLimits, 'requiredToolsets' | 'resolvedMcp' | 'requiredSkills'>,
     Pick<OfferWorkspace, 'workspaceDir'> {
   readonly agentBinding: OfferWorkspace['agentBinding'];
@@ -66,7 +61,7 @@ export async function sealOfferManifest(this: TaskRunner, phase: OfferPhaseConte
   const {
     agentBinding, agentRef, agentMemory, preparation, preparedMemorySelected, readerAttempt, sessionRef, env, mcpEnv,
     mcpToolsetTools, offered, pick, prepared, scratch, requiredToolsets, resolvedMcp, workspaceDir, blobAbort,
-    preparationLane, terminalProjection, searchServers, innerNonces, requiredSkills, projectedSkills, projectedSkillsRoot,
+    preparationLane, terminalProjection, requiredSkills, projectedSkills, projectedSkillsRoot,
   } = input;
   // The local Host owns the mode; it never comes from the offer. `auto` needs
   // a pre-execution gate, so a runtime or lane without one is declined here,
@@ -266,19 +261,7 @@ export async function sealOfferManifest(this: TaskRunner, phase: OfferPhaseConte
       calls: 0,
     };
   }
-  let mcpHub: ActiveTask['mcpHub'];
-  if (searchServers !== undefined && !admissionWithdrawn()) {
-    try {
-      const nativeEnv = this['deps'].mcpSearch?.projectEnvironment?.(pick.descriptor.id, mcpEnv) ?? mcpEnv;
-      mcpHub = await sealMcpHub.call(this, taskId, scratch, workspaceDir, searchServers,
-        projectSearchMcpEnvironment(nativeEnv), innerNonces, pick.searchEvidence?.innerAttempts);
-    } catch {
-      if (!admissionWithdrawn()) decline({ reason: 'the private MCP hub context could not be sealed', retryable: true });
-      return;
-    }
-    if (admissionWithdrawn()) return;
-  }
-  return { runtimeLaunch, manifest, preparedLaunch, preparedObservation, toolAuthorization, mcpHub, projectedSkills, projectedSkillsRoot, scopedReader };
+  return { runtimeLaunch, manifest, preparedLaunch, preparedObservation, toolAuthorization, projectedSkills, projectedSkillsRoot, scopedReader };
 }
 
 export interface OfferClaimInput
@@ -593,8 +576,6 @@ async function startAndActivateRuntime(
   launch: LaunchGate,
 ): Promise<void> {
   const { taskId } = phase;
-  const { mcpHub } = activation;
-  mcpHub?.beginStart(input.blobAbort.signal);
   const {
     agentBinding, ordinaryMemoryMode, ordinaryMemoryMcp, readerAttempt, sessionRef, env, mcpEnv, mcpToolsetTools, mcpToolApprovals, pick, prepared, scratch, manifest,
     preparedLaunch, runtimeLaunch, resolvedInstruction, taskMcpServers, blobAbort, startupDeadline, toolAuthorization, projectedSkills, projectedSkillsRoot, scopedReader,
@@ -685,11 +666,6 @@ async function startAndActivateRuntime(
     timeoutMs: (this['deps'].approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS) + 5_000,
     requestAuthorization: (summary, signal) => requestApproval(summary, signal, 'tool-authorization'),
   });
-  const dispatchGate = mcpHub === undefined || toolAuthorizationGate === undefined ? undefined
-    : bindMcpHubAuthorization(toolAuthorizationGate, {
-        catalog: mcpHub.binding, isActive: mcpHub.isActive,
-        canRequestDispatchApproval: () => this['tasks'].get(taskId)?.mcpHub === mcpHub,
-      });
   if (toolAuthorizationGate !== undefined && fileScopeGrant !== undefined) {
     // The grant is bound to the exact gate object this attempt hands the
     // adapter. The adapter writes it into the digest-bound launch; the gate
@@ -715,16 +691,6 @@ async function startAndActivateRuntime(
   const memoryCommitGuidance = !readerAttempt && ordinaryMemoryMode === 'read-write' && activation.payload.agentMemoryCommit === 'on-success'
     ? 'Memory writes are kept only if this task completes successfully.\n'
     : '';
-  if (mcpHub !== undefined) {
-    try {
-      await mcpHub.configureAuthorization(dispatchGate);
-    } catch {
-      await failBeforeStart.call(this, taskId, 'the private MCP hub authorization could not be initialized', false, {
-        binding: agentBinding, runtimeId: pick.descriptor.id,
-      });
-      return;
-    }
-  }
   const writableResourcePaths = input.resourceFolders.filter(folder => folder.access === 'write').map(folder => folder.path);
   // A nonempty list enables Codex's workspace-write sandbox. An all-read offer
   // still needs that sandbox with the thread run directory as its sole writable root.
@@ -779,10 +745,6 @@ async function startAndActivateRuntime(
     // `task.await_approval` and local `Daemon.approve`/`reject` resolve it.
     ...(toolAuthorizationGate === undefined ? {} : { toolAuthorization: toolAuthorizationGate }),
   };
-  if (mcpHub !== undefined && pick.descriptor.id === 'codex') {
-    const hubHelper = taskMcpServers![MCP_HUB_SERVER_NAME]!;
-    if (!isMcpHttpServerConfig(hubHelper)) bindCodexMcpHubInstallation(startInput, hubHelper);
-  }
   // #1440: last before the runtime, so no earlier refusal has a copy to settle.
   // Set before the write: a failure after the manifest's rename can leave it.
   if (activation.payload.agentMemoryCommit !== undefined) {
