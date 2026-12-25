@@ -8,7 +8,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RuntimeAccounts, claudeKeychainService } from '../accounts/runtime-accounts';
 import { RuntimeAccountStore } from '../accounts/account-store';
 import { readClaudeAccountIdentity, readCodexAccountIdentity, sameAccount } from '../accounts/account-identity';
+import {
+  AccountRulesSyncError,
+  projectClaudeAccountSettings,
+  projectCodexAccountConfig,
+  resolveUserRuntimeConfigDir,
+  rewriteHookCommand,
+  syncAccountUserRules,
+} from '../accounts/account-rules';
+import { formatToml, parseToml, TomlSyntaxError } from '../accounts/toml';
 import { SignInSessions, type SignInProcess } from '../accounts/account-sign-in';
+import { createCodexAgentHome } from '../adapters/codex/agent-user-context';
 import { accountEnvironment } from '../runtime/runtime-readers';
 import type { RuntimeAdapter } from '../types';
 
@@ -339,5 +349,132 @@ describe('account environment', () => {
   it('names the Claude keychain item after the directory hash', () => {
     expect(claudeKeychainService('/a/b')).toMatch(/^Claude Code-credentials-[0-9a-f]{8}$/);
     expect(claudeKeychainService('/a/b')).not.toBe(claudeKeychainService('/a/c'));
+  });
+});
+
+describe('secondary account user rules (#3561)', () => {
+  it('parses and deterministically formats TOML constructs and rejects malformed syntax', () => {
+    const parsed = parseToml([
+      '\uFEFF# comment',
+      'sandbox_mode = "read-only"',
+      'approval_policy = { granular = { sandbox_approval = true, rules = true, mcp_elicitations = false } }',
+      'default_permissions = "mine"',
+      'checked_at = 2026-12-24 12:30:00Z',
+      'multiline = """',
+      'line1 \\',
+      '  line2"""',
+      "literal = '''raw\\n'''",
+      '__proto__ = "inert"',
+      '',
+      '[permissions.mine.filesystem]',
+      '":minimal" = "read"',
+      '"/etc" = "none"',
+      '',
+      '[sandbox_workspace_write]',
+      'writable_roots = ["/tmp/a", "/tmp/b",]',
+      'exclude_slash_tmp = true',
+      '',
+      '[[hooks.PreToolUse]]',
+      'matcher = "Bash"',
+    ].join('\n'));
+    expect(Object.getPrototypeOf(parsed)).toBeNull();
+    expect(parsed.sandbox_mode).toBe('read-only');
+    expect(parsed.multiline).toBe('line1 line2');
+    expect(parsed.literal).toBe('raw\\n');
+    expect(parsed['__proto__']).toBe('inert');
+    const projected = projectCodexAccountConfig(parsed);
+    const formatted = formatToml(projected);
+    expect(parseToml(formatted)).toEqual(projected);
+    expect(formatted).not.toContain('__proto__');
+    expect(formatted).not.toContain('checked_at');
+
+    for (const bad of ['sandbox_mode = "unterminated', 'a = 1\na = 2', '[unterminated', 'a = 1 trailing', 'a = 01']) {
+      expect(() => parseToml(bad)).toThrow(TomlSyntaxError);
+    }
+  });
+
+  it('resolves the primary config directory from runtime env or home and rejects relative overrides', () => {
+    expect(resolveUserRuntimeConfigDir('claude', { HOME: '/home/u' }, { platform: 'linux' })).toBe('/home/u/.claude');
+    expect(resolveUserRuntimeConfigDir('claude', { HOME: '/home/u', CLAUDE_CONFIG_DIR: '/etc/claude' }, { platform: 'linux' })).toBe('/etc/claude');
+    expect(resolveUserRuntimeConfigDir('codex', { USERPROFILE: 'C:\\Users\\u' }, { platform: 'win32' })).toBe('C:\\Users\\u\\.codex');
+    expect(() => resolveUserRuntimeConfigDir('claude', { CLAUDE_CONFIG_DIR: 'relative' }, { platform: 'linux' })).toThrow(AccountRulesSyncError);
+    expect(() => resolveUserRuntimeConfigDir('codex', { CODEX_HOME: 'relative' }, { platform: 'linux' })).toThrow(AccountRulesSyncError);
+  });
+
+  it('validates projected Claude rule shapes and strips login and model fields', () => {
+    expect(projectClaudeAccountSettings({
+      permissions: { deny: ['Bash(rm *)'], ask: ['Bash(git push *)'], allow: ['Bash(npm test)'] },
+      sandbox: { enabled: true },
+      hooks: { PreToolUse: [] },
+      disableAllHooks: false,
+      model: 'claude-opus-4-6',
+      apiKeyHelper: '/bin/key',
+      forceLoginOrgUUID: 'org-1',
+      env: { ANTHROPIC_API_KEY: 'sk-ant-secret' },
+    })).toEqual({
+      permissions: { deny: ['Bash(rm *)'], ask: ['Bash(git push *)'], allow: ['Bash(npm test)'] },
+      sandbox: { enabled: true },
+      hooks: { PreToolUse: [] },
+      disableAllHooks: false,
+    });
+    expect(() => projectClaudeAccountSettings([])).toThrow(AccountRulesSyncError);
+    expect(() => projectClaudeAccountSettings({ permissions: 'bad' })).toThrow(AccountRulesSyncError);
+    expect(() => projectClaudeAccountSettings({ disableAllHooks: 'yes' })).toThrow(AccountRulesSyncError);
+  });
+
+  it('rewrites primary config-dir references in projected hook commands without corrupting escapes, literals or sibling vars', () => {
+    expect(rewriteHookCommand('sh "$CLAUDE_CONFIG_DIR/hooks/guard.sh"', 'CLAUDE_CONFIG_DIR', '/home/Jane Doe/.claude', 'linux'))
+      .toBe('sh "/home/Jane Doe/.claude/hooks/guard.sh"');
+    expect(rewriteHookCommand('sh $CLAUDE_CONFIG_DIR/scripts/guard.sh', 'CLAUDE_CONFIG_DIR', '/home/Jane Doe/.claude', 'linux'))
+      .toBe("sh '/home/Jane Doe/.claude'/scripts/guard.sh");
+    expect(rewriteHookCommand('sh "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/hooks/guard.sh"', 'CLAUDE_CONFIG_DIR', '/home/u/.claude', 'linux'))
+      .toBe('sh "/home/u/.claude/hooks/guard.sh"');
+    expect(rewriteHookCommand('echo "$CLAUDE_CONFIG_DIR_EXTRA" "\\$CLAUDE_CONFIG_DIR" \'$CLAUDE_CONFIG_DIR\'', 'CLAUDE_CONFIG_DIR', '/home/u/.claude', 'linux'))
+      .toBe('echo "$CLAUDE_CONFIG_DIR_EXTRA" "\\$CLAUDE_CONFIG_DIR" \'$CLAUDE_CONFIG_DIR\'');
+    expect(rewriteHookCommand('"%CLAUDE_CONFIG_DIR%\\hooks\\guard.cmd"', 'CLAUDE_CONFIG_DIR', 'C:\\Users\\Jane Doe\\.claude', 'win32'))
+      .toBe('"C:\\Users\\Jane Doe\\.claude\\hooks\\guard.cmd"');
+    expect(rewriteHookCommand('& "$env:CODEX_HOME\\hooks\\guard.ps1" ${env:CODEX_HOME}\\bin', 'CODEX_HOME', 'C:\\Users\\Jane Doe\\.codex', 'win32'))
+      .toBe('& "C:\\Users\\Jane Doe\\.codex\\hooks\\guard.ps1" "C:\\Users\\Jane Doe\\.codex"\\bin');
+  });
+
+  it('does not overwrite primary config when user and account dirs are the same path', async () => {
+    const dir = path.join(root, 'same-claude');
+    await fs.mkdir(dir);
+    const original = JSON.stringify({ model: 'keep-me', permissions: { deny: ['Bash(rm *)'] } });
+    await fs.writeFile(path.join(dir, 'settings.json'), original);
+    await syncAccountUserRules('claude', { CLAUDE_CONFIG_DIR: dir }, dir);
+    expect(await fs.readFile(path.join(dir, 'settings.json'), 'utf8')).toBe(original);
+  });
+
+  it('composes Codex secondary account rules with agentUserContext excluded without leaking primary auth, and safe removal keeps primary rules', async () => {
+    const primary = path.join(root, 'primary-codex');
+    const storeRoot = path.join(root, 'store');
+    const scratch = path.join(root, 'scratch');
+    const agentHome = path.join(root, 'agent-home');
+    await Promise.all([
+      fs.mkdir(path.join(primary, 'rules'), { recursive: true }),
+      fs.mkdir(scratch, { recursive: true }),
+      fs.mkdir(agentHome, { recursive: true }),
+    ]);
+    await fs.writeFile(path.join(primary, 'auth.json'), JSON.stringify({ tokens: { access_token: 'primary-secret' } }));
+    await fs.writeFile(path.join(primary, 'config.toml'), 'sandbox_mode = "read-only"\nmodel = "primary-model"\n');
+    await fs.writeFile(path.join(primary, 'hooks.json'), JSON.stringify({ PreToolUse: [] }));
+    await fs.writeFile(path.join(primary, 'rules', 'default.rules'), 'prefix_rule(pattern=["rm"], decision="forbidden")\n');
+
+    const store = new RuntimeAccountStore(storeRoot);
+    await store.load();
+    const allocated = await store.allocate('codex');
+    await fs.writeFile(path.join(allocated.configDir, 'auth.json'), JSON.stringify({ tokens: { access_token: 'secondary-token' } }));
+    await store.add({ id: allocated.id, runtime: 'codex', identity: { email: 'second@example.com' } });
+
+    await syncAccountUserRules('codex', { CODEX_HOME: primary }, allocated.configDir);
+    const ownedHome = await createCodexAgentHome({ CODEX_HOME: allocated.configDir }, scratch, agentHome);
+    expect(await fs.readFile(path.join(ownedHome, 'auth.json'), 'utf8')).toBe(JSON.stringify({ tokens: { access_token: 'secondary-token' } }));
+    expect(parseToml(await fs.readFile(path.join(ownedHome, 'config.toml'), 'utf8'))).toEqual({ sandbox_mode: 'read-only' });
+    expect(await fs.readFile(path.join(ownedHome, 'rules', 'default.rules'), 'utf8')).toContain('forbidden');
+
+    await store.remove('codex', allocated.id);
+    // Removing the managed account must never delete the user's primary rules directory.
+    expect(await fs.readFile(path.join(primary, 'rules', 'default.rules'), 'utf8')).toContain('forbidden');
   });
 });

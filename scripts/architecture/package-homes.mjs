@@ -88,6 +88,7 @@ export const homes = {
       'util/agy-session-retention.ts', 'util/async-queue.ts', 'util/pi-session-retention.ts',
     ],
     device: [
+      'accounts/account-rules.ts', 'accounts/toml.ts',
       'agent-home-execution.ts', 'agent-home-fs.ts', 'agent-home-lease-markers.ts', 'agent-home-lease-scan.ts', 'agent-home-projection.ts',
       'agent-home-reader-retention.ts', 'agent-home-readers.ts', 'agent-home-writer.ts', 'agent-home.ts', 'agent-memory/index.ts',
       'agent-memory/mcp-server.ts', 'agent-memory/tool-manifest.ts', 'assertion-client/', 'daemon-config-invalid-error.ts',
