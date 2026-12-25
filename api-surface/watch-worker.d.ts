@@ -918,6 +918,8 @@ export declare class WatchPluginStore {
     markTurnAttemptStarted(turnKey: string): number;
     commitTurnGroup(turnKey: string, turnId: string): number;
     abandonTurnGroup(turnKey: string, disposition: Exclude<WatchHitDisposition, 'pending' | 'awaiting_write' | 'turn'>): number;
+    hasUncommittedHits(): boolean;
+    switchExportRefusal(): string | undefined;
     hasUnackedCommittedHits(bindingId: string, generation: number): boolean;
     contiguousCommittedSeq(bindingId: string, generation: number): number;
     markAcked(bindingId: string, generation: number, through: number, now: number): number;

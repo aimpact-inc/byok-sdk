@@ -846,6 +846,29 @@ export class WatchPluginStore {
     });
   }
 
+  /** Fast indexed check for any uncommitted hit (`turn_committed = 0`, including both `'pending'` and `'awaiting_write'`). */
+  hasUncommittedHits(): boolean {
+    const row = this.#db.prepare(`
+      SELECT 1 AS found
+        FROM watch_hits
+       WHERE turn_committed = 0
+       LIMIT 1
+    `).get() as { found: number } | undefined;
+    return row !== undefined;
+  }
+
+  /**
+   * Returns a coded refusal string when plugin-owned watch state blocks Topology L -> H switch export
+   * (`docs/spec.md` Watch plugin §Topology H, ADR-059 D6), or `undefined` when clean to export.
+   */
+  switchExportRefusal(): string | undefined {
+    if (this.liveWatches().length > 0) return 'watch_topology_unsupported: live watches exist';
+    if (this.hasUncommittedHits()) return 'watch_topology_unsupported: pending watch hits exist';
+    if (this.watchChecks('checking').length > 0) return 'watch_topology_unsupported: pending watch dry-run checks exist';
+    if (this.pendingWrites().length > 0) return 'watch_topology_unsupported: pending watch config writes exist';
+    return undefined;
+  }
+
   /** Fast indexed check for any committed/terminal hit awaiting Worker ack (`turn_committed = 1 AND acked_at IS NULL`). */
   hasUnackedCommittedHits(bindingId: string, generation: number): boolean {
     const row = this.#db.prepare(`

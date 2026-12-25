@@ -247,8 +247,9 @@ await bot.closeThread(trip);
 ```
 
 - `threads(botId)` lists a Bot's threads. `origin` is `main` (one per Bot,
-  never closed), `owner` (`openThread`), `bot` (the `open_thread` action),
-  `routine` (one per routine) or `watch` (one per watch).
+  never closed), `owner` (`openThread`), `bot` (the `open_thread` action) or
+  `routine` (one per routine). Watch hits from the composable watch plugin
+  (`@byok-sdk/watch-worker/host`) enter `main` via `input(..., { threadId: main, authority: 'bot', coalesce: false })`.
 - `openThread` creates the thread only and returns its id; the same
   `requestId` returns the same thread. The first message is an ordinary
   `input`.
@@ -411,8 +412,9 @@ calendar. The default is `UTC` and `America/New_York`. `confirmable` holds 0 to
 `runDeadlineMs` (1 second to 15 minutes, required; ADR-058 D4). The run deadline
 is Host policy and never enters the frozen schema. The default is `send_message`
 with a 30-second deadline, and the connector receives only the offered names.
-An empty list offers no Host branch: `confirmable_action` is offered only when
-K8's own `watch_*` branches are (ADR-059 D9).
+An empty list offers no Host branch unless `BotOptions.confirmableForBot`
+supplies per-Bot branches (such as a composable watch plugin's `watch_*`
+branches while connected, ADR-059 D9).
 Sixteen branches with the `send_message` draft and 64-byte names fit both
 bounds with eight long time zones at the eight-routine limit, with room for
 heavier drafts (`CONFIRMABLE_MAX`).

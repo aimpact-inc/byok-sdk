@@ -899,4 +899,79 @@ describe('host watch rules & entry boundary isolation', () => {
       store.close();
     }
   });
+
+  it('defers unattempted held hits while a watch_pending_writes pause/update is unresolved and revalidates once reconciled, while preserving crash-interrupted replay (R2)', async () => {
+    const dbPath = tempDbPath();
+    const watchA = newWatchId('r2-pause-pending');
+    const watchCrashed = newWatchId('r2-crashed-pending');
+    const store = new WatchPluginStore(dbPath);
+    try {
+      store.applyWatchWrite('bot-1', { watchId: watchA, version: 1, config: CONFIG, state: 'active' }, 1);
+      store.applyWatchWrite('bot-1', { watchId: watchCrashed, version: 1, config: CONFIG, state: 'active' }, 2);
+
+      const openTurns = new Set<string>();
+      const hostTurns = makeIdempotentHostTurns();
+      const base = hostTurns.port();
+      const ctrl = createWatchHitController({
+        store,
+        catalog: CATALOG,
+        host: {
+          ...base,
+          startBotTurn: async input => {
+            const id = await base.startBotTurn(input);
+            openTurns.add(id);
+            return id;
+          },
+          isTurnOpen: turnId => openTurns.has(turnId),
+        },
+      });
+
+      // Hit seq 1 opens turn-1 on watchA; hit seq 2 arrives while turn-1 is open and stays held unattempted.
+      await ctrl.ingestPage(BINDING.bindingId, [makeHit(watchA, 1)]);
+      await ctrl.ingestPage(BINDING.bindingId, [makeHit(watchA, 2)]);
+      expect(hostTurns.created).toHaveLength(1);
+      expect(ctrl.contiguousAckThrough(BINDING.bindingId, 1)).toBe(1);
+
+      // Pause write loses its receipt: watch_pending_writes holds paused while watch_settings is still active.
+      store.putPendingWrite({
+        watchId: watchA, botId: 'bot-1', action: 'watch_pause', version: 1, config: CONFIG, targetState: 'paused', createdAt: 10,
+      });
+
+      // turn-1 concludes -> recover() MUST NOT admit seq 2 against stale active watch_settings and MUST NOT advance ack!
+      openTurns.delete('turn-1');
+      expect(await ctrl.recover()).toBe(0);
+      expect(hostTurns.created).toHaveLength(1);
+      expect(ctrl.contiguousAckThrough(BINDING.bindingId, 1)).toBe(1);
+      expect(store.hits(watchA)[1]).toMatchObject({ seq: 2, disposition: 'pending', turnCommitted: false });
+
+      // /v1/status reconciles that the pause landed -> recover() abandons seq 2 as 'paused' and unblocks ack through 2!
+      store.completePendingWrite(watchA, { catalog: CATALOG, isBotActive: () => true, now: 20 });
+      expect(await ctrl.recover()).toBe(0);
+      expect(hostTurns.created).toHaveLength(1);
+      expect(ctrl.contiguousAckThrough(BINDING.bindingId, 1)).toBe(2);
+      expect(store.hits(watchA)[1]).toMatchObject({ seq: 2, disposition: 'paused', turnCommitted: true });
+
+      // Contrast: a group whose Host admission ALREADY started before a crash (attemptStarted = true) still replays
+      // idempotently even if a pending write is present so the already-created Host Turn reconciles locally.
+      const crashCtrl = createWatchHitController({
+        store,
+        catalog: CATALOG,
+        host: {
+          isBotActive: () => true,
+          startBotTurn: async input => {
+            await base.startBotTurn(input);
+            throw new Error('CRASH_AFTER_ADMIT');
+          },
+        },
+      });
+      await expect(crashCtrl.ingestPage(BINDING.bindingId, [makeHit(watchCrashed, 3)])).rejects.toThrow('CRASH_AFTER_ADMIT');
+      store.putPendingWrite({
+        watchId: watchCrashed, botId: 'bot-1', action: 'watch_pause', version: 1, config: CONFIG, targetState: 'paused', createdAt: 30,
+      });
+      expect(await ctrl.recover()).toBe(1);
+      expect(store.hits(watchCrashed)[0]).toMatchObject({ seq: 3, disposition: 'turn', turnId: 'turn-2', turnCommitted: true });
+    } finally {
+      store.close();
+    }
+  });
 });

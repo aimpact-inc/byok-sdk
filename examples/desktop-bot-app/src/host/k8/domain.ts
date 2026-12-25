@@ -225,6 +225,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         validateDraft: (action, draft, botId, openCards) => watches.validateDraft(action, draft, botId, openCards),
         needsPrepare: (action, draft) => watches.needsPrepare(action, draft),
         prepareCard: (card, signal) => watches.prepareCard(card, signal),
+        switchExportRefusal: () => watches.switchExportRefusal(),
         connector: port => watches.connector(port),
       } } : {}),
     });

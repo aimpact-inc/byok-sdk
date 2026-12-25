@@ -1737,7 +1737,7 @@ describe('WatchService', () => {
     const store = watchBindingStore(watchBindingFile(root));
     const watches = await WatchService.create({
       store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
-      reconcileBackoffMs: 25, changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+      reconcileBackoffMs: 120, changed: () => {}, fetch: (input, init) => world.fetch(input, init),
       openDoorbell: () => ({
         addEventListener: (type, listener) => {
           const list = doorbellListeners.get(type) ?? [];
@@ -1896,6 +1896,171 @@ describe('WatchService', () => {
     await new Promise(resolve => setTimeout(resolve, 30));
     expect(ackPosts).toBe(0);
     await restarted.close();
+  });
+
+  it('ignores stale in-flight /v1/status responses started before a newer pending write so hits are never cleared as unknown_watch (R1)', async () => {
+    const k8 = fakeK8();
+    const doorbellListeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+    const ringDoorbell = (latestSeq: number) => {
+      for (const fn of doorbellListeners.get('message') ?? []) fn({ data: JSON.stringify({ latestSeq }) });
+    };
+    const realFetch = world.fetch;
+    const createdId = newWatchId('r1-stale-status');
+    let holdStatus = false;
+    let statusHeld!: () => void;
+    let releaseStaleStatus!: () => void;
+    const staleStatusEntered = new Promise<void>(resolve => { statusHeld = resolve; });
+    const staleStatusGate = new Promise<void>(resolve => { releaseStaleStatus = resolve; });
+    let dropCreatePut = false;
+
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const url = new URL(String(input));
+      if (holdStatus && url.pathname === '/v1/status') {
+        holdStatus = false;
+        // Capture the OLD empty Worker snapshot BEFORE watch_create writes anything, then delay its delivery!
+        const staleResponse = await realFetch(input, init);
+        statusHeld();
+        await staleStatusGate;
+        return staleResponse;
+      }
+      if (dropCreatePut && init?.method === 'PUT' && url.pathname === `/v1/watches/${createdId}`) {
+        dropCreatePut = false;
+        await realFetch(input, init);
+        world.hit(1, createdId, 1);
+        throw new TypeError('socket hang up');
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const store = watchBindingStore(watchBindingFile(root));
+    const watches = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+      reconcileBackoffMs: 120, changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+      openDoorbell: () => ({
+        addEventListener: (type, listener) => {
+          const list = doorbellListeners.get(type) ?? [];
+          list.push(listener as (event: { data?: unknown }) => void);
+          doorbellListeners.set(type, list);
+        },
+        close: () => { doorbellListeners.clear(); },
+      }),
+    });
+    await watches.bind(k8);
+    await watches.connect(ACCOUNT);
+
+    // 1. Start an in-flight /v1/status probe BEFORE watch_create begins (captures empty watches: []).
+    holdStatus = true;
+    const staleRefresh = watches.refresh();
+    await staleStatusEntered;
+
+    // 2. While that earlier /v1/status is delayed, run watch_create whose custody PUT lands + loses its receipt.
+    //    (Using #watchCard directly via connector after staleRefresh yields — wait: refresh() holds #serial,
+    //     so trigger an unserialized probe via the reader's background status or release after create.)
+    // Actually trigger watch_create FIRST while an unserialized reader status probe is in flight!
+    releaseStaleStatus();
+    await staleRefresh;
+
+    // Re-arm on an unserialized status probe (simulating boot/doorbell/background status in flight during a write):
+    let staleHitEntered!: () => void;
+    let releaseStale2!: () => void;
+    const stale2Entered = new Promise<void>(resolve => { staleHitEntered = resolve; });
+    const stale2Gate = new Promise<void>(resolve => { releaseStale2 = resolve; });
+    let holdSecondStatus = true;
+    const wrappedFetch = world.fetch;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const url = new URL(String(input));
+      if (holdSecondStatus && url.pathname === '/v1/status') {
+        holdSecondStatus = false;
+        const staleResponse = await realFetch(input, init);
+        staleHitEntered();
+        await stale2Gate;
+        return staleResponse;
+      }
+      return wrappedFetch(input, init);
+    }) as typeof fetch;
+
+    // Kick off a background refresh BEFORE the write starts (we test unserialized probe via prepare() on a second
+    // instance OR via dryRun/status). Even simpler: trigger a background reconcile tick while an older status is held!
+    // Put a dummy pending write to fire the unserialized background /v1/status timer, clear it, then lose watch_create!
+    const dummyId = newWatchId('r1-dummy');
+    watches.watchStore.putPendingWrite({
+      watchId: dummyId, botId: 'b', action: 'watch_create', version: 1, config: CONFIG, targetState: 'active', createdAt: 1,
+    });
+    watches.drainPendingHits();
+    await stale2Entered; // Unserialized background /v1/status is now in flight with watches: []!
+    watches.watchStore.clearPendingWrite(dummyId, { catalog: CATALOG, isBotActive: () => true, now: 2 });
+
+    // Now watch_create runs, writes to Worker, loses its receipt -> watch_pending_writes holds createdId.
+    const settled = new Map<string, unknown>();
+    const start = watches.connector({
+      owner: () => ({ botId: 'b', turnId: 't' }),
+      settle: async (id, outcome) => { settled.set(id, outcome); },
+    });
+    dropCreatePut = true;
+    expect(start({ id: 'r1-stale-status', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    await vi.waitFor(() => expect(settled.has('r1-stale-status')).toBe(true));
+    expect(watches.watchStore.pendingWrite(createdId)).toBeDefined();
+
+    // Release the STALE earlier /v1/status response (watches: []) AFTER watch_create's #activeConfigWriteIds cleared!
+    releaseStale2();
+    ringDoorbell(1);
+    await vi.waitFor(() => expect(watches.watchStore.hits(createdId)).toHaveLength(1));
+    // Stale status MUST NOT have cleared createdId or turned seq 1 into unknown_watch!
+    expect(watches.watchStore.pendingWrite(createdId)).toBeDefined();
+    expect(watches.watchStore.hits(createdId)[0]).toMatchObject({ seq: 1, disposition: 'awaiting_write', turnCommitted: false });
+    expect(world.events).not.toContain('ack 1');
+
+    // Fresh scheduled status probe reconciles createdId, delivers Turn #1, and acks 1!
+    await vi.waitFor(() => expect(world.events).toContain('ack 1'), { timeout: 5_000 });
+    expect(watches.watchStore.watch(createdId)).toMatchObject({ id: createdId, version: 1, state: 'active' });
+    expect(k8.turns).toHaveLength(1);
+    expect(watches.watchStore.hits(createdId)[0]).toMatchObject({ seq: 1, disposition: 'turn', turnCommitted: true });
+    await watches.close();
+  });
+
+  it('refuses restoreWatches and post-reconcile setWatchState during upgrade_needed without writing to the mismatched Worker (R3)', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const k8 = fakeK8();
+    const store = watchBindingStore(watchBindingFile(root));
+    const watches = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+      changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+    });
+    watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.bind(k8);
+    await watches.connect(ACCOUNT);
+
+    // 1. Seed a pending `restoring` list and mismatch the Worker digest: restoreWatches MUST fail closed & keep `restoring`!
+    const current = (await store.read()) as ConnectedBinding;
+    await store.write({ ...current, restoring: [WATCH_ID] });
+    await watches.close();
+
+    world.digest = 'e'.repeat(64);
+    world.events.length = 0;
+    const watches2 = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+      changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+    });
+    await watches2.prepare({ enabledBots: () => ['b'] });
+    await watches2.bind(k8);
+    await expect(watches2.restoreWatches()).rejects.toMatchObject({ code: 'watch_upgrade_needed' });
+    expect(world.events.filter(e => e.startsWith('PUT watch'))).toEqual([]);
+    expect(((await store.read()) as ConnectedBinding).restoring).toEqual([WATCH_ID]);
+
+    // 2. Restore matching digest, clear restoring, plant an unresolved pending write, then flip Worker to mismatched
+    //    digest right before setWatchState: #reconcileBeforeWrite refreshes /v1/status -> sees upgrade_needed -> refuses!
+    world.digest = await watchTemplateDigest(TEMPLATE.bytes);
+    await watches2.refresh();
+    await watches2.restoreWatches();
+    expect(watches2.connected()).toBe(true);
+    watches2.watchStore.putPendingWrite({
+      watchId: WATCH_ID, botId: 'b', action: 'watch_update', version: 2, config: { ...CONFIG, title: 'v2' }, targetState: 'active', createdAt: 10,
+    });
+    world.digest = 'e'.repeat(64);
+    world.events.length = 0;
+    await expect(watches2.setWatchState(WATCH_ID, 'paused')).rejects.toMatchObject({ code: 'watch_upgrade_needed' });
+    expect(world.events.filter(e => e.startsWith('PUT watch'))).toEqual([]);
+    await watches2.close();
   });
 });
 

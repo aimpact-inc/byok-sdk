@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { CliConnectorId } from '../../bridge/domains/cli-connectors.ts';
-import { npmNodeInvocation } from '../../watch/cf-cli.ts';
+import { npmNodeInvocation } from '../tools/npm-cli.ts';
 import pins from './pins.json' with { type: 'json' };
 
 export const FEISHU_CLI_SKILL_MD = `---

@@ -48,6 +48,7 @@ import { CLOUDFLARE_CUSTODY_COMMAND, WATCH_CREDENTIAL_NAMESPACE } from '../watch
 import { runCloudflareCustodyCommand } from '../watch/custody/role.ts';
 import { WATCH_SOURCE_SECRETS } from '../watch/sources.ts';
 import { embeddedWatchTemplate } from '../watch/template-embed.ts';
+import { createWatchPlugin } from './watch/plugin.ts';
 
 /**
  * Composes the Host after main's hello and pushes its state on every change,
@@ -169,10 +170,15 @@ export function keysNativeAssetRoot(
 }
 
 /** The embedded watch template and the custody role's re-entry; a Host bundle without a template has no watches. */
-function watchesOf(executable: string | undefined, entry: string | undefined): Pick<HostCompositionOptions, 'watches'> {
+function watchesOf(executable: string | undefined, entry: string | undefined): Pick<HostCompositionOptions, 'watchPlugin'> {
   const template = embeddedWatchTemplate();
   if (!template || executable === undefined) return {};
-  return { watches: { template, custody: { command: executable, args: [...(entry === undefined ? [] : [entry]), CLOUDFLARE_CUSTODY_COMMAND] } } };
+  return {
+    watchPlugin: createWatchPlugin({
+      template,
+      custody: { command: executable, args: [...(entry === undefined ? [] : [entry]), CLOUDFLARE_CUSTODY_COMMAND] },
+    }),
+  };
 }
 
 /** Host composition options a fork may supply through `extensions/host.ts`. */

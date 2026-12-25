@@ -3738,12 +3738,96 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
     }
   }, 60_000);
 
-  it('bundles desktop Host conversation, cards, and standing-rules modules cleanly when @byok-sdk/watch-worker is absent (F4)', async () => {
+  it('refuses Topology L -> H Switch Export while the watch plugin holds live watches, uncommitted hits, checking dry-runs, or pending writes, and succeeds once clean (R4)', async () => {
+    const account = '0123456789abcdef0123456789abcdef';
+    const template: WatchTemplate = { bytes: new TextEncoder().encode('export default {};'), compatibilityDate: '2026-11-25' };
+    const digest = await watchTemplateDigest(template.bytes);
+    const cfg = {
+      title: 'EUR/USD above 1.2',
+      source: { id: 'fx-rate', params: { base: 'EUR', quote: 'USD' } },
+      condition: { op: 'gt' as const, value: 1.2 },
+      every: 'release' as const,
+      window: 'source' as const,
+      sustain: 1,
+      cooldown: '1d' as const,
+    };
+    const fakeCfCmd = { command: process.execPath, args: ['-e', 'console.log(JSON.stringify({ authenticated: true, email: "a@b.c", accounts: [] }))'] };
+    const bindingStore = watchBindingStore(path.join(os.tmpdir(), `switch-export-watch-${randomUUID()}.json`));
+    const watches = await WatchService.create({
+      store: bindingStore, dbPath: ':memory:', binding: null, template, catalog: WATCH_CATALOG,
+      custody: async () => ({ sources: {} }) as never, cf: () => fakeCfCmd, changed: () => {},
+      fetch: async () => new Response(JSON.stringify({
+        inboxProtocol: 1, templateDigest: digest, bindingId: account.slice(0, 8), generation: 1, day: '2026-12-04',
+        usage: { checks: 0, rowWrites: 0, alarms: 0 }, watches: [],
+      }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    });
+    const fx = await open(false, {
+      watches: {
+        connected: () => watches.connected(),
+        confirmable: botId => watches.confirmable(botId),
+        switchExportRefusal: () => watches.switchExportRefusal(),
+        connector: port => watches.connector(port),
+      },
+    });
+    try {
+      const deviceId = fx.execution.payload.agentRef.agentId === 'host' ? fx.execution.deviceId : 'test-device';
+      await fx.conversation.bot.freezeForSwitch(deviceId, 0);
+      await fx.conversation.bot.drainForSwitch(deviceId, { cancel: true });
+
+      const watchId = newWatchId('r4-switch');
+      // 1. Live watch blocks exportForSwitch.
+      watches.watchStore.applyWatchWrite(WRITER.id, { watchId, version: 1, config: cfg, state: 'active' }, 1);
+      await expect(fx.conversation.bot.exportForSwitch([{ deviceId, expectedRevision: 1 }]))
+        .rejects.toMatchObject({ reason: 'open_work', message: expect.stringContaining('watch_topology_unsupported') });
+
+      // 2. Pending uncommitted hit blocks exportForSwitch even after watch is removed.
+      watches.watchStore.putPendingWrite({
+        watchId, botId: WRITER.id, action: 'watch_remove', version: 1, config: cfg, targetState: 'removed', createdAt: 2,
+      });
+      watches.watchStore.recordInboxPage('b1', [
+        { generation: 1, seq: 1, watchId, version: 1, checkedAt: 3, asOf: 3, value: 1.3, previous: 1.1 },
+      ], { catalog: WATCH_CATALOG, isBotActive: () => true, now: 3 });
+      watches.watchStore.applyWatchWrite(WRITER.id, { watchId, version: 1, config: cfg, state: 'removed' }, 4);
+      await expect(fx.conversation.bot.exportForSwitch([{ deviceId, expectedRevision: 1 }]))
+        .rejects.toMatchObject({ reason: 'open_work', message: expect.stringContaining('pending watch hits') });
+
+      // Complete pending write -> hit becomes terminal 'removed' (turn_committed = 1).
+      watches.watchStore.completePendingWrite(watchId, { catalog: WATCH_CATALOG, isBotActive: () => true, now: 5 });
+
+      // 3. Checking dry-run blocks exportForSwitch.
+      watches.watchStore.putWatchCheck({
+        checkId: 'chk-1', botId: WRITER.id, action: 'watch_create', watchId: newWatchId('r4-chk'), version: 1,
+        config: cfg, targetState: 'active', status: 'checking', createdAt: 6, updatedAt: 6,
+      });
+      await expect(fx.conversation.bot.exportForSwitch([{ deviceId, expectedRevision: 1 }]))
+        .rejects.toMatchObject({ reason: 'open_work', message: expect.stringContaining('pending watch dry-run checks') });
+      watches.watchStore.updateWatchCheck('chk-1', { status: 'failed', errorCode: 'cancelled', updatedAt: 7 });
+
+      // 4. Pending config write blocks exportForSwitch.
+      watches.watchStore.putPendingWrite({
+        watchId: newWatchId('r4-pw'), botId: WRITER.id, action: 'watch_create', version: 1, config: cfg, targetState: 'active', createdAt: 8,
+      });
+      await expect(fx.conversation.bot.exportForSwitch([{ deviceId, expectedRevision: 1 }]))
+        .rejects.toMatchObject({ reason: 'open_work', message: expect.stringContaining('pending watch config writes') });
+      watches.watchStore.clearPendingWrite(newWatchId('r4-pw'), { catalog: WATCH_CATALOG, isBotActive: () => true, now: 9 });
+
+      // 5. Once clean, exportForSwitch succeeds!
+      const exported = await fx.conversation.bot.exportForSwitch([{ deviceId, expectedRevision: 1 }]);
+      expect(exported.manifest.digest).toMatch(/^[0-9a-f]{64}$/);
+    } finally {
+      await watches.close();
+    }
+  }, 60_000);
+
+  it('bundles desktop Host composition, domains, conversation, cards, and standing-rules modules cleanly when @byok-sdk/watch-worker is absent (F4, R5)', async () => {
     const esbuild = await import('esbuild');
     const hostRoot = path.resolve(import.meta.dirname, '..');
     const forbiddenImports: string[] = [];
     const result = await esbuild.build({
       entryPoints: [
+        path.join(hostRoot, 'compose.ts'),
+        path.join(hostRoot, 'domains.ts'),
+        path.join(hostRoot, 'k8/domain.ts'),
         path.join(hostRoot, 'k8/conversation.ts'),
         path.join(hostRoot, 'conversation/service.ts'),
         path.join(hostRoot, 'conversation/cards.ts'),
@@ -3767,6 +3851,6 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
     });
     expect(forbiddenImports).toEqual([]);
     expect(result.errors).toEqual([]);
-    expect(result.outputFiles.length).toBeGreaterThanOrEqual(4);
+    expect(result.outputFiles.length).toBeGreaterThanOrEqual(7);
   });
 });

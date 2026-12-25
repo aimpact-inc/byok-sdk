@@ -272,6 +272,12 @@ export interface BotOptions {
    * and `confirmedRuleId`. Never called for `propose_rule` cards.
    */
   matchStandingRule?: MatchStandingRule;
+  /**
+   * Optional plugin-neutral admission check called inside `exportForSwitch` before sealing an export.
+   * Return a non-empty refusal reason string when plugin-owned state outside the ledger blocks switching topologies;
+   * causes `exportForSwitch` to throw `SwitchExportError('open_work', ...)`.
+   */
+  checkExportForSwitch?: () => string | undefined;
 }
 /** Synchronous. A throw or a thenable leaves the intent open, and `drain()` rejects. */
 export type HostIntentHandler = (document: unknown, transaction: OutcomeTransaction) => void;
@@ -400,7 +406,10 @@ export class BotCollaboration {
         pinThreadSessions, reportIntentFailures: () => this.reportIntentFailures(),
         mayFreeze: (s, st, turn) => this.mayFreeze(s, st, turn), process,
       },
-      sw: { ledger, snapshot, write, topology: deviceId => this.topology(deviceId), cancelOneTurn: id => this.cancelOneTurn(id), process },
+      sw: {
+        ledger, snapshot, write, topology: deviceId => this.topology(deviceId), cancelOneTurn: id => this.cancelOneTurn(id), process,
+        ...(options.checkExportForSwitch ? { checkExportForSwitch: options.checkExportForSwitch } : {}),
+      },
     });
     // An exported domain stays as it was exported (#975), also across a restart.
     if (!config.exported) {

@@ -1014,6 +1014,7 @@ export interface BotOptions {
     deviceConcurrency?: number;
     rootBudget?: RootBudgetPolicy;
     matchStandingRule?: MatchStandingRule;
+    checkExportForSwitch?: () => string | undefined;
 }
 export type HostIntentHandler = (document: unknown, transaction: OutcomeTransaction) => void;
 export type HostIntentMessageHandler = (input: AgentMessageInput, transaction: MessageTransaction) => MessageDisposition;

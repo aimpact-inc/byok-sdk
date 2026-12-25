@@ -27,7 +27,7 @@ import type { ConnectOptions } from './connect/domain.ts';
 import { guardRemoteHandlers } from './connect/mobile-remote.ts';
 import type { RemoteOnboardingService } from './connect/remote-onboarding.ts';
 import { createRemoteBridge, scopeRemoteBridgeHost, type RemoteBridgeHost } from './connect/remote-bridge.ts';
-import { composeDomains, type ComposedDomains } from './domains.ts';
+import { composeDomains, type ComposedDomains, type HostCloudflareCliProvisioning, type HostWatchPluginFactory } from './domains.ts';
 import { EFFECTS_READER_TOOLSET_IDS, EFFECTS_TOOLSET_AUDIENCE } from '../effects/protocol.ts';
 import { effectsMcpToolRules, effectsReservedToolsets } from './effects/mcp-endpoint.ts';
 import type { RunnerCommand } from './effects/runner-process.ts';
@@ -63,12 +63,6 @@ import {
 import { latePluginCheckRoute } from './plugins/creator.ts';
 import { PluginsService } from './plugins/service.ts';
 import { openPluginsStore, pluginsCopyRoot, PluginsDamagedError, pluginsFile } from './plugins/store.ts';
-import type { WatchTemplate } from '@byok-sdk/watch-worker/custody';
-import { cfCommandOf, requireCloudflareCli, type CloudflareCliProvisioning } from '../watch/cf-cli.ts';
-import { WATCH_CATALOG } from '../watch/sources.ts';
-import { WatchBindingDamagedError, watchBindingFile, watchBindingStore } from './watch/binding.ts';
-import { custodyProcess, type CustodyCommand } from './watch/custody-process.ts';
-import { WatchService } from './watch/service.ts';
 import {
   OUTLOOK_AGENDA_TOOL, OUTLOOK_TOOL_ROUTES, OUTLOOK_TOOLSET_AUDIENCE, OUTLOOK_TOOLSET_ID, outlookToolset, type OutlookServerCommand,
 } from './outlook/protocol.ts';
@@ -133,10 +127,10 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
    */
   readonly effectsToolsFetch: typeof fetch;
   /**
-   * The watch Worker template this Host ships (ADR-059 D5) and how to start the `byok-cloudflare-custody` role (ADR-058
-   * D5). Omitted, K8 gets no watch section or branch, and Settings › Connectors omits Cloudflare.
+   * Optional composable watch plugin factory (ADR-059 D5, `#3525`). Omitted, K8 gets no watch section, branch, or
+   * `@byok-sdk/watch-worker` dependency, and Settings › Connectors omits Cloudflare.
    */
-  readonly watches?: { readonly template: WatchTemplate; readonly custody: CustodyCommand };
+  readonly watchPlugin?: HostWatchPluginFactory;
   readonly google?: { readonly clients: GoogleOAuthClients; readonly externalOrigins: readonly string[] };
   readonly microsoft?: { readonly clientId: string; readonly externalOrigins: readonly string[] };
   /** Brand-owned DingTalk enterprise robot device registration source (`#3223`). Omitted hides DingTalk robot push. */
@@ -144,7 +138,7 @@ export interface HostCompositionOptions extends SdkHostCompositionExtensions {
   /** Optional WeCom intelligent robot QR source override (`#3223`; defaults to `@wecom/cli` `wecom_cli_external`). */
   readonly wecomRobot?: { readonly source?: string };
   /** Readiness of the Host-installed Cloudflare CLI and its usage skill (ADR-058 D1, D5). */
-  readonly cloudflareCli?: CloudflareCliProvisioning;
+  readonly cloudflareCli?: HostCloudflareCliProvisioning;
   /**
    * The report extension points (ADR-056 D12): block registry, storage outlet, optional custom gen-ui catalogs/number
    * comparator, and optional Markdown block renderer. Omitted, the public app's defaults (`reports/defaults.ts`).
@@ -243,33 +237,6 @@ function withCatalogTools(adapter: RuntimeAdapter, toolsRoot: string): RuntimeAd
   };
   delegateAdmissionDetection(runtime, adapter);
   return runtime;
-}
-
-/** The Host's watches over the binding record it keeps. A damaged record does not stop the Host: Settings › Connectors shows it and a disconnect clears it. */
-async function watchService(
-  watches: NonNullable<HostCompositionOptions['watches']>,
-  hostStorageRoot: string,
-  changed: () => void,
-  options: Pick<HostCompositionOptions, 'cloudflareCli' | 'onEvent'>,
-): Promise<WatchService> {
-  const store = watchBindingStore(watchBindingFile(hostStorageRoot));
-  let binding = null;
-  let damaged: WatchBindingDamagedError | undefined;
-  try {
-    binding = await store.read();
-  } catch (error) {
-    if (!(error instanceof WatchBindingDamagedError)) throw error;
-    damaged = error;
-  }
-  return WatchService.create({
-    store, dbPath: path.join(hostStorageRoot, 'host', 'watch.sqlite'), binding, template: watches.template, catalog: WATCH_CATALOG,
-    custody: custodyProcess(watches.custody),
-    cf: () => cfCommandOf(requireCloudflareCli(options.cloudflareCli).binDir),
-    ...(options.cloudflareCli ? { cfProvisioned: options.cloudflareCli.settled } : {}),
-    onAuthEvent: auth => options.onEvent?.({ event: 'watch.auth', auth }),
-    changed,
-    ...(damaged ? { damaged: damaged.message } : {}),
-  });
 }
 
 type OfferOptionsResolver = NonNullable<DaemonConfig['resolveOfferOptions']>;
@@ -462,7 +429,12 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     throw error;
   });
   await mkdir(hostDir, { recursive: true, mode: 0o700 });
-  const watches = options.watches && await watchService(options.watches, options.hostStorageRoot, changed, options);
+  const watches = options.watchPlugin && await options.watchPlugin({
+    hostStorageRoot: options.hostStorageRoot,
+    changed,
+    ...(options.onEvent ? { onEvent: options.onEvent } : {}),
+    ...(options.cloudflareCli ? { cloudflareCli: options.cloudflareCli } : {}),
+  });
 
   const shutdown = new AbortController();
   const forwardShutdown = () => shutdown.abort();

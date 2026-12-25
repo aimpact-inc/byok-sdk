@@ -319,6 +319,8 @@ export interface ConversationWatches {
   needsPrepare?(action: string, draft: Json, botId: string): boolean;
   /** Optional async pre-staging check run outside the ledger transaction before staging a card. */
   prepareCard?(card: PendingCard, signal: AbortSignal): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>;
+  /** Optional Switch Export admission refusal when plugin-owned watch state blocks Topology L -> H export (`R4`). */
+  switchExportRefusal?(): string | undefined;
   /** Takes over a watch or Cloudflare card and returns true; returns false for any other card. */
   connector(port: CardPort): (card: CardStart, signal: AbortSignal) => boolean;
 }
@@ -423,6 +425,7 @@ export class Conversation {
             options.watches!.connected() ? [...base, ...options.watches!.confirmable(botId)] : base,
           ...(options.watches.contextSection ? { contextSections: (botId: string) => options.watches!.contextSection!(botId) } : {}),
           ...(options.watches.extraInstruction ? { extraInstruction: (botId: string) => options.watches!.extraInstruction!(botId) } : {}),
+          ...(options.watches.switchExportRefusal ? { checkExportForSwitch: () => options.watches!.switchExportRefusal!() } : {}),
         } : {}),
         matchStandingRule: (botId, action) => rules.match(botId, action),
         connector: (() => {

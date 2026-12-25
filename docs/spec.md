@@ -1203,13 +1203,14 @@ to the user's own Cloudflare account; there is no local polling path and no
 "run on this device" option. A user who does not connect Cloudflare uses an
 ordinary scheduled routine instead.
 
-`@byok-sdk/protocol/watch` owns the numeric Watch contract, including the
-source channels from ADR-063.
+`@byok-sdk/watch-worker/contract` owns the numeric Watch contract (neutral
+platform, zero Node builtins, zero Zod, zero `@byok-sdk/bot-collaboration`),
+including the source channels from ADR-063.
 
-- `WatchConfig` has `title` (≤ 80 code points, used by the standing thread),
-  `source { id, params }`, `condition`, `sustain` (1–10), and `cooldown`
-  (15m–7d). Pull configs require `every` and `window`. Push configs forbid
-  both fields. The shared `stepCondition` evaluates `lt`/`lte`/`gt`/`gte`
+- `WatchConfig` has `title` (≤ 80 code points, displayed in Settings and hit
+  Turn prompts), `source { id, params }`, `condition`, `sustain` (1–10), and
+  `cooldown` (15m–7d). Pull configs require `every` and `window`. Push configs
+  forbid both fields. The shared `stepCondition` evaluates `lt`/`lte`/`gt`/`gte`
   (edge-triggered, re-armed after `sustain`
   unsatisfied checks), `crosses` (`direction` up/down; starts disarmed, so a
   value already past the threshold at creation does not fire), `changes`
