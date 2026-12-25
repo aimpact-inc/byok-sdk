@@ -1,7 +1,7 @@
 import { BOT_TURN_OUTCOME_LIMITS, type BotTurnOutcome } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { cancelCardRun, cardCallDue, cardRunning } from './cards.js';
-import { addTurn, isOwnerAnswer, json, newBudget, stampTurnEnded, type AcceptedReply, type Card, type IntentFact, type MessageRef, type Publish, type Question, type Turn, type TurnsState } from './turn.js';
+import { addTurn, isOwnerAnswer, json, newBudget, stampTurnEnded, type AcceptedReply, type Card, type IntentFact, type MessageRef, type PendingCard, type Publish, type Question, type Turn, type TurnsState } from './turn.js';
 import { discardThreadBatch, type Authority } from './coalesce.js';
 import { DEFAULT_ROOT_BUDGET, releaseRootBudget, ROOT_CONTINUATION_LIMIT, rootBudgetExhausted, THREAD_CONTINUATION_LIMIT, type RootBudgetPolicy } from './budget.js';
 import { observes, type AutonomyGate } from './autonomy.js';
@@ -22,7 +22,7 @@ export type ThreadAccept = (action: string, work: () => void) => void;
 export interface ThreadActionState extends TurnsState, ThreadsState {
   team: { bots: Readonly<Record<string, { readonly name: string }>> };
   replies: Record<string, AcceptedReply>;
-  cards: Record<string, Card>; questions: Record<string, Question>; sequence: number;
+  cards: Record<string, Card>; pendingCards?: Record<string, PendingCard>; questions: Record<string, Question>; sequence: number;
 }
 
 /** A Turn whose thread the owner closed takes no new Turn, thread, forward, question or card (D4a). */
@@ -360,6 +360,11 @@ export function closeThread(state: ThreadActionState, threadId: string, now: num
     if (!inThread(card.turnId)) continue;
     if (card.state === 'pending') card.state = 'expired';
     else if (cardCallDue(card) || cardRunning(card)) cancelCardRun(card, now);
+  }
+  if (state.pendingCards) {
+    for (const pending of Object.values(state.pendingCards)) {
+      if (pending.threadId === threadId) delete state.pendingCards[pending.id];
+    }
   }
   for (const question of Object.values(state.questions)) if (question.answer === undefined && inThread(question.turnId)) question.closed = true;
   // ADR-057 D7: the session moves to a durable cleanup intent (session unpin + git worktree cleanup), so a closed thread

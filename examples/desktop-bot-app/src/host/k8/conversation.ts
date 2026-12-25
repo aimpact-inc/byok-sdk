@@ -5,7 +5,7 @@ import {
   type ProviderConfiguration, type RoutineSummary, type TeamSnapshot,
 } from '@byok-sdk/bot-collaboration';
 import { historyRowFromTurn, PROPOSE_RULE_ACTION, RetentionRefused, stateOf, SwitchExportedError, ThreadError, turnForIntent, turnIntentKey, type Autonomy, type Card, type CardStart,
-  type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
+  type CollaborationState, type ConfirmableSpec, type ContextTurn, type DraftChoices, type MessageRef, type OutcomeOffer, type PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
 import { personalHostLedgerTenant } from '@byok-sdk/bot-collaboration/personal-host';
 import { BOT_ACTIVE_THREADS_MAX, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, type RootBudgetPolicy } from '@byok-sdk/bot-collaboration/rules';
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
@@ -296,14 +296,20 @@ export function validateConfirmableExtensions(
   return specs;
 }
 
-/** The watch plugin's narrow composition surface into `Conversation`: confirmable branches, draft validator, and card connector. */
+/** The watch plugin's narrow composition surface into `Conversation`: per-Bot context, per-Bot confirmable branches, async dry-run, and card connector. */
 export interface ConversationWatches {
-  /** While connected, the watch plugin adds its `watch_*` and Cloudflare branches (ADR-059 D9). */
+  /** While connected, the watch plugin adds its `watch_*` and Cloudflare branches for enabled Bots (ADR-059 D9/D14). */
   connected(): boolean;
-  /** The watch plugin's confirmable branches (`watch_*` + `cloudflare_put_secret`). */
-  confirmable(): readonly ConfirmableSpec[];
+  /** Per-Bot confirmable branches (`watch_*` scoped to `botId`'s own watches + `cloudflare_put_secret`). */
+  confirmable(botId: string): readonly ConfirmableSpec[];
+  /** Optional per-Bot `ContextPack.watches` section (omitted for disabled Bots, ADR-059 D14). */
+  contextSection?(botId: string): Readonly<Record<string, Json>> | undefined;
   /** Optional synchronous pre-staging draft validator for watch/Cloudflare cards. */
   validateDraft?(action: string, draft: Json, botId?: string): string | undefined;
+  /** Optional predicate selecting drafts that require async pre-staging checks (e.g. pull `/v1/dry-run`). */
+  needsPrepare?(action: string, draft: Json, botId: string): boolean;
+  /** Optional async pre-staging check run outside the ledger transaction before staging a card. */
+  prepareCard?(card: PendingCard, signal: AbortSignal): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>;
   /** Takes over a watch or Cloudflare card and returns true; returns false for any other card. */
   connector(port: CardPort): (card: CardStart, signal: AbortSignal) => boolean;
 }
@@ -337,13 +343,16 @@ function teamSnapshot(roster: Roster, filter?: Pick<ConversationOptions, 'isTool
  * K8's `watch_*` branches and the Host's Cloudflare branches still join only while watches are connected (ADR-059 D9).
  * Browser and desktop tools run as MCP tools on reader Turns (ADR-058 D1).
  */
-export function hostOffer(options: Pick<ConversationOptions, 'timeZones' | 'watches' | 'remoteOnboarding' | 'confirmableExtensions'>): OutcomeOffer {
-  const watching = options.watches?.connected() === true;
+export function hostOffer(
+  options: Pick<ConversationOptions, 'timeZones' | 'watches' | 'remoteOnboarding' | 'confirmableExtensions'>,
+  botId?: string,
+): OutcomeOffer {
+  const watching = botId !== undefined && options.watches?.connected() === true;
   const confirmable: ConfirmableSpec[] = [
     CREATE_BOT_BRANCH,
     INSTALL_PLUGIN_BRANCH,
     ...(options.remoteOnboarding === undefined ? [] : [REMOTE_SETUP_BRANCH]),
-    ...(watching ? options.watches!.confirmable() : []),
+    ...(watching ? options.watches!.confirmable(botId) : []),
     ...validateConfirmableExtensions(options.confirmableExtensions),
   ];
   return { actions: { turn: [...TURN_ACTIONS] }, confirmable, timeZones: options.timeZones };
@@ -400,6 +409,11 @@ export class Conversation {
         team: 'external', dreaming: options.dreaming,
         outcome: offer,
         draftChoices: options.draftChoices,
+        ...(options.watches ? {
+          confirmableForBot: (botId: string, base: readonly ConfirmableSpec[]) =>
+            options.watches!.connected() ? [...base, ...options.watches!.confirmable(botId)] : base,
+          ...(options.watches.contextSection ? { contextSections: (botId: string) => options.watches!.contextSection!(botId) } : {}),
+        } : {}),
         matchStandingRule: (botId, action) => rules.match(botId, action),
         connector: (() => {
           const port: CardPort = {
@@ -463,6 +477,12 @@ export class Conversation {
               }
               return entry.extension.validateDraft?.(action, draft);
             },
+            ...(options.watches?.needsPrepare ? {
+              needsPrepare: (action: string, draft: Json, botId: string) => options.watches!.needsPrepare!(action, draft, botId),
+            } : {}),
+            ...(options.watches?.prepareCard ? {
+              prepareCard: (card: PendingCard, signal: AbortSignal) => options.watches!.prepareCard!(card, signal),
+            } : {}),
           } satisfies BotOptions['connector'];
         })(),
         history: input => bound().history(input),

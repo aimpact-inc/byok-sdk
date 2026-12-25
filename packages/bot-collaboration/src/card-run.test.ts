@@ -113,3 +113,43 @@ it('ADR-0084: standing rule auto-confirms and starts a matching card immediately
     deadlineAt: now + PROPOSE_RULE_RUN_DEADLINE_MS,
   });
 });
+
+it('#3525: connector.needsPrepare + prepareCard defers card staging, commits staged Card on ok, and records Rejection on failure', async () => {
+  let prepareResult: { ok: true } | { ok: false; reason: string } = { ok: false, reason: 'probe_failed:timeout' };
+  const preparedIds: string[] = [];
+  const started: CardStart[] = [];
+  fixture = await openTeam({
+    routeMessages: true,
+    bot: {
+      outcome: { confirmable: [BROWSER_RUN] },
+      connector: {
+        start: card => { started.push(card); },
+        needsPrepare: action => action === 'browser_run',
+        prepareCard: async pending => {
+          preparedIds.push(pending.id);
+          return prepareResult;
+        },
+      },
+    },
+  });
+  const work = await t.host().openThread('main', { requestId: 'prep', title: 'Prepare' });
+  const first = await t.host().input('prep-1', 'Open page', { threadId: work });
+  await t.finish(first, { confirmable_action: [{ action: 'browser_run', summary: 'Check URL', draft: { url: 'https://example.com' } }] });
+  expect(preparedIds).toHaveLength(1);
+  expect(Object.keys(t.host().snapshot().cards)).toEqual([]);
+  expect(t.host().snapshot().pendingCards).toEqual({});
+  expect(t.host().snapshot().rejected).toContainEqual(expect.objectContaining({
+    threadId: work,
+    action: 'confirmable_action',
+    reason: 'probe_failed:timeout',
+  }));
+
+  prepareResult = { ok: true };
+  const second = await t.host().input('prep-2', 'Retry page', { threadId: work });
+  await t.finish(second, { confirmable_action: [{ action: 'browser_run', summary: 'Check URL 2', draft: { url: 'https://example.com/2' } }] });
+  expect(preparedIds).toHaveLength(2);
+  const cards = Object.values(t.host().snapshot().cards);
+  expect(cards).toHaveLength(1);
+  expect(cards[0]).toMatchObject({ state: 'pending', action: { action: 'browser_run', summary: 'Check URL 2' } });
+  expect(t.host().snapshot().pendingCards).toEqual({});
+});

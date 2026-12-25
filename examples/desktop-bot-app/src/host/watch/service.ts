@@ -4,7 +4,7 @@
  * `byok-cloudflare-custody` role; the Host holds only its inbox key (D6).
  */
 import { randomBytes } from 'node:crypto';
-import type { Card, CardStart, ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Card, CardStart, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
 import type { Json } from '@byok-sdk/server/execution-core';
 import {
   analyzeWatchUpgradeImpact, checkWatchConfig, CLOUDFLARE_FREE_TIER, projectWatchUsage, WATCH_ACTIONS, WATCH_ROUTES,
@@ -12,11 +12,11 @@ import {
 } from '@byok-sdk/watch-worker/contract';
 import { watchScriptName, watchTemplateDigest, type WatchTemplate } from '@byok-sdk/watch-worker/custody';
 import {
-  createWatchHitController, isWatchAction, newWatchId, validateWatchProposal, watchBranches, WatchError,
+  createWatchHitController, isWatchAction, newWatchId, validateWatchProposal, watchBranches, watchContextPack, WatchError,
   WatchPluginStore, watchPromptGuidance, watchUsage,
-  type Watch, type WatchContext, type WatchFacts, type WatchHitController, type WatchHitDisposition, type WatchSecretState, type WatchState,
+  type Watch, type WatchContext, type WatchFacts, type WatchHitController, type WatchHitDisposition, type WatchPullPreview, type WatchSecretState, type WatchState,
 } from '@byok-sdk/watch-worker/host';
-import { createWatchInboxReader, generateWatchInboxKey, watchInboxKeyHash, type WatchConnection as ReaderConnection, type WatchInboxReader,
+import { createWatchInboxReader, generateWatchInboxKey, WatchInboxError, watchInboxKeyHash, type WatchConnection as ReaderConnection, type WatchInboxReader,
   type WebSocketLike } from '@byok-sdk/watch-worker/inbox';
 import {
   CloudflareCliNotReadyError, CLOUDFLARE_DASHBOARD_WORKERS_URL, logoutCloudflare, readCloudflareAuth, startCloudflareLogin,
@@ -105,7 +105,8 @@ const restoreFailed = (failures: readonly string[]) => new CloudflareCustodyErro
   `Watch restoration is incomplete. Retry restoration: ${failures.join('; ')}`);
 const workerNotReady = () => new CloudflareCustodyError('worker_not_ready',
   'The Worker was created, but it has not started answering yet. Refresh checks again.');
-const errorCode = (error: unknown): string => (error as { code?: unknown } | null)?.code as string ?? 'watch_failed';
+const errorCode = (error: unknown): string =>
+  error instanceof WatchError ? error.reason : (error as { code?: unknown } | null)?.code as string ?? 'watch_failed';
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 500);
 
 export class WatchService {
@@ -171,6 +172,16 @@ export class WatchService {
     return watchPromptGuidance(this.facts().connection);
   }
 
+  /**
+   * Plugin-owned `ContextPack.watches` section for `botId` (ADR-059 D9/D14).
+   * Returns `undefined` when `botId` does not have Cloudflare enabled, keeping disabled Bots free of watch context.
+   */
+  contextSection(botId: string): Readonly<Record<string, Json>> | undefined {
+    const ctx = this.context();
+    if (!ctx.bots.includes(botId)) return undefined;
+    return { watches: watchContextPack(this.#watchStore.watchRows(), botId, ctx) as unknown as Json };
+  }
+
   /** The Host's facts of this moment, without the per-Bot switches. */
   facts(): Omit<WatchFacts, 'bots'> {
     const binding = this.#binding;
@@ -187,14 +198,15 @@ export class WatchService {
   }
 
   /**
-   * The branches this plugin adds to K8's offer while connected: `watch_*` branches plus `cloudflare_put_secret`
-   * when custody holds a secret not yet in the Worker (ADR-059 D9).
+   * Per-Bot confirmable branches added while connected and `botId` is enabled (ADR-059 D9/D14):
+   * only `botId`'s own live watch IDs (never another Bot's watches) plus `cloudflare_put_secret` when a secret waits in custody.
    */
-  confirmable(): ConfirmableSpec[] {
-    if (this.facts().connection !== 'connected') return [];
-    const liveIds = this.#watchStore.liveWatches().map(row => row.id);
+  confirmable(botId: string): ConfirmableSpec[] {
+    const ctx = this.context();
+    if (ctx.connection !== 'connected' || !ctx.bots.includes(botId)) return [];
+    const liveIds = this.#watchStore.liveWatches(botId).map(row => row.id);
     const branches: ConfirmableSpec[] = watchBranches(this.#options.catalog, liveIds) as ConfirmableSpec[];
-    const names = Object.entries(this.facts().secrets).filter(([, state]) => state === 'in_custody').map(([name]) => name);
+    const names = Object.entries(ctx.secrets).filter(([, state]) => state === 'in_custody').map(([name]) => name);
     if (names.length) {
       branches.push({
         action: CLOUDFLARE_PUT_SECRET, runDeadlineMs: CLOUDFLARE_RUN_DEADLINE_MS,
@@ -202,6 +214,117 @@ export class WatchService {
       });
     }
     return branches;
+  }
+
+  /** Pull-source `watch_create` and `watch_update` drafts require an async Worker `/v1/dry-run` before staging a card (ADR-059 D9). */
+  needsPrepare(action: string, draft: Json): boolean {
+    if (action !== 'watch_create' && action !== 'watch_update') return false;
+    const config = (draft !== null && typeof draft === 'object' && !Array.isArray(draft) ? (draft as { config?: unknown }).config : undefined);
+    const checked = checkWatchConfig(config, this.#options.catalog);
+    return checked.ok && checked.source.channel.mode === 'do_alarm_pull';
+  }
+
+  /**
+   * Runs the live Worker `/v1/dry-run` for a deferred pull watch card proposal, persisting its `watch_checks` row and
+   * `WatchPullPreview` in `watch.sqlite` on success, or returning `watch_dry_run_failed:<code>` on failure (ADR-059 D9).
+   */
+  async prepareCard(pending: PendingCard, signal: AbortSignal): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }> {
+    const action = pending.action.action;
+    if (!isWatchAction(action)) return { ok: true };
+    const ctx = this.context();
+    let write: ReturnType<typeof validateWatchProposal>;
+    try {
+      write = validateWatchProposal({
+        watches: this.#watchStore.watchRows(),
+        botId: pending.botId,
+        action,
+        draft: pending.action.draft,
+        context: ctx,
+        newIdSeed: pending.id,
+      });
+    } catch (error) {
+      return { ok: false, reason: error instanceof WatchError ? error.reason : errorText(error) };
+    }
+    if (write.source.channel.mode !== 'do_alarm_pull') return { ok: true };
+    const reader = this.#reader;
+    if (!reader) return { ok: false, reason: 'watch_not_connected' };
+    const startedAt = this.#now();
+    this.#watchStore.putWatchCheck({
+      checkId: pending.id,
+      botId: pending.botId,
+      action,
+      watchId: write.watchId,
+      version: write.version,
+      config: write.config,
+      targetState: write.state,
+      status: 'checking',
+      cardId: pending.id,
+      createdAt: startedAt,
+      updatedAt: startedAt,
+    });
+    try {
+      if (signal.aborted) throw new Error('watch_dry_run_aborted');
+      const result = await reader.dryRun(write.config);
+      if (signal.aborted) throw new Error('watch_dry_run_aborted');
+      const finishedAt = this.#now();
+      if (!result.ok) {
+        this.#watchStore.putWatchCheck({
+          checkId: pending.id,
+          botId: pending.botId,
+          action,
+          watchId: write.watchId,
+          version: write.version,
+          config: write.config,
+          targetState: write.state,
+          status: 'failed',
+          errorCode: result.code,
+          cardId: pending.id,
+          createdAt: startedAt,
+          updatedAt: finishedAt,
+        });
+        return { ok: false, reason: `watch_dry_run_failed:${result.code}` };
+      }
+      const preview: WatchPullPreview = {
+        value: result.value,
+        asOf: result.asOf,
+        checkedAt: result.checkedAt,
+        satisfied: result.satisfied,
+        nextCheckAt: result.nextCheckAt,
+        usage: watchUsage(this.#watchStore.watchRows(), this.#options.catalog, write.watchId, write.config),
+      };
+      this.#watchStore.putWatchCheck({
+        checkId: pending.id,
+        botId: pending.botId,
+        action,
+        watchId: write.watchId,
+        version: write.version,
+        config: write.config,
+        targetState: write.state,
+        preview,
+        status: 'ready',
+        cardId: pending.id,
+        createdAt: startedAt,
+        updatedAt: finishedAt,
+      });
+      return { ok: true };
+    } catch (error) {
+      const code = error instanceof WatchInboxError ? error.code : errorCode(error);
+      this.#watchStore.putWatchCheck({
+        checkId: pending.id,
+        botId: pending.botId,
+        action,
+        watchId: write.watchId,
+        version: write.version,
+        config: write.config,
+        targetState: write.state,
+        status: 'failed',
+        errorCode: code,
+        cardId: pending.id,
+        createdAt: startedAt,
+        updatedAt: this.#now(),
+      });
+      return { ok: false, reason: `watch_dry_run_failed:${code}` };
+    }
   }
 
   /** Synchronous pre-staging draft validator for `watch_*` and `cloudflare_put_secret` cards. */
@@ -302,7 +425,13 @@ export class WatchService {
   connector(port: CardPort): (card: CardStart, signal: AbortSignal) => boolean {
     return (card, signal) => {
       if (!(WATCH_ACTIONS as readonly string[]).includes(card.action) && card.action !== CLOUDFLARE_PUT_SECRET) return false;
-      const run = card.action === CLOUDFLARE_PUT_SECRET ? this.#putSecretCard(card) : this.#watchCard(card, port);
+      // Serialize watch card validation and Worker/SQLite writes against concurrent cards, upgrades, and disconnects.
+      const run = card.action === CLOUDFLARE_PUT_SECRET
+        ? this.#putSecretCard(card)
+        : this.#serial(async () => {
+          if (this.#closed || signal.aborted) throw new CloudflareCustodyError('watch_cancelled', 'Card cancelled before start');
+          return this.#watchCard(card, port);
+        });
       void run.then(result => ({ result }), (error: unknown) => ({ error: `${errorCode(error)}: ${errorText(error)}` }))
         .then(async outcome => {
           if (this.#closed || signal.aborted) return;
@@ -710,11 +839,14 @@ export class WatchService {
     });
   }
 
-  /** Reads `cf auth whoami` and `/v1/status` now (the Settings › Connectors refresh). */
+  /** Reads `cf auth whoami` and `/v1/status` now (the Settings › Connectors refresh), and re-drains any pending local hits. */
   refresh(): Promise<void> {
     return this.#serial(async () => {
       await this.#refreshAuth();
       const failures = this.#port ? await this.#restore() : [];
+      if (this.#controller && this.#watchStore.pendingTurnGroups().length > 0) {
+        await this.#controller.recover().catch(error => this.#failed(error));
+      }
       await this.#refreshStatus();
       if (failures.length) this.#failed(restoreFailed(failures));
     });
@@ -748,6 +880,7 @@ export class WatchService {
       : await this.#options.custody({ op: 'write_watch', url: binding.url, watchId: write.watchId,
         put: { version: write.version, config: write.config, state: write.state } });
     this.#watchStore.applyWatchWrite(owner.botId, write, this.#now());
+    this.#watchStore.updateWatchCheck(card.id, { status: 'applied', updatedAt: this.#now() });
     await port.offerChanged();
     return result as unknown as Json;
   }

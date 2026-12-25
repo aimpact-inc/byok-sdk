@@ -209,6 +209,7 @@ export function commitBotOutcomeInHost(
       }),
       threadRuntime: threadId => state.threads[threadId] && ctx.schedulerFacts(committed, state.threads[threadId]!),
       validateDraft: (action, draft, botId) => ctx.connector.validateDraft?.(action, draft, botId),
+      ...(ctx.connector.needsPrepare ? { needsPrepare: (action, draft, botId) => ctx.connector.needsPrepare!(action, draft, botId) } : {}),
       ...(ctx.matchStandingRule ? { matchStandingRule: ctx.matchStandingRule } : {}),
     },
   });

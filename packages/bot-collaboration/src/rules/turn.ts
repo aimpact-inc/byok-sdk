@@ -150,6 +150,19 @@ export interface Card {
   /** Standing rule id that auto-confirmed this card when `confirmedBy === 'rule'`. */
   confirmedRuleId?: string;
 }
+/**
+ * A confirmable_action proposal awaiting asynchronous Host pre-staging verification
+ * (`connector.prepareCard`) before becoming a visible `Card` or a `Rejection`.
+ */
+export interface PendingCard {
+  readonly id: string;
+  readonly turnId: string;
+  readonly botId: string;
+  readonly threadId: string;
+  readonly taskId: string;
+  readonly action: { readonly action: string; readonly summary: string; readonly draft: Json };
+  readonly createdAt: number;
+}
 /** Who answered an `ask_user` question: the owner directly, or K8's expiry timer with `expires.default`. */
 export type QuestionAnsweredBy = 'owner' | 'expiry';
 /** `closed`: the owner closed the question's thread before an answer (D4a). A later answer refuses with `thread_closed`. */

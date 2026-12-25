@@ -9,8 +9,10 @@ import {
   type Json,
   type LedgerState,
 } from '@byok-sdk/server/execution-core';
-import { turnForIntent } from './rules/turn.js';
-import { stateOf, type CollaborationState, type Turn } from './model.js';
+import { json, turnForIntent } from './rules/turn.js';
+import { inactive } from './rules/team.js';
+import { applyStandingRule } from './rules/standing-rules.js';
+import { stateOf, type Card, type CollaborationState, type Turn } from './model.js';
 import type { ThreadRuntimeFacts } from './rules/threads.js';
 import type { CheckedOffer } from './schema.js';
 import {
@@ -188,9 +190,84 @@ export function flushHostCards(ctx: HostFlushContext, ledger?: LedgerState): boo
   const state = stateOf(current.application);
   reapCardRuns(ctx.runs, () => state);
   if (!hasClaimableCardRun(state.cards, id => ctx.runs.has(id))) return false;
-  const starts = claimCardRuns(ctx.ledger, ctx.offer(), ctx.now(), id => ctx.runs.has(id), current);
+  const starts = claimCardRuns(ctx.ledger, ctx.offer(), ctx.now(), id => ctx.runs.has(id), current, ctx.options.confirmableForBot);
   for (const card of starts) startHostCard(ctx, card);
   return true;
+}
+
+const DEFAULT_CARD_PREPARE_TIMEOUT_MS = 15_000;
+
+/**
+ * Resolves `state.pendingCards` asynchronously through `connector.prepareCard` outside the ledger
+ * transaction, then commits either the staged `Card` (applying standing rules) or a thread `Rejection`.
+ */
+export async function flushHostPendingCards(
+  ctx: HostFlushContext,
+  ledger?: LedgerState,
+): Promise<{ touched: boolean; autoConfirmed: boolean }> {
+  const prepare = ctx.options.connector.prepareCard;
+  const current = ledger ?? ctx.ledger.snapshot();
+  const pending = Object.values(stateOf(current.application).pendingCards ?? {});
+  if (pending.length === 0) return { touched: false, autoConfirmed: false };
+  const timeoutMs = ctx.options.cardPrepareTimeoutMs ?? DEFAULT_CARD_PREPARE_TIMEOUT_MS;
+  let touched = false;
+  let autoConfirmed = false;
+  for (const item of pending) {
+    if (ctx.isClosed()) break;
+    let outcome: { readonly ok: true } | { readonly ok: false; readonly reason: string };
+    if (!prepare) {
+      outcome = { ok: false, reason: 'card_prepare_unsupported' };
+    } else {
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => { controller.abort(); reject(new Error('card_prepare_timeout')); }, timeoutMs);
+      });
+      try {
+        outcome = await Promise.race([Promise.resolve().then(() => prepare(item, controller.signal)), deadline]);
+      } catch (error) {
+        outcome = { ok: false, reason: error instanceof Error ? error.message : String(error) };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (ctx.isClosed()) break;
+    const confirmed = ctx.write(s => {
+      const state = stateOf(s.application);
+      const live = state.pendingCards?.[item.id];
+      if (!live) return false;
+      delete state.pendingCards![item.id];
+      const bot = state.team.bots[live.botId];
+      const turn = state.turns[live.turnId];
+      if (!turn || inactive(bot)) return false;
+      if (state.threads[live.threadId]?.state === 'closed') {
+        state.rejected.push({ botId: live.botId, threadId: live.threadId, taskId: live.taskId, action: 'confirmable_action', reason: 'thread_closed' });
+        return false;
+      }
+      if (!outcome.ok) {
+        state.rejected.push({ botId: live.botId, threadId: live.threadId, taskId: live.taskId, action: 'confirmable_action', reason: outcome.reason });
+        return false;
+      }
+      const now = ctx.now();
+      const card: Card = {
+        id: live.id,
+        turnId: live.turnId,
+        action: { action: live.action.action, summary: live.action.summary, draft: live.action.draft },
+        state: 'pending',
+        expiresAt: now + 86_400_000,
+      };
+      applyStandingRule(card, live.botId, ctx.options.matchStandingRule, now);
+      state.cards[card.id] = card;
+      project(s, `card:${card.id}`, json(card));
+      if (card.state === 'pending') {
+        ctx.deliverPort(state, live.taskId).deliver?.(turn, `card:${card.id}`, live.action.summary, false);
+      }
+      return card.state === 'confirmed';
+    });
+    touched = true;
+    if (confirmed) autoConfirmed = true;
+  }
+  return { touched, autoConfirmed };
 }
 
 export async function settleHostCard(ctx: HostFlushContext, cardId: string, outcome: CardSettle): Promise<CardSettleResult> {
@@ -290,8 +367,11 @@ export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState> {
     await ctx.deliverTurnCancels().catch(() => {});
     let materialized = await ctx.syncWithHistory();
     ledger = ctx.ledger.snapshot();
-    const cardsTouched = flushHostCards(ctx, ledger);
-    if (cardsTouched) {
+    let cardsTouched = flushHostCards(ctx, ledger);
+    if (cardsTouched) ledger = ctx.ledger.snapshot();
+    const pendingResult = await flushHostPendingCards(ctx, ledger);
+    if (pendingResult.autoConfirmed) cardsTouched = flushHostCards(ctx) || cardsTouched;
+    if (cardsTouched || pendingResult.touched) {
       materialized = await ctx.syncWithHistory() || materialized;
       ledger = ctx.ledger.snapshot();
     }

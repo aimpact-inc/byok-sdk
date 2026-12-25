@@ -5,8 +5,8 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import path from 'node:path';
-import type { ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { autonomyOf, stateOf, turnIntentKey, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
+import { TeamModeError, type ProviderConfiguration } from '@byok-sdk/bot-collaboration';
+import { autonomyOf, stateOf, ThreadError, turnIntentKey, wouldDoRows, type DraftChoices } from '@byok-sdk/bot-collaboration/host-kit';
 import type { RuntimeModelEntry } from '@byok-sdk/client/adapters';
 import { mergeModelProfile } from '@byok-sdk/protocol';
 import { occurrenceIntentKey } from '@byok-sdk/server/execution-core';
@@ -71,25 +71,31 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   const confirmableExtensions = context.confirmableExtensions ?? [];
   // Fail closed before opening K8 if any custom confirmable action collides or duplicates.
   validateConfirmableExtensions(confirmableExtensions);
-  const extraGuidance = [
+  const extensionGuidance = confirmableExtensions
+    .map(extension => extension.guidance)
+    .filter((guidance): guidance is string => typeof guidance === 'string' && guidance.trim() !== '');
+  // Recompute watch guidance dynamically so connecting/disconnecting/upgrading updates Bot instructions without a restart.
+  const extraGuidanceOf = () => [
     ...(context.watches ? [context.watches.guidance()] : []),
-    ...confirmableExtensions
-      .map(extension => extension.guidance)
-      .filter((guidance): guidance is string => typeof guidance === 'string' && guidance.trim() !== ''),
+    ...extensionGuidance,
   ];
   // The next-message switch (owner 2026-12-18): read at start, then applied by the settings domain on each change.
   let nextPrompt = false;
   let profiles: Parameters<typeof executionCatalog>[3] = [];
-  const catalogOf = () =>
-    executionCatalog(
+  const catalogOf = () => {
+    const extraGuidance = extraGuidanceOf();
+    return executionCatalog(
       brand, deviceId, context.adapters, profiles,
       context.mcpToolsets.reservedIds.filter(id => id !== PLUGIN_CHECK_TOOLSET_ID && !(EFFECTS_READER_TOOLSET_IDS as readonly string[]).includes(id)),
       { remoteSetup: context.remoteOnboarding !== undefined, nextPrompt, ...(extraGuidance.length === 0 ? {} : { extraGuidance }) },
     );
+  };
   let catalog: ReturnType<typeof executionCatalog>;
   let opened: Conversation | undefined;
   let conversation: Conversation;
   let closed = false;
+  let lastWatchGuidance = context.watches?.guidance();
+  let recatalogNow: (() => Promise<void>) | undefined;
   const effects = context.effects;
   const { watches, google, microsoft } = context;
   const toolsets = context.mcpToolsets;
@@ -198,8 +204,11 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       ...(context.now === undefined ? {} : { now: context.now }),
       ...(watches ? { watches: {
         connected: () => watches.connected(),
-        confirmable: () => watches.confirmable(),
+        confirmable: botId => watches.confirmable(botId),
+        contextSection: botId => watches.contextSection(botId),
         validateDraft: (action, draft, botId) => watches.validateDraft(action, draft, botId),
+        needsPrepare: (action, draft) => watches.needsPrepare(action, draft),
+        prepareCard: (card, signal) => watches.prepareCard(card, signal),
         connector: port => watches.connector(port),
       } } : {}),
     });
@@ -224,10 +233,25 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       mainThreadId: botId => conversation.bot.mainThreadId(botId),
       enabledBots: () => store.connectorBots('cloudflare'),
       classifyPermanentRefusal: error => {
+        if (error instanceof ThreadError && (error.code === 'thread_not_found' || error.code === 'thread_closed')) return 'bot_inactive';
+        if (error instanceof TeamModeError && error.code === 'bot_suspended') return 'bot_inactive';
         const message = error instanceof Error ? error.message : String(error);
         return /archived|suspended|Bot not found/i.test(message) ? 'bot_inactive' : undefined;
       },
-      offerChanged: () => conversation.offerChanged(),
+      offerChanged: async () => {
+        await conversation.offerChanged();
+        const nextGuidance = watches.guidance();
+        if (nextGuidance !== lastWatchGuidance) {
+          if (recatalogNow) {
+            await recatalogNow();
+          } else {
+            const next = catalogOf();
+            await conversation.setModels(next.models);
+            catalog = next;
+          }
+          lastWatchGuidance = nextGuidance;
+        }
+      },
     });
   } catch (error) {
     await watches?.close();
@@ -431,6 +455,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     rebuilding = done;
     return done;
   };
+  recatalogNow = () => recatalog();
   const unsubscribe = context.profiles.subscribe(async next => {
     profiles = next;
     await recatalog();
@@ -665,6 +690,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         const connections = await connectorConnections(botId);
         checkConnectorSwitch(connector, connections.find(row => row.id === connector)?.connection, enabled);
         store.setBotConnector(botId, connector, enabled);
+        if (connector === 'cloudflare') await conversation.offerChanged();
         if (enabled && isAutoSaveService(connector)) context.autoSave?.trigger(connector);
         service.changed();
         return connectorsView(store, botId, connections);

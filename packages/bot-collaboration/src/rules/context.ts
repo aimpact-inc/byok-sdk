@@ -1,5 +1,5 @@
 import { buildHandoffPack, type HandoffPackBudgets, type HandoffTurn } from '@byok-sdk/protocol';
-import { TURN_SOURCES, type Card, type MessageRef, type Question, type Rejection, type Turn } from './turn.js';
+import { TURN_SOURCES, type Card, type Json, type MessageRef, type Question, type Rejection, type Turn } from './turn.js';
 import { HISTORY_MAX_ITEMS, HISTORY_MAX_BYTES, HISTORY_OMITTED_NOTICE, historyWindow, fitHistory } from './history.js';
 import { systemPrompt, turnRole, type ContextRoutine, type ContextState, type ProviderSummary } from './schema.js';
 import { autonomyOf } from './autonomy.js';
@@ -147,6 +147,23 @@ export function handoffTurn(turn: Turn | ContextTurn, reactions?: string, dated 
 export function handoffFrameBytes(turns: number): number {
   return Buffer.byteLength(JSON.stringify({ omittedTurns: turns, earlier: [], recent: [] }), 'utf8');
 }
+const RESERVED_CONTEXT_KEYS: ReadonlySet<string> = new Set([
+  'teamNotes', 'roster', 'rejectedActions', 'thread', 'threads', 'providers', 'reports', 'routines',
+  'history', 'historyWindow', 'questions', 'cards', 'threadBackground', 'threadDigest', 'messageRefs',
+  'omittedTurns', 'earlier', 'recent',
+]);
+
+function validatedExtraContext(extra: Readonly<Record<string, Json>>): Record<string, Json> {
+  const checked: Record<string, Json> = {};
+  for (const [key, value] of Object.entries(extra)) {
+    if (RESERVED_CONTEXT_KEYS.has(key)) {
+      throw new Error(`Host contextSection key ${JSON.stringify(key)} collides with a reserved ContextPack field`);
+    }
+    checked[key] = value;
+  }
+  return checked;
+}
+
 /** Optional Host-supplied coordinator ContextPack inputs for `main` Turns (ADR-057 D2, D7; ADR-064 D4). */
 export interface CoordinatorContext {
   readonly providers?: readonly ProviderSummary[];
@@ -154,7 +171,8 @@ export interface CoordinatorContext {
 }
 export function turnContext<R extends ContextRoutine>(state: ContextState, history: ContextHistory, turn: Turn, turnLimit = HISTORY_MAX_ITEMS,
   maxBytes = HISTORY_MAX_BYTES, routines: readonly R[] = [], handoff = DEFAULT_HANDOFF_BUDGETS,
-  crossBotResourcePolicy: CrossBotResourcePolicy = DEFAULT_CROSS_BOT_RESOURCE_POLICY, coordinator?: CoordinatorContext) {
+  crossBotResourcePolicy: CrossBotResourcePolicy = DEFAULT_CROSS_BOT_RESOURCE_POLICY, coordinator?: CoordinatorContext,
+  extraContext?: Readonly<Record<string, Json>>) {
   const peerPolicy = assertCrossBotResourcePolicy(crossBotResourcePolicy);
   const team = state.team;
   const ownRejections = history.rejected;
@@ -162,7 +180,8 @@ export function turnContext<R extends ContextRoutine>(state: ContextState, histo
   const shared = { teamNotes: team.notes,
     roster: Object.values(team.bots).filter(b => !b.archived).map(b => projectRosterEntry(b, turn.botId, peerPolicy)),
     rejectedActions: ownRejections.slice(-turnLimit),
-    ...threadFields };
+    ...threadFields,
+    ...(extraContext ? validatedExtraContext(extraContext) : {}) };
   // ADR-057 D7: when over budget, trim `main` thread-overview summaries first (latestOwnerInput, latestReportSummary, then
   // openingRequest, least-urgent entries first), keeping thread id/title/status/reason/provider intact.
   const trimFirst: Array<() => boolean> = [];
@@ -266,7 +285,8 @@ export interface InstructionLimits {
  */
 export function turnInstruction<R extends ContextRoutine>(state: ContextState, history: ContextHistory, turn: Turn, limits: InstructionLimits,
   routines: readonly R[] = [], actions?: readonly string[],
-  crossBotResourcePolicy: CrossBotResourcePolicy = DEFAULT_CROSS_BOT_RESOURCE_POLICY, coordinator?: CoordinatorContext, hostInstruction?: string) {
+  crossBotResourcePolicy: CrossBotResourcePolicy = DEFAULT_CROSS_BOT_RESOURCE_POLICY, coordinator?: CoordinatorContext, hostInstruction?: string,
+  extraContext?: Readonly<Record<string, Json>>) {
   const role = turnRole(state, turn.botId, turn);
   const basePrompt = systemPrompt(actions, role);
   const modePrompt = autonomyOf(state.team.bots[turn.botId]) === 'observe'
@@ -274,7 +294,7 @@ export function turnInstruction<R extends ContextRoutine>(state: ContextState, h
     : basePrompt;
   const prompt = withHostInstruction(modePrompt, hostInstruction);
   const request = turn.request;
-  const context = turnContext(state, history, turn, limits.turnLimit, limits.contextMaxBytes, routines, limits.handoff, crossBotResourcePolicy, coordinator);
+  const context = turnContext(state, history, turn, limits.turnLimit, limits.contextMaxBytes, routines, limits.handoff, crossBotResourcePolicy, coordinator, extraContext);
   return { context, instruction: `${prompt}\n\nRequest:\n${request}\n\nContextPack:\n${JSON.stringify(context)}` };
 }
 /**
@@ -354,7 +374,7 @@ export function botTurnInstruction<R extends ContextRoutine>(state: ContextState
   routines: readonly R[] = [], injected?: readonly ContextTurn[], actions?: readonly string[],
   injectedBackground?: readonly ContextTurn[],
   crossBotResourcePolicy: CrossBotResourcePolicy = DEFAULT_CROSS_BOT_RESOURCE_POLICY, coordinator?: CoordinatorContext,
-  sessionMode?: 'fresh' | 'resume', hostInstruction?: string) {
+  sessionMode?: 'fresh' | 'resume', hostInstruction?: string, extraContext?: Readonly<Record<string, Json>>) {
   let history = botHistory(state, turn, injected, injectedBackground);
   if (sessionMode && turn.threadId !== undefined) {
     const previous = Object.values(state.turns).filter(row => row.id !== turn.id && row.threadId === turn.threadId && row.endSeq !== undefined)
@@ -391,7 +411,7 @@ export function botTurnInstruction<R extends ContextRoutine>(state: ContextState
       };
     }
   }
-  return turnInstruction(state, history, turn, limits, routines, actions, crossBotResourcePolicy, coordinator, hostInstruction);
+  return turnInstruction(state, history, turn, limits, routines, actions, crossBotResourcePolicy, coordinator, hostInstruction, extraContext);
 }
 export const DEFAULT_CONTEXT_MAX_BYTES = HISTORY_MAX_BYTES;
 export const DEFAULT_CONTEXT_TURN_LIMIT = 12;

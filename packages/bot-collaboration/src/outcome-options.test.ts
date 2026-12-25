@@ -302,3 +302,43 @@ it('#3525: bot-authority main input stays in the autonomous lane behind owner in
   expect(ownerIntent.source).toBe('user');
   expect(ownerIntent.sequence).toBeLessThan(eventIntent.sequence);
 });
+
+it('#3525: contextSections injects plugin-neutral ContextPack data and fails closed on reserved core keys', async () => {
+  bot = open(undefined, undefined, {
+    contextSections: botId => ({ alerts: { botId, count: 2 } }),
+  });
+  const work = await bot.openThread('main', { requestId: 'ctx-sec', title: 'Context' });
+  const turnId = await bot.input('ctx-1', 'Check alerts', { threadId: work });
+  const intent = Object.values(ledger!.snapshot().intents).find(row => row.key === turnId)!;
+  const packJson = String(intent.execution.payload.instruction).split('ContextPack:\n')[1]!;
+  expect(JSON.parse(packJson).alerts).toEqual({ botId: 'main', count: 2 });
+
+  await bot.close(); bot = undefined;
+  bot = open(undefined, undefined, {
+    contextSections: () => ({ roster: [] }),
+  });
+  const badThread = await bot.openThread('main', { requestId: 'ctx-bad', title: 'Bad' });
+  await expect(bot.input('ctx-bad-1', 'Boom', { threadId: badThread })).rejects.toThrow(/collides with a reserved ContextPack field/);
+});
+
+it('#3525: confirmableForBot scopes confirmable_action branches per Bot and supplies deadlines to claimCardRuns', async () => {
+  const customBranch = {
+    action: 'plugin_act',
+    runDeadlineMs: 45_000,
+    draft: { type: 'object', additionalProperties: false, required: ['itemId'], properties: { itemId: { enum: ['item-a'] } } },
+  } as const;
+  let include = true;
+  const started: string[] = [];
+  bot = open({ confirmable: BROWSER }, undefined, {
+    confirmableForBot: (botId, base) => (include && botId === 'main' ? [...base, customBranch] : base),
+    connector: { start: card => { started.push(card.action); } },
+  });
+  const work = await bot.openThread('main', { requestId: 'scoped-1', title: 'Scoped' });
+  const t1 = await bot.input('s1', 'Act', { threadId: work });
+  expect(actionsOf(bot.snapshot().schemas[t1]!)).toEqual(['browser_run', 'plugin_act']);
+
+  include = false;
+  const work2 = await bot.openThread('main', { requestId: 'scoped-2', title: 'Scoped 2' });
+  const t2 = await bot.input('s2', 'Act again', { threadId: work2 });
+  expect(actionsOf(bot.snapshot().schemas[t2]!)).toEqual(['browser_run']);
+});

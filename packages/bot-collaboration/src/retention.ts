@@ -140,6 +140,9 @@ function protection(state: CollaborationState, m: Members, facts: RetentionFacts
       return 'A card of the root is not settled';
     }
   }
+  if (m.turns.some(turn => values(state.pendingCards).some(pending => pending.turnId === turn.id))) {
+    return 'A pending card check of the root is not settled';
+  }
   // A question closed with its thread (D4a) is settled: no answer can arrive.
   if (m.questions.some(id => state.questions[id]!.answer === undefined && !state.questions[id]!.closed)) return 'A question of the root is unanswered';
   const batch = m.batch === undefined ? undefined : state.inputBatches![m.batch]!;

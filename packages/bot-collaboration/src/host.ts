@@ -5,14 +5,14 @@ import { HostExecutionCore, type ExecutionServer, type HostOptions, type Intent,
   type MessageTransaction } from '@byok-sdk/server/execution-core';
 import type { HostJobHandler, Routine } from '@byok-sdk/server/execution-core';
 import { HostLedger, MIN_TOMBSTONE_RETENTION_MS, time, type CompactionResult, type Conclusion } from '@byok-sdk/server/execution-core';
-import { canonical, hash, type ApplicationRows, type LedgerState } from '@byok-sdk/server/execution-core';
+import { canonical, hash, type ApplicationRows, type Json, type LedgerState } from '@byok-sdk/server/execution-core';
 import { archiveSettledSchemas, settledCompactionTargets, settledSchemaTurnIds, unchangedCompaction } from './compaction.js';
-import { stateOf, type Budget, type CollaborationState, type MessageRef, type Thread, type ThreadCleanupIntent, type Turn } from './model.js';
+import { stateOf, type Budget, type CollaborationState, type MessageRef, type PendingCard, type Thread, type ThreadCleanupIntent, type Turn } from './model.js';
 import { newBudget } from './rules/turn.js';
 import { mainThreadId, threadOf, threadStatus, type ThreadRuntimeFacts, type ThreadStatus } from './rules/threads.js';
 import { completeThreadCleanup, readyThreadCleanups } from './rules/thread-actions.js';
 import { threadFacts } from './thread-status.js';
-import { type CheckedOffer, type ContextTurn, type DraftChoices, type OutcomeOffer } from './schema.js';
+import { type CheckedOffer, type ConfirmableSpec, type ContextTurn, type DraftChoices, type OutcomeOffer } from './schema.js';
 import { rootBudgetOverride, rootBudgetPolicy, rootBudgetSpent, type RootBudgetPolicy } from './rules/budget.js';
 import type { IntentCancelResult, TurnCancelResult } from './rules/cancel.js';
 import type { Command, CommandPorts, KeylessCommand } from './rules/commands.js';
@@ -132,9 +132,18 @@ export interface BotOptions {
    * synchronous `validateDraft` runs in the Turn's outcome transaction after the frozen schema check. Its returned
    * reason rejects the action before staging and goes to the Bot's next Turn in the same thread.
    */
-  connector: CardConnector & Pick<OutcomePorts, 'validateDraft'>;
+  connector: CardConnector & Pick<OutcomePorts, 'validateDraft' | 'needsPrepare'> & {
+    /**
+     * Optional asynchronous pre-staging check run outside the ledger transaction for drafts where `needsPrepare` returned
+     * `true`. Returning `{ ok: true }` stages the visible `Card` (and applies standing rules); returning `{ ok: false, reason }`
+     * records a Bot-facing `Rejection` on the Turn's thread without staging a card.
+     */
+    prepareCard?: (card: PendingCard, signal: AbortSignal) => Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>;
+  };
   /** How long `start` may take before the card ends as `start_timeout`. Default 5_000. */
   connectorStartTimeoutMs?: number;
+  /** How long `prepareCard` may take before rejecting with `card_prepare_timeout`. Default 15_000. */
+  cardPrepareTimeoutMs?: number;
   contextMaxBytes?: number;
   contextTurnLimit?: number;
   /**
@@ -221,6 +230,16 @@ export interface BotOptions {
    * Absent: every draft keeps its static enums.
    */
   draftChoices?: (botId: string) => DraftChoices;
+  /**
+   * Optional per-Bot confirmable branch resolver evaluated on Turn freeze and card claim, receiving the Bot id and the
+   * global offer's `confirmable` branches. Validated via `outcomeOffer` fail-closed.
+   */
+  confirmableForBot?: (botId: string, base: readonly ConfirmableSpec[]) => readonly ConfirmableSpec[];
+  /**
+   * Optional plugin-neutral extra top-level JSON sections merged into each frozen Turn's `ContextPack`
+   * (non-reserved keys only; reserved core keys throw fail-closed).
+   */
+  contextSections?: (botId: string) => Readonly<Record<string, Json>> | undefined;
   /**
    * The concurrent task limit of each device (#1229 item 1), as the daemon's `maxConcurrentTasks`. Default 16.
    * The Host leaves one slot free for main-thread work; submitted work is never cancelled to make room.

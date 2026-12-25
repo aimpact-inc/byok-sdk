@@ -633,7 +633,7 @@ describe('WatchService', () => {
   it('has no connection, no branch and no secret in the Worker before connecting', async () => {
     const { watches } = await service();
     expect(watches.facts()).toEqual({ connection: 'none', secrets: { [DATA_SECRET]: 'missing' } });
-    expect(watches.confirmable()).toEqual([]);
+    expect(watches.confirmable('b')).toEqual([]);
     expect(watches.view().connection).toEqual({ state: 'none' });
   });
 
@@ -668,11 +668,11 @@ describe('WatchService', () => {
     await scoped().set(credentialEntry(`source:${DATA_SECRET}`), DATA_KEY);
     await watches.credentialsChanged();
     expect(watches.facts().secrets[DATA_SECRET]).toBe('in_custody');
-    expect(watches.confirmable().map(spec => spec.action)).toContain(CLOUDFLARE_PUT_SECRET);
+    expect(watches.confirmable('b').map(spec => spec.action)).toContain(CLOUDFLARE_PUT_SECRET);
     await watches.putSecret(DATA_SECRET);
     expect(world.workerSecrets.get(DATA_SECRET)).toBe(DATA_KEY);
     expect(watches.facts().secrets[DATA_SECRET]).toBe('in_worker');
-    expect(watches.confirmable().map(spec => spec.action)).not.toContain(CLOUDFLARE_PUT_SECRET);
+    expect(watches.confirmable('b').map(spec => spec.action)).not.toContain(CLOUDFLARE_PUT_SECRET);
     await watches.close();
   });
 
@@ -885,7 +885,7 @@ describe('WatchService', () => {
     await first.watches.close();
     const k8 = fakeK8();
     const { watches } = await service(k8);
-    expect(watches.confirmable().map(spec => spec.action)).toContain(CLOUDFLARE_PUT_SECRET);
+    expect(watches.confirmable('b').map(spec => spec.action)).toContain(CLOUDFLARE_PUT_SECRET);
     // K8 built its offer before bind read the presence; bind asks it to rebuild.
     expect(k8.offers).toBeGreaterThan(0);
     await watches.close();
@@ -1282,6 +1282,179 @@ describe('WatchService', () => {
     await watches.refresh();
     expect(watches.view().connection).toMatchObject({ state: 'connected', generation: 2, url: verifiedUrl });
     await watches.close();
+  });
+
+  it('scopes contextSection(botId) and confirmable(botId) strictly to enabled Bots and their own live watch IDs', async () => {
+    const otherId = 'b'.repeat(64);
+    const k8 = fakeK8();
+    k8.enabledBots = () => ['b', 'other'];
+    const { watches } = await connected(k8, [
+      { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 },
+      { id: otherId, botId: 'other', version: 1, config: { ...CONFIG, title: 'Other Bot watch' }, state: 'active', createdAt: 2 },
+    ]);
+
+    expect(watches.contextSection('disabled')).toBeUndefined();
+    expect(watches.confirmable('disabled')).toEqual([]);
+
+    const bContext = watches.contextSection('b') as { watches: { connection: string; watches: Array<{ id: string }> } };
+    expect(bContext.watches.connection).toBe('connected');
+    expect(bContext.watches.watches.map(item => item.id)).toEqual([WATCH_ID]);
+
+    const otherContext = watches.contextSection('other') as { watches: { watches: Array<{ id: string }> } };
+    expect(otherContext.watches.watches.map(item => item.id)).toEqual([otherId]);
+
+    const bPause = watches.confirmable('b').find(spec => spec.action === 'watch_pause');
+    const otherPause = watches.confirmable('other').find(spec => spec.action === 'watch_pause');
+    expect((bPause?.draft.properties as { watchId?: { enum?: string[] } })?.watchId?.enum).toEqual([WATCH_ID]);
+    expect((otherPause?.draft.properties as { watchId?: { enum?: string[] } })?.watchId?.enum).toEqual([otherId]);
+    await watches.close();
+  });
+
+  it('runs /v1/dry-run in prepareCard for pull-source proposals, persists watch_checks preview on success, and rejects on failure', async () => {
+    const realFetch = world.fetch;
+    let failDryRun = false;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      if (failDryRun && new URL(String(input)).pathname === '/v1/dry-run') {
+        return json({ ok: false, code: 'source_error', message: 'Upstream 503' });
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const { watches } = await connected();
+    expect(watches.needsPrepare('watch_create', { config: CONFIG } as never)).toBe(true);
+    expect(watches.needsPrepare('watch_pause', { watchId: WATCH_ID } as never)).toBe(false);
+
+    const ok = await watches.prepareCard({
+      id: 'prep-ok',
+      botId: 'b',
+      turnId: 't1',
+      threadId: 'main:b',
+      taskId: 'task-1',
+      action: { action: 'watch_create', summary: 'Create EUR/USD watch', draft: { config: CONFIG } as never },
+      createdAt: 1,
+    }, new AbortController().signal);
+    expect(ok).toEqual({ ok: true });
+    expect(watches.watchStore.watchCheckByCard('prep-ok')).toMatchObject({
+      status: 'ready',
+      preview: expect.objectContaining({ value: 1.21, satisfied: true }),
+    });
+    expect(watches.previewCard({
+      id: 'prep-ok',
+      turnId: 't1',
+      action: { action: 'watch_create', summary: 'Create EUR/USD watch', draft: { config: CONFIG } as never },
+      state: 'pending',
+      expiresAt: 100,
+    })).toMatchObject({
+      kind: 'watch',
+      action: 'watch_create',
+      preview: expect.objectContaining({ value: 1.21, satisfied: true }),
+    });
+
+    failDryRun = true;
+    const failed = await watches.prepareCard({
+      id: 'prep-fail',
+      botId: 'b',
+      turnId: 't2',
+      threadId: 'main:b',
+      taskId: 'task-2',
+      action: { action: 'watch_create', summary: 'Create failing watch', draft: { config: CONFIG } as never },
+      createdAt: 2,
+    }, new AbortController().signal);
+    expect(failed).toEqual({ ok: false, reason: 'watch_dry_run_failed:source_error' });
+    expect(watches.watchStore.watchCheckByCard('prep-fail')).toMatchObject({
+      status: 'failed',
+      errorCode: 'source_error',
+    });
+    await watches.close();
+  });
+
+  it('serializes concurrent watch_create cards so BOT_WATCH_MAX = 8 cannot be bypassed', async () => {
+    const existing: Watch[] = Array.from({ length: 7 }, (_, i) => ({
+      id: String(i + 1).repeat(64).slice(0, 64),
+      botId: 'b',
+      version: 1,
+      config: { ...CONFIG, title: `Watch ${i + 1}` },
+      state: 'active',
+      createdAt: i + 1,
+    }));
+    const { watches } = await connected(fakeK8(), existing);
+    const realFetch = world.fetch;
+    let firstPutStarted!: () => void;
+    let releaseFirstPut!: () => void;
+    const waitStarted = new Promise<void>(resolve => { firstPutStarted = resolve; });
+    const holdFirstPut = new Promise<void>(resolve => { releaseFirstPut = resolve; });
+    let holdOnce = true;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      if (holdOnce && init?.method === 'PUT' && new URL(String(input)).pathname.startsWith('/v1/watches/')) {
+        holdOnce = false;
+        firstPutStarted();
+        await holdFirstPut;
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const settled = new Map<string, unknown>();
+    const start = watches.connector({
+      owner: () => ({ botId: 'b', turnId: 't' }),
+      settle: async (id, outcome) => { settled.set(id, outcome); },
+    });
+    const makeCard = (id: string, title: string): CardStart => ({
+      id,
+      action: 'watch_create',
+      draft: { config: { ...CONFIG, title } } as never,
+      deadlineAt: Date.now() + 60_000,
+    });
+    expect(start(makeCard('card-8', 'Watch 8'), new AbortController().signal)).toBe(true);
+    await waitStarted;
+    expect(start(makeCard('card-9', 'Watch 9'), new AbortController().signal)).toBe(true);
+    releaseFirstPut();
+
+    await vi.waitFor(() => expect(settled.size).toBe(2));
+    expect(settled.get('card-8')).toEqual({ result: expect.objectContaining({ watchId: newWatchId('card-8'), state: 'active' }) });
+    expect(settled.get('card-9')).toEqual({ error: expect.stringMatching(/^watch_limit:/) });
+    expect(watches.liveWatches('b')).toHaveLength(8);
+    expect(world.watches.size).toBe(8);
+    await watches.close();
+  });
+
+  it('re-drains stranded local pending hits during refresh() after a transient recover() failure on bind()', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const initial = await connected(fakeK8(), [row]);
+    const binding = (await initial.store.read()) as ConnectedBinding;
+    // Persist an uncommitted hit locally while the Worker inbox stays empty (simulating crash before turn commit).
+    initial.watches.watchStore.recordInboxPage(binding.bindingId, [{
+      generation: 1,
+      seq: 1,
+      watchId: WATCH_ID,
+      version: 1,
+      checkedAt: 1_764_850_000_000,
+      asOf: 1_764_806_400_000,
+      value: 1.21,
+      previous: 1.19,
+    }], { catalog: CATALOG, isBotActive: () => true, now: 1_764_850_000_000 });
+    expect(initial.watches.watchStore.pendingTurnGroups()).toHaveLength(1);
+    await initial.watches.close();
+
+    // Restart with a transient startBotTurn error during bind() recovery, then succeed on refresh().
+    const k8 = fakeK8();
+    const realStart = k8.startBotTurn;
+    let failOnce = true;
+    k8.startBotTurn = async input => {
+      if (failOnce) {
+        failOnce = false;
+        throw new Error('transient_ledger_busy');
+      }
+      return realStart(input);
+    };
+    const restarted = await service(k8);
+    expect(k8.turns).toHaveLength(0);
+    expect(restarted.watches.watchStore.pendingTurnGroups()).toHaveLength(1);
+    expect(restarted.watches.view().lastError?.message).toContain('transient_ledger_busy');
+
+    await restarted.watches.refresh();
+    expect(k8.turns).toHaveLength(1);
+    expect(restarted.watches.watchStore.pendingTurnGroups()).toHaveLength(0);
+    await restarted.watches.close();
   });
 });
 

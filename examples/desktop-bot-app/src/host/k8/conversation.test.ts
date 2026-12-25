@@ -9,7 +9,7 @@ import { createDaemonWithAdapters, type AgentEgressPolicy, type Daemon, type Dae
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
 import { createByokServer, listenLoopback, type ByokServer, type LoopbackListener } from '@byok-sdk/server';
 import type { ExecutionTemplate, Json } from '@byok-sdk/server/execution-core';
-import { createBotPersonaProjection, type AgentMessageInput, type BotRuntimeAccess, type ProviderConfiguration } from '@byok-sdk/bot-collaboration';
+import { createBotPersonaProjection, TeamModeError, type AgentMessageInput, type BotRuntimeAccess, type ProviderConfiguration } from '@byok-sdk/bot-collaboration';
 import { readSqliteFileUnchanged } from '@byok-sdk/core/sqlite-node';
 import { RESIDENT_MEMORY_MAX_BYTES } from '@byok-sdk/protocol/constants';
 import { BridgeError } from '../../bridge/protocol.ts';
@@ -35,8 +35,9 @@ import { TOPIC_STALE_DAYS, TopicService } from '../groups/service.ts';
 import { groupProfile, hashtags, similarParams, topicTitle } from '../groups/view.ts';
 import { lifecycleParams, routineViews } from '../routines/view.ts';
 import { autonomyParams, autonomyView } from '../autonomy/view.ts';
-import { autonomyOf, PROPOSE_RULE_ACTION, retainInLedger, stateOf, wouldDoRows, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
-import { createWatchHitController, WatchPluginStore, watchPromptGuidance } from '@byok-sdk/watch-worker/host';
+import { autonomyOf, PROPOSE_RULE_ACTION, retainInLedger, stateOf, ThreadError, wouldDoRows, type ConfirmableSpec } from '@byok-sdk/bot-collaboration/host-kit';
+import { createWatchHitController, watchBranches, watchContextPack, WatchPluginStore, watchPromptGuidance } from '@byok-sdk/watch-worker/host';
+import { WATCH_CATALOG } from '../../watch/sources.ts';
 import { StandingRulesService } from '../rules/service.ts';
 import { forwardParts } from '../threads/forward.ts';
 import { Conversation, hostOffer, validateConfirmableExtensions, type ConversationWatches } from './conversation.ts';
@@ -2798,15 +2799,16 @@ describe('hostOffer', () => {
   const watches = (connectedNow: boolean): ConversationWatches => ({
     connected: () => connectedNow, confirmable: () => [cfSecretBranch], connector: () => () => false,
   });
-  it('always offers confirmable_action with create_bot, and adds Cloudflare watch branches only while connected (ADR-059 D9, #3021)', () => {
-    const offer = (connectedNow: boolean | undefined) => hostOffer({ timeZones: ['UTC'], ...(connectedNow === undefined ? {} : { watches: watches(connectedNow) }) });
-    for (const off of [offer(undefined), offer(false)]) {
+  it('always offers confirmable_action with create_bot, and adds per-Bot Cloudflare watch branches only when botId is provided while connected (ADR-059 D9/D14, #3021, #3525)', () => {
+    const offer = (connectedNow: boolean | undefined, botId?: string) =>
+      hostOffer({ timeZones: ['UTC'], ...(connectedNow === undefined ? {} : { watches: watches(connectedNow) }) }, botId);
+    for (const off of [offer(undefined), offer(false), offer(true), offer(false, WRITER.id)]) {
       expect(off.actions?.turn).toContain('confirmable_action');
       expect(off.actions?.turn).toEqual(expect.arrayContaining(['message_thread', 'retitle_thread', 'retarget_thread']));
       expect(off.confirmable).toEqual([CREATE_BOT_BRANCH, INSTALL_PLUGIN_BRANCH]);
       expect(off.timeZones).toEqual(['UTC']);
     }
-    const on = offer(true);
+    const on = offer(true, WRITER.id);
     expect(on.actions?.turn).toContain('confirmable_action');
     expect(on.confirmable).toEqual([CREATE_BOT_BRANCH, INSTALL_PLUGIN_BRANCH, cfSecretBranch]);
     expect(on.timeZones).toEqual(['UTC']);
@@ -3200,4 +3202,142 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
     });
     expect(offer.confirmable?.map(spec => spec.action)).toEqual([CREATE_BOT_ACTION, INSTALL_PLUGIN_ACTION, 'example-crm/publish']);
   });
+
+  it('injects per-Bot ContextPack.watches and confirmableForBot, runs pull prepareCard before staging, refreshes guidance, and classifies permanent refusals (#3525)', async () => {
+    const watchAId = 'a'.repeat(64);
+    const watchBId = 'b'.repeat(64);
+    const cfg = {
+      title: 'EUR/USD above 1.2',
+      source: { id: 'fx-rate', params: { base: 'EUR', quote: 'USD' } },
+      condition: { op: 'gt' as const, value: 1.2 },
+      every: 'release' as const,
+      window: 'source' as const,
+      sustain: 1,
+      cooldown: '1d' as const,
+    };
+    const watchStore = new WatchPluginStore(':memory:');
+    watchStore.applyWatchWrite('writer', { watchId: watchAId, version: 1, config: cfg, state: 'active' }, 1);
+    watchStore.applyWatchWrite('reader', { watchId: watchBId, version: 1, config: { ...cfg, title: 'Reader watch' }, state: 'active' }, 2);
+    const enabled = new Set(['writer', 'reader']);
+    let dryRunOk = false;
+    const dryRunCalls: string[] = [];
+
+    const fx = await open(false, {
+      watches: {
+        connected: () => true,
+        confirmable: botId => {
+          if (!enabled.has(botId)) return [];
+          return watchBranches(WATCH_CATALOG, watchStore.liveWatches(botId).map(row => row.id)) as ConfirmableSpec[];
+        },
+        contextSection: botId => {
+          if (!enabled.has(botId)) return undefined;
+          return {
+            watches: watchContextPack(watchStore.watchRows(), botId, {
+              connection: 'connected',
+              bots: [...enabled],
+              catalog: WATCH_CATALOG,
+              secrets: {},
+              hostBranches: [],
+            }) as unknown as Json,
+          };
+        },
+        needsPrepare: action => action === 'watch_create',
+        prepareCard: async pending => {
+          dryRunCalls.push(pending.id);
+          return dryRunOk ? { ok: true } : { ok: false, reason: 'watch_dry_run_failed:source_error' };
+        },
+        connector: () => () => false,
+      },
+    });
+    try {
+      await fx.conversation.saveBot(WRITER);
+      await fx.conversation.saveBot({ ...WRITER, id: 'reader', name: 'Reader' });
+      await fx.conversation.saveBot({ ...WRITER, id: 'plain', name: 'Plain' });
+
+      // 1. Enabled Bot receives ContextPack.watches and ONLY its own watch IDs in confirmable_action on a work thread.
+      const writerThread = await fx.conversation.openThread(WRITER.id, 'watch-w1', 'Watches');
+      const tWriter = await fx.conversation.send('w-1', WRITER.id, writerThread, 'Check watches');
+      const sWriter = await running(fx, tWriter);
+      const writerPack = JSON.parse(String(fx.conversation.bot.core.intent(tWriter)!.execution.payload.instruction).split('\nContextPack:\n')[1]!);
+      expect(writerPack.watches).toMatchObject({ connection: 'connected' });
+      expect((writerPack.watches.watches as Array<{ id: string }>).map(row => row.id)).toEqual([watchAId]);
+      const writerBranches = fx.conversation.bot.snapshot().schemas[tWriter]!.properties!.confirmable_action!.items!.oneOf!;
+      const writerPause = writerBranches.find(branch => branch.properties?.action?.const === 'watch_pause');
+      expect((writerPause?.properties?.draft as { properties?: { watchId?: { enum?: string[] } } })?.properties?.watchId?.enum).toEqual([watchAId]);
+
+      // 2. Pull watch_create failing prepareCard stages zero Card and records watch_dry_run_failed rejection.
+      await sWriter.finish({
+        confirmable_action: [{ action: 'watch_create', summary: 'Create EUR/USD watch', draft: { config: cfg } }],
+      }, true, 'Checking feed.');
+      await ended(fx, tWriter);
+      await vi.waitFor(() => expect(dryRunCalls).toHaveLength(1));
+      expect(Object.values(fx.conversation.bot.snapshot().cards)).toEqual([]);
+      expect(Object.values(fx.conversation.bot.snapshot().pendingCards ?? {})).toEqual([]);
+      expect(fx.conversation.bot.snapshot().rejected).toEqual(expect.arrayContaining([
+        expect.objectContaining({ reason: 'watch_dry_run_failed:source_error' }),
+      ]));
+
+      // 3. Pull watch_create passing prepareCard stages a pending Card.
+      dryRunOk = true;
+      const tWriter2 = await fx.conversation.send('w-2', WRITER.id, writerThread, 'Retry watch');
+      await (await running(fx, tWriter2)).finish({
+        confirmable_action: [{ action: 'watch_create', summary: 'Create EUR/USD watch', draft: { config: cfg } }],
+      }, true, 'Please confirm.');
+      await ended(fx, tWriter2);
+      await vi.waitFor(() => expect(Object.values(fx.conversation.bot.snapshot().cards)).toHaveLength(1));
+      expect(Object.values(fx.conversation.bot.snapshot().pendingCards ?? {})).toEqual([]);
+      expect(Object.values(fx.conversation.bot.snapshot().cards)[0]).toMatchObject({
+        state: 'pending',
+        action: { action: 'watch_create' },
+      });
+
+      // 4. Disabled Bot receives neither ContextPack.watches nor any watch_* branches.
+      const plainThread = await fx.conversation.openThread('plain', 'watch-p1', 'Plain work');
+      const tPlain = await fx.conversation.send('p-1', 'plain', plainThread, 'Hello');
+      await running(fx, tPlain);
+      const plainPack = JSON.parse(String(fx.conversation.bot.core.intent(tPlain)!.execution.payload.instruction).split('\nContextPack:\n')[1]!);
+      expect(plainPack.watches).toBeUndefined();
+      const plainActions = fx.conversation.bot.snapshot().schemas[tPlain]!.properties!.confirmable_action!.items!.oneOf!
+        .map(branch => branch.properties?.action?.const);
+      expect(plainActions.filter(action => typeof action === 'string' && action.startsWith('watch_'))).toEqual([]);
+      await (await running(fx, tPlain)).finish({}, true, 'Hi');
+      await ended(fx, tPlain, 'plain');
+
+      // 5. Updating models dynamically refreshes watchPromptGuidance without restarting Conversation.
+      await fx.conversation.setModels({
+        default: {
+          ...fx.execution,
+          payload: { ...fx.execution.payload, instruction: `${fx.execution.payload.instruction}\n\n${watchPromptGuidance('connected')}` },
+        },
+      });
+      const tRefreshed = await fx.conversation.send('w-3', WRITER.id, mainThreadId(WRITER.id), 'Check guidance');
+      await running(fx, tRefreshed);
+      expect(String(fx.conversation.bot.core.intent(tRefreshed)!.execution.payload.instruction)).toContain(watchPromptGuidance('connected'));
+      await (await running(fx, tRefreshed)).finish({}, true, 'Done');
+      await ended(fx, tRefreshed);
+
+      // 6. ThreadError('thread_not_found') and TeamModeError('bot_suspended') classify as permanent bot_inactive refusals.
+      const classify = (error: unknown) => {
+        if (error instanceof ThreadError && (error.code === 'thread_not_found' || error.code === 'thread_closed')) return 'bot_inactive' as const;
+        if (error instanceof TeamModeError && error.code === 'bot_suspended') return 'bot_inactive' as const;
+        return undefined;
+      };
+      const controller = createWatchHitController({
+        store: watchStore,
+        catalog: WATCH_CATALOG,
+        host: {
+          isBotActive: () => true,
+          startBotTurn: async () => { throw new ThreadError('thread_not_found', 'main:writer'); },
+          classifyPermanentRefusal: classify,
+        },
+      });
+      await controller.ingestPage('b1', [{
+        generation: 1, seq: 1, watchId: watchAId, version: 1, checkedAt: 10, asOf: 10, value: 1.3, previous: 1.1,
+      }]);
+      expect(watchStore.hits(watchAId)[0]).toMatchObject({ disposition: 'bot_inactive', turnCommitted: true });
+      expect(classify(new TeamModeError('bot_suspended', 'suspended'))).toBe('bot_inactive');
+    } finally {
+      watchStore.close();
+    }
+  }, 60_000);
 });

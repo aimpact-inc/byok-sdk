@@ -310,6 +310,7 @@ export function syncCollaborationLedger(
     if (!prior && !turn.conclusion && !mayFreezeTurn(ctx, s, state, turn)) continue;
     const main = isMainThread(state, turn.botId, turn.threadId);
     const providers = main ? ctx.providersFor(s, state, turn.botId, now) : [];
+    const extraContext = ctx.options.contextSections?.(turn.botId);
     materialized = syncTurnInLedger(ctx.ledger, s, rows, turn, {
       now,
       models: modelKeys,
@@ -321,6 +322,8 @@ export function syncCollaborationLedger(
       routines,
       offer: ctx.offer(),
       draftChoices: ctx.options.draftChoices,
+      ...(ctx.options.confirmableForBot ? { confirmableForBot: ctx.options.confirmableForBot } : {}),
+      ...(extraContext ? { extraContext } : {}),
       anotherAccount: failed => main ? coordinatorAccounts(state, failed.botId, models, runtime, now).length > 0
         : failed.provider !== undefined && boundProvider(failed.botId, failed.provider) !== undefined,
       rootBudget: ctx.rootBudget(),

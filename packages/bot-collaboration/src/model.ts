@@ -3,7 +3,7 @@ import { emptyTeam, type TeamState } from './team-model.js';
 import { hash, type LedgerState, type Json } from '@byok-sdk/server/execution-core';
 import type { ChannelState } from './delivery-routing.js';
 import type { InputBatch, UserInput } from './rules/coalesce.js';
-import { json, turnIntentKey, type AcceptedReply, type ActiveBudgetRun, type Budget, type Card, type Question, type Rejection, type Turn, type TurnFailure } from './rules/turn.js';
+import { json, turnIntentKey, type AcceptedReply, type ActiveBudgetRun, type Budget, type Card, type PendingCard, type Question, type Rejection, type Turn, type TurnFailure } from './rules/turn.js';
 import type { RootBudgetPolicy } from './rules/budget.js';
 import type { CommandRecord } from './rules/commit.js';
 import type { DeviceTopology } from './topology.js';
@@ -17,7 +17,7 @@ import type { ProviderLedger } from './providers.js';
 
 export type { Authority, InputBatch, SealReason, UserInput } from './rules/coalesce.js';
 export { addBatchTurns, addTurn, json } from './rules/turn.js';
-export type { AcceptedReply, ActiveBudgetRun, Budget, Card, CardConfirmer, MessageRef, Question, Rejection, Turn, TurnFailure, TurnFields, TurnSource } from './rules/turn.js';
+export type { AcceptedReply, ActiveBudgetRun, Budget, Card, CardConfirmer, MessageRef, PendingCard, Question, Rejection, Turn, TurnFailure, TurnFields, TurnSource } from './rules/turn.js';
 export type { Thread, ThreadCleanupIntent, ThreadOrigin } from './rules/threads.js';
 
 /** Read the live K4 intent for a K8 Turn, or the original key for a Host intent. */
@@ -77,6 +77,11 @@ export interface CollaborationState extends AutonomyState, ThreadsState {
    * observed action, so an older ledger reads none. They are Host UI history, never part of the Bot's ContextPack or wire.
    */
   wouldDo?: Record<string, WouldDo>;
+  /**
+   * Confirmable action proposals awaiting asynchronous Host pre-staging checks (`connector.prepareCard`).
+   * Appears only when `connector.needsPrepare` defers staging, so older ledgers omit it.
+   */
+  pendingCards?: Record<string, PendingCard>;
   /**
    * Dreaming (#1475), from `dream.ts`: the owner of each dream intent and the last result of each Bot. It appears at the first
    * dream routine, so an older ledger reads none. Never in ContextPack or projections.

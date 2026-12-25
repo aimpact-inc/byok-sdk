@@ -1,6 +1,6 @@
 import { BOT_TURN_OUTCOME_CONTRACT, validateResultOutcome, type AskUserAction, type BotTurnOutcome, type ResultSchema } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { json, type Card, type Json, type Publish, type Question, type Rejection, type Turn } from './turn.js';
+import { json, type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
 import type { RootBudgetPolicy } from './budget.js';
 import { inactive } from './team.js';
 import { autonomyGate, observes, type Autonomy, type AutonomyState } from './autonomy.js';
@@ -22,7 +22,7 @@ export interface OutcomeBot {
 }
 export interface OutcomeState extends ThreadActionState, AutonomyState {
   team: { bots: Readonly<Record<string, OutcomeBot>> };
-  schemas: Record<string, ResultSchema>; cards: Record<string, Card>; questions: Record<string, Question>;
+  schemas: Record<string, ResultSchema>; cards: Record<string, Card>; pendingCards?: Record<string, PendingCard>; questions: Record<string, Question>;
   rejected: Rejection[]; audit: string[]; sequence: number;
 }
 export interface OutcomePorts {
@@ -39,6 +39,11 @@ export interface OutcomePorts {
   deliver?(turn: Turn, key: string, text: string): void;
   /** Return a Bot-facing refusal for a schema-checked Host card draft before it is staged. No I/O. */
   validateDraft?(action: string, draft: Json, botId?: string): string | undefined;
+  /**
+   * Return true when a schema-checked Host card draft requires asynchronous Host pre-staging
+   * verification (`connector.prepareCard`) before becoming a visible `Card`. No I/O.
+   */
+  needsPrepare?(action: string, draft: Json, botId: string): boolean;
   /**
    * ADR-057 D5 / ADR-064 D4, D6: rechecks whether `providerKey` is currently available for `botId`. Absent or `undefined`
    * refuses `open_thread` and `retarget_thread` with `provider_unavailable` (never substitutes another provider); a
@@ -160,6 +165,15 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
       return;
     }
     const id = hash([taskId, 'confirmable_action', index]);
+    if (ports.needsPrepare?.(action.action, draft, turn.botId) === true) {
+      const pending: PendingCard = {
+        id, turnId: turn.id, botId: turn.botId, threadId: turn.threadId, taskId,
+        action: { action: action.action, summary: action.summary, draft },
+        createdAt: ports.now(),
+      };
+      (state.pendingCards ??= {})[id] = pending;
+      return;
+    }
     const card: Card = { id, turnId: turn.id, action: { action: action.action, summary: action.summary, draft },
       state: 'pending', expiresAt: ports.now() + 86_400_000 };
     applyStandingRule(card, turn.botId, ports.matchStandingRule, ports.now());

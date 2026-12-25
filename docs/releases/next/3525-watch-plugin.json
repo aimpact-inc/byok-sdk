@@ -161,11 +161,12 @@
   {
     "id": "watch-worker-contract-and-host-plugin-entries",
     "impact": "additive",
-    "summary": "@byok-sdk/watch-worker adds the neutral ./contract entry (moved from @byok-sdk/protocol/watch), the Node ./host plugin entry (rules, WatchPluginStore over watch.sqlite, and crash-safe createWatchHitController), and the optional WatchInboxReaderOptions.onAck callback (#3525).",
+    "summary": "@byok-sdk/watch-worker adds the neutral ./contract entry (moved from @byok-sdk/protocol/watch), the Node ./host plugin entry (rules, WatchPluginStore over watch.sqlite, and crash-safe createWatchHitController), and the optional WatchInboxReaderOptions.onAck callback; @byok-sdk/bot-collaboration adds plugin-neutral Host seams (BotOptions.contextSections, BotOptions.confirmableForBot, and PendingCard / connector.needsPrepare + prepareCard) (#3525).",
     "migration": "docs/releases/next/3525-watch-plugin.md#price-watch-extracted-into-a-composable-plugin-3525",
     "items": [
       "entry:@byok-sdk/watch-worker/contract",
       "entry:@byok-sdk/watch-worker/host",
+      "export:@byok-sdk/bot-collaboration/host-kit#PendingCard",
       "export:@byok-sdk/watch-worker/contract#BOT_WATCH_MAX",
       "export:@byok-sdk/watch-worker/contract#CLOUDFLARE_FREE_TIER",
       "export:@byok-sdk/watch-worker/contract#WATCH_ACTIONS",

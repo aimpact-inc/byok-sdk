@@ -1,10 +1,10 @@
 import { BOT_TURN_OUTCOME_CONTRACT, BotTurnOutcomeSchemaError, type AgentMemorySelection, type AgentRef, type HostOfferPlainPayload, type ResultSchema, type SessionSelection,
   type TaskOfferSealedPayload, type TaskSealing } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { isOwnerAnswer, json, stampTurnEnded, turnIntentKey, type Budget, type IntentRows, type Publish, type SealedRoutineRef, type Turn, type TurnFailure } from './turn.js';
+import { isOwnerAnswer, json, stampTurnEnded, turnIntentKey, type Budget, type IntentRows, type Json, type Publish, type SealedRoutineRef, type Turn, type TurnFailure } from './turn.js';
 import { releaseRootBudget, reserveRootBudget, rootBudgetExhausted, settleRootBudget, type RootBudgetPolicy } from './budget.js';
 import { CurrentRequestTooLargeError } from './history.js';
-import { outcomeSchema, promptActions, type ContextBot, type ContextRoutine, type ContextState, type CheckedOffer, type DraftChoices, type ProviderSummary } from './schema.js';
+import { outcomeOffer, outcomeSchema, promptActions, type ConfirmableSpec, type ContextBot, type ContextRoutine, type ContextState, type CheckedOffer, type DraftChoices, type ProviderSummary } from './schema.js';
 import { botTurnInstruction, type BotHistoryState, type ContextTurn, type InstructionLimits } from './context.js';
 import { inactive } from './team.js';
 import { isAutonomous } from './priority.js';
@@ -149,6 +149,16 @@ export interface SyncOptions<R extends ContextRoutine> {
    * Synchronous; a throw or a bad value fails the sync. Absent: each draft keeps its static enums.
    */
   draftChoices?(botId: string): DraftChoices;
+  /**
+   * Policy: optional per-Bot confirmable branch resolver evaluated on Turn freeze (e.g. plugin branches scoped strictly
+   * to an enabled Bot and its own resource IDs). Validated via `outcomeOffer` fail-closed.
+   */
+  confirmableForBot?(botId: string, base: readonly ConfirmableSpec[]): readonly ConfirmableSpec[];
+  /**
+   * Optional plugin-neutral extra top-level JSON sections merged into this Turn's `ContextPack`
+   * (non-reserved keys only; reserved core keys throw fail-closed).
+   */
+  extraContext?: Readonly<Record<string, Json>>;
   /** Capability: the template of a sealed routine version (#953). Absent: refused, the Host keeps no sealed routine, so a sealed Turn fails. */
   sealedTemplate?(routine: SealedRoutineRef): SealedRoutineTemplate | undefined;
   /**
@@ -333,10 +343,17 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
       ...(options.threadOverviewMeta ? { threadMeta: options.threadOverviewMeta } : {}) } : undefined;
   let schema: ResultSchema, frozen: ReturnType<typeof botTurnInstruction>;
   try {
-    schema = outcomeSchema(turn.botId, state, turn, options.models, options.routines, options.offer, options.draftChoices?.(turn.botId), historyTurnIds, providers, options.threadOverviewMeta);
-    frozen = botTurnInstruction(state, turn, options.limits, options.routines, history?.rows, promptActions(schema, options.offer),
+    const effectiveOffer = options.confirmableForBot
+      ? outcomeOffer({
+        ...(options.offer?.actions ? { actions: options.offer.actions } : {}),
+        ...(options.offer?.timeZones ? { timeZones: options.offer.timeZones } : {}),
+        confirmable: options.confirmableForBot(turn.botId, options.offer?.confirmable ?? []),
+      })
+      : options.offer;
+    schema = outcomeSchema(turn.botId, state, turn, options.models, options.routines, effectiveOffer, options.draftChoices?.(turn.botId), historyTurnIds, providers, options.threadOverviewMeta);
+    frozen = botTurnInstruction(state, turn, options.limits, options.routines, history?.rows, promptActions(schema, effectiveOffer),
       history?.background, undefined, coordinator, session?.mode,
-      hostInstructionOf(executionBot.execution));
+      hostInstructionOf(executionBot.execution), options.extraContext);
   } catch (error) {
     if (error instanceof BotTurnOutcomeSchemaError && error.code === 'schema-over-budget') {
       blockTurn(turn, 'schema_over_budget', `Outcome schema over budget: ${error.message}`, publish);
