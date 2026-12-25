@@ -2618,12 +2618,14 @@ describe('WatchService', () => {
     await watches.close();
   });
 
-  it('advances sequence fence and retains upgrade_needed on dry-run template mismatch against overlapping mutation preflight (#502 GK-001)', async () => {
+  it('advances sequence fence and retains upgrade_needed on dry-run template mismatch against overlapping mutation preflight (#502 GK-001, #511 GK-002)', async () => {
     const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
     const k8 = fakeK8();
     const realFetch = world.fetch;
     let holdFirstStatus = false;
-    let failFollowupStatus = false;
+    let armDryRunFollowupBlip = false;
+    let statusCallsAfterArm = 0;
+    let followupBlipped = false;
     let statusEntered!: () => void;
     let releaseStatus!: () => void;
     const entered = new Promise<void>(resolve => { statusEntered = resolve; });
@@ -2639,9 +2641,15 @@ describe('WatchService', () => {
           await gate;
           return staleOk;
         }
-        if (failFollowupStatus) {
-          failFollowupStatus = false;
-          throw new TypeError('transient status blip after dry-run mismatch');
+        if (armDryRunFollowupBlip) {
+          statusCallsAfterArm += 1;
+          // Call 1 is runner.dryRun()'s own /v1/status -> returns mismatched digest -> watch_upgrade_needed!
+          // Call 2 is #dryRun()'s follow-up #refreshStatus() -> throws transient network error!
+          if (statusCallsAfterArm === 2) {
+            armDryRunFollowupBlip = false;
+            followupBlipped = true;
+            throw new TypeError('transient status blip after dry-run mismatch');
+          }
         }
       }
       return realFetch(input, init);
@@ -2657,20 +2665,9 @@ describe('WatchService', () => {
     await entered;
 
     // 2. While preflight is held, Worker digest mismatches and concurrent prepareCard (#dryRun, probeSeq N+1) hits watch_upgrade_needed!
-    // Even if dryRun's follow-up #refreshStatus() hits a transient network error, #templateMismatch + #lastAppliedStatusSeq MUST hold!
+    // Arm the ALREADY-captured wrapper so dryRun's follow-up #refreshStatus() genuinely throws a transient error!
     world.digest = 'e'.repeat(64);
-    let statusCallsDuringDryRun = 0;
-    const wrappedFetch = world.fetch;
-    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
-      const url = new URL(String(input));
-      if (url.pathname === '/v1/status') {
-        statusCallsDuringDryRun += 1;
-        // Call 1 is runner.dryRun()'s own status() -> returns mismatched digest -> watch_upgrade_needed!
-        // Call 2 is #dryRun()'s follow-up #refreshStatus() -> fails transiently!
-        if (statusCallsDuringDryRun === 2) throw new TypeError('transient status blip');
-      }
-      return wrappedFetch(input, init);
-    }) as typeof fetch;
+    armDryRunFollowupBlip = true;
 
     const prepared = await watches.prepareCard(
       {
@@ -2681,6 +2678,7 @@ describe('WatchService', () => {
       new AbortController().signal,
     );
     expect(prepared).toEqual({ ok: false, reason: 'watch_dry_run_failed:watch_upgrade_needed' });
+    expect(followupBlipped).toBe(true);
     expect(watches.facts().connection).toBe('upgrade_needed');
     expect(watches.connected()).toBe(false);
 
@@ -2916,6 +2914,72 @@ describe('WatchService', () => {
       status: 'failed',
       errorCode: 'watch_dry_run_aborted',
     });
+    await watches.close();
+  });
+
+  it('fences remote ack across onPage commit return and readerFetch when Worker advances to gen 2 while startBotTurn is held (#511 GK-001)', async () => {
+    const row: Watch = { id: WATCH_ID, botId: 'b', version: 1, config: CONFIG, state: 'active', createdAt: 1 };
+    const baseK8 = fakeK8();
+    let holdFirstTurn = true;
+    let turnEntered!: () => void;
+    let releaseTurn!: () => void;
+    const entered = new Promise<void>(resolve => { turnEntered = resolve; });
+    const gate = new Promise<void>(resolve => { releaseTurn = resolve; });
+
+    const k8: typeof baseK8 = {
+      ...baseK8,
+      startBotTurn: async input => {
+        if (holdFirstTurn) {
+          holdFirstTurn = false;
+          turnEntered();
+          await gate;
+        }
+        return baseK8.startBotTurn(input);
+      },
+    };
+    const doorbellListeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+    const ringDoorbell = (latestSeq: number) => {
+      for (const fn of doorbellListeners.get('message') ?? []) fn({ data: JSON.stringify({ latestSeq }) });
+    };
+    const store = watchBindingStore(watchBindingFile(root));
+    const watches = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG,
+      custody, cf: () => fakeCf, changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+      openDoorbell: () => ({
+        addEventListener: (type, listener) => {
+          const list = doorbellListeners.get(type) ?? [];
+          list.push(listener as (event: { data?: unknown }) => void);
+          doorbellListeners.set(type, list);
+        },
+        close: () => { doorbellListeners.clear(); },
+      }),
+    });
+    watches.watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: 1, config: row.config, state: 'active' }, 1);
+    await watches.bind(k8);
+    await watches.connect(ACCOUNT);
+
+    // 1. Deliver gen-1 seq=1 hit -> reader starts commit(hits) -> startBotTurn() is HELD in flight!
+    world.hit(1, WATCH_ID, 1);
+    ringDoorbell(1);
+    await entered;
+
+    // 2. While gen-1 startBotTurn() is held, Worker advances to gen 2 with an UNSEEN hit seq=1 and refresh() detects mismatch!
+    world.generation = 2;
+    world.inbox = [];
+    world.hit(1, WATCH_ID, 1);
+    world.events.length = 0;
+    const refreshPromise = watches.refresh();
+    await vi.waitFor(() => expect(watches.facts().connection).toBe('upgrade_needed'));
+
+    // 3. Release gen-1 startBotTurn() -> commit() finishes locally, MUST return ackThrough: 0 & send ZERO POST /v1/inbox/ack to gen 2!
+    releaseTurn();
+    await refreshPromise;
+    await vi.waitFor(() => expect(baseK8.turns).toHaveLength(1));
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(world.events.filter(e => e.startsWith('ack '))).toEqual([]);
+    expect(world.inbox).toHaveLength(1); // Unseen gen-2 hit seq=1 survives untouched!
+    expect(watches.watchStore.hits(WATCH_ID)[0]?.turnCommitted).toBe(true);
+    expect(watches.watchStore.hits(WATCH_ID)[0]?.ackedAt).toBeUndefined();
     await watches.close();
   });
 });

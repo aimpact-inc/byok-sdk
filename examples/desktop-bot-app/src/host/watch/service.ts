@@ -1304,15 +1304,23 @@ export class WatchService {
     let activeInboxProbeSeq = 0;
     const readerFetch: typeof fetch = (input, init) => {
       const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (new URL(rawUrl).pathname === WATCH_ROUTES.inbox) {
+      const pathname = new URL(rawUrl).pathname;
+      if (pathname === WATCH_ROUTES.inbox) {
         activeInboxProbeSeq = ++this.#statusProbeSeq;
+      } else if (pathname === WATCH_ROUTES.ack && !this.#canSendRemoteAck(readerBindingId, readerGeneration)) {
+        // #511 GK-001: fail closed before network dispatch if generation is mismatched or unverified.
+        return Promise.reject(new CloudflareCustodyError(
+          'watch_ack_fenced',
+          `Refused remote ack for binding ${readerBindingId} generation ${readerGeneration}: generation is unverified or mismatched`,
+        ));
       }
       return baseFetch(input, init);
     };
     const reader = createWatchInboxReader({
       ...this.#readerBase(binding),
       fetch: readerFetch,
-      // D6 & F1/F2: wait for any in-flight config write, persist unseen hits + commit eligible Bot turn(s), and ack ONLY contiguous committed seqs.
+      // D6 & F1/F2: wait for any in-flight config write, persist unseen hits + commit eligible Bot turn(s), and ack ONLY contiguous committed seqs
+      // when the remote Worker's (bindingId, generation) is still verified (#511 GK-001).
       commit: async hits => {
         await this.#waitForConfigWrites();
         const result = await controller.ingestPage(readerBindingId, hits);
@@ -1320,7 +1328,7 @@ export class WatchService {
           this.#schedulePendingWriteReconcile();
         }
         this.#options.changed();
-        return { ackThrough: result.ackThrough };
+        return { ackThrough: this.#canSendRemoteAck(readerBindingId, readerGeneration) ? result.ackThrough : 0 };
       },
       onAck: through => { controller.markAcked(readerBindingId, readerGeneration, through); this.#options.changed(); },
       openDoorbell: this.#options.openDoorbell ?? platformDoorbell,
@@ -1343,6 +1351,19 @@ export class WatchService {
     this.#reader = reader;
     reader.start();
     void this.#refreshStatus().catch(() => {});
+  }
+
+  /**
+   * Single owning boundary deciding whether a remote `POST /v1/inbox/ack` may be sent for `(expectedBindingId, expectedGeneration)`.
+   * Allows same-generation template-only mismatches (`upgrade_needed` on matching binding+gen) so pre-upgrade draining completes,
+   * and refuses any observed generation mismatch (`#aheadOfRecord`), changed binding, or unverified generation (#511 GK-001).
+   */
+  #canSendRemoteAck(expectedBindingId: string, expectedGeneration: number): boolean {
+    if (this.#closed || this.#aheadOfRecord) return false;
+    const binding = this.#binding;
+    if (binding?.state !== 'connected' || binding.bindingId !== expectedBindingId || binding.generation !== expectedGeneration) return false;
+    const verified = this.#status?.status;
+    return verified !== undefined && verified.bindingId === expectedBindingId && verified.generation === expectedGeneration;
   }
 
   #pendingWritesFor(binding: ConnectedBinding) {
@@ -1578,12 +1599,7 @@ export class WatchService {
     const reader = this.#reader;
     const controller = this.#controller;
     if (!reader || !controller || binding?.state !== 'connected') return;
-    // GK-004: NEVER ack the remote Worker when a generation/binding mismatch was observed (`#aheadOfRecord`) or before
-    // `/v1/status` has verified this exact `(bindingId, generation)` — sending a gen-1 watermark to a gen-2 Worker would
-    // delete unseen gen-2 hits. Same-generation template-only mismatches (`upgrade_needed` on matching binding+gen) remain eligible.
-    if (this.#aheadOfRecord) return;
-    const verified = this.#status?.status;
-    if (!verified || verified.bindingId !== binding.bindingId || verified.generation !== binding.generation) return;
+    if (!this.#canSendRemoteAck(binding.bindingId, binding.generation)) return;
     if (!this.#watchStore.hasUnackedCommittedHits(binding.bindingId, binding.generation)) return;
     const through = controller.contiguousAckThrough(binding.bindingId, binding.generation);
     if (through > 0) await reader.ackThrough(through);
