@@ -273,6 +273,7 @@
 //   ModelClassification -> dist/model-profile-merge.d.ts
 //   ModelFamily -> dist/model-profile-merge.d.ts
 //   ModelProfile -> dist/model-profiles.d.ts
+//   ModelProfileBase -> dist/model-profile-merge.d.ts
 //   ModelProfileOverlay -> dist/model-profile-merge.d.ts
 //   ModelRelativeCost -> dist/model-profile-merge.d.ts
 //   ModelRelativeSpeed -> dist/model-profile-merge.d.ts
@@ -490,6 +491,7 @@
 //   isSealedTaskPlainOutput -> dist/sealed-payload.d.ts
 //   isServerToDaemonType -> dist/envelope.d.ts
 //   mergeModelProfile -> dist/model-profiles.d.ts
+//   mergeModelProfileBase -> dist/model-profile-merge.d.ts
 //   nextRoutineOccurrence -> dist/routine-schedule.d.ts
 //   offerSelectionViolation -> dist/messages-task-offer.d.ts
 //   pairDeviceDigest -> dist/pair-device-digest.d.ts
@@ -2920,8 +2922,8 @@ export { E2EE_MEMBER_CHAIN_APPEND_MAX_ENTRIES, E2EE_MEMBER_CHAIN_APPEND_OPERATIO
 export type { E2eeClientPairingMac, E2eeKeyPackageAvailablePayload, E2eeMemberChainEntry, E2eeMemberKeyBundle, E2eeScopeKeyPackage, } from './e2ee-member.js';
 export { BOT_TURN_OUTCOME_CONTRACT, BOT_TURN_OUTCOME_LIMITS, PROVIDER_ENUM_MAX, RESOLVE_EVIDENCE_KINDS, BotTurnOutcomeSchemaError, botTurnOutcomeFragments, composeBotTurnOutcomeSchema, unknownSdkResultContract, } from './bot-turn-outcome.js';
 export type { NonEmptyIds, BotTurnOutcomeFragments, AskUserExpiry, AskUserOption, AskUserAction, ConfirmableAction, ProposeRuleAction, RoutineScheduleFields, CreateRoutineAction, UpdateRoutineAction, BotTurnOutcome, ContinueThreadAction, OpenThreadAction, MessageThreadAction, ForwardToThreadAction, ResolveEvidenceKind, ResolveThreadEvidence, ResolveThreadAction, RetitleThreadAction, RetargetThreadAction, ReactAction, } from './bot-turn-outcome.js';
-export { MODEL_FAMILIES, QUOTA_ACCOUNTS, MODEL_TIERS, MODEL_CAPABILITIES, MODEL_RELATIVE_SPEEDS, MODEL_RELATIVE_COSTS, } from './model-profile-merge.js';
-export type { ModelFamily, QuotaAccount, ModelTier, ModelCapability, ModelRelativeSpeed, ModelRelativeCost, ModelRoute, ProfileFieldSource, SourcedValue, ModelClassification, ModelProfileOverlay, ClassifiedModelProfile, UnclassifiedModelProfile, EffectiveModelProfile, } from './model-profile-merge.js';
+export { MODEL_FAMILIES, QUOTA_ACCOUNTS, MODEL_TIERS, MODEL_CAPABILITIES, MODEL_RELATIVE_SPEEDS, MODEL_RELATIVE_COSTS, mergeModelProfileBase, } from './model-profile-merge.js';
+export type { ModelFamily, QuotaAccount, ModelTier, ModelCapability, ModelRelativeSpeed, ModelRelativeCost, ModelRoute, ModelProfileBase, ProfileFieldSource, SourcedValue, ModelClassification, ModelProfileOverlay, ClassifiedModelProfile, UnclassifiedModelProfile, EffectiveModelProfile, } from './model-profile-merge.js';
 export { LOGICAL_MODEL_IDS, MODEL_PROFILES, isLogicalModelId, mergeModelProfile, } from './model-profiles.js';
 export type { LogicalModelId, ModelProfile, } from './model-profiles.js';
 export { REACTION_EMOJI_MAX_BYTES, isReactionEmoji, } from './reaction-emoji.js';
@@ -6444,6 +6446,10 @@ export interface UnclassifiedModelProfile {
     readonly note?: SourcedValue<string>;
 }
 export type EffectiveModelProfile = ClassifiedModelProfile | UnclassifiedModelProfile;
+export interface ModelProfileBase extends ModelClassification {
+    readonly routes?: readonly ModelRoute[];
+}
+export declare function mergeModelProfileBase(base: ModelProfileBase | undefined, logicalModelId: string | undefined, overlay?: ModelProfileOverlay): EffectiveModelProfile;
 // ==== @byok-sdk/protocol dist/model-profiles.d.ts ====
 import { type EffectiveModelProfile, type ModelCapability, type ModelFamily, type ModelProfileOverlay, type ModelRelativeCost, type ModelRelativeSpeed, type ModelRoute, type ModelTier, type QuotaAccount } from './model-profile-merge.js';
 export declare const LOGICAL_MODEL_IDS: readonly ["opus", "sonnet", "agy-opus", "fable", "haiku", "carbon", "neon", "helium", "astra", "sol", "luna", "glm-5.3-flash", "glm-5.4", "deepseek-v4.1-flash"];

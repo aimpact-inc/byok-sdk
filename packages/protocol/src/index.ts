@@ -503,6 +503,7 @@ export {
   MODEL_CAPABILITIES,
   MODEL_RELATIVE_SPEEDS,
   MODEL_RELATIVE_COSTS,
+  mergeModelProfileBase,
 } from './model-profile-merge.js';
 export type {
   ModelFamily,
@@ -512,6 +513,7 @@ export type {
   ModelRelativeSpeed,
   ModelRelativeCost,
   ModelRoute,
+  ModelProfileBase,
   ProfileFieldSource,
   SourcedValue,
   ModelClassification,

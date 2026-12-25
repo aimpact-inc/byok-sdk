@@ -1,16 +1,12 @@
 import {
   mergeModelProfile,
-  MODEL_CAPABILITIES,
+  mergeModelProfileBase,
   PROVIDER_ENUM_MAX,
   type AgentRef,
   type EffectiveModelProfile,
-  type ModelCapability,
-  type ModelClassification,
+  type ModelProfileBase,
   type ModelProfileOverlay,
-  type ModelRoute,
-  type ProfileFieldSource,
   type RuntimeCapabilities,
-  type SourcedValue,
   type TaskDeclineCode,
 } from '@byok-sdk/protocol';
 import type { ExecutionTemplate, LedgerState } from '@byok-sdk/server/execution-core';
@@ -26,7 +22,7 @@ import { executorTurn } from './thread-scheduling.js';
 export type BotExecutionTemplate = ExecutionTemplate & {
   readonly logicalModelId?: string;
   /** Optional Host-supplied model profile; bypasses the legacy `@byok-sdk/protocol` built-in catalog when set. */
-  readonly modelProfile?: ModelClassification & { readonly routes?: readonly ModelRoute[] };
+  readonly modelProfile?: ModelProfileBase;
 };
 export interface ProviderSettings {
   readonly coordinator?: string;
@@ -213,54 +209,11 @@ export function threadChoices<P extends { key: string }>(state: CollaborationSta
   return picked ? [picked] : [...providers];
 }
 
-const EMPTY_PROFILE_ROUTES: readonly ModelRoute[] = Object.freeze([]);
-const sourcedField = <T>(value: T, source: ProfileFieldSource): SourcedValue<T> => Object.freeze({ value, source });
-const trimmedText = (value: string | undefined): string | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const t = value.trim();
-  return t.length > 0 ? t : undefined;
-};
-
-function mergeProvidedModelProfile(
-  base: NonNullable<BotExecutionTemplate['modelProfile']>,
-  logicalModelId: string | undefined,
-  overlay: ModelProfileOverlay | undefined,
-): EffectiveModelProfile {
-  const baseSet = new Set<ModelCapability>(base.capabilities);
-  const addSet = new Set<ModelCapability>(overlay?.addCapabilities ?? []);
-  const removeSet = new Set<ModelCapability>(overlay?.removeCapabilities ?? []);
-  const capabilities: SourcedValue<ModelCapability>[] = [];
-  for (const cap of MODEL_CAPABILITIES) {
-    if (removeSet.has(cap)) continue;
-    if (baseSet.has(cap)) capabilities.push(sourcedField(cap, 'sdk'));
-    else if (addSet.has(cap)) capabilities.push(sourcedField(cap, 'user'));
-  }
-  const noteText = trimmedText(overlay?.note);
-  const bestForText = trimmedText(base.bestFor);
-  return Object.freeze({
-    status: 'classified' as const,
-    ...(logicalModelId === undefined ? {} : { logicalModelId }),
-    enabled: overlay?.enabled ?? true,
-    ...(overlay?.priority === undefined ? {} : { priority: overlay.priority }),
-    unavailable: overlay?.unavailable ?? false,
-    ...(noteText === undefined ? {} : { note: sourcedField(noteText, 'user') }),
-    baseSource: 'sdk' as const,
-    ...(base.family === undefined ? {} : { family: sourcedField(base.family, 'sdk') }),
-    ...(base.quotaAccount === undefined ? {} : { quotaAccount: sourcedField(base.quotaAccount, 'sdk') }),
-    routes: base.routes ?? EMPTY_PROFILE_ROUTES,
-    tier: overlay?.tier === undefined ? sourcedField(base.tier, 'sdk') : sourcedField(overlay.tier, 'user'),
-    capabilities: Object.freeze(capabilities),
-    ...(base.relativeSpeed === undefined ? {} : { relativeSpeed: sourcedField(base.relativeSpeed, 'sdk') }),
-    ...(base.relativeCost === undefined ? {} : { relativeCost: sourcedField(base.relativeCost, 'sdk') }),
-    ...(bestForText === undefined ? {} : { bestFor: sourcedField(bestForText, 'sdk') }),
-  });
-}
-
 function profileFor(state: CollaborationState, botId: string | undefined, key: string, template: BotExecutionTemplate) {
   const config = state.providers?.configuration;
   const local = botId === undefined ? undefined : own(config?.bots, botId);
   const overlay: ModelProfileOverlay = { ...own(config?.overlays, key), ...own(local?.overlays, key) };
-  if (template.modelProfile !== undefined) return mergeProvidedModelProfile(template.modelProfile, template.logicalModelId, overlay);
+  if (template.modelProfile !== undefined) return mergeModelProfileBase(template.modelProfile, template.logicalModelId, overlay);
   return mergeModelProfile(template.logicalModelId, overlay);
 }
 

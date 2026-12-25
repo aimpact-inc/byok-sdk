@@ -1624,7 +1624,7 @@ export interface PersonalHost {
 export declare function daemonRuntimeAccess(daemon: Pick<Daemon, 'status' | 'pinReaderSessions' | 'accounts'>, adapters: readonly RuntimeAdapter[], shutdownSignal?: AbortSignal): BotRuntimeAccess;
 export declare function openPersonalHost(options: PersonalHostOptions): Promise<PersonalHost>;
 // ==== @byok-sdk/bot-collaboration dist/providers.d.ts ====
-import { type AgentRef, type EffectiveModelProfile, type ModelClassification, type ModelProfileOverlay, type ModelRoute, type RuntimeCapabilities } from '@byok-sdk/protocol';
+import { type AgentRef, type EffectiveModelProfile, type ModelProfileBase, type ModelProfileOverlay, type RuntimeCapabilities } from '@byok-sdk/protocol';
 import type { ExecutionTemplate, LedgerState } from '@byok-sdk/server/execution-core';
 import { type CollaborationState, type Turn } from './model.js';
 import type { ProviderSummary } from './rules/schema.js';
@@ -1633,9 +1633,7 @@ import { type ThreadProviderFallback } from './rules/threads.js';
 import type { TurnFailure } from './rules/turn.js';
 export type BotExecutionTemplate = ExecutionTemplate & {
     readonly logicalModelId?: string;
-    readonly modelProfile?: ModelClassification & {
-        readonly routes?: readonly ModelRoute[];
-    };
+    readonly modelProfile?: ModelProfileBase;
 };
 export interface ProviderSettings {
     readonly coordinator?: string;
