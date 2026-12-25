@@ -1376,7 +1376,7 @@ dependency.
   unchanged: no usage is lost or counted twice. This is reopened on a Host
   report of own-turn text inside a task's reply, or a Grok wire capture that
   shows own-turn output inside the publication of a completed task turn.
-- Minimum version: 1.0.112, the version OAR 0.158.0 accepts for its native
+- Minimum version: 1.0.112, the version OAR 0.159.1 accepts for its native
   ACP contracts. Grok gates its own turns at 1.0.70, and OAR 0.99's native-turn
   wire evidence is 1.0.77. The 1.0.52 probes recorded elsewhere on this page
   were not repeated on 1.0.112 unless they say so; the runtime contract runs on
