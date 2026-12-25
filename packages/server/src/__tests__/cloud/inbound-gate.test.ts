@@ -14,6 +14,7 @@ import { DAEMON_TO_SERVER_TYPES, UnknownMessageTypeError, createEnvelope, encode
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleInboundEnvelope, terminalReceiptKey } from '../../../../cloud/src/inbound';
 import { decideStoredAttempt } from '../../../../cloud/src/attempt-transition';
+import { parseCanonicalTerminalReceipt } from '../../../../cloud/src/terminal-result';
 import { agentReliabilityKey } from '../../../../cloud/src/offer-identity';
 import { tenantStoresFor, type TenantStores } from '../../../../cloud/src/tenant-stores';
 import { TEST_HARNESSES, TENANT_A, TENANT_B, TEST_AGENT_REF, createHarness, grantAgentHome, offerPayload, type CloudHarness } from './support/harness';
@@ -431,6 +432,53 @@ describe('the inbound gate', () => {
       expect(untouched).toMatchObject({ status: 'claimed' });
       expect(untouched?.terminalAt).toBeUndefined();
     }
+
+    // `applyCommand(settle)` verifies proposed `terminalReceiptBody` matches
+    // `report`, `executor`, and `terminalCause` before writing anything.
+    const consistent = await harness.cloud.enqueueAgentOffer(TENANT_A, deviceId, { payload: offerPayload('settle-consistency') });
+    expect(await handleInboundEnvelope(stores, deviceId, claim(consistent.taskId, deviceId))).toEqual({ outcome: 'accepted' });
+    const failBody = encodeEnvelope(createEnvelope('task.fail', {
+      reason: 'boom',
+      retryable: false,
+      agentRef: TEST_AGENT_REF,
+      executor: EXECUTOR,
+    }, { taskId: consistent.taskId }));
+    const parsedFail = parseCanonicalTerminalReceipt(consistent.taskId, failBody)!;
+    // Report contradicts body (`completed` report paired with `task.fail` body).
+    expect(await harness.stores.tasks.applyCommand(TENANT_A, {
+      taskId: consistent.taskId,
+      type: 'settle',
+      by: deviceId,
+      executor: EXECUTOR.id,
+      report: { kind: 'completed', result: '{"kind":"plain","summary":"fake"}' },
+      terminalReceiptBody: failBody,
+      terminalCause: 'boom',
+      parseTerminalReceipt: parseCanonicalTerminalReceipt,
+    })).toMatchObject({ decision: 'corrupt_receipt', attempt: { status: 'claimed' } });
+    // Executor contradicts body.
+    expect(await harness.stores.tasks.applyCommand(TENANT_A, {
+      taskId: consistent.taskId,
+      type: 'settle',
+      by: deviceId,
+      executor: 'codex',
+      report: parsedFail.report,
+      terminalReceiptBody: failBody,
+      terminalCause: 'boom',
+      parseTerminalReceipt: parseCanonicalTerminalReceipt,
+    })).toMatchObject({ decision: 'corrupt_receipt', attempt: { status: 'claimed' } });
+    // terminalCause contradicts body.
+    expect(await harness.stores.tasks.applyCommand(TENANT_A, {
+      taskId: consistent.taskId,
+      type: 'settle',
+      by: deviceId,
+      executor: EXECUTOR.id,
+      report: parsedFail.report,
+      terminalReceiptBody: failBody,
+      terminalCause: 'different-cause',
+      parseTerminalReceipt: parseCanonicalTerminalReceipt,
+    })).toMatchObject({ decision: 'corrupt_receipt', attempt: { status: 'claimed' } });
+    expect(await harness.stores.receipts.get(TENANT_A, terminalReceiptKey(consistent.taskId))).toBeUndefined();
+    expect(await harness.cloud.readTaskAttempt(TENANT_A, consistent.taskId)).toMatchObject({ status: 'claimed' });
   });
 
   it('records the lifecycle a daemon actually reports', async () => {

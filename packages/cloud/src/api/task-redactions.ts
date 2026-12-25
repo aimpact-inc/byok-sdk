@@ -12,6 +12,7 @@ import {
   type TaskRedactionTaskResult,
 } from '../task-redaction.js';
 import { tenantStoresFor, type CloudRootStores } from '../tenant-stores.js';
+import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 
 interface Dependencies {
   root: CloudRootStores;
@@ -29,7 +30,7 @@ export function createTaskRedactionsApi({ root, controlPlane, options }: Depende
     }
     const taskIds = parseTaskRedactionInput(input);
     const stores = tenantStoresFor(controlPlane(tenant), root);
-    const codec = taskRedactionCodec(options.crypto);
+    const codec = taskRedactionCodec(options.crypto, parseCanonicalTerminalReceipt);
     const tasks: TaskRedactionTaskResult[] = [];
     for (const taskId of taskIds) {
       const attempt = await stores.tasks.get(taskId);

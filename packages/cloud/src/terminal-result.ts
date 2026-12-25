@@ -1,3 +1,4 @@
+import type { AttemptReport } from '@byok-sdk/core';
 import {
   decodeEnvelope,
   encodeEnvelope,
@@ -16,7 +17,7 @@ import {
   readDeclineCode,
   readTaskFailure,
 } from '@byok-sdk/protocol';
-import { attemptReportFromEnvelopeJson, type ParsedTerminalReceipt } from './attempt-report.js';
+import { stableJson, type ParsedTerminalReceipt } from './attempt-report.js';
 import { ByokCloudError } from './errors.js';
 import { assertTaskContentPresent } from './task-redaction.js';
 import type { RequestReceipt } from './stores/ports.js';
@@ -54,6 +55,61 @@ function terminalCauseOfDeviceTerminal(
   return envelope.type === 'task.decline' ? envelope.payload.code : undefined;
 }
 
+function reportFromDeviceTerminal(envelope: DeviceTerminal['envelope']): AttemptReport {
+  switch (envelope.type) {
+    case 'task.complete': {
+      if (envelope.payload.sealed !== undefined) {
+        return {
+          kind: 'completed',
+          result: stableJson({ kind: 'sealed', contentMac: envelope.payload.sealed.contentMac }),
+        };
+      }
+      return {
+        kind: 'completed',
+        result: stableJson({
+          kind: 'plain',
+          summary: envelope.payload.summary,
+          ...(envelope.payload.finalMessage === undefined ? {} : { finalMessage: envelope.payload.finalMessage }),
+          ...(envelope.payload.document === undefined ? {} : { document: envelope.payload.document }),
+        }),
+      };
+    }
+    case 'task.fail': {
+      if (envelope.payload.recovery !== undefined) {
+        return { kind: 'interrupted' };
+      }
+      if (envelope.payload.sealed !== undefined) {
+        return {
+          kind: 'failed',
+          reason: envelope.payload.sealed.contentMac,
+          retryable: envelope.payload.retryable ?? true,
+        };
+      }
+      return {
+        kind: 'failed',
+        reason: envelope.payload.reason,
+        retryable: envelope.payload.retryable ?? true,
+      };
+    }
+    case 'task.decline': {
+      if (envelope.payload.sealed !== undefined) {
+        return {
+          kind: 'declined',
+          reason: envelope.payload.code ?? envelope.payload.sealed.contentMac,
+          retryable: envelope.payload.retryable ?? false,
+        };
+      }
+      return {
+        kind: 'declined',
+        reason: envelope.payload.reason,
+        retryable: envelope.payload.retryable ?? false,
+      };
+    }
+    case 'task.cancelled':
+      return { kind: 'cancelled' };
+  }
+}
+
 /**
  * Authoritative wire-layer validator and parser for stored terminal receipts.
  * Uses `@byok-sdk/protocol`'s `decodeEnvelope` and `encodeEnvelope` so `store`
@@ -78,10 +134,38 @@ export function parseCanonicalTerminalReceipt(
   ) {
     return undefined;
   }
-  const report = attemptReportFromEnvelopeJson(body, taskId);
-  if (report === undefined) return undefined;
-  const terminalCause = terminalCauseOfDeviceTerminal(envelope as DeviceTerminal['envelope']);
-  return terminalCause === undefined ? { report } : { report, terminalCause };
+  const terminal = envelope as DeviceTerminal['envelope'];
+  const report = reportFromDeviceTerminal(terminal);
+  const executor =
+    terminal.type === 'task.decline' ? null : (terminal.payload.executor?.id ?? null);
+  const terminalCause = terminalCauseOfDeviceTerminal(terminal);
+  return terminalCause === undefined
+    ? { report, executor }
+    : { report, executor, terminalCause };
+}
+
+/**
+ * Extracts the kernel `AttemptReport` from a canonical encoded terminal
+ * envelope using `@byok-sdk/protocol`'s `decodeEnvelope`/`encodeEnvelope`.
+ */
+export function attemptReportFromEnvelopeJson(
+  body: string,
+  expectedTaskId?: string,
+): AttemptReport | undefined {
+  let envelope: Envelope;
+  try {
+    envelope = decodeEnvelope(body);
+  } catch {
+    return undefined;
+  }
+  if (
+    !(DEVICE_TERMINAL_TYPES as readonly string[]).includes(envelope.type) ||
+    (expectedTaskId !== undefined && envelope.task_id !== expectedTaskId) ||
+    encodeEnvelope(envelope) !== body
+  ) {
+    return undefined;
+  }
+  return reportFromDeviceTerminal(envelope as DeviceTerminal['envelope']);
 }
 
 /**

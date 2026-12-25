@@ -207,7 +207,7 @@ export function createEnqueuePaths({ root, controlPlane, options, readTaskOffer 
     // projection matches, the first ciphertext stays the offer (§9.2).
     let build = buildEnvelope;
     let offerPayload: Record<string, unknown> = proposed.payload;
-    if (!recorded.created && !(await sameTaskBody(recorded.receipt.body, proposedBody, options.crypto))) {
+    if (!recorded.created && !(await sameTaskBody(recorded.receipt.body, proposedBody, options.crypto, parseCanonicalTerminalReceipt))) {
       const first = isSealedPayload(proposed.type, proposed.payload)
         ? firstSealedPayload(recorded.receipt.body, { deviceId, type: proposed.type, payload: proposed.payload })
         : undefined;
@@ -479,7 +479,7 @@ export function createEnqueuePaths({ root, controlPlane, options, readTaskOffer 
     });
     return async (stores, taskId) => {
       const recorded = await stores.receipts.record({ key: `agent-message-offer:${deviceId}:${taskId}`, body });
-      if (!recorded.created && !(await sameTaskBody(recorded.receipt.body, body, options.crypto))) {
+      if (!recorded.created && !(await sameTaskBody(recorded.receipt.body, body, options.crypto, parseCanonicalTerminalReceipt))) {
         throw new ByokCloudError('agent_content_request_mismatch', `Task ${taskId} already has a different Agent message context.`);
       }
     };

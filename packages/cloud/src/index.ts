@@ -166,7 +166,6 @@ export type { CloudCrypto } from './crypto/port.js';
 // Inbound gate
 export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope } from './inbound.js';
 export {
-  attemptReportFromEnvelopeJson,
   decideStoredAttempt,
   decideStoredRecordStatus,
   terminalReceiptKey,
@@ -188,7 +187,11 @@ export type {
 } from './inbound.js';
 
 // Typed terminal read model (the receipt `readTerminalReceipt` hands back raw)
-export { parseCanonicalTerminalReceipt, projectTerminalResult } from './terminal-result.js';
+export {
+  attemptReportFromEnvelopeJson,
+  parseCanonicalTerminalReceipt,
+  projectTerminalResult,
+} from './terminal-result.js';
 export type { TerminalResult } from './terminal-result.js';
 
 // Tenant facade (layer 2 of §12.6.2)

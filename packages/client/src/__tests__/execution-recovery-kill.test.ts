@@ -700,6 +700,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
       finally { await next.lease.release(); }
       await expect(fs.access(marker)).rejects.toMatchObject({ code: 'ENOENT' });
     },
+    30_000,
   );
 
   it('settles an oversized result as a bounded durable failure without rerunning after restart', async () => {

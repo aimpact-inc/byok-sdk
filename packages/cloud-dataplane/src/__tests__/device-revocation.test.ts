@@ -374,9 +374,11 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
       expect(refusedStatus).toMatchObject({ status: 'claimed' });
       expect(refusedStatus?.terminalAt).toBeUndefined();
 
-      // 2. Unsupported wire version & non-canonical JSON receipts fail closed on
-      //    abandon, recordStatus, and revoke.
-      for (const [taskId, body] of [
+      // 2. Unsupported wire version, non-canonical JSON, and malformed wire-v9
+      //    payloads (`retryable: "false"`, bad UUID, bad executor) fail closed
+      //    WITHOUT passing any per-call parser (both on parser-wired stores and
+      //    on bare default stores with no shadow parser fallback).
+      const badPayloads = [
         [
           'task-bad-version',
           `${JSON.stringify({
@@ -388,32 +390,155 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
           'task-non-canonical',
           ` ${encodeEnvelope(createEnvelope('task.complete', { summary: 'ok', sessionRef: 's', agentRef, executor: { id: 'pi' } }, { taskId: 'task-non-canonical' }))}`,
         ],
-      ] as const) {
+        [
+          'task-string-retryable',
+          `${JSON.stringify({
+            ...createEnvelope('task.fail', { reason: 'boom', retryable: false, agentRef, executor: { id: 'pi' } }, { taskId: 'task-string-retryable' }),
+            payload: { reason: 'boom', retryable: 'false', agentRef, executor: { id: 'pi' } },
+          })}\n`,
+        ],
+        [
+          'task-bad-uuid',
+          `${JSON.stringify({
+            ...createEnvelope('task.complete', { summary: 'ok', sessionRef: 's', agentRef, executor: { id: 'pi' } }, { taskId: 'task-bad-uuid' }),
+            id: 'not-a-uuid',
+          })}\n`,
+        ],
+        [
+          'task-bad-executor',
+          `${JSON.stringify({
+            ...createEnvelope('task.complete', { summary: 'ok', sessionRef: 's', agentRef, executor: { id: 'pi' } }, { taskId: 'task-bad-executor' }),
+            payload: { summary: 'ok', sessionRef: 's', agentRef, executor: { id: '' } },
+          })}\n`,
+        ],
+      ] as const;
+
+      const bareTasks = new PostgresTaskAttemptStore(scope.pool, clock);
+      const bareCancellations = new PostgresTaskCancellationStore(scope.pool, clock);
+      const bareDevices = new PostgresDeviceDirectory(scope.pool, clock);
+
+      for (const [taskId, body] of badPayloads) {
         await tasks.reserveAgentOffer(TENANT_A, { taskId, deviceId: 'guard-device', agentRef });
         await tasks.claim(TENANT_A, { taskId, deviceId: 'guard-device', executor: { id: 'pi' } });
         await scope.pool.query(
           `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at) VALUES ($1, $2, $3, now())`,
           [TENANT_A, terminalReceiptKey(taskId), body],
         );
-        const afterRecordStatus = await tasks.recordStatus(TENANT_A, { taskId, status: 'complete', agentRef });
-        expect(afterRecordStatus).toMatchObject({ status: 'claimed' });
-        expect(afterRecordStatus?.terminalAt).toBeUndefined();
-        const afterAbandon = await cancellations.abandon(TENANT_A, {
-          taskId,
-          cause: 'operator',
-          parseTerminalReceipt: parseCanonicalTerminalReceipt,
-        });
-        expect(afterAbandon).toMatchObject({ status: 'claimed' });
-        expect(afterAbandon?.terminalAt).toBeUndefined();
+        // No per-call parser passed on either wired or bare stores.
+        for (const [tStore, cStore] of [[tasks, cancellations], [bareTasks, bareCancellations]] as const) {
+          const afterRecordStatus = await tStore.recordStatus(TENANT_A, { taskId, status: 'complete', agentRef });
+          expect(afterRecordStatus).toMatchObject({ status: 'claimed' });
+          expect(afterRecordStatus?.terminalAt).toBeUndefined();
+          const afterAbandon = await cStore.abandon(TENANT_A, { taskId, cause: 'operator' });
+          expect(afterAbandon).toMatchObject({ status: 'claimed' });
+          expect(afterAbandon?.terminalAt).toBeUndefined();
+        }
       }
 
-      await devices.revoke(TENANT_A, 'guard-device', { parseTerminalReceipt: parseCanonicalTerminalReceipt });
+      // 3. `settle` rejects mismatched report vs proposed terminalReceiptBody
+      //    without writing any receipt or mutating attempt status.
+      await tasks.reserveAgentOffer(TENANT_A, { taskId: 'task-mismatch-settle', deviceId: 'guard-device', agentRef });
+      await tasks.claim(TENANT_A, { taskId: 'task-mismatch-settle', deviceId: 'guard-device', executor: { id: 'pi' } });
+      const mismatchBody = encodeEnvelope(
+        createEnvelope('task.fail', { reason: 'boom', retryable: false, agentRef, executor: { id: 'pi' } }, { taskId: 'task-mismatch-settle' }),
+      );
+      expect(await tasks.applyCommand(TENANT_A, {
+        taskId: 'task-mismatch-settle',
+        type: 'settle',
+        by: 'guard-device',
+        executor: 'pi',
+        report: { kind: 'completed', result: '{"kind":"plain","summary":"fake"}' },
+        terminalReceiptBody: mismatchBody,
+        terminalCause: 'boom',
+      })).toMatchObject({ decision: 'corrupt_receipt', attempt: { status: 'claimed' } });
+      const mismatchReceipt = await scope.pool.query(
+        'SELECT body FROM device_request_receipts WHERE tenant_id = $1 AND key = $2',
+        [TENANT_A, terminalReceiptKey('task-mismatch-settle')],
+      );
+      expect(mismatchReceipt.rows).toHaveLength(0);
+
+      // 4. Legacy pre-D1 unclaimed Host-cancelled row (`status='cancelled'`,
+      //    `cancel_requested_at` & `terminal_at` set, `terminal_cause` NULL, no
+      //    receipt): first valid device terminal records receipt and preserves
+      //    `terminal_at`, while conflicting second terminal is refused.
+      const legacyAt = '2026-01-01T00:00:00.000Z';
+      await scope.pool.query(
+        `INSERT INTO task (
+           tenant_id, task_id, device_id, agent_id, agent_profile_revision,
+           status, cancel_requested_at, cancel_reason, terminal_at, archive_after, updated_at
+         )
+         VALUES ($1, 'task-legacy-unclaimed-cancel', 'guard-device', $2, $3,
+                 'cancelled', $4, 'legacy-stop', $4, $4, $4)`,
+        [TENANT_A, agentRef.agentId, agentRef.profileRevision, legacyAt],
+      );
+      const legacyCancelBody = encodeEnvelope(
+        createEnvelope('task.cancelled', { reason: 'device-ack', agentRef }, { taskId: 'task-legacy-unclaimed-cancel' }),
+      );
+      const parsedLegacyCancel = parseCanonicalTerminalReceipt('task-legacy-unclaimed-cancel', legacyCancelBody)!;
+      const legacyCommit = await tasks.applyCommand(TENANT_A, {
+        taskId: 'task-legacy-unclaimed-cancel',
+        type: 'settle',
+        by: 'guard-device',
+        executor: parsedLegacyCancel.executor,
+        report: parsedLegacyCancel.report,
+        terminalReceiptBody: legacyCancelBody,
+        ...(parsedLegacyCancel.terminalCause === undefined ? {} : { terminalCause: parsedLegacyCancel.terminalCause }),
+      });
+      expect(legacyCommit).toMatchObject({
+        decision: 'commit',
+        attempt: { status: 'cancelled', terminalAt: legacyAt },
+      });
+      expect(legacyCommit?.attempt.terminalCause).toBeUndefined();
+      const legacyReceipt = await scope.pool.query<{ body: string }>(
+        'SELECT body FROM device_request_receipts WHERE tenant_id = $1 AND key = $2',
+        [TENANT_A, terminalReceiptKey('task-legacy-unclaimed-cancel')],
+      );
+      expect(legacyReceipt.rows[0]?.body).toBe(legacyCancelBody);
+      const lateDeclineBody = encodeEnvelope(
+        createEnvelope('task.decline', { reason: 'too-late', retryable: false, agentRef }, { taskId: 'task-legacy-unclaimed-cancel' }),
+      );
+      const parsedLateDecline = parseCanonicalTerminalReceipt('task-legacy-unclaimed-cancel', lateDeclineBody)!;
+      expect(await tasks.applyCommand(TENANT_A, {
+        taskId: 'task-legacy-unclaimed-cancel',
+        type: 'settle',
+        by: 'guard-device',
+        executor: parsedLateDecline.executor,
+        report: parsedLateDecline.report,
+        terminalReceiptBody: lateDeclineBody,
+        ...(parsedLateDecline.terminalCause === undefined ? {} : { terminalCause: parsedLateDecline.terminalCause }),
+      })).toMatchObject({ decision: 'refuse', refusal: 'AlreadySettled' });
+
+      // Revoke on bare device directory first against a second device holding
+      // a malformed receipt (proving zero shadow fallback without per-call parser).
+      await bareDevices.register(TENANT_A, {
+        productId: PRODUCT,
+        deviceId: 'bare-device',
+        deviceName: 'bare-device',
+        devicePublicKey: 'bare-device-key',
+        proofKeyId: 'identity',
+        proofKeyEpoch: 0,
+        expectedDeviceDigest: null,
+      });
+      await bareTasks.reserveAgentOffer(TENANT_A, { taskId: 'task-bare-revoke', deviceId: 'bare-device', agentRef });
+      await bareTasks.claim(TENANT_A, { taskId: 'task-bare-revoke', deviceId: 'bare-device', executor: { id: 'pi' } });
+      await scope.pool.query(
+        `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at) VALUES ($1, $2, $3, now())`,
+        [TENANT_A, terminalReceiptKey('task-bare-revoke'), badPayloads[2][1].replace('task-string-retryable', 'task-bare-revoke')],
+      );
+      await bareDevices.revoke(TENANT_A, 'bare-device');
+      const afterBareRevoke = await bareTasks.get(TENANT_A, 'task-bare-revoke');
+      expect(afterBareRevoke).toMatchObject({ status: 'claimed' });
+      expect(afterBareRevoke?.terminalAt).toBeUndefined();
+
+      // Revoke on wired directory (no per-call parser): repairs valid stranded
+      // receipt, fails closed on all 5 malformed receipts.
+      await devices.revoke(TENANT_A, 'guard-device');
       await expect(tasks.get(TENANT_A, 'task-stranded-fail')).resolves.toMatchObject({
         status: 'failed',
         terminalCause: 'boom',
         terminalAt: expect.any(String),
       });
-      for (const taskId of ['task-bad-version', 'task-non-canonical'] as const) {
+      for (const [taskId] of badPayloads) {
         const afterRevoke = await tasks.get(TENANT_A, taskId);
         expect(afterRevoke).toMatchObject({ status: 'claimed' });
         expect(afterRevoke?.terminalAt).toBeUndefined();
@@ -421,5 +546,78 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
     } finally {
       await scope.dispose();
     }
+  });
+});
+
+describe('PostgresTaskAttemptStore receipt conflict & settle validation (unit)', () => {
+  it('re-reads and re-decides without updating task when INSERT ON CONFLICT DO NOTHING RETURNING key yields 0 rows', async () => {
+    const clock = createMutableClock();
+    const agentRef = { agentId: 'agent-1', profileRevision: 'rev-1' } as const;
+    const taskId = 'task-concurrent-receipt';
+    const winningBody = encodeEnvelope(
+      createEnvelope('task.fail', { reason: 'concurrent-winner', retryable: false, agentRef, executor: { id: 'pi' } }, { taskId }),
+    );
+    const losingBody = encodeEnvelope(
+      createEnvelope('task.complete', { summary: 'losing', sessionRef: 's', agentRef, executor: { id: 'pi' } }, { taskId }),
+    );
+    const parsedLosing = parseCanonicalTerminalReceipt(taskId, losingBody)!;
+
+    let receiptSelectCount = 0;
+    const sqlLog: string[] = [];
+    const fakeClient = {
+      async query(sql: string) {
+        sqlLog.push(sql);
+        if (sql.startsWith('SELECT') && sql.includes('FROM task')) {
+          return {
+            rows: [{
+              tenant_id: TENANT_A,
+              task_id: taskId,
+              device_id: 'dev-1',
+              agent_id: agentRef.agentId,
+              agent_profile_revision: agentRef.profileRevision,
+              owner_device_id: 'dev-1',
+              status: 'claimed',
+              terminal_cause: null,
+              cancel_requested_at: null,
+              cancel_reason: null,
+              cancel_message_id: null,
+              claimed_harness_id: 'pi',
+              claimed_runtime_capabilities: null,
+              offered_at: new Date('2026-01-01T00:00:00.000Z'),
+              claimed_at: new Date('2026-01-01T00:00:01.000Z'),
+              first_output_at: null,
+              terminal_at: null,
+              archived_at: null,
+              updated_at: new Date('2026-01-01T00:00:01.000Z'),
+            }],
+          };
+        }
+        if (sql.includes('FROM device_request_receipts')) {
+          receiptSelectCount += 1;
+          // First read sees no receipt; concurrent writer commits winningBody before INSERT.
+          return { rows: receiptSelectCount === 1 ? [] : [{ body: winningBody }] };
+        }
+        if (sql.includes('INSERT INTO device_request_receipts')) {
+          // Concurrent conflict: ON CONFLICT DO NOTHING RETURNING key returns 0 rows.
+          return { rows: [] };
+        }
+        return { rows: [] };
+      },
+      release() {},
+    };
+    const fakePool = { connect: async () => fakeClient } as unknown as ByokPool;
+    const store = new PostgresTaskAttemptStore(fakePool, clock, parseCanonicalTerminalReceipt);
+
+    const outcome = await store.applyCommand(TENANT_A, {
+      taskId,
+      type: 'settle',
+      by: 'dev-1',
+      executor: parsedLosing.executor,
+      report: parsedLosing.report,
+      terminalReceiptBody: losingBody,
+    });
+    expect(outcome).toMatchObject({ decision: 'refuse', refusal: 'AlreadySettled', attempt: { status: 'claimed' } });
+    expect(receiptSelectCount).toBe(2);
+    expect(sqlLog.some((sql) => sql.includes('UPDATE task'))).toBe(false);
   });
 });

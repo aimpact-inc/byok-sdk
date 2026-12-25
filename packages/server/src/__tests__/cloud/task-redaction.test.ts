@@ -23,10 +23,11 @@ import {
   type TaskRedactionStoreInput,
 } from '../../../../cloud/src/task-redaction';
 import { createWebCrypto } from '../../../../cloud/src/auth/web-crypto';
+import { parseCanonicalTerminalReceipt } from '../../../../cloud/src/terminal-result';
 import { TEST_HARNESSES, TENANT_A, TENANT_B, CLOUD_ORIGIN, createDeviceKeys, type PairedDevice } from './support/harness';
 
 const crypto = createWebCrypto();
-const codec = taskRedactionCodec(crypto);
+const codec = taskRedactionCodec(crypto, parseCanonicalTerminalReceipt);
 const AGENT_REF = { agentId: 'redaction-agent', profileRevision: 'profile-v1' };
 const CAPABILITIES = [
   'agent-home-contract',
@@ -261,14 +262,14 @@ describe('task redaction codec', () => {
       bytes: terminalBytes.byteLength,
       type: 'task.complete',
     });
-    await expect(sameTaskBody(legacyTombstone, terminalBody, crypto)).resolves.toBe(true);
+    await expect(sameTaskBody(legacyTombstone, terminalBody, crypto, parseCanonicalTerminalReceipt)).resolves.toBe(true);
     const differentTerminal = encodeEnvelope(createEnvelope('task.complete', {
       agentRef: AGENT_REF,
       sessionRef: 'session-1',
       summary: 'modified',
       executor: CODEX_EXECUTOR,
     }, { taskId: 'task-legacy-tombstone' }));
-    await expect(sameTaskBody(legacyTombstone, differentTerminal, crypto)).resolves.toBe(false);
+    await expect(sameTaskBody(legacyTombstone, differentTerminal, crypto, parseCanonicalTerminalReceipt)).resolves.toBe(false);
   });
 
   it('finds the hash of every BlobRef in a body', () => {

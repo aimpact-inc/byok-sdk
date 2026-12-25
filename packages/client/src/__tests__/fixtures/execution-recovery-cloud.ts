@@ -11,6 +11,7 @@ import {
   createHmacTokenSigner,
   createWebCrypto,
   fullCapabilityDeclaration,
+  parseCanonicalTerminalReceipt,
   tenantId,
   type DeviceDirectory,
   type DeviceRecord,
@@ -55,7 +56,10 @@ async function createFixtureStores() {
       handles.add(this);
       return prepare.call(this, sql);
     };
-    stores = createSqliteEmbeddedStores({ path: config.dbPath }, { clock, crypto });
+    stores = createSqliteEmbeddedStores(
+      { path: config.dbPath },
+      { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt },
+    );
   } finally {
     DatabaseSync.prototype.prepare = prepare;
   }

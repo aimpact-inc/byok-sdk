@@ -16,9 +16,7 @@ import {
   type AttemptReport,
 } from '@byok-sdk/core';
 import {
-  attemptReportFromEnvelopeJson,
   canonicalReportJson,
-  parseTerminalReceiptFallback,
   terminalReceiptKey,
   type ParsedTerminalReceipt,
   type TerminalReceiptParser,
@@ -27,7 +25,6 @@ import { isTaskRedactionTombstone } from './task-redaction.js';
 import type { TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
 
 export {
-  attemptReportFromEnvelopeJson,
   canonicalReportJson,
   terminalReceiptKey,
   type ParsedTerminalReceipt,
@@ -37,10 +34,18 @@ export {
 export interface DecideStoredAttemptOptions {
   readonly installationTerminalCause?: string;
   /**
-   * Authoritative wire-layer validator for stored terminal receipt bodies
-   * (supplied by `cloud.host` so `store` never imports `@byok-sdk/protocol`).
+   * Authoritative wire-layer validator for terminal receipt bodies (supplied by
+   * `cloud.host` so `store` never imports `@byok-sdk/protocol`). Required
+   * whenever a non-tombstone stored receipt or a proposed `settle` body is
+   * validated; omitting it fails closed.
    */
   readonly parseTerminalReceipt?: TerminalReceiptParser;
+  /**
+   * Proposed canonical terminal envelope body for a `settle` command. Verified
+   * through `parseTerminalReceipt` against `command.report`, `command.executor`,
+   * and `installationTerminalCause` before deciding or writing.
+   */
+  readonly proposedTerminalReceiptBody?: string;
   /** SHA-256 digest of the proposed canonical terminal envelope JSON body. */
   readonly terminalBodySha256?: string;
   /** SHA-256 digest of `canonicalReportJson(command.report)`. */
@@ -114,19 +119,18 @@ function reconstructPhase(
         settlement: { by: 'host', executor, reason, closed_by: { report } },
       };
     }
-    if (attempt.status === 'cancel_requested') {
-      return { phase: 'cancelling', executor, reason };
-    }
     if (attempt.terminalCause !== undefined) {
       return {
         phase: 'settled',
         settlement: { by: 'host', executor, reason, closed_by: { retirement: { cause: attempt.terminalCause } } },
       };
     }
-    return {
-      phase: 'settled',
-      settlement: { by: 'host', executor, reason, closed_by: { report: { kind: 'cancelled' } } },
-    };
+    // Both current `cancel_requested` rows and pre-D1 unclaimed Host-cancelled
+    // rows (`status: 'cancelled'`, `terminalCause: undefined`, no receipt) have
+    // no device closing yet: reconstructing `cancelling` preserves the Host
+    // outcome and `terminalAt` while admitting the first valid device terminal
+    // receipt atomically.
+    return { phase: 'cancelling', executor, reason };
   }
 
   if (report !== undefined) {
@@ -280,13 +284,27 @@ export function decideStoredAttempt(
   command: AttemptCommand,
   options?: DecideStoredAttemptOptions,
 ): StoredAttemptDecision {
+  if (command.type === 'settle' && options?.proposedTerminalReceiptBody !== undefined) {
+    const parsedProposed = options.parseTerminalReceipt?.(
+      attempt.taskId,
+      options.proposedTerminalReceiptBody,
+    );
+    if (
+      parsedProposed === undefined ||
+      canonicalReportJson(parsedProposed.report) !== canonicalReportJson(command.report) ||
+      parsedProposed.executor !== command.executor ||
+      parsedProposed.terminalCause !== options.installationTerminalCause
+    ) {
+      return { decision: 'corrupt_receipt' };
+    }
+  }
   if (terminalReceiptBody !== undefined && isTaskRedactionTombstone(terminalReceiptBody)) {
     return decideRedactedAttempt(attempt, terminalReceiptBody, command, options);
   }
   const parsedReceipt =
     terminalReceiptBody === undefined
       ? undefined
-      : (options?.parseTerminalReceipt ?? parseTerminalReceiptFallback)(attempt.taskId, terminalReceiptBody);
+      : options?.parseTerminalReceipt?.(attempt.taskId, terminalReceiptBody);
   if (terminalReceiptBody !== undefined && parsedReceipt === undefined) {
     return { decision: 'corrupt_receipt' };
   }
@@ -370,10 +388,7 @@ export function decideStoredRecordStatus(
   }
   if (terminalReceiptBody !== undefined) {
     if (isTaskRedactionTombstone(terminalReceiptBody)) return { decision: 'noop' };
-    const parsed = (input.parseTerminalReceipt ?? parseTerminalReceiptFallback)(
-      attempt.taskId,
-      terminalReceiptBody,
-    );
+    const parsed = input.parseTerminalReceipt?.(attempt.taskId, terminalReceiptBody);
     if (parsed === undefined) return { decision: 'noop' };
     const phase = reconstructPhase(attempt, parsed.report);
     const expectedStatus = rowStatusForPhase(phase);

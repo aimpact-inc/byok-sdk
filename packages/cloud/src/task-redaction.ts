@@ -12,7 +12,7 @@
  * tombstones only through the {@link TaskRedactionCodec} that cloud passes in.
  */
 import { contentHash, type ContentHash, type TenantId } from '@byok-sdk/core';
-import { attemptReportFromEnvelopeJson, canonicalReportJson } from './attempt-report.js';
+import { canonicalReportJson, type TerminalReceiptParser } from './attempt-report.js';
 import type { CloudCrypto } from './crypto/port.js';
 import { ByokCloudError } from './errors.js';
 
@@ -126,6 +126,7 @@ export async function sameTaskBody(
   stored: string,
   proposed: string,
   crypto: Pick<CloudCrypto, 'sha256'>,
+  parseTerminalReceipt?: TerminalReceiptParser,
 ): Promise<boolean> {
   if (stored === proposed) return true;
   if (!isTaskRedactionTombstone(stored)) return false;
@@ -151,10 +152,14 @@ export async function sameTaskBody(
   if (record.sha256 !== (await crypto.sha256(original))) return false;
   if (record.reportSha256 !== undefined) {
     if (typeof record.reportSha256 !== 'string' || !SHA256.test(record.reportSha256)) return false;
-    const report = attemptReportFromEnvelopeJson(proposed);
-    if (report === undefined) return false;
+    const proposedTaskId = envelopeTaskId(proposed);
+    const parsedTerminal =
+      parseTerminalReceipt !== undefined && proposedTaskId !== undefined
+        ? parseTerminalReceipt(proposedTaskId, proposed)
+        : undefined;
+    if (parsedTerminal === undefined) return false;
     const proposedReportSha256 = await crypto.sha256(
-      new TextEncoder().encode(canonicalReportJson(report)),
+      new TextEncoder().encode(canonicalReportJson(parsedTerminal.report)),
     );
     if (record.reportSha256 !== proposedReportSha256) return false;
   }
@@ -179,16 +184,23 @@ export function parseTaskRedactionInput(input: { readonly taskIds: readonly stri
   return unique;
 }
 
-export function taskRedactionCodec(crypto: Pick<CloudCrypto, 'sha256'>): TaskRedactionCodec {
+export function taskRedactionCodec(
+  crypto: Pick<CloudCrypto, 'sha256'>,
+  parseTerminalReceipt?: TerminalReceiptParser,
+): TaskRedactionCodec {
   return {
     async tombstone(body) {
       const original = new TextEncoder().encode(body);
       const type = envelopeType(body);
-      const report = attemptReportFromEnvelopeJson(body);
+      const taskId = envelopeTaskId(body);
+      const parsedTerminal =
+        parseTerminalReceipt !== undefined && taskId !== undefined
+          ? parseTerminalReceipt(taskId, body)
+          : undefined;
       const reportSha256 =
-        report === undefined
+        parsedTerminal === undefined
           ? undefined
-          : await crypto.sha256(new TextEncoder().encode(canonicalReportJson(report)));
+          : await crypto.sha256(new TextEncoder().encode(canonicalReportJson(parsedTerminal.report)));
       const tombstone = JSON.stringify({
         byokRedacted: 1,
         sha256: await crypto.sha256(original),
@@ -215,6 +227,13 @@ function envelopeType(body: string): string | undefined {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const type = (value as { readonly type?: unknown }).type;
   return typeof type === 'string' && ENVELOPE_TYPE.test(type) ? type : undefined;
+}
+
+function envelopeTaskId(body: string): string | undefined {
+  const value = parseJson(body);
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const taskId = (value as { readonly task_id?: unknown }).task_id;
+  return typeof taskId === 'string' && taskId.length > 0 ? taskId : undefined;
 }
 
 function parseJson(body: string): unknown {

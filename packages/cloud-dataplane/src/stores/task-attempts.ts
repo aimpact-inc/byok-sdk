@@ -386,17 +386,20 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
           WHERE tenant_id = $1 AND key = $2`,
         [tenant, terminalReceiptKey(input.taskId)],
       );
+      const receiptBody = receiptResult.rows[0]?.body;
       const parser = input.parseTerminalReceipt ?? this.#parseTerminalReceipt;
-      const decided = decideStoredAttempt(existing, receiptResult.rows[0]?.body, input, {
+      const decisionOptions = {
         ...(parser === undefined ? {} : { parseTerminalReceipt: parser }),
         ...(input.type === 'settle'
           ? {
+              proposedTerminalReceiptBody: input.terminalReceiptBody,
               ...(input.terminalCause === undefined ? {} : { installationTerminalCause: input.terminalCause }),
               ...(input.terminalBodySha256 === undefined ? {} : { terminalBodySha256: input.terminalBodySha256 }),
               ...(input.reportSha256 === undefined ? {} : { reportSha256: input.reportSha256 }),
             }
           : {}),
-      });
+      };
+      const decided = decideStoredAttempt(existing, receiptBody, input, decisionOptions);
       if (decided.decision === 'corrupt_receipt') {
         await client.query('COMMIT');
         return { decision: 'corrupt_receipt', attempt: existing };
@@ -454,12 +457,43 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
           break;
         }
         case 'settle': {
-          await client.query(
+          const inserted = await client.query<{ readonly key: string }>(
             `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at)
              VALUES ($1, $2, $3, $4)
-             ON CONFLICT (tenant_id, key) DO NOTHING`,
+             ON CONFLICT (tenant_id, key) DO NOTHING
+             RETURNING key`,
             [tenant, terminalReceiptKey(input.taskId), input.terminalReceiptBody, now],
           );
+          let effective = decided;
+          if (receiptBody === undefined && inserted.rows.length === 0) {
+            // A concurrent writer committed a receipt (or tombstone) between our
+            // read and INSERT. Re-read and re-decide under the still-held task
+            // lock before updating the task row.
+            const winning = await client.query<{ readonly body: string }>(
+              `SELECT body FROM device_request_receipts
+                WHERE tenant_id = $1 AND key = $2`,
+              [tenant, terminalReceiptKey(input.taskId)],
+            );
+            const winningBody = winning.rows[0]?.body;
+            if (winningBody === undefined) {
+              await client.query('COMMIT');
+              return { decision: 'corrupt_receipt', attempt: existing };
+            }
+            const redecided = decideStoredAttempt(existing, winningBody, input, decisionOptions);
+            if (redecided.decision === 'corrupt_receipt') {
+              await client.query('COMMIT');
+              return { decision: 'corrupt_receipt', attempt: existing };
+            }
+            if (redecided.decision === 'refuse') {
+              await client.query('COMMIT');
+              return { decision: 'refuse', refusal: redecided.refusal, attempt: existing };
+            }
+            if (redecided.decision === 'replay') {
+              await client.query('COMMIT');
+              return { decision: 'replay', attempt: existing };
+            }
+            effective = redecided;
+          }
           const result = await client.query<TaskRow>(
             `UPDATE task
                 SET status = $3,
@@ -469,7 +503,7 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
                     updated_at = $5
               WHERE tenant_id = $1 AND task_id = $2
             RETURNING ${TASK_SELECT_COLUMNS}`,
-            [tenant, input.taskId, decided.status, decided.terminalCause, now],
+            [tenant, input.taskId, effective.status, effective.terminalCause, now],
           );
           updated = result.rows[0]!;
           break;

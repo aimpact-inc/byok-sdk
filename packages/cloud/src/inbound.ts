@@ -96,7 +96,6 @@ import { agentReliabilityKey } from './offer-identity.js';
 import type { TenantBoundActivity, TenantStores } from './tenant-stores.js';
 import type { TaskAttempt } from './stores/ports.js';
 import {
-  attemptReportFromEnvelopeJson,
   canonicalReportJson,
   terminalReceiptKey,
 } from './attempt-transition.js';
@@ -1087,14 +1086,13 @@ async function recordTerminal(
   contentRemovedTerminal: boolean,
 ): Promise<Refused | undefined> {
   const body = encodeEnvelope(envelope);
-  const report = attemptReportFromEnvelopeJson(body, taskId);
-  if (report === undefined) return refuse('terminal_receipt_not_canonical');
+  const parsed = parseCanonicalTerminalReceipt(taskId, body);
+  if (parsed === undefined) return refuse('terminal_receipt_not_canonical');
+  const { report, executor, terminalCause: cause } = parsed;
   const [terminalBodySha256, reportSha256] = await Promise.all([
     hashOfferBytes(activityEncoder.encode(body)),
     hashOfferBytes(activityEncoder.encode(canonicalReportJson(report))),
   ]);
-  const executor = envelope.type === 'task.decline' ? null : (envelope.payload.executor?.id ?? null);
-  const cause = terminalCauseOf(envelope);
   // The task holds a sealed terminal's blob before any receipt names it,
   // except on a content-removed terminal task whose blobs were already deleted.
   const ciphertextRef = contentRemovedTerminal ? undefined : sealedCiphertextRef(envelope.payload);
@@ -1201,7 +1199,10 @@ async function checkOfferBinding(
     if (attempt.ownerDeviceId === undefined) {
       if (envelope.type === 'task.claim') return refuse(reason);
       const terminal = await stores.receipts.get(terminalReceiptKey(attempt.taskId));
-      if (terminal === undefined || !(await sameTaskBody(terminal.body, encodeEnvelope(envelope), { sha256: hashOfferBytes }))) {
+      if (
+        terminal === undefined ||
+        !(await sameTaskBody(terminal.body, encodeEnvelope(envelope), { sha256: hashOfferBytes }, parseCanonicalTerminalReceipt))
+      ) {
         return refuse(reason);
       }
     }
@@ -1221,13 +1222,15 @@ async function checkOfferBinding(
     return;
   }
   // An unclaimed interruption may name the executor its device admitted. It is
-  // compared against the offer target while the attempt has no claim (`offered`
-  // or unclaimed `cancel_requested`); claimed and settled phases are decided by
-  // `decideAttempt`.
+  // compared against the offer target while the attempt has no claim (`offered`,
+  // unclaimed `cancel_requested`, or a pre-D1 receipt-less unclaimed Host
+  // cancellation); claimed and settled phases are decided by `decideAttempt`.
   const reported = envelope.payload.executor;
   const unclaimedOpen =
     attempt.ownerDeviceId === undefined &&
-    (attempt.status === 'offered' || attempt.status === 'cancel_requested');
+    (attempt.status === 'offered' ||
+      attempt.status === 'cancel_requested' ||
+      (attempt.status === 'cancelled' && attempt.cancellation !== undefined && attempt.terminalCause === undefined));
   return !unclaimedOpen || reported === undefined || offerAllowsExecutor(target, reported)
     ? undefined : refuse('terminal_executor_mismatch');
 }
@@ -1248,12 +1251,4 @@ function storedCiphertextHash(body: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-function terminalCauseOf(
-  envelope: Extract<Envelope, { type: 'task.complete' | 'task.fail' | 'task.decline' | 'task.cancelled' }>,
-): string | undefined {
-  if (envelope.type === 'task.complete') return undefined;
-  if (envelope.payload.sealed === undefined) return envelope.payload.reason;
-  return envelope.type === 'task.decline' ? envelope.payload.code : undefined;
 }

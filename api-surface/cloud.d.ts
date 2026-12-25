@@ -328,7 +328,7 @@
 //   approvalTimelineCursor -> dist/approval-timeline.d.ts
 //   assertCommittedInputImages -> dist/input-images.d.ts
 //   assertTaskAttemptListLimit -> dist/coordination.d.ts
-//   attemptReportFromEnvelopeJson -> dist/attempt-report.d.ts
+//   attemptReportFromEnvelopeJson -> dist/terminal-result.d.ts
 //   authenticateBearer -> dist/auth/bearer.d.ts
 //   authenticateDeviceProof -> dist/auth/device-proof.d.ts
 //   authenticateHostedDeviceAssertion -> dist/auth/device-assertion.d.ts
@@ -1343,19 +1343,20 @@ export declare function retainApprovalObservations(entries: readonly ApprovalObs
 import type { AttemptReport } from '@byok-sdk/core';
 export interface ParsedTerminalReceipt {
     readonly report: AttemptReport;
+    readonly executor: string | null;
     readonly terminalCause?: string;
 }
 export type TerminalReceiptParser = (taskId: string, body: string) => ParsedTerminalReceipt | undefined;
 export declare function terminalReceiptKey(taskId: string): string;
-export declare function attemptReportFromEnvelopeJson(body: string, expectedTaskId?: string): AttemptReport | undefined;
 // ==== @byok-sdk/cloud dist/attempt-transition.d.ts ====
 import { type Attempt, type AttemptCommand, type AttemptRefusal } from '@byok-sdk/core';
-import { attemptReportFromEnvelopeJson, terminalReceiptKey, type ParsedTerminalReceipt, type TerminalReceiptParser } from './attempt-report.js';
+import { terminalReceiptKey, type ParsedTerminalReceipt, type TerminalReceiptParser } from './attempt-report.js';
 import type { TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
-export { attemptReportFromEnvelopeJson, terminalReceiptKey, type ParsedTerminalReceipt, type TerminalReceiptParser };
+export { terminalReceiptKey, type ParsedTerminalReceipt, type TerminalReceiptParser };
 export interface DecideStoredAttemptOptions {
     readonly installationTerminalCause?: string;
     readonly parseTerminalReceipt?: TerminalReceiptParser;
+    readonly proposedTerminalReceiptBody?: string;
     readonly terminalBodySha256?: string;
     readonly reportSha256?: string;
 }
@@ -2272,10 +2273,10 @@ export { DEVICE_IDENTITY_PROOF_KEY_EPOCH, DEVICE_IDENTITY_PROOF_KEY_ID, PAIRING_
 export { createWebCrypto } from './auth/web-crypto.js';
 export type { CloudCrypto } from './crypto/port.js';
 export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope } from './inbound.js';
-export { attemptReportFromEnvelopeJson, decideStoredAttempt, decideStoredRecordStatus, terminalReceiptKey, } from './attempt-transition.js';
+export { decideStoredAttempt, decideStoredRecordStatus, terminalReceiptKey, } from './attempt-transition.js';
 export type { DecideStoredAttemptOptions, ParsedTerminalReceipt, StoredAttemptDecision, StoredRecordStatusDecision, TerminalReceiptParser, } from './attempt-transition.js';
 export type { ByokCloudObserver, InboundCommitted, InboundOutcome, InboundRefusalReason, InboundResult, InboundRefused, } from './inbound.js';
-export { parseCanonicalTerminalReceipt, projectTerminalResult } from './terminal-result.js';
+export { attemptReportFromEnvelopeJson, parseCanonicalTerminalReceipt, projectTerminalResult, } from './terminal-result.js';
 export type { TerminalResult } from './terminal-result.js';
 export { tenantStoresFor } from './tenant-stores.js';
 export type { TenantBoundActivity, TenantBoundApprovalTimeline, TenantBoundBoard, CloudRootStores, TenantBoundBlobs, TenantBoundDedup, TenantBoundDevices, TenantBoundMailbox, TenantBoundObjects, TenantBoundPresence, TenantBoundQuota, TenantBoundRateLimiter, TenantBoundReceipts, TenantBoundTaskAttempts, TenantStores, } from './tenant-stores.js';
@@ -3399,6 +3400,7 @@ export interface CloudRootStores {
 }
 export declare function tenantStoresFor(principal: Principal, root: CloudRootStores): TenantStores;
 // ==== @byok-sdk/cloud dist/terminal-result.d.ts ====
+import type { AttemptReport } from '@byok-sdk/core';
 import { type AgentRef, type BlobRef, type ClaimedExecutor, type Envelope, type TerminalInferenceUsage, type TerminalPreparedObservation, type TerminalAgentHomeProjection, type TerminalAgentHomeMemoryChange, type TerminalResidentMemoryOverLimit, type TaskFailPayload, type TaskFailureReading, type TaskDeclineCodeReading } from '@byok-sdk/protocol';
 import { type ParsedTerminalReceipt } from './attempt-report.js';
 import type { RequestReceipt } from './stores/ports.js';
@@ -3411,6 +3413,7 @@ export interface DeviceTerminal {
     readonly recordedAt: string;
 }
 export declare function parseCanonicalTerminalReceipt(taskId: string, body: string): ParsedTerminalReceipt | undefined;
+export declare function attemptReportFromEnvelopeJson(body: string, expectedTaskId?: string): AttemptReport | undefined;
 export interface TerminalResult {
     readonly taskId: string;
     readonly executor?: ClaimedExecutor;

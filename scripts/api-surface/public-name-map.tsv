@@ -1677,7 +1677,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	approvalTimelineCursor	function	none	-	-	-	remove	-	stage-e-remove: owner-decision-2026-12-24 #3510
 @byok-sdk/cloud	assertCommittedInputImages	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	assertTaskAttemptListLimit	function	store	-	-	-	internal	-	-
-@byok-sdk/cloud	attemptReportFromEnvelopeJson	function	store	-	-	-	internal	-	-
+@byok-sdk/cloud	attemptReportFromEnvelopeJson	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	authenticateBearer	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	authenticateDeviceProof	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	authenticateHostedDeviceAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	salesko	hosted device assertion verifier

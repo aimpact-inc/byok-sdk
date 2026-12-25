@@ -273,16 +273,18 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
       if (existing === undefined) return undefined;
       const receiptBody = readTerminalReceiptBody(db, tenant, input.taskId);
       const parser = input.parseTerminalReceipt ?? this.parseTerminalReceipt;
-      const decided = decideStoredAttempt(existing, receiptBody, input, {
+      const decisionOptions = {
         ...(parser === undefined ? {} : { parseTerminalReceipt: parser }),
         ...(input.type === 'settle'
           ? {
+              proposedTerminalReceiptBody: input.terminalReceiptBody,
               ...(input.terminalCause === undefined ? {} : { installationTerminalCause: input.terminalCause }),
               ...(input.terminalBodySha256 === undefined ? {} : { terminalBodySha256: input.terminalBodySha256 }),
               ...(input.reportSha256 === undefined ? {} : { reportSha256: input.reportSha256 }),
             }
           : {}),
-      });
+      };
+      const decided = decideStoredAttempt(existing, receiptBody, input, decisionOptions);
       if (decided.decision === 'corrupt_receipt') return { decision: 'corrupt_receipt', attempt: existing };
       if (decided.decision === 'refuse') return { decision: 'refuse', refusal: decided.refusal, attempt: existing };
       if (decided.decision === 'replay') return { decision: 'replay', attempt: existing };
@@ -314,17 +316,30 @@ export class SqliteTaskAttemptStore implements TaskAttemptStore {
              WHERE tenant_id = ? AND task_id = ?`,
           ).run(now, tenant, input.taskId);
           break;
-        case 'settle':
-          db.prepare(
+        case 'settle': {
+          const inserted = db.prepare(
             `INSERT INTO request_receipt (tenant_id, key, body, recorded_at) VALUES (?, ?, ?, ?)
              ON CONFLICT (tenant_id, key) DO NOTHING`,
           ).run(tenant, terminalReceiptKey(input.taskId), input.terminalReceiptBody, now);
+          let effective = decided;
+          if (receiptBody === undefined && Number(inserted.changes) === 0) {
+            const winningBody = readTerminalReceiptBody(db, tenant, input.taskId);
+            if (winningBody === undefined) return { decision: 'corrupt_receipt', attempt: existing };
+            const redecided = decideStoredAttempt(existing, winningBody, input, decisionOptions);
+            if (redecided.decision === 'corrupt_receipt') return { decision: 'corrupt_receipt', attempt: existing };
+            if (redecided.decision === 'refuse') {
+              return { decision: 'refuse', refusal: redecided.refusal, attempt: existing };
+            }
+            if (redecided.decision === 'replay') return { decision: 'replay', attempt: existing };
+            effective = redecided;
+          }
           db.prepare(
             `UPDATE task_attempt SET status = ?, terminal_cause = ?, terminal_at = COALESCE(terminal_at, ?),
                archive_after = COALESCE(archive_after, terminal_at, ?), updated_at = ?
              WHERE tenant_id = ? AND task_id = ?`,
-          ).run(decided.status, decided.terminalCause, now, now, now, tenant, input.taskId);
+          ).run(effective.status, effective.terminalCause, now, now, now, tenant, input.taskId);
           break;
+        }
       }
       return { decision: 'commit', attempt: readTask(db, tenant, input.taskId)! };
     });
