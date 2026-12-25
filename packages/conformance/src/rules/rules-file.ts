@@ -11,6 +11,10 @@ const PINS = {
     commit: 'c293858ed4ba20159de57cab0882cadd3b8442c4',
     sha256: '7ae2096bd2ce4ab712ce156200b07825abb8c2a6d0a0491b895dc384569d67f2',
   },
+  'run.json': {
+    commit: '051168eb6774e8efc2295b82abe4c1e90dbdf222',
+    sha256: '3008ec6f2c0c341ee203c60f58db450bd2ac0c9c54c2177e056a9f4df553cb0e',
+  },
 } as const;
 
 /** Reads one rules file. A copy that is not the pinned one, or a new file format, is an error. */

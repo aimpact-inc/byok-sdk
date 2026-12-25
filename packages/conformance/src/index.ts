@@ -65,3 +65,32 @@ export type { E2eeMemberCompositionHandle, E2eeMemberCompositionFactory } from '
 
 export { runAttemptRulesConformance } from './rules/attempt-rules';
 export type { AttemptRulesComposition, AttemptRulesFactory } from './rules/attempt-host';
+
+export { runRunRulesConformance } from './rules/run-rules';
+export type {
+  RunKernelChange,
+  RunKernelDecision,
+  RunRulesComparison,
+  RunRulesKernel,
+  RunSubmitDecision,
+} from './rules/run-rules';
+export { readRunTable } from './rules/run-table';
+export type {
+  RunAttempt,
+  RunConclusion,
+  RunForgetCase,
+  RunHome,
+  RunPhase,
+  RunQueue,
+  RunRecord,
+  RunRefusal,
+  RunRetry,
+  RunRuleCommand,
+  RunState,
+  RunStateRow,
+  RunSubmission,
+  RunSubmissionCase,
+  RunTable,
+  RunTableDecision,
+  RunWritten,
+} from './rules/run-table';
