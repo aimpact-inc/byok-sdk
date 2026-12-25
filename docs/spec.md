@@ -979,24 +979,31 @@ The upgrade must stop all older owners and external SQLite connections before
 starting this owner, with no parallel sibling-lock path. Schema and wire formats
 were unchanged by the owner-lock refactor; see the schema version policy below and the server README.
 
-Schema v6 adds a durable approval timeline. Only newly created databases and
-existing v6 files are supported; versions 1–5 and unknown versions fail closed
-without adoption. There is no migration selector. Preserve an old database and
-explicitly choose a new state path and enrollment; never rewrite version markers
-or delete history to bypass the fence. Required approval columns and composite
-primary key are checked on open; missing authority is an error, not an empty tail.
+Schema v12 performs a fresh empty-DB cutover that replaces persistent activity
+logs and `approval_timeline_tail` with durable per-attempt `HeadApproval` rows
+in `extension_rows` (ADR-0019), bounded in-memory `LiveProgressBuffer` streaming
+(ADR-0018), unified inline `object_manifest.data` blobs (T39), reference-side
+`object_reference.content_type` (T42), and the Step 4 row tables (`runs`,
+`requests`, `queues`, `extension_rows`, `extension_places`, `actions`). Only
+newly created databases and existing v12 files are supported; older and unknown
+versions fail closed without adoption. There is no migration selector. Preserve
+an old database and explicitly choose a new state path and enrollment; never
+rewrite version markers or delete history to bypass the fence. Every required
+table, index, and trigger definition is checked on open; missing or modified
+authority is an error, not an empty state.
 
-SQLite persists the existing `ApprovalTimelineStore` authority with the same
-bounds as every adapter: at most 50 observations and 1 MiB of serialized
-observations, the oldest evicted first and the pending request never. One
-event is at most `MAX_APPROVAL_EVENT_BYTES`. An open timeline does not expire;
-it closes with its task's output and expires ten minutes after that instant
-(#1113 A3). Requests, resolutions, source IDs, revisions and dropped count
-survive reopen. Reopen and exact replay do not renew the deadline. Snapshots,
-statistics, host decisions and the `tasks.events` state seed read this same
-authority, without startup reconstruction or device resend. Expired tails
-remain absent; this is not a durable audit log. Host resolve compares the observed
-source/revision and appends its decision within the same SQLite transaction.
+SQLite persists `HeadApproval` (`TaskApprovalStore` in `extension_rows` under
+`area = 'approvals'`, `key = taskId`) governed by the pure `@byok-sdk/core`
+`decideHeadApproval` / `decideHeadApprovalWithHistory` kernel: at most one
+unresolved approval per active attempt, atomically closed on cancel, settle,
+retire, and abandon. Snapshots, host decisions (`tasks.approve` / `tasks.reject`),
+and `tasks.events` read this same durable authority without startup
+reconstruction or device resend. Live `task.progress` and plaintext
+`task.artifact` frames are held exclusively in process memory by
+`LiveProgressBuffer` (zero SQLite/Postgres writes; bounded per-task and
+process-wide LRU) and never survive process restart; readers resuming across a
+restart or buffer eviction receive a single `{ kind: 'error', reason: 'events_truncated' }`
+marker before continuing from durable state and newly arrived live progress.
 
 Receipts use tenant/key first-write-wins and have no TTL/deletion path; mailbox
 retention cannot remove the delivered/immutable/terminal facts. Receipt columns

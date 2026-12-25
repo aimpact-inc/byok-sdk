@@ -28,6 +28,8 @@ export interface TaskEventSources {
   readFacts(taskId: string): Promise<TaskEventFacts | undefined>;
   /** Bounded in-memory live progress ring buffer (ADR-0018), after `after` when given. */
   readLiveProgress(taskId: string, after?: LiveProgressPosition): Promise<LiveProgressReadResult> | LiveProgressReadResult;
+  /** Process-local live progress generation for initial state cursors before any ring exists (ADR-0018). */
+  readonly liveGeneration?: () => string;
   /** The task's steer refusals with `revision > afterRevision`, ascending, at most `limit`. */
   readSteerRefusals(taskId: string, afterRevision: number, limit: number): Promise<readonly SteerRefusal[]>;
 }
@@ -162,7 +164,7 @@ async function* followTaskEvents(
         if (window === 0) throw new ByokCloudError('task_not_found', `Task ${taskId} was not found for this tenant.`);
         return;
       }
-      position ??= from === 'state' ? await logHead(sources, taskId) : START;
+      position ??= from === 'state' ? await logHead(sources, taskId) : initialPosition(sources);
       const terminal = TERMINAL_STATES.has(facts.state);
       if (!terminal) {
         if (facts.approval !== undefined && facts.approval.revision > position.approval) {
@@ -215,10 +217,20 @@ async function* followTaskEvents(
   }
 }
 
+function initialLog(sources: TaskEventSources): LiveProgressPosition | undefined {
+  const generation = sources.liveGeneration?.();
+  return generation === undefined ? undefined : { generation, revision: 0 };
+}
+
+function initialPosition(sources: TaskEventSources): Position {
+  const log = initialLog(sources);
+  return log === undefined ? START : { ...START, log };
+}
+
 /** `from: 'state'`: nothing of the live progress already buffered. */
 async function logHead(sources: TaskEventSources, taskId: string): Promise<Position> {
   const result = await sources.readLiveProgress(taskId);
-  if (result.status !== 'ok') return START;
+  if (result.status !== 'ok') return initialPosition(sources);
   return { ...START, log: { generation: result.snapshot.generation, revision: result.snapshot.revision } };
 }
 
@@ -237,7 +249,7 @@ async function* readLog(
   fresh: boolean,
 ): AsyncGenerator<{ readonly event: ServerTaskEvent; readonly position: Position }, Position, undefined> {
   let position = start;
-  const result = await sources.readLiveProgress(taskId, position.log);
+  const result = await sources.readLiveProgress(taskId, fresh ? undefined : position.log);
   let snapshot: LiveProgressSnapshot | undefined;
   switch (result.status) {
     case 'empty':
@@ -249,7 +261,7 @@ async function* readLog(
       snapshot = result.snapshot;
       position = withLog(
         position,
-        snapshot === undefined ? undefined : { generation: snapshot.generation, revision: snapshot.floor },
+        snapshot === undefined ? initialLog(sources) : { generation: snapshot.generation, revision: snapshot.floor },
       );
       yield { event: TRUNCATED, position };
       break;
@@ -264,7 +276,7 @@ async function* readLog(
     yield { event: TRUNCATED, position };
   }
   // A fresh read starts at what is retained; an evicted prefix it never saw is not a gap.
-  let revision = position.log?.revision ?? snapshot.floor;
+  let revision = fresh ? snapshot.floor : (position.log?.revision ?? snapshot.floor);
   let read = false;
   for (const logged of snapshot.entries) {
     switch (logged.kind) {
@@ -286,7 +298,9 @@ async function* readLog(
     read = true;
   }
   // An entry that yields nothing (an empty batch) still advances the read.
-  return read || position.log === undefined ? withLog(position, { generation, revision }) : position;
+  return read || fresh || position.log === undefined || position.log.generation !== generation
+    ? withLog(position, { generation, revision })
+    : position;
 }
 
 function withLog(position: Position, log: LiveProgressPosition | undefined, offset = 0): Position {

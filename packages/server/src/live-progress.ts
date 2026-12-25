@@ -85,6 +85,7 @@ export class LiveProgressBuffer {
   readonly #maxTotalBytes: number;
   readonly #maxTasks: number;
   readonly #tasks = new Map<string, TaskRing>();
+  #generation = globalThis.crypto.randomUUID();
   #totalBytes = 0;
 
   constructor(options: LiveProgressBufferOptions = {}) {
@@ -95,6 +96,10 @@ export class LiveProgressBuffer {
       this.#maxTotalBytes,
     );
     this.#maxTasks = Math.max(1, options.maxTasks ?? LIVE_PROGRESS_MAX_TASKS);
+  }
+
+  get generation(): string {
+    return this.#generation;
   }
 
   get totalBytes(): number {
@@ -129,12 +134,19 @@ export class LiveProgressBuffer {
   clear(): void {
     this.#tasks.clear();
     this.#totalBytes = 0;
+    this.#generation = globalThis.crypto.randomUUID();
   }
 
   read(taskId: string, after?: LiveProgressPosition): LiveProgressReadResult {
     const ring = this.#tasks.get(taskId);
     if (after === undefined) {
       if (ring === undefined) return { status: 'empty' };
+      return { status: 'ok', snapshot: this.#snapshot(ring) };
+    }
+    if (after.generation === this.#generation) {
+      if (after.revision > 0) return { status: 'cursor_invalid' };
+      if (ring === undefined) return { status: 'empty' };
+      if (ring.floor > 0) return { status: 'gap', snapshot: this.#snapshot(ring) };
       return { status: 'ok', snapshot: this.#snapshot(ring) };
     }
     if (ring === undefined) {

@@ -408,6 +408,33 @@ describe('ByokServer.tasks.events across a SQLite restart', () => {
     });
   });
 
+  it('emits events_truncated when resuming an initial state cursor across restart without skipping same-instance progress', async () => {
+    await restartable('byok-task-events-initial-cursor-', async ({ instance, post, restart, deviceId }) => {
+      await submitRunning(instance(), post, deviceId, 'initial-live');
+      const before = instance().tasks.events('initial-live')[Symbol.asyncIterator]();
+      const [initialState] = await take(before, 1);
+      await before.return!();
+      expect(initialState!.event).toMatchObject({ kind: 'state', state: 'Running' });
+
+      // Same-instance resume from the initial state cursor delivers subsequent progress without skipping or false truncation.
+      await post(createEnvelope('task.progress', progress(1, 'before restart'), { taskId: 'initial-live' }));
+      const sameInstance = instance().tasks.events('initial-live', { after: initialState!.cursor })[Symbol.asyncIterator]();
+      expect((await take(sameInstance, 1))[0]!.event).toEqual({ kind: 'agent', event: { type: 'progress', text: 'before restart' } });
+      await sameInstance.return!();
+
+      await restart();
+
+      // Cross-restart resume from the pre-restart initial state cursor emits events_truncated, then follows post-restart progress cleanly.
+      const afterRestart = instance().tasks.events('initial-live', { after: initialState!.cursor })[Symbol.asyncIterator]();
+      expect((await take(afterRestart, 1))[0]!.event).toEqual({ kind: 'error', reason: 'events_truncated' });
+      await post(createEnvelope('task.progress', progress(2, 'after restart'), { taskId: 'initial-live' }));
+      expect((await take(afterRestart, 1))[0]!.event).toEqual({ kind: 'agent', event: { type: 'progress', text: 'after restart' } });
+      await post(createEnvelope('task.complete', { executor: TEST_CLAIMED_EXECUTOR, agentRef: AGENT, summary: 'done', sessionRef: 'sess-init' }, { taskId: 'initial-live' }));
+      expect((await take(afterRestart, 1))[0]!.event).toMatchObject({ kind: 'state', state: 'Complete' });
+      expect(await afterRestart.next()).toEqual({ value: undefined, done: true });
+    });
+  });
+
   it('starts with the approval request a device sent after the restart, then its state', async () => {
     await restartable('byok-task-events-seed-', async ({ instance, post, restart, deviceId }) => {
       await submitRunning(instance(), post, deviceId, 'waiting');

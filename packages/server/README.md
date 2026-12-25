@@ -479,20 +479,22 @@ fake timers.
 
 ## SQLite schema version
 
-The current schema is v10 (wire v7). It holds the task, enrollment, receipt,
-wake, approval timeline, activity log and steer refusal authorities. A new
-database and a v10 file open; no older file is upgraded in place. Wire v7
-starts on a new store: export the history you need from the old file, point
-`storage.path` at a new file and pair the devices again. `inspectSqliteStore`
-reports an older file as `new-path-repair`.
+The current schema is v12 (wire v7). It holds the task, enrollment, receipt,
+wake, steer refusal, inline `object_manifest` blob, `HeadApproval`
+(`extension_rows`), and unified row-store (`runs`, `requests`, `queues`,
+`extension_rows`, `extension_places`, `actions`) authorities. A new database and
+a v12 file open; no older file is upgraded in place. Start on a fresh store
+path: export the history you need from the old file, point `storage.path` at a
+new file and pair the devices again. `inspectSqliteStore` reports an older file
+as `new-path-repair`.
 
 The format is decided before anything writes to the file. The store first
 checks the file through `@byok-sdk/core/sqlite-node`'s read-only, immutable
 connection, which takes no lock, writes nothing and creates no journal, WAL or
 SHM file. It refuses an older, newer or foreign file there. A current file
-must hold exactly schema 10's tables, indexes and triggers, each with the
+must hold exactly schema 12's tables, indexes and triggers, each with the
 definition this build creates: a missing or changed object is
-`SQLITE_SCHEMA_INVALID` and nothing is recreated; an object schema 10 does not
+`SQLITE_SCHEMA_INVALID` and nothing is recreated; an object schema 12 does not
 know means a newer build wrote the file, and is `SQLITE_SCHEMA_UNSUPPORTED`.
 Only then does it open the file for writing (exclusive locking and WAL). The
 same check inside the schema transaction stays the authority for a file that
@@ -568,13 +570,14 @@ can crash before this call, and prevent dispatch of a cancelled prepared request
 ## Task event feed
 
 `tasks.events(taskId, { after?, from?, signal? })` follows one task: its state,
-Agent progress, artifacts (inline, or a `blobRef` for `blobs.getDownloadUrl`)
-and approval requests, whose `approvalId` `tasks.approve` and `tasks.reject`
-take. It works for a task `executions.submit` created; `TaskHandle.events()`
-reads the same feed without cursors. The feed holds nothing of its own: it
-reads task state and the approval timeline the way `tasks.get` does, and the
-task's durable activity log, and the stores' task events wake only wakes it
-when something was committed.
+Agent progress, artifacts (inline, or a `blobRef` for `blobs.getDownloadUrl`),
+steer refusals, and approval requests, whose `approvalId` `tasks.approve` and
+`tasks.reject` take. It works for a task `executions.submit` created;
+`TaskHandle.events()` reads the same feed without cursors. The feed holds
+nothing of its own: it reads durable task state, `HeadApproval`
+(`extension_rows`, ADR-0019), and durable steer refusals the way `tasks.get`
+does, together with the bounded in-memory `LiveProgressBuffer` (ADR-0018, zero
+DB writes), and `taskEventsWake` wakes readers whenever any authority updates.
 
 ```ts
 const start = lastCursor === undefined ? { from: 'state' as const } : { after: lastCursor };
@@ -583,26 +586,30 @@ for await (const { cursor, event } of byok.tasks.events(taskId, { ...start, sign
 }
 ```
 
-- Without `after`, a read starts at the task's current state, then all
-  retained activity. With `from: 'state'` it starts at the current state,
-  after the pending `await_approval` request while it awaits approval, then
-  only activity logged from then on. Give `after` or `from`, not both.
+- Without `after`, a read starts at the task's current state, then all live
+  progress currently retained in memory. With `from: 'state'` it starts at the
+  current state, after the pending `await_approval` request while it awaits
+  approval, then only live progress buffered from then on. Give `after` or
+  `from`, not both.
 - State is the current fact, not a replay of transitions: a reader that was
   not reading while the task moved on sees where it is now. Use
   `events.subscribe()` for each transition this instance observed.
-- Each read yields the pending request when it is new, the state when it
-  changed, then the activity log in order. Progress, artifacts and approvals
-  have no protocol-level total order, so do not infer causality from adjacent
-  entries.
-- The feed ends after the terminal state, which comes after the activity
-  logged before it, when `signal` aborts, or on `close()`. A terminal task
-  stays readable while its activity is retained. Read the terminal result with
-  `tasks.get`.
-- A cursor survives a restart over the same SQLite file, including inside a
-  progress batch. Activity dropped before a reader reached it (the log keeps
-  at most 1,000 entries or 4 MiB per task; archive removes it) is replaced by
-  one `{ kind: 'error', reason: 'events_truncated' }` entry, whose cursor
-  resumes at the start of what is retained.
+- Each read yields the pending `HeadApproval` request when it is new, durable
+  steer refusals past the last one yielded, the state when it changed, then
+  in-memory live progress and plaintext artifacts in revision order. Progress,
+  artifacts and approvals have no protocol-level total order, so do not infer
+  causality from adjacent entries.
+- The feed ends after the terminal state, which comes after any live entries
+  buffered before it, when `signal` aborts, or on `close()`. Read durable
+  terminal output with `tasks.get`.
+- Cursors remain valid for durable state, `HeadApproval`, and steer refusals
+  across a restart over the same SQLite file, and inside a live progress batch
+  on the same process. Because `LiveProgressBuffer` is strictly process-local
+  (up to 16 entries / 64 KiB per task, 16 MiB across the process), resuming a
+  cursor after a server restart or buffer eviction emits one
+  `{ kind: 'error', reason: 'events_truncated' }` entry whose cursor stands at
+  the start of what is retained, then continues from durable state and newly
+  buffered live progress.
 - The first `next()` throws, before any entry: a `TypeError` for `after` and
   `from` together, `ByokCloudError` `task_not_found` for an unknown task, and
   `TaskEventsUnavailableError` with `reason: 'cursor_unknown'` for a cursor

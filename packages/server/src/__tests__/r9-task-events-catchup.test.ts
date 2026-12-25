@@ -139,6 +139,9 @@ function sqliteEventSources(stores: SqliteEmbeddedStores, liveProgress: LiveProg
     readLiveProgress(taskId, after) {
       return liveProgress.read(taskId, after);
     },
+    liveGeneration() {
+      return liveProgress.generation;
+    },
     async readSteerRefusals(taskId, afterRevision, limit) {
       const rows = await stores.cloud.steerRefusals.list(TENANT, { taskId, afterRevision, limit });
       return rows.map((row) => ({
@@ -794,6 +797,7 @@ describeSqlite('R9 SQLite task-event cursors, gaps, terminal drain, and catch-up
     const reopenCatchupMs = Number((performance.now() - tReopen).toFixed(2));
     expect(reconnected.map((entry) => entry.event)).toEqual([
       { kind: 'steer_refused', messageId: 'during-disconnect', reason: { reason: 'steer_unsupported' }, at: expect.any(String) },
+      { kind: 'error', reason: 'events_truncated' },
       { kind: 'state', state: 'Complete', at: expect.any(String) },
     ]);
 

@@ -715,6 +715,7 @@ export function createByokServer(opts: CreateByokServerOptions): ByokServer {
   const eventSources: TaskEventSources = {
     readFacts: (taskId) => track(readEventFacts(taskId)),
     readLiveProgress: (taskId, after) => liveProgress.read(taskId, after),
+    liveGeneration: () => liveProgress.generation,
     readSteerRefusals: (taskId, afterRevision, limit) => track(listSteerRefusals(taskId, afterRevision, limit)),
   };
   const eventDeps: TaskEventDeps = { relay, tenant, sources: eventSources, wake: composition.taskEventsWake, shutdown: readShutdown.signal };
