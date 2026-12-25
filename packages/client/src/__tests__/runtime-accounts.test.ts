@@ -13,6 +13,7 @@ import {
   projectClaudeAccountSettings,
   projectCodexAccountConfig,
   resolveUserRuntimeConfigDir,
+  rewriteHookCommand,
   syncAccountUserRules,
 } from '../accounts/account-rules';
 import { formatToml, parseToml, TomlSyntaxError } from '../accounts/toml';
@@ -419,6 +420,21 @@ describe('secondary account user rules (#3561)', () => {
     expect(() => projectClaudeAccountSettings([])).toThrow(AccountRulesSyncError);
     expect(() => projectClaudeAccountSettings({ permissions: 'bad' })).toThrow(AccountRulesSyncError);
     expect(() => projectClaudeAccountSettings({ disableAllHooks: 'yes' })).toThrow(AccountRulesSyncError);
+  });
+
+  it('rewrites primary config-dir references in projected hook commands without corrupting escapes, literals or sibling vars', () => {
+    expect(rewriteHookCommand('sh "$CLAUDE_CONFIG_DIR/hooks/guard.sh"', 'CLAUDE_CONFIG_DIR', '/home/Jane Doe/.claude', 'linux'))
+      .toBe('sh "/home/Jane Doe/.claude/hooks/guard.sh"');
+    expect(rewriteHookCommand('sh $CLAUDE_CONFIG_DIR/scripts/guard.sh', 'CLAUDE_CONFIG_DIR', '/home/Jane Doe/.claude', 'linux'))
+      .toBe("sh '/home/Jane Doe/.claude'/scripts/guard.sh");
+    expect(rewriteHookCommand('sh "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/hooks/guard.sh"', 'CLAUDE_CONFIG_DIR', '/home/u/.claude', 'linux'))
+      .toBe('sh "/home/u/.claude/hooks/guard.sh"');
+    expect(rewriteHookCommand('echo "$CLAUDE_CONFIG_DIR_EXTRA" "\\$CLAUDE_CONFIG_DIR" \'$CLAUDE_CONFIG_DIR\'', 'CLAUDE_CONFIG_DIR', '/home/u/.claude', 'linux'))
+      .toBe('echo "$CLAUDE_CONFIG_DIR_EXTRA" "\\$CLAUDE_CONFIG_DIR" \'$CLAUDE_CONFIG_DIR\'');
+    expect(rewriteHookCommand('"%CLAUDE_CONFIG_DIR%\\hooks\\guard.cmd"', 'CLAUDE_CONFIG_DIR', 'C:\\Users\\Jane Doe\\.claude', 'win32'))
+      .toBe('"C:\\Users\\Jane Doe\\.claude\\hooks\\guard.cmd"');
+    expect(rewriteHookCommand('& "$env:CODEX_HOME\\hooks\\guard.ps1" ${env:CODEX_HOME}\\bin', 'CODEX_HOME', 'C:\\Users\\Jane Doe\\.codex', 'win32'))
+      .toBe('& "C:\\Users\\Jane Doe\\.codex\\hooks\\guard.ps1" "C:\\Users\\Jane Doe\\.codex"\\bin');
   });
 
   it('does not overwrite primary config when user and account dirs are the same path', async () => {

@@ -76,6 +76,187 @@ export interface ResolveUserConfigDirOptions {
   readonly homedir?: () => string;
 }
 
+export interface ProjectAccountRulesOptions {
+  readonly userConfigDir?: string;
+  readonly platform?: NodeJS.Platform;
+}
+
+const POSIX_SAFE_UNQUOTED = /^[A-Za-z0-9_./:@%+=,-]+$/u;
+const IDENT_CHAR = /^[A-Za-z0-9_]$/u;
+
+function formatPosixUnquoted(dir: string): string {
+  return POSIX_SAFE_UNQUOTED.test(dir) ? dir : `'${dir.replaceAll("'", "'\\''")}'`;
+}
+
+function formatPosixDoubleQuoted(dir: string): string {
+  return dir.replace(/[\\"$`]/gu, '\\$&');
+}
+
+function formatWindowsValue(dir: string, inDoubleQuotes: boolean): string {
+  if (inDoubleQuotes) return dir;
+  return /[\s&|<>^%]/u.test(dir) ? `"${dir}"` : dir;
+}
+
+/** Finds the closing `}` of `${VAR}`, `${VAR:-...}`, or `${VAR-...}`, respecting nested `${...}` and quotes. */
+function matchBracedExpansion(src: string, start: number, envVar: string, caseInsensitive: boolean, inDoubleQuotes: boolean): number {
+  const nameStart = start + 2;
+  const candidate = src.slice(nameStart, nameStart + envVar.length);
+  if (caseInsensitive ? candidate.toLowerCase() !== envVar.toLowerCase() : candidate !== envVar) return -1;
+  let pos = nameStart + envVar.length;
+  if (src[pos] === '}') return pos + 1;
+  if (src[pos] === ':' && src[pos + 1] === '-') pos += 2;
+  else if (src[pos] === '-') pos += 1;
+  else return -1;
+  let depth = 1;
+  let quote: "'" | '"' | null = null;
+  while (pos < src.length) {
+    const ch = src[pos]!;
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      pos += 1;
+      continue;
+    }
+    if (ch === '\\' && pos + 1 < src.length) {
+      pos += 2;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') quote = null;
+      pos += 1;
+      continue;
+    }
+    if (ch === '"' || (!inDoubleQuotes && ch === "'")) {
+      quote = ch;
+    } else if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return pos + 1;
+    }
+    pos += 1;
+  }
+  return -1;
+}
+
+/**
+ * Rewrites primary-directory environment references (`$CLAUDE_CONFIG_DIR` /
+ * `$CODEX_HOME`, `${VAR}`, `${VAR:-...}`, and on Windows `%VAR%` / `$env:VAR`)
+ * in a projected hook command to `primaryDir`, so user hook scripts keep
+ * resolving from the primary config folder while the runtime's own env stays
+ * pointed at the secondary account directory.
+ */
+export function rewriteHookCommand(
+  command: string,
+  envVar: 'CLAUDE_CONFIG_DIR' | 'CODEX_HOME',
+  primaryDir: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const isWin = platform === 'win32';
+  const envVarLower = envVar.toLowerCase();
+  const format = (inDoubleQuotes: boolean) =>
+    isWin ? formatWindowsValue(primaryDir, inDoubleQuotes) : (inDoubleQuotes ? formatPosixDoubleQuoted(primaryDir) : formatPosixUnquoted(primaryDir));
+  let out = '';
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < command.length;) {
+    const ch = command[i]!;
+    if (quote === "'") {
+      out += ch;
+      if (ch === "'") quote = null;
+      i += 1;
+      continue;
+    }
+    if (!isWin && ch === '\\' && i + 1 < command.length) {
+      const next = command[i + 1]!;
+      if (quote === null || next === '"' || next === '\\' || next === '$' || next === '`' || next === '\n') {
+        out += ch + next;
+        i += 2;
+        continue;
+      }
+    }
+    if (ch === '"') {
+      quote = quote === '"' ? null : '"';
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "'" && quote === null) {
+      quote = "'";
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (isWin && ch === '%') {
+      const end = i + 1 + envVar.length;
+      if (command[end] === '%' && command.slice(i + 1, end).toLowerCase() === envVarLower) {
+        out += format(quote === '"');
+        i = end + 1;
+        continue;
+      }
+    }
+    if (ch === '$') {
+      if (isWin && command.slice(i + 1, i + 5).toLowerCase() === 'env:') {
+        const end = i + 5 + envVar.length;
+        const next = command[end];
+        if (command.slice(i + 5, end).toLowerCase() === envVarLower && (next === undefined || !IDENT_CHAR.test(next))) {
+          out += format(quote === '"');
+          i = end;
+          continue;
+        }
+      }
+      if (isWin && command.slice(i + 1, i + 6).toLowerCase() === '{env:') {
+        const end = i + 6 + envVar.length;
+        if (command[end] === '}' && command.slice(i + 6, end).toLowerCase() === envVarLower) {
+          out += format(quote === '"');
+          i = end + 1;
+          continue;
+        }
+      }
+      if (command[i + 1] === '{') {
+        const end = matchBracedExpansion(command, i, envVar, isWin, quote === '"');
+        if (end !== -1) {
+          out += format(quote === '"');
+          i = end;
+          continue;
+        }
+      } else {
+        const end = i + 1 + envVar.length;
+        const next = command[end];
+        const slice = command.slice(i + 1, end);
+        const matches = isWin ? slice.toLowerCase() === envVarLower : slice === envVar;
+        if (matches && (next === undefined || !IDENT_CHAR.test(next))) {
+          out += format(quote === '"');
+          i = end;
+          continue;
+        }
+      }
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+function rewriteHookCommandsDeep<T>(
+  value: T,
+  envVar: 'CLAUDE_CONFIG_DIR' | 'CODEX_HOME',
+  primaryDir: string,
+  platform: NodeJS.Platform,
+): T {
+  if (Array.isArray(value)) {
+    return value.map(item => rewriteHookCommandsDeep(item, envVar, primaryDir, platform)) as T;
+  }
+  if (!isPlainObject(value)) return value;
+  const copy = (Object.getPrototypeOf(value) === null ? Object.create(null) : {}) as Record<string, unknown>;
+  const isCommandHook = typeof value.command === 'string' && (value.type === undefined || value.type === 'command');
+  for (const key of Object.keys(value)) {
+    const entry = value[key];
+    copy[key] = key === 'command' && isCommandHook
+      ? rewriteHookCommand(entry as string, envVar, primaryDir, platform)
+      : rewriteHookCommandsDeep(entry, envVar, primaryDir, platform);
+  }
+  return copy as T;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
@@ -106,10 +287,11 @@ export function resolveUserRuntimeConfigDir(
 }
 
 /** Projects only the shared rule/sandbox/hook settings from a parsed Claude `settings.json`. */
-export function projectClaudeAccountSettings(raw: unknown): Record<string, unknown> {
+export function projectClaudeAccountSettings(raw: unknown, options: ProjectAccountRulesOptions = {}): Record<string, unknown> {
   if (!isPlainObject(raw)) {
     throw new AccountRulesSyncError('account_rules_invalid', 'user Claude settings.json must contain a JSON object');
   }
+  const platform = options.platform ?? process.platform;
   const projected: Record<string, unknown> = {};
   for (const key of CLAUDE_SHARED_SETTINGS_KEYS) {
     if (!Object.hasOwn(raw, key) || raw[key] === undefined) continue;
@@ -124,17 +306,22 @@ export function projectClaudeAccountSettings(raw: unknown): Record<string, unkno
     if (!isPlainObject(value)) {
       throw new AccountRulesSyncError('account_rules_invalid', `user Claude settings.json has a non-object ${key}`);
     }
-    projected[key] = value;
+    projected[key] = key === 'hooks' && options.userConfigDir !== undefined
+      ? rewriteHookCommandsDeep(value, 'CLAUDE_CONFIG_DIR', options.userConfigDir, platform)
+      : value;
   }
   return projected;
 }
 
 /** Projects only the shared rule/sandbox/approval/hook settings from a parsed Codex `config.toml`. */
-export function projectCodexAccountConfig(raw: TomlTable): Record<string, TomlValue> {
+export function projectCodexAccountConfig(raw: TomlTable, options: ProjectAccountRulesOptions = {}): Record<string, TomlValue> {
+  const platform = options.platform ?? process.platform;
   const projected: Record<string, TomlValue> = Object.create(null) as Record<string, TomlValue>;
   for (const key of CODEX_SHARED_CONFIG_KEYS) {
     if (Object.hasOwn(raw, key) && raw[key] !== undefined) {
-      projected[key] = raw[key]!;
+      projected[key] = key === 'hooks' && options.userConfigDir !== undefined
+        ? rewriteHookCommandsDeep(raw[key]!, 'CODEX_HOME', options.userConfigDir, platform)
+        : raw[key]!;
     }
   }
   if (Object.hasOwn(raw, 'features') && raw.features !== undefined) {
@@ -230,36 +417,43 @@ async function readOptionalSourceFile(filePath: string, label: string): Promise<
   }
 }
 
-async function syncClaudeAccountRules(userConfigDir: string, accountConfigDir: string): Promise<void> {
+async function syncClaudeAccountRules(userConfigDir: string, accountConfigDir: string, platform: NodeJS.Platform): Promise<void> {
   const targetFile = path.join(accountConfigDir, 'settings.json');
   const rawBytes = await readOptionalSourceFile(path.join(userConfigDir, 'settings.json'), 'Claude settings.json');
   if (rawBytes === undefined) {
     await removeStaleEntry(targetFile);
-    return;
+  } else {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawBytes.toString('utf8').replace(/^\uFEFF/u, ''));
+    } catch (error) {
+      throw new AccountRulesSyncError('account_rules_invalid', 'user Claude settings.json is not valid JSON', { cause: error });
+    }
+    const projected = projectClaudeAccountSettings(parsed, { userConfigDir, platform });
+    if (Object.keys(projected).length === 0) {
+      await removeStaleEntry(targetFile);
+    } else {
+      await writeProjectedBytes(targetFile, Buffer.from(`${JSON.stringify(projected, null, 2)}\n`, 'utf8'));
+    }
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawBytes.toString('utf8').replace(/^\uFEFF/u, ''));
-  } catch (error) {
-    throw new AccountRulesSyncError('account_rules_invalid', 'user Claude settings.json is not valid JSON', { cause: error });
-  }
-  const projected = projectClaudeAccountSettings(parsed);
-  if (Object.keys(projected).length === 0) {
-    await removeStaleEntry(targetFile);
-    return;
-  }
-  await writeProjectedBytes(targetFile, Buffer.from(`${JSON.stringify(projected, null, 2)}\n`, 'utf8'));
+  await syncLinkedDirectory(userConfigDir, accountConfigDir, 'hooks', 'Claude hooks', platform);
 }
 
-async function syncCodexRulesDirectory(userConfigDir: string, accountConfigDir: string, platform: NodeJS.Platform): Promise<void> {
-  const sourceDir = path.resolve(userConfigDir, 'rules');
-  const targetLink = path.join(accountConfigDir, 'rules');
+async function syncLinkedDirectory(
+  userConfigDir: string,
+  accountConfigDir: string,
+  name: string,
+  label: string,
+  platform: NodeJS.Platform,
+): Promise<void> {
+  const sourceDir = path.resolve(userConfigDir, name);
+  const targetLink = path.join(accountConfigDir, name);
   let sourceIsDir = false;
   try {
     sourceIsDir = (await fs.stat(sourceDir)).isDirectory();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw new AccountRulesSyncError('account_rules_unreadable', 'user Codex rules directory could not be read', { cause: error });
+      throw new AccountRulesSyncError('account_rules_unreadable', `user ${label} directory could not be read`, { cause: error });
     }
   }
   if (!sourceIsDir) {
@@ -275,13 +469,13 @@ async function syncCodexRulesDirectory(userConfigDir: string, accountConfigDir: 
     await removeStaleEntry(targetLink);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw new AccountRulesSyncError('account_rules_unreadable', 'managed account Codex rules link could not be inspected', { cause: error });
+      throw new AccountRulesSyncError('account_rules_unreadable', `managed account ${label} link could not be inspected`, { cause: error });
     }
   }
   try {
     await fs.symlink(sourceDir, targetLink, platform === 'win32' ? 'junction' : 'dir');
   } catch (error) {
-    throw new AccountRulesSyncError('account_rules_unreadable', 'managed account Codex rules link could not be created', { cause: error });
+    throw new AccountRulesSyncError('account_rules_unreadable', `managed account ${label} link could not be created`, { cause: error });
   }
 }
 
@@ -300,7 +494,7 @@ async function syncCodexAccountRules(userConfigDir: string, accountConfigDir: st
         : 'user Codex config.toml could not be parsed';
       throw new AccountRulesSyncError('account_rules_invalid', reason, { cause: error });
     }
-    const projected = projectCodexAccountConfig(parsed);
+    const projected = projectCodexAccountConfig(parsed, { userConfigDir, platform });
     const formatted = formatToml(projected);
     if (formatted.length === 0) {
       await removeStaleEntry(targetConfig);
@@ -314,8 +508,9 @@ async function syncCodexAccountRules(userConfigDir: string, accountConfigDir: st
   if (rawHooks === undefined) {
     await removeStaleEntry(targetHooks);
   } else {
+    let parsedHooks: unknown;
     try {
-      const parsedHooks: unknown = JSON.parse(rawHooks.toString('utf8').replace(/^\uFEFF/u, ''));
+      parsedHooks = JSON.parse(rawHooks.toString('utf8').replace(/^\uFEFF/u, ''));
       if (!isPlainObject(parsedHooks)) {
         throw new AccountRulesSyncError('account_rules_invalid', 'user Codex hooks.json must contain a JSON object');
       }
@@ -323,10 +518,12 @@ async function syncCodexAccountRules(userConfigDir: string, accountConfigDir: st
       if (error instanceof AccountRulesSyncError) throw error;
       throw new AccountRulesSyncError('account_rules_invalid', 'user Codex hooks.json is not valid JSON', { cause: error });
     }
-    await writeProjectedBytes(targetHooks, rawHooks);
+    const rewritten = rewriteHookCommandsDeep(parsedHooks, 'CODEX_HOME', userConfigDir, platform);
+    await writeProjectedBytes(targetHooks, Buffer.from(`${JSON.stringify(rewritten, null, 2)}\n`, 'utf8'));
   }
 
-  await syncCodexRulesDirectory(userConfigDir, accountConfigDir, platform);
+  await syncLinkedDirectory(userConfigDir, accountConfigDir, 'rules', 'Codex rules', platform);
+  await syncLinkedDirectory(userConfigDir, accountConfigDir, 'hooks', 'Codex hooks', platform);
 }
 
 /**
@@ -352,7 +549,7 @@ export async function syncAccountUserRules(
   if (await sameDirectory(userConfigDir, accountConfigDir)) return;
   await serializeByDir(accountConfigDir, async () => {
     if (runtime === 'claude') {
-      await syncClaudeAccountRules(userConfigDir, accountConfigDir);
+      await syncClaudeAccountRules(userConfigDir, accountConfigDir, platform);
     } else {
       await syncCodexAccountRules(userConfigDir, accountConfigDir, platform);
     }

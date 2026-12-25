@@ -1,11 +1,15 @@
 // ADR-066 D4: an offer's `target.account` runs in that account's configuration directory, and an account this device
 // does not hold is refused rather than replaced by another sign-in.
+import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEnvelope, type Envelope, type ExecutionTarget } from '@byok-sdk/protocol';
 import { parseToml } from '../accounts/toml';
+
+const execFileAsync = promisify(execFile);
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
@@ -121,7 +125,13 @@ describe('offer target.account (ADR-066)', () => {
     const root = await makeTempDir('byok-offer-claude-rules-');
     const primary = path.join(root, '.claude');
     const secondary = path.join(root, 'accounts', 'claude', ACCOUNT, 'home');
-    await Promise.all([fs.mkdir(primary, { recursive: true }), fs.mkdir(secondary, { recursive: true })]);
+    await Promise.all([
+      fs.mkdir(path.join(primary, 'hooks'), { recursive: true }),
+      fs.mkdir(path.join(primary, 'scripts'), { recursive: true }),
+      fs.mkdir(secondary, { recursive: true }),
+    ]);
+    await fs.writeFile(path.join(primary, 'hooks', 'guard.sh'), 'printf "hook:%s" "$CLAUDE_CONFIG_DIR"\n');
+    await fs.writeFile(path.join(primary, 'scripts', 'check.sh'), 'printf "script:%s" "$CLAUDE_CONFIG_DIR"\n');
     await fs.writeFile(path.join(root, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'primary@example.com' } }));
     await fs.writeFile(path.join(primary, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'primary-secret' } }));
     await fs.writeFile(path.join(secondary, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'second@example.com' } }));
@@ -133,7 +143,15 @@ describe('offer target.account (ADR-066)', () => {
       env: { ANTHROPIC_API_KEY: 'sk-ant-primary-only' },
       permissions: { deny: ['Bash(rm *)'], ask: ['Bash(git push *)'], allow: ['Bash(node make.cjs)'] },
       sandbox: { enabled: true },
-      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/bin/guard' }] }] },
+      hooks: {
+        PreToolUse: [{
+          matcher: 'Bash',
+          hooks: [
+            { type: 'command', command: 'sh "$CLAUDE_CONFIG_DIR/hooks/guard.sh"' },
+            { type: 'command', command: 'sh "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/scripts/check.sh"' },
+          ],
+        }],
+      },
       disableAllHooks: false,
     }));
 
@@ -142,23 +160,51 @@ describe('offer target.account (ADR-066)', () => {
     await offer(target);
     expect(start).toHaveBeenCalledTimes(1);
     expect(start.mock.calls[0]![0].env.CLAUDE_CONFIG_DIR).toBe(secondary);
-    expect(JSON.parse(await fs.readFile(path.join(secondary, 'settings.json'), 'utf8'))).toEqual({
+    const projected = JSON.parse(await fs.readFile(path.join(secondary, 'settings.json'), 'utf8')) as {
+      permissions: unknown;
+      sandbox: unknown;
+      hooks: { PreToolUse: Array<{ matcher: string; hooks: Array<{ type: string; command: string }> }> };
+      disableAllHooks: boolean;
+    };
+    expect(projected).toEqual({
       permissions: { deny: ['Bash(rm *)'], ask: ['Bash(git push *)'], allow: ['Bash(node make.cjs)'] },
       sandbox: { enabled: true },
-      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/bin/guard' }] }] },
+      hooks: {
+        PreToolUse: [{
+          matcher: 'Bash',
+          hooks: [
+            { type: 'command', command: `sh "${primary}/hooks/guard.sh"` },
+            { type: 'command', command: `sh "${primary}/scripts/check.sh"` },
+          ],
+        }],
+      },
       disableAllHooks: false,
     });
+    if (process.platform !== 'win32') {
+      // Running the projected commands with CLAUDE_CONFIG_DIR pointed at the secondary account executes the primary scripts while preserving secondary env isolation.
+      const hookRun = await execFileAsync('sh', ['-c', projected.hooks.PreToolUse[0]!.hooks[0]!.command], {
+        env: { ...process.env, CLAUDE_CONFIG_DIR: secondary },
+      });
+      const scriptRun = await execFileAsync('sh', ['-c', projected.hooks.PreToolUse[0]!.hooks[1]!.command], {
+        env: { ...process.env, CLAUDE_CONFIG_DIR: secondary },
+      });
+      expect(hookRun.stdout).toBe(`hook:${secondary}`);
+      expect(scriptRun.stdout).toBe(`script:${secondary}`);
+    }
+    expect(await fs.readFile(path.join(secondary, 'hooks', 'guard.sh'), 'utf8')).toContain('hook:');
     expect(await fs.readFile(path.join(secondary, '.claude.json'), 'utf8')).toContain('second@example.com');
     expect(await fs.readFile(path.join(secondary, '.credentials.json'), 'utf8')).toBe(JSON.stringify({ claudeAiOauth: { accessToken: 'second-secret' } }));
 
-    // A user edit holds on the very next task; deleting the primary settings removes the stale projection.
+    // A user edit holds on the very next task; deleting the primary settings and hooks dir removes stale projections.
     await fs.writeFile(path.join(primary, 'settings.json'), JSON.stringify({ permissions: { deny: ['Write(secret.txt)'] } }));
     await offer(target);
     expect(JSON.parse(await fs.readFile(path.join(secondary, 'settings.json'), 'utf8'))).toEqual({ permissions: { deny: ['Write(secret.txt)'] } });
 
     await fs.unlink(path.join(primary, 'settings.json'));
+    await fs.rm(path.join(primary, 'hooks'), { recursive: true });
     await offer(target);
     await expect(fs.stat(path.join(secondary, 'settings.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.lstat(path.join(secondary, 'hooks'))).rejects.toMatchObject({ code: 'ENOENT' });
 
     await runner.shutdownActiveTasks('test complete');
     forgetHost(runner);
@@ -168,10 +214,17 @@ describe('offer target.account (ADR-066)', () => {
     const root = await makeTempDir('byok-offer-codex-rules-');
     const primary = path.join(root, '.codex');
     const secondary = path.join(root, 'accounts', 'codex', ACCOUNT, 'home');
-    await Promise.all([fs.mkdir(path.join(primary, 'rules'), { recursive: true }), fs.mkdir(secondary, { recursive: true })]);
+    await Promise.all([
+      fs.mkdir(path.join(primary, 'rules'), { recursive: true }),
+      fs.mkdir(path.join(primary, 'hooks'), { recursive: true }),
+      fs.mkdir(secondary, { recursive: true }),
+    ]);
     await fs.writeFile(path.join(primary, 'auth.json'), JSON.stringify({ tokens: { access_token: 'primary-codex-secret' } }));
     await fs.writeFile(path.join(secondary, 'auth.json'), JSON.stringify({ tokens: { access_token: 'second-codex-secret' } }));
-    await fs.writeFile(path.join(primary, 'hooks.json'), JSON.stringify({ PreToolUse: [{ matcher: 'Bash' }] }));
+    await fs.writeFile(path.join(primary, 'hooks', 'guard.sh'), '#!/bin/sh\nexit 0\n');
+    await fs.writeFile(path.join(primary, 'hooks.json'), JSON.stringify({
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'sh "$CODEX_HOME/hooks/guard.sh"' }] }],
+    }));
     await fs.writeFile(path.join(primary, 'rules', 'default.rules'), 'prefix_rule(pattern=["rm"], decision="forbidden")\n');
     await fs.writeFile(path.join(primary, 'config.toml'), [
       'model = "gpt-5.4"',
@@ -228,15 +281,19 @@ describe('offer target.account (ADR-066)', () => {
       expect(projectedRaw).not.toContain(secret);
     }
     expect(await fs.readFile(path.join(secondary, 'auth.json'), 'utf8')).toBe(JSON.stringify({ tokens: { access_token: 'second-codex-secret' } }));
-    expect(JSON.parse(await fs.readFile(path.join(secondary, 'hooks.json'), 'utf8'))).toEqual({ PreToolUse: [{ matcher: 'Bash' }] });
+    expect(JSON.parse(await fs.readFile(path.join(secondary, 'hooks.json'), 'utf8'))).toEqual({
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `sh "${primary}/hooks/guard.sh"` }] }],
+    });
+    expect(await fs.readFile(path.join(secondary, 'hooks', 'guard.sh'), 'utf8')).toContain('exit 0');
     expect(await fs.readFile(path.join(secondary, 'rules', 'default.rules'), 'utf8')).toContain('forbidden');
 
     // Removing primary rules clears stale projections in the secondary folder on the next task.
     await fs.rm(path.join(primary, 'config.toml'));
     await fs.rm(path.join(primary, 'hooks.json'));
+    await fs.rm(path.join(primary, 'hooks'), { recursive: true });
     await fs.rm(path.join(primary, 'rules'), { recursive: true });
     await offer(target);
-    for (const name of ['config.toml', 'hooks.json', 'rules']) {
+    for (const name of ['config.toml', 'hooks.json', 'hooks', 'rules']) {
       await expect(fs.lstat(path.join(secondary, name))).rejects.toMatchObject({ code: 'ENOENT' });
     }
 
