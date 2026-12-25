@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { createReadToolDefinition, type ExtensionFactory, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
 import { folderEntries, folderListing } from '../../platform/folder-listing.js';
 
-const LONG_LINE_BASH_HINT = /(\[Line \d+ is [^,\]]+, exceeds [^,\]]+ limit)\. Use bash: sed [^\]]*(\])/u;
+const LONG_LINE_BASH_HINT = /^(\[Line \d+ is [^,\]]+, exceeds [^,\]]+ limit)\. Use bash: sed -n '\d+p' [\s\S]* \| head -c \d+(\])$/u;
 
 function stripLongLineBashHint(text: string): string {
   return text.replace(LONG_LINE_BASH_HINT, '$1$2');

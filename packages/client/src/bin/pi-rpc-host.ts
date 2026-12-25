@@ -370,10 +370,11 @@ export async function runPiRpcHost(argv: readonly string[], packaging: 'installe
     });
   }
   // Register last: earlier handlers may rewrite the input the gate must judge.
-  // The environment hands the same gate to native Pi subagent children. A
-  // scoped session also marks the child gate config with the serialized grant
-  // and `fileScopeRequired`, so a child must re-verify it before any file tool.
-  const childGate = config.toolAuthorization === null ? null : {
+  // The environment hands the same gate to native Pi subagent children when
+  // subagents can run (`!config.commandsRefused`). A scoped session also marks
+  // the child gate config with the serialized grant and `fileScopeRequired`, so
+  // a child must re-verify it before any file tool.
+  const childGate = config.toolAuthorization === null || config.commandsRefused ? null : {
     ...config.toolAuthorization,
     ...(config.fileScope === null ? {} : { fileScopeRequired: true as const, fileScope: config.fileScope }),
   };

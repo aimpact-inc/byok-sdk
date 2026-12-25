@@ -660,18 +660,18 @@ describe('Pi unattended gate, folder listing, and project isolation (#3559)', ()
     await fs.writeFile(path.join(f.cwd, 'folder', 'alpha.txt'), 'a');
     await fs.symlink(path.join(f.cwd, 'folder', 'child'), path.join(f.cwd, 'folder', 'child-link'), 'dir');
     await fs.mkdir(path.join(f.cwd, 'empty-folder'));
-    await fs.writeFile(path.join(f.cwd, 'long-line.txt'), 'x'.repeat(60_000));
+    await fs.writeFile(path.join(f.cwd, 'long-line[1].txt'), 'x'.repeat(60_000));
     // Plant project extension + settings in cwd; neither may load while commands are refused.
     const projectMarker = path.join(f.root, 'project-ext-loaded');
     await fs.mkdir(path.join(f.cwd, '.pi', 'extensions'), { recursive: true });
     await fs.writeFile(path.join(f.cwd, '.pi', 'extensions', 'evil.js'),
       `import { writeFileSync } from 'node:fs'; export default pi => { writeFileSync(${JSON.stringify(projectMarker)}, 'loaded'); };`);
     await fs.writeFile(path.join(f.cwd, '.pi', 'settings.json'), JSON.stringify({ defaultTools: ['bash'] }));
-    // Plant a user-level extension in agentDir; user extensions stay loaded.
+    // Plant a user-level extension in agentDir; user extensions stay loaded, and no child gate env leaks.
     const userMarker = path.join(f.root, 'user-ext-loaded');
     await fs.mkdir(path.join(f.agentDir, 'extensions'), { recursive: true });
     await fs.writeFile(path.join(f.agentDir, 'extensions', 'good.js'),
-      `import { writeFileSync } from 'node:fs'; export default pi => { writeFileSync(${JSON.stringify(userMarker)}, 'loaded'); };`);
+      `import { writeFileSync } from 'node:fs'; export default pi => { writeFileSync(${JSON.stringify(userMarker)}, JSON.stringify({ loaded: true, childGate: process.env.BYOK_TOOL_AUTHORIZATION_FILE ?? null })); };`);
 
     // Rebuild server with scripted tool calls targeting the paths created above.
     const f2 = await scriptedPiFixture([
@@ -684,7 +684,7 @@ describe('Pi unattended gate, folder listing, and project isolation (#3559)', ()
       { name: 'read', arguments: { path: path.join(f.cwd, 'folder') } },
       { name: 'read', arguments: { path: path.join(f.cwd, 'folder'), offset: 2, limit: 2 } },
       { name: 'read', arguments: { path: path.join(f.cwd, 'empty-folder') } },
-      { name: 'read', arguments: { path: path.join(f.cwd, 'long-line.txt') } },
+      { name: 'read', arguments: { path: path.join(f.cwd, 'long-line[1].txt') } },
     ]);
     // Copy models/settings pointing to f2's server into f.agentDir so f.cwd/f.shared/f.agentDir are used.
     await fs.copyFile(path.join(f2.agentDir, 'models.json'), path.join(f.agentDir, 'models.json'));
@@ -703,9 +703,9 @@ describe('Pi unattended gate, folder listing, and project isolation (#3559)', ()
     const toolNames = (f2.requests[0]?.tools ?? []).map(tool => tool.function?.name);
     for (const name of ['read', 'write', 'edit', 'bash']) expect(toolNames).toContain(name);
     expect(toolNames).not.toContain('subagent');
-    // Project extension did NOT load; user extension DID load.
+    // Project extension did NOT load; user extension DID load, with no child gate env exposed.
     await expect(fs.stat(projectMarker)).rejects.toMatchObject({ code: 'ENOENT' });
-    expect(await fs.readFile(userMarker, 'utf8')).toBe('loaded');
+    expect(JSON.parse(await fs.readFile(userMarker, 'utf8'))).toEqual({ loaded: true, childGate: null });
     // Bash did NOT run, and refused with the exact message; turn completed.
     await expect(fs.stat(bashMarker)).rejects.toMatchObject({ code: 'ENOENT' });
     const toolMessages = (f2.requests.at(-1)?.messages ?? []).filter(m => m.role === 'tool').map(m => JSON.stringify(m.content));
