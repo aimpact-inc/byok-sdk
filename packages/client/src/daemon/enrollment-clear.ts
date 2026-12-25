@@ -5,7 +5,7 @@ import {
   type DeviceEnrollmentStatusOptions, type DeviceRecord,
 } from './store.js';
 import { DeviceStoreBindingMismatchError } from './daemon-errors.js';
-import { createDeviceCredentialStore, createDeviceMemberCustody } from './device-credential-provider.js';
+import { createDeviceCredentialStore, createDeviceMemberCustody, createDeviceMemberStateStore } from './device-credential-provider.js';
 import { DeviceMemberRecords } from './device-member-custody.js';
 import { DeviceCredentialUnknownEntryError, type DeviceCredentialBackend, type PairingAttempt } from './device-credential-store.js';
 
@@ -35,7 +35,7 @@ export type DeviceEnrollmentClearErrorCode = keyof typeof CLEAR_MESSAGES;
  *   with it the device is paired, without it (deleted by this clear or an
  *   earlier one) `device.json` remains and reads as re-pair-required. A failed
  *   `device.json` removal after the credential was deleted leaves the same
- *   state. E2EE is lost once `member-state` or `member-keys` is deleted; a
+ *   state. E2EE is lost once member state (`member.db`) or `member-keys` is deleted; a
  *   device still completing its E2EE pairing also loses that pairing with
  *   the pairing verification. A retry clears whatever remains (#1965). An
  *   injected `DeviceCredentialBackend`'s error is the `cause` unchanged; such
@@ -230,7 +230,9 @@ export async function clearDeviceEnrollment(
   // no member custody, as in a daemon built with one.
   const custody: EnrollmentCustody = {
     store,
-    memberRecords: injected === undefined ? new DeviceMemberRecords(createDeviceMemberCustody(provider)) : undefined,
+    memberRecords: injected === undefined
+      ? new DeviceMemberRecords(createDeviceMemberCustody(provider), createDeviceMemberStateStore({ storeDir: provider.storeDir }))
+      : undefined,
   };
   let lease: DaemonOwnerLease;
   try {

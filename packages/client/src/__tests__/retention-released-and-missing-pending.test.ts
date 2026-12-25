@@ -32,7 +32,7 @@ async function fixture() {
   const config = resolveStorageConfig(store, { scratchRoot: testScratchRoot() });
   async function open() {
     const scratch = new ScratchRoot(config.scratchRoot, () => now);
-    await scratch.open(store);
+    await scratch.open();
     const registry = createRetentionRegistry({
       storeDir: store, config, scratch, clock: () => now, limits,
       journal: () => undefined, identity: () => undefined, preparation: () => undefined,
@@ -64,7 +64,7 @@ async function populate(directory: string, count: number) {
   await fs.utimes(directory, old, old);
 }
 
-it('P1: startup succeeds across restarts with more normally released executions than one share and no SDK secrets', async () => {
+it('P1: release removes execution scratch immediately without a released marker and restarts see a clean exec namespace', async () => {
   const f = await fixture();
   const initial = await f.open();
   for (let index = 0; index < EXECUTIONS; index++) {
@@ -72,11 +72,11 @@ it('P1: startup succeeds across restarts with more normally released executions 
     await execution.release();
     expect(initial.scratch.isLive(execution.token)).toBe(false);
     await expect(fs.lstat(execution.sdkDir)).rejects.toMatchObject({ code: 'ENOENT' });
-    expect(await fs.readFile(path.join(path.dirname(execution.sdkDir), 'released'), 'utf8')).toBe(now.toISOString());
+    await expect(fs.lstat(path.dirname(execution.sdkDir))).rejects.toMatchObject({ code: 'ENOENT' });
   }
   await initial.registry.close();
   const execRoot = path.join(f.config.scratchRoot, 'exec');
-  expect(await fs.readdir(execRoot)).toHaveLength(EXECUTIONS);
+  expect(await fs.readdir(execRoot)).toEqual([]);
 
   const outcomes: unknown[] = [];
   for (let restart = 0; restart < 3; restart++) {
@@ -86,9 +86,7 @@ it('P1: startup succeeds across restarts with more normally released executions 
     await registry.close();
   }
   expect(outcomes).toEqual([undefined, undefined, undefined]);
-  // Startup must not erase fresh runtime history merely to finish its SDK scan.
-  expect(await fs.readdir(execRoot)).toHaveLength(EXECUTIONS);
-  // Each release writes its marker with fsync, which is slow on a loaded disk.
+  expect(await fs.readdir(execRoot)).toEqual([]);
 }, 30_000);
 
 it('P2: a missing pending daemon directory does not block reclaiming the next expired directory', async () => {
@@ -121,12 +119,11 @@ it('P2: a missing pending daemon directory does not block reclaiming the next ex
   expect(deleted).toBe(1);
 });
 
-it('startup still fails closed when a released marker coexists with unfinished SDK cleanup', async () => {
+it('startup still fails closed when unfinished SDK cleanup remains under exec/<n>', async () => {
   const f = await fixture();
   const { scratch, registry } = await f.open();
   const execution = await scratch.create();
-  await execution.release();
-  // A marker alone must not authorize skipping inspection of the SDK subtree.
+  scratch.abandon(execution.token);
   await populate(execution.sdkDir, FILES);
   const b = budget('startup');
   await expect(registry.sweep('exec-sdk', b.value)).rejects.toThrow('retention_startup_incomplete');

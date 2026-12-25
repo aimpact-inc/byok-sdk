@@ -18,7 +18,7 @@ import { MEMBER_CHAIN_MAX_ENTRIES } from '../daemon/e2ee-member-client';
 import { StoredDeviceProofSigner } from '../daemon/device-proof-signer';
 import { E2eeMemberClient } from '../daemon/e2ee-member-client';
 import { enrollmentIdentityOf } from '../daemon/store';
-import { InMemoryDeviceMemberCustody, testDeviceCredentials } from './fixtures/credential-backend';
+import { InMemoryDeviceMemberCustody, InMemoryDeviceMemberStateStore, testDeviceCredentials } from './fixtures/credential-backend';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { TestServer } from './fixtures/test-server';
@@ -63,7 +63,8 @@ async function device() {
     signer: new StoredDeviceProofSigner({ auth, tenantId: identity.tenantId, productId, keyId: identity.proofKeyId, keyEpoch: identity.proofKeyEpoch }),
   });
   const custody = new InMemoryDeviceMemberCustody();
-  const records = new DeviceMemberRecords(custody);
+  const stateStore = new InMemoryDeviceMemberStateStore();
+  const records = new DeviceMemberRecords(custody, stateStore);
   const logs: string[] = [];
   const web = await E2eeWebClient.create(server.e2ee);
   const clock = { now: Date.now() };
@@ -72,7 +73,7 @@ async function device() {
   const abort = new AbortController();
   const resume = (options: Partial<ResumeDeviceMemberOptions> = {}) =>
     resumeDeviceMember({ ...base, signal: abort.signal, minDelayMs: 5, maxDelayMs: 20, ...options });
-  return { server: server!, deviceId, custody, records, logs, web, clock, abort, resume, base };
+  return { server: server!, deviceId, custody, stateStore, records, logs, web, clock, abort, resume, base };
 }
 
 /** A hold that a test releases. */
@@ -110,7 +111,7 @@ describe('device member resume (E2d-1)', () => {
   });
 
   it('stops failing chain reads after the MAC at the pv deadline, and deletes pv', async () => {
-    const { server, deviceId, web, clock, resume, custody, logs } = await device();
+    const { server, deviceId, web, clock, resume, custody, stateStore, logs } = await device();
     await web.approve(deviceId);
     server.e2ee.failChainReads = Number.MAX_SAFE_INTEGER;
     const resumed = resume();
@@ -118,12 +119,12 @@ describe('device member resume (E2d-1)', () => {
     clock.now += PAIRING_VERIFICATION_TTL_MS;
     expect(await resumed).toBeUndefined();
     expect(custody.entries.has('pairing-verification')).toBe(false);
-    expect(custody.entries.has('member-state') && JSON.parse(custody.entries.get('member-state')!).anchor).toBeUndefined();
+    expect(stateStore.value !== undefined && JSON.parse(stateStore.value).anchor).toBeUndefined();
     expect(logs.join('\n')).toContain('expired before the client confirmed it');
   });
 
   it('does not anchor on a chain read that was in flight at the pv deadline, and deletes pv (#861 M1)', async () => {
-    const { server, deviceId, web, clock, resume, custody, logs } = await device();
+    const { server, deviceId, web, clock, resume, custody, stateStore, logs } = await device();
     await web.approve(deviceId);
     const held = hold();
     server.e2ee.holdChainReads = held.promise;
@@ -133,7 +134,7 @@ describe('device member resume (E2d-1)', () => {
     held.release();
     expect(await resumed).toBeUndefined();
     expect(custody.entries.has('pairing-verification')).toBe(false);
-    expect(JSON.parse(custody.entries.get('member-state')!).anchor).toBeUndefined();
+    expect(JSON.parse(stateStore.value!).anchor).toBeUndefined();
     expect(logs.join('\n')).toContain('expired before the client confirmed it');
   });
 
@@ -258,12 +259,14 @@ describe('device member resume (E2d-1)', () => {
     expect(logs.join('\n')).toContain('re-pair the device');
   });
 
-  it('gives its cancellation to the custody reads', async () => {
-    const { resume, custody, abort } = await device();
+  it('gives its cancellation to the state and custody reads', async () => {
+    const { resume, custody, stateStore, abort } = await device();
     const read = vi.spyOn(custody, 'read');
+    const readState = vi.spyOn(stateStore, 'read');
     abort.abort();
     expect(await resume()).toBeUndefined();
-    for (const entry of ['member-state', 'member-keys', 'pairing-verification']) expect(read).toHaveBeenCalledWith(entry, abort.signal);
+    expect(readState).toHaveBeenCalledWith(abort.signal);
+    for (const entry of ['member-keys', 'pairing-verification']) expect(read).toHaveBeenCalledWith(entry, abort.signal);
   });
 
   describe('restart re-walk (E2d-e7)', () => {

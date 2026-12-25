@@ -7,13 +7,13 @@ import { existingDirectory, removeOwnedPath } from './usage.js';
 /** Resumable deletion; the owning producer rechecks eligibility before each directory batch. */
 export class TreeCleanup {
   private current: string;
-  private constructor(readonly target: string, private readonly dev: number, private readonly ino: number, private readonly releasedMarker: boolean, private readonly mtime: Date, private readonly atime: Date) { this.current = target; }
+  private constructor(readonly target: string, private readonly dev: number, private readonly ino: number, private readonly mtime: Date, private readonly atime: Date) { this.current = target; }
   /** A token that disappears first needs no cleanup, as with the whole-tree removal path. */
-  static async create(target: string, releasedMarker = false): Promise<TreeCleanup | undefined> {
+  static async create(target: string): Promise<TreeCleanup | undefined> {
     try {
       if (!await existingDirectory(target)) return undefined;
       const stat = await fs.lstat(target);
-      return new TreeCleanup(target, stat.dev, stat.ino, releasedMarker, stat.mtime, stat.atime);
+      return new TreeCleanup(target, stat.dev, stat.ino, stat.mtime, stat.atime);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw error;
@@ -41,7 +41,6 @@ export class TreeCleanup {
         let child: string | undefined, removedAny = false;
         try {
           for (let entry = await directory.read(); entry !== null; entry = await directory.read()) {
-            if (this.releasedMarker && this.current === this.target && entry.name === 'released') continue;
             if (!available()) return false;
             const file = path.join(this.current, entry.name), stat = await fs.lstat(file);
             if (stat.isDirectory() && !stat.isSymbolicLink()) { child = file; break; }
@@ -55,20 +54,18 @@ export class TreeCleanup {
         if (!available()) return false;
         if (this.current !== this.target) { await fs.rmdir(this.current); this.current = path.dirname(this.current); continue; }
         await this.validate(root, eligible);
-        // Reuse the existing finalization semantics, but cap verification to the
-        // target and, for runtimes, its marker. Unexpected descendants refuse recursive removal.
-        const bytes = await removeOwnedPath(root, this.target, budget.now, this.releasedMarker ? 2 : 1);
+        // Reuse the existing finalization semantics, capped to the now-empty target directory.
+        // Unexpected descendants refuse recursive removal.
+        const bytes = await removeOwnedPath(root, this.target, budget.now, 1);
         budget.removed(bytes); return true;
       }
     } finally {
       // Removing leaves changes directory mtime. Keep the original TTL authority
       // on disk so a new registry can continue an interrupted collection.
-      if (!this.releasedMarker) {
-        const stat = await fs.lstat(this.target).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
-        if (stat !== undefined && stat.dev === this.dev && stat.ino === this.ino && await eligible()) {
-          if (!await existingDirectory(root) || !await existingDirectory(this.target)) throw new Error('retention_runtime_missing');
-          await fs.utimes(this.target, this.atime, this.mtime);
-        }
+      const stat = await fs.lstat(this.target).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
+      if (stat !== undefined && stat.dev === this.dev && stat.ino === this.ino && await eligible()) {
+        if (!await existingDirectory(root) || !await existingDirectory(this.target)) throw new Error('retention_runtime_missing');
+        await fs.utimes(this.target, this.atime, this.mtime);
       }
     }
   }

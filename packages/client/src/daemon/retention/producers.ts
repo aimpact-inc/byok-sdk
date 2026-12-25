@@ -3,7 +3,6 @@ import path from 'node:path';
 import type { AgentHomeManager } from '../../agent-home.js';
 import { AGENT_HOME_READER_RUN_MAX_RETAINED } from '../../agent-home-readers.js';
 import { acquireReplicaLock, resetReplica } from '../../adapters/pi-durable/replica.js';
-import { atomicWriteFile } from '../../util/atomic-write.js';
 import { sessionFileName, type AgentSessionHandoffStore } from '../agent-session-handoff-store.js';
 import type { InputPreparationService } from '../input-preparation-service.js';
 import type { JournalIdentity, LocalTaskJournal } from '../journal/journal.js';
@@ -12,7 +11,7 @@ import { PathMutationGateBusyError, withGateReleaseFailures } from '../../util/p
 import { LocalStorageConfigError, type ResolvedStorageConfig } from './config.js';
 import { EXPIRING_CLASS_IDS, PROTECTED_CLASS_BOUNDS, PROTECTED_CLASS_IDS, RetentionRegistry, type ClassAuthority, type ProtectedClassId, type ClassUsage, type ExpiringClassId, type RetentionClassId, type SweepBudget } from './registry.js';
 import { heldLogin } from '../../platform/scratch-held-login.js';
-import type { ScratchRoot } from './scratch.js';
+import { EXECUTION_SCRATCH_TOKEN, type ScratchRoot } from './scratch.js';
 import { authorityBudget, classBudget, registryPassInspections, RETENTION_LIMITS, type RetentionLimits } from './runtime-accounting.js';
 import { TreeCleanup } from './tree-cleanup.js';
 import { removeReaderResourceWorktrees } from '../task-runner/resource-worktrees.js';
@@ -42,7 +41,6 @@ interface ProducerOptions {
   readonly limits?: RetentionLimits;
 }
 const inside = (root: string, target: string): boolean => target === root || target.startsWith(`${root}${path.sep}`);
-const TOKEN = /^[a-f0-9]{12}$/u;
 const HOME_TEMP = /^\.byok-(?:memory|agent-memory)-[a-f0-9-]{36}\.tmp$/u;
 type SessionStoreClassId = 'codex-session-store' | 'grok-session-store';
 /** Each runtime's own session store under `<agentHome>/.byok/`. */
@@ -97,15 +95,6 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
       await directory.close().catch(() => undefined); cursors.delete(key); throw error;
     }
   }
-  async function releasedAt(directory: string): Promise<number | undefined> {
-    const file = path.join(directory, 'released');
-    const stat = await fs.lstat(file).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
-    if (stat === undefined) return undefined;
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64) throw new Error('retention_release_invalid');
-    const value = await fs.readFile(file, 'utf8'), time = Date.parse(value);
-    if (!Number.isFinite(time) || new Date(time).toISOString() !== value) throw new Error('retention_release_invalid');
-    return time;
-  }
   async function remove(root: string, target: string, budget: SweepBudget): Promise<void> {
     const present = await fs.lstat(target).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return undefined; throw error; });
     if (present === undefined) return;
@@ -131,12 +120,22 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
       if (!await eligible()) { pendingTrees.delete(path.join(directory, 'sdk')); return true; }
       const held = await heldLogin(directory);
       if (held !== undefined) { budget.report('exec-sdk', 'grok_login_preserved', held); return true; }
-      if (!await reclaimTree(execRoot, path.join(directory, 'sdk'), eligible, budget)) return false;
-      // An execution that is not live has no release record after a crash, or after a held login was resolved.
-      if (await releasedAt(directory) === undefined) {
-        await atomicWriteFile(path.join(directory, 'released'), budget.now.toISOString(), { mode: 0o600, fsync: true });
+      const dirStat = await fs.lstat(directory).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      if (dirStat === undefined) { pendingTrees.delete(path.join(directory, 'sdk')); return true; }
+      const done = await reclaimTree(execRoot, path.join(directory, 'sdk'), eligible, budget);
+      // Removing sdk/ updates the execution directory's mtime; restore it so abandoned
+      // executions age from creation rather than SDK cleanup.
+      const after = await fs.lstat(directory).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      if (after !== undefined && after.dev === dirStat.dev && after.ino === dirStat.ino) {
+        await fs.utimes(directory, dirStat.atime, dirStat.mtime);
       }
-      return true;
+      return done;
     }
     if (pendingSdk !== undefined) {
       if (!await reclaim(pendingSdk)) {
@@ -146,7 +145,7 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
       pendingSdk = undefined;
     }
     for await (const entry of entries('exec-sdk', execRoot, budget)) {
-      if (!TOKEN.test(entry.name) || !entry.isDirectory() || scratch.isLive(entry.name)) continue;
+      if (!EXECUTION_SCRATCH_TOKEN.test(entry.name) || !entry.isDirectory() || scratch.isLive(entry.name)) continue;
       const directory = path.join(execRoot, entry.name);
       if (!await reclaim(directory)) {
         pendingSdk = directory;
@@ -156,29 +155,43 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     }
   }
 
-  let runtimeCleanup: { collector: TreeCleanup; released: number } | undefined;
+  let runtimeCleanup: { collector: TreeCleanup; mtimeMs: number } | undefined;
   async function sweepRuntime(budget: SweepBudget): Promise<void> {
     const available = budget.available;
     async function resume(): Promise<boolean> {
       const pending = runtimeCleanup!;
+      const stat = await fs.lstat(pending.collector.target).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      const statMtimeMs = stat?.mtime.getTime();
+      const stillEligible = statMtimeMs !== undefined
+        && !scratch.isLive(path.basename(pending.collector.target))
+        && await heldLogin(pending.collector.target) === undefined
+        && statMtimeMs === pending.mtimeMs
+        && budget.now.getTime() - statMtimeMs >= config.ttlMs['exec-runtime'];
+      if (!stillEligible) { runtimeCleanup = undefined; return true; }
       const eligible = async (): Promise<boolean> => !scratch.isLive(path.basename(pending.collector.target))
-        && await releasedAt(pending.collector.target) === pending.released
-        && budget.now.getTime() - pending.released >= config.ttlMs['exec-runtime'];
+        && await heldLogin(pending.collector.target) === undefined
+        && budget.now.getTime() - pending.mtimeMs >= config.ttlMs['exec-runtime'];
       try {
-        if (!await eligible() || await pending.collector.resume(execRoot, eligible, budget, available)) { runtimeCleanup = undefined; return true; }
+        if (await pending.collector.resume(execRoot, eligible, budget, available)) { runtimeCleanup = undefined; return true; }
         return false;
       } catch (error) { runtimeCleanup = undefined; throw error; }
     }
     if (runtimeCleanup !== undefined && !await resume()) return;
     for await (const entry of entries('exec-runtime', execRoot, { ...budget, available })) {
-      if (!TOKEN.test(entry.name) || !entry.isDirectory() || scratch.isLive(entry.name)) continue;
+      if (!EXECUTION_SCRATCH_TOKEN.test(entry.name) || !entry.isDirectory() || scratch.isLive(entry.name)) continue;
       const directory = path.join(execRoot, entry.name), held = await heldLogin(directory);
       if (held !== undefined) { budget.report('exec-runtime', 'grok_login_preserved', held); continue; }
-      const released = await releasedAt(directory);
-      if (released === undefined || budget.now.getTime() - released < config.ttlMs['exec-runtime']) continue;
-      const collector = await TreeCleanup.create(directory, true);
+      const stat = await fs.lstat(directory).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      if (stat === undefined || budget.now.getTime() - stat.mtime.getTime() < config.ttlMs['exec-runtime']) continue;
+      const collector = await TreeCleanup.create(directory);
       if (collector === undefined) continue;
-      runtimeCleanup = { collector, released };
+      runtimeCleanup = { collector, mtimeMs: stat.mtime.getTime() };
       if (!await resume()) return;
     }
   }

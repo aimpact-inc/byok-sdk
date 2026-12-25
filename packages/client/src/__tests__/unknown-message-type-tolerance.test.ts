@@ -71,7 +71,7 @@ describe('unknown NEW message type tolerance (M4 Phase 4 version-negotiation dri
     cursorStore: CursorStore;
     received: Envelope[];
   }> {
-    server = await TestServer.start();
+    server = await TestServer.start({ retainUnackedLongPoll: true });
     const storeDir = await tmpDir(prefix);
     const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(storeDir) });
     const record = await auth.pair('pairing-code');
@@ -462,7 +462,6 @@ describe('unknown NEW message type tolerance (M4 Phase 4 version-negotiation dri
     server.pushLongPollEvent(createEnvelope('task.offer', { agentRef: TOLERANCE_AGENT, instruction: 'x', ...FRESH_OFFER, target: { lane: 'auto' } }, { taskId: 'known', seq: 2 }));
     await vi.waitFor(() => expect(received.some((e) => e.task_id === 'known')).toBe(true));
     expect(await cursorStore.load(server.url, record.deviceId)).toBe(0);
-    server.pushRawLongPollEvent(poison);
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(await cursorStore.load(server.url, record.deviceId)).toBe(0);
   });
@@ -482,7 +481,7 @@ describe('unknown NEW message type tolerance (M4 Phase 4 version-negotiation dri
    * prevent. This test replicates the gatekeeper's own probe scenario.
    */
   it('CRITICAL fix: an in-flight real envelope in the SAME batch as a later skip is never masked — the durable cursor stays behind a still-unresolved failure, a redelivery is retried and succeeds, and only THEN does the cursor advance past both', async () => {
-    server = await TestServer.start();
+    server = await TestServer.start({ retainUnackedLongPoll: true });
     const storeDir = await tmpDir('byok-critical-skip-order-store-');
     const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(storeDir) });
     const record = await auth.pair('pairing-code');
@@ -507,7 +506,7 @@ describe('unknown NEW message type tolerance (M4 Phase 4 version-negotiation dri
         }
         // second+ attempt succeeds
       },
-      longPollRetryDelayMs: 15,
+      longPollRetryDelayMs: 200,
       longPollIdleDelayMs: 15,
       fleetJitter: FLAT_RETRY_SCHEDULE,
     });

@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createTestKeychain } from '../../../../scripts/testing/macos-keychain.mjs';
 import { DeviceCredentialStore, OsCredentialEntry } from '../daemon/device-credential-store';
 import { DeviceMemberRecords, OsDeviceMemberCustody } from '../daemon/device-member-custody';
+import { InMemoryDeviceMemberStateStore } from './fixtures/credential-backend';
 
 const spawned = vi.hoisted(() => ({ count: 0 }));
 vi.mock('node:child_process', async (importOriginal) => {
@@ -68,10 +69,10 @@ function uniqueProductId(label: string): string {
 
 function memberRecords(productId: string, storeDir: string): { custody: OsDeviceMemberCustody; records: DeviceMemberRecords } {
   const custody = new OsDeviceMemberCustody({ productId, storeDir });
-  return { custody, records: new DeviceMemberRecords(custody) };
+  return { custody, records: new DeviceMemberRecords(custody, new InMemoryDeviceMemberStateStore()) };
 }
 
-/** The 13 native calls of one pairing: clear the member, stage and commit the enrollment, write the member entries. */
+/** The native OS calls of one pairing: clear the member secrets, stage and commit the enrollment, write the member secrets. */
 async function pairingSequence(productId: string, storeDir: string): Promise<void> {
   const { custody, records } = memberRecords(productId, storeDir);
   const store = new DeviceCredentialStore({ productId, storeDir });
@@ -83,7 +84,6 @@ async function pairingSequence(productId: string, storeDir: string): Promise<voi
   await store.replace(record);
   await custody.replace('member-keys', 'keys');
   await custody.replace('pairing-verification', 'pending');
-  await custody.replace('member-state', 'state');
 }
 
 async function clearPairing(productId: string, storeDir: string): Promise<void> {
@@ -135,7 +135,7 @@ describe.skipIf(!nativeWindowsSmoke)('Windows Credential Manager native smoke', 
       expect(await new DeviceCredentialStore({ productId, storeDir }).clear()).toBe(true);
       expect(await new DeviceCredentialStore({ productId, storeDir }).read()).toBeUndefined();
 
-      for (const entry of ['member-keys', 'pairing-verification', 'member-state'] as const) {
+      for (const entry of ['member-keys', 'pairing-verification'] as const) {
         expect(await memberRecords(productId, storeDir).custody.read(entry)).toBeUndefined();
         await memberRecords(productId, storeDir).custody.replace(entry, `value of ${entry}`);
         expect(await memberRecords(productId, storeDir).custody.read(entry)).toBe(`value of ${entry}`);

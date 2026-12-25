@@ -148,6 +148,8 @@ export interface DaemonState {
   serviceEnrollmentEpoch: number | undefined;
   serviceEnrollmentTransitioning: boolean;
   daemonOwnerLease: DaemonOwnerLease | undefined;
+  /** Exclusive owner lease for an explicit `storage.scratchRoot` outside `storeDir`. */
+  scratchOwnerLease: DaemonOwnerLease | undefined;
   /** Typed proof that `OwnedProcessLedger.reconcile()` succeeded under the active owner lease (#2348, T34). */
   reconciledOwnerLease: ReconciledOwnerLease | undefined;
   // Presence and task context share one deployment declaration. Discovery is

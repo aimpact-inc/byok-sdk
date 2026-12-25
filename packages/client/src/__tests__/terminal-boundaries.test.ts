@@ -47,7 +47,7 @@ async function post(url: string, token: string, envelope: Envelope) {
 
 describe('terminal durability and actual harness boundaries', () => {
   it('R1: retries the original decline after SQLite rollback even when admission becomes available', async () => {
-    const server = await TestServer.start(); cleanup.push(() => server.close());
+    const server = await TestServer.start({ retainUnackedLongPoll: true }); cleanup.push(() => server.close());
     const cfg = await config(server.url);
     const adapter = new StubRuntimeAdapter();
     let available = false;

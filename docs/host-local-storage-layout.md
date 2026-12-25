@@ -84,23 +84,26 @@ SDK-reserved namespace in the Agent home.
 ```text
 <storeDir>/
   tmp/
-    owner.json                       exclusive scratch ownership
-    exec/<12-hex-token>/
+    exec/<n>/                        sequential per-execution scratch (cleared on startup, deleted on release)
       sdk/                           secrets/config/projection; disposal receipt removes it
-      runtime/                       child TMPDIR/TEMP/TMP; default 24h after release
-      released                       TTL origin (restart time for crashed executions)
+      runtime/                       child TMPDIR/TEMP/TMP; abandoned entries expire by mtime
     daemon/                          diagnostics and Windows bridges; 1h residual TTL
   durable-replicas/<agent-binding>/   terminal-only cleanup under exclusive replica lock
   owned-processes/                   protected process-reconciliation authority
 ```
 
-Runtime Unix sockets bind under `exec/<token>/runtime`, so the scratch root
-has a byte budget. The default root and its short-root fallback follow
-[the spec rule](spec.md#client-intermediate-retention-399) (#493);
+Runtime Unix sockets bind under `exec/<n>/runtime`, so the scratch root
+has a byte budget. Without `storage.scratchRoot`, the default root is
+`<storeDir>/tmp` under the device store owner lease (`scratchRoot.source`
+is `'store'`); if `<storeDir>/tmp` exceeds the platform socket budget,
+construction fails closed instead of falling back to a second root.
 `resolveHostLayout` and `config check` report the result. An explicit
 `storage.scratchRoot` moves exec scratch to one short private root with no
-symbolic-link ancestors; daemon temps remain in the store. A shared external
-root is refused. A root owned by another user is refused before permission changes. Each
+symbolic-link ancestors; daemon temps remain in the store. Every daemon
+acquires an exclusive daemon owner lease on its canonical scratch root before
+startup cleanup so two stores cannot share or wipe one another's live
+executions in either startup order. A
+root owned by another user is refused before permission changes. Each
 retention class records its root, SDK/Host owner, store/home/replica scope and
 bound (see [Retention bounds](#retention-bounds)). The registry serves GC, pressure, status and support readback.
 The store lease covers scratch recovery; the shared home base lease plus the

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cliServiceDefinition } from '../bin/commands/service';
@@ -58,20 +57,17 @@ describe('resolveHostLayout (#1094)', () => {
     expect(resolveHostLayout({ ...product, platform: 'win32', homeDir: 'C:\\Users\\ana', env: { LOCALAPPDATA: root } }).hostStorageRoot).toBe('C:\\Users\\ana\\AppData\\Local\\Acme');
   });
 
-  it('applies the #493 socket budget: a store whose tmp is too long gets the same short root the daemon picks', () => {
+  it('reports <storeDir>/tmp and its socket byte budget without inventing a short-root fallback (T37)', () => {
     const homeDir = `/Users/${'u'.repeat(40)}`;
     const layout = resolveHostLayout({ ...product, platform: 'darwin', homeDir, env: {} });
     expect(layout.storeDir).toBe(`${homeDir}/.byok/acme`);
-    expect(layout.scratchRoot.source).toBe('short-root');
-    expect(layout.scratchRoot.path).toMatch(/^\/private\/tmp\/byok-scratch-[0-9a-f]{16}$/u);
-    // The spec #493 rule, derived with darwin path rules so the expectation holds on every host OS:
-    // /private/tmp/byok-scratch-<first 16 hex of SHA-256 of the store path>.
-    const identity = createHash('sha256').update(layout.storeDir).digest('hex').slice(0, 16);
-    expect(layout.scratchRoot.path).toBe(path.posix.join('/private/tmp', `byok-scratch-${identity}`));
-    expect(layout.scratchRoot.socketPathBytes).toBeLessThanOrEqual(layout.scratchRoot.socketPathMaximumBytes!);
+    expect(layout.scratchRoot.source).toBe('store');
+    expect(layout.scratchRoot.path).toBe(`${homeDir}/.byok/acme/tmp`);
+    expect(layout.scratchRoot.socketPathBytes).toBeGreaterThan(layout.scratchRoot.socketPathMaximumBytes!);
     expect(scratchRootSocketBudget(layout.scratchRoot.path, 'darwin')).toEqual({ bytes: layout.scratchRoot.socketPathBytes, maximumBytes: layout.scratchRoot.socketPathMaximumBytes });
-    // The pre-#493 AiphaBee-style store under Application Support would not fit; the recommended one does.
-    expect(resolveHostLayout({ ...product, platform: 'linux', homeDir, env: {} }).scratchRoot.source).toBe('store');
+    const linux = resolveHostLayout({ ...product, platform: 'linux', homeDir, env: {} });
+    expect(linux.scratchRoot.source).toBe('store');
+    expect(linux.scratchRoot.socketPathBytes).toBeLessThanOrEqual(linux.scratchRoot.socketPathMaximumBytes!);
   });
 
   it('is the only storeDir default and the only service log directory', () => {

@@ -47,7 +47,7 @@ async function removeFixtureRoot(directory: string): Promise<void> {
 }
 
 async function root() {
-  const value = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-helper-admission-'));
+  const value = await fs.mkdtemp(path.join(os.tmpdir(), 'bha-'));
   roots.push(value);
   return value;
 }

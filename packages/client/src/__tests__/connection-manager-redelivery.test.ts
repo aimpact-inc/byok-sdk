@@ -43,7 +43,7 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
   });
 
   it('a handler that throws once leaves the cursor unadvanced, so the same envelope is safely reprocessed on redelivery and only then advances it', async () => {
-    server = await TestServer.start();
+    server = await TestServer.start({ retainUnackedLongPoll: true });
     const storeDir = await tmpDir('byok-cm-store-');
     const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(storeDir) });
     const record = await auth.pair('pairing-code');
@@ -65,6 +65,8 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
       harnesses: [],
       auth,
       cursorStore,
+      longPollRetryDelayMs: 250,
+      longPollIdleDelayMs: 20,
       onEnvelope: async (envelope) => {
         if (envelope.type !== 'task.offer') return;
         offerCallCount += 1;
@@ -121,7 +123,7 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
   });
 
   it.each([[[1]], [[1, 2]]])('acks a finite successful tail without reexecuting it after failures at %j', async (failures) => {
-    server = await TestServer.start();
+    server = await TestServer.start({ retainUnackedLongPoll: true });
     const storeDir = await tmpDir('byok-finite-tail-');
     const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(storeDir) });
     const record = await auth.pair('pairing-code');
@@ -131,6 +133,7 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
     connection = new ConnectionManager({ serverUrl: server.url, deviceId: record.deviceId,
       onStateChange: opens.onStateChange, onHalted: opens.onHalted,
       productId: 'test-product', capabilities: [], harnesses: [], auth, cursorStore,
+      longPollRetryDelayMs: 20, longPollIdleDelayMs: 20,
       onEnvelope: async (envelope) => {
         if (envelope.type !== 'task.offer') return;
         const n = Number(envelope.task_id);
@@ -153,7 +156,7 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
   });
 
   it('retries cursor persistence without repeating successful side effects', async () => {
-    server = await TestServer.start();
+    server = await TestServer.start({ retainUnackedLongPoll: true });
     const storeDir = await tmpDir('byok-cursor-save-');
     const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(storeDir) });
     const record = await auth.pair('pairing-code');
@@ -169,6 +172,7 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
     connection = new ConnectionManager({ serverUrl: server.url, deviceId: record.deviceId,
       onStateChange: opens.onStateChange, onHalted: opens.onHalted,
       productId: 'test-product', capabilities: [], harnesses: [], auth, cursorStore,
+      longPollRetryDelayMs: 20, longPollIdleDelayMs: 20,
       onEnvelope: async e => { if (e.type === 'task.offer') effect(); },
     });
     await connection.start(); await opens.waitForOpen(connection);
@@ -183,7 +187,7 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
   });
 
   it('tracks agent.egress.ack and agent.content.read, then retries a failed content read', async () => {
-    server = await TestServer.start();
+    server = await TestServer.start({ retainUnackedLongPoll: true });
     const storeDir = await tmpDir('byok-cm-content-cursor-store-');
     const auth = new AuthManager({ serverUrl: server.url, store: createTestDeviceStore(storeDir) });
     const record = await auth.pair('pairing-code');
@@ -200,6 +204,8 @@ describe('cursor only advances after the handler succeeds (finding F3)', () => {
       harnesses: [],
       auth,
       cursorStore,
+      longPollRetryDelayMs: 250,
+      longPollIdleDelayMs: 20,
       onEnvelope: async (envelope) => {
         if (envelope.type === 'agent.content.read') {
           contentAttempts += 1;

@@ -2336,7 +2336,7 @@ export interface DaemonEffectiveConfig {
         readonly logDir: string;
         readonly scratchRoot: {
             readonly path: string;
-            readonly source: 'config' | 'store' | 'short-root';
+            readonly source: 'config' | 'store';
             readonly socketPathBytes: number;
             readonly socketPathMaximumBytes?: number;
         };
@@ -3138,7 +3138,7 @@ export interface HostLayout {
     readonly storeDir: string;
     readonly scratchRoot: {
         readonly path: string;
-        readonly source: 'store' | 'short-root';
+        readonly source: 'store';
         readonly socketPathBytes: number;
         readonly socketPathMaximumBytes?: number;
     };

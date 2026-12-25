@@ -1,0 +1,29 @@
+[
+  {
+    "id": "scratch-root-single-device-lock",
+    "impact": "breaking",
+    "summary": "Execution scratch directories live strictly under `<storeDir>/tmp/exec/<n>` (or an explicit `storage.scratchRoot`) under the daemon owner lease with no `/tmp/byok-scratch-<hash>` short-root fallback, `owner.json` / `scratch-owner.json` claims, or `released` markers, and leftover execution directories are cleared on startup (#3524).",
+    "migration": "docs/releases/next/3524-step5c-client-rows.md#scratch-root-single-device-lock-3524",
+    "items": [
+      "behavior:scratch-root-single-device-lock"
+    ]
+  },
+  {
+    "id": "host-layout-scratch-source-store",
+    "impact": "breaking",
+    "summary": "`HostLayout.scratchRoot.source` narrows from `'store' | 'short-root'` to `'store'` and `DaemonEffectiveConfig.directories.scratchRoot.source` narrows from `'config' | 'store' | 'short-root'` to `'config' | 'store'` after removing the short-root fallback (#3524).",
+    "migration": "docs/releases/next/3524-step5c-client-rows.md#scratch-root-single-device-lock-3524",
+    "items": [
+      "export:@byok-sdk/client/host-layout#HostLayout"
+    ]
+  },
+  {
+    "id": "device-member-state-sqlite",
+    "impact": "breaking",
+    "summary": "Public E2EE device member state (`member`, `anchor`, `head`) moves out of the OS credential store (`device-member-state-v1`) into an atomic single-row SQLite database at `<storeDir>/member.db`, leaving only `member-keys` and `pairing-verification` secrets in OS credential custody (#3524).",
+    "migration": "docs/releases/next/3524-step5c-client-rows.md#device-member-state-sqlite-3524",
+    "items": [
+      "behavior:device-member-state-sqlite"
+    ]
+  }
+]

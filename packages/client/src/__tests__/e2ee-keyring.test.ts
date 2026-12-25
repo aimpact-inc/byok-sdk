@@ -31,7 +31,7 @@ import {
   E2eeMemberClient, MEMBER_CHAIN_PAGE_MAX_BYTES, MEMBER_OBJECT_MAX_BYTES, MEMBER_PACKAGE_PAGE_MAX_BYTES,
 } from '../daemon/e2ee-member-client';
 import { enrollmentIdentityOf } from '../daemon/store';
-import { InMemoryDeviceMemberCustody, testDeviceCredentials } from './fixtures/credential-backend';
+import { InMemoryDeviceMemberCustody, InMemoryDeviceMemberStateStore, testDeviceCredentials } from './fixtures/credential-backend';
 import type { E2eeTestHost } from './fixtures/e2ee-test-host';
 import { E2eeWebClient } from './fixtures/e2ee-web-client';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
@@ -77,7 +77,8 @@ async function member(keyringOptions: { readonly requestTimeoutMs?: number; read
     signer: new StoredDeviceProofSigner({ auth, tenantId: identity.tenantId, productId, keyId: identity.proofKeyId, keyEpoch: identity.proofKeyEpoch }),
   });
   const custody = new InMemoryDeviceMemberCustody();
-  const records = new DeviceMemberRecords(custody);
+  const stateStore = new InMemoryDeviceMemberStateStore();
+  const records = new DeviceMemberRecords(custody, stateStore);
   const logs: string[] = [];
   const web = await E2eeWebClient.create(server.e2ee);
   const options = { records, client, tenantId: record.tenantId, deviceId, log: (line: string) => logs.push(line), signal: new AbortController().signal };
@@ -87,11 +88,11 @@ async function member(keyringOptions: { readonly requestTimeoutMs?: number; read
   /** A new run of the same member: its session from custody, and a new keyring. */
   const restart = async () => new DeviceMemberKeyring((await resume())!, { ...options, ...keyringOptions });
   const session = (await resume())!;
-  return { server: server!, web, device, custody, logs, options, session, keyring: new DeviceMemberKeyring(session, { ...options, ...keyringOptions }), restart, resume };
+  return { server: server!, web, device, custody, stateStore, logs, options, session, keyring: new DeviceMemberKeyring(session, { ...options, ...keyringOptions }), restart, resume };
 }
 
-function head(custody: InMemoryDeviceMemberCustody): unknown {
-  return (JSON.parse(custody.entries.get('member-state')!) as { head?: unknown }).head;
+function head(stateStore: InMemoryDeviceMemberStateStore): unknown {
+  return (JSON.parse(stateStore.value!) as { head?: unknown }).head;
 }
 
 /** A client member that is on no chain of this test. */
@@ -101,13 +102,13 @@ function stranger(): Promise<E2eeWebClient> {
 
 describe('device member keyring (E2d-2)', () => {
   it('catches up, then opens and caches the package of a scope that holds the device', async () => {
-    const { server, web, device, custody, keyring } = await member();
+    const { server, web, device, stateStore, keyring } = await member();
     const scopeKey = await web.putScope('scope-a', [device]);
     const fetched = await keyring.fetch('scope-a', 1);
     expect(fetched).toEqual({ ok: true, key: { scopeKey, keyId: expect.any(String), sender: web.member.memberId } });
     expect(keyring.session?.state.head).toEqual(web.head);
     expect(keyring.session?.hashes).toHaveLength(web.head!.seq);
-    expect(head(custody)).toEqual(web.head);
+    expect(head(stateStore)).toEqual(web.head);
 
     const reads = server.e2ee.packageReads;
     expect(await keyring.fetch('scope-a', 1)).toEqual(fetched);
@@ -986,35 +987,44 @@ describe('device member KEM rotation (E2d-5)', () => {
   });
 
   it('keeps the next key when a catch-up was saving its head while the rotation stored it', async () => {
-    const { server, web, device, custody, keyring } = await member();
+    const { server, web, device, custody, stateStore, keyring } = await member();
     await web.putScope('scope-a', [device]);
     await keyring.catchUp();
     server.e2ee.dropPackagePuts = true;
     /** Hold the first write of one entry until released. */
-    const gate = (entry: string) => {
+    const gate = () => {
       let hit!: () => void;
       let release!: () => void;
-      return { entry, used: false, reached: new Promise<void>((resolve) => { hit = resolve; }), hit: () => hit(), wait: new Promise<void>((resolve) => { release = resolve; }), release: () => release() };
+      return { used: false, reached: new Promise<void>((resolve) => { hit = resolve; }), hit: () => hit(), wait: new Promise<void>((resolve) => { release = resolve; }), release: () => release() };
     };
-    const gates = [gate('member-keys'), gate('member-state')];
+    const keyGate = gate();
+    const stateGate = gate();
     const replace = custody.replace.bind(custody);
     custody.replace = async (entry: string, value: string) => {
-      const held = gates.find((candidate) => candidate.entry === entry && !candidate.used);
-      if (held !== undefined) {
-        held.used = true;
-        held.hit();
-        await held.wait;
+      if (entry === 'member-keys' && !keyGate.used) {
+        keyGate.used = true;
+        keyGate.hit();
+        await keyGate.wait;
       }
       await replace(entry, value);
     };
+    const saveState = stateStore.save.bind(stateStore);
+    stateStore.save = async (value: string) => {
+      if (!stateGate.used) {
+        stateGate.used = true;
+        stateGate.hit();
+        await stateGate.wait;
+      }
+      await saveState(value);
+    };
     const rotating = keyring.rotateKem();
-    await gates[0]!.reached;
+    await keyGate.reached;
     await web.append('scope-policy', { scopeId: 'scope-a', categories: ['task-input', 'task-output'], members: [web.member.memberId, device.memberId].sort() });
     const catching = keyring.catchUp();
-    await gates[1]!.reached;
-    gates[0]!.release();
+    await stateGate.reached;
+    keyGate.release();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    gates[1]!.release();
+    stateGate.release();
     await catching;
     expect(await rotating).toEqual({ ok: false, reason: 'rewrap_unverified' });
     expect(keyring.session!.keys.nextKem?.epoch).toBe(2);

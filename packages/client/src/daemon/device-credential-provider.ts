@@ -1,5 +1,6 @@
 import { DeviceCredentialStore, DeviceCredentialStoreError, type DeviceCredentialConfig } from './device-credential-store.js';
 import { OsDeviceMemberCustody, type DeviceMemberCustodyBackend } from './device-member-custody.js';
+import { SqliteDeviceMemberStateStore, type DeviceMemberStateStore } from './device-member-state-store.js';
 import { pickPlainDataProperties } from '../util/plain-data.js';
 
 interface CredentialProviderOptions {
@@ -57,7 +58,7 @@ export function createDeviceCredentialStore(options: CredentialProviderOptions):
   });
 }
 
-/** The device member entries, in the same OS provider, keychain, or private file as the enrollment; tests inject theirs here too. */
+/** The device member secret entries, in the same OS provider, keychain, or private file as the enrollment; tests inject theirs here too. */
 export function createDeviceMemberCustody(options: CredentialProviderOptions): DeviceMemberCustodyBackend {
   return new OsDeviceMemberCustody({
     productId: options.productId,
@@ -65,4 +66,9 @@ export function createDeviceMemberCustody(options: CredentialProviderOptions): D
     ...configuredCustody(options),
     nativeAssetRoot: options.nativeAssetRoot,
   });
+}
+
+/** Public device member state stored as one atomic SQLite record in `<storeDir>/member.db`. */
+export function createDeviceMemberStateStore(options: Pick<CredentialProviderOptions, 'storeDir'>): DeviceMemberStateStore {
+  return new SqliteDeviceMemberStateStore({ storeDir: options.storeDir });
 }
