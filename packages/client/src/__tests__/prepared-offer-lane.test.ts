@@ -17,6 +17,8 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { testRuntimeEnv } from './fixtures/runtime-env';
 import { TaskRunner } from '../daemon/task-runner';
+import { contextFor } from '../daemon/task-runner/context';
+import * as taskRunnerMcpContexts from '../daemon/task-runner/mcp-contexts';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import {
   PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX,
@@ -756,7 +758,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
         ...MEMORY_BINS,
         inputPreparationLane: preparationLane,
         beforeClaim: async () => {
-          expect((runner as unknown as { memoryContextByToken: Map<string, unknown> }).memoryContextByToken.size).toBe(0);
+          expect(contextFor(runner).memoryContextByToken.size).toBe(0);
         },
       });
       const offer = (taskId: string, seq: number) => preparedOffer(taskId, {
@@ -792,7 +794,7 @@ describe('a prepared offer is admitted only by item-by-item equality with its re
       await loser.handleEnvelope(offer('task-memory-only-loser', 2));
       expect(declineCode(loserSent)).toBe('preparation_already_pinned');
       expect(loserAdapter.preparedStartCalls).toHaveLength(0);
-      expect((loser as unknown as { memoryContextByToken: Map<string, unknown> }).memoryContextByToken.size).toBe(0);
+      expect(contextFor(loser).memoryContextByToken.size).toBe(0);
       await runner.handleEnvelope(createEnvelope('task.cancel', {}, { taskId: 'task-memory-only-winner', seq: 3 }));
     } finally {
       observe.mockRestore();
@@ -1630,7 +1632,7 @@ describe('prepared Agent memory admission declines with its exact typed reason',
   function nothingCommitted(sent: readonly Envelope[], adapter: StubRuntimeAdapter, runner: TaskRunner): void {
     expect(sent.filter((envelope) => envelope.type === 'task.claim')).toHaveLength(0);
     expect(adapter.preparedStartCalls).toHaveLength(0);
-    expect((runner as unknown as { memoryContextByToken: Map<string, unknown> }).memoryContextByToken.size).toBe(0);
+    expect(contextFor(runner).memoryContextByToken.size).toBe(0);
   }
 
   async function memoryOnlyRunner(extra: Partial<TaskRunnerDeps> = {}) {
@@ -1755,7 +1757,7 @@ describe('prepared Agent memory admission declines with its exact typed reason',
     try {
       const fixture = await memoryOnlyRunner();
       fixture.adapter.startError = new Error('prepared runtime refused to start');
-      const tokens = (fixture.runner as unknown as { memoryContextByToken: Map<string, unknown> }).memoryContextByToken;
+      const tokens = contextFor(fixture.runner).memoryContextByToken;
       const registered = vi.spyOn(tokens, 'set');
       await fixture.runner.handleEnvelope(fixture.offer('task-memory-launch-fails'));
 
@@ -1783,7 +1785,7 @@ describe('prepared Agent memory admission declines with its exact typed reason',
 
   it('turns a post-claim memory binding failure into a truthful task.fail instead of a raw throw', async () => {
     const observe = vi.spyOn(preparedAgentMemory, 'observePreparedMemory').mockResolvedValue(MEMORY);
-    const bind = vi.spyOn(TaskRunner.prototype as unknown as { withAgentMemoryMcp: () => never }, 'withAgentMemoryMcp').mockImplementation(() => {
+    const bind = vi.spyOn(taskRunnerMcpContexts, 'withAgentMemoryMcp').mockImplementation(() => {
       throw new Error('agent_memory_launch_invalid');
     });
     try {
@@ -1799,7 +1801,7 @@ describe('prepared Agent memory admission declines with its exact typed reason',
         agentRef: AGENT_REF,
       });
       expect(fixture.adapter.preparedStartCalls).toHaveLength(0);
-      expect((fixture.runner as unknown as { memoryContextByToken: Map<string, unknown> }).memoryContextByToken.size).toBe(0);
+      expect(contextFor(fixture.runner).memoryContextByToken.size).toBe(0);
       await vi.waitFor(() => expect(fixture.memoryRecord.store.get(fixture.memoryRecord.recordId)?.pin).toBeUndefined());
     } finally {
       observe.mockRestore();

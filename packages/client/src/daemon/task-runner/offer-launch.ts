@@ -1,50 +1,50 @@
-import { renderNativeSessions, NativeSessionsUnavailableError } from '../native-sessions/renderer.js';
-import { nativeSessionsIO } from '../native-sessions/io.js';
-import { NATIVE_SESSIONS_GUIDANCE } from '../memory-guidance.js';
-import { requestApproval as requestTaskApproval } from './approvals.js';
-import type { ApprovalKind } from '../approvals.js';
 // `handleOffer` stages from the runtime launch to a started session: seal the
-// manifest, claim, and start (see ./support.ts for how a member module runs).
-import { type PreparedAgentMemoryState } from '../../agent-memory/prepared-agent-memory.js';
-import { observePreparedMemory } from '../observe-prepared-memory.js';
-import { InputPreparationRequestError } from '../input-preparation-service.js';
-import { DURABLE_REPLICA_DIRNAME } from '../../runtime-contract/durable-replica.js';
-import { claimedExecutorFor, terminalIdentity } from '../terminal-identity.js';
-import { abortedStartOf, startOwnedRuntime } from '../runtime-start.js';
-import type { DeclaredSessionMembers } from '../session-contract.js';
-import { BlobIntegrityError } from '../blob-client.js';
-import { materializeInputImages } from './input-images.js';
+// manifest, claim, and start.
 import path from 'node:path';
 import { createEnvelope, type AgentMemoryStartRefusal, type TaskDeclineCode, type TaskFailure } from '@byok-sdk/protocol';
-import { readResidentMemory } from '../../resident-memory.js';
-import { isMcpHttpServerConfig, offerSelection, sealRuntimeOperationManifest, type NativeArtifactHost, type RuntimeLaunchResources, type RuntimeOperationStartInput, type RuntimePreparedLaunchV1, type Session } from '../../types.js';
-import { admitPreparedOffer, type PreparedOfferServerProjection } from '../prepared-offer-admission.js';
-import type { InputPreparationStore } from '../input-preparation-store.js';
+import type { PreparedAgentMemoryState } from '../../agent-memory/prepared-agent-memory.js';
+import type { FileScopeAudit, FileScopeGrant } from '../../file-scope-types.js';
 import { inputPreparationDigest } from '../../input-preparation.js';
+import { mcpEventIdentities } from '../../mcp/event-identity.js';
+import { FileScopeGuardError, resolveFileScopeGrant } from '../../platform/safe-file.js';
+import { readResidentMemory } from '../../resident-memory.js';
+import { DURABLE_REPLICA_DIRNAME } from '../../runtime-contract/durable-replica.js';
+import { bindFileScopeGate } from '../../runtime-contract/file-scope-gate-binding.js';
 import { isRuntimeExecutionFailure, isRuntimeStartupDisposalFailure, projectRuntimeBoundaryFailure } from '../../runtime-failure.js';
-import { toRuntimeInfoCapabilities } from '../runtime-capabilities.js';
-import { prependAgentMemoryModeGuidance } from '../memory-guidance.js';
-import { isAgentMemorySecureFilesystemAvailable } from '../agent-memory.js';
-import { agentMemoryCommitFailureRetryable, agentMemoryCommitUnavailableReason, copyStartFailure, residentMemoryStartFailure } from '../agent-memory-start-record.js';
-import { DAEMON_TASK_FAILURE } from '../task-failure.js';
-import { settleAgentMemoryCommitCopy } from './agent-memory.js';
-import type { PreparedExecutionObservation, ActiveTask, ClaimedAgentFailureContext, OfferPhaseContext } from './support.js';
-import { outboundErrorMessage } from '../outbound-error.js';
-import { offeredInstruction, errorMessage, pendingCancelBeforeActive } from './support.js';
-import type { TaskRunner } from '../task-runner.js';
-import type { AcceptedOfferPayload, TaskRunnerDeps } from './deps.js';
-import type { OfferClaim, OfferHeld, OfferLimits, OfferManifest, OfferRequest, OfferRuntime, OfferWorkspace } from './offer.js';
-import { activateOffer, type OfferActivationInput } from './offer-activation.js';
 import {
   createAutoToolAuthorizationGate, toolAuthorizationMode,
   type ToolAuthorizationHomeAccess, type ToolAuthorizationLane, type ToolAuthorizationPolicy,
 } from '../../tool-authorization.js';
-import type { FileScopeAudit, FileScopeGrant } from '../../file-scope-types.js';
-import { FileScopeGuardError, resolveFileScopeGrant } from '../../platform/safe-file.js';
-import { bindFileScopeGate } from '../../runtime-contract/file-scope-gate-binding.js';
-import { mcpEventIdentities } from '../../mcp/event-identity.js';
+import { isMcpHttpServerConfig, offerSelection, sealRuntimeOperationManifest, type NativeArtifactHost, type RuntimeLaunchResources, type RuntimeOperationStartInput, type RuntimePreparedLaunchV1, type Session } from '../../types.js';
+import { agentMemoryCommitFailureRetryable, agentMemoryCommitUnavailableReason, copyStartFailure, residentMemoryStartFailure } from '../agent-memory-start-record.js';
+import { isAgentMemorySecureFilesystemAvailable } from '../agent-memory.js';
+import type { ApprovalKind } from '../approvals.js';
+import { BlobIntegrityError } from '../blob-client.js';
+import { InputPreparationRequestError } from '../input-preparation-service.js';
+import type { InputPreparationStore } from '../input-preparation-store.js';
+import { NATIVE_SESSIONS_GUIDANCE, prependAgentMemoryModeGuidance } from '../memory-guidance.js';
+import { nativeSessionsIO } from '../native-sessions/io.js';
+import { NativeSessionsUnavailableError, renderNativeSessions } from '../native-sessions/renderer.js';
+import { observePreparedMemory } from '../observe-prepared-memory.js';
+import { outboundErrorMessage } from '../outbound-error.js';
+import { admitPreparedOffer, type PreparedOfferServerProjection } from '../prepared-offer-admission.js';
+import { toRuntimeInfoCapabilities } from '../runtime-capabilities.js';
+import { abortedStartOf, startOwnedRuntime } from '../runtime-start.js';
+import type { DeclaredSessionMembers } from '../session-contract.js';
+import { DAEMON_TASK_FAILURE } from '../task-failure.js';
+import { claimedExecutorFor, terminalIdentity } from '../terminal-identity.js';
+import { settleAgentMemoryCommitCopy } from './agent-memory.js';
+import { revokeAgentMessageContext, revokeAgentResultContext } from './agent-message.js';
+import { requestApproval as requestTaskApproval } from './approvals.js';
 import { DEFAULT_APPROVAL_TIMEOUT_MS } from './constants.js';
-import { hostFor } from './host.js';
+import { resolveInstruction, type TaskRunnerContext } from './context.js';
+import type { AcceptedOfferPayload, TaskRunnerDeps } from './deps.js';
+import { failClaimedAgent, releasePreparationPin } from './finish.js';
+import { materializeInputImages } from './input-images.js';
+import { withAgentMemoryMcp } from './mcp-contexts.js';
+import { activateOffer, type OfferActivationInput } from './offer-activation.js';
+import type { OfferClaim, OfferHeld, OfferLimits, OfferManifest, OfferRequest, OfferRuntime, OfferWorkspace } from './offer.js';
+import { errorMessage, offeredInstruction, pendingCancelBeforeActive, type ActiveTask, type ClaimedAgentFailureContext, type OfferPhaseContext, type PreparedExecutionObservation } from './support.js';
 
 export interface OfferManifestInput
   extends Pick<OfferRequest, 'agentRef' | 'agentMemory' | 'preparation' | 'preparedMemorySelected' | 'readerAttempt' | 'sessionRef'>,
@@ -58,26 +58,21 @@ export interface OfferManifestInput
 }
 
 /** Resolves the runtime launch, seals the manifest, and admits and pins a prepared Execution. */
-export async function sealOfferManifest(this: TaskRunner, phase: OfferPhaseContext, input: OfferManifestInput) {
+export async function sealOfferManifest(ctx: TaskRunnerContext, phase: OfferPhaseContext, input: OfferManifestInput) {
   const { taskId, decline, admissionWithdrawn, admission } = phase;
   const {
     agentBinding, agentRef, agentMemory, preparation, preparedMemorySelected, readerAttempt, sessionRef, env, mcpEnv,
     mcpToolsetTools, offered, pick, prepared, scratch, requiredToolsets, resolvedMcp, workspaceDir, blobAbort,
     preparationLane, terminalProjection, requiredSkills, projectedSkills, projectedSkillsRoot,
   } = input;
-  // The local Host owns the mode; it never comes from the offer. `auto` needs
-  // a pre-execution gate, so a runtime or lane without one is declined here,
-  // before claim, instead of running ungated.
   const lane: ToolAuthorizationLane = pick.descriptor.capabilities.durableLane === true
     ? 'durable' : preparation === undefined ? 'rpc' : 'prepared';
   const homeAccess: ToolAuthorizationHomeAccess = readerAttempt ? 'memory-reader' : 'writer';
-  // Daemon construction admitted the policy; the derived resolver cannot fail.
-  const resolver = this['deps'].toolAuthorization;
+  const resolver = ctx.deps.toolAuthorization;
   const resolvedAuthorization: ToolAuthorizationPolicy = resolver?.(Object.freeze({
     taskId, runtimeId: pick.descriptor.id, lane, homeAccess,
     ...(agentBinding.resolution.agentRef === undefined ? {} : { agentRef: agentBinding.resolution.agentRef }),
   })) ?? { default: 'all' };
-  // The internal Pi reader guard uses the ordinary lane's approval transport.
   const scopedReader = readerAttempt && pick.descriptor.id === 'pi' && lane === 'rpc'
     && pick.descriptor.capabilities.toolAuthorizationAuto === true;
   const { onAsk, rules } = resolvedAuthorization;
@@ -114,12 +109,9 @@ export async function sealOfferManifest(this: TaskRunner, phase: OfferPhaseConte
     if (admissionWithdrawn()) return;
   }
 
-  // `env` was built before admission (see its declaration above) so the
-  // MCP probes and the runtime child are guaranteed to share one
-  // allowlist decision rather than two computations that could drift.
   const selection = offerSelection(offered.target);
   const manifest = sealRuntimeOperationManifest({
-    ...(preparation === undefined ? {} : {agentMemory}),
+    ...(preparation === undefined ? {} : { agentMemory }),
     taskId,
     runtimeId: pick.descriptor.id,
     descriptor: pick.descriptor,
@@ -141,12 +133,6 @@ export async function sealOfferManifest(this: TaskRunner, phase: OfferPhaseConte
     forwardedEnvironmentNames: Object.freeze(Object.keys(env).sort()),
   });
 
-  // The prepared lane's whole admission, in the one order it is allowed to
-  // happen: COMPARE the sealed Execution against the record item by item,
-  // then PIN, then claim. Pinning strictly before the claim is what makes
-  // single consumption real — two runners that both compared successfully
-  // race the store's compare-and-set, and the loser returns here having
-  // sent no claim and dispatched nothing.
   let preparedLaunch: RuntimePreparedLaunchV1 | undefined;
   let preparedObservation: PreparedExecutionObservation | undefined;
   if (preparation !== undefined) {
@@ -156,10 +142,6 @@ export async function sealOfferManifest(this: TaskRunner, phase: OfferPhaseConte
       decline({ reason: 'no preparation record under this reference on this device', retryable: false, code: 'preparation_not_found' });
       return;
     }
-    // Each memory admission stage declines with its own C5 code and detail,
-    // decided by the stage (or the typed error it raised), never by reading
-    // an error message. Every one is before pin and claim, and no raw
-    // helper/transport text reaches the wire.
     const declineMemory = (code: TaskDeclineCode, reason: string): void => {
       decline({ reason, retryable: false, code });
     };
@@ -180,9 +162,9 @@ export async function sealOfferManifest(this: TaskRunner, phase: OfferPhaseConte
     }
     let memory: PreparedAgentMemoryState | null = null;
     if (agentMemory !== 'none') {
-      const describe = this['deps'].agentMemoryDescribeBin;
-      if (describe === undefined || this['deps'].agentMemoryMcpBin === undefined
-        || !isAgentMemorySecureFilesystemAvailable(this['deps'].resolveAgentMemoryFilesystemHelperBin !== undefined)) {
+      const describe = ctx.deps.agentMemoryDescribeBin;
+      if (describe === undefined || ctx.deps.agentMemoryMcpBin === undefined
+        || !isAgentMemorySecureFilesystemAvailable(ctx.deps.resolveAgentMemoryFilesystemHelperBin !== undefined)) {
         declineMemory('unsupported_input', 'agent_memory_unavailable');
         return;
       }
@@ -215,22 +197,15 @@ export async function sealOfferManifest(this: TaskRunner, phase: OfferPhaseConte
       artifactPath: lane.store.artifactPathOf(record),
       offered: preparation,
       agentRef: agentRef!,
-      deviceId: this['deps'].deviceId,
+      deviceId: ctx.deps.deviceId,
       policyRevision: lane.policyRevision,
       runtime: lane.runtime,
-      // No projected server (memory-only or tool-less) means an empty
-      // observation, not a missing one; a missing one with servers still
-      // present stays a fail-closed decline in admission.
       observation: mcpToolsetTools ?? (preparedMemorySelected || servers.length === 0 ? {} : undefined),
       servers,
       toolsetDefinitionRevisions: resolvedMcp?.ok ? resolvedMcp.definitionRevisions : {},
       nowMs: Date.now(),
     });
     if (!admitted.ok) {
-      // Non-retryable, every one of them: re-offering the same reference
-      // against the same device state reaches the same answer, and a
-      // prepared failure never permits sending a DIFFERENT input under the
-      // same accounting.
       decline({ reason: admitted.detail, retryable: false, code: admitted.code });
       return;
     }
@@ -253,11 +228,8 @@ export async function sealOfferManifest(this: TaskRunner, phase: OfferPhaseConte
       });
       return;
     }
-    this['preparationPinsByTask'].set(taskId, record.recordId);
+    ctx.preparationPinsByTask.set(taskId, record.recordId);
     preparedLaunch = admitted.launch;
-    // Seeded from the durable record the admission just compared, never
-    // from the offer: the digest the Host ruled on and the window of the
-    // model D was compiled for.
     preparedObservation = {
       requestDigest: record.artifact!.requestDigest,
       contextWindow: admitted.launch.expected.model.contextWindow,
@@ -279,28 +251,17 @@ export interface OfferClaimInput
 }
 
 /** Claims the task, resolves its instruction and binds prepared Agent memory. */
-export async function claimOffer(this: TaskRunner, phase: OfferPhaseContext, input: OfferClaimInput) {
+export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContext, input: OfferClaimInput) {
   const { taskId, admissionWithdrawn, admission } = phase;
   const { agentBinding, agentRef, pick, scratch, manifest, preparedLaunch, blobAbort, payload, startupDeadline } = input;
   let { taskMcpServers } = input;
-  // Claim is the first externally visible commitment. Instruction bytes and
-  // the execution session stay behind it.
   if (admissionWithdrawn()) return;
-  const host = hostFor(this);
-  // The admission journal is the last barrier before the claim is committed.
-  // A journal that cannot record it has admitted nothing (#1217): throwing
-  // here escaped `handleOffer` before any terminal and left retry ownership
-  // to chance. Decline retryably instead — still before the claim, so no
-  // `task.claim`/`task.started` can carry a journal-less task. A
-  // cancel/shutdown during the await keeps its own decline reason through
-  // `admissionWithdrawn()`.
+  const host = ctx.host;
   try {
-    await this['deps'].beforeClaim?.(taskId, manifest.descriptor.id);
+    await ctx.deps.beforeClaim?.(taskId, manifest.descriptor.id);
   } catch (error) {
     if (!admissionWithdrawn()) {
       const reason = `claim journal unavailable: ${outboundErrorMessage(error)}`;
-      // C9 (#1217/#1221): the journal failure is a retryable decline and the
-      // claim never sends. The reducer owns the terminal and reason.
       host.dispatchSync({
         type: 'claim.journal_failed', taskId, atMs: Date.now(), reason, retryable: true,
       });
@@ -308,76 +269,45 @@ export async function claimOffer(this: TaskRunner, phase: OfferPhaseContext, inp
     return;
   }
   if (admissionWithdrawn()) return;
-  // #1099 S4: journaled -> send.claim -> claim.sent is ONE atomic group. The
-  // host reduces C2, runs this send synchronously, and reduces the claim.sent
-  // completion inside the same turn; a cancel can only be queued behind it
-  // and then sees a claimed task (X3b), never a pre-claim X2a row.
   const claim: { settlement?: ReturnType<TaskRunnerDeps['awaitClaimSettlement']> } = {};
   host.setSendClaim(taskId, () => {
-    this['claimedExecutorIds'].set(taskId, manifest.descriptor.id);
+    ctx.claimedExecutorIds.set(taskId, manifest.descriptor.id);
     const timings = admission.snapshot();
     const envelope = createEnvelope(
       'task.claim',
       {
-        deviceId: this['deps'].deviceId,
+        deviceId: ctx.deps.deviceId,
         ...(manifest.agentRef === undefined ? {} : { agentRef: manifest.agentRef }),
-        // Wire v7 (claimed executor, docs/protocol.md §3.1): the ACTUAL
-        // adapter `pickAdapter` just selected — for a target that named
-        // one and for an `auto` target alike, since `pick.adapter` already
-        // reflects whichever one won. Distinct from the offer's `target`
-        // (the merely REQUESTED one): this is how the server learns what
-        // an auto-selected task ran. It names no model.
         executor: claimedExecutorFor(manifest.descriptor.id),
-        // S0/D-4 (`task.claim.capabilities`, docs/protocol.md §2.4): the
-        // selected adapter's own capability self-report, carried on the
-        // same message that establishes the task↔runtime binding. The
-        // server gates control messages (`task.steer`) on this and only
-        // this — connection-level `conn.hello.runtimes[].capabilities`
-        // stays device discovery on both transports and cannot replace
-        // the claim-time truth for this exact task/runtime binding.
-        //
-        // Sent UNCONDITIONALLY, for a custom harness too: capabilities
-        // are a self-report every adapter can make honestly. Omitting them
-        // would silently strip a custom steer-capable adapter's own truth
-        // and leave the server fail-closing on it forever.
         capabilities: toRuntimeInfoCapabilities(manifest.descriptor.capabilities),
         ...(timings === undefined ? {} : { admission: timings }),
       },
       { taskId },
     );
-    // Registered before the send, so no settlement can arrive unobserved.
-    claim.settlement = this['deps'].awaitClaimSettlement(taskId, envelope.id, blobAbort.signal);
-    this['deps'].send(envelope);
+    claim.settlement = ctx.deps.awaitClaimSettlement(taskId, envelope.id, blobAbort.signal);
+    ctx.deps.send(envelope);
   });
   try {
     const journaled = host.dispatchSync({ type: 'claim.journaled', taskId, atMs: Date.now() });
-    // A cancel reduced while the journal was in flight (X2a) already declined
-    // and consumed the marker; the late journal drops and the claim is never
-    // sent (#1218, design §6.3 rule 3). The result carries C2's snapshot, so
-    // the committed claim is read from the host after the atomic group.
     if (journaled.disposition !== 'applied' || host.current(taskId)?.claim.sent !== true) return;
   } finally {
     host.setSendClaim(taskId, undefined);
   }
   if (claim.settlement === undefined) throw new Error(`claim for ${taskId} was sent without its settlement wait`);
-  if (!await claimAccepted.call(this, taskId, claim.settlement, blobAbort.signal, {
+  if (!await claimAccepted(ctx, taskId, claim.settlement, blobAbort.signal, {
     binding: agentBinding,
     runtimeId: pick.descriptor.id,
   })) return;
 
-  // Resolve the instruction blob after claim.
-  // A prepared Execution resolves nothing here — it carries no instruction,
-  // and the empty string below is never read: the prepared start variant has
-  // no `instruction` field for it to reach.
   const offeredInstructionValue = offeredInstruction(payload);
   let resolvedInstruction: string;
   try {
     resolvedInstruction = offeredInstructionValue === undefined
       ? ''
-      : await this['resolveInstruction'](offeredInstructionValue, blobAbort.signal);
+      : await resolveInstruction(ctx, offeredInstructionValue, blobAbort.signal);
   } catch (err) {
     const reason = `failed to resolve instruction blob: ${errorMessage(err)}`;
-    await failBeforeStart.call(this, taskId, reason, true, {
+    await failBeforeStart(ctx, taskId, reason, true, {
       binding: agentBinding,
       runtimeId: pick.descriptor.id,
     });
@@ -387,28 +317,25 @@ export async function claimOffer(this: TaskRunner, phase: OfferPhaseContext, inp
   if (payload.nativeSessions !== undefined) {
     try {
       const rendered = await renderNativeSessions({
-        home: agentBinding.resolution.canonicalHome, sessionDir: this['deps'].nativeSessions!.sessionDir,
+        home: agentBinding.resolution.canonicalHome, sessionDir: ctx.deps.nativeSessions!.sessionDir,
         window: payload.nativeSessions, signal: blobAbort.signal, deadlineMs: startupDeadline, io: nativeSessionsIO,
       });
       resolvedInstruction = `${NATIVE_SESSIONS_GUIDANCE}\n\n${rendered.jsonLine}\n\n${resolvedInstruction}`;
     } catch (error) {
-      await failBeforeStart.call(this, taskId, error instanceof NativeSessionsUnavailableError
+      await failBeforeStart(ctx, taskId, error instanceof NativeSessionsUnavailableError
         ? error.message : 'native_sessions_unavailable: session_unreadable', false, { binding: agentBinding, runtimeId: pick.descriptor.id });
       return;
     }
   }
 
   if (preparedLaunch !== undefined && preparedLaunch.agentMemory !== 'none') {
-    // Post-claim: a failure here is a truthful task failure, never a raw
-    // throw that strands the claimed task. The finally below revokes any
-    // context token minted for it and releases the pin.
     try {
-      const helper = this['deps'].agentMemoryMcpBin;
+      const helper = ctx.deps.agentMemoryMcpBin;
       if (preparedLaunch.memory === null || helper === undefined) throw new Error('prepared Agent memory execution state missing');
-      taskMcpServers = await this['withAgentMemoryMcp'](taskMcpServers, taskId, agentRef, preparedLaunch.agentMemory, helper, 'complete', scratch);
+      taskMcpServers = await withAgentMemoryMcp(ctx, taskMcpServers, taskId, agentRef, preparedLaunch.agentMemory, helper, 'complete', scratch);
     } catch {
       const reason = 'agent_memory_unavailable: the sealed Agent memory helper could not be bound for launch';
-      await failBeforeStart.call(this, taskId, reason, false, {
+      await failBeforeStart(ctx, taskId, reason, false, {
         binding: agentBinding,
         runtimeId: pick.descriptor.id,
       });
@@ -419,13 +346,13 @@ export async function claimOffer(this: TaskRunner, phase: OfferPhaseContext, inp
   if (payload.images !== undefined) {
     const context = { binding: agentBinding, runtimeId: pick.descriptor.id };
     try {
-      images = await materializeInputImages(payload.images, this['deps'].inputImages!, scratch, blobAbort.signal);
+      images = await materializeInputImages(payload.images, ctx.deps.inputImages!, scratch, blobAbort.signal);
     } catch (error) {
       if (blobAbort.signal.aborted) {
-        await claimAccepted.call(this, taskId, claim.settlement, blobAbort.signal, context);
+        await claimAccepted(ctx, taskId, claim.settlement, blobAbort.signal, context);
       } else {
         const corrupt = error instanceof BlobIntegrityError;
-        await failBeforeStart.call(this, taskId, corrupt ? 'input image blob failed integrity verification' : 'input image blob could not be materialized', !corrupt, context,
+        await failBeforeStart(ctx, taskId, corrupt ? 'input image blob failed integrity verification' : 'input image blob could not be materialized', !corrupt, context,
           corrupt ? { class: 'invalid_request' } : DAEMON_TASK_FAILURE);
       }
       return;
@@ -434,91 +361,59 @@ export async function claimOffer(this: TaskRunner, phase: OfferPhaseContext, inp
   return { resolvedInstruction, taskMcpServers, images };
 }
 
-/**
- * Fails a claimed task before its runtime starts. The reducer records the
- * failed terminal and finished id first so a redelivered offer is declined as
- * already handled; `failClaimedAgent` then persists evidence and sends
- * `task.fail`.
- */
 function failBeforeStart(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   taskId: string,
   reason: string,
   retryable: boolean,
   context: ClaimedAgentFailureContext,
   failure: TaskFailure = DAEMON_TASK_FAILURE,
 ): Promise<boolean> {
-  hostFor(this).dispatchSync({ type: 'runtime.prestart_failed', taskId, atMs: Date.now(), reason, retryable });
-  return this['failClaimedAgent'](taskId, reason, retryable, context, failure);
+  ctx.host.dispatchSync({ type: 'runtime.prestart_failed', taskId, atMs: Date.now(), reason, retryable });
+  return failClaimedAgent(ctx, taskId, reason, retryable, context, failure);
 }
 
-/**
- * #2294: waits for the cloud to settle this device's `task.claim` before the
- * runtime starts. True when the start may proceed. A refused claim declines
- * the task (C10). A cancel, shutdown or startup deadline that ends the wait
- * first takes the existing claimed-before-start terminal: C7's cancelled
- * branch for a cancel, C7b otherwise. Those terminals carry the claimed
- * executor; the outbox posts the claim before them, so the cloud settles
- * both the same way.
- */
 async function claimAccepted(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   taskId: string,
   settlement: ReturnType<TaskRunnerDeps['awaitClaimSettlement']>,
   signal: AbortSignal,
   context: ClaimedAgentFailureContext,
 ): Promise<boolean> {
   const settled = await settlement;
-  const host = hostFor(this);
+  const host = ctx.host;
   if (host.current(taskId)?.terminal !== undefined) return false;
   if (settled?.outcome === 'rejected') {
     host.dispatchSync({ type: 'claim.refused', taskId, atMs: Date.now(), reason: `claim refused: ${settled.reason}` });
     return false;
   }
-  // `duplicate` is a replay of an accepted claim: the cloud reaches its
-  // envelope dedupe (`completeInboundEnvelope`, packages/cloud/src/inbound.ts:838-841)
-  // only after the ownership CAS in `applyLifecycle` (inbound.ts:876-877)
-  // passed with this device as owner and the same executor, and a refused
-  // claim never records that dedupe.
   if (settled !== undefined && !signal.aborted) return true;
-  const pendingCancel = pendingCancelBeforeActive.call(this, taskId);
+  const pendingCancel = pendingCancelBeforeActive(ctx, taskId);
   if (pendingCancel === undefined) {
-    await failBeforeStart.call(this, taskId,
-      this['stoppingOffers'] ? 'daemon shutting down during runtime startup' : 'runtime startup deadline exceeded', true, context);
+    await failBeforeStart(ctx, taskId,
+      ctx.stoppingOffers ? 'daemon shutting down during runtime startup' : 'runtime startup deadline exceeded', true, context);
     return false;
   }
   host.dispatchSync({
     type: 'runtime.start_failed', taskId, atMs: Date.now(),
     ...(pendingCancel.reason === undefined ? {} : { reason: pendingCancel.reason }),
   });
-  this['revokeAgentMessageContext'](taskId);
-  this['revokeAgentResultContext'](taskId);
-  await this['pendingMessageTasks'].get(taskId)?.outbox.revoke(taskId);
-  this['deps'].send(createEnvelope('task.cancelled', {
+  revokeAgentMessageContext(ctx, taskId);
+  revokeAgentResultContext(ctx, taskId);
+  await ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
+  ctx.deps.send(createEnvelope('task.cancelled', {
     reason: pendingCancel.reason,
-    ...terminalIdentity(this['claimedExecutorIds'].get(taskId)),
+    ...terminalIdentity(ctx.claimedExecutorIds.get(taskId)),
     agentRef: context.binding.resolution.agentRef,
   }, { taskId }));
   return false;
 }
 
-/**
- * The plaintext class of an Agent-memory start refusal (#1843). A task that
- * seals its output keeps `unknown`: its reason is sealed, and the class would
- * show in plaintext the memory state that reason hides. Sealing
- * `memory-projection` requires `task-output`, so that case is covered too.
- */
-function agentMemoryStartFailure(this: TaskRunner, taskId: string, refusal: AgentMemoryStartRefusal | undefined): TaskFailure {
-  if (refusal === undefined || this['deps'].sealedTasks?.sealsOutput(taskId) === true) return DAEMON_TASK_FAILURE;
+function agentMemoryStartFailure(ctx: TaskRunnerContext, taskId: string, refusal: AgentMemoryStartRefusal | undefined): TaskFailure {
+  if (refusal === undefined || ctx.deps.sealedTasks?.sealsOutput(taskId) === true) return DAEMON_TASK_FAILURE;
   return { class: refusal };
 }
 
-/**
- * Names the offer's admitted read-only resource folders to the model (ADR-057 D2). Runtimes receive only writable
- * roots, and reads have no path fence, so without this line a reader cannot find the files a user uploaded unless
- * the conversation names their path. It is sent on every Turn, resumes included, because an upload can add the
- * folder between Turns.
- */
 function prependReadResourceFolders(instruction: string, folders: OfferWorkspace['resourceFolders']): string {
   const paths = folders.filter(folder => folder.access === 'read').map(folder => folder.path);
   if (paths.length === 0) return instruction;
@@ -540,18 +435,8 @@ export interface OfferStartInput
   readonly startupDeadline: number;
 }
 
-/**
- * Starts the runtime session. A start that failed or raced a cancel goes to
- * startup ownership; a started session goes to startup ownership and then to
- * {@link activateOffer} on the same synchronous path.
- *
- * The runtime may ask for approval while it starts or while activation is
- * still writing. Such a request waits until this launch settles: by then the
- * task is either active and the request is presented, or it never became
- * active and the request is refused.
- */
 export async function startOfferRuntime(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   phase: OfferPhaseContext,
   held: OfferHeld,
   input: OfferStartInput,
@@ -561,7 +446,7 @@ export async function startOfferRuntime(
   const launch: LaunchGate = { settled: false, promise: new Promise<void>((resolve) => { settleLaunch = resolve; }) };
   input.bindMcpPermissionContext(launch.promise);
   try {
-    await startAndActivateRuntime.call(this, phase, held, input, activation, launch);
+    await startAndActivateRuntime(ctx, phase, held, input, activation, launch);
   } finally {
     launch.settled = true;
     settleLaunch();
@@ -571,7 +456,7 @@ export async function startOfferRuntime(
 interface LaunchGate { settled: boolean; readonly promise: Promise<void> }
 
 async function startAndActivateRuntime(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   phase: OfferPhaseContext,
   held: OfferHeld,
   input: OfferStartInput,
@@ -584,8 +469,8 @@ async function startAndActivateRuntime(
     preparedLaunch, runtimeLaunch, resolvedInstruction, taskMcpServers, blobAbort, startupDeadline, toolAuthorization, projectedSkills, projectedSkillsRoot, scopedReader,
   } = input;
   const requestApproval = (summary: string, signal?: AbortSignal, kind: ApprovalKind = 'task-terminal') => launch.settled
-    ? requestTaskApproval.call(this, taskId, summary, signal, kind)
-    : launch.promise.then(() => requestTaskApproval.call(this, taskId, summary, signal, kind));
+    ? requestTaskApproval(ctx, taskId, summary, signal, kind)
+    : launch.promise.then(() => requestTaskApproval(ctx, taskId, summary, signal, kind));
   const nativeSessions = activation.payload.nativeSessions !== undefined;
   let memoryGrant: FileScopeGrant | undefined;
   if (nativeSessions) {
@@ -593,12 +478,10 @@ async function startAndActivateRuntime(
       memoryGrant = await resolveFileScopeGrant({ fileScope: { mode: 'memory' },
         home: { path: agentBinding.resolution.canonicalHome, identity: agentBinding.lease.homeIdentity }, attempt: { homeAccess: 'writer' } });
     } catch {
-      await failBeforeStart.call(this, taskId, 'native_sessions_unavailable: memory_scope', false, { binding: agentBinding, runtimeId: pick.descriptor.id });
+      await failBeforeStart(ctx, taskId, 'native_sessions_unavailable: memory_scope', false, { binding: agentBinding, runtimeId: pick.descriptor.id });
       return;
     }
   }
-  // ADR-043's retained Pi reader guard follows the attempt's actual cwd on
-  // fresh starts and resumes. Prepared Pi has no native file tools.
   let fileScopeGrant: FileScopeGrant | undefined;
   if (scopedReader && !blobAbort.signal.aborted) {
     try {
@@ -610,23 +493,20 @@ async function startAndActivateRuntime(
         home: { path: agentBinding.resolution.canonicalHome, identity: agentBinding.lease.homeIdentity },
         attempt: { homeAccess: 'memory-reader', cwd: agentBinding.lease.cwd },
       });
-      this['deps'].onFileScopeAudit?.(Object.freeze<FileScopeAudit>({
+      ctx.deps.onFileScopeAudit?.(Object.freeze<FileScopeAudit>({
         taskId, decision: 'policy-adoption', lane: 'rpc', homeAccess: 'memory-reader',
         scope: { source: 'host', mode: fileScopeGrant.mode, digest: fileScopeGrant.digest },
         rootIds: ['home', 'run', ...(fileScopeGrant.skills === undefined ? [] : ['skills']), ...fileScopeGrant.roots.map(root => root.id)],
       }));
     } catch (error) {
       const reason = error instanceof FileScopeGuardError ? `${error.code}: ${error.message}` : 'file_scope_unavailable';
-      await failBeforeStart.call(this, taskId, reason, false, { binding: agentBinding, runtimeId: pick.descriptor.id });
+      await failBeforeStart(ctx, taskId, reason, false, { binding: agentBinding, runtimeId: pick.descriptor.id });
       return;
     }
   }
-  // #1440: a copy this writer finds was left by an earlier Attempt. A lease that
-  // joined a reader's group took no base lease, so nothing has settled it yet.
-  // It goes first: the read below must see the restored file.
-  const commitStore = this['deps'].agentMemoryCommit;
-  const failCommitCopy = (reason: string, retryable: boolean, failure?: TaskFailure): Promise<boolean> => failBeforeStart.call(
-    this, taskId, reason, retryable, { binding: agentBinding, runtimeId: pick.descriptor.id }, failure,
+  const commitStore = ctx.deps.agentMemoryCommit;
+  const failCommitCopy = (reason: string, retryable: boolean, failure?: TaskFailure): Promise<boolean> => failBeforeStart(
+    ctx, taskId, reason, retryable, { binding: agentBinding, runtimeId: pick.descriptor.id }, failure,
   );
   if (!readerAttempt && commitStore !== undefined) {
     try {
@@ -636,19 +516,14 @@ async function startAndActivateRuntime(
       return;
     }
   }
-  // #1439: a fresh instruction task that binds the memory MCP carries MEMORY.md,
-  // and fails before the runtime starts when it cannot. Without the MCP the SDK
-  // could not repair the file, so that task reads it itself. A writer Attempt keeps
-  // the same read as its start copy; a reader never restores, because it runs
-  // beside a writer and a restore would overwrite that writer's work.
   const injectsResidentMemory = preparedLaunch === undefined && sessionRef === undefined && ordinaryMemoryMcp;
   const residentMemory = (injectsResidentMemory || !readerAttempt) && !blobAbort.signal.aborted
     ? await readResidentMemory(agentBinding.resolution.canonicalHome, agentBinding.lease.homeIdentity)
     : undefined;
   if (injectsResidentMemory && residentMemory !== undefined && residentMemory.kind !== 'read') {
     const { reason, refusal } = residentMemoryStartFailure(residentMemory);
-    await failBeforeStart.call(this, taskId, reason, false, { binding: agentBinding, runtimeId: pick.descriptor.id },
-      agentMemoryStartFailure.call(this, taskId, refusal));
+    await failBeforeStart(ctx, taskId, reason, false, { binding: agentBinding, runtimeId: pick.descriptor.id },
+      agentMemoryStartFailure(ctx, taskId, refusal));
     return;
   }
   const residentMemoryRead = residentMemory?.kind === 'read' ? residentMemory : undefined;
@@ -659,25 +534,22 @@ async function startAndActivateRuntime(
     rules: toolAuthorization.rules,
     mcpIdentities: mcpEventIdentities(mcpToolsetTools),
     mediatedMcpServers: input.mediatedMcpServers,
-    onDecision: ({ call, risk, verdict }) => this['deps'].onToolAuthorizationDecision?.(Object.freeze({
+    onDecision: ({ call, risk, verdict }) => ctx.deps.onToolAuthorizationDecision?.(Object.freeze({
       taskId, toolName: call.toolName, toolCallId: call.toolCallId, decision: verdict.decision,
       authorization: risk?.authorization ?? Object.freeze({ source: 'built-in' as const, ruleIds: Object.freeze([]) }),
       reasons: risk?.level === 'high' ? risk.reasons : Object.freeze([]),
       ...(risk?.level === 'normal' && risk.suppressedReasons !== undefined ? { suppressedReasons: risk.suppressedReasons } : {}),
       ...(verdict.decision === 'deny' ? { code: verdict.code } : {}),
     })),
-    timeoutMs: (this['deps'].approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS) + 5_000,
+    timeoutMs: (ctx.deps.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS) + 5_000,
     requestAuthorization: (summary, signal) => requestApproval(summary, signal, 'tool-authorization'),
   });
   if (toolAuthorizationGate !== undefined && fileScopeGrant !== undefined) {
-    // The grant is bound to the exact gate object this attempt hands the
-    // adapter. The adapter writes it into the digest-bound launch; the gate
-    // IPC server records every scoped-tool denial against the same scope.
     const grant = fileScopeGrant;
     bindFileScopeGate(toolAuthorizationGate, {
       grant, taskId, lane: 'rpc', homeAccess: 'memory-reader',
       onDeny: ({ toolName, toolCallId, code, reason, rootId, access }) => {
-        this['deps'].onFileScopeAudit?.(Object.freeze({
+        ctx.deps.onFileScopeAudit?.(Object.freeze({
           taskId, decision: 'deny' as const, lane: 'rpc' as const, homeAccess: 'memory-reader' as const,
           scope: { source: 'host' as const, mode: grant.mode, digest: grant.digest },
           ...(rootId === undefined ? {} : { rootId }),
@@ -690,14 +562,11 @@ async function startAndActivateRuntime(
       },
     });
   }
-  // Fresh and resumed ordinary writers get the commit policy here, without changing memory-guidance.ts's public declarations.
   const memoryCommitGuidance = !readerAttempt && ordinaryMemoryMode === 'read-write' && activation.payload.agentMemoryCommit === 'on-success'
     ? 'Memory writes are kept only if this task completes successfully.\n'
     : '';
   const writableResourcePaths = input.resourceFolders.filter(folder => folder.access === 'write').map(folder => folder.path);
   const readOnlyFolders = input.resourceFolders.filter(folder => folder.access === 'read').map(folder => folder.path);
-  // A nonempty list enables Codex's workspace-write sandbox. An all-read offer
-  // still needs that sandbox with the thread run directory as its sole writable root.
   if (pick.descriptor.id === 'codex' && input.resourceFolders.length > 0 && writableResourcePaths.length === 0) {
     writableResourcePaths.push(agentBinding.lease.cwd);
   }
@@ -705,14 +574,13 @@ async function startAndActivateRuntime(
     scratch,
     ...(input.sessionLease === undefined ? {} : { sessionLease: input.sessionLease }),
     ...(pick.descriptor.capabilities.durableLane !== true ? {} : { durableContext: {
-      tenantId: this['deps'].tenantId!, replicaRoot: path.join(this['deps'].storeDir, DURABLE_REPLICA_DIRNAME), lifecycle: {
-        ownsLease: () => !blobAbort.signal.aborted && pendingCancelBeforeActive.call(this, taskId) === undefined,
+      tenantId: ctx.deps.tenantId!, replicaRoot: path.join(ctx.deps.storeDir, DURABLE_REPLICA_DIRNAME), lifecycle: {
+        ownsLease: () => !blobAbort.signal.aborted && pendingCancelBeforeActive(ctx, taskId) === undefined,
         record: async (kind: 'tool-intent' | 'tool-committed' | 'respawn-intent', ordinal: number) => {
-          if (!this['deps'].recordDurableTransition || !this['deps'].tenantId) throw new Error('durable parent authority unavailable');
-          await this['deps'].agentHome!.executionLeaseManager.mutate(agentBinding, () => {
-            // Do not overwrite a persisted normal-turn failure intent.
-            if (this['tasks'].get(taskId)?.resultReplyFailure !== undefined) return Promise.resolve();
-            return this['deps'].recordDurableTransition!(taskId, agentBinding.lease.leaseId, kind, ordinal);
+          if (!ctx.deps.recordDurableTransition || !ctx.deps.tenantId) throw new Error('durable parent authority unavailable');
+          await ctx.deps.agentHome!.executionLeaseManager.mutate(agentBinding, () => {
+            if (ctx.tasks.get(taskId)?.resultReplyFailure !== undefined) return Promise.resolve();
+            return ctx.deps.recordDurableTransition!(taskId, agentBinding.lease.leaseId, kind, ordinal);
           });
         },
       },
@@ -725,13 +593,6 @@ async function startAndActivateRuntime(
     ...(readOnlyFolders.length === 0 ? {} : { readOnlyFolders: Object.freeze(readOnlyFolders) }),
     ...(memoryGrant === undefined ? {} : { memoryLane: memoryGrant }),
     ...(runtimeLaunch === undefined ? {} : { runtimeLaunch }),
-    // The two lanes are mutually exclusive authority over the same bytes,
-    // so they are two variants rather than one shape with an optional
-    // field: the prepared Execution's request was compiled, counted and
-    // frozen before this offer existed, and the ordinary one's is the
-    // instruction resolved above. `preparedLaunch` is set ONLY after the
-    // item-by-item comparison passed, the manifest was sealed, the record
-    // was pinned and the claim went out.
     ...(preparedLaunch === undefined
       ? {
         kind: 'instruction' as const,
@@ -747,19 +608,15 @@ async function startAndActivateRuntime(
     ...(input.mediatedMcpServers.size === 0 ? {} : { mediatedMcpServers: input.mediatedMcpServers }),
     ...(mcpToolsetTools === undefined ? {} : { mcpToolsetTools }),
     ...(pick.descriptor.capabilities.approvalInteractive ? { approvalChannel: { request: requestApproval } } : {}),
-    // User authorization reuses the task's one approval path: the wire
-    // `task.await_approval` and local `Daemon.approve`/`reject` resolve it.
     ...(toolAuthorizationGate === undefined ? {} : { toolAuthorization: toolAuthorizationGate }),
   };
-  // #1440: last before the runtime, so no earlier refusal has a copy to settle.
-  // Set before the write: a failure after the manifest's rename can leave it.
   if (activation.payload.agentMemoryCommit !== undefined) {
     held.agentMemoryCommitCopy = true;
     try {
       await commitStore!.copy(agentBinding.lease, taskId);
     } catch (error) {
       const { reason, refusal } = copyStartFailure(error);
-      await failCommitCopy(reason, agentMemoryCommitFailureRetryable(error), agentMemoryStartFailure.call(this, taskId, refusal));
+      await failCommitCopy(reason, agentMemoryCommitFailureRetryable(error), agentMemoryStartFailure(ctx, taskId, refusal));
       return;
     }
   }
@@ -770,51 +627,47 @@ async function startAndActivateRuntime(
       pick.descriptor, blobAbort.signal, Math.max(0, startupDeadline - Date.now())));
   } catch (err) {
     const disposalFailure = isRuntimeStartupDisposalFailure(err);
-    const host = hostFor(this);
-    const pendingCancel = pendingCancelBeforeActive.call(this, taskId);
+    const host = ctx.host;
+    const pendingCancel = pendingCancelBeforeActive(ctx, taskId);
     const cancelled = pendingCancel !== undefined;
     if (disposalFailure || cancelled) {
       if (cancelled) {
-        this['revokeAgentMessageContext'](taskId);
-        this['revokeAgentResultContext'](taskId);
+        revokeAgentMessageContext(ctx, taskId);
+        revokeAgentResultContext(ctx, taskId);
       }
       const cancellation = createEnvelope('task.cancelled', {
         reason: pendingCancel?.reason,
-        ...terminalIdentity(this['claimedExecutorIds'].get(taskId)),
+        ...terminalIdentity(ctx.claimedExecutorIds.get(taskId)),
         agentRef: agentBinding.resolution.agentRef,
       }, { taskId });
       let cancellationSettled = false;
       const abortedStart = abortedStartOf(err);
-      // Neither cancelled nor stopping: only the startup deadline aborts a start that still runs.
-      const startFailureReason = (): string => this['stoppingOffers'] ? 'daemon shutting down during runtime startup'
+      const startFailureReason = (): string => ctx.stoppingOffers ? 'daemon shutting down during runtime startup'
         : abortedStart !== undefined ? 'runtime startup deadline exceeded' : errorMessage(err);
-      this['startupOwnership'].register(taskId, {
+      ctx.startupOwnership.register(taskId, {
         runtimeId: pick.descriptor.id,
         ...(abortedStart === undefined ? {} : { abortedStart }),
         dispose: async () => { if (disposalFailure) await err.retryDisposal(); await scratch.release(); },
         ...(cancelled ? { settle: async () => {
           if (cancellationSettled) return;
           if (nativeSessions && disposalFailure) await err.retryDisposal();
-          // Retain startup ownership on a failed durable barrier, just as
-          // active cancellation retains its owner until terminal evidence.
-          await this['pendingMessageTasks'].get(taskId)?.outbox.revoke(taskId);
-          this['deps'].send(cancellation);
+          await ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
+          ctx.deps.send(cancellation);
           cancellationSettled = true;
           host.endTask(taskId);
         } } : nativeSessions ? { settle: async () => {
           if (disposalFailure) await err.retryDisposal();
-          await this['failClaimedAgent'](taskId,
+          await failClaimedAgent(ctx, taskId,
             startFailureReason(),
-            this['stoppingOffers'], { binding: agentBinding, runtimeId: pick.descriptor.id });
+            ctx.stoppingOffers, { binding: agentBinding, runtimeId: pick.descriptor.id });
         } } : {}),
         release: async () => {
-          if (held.agentMemoryCommitCopy === true) await settleAgentMemoryCommitCopy.call(this, taskId, agentBinding.lease);
+          if (held.agentMemoryCommitCopy === true) await settleAgentMemoryCommitCopy(ctx, taskId, agentBinding.lease);
           await agentBinding.lease.release();
-          await this['releasePreparationPin'](taskId);
+          await releasePreparationPin(ctx, taskId);
         },
       });
       held.owner = 'startup';
-      // Startup ownership is registered before C7 selects the outcome.
       host.dispatchSync({ type: 'startup.registered', taskId, atMs: Date.now() });
       const cancelReason = pendingCancel?.reason;
       host.dispatchSync({
@@ -825,16 +678,13 @@ async function startAndActivateRuntime(
           ? (cancelReason === undefined ? {} : { reason: cancelReason })
           : {
               reason: startFailureReason(),
-              retryable: this['stoppingOffers'],
+              retryable: ctx.stoppingOffers,
             }),
       });
-      // An abort while the start still runs is not a disposal failure:
-      // nothing has been disposed yet. `StartupOwnership.dispose` reports
-      // it if a later attempt fails.
-      if (disposalFailure && abortedStart === undefined) this['deps'].onRuntimeDisposalFailure?.({ taskId,
+      if (disposalFailure && abortedStart === undefined) ctx.deps.onRuntimeDisposalFailure?.({ taskId,
         runtimeId: pick.descriptor.id, stage: 'quiescence', reason: err.message });
       if (!cancelled && !nativeSessions) {
-        await this['failClaimedAgent'](taskId, startFailureReason(), this['stoppingOffers'], {
+        await failClaimedAgent(ctx, taskId, startFailureReason(), ctx.stoppingOffers, {
           binding: agentBinding, runtimeId: pick.descriptor.id,
         });
       }
@@ -842,36 +692,29 @@ async function startAndActivateRuntime(
     }
     const failure = projectRuntimeBoundaryFailure(err, 'start');
     if (failure.contractViolation) {
-      // Never the error object itself: stderr is a service log and an
-      // adapter's error can carry runtime output (issue #395).
       console.error(`[byok/client] runtime adapter ${pick.descriptor.id} start() returned an untyped failure for task ${taskId}`);
     }
-    // C7 (failed branch): the reducer records the failed terminal before
-    // `failClaimedAgent` persists evidence and sends `task.fail`.
     host.dispatchSync({
       type: 'runtime.start_failed', taskId, atMs: Date.now(), reason: failure.reason, retryable: failure.retryable,
     });
-    await this['failClaimedAgent'](taskId, failure.reason, failure.retryable, {
+    await failClaimedAgent(ctx, taskId, failure.reason, failure.retryable, {
       binding: agentBinding,
       runtimeId: pick.descriptor.id,
     }, failure.failure);
     return;
   }
 
-  this['startupOwnership'].register(taskId, {
+  ctx.startupOwnership.register(taskId, {
     runtimeId: pick.descriptor.id,
     dispose: async () => { await session.close(); await scratch.release(); },
     release: async () => {
-      if (held.agentMemoryCommitCopy === true) await settleAgentMemoryCommitCopy.call(this, taskId, agentBinding.lease);
+      if (held.agentMemoryCommitCopy === true) await settleAgentMemoryCommitCopy(ctx, taskId, agentBinding.lease);
       await agentBinding.lease.release();
-      await this['releasePreparationPin'](taskId);
+      await releasePreparationPin(ctx, taskId);
     },
   });
   held.owner = 'startup';
-  // Record the startup owner (C0) and the published session (C4) before
-  // activation's bind/handoff/message awaits; `activateOffer` runs their IO
-  // and dispatches C8 on failure.
-  const host = hostFor(this);
+  const host = ctx.host;
   host.dispatchSync({ type: 'startup.registered', taskId, atMs: Date.now() });
   host.dispatchSync({
     type: 'runtime.session_bound',
@@ -886,7 +729,7 @@ async function startAndActivateRuntime(
       startedAtMs: Date.now(),
     },
   });
-  await activateOffer.call(this, phase, held, {
+  await activateOffer(ctx, phase, held, {
     ...activation, session, sessionMembers, residentMemoryStart: readerAttempt ? undefined : residentMemoryRead,
   });
 }

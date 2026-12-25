@@ -678,6 +678,14 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       if (before.dependencies === undefined && Object.keys(after.dependencies).length === 0) delete after.dependencies;
       qualify.push('packages/client');
     }
+    // #3524: admit adding the private conformance workspace to client devDependencies for device.json rules tests.
+    if (path === 'packages/client/package.json'
+      && !Object.hasOwn(before.devDependencies ?? {}, '@byok-sdk/conformance')
+      && after.devDependencies?.['@byok-sdk/conformance'] === 'workspace:*') {
+      delete after.devDependencies['@byok-sdk/conformance'];
+      if (before.devDependencies === undefined && Object.keys(after.devDependencies).length === 0) delete after.devDependencies;
+      qualify.push('packages/client');
+    }
     // Admit per-runtime client adapter subpaths until the release containing them becomes the comparison base.
     const newClientAdapterEntries = {
       './adapters/claude': { types: './dist/adapters/claude/claude-adapter.d.ts', import: './dist/adapters/claude/claude-adapter.js' },

@@ -13,6 +13,7 @@ import { ApprovalRegistry } from '../daemon/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { createDaemonWithAdapters, type DaemonConfig } from '../daemon/create-daemon';
 import { TaskRunner } from '../daemon/task-runner';
+import { contextFor } from '../daemon/task-runner/context';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { resolveMcpServers } from '../daemon/task-runner/mcp-contexts';
 import {
@@ -1087,7 +1088,7 @@ describe('TaskRunner host toolset context nonce injection', () => {
     expect(probe).toHaveBeenCalledExactlyOnceWith('acmeread', server, expect.anything());
     expect(adapter.startCalls[0]?.ctx.mcpServers?.acmeread).toEqual(server);
     expect((await fs.readdir(scratchRoot.root, { recursive: true })).some(file => file.includes('host-toolset-'))).toBe(false);
-    expect(runner['hostToolsetContextTokensByTask'].has('task-no-context')).toBe(false);
+    expect(contextFor(runner).hostToolsetContextTokensByTask.has('task-no-context')).toBe(false);
 
     adapter.sessions[0]?.emit({ type: 'turn_end' });
     await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));

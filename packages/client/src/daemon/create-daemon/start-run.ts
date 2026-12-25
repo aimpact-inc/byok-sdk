@@ -12,7 +12,6 @@ import type { HeldOffer } from './held-offers.js';
 import { decodeEnvelope, createEnvelope, encodeEnvelope } from '@byok-sdk/protocol';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { hasTaskCancellation } from '../task-settlement.js';
-import { offerHasOwner } from '../task-runner/offer-admission.js';
 import { terminalIdentity } from '../terminal-identity.js';
 import { assertJournalEnvelopeProtocol } from '../daemon-errors.js';
 import { resultReplyFailureFromState } from '../result-reply-failure.js';
@@ -137,7 +136,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       const cancelled = await hasTaskCancellation(activeJournal, taskId, offerSeq, journalIdentity);
       // Admission can acquire an owner while the journal read is in flight.
       return cancelled && !terminalCommits.hasPending(taskId)
-        && (daemonState.runner === undefined || !offerHasOwner.call(daemonState.runner, taskId));
+        && (daemonState.runner === undefined || !daemonState.runner.offerHasOwner(taskId));
     },
     unconfirmedTerminal: async (taskId) => (await activeJournal.listPendingTerminals(journalIdentity))
       .find((row) => row.taskId === taskId)?.truthState,

@@ -14,7 +14,6 @@ import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { hostFor, forgetHost, type TaskRunnerHost } from '../daemon/task-runner/host';
 import { createOfferFacts, type ReducerEvent, type ReducerEventType } from '../daemon/task-runner/state';
-import { requestApproval as requestTaskApproval } from '../daemon/task-runner/approvals';
 import type { BlobResolver } from '../daemon/blob-client';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
@@ -135,7 +134,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
     const taskId = 'task-s5-tool-deny';
     await runner.handleEnvelope(offerEnvelope(taskId));
 
-    const outcome = requestTaskApproval.call(runner, taskId, 'Bash: rm -rf /', undefined, 'tool-authorization');
+    const outcome = runner.requestApproval(taskId, 'Bash: rm -rf /', undefined, 'tool-authorization');
     const approvalId = awaitApprovals(sent)[0]!.payload.approvalId;
     approvalRegistry.resolve(approvalId, 'reject', 'operator said no', 'control');
     await expect(outcome).resolves.toEqual({ approved: false, reason: 'operator said no' });

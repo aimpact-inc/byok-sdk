@@ -1,0 +1,11 @@
+[
+  {
+    "id": "reader-run-directory-derived-from-id",
+    "impact": "breaking",
+    "summary": "AgentHomeManager.acquireExecution() and AgentHomeExecutionLeaseManager.acquire() replace the raw runDirectory/cwd path overrides with validated readerRunName, and isReaderRunName() rejects trailing dots for Windows parity with byok-rust (#3524).",
+    "migration": "docs/releases/next/3524-reader-run-dir.md#reader-run-directories-derived-from-validated-ids-3524",
+    "items": [
+      "export:@byok-sdk/client#AgentHomeManager"
+    ]
+  }
+]

@@ -1,19 +1,19 @@
-// `TaskRunner` members that add the SDK-owned MCP servers and their context
-// tokens to a task (see ./support.ts for how a member module runs).
+// `TaskRunner` members that add the SDK-owned MCP servers and their context tokens to a task.
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { AgentMessageEgressRequirement, TerminalProjectionSelection } from '@byok-sdk/protocol';
 import { collidingMcpToolsetServerName } from '@byok-sdk/protocol/constants';
-import { isMcpHttpServerConfig, type McpServerConfig, type McpToolsetConnection } from '../../types.js';
-import { lookupMcpConnection } from '../toolset-registry.js';
 import type { AgentRef } from '../../agent-home.js';
-import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_MESSAGE_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '../../sdk-reserved-mcp.js';
 import type { AgentMemoryMcpContext, SdkReservedMcpContext } from '../../sdk-reserved-helper-context.js';
+import { AGENT_MEMORY_MCP_SERVER_NAME, AGENT_MESSAGE_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '../../sdk-reserved-mcp.js';
+import { isMcpHttpServerConfig, type McpServerConfig, type McpToolsetConnection } from '../../types.js';
 import { atomicWriteFile } from '../../util/atomic-write.js';
 import type { ExecutionScratch } from '../retention/scratch.js';
-import { freshHostToolsetContextToken, type AgentResultContext } from './support.js';
-import type { TaskRunner } from '../task-runner.js';
+import { lookupMcpConnection } from '../toolset-registry.js';
+import { revokeAgentMemoryContext } from './agent-memory.js';
+import { revokeAgentMessageContext, revokeAgentResultContext, type TaskRunnerContext } from './context.js';
 import type { HostToolsetContextLookup, TaskRunnerDeps } from './deps.js';
+import { freshHostToolsetContextToken, type AgentResultContext } from './support.js';
 
 /**
  * One server's context, in the Execution's SDK directory: private to this user
@@ -32,21 +32,21 @@ function mcpContextFile(scratch: ExecutionScratch, name: string): string {
 }
 
 export async function withAgentMessageMcp(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   existing: Readonly<Record<string, McpServerConfig>> | undefined,
   taskId: string,
   requirement: Readonly<AgentMessageEgressRequirement> | undefined,
   scratch: ExecutionScratch,
 ): Promise<Readonly<Record<string, McpServerConfig>> | undefined> {
   if (requirement === undefined) return existing;
-  const bin = this['deps'].agentMessageMcpBin!;
+  const bin = ctx.deps.agentMessageMcpBin!;
   const contextToken = `${randomUUID()}.${randomUUID()}`;
   const contextFile = await writeMcpContextFile(mcpContextFile(scratch, AGENT_MESSAGE_MCP_SERVER_NAME), {
-    storeDir: this['deps'].storeDir, productId: this['deps'].productId, contextToken,
+    storeDir: ctx.deps.storeDir, productId: ctx.deps.productId, contextToken,
   });
-  this['revokeAgentMessageContext'](taskId);
-  this['messageContextByToken'].set(contextToken, taskId);
-  this['messageContextByTask'].set(taskId, contextToken);
+  revokeAgentMessageContext(ctx, taskId);
+  ctx.messageContextByToken.set(contextToken, taskId);
+  ctx.messageContextByTask.set(taskId, contextToken);
   return Object.freeze({
     ...(existing ?? {}),
     [AGENT_MESSAGE_MCP_SERVER_NAME]: Object.freeze({
@@ -57,22 +57,22 @@ export async function withAgentMessageMcp(
 }
 
 export async function withAgentResultMcp(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   existing: Readonly<Record<string, McpServerConfig>> | undefined,
   taskId: string,
   selection: Readonly<TerminalProjectionSelection> | undefined,
   scratch: ExecutionScratch,
 ): Promise<Readonly<Record<string, McpServerConfig>> | undefined> {
   if (selection?.mode !== 'result-document') return existing;
-  const bin = this['deps'].agentResultMcpBin!;
+  const bin = ctx.deps.agentResultMcpBin!;
   const contextToken = `${randomUUID()}.${randomUUID()}`;
   const contextFile = await writeMcpContextFile(mcpContextFile(scratch, AGENT_RESULT_MCP_SERVER_NAME), {
-    storeDir: this['deps'].storeDir, productId: this['deps'].productId, contextToken,
+    storeDir: ctx.deps.storeDir, productId: ctx.deps.productId, contextToken,
   });
-  this['revokeAgentResultContext'](taskId);
+  revokeAgentResultContext(ctx, taskId);
   const context: AgentResultContext = { taskId, token: contextToken, contract: selection.contract, schema: selection.schema };
-  this['resultContextByToken'].set(contextToken, context);
-  this['resultContextByTask'].set(taskId, context);
+  ctx.resultContextByToken.set(contextToken, context);
+  ctx.resultContextByTask.set(taskId, context);
   return Object.freeze({
     ...(existing ?? {}),
     [AGENT_RESULT_MCP_SERVER_NAME]: Object.freeze({
@@ -83,12 +83,12 @@ export async function withAgentResultMcp(
 }
 
 export async function withAgentMemoryMcp(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   existing: Readonly<Record<string, McpServerConfig>> | undefined,
   taskId: string,
   agentRef: AgentRef,
   mode: 'read' | 'read-write',
-  bin: {command: string; args: readonly string[]},
+  bin: { command: string; args: readonly string[] },
   toolList: 'granted' | 'complete',
   scratch: ExecutionScratch,
 ): Promise<Readonly<Record<string, McpServerConfig>>> {
@@ -97,12 +97,12 @@ export async function withAgentMemoryMcp(
   }
   const contextToken = `${randomUUID()}.${randomUUID()}`;
   const context: AgentMemoryMcpContext = {
-    storeDir: this['deps'].storeDir, productId: this['deps'].productId, contextToken, mode, toolList,
+    storeDir: ctx.deps.storeDir, productId: ctx.deps.productId, contextToken, mode, toolList,
   };
   const contextFile = await writeMcpContextFile(mcpContextFile(scratch, AGENT_MEMORY_MCP_SERVER_NAME), context);
-  this['revokeAgentMemoryContext'](taskId);
-  this['memoryContextByToken'].set(contextToken, Object.freeze({ taskId, agentRef: Object.freeze({ ...agentRef }), mode }));
-  this['memoryContextByTask'].set(taskId, contextToken);
+  revokeAgentMemoryContext(ctx, taskId);
+  ctx.memoryContextByToken.set(contextToken, Object.freeze({ taskId, agentRef: Object.freeze({ ...agentRef }), mode }));
+  ctx.memoryContextByTask.set(taskId, contextToken);
   return Object.freeze({
     ...(existing ?? {}),
     [AGENT_MEMORY_MCP_SERVER_NAME]: Object.freeze({
@@ -113,7 +113,7 @@ export async function withAgentMemoryMcp(
 }
 
 export async function withHostToolsetContext(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   resolved: Extract<ResolvedMcpServers, { ok: true }>,
   taskId: string,
   agentRef: AgentRef,
@@ -123,17 +123,17 @@ export async function withHostToolsetContext(
   // A re-offer of the same taskId must not leave the previous attempt's
   // nonces mintable: the old child is gone, so its tokens are authority
   // nobody holds any more.
-  this['deleteHostToolsetContexts'](taskId);
+  deleteHostToolsetContexts(ctx, taskId);
   const { servers, toolsetIdByServer, taskContextServers } = resolved;
   // A declared server still gets a path when the device cannot serve the
   // lane. It names no file so requestTaskAssertion refuses explicitly.
-  const available = this['deps'].hostTaskContextAvailable?.() === true;
+  const available = ctx.deps.hostTaskContextAvailable?.() === true;
   const frozenAgentRef = Object.freeze({ ...agentRef });
   const tokens = new Set<string>();
   const tokenByServer = new Map<string, string>();
   for (const serverName of available ? taskContextServers : []) {
     const contextToken = freshHostToolsetContextToken();
-    this['hostToolsetContextByToken'].set(contextToken, {
+    ctx.hostToolsetContextByToken.set(contextToken, {
       taskId,
       agentRef: frozenAgentRef,
       toolsetId: toolsetIdByServer.get(serverName)!,
@@ -145,7 +145,7 @@ export async function withHostToolsetContext(
   }
   // Every nonce is registered before the first write, so a cancel landing
   // during one revokes them all.
-  if (tokens.size > 0) this['hostToolsetContextTokensByTask'].set(taskId, tokens);
+  if (tokens.size > 0) ctx.hostToolsetContextTokensByTask.set(taskId, tokens);
   const injected: Record<string, McpServerConfig> = {};
   for (const [serverName, server] of Object.entries(servers)) {
     if (!taskContextServers.has(serverName) || isMcpHttpServerConfig(server)) {
@@ -158,7 +158,7 @@ export async function withHostToolsetContext(
     const contextToken = tokenByServer.get(serverName);
     if (contextToken !== undefined) {
       await writeMcpContextFile(contextFile, {
-        storeDir: this['deps'].storeDir, productId: this['deps'].productId, contextToken,
+        storeDir: ctx.deps.storeDir, productId: ctx.deps.productId, contextToken,
       });
     }
     injected[serverName] = Object.freeze({
@@ -246,71 +246,59 @@ export function resolveMcpServers(
   if (toolsetIdByServer.size === 0) {
     return { ok: false, reason: 'required MCP toolsets resolved to no servers; refusing to run without tools' };
   }
-  return { ok: true, connections, servers: Object.freeze(servers), toolsetIdByServer, taskContextServers,
+  return {
+    ok: true,
+    connections,
+    servers: Object.freeze(servers),
+    toolsetIdByServer,
+    taskContextServers,
     definitionRevisions: Object.freeze(definitions),
     ...(Object.keys(approvals).length > 0 ? { mcpToolApprovals: Object.freeze(approvals) } : {}),
   };
 }
 
-export function closeTaskMcpGateway(this: TaskRunner, taskId: string): void {
-  const gateway = this['mcpGatewaysByTask'].get(taskId);
+export function closeTaskMcpGateway(ctx: TaskRunnerContext, taskId: string): void {
+  const gateway = ctx.mcpGatewaysByTask.get(taskId);
   if (gateway === undefined) return;
-  this['mcpGatewaysByTask'].delete(taskId);
+  ctx.mcpGatewaysByTask.delete(taskId);
   void gateway.close().catch(() => {});
 }
 
 /**
  * Contract §8.2(1) / I12: the daemon's SECOND fail-closed layer — stop
  * signing for this task, now.
- *
- * Called synchronously, before any `await`, from every point at which this
- * device learns the task's authority is over: an accepted cancel, any
- * semantic terminal, and shutdown. Entries are kept (not deleted) so the
- * refusal stays the precise `context_revoked` until the task's resources are
- * actually cleaned up.
- *
- * The honest limit, which belongs here as much as in the contract: the
- * AUTHORITATIVE revocation point is the host's own cancel/End commit. This
- * stops the daemon minting promptly; it does not recall an assertion already
- * in a caller's hands, and the host's admission check remains the layer that
- * refuses one.
  */
-export function revokeHostToolsetContexts(this: TaskRunner, taskId: string): void {
-  this['closeTaskMcpGateway'](taskId);
-  const tokens = this['hostToolsetContextTokensByTask'].get(taskId);
+export function revokeHostToolsetContexts(ctx: TaskRunnerContext, taskId: string): void {
+  closeTaskMcpGateway(ctx, taskId);
+  const tokens = ctx.hostToolsetContextTokensByTask.get(taskId);
   if (tokens === undefined) return;
   for (const token of tokens) {
-    const entry = this['hostToolsetContextByToken'].get(token);
+    const entry = ctx.hostToolsetContextByToken.get(token);
     if (entry !== undefined) entry.state = 'revoked';
   }
 }
 
 /** Shutdown (contract §8.2(1)): no task on this device keeps a mintable context across it. */
-export function revokeAllHostToolsetContexts(this: TaskRunner): void {
-  for (const gateway of this['mcpGatewaysByTask'].values()) void gateway.close().catch(() => {});
-  this['mcpGatewaysByTask'].clear();
-  for (const entry of this['hostToolsetContextByToken'].values()) entry.state = 'revoked';
+export function revokeAllHostToolsetContexts(ctx: TaskRunnerContext): void {
+  for (const gateway of ctx.mcpGatewaysByTask.values()) void gateway.close().catch(() => {});
+  ctx.mcpGatewaysByTask.clear();
+  for (const entry of ctx.hostToolsetContextByToken.values()) entry.state = 'revoked';
 }
 
 /** Task resource cleanup: drop the entries entirely, after which the refusal is `context_token_invalid`. */
-export function deleteHostToolsetContexts(this: TaskRunner, taskId: string): void {
-  this['closeTaskMcpGateway'](taskId);
-  const tokens = this['hostToolsetContextTokensByTask'].get(taskId);
+export function deleteHostToolsetContexts(ctx: TaskRunnerContext, taskId: string): void {
+  closeTaskMcpGateway(ctx, taskId);
+  const tokens = ctx.hostToolsetContextTokensByTask.get(taskId);
   if (tokens === undefined) return;
-  for (const token of tokens) this['hostToolsetContextByToken'].delete(token);
-  this['hostToolsetContextTokensByTask'].delete(taskId);
+  for (const token of tokens) ctx.hostToolsetContextByToken.delete(token);
+  ctx.hostToolsetContextTokensByTask.delete(taskId);
 }
 
 /**
  * The daemon's only view of the nonce registry (contract §8.2(1)).
- *
- * Returns the three claims the task envelope binds, or a refusal status —
- * never the entry itself, and never the token back. The caller (the
- * `task_assertion.issue` handler) may not add to, narrow, or substitute any
- * of these values: they ARE the assertion's task/Agent/toolset identity.
  */
-export function hostToolsetContext(this: TaskRunner, contextToken: string): HostToolsetContextLookup {
-  const entry = this['hostToolsetContextByToken'].get(contextToken);
+export function hostToolsetContext(ctx: TaskRunnerContext, contextToken: string): HostToolsetContextLookup {
+  const entry = ctx.hostToolsetContextByToken.get(contextToken);
   if (entry === undefined) return { status: 'unknown' };
   if (entry.state !== 'active') return { status: 'revoked' };
   return { status: 'active', taskId: entry.taskId, agentRef: entry.agentRef, toolsetId: entry.toolsetId };

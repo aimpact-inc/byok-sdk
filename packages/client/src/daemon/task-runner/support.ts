@@ -1,13 +1,6 @@
 // Types and helpers shared by `TaskRunner` (../task-runner.ts) and the member
-// modules in this directory.
-//
-// A member module holds the bodies of `TaskRunner` methods as functions that
-// run with `this` bound to the runner: the class keeps each member's
-// declaration, documentation and a one-line delegating stub, because the
-// published `task-runner.d.ts` prints every member, private ones included.
-// A body reads private state as `this['name']`, which TypeScript type-checks
-// like the dot form, and calls other members through the runner so that a
-// stub, a test spy or a fixture override still sees every call.
+// modules in this directory. Each member function accepts the explicit typed
+// `TaskRunnerContext` (`./context.ts`) instead of binding `this: TaskRunner`.
 import type { ToolAuthorizationPolicy } from '../../tool-authorization.js';
 import { servedModelName } from '../../runtime-contract/served-model.js';
 import type { RuntimeTaskInput } from '../../types.js';
@@ -31,10 +24,12 @@ import type { DeclaredSessionMembers } from '../session-contract.js';
 import { ProgressBatcher } from '../progress-batcher.js';
 import { AgentMessageOutbox, type AgentMessageDraftSealer } from '../agent-message-outbox.js';
 import { AgentResultStore } from '../agent-result-store.js';
-import type { TaskRunner } from '../task-runner.js';
+import type { TaskRunnerContext } from './context.js';
 import type { AcceptedOfferPayload } from './deps.js';
+import type { ResolvedMcpServers } from './mcp-contexts.js';
+import type { admitOfferLimits } from './offer-admission.js';
 import { PREPARED_CONTEXT_OVERFLOW_REASON_PREFIX, PREPARED_USAGE_UNAVAILABLE_REASON_PREFIX } from './constants.js';
-import { hostFor, type HostOfferContext } from './host.js';
+import type { HostOfferContext } from './host.js';
 import type { OfferAdmissionTiming } from './offer-admission-timing.js';
 
 export const AGENT_TERMINAL_EVIDENCE_RETRY_DELAY_MS = 20;
@@ -42,13 +37,13 @@ export const AGENT_TERMINAL_EVIDENCE_RETRY_DELAY_MS = 20;
 /** Inline artifact payloads must stay under this many UTF-8 bytes — mirrors the frozen `TaskArtifactPayloadSchema.inline` limit in `packages/protocol` (see docs/protocol.md §7). Anything bigger goes through the blob client. */
 export const MAX_INLINE_ARTIFACT_BYTES = 64 * 1024;
 
-export function hostDeclineSender(this: TaskRunner, taskId: string, admission: OfferAdmissionTiming): NonNullable<HostOfferContext['sendDecline']> {
+export function hostDeclineSender(ctx: TaskRunnerContext, taskId: string, admission: OfferAdmissionTiming): NonNullable<HostOfferContext['sendDecline']> {
   return (effect, context) => {
     const code = effect.effect.detail?.code;
     const timings = admission.snapshot();
     const agentRef = context.agentRef as AgentRef | undefined;
     const runtimeUnavailable = context.runtimeUnavailable as RuntimeUnavailableAdmission | undefined;
-    this['deps'].send(createEnvelope(
+    ctx.deps.send(createEnvelope(
       'task.decline',
       {
         reason: effect.effect.reason ?? 'declined',
@@ -63,8 +58,8 @@ export function hostDeclineSender(this: TaskRunner, taskId: string, admission: O
   };
 }
 
-export function pendingCancelBeforeActive(this: TaskRunner, taskId: string): { readonly reason: string | undefined } | undefined {
-  const task = hostFor(this).current(taskId);
+export function pendingCancelBeforeActive(ctx: TaskRunnerContext, taskId: string): { readonly reason: string | undefined } | undefined {
+  const task = ctx.host.current(taskId);
   return task?.cancel.requested === true && ['received', 'admitting', 'claiming', 'claimed'].includes(task.phase)
     ? { reason: task.cancel.reason }
     : undefined;
@@ -320,9 +315,9 @@ export interface OfferRuntimeInput {
   readonly terminalProjection: Readonly<TerminalProjectionSelection> | undefined;
   readonly readerAttempt: boolean;
   readonly requiredToolsets: readonly string[] | undefined;
-  readonly resolvedMcp: ReturnType<TaskRunner['resolveMcpServers']> | undefined;
-  readonly resolvedSkills: NonNullable<ReturnType<TaskRunner['admitOfferLimits']>>['resolvedSkills'];
-  readonly localOptions: NonNullable<ReturnType<TaskRunner['admitOfferLimits']>>['localOptions'];
+  readonly resolvedMcp: ResolvedMcpServers | undefined;
+  readonly resolvedSkills: NonNullable<ReturnType<typeof admitOfferLimits>>['resolvedSkills'];
+  readonly localOptions: NonNullable<ReturnType<typeof admitOfferLimits>>['localOptions'];
   readonly blobAbort: AbortController;
 }
 
@@ -743,53 +738,48 @@ export const NO_SEALED_SPILL: Pick<BlobResolver, 'uploadArtifact'> = {
 };
 
 // Keep internal lifecycle bookkeeping out of the exported class declaration.
-export const offerSettlements = new WeakMap<TaskRunner, Set<Promise<void>>>();
-
-export async function trackOffer(runner: TaskRunner, operation: Promise<void>): Promise<void> {
-  let offers = offerSettlements.get(runner);
-  if (!offers) { offers = new Set(); offerSettlements.set(runner, offers); }
-  offers.add(operation);
+export async function trackOffer(ctx: TaskRunnerContext, operation: Promise<void>): Promise<void> {
+  ctx.offerSettlements.add(operation);
   try { await operation; }
-  finally { offers.delete(operation); }
+  finally { ctx.offerSettlements.delete(operation); }
 }
 
 /**
  * Offers from their Agent home reservation to the end of `handleOffer`, by task id. Each one holds that
  * reservation, or the execution lease that replaced it, until `settled` resolves.
  */
-export const homeAdmissions = new WeakMap<TaskRunner, Map<string, HomeAdmission>>();
 export interface HomeAdmission { readonly reservationKey: string; readonly sessionRef: string | undefined; readonly settled: Promise<void> }
 
 /** True once the task has left the active phases (or has no reducer entry). */
-export function taskTearingDown(runner: TaskRunner, taskId: string): boolean {
-  const phase = hostFor(runner).current(taskId)?.phase;
+export function taskTearingDown(ctx: TaskRunnerContext, taskId: string): boolean {
+  const phase = ctx.host.current(taskId)?.phase;
   return phase === undefined || phase === 'terminalizing' || phase === 'retiring'
     || phase === 'finished' || phase === 'declined';
 }
 
 /** The task selected its terminal: from that selection until it retires, its teardown owns the session. */
-export function taskTerminalSelected(runner: TaskRunner, taskId: string): boolean {
-  const current = hostFor(runner).current(taskId);
+export function taskTerminalSelected(ctx: TaskRunnerContext, taskId: string): boolean {
+  const current = ctx.host.current(taskId);
   return current?.terminal !== undefined || current?.phase === 'terminalizing' || current?.phase === 'retiring';
 }
 
 /** True once the terminal is sent and cleanup owns the task. */
-export function taskFinalizing(runner: TaskRunner, taskId: string): boolean {
-  return hostFor(runner).current(taskId)?.phase === 'retiring';
+export function taskFinalizing(ctx: TaskRunnerContext, taskId: string): boolean {
+  return ctx.host.current(taskId)?.phase === 'retiring';
 }
 
-export function taskMessageAccepted(runner: TaskRunner, taskId: string): boolean {
-  return hostFor(runner).current(taskId)?.message.accepted === true;
+export function taskMessageAccepted(ctx: TaskRunnerContext, taskId: string): boolean {
+  return ctx.host.current(taskId)?.message.accepted === true;
 }
 
 /** The draft sealer of a task that seals its Agent messages (#1045 C2); nothing for any other task. */
-export function agentMessageSealing(runner: TaskRunner, taskId: string): { readonly seal?: AgentMessageDraftSealer } {
-  const sealedTasks = runner['deps'].sealedTasks;
+export function agentMessageSealing(ctx: TaskRunnerContext, taskId: string): { readonly seal?: AgentMessageDraftSealer } {
+  const sealedTasks = ctx.deps.sealedTasks;
   return sealedTasks?.sealsMessages(taskId) === true ? { seal: (draft) => sealedTasks.sealPublish(taskId, draft) } : {};
 }
 
-export function taskMessageSendAttempted(runner: TaskRunner, taskId: string): boolean {
-  return hostFor(runner).current(taskId)?.message.sendAttempted === true;
+export function taskMessageSendAttempted(ctx: TaskRunnerContext, taskId: string): boolean {
+  return ctx.host.current(taskId)?.message.sendAttempted === true;
 }
 
 export function observeTerminalUsage(active: ActiveTask, event: Extract<AgentEvent, { type: 'usage' }>): void {

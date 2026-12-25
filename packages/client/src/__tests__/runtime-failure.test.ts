@@ -115,6 +115,28 @@ describe('RuntimeExecutionFailure', () => {
     expect(source).not.toMatch(/catch\s*\([^)]*\)\s*\{[^}]*runtime[^}]*retryable\s*:\s*true/s);
     expect(source).toContain("projectRuntimeBoundaryFailure(err, 'start')");
     expect(source).toContain("projectRuntimeBoundaryFailure(err, 'run')");
+    // TaskRunner and daemon modules use explicit typed TaskRunnerContext instead of private bracket indexing.
+    const daemonDir = fileURLToPath(new URL('../daemon/', import.meta.url));
+    const walkTs = async (dir: string): Promise<string[]> => {
+      const entries = await fs.readdir(dir, { withFileTypes: true });
+      const files: string[] = [];
+      for (const entry of entries) {
+        const full = `${dir}${entry.name}`;
+        if (entry.isDirectory()) {
+          if (entry.name !== '__tests__') files.push(...await walkTs(`${full}/`));
+        } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts') && !entry.name.includes('.test.')) {
+          files.push(full);
+        }
+      }
+      return files;
+    };
+    const daemonFiles = await walkTs(daemonDir);
+    const bracketMatches: string[] = [];
+    for (const file of daemonFiles) {
+      const content = await fs.readFile(file, 'utf8');
+      if (/\b(?:this|runner)\[['"]/.test(content)) bracketMatches.push(file);
+    }
+    expect(bracketMatches).toEqual([]);
   });
 });
 

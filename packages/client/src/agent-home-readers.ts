@@ -26,10 +26,11 @@ const READER_RUN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
 /**
  * Whether a taskId can name a reader run directory. A taskId is any
- * non-empty wire string, so the SDK accepts only one plain path segment.
+ * non-empty wire string, so the SDK accepts only one plain portable path
+ * segment (matching byok-rust, including rejecting trailing `.` on Windows).
  */
 export function isReaderRunName(taskId: string): boolean {
-  return READER_RUN_NAME.test(taskId) && taskId !== '.' && taskId !== '..';
+  return READER_RUN_NAME.test(taskId) && !taskId.endsWith('.');
 }
 
 /** Relative path (with `/` separators) -> content fingerprint of one memory file. */

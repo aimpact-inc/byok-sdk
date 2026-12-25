@@ -94,3 +94,25 @@ export type {
   RunTableDecision,
   RunWritten,
 } from './rules/run-table';
+
+export { runDeviceRulesConformance } from './rules/device-rules';
+export type { DeviceRuleDecide, DeviceRuleObserved } from './rules/device-rules';
+export { readDeviceTable } from './rules/device-table';
+export type {
+  DeviceRuleCommand,
+  DeviceRuleDecision,
+  DeviceRuleEffect,
+  DeviceRuleMessage,
+  DeviceRuleNotSteered,
+  DeviceRuleOffer,
+  DeviceRuleOpen,
+  DeviceRuleOpenFault,
+  DeviceRulePhase,
+  DeviceRuleRefusal,
+  DeviceRuleReport,
+  DeviceRuleRunner,
+  DeviceRuleSaid,
+  DeviceRuleState,
+  DeviceRuleVerdict,
+  DeviceTable,
+} from './rules/device-table';

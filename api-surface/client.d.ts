@@ -1608,7 +1608,7 @@ export declare class AgentHomeExecutionLeaseManager {
         readonly taskId: string;
         readonly sessionRef?: string;
         readonly homeAccess?: AgentHomeAccessMode;
-        readonly cwd?: string;
+        readonly readerRunName?: string;
     }): Promise<AgentHomeExecutionLease>;
     activeAttemptCount(canonicalHome: string, homeAccess: AgentHomeAccessMode): number;
     activeReaderRunHolders(canonicalHome: string, cwd: string): number;
@@ -1640,7 +1640,7 @@ export declare class AgentHomeManager {
         readonly taskId: string;
         readonly sessionRef?: string;
         readonly homeAccess?: AgentHomeAccessMode;
-        readonly runDirectory?: string;
+        readonly readerRunName?: string;
     }): Promise<AgentHomeExecutionBinding>;
     prepareReaderRun(binding: AgentHomeExecutionBinding, input: {
         readonly fresh: boolean;

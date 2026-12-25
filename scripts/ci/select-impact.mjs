@@ -111,6 +111,7 @@ export const workspaceGraph = {
   "packages/client": {
     "name": "@byok-sdk/client",
     "dependencies": [
+      "@byok-sdk/conformance",
       "@byok-sdk/core",
       "@byok-sdk/protocol",
       "@byok-sdk/server"

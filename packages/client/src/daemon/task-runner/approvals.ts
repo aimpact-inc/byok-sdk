@@ -1,5 +1,4 @@
-// `TaskRunner` members for approval requests and decisions
-// (see ./support.ts for how a member module runs).
+// `TaskRunner` members for approval requests and decisions.
 //
 // #1099 S5: the reducer owns the pending/queue authority
 // (`TaskStateV1.approval`); this module is the IO adapter that keeps the
@@ -8,40 +7,39 @@
 // mailbox that orders claim/start/cancel also orders approvals (#1218).
 import { randomUUID } from 'node:crypto';
 import { createEnvelope } from '@byok-sdk/protocol';
+import { NON_INTERACTIVE_REFUSAL } from '../../tool-authorization.js';
 import type { ApprovalDecision, ApprovalKind, ApprovalOrigin } from '../approvals.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
-import type { ActiveTask } from './support.js';
-import type { TaskRunner } from '../task-runner.js';
 import {
   DEFAULT_APPROVAL_TIMEOUT_MS,
   MAX_PENDING_APPROVALS_PER_TASK,
 } from './constants.js';
+import type { TaskRunnerContext } from './context.js';
+import { beginTerminal, drainApprovals, settleSemanticTerminal } from './finish.js';
+import type { HostApprovalRequest, TaskRunnerHost } from './host.js';
+import { interruptBounded } from './lifecycle.js';
 import type { ApprovalOrigin as ReducerApprovalOrigin } from './state.js';
-import { hostFor, type HostApprovalRequest, type TaskRunnerHost } from './host.js';
-import { NON_INTERACTIVE_REFUSAL } from '../../tool-authorization.js';
 import { taskTearingDown, taskTerminalSelected } from './support.js';
-import { beginTerminal, drainApprovals } from './finish.js';
+import {
+  agentTerminalPayload,
+  persistAgentTerminalEvidence,
+  preparedObservationPayload,
+  terminalInferenceUsagePayload,
+} from './terminal-evidence.js';
 
 const WITHDRAWN = 'approval request was withdrawn by its requester';
 const NOT_ACTIVE = 'task is not currently active on this device';
 
-/**
- * The approval effects are installed once per runner. Registering them lazily
- * keeps the eager path (and therefore the entry closure) unchanged until the
- * first approval is requested.
- */
-const approvalHosts = new WeakSet<TaskRunner>();
-
-function approvalHost(this: TaskRunner): TaskRunnerHost {
-  const host = hostFor(this);
-  if (approvalHosts.has(this)) return host;
-  approvalHosts.add(this);
+function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
+  const host = ctx.host;
+  if (ctx.approvalEffectsInstalled) return host;
+  ctx.approvalEffectsInstalled = true;
 
   host.registerHandler('flush.batcher', (_envelope, context) => {
     if (context.taskId === undefined) return;
     // Progress accumulated this turn must reach the server BEFORE the task
     // moves to AwaitApproval.
-    this['tasks'].get(context.taskId)?.batcher.flush();
+    ctx.tasks.get(context.taskId)?.batcher.flush();
   });
 
   host.registerHandler('send.approval_request', (_envelope, context) => {
@@ -52,11 +50,11 @@ function approvalHost(this: TaskRunner): TaskRunnerHost {
     // `onApprovalDispatched` must fire BEFORE `deps.send` so the
     // observer has already stashed this approvalId when that same synchronous
     // send triggers its own `task.await_approval` handling.
-    this['deps'].onApprovalDispatched?.(taskId, pending.approvalId);
+    ctx.deps.onApprovalDispatched?.(taskId, pending.approvalId);
     try {
       // M5 (approval targeting): approvalId is always included — see
       // TaskAwaitApprovalPayloadSchema's own doc comment (@byok-sdk/protocol).
-      this['deps'].send(createEnvelope('task.await_approval', {
+      ctx.deps.send(createEnvelope('task.await_approval', {
         summary: request?.summary ?? '',
         approvalId: pending.approvalId,
       }, { taskId }));
@@ -86,7 +84,7 @@ function approvalHost(this: TaskRunner): TaskRunnerHost {
     if (taskId === undefined || pending === undefined) return;
     const request = host.approvalRequest(pending.requestId);
     host.setApprovalDispatched(pending.requestId, pending.approvalId);
-    this['deps'].approvalRegistry.register(
+    ctx.deps.approvalRegistry.register(
       {
         approvalId: pending.approvalId,
         taskId,
@@ -130,33 +128,33 @@ function approvalHost(this: TaskRunner): TaskRunnerHost {
   host.registerHandler('arm.approval_timeout', (_envelope, context) => {
     const pending = context.snapshot.task?.approval.pending;
     if (pending === undefined) return;
-    const timeoutMs = this['deps'].approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
+    const timeoutMs = ctx.deps.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS;
     const timer = setTimeout(() => {
       const reason = `approval timed out after ${timeoutMs}ms with no decision`;
       // A7 (task-terminal reject) needs its terminal plan before the decision
       // resolves; a denied tool authorization (A6) never ends the turn.
-      const active = context.taskId === undefined ? undefined : this['tasks'].get(context.taskId);
+      const active = context.taskId === undefined ? undefined : ctx.tasks.get(context.taskId);
       if (active !== undefined && pending.kind === 'task-terminal') {
-        beginTerminal.call(this, active, {
+        beginTerminal(ctx, active, {
           kind: 'failed',
           cause: 'rejected',
           reason,
           retryable: false,
           prepare: async () => {
-            await this['persistAgentTerminalEvidence'](active, 'failed', reason);
+            await persistAgentTerminalEvidence(ctx, active, 'failed', reason);
             return createEnvelope('task.fail', {
               reason,
               retryable: false,
               failure: DAEMON_TASK_FAILURE,
-              ...this['terminalInferenceUsagePayload'](active),
-              ...this['preparedObservationPayload'](active),
-              ...this['agentTerminalPayload'](active),
+              ...terminalInferenceUsagePayload(ctx, active),
+              ...preparedObservationPayload(active),
+              ...agentTerminalPayload(active),
             }, { taskId: active.taskId });
           },
         });
       }
       try {
-        this['deps'].approvalRegistry.resolve(pending.approvalId, 'reject', reason, 'fail-closed');
+        ctx.deps.approvalRegistry.resolve(pending.approvalId, 'reject', reason, 'fail-closed');
       } catch {
         // Already resolved by a real decision that raced the timer.
       }
@@ -172,7 +170,7 @@ function approvalHost(this: TaskRunner): TaskRunnerHost {
   host.registerHandler('send.approval_resolved', envelope => {
     const { taskId, approvalId, decision } = envelope.effect;
     if (taskId === undefined || approvalId === undefined) return;
-    this['sendApprovalResolved'](taskId, approvalId, decision ?? 'reject');
+    sendApprovalResolved(ctx, taskId, approvalId, decision ?? 'reject');
   });
 
   host.registerHandler('resolve.approval_promise', envelope => {
@@ -192,7 +190,7 @@ function approvalHost(this: TaskRunner): TaskRunnerHost {
     if (effect.approvalId === undefined) return;
     try {
       // A dispatched withdrawal is the device's own fail-closed decision.
-      this['deps'].approvalRegistry.resolve(effect.approvalId, effect.decision ?? 'reject', effect.reason, 'fail-closed');
+      ctx.deps.approvalRegistry.resolve(effect.approvalId, effect.decision ?? 'reject', effect.reason, 'fail-closed');
     } catch {
       // Already resolved (finish drain raced a real decision).
     }
@@ -212,23 +210,23 @@ function reducerOrigin(origin: ApprovalOrigin): ReducerApprovalOrigin {
 }
 
 export async function requestApproval(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   taskId: string,
   summary: string,
   signal: AbortSignal | undefined,
   kind: ApprovalKind,
 ): Promise<{ approved: boolean; reason?: string }> {
   if (signal?.aborted) return { approved: false, reason: WITHDRAWN };
-  const active = this['tasks'].get(taskId);
+  const active = ctx.tasks.get(taskId);
   // Teardown may retain ownership solely to retry disposal or terminal commit.
-  if (!active || taskTearingDown(this, taskId)) {
+  if (!active || taskTearingDown(ctx, taskId)) {
     return { approved: false, reason: NOT_ACTIVE };
   }
   // ADR-065 D4b: a task that cannot prompt refuses every tool approval instead of queuing one.
   if (kind === 'tool-authorization' && active.toolAuthorization.onAsk === 'refuse') {
     return { approved: false, reason: NON_INTERACTIVE_REFUSAL };
   }
-  const host = approvalHost.call(this);
+  const host = approvalHost(ctx);
   // A request can only be dispatched or queued for a task whose reducer phase
   // still accepts approvals. Anything else (cancel, terminal, a start that
   // never activated) fails closed as not active.
@@ -303,11 +301,11 @@ export async function requestApproval(
  * session that requested it. A decision for any other id is stale and
  * changes nothing.
  */
-export async function handleApprove(this: TaskRunner, taskId: string, approvalId: string, decidedBy: ApprovalOrigin): Promise<void> {
-  const active = this['tasks'].get(taskId);
+export async function handleApprove(ctx: TaskRunnerContext, taskId: string, approvalId: string, decidedBy: ApprovalOrigin): Promise<void> {
+  const active = ctx.tasks.get(taskId);
   if (!active) return;
-  if (!pendingMatches.call(this, taskId, approvalId, 'approve')) return;
-  this['deps'].approvalRegistry.resolve(approvalId, 'approve', undefined, decidedBy);
+  if (!pendingMatches(ctx, taskId, approvalId, 'approve')) return;
+  ctx.deps.approvalRegistry.resolve(approvalId, 'approve', undefined, decidedBy);
 }
 
 /**
@@ -316,17 +314,17 @@ export async function handleApprove(this: TaskRunner, taskId: string, approvalId
  * reports `task.fail`; tool authorization returns a tool denial and the turn
  * continues. A decision for any other id is stale and changes nothing.
  */
-export async function handleReject(this: TaskRunner, taskId: string, reason: string | undefined, approvalId: string, decidedBy: ApprovalOrigin): Promise<void> {
-  const active = this['tasks'].get(taskId);
+export async function handleReject(ctx: TaskRunnerContext, taskId: string, reason: string | undefined, approvalId: string, decidedBy: ApprovalOrigin): Promise<void> {
+  const active = ctx.tasks.get(taskId);
   if (!active) {
     // A decision that names a task already finished is audit-only; report it
     // rather than silently dropping it (the task may have terminalized while
     // this wire frame was in flight).
-    const finishedHost = hostFor(this);
+    const finishedHost = ctx.host;
     if (finishedHost.archivedTask(taskId) !== undefined
       || finishedHost.runnerSnapshot().finished.includes(taskId)) {
       void finishedHost.dispatchOrReject({ type: 'approval.stale', taskId, atMs: Date.now(), approvalId });
-      this['deps'].onStaleApprovalDecision?.(
+      ctx.deps.onStaleApprovalDecision?.(
         taskId,
         'reject',
         `approvalId ${approvalId} arrived after task ${taskId} finished`,
@@ -334,51 +332,51 @@ export async function handleReject(this: TaskRunner, taskId: string, reason: str
     }
     return;
   }
-  const host = hostFor(this);
+  const host = ctx.host;
   const current = host.current(taskId);
-  if (taskTerminalSelected(this, taskId)) {
+  if (taskTerminalSelected(ctx, taskId)) {
     // The task already selected its terminal; this reject is audit-only and
     // never interrupts or fails it a second time.
     void host.dispatchOrReject({ type: 'approval.stale', taskId, atMs: Date.now(), approvalId });
-    this['deps'].onStaleApprovalDecision?.(
+    ctx.deps.onStaleApprovalDecision?.(
       taskId,
       'reject',
       `approvalId ${approvalId} arrived after the task's terminal was selected`,
     );
-    await this['settleSemanticTerminal'](active);
+    await settleSemanticTerminal(ctx, active);
     return;
   }
-  if (!pendingMatches.call(this, taskId, approvalId, 'reject')) return;
+  if (!pendingMatches(ctx, taskId, approvalId, 'reject')) return;
   // Snapshot before resolve: its callback dispatches the A7 terminal.
   const terminatesTask = current?.approval.pending?.kind === 'task-terminal';
   // A7's terminal effects need the plan before the decision resolves.
   const receipt = terminatesTask
-    ? beginTerminal.call(this, active, {
+    ? beginTerminal(ctx, active, {
         kind: 'failed',
         cause: 'rejected',
         reason: reason ?? 'rejected',
         retryable: false,
         prepare: async () => {
-          await this['interruptBounded'](active);
+          await interruptBounded(ctx, active);
           // As with cancel, the server has already closed its progress stream.
-          await this['persistAgentTerminalEvidence'](active, 'failed', reason ?? 'rejected');
+          await persistAgentTerminalEvidence(ctx, active, 'failed', reason ?? 'rejected');
           return createEnvelope('task.fail', {
             reason: reason ?? 'rejected', retryable: false,
             failure: DAEMON_TASK_FAILURE,
-            ...this['terminalInferenceUsagePayload'](active),
-            ...this['preparedObservationPayload'](active),
-            ...this['agentTerminalPayload'](active),
+            ...terminalInferenceUsagePayload(ctx, active),
+            ...preparedObservationPayload(active),
+            ...agentTerminalPayload(active),
           }, { taskId });
         },
       })
     : undefined;
   // Before the terminal: `finish()` rejects whatever is still pending as a
   // local decision, which would echo this decision back to the server.
-  this['deps'].approvalRegistry.resolve(approvalId, 'reject', reason, decidedBy);
+  ctx.deps.approvalRegistry.resolve(approvalId, 'reject', reason, decidedBy);
   if (receipt === undefined) return;
   // Settle the queued requests behind the one just decided before the
   // terminal bytes are sent.
-  void drainApprovals.call(this, taskId);
+  void drainApprovals(ctx, taskId);
   await receipt;
 }
 
@@ -388,8 +386,8 @@ export async function handleReject(this: TaskRunner, taskId: string, reason: str
  * holds it. A late, repeated or mistargeted decision is audit-only: it is
  * recorded as `approval.stale` and never revives or re-sends.
  */
-function pendingMatches(this: TaskRunner, taskId: string, approvalId: string, decision: ApprovalDecision): boolean {
-  const host = hostFor(this);
+function pendingMatches(ctx: TaskRunnerContext, taskId: string, approvalId: string, decision: ApprovalDecision): boolean {
+  const host = ctx.host;
   const pending = host.current(taskId)?.approval.pending;
   if (approvalId === pending?.approvalId) return true;
   if (host.current(taskId) !== undefined) {
@@ -400,7 +398,7 @@ function pendingMatches(this: TaskRunner, taskId: string, approvalId: string, de
       approvalId,
     });
   }
-  this['deps'].onStaleApprovalDecision?.(
+  ctx.deps.onStaleApprovalDecision?.(
     taskId,
     decision,
     `approvalId ${approvalId} does not match the currently pending approval` +
@@ -414,9 +412,9 @@ function pendingMatches(this: TaskRunner, taskId: string, approvalId: string, de
  * Called synchronously before unblocking the awaiting runtime turn so this envelope is
  * always queued ahead of any resumed-session progress.
  */
-export function sendApprovalResolved(this: TaskRunner, taskId: string, approvalId: string, decision: ApprovalDecision): void {
+export function sendApprovalResolved(ctx: TaskRunnerContext, taskId: string, approvalId: string, decision: ApprovalDecision): void {
   const payload = { approvalId, decision, resolvedBy: 'local', at: new Date().toISOString() } as const;
-  this['deps'].send(createEnvelope('task.approval_resolved', payload, { taskId }));
+  ctx.deps.send(createEnvelope('task.approval_resolved', payload, { taskId }));
 }
 
 /**
@@ -425,13 +423,13 @@ export function sendApprovalResolved(this: TaskRunner, taskId: string, approvalI
  * as `task.approval_resolved`. A stale `approvalId` changes and reports nothing.
  */
 export function resolveApprovalLocally(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   taskId: string,
   approvalId: string,
   decision: ApprovalDecision,
   reason?: string,
 ): Promise<void> {
   return decision === 'approve'
-    ? this['handleApprove'](taskId, approvalId, 'in-process')
-    : this['handleReject'](taskId, reason, approvalId, 'in-process');
+    ? handleApprove(ctx, taskId, approvalId, 'in-process')
+    : handleReject(ctx, taskId, reason, approvalId, 'in-process');
 }

@@ -57,7 +57,7 @@ export interface AcquireExecutionLeaseInput {
     readonly taskId: string;
     readonly sessionRef?: string;
     readonly homeAccess?: AgentHomeAccessMode;
-    readonly cwd?: string;
+    readonly readerRunName?: string;
   };
   readonly readerRunDirectory: (canonicalHome: string, name: string) => string;
   readonly exclusive: <T>(canonicalHome: string, operation: () => Promise<T>) => Promise<T>;
@@ -68,11 +68,17 @@ export async function acquireExecutionLeaseInGroup(args: AcquireExecutionLeaseIn
   const { groups, executionClaims, manager, resolution, input, readerRunDirectory, exclusive, errors } = args;
   const initialKey = executionKey(input, errors.AgentHomeResolutionError);
   const homeAccess = input.homeAccess ?? 'memory-writer';
-  const cwd = homeAccess === 'memory-writer' ? resolution.canonicalHome : input.cwd;
-  if (cwd === undefined || (homeAccess === 'memory-reader'
-    && cwd !== readerRunDirectory(resolution.canonicalHome, path.basename(cwd)))) {
-    throw new errors.AgentHomeResolutionError('a reader execution lease needs a run directory under its Agent home');
+  if (input.readerRunName !== undefined) {
+    if (homeAccess !== 'memory-reader') {
+      throw new errors.AgentHomeResolutionError('readerRunName is only valid for a memory-reader execution');
+    }
+    if (input.sessionRef === undefined && input.readerRunName !== input.taskId) {
+      throw new errors.AgentHomeResolutionError('a fresh reader execution must derive its run directory from taskId');
+    }
   }
+  const cwd = homeAccess === 'memory-writer'
+    ? resolution.canonicalHome
+    : readerRunDirectory(resolution.canonicalHome, input.readerRunName ?? input.taskId);
   return exclusive(resolution.canonicalHome, async () => {
     let group = groups.get(resolution.canonicalHome);
     if (group === undefined) {

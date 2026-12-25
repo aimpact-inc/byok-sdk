@@ -58,7 +58,7 @@ export const homes = {
   client: {
     entry: ['index.ts'],
     kernel: [
-      'daemon/task-runner/constants.ts', 'daemon/task-runner/reducer-approval-rows.ts', 'daemon/task-runner/reducer-helpers.ts',
+      'daemon/task-runner/constants.ts', 'daemon/task-runner/device-machine.ts', 'daemon/task-runner/reducer-approval-rows.ts', 'daemon/task-runner/reducer-helpers.ts',
       'daemon/task-runner/reducer-lifecycle-rows.ts', 'daemon/task-runner/reducer-offer-rows.ts',
       'daemon/task-runner/reducer-terminal-rows.ts', 'daemon/task-runner/reducer.ts', 'daemon/task-runner/state.ts',
     ],

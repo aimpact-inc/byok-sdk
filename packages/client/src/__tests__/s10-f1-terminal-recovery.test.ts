@@ -11,6 +11,7 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import { RuntimeExecutionFailure } from '../runtime-failure';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
+import { contextFor } from '../daemon/task-runner/context';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import * as mutationGate from '../util/path-mutation-gate';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
@@ -209,7 +210,7 @@ it.each(['cancelled', 'failed'] as const)('S10-F1 shares one failed and one reco
 it('S10-F1 retries a runtime-selected failure without replacing its reason or retryability', async () => {
   const h = await activeFixture(true);
   const revoke = vi.spyOn(AgentMessageOutbox.prototype, 'revoke').mockRejectedValueOnce(new Error('runtime revoke failed'));
-  const pump = (h.runner as unknown as { tasks: Map<string, { eventPump: Promise<void> }> }).tasks.get(TASK)!.eventPump;
+  const pump = contextFor(h.runner).tasks.get(TASK)!.eventPump!;
   const outcome = pump.then(() => undefined, error => error);
   try {
     h.adapter.sessions[0]!.fail(new RuntimeExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'original runtime failure' }));

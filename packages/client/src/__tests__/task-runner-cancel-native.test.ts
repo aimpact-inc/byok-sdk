@@ -497,7 +497,7 @@ describe('native Claude with an explicitly failed startup disposal receipt', () 
     else {
       const armed = c.timing.events.find(event => event.event === 'deadline.arm'
         && (event.detail as { ms: number; source?: string }).ms === 1000
-        && (event.detail as { source?: string }).source?.includes('TaskRunner.handleOffer'))!;
+        && (event.detail as { source?: string }).source?.includes('task-runner/offer.ts'))!;
       expect(armed).toBeDefined();
       await vi.advanceTimersByTimeAsync(999);
       expect(c.terminals()).toHaveLength(0);

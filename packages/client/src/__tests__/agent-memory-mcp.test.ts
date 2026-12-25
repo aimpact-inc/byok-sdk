@@ -20,6 +20,8 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import { ApprovalRegistry } from '../daemon/approvals';
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import { TaskRunner } from '../daemon/task-runner';
+import { contextFor } from '../daemon/task-runner/context';
+import * as taskRunnerFinish from '../daemon/task-runner/finish';
 import { McpToolsetRegistry } from '../daemon/toolset-registry';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
 import { testHarnesses, testIngressBudget, acceptClaimSettlement } from './fixtures/activity-ingress';
@@ -372,16 +374,17 @@ describe('Agent memory MCP local authority', () => {
       });
       const { adapter, runner, offer, recall, releaseStart } = await memoryCallDuringBlockedStart();
       acquireSpy.mockRestore();
+      const ctx = contextFor(runner);
       const token = reservedMcpToken(adapter.startCalls[0]?.ctx.mcpServers?.byokagentmemory);
-      const handoff = vi.spyOn(runner['deps'].agentSessionHandoffs!, 'record');
-      const send = vi.spyOn(runner['deps'], 'send');
+      const handoff = vi.spyOn(ctx.deps.agentSessionHandoffs!, 'record');
+      const send = vi.spyOn(ctx.deps, 'send');
       if (failure === 'handoff') handoff.mockRejectedValueOnce(new Error('fixture handoff failure'));
       if (failure === 'unexpected') send.mockImplementation(envelope => {
         if (envelope.type === 'task.started') throw new Error('fixture activation send failure');
       });
       // The aborted start returns during failure IO, before the offer's disposal check.
-      const failClaimed = runner['failClaimedAgent'].bind(runner);
-      const failSpy = vi.spyOn(runner as unknown as { failClaimedAgent: typeof failClaimed }, 'failClaimedAgent')
+      const failClaimed = taskRunnerFinish.failClaimedAgent;
+      const failSpy = vi.spyOn(taskRunnerFinish, 'failClaimedAgent')
         .mockImplementation(async (...args) => {
           if (failure === 'aborted start') { releaseStart(); await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1)); }
           return failClaimed(...args);
@@ -401,16 +404,16 @@ describe('Agent memory MCP local authority', () => {
       };
       try {
         // The startup deadline aborts this signal.
-        if (failure === 'aborted start') runner['inFlightBlobAborts'].get('task-memory-start')!.abort(new Error('fixture deadline'));
+        if (failure === 'aborted start') ctx.inFlightBlobAborts.get('task-memory-start')!.abort(new Error('fixture deadline'));
         else releaseStart();
         await closing;
-        expect(runner['memoryStartWaits'].size).toBe(0);
+        expect(ctx.memoryStartWaits.size).toBe(0);
         await expect(recall).rejects.toThrow('invalid, expired, or quiescing Agent memory task context');
         await expect(runner.recallAgentMemory({ contextToken: token, path: 'MEMORY.md' }))
           .rejects.toThrow('invalid, expired, or quiescing Agent memory task context');
         await offer;
         expect(adapter.sessions[0]?.closeCalled).toBe(true);
-        expect(runner['startupOwnership'].count).toBe(0);
+        expect(ctx.startupOwnership.count).toBe(0);
         expect(send.mock.calls.filter(([envelope]) => envelope.type === 'task.fail')).toHaveLength(1);
         await runner.shutdownActiveTasks('fixture shutdown');
       } finally {

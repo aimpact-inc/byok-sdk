@@ -4,7 +4,6 @@ import { JournalRecordTooLargeError, journalHash } from '../journal/journal.js';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, type Envelope } from '@byok-sdk/protocol';
 import { terminalIdentity } from '../terminal-identity.js';
 import { hostFor } from '../task-runner/host.js';
-import { offerHasOwner } from '../task-runner/offer-admission.js';
 import type { DaemonScope } from './scope.js';
 import type { StartRun } from './start-run.js';
 import type { StartLanes } from './start-lanes.js';
@@ -134,7 +133,7 @@ export function createStartConnection(daemonScope: DaemonScope, heldOffers: Held
         // Recovery deliberately left this unadmitted offer to cloud redelivery.
         // Recheck ownership after the read: its concurrent offer may now be admitted.
         // A pre-cancel for a later offer must retain its ordinary decline path.
-        if (task?.localState === 'received' && task.seq < envelope.seq && !offerHasOwner.call(runner, envelope.task_id)
+        if (task?.localState === 'received' && task.seq < envelope.seq && !runner.offerHasOwner(envelope.task_id)
           && !terminalCommits.hasPending(envelope.task_id)) {
           taskSettlement.cancelledBeforeAdmission(envelope.task_id);
           heldOffers.wake(envelope.task_id);
@@ -175,7 +174,7 @@ export function createStartConnection(daemonScope: DaemonScope, heldOffers: Held
         // An automatic retry can replace the receipt before the transport ACK.
         // The execution record retains the fact that the first attempt settled.
         if (terminalKindOf(envelope.type) === undefined || envelope.task_id === undefined || runner === undefined
-          || runner['tasks'].get(envelope.task_id)?.executionRecordPublished === true) {
+          || runner.hasPublishedExecutionRecord(envelope.task_id)) {
           publish();
           return;
         }
