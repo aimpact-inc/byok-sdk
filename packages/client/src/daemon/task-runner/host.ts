@@ -116,6 +116,8 @@ export interface HostMessageCompletion {
   readonly finalOutput: string;
   readonly document?: unknown;
   readonly failureReason?: string;
+  /** Optional idempotent durable marker run before settling a required-reply result failure. */
+  readonly beforeFail?: () => Promise<void>;
 }
 
 export interface PendingCancelEntry {
@@ -228,7 +230,7 @@ export class TaskRunnerHost {
   private readonly approvalRequests = new Map<string, HostApprovalRequest>();
   private readonly terminalIntents = new Map<string, HostTerminalIntent>();
   private readonly messageCompletions = new Map<string, HostMessageCompletion>();
-  private readonly completionSuppressed = new Set<string>();
+  private readonly semanticTerminalsSuppressed = new Set<string>();
   private readonly handlers = new Map<DeviceEffect['kind'], HostEffectHandler>();
   private persistMode: 'sync' | 'async' = 'sync';
   private generation = 0;
@@ -552,9 +554,9 @@ export class TaskRunnerHost {
     return completion;
   }
 
-  /** Prevents any queued or later `completed` input from committing after a task-terminal approval rejection commits. */
-  suppressCompletion(taskId: string): void {
-    this.completionSuppressed.add(taskId);
+  /** Prevents superseded queued or later semantic terminals (`completed` and non-rejection `fail`) from committing after a task-terminal approval rejection commits. */
+  suppressSemanticTerminals(taskId: string): void {
+    this.semanticTerminalsSuppressed.add(taskId);
   }
 
   /* ----------------------- task/offer cleanup ---------------------------- */
@@ -585,7 +587,7 @@ export class TaskRunnerHost {
     this.dropApprovals(taskId, 'task is not currently active on this device');
     this.terminalIntents.delete(taskId);
     this.messageCompletions.delete(taskId);
-    this.completionSuppressed.delete(taskId);
+    this.semanticTerminalsSuppressed.delete(taskId);
   }
 
   /** Terminal cleanup after a claimed task finishes. */
@@ -599,7 +601,7 @@ export class TaskRunnerHost {
     this.dropApprovals(taskId, 'task is not currently active on this device');
     this.terminalIntents.delete(taskId);
     this.messageCompletions.delete(taskId);
-    this.completionSuppressed.delete(taskId);
+    this.semanticTerminalsSuppressed.delete(taskId);
   }
 
   /** Whether a barrier or atomic group currently owns this task's mailbox. */
@@ -859,7 +861,13 @@ export class TaskRunnerHost {
       if (meta.strict !== undefined) offer.strict = meta.strict;
     }
 
-    if (input.kind === 'completed' && this.completionSuppressed.has(taskId)) {
+    if (
+      this.semanticTerminalsSuppressed.has(taskId)
+      && (
+        input.kind === 'completed'
+        || (input.kind === 'fail' && meta.terminalPlan?.cause !== 'rejected' && meta.terminalPlan?.cause !== 'shutdown')
+      )
+    ) {
       return {
         result: {
           decision: { decision: 'keep', effects: [] },

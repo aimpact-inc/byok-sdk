@@ -222,7 +222,7 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
       if (active !== undefined && rejectionPlan !== undefined) {
         clearPendingSemanticTerminal(active);
         active.pendingRejectedApproval = { approvalId, reason: failReason, plan: rejectionPlan };
-        host.suppressCompletion(taskId);
+        host.suppressSemanticTerminals(taskId);
       }
       // Prepend `{ kind: 'fail' }` ahead of any already-queued mailbox item
       // (e.g. a `turn_end` `completed` queued while `host_decided` persisted)

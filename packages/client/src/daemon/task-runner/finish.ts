@@ -377,34 +377,40 @@ export function settleSemanticTerminal(
     return host.terminalReceipt(active.taskId) ?? Promise.resolve(true);
   }
   if (current.phase.phase === 'running' || current.phase.phase === 'starting') {
-    const pending = active.pendingSemanticTerminal;
-    if (pending !== undefined) {
-      if (pending.retryTimer !== undefined) {
-        clearTimeout(pending.retryTimer);
-        pending.retryTimer = undefined;
-      }
-      if (pending.inFlight !== undefined) return pending.inFlight;
+    if (active.pendingSemanticTerminal !== undefined) {
+      return retryPendingSemanticTerminal(ctx, active);
     }
-    const input = plan.kind === 'complete'
-      ? ({ kind: 'completed' } as const)
-      : ({ kind: 'fail', reason: plan.reason ?? 'failed', retryable: plan.retryable === true } as const);
-    const receipt = host.dispatchTerminal(active.taskId, input, plan);
-    trackFinalization(ctx, active.taskId, receipt);
-    return receipt;
+    return dispatchSemanticPlan(ctx, active, plan);
   }
   return Promise.resolve(false);
 }
 
+function dispatchSemanticPlan(
+  ctx: TaskRunnerContext,
+  active: ActiveTask,
+  plan: TerminalPlan,
+): Promise<boolean> {
+  const host = terminalEffectsHost(ctx);
+  const input = plan.kind === 'complete'
+    ? ({ kind: 'completed' } as const)
+    : ({ kind: 'fail', reason: plan.reason ?? 'failed', retryable: plan.retryable === true } as const);
+  const receipt = host.dispatchTerminal(active.taskId, input, plan);
+  trackFinalization(ctx, active.taskId, receipt);
+  return receipt;
+}
+
 /**
  * Retains and drives one semantic terminal plan from `turn_end` (`completed` or
- * semantic refusal `fail`). If `persist` rejects transiently, retains the exact
- * plan and arms a bounded retry timer instead of leaking the persist error into
- * `pump`'s runtime-boundary catch; `revoke_tools` clears both on commit.
+ * semantic refusal `fail`, plus any required durable marker `beforePersist`).
+ * If marker persistence or terminal `persist` rejects transiently, retains the
+ * exact plan and arms a bounded retry timer instead of leaking into `pump`'s
+ * runtime-boundary catch; `revoke_tools` clears both on commit.
  */
 export async function commitOrRetrySemanticTerminal(
   ctx: TaskRunnerContext,
   active: ActiveTask,
   plan: TerminalPlan,
+  beforePersist?: () => Promise<void>,
 ): Promise<void> {
   if (ctx.tasks.get(active.taskId) !== active) return;
   if (active.pendingRejectedApproval !== undefined) {
@@ -419,19 +425,26 @@ export async function commitOrRetrySemanticTerminal(
     return;
   }
   if (active.pendingSemanticTerminal === undefined) {
-    active.pendingSemanticTerminal = { plan };
+    active.pendingSemanticTerminal = {
+      plan,
+      ...(beforePersist === undefined ? {} : { beforePersist }),
+    };
   }
   try {
     await retryPendingSemanticTerminal(ctx, active);
   } catch (err) {
     if (!taskTearingDown(ctx, active.taskId) && active.pendingSemanticTerminal !== undefined) {
       console.error(`[byok/client] semantic terminal persistence failed for task ${active.taskId}: ${errorMessage(err)}`);
-      schedulePendingSemanticTerminalRetry(ctx, active);
     }
   }
 }
 
-/** Drives an uncommitted `turn_end` semantic terminal, coalescing concurrent callers. */
+/**
+ * Drives an uncommitted `turn_end` semantic terminal, coalescing concurrent
+ * callers and always rearming the bounded retry timer on rejection (for both
+ * automatic retries and explicit `retryTerminalFinalization` / disposition
+ * replay calls) unless the task has moved to shutdown, cancel, or commit.
+ */
 export function retryPendingSemanticTerminal(ctx: TaskRunnerContext, active: ActiveTask): Promise<boolean> {
   const pending = active.pendingSemanticTerminal;
   if (pending === undefined) return Promise.resolve(false);
@@ -440,12 +453,41 @@ export function retryPendingSemanticTerminal(ctx: TaskRunnerContext, active: Act
     pending.retryTimer = undefined;
   }
   if (pending.inFlight !== undefined) return pending.inFlight;
-  const receipt = settleSemanticTerminal(ctx, active, pending.plan);
+  const receipt = (async (): Promise<boolean> => {
+    if (pending.beforePersist !== undefined) {
+      await pending.beforePersist();
+      if (ctx.tasks.get(active.taskId) !== active || active.pendingSemanticTerminal !== pending || taskTearingDown(ctx, active.taskId)) {
+        return true;
+      }
+      if (active.pendingRejectedApproval !== undefined) {
+        clearPendingSemanticTerminal(active);
+        return settleSemanticTerminal(ctx, active);
+      }
+    }
+    const host = terminalEffectsHost(ctx);
+    const current = host.current(active.taskId);
+    if (current === undefined) return finish(ctx, active.taskId);
+    if (current.phase.phase === 'ending' || current.phase.phase === 'ended') {
+      clearPendingSemanticTerminal(active);
+      return host.terminalReceipt(active.taskId) ?? true;
+    }
+    return dispatchSemanticPlan(ctx, active, pending.plan);
+  })();
   pending.inFlight = receipt;
-  const clearInFlight = (): void => {
+  const onFulfilled = (): void => {
     if (pending.inFlight === receipt) pending.inFlight = undefined;
   };
-  void receipt.then(clearInFlight, clearInFlight);
+  const onRejected = (): void => {
+    if (pending.inFlight === receipt) pending.inFlight = undefined;
+    if (
+      ctx.tasks.get(active.taskId) === active
+      && active.pendingSemanticTerminal === pending
+      && !taskTearingDown(ctx, active.taskId)
+    ) {
+      schedulePendingSemanticTerminalRetry(ctx, active);
+    }
+  };
+  void receipt.then(onFulfilled, onRejected);
   return receipt;
 }
 
@@ -461,11 +503,7 @@ function schedulePendingSemanticTerminalRetry(ctx: TaskRunnerContext, active: Ac
     if (ctx.tasks.get(active.taskId) !== active || active.pendingSemanticTerminal !== pending || taskTearingDown(ctx, active.taskId)) {
       return;
     }
-    void retryPendingSemanticTerminal(ctx, active).catch(() => {
-      if (ctx.tasks.get(active.taskId) === active && active.pendingSemanticTerminal === pending && !taskTearingDown(ctx, active.taskId)) {
-        schedulePendingSemanticTerminalRetry(ctx, active);
-      }
-    });
+    void retryPendingSemanticTerminal(ctx, active).catch(() => undefined);
   }, SEMANTIC_TERMINAL_RETRY_DELAY_MS);
   timer.unref?.();
   pending.retryTimer = timer;

@@ -221,24 +221,26 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
     : resultReplyFailureReason(outcome.failure, active.terminalProjection!.mode === 'result-document' ? active.terminalProjection!.contract : '');
   if (outcome.failure !== undefined) active.resultReplyFailure = outcome.failure;
   if (!canPublishAgentMessage(ctx, active)) return;
-  const recordFailure = async () => {
-    if (outcome.failure === undefined) return;
+  let failureRecorded = false;
+  const recordFailure = async (): Promise<void> => {
+    if (outcome.failure === undefined || failureRecorded) return;
     if (ctx.deps.recordResultReplyFailure === undefined) throw new Error('required reply result failure has no durable intent writer');
     await ctx.deps.recordResultReplyFailure(active.taskId, outcome.failure);
+    failureRecorded = true;
   };
+  const beforePersistFailure = outcome.failure === undefined ? undefined : recordFailure;
   if (active.messageRequirement !== undefined && !taskMessageAccepted(ctx, active.taskId)) {
     if (active.acceptedMessageDisposition !== undefined) {
       // Outbox already accepted and deleted the draft while `message_decided`
       // persist failed; process the retained disposition BEFORE any outbox
       // lookup or draft creation so empty or nonempty `turn_end` never fails or
       // duplicates the draft.
-      await recordFailure();
-      if (!canPublishAgentMessage(ctx, active)) return;
       if (!taskMessageAccepted(ctx, active.taskId)) {
         const host = ctx.host;
         host.setMessageCompletion(active.taskId, {
           finalOutput,
           ...(failureReason === undefined ? {} : { failureReason }),
+          ...(beforePersistFailure === undefined ? {} : { beforeFail: beforePersistFailure }),
           ...(outcome.document === undefined ? {} : { document: outcome.document }),
         });
         try {
@@ -295,6 +297,7 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
           host.setMessageCompletion(active.taskId, {
             finalOutput,
             ...(failureReason === undefined ? {} : { failureReason }),
+            ...(beforePersistFailure === undefined ? {} : { beforeFail: beforePersistFailure }),
             ...(outcome.document === undefined ? {} : { document: outcome.document }),
           });
           if (active.acceptedMessageDisposition !== undefined) {
@@ -322,20 +325,23 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
           }
         }
       } catch (err) {
-        if (outcome.failure !== undefined) throw err; // preserve the runtime-boundary failure projection
         if (!canPublishAgentMessage(ctx, active)) return;
         ctx.host.clearMessageCompletion(active.taskId);
+        // Never leak a journal/marker or message-delivery error into `pump`'s
+        // runtime-boundary catch; fail closed through the retryable semantic boundary.
         await commitOrRetrySemanticTerminal(
           ctx,
           active,
-          semanticFailPlan(ctx, active, refusalReason ?? `failed to deliver the required Agent message: ${errorMessage(err)}`, false),
+          semanticFailPlan(
+            ctx,
+            active,
+            failureReason ?? refusalReason ?? `failed to deliver the required Agent message: ${errorMessage(err)}`,
+            false,
+          ),
         );
         return;
       }
     }
-  } else {
-    await recordFailure();
-    if (!canPublishAgentMessage(ctx, active)) return;
   }
   await commitOrRetrySemanticTerminal(
     ctx,
@@ -343,6 +349,7 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
     failureReason !== undefined
       ? semanticFailPlan(ctx, active, failureReason, false)
       : successfulCompletionPlan(ctx, active, finalOutput, outcome.document),
+    beforePersistFailure,
   );
   return;
 }

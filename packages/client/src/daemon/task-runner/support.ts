@@ -246,6 +246,7 @@ export interface ActiveTask {
   /** Retained when a semantic terminal from `turn_end` failed persistence and awaits retry. */
   pendingSemanticTerminal?: {
     readonly plan: import('./host.js').HostTerminalPlan;
+    readonly beforePersist?: () => Promise<void>;
     inFlight?: Promise<boolean>;
     retryTimer?: ReturnType<typeof setTimeout>;
   };

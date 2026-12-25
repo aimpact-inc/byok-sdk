@@ -1132,6 +1132,174 @@ it('D5B-GK-006: prepared task missing usage with transient fail persist failure 
   }
 });
 
+it('D5B-GK-007: transient recordResultReplyFailure and combined marker + terminal persist failures retry cleanly inside semantic-terminal boundary', async () => {
+  const REQUIRED_OUTCOME = {
+    type: 'object',
+    required: ['ok'],
+    properties: { ok: { type: 'boolean' } },
+    additionalProperties: false,
+  } as const;
+  for (const alsoFailTerminalPersist of [false, true] as const) {
+    let failMarkerOnce = true;
+    let markerCalls = 0;
+    let failTerminalOnce = alsoFailTerminalPersist;
+    const h = await cancellationFixture({
+      agentResultMcpBin: { command: process.execPath, args: ['/sdk/byok-agent-result-mcp.js'] },
+      agentResultMcpPreflight: async () => {},
+      recordResultReplyFailure: async () => {
+        markerCalls += 1;
+        if (failMarkerOnce) {
+          failMarkerOnce = false;
+          throw new Error('transient result-reply marker failure');
+        }
+      },
+      persistExecution: async ({ input }) => {
+        if (input.kind === 'fail' && failTerminalOnce) {
+          failTerminalOnce = false;
+          throw new Error('transient result-reply fail persist failure');
+        }
+      },
+    });
+    try {
+      await h.runner.handleEnvelope(createEnvelope('task.offer', {
+        instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+        session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+        messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+        terminalProjection: { mode: 'result-document', contract: 'outcome.v1', schema: REQUIRED_OUTCOME },
+      }, { taskId: TASK, seq: 1 }));
+      const token = reservedMcpToken(h.adapter.startCalls[0]!.ctx.mcpServers!.byokagentmessage);
+
+      const published = await h.runner.publishAgentMessage({ contextToken: token, body: 'reply without result' });
+      await vi.waitFor(() => expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1));
+      const pub = h.sent.find((e) => e.type === 'agent.message.publish')!;
+      const pubPayload = pub.payload as { cursor: number; sessionRef: string; contentHash: string };
+      // Early-accepted required message before `turn_end`.
+      await h.runner.handleEnvelope(createEnvelope('agent.message.disposition', {
+        agentRef: AGENT,
+        sessionRef: pubPayload.sessionRef,
+        contract: 'chat.v1',
+        messageId: published.messageId,
+        cursor: pubPayload.cursor,
+        contentHash: pubPayload.contentHash,
+        receiptId: '00000000-0000-4000-8000-000000000207',
+        outcome: 'accepted',
+      }, { taskId: TASK, seq: 2 }));
+
+      // Emit `turn_end` without submitting the required result document.
+      h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+
+      await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1), { timeout: 3_000 });
+      // Marker ran twice (1 failed + 1 succeeded) and was NOT repeated when terminal persist retried.
+      expect(markerCalls).toBe(2);
+      const failed = terminals(h.sent)[0]!;
+      expect(failed.type).toBe('task.fail');
+      const payload = failed.payload as { reason: string; retryable: boolean };
+      expect(payload.reason).toMatch(/^result_not_submitted:/);
+      expect(payload.reason).not.toContain('runtime adapter');
+      expect(payload.retryable).toBe(false);
+      await vi.waitFor(() => expect(h.runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+    } finally {
+      failMarkerOnce = false;
+      failTerminalOnce = false;
+      await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+      h.runner.stopAcceptingOffers();
+    }
+  }
+});
+
+it('D5B-GK-008: explicit retryTerminalFinalization and disposition replay rejections rearm semantic terminal retry timer', async () => {
+  // Subcase A: explicit `retryTerminalFinalization` rejects while persist is blocked,
+  // then unblocking allows the rearmed timer to complete with no further explicit call.
+  {
+    let blockCompleted = true;
+    const h = await cancellationFixture({
+      persistExecution: async ({ input }) => {
+        if (input.kind === 'completed' && blockCompleted) {
+          throw new Error('blocked completed persist');
+        }
+      },
+    });
+    try {
+      await h.runner.handleEnvelope(createEnvelope('task.offer', {
+        instruction: 'work', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+        session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+      }, { taskId: TASK, seq: 1 }));
+      h.adapter.sessions[0]!.emit({ type: 'progress', text: 'rearmed ordinary' });
+      h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+      await vi.waitFor(() => expect(contextFor(h.runner).tasks.get(TASK)?.pendingSemanticTerminal).toBeDefined());
+
+      await expect(h.runner.retryTerminalFinalization(TASK)).rejects.toThrow('blocked completed persist');
+      expect(contextFor(h.runner).tasks.get(TASK)?.pendingSemanticTerminal?.retryTimer).toBeDefined();
+
+      blockCompleted = false;
+      await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1), { timeout: 3_000 });
+      expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.complete', payload: { summary: 'rearmed ordinary' } });
+      await vi.waitFor(() => expect(h.runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+    } finally {
+      blockCompleted = false;
+      await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+      h.runner.stopAcceptingOffers();
+    }
+  }
+
+  // Subcase B: retained disposition replay rejects while persist is blocked,
+  // then unblocking allows the rearmed timer to complete with no further redelivery.
+  {
+    let failDecidedOnce = true;
+    let blockCompleted = true;
+    const h = await cancellationFixture({
+      persistExecution: async ({ input }) => {
+        if (input.kind === 'message_decided' && failDecidedOnce) {
+          failDecidedOnce = false;
+          throw new Error('message_decided persist failed');
+        }
+        if (input.kind === 'completed' && blockCompleted) {
+          throw new Error('blocked disposition completed persist');
+        }
+      },
+    });
+    try {
+      await h.runner.handleEnvelope(createEnvelope('task.offer', {
+        instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+        session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+        messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+      }, { taskId: TASK, seq: 1 }));
+      const token = reservedMcpToken(h.adapter.startCalls[0]!.ctx.mcpServers!.byokagentmessage);
+      const published = await h.runner.publishAgentMessage({ contextToken: token, body: 'tool reply' });
+      await vi.waitFor(() => expect(h.sent.filter((e) => e.type === 'agent.message.publish')).toHaveLength(1));
+      const pub = h.sent.find((e) => e.type === 'agent.message.publish')!;
+      const pubPayload = pub.payload as { cursor: number; sessionRef: string; contentHash: string };
+      const disp = createEnvelope('agent.message.disposition', {
+        agentRef: AGENT,
+        sessionRef: pubPayload.sessionRef,
+        contract: 'chat.v1',
+        messageId: published.messageId,
+        cursor: pubPayload.cursor,
+        contentHash: pubPayload.contentHash,
+        receiptId: '00000000-0000-4000-8000-000000000208',
+        outcome: 'accepted',
+      }, { taskId: TASK, seq: 2 });
+
+      await expect(h.runner.handleEnvelope(disp)).rejects.toThrow('message_decided persist failed');
+      h.adapter.sessions[0]!.emit({ type: 'turn_end' });
+      await vi.waitFor(() => expect(contextFor(h.runner).tasks.get(TASK)?.pendingSemanticTerminal).toBeDefined());
+
+      await expect(h.runner.handleEnvelope(disp)).rejects.toThrow('blocked disposition completed persist');
+      expect(contextFor(h.runner).tasks.get(TASK)?.pendingSemanticTerminal?.retryTimer).toBeDefined();
+
+      blockCompleted = false;
+      await vi.waitFor(() => expect(terminals(h.sent)).toHaveLength(1), { timeout: 3_000 });
+      expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.complete' });
+      await vi.waitFor(() => expect(h.runner.activeTaskCount).toBe(0), { timeout: 3_000 });
+    } finally {
+      failDecidedOnce = false;
+      blockCompleted = false;
+      await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+      h.runner.stopAcceptingOffers();
+    }
+  }
+});
+
 it('#529-1: worker_stopped persist failure inside commit retry marks workerStoppedFailed, clears expectRelease, and succeeds on next retry', async () => {
   let failCommitOnce = true;
   let failWorkerStoppedOnce = true;

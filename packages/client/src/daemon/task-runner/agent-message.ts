@@ -352,6 +352,7 @@ export async function handleAgentMessageDisposition(ctx: TaskRunnerContext, task
   if (completion.failureReason !== undefined) {
     // An accepted message whose staged result failed still fails the task; the
     // gate never turns that into a successful completion.
+    if (completion.beforeFail !== undefined) await completion.beforeFail();
     await fail(ctx, taskId, completion.failureReason, false);
     return;
   }

@@ -10,6 +10,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createEnvelope, type Envelope } from '@byok-sdk/protocol';
 import { TaskRunner } from '../daemon/task-runner';
+import { contextFor } from '../daemon/task-runner/context';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { createDeviceOffer, hostFor, forgetHost, type TaskRunnerHost } from '../daemon/task-runner/host';
@@ -567,6 +568,66 @@ describe('TaskRunner approval host wiring (S5)', () => {
       expect(runner.activeTaskCount).toBe(0);
       forgetHost(runner);
     }
+  });
+
+  it('D5B-GK-009: queued semantic refusal fail cannot commit after suspended task-terminal rejection commits even when rejection fail persist fails once', async () => {
+    const adapter = new StubRuntimeAdapter();
+    const sent: Envelope[] = [];
+    let enteredDecided!: () => void;
+    const decidedEntered = new Promise<void>((resolve) => { enteredDecided = resolve; });
+    let releaseDecided!: () => void;
+    const decidedGate = new Promise<void>((resolve) => { releaseDecided = resolve; });
+    let failRejectedOnce = true;
+    const { runner } = makeRunner(adapter, sent, {
+      persistExecution: async ({ input }) => {
+        if (input.kind === 'host_decided') {
+          enteredDecided();
+          await decidedGate;
+        }
+        if (input.kind === 'fail' && input.reason === 'denied' && failRejectedOnce) {
+          failRejectedOnce = false;
+          throw new Error('rejected fail persist failed once');
+        }
+      },
+    });
+    const taskId = 'task-d5b-gk-009-semantic-fail-fenced';
+    await runner.handleEnvelope(offerEnvelope(taskId));
+    // Mark task as prepared with no usage observed so `turn_end` queues a semantic `usage_unavailable` fail.
+    contextFor(runner).tasks.get(taskId)!.prepared = {
+      requestDigest: `sha256:${'b'.repeat(64)}`,
+      contextWindow: 128_000,
+      calls: 0,
+    };
+
+    const outcome = runner.requestApproval(taskId, 'Continue?', undefined, 'task-terminal');
+    await vi.waitFor(() => expect(awaitApprovals(sent)).toHaveLength(1));
+    const approvalId = awaitApprovals(sent)[0]!.payload.approvalId;
+
+    const rejectPromise = runner.handleEnvelope(
+      createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 2 }),
+    );
+    await decidedEntered;
+
+    // `turn_end` queues semantic refusal `{ kind: 'fail', reason: 'usage_unavailable: ...' }` behind `host_decided`.
+    adapter.sessions[0]!.emit({ type: 'turn_end' });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    releaseDecided();
+    await expect(rejectPromise).rejects.toThrow('rejected fail persist failed once');
+    await expect(outcome).resolves.toEqual({ approved: false, reason: 'denied' });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    // Queued `usage_unavailable` fail must be fenced (never committed!), leaving ZERO `task.fail` until replay.
+    expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.fail')).toHaveLength(0);
+    expect(hostFor(runner).current(taskId)?.phase.phase).toBe('running');
+
+    // Replay commits the rejection `'denied'` fail once.
+    await runner.handleEnvelope(createEnvelope('task.reject', { approvalId, reason: 'denied' }, { taskId, seq: 3 }));
+    expect(sent.filter((e) => e.task_id === taskId && e.type === 'task.fail')).toHaveLength(1);
+    expect(sent.find((e) => e.task_id === taskId && e.type === 'task.fail')?.payload)
+      .toMatchObject({ reason: 'denied', retryable: false });
+    expect(runner.activeTaskCount).toBe(0);
+    forgetHost(runner);
   });
 });
 
