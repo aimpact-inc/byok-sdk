@@ -152,8 +152,12 @@ describe('createDaemon — runtimeAllowlist-driven bundled adapter set', () => {
     const hello = await server.waitFor((e) => e.type === 'conn.hello');
     if (hello.type !== 'conn.hello') throw new Error('unreachable');
     const ids = (hello.payload.harnesses ?? []).map((r) => r.id).sort();
-    expect(ids).toEqual(['agy', 'claude', 'codex', 'pi']);
-    expect(hello.payload.harnesses.find(harness => harness.id === 'agy')?.capabilities.selectionModes).toEqual(['device-default', 'subscription']);
+    // With `runWithoutAsking` off by default, agy stays in `harnesses` only on macOS (`coordinator: 'tools-off'`).
+    expect(ids).toEqual(process.platform === 'darwin' ? ['agy', 'claude', 'codex', 'pi'] : ['claude', 'codex', 'pi']);
+    expect(hello.payload.runtimeUnavailable).toEqual([{ id: 'agy', cause: 'needs_user_consent', retryable: false }]);
+    if (process.platform === 'darwin') {
+      expect(hello.payload.harnesses.find(harness => harness.id === 'agy')?.capabilities.selectionModes).toEqual(['device-default', 'subscription']);
+    }
     expect(hello.payload.harnesses.find(harness => harness.id === 'pi')?.capabilities.selectionModes).toEqual(['device-default', 'adapter-model']);
   });
 });
