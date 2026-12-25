@@ -129,6 +129,8 @@ async function smoke(): Promise<void> {
     storeDir: path.join(root, 'store'), storage: { scratchRoot: path.join(root, 'scratch') },
     agentHome: { hostStorageRoot: path.join(root, 'home') }, agentEgress: { policy: EGRESS_POLICY },
     runtimeAllowlist: ['pi'], ...hosting.daemon,
+    // Leg 2 exercises the bundled pi-subagents SEA refusal, which loads only with runWithoutAsking.
+    runWithoutAsking: true,
     runtimes: { pi: { ...hosting.adapters.runtimes.pi, runtimeEnvironment: { pass: ['PI_CODING_AGENT_DIR'] } } },
     piByokLauncher: { command: helperHost.executable, args: [...(helperHost.entry === undefined ? [] : [helperHost.entry]), LAUNCHER_COMMAND],
       profileDbPath, sessionDir: path.join(root, 'sessions') },

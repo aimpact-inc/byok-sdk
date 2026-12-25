@@ -55,7 +55,7 @@ Owner 对 open items 的决定（2026-10-07）：
 - **D5 MCP `tools/list` probe**：只为 Pi 保留。
 - **D6 Prepared lane**：保留功能，删除它的 attestation 绑定。
 - **D7 Attestation**：删除整个 stack。
-- **D8 Pi cwd trust**：跟随 OAR。每条 Pi lane（包括 BYOK key lane）都预信任 session cwd，所以项目 `.pi/extensions` 会加载。Pi 没有权限模式，agent 已经能读取投影的 key，所以 extension 隔离不保护它。
+- **D8 Pi cwd trust**（2026-12-24 修订，#3559）：跟随 OAR，在 `runWithoutAsking` 打开或带有 `toolAuthorization` 时预信任 session cwd，加载项目 `.pi/extensions`。在 `runWithoutAsking` 关闭且没有 `toolAuthorization` 时，cwd 按 untrusted 处理，不加载项目设置/扩展，也不加载 `pi-subagents`（含用户安装的 `pi-subagents` 包），以免在命令被拒绝时绕过 gate 执行项目代码或无 gate 子进程。
 
 每个 agent 的目标形态：
 
@@ -68,7 +68,7 @@ Owner 对 open items 的决定（2026-10-07）：
 | dsh | 默认 `workspace-write`；打开时 `danger-full-access` | — |
 | OpenCode | 只在 `runWithoutAsking` 打开时使用；它提出的请求都答 `cancelled` | 用户自己的 `permission` 配置 |
 | agy | 只在 `runWithoutAsking` 打开时使用；关闭时 offer 在 claim 前以 `tool_authorization_unsupported` 拒绝，macOS 主对话除外（它有自己的 deny rules） | — |
-| Pi | 预信任 session cwd | agentDir、extensions、skills |
+| Pi | 默认（无 `toolAuthorization`）：拒绝命令，`write`/`edit` 限于工作目录和可写共享目录（拒 symlink、hardlink、`.byok`），`read` 与网页开放（`read` 目录列出条目），不信任项目配置/扩展且不加载 `pi-subagents`；`runWithoutAsking` 打开时预信任 session cwd 并放行全部工具 | agentDir、用户级 extensions、skills |
 
 只读 Turn（Bot 主对话）在两档下相同：Claude 用 `default` 模式并去掉写工具，SDK 没有点名也没有禁用的工具（例如 `RemoteTrigger`、`CronCreate`）会被拒绝，Codex 用 `approvalPolicy: never` 加 `read-only`。
 
@@ -132,7 +132,7 @@ Owner 决定跟随 Rust：agent 默认不再绕过用户自己的规则，裁定
 - **SDK gate 只会更严**：`auto` 放行的调用仍由 Claude 自己的规则决定；有人刚批准的调用、本机 artifact 规则点名的调用，只免去 Claude 本来要问的那一次，用户的 deny 与 ask 规则照样生效。
 - **续接**：session handoff 记下开始时的值，换了档的续接在 claim 前以 `reader_session_unavailable` 拒绝，由 Host 开新 session。没有记录的旧 session 按“打开”算。只读 Turn 与 Pi 不检查，只读续接保留原来的记录。
 - **不能守住用户规则的 agent**：agy、Grok 与 OpenCode 在关闭时不使用（`onlyWithoutAsking`）。Grok 1.0.112 的 `agent stdio` 不遵守 `dontAsk`；OpenCode 默认允许一切，而 SDK 能加的每一层配置都排在用户全局配置之后，会反过来盖住用户的规则。证据见 `docs/adapter-capabilities.md`。
-- **Agent home 里的配置不是用户的规则**：同一个 home 可以有多个 agent 写入，所以无论开关在哪一档，只读 Turn 也一样，都不加载那里的配置。Claude 用 `--setting-sources=user`，连订阅任务之前的 `auth status` 也带上；Codex 用 `-c projects={...}` 把 home 标为 untrusted。不标的话，Codex 只要能写这个目录，就会在用户的 `config.toml` 里写上信任它，再加载里面的 `.codex/`（Codex 0.179.0 实测，byok-rust#281）。人设文件由 SDK 自己传入。daemon 的每个任务都在 Agent home 里运行；只有直接调用 adapter、没有 `agentRef` 的运行保留所在目录的配置。Pi 按 D8 预信任目录，别的 agent 写进 home 的 `.pi/extensions` 会在下一次 Pi Turn 运行，除非 Host 设 `runtimes.pi.agentUserContext: 'excluded'`；agy 没有已知的选项。OpenCode 会加载 home 里的 `opencode.json`、`opencode.jsonc` 与 `.opencode/`，Grok 会加载用户在 Grok 里信任过的目录的 `.grok/config.toml`；这两个只在开关打开时运行，SDK 不另设防护。
+- **Agent home 里的配置不是用户的规则**：同一个 home 可以有多个 agent 写入，所以无论开关在哪一档，只读 Turn 也一样，都不加载那里的配置。Claude 用 `--setting-sources=user`，连订阅任务之前的 `auth status` 也带上；Codex 用 `-c projects={...}` 把 home 标为 untrusted。不标的话，Codex 只要能写这个目录，就会在用户的 `config.toml` 里写上信任它，再加载里面的 `.codex/`（Codex 0.179.0 实测，byok-rust#281）。人设文件由 SDK 自己传入。daemon 的每个任务都在 Agent home 里运行；只有直接调用 adapter、没有 `agentRef` 的运行保留所在目录的配置。Pi 在 `runWithoutAsking` 关闭且无 `toolAuthorization` 时按 untrusted 处理 cwd（不加载项目 `.pi/extensions`、设置或 `pi-subagents`）；在 `runWithoutAsking` 打开时按 D8 预信任目录，除非 Host 设 `runtimes.pi.agentUserContext: 'excluded'`；agy 没有已知的选项。OpenCode 会加载 home 里的 `opencode.json`、`opencode.jsonc` 与 `.opencode/`，Grok 会加载用户在 Grok 里信任过的目录的 `.grok/config.toml`；这两个只在开关打开时运行，SDK 不另设防护。
 - **Codex 用用户现在的值**：审批策略、审阅者、sandbox 或 permission profile 在每次续接时都重新传入，项目层的值不算用户的选择。
 - **Windows 上的 Codex**：用户配置里没有 `windows.sandbox` 时，它对每条命令和每次文件改动都要询问，工作目录里也一样，于是全部被拒绝；Bot 的 dream 什么也没写，仍以成功结束（byok-rust#267 实测）。所以关闭时，用户没有选过，SDK 就选 `unelevated`：不需要管理员权限，写不出工作目录，但挡不住命令联网。Host 设 `inherit` 时不加。
-- **不包含 Pi**：Pi 没有权限模式，它的命令目前由 `toolAuthorization` 决定，后续见 [#3559](https://github.com/aimpact-inc/byok-sdk/issues/3559)。
+- **Pi 同样受开关控制（#3559，对齐 byok-rust#291）**：Pi 没有内置权限模式。`runWithoutAsking` 关闭且没有交互式 `toolAuthorization` 时，SDK 在普通 RPC 与 durable lane 上挂上无人值守 gate：`bash`/`powershell` 当场拒绝并返回失败结果（`"The user of this device does not let agents run commands without asking. To see what is in a folder, read the folder."`），Turn 继续，工具列表不变；`write`/`edit` 仅限工作目录和用户共享出来可写的目录，拒绝含 symlink、hardlink、`.byok` 或 `file:` URL 的路径；`read`、网页、MCP 工具与用户级扩展保持开放；`read` 目录时列出条目（含隐藏项，排序，目录以 `/` 结尾，不递归、不跟随 link，上限 100,000 条，受 `offset`/`limit` 限制；拒绝命令时去掉 >50 KB 单行的 `Use bash: sed` 提示）；并且不信任项目配置/扩展、不加载 `pi-subagents`。代价与 `byok-rust` ADR-0004 一致：关闭时 Pi 无法通过 shell 搜索、移动或删除文件（含不带 `byokagentmemory` MCP 的夜间记忆整理，与 `memoryLane` 现状一致；带 `byokagentmemory` 的普通 `read-write` 任务仍可通过 `memory_save` 的 `delete` 删除记忆页），且工作目录内的 `.git` 与 `.agents` 仍可被 `write`/`edit` 写入。`runWithoutAsking` 打开、只读 Turn、`memoryLane` 与带 `toolAuthorization` 的 Bot 线程保持不变。

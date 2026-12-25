@@ -25,6 +25,7 @@ if (enrollment.record) await credentials.replace(enrollment.record);
 const daemon = createDaemon({
   localAgentRelease:{version:'0.0.0-durable-recovery-test'},productName:'Durable recovery',deviceName:'ci-smoke',productId:config.productId,serverUrl:config.serverUrl,
   storage:{scratchRoot:config.scratchRoot},storeDir:config.storeDir, runtimeAllowlist:['pi'],runtimes:{pi:{durableLane:true}},
+  runWithoutAsking: true,
   agentHome:{hostStorageRoot:config.homeRoot},agentEgress:{policy:config.egressPolicy},
   piByokLauncher:{command:process.execPath,args:[config.launcherEntry],profileDbPath:config.profilePath,sessionDir:config.sessionDir},
 }, { deviceCredentials: credentials });

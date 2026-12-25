@@ -72,7 +72,6 @@ function ConsentDialog(props: { testID: string; open: boolean; no: string; onNo:
           {(model) => <Text class="text-sm text-muted-foreground">{t("abilities.alone.waits", { ai: model().label })}</Text>}
         </Each>
         <Text class="text-sm text-muted-foreground">{t("abilities.alone.tools")}</Text>
-        <Text class="text-sm text-muted-foreground">{t("abilities.alone.builtIn")}</Text>
         <If when={error()}>
           {(message) => (
             <View testID={`${props.testID}-error`} role="alert">

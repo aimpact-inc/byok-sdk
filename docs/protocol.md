@@ -4094,7 +4094,7 @@ real binary observations from fixture proofs and still-unverified behavior.
 |---|---|---|---|
 | `resume` | yes | yes | yes |
 | `steer` (mid-turn injection) | yes | no — stdin injection is not implemented as steering | yes — app-server turn/steer; actual text consumption remains unverified |
-| launch permission | pre-trusted session cwd; user's agentDir, extensions and skills load | `acceptEdits`, and what would be asked is refused; user's `~/.claude` applies. With `runWithoutAsking`: `--dangerously-skip-permissions` | user's `config.toml`, or `workspace-write` if it names no sandbox. With `runWithoutAsking`: `approvalPolicy: never` and `danger-full-access` |
+| launch permission | without `toolAuthorization`: commands refused, writes confined to cwd and writable shared folders, project settings/extensions and subagents not loaded; `read` lists folders. With `runWithoutAsking`: pre-trusted session cwd; user's agentDir, extensions and skills load | `acceptEdits`, and what would be asked is refused; user's `~/.claude` applies. With `runWithoutAsking`: `--dangerously-skip-permissions` | user's `config.toml`, or `workspace-write` if it names no sandbox. With `runWithoutAsking`: `approvalPolicy: never` and `danger-full-access` |
 | task-scoped host MCP toolsets | supported — daemon `tools/list` observation | supported — task `--mcp-config`, user MCP config also loads | supported — `thread/start` config `mcp_servers`, user `config.toml` also applies |
 | `approvalInteractive` | no | no | no |
 | `usage` fields filled | provider cost counters plus estimated context occupancy/window | provider input/cache/output and modelUsage window | cumulative cost deltas plus last occupancy/window |

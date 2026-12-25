@@ -344,7 +344,8 @@ turn goes on. `DaemonConfig.runWithoutAsking` lets them run without asking. It i
 `false` by default, and only the user of the device decides it: a config file
 sets a boolean, and an embedding product passes a function that reads its own
 setting for each offer. While it is off, agy, Grok and OpenCode are not used (except
-agy for a main chat on macOS). `Daemon.status().runWithoutAsking` reports the present value. It does not change Pi.
+agy for a main chat on macOS), and Pi without `toolAuthorization` refuses commands
+and writes only in the working folder and folders shared for writing. `Daemon.status().runWithoutAsking` reports the present value.
 
 Codex uses the sandbox of the user's `config.toml`, or `workspace-write` on the
 working folder if they chose none, and none while `runWithoutAsking` is on. Set

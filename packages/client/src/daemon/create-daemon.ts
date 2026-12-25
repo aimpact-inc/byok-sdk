@@ -174,11 +174,12 @@ export interface DaemonConfig {
   /**
    * Whether the user on this device lets agents run without asking. Default
    * false: the user's own rules for each agent decide, and what an agent would
-   * ask is refused at once. An embedding product may give a function; the
-   * daemon reads it once for each offer, and only `true` counts. Each
-   * `Daemon.status()` reports the present value. Nothing on the
-   * wire or on the control socket can change it. It does not cover the commands
-   * of Pi, which `toolAuthorization` decides.
+   * ask is refused at once; without a `toolAuthorization` gate, Pi refuses
+   * commands and writes only in the working folder and folders shared for
+   * writing. An embedding product may give a function; the daemon reads it
+   * once for each offer, and only `true` counts. Each `Daemon.status()`
+   * reports the present value. Nothing on the wire or on the control socket
+   * can change it.
    */
   runWithoutAsking?: boolean | (() => boolean);
   /**

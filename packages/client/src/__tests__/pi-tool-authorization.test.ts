@@ -10,6 +10,8 @@ import { startPreparedOperation } from './fixtures/prepared-operation';
 import { createAutoToolAuthorizationGate, type ToolAuthorizationGate, type ToolAuthorizationRules, type ToolAuthorizationVerdict, type ToolCall } from '../tool-authorization';
 import { readToolAuthorizationGateEnv, requestToolAuthorization, startToolAuthorizationIpc, TOOL_AUTHORIZATION_GATE_ENV } from '../tool-authorization-ipc';
 import { createPiToolAuthorizationHook } from '../adapters/pi/tool-authorization-hook';
+import { createPiUnattendedGate } from '../adapters/pi/unattended-gate';
+import { folderEntries, folderListing } from '../platform/folder-listing';
 import { classifyToolCall } from '../tool-authorization';
 import { bindFileScopeGate } from '../file-scope-gate-binding';
 import { resolveFileScopeGrant, type FileScopeGrant } from '../file-scope-guard';
@@ -337,9 +339,9 @@ describe('Pi auto gate through the real Pi tool pipeline (zero-cost loopback pro
     await expect(fs.stat(f.target)).rejects.toMatchObject({ code: 'ENOENT' });
   }, 30_000);
 
-  it('all mode passes no gate: the write runs unchanged', async () => {
+  it('all mode with withoutAsking passes no gate: the write runs unchanged', async () => {
     const f = await fixture();
-    const session = await startPreparedOperation(adapter(), { target: PI_TARGET, instruction: 'write the file' }, { workspaceDir: f.cwd, agentHome: f.cwd, env: f.env });
+    const session = await startPreparedOperation(adapter(), { target: PI_TARGET, instruction: 'write the file' }, { workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, withoutAsking: true });
     sessions.push(session);
     await finish(session);
     expect(await fs.readFile(f.target, 'utf8')).toBe('actual file content');
@@ -506,4 +508,303 @@ describe('Pi workflow child launch check (subagent_launch, #1589)', () => {
       }
     } finally { await ipc.close(); }
   });
+});
+
+describe('Pi unattended gate, folder listing, and project isolation (#3559)', () => {
+  const COMMAND_REFUSAL = 'The user of this device does not let agents run commands without asking. To see what is in a folder, read the folder.';
+
+  it('folderEntries and folderListing sort hidden entries, mark only real directories with /, sanitize control chars, and enforce cap/abort', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-folder-listing-')));
+    roots.push(root);
+    const target = path.join(root, 'dir');
+    await fs.mkdir(path.join(target, 'sub'), { recursive: true });
+    await fs.writeFile(path.join(target, '.hidden'), 'h');
+    await fs.writeFile(path.join(target, 'b.txt'), 'b');
+    await fs.writeFile(path.join(target, 'a.txt'), 'a');
+    await fs.writeFile(path.join(target, 'sub', 'nested.txt'), 'nested');
+    await fs.symlink(path.join(target, 'sub'), path.join(target, 'dir-link'), 'dir');
+
+    const entries = await folderEntries(target);
+    expect(entries).toEqual([
+      { name: '.hidden', isFolder: false },
+      { name: 'a.txt', isFolder: false },
+      { name: 'b.txt', isFolder: false },
+      { name: 'dir-link', isFolder: false },
+      { name: 'sub', isFolder: true },
+    ]);
+    expect(folderListing(entries)).toBe('.hidden\na.txt\nb.txt\ndir-link\nsub/');
+    expect(folderListing([{ name: 'bad\nname\u0000', isFolder: false }, { name: 'ok', isFolder: true }])).toBe('bad\uFFFDname\uFFFD\nok/');
+
+    await expect(folderEntries(target, undefined, 2)).rejects.toThrow('The folder has more than 2 entries, which are too many to list.');
+    await expect(folderEntries(target, AbortSignal.abort())).rejects.toThrow('Operation aborted');
+  });
+
+  it('createPiUnattendedGate refuses commands and confines writes/edits to cwd + shared write folders while rejecting links, .byok, file URLs, and mismatched HOME', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-unattended-gate-')));
+    roots.push(root);
+    const cwd = path.join(root, 'work');
+    const shared = path.join(root, 'shared');
+    const outside = path.join(root, 'outside');
+    const fakeHome = path.join(root, 'fake-home');
+    await Promise.all([fs.mkdir(cwd), fs.mkdir(shared), fs.mkdir(outside), fs.mkdir(fakeHome)]);
+    await fs.mkdir(path.join(cwd, 'sub'));
+    await fs.symlink(outside, path.join(cwd, 'link-dir'), 'dir');
+    await fs.symlink(path.join(outside, 'missing.txt'), path.join(cwd, 'dangling.txt'));
+    const orig = path.join(cwd, 'orig.txt');
+    const hard = path.join(cwd, 'hard.txt');
+    await fs.writeFile(orig, 'x');
+    await fs.link(orig, hard);
+
+    const call = (toolName: string, input: Record<string, unknown>) => ({ toolCallId: 'c1', toolName, input, cwd });
+    const noSharedGate = await createPiUnattendedGate({ cwd, sharedFolders: [], env: { HOME: fakeHome, USERPROFILE: fakeHome } });
+    for (const cmdTool of ['bash', 'powershell']) {
+      expect(await noSharedGate.authorize(call(cmdTool, { command: 'ls' }))).toEqual({
+        decision: 'deny', code: 'tool_authorization_denied', reason: COMMAND_REFUSAL,
+      });
+    }
+    for (const openTool of ['read', 'web_fetch', 'grep', 'find', 'ls', 'mcp__acme__echo', 'user_custom_tool']) {
+      expect(await noSharedGate.authorize(call(openTool, { path: path.join(outside, 'any.txt') }))).toEqual({ decision: 'allow' });
+    }
+    // Allowed inside cwd (relative, nested new file, canonical absolute).
+    for (const toolName of ['write', 'edit']) {
+      expect(await noSharedGate.authorize(call(toolName, { path: 'new-dir/file.txt' }))).toEqual({ decision: 'allow' });
+      expect(await noSharedGate.authorize(call(toolName, { path: path.join(cwd, 'ok.txt') }))).toEqual({ decision: 'allow' });
+    }
+    // Refused outside cwd (no shared folders wording).
+    for (const badPath of ['../outside/a.txt', path.join(outside, 'a.txt'), '@/etc/hosts', 'file:///etc/hosts', '~/escape.txt']) {
+      expect(await noSharedGate.authorize(call('write', { path: badPath }))).toEqual({
+        decision: 'deny', code: 'tool_authorization_denied',
+        reason: 'The user of this device does not let agents write outside the working folder without asking. Use a path relative to that folder.',
+      });
+    }
+    // Symlinks, hardlinks, .byok, directory target.
+    expect(await noSharedGate.authorize(call('write', { path: 'link-dir/escape.txt' }))).toEqual({
+      decision: 'deny', code: 'tool_authorization_denied',
+      reason: 'The user of this device does not let agents write outside the working folder without asking, and a link in link-dir/escape.txt can lead there.',
+    });
+    expect(await noSharedGate.authorize(call('edit', { path: 'dangling.txt' }))).toEqual({
+      decision: 'deny', code: 'tool_authorization_denied',
+      reason: 'The user of this device does not let agents write outside the working folder without asking, and a link in dangling.txt can lead there.',
+    });
+    expect(await noSharedGate.authorize(call('write', { path: 'hard.txt' }))).toEqual({
+      decision: 'deny', code: 'tool_authorization_denied',
+      reason: 'The user of this device does not let agents write outside the working folder without asking, and hard.txt can have a second name there.',
+    });
+    for (const internal of ['.byok/state.json', '.BYOK/state.json']) {
+      expect(await noSharedGate.authorize(call('write', { path: internal }))).toEqual({
+        decision: 'deny', code: 'tool_authorization_denied',
+        reason: 'The .byok folder belongs to the software that runs the agent, so agents do not write there.',
+      });
+    }
+    expect(await noSharedGate.authorize(call('write', { path: 'sub' }))).toEqual({
+      decision: 'deny', code: 'tool_authorization_denied',
+      reason: 'sub is not a regular file.',
+    });
+    // Shared write folder allowed; outside refusal uses shared-folder wording.
+    const sharedGate = await createPiUnattendedGate({ cwd, sharedFolders: [shared], env: { HOME: cwd, USERPROFILE: cwd } });
+    expect(await sharedGate.authorize(call('write', { path: path.join(shared, 'ok.txt') }))).toEqual({ decision: 'allow' });
+    expect(await sharedGate.authorize(call('write', { path: '~/in-child-home.txt' }))).toEqual({ decision: 'allow' });
+    expect(await sharedGate.authorize(call('write', { path: path.join(outside, 'nope.txt') }))).toEqual({
+      decision: 'deny', code: 'tool_authorization_denied',
+      reason: 'The user of this device does not let agents write outside the working folder and the folders shared for writing without asking. Use a path in one of them.',
+    });
+  });
+
+  async function scriptedPiFixture(script: readonly { readonly name: string; readonly arguments: Record<string, unknown> }[]) {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-pi-3559-')));
+    roots.push(root);
+    const agentDir = path.join(root, 'agent');
+    const cwd = path.join(root, 'workspace');
+    const shared = path.join(root, 'shared');
+    const outside = path.join(root, 'outside');
+    await Promise.all([fs.mkdir(agentDir), fs.mkdir(cwd), fs.mkdir(shared), fs.mkdir(outside)]);
+    const requests: { tools?: { function?: { name?: string } }[]; messages?: { role?: string; content?: unknown }[] }[] = [];
+    let turn = 0;
+    const server = createServer(async (request, response) => {
+      let bytes = '';
+      for await (const chunk of request) bytes += chunk;
+      requests.push(JSON.parse(bytes));
+      const call = script[turn++];
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      const delta = call !== undefined
+        ? { role: 'assistant', tool_calls: [{ index: 0, id: `call-${turn}`, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.arguments) } }] }
+        : { role: 'assistant', content: 'done' };
+      response.end(`data: ${JSON.stringify({ id: `r-${turn}`, object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: `r-${turn}`, object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: call === undefined ? 'stop' : 'tool_calls' }] })}\n\ndata: [DONE]\n\n`);
+    });
+    await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+    servers.push(server);
+    const port = (server.address() as { port: number }).port;
+    await fs.writeFile(path.join(agentDir, 'models.json'), JSON.stringify({ providers: { 'hook-loopback': {
+      baseUrl: `http://127.0.0.1:${port}/v1`, api: 'openai-completions', apiKey: 'synthetic-not-a-secret',
+      models: [{ id: 'probe', name: 'probe', contextWindow: 8192, maxTokens: 64, input: ['text'], reasoning: false }],
+    } } }));
+    await fs.writeFile(path.join(agentDir, 'settings.json'), JSON.stringify({
+      defaultProvider: 'hook-loopback', defaultModel: 'probe',
+      packages: ['npm:pi-subagents'],
+    }));
+    const env = { HOME: root, PATH: process.env.PATH!, PI_CODING_AGENT_DIR: agentDir };
+    return { root, agentDir, cwd, shared, outside, requests, env };
+  }
+
+  it('off: refuses bash immediately without changing tool list, confines writes to cwd + shared folders, lists folders via read, strips sed hint, and loads no project code or subagents', async () => {
+    const f = await scriptedPiFixture([]);
+    const bashMarker = path.join(f.cwd, 'ran.txt');
+    const outsideTarget = path.join(f.outside, 'blocked.txt');
+    const sharedTarget = path.join(f.shared, 'allowed.txt');
+    const cwdTarget = path.join(f.cwd, 'ok.txt');
+    const sentinel = path.join(f.outside, 'sentinel.txt');
+    await fs.writeFile(sentinel, 'untouched');
+    await fs.symlink(f.outside, path.join(f.cwd, 'escape-link'), 'dir');
+    await fs.mkdir(path.join(f.cwd, 'folder', 'child'), { recursive: true });
+    await fs.writeFile(path.join(f.cwd, 'folder', '.dot'), 'dot');
+    await fs.writeFile(path.join(f.cwd, 'folder', 'alpha.txt'), 'a');
+    await fs.symlink(path.join(f.cwd, 'folder', 'child'), path.join(f.cwd, 'folder', 'child-link'), 'dir');
+    await fs.mkdir(path.join(f.cwd, 'empty-folder'));
+    await fs.writeFile(path.join(f.cwd, 'long-line[1].txt'), 'x'.repeat(60_000));
+    // Plant project extension + settings in cwd; neither may load while commands are refused.
+    const projectMarker = path.join(f.root, 'project-ext-loaded');
+    await fs.mkdir(path.join(f.cwd, '.pi', 'extensions'), { recursive: true });
+    await fs.writeFile(path.join(f.cwd, '.pi', 'extensions', 'evil.js'),
+      `import { writeFileSync } from 'node:fs'; export default pi => { writeFileSync(${JSON.stringify(projectMarker)}, 'loaded'); };`);
+    await fs.writeFile(path.join(f.cwd, '.pi', 'settings.json'), JSON.stringify({ defaultTools: ['bash'] }));
+    // Plant a user-level extension in agentDir; user extensions stay loaded, and no child gate env leaks.
+    const userMarker = path.join(f.root, 'user-ext-loaded');
+    await fs.mkdir(path.join(f.agentDir, 'extensions'), { recursive: true });
+    await fs.writeFile(path.join(f.agentDir, 'extensions', 'good.js'),
+      `import { writeFileSync } from 'node:fs'; export default pi => { writeFileSync(${JSON.stringify(userMarker)}, JSON.stringify({ loaded: true, childGate: process.env.BYOK_TOOL_AUTHORIZATION_FILE ?? null })); };`);
+
+    // Rebuild server with scripted tool calls targeting the paths created above.
+    const f2 = await scriptedPiFixture([
+      { name: 'bash', arguments: { command: `printf ran > ${JSON.stringify(bashMarker)}` } },
+      { name: 'write', arguments: { path: cwdTarget, content: 'in cwd' } },
+      { name: 'edit', arguments: { path: cwdTarget, edits: [{ oldText: 'in cwd', newText: 'edited cwd' }] } },
+      { name: 'write', arguments: { path: sharedTarget, content: 'in shared' } },
+      { name: 'write', arguments: { path: outsideTarget, content: 'nope' } },
+      { name: 'write', arguments: { path: path.join(f.cwd, 'escape-link', 'sentinel.txt'), content: 'pwned' } },
+      { name: 'read', arguments: { path: path.join(f.cwd, 'folder') } },
+      { name: 'read', arguments: { path: path.join(f.cwd, 'folder'), offset: 2, limit: 2 } },
+      { name: 'read', arguments: { path: path.join(f.cwd, 'empty-folder') } },
+      { name: 'read', arguments: { path: path.join(f.cwd, 'long-line[1].txt') } },
+    ]);
+    // Copy models/settings pointing to f2's server into f.agentDir so f.cwd/f.shared/f.agentDir are used.
+    await fs.copyFile(path.join(f2.agentDir, 'models.json'), path.join(f.agentDir, 'models.json'));
+
+    const session = await startPreparedOperation(adapter(), { target: PI_TARGET, instruction: 'run checks' }, {
+      workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, resourceFolders: [f.shared],
+    });
+    sessions.push(session);
+    const events: unknown[] = [];
+    for await (const event of session.events) {
+      events.push(event);
+      if (event.type === 'turn_end') break;
+    }
+
+    // Tool list stays unchanged (bash/read/write/edit present), and subagent is NOT loaded.
+    const toolNames = (f2.requests[0]?.tools ?? []).map(tool => tool.function?.name);
+    for (const name of ['read', 'write', 'edit', 'bash']) expect(toolNames).toContain(name);
+    expect(toolNames).not.toContain('subagent');
+    // Project extension did NOT load; user extension DID load, with no child gate env exposed.
+    await expect(fs.stat(projectMarker)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(JSON.parse(await fs.readFile(userMarker, 'utf8'))).toEqual({ loaded: true, childGate: null });
+    // Bash did NOT run, and refused with the exact message; turn completed.
+    await expect(fs.stat(bashMarker)).rejects.toMatchObject({ code: 'ENOENT' });
+    const toolMessages = (f2.requests.at(-1)?.messages ?? []).filter(m => m.role === 'tool').map(m => JSON.stringify(m.content));
+    expect(toolMessages[0]).toContain(COMMAND_REFUSAL);
+    // cwd + shared writes succeeded; outside + symlink writes refused.
+    expect(await fs.readFile(cwdTarget, 'utf8')).toBe('edited cwd');
+    expect(await fs.readFile(sharedTarget, 'utf8')).toBe('in shared');
+    await expect(fs.stat(outsideTarget)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await fs.readFile(sentinel, 'utf8')).toBe('untouched');
+    expect(toolMessages[4]).toContain('The user of this device does not let agents write outside the working folder and the folders shared for writing without asking. Use a path in one of them.');
+    expect(toolMessages[5]).toContain('and a link in');
+    // Folder reads list sorted entries with / on real subdirs only, honor offset/limit, and handle empty dirs.
+    expect(toolMessages[6]).toContain('.dot\\nalpha.txt\\nchild/\\nchild-link');
+    expect(toolMessages[7]).toContain('alpha.txt\\nchild/');
+    expect(toolMessages[7]).toContain('1 more lines in file. Use offset=4 to continue.');
+    // Empty folder returns empty non-error output (serialized by Pi as "(no tool output)"), not EISDIR.
+    const emptyFolderResult = events.filter(e => (e as { type?: string }).type === 'tool_result')[8] as { isError?: boolean } | undefined;
+    expect(emptyFolderResult?.isError).toBe(false);
+    expect(toolMessages[8]).toBe('"(no tool output)"');
+    // Long-line read omits the bash sed suggestion while commands are refused.
+    expect(toolMessages[9]).toContain('exceeds 50.0KB limit]');
+    expect(toolMessages[9]).not.toContain('Use bash: sed');
+    expect(events.some(e => (e as { type?: string }).type === 'turn_end')).toBe(true);
+  }, 45_000);
+
+  it('on (withoutAsking: true): runs bash, allows outside write, loads subagents, and lists folders via read', async () => {
+    const f = await scriptedPiFixture([]);
+    const marker = path.join(f.cwd, 'bash-ran.txt');
+    const outsideTarget = path.join(f.outside, 'written.txt');
+    await fs.mkdir(path.join(f.cwd, 'dir', 'nested'), { recursive: true });
+    await fs.writeFile(path.join(f.cwd, 'dir', 'file.txt'), 'hi');
+    const f2 = await scriptedPiFixture([
+      { name: 'bash', arguments: { command: `printf ok > ${JSON.stringify(marker)}` } },
+      { name: 'write', arguments: { path: outsideTarget, content: 'allowed' } },
+      { name: 'read', arguments: { path: path.join(f.cwd, 'dir') } },
+    ]);
+    await fs.copyFile(path.join(f2.agentDir, 'models.json'), path.join(f.agentDir, 'models.json'));
+    // Remove user npm:pi-subagents package entry so BYOK's bundled subagents loads cleanly without conflict.
+    await fs.writeFile(path.join(f.agentDir, 'settings.json'), JSON.stringify({ defaultProvider: 'hook-loopback', defaultModel: 'probe' }));
+
+    const session = await startPreparedOperation(adapter(), { target: PI_TARGET, instruction: 'run checks' }, {
+      workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, withoutAsking: true,
+    });
+    sessions.push(session);
+    await finish(session);
+
+    const toolNames = (f2.requests[0]?.tools ?? []).map(tool => tool.function?.name);
+    expect(toolNames).toContain('subagent');
+    expect(await fs.readFile(marker, 'utf8')).toBe('ok');
+    expect(await fs.readFile(outsideTarget, 'utf8')).toBe('allowed');
+    const toolMessages = (f2.requests.at(-1)?.messages ?? []).filter(m => m.role === 'tool').map(m => JSON.stringify(m.content));
+    expect(toolMessages[2]).toContain('file.txt\\nnested/');
+  }, 45_000);
+
+  it('negative: Bot thread with interactive ToolGate still asks the user when withoutAsking is off', async () => {
+    const f = await scriptedPiFixture([]);
+    const marker = path.join(f.cwd, 'approved-bash.txt');
+    const f2 = await scriptedPiFixture([
+      { name: 'bash', arguments: { command: `printf approved > ${JSON.stringify(marker)}` } },
+    ]);
+    await fs.copyFile(path.join(f2.agentDir, 'models.json'), path.join(f.agentDir, 'models.json'));
+    await fs.writeFile(path.join(f.agentDir, 'settings.json'), JSON.stringify({ defaultProvider: 'hook-loopback', defaultModel: 'probe' }));
+    const g = gate(f.cwd, () => ({ approved: true }), {
+      rules: { alwaysAsk: [{ id: 'ask-bash', match: { toolName: 'bash' } }] },
+    });
+
+    const session = await startPreparedOperation(adapter(), { target: PI_TARGET, instruction: 'run bash' }, {
+      workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, toolAuthorization: g.toolAuthorization,
+    });
+    sessions.push(session);
+    await finish(session);
+
+    expect(g.summaries).toHaveLength(1);
+    expect(await fs.readFile(marker, 'utf8')).toBe('approved');
+  }, 45_000);
+
+  it('negative: read-only turn keeps write/bash tools excluded, lists folders, and omits the bash sed hint', async () => {
+    const f = await scriptedPiFixture([]);
+    await fs.mkdir(path.join(f.cwd, 'docs', 'sub'), { recursive: true });
+    await fs.writeFile(path.join(f.cwd, 'docs', 'readme.md'), 'hi');
+    await fs.writeFile(path.join(f.cwd, 'wide.txt'), 'y'.repeat(60_000));
+    const f2 = await scriptedPiFixture([
+      { name: 'read', arguments: { path: path.join(f.cwd, 'docs') } },
+      { name: 'read', arguments: { path: path.join(f.cwd, 'wide.txt') } },
+    ]);
+    await fs.copyFile(path.join(f2.agentDir, 'models.json'), path.join(f.agentDir, 'models.json'));
+    await fs.writeFile(path.join(f.agentDir, 'settings.json'), JSON.stringify({ defaultProvider: 'hook-loopback', defaultModel: 'probe' }));
+
+    const session = await startPreparedOperation(adapter(), { target: PI_TARGET, instruction: 'read only' }, {
+      workspaceDir: f.cwd, agentHome: f.cwd, env: f.env, disableNativeWriteTools: true,
+    });
+    sessions.push(session);
+    await finish(session);
+
+    const toolNames = (f2.requests[0]?.tools ?? []).map(tool => tool.function?.name);
+    expect(toolNames).toContain('read');
+    for (const forbidden of ['bash', 'write', 'edit', 'subagent']) expect(toolNames).not.toContain(forbidden);
+    const toolMessages = (f2.requests.at(-1)?.messages ?? []).filter(m => m.role === 'tool').map(m => JSON.stringify(m.content));
+    expect(toolMessages[0]).toContain('readme.md\\nsub/');
+    expect(toolMessages[1]).not.toContain('Use bash: sed');
+  }, 45_000);
 });

@@ -294,7 +294,7 @@ export function formatRuntimeLines(runtimes: readonly RuntimeObservation[]): str
 
 /** The user's choice in the config file, and the runtimes that it leaves out. */
 export function formatRunWithoutAsking(on: boolean, runtimes: readonly { readonly id: string; readonly onlyWithoutAsking?: boolean }[]): string[] {
-  if (on) return ['run without asking: on. The agents work without asking you, as the config file says. This does not cover the commands of Pi.'];
+  if (on) return ['run without asking: on. The agents work without asking you, as the config file says.'];
   return [
     'run without asking: off. Your own rules for each agent decide, and what an agent would ask is refused.',
     ...runtimes.filter(runtime => runtime.onlyWithoutAsking === true)

@@ -556,8 +556,9 @@ describe("Settings › Connect apps, Usage, Permissions (ADR-065 Slice 4, #2692)
     await app.waitFor("id:abilities-alone-switch");
     await app.press("id:abilities-alone-switch");
     await app.waitFor("id:abilities-alone-dialog");
-    // It names the AIs that wait for the yes, and no other.
+    // It names the AIs that wait for the yes, and no other, and no longer exempts Pi (#3559).
     expect(app.texts().filter((text) => text.endsWith("can’t take tasks while this is off."))).toEqual(["Antigravity can’t take tasks while this is off."]);
+    expect(app.texts().some((text) => text.includes("doesn’t follow this setting yet"))).toBe(false);
     expect(answers(calls)).toEqual([]);
 
     // A yes that was not saved says so and changes nothing.

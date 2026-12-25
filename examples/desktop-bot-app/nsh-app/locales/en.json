@@ -1617,7 +1617,6 @@
   "abilities.alone.off": "If it’s off, a Bot can change files in its own folder and in folders you let it edit, and open web pages. It won’t do anything else that needs your OK.",
   "abilities.alone.waits": "%{ai} can’t take tasks while this is off.",
   "abilities.alone.tools": "Tools you set to “Ask me each time” or “Don’t allow” stay that way, on or off.",
-  "abilities.alone.builtIn": "Pi, the built-in AI, doesn’t follow this setting yet.",
   "abilities.alone.turnOn": "Turn on",
   "abilities.alone.notNow": "Not now",
   "permissions.tools.mixed": "Mixed",

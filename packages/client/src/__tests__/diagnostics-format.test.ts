@@ -7,6 +7,7 @@ import {
   formatLiveStatusLines,
   formatRuntimeEnvironmentLines,
   formatRuntimeLines,
+  formatRunWithoutAsking,
   formatStatusLines,
   formatTaskLine,
   formatTaskListLines,
@@ -642,6 +643,16 @@ describe('diagnostics/format: live view and environment', () => {
       '  PI_OFFLINE (pass)',
       '  lane pi-prepared removes PI_OFFLINE, TERM',
       '  lane pi-keys-profile: the keys launcher passes only its fixed names; runtimeEnvironment.pass names do not reach Pi',
+    ]);
+  });
+
+  it('formatRunWithoutAsking reflects that runWithoutAsking covers Pi too (#3559)', () => {
+    expect(formatRunWithoutAsking(true, [{ id: 'pi' }])).toEqual([
+      'run without asking: on. The agents work without asking you, as the config file says.',
+    ]);
+    expect(formatRunWithoutAsking(false, [{ id: 'pi' }, { id: 'agy', onlyWithoutAsking: true }])).toEqual([
+      'run without asking: off. Your own rules for each agent decide, and what an agent would ask is refused.',
+      'agy is not used for tasks: it can run a tool call that your own rules do not allow. Set runWithoutAsking to use it.',
     ]);
   });
 });

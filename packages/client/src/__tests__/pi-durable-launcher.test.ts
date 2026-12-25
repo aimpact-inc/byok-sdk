@@ -44,7 +44,7 @@ function tool(res: import('node:http').ServerResponse, command: string, name = '
     { ...base, choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 } },
   ].map(value => `data: ${JSON.stringify(value)}\n\n`).join('') + 'data: [DONE]\n\n');
 }
-async function fixture(respond: (res: import('node:http').ServerResponse, ordinal: number, body: string, paths: {home:string;store:string}) => void, lifecycle?: {ownsLease?():boolean; record?(kind:string,n:number):Promise<void>}, gateFor?: (home: string) => Promise<ToolAuthorizationGate>, mcp?: Pick<RuntimeOperationStartInput, 'mcpServers' | 'mcpToolsetTools'>, providerId?: 'opencode-go', receipt: { profileRef?: string; providerId?: string } = {}, modelId?: string) {
+async function fixture(respond: (res: import('node:http').ServerResponse, ordinal: number, body: string, paths: {home:string;store:string}) => void, lifecycle?: {ownsLease?():boolean; record?(kind:string,n:number):Promise<void>}, gateFor?: (home: string) => Promise<ToolAuthorizationGate>, mcp?: Pick<RuntimeOperationStartInput, 'mcpServers' | 'mcpToolsetTools'>, providerId?: 'opencode-go', receipt: { profileRef?: string; providerId?: string } = {}, modelId?: string, withoutAsking = true) {
 const __executionScratch = await testExecutionScratch();
 
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'byok-durable-launch-'))); roots.push(root);
@@ -87,7 +87,7 @@ const __executionScratch = await testExecutionScratch();
   const manifest = sealRuntimeOperationManifest({ taskId: 'task', runtimeId: 'pi', descriptor: adapter.descriptor, selection: selection.selection, requiredToolsetIds: [], requiredSkillIds: [], cwd: home, workspace: { workspaceDir: home }, agentRef: { agentId: 'agent', profileRevision: 'revision' }, lease: { leaseId: 'lease', canonicalHome: home }, forwardedEnvironmentNames: Object.keys(env) });
   const journal: string[] = [];
   const toolAuthorization = await gateFor?.(home);
-  const session = await prepared.operation.start({ ...mcp, ...(toolAuthorization === undefined ? {} : { toolAuthorization }), scratch: (launch).scratch,  kind: 'instruction', instruction: 'Host authority input\nHost context second line', manifest, env, runtimeLaunch: launch, mcpEnv: projectPiMcpEnvironment(env), durableContext: { replicaRoot: path.join(store, 'durable-replicas'), tenantId: 'tenant', lifecycle: { ownsLease: () => lifecycle?.ownsLease?.() ?? true, record: async (kind,n) => { journal.push(`${kind}:${n}`); await lifecycle?.record?.(kind,n); } } } }); sessions.push(session);
+  const session = await prepared.operation.start({ ...mcp, ...(withoutAsking ? { withoutAsking: true } : {}), ...(toolAuthorization === undefined ? {} : { toolAuthorization }), scratch: (launch).scratch,  kind: 'instruction', instruction: 'Host authority input\nHost context second line', manifest, env, runtimeLaunch: launch, mcpEnv: projectPiMcpEnvironment(env), durableContext: { replicaRoot: path.join(store, 'durable-replicas'), tenantId: 'tenant', lifecycle: { ownsLease: () => lifecycle?.ownsLease?.() ?? true, record: async (kind,n) => { journal.push(`${kind}:${n}`); await lifecycle?.record?.(kind,n); } } } }); sessions.push(session);
   return { session, children, calls: () => calls, bodies, authorizations, home, journal };
 }
 function liveGroup(pgid:number):number[] {return execFileSync('ps',['-eo','pid=,pgid=,stat='],{encoding:'utf8'}).trim().split('\n').map(line=>line.trim().split(/\s+/u)).filter(([,group,stat])=>Number(group)===pgid&&!stat!.startsWith('Z')).map(([pid])=>Number(pid));}
@@ -296,5 +296,19 @@ describe.skipIf(process.platform === 'win32')('durable ordinary worker through c
     expect(result.isError).toBe(false); expect(JSON.stringify(result.output)).toContain('byok-echo:ECHO_MARKER');
     const toolMessage = (JSON.parse(f.bodies[1]!) as { messages: { role: string; content: unknown }[] }).messages.find(message => message.role === 'tool');
     expect(JSON.stringify(toolMessage?.content)).toContain('byok-echo:ECHO_MARKER');
+  }, 30_000);
+
+  it('durable Pi refuses bash without asking when withoutAsking is off and completes the turn (#3559)', async () => {
+    const f = await fixture((res, n) => {
+      if (n === 1) tool(res, 'printf ran > blocked.txt');
+      else finish(res, 'done');
+    }, undefined, undefined, undefined, undefined, {}, undefined, false);
+    const events: Array<AgentEvent | MessageDraftDelta> = [];
+    for await (const event of f.session.events) events.push(event);
+    expect(events.filter(event => event.type === 'tool_result')).toEqual([expect.objectContaining({ isError: true })]);
+    expect(events.at(-1)).toEqual({ type: 'turn_end' });
+    await expect(readFile(path.join(f.home, 'blocked.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
+    const toolMessage = (JSON.parse(f.bodies[1]!) as { messages: { role: string; content: unknown }[] }).messages.find(message => message.role === 'tool');
+    expect(JSON.stringify(toolMessage?.content)).toContain('The user of this device does not let agents run commands without asking. To see what is in a folder, read the folder.');
   }, 30_000);
 });

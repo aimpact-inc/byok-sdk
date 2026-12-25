@@ -178,4 +178,31 @@ describe('durable replica and tool boundaries', () => {
     expect(projectDurableEvent({ type: 'assistant', entry: assistant(2, 'x', { usage: { input: 1, output: 1, cacheRead: 2, cacheWrite: 3, totalTokens: 7 } }) as never }))
       .toEqual([{ type: 'usage', inputTokens: 6, cachedInputTokens: 2, cacheWriteInputTokens: 3, outputTokens: 1, totalTokens: 7 }]);
   });
+
+  it('durableToolEnvironment lists a directory through openBinaryReader (#3559)', async () => {
+    const { home } = await setup();
+    await mkdir(path.join(home, 'sub'));
+    await writeFile(path.join(home, '.hidden'), 'h');
+    await writeFile(path.join(home, 'a.txt'), 'a');
+    await symlink(path.join(home, 'sub'), path.join(home, 'link-sub'), 'dir');
+    const env = durableToolEnvironment(home, process.env);
+    try {
+      const opened = await env.openBinaryReader(home, undefined, BACKGROUND_CONTEXT);
+      expect(opened.ok).toBe(true);
+      if (!opened.ok) throw opened.error;
+      try {
+        const info = await opened.value.info(BACKGROUND_CONTEXT);
+        expect(info.ok).toBe(true);
+        if (!info.ok) throw info.error;
+        const bytes = await opened.value.read(0, info.value.size, BACKGROUND_CONTEXT);
+        expect(bytes.ok).toBe(true);
+        if (!bytes.ok) throw bytes.error;
+        expect(Buffer.from(bytes.value).toString('utf8')).toBe('.hidden\na.txt\nlink-sub\nsub/');
+      } finally {
+        await opened.value.close(BACKGROUND_CONTEXT);
+      }
+    } finally {
+      await env.cleanup(BACKGROUND_CONTEXT);
+    }
+  });
 });

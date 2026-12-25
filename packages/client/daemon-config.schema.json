@@ -150,7 +150,7 @@
     "runWithoutAsking": {
       "type": "boolean",
       "x-byok-embeddedAlternative": "function",
-      "description": "Whether the user on this device lets agents run without asking. Default\nfalse: the user's own rules for each agent decide, and what an agent would\nask is refused at once. An embedding product may give a function; the\ndaemon reads it once for each offer, and only `true` counts. Each\n`Daemon.status()` reports the present value. Nothing on the\nwire or on the control socket can change it. It does not cover the commands\nof Pi, which `toolAuthorization` decides."
+      "description": "Whether the user on this device lets agents run without asking. Default\nfalse: the user's own rules for each agent decide, and what an agent would\nask is refused at once; without a `toolAuthorization` gate, Pi refuses\ncommands and writes only in the working folder and folders shared for\nwriting. An embedding product may give a function; the daemon reads it\nonce for each offer, and only `true` counts. Each `Daemon.status()`\nreports the present value. Nothing on the wire or on the control socket\ncan change it."
     },
     "localToolApproval": {
       "const": "allow",

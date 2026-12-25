@@ -139,10 +139,13 @@ validation errors include Base URLs or credential values.
   and Codex no `.codex/` configuration, hooks or rules of it. Codex also no longer
   writes trust for the home into the user's `config.toml`; an entry that is there
   from before has no effect in the home. Every task of the daemon runs in an Agent home.
-  Limits: Pi trusts its session folder (ADR-037, D8), so an extension that another
-  agent writes to `.pi/extensions` of the home runs at the next Pi turn, unless
-  the Host sets `runtimes.pi.agentUserContext: 'excluded'`; #3559 decides about
-  Pi. The SDK has no option of agy for this, and has not measured what the main
+  Limits: while `runWithoutAsking` is off and no `toolAuthorization` gate is
+  attached, Pi treats its session folder as untrusted (loading no project
+  settings/extensions and no `pi-subagents`), refuses commands, and confines
+  `write`/`edit` to the working folder and writable shared folders (#3559). With
+  `runWithoutAsking` on, Pi trusts its session folder (ADR-037, D8), so an
+  extension that another agent writes to `.pi/extensions` of the home runs at
+  the next Pi turn unless the Host sets `runtimes.pi.agentUserContext: 'excluded'`. The SDK has no option of agy for this, and has not measured what the main
   chat of agy on macOS loads. OpenCode loads `opencode.json`, `opencode.jsonc` and
   `.opencode/` (agents, commands, plugins, tools) of the folder. Grok loads
   `.grok/config.toml` of a folder that the user trusts in Grok; the SDK grants no
@@ -158,8 +161,12 @@ validation errors include Base URLs or credential values.
   agent could reach those. A read-only turn (the main chat of a Bot) is the same
   in both positions. Claude refuses there each tool that the SDK neither names nor
   denies, for example `RemoteTrigger` or `CronCreate`; it ran them before, and they
-  do not only read. The setting does not cover Pi: `toolAuthorization` decides
-  about its commands (#3559). The offer carries no permission
+  do not only read. Pi follows the same switch (#3559): while it is off and no
+  `toolAuthorization` gate is attached, Pi refuses commands immediately,
+  restricts `write`/`edit` to the working folder and writable shared folders
+  (rejecting symlinks, hard links, `.byok`, and `file:` URLs), keeps `read`
+  (including folder listings) and web pages open, and loads no project
+  settings/extensions or `pi-subagents`. The offer carries no permission
   policy; an adapter still refuses an offer field it cannot honor (for
   example `limits.maxTokens`) instead of dropping it.
 - **The SDK keeps a gate only for an invariant it owns and the agent cannot

@@ -44,7 +44,7 @@ describe('Pi Agent resources', () => {
       });
       sessions.push(session);
     }
-    expect(configs.map(config=>config.version)).toEqual([13,13]);
+    expect(configs.map(config=>config.version)).toEqual([14,14]);
     expect(configs[0]).toMatchObject({agentUserContext:'inherit',agentHome:null,skillPaths:[],agentExtensionPaths:[],fileScope:null});
     expect(configs[1]).toMatchObject({agentUserContext:options.agentUserContext,agentHome:options.agentUserContext==='excluded'?root:null,skillPaths:[],agentExtensionPaths:options.agentExtensionPaths ?? [],fileScope:null});
     for (const config of configs) expect(config).not.toHaveProperty('agentToolPolicy');
