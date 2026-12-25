@@ -9,8 +9,22 @@ export const MCP_SCHEMA_1_1_0 = 'https://agent-plugins.org/schemas/1.1.0/mcp.sch
 const PLUGIN_NAME = /^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/u;
 const MANIFEST_STRINGS = ['displayName', 'version', 'description', 'homepage', 'repository', 'license', 'privacyPolicyUrl', 'termsOfServiceUrl'] as const;
 const MANIFEST_FIELDS = new Set<string>(['$schema', 'name', 'author', 'keywords', 'extensions', ...MANIFEST_STRINGS]);
+const VENDOR_META_FIELDS = new Set<string>([
+  'skills', 'mcpServers', 'hooks', 'commands', 'agents', 'rules', 'outputStyles', 'lspServers', 'apps', 'logo', 'interface', 'category', 'userConfig',
+]);
 const AUTHOR_FIELDS = new Set<string>(['name', 'email', 'url']);
 const STREAMABLE_HTTP_FIELDS = new Set<string>(['type', 'url', 'headers', 'extensions']);
+const MANIFEST_CANDIDATES = [
+  ['root', 'plugin.json'],
+  ['claude', '.claude-plugin/plugin.json'],
+  ['codex', '.codex-plugin/plugin.json'],
+  ['cursor', '.cursor-plugin/plugin.json'],
+] as const;
+type ManifestLayout = (typeof MANIFEST_CANDIDATES)[number][0];
+type VendorMcpSpec =
+  | { readonly kind: 'file'; readonly path: string }
+  | { readonly kind: 'inline'; readonly servers: Record<string, unknown> }
+  | { readonly kind: 'invalid' };
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 export type PluginProblemComponent = 'manifest' | 'skills' | 'mcp';
@@ -23,7 +37,7 @@ export type PluginProblemCode =
 export interface PluginProblem { readonly component: PluginProblemComponent; readonly id: string | null; readonly code: PluginProblemCode; readonly message: string; }
 export type PluginAuthor = Readonly<Partial<Record<'name' | 'email' | 'url', string>>>;
 export type PluginManifest = Readonly<
-  { $schema: typeof PLUGIN_SCHEMA_1_1_0; name: string; author?: PluginAuthor; keywords?: readonly string[] }
+  { $schema?: typeof PLUGIN_SCHEMA_1_1_0; name: string; author?: PluginAuthor; keywords?: readonly string[] }
   & Partial<Record<(typeof MANIFEST_STRINGS)[number], string>>
 >;
 export interface PluginSkill { readonly id: string; readonly name: string; readonly description: string; readonly license?: string; /** Real path of the Skill folder. */ readonly dir: string; }
@@ -86,18 +100,43 @@ async function readJsonFile(realRoot: string, fileName: string): Promise<unknown
   try { return JSON.parse(utf8.decode(bytes)); } catch { fail('invalid_json', `${fileName} is not valid UTF-8 JSON`); }
 }
 
-function parseManifest(raw: unknown, warnings: PluginProblem[]): PluginManifest {
+function normalizeVendorRelPath(field: string, raw: string): string {
+  if (raw.length === 0 || raw.includes('\0') || raw.includes('\\') || raw.includes(':') || raw.startsWith('/') || /[\u0000-\u001f\u007f]/u.test(raw)) {
+    fail('path_escape', `invalid relative path in "${field}"`, field);
+  }
+  const trimmed = raw.endsWith('/') ? raw.slice(0, -1) : raw;
+  const parts = trimmed.split('/');
+  while (parts[0] === '.') parts.shift();
+  if (parts.length === 0 || parts.some(seg => seg.length === 0 || seg === '.' || seg === '..')) {
+    fail('path_escape', `unsafe relative path in "${field}"`, field);
+  }
+  return parts.join('/');
+}
+
+function parseManifest(
+  raw: unknown,
+  layout: ManifestLayout,
+  warnings: PluginProblem[],
+): { readonly manifest: PluginManifest; readonly skillPaths?: readonly string[]; readonly mcpSpec?: VendorMcpSpec } {
   if (!isRecord(raw)) fail('invalid_schema', 'plugin.json must be a JSON object');
-  if (typeof raw.$schema !== 'string') fail('invalid_schema', 'plugin.json "$schema" must be a string', '$schema');
-  if (raw.$schema !== PLUGIN_SCHEMA_1_1_0) fail('unsupported_schema_version', `unsupported $schema ${JSON.stringify(raw.$schema)}`, '$schema');
+  if (raw.$schema !== undefined) {
+    if (typeof raw.$schema !== 'string') fail('invalid_schema', 'plugin.json "$schema" must be a string', '$schema');
+    if (raw.$schema !== PLUGIN_SCHEMA_1_1_0) fail('unsupported_schema_version', `unsupported $schema ${JSON.stringify(raw.$schema)}`, '$schema');
+  }
+  const isVendor = layout !== 'root';
+  if (isVendor && ('byok' in raw || 'permissions' in raw)) {
+    fail('invalid_schema', 'vendor plugin manifest must not contain "byok" or "permissions"');
+  }
 
   for (const key of Object.keys(raw).sort(byCodeUnit)) {
-    if (!MANIFEST_FIELDS.has(key)) warnings.push({ component: 'manifest', id: key, code: 'unknown_field', message: `unknown top-level manifest field "${key}" was ignored` });
+    if (!MANIFEST_FIELDS.has(key) && !(isVendor && VENDOR_META_FIELDS.has(key))) {
+      warnings.push({ component: 'manifest', id: key, code: 'unknown_field', message: `unknown top-level manifest field "${key}" was ignored` });
+    }
   }
   if (typeof raw.name !== 'string' || !PLUGIN_NAME.test(raw.name) || raw.name.includes('--') || raw.name.includes('..')) {
     fail('invalid_name', `invalid plugin name ${JSON.stringify(raw.name)}`, 'name');
   }
-  const manifest: Record<string, unknown> = { $schema: PLUGIN_SCHEMA_1_1_0, name: raw.name };
+  const manifest: Record<string, unknown> = raw.$schema === undefined ? { name: raw.name } : { $schema: PLUGIN_SCHEMA_1_1_0, name: raw.name };
   for (const field of MANIFEST_STRINGS) {
     if (raw[field] === undefined) continue;
     if (typeof raw[field] !== 'string') fail('invalid_schema', `plugin.json "${field}" must be a string`, field);
@@ -118,7 +157,27 @@ function parseManifest(raw: unknown, warnings: PluginProblem[]): PluginManifest 
   if (raw.extensions !== undefined && !isExtensions(raw.extensions)) {
     fail('invalid_schema', 'plugin.json "extensions" must be an object whose values are objects', 'extensions');
   }
-  return manifest as unknown as PluginManifest;
+
+  let skillPaths: string[] | undefined;
+  let mcpSpec: VendorMcpSpec | undefined;
+  if (isVendor) {
+    if (raw.skills !== undefined && raw.skills !== null) {
+      if (typeof raw.skills === 'string') skillPaths = [normalizeVendorRelPath('skills', raw.skills)];
+      else if (Array.isArray(raw.skills) && raw.skills.every((item): item is string => typeof item === 'string')) {
+        skillPaths = raw.skills.map(item => normalizeVendorRelPath('skills', item));
+      } else fail('invalid_schema', 'vendor manifest "skills" must be a relative path string or array of strings', 'skills');
+    }
+    if (raw.mcpServers !== undefined && raw.mcpServers !== null) {
+      if (typeof raw.mcpServers === 'string') mcpSpec = { kind: 'file', path: normalizeVendorRelPath('mcpServers', raw.mcpServers) };
+      else if (isRecord(raw.mcpServers)) mcpSpec = { kind: 'inline', servers: raw.mcpServers };
+      else mcpSpec = { kind: 'invalid' };
+    }
+  }
+  return {
+    manifest: manifest as unknown as PluginManifest,
+    ...(skillPaths === undefined ? {} : { skillPaths }),
+    ...(mcpSpec === undefined ? {} : { mcpSpec }),
+  };
 }
 
 /** Checks only what makes a folder a Skill. The Skill library checks its files when a Skill is installed. */
@@ -140,28 +199,58 @@ async function readOneSkill(realRoot: string, id: string, dir: string): Promise<
   return { id, name, description, ...(license === undefined ? {} : { license }), dir };
 }
 
-async function readSkills(realRoot: string, problems: PluginProblem[]): Promise<readonly PluginSkill[]> {
-  let dirReal: string;
-  let entries;
-  try {
-    const dir = await inspectPath(realRoot, path.join(realRoot, 'skills'), 'skills');
-    if (dir === undefined) return [];
-    if (!dir.stats.isDirectory()) fail('wrong_file_kind', 'skills must be a directory');
-    dirReal = dir.realPath;
-    entries = await fsp.readdir(dirReal, { withFileTypes: true }).catch(e => fail('unreadable', `skills cannot be read (${fsCode(e)})`));
-  } catch (e) { recordError(problems, 'skills', null, e); return []; }
+async function readSkillsContainer(
+  realRoot: string,
+  containerLabel: string,
+  dirReal: string,
+  seenIds: Set<string>,
+  skills: PluginSkill[],
+  problems: PluginProblem[],
+): Promise<void> {
+  const entries = await fsp.readdir(dirReal, { withFileTypes: true }).catch(e => fail('unreadable', `${containerLabel} cannot be read (${fsCode(e)})`));
   entries.sort((a, b) => byCodeUnit(a.name, b.name));
 
-  const skills: PluginSkill[] = [];
   for (const entry of entries) {
     if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
     try {
-      const child = await inspectPath(realRoot, path.join(dirReal, entry.name), `skills/${entry.name}`);
+      const child = await inspectPath(realRoot, path.join(dirReal, entry.name), `${containerLabel}/${entry.name}`);
       if (child === undefined || !child.stats.isDirectory()) continue;
       const skill = await readOneSkill(realRoot, entry.name, child.realPath);
-      if (skill !== undefined) skills.push(skill);
+      if (skill !== undefined && !seenIds.has(skill.id)) {
+        seenIds.add(skill.id);
+        skills.push(skill);
+      }
     } catch (e) { recordError(problems, 'skills', entry.name, e); }
   }
+}
+
+async function readSkills(
+  realRoot: string,
+  skillPaths: readonly string[] | undefined,
+  problems: PluginProblem[],
+): Promise<readonly PluginSkill[]> {
+  const skills: PluginSkill[] = [];
+  const seenIds = new Set<string>();
+  const targets = skillPaths === undefined ? ['skills'] : [...new Set(skillPaths)].sort(byCodeUnit);
+  for (const rel of targets) {
+    try {
+      const dir = await inspectPath(realRoot, path.join(realRoot, rel), rel);
+      if (dir === undefined) continue;
+      if (!dir.stats.isDirectory()) fail('wrong_file_kind', `${rel} must be a directory`);
+      const names = await fsp.readdir(dir.realPath).catch(e => fail('unreadable', `${rel} cannot be read (${fsCode(e)})`));
+      if (skillPaths !== undefined && names.includes(SKILL_PACK_ENTRY_PATH)) {
+        const id = path.posix.basename(rel);
+        const skill = await readOneSkill(realRoot, id, dir.realPath);
+        if (skill !== undefined && !seenIds.has(skill.id)) {
+          seenIds.add(skill.id);
+          skills.push(skill);
+        }
+      } else {
+        await readSkillsContainer(realRoot, rel, dir.realPath, seenIds, skills, problems);
+      }
+    } catch (e) { recordError(problems, 'skills', skillPaths === undefined ? null : rel, e); }
+  }
+  skills.sort((a, b) => byCodeUnit(a.id, b.id));
   return skills;
 }
 
@@ -198,10 +287,13 @@ function validateHeaders(raw: unknown): Readonly<Record<string, string>> {
   return Object.fromEntries(entries);
 }
 
-function parseMcpServer(name: string, entry: unknown): PluginMcpServer {
+function parseMcpServer(name: string, entry: unknown, allowVendorAliases: boolean): PluginMcpServer {
   if (!isRecord(entry)) fail('invalid_schema', 'server entry must be an object');
-  if (entry.type === 'stdio' || entry.type === 'sse') fail('mcp_unsupported_transport', `transport "${entry.type}" is not supported`);
-  if (entry.type !== 'streamable-http') fail('invalid_schema', 'server "type" must be "streamable-http", "stdio", or "sse"');
+  const type = entry.type === undefined && allowVendorAliases && typeof entry.command === 'string' ? 'stdio' : entry.type;
+  if (type === 'stdio' || type === 'sse') fail('mcp_unsupported_transport', `transport "${type}" is not supported`);
+  if (type !== 'streamable-http' && !(allowVendorAliases && type === 'http')) {
+    fail('invalid_schema', 'server "type" must be "streamable-http", "stdio", or "sse"');
+  }
   if (isReservedMcpServerName(name)) fail('mcp_invalid_server_name', `${JSON.stringify(name)} is a reserved SDK MCP server name`);
   if (!GRANTABLE_MCP_SERVER_NAME.test(name)) fail('mcp_invalid_server_name', `${JSON.stringify(name)} is not a grantable MCP server name`);
   const extra = Object.keys(entry).filter(key => !STREAMABLE_HTTP_FIELDS.has(key));
@@ -211,42 +303,87 @@ function parseMcpServer(name: string, entry: unknown): PluginMcpServer {
   return { name, transport: 'streamable-http', url: validateRemoteUrl(entry.url), headers: entry.headers === undefined ? {} : validateHeaders(entry.headers) };
 }
 
-async function readMcpServers(realRoot: string, problems: PluginProblem[]): Promise<readonly PluginMcpServer[]> {
+async function readMcpServers(
+  realRoot: string,
+  layout: ManifestLayout,
+  mcpSpec: VendorMcpSpec | undefined,
+  problems: PluginProblem[],
+): Promise<readonly PluginMcpServer[]> {
+  const isVendor = layout !== 'root';
   let rawServers: Record<string, unknown>;
   try {
-    const raw = await readJsonFile(realRoot, 'mcp.json');
-    if (raw === undefined) return [];
-    if (!isRecord(raw) || typeof raw.$schema !== 'string') fail('invalid_schema', 'mcp.json must be an object with a string "$schema"');
-    if (raw.$schema !== MCP_SCHEMA_1_1_0) fail('unsupported_schema_version', `unsupported or mismatched mcp.json $schema ${JSON.stringify(raw.$schema)}`);
-    const extraTop = Object.keys(raw).filter(key => key !== '$schema' && key !== 'mcpServers');
-    if (extraTop.length > 0) fail('invalid_schema', `unknown top-level field(s) in mcp.json: ${extraTop.join(', ')}`);
-    if (!isRecord(raw.mcpServers)) fail('invalid_schema', 'mcp.json "mcpServers" must be an object');
-    rawServers = raw.mcpServers;
+    let raw: unknown;
+    let fileLabel = 'mcp.json';
+    if (isVendor && mcpSpec?.kind === 'inline') {
+      rawServers = mcpSpec.servers;
+    } else if (isVendor && mcpSpec?.kind === 'invalid') {
+      fail('invalid_schema', 'vendor manifest "mcpServers" must be a relative path string or object');
+    } else {
+      if (isVendor && mcpSpec?.kind === 'file') {
+        fileLabel = mcpSpec.path;
+        raw = await readJsonFile(realRoot, mcpSpec.path);
+      } else if (isVendor) {
+        fileLabel = '.mcp.json';
+        raw = await readJsonFile(realRoot, '.mcp.json');
+        if (raw === undefined) {
+          fileLabel = 'mcp.json';
+          raw = await readJsonFile(realRoot, 'mcp.json');
+        }
+      } else {
+        raw = await readJsonFile(realRoot, 'mcp.json');
+      }
+      if (raw === undefined) return [];
+      if (!isRecord(raw)) fail('invalid_schema', `${fileLabel} must be a JSON object`);
+      if (raw.$schema !== undefined) {
+        if (typeof raw.$schema !== 'string') fail('invalid_schema', `${fileLabel} "$schema" must be a string`);
+        if (raw.$schema !== MCP_SCHEMA_1_1_0) fail('unsupported_schema_version', `unsupported or mismatched ${fileLabel} $schema ${JSON.stringify(raw.$schema)}`);
+      }
+      if (isVendor && raw.mcpServers === undefined && raw.$schema === undefined && Object.values(raw).every(isRecord)) {
+        rawServers = raw;
+      } else {
+        const extraTop = Object.keys(raw).filter(key => key !== '$schema' && key !== 'mcpServers');
+        if (extraTop.length > 0) fail('invalid_schema', `unknown top-level field(s) in ${fileLabel}: ${extraTop.join(', ')}`);
+        if (!isRecord(raw.mcpServers)) fail('invalid_schema', `${fileLabel} "mcpServers" must be an object`);
+        rawServers = raw.mcpServers;
+      }
+    }
   } catch (e) { recordError(problems, 'mcp', null, e); return []; }
 
   const servers: PluginMcpServer[] = [];
   for (const [name, entry] of Object.entries(rawServers).sort(([a], [b]) => byCodeUnit(a, b))) {
-    try { servers.push(parseMcpServer(name, entry)); }
+    try { servers.push(parseMcpServer(name, entry, isVendor)); }
     catch (e) { recordError(problems, 'mcp', name, e); }
   }
   return servers;
 }
 
-/** Reads one Agent Plugins 1.1.0 directory into plain data, isolating non-fatal component failures. */
+/** Reads one Agent Plugins 1.1.0 or vendor plugin directory into plain data, isolating non-fatal component failures. */
 export async function readPluginPackage(root: string): Promise<PluginPackageReadResult> {
   const problems: PluginProblem[] = [];
   let realRoot: string;
-  let manifest: PluginManifest;
+  let layout: ManifestLayout = 'root';
+  let parsed: { readonly manifest: PluginManifest; readonly skillPaths?: readonly string[]; readonly mcpSpec?: VendorMcpSpec };
   try {
     realRoot = await fsp.realpath(root);
     if (!(await fsp.stat(realRoot)).isDirectory()) fail('wrong_file_kind', 'plugin root must be a directory');
-    const manifestRaw = await readJsonFile(realRoot, 'plugin.json');
+    let manifestRaw: unknown;
+    for (const [candidateLayout, candidateFile] of MANIFEST_CANDIDATES) {
+      const candidate = await readJsonFile(realRoot, candidateFile);
+      if (candidate !== undefined) {
+        layout = candidateLayout;
+        manifestRaw = candidate;
+        break;
+      }
+    }
     if (manifestRaw === undefined) fail('unreadable', 'plugin.json is missing');
-    manifest = parseManifest(manifestRaw, problems);
+    parsed = parseManifest(manifestRaw, layout, problems);
   } catch (e) {
     const err = e instanceof PluginReadError ? e : new PluginReadError('unreadable', `plugin root cannot be opened (${fsCode(e)})`);
     return { ok: false, problems: [{ component: 'manifest', id: err.id, code: err.code, message: err.message }] };
   }
-  const skills = await readSkills(realRoot, problems);
-  return { ok: true, plugin: { root: realRoot, manifest, skills, mcpServers: await readMcpServers(realRoot, problems), problems } };
+  const skills = await readSkills(realRoot, parsed.skillPaths, problems);
+  return {
+    ok: true,
+    plugin: { root: realRoot, manifest: parsed.manifest, skills, mcpServers: await readMcpServers(realRoot, layout, parsed.mcpSpec, problems), problems },
+  };
 }

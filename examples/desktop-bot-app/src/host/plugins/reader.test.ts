@@ -359,4 +359,103 @@ describe('readPluginPackage', () => {
       expect.objectContaining({ component: 'skills', id: 'wrong-name', code: 'skill_invalid_frontmatter' }),
     ]);
   });
+
+  it('accepts omitted $schema, demolab-shaped packages, and vendor plugin layouts with fail-closed precedence', async () => {
+    const demolab = await makeTmpDir('plugin-demolab-');
+    await writeTree(demolab, {
+      'plugin.json': JSON.stringify({
+        name: 'demolab',
+        displayName: 'Gemini DemoLab',
+        version: '1.3.0',
+        description: 'Gemini team skills.',
+        author: { name: 'Google' },
+        repository: 'https://github.com/google-gemini/demolab',
+        license: 'Apache-2.0',
+      }),
+      'skills/deep-research/SKILL.md': VALID_SKILL('deep-research'),
+      'skills/gemini-frontend-design/SKILL.md': VALID_SKILL('gemini-frontend-design'),
+      'skills/research-visuals/SKILL.md': VALID_SKILL('research-visuals'),
+      'skills/nano-banana-parallax/SKILL.md': [
+        '---',
+        'name: nano-banana-parallax',
+        'description: >-',
+        '  Builds scroll-driven 4K multi-plane 2.5D parallax storytelling websites using',
+        "  Gemini Nano Banana 3's native transparency and Playwright contrast QA.",
+        'license: Apache-2.0',
+        'metadata:',
+        '  author: Google Gemini',
+        '---',
+        '# Parallax',
+        '',
+      ].join('\n'),
+      'mcp.json': JSON.stringify({
+        mcpServers: { api: { type: 'streamable-http', url: 'https://api.example.com/mcp' } },
+      }),
+    });
+    const demolabRes = await readPluginPackage(demolab);
+    expect(demolabRes.ok).toBe(true);
+    if (!demolabRes.ok) return;
+    expect(demolabRes.plugin.manifest.$schema).toBeUndefined();
+    expect(demolabRes.plugin.problems).toEqual([]);
+    expect(demolabRes.plugin.skills.map(s => s.id)).toEqual([
+      'deep-research', 'gemini-frontend-design', 'nano-banana-parallax', 'research-visuals',
+    ]);
+    expect(demolabRes.plugin.mcpServers.map(s => s.name)).toEqual(['api']);
+
+    const claude = await makeTmpDir('plugin-claude-');
+    await writeTree(claude, {
+      '.claude-plugin/plugin.json': JSON.stringify({ name: 'claude-pkg', version: '1.0.0', commands: './commands', hooks: './hooks/hooks.json' }),
+      '.mcp.json': JSON.stringify({
+        remote: { type: 'http', url: 'https://claude.example.com/mcp' },
+        local: { command: 'npx', args: ['-y', 'srv'] },
+        legacy: { type: 'sse', url: 'https://legacy.example.com/sse' },
+      }),
+      'skills/c-skill/SKILL.md': VALID_SKILL('c-skill'),
+    });
+    const claudeRes = await readPluginPackage(claude);
+    expect(claudeRes.ok).toBe(true);
+    if (!claudeRes.ok) return;
+    expect(claudeRes.plugin.manifest.name).toBe('claude-pkg');
+    expect(claudeRes.plugin.skills.map(s => s.id)).toEqual(['c-skill']);
+    expect(claudeRes.plugin.mcpServers.map(s => s.name)).toEqual(['remote']);
+    expect(claudeRes.plugin.problems).toEqual(expect.arrayContaining([
+      expect.objectContaining({ component: 'mcp', id: 'local', code: 'mcp_unsupported_transport' }),
+      expect.objectContaining({ component: 'mcp', id: 'legacy', code: 'mcp_unsupported_transport' }),
+    ]));
+
+    for (const [dir, name] of [['.codex-plugin', 'codex-pkg'], ['.cursor-plugin', 'cursor-pkg']] as const) {
+      const pkg = await makeTmpDir(`plugin-${name}-`);
+      await writeTree(pkg, {
+        [`${dir}/plugin.json`]: JSON.stringify({ name, version: '1.3.0', skills: './skills' }),
+        'skills/v-skill/SKILL.md': VALID_SKILL('v-skill'),
+      });
+      const res = await readPluginPackage(pkg);
+      expect(res.ok).toBe(true);
+      if (!res.ok) continue;
+      expect(res.plugin.manifest.name).toBe(name);
+      expect(res.plugin.skills.map(s => s.id)).toEqual(['v-skill']);
+      expect(res.plugin.problems).toEqual([]);
+    }
+
+    const brokenRoot = await makeTmpDir('plugin-precedence-');
+    await writeTree(brokenRoot, {
+      'plugin.json': '{ broken json',
+      '.claude-plugin/plugin.json': JSON.stringify({ name: 'fallback' }),
+    });
+    const precRes = await readPluginPackage(brokenRoot);
+    expect(precRes.ok).toBe(false);
+    if (!precRes.ok) expect(precRes.problems[0]).toMatchObject({ component: 'manifest', code: 'invalid_json' });
+
+    const badSkills = await makeTmpDir('plugin-bad-skills-');
+    await writeTree(badSkills, { '.claude-plugin/plugin.json': JSON.stringify({ name: 'esc', skills: '../outside' }) });
+    const escSkillsRes = await readPluginPackage(badSkills);
+    expect(escSkillsRes.ok).toBe(false);
+    if (!escSkillsRes.ok) expect(escSkillsRes.problems[0]).toMatchObject({ component: 'manifest', code: 'path_escape' });
+
+    const badMcpPath = await makeTmpDir('plugin-bad-mcp-');
+    await writeTree(badMcpPath, { '.claude-plugin/plugin.json': JSON.stringify({ name: 'esc-mcp', mcpServers: '../secret.json' }) });
+    const escMcpRes = await readPluginPackage(badMcpPath);
+    expect(escMcpRes.ok).toBe(false);
+    if (!escMcpRes.ok) expect(escMcpRes.problems[0]).toMatchObject({ component: 'manifest', code: 'path_escape' });
+  });
 });
