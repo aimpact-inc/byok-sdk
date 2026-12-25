@@ -1,7 +1,6 @@
 import type { Envelope } from '@byok-sdk/protocol';
 import { abortableSleep, MAX_TIMER_DELAY_MS } from '../../util/timer-delay.js';
 import { backoffCeilingMs } from '../deterministic-jitter.js';
-import { declineExpiredSealedOffer } from '../task-runner/offer-admission.js';
 import type { DaemonScope } from './scope.js';
 import type { StartRun } from './start-run.js';
 
@@ -90,7 +89,7 @@ export function composeHeldOffers(daemonScope: DaemonScope, run: Pick<StartRun, 
     if (over(offer.task_id)) return true;
     if (task?.localState !== 'received' || terminalCommits.hasPending(offer.task_id)) return true;
     if (expired(deadlineMs)) {
-      declineExpiredSealedOffer.call(daemonState.runner!, offer);
+      daemonState.runner!.declineExpiredSealedOffer(offer);
       return true;
     }
     if (undecided()) return false;

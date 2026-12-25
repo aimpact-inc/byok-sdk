@@ -525,8 +525,8 @@ export class AgentHomeExecutionLeaseManager {
       readonly taskId: string;
       readonly sessionRef?: string;
       readonly homeAccess?: AgentHomeAccessMode;
-      /** Required for a reader: its run directory under this home. */
-      readonly cwd?: string;
+      /** Validated run name for a resumed reader session; defaults to `taskId`. */
+      readonly readerRunName?: string;
     },
   ): Promise<AgentHomeExecutionLease> {
     return acquireExecutionLeaseInGroup({
@@ -669,7 +669,7 @@ export class AgentHomeManager {
       readonly taskId: string;
       readonly sessionRef?: string;
       readonly homeAccess?: AgentHomeAccessMode;
-      readonly runDirectory?: string;
+      readonly readerRunName?: string;
     },
   ): Promise<AgentHomeExecutionBinding> {
     const resolution = await this.layout.resolve(agentRef);
@@ -678,9 +678,7 @@ export class AgentHomeManager {
       taskId: input.taskId,
       ...(input.sessionRef === undefined ? {} : { sessionRef: input.sessionRef }),
       homeAccess,
-      ...(homeAccess === 'memory-writer' ? {} : {
-        cwd: input.runDirectory ?? agentHomeReaderRunDirectory(resolution.canonicalHome, input.taskId),
-      }),
+      ...(input.readerRunName === undefined ? {} : { readerRunName: input.readerRunName }),
     });
     return Object.freeze({ resolution, lease });
   }

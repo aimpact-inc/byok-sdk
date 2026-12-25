@@ -1,27 +1,27 @@
-// `TaskRunner` members for the Agent memory context and filesystem
-// (see ./support.ts for how a member module runs).
+// `TaskRunner` members for the Agent memory context and filesystem.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { RESIDENT_MEMORY_MAX_BYTES } from '@byok-sdk/protocol/constants';
+import { AgentMemoryError } from '@byok-sdk/protocol/agent-memory';
 import { AgentMemoryService, appendAgentMemoryHomeAudit, compareAndSwapAgentMemoryHomeFile, isAgentMemorySecureFilesystemAvailable, observeAgentMemoryHomeFile, type AgentMemoryAuditWarning, type AgentMemoryTaskContext } from '../agent-memory.js';
 import type { AgentMemoryCommitHome } from '../agent-memory-commit.js';
-import { openAgentMemoryFilesystemHelper } from '../agent-memory-fs-helper.js';
-import type { ActiveTask } from './support.js';
 import { outboundErrorMessage } from '../outbound-error.js';
-import { errorMessage, taskFinalizing } from './support.js';
-import type { TaskRunner } from '../task-runner.js';
-import { AgentMemoryError } from '@byok-sdk/protocol/agent-memory';
+import { bindAgentMemoryFilesystem, closeAgentMemoryFilesystem } from './agent-memory-fs.js';
+import type { TaskRunnerContext } from './context.js';
+import { errorMessage, taskFinalizing, type ActiveTask } from './support.js';
 
-export function activeMemoryContext(this: TaskRunner, contextToken: string): AgentMemoryTaskContext {
-  const registered = this['memoryContextByToken'].get(contextToken);
-  if (registered === undefined || this['memoryContextByTask'].get(registered.taskId) !== contextToken || this['memoryClosingTasks'].has(registered.taskId)) {
+export { bindAgentMemoryFilesystem, closeAgentMemoryFilesystem } from './agent-memory-fs.js';
+
+export function activeMemoryContext(ctx: TaskRunnerContext, contextToken: string): AgentMemoryTaskContext {
+  const registered = ctx.memoryContextByToken.get(contextToken);
+  if (registered === undefined || ctx.memoryContextByTask.get(registered.taskId) !== contextToken || ctx.memoryClosingTasks.has(registered.taskId)) {
     throw new Error('invalid, expired, or quiescing Agent memory task context');
   }
-  const active = this['tasks'].get(registered.taskId);
+  const active = ctx.tasks.get(registered.taskId);
   if (
     active === undefined ||
-    taskFinalizing(this, active.taskId) ||
-    this['deps'].tenantId === undefined ||
+    taskFinalizing(ctx, active.taskId) ||
+    ctx.deps.tenantId === undefined ||
     active.agentRef.agentId !== registered.agentRef.agentId ||
     active.agentRef.profileRevision !== registered.agentRef.profileRevision ||
     active.agentBinding.resolution.agentRef.agentId !== registered.agentRef.agentId ||
@@ -35,8 +35,8 @@ export function activeMemoryContext(this: TaskRunner, contextToken: string): Age
   }
   return Object.freeze({
     taskId: registered.taskId,
-    tenantId: this['deps'].tenantId,
-    deviceId: this['deps'].deviceId,
+    tenantId: ctx.deps.tenantId,
+    deviceId: ctx.deps.deviceId,
     agentRef: Object.freeze({ ...active.agentRef }),
     sessionRef: active.session.sessionRef,
     runtimeId: active.adapter.descriptor.id,
@@ -54,66 +54,75 @@ export function activeMemoryContext(this: TaskRunner, contextToken: string): Age
  * meets the unchanged identity check. No timer: the offer's startup deadline
  * already bounds the window.
  */
-async function awaitMemoryTaskStart(this: TaskRunner, contextToken: string): Promise<void> {
-  const registered = this['memoryContextByToken'].get(contextToken);
-  if (registered === undefined || this['memoryContextByTask'].get(registered.taskId) !== contextToken) return;
+async function awaitMemoryTaskStart(ctx: TaskRunnerContext, contextToken: string): Promise<void> {
+  const registered = ctx.memoryContextByToken.get(contextToken);
+  if (registered === undefined || ctx.memoryContextByTask.get(registered.taskId) !== contextToken) return;
   const { taskId } = registered;
-  if (this['tasks'].has(taskId) || !this['inFlightOffers'].has(taskId)) return;
-  let wait = this['memoryStartWaits'].get(taskId);
+  if (ctx.tasks.has(taskId) || !ctx.inFlightOffers.has(taskId)) return;
+  let wait = ctx.memoryStartWaits.get(taskId);
   if (wait === undefined) {
     let settle!: () => void;
     const started = new Promise<void>((resolve) => { settle = resolve; });
     wait = { started, settle };
-    this['memoryStartWaits'].set(taskId, wait);
+    ctx.memoryStartWaits.set(taskId, wait);
   }
   await wait.started;
 }
 
 /** Ends the start window of `taskId`: called where it enters `tasks` and where its offer leaves `inFlightOffers`. */
-export function endMemoryStartWait(this: TaskRunner, taskId: string): void {
-  const wait = this['memoryStartWaits'].get(taskId);
+export function endMemoryStartWait(ctx: TaskRunnerContext, taskId: string): void {
+  const wait = ctx.memoryStartWaits.get(taskId);
   if (wait === undefined) return;
-  this['memoryStartWaits'].delete(taskId);
+  ctx.memoryStartWaits.delete(taskId);
   wait.settle();
 }
 
-export async function runMemoryOperation<T>(this: TaskRunner, contextToken: string, required: 'read'|'write', operation: (context: AgentMemoryTaskContext) => Promise<T>): Promise<T> {
-  await awaitMemoryTaskStart.call(this, contextToken);
-  let context = this['activeMemoryContext'](contextToken);
-  if (required === 'write' && this['memoryContextByToken'].get(contextToken)?.mode !== 'read-write') throw new AgentMemoryError('agent_memory_operation_denied: write denied by sealed capability');
-  context = await this['bindAgentMemoryFilesystem'](context);
+export async function runMemoryOperation<T>(
+  ctx: TaskRunnerContext,
+  contextToken: string,
+  required: 'read' | 'write',
+  operation: (context: AgentMemoryTaskContext) => Promise<T>,
+): Promise<T> {
+  await awaitMemoryTaskStart(ctx, contextToken);
+  let context = activeMemoryContext(ctx, contextToken);
+  if (required === 'write' && ctx.memoryContextByToken.get(contextToken)?.mode !== 'read-write') {
+    throw new AgentMemoryError('agent_memory_operation_denied: write denied by sealed capability');
+  }
+  context = await bindAgentMemoryFilesystem(ctx, context);
   // The helper handshake is asynchronous. Reconstruct the authority again so
   // a task that began closing during it cannot retain a stale context.
-  const current = this['activeMemoryContext'](contextToken);
-  if (current.taskId !== context.taskId || current.leaseId !== context.leaseId) throw new Error('Agent memory context changed during secure filesystem handshake');
+  const current = activeMemoryContext(ctx, contextToken);
+  if (current.taskId !== context.taskId || current.leaseId !== context.leaseId) {
+    throw new Error('Agent memory context changed during secure filesystem handshake');
+  }
   context = Object.freeze({ ...current, ...(context.filesystem === undefined ? {} : { filesystem: context.filesystem }) });
-  const pending = this['memoryInFlightByTask'].get(context.taskId) ?? new Set<Promise<unknown>>();
-  this['memoryInFlightByTask'].set(context.taskId, pending);
+  const pending = ctx.memoryInFlightByTask.get(context.taskId) ?? new Set<Promise<unknown>>();
+  ctx.memoryInFlightByTask.set(context.taskId, pending);
   const result = operation(context);
   pending.add(result);
   try {
     return await result;
   } finally {
     pending.delete(result);
-    if (pending.size === 0) this['memoryInFlightByTask'].delete(context.taskId);
+    if (pending.size === 0) ctx.memoryInFlightByTask.delete(context.taskId);
   }
 }
 
-export async function quiesceAgentMemory(this: TaskRunner, active: ActiveTask): Promise<void> {
-  if (!isAgentMemorySecureFilesystemAvailable(this['deps'].resolveAgentMemoryFilesystemHelperBin !== undefined)) return;
-  if (this['deps'].tenantId === undefined) {
+export async function quiesceAgentMemory(ctx: TaskRunnerContext, active: ActiveTask): Promise<void> {
+  if (!isAgentMemorySecureFilesystemAvailable(ctx.deps.resolveAgentMemoryFilesystemHelperBin !== undefined)) return;
+  if (ctx.deps.tenantId === undefined) {
     console.error(`[byok/client] Agent memory quiescence skipped for ${active.taskId}: exact tenant context is unavailable`);
     return;
   }
-  this['memoryClosingTasks'].add(active.taskId);
+  ctx.memoryClosingTasks.add(active.taskId);
   try {
-    await Promise.allSettled([...this['memoryInFlightByTask'].get(active.taskId) ?? []]);
+    await Promise.allSettled([...ctx.memoryInFlightByTask.get(active.taskId) ?? []]);
     // After a failure the lease still goes, and the next one settles the copy.
-    if (active.agentMemoryCommit === true) await settleAgentMemoryCommitCopy.call(this, active.taskId, active.agentBinding.lease);
-    const context = await this['bindAgentMemoryFilesystem']({
+    if (active.agentMemoryCommit === true) await settleAgentMemoryCommitCopy(ctx, active.taskId, active.agentBinding.lease);
+    const context = await bindAgentMemoryFilesystem(ctx, {
       taskId: active.taskId,
-      tenantId: this['deps'].tenantId,
-      deviceId: this['deps'].deviceId,
+      tenantId: ctx.deps.tenantId,
+      deviceId: ctx.deps.deviceId,
       agentRef: active.agentRef,
       sessionRef: active.agentHandoff.sessionRef,
       runtimeId: active.agentHandoff.runtimeId,
@@ -127,7 +136,7 @@ export async function quiesceAgentMemory(this: TaskRunner, active: ActiveTask): 
     // observable locally and leaves the raw home as it is.
     console.error(`[byok/client] Agent memory quiescence failed for ${active.taskId}: ${errorMessage(error)}`);
   } finally {
-    await this['closeAgentMemoryFilesystem'](active.taskId);
+    await closeAgentMemoryFilesystem(ctx, active.taskId);
   }
 }
 
@@ -164,9 +173,9 @@ async function restoreResidentMemory(context: AgentMemoryTaskContext, start: Act
  * Settles before a lease release, which must still happen: it never throws. It
  * answers whether the copy is gone; one that remains waits for the next lease.
  */
-export async function settleAgentMemoryCommitCopy(this: TaskRunner, taskId: string, home: AgentMemoryCommitHome): Promise<boolean> {
+export async function settleAgentMemoryCommitCopy(ctx: TaskRunnerContext, taskId: string, home: AgentMemoryCommitHome): Promise<boolean> {
   try {
-    await this['deps'].agentMemoryCommit!.settle(home);
+    await ctx.deps.agentMemoryCommit!.settle(home);
     return true;
   } catch (error) {
     console.error(`[byok/client] Agent memory commit copy of ${taskId} was not settled: ${errorMessage(error)}`);
@@ -180,10 +189,10 @@ export async function settleAgentMemoryCommitCopy(this: TaskRunner, taskId: stri
  * its writes back. A check that cannot finish leaves the terminal as it was, for
  * that next start to decide.
  */
-export async function agentMemoryCommitRefusalReason(this: TaskRunner, active: ActiveTask): Promise<string | undefined> {
+export async function agentMemoryCommitRefusalReason(ctx: TaskRunnerContext, active: ActiveTask): Promise<string | undefined> {
   if (active.agentMemoryCommit !== true) return undefined;
   try {
-    const refusal = await this['deps'].agentMemoryCommit!.refusal(active.agentBinding.lease, active.taskId);
+    const refusal = await ctx.deps.agentMemoryCommit!.refusal(active.agentBinding.lease, active.taskId);
     return refusal === undefined ? undefined : `agent_memory_commit_refused: ${outboundErrorMessage(refusal)}; the memory changes of this task are rolled back`;
   } catch (error) {
     console.error(`[byok/client] Agent memory commit check of ${active.taskId} did not finish: ${errorMessage(error)}`);
@@ -191,60 +200,33 @@ export async function agentMemoryCommitRefusalReason(this: TaskRunner, active: A
   }
 }
 
-export async function bindAgentMemoryFilesystem(this: TaskRunner, context: AgentMemoryTaskContext): Promise<AgentMemoryTaskContext> {
-  const helperBin = this['deps'].resolveAgentMemoryFilesystemHelperBin?.();
-  if (helperBin === undefined) return context;
-  let filesystem = this['memoryFilesystemByTask'].get(context.taskId);
-  if (filesystem === undefined) {
-    filesystem = openAgentMemoryFilesystemHelper({
-      helperBin,
-      assetRoot: this['deps'].agentMemoryHelperAssetRoot,
-      ancestorRoot: this['tasks'].get(context.taskId)!.agentBinding.resolution.hostStorageRoot,
-      canonicalHome: context.canonicalHome,
-      homeIdentity: context.homeIdentity,
-    });
-    this['memoryFilesystemByTask'].set(context.taskId, filesystem);
-    void filesystem.catch(() => {
-      if (this['memoryFilesystemByTask'].get(context.taskId) === filesystem) this['memoryFilesystemByTask'].delete(context.taskId);
-    });
-  }
-  return Object.freeze({ ...context, filesystem: await filesystem });
-}
-
 /** Authenticated control-socket entry used only by the SDK-owned memory MCP helper. */
 export async function recallAgentMemory(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   input: { readonly contextToken: string; readonly path: string; readonly ifRevision?: string },
 ): Promise<{ path: string; revision: string; content: string; auditWarning?: AgentMemoryAuditWarning }> {
-  return this['runMemoryOperation'](input.contextToken, 'read', (context) => new AgentMemoryService(context).recall(input));
+  return runMemoryOperation(ctx, input.contextToken, 'read', (context) => new AgentMemoryService(context).recall(input));
 }
 
 /** Authenticated control-socket entry used only by the SDK-owned memory MCP helper. */
 export async function saveAgentMemory(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   input: { readonly contextToken: string; readonly op: 'replace' | 'delete'; readonly path: string; readonly expectedRevision: string; readonly content?: string },
 ): Promise<{ path: string; revision?: string; deleted: boolean }> {
-  return this['runMemoryOperation'](input.contextToken, 'write', (context) => new AgentMemoryService(context).save(input));
+  return runMemoryOperation(ctx, input.contextToken, 'write', (context) => new AgentMemoryService(context).save(input));
 }
 
 /** What `status().agentMemoryMcp` reports as `admitted`. */
-export function agentMemoryMcpAdmitted(this: TaskRunner): boolean {
-  return this['deps'].agentMemoryMcpBin !== undefined
-    && isAgentMemorySecureFilesystemAvailable(this['deps'].resolveAgentMemoryFilesystemHelperBin !== undefined);
+export function agentMemoryMcpAdmitted(ctx: TaskRunnerContext): boolean {
+  return ctx.deps.agentMemoryMcpBin !== undefined
+    && isAgentMemorySecureFilesystemAvailable(ctx.deps.resolveAgentMemoryFilesystemHelperBin !== undefined);
 }
 
-export async function closeAgentMemoryFilesystem(this: TaskRunner, taskId: string): Promise<void> {
-  const filesystem = this['memoryFilesystemByTask'].get(taskId);
-  this['memoryFilesystemByTask'].delete(taskId);
-  if (filesystem === undefined) return;
-  await filesystem.then((authority) => authority.close()).catch(() => {});
-}
-
-export function revokeAgentMemoryContext(this: TaskRunner, taskId: string): void {
-  const token = this['memoryContextByTask'].get(taskId);
-  if (token !== undefined) this['memoryContextByToken'].delete(token);
-  this['memoryContextByTask'].delete(taskId);
-  this['memoryInFlightByTask'].delete(taskId);
-  this['memoryClosingTasks'].delete(taskId);
-  void this['closeAgentMemoryFilesystem'](taskId);
+export function revokeAgentMemoryContext(ctx: TaskRunnerContext, taskId: string): void {
+  const token = ctx.memoryContextByTask.get(taskId);
+  if (token !== undefined) ctx.memoryContextByToken.delete(token);
+  ctx.memoryContextByTask.delete(taskId);
+  ctx.memoryInFlightByTask.delete(taskId);
+  ctx.memoryClosingTasks.delete(taskId);
+  void closeAgentMemoryFilesystem(ctx, taskId);
 }

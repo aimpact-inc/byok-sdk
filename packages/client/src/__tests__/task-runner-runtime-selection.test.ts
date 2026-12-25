@@ -19,7 +19,7 @@ import { TestServer } from './fixtures/test-server';
 import { StubRuntimeAdapter, StubSession } from './fixtures/stub-adapter';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
-import { TaskRunner } from '../daemon/task-runner';
+import * as taskRunnerAgentMemory from '../daemon/task-runner/agent-memory';
 import { FRESH_OFFER } from './fixtures/fresh-offer';
 
 const PI_FIXTURE_PATH = fileURLToPath(new URL('./fixtures/fake-pi.mjs', import.meta.url));
@@ -92,7 +92,7 @@ describe('TaskRunner.pickAdapter — runtime selection + capability matching (M5
   });
 
   it('declines auto selection when no candidate supports resume', async () => {
-    vi.spyOn(TaskRunner.prototype as unknown as { agentMemoryMcpAdmitted: () => boolean }, 'agentMemoryMcpAdmitted').mockReturnValue(true);
+    vi.spyOn(taskRunnerAgentMemory, 'agentMemoryMcpAdmitted').mockReturnValue(true);
     const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, { steer: false, resume: false, approvalInteractive: false, mcpToolsets: true });
     const prepare = vi.spyOn(adapter, 'prepare');
     await setup([adapter]);

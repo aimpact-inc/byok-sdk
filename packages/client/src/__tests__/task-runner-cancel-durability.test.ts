@@ -8,6 +8,8 @@ import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store'
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
+import * as agentMemoryFs from '../daemon/task-runner/agent-memory-fs';
+import { hostFor } from '../daemon/task-runner/host';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS } from '../daemon/task-runner/constants';
 import { RuntimeDisposalFailure } from '../platform/disposal-failure';
@@ -129,7 +131,7 @@ describe('Octop F1 cancel write failures (#554, plan gaps 1a-1d)', () => {
     const failSettlement = deferred();
     const log = vi.spyOn(console, 'error');
     const h = await fixture(helperBin === undefined ? {} : { resolveAgentMemoryFilesystemHelperBin: () => helperBin });
-    const bind = vi.spyOn(h.runner as unknown as { bindAgentMemoryFilesystem(context: unknown): Promise<unknown> }, 'bindAgentMemoryFilesystem')
+    const bind = vi.spyOn(agentMemoryFs, 'bindAgentMemoryFilesystem')
       .mockImplementation(async () => { settling.resolve(); await failSettlement.promise; throw new Error('cancel quiescence failed'); });
     try {
       const cancelling = h.cancel();
@@ -170,19 +172,19 @@ describe('Octop F1 cancel write failures (#554, plan gaps 1a-1d)', () => {
   it('1d: reports a changed lease marker and returns false without a second terminal', async () => {
     const log = vi.spyOn(console, 'error');
     const h = await fixture();
-    // Observe the actual finishOnce result; handleEnvelope intentionally returns void.
-    const finish = vi.spyOn(h.runner as unknown as { finishOnce(taskId: string): Promise<boolean> }, 'finishOnce');
     const { canonicalHome } = await h.agentHome.layout.resolve(AGENT);
     const marker = path.join(canonicalHome, '.byok', 'agent-home.lease');
     try {
       const cancelling = h.cancel();
       await h.committing.promise;
       await h.held();
+      // Observe the actual finishOnce settlement; handleEnvelope intentionally returns void.
+      const receipt = hostFor(h.runner).terminalReceipt(TASK);
+      expect(receipt).toBeDefined();
       await fs.writeFile(marker, JSON.stringify({ version: 1, ownerId: 'other-owner', leaseId: 'other-lease', agentRef: AGENT, canonicalHome, writer: null }));
       h.committed.resolve();
       await cancelling;
-      expect(finish).toHaveBeenCalledTimes(1);
-      await expect(finish.mock.results[0]!.value).resolves.toBe(false);
+      await expect(receipt).resolves.toBe(false);
       expect(log).toHaveBeenCalledWith(expect.stringContaining(`Agent home lease could not be released for ${TASK}:`));
       expect(h.releases[0]).toHaveBeenCalledTimes(1);
       expect(h.runner.activeTaskCount).toBe(0);

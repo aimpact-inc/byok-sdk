@@ -1,24 +1,33 @@
-// `TaskRunner` members for terminal payloads, the staged result and Agent
-// terminal evidence (see ./support.ts for how a member
-// module runs).
-import type { ResultReplyFailure } from '../result-reply-failure.js';
-import { claimedExecutorFor } from '../terminal-identity.js';
+// `TaskRunner` members for terminal payloads, the staged result and Agent terminal evidence.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { validateResultOutcome, RESIDENT_MEMORY_MAX_BYTES, TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS, type TerminalInferenceUsage, type TerminalPreparedObservation, type TerminalAgentHomeProjection, type TerminalAgentHomeMemoryChange, type TerminalResidentMemoryOverLimit, type ClaimedExecutor } from '@byok-sdk/protocol';
+import {
+  RESIDENT_MEMORY_MAX_BYTES,
+  TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS,
+  type ClaimedExecutor,
+  type TerminalAgentHomeMemoryChange,
+  type TerminalAgentHomeProjection,
+  type TerminalInferenceUsage,
+  type TerminalPreparedObservation,
+  type TerminalResidentMemoryOverLimit,
+} from '@byok-sdk/protocol';
 import type { AgentRef } from '../../agent-home.js';
 import { compareAgentHomeMemory, digestAgentHomeMemory } from '../../agent-home-readers.js';
 import type { AgentTerminalCause } from '../agent-session-handoff-store.js';
-import { AGENT_RESULT_TOOL_NAME } from '../../sdk-reserved-mcp.js';
-import type { AgentResultRecord } from '../agent-result-store.js';
-import type { ActiveTask } from './support.js';
-import { AGENT_TERMINAL_EVIDENCE_RETRY_DELAY_MS, isKnownRuntimeId, terminalUsageNumber, errorMessage, taskTearingDown, taskMessageSendAttempted } from './support.js';
-import type { TaskRunner } from '../task-runner.js';
-import { RESULT_NOT_SUBMITTED_REASON_PREFIX, RESULT_UNREADABLE_REASON_PREFIX } from './result-reason-prefixes.js';
+import { claimedExecutorFor } from '../terminal-identity.js';
 import { AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS } from './constants.js';
+import type { TaskRunnerContext } from './context.js';
+import {
+  AGENT_TERMINAL_EVIDENCE_RETRY_DELAY_MS,
+  errorMessage,
+  isKnownRuntimeId,
+  taskMessageSendAttempted,
+  terminalUsageNumber,
+  type ActiveTask,
+} from './support.js';
 
-export function terminalInferenceUsagePayload(this: TaskRunner, active: ActiveTask): { usage?: TerminalInferenceUsage } {
-  const release = this['deps'].localAgentRelease;
+export function terminalInferenceUsagePayload(ctx: TaskRunnerContext, active: ActiveTask): { usage?: TerminalInferenceUsage } {
+  const release = ctx.deps.localAgentRelease;
   const runtimeId = active.adapter.descriptor.id;
   if (!isKnownRuntimeId(runtimeId)) return {};
   const { usageSteps: steps, stepsTruncated } = active;
@@ -46,7 +55,7 @@ export function terminalInferenceUsagePayload(this: TaskRunner, active: ActiveTa
   };
 }
 
-export function preparedObservationPayload(this: TaskRunner, active: ActiveTask): { preparedObservation?: TerminalPreparedObservation } {
+export function preparedObservationPayload(active: ActiveTask): { preparedObservation?: TerminalPreparedObservation } {
   const observed = active.prepared;
   if (observed?.initialPromptTokens === undefined || observed.maxPromptTokens === undefined) return {};
   return {
@@ -59,7 +68,6 @@ export function preparedObservationPayload(this: TaskRunner, active: ActiveTask)
 }
 
 export function agentTerminalPayload(
-  this: TaskRunner,
   active: ActiveTask,
 ): {
   executor: ClaimedExecutor;
@@ -78,52 +86,8 @@ export function agentTerminalPayload(
   };
 }
 
-export async function resolveStagedResult(
-  this: TaskRunner,
-  active: ActiveTask,
-): Promise<{ deliver: true; document?: unknown; failure?: ResultReplyFailure } | { deliver: false }> {
-  const selection = active.terminalProjection;
-  if (selection?.mode !== 'result-document') return { deliver: true };
-  const submitAttempted = this['resultContextByTask'].get(active.taskId)?.submitAttempted === true;
-  this['revokeAgentResultContext'](active.taskId);
-  let record: AgentResultRecord | undefined;
-  try {
-    if (active.resultStore === undefined) throw new Error('the task has no Agent result store');
-    record = await active.resultStore.get(active.taskId);
-  } catch (err) {
-    if (this['tasks'].get(active.taskId) !== active || taskTearingDown(this, active.taskId)) return { deliver: false };
-    if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-unreadable' };
-    await this['fail'](active.taskId, `${RESULT_UNREADABLE_REASON_PREFIX}: the staged result for contract ${selection.contract} could not be read: ${errorMessage(err)}`, false);
-    return { deliver: false };
-  }
-  if (this['tasks'].get(active.taskId) !== active || taskTearingDown(this, active.taskId)) return { deliver: false };
-  if (record === undefined) {
-    // An unsubmitted outcome is the empty one when the frozen schema admits `{}` and the Agent never called
-    // submit_result: it had nothing to record (a Bot Turn that only replied dispatches nothing). An attempt that staged
-    // nothing (rejected, or failed before the store wrote it) and was not retried, or a schema that requires content,
-    // fails the task.
-    const empty = submitAttempted ? undefined : validateResultOutcome({ contract: selection.contract, schema: selection.schema }, {});
-    if (empty?.ok === true) return { deliver: true, document: empty.canonical };
-    if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-missing' };
-    await this['fail'](
-      active.taskId,
-      `${RESULT_NOT_SUBMITTED_REASON_PREFIX}: the offer requires result contract ${selection.contract}, but the runtime ended its turn without a staged ${AGENT_RESULT_TOOL_NAME} outcome`,
-      false,
-    );
-    return { deliver: false };
-  }
-  if (record.contract !== selection.contract || record.tenantId !== this['deps'].tenantId
-    || record.agentRef.agentId !== active.agentRef.agentId
-    || record.agentRef.profileRevision !== active.agentRef.profileRevision) {
-    if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-unreadable' };
-    await this['fail'](active.taskId, `${RESULT_UNREADABLE_REASON_PREFIX}: the staged result does not belong to this task's contract and Agent`, false);
-    return { deliver: false };
-  }
-  return { deliver: true, document: record.outcome };
-}
-
 export async function persistAgentTerminalEvidence(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   active: ActiveTask,
   cause: AgentTerminalCause,
   reason?: string,
@@ -131,15 +95,15 @@ export async function persistAgentTerminalEvidence(
   // Cancellation revokes publication. Ordinary failure preserves a message that
   // may already be in transport, including its existing admission recovery gate.
   // For unsent messages, join activation and revoke before terminal truth.
-  if (cause === 'cancelled' || (cause === 'failed' && !taskMessageSendAttempted(this, active.taskId))) {
+  if (cause === 'cancelled' || (cause === 'failed' && !taskMessageSendAttempted(ctx, active.taskId))) {
     await active.messageOutbox?.revoke(active.taskId);
   }
-  await this['measureReaderMemoryChange'](active);
+  await measureReaderMemoryChange(active);
   await measureResidentMemorySize(active);
   const agentRef = active.agentRef;
   const handoff = active.agentHandoff;
-  const result = await this['retryAgentTerminalEvidence'](() =>
-    this['deps'].agentSessionHandoffs!.recordTerminal(
+  const result = await retryAgentTerminalEvidence(() =>
+    ctx.deps.agentSessionHandoffs!.recordTerminal(
       {
         agentRef,
         sessionRef: handoff.sessionRef,
@@ -163,7 +127,7 @@ export async function persistAgentTerminalEvidence(
   return false;
 }
 
-export async function measureReaderMemoryChange(this: TaskRunner, active: ActiveTask): Promise<void> {
+export async function measureReaderMemoryChange(active: ActiveTask): Promise<void> {
   if (active.readerMemoryBaseline === undefined || active.agentHomeMemoryChange !== undefined) return;
   const after = await digestAgentHomeMemory(active.agentBinding.resolution.canonicalHome);
   active.agentHomeMemoryChange ??= compareAgentHomeMemory(
@@ -186,7 +150,6 @@ async function measureResidentMemorySize(active: ActiveTask): Promise<void> {
 }
 
 export async function retryAgentTerminalEvidence(
-  this: TaskRunner,
   write: () => Promise<unknown>,
 ): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: unknown }> {
   let lastError: unknown = new Error('Agent terminal evidence write did not run');
@@ -207,7 +170,7 @@ export async function retryAgentTerminalEvidence(
   return { ok: false, error: lastError };
 }
 
-export function reportAgentTerminalEvidenceFailure(this: TaskRunner, input: {
+export function reportAgentTerminalEvidenceFailure(ctx: TaskRunnerContext, input: {
   taskId: string;
   agentRef: AgentRef;
   runtimeId: string;
@@ -221,7 +184,7 @@ export function reportAgentTerminalEvidenceFailure(this: TaskRunner, input: {
     `[byok/client] Agent terminal evidence permanently unavailable for ${input.taskId} after ` +
       `${AGENT_TERMINAL_EVIDENCE_MAX_ATTEMPTS} attempts; terminal publication continued to avoid a stuck cloud task: ${error}`,
   );
-  this['deps'].onAgentTerminalEvidenceFailure?.({
+  ctx.deps.onAgentTerminalEvidenceFailure?.({
     taskId: input.taskId,
     agentRef: input.agentRef,
     runtimeId: input.runtimeId,

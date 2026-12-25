@@ -1,44 +1,42 @@
-// `TaskRunner` members for Agent message egress and the submitted result
-// (see ./support.ts for how a member module runs).
-import { createEnvelope, type AgentMessageDispositionPayload, validateResultOutcome } from '@byok-sdk/protocol';
+// `TaskRunner` members for Agent message egress and the submitted result.
+import { createEnvelope, validateResultOutcome, type AgentMessageDispositionPayload } from '@byok-sdk/protocol';
 import type { AgentRef } from '../../agent-home.js';
-import type { AgentResultDescribeParams, AgentResultDescribeResult, AgentResultSubmitParams, AgentResultSubmitResult } from '../control-protocol.js';
+import { AGENT_RESULT_TOOL_DESCRIPTION, AGENT_RESULT_TOOL_NAME } from '../../sdk-reserved-mcp.js';
 import { AgentMessageOutbox, type AgentMessageOutboxRecord } from '../agent-message-outbox.js';
-import { AGENT_RESULT_TOOL_NAME, AGENT_RESULT_TOOL_DESCRIPTION } from '../../sdk-reserved-mcp.js';
 import { AgentResultStore } from '../agent-result-store.js';
-import { DAEMON_TASK_FAILURE } from '../task-failure.js';
-import type { TaskRunner } from '../task-runner.js';
-import { hostFor } from './host.js';
-import { beginTerminal } from './finish.js';
+import type { AgentResultDescribeParams, AgentResultDescribeResult, AgentResultSubmitParams, AgentResultSubmitResult } from '../control-protocol.js';
+import { revokeAgentMessageContext, revokeAgentResultContext, type TaskRunnerContext } from './context.js';
+import { beginTerminal, fail, successfulCompletionPlan } from './finish.js';
 import { agentMessageSealing, pendingCancelBeforeActive, taskMessageSendAttempted, taskTearingDown, type ActiveTask } from './support.js';
-import { successfulCompletionPlan } from './event-pump.js';
 
-export async function publishAgentMessage(this: TaskRunner, input: {
+export { revokeAgentMessageContext, revokeAgentResultContext } from './context.js';
+
+export async function publishAgentMessage(ctx: TaskRunnerContext, input: {
   readonly contextToken: string;
   readonly body: string;
 }): Promise<{ messageId: string; state: 'staged' | 'pending' }> {
-  const taskId = this['messageContextByToken'].get(input.contextToken);
-  if (taskId === undefined || this['messageContextByTask'].get(taskId) !== input.contextToken) {
+  const taskId = ctx.messageContextByToken.get(input.contextToken);
+  if (taskId === undefined || ctx.messageContextByTask.get(taskId) !== input.contextToken) {
     throw new Error('invalid or expired Agent message task context');
   }
-  const pending = this['pendingMessageTasks'].get(taskId);
-  const active = this['tasks'].get(taskId);
+  const pending = ctx.pendingMessageTasks.get(taskId);
+  const active = ctx.tasks.get(taskId);
   const context = pending ?? (active?.messageRequirement && active.agentRef && active.messageOutbox
     ? { taskId, agentRef: active.agentRef, requirement: active.messageRequirement, outbox: active.messageOutbox }
     : undefined);
   if (context === undefined) throw new Error('task has no active required Agent message contract');
   const isCurrent = () => {
-    if (this['messageContextByToken'].get(input.contextToken) !== taskId
-      || this['messageContextByTask'].get(taskId) !== input.contextToken || pendingCancelBeforeActive.call(this, taskId) !== undefined) return false;
-    const current = this['tasks'].get(taskId);
+    if (ctx.messageContextByToken.get(input.contextToken) !== taskId
+      || ctx.messageContextByTask.get(taskId) !== input.contextToken || pendingCancelBeforeActive(ctx, taskId) !== undefined) return false;
+    const current = ctx.tasks.get(taskId);
     return current === undefined
-      ? active === undefined && this['pendingMessageTasks'].get(taskId) === pending
-      : (active === undefined || current === active) && current.messageOutbox === context.outbox && this['canPublishAgentMessage'](current);
+      ? active === undefined && ctx.pendingMessageTasks.get(taskId) === pending
+      : (active === undefined || current === active) && current.messageOutbox === context.outbox && canPublishAgentMessage(ctx, current);
   };
   if (!isCurrent()) throw new Error('invalid or expired Agent message task context');
   const record = await context.outbox.appendDraft({
     taskId,
-    tenantId: this['deps'].tenantId!,
+    tenantId: ctx.deps.tenantId!,
     agentRef: context.agentRef,
     requirement: context.requirement,
     // The offer fixes the content type; the Agent only writes the body.
@@ -46,22 +44,22 @@ export async function publishAgentMessage(this: TaskRunner, input: {
     body: input.body,
     maxPendingEvents: 64,
     maxPendingBytes: 4 * 1024 * 1024,
-    ...agentMessageSealing(this, taskId),
+    ...agentMessageSealing(ctx, taskId),
   });
   if (!isCurrent()) throw new Error('invalid or expired Agent message task context');
-  const current = this['tasks'].get(taskId);
+  const current = ctx.tasks.get(taskId);
   if (current === undefined) return { messageId: record.messageId, state: 'staged' };
-  const activated = await this['activateAgentMessage'](context.outbox, taskId, current.session.sessionRef, isCurrent,
-    () => taskMessageSendAttempted(this, taskId));
+  const activated = await activateAgentMessage(context.outbox, taskId, current.session.sessionRef, isCurrent,
+    () => taskMessageSendAttempted(ctx, taskId));
   if (!isCurrent()) throw new Error('invalid or expired Agent message task context');
   if (activated === undefined) throw new Error('Agent message draft disappeared before activation');
-  this['sendAgentMessageRecord'](context.outbox, activated);
+  sendAgentMessageRecord(ctx, context.outbox, activated);
   return { messageId: activated.messageId, state: 'pending' };
 }
 
-export function describeAgentResult(this: TaskRunner, input: AgentResultDescribeParams): AgentResultDescribeResult {
-  const context = this['resultContextByToken'].get(input.contextToken);
-  if (context === undefined || this['resultContextByTask'].get(context.taskId) !== context || pendingCancelBeforeActive.call(this, context.taskId) !== undefined) {
+export function describeAgentResult(ctx: TaskRunnerContext, input: AgentResultDescribeParams): AgentResultDescribeResult {
+  const context = ctx.resultContextByToken.get(input.contextToken);
+  if (context === undefined || ctx.resultContextByTask.get(context.taskId) !== context || pendingCancelBeforeActive(ctx, context.taskId) !== undefined) {
     throw new Error('invalid or expired Agent result task context');
   }
   return {
@@ -71,23 +69,23 @@ export function describeAgentResult(this: TaskRunner, input: AgentResultDescribe
   };
 }
 
-export async function submitAgentResult(this: TaskRunner, input: AgentResultSubmitParams): Promise<AgentResultSubmitResult> {
-  const context = this['resultContextByToken'].get(input.contextToken);
-  if (context === undefined || this['resultContextByTask'].get(context.taskId) !== context) {
+export async function submitAgentResult(ctx: TaskRunnerContext, input: AgentResultSubmitParams): Promise<AgentResultSubmitResult> {
+  const context = ctx.resultContextByToken.get(input.contextToken);
+  if (context === undefined || ctx.resultContextByTask.get(context.taskId) !== context) {
     throw new Error('invalid or expired Agent result task context');
   }
   const { taskId } = context;
-  const active = this['tasks'].get(taskId);
+  const active = ctx.tasks.get(taskId);
   const isCurrent = (): boolean => {
-    if (this['resultContextByToken'].get(input.contextToken) !== context
-      || this['resultContextByTask'].get(taskId) !== context || pendingCancelBeforeActive.call(this, taskId) !== undefined) return false;
-    const current = this['tasks'].get(taskId);
-    return current === undefined ? active === undefined : (active === undefined || current === active) && this['canPublishAgentMessage'](current);
+    if (ctx.resultContextByToken.get(input.contextToken) !== context
+      || ctx.resultContextByTask.get(taskId) !== context || pendingCancelBeforeActive(ctx, taskId) !== undefined) return false;
+    const current = ctx.tasks.get(taskId);
+    return current === undefined ? active === undefined : (active === undefined || current === active) && canPublishAgentMessage(ctx, current);
   };
   if (!isCurrent()) throw new Error('invalid or expired Agent result task context');
   context.submitAttempted = true;
   const { store, agentRef } = context;
-  const tenantId = this['deps'].tenantId;
+  const tenantId = ctx.deps.tenantId;
   if (store === undefined || agentRef === undefined || tenantId === undefined) {
     throw new Error('the Agent result store is not bound for this task');
   }
@@ -113,10 +111,15 @@ export async function submitAgentResult(this: TaskRunner, input: AgentResultSubm
   return { state: 'staged', receiptId: record.receiptId };
 }
 
-export async function recoverAgentMessageOutboxes(this: TaskRunner, agentsRoot: string, resultFailureTasks: ReadonlyMap<string, { agentRef: AgentRef; contract: string }> = new Map(), isCancelled?: (taskId: string) => Promise<boolean>): Promise<void> {
-  if (this['deps'].tenantId === undefined) throw new Error('Agent message recovery requires authenticated tenant enrollment');
-  for (const outbox of await AgentMessageOutbox.recover(agentsRoot, this['deps'].tenantId)) {
-    this['messageOutboxesByHome'].set(outbox.homeDir, Promise.resolve(outbox));
+export async function recoverAgentMessageOutboxes(
+  ctx: TaskRunnerContext,
+  agentsRoot: string,
+  resultFailureTasks: ReadonlyMap<string, { agentRef: AgentRef; contract: string }> = new Map(),
+  isCancelled?: (taskId: string) => Promise<boolean>,
+): Promise<void> {
+  if (ctx.deps.tenantId === undefined) throw new Error('Agent message recovery requires authenticated tenant enrollment');
+  for (const outbox of await AgentMessageOutbox.recover(agentsRoot, ctx.deps.tenantId)) {
+    ctx.messageOutboxesByHome.set(outbox.homeDir, Promise.resolve(outbox));
     for (let record of outbox.records()) {
       if (await isCancelled?.(record.taskId)) { await outbox.revoke(record.taskId); continue; }
       const binding = resultFailureTasks.get(record.taskId);
@@ -128,36 +131,35 @@ export async function recoverAgentMessageOutboxes(this: TaskRunner, agentsRoot: 
         record = await outbox.activate(record.taskId, record.recoverySessionRef) ?? record;
       }
       if (record.sessionRef === undefined && !resultFailureTasks.has(record.taskId)) continue;
-      const existing = this['recoveredMessageOutboxes'].get(record.taskId);
+      const existing = ctx.recoveredMessageOutboxes.get(record.taskId);
       if (existing !== undefined && existing !== outbox) throw new Error(`multiple Agent message outboxes claim task ${record.taskId}`);
-      this['recoveredMessageOutboxes'].set(record.taskId, outbox);
+      ctx.recoveredMessageOutboxes.set(record.taskId, outbox);
     }
   }
 }
 
-export function agentMessageOutbox(this: TaskRunner, homeDir: string): Promise<AgentMessageOutbox> {
-  const existing = this['messageOutboxesByHome'].get(homeDir);
+export function agentMessageOutbox(ctx: TaskRunnerContext, homeDir: string): Promise<AgentMessageOutbox> {
+  const existing = ctx.messageOutboxesByHome.get(homeDir);
   if (existing !== undefined) return existing;
   const opened = AgentMessageOutbox.open(homeDir);
-  this['messageOutboxesByHome'].set(homeDir, opened);
+  ctx.messageOutboxesByHome.set(homeDir, opened);
   void opened.catch(() => {
-    if (this['messageOutboxesByHome'].get(homeDir) === opened) this['messageOutboxesByHome'].delete(homeDir);
+    if (ctx.messageOutboxesByHome.get(homeDir) === opened) ctx.messageOutboxesByHome.delete(homeDir);
   });
   return opened;
 }
 
-export async function cancelRecoveredAgentMessage(this: TaskRunner, taskId: string, persist: () => Promise<void>): Promise<void> {
-  this['cancelledRecoveredMessages'].add(taskId);
-  const timer = this['recoveredMessageRetryTimers'].get(taskId);
+export async function cancelRecoveredAgentMessage(ctx: TaskRunnerContext, taskId: string, persist: () => Promise<void>): Promise<void> {
+  ctx.cancelledRecoveredMessages.add(taskId);
+  const timer = ctx.recoveredMessageRetryTimers.get(taskId);
   if (timer !== undefined) clearTimeout(timer);
-  this['recoveredMessageRetryTimers'].delete(taskId);
+  ctx.recoveredMessageRetryTimers.delete(taskId);
   await persist();
-  await this['recoveredMessageOutboxes'].get(taskId)?.revoke(taskId);
-  this['recoveredMessageOutboxes'].delete(taskId);
+  await ctx.recoveredMessageOutboxes.get(taskId)?.revoke(taskId);
+  ctx.recoveredMessageOutboxes.delete(taskId);
 }
 
 export async function activateAgentMessage(
-  this: TaskRunner,
   outbox: AgentMessageOutbox, taskId: string, sessionRef: string, isCurrent: () => boolean,
   wasSendAttempted: () => boolean = () => false,
 ): Promise<AgentMessageOutboxRecord | undefined> {
@@ -170,84 +172,84 @@ export async function activateAgentMessage(
   return record;
 }
 
-export function sendAgentMessageRecord(this: TaskRunner, outbox: AgentMessageOutbox, record: AgentMessageOutboxRecord): void {
-  const active = this['tasks'].get(record.taskId);
+export function sendAgentMessageRecord(ctx: TaskRunnerContext, outbox: AgentMessageOutbox, record: AgentMessageOutboxRecord): void {
+  const active = ctx.tasks.get(record.taskId);
   const authorized = active === undefined
-    ? !this['cancelledRecoveredMessages'].has(record.taskId) && this['recoveredMessageOutboxes'].get(record.taskId) === outbox
-    : active.messageOutbox === outbox && this['canPublishAgentMessage'](active);
+    ? !ctx.cancelledRecoveredMessages.has(record.taskId) && ctx.recoveredMessageOutboxes.get(record.taskId) === outbox
+    : active.messageOutbox === outbox && canPublishAgentMessage(ctx, active);
   if (!authorized || record.sessionRef === undefined
     || !outbox.retryableRecords().some(pending => pending.messageId === record.messageId)) return;
   if (active !== undefined) {
     active.messageDraft?.finalize(record.body);
     active.messageDraft?.stop();
     // M3: the send attempt only affects a failed terminal's outbox revoke.
-    void hostFor(this).dispatchOrReject({
+    void ctx.host.dispatchOrReject({
       type: 'message.send_attempted',
       taskId: record.taskId,
       atMs: Date.now(),
     });
   }
-  const envelope = this['agentMessageEnvelopes'].get(record) ?? createEnvelope('agent.message.publish', outbox.publishPayload(record), {
+  const envelope = ctx.agentMessageEnvelopes.get(record) ?? createEnvelope('agent.message.publish', outbox.publishPayload(record), {
     taskId: record.taskId,
     sessionRef: record.sessionRef,
   });
-  this['agentMessageEnvelopes'].set(record, envelope);
-  this['deps'].send(envelope);
+  ctx.agentMessageEnvelopes.set(record, envelope);
+  ctx.deps.send(envelope);
   if (active?.messageOutbox === outbox) {
     if (active.messageRetryTimer !== undefined) clearTimeout(active.messageRetryTimer);
     active.messageRetryTimer = setTimeout(() => {
       active.messageRetryTimer = undefined;
-      if (this['tasks'].get(record.taskId) !== active) return;
+      if (ctx.tasks.get(record.taskId) !== active) return;
       const pending = outbox.get(record.taskId);
-      if (pending !== undefined) this['sendAgentMessageRecord'](outbox, pending);
+      if (pending !== undefined) sendAgentMessageRecord(ctx, outbox, pending);
     }, 1_000);
     active.messageRetryTimer.unref?.();
     return;
   }
-  if (this['recoveredMessageOutboxes'].get(record.taskId) === outbox) {
-    const prior = this['recoveredMessageRetryTimers'].get(record.taskId);
+  if (ctx.recoveredMessageOutboxes.get(record.taskId) === outbox) {
+    const prior = ctx.recoveredMessageRetryTimers.get(record.taskId);
     if (prior !== undefined) clearTimeout(prior);
     const timer = setTimeout(() => {
-      this['recoveredMessageRetryTimers'].delete(record.taskId);
+      ctx.recoveredMessageRetryTimers.delete(record.taskId);
       const pending = outbox.get(record.taskId);
-      if (pending !== undefined && this['recoveredMessageOutboxes'].get(record.taskId) === outbox) {
-        this['sendAgentMessageRecord'](outbox, pending);
+      if (pending !== undefined && ctx.recoveredMessageOutboxes.get(record.taskId) === outbox) {
+        sendAgentMessageRecord(ctx, outbox, pending);
       }
     }, 1_000);
     timer.unref?.();
-    this['recoveredMessageRetryTimers'].set(record.taskId, timer);
+    ctx.recoveredMessageRetryTimers.set(record.taskId, timer);
   }
 }
 
-export async function handleAgentMessageDisposition(this: TaskRunner, taskId: string, disposition: AgentMessageDispositionPayload): Promise<void> {
-  const active = this['tasks'].get(taskId);
-  const outbox = active?.messageOutbox ?? this['recoveredMessageOutboxes'].get(taskId);
+export async function handleAgentMessageDisposition(ctx: TaskRunnerContext, taskId: string, disposition: AgentMessageDispositionPayload): Promise<void> {
+  const active = ctx.tasks.get(taskId);
+  const outbox = active?.messageOutbox ?? ctx.recoveredMessageOutboxes.get(taskId);
   if (outbox === undefined) return;
-  const outcome = await outbox.applyDisposition(taskId, disposition, () => this['deps'].recordAgentMessageAccepted?.(taskId) ?? Promise.resolve());
+  const outcome = await outbox.applyDisposition(taskId, disposition, () => ctx.deps.recordAgentMessageAccepted?.(taskId) ?? Promise.resolve());
   if (active === undefined) {
     if (outcome === 'accepted' || outcome === 'held' || outcome === 'refused') {
-      const timer = this['recoveredMessageRetryTimers'].get(taskId);
+      const timer = ctx.recoveredMessageRetryTimers.get(taskId);
       if (timer !== undefined) clearTimeout(timer);
-      this['recoveredMessageRetryTimers'].delete(taskId);
+      ctx.recoveredMessageRetryTimers.delete(taskId);
     }
-    if (outcome === 'accepted') this['recoveredMessageOutboxes'].delete(taskId);
+    if (outcome === 'accepted') ctx.recoveredMessageOutboxes.delete(taskId);
     return;
   }
   // Disposition persistence may race cancellation and disposal. Never create
   // a new terminal for an execution that finished while its receipt was written.
-  if (this['tasks'].get(taskId) !== active) return;
+  if (ctx.tasks.get(taskId) !== active) return;
   if (outcome === 'held') {
     if (active.messageRetryTimer !== undefined) clearTimeout(active.messageRetryTimer);
     active.messageRetryTimer = undefined;
     return;
   }
-  const host = hostFor(this);
+  const host = ctx.host;
   const current = host.current(taskId);
   const completionToken = current?.completion?.token;
   if (outcome === 'refused') {
     if (active.messageRetryTimer !== undefined) clearTimeout(active.messageRetryTimer);
     active.messageRetryTimer = undefined;
-    this['revokeAgentMessageContext'](taskId);
+    revokeAgentMessageContext(ctx, taskId);
     host.clearMessageCompletion(taskId);
     if (current?.terminal !== undefined) {
       // M4: the terminal was selected first; a late refusal only audits.
@@ -257,7 +259,7 @@ export async function handleAgentMessageDisposition(this: TaskRunner, taskId: st
       });
       return;
     }
-    await this['fail'](taskId, 'required Agent message was refused', false);
+    await fail(ctx, taskId, 'required Agent message was refused', false);
     return;
   }
   if (outcome !== 'accepted') return;
@@ -265,7 +267,7 @@ export async function handleAgentMessageDisposition(this: TaskRunner, taskId: st
     clearTimeout(active.messageRetryTimer);
     active.messageRetryTimer = undefined;
   }
-  this['revokeAgentMessageContext'](taskId);
+  revokeAgentMessageContext(ctx, taskId);
   if (current?.terminal !== undefined) {
     // M4: cancel/terminal first; acceptance never revives the task.
     void host.dispatchOrReject({
@@ -278,14 +280,14 @@ export async function handleAgentMessageDisposition(this: TaskRunner, taskId: st
   if (completion?.failureReason !== undefined) {
     // An accepted message whose staged result failed still fails the task; the
     // gate never turns that into a successful completion.
-    await this['fail'](taskId, completion.failureReason, false);
+    await fail(ctx, taskId, completion.failureReason, false);
     return;
   }
   if (current?.completion !== undefined) {
     // M1: the open completion gate is resolved by the acceptance. Register the
     // exact completion plan first so M1's terminal effects find it.
-    const receipt = beginTerminal.call(this, active, successfulCompletionPlan.call(
-      this, active, completion?.finalOutput ?? '', completion?.document,
+    const receipt = beginTerminal(ctx, active, successfulCompletionPlan(
+      ctx, active, completion?.finalOutput ?? '', completion?.document,
     ));
     void host.dispatchOrReject({
       type: 'message.accepted',
@@ -302,50 +304,38 @@ export async function handleAgentMessageDisposition(this: TaskRunner, taskId: st
   });
 }
 
-export function agentResultStore(this: TaskRunner, homeDir: string): Promise<AgentResultStore> {
-  const existing = this['resultStoresByHome'].get(homeDir);
+export function agentResultStore(ctx: TaskRunnerContext, homeDir: string): Promise<AgentResultStore> {
+  const existing = ctx.resultStoresByHome.get(homeDir);
   if (existing !== undefined) return existing;
   const opened = AgentResultStore.open(homeDir);
-  this['resultStoresByHome'].set(homeDir, opened);
+  ctx.resultStoresByHome.set(homeDir, opened);
   void opened.catch(() => {
-    if (this['resultStoresByHome'].get(homeDir) === opened) this['resultStoresByHome'].delete(homeDir);
+    if (ctx.resultStoresByHome.get(homeDir) === opened) ctx.resultStoresByHome.delete(homeDir);
   });
   return opened;
 }
 
 /** A recovery terminal must not close first-message admission before this durable draft has a disposition. */
-export function hasPendingRecoveredAgentMessage(this: TaskRunner, taskId: string): boolean {
-  if (this['cancelledRecoveredMessages'].has(taskId)) return false;
-  return this['recoveredMessageOutboxes'].get(taskId)?.retryableRecords()
+export function hasPendingRecoveredAgentMessage(ctx: TaskRunnerContext, taskId: string): boolean {
+  if (ctx.cancelledRecoveredMessages.has(taskId)) return false;
+  return ctx.recoveredMessageOutboxes.get(taskId)?.retryableRecords()
     .some((record) => record.taskId === taskId && record.sessionRef !== undefined) === true;
 }
 
-export function recoveredAgentMessageState(this: TaskRunner, taskId: string): 'pending' | 'held' | 'refused' | 'missing' {
-  return this['recoveredMessageOutboxes'].get(taskId)?.recoveryState(taskId) ?? 'missing';
+export function recoveredAgentMessageState(ctx: TaskRunnerContext, taskId: string): 'pending' | 'held' | 'refused' | 'missing' {
+  return ctx.recoveredMessageOutboxes.get(taskId)?.recoveryState(taskId) ?? 'missing';
 }
 
 /** Retry stable recovered records after a transport handshake/re-handshake. */
-export function retryRecoveredAgentMessages(this: TaskRunner): void {
-  for (const [taskId, outbox] of this['recoveredMessageOutboxes']) {
+export function retryRecoveredAgentMessages(ctx: TaskRunnerContext): void {
+  for (const [taskId, outbox] of ctx.recoveredMessageOutboxes) {
     const record = outbox.get(taskId);
-    if (record?.sessionRef !== undefined && this.hasPendingRecoveredAgentMessage(taskId)) this['sendAgentMessageRecord'](outbox, record);
+    if (record?.sessionRef !== undefined && hasPendingRecoveredAgentMessage(ctx, taskId)) sendAgentMessageRecord(ctx, outbox, record);
   }
 }
 
-export function canPublishAgentMessage(this: TaskRunner, active: ActiveTask): boolean {
+export function canPublishAgentMessage(ctx: TaskRunnerContext, active: ActiveTask): boolean {
   // S6: one derivation with taskTearingDown, including its missing-entry
   // rule: a task the reducer no longer tracks is not publishable.
-  return this['tasks'].get(active.taskId) === active && !taskTearingDown(this, active.taskId);
-}
-
-export function revokeAgentResultContext(this: TaskRunner, taskId: string): void {
-  const context = this['resultContextByTask'].get(taskId);
-  if (context !== undefined) this['resultContextByToken'].delete(context.token);
-  this['resultContextByTask'].delete(taskId);
-}
-
-export function revokeAgentMessageContext(this: TaskRunner, taskId: string): void {
-  const token = this['messageContextByTask'].get(taskId);
-  if (token !== undefined) this['messageContextByToken'].delete(token);
-  this['messageContextByTask'].delete(taskId);
+  return ctx.tasks.get(active.taskId) === active && !taskTearingDown(ctx, active.taskId);
 }

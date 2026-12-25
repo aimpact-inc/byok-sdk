@@ -29,6 +29,7 @@ import { createDaemonWithAdapters, type Daemon, type DaemonConfig, type DaemonOf
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
+import * as taskRunnerAgentMemory from '../daemon/task-runner/agent-memory';
 import { isAgentMemorySecureFilesystemAvailable } from '../daemon/agent-memory';
 import { builtAgentMemoryFilesystemHelperBin } from './fixtures/agent-memory-helper-build';
 import { TestServer } from './fixtures/test-server';
@@ -68,6 +69,63 @@ it('takes only the plain and short part of the task IDs that byok-rust allows', 
   expect(isReaderRunName(`${'r'.repeat(127)}.1`)).toBe(false);
   expect(isReaderRunName(`${'r'.repeat(480)}.1`)).toBe(false);
   expect(isReaderRunName('\u00e9.1')).toBe(false);
+  // Windows strips trailing dots, matching byok-rust's InvalidRun check.
+  expect(isReaderRunName('task-1.')).toBe(false);
+  expect(isReaderRunName('a.')).toBe(false);
+  expect(isReaderRunName(`${'r'.repeat(127)}.`)).toBe(false);
+});
+
+it('derives reader run directories solely from validated task/run IDs', async () => {
+  const hostStorageRoot = await temp('byok-reader-derive-');
+  const manager = new AgentHomeManager({ hostStorageRoot });
+  const agentRef = { agentId: 'reader-derive-agent', profileRevision: '1' };
+  try {
+    const fresh = await manager.acquireExecution(agentRef, { taskId: 'run-fresh-1', homeAccess: 'memory-reader' });
+    expect(fresh.lease.cwd).toBe(path.join(fresh.resolution.canonicalHome, '.byok', 'runs', 'run-fresh-1'));
+    await fresh.lease.release();
+
+    const resumed = await manager.acquireExecution(agentRef, {
+      taskId: 'run-resume-2',
+      sessionRef: 'session-1',
+      homeAccess: 'memory-reader',
+      readerRunName: 'run-fresh-1',
+    });
+    expect(resumed.lease.cwd).toBe(path.join(resumed.resolution.canonicalHome, '.byok', 'runs', 'run-fresh-1'));
+    await resumed.lease.release();
+
+    await expect(manager.acquireExecution(agentRef, {
+      taskId: 'run-trailing-dot.',
+      homeAccess: 'memory-reader',
+    })).rejects.toThrow('reader run directory name must be one plain path segment');
+
+    await expect(manager.acquireExecution(agentRef, {
+      taskId: 'run-fresh-2',
+      homeAccess: 'memory-reader',
+      readerRunName: 'other-run',
+    })).rejects.toThrow('a fresh reader execution must derive its run directory from taskId');
+
+    await expect(manager.acquireExecution(agentRef, {
+      taskId: 'run-resume-3',
+      sessionRef: 'session-1',
+      homeAccess: 'memory-reader',
+      readerRunName: '../escape',
+    })).rejects.toThrow('reader run directory name must be one plain path segment');
+
+    await expect(manager.acquireExecution(agentRef, {
+      taskId: 'run-resume-4',
+      sessionRef: 'session-1',
+      homeAccess: 'memory-reader',
+      readerRunName: 'bad-trailing.',
+    })).rejects.toThrow('reader run directory name must be one plain path segment');
+
+    await expect(manager.acquireExecution(agentRef, {
+      taskId: 'writer-1',
+      homeAccess: 'memory-writer',
+      readerRunName: 'run-fresh-1',
+    })).rejects.toThrow('readerRunName is only valid for a memory-reader execution');
+  } finally {
+    await fs.rm(hostStorageRoot, { recursive: true, force: true });
+  }
 });
 
 describe('memory-reader Attempts in one Agent home (#317)', () => {
@@ -719,14 +777,11 @@ describe('memory-reader Attempts in one Agent home (#317)', () => {
     await claimed('completion-order');
     await fs.writeFile(memory, 'x'.repeat(8193));
 
-    const prototype = TaskRunner.prototype as unknown as {
-      quiesceAgentMemory(active: unknown): Promise<void>;
-    };
-    const quiesce = prototype.quiesceAgentMemory;
-    vi.spyOn(prototype, 'quiesceAgentMemory').mockImplementation(async function (this: typeof prototype, active) {
+    const quiesce = taskRunnerAgentMemory.quiesceAgentMemory;
+    vi.spyOn(taskRunnerAgentMemory, 'quiesceAgentMemory').mockImplementation(async (ctx, active) => {
       // Hold the real restore after Session.close(), without changing its writes.
       await new Promise(resolve => setTimeout(resolve, 250));
-      await quiesce.call(this, active);
+      await quiesce(ctx, active);
     });
     const stamp = () => {
       const { ino, size, mtimeNs } = statSync(memory, { bigint: true });

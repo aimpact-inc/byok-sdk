@@ -1,45 +1,61 @@
-// `TaskRunner` members that select the runtime adapter and prepare its
-// operation for an offer (see ./support.ts for how a member module runs).
+// `TaskRunner` members that select the runtime adapter and prepare its operation for an offer.
 import path from 'node:path';
+import { harnessSelectionNeedsModel, harnessSupportsTarget, type ExecutionTarget } from '@byok-sdk/protocol';
 import { AccountRulesSyncError, syncAccountUserRules } from '../../accounts/account-rules.js';
+import { RuntimeEnvironmentUnavailableError } from '../../login-shell-environment.js';
+import { startMcpLoopbackGateway, type McpLoopbackGatewayUpstream } from '../../mcp/loopback-gateway.js';
+import { bindMcpToolsetServerObservation, GRANTABLE_TOOL_NAME, type McpToolsetServerObservation } from '../../mcp/observation.js';
+import type { McpServerToolCall } from '../../mcp-server/index.js';
 import { accountEnvironment } from '../../runtime-contract/runtime-read.js';
-import { projectResolvedSkills } from '../skill-projection.js';
-import { awaitAdmission } from '../admission-wait.js';
 import { detectedRuntimeCapabilities, observeAdmissionDetection } from '../../runtime-detection.js';
 import { AGENT_USER_CONTEXT_WINDOWS_REMEDY, runtimeUnavailableForDetection, runtimeUnavailableRetryable } from '../../runtime-unavailable.js';
-import { harnessSelectionNeedsModel, harnessSupportsTarget, type ExecutionTarget } from '@byok-sdk/protocol';
-import { freezeRuntimeAdapterDescriptor, type ProjectedSkill, type RuntimeAdapter, type RuntimeAdapterDescriptor } from '../../types.js';
-import { RuntimeEnvironmentUnavailableError } from '../../login-shell-environment.js';
-import { isMcpHttpServerConfig, type McpServerConfig } from '../../types.js';
-import { startMcpLoopbackGateway, type McpLoopbackGatewayUpstream } from '../../mcp/loopback-gateway.js';
-import type { ExecutionScratch } from '../retention/scratch.js';
 import { AGENT_MESSAGE_MCP_SERVER_NAME, AGENT_RESULT_MCP_SERVER_NAME } from '../../sdk-reserved-mcp.js';
-import { McpAuthorityError, MCP_TOOLSET_PROBE_ADMISSION_TIMEOUT_MS, probeMcpServer } from '../mcp-tools-probe.js';
-import { recordProbedToolsets } from '../toolset-registry.js';
-import { bindMcpToolsetServerObservation, GRANTABLE_TOOL_NAME, type McpToolsetServerObservation } from '../../mcp/observation.js';
-import type { PickResult, OfferPhaseContext, OfferRuntimeInput, RuntimeRequirements } from './support.js';
-import { outboundErrorMessage } from '../outbound-error.js';
-import { DEFAULT_RUNTIME_PREFERENCE, orderByPreference, unmetRequirements, requirementPhrases, runtimeTaskInput, errorMessage, taskTearingDown } from './support.js';
-import type { TaskRunner } from '../task-runner.js';
-import type { McpServerToolCall } from '../../mcp-server/index.js';
 import type { ToolAuthorizationVerdict } from '../../tool-authorization.js';
+import { freezeRuntimeAdapterDescriptor, isMcpHttpServerConfig, type McpServerConfig, type ProjectedSkill, type RuntimeAdapter, type RuntimeAdapterDescriptor } from '../../types.js';
+import { awaitAdmission } from '../admission-wait.js';
+import { MCP_TOOLSET_PROBE_ADMISSION_TIMEOUT_MS, McpAuthorityError, probeMcpServer } from '../mcp-tools-probe.js';
+import { outboundErrorMessage } from '../outbound-error.js';
+import type { ExecutionScratch } from '../retention/scratch.js';
+import { projectResolvedSkills } from '../skill-projection.js';
+import { recordProbedToolsets } from '../toolset-registry.js';
+import { requestApproval } from './approvals.js';
+import type { TaskRunnerContext } from './context.js';
 import { createHostMcpPermissions } from './host-mcp-permissions.js';
+import {
+  closeTaskMcpGateway,
+  withAgentMemoryMcp,
+  withAgentMessageMcp,
+  withAgentResultMcp,
+  withHostToolsetContext,
+} from './mcp-contexts.js';
+import {
+  DEFAULT_RUNTIME_PREFERENCE,
+  errorMessage,
+  orderByPreference,
+  requirementPhrases,
+  runtimeTaskInput,
+  taskTearingDown,
+  unmetRequirements,
+  type OfferPhaseContext,
+  type OfferRuntimeInput,
+  type PickResult,
+  type RuntimeRequirements,
+} from './support.js';
 
-export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseContext, input: OfferRuntimeInput) {
+export async function prepareOfferRuntime(ctx: TaskRunnerContext, phase: OfferPhaseContext, input: OfferRuntimeInput) {
   const { taskId, decline, admissionWithdrawn } = phase;
   const {
     payload, agentRef, preparation, preparedMemorySelected, ordinaryMemoryMode, ordinaryMemoryMcp, messageRequirement, terminalProjection,
     readerAttempt, requiredToolsets, resolvedMcp, resolvedSkills, localOptions, blobAbort,
   } = input;
   const offered = runtimeTaskInput(payload);
-  // `auto` leaves the pick to device preference. A native-sessions offer
-  // reached here only with an explicit Pi target (selection rule 3).
   const { target } = payload;
   const requiresAgentMemoryMcp = preparation === undefined && ordinaryMemoryMcp;
   const mcpToolApprovals = resolvedMcp?.ok ? resolvedMcp.mcpToolApprovals : undefined;
   let pick: PickResult;
   try {
-    pick = await this['pickAdapter'](
+    pick = await pickAdapter(
+      ctx,
       target,
       {
         mcpToolsets: resolvedMcp?.ok === true
@@ -59,9 +75,6 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
   }
   if (admissionWithdrawn()) return undefined;
   if (!pick.ok) {
-    // The open code names the family; the nested cause is the machine-readable
-    // classification (#1103 D6). An older server strips the nested field and
-    // still records the code.
     decline({
       reason: pick.reason,
       retryable: pick.retryable,
@@ -101,7 +114,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
       const readerDefaultContextServers = new Set<string>();
       if (readerAttempt && resolvedMcp?.ok) {
         for (const [server, toolset] of resolvedMcp.toolsetIdByServer) {
-          if (resolvedMcp.taskContextServers.has(server) && this['deps'].readerToolsetDefaults?.includes(toolset)) {
+          if (resolvedMcp.taskContextServers.has(server) && ctx.deps.readerToolsetDefaults?.includes(toolset)) {
             readerDefaultContextServers.add(server);
           }
         }
@@ -110,7 +123,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
         tools.map(tool => ({ server, tool, decision: 'allow' as const })));
       // Coordinator offers expose only Host-classified read tools.
       hostMcpPermissions = createHostMcpPermissions(rules, disableNativeWriteTools,
-        (summary, signal) => this.requestApproval(taskId, summary, signal, 'tool-authorization'), readerDefaultContextServers);
+        (summary, signal) => requestApproval(ctx, taskId, summary, signal, 'tool-authorization'), readerDefaultContextServers);
     } catch {
       decline({ reason: 'Host MCP tool rules are invalid', retryable: false, code: 'invalid_request' });
       return undefined;
@@ -121,7 +134,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     decline({ reason: `runtime "${pick.descriptor.id}" does not support HTTP MCP servers`, retryable: false });
     return undefined;
   }
-  if (payload.images !== undefined && (preparation !== undefined || pick.descriptor.capabilities.images === false || this['deps'].inputImages === undefined)) {
+  if (payload.images !== undefined && (preparation !== undefined || pick.descriptor.capabilities.images === false || ctx.deps.inputImages === undefined)) {
     decline({ reason: 'selected execution lane does not support image input', code: 'bad_request', retryable: false });
     return undefined;
   }
@@ -135,25 +148,15 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     return undefined;
   }
   if (readerAttempt && pick.descriptor.capabilities.durableLane === true) {
-    // Durable Pi binds its replica to the canonical home as its cwd.
     decline({ reason: 'durable Pi runs only in the canonical Agent home; it does not run memory-reader Attempts', retryable: false });
     return undefined;
   }
   if (payload.agentMemoryCommit !== undefined && pick.descriptor.capabilities.durableLane === true) {
-    // A durable Attempt runs on after a daemon restart, where the crash
-    // recovery of the copy would roll it back while it is alive.
     decline({ reason: 'agentMemoryCommit does not run on the durable lane', retryable: false, code: 'agent_memory_commit_unavailable' });
     return undefined;
   }
-  // The environment EVERY child process of this task receives, under the
-  // adapter's own policy (`../../runtime/environment.ts`, #1095). Computed here, before
-  // admission, so the admission-time MCP probes below see exactly what the
-  // runtime path sees. One computation, both phases. A failed login-shell
-  // capture leaves no environment to run in: a scratch-free decline.
-  // ADR-066 D4: a named account runs from its own configuration directory; an account this device does not hold is
-  // refused, never replaced by another sign-in.
   const account = target.lane === 'harness' ? target.account : undefined;
-  const accountConfigDir = account === undefined ? undefined : this['deps'].accountConfigDir?.(pick.descriptor.id, account);
+  const accountConfigDir = account === undefined ? undefined : ctx.deps.accountConfigDir?.(pick.descriptor.id, account);
   if (account !== undefined && accountConfigDir === undefined) {
     decline({ reason: `account_unavailable: runtime "${pick.descriptor.id}" has no account ${account} on this device`, retryable: false, code: 'bad_request' });
     return undefined;
@@ -183,15 +186,6 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     return undefined;
   }
   if (admissionWithdrawn()) return undefined;
-  // Scratch-free declines do not own an Execution resource or contend on
-  // its store gate. Acquire it at the first consumer; handleOffer retains
-  // ownership across this await and releases it on every pre-start exit.
-  //
-  // A scratch root that cannot create an Execution is an admission failure,
-  // not a runner crash (#1217): the offer never reached claim, so the only
-  // truthful wire outcome is a retryable decline. A cancel/shutdown that
-  // landed during the await keeps its own reason through
-  // `admissionWithdrawn()` instead.
   let scratch: ExecutionScratch;
   try {
     scratch = await input.acquireScratch();
@@ -220,35 +214,28 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     env[pathKey] = env[pathKey] ? `${prefix}${path.delimiter}${env[pathKey]}` : prefix;
   }
   const mcpEnv = pick.adapter.projectMcpEnvironment?.(env) ?? env;
-  if (resolvedMcp?.ok && resolvedMcp.taskContextServers.size > 0 && this['deps'].prepareHostTaskContext) {
-    await this['deps'].prepareHostTaskContext(taskId, blobAbort.signal);
+  if (resolvedMcp?.ok && resolvedMcp.taskContextServers.size > 0 && ctx.deps.prepareHostTaskContext) {
+    await ctx.deps.prepareHostTaskContext(taskId, blobAbort.signal);
     if (admissionWithdrawn()) return undefined;
   }
   let taskMcpServers: Readonly<Record<string, McpServerConfig>> | undefined;
   try {
-    // §8.1: only declared servers can receive a nonce. The tools/list probe
-    // below uses the same snapshot's configured argv for every server.
     if (resolvedMcp?.ok) {
-      taskMcpServers = await this['withHostToolsetContext'](resolvedMcp, taskId, agentRef, scratch, preparation !== undefined);
+      taskMcpServers = await withHostToolsetContext(ctx, resolvedMcp, taskId, agentRef, scratch, preparation !== undefined);
     }
     if (preparation === undefined) {
-      taskMcpServers = await this['withAgentMessageMcp'](taskMcpServers, taskId, messageRequirement, scratch);
+      taskMcpServers = await withAgentMessageMcp(ctx, taskMcpServers, taskId, messageRequirement, scratch);
     }
-    taskMcpServers = await this['withAgentResultMcp'](taskMcpServers, taskId, terminalProjection, scratch);
+    taskMcpServers = await withAgentResultMcp(ctx, taskMcpServers, taskId, terminalProjection, scratch);
   } catch (error) {
     if (!admissionWithdrawn()) decline({ reason: `execution scratch unavailable: ${outboundErrorMessage(error)}`, retryable: true });
     return undefined;
   }
-  // Only the adapters that register projected toolset tools themselves
-  // need the daemon's `tools/list` observation (see
-  // `RuntimeAdapterDescriptor.requiresMcpToolsetToolObservation`). An
-  // adapter whose runtime lists the tools itself must not pay a probe per
-  // projected server on every offer.
   const needsToolsetObservation = resolvedMcp?.ok === true
     && pick.descriptor.requiresMcpToolsetToolObservation === true;
-  if (preparation === undefined && messageRequirement !== undefined && this['deps'].agentMessageMcpPreflight !== undefined) {
+  if (preparation === undefined && messageRequirement !== undefined && ctx.deps.agentMessageMcpPreflight !== undefined) {
     try {
-      const preflight = this['deps'].agentMessageMcpPreflight;
+      const preflight = ctx.deps.agentMessageMcpPreflight;
       const messageServer = taskMcpServers![AGENT_MESSAGE_MCP_SERVER_NAME]!;
       if (isMcpHttpServerConfig(messageServer)) throw new Error('Agent message helper must be a stdio server');
       await phase.admission.time('messageHelperPreflightMs', () => preflight(messageServer, mcpEnv));
@@ -257,9 +244,9 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
       return undefined;
     }
   }
-  if (preparation === undefined && terminalProjection?.mode === 'result-document' && this['deps'].agentResultMcpPreflight !== undefined) {
+  if (preparation === undefined && terminalProjection?.mode === 'result-document' && ctx.deps.agentResultMcpPreflight !== undefined) {
     try {
-      const preflight = this['deps'].agentResultMcpPreflight;
+      const preflight = ctx.deps.agentResultMcpPreflight;
       const resultServer = taskMcpServers![AGENT_RESULT_MCP_SERVER_NAME]!;
       if (isMcpHttpServerConfig(resultServer)) throw new Error('Agent result helper must be a stdio server');
       await phase.admission.time('resultHelperPreflightMs', () => preflight(resultServer, mcpEnv));
@@ -270,8 +257,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
   }
   if (requiresAgentMemoryMcp && ordinaryMemoryMode !== 'none') {
     try {
-      // A `read` task, which includes every reader, is sealed `read` and its helper lists only `memory_recall`.
-      taskMcpServers = await this['withAgentMemoryMcp'](taskMcpServers, taskId, agentRef, ordinaryMemoryMode, this['deps'].agentMemoryMcpBin!, 'granted', scratch);
+      taskMcpServers = await withAgentMemoryMcp(ctx, taskMcpServers, taskId, agentRef, ordinaryMemoryMode, ctx.deps.agentMemoryMcpBin!, 'granted', scratch);
     } catch (error) {
       decline({ reason: `Agent memory MCP configuration failed: ${errorMessage(error)}`, retryable: false });
       return undefined;
@@ -286,9 +272,8 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
       const permissions = mediateMcp || gatewayApprovals?.[serverName] !== undefined ? hostMcpPermissions : undefined;
       const toolsetId = resolvedMcp.toolsetIdByServer.get(serverName);
       const definitionRevision = toolsetId === undefined ? undefined : resolvedMcp.definitionRevisions[toolsetId];
-      // A runtime that lists the tools itself does it through this gateway, so the names are recorded here.
       const onListed = needsToolsetObservation || toolsetId === undefined || definitionRevision === undefined ? undefined
-        : (names: readonly string[]) => this['deps'].recordMcpToolsetObservedTools?.(toolsetId, definitionRevision,
+        : (names: readonly string[]) => ctx.deps.recordMcpToolsetObservedTools?.(toolsetId, definitionRevision,
           { [serverName]: names.filter(name => GRANTABLE_TOOL_NAME.test(name)) }, new Date().toISOString());
       const policy = permissions && {
         exposeTool: (name: string) => permissions.expose(serverName, name),
@@ -297,7 +282,6 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
         },
       };
       if (connection) {
-        // Only the gateway receives the resolver. The adapter sees its task-local URL.
         if (!policy || connection.signal.aborted) {
           decline({ reason: 'Required MCP connection unavailable', retryable: false, code: 'unsupported_input' });
           return undefined;
@@ -306,9 +290,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
       } else {
         const server = taskMcpServers[serverName];
         if (server === undefined) continue;
-        // The observation below probes the gateway URL (same condition as the `gatewayWrapped` probe target),
-        // so the admission probe warms the route the runtime reuses instead of spawning a throwaway child.
-        const warmObservationViaGateway = needsToolsetObservation && this['deps'].mcpToolsetToolsProbe === undefined;
+        const warmObservationViaGateway = needsToolsetObservation && ctx.deps.mcpToolsetToolsProbe === undefined;
         if (!policy && !warmObservationViaGateway && !isMcpHttpServerConfig(server) && !Object.keys(server.env ?? {}).length) continue;
         upstreams[serverName] = {
           spec: server,
@@ -337,33 +319,14 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
         await gateway.close().catch(() => {});
         return undefined;
       }
-      this['closeTaskMcpGateway'](taskId);
-      this['mcpGatewaysByTask'].set(taskId, gateway);
+      closeTaskMcpGateway(ctx, taskId);
+      ctx.mcpGatewaysByTask.set(taskId, gateway);
       taskMcpServers = Object.freeze({ ...taskMcpServers, ...gateway.servers });
     }
   }
-  // Adapters that register tools need the server's observed schemas. Host
-  // approval names do not establish tool existence and never trigger this
-  // probe for a runtime that owns its own discovery.
-  //
-  // All servers are probed CONCURRENTLY under one shared deadline
-  // (`MCP_TOOLSET_PROBE_ADMISSION_TIMEOUT_MS`, see its own doc comment):
-  // Downloads belong to this offer; a serial loop would
-  // multiply the timeout by the server count and let one unresponsive
-  // command delay `task.cancel`/`task.approve` for minutes. Every probe
-  // kills its own child when the deadline expires, so a decline never
-  // leaves a probed server running.
-  //
-  // Retryability follows the KIND of failure, not the phase: a spawn
-  // error, an early exit, or a timeout may well succeed later and stays
-  // retryable, exactly like the workspace-busy declines below. A server
-  // that answered and reported an ungrantable tool name has stated a
-  // permanent fact about itself — re-offering the task would probe the
-  // same command and get the same answer forever, so that declines
-  // non-retryably and names the server and the tool.
   let mcpToolsetTools: Record<string, McpToolsetServerObservation> | undefined;
   if (needsToolsetObservation) {
-    const customProbe = this['deps'].mcpToolsetToolsProbe;
+    const customProbe = ctx.deps.mcpToolsetToolsProbe;
     const probe = customProbe ?? probeMcpServer;
     const entries = Object.entries(resolvedMcp!.servers).map(([serverName, server]) => [
       serverName,
@@ -379,9 +342,6 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
         env: mcpEnv,
       });
       if (observation.tools.length === 0 && !disableNativeWriteTools) throw new Error('tools/list reported no tools');
-      // The toolset id is the registry's fact about this server, joined
-      // on here so the adapter receives one self-describing record instead
-      // of an observation plus a parallel map that could disagree with it.
       const toolsetId = resolvedMcp!.toolsetIdByServer.get(serverName);
       if (toolsetId === undefined) {
         throw new Error('observed a server that belongs to no projected toolset');
@@ -404,9 +364,7 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
       if (toolsetId !== undefined) failedToolsets.add(toolsetId);
       if (failure === undefined) failure = { serverName, error: result.reason };
     }
-    // Every toolset whose servers all answered is recorded, even when another
-    // toolset of the same offer fails and the offer declines.
-    const record = this['deps'].recordMcpToolsetObservedTools;
+    const record = ctx.deps.recordMcpToolsetObservedTools;
     if (record && !disableNativeWriteTools) recordProbedToolsets(observed, resolvedMcp!.definitionRevisions, failedToolsets, record);
     if (failure !== undefined) {
       decline({
@@ -454,9 +412,6 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
     });
     return undefined;
   }
-  const taskRunner = this;
-  // `approveTools` is a grant, projected only to a runtime that declares
-  // `mcpToolApprovals`; it never takes part in admission or runtime selection.
   return {
     scratch, offered, pick, env, mcpEnv, taskMcpServers, mcpToolsetTools, projectedSkills, projectedSkillsRoot,
     mcpToolApprovals: pick.descriptor.mcpToolApprovals === true ? mcpToolApprovals : undefined,
@@ -467,13 +422,13 @@ export async function prepareOfferRuntime(this: TaskRunner, phase: OfferPhaseCon
       const liveAuthorize = localOptions.authorizeMcpToolCall;
       authorizeActiveMcpCall = async (server, call) => {
         await waitForLaunch;
-        const active = taskRunner['tasks'].get(taskId);
-        if (active === undefined || call.signal.aborted || taskTearingDown(taskRunner, taskId)) {
+        const active = ctx.tasks.get(taskId);
+        if (active === undefined || call.signal.aborted || taskTearingDown(ctx, taskId)) {
           return { decision: 'deny', code: 'tool_authorization_unavailable', reason: 'Task is not active' };
         }
         const liveCheck = liveAuthorize === undefined ? undefined : async () => {
-          const current = taskRunner['tasks'].get(taskId);
-          if (current === undefined || call.signal.aborted || taskTearingDown(taskRunner, taskId)) {
+          const current = ctx.tasks.get(taskId);
+          if (current === undefined || call.signal.aborted || taskTearingDown(ctx, taskId)) {
             return { decision: 'deny' as const, code: 'tool_authorization_unavailable' as const, reason: 'Task is not active' };
           }
           return await liveAuthorize(Object.freeze({
@@ -511,16 +466,14 @@ function withheldRuntime(id: string): PickResult {
 }
 
 export async function pickAdapter(
-  this: TaskRunner,
+  ctx: TaskRunnerContext,
   target: ExecutionTarget,
   requirements: RuntimeRequirements,
-  /** The runtime may run a call that the user's own rules do not allow, and the user on this device does not let agents run without asking. */
   withheld: (descriptor: RuntimeAdapterDescriptor) => boolean,
   signal: AbortSignal,
 ): Promise<PickResult> {
-  const allowlist = this['deps'].runtimeAllowlist;
-
-  const advertised = this['deps'].advertisedHarnesses();
+  const allowlist = ctx.deps.runtimeAllowlist;
+  const advertised = ctx.deps.advertisedHarnesses();
 
   if (target.lane === 'harness') {
     const requestedRuntime = target.harnessId;
@@ -532,7 +485,7 @@ export async function pickAdapter(
         runtimeUnavailable: { cause: 'runtime_not_allowed' },
       };
     }
-    const adapter = this['deps'].adapters.find((a) => a.descriptor.id === requestedRuntime);
+    const adapter = ctx.deps.adapters.find((a) => a.descriptor.id === requestedRuntime);
     if (!adapter) {
       return {
         ok: false,
@@ -565,8 +518,6 @@ export async function pickAdapter(
       };
     }
     const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
-    // A Host-configured block is the one diagnostic verdict that changes
-    // admission (#1103): decline this runtime non-retryably before claim.
     if (detected.kind === 'available' && detected.versionVerdict?.state === 'block') {
       const token = (detected.version ?? detected.versionVerdict.minimumVersion).replace(/[\r\n\t]/g, ' ').slice(0, 256);
       return {
@@ -576,9 +527,6 @@ export async function pickAdapter(
         runtimeUnavailable: { cause: 'version_blocked' },
       };
     }
-    // Another device may support this platform, as it may have the runtime
-    // installed. The display text stays as it was; the cause is the typed
-    // classification, never parsed back out of the text.
     if (detected.kind !== 'available') {
       const runtimeUnavailable = runtimeUnavailableForDetection(detected);
       return {
@@ -595,25 +543,18 @@ export async function pickAdapter(
       };
     }
     if (isWithheld) return withheldRuntime(requestedRuntime);
-    if (!this['deps'].advertisedHarnesses().some(harness => harnessSupportsTarget(harness, target))) {
+    if (!ctx.deps.advertisedHarnesses().some(harness => harnessSupportsTarget(harness, target))) {
       return { ok: false, reason: `runtime "${requestedRuntime}" is no longer advertised for this target`, retryable: true };
     }
     return { ok: true, adapter, detected, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
   }
 
-  const allowlistedTargetAdapters = this['deps'].adapters.filter(({ descriptor }) =>
+  const allowlistedTargetAdapters = ctx.deps.adapters.filter(({ descriptor }) =>
     (allowlist === undefined || allowlist.includes(descriptor.id)) && descriptorSupportsTarget(descriptor, target));
   const eligible = allowlistedTargetAdapters.filter(({ descriptor }) =>
     advertised.some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target)));
   const skillCapable = requirements.skills ? eligible.filter(({ descriptor }) => descriptor.capabilities.skills === true) : eligible;
-  // M5 batch-3: product decision — pi is the FALLBACK runtime, not the
-  // default. Ordered independently of `deps.adapters`'s own construction
-  // order (which stays whatever `buildRuntimeAdapters`/the embedder built
-  // it as — see `DEFAULT_RUNTIME_IDS`).
-  const candidates = orderByPreference(skillCapable, this['deps'].runtimePreference ?? DEFAULT_RUNTIME_PREFERENCE);
-  // Count candidates that pass the capability filters. A requirement no
-  // candidate can meet is a capability mismatch, not runtime unavailability
-  // (#1103 §3.2), so it keeps the free-text decline without a typed cause.
+  const candidates = orderByPreference(skillCapable, ctx.deps.runtimePreference ?? DEFAULT_RUNTIME_PREFERENCE);
   let capabilityEligible = 0;
   for (const adapter of candidates) {
     const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);
@@ -621,9 +562,8 @@ export async function pickAdapter(
     if (withheld(descriptor)) continue;
     capabilityEligible += 1;
     const detected = await awaitAdmission(() => observeAdmissionDetection(adapter, signal), signal);
-    // Auto selection skips a blocked candidate and keeps the candidate order.
     if (detected.kind !== 'available' || detected.versionVerdict?.state === 'block'
-      || !this['deps'].advertisedHarnesses().some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target))) continue;
+      || !ctx.deps.advertisedHarnesses().some(harness => harness.id === descriptor.id && harnessSupportsTarget(harness, target))) continue;
     return { ok: true, adapter, detected, descriptor: freezeRuntimeAdapterDescriptor({ ...descriptor, capabilities: detectedRuntimeCapabilities(descriptor, detected) }) };
   }
   const probedWithheld = new Map<RuntimeAdapter, Awaited<ReturnType<typeof observeAdmissionDetection>>>();
@@ -638,7 +578,7 @@ export async function pickAdapter(
   if (capabilityEligible === 0) {
     const withheldCandidates = orderByPreference(
       allowlistedTargetAdapters.filter(({ descriptor }) => !requirements.skills || descriptor.capabilities.skills === true),
-      this['deps'].runtimePreference ?? DEFAULT_RUNTIME_PREFERENCE,
+      ctx.deps.runtimePreference ?? DEFAULT_RUNTIME_PREFERENCE,
     );
     for (const adapter of withheldCandidates) {
       const descriptor = freezeRuntimeAdapterDescriptor(adapter.descriptor);

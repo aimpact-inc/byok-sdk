@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INPUT_PREPARATION_REQUEST_FORMAT, INPUT_PREPARATION_VERSION, validateInputPreparationLimits, type InputPreparationRequestV1 } from '../input-preparation';
 import { createInputPreparationService } from '../daemon/input-preparation-service';
 import { TaskRunner } from '../daemon/task-runner';
+import { contextFor } from '../daemon/task-runner/context';
+import { releasePreparationPin } from '../daemon/task-runner/finish';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { recordingToolSurface } from './fixtures/prepared-tool-surface';
 import { InputPreparationCompileError, SUPPORTED_PREPARED_COMPILER_VERSION, type InputPreparationCompiler, type CompilePreparedInputRequest, type CompiledPreparedInput } from '../adapters/pi/input-preparation';
@@ -139,7 +141,7 @@ async function harness() {
     approvalRegistry: new ApprovalRegistry(),
     inputPreparationLane: { store: service.store, open: () => service.open(), authorizeAgentMemory: async () => {}, runtime: compiler.runtime, policyRevision: LIMITS.revision },
   });
-  const terminal = runner as unknown as { preparationPinsByTask: Map<string, string>; releasePreparationPin: (taskId: string) => Promise<void> };
+  const terminal = contextFor(runner);
   terminal.preparationPinsByTask.set(taskId, recordId);
   async function settleGc() {
     await Promise.all(gc.mock.results.filter(result => result.type === 'return').map(result => result.value));
@@ -147,7 +149,7 @@ async function harness() {
   }
   async function tick(ms: number) { await vi.advanceTimersByTimeAsync(ms); await service.collectExpired(Date.now(), 32); await settleGc(); }
   return { service, compiler, gc, recordId, artifactPath, taskId, terminal, tick, settleGc,
-    release: () => terminal.releasePreparationPin(taskId),
+    release: () => releasePreparationPin(terminal, taskId),
     async expectCollected() {
       expect(service.store.get(recordId)).toBeUndefined();
       await expect(fs.stat(artifactPath)).rejects.toMatchObject({ code: 'ENOENT' });

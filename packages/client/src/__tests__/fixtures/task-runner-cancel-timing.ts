@@ -94,7 +94,7 @@ export function cancellationTiming(runtime: string, scenario: string) {
       apply(target, receiver, args) {
         const [callback, ms, ...rest] = args;
         if (ms !== 60 && ms !== 100 && ms !== 1000) return Reflect.apply(target, receiver, args);
-        const source = new Error().stack?.split('\n').find(line => line.includes('task-runner.ts') || line.includes('runtime-start.ts') || line.includes('codex-adapter.ts') || line.includes('control-channel.ts'))?.trim();
+        const source = new Error().stack?.split('\n').find(line => line.includes('task-runner.ts') || line.includes('task-runner/') || line.includes('runtime-start.ts') || line.includes('codex-adapter.ts') || line.includes('control-channel.ts'))?.trim();
         const timer = { id: nextId++, ms, source };
         record('deadline.arm', timer);
         const handle = Reflect.apply(target, receiver, [function (this: unknown) {

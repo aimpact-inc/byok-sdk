@@ -146,6 +146,7 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@byok-sdk/conformance": "workspace:*",
     "@byok-sdk/server": "workspace:*",
     "@hono/node-server": "^2.1.6",
     "@juicesharp/rpiv-config": "2.15.0",
