@@ -123,7 +123,7 @@ export const homes = {
     store: [''],
   },
   server: {
-    kernel: ['execution-core/canonical.ts', 'execution-core/model.ts', 'execution-core/transitions.ts'],
+    kernel: ['execution-core/canonical.ts', 'execution-core/model.ts', 'execution-core/run-decide.ts', 'execution-core/transitions.ts'],
     store: [
       'embedded-blob-access.ts', 'execution-core/ledger.ts', 'rate-limiter.ts', 'sqlite-support.ts',
       'store-compatibility.ts', 'stores.ts', 'stores/', 'wakes/store.ts', 'wakes/types.ts',
