@@ -3473,6 +3473,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/watch-worker/host	WatchHitControllerOptions	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/host	WatchHitDisposition	type	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/host	WatchHostTurnPort	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
+@byok-sdk/watch-worker/host	WatchPendingWrite	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/host	WatchPluginStore	class	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/host	WatchPullPreview	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)
 @byok-sdk/watch-worker/host	WatchPushPreview	interface	product	-	-	-	TypeScript only	-	ts-only product package (watch-worker, no Rust crate)

@@ -676,4 +676,227 @@ describe('host watch rules & entry boundary isolation', () => {
       store.close();
     }
   });
+
+  it('acks Worker only through the highest contiguous committed seq when one watch holds behind an open Turn, survives restart, and flushes ack on settle (F1)', async () => {
+    const dbPath = tempDbPath();
+    const inboxKey = generateWatchInboxKey();
+    const watchA = newWatchId('f1-watch-a');
+    const watchB = newWatchId('f1-watch-b');
+    const openTurns = new Set<string>();
+    const hostTurns = makeIdempotentHostTurns();
+    const makeHostPort = () => {
+      const base = hostTurns.port();
+      return {
+        ...base,
+        startBotTurn: async (input: { botId: string; key: string; request: string; authority: 'bot' }) => {
+          const id = await base.startBotTurn(input);
+          openTurns.add(id);
+          return id;
+        },
+        isTurnOpen: (turnId: string) => openTurns.has(turnId),
+      };
+    };
+
+    // Seed Watch A with an already-open prior Turn (seq 1 on gen 1 -> turn-1), then push mixed page [B:2, A:3(held), B:4].
+    const worker = makeFakeWorkerInbox(BINDING, [makeHit(watchA, 1)]);
+    const store1 = new WatchPluginStore(dbPath);
+    store1.applyWatchWrite('bot-1', { watchId: watchA, version: 1, config: CONFIG, state: 'active' }, 1);
+    store1.applyWatchWrite('bot-1', { watchId: watchB, version: 1, config: { ...CONFIG, title: 'Watch B' }, state: 'active' }, 2);
+    const ctrl1 = createWatchHitController({ store: store1, catalog: CATALOG, host: makeHostPort() });
+    const reader1 = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: worker.fetch,
+      commit: hits => ctrl1.ingestPage(BINDING.bindingId, hits),
+      onAck: through => { ctrl1.markAcked(BINDING.bindingId, BINDING.generation, through); },
+    });
+    await reader1.drain();
+    expect(worker.acks).toEqual([1]);
+    expect(hostTurns.created).toHaveLength(1); // turn-1 open on watchA
+
+    // Page with Watch B (seq 2), Watch A (seq 3, held because turn-1 is open), Watch B (seq 4, grouped with seq 2 into one Turn for B).
+    worker.push(makeHit(watchB, 2), makeHit(watchA, 3), makeHit(watchB, 4));
+    await reader1.drain();
+
+    // Watch B gets turn-2 immediately, while Worker ack stops at seq 2 (seq 3 and seq 4 stay unacked on Worker!).
+    expect(hostTurns.created).toHaveLength(2);
+    expect(worker.acks).toEqual([1, 2]);
+    expect(worker.remaining().map(h => h.seq)).toEqual([3, 4]);
+    expect(store1.hits().map(h => [h.seq, h.disposition, h.turnCommitted, h.ackedAt !== undefined])).toEqual([
+      [1, 'turn', true, true],
+      [2, 'turn', true, true],
+      [3, 'pending', false, false],
+      [4, 'turn', true, false],
+    ]);
+    store1.close();
+
+    // Restart while turn-1 is STILL open: redelivery of [3, 4] creates ZERO duplicate Turns and does NOT ack past 2!
+    const store2 = new WatchPluginStore(dbPath);
+    const ctrl2 = createWatchHitController({ store: store2, catalog: CATALOG, host: makeHostPort() });
+    const reader2 = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey,
+      fetch: worker.fetch,
+      commit: hits => ctrl2.ingestPage(BINDING.bindingId, hits),
+      onAck: through => { ctrl2.markAcked(BINDING.bindingId, BINDING.generation, through); },
+    });
+    await reader2.drain();
+    expect(hostTurns.created).toHaveLength(2);
+    expect(worker.acks).toEqual([1, 2]);
+    expect(worker.remaining().map(h => h.seq)).toEqual([3, 4]);
+
+    // Now turn-1 settles -> recover() commits Watch A seq 3 (turn-3) -> ackThrough flushes through 4!
+    openTurns.delete('turn-1');
+    expect(await ctrl2.recover()).toBe(1);
+    expect(hostTurns.created).toHaveLength(3);
+    const through = ctrl2.contiguousAckThrough(BINDING.bindingId, BINDING.generation);
+    expect(through).toBe(4);
+    await reader2.ackThrough(through);
+    expect(worker.acks).toEqual([1, 2, 4]);
+    expect(worker.remaining()).toEqual([]);
+    expect(store2.hits().every(h => h.turnCommitted && h.ackedAt !== undefined)).toBe(true);
+    store2.close();
+  });
+
+  it('revalidates unattempted held hit groups before admission (removed/paused/superseded/bot_inactive) while keeping idempotent replay for crash-interrupted groups (F5)', async () => {
+    const dbPath = tempDbPath();
+    const wRemoved = newWatchId('f5-removed');
+    const wPaused = newWatchId('f5-paused');
+    const wSuperseded = newWatchId('f5-superseded');
+    const wInactive = newWatchId('f5-inactive');
+    const wCrashed = newWatchId('f5-crashed');
+
+    const store = new WatchPluginStore(dbPath);
+    for (const [id, botId] of [
+      [wRemoved, 'bot-1'],
+      [wPaused, 'bot-1'],
+      [wSuperseded, 'bot-1'],
+      [wInactive, 'bot-off'],
+      [wCrashed, 'bot-1'],
+    ] as const) {
+      store.applyWatchWrite(botId, { watchId: id, version: 1, config: CONFIG, state: 'active' }, 1);
+    }
+
+    const openTurns = new Set<string>();
+    const activeBots = new Set(['bot-1', 'bot-off']);
+    const hostTurns = makeIdempotentHostTurns();
+    const base = hostTurns.port();
+    const ctrl = createWatchHitController({
+      store,
+      catalog: CATALOG,
+      host: {
+        isBotActive: botId => activeBots.has(botId),
+        isTurnOpen: turnId => openTurns.has(turnId),
+        startBotTurn: async input => {
+          const id = await base.startBotTurn(input);
+          openTurns.add(id);
+          return id;
+        },
+      },
+    });
+
+    // Seed one open Turn per watch (seq 1..4).
+    await ctrl.ingestPage(BINDING.bindingId, [
+      makeHit(wRemoved, 1),
+      makeHit(wPaused, 2),
+      makeHit(wSuperseded, 3),
+      makeHit(wInactive, 4),
+    ]);
+    expect(hostTurns.created).toHaveLength(4);
+
+    // Next hits (seq 5..8) are held locally with attemptStarted = false.
+    await ctrl.ingestPage(BINDING.bindingId, [
+      makeHit(wRemoved, 5),
+      makeHit(wPaused, 6),
+      makeHit(wSuperseded, 7),
+      makeHit(wInactive, 8),
+    ]);
+    expect(hostTurns.created).toHaveLength(4);
+    expect(store.pendingTurnGroups().every(g => g.attemptStarted === false)).toBe(true);
+
+    // Mutate state while seq 5..8 are still held unattempted.
+    store.applyWatchWrite('bot-1', { watchId: wRemoved, version: 1, config: CONFIG, state: 'removed' }, 10);
+    store.applyWatchWrite('bot-1', { watchId: wPaused, version: 1, config: CONFIG, state: 'paused' }, 11);
+    store.applyWatchWrite('bot-1', { watchId: wSuperseded, version: 2, config: { ...CONFIG, title: 'v2' }, state: 'active' }, 12);
+    activeBots.delete('bot-off');
+
+    // Open turns settle -> recover() abandons all 4 stale unattempted groups with ZERO new startBotTurn calls!
+    openTurns.clear();
+    expect(await ctrl.recover()).toBe(0);
+    expect(hostTurns.created).toHaveLength(4);
+    expect(store.pendingTurnGroups()).toEqual([]);
+    expect(store.contiguousCommittedSeq(BINDING.bindingId, 1)).toBe(8);
+    expect(store.hits().filter(h => h.seq >= 5).map(h => [h.seq, h.disposition, h.turnCommitted])).toEqual([
+      [5, 'removed', true],
+      [6, 'paused', true],
+      [7, 'superseded', true],
+      [8, 'bot_inactive', true],
+    ]);
+
+    // Contrast: crash AFTER Host startBotTurn creates turn-5 BEFORE commitTurnGroup (attemptStarted = true).
+    // Even if the watch is paused before restart, recovery replays idempotently to reconcile turn-5!
+    const crashCtrl = createWatchHitController({
+      store,
+      catalog: CATALOG,
+      host: {
+        isBotActive: () => true,
+        startBotTurn: async input => {
+          await base.startBotTurn(input);
+          throw new Error('CRASH_AFTER_ADMISSION');
+        },
+      },
+    });
+    await expect(crashCtrl.ingestPage(BINDING.bindingId, [makeHit(wCrashed, 9)])).rejects.toThrow('CRASH_AFTER_ADMISSION');
+    expect(store.pendingTurnGroups()).toMatchObject([{ watchId: wCrashed, attemptStarted: true }]);
+    store.applyWatchWrite('bot-1', { watchId: wCrashed, version: 1, config: CONFIG, state: 'paused' }, 20);
+
+    expect(await ctrl.recover()).toBe(1);
+    expect(hostTurns.created).toHaveLength(5); // Same turn-5 reconciled, no duplicate created
+    expect(store.hits(wCrashed)[0]).toMatchObject({ seq: 9, disposition: 'turn', turnId: 'turn-5', turnCommitted: true });
+    store.close();
+  });
+
+  it('orders latestHitTurnId by monotonic local commit sequence across disconnect/reconnect with lower seq (F6)', async () => {
+    const dbPath = tempDbPath();
+    const watchId = newWatchId('f6-reconnect');
+    const store = new WatchPluginStore(dbPath);
+    try {
+      store.applyWatchWrite('bot-1', { watchId, version: 1, config: CONFIG, state: 'active' }, 1);
+      const openTurns = new Set<string>();
+      const hostTurns = makeIdempotentHostTurns();
+      const base = hostTurns.port();
+      // Pin clock to the SAME timestamp to prove ordering does not rely on wall clock or seq/generation!
+      const ctrl = createWatchHitController({
+        store,
+        catalog: CATALOG,
+        now: () => 1_700_000_000_000,
+        host: {
+          ...base,
+          startBotTurn: async input => {
+            const id = await base.startBotTurn(input);
+            openTurns.add(id);
+            return id;
+          },
+          isTurnOpen: turnId => openTurns.has(turnId),
+        },
+      });
+
+      // Old binding commits high seq = 50 -> turn-1, which then concludes.
+      await ctrl.ingestPage('binding-old', [makeHit(watchId, 50, { generation: 2 })]);
+      expect(store.latestHitTurnId(watchId)).toBe('turn-1');
+      openTurns.delete('turn-1');
+
+      // Disconnect + reconnect creates a new binding with generation 1, seq = 1 -> turn-2 (STILL OPEN).
+      await ctrl.ingestPage('binding-new', [makeHit(watchId, 1, { generation: 1 })]);
+      expect(store.latestHitTurnId(watchId)).toBe('turn-2');
+
+      // Next hit on the new binding (seq = 2) MUST be held while turn-2 is open (never bypassed by concluded turn-1!).
+      await ctrl.ingestPage('binding-new', [makeHit(watchId, 2, { generation: 1 })]);
+      expect(hostTurns.created).toHaveLength(2);
+      expect(store.pendingTurnGroups().map(g => g.watchId)).toEqual([watchId]);
+      expect(store.contiguousCommittedSeq('binding-new', 1)).toBe(1);
+    } finally {
+      store.close();
+    }
+  });
 });

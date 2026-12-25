@@ -165,6 +165,7 @@
 //   WatchHitControllerOptions -> dist/host/controller.d.ts
 //   WatchHitDisposition -> dist/host/rules.d.ts
 //   WatchHostTurnPort -> dist/host/controller.d.ts
+//   WatchPendingWrite -> dist/host/rules.d.ts
 //   WatchPluginStore -> dist/host/store.d.ts
 //   WatchPullPreview -> dist/host/rules.d.ts
 //   WatchPushPreview -> dist/host/rules.d.ts
@@ -630,7 +631,7 @@ export declare class WatchCustodyError extends Error {
 // ==== @byok-sdk/watch-worker dist/env.d.ts ====
 export declare function watchScriptName(bindingId: string): string;
 // ==== @byok-sdk/watch-worker dist/host.d.ts ====
-export { isWatchAction, newWatchId, validateWatchProposal, WATCH_RUN_DEADLINE_MS, WATCH_TOPOLOGY_UNSUPPORTED, watchBranches, watchContextPack, WatchError, watchHitId, watchPromptGuidance, watchRequest, watchTime, watchTurnKey, watchUsage, type Watch, type WatchCardPreview, type WatchCardWrite, type WatchCheck, type WatchCheckStatus, type WatchConfirmableSpec, type WatchConnection, type WatchContext, type WatchErrorCode, type WatchFacts, type WatchHit, type WatchHitDisposition, type WatchPullPreview, type WatchPushPreview, type WatchSecretState, type WatchState, } from './host/rules.js';
+export { isWatchAction, newWatchId, validateWatchProposal, WATCH_RUN_DEADLINE_MS, WATCH_TOPOLOGY_UNSUPPORTED, watchBranches, watchContextPack, WatchError, watchHitId, watchPromptGuidance, watchRequest, watchTime, watchTurnKey, watchUsage, type Watch, type WatchCardPreview, type WatchCardWrite, type WatchCheck, type WatchCheckStatus, type WatchConfirmableSpec, type WatchConnection, type WatchContext, type WatchErrorCode, type WatchFacts, type WatchHit, type WatchHitDisposition, type WatchPendingWrite, type WatchPullPreview, type WatchPushPreview, type WatchSecretState, type WatchState, } from './host/rules.js';
 export { WATCH_STORE_SCHEMA_VERSION, WatchPluginStore, type PendingWatchTurnGroup, type RecordInboxPageInput, type RecordInboxPageResult, type WatchCursor, } from './host/store.js';
 export { createWatchHitController, type WatchHitController, type WatchHitControllerOptions, type WatchHostTurnPort, } from './host/controller.js';
 // ==== @byok-sdk/watch-worker dist/host/controller.d.ts ====
@@ -646,7 +647,7 @@ export interface WatchHostTurnPort {
     }): Promise<string>;
     isBotActive(botId: string): boolean;
     isTurnOpen?(turnId: string): boolean;
-    classifyPermanentRefusal?(error: unknown): Exclude<WatchHitDisposition, 'pending' | 'turn'> | undefined;
+    classifyPermanentRefusal?(error: unknown): Exclude<WatchHitDisposition, 'pending' | 'awaiting_write' | 'turn'> | undefined;
 }
 export interface WatchHitControllerOptions {
     readonly store: WatchPluginStore;
@@ -655,8 +656,12 @@ export interface WatchHitControllerOptions {
     readonly now?: () => number;
 }
 export interface WatchHitController {
-    ingestPage(bindingId: string, hits: readonly WatchInboxHit[]): Promise<number>;
+    ingestPage(bindingId: string, hits: readonly WatchInboxHit[]): Promise<{
+        readonly added: number;
+        readonly ackThrough: number;
+    }>;
     recover(): Promise<number>;
+    contiguousAckThrough(bindingId: string, generation: number): number;
     markAcked(bindingId: string, generation: number, through: number): number;
 }
 export declare function createWatchHitController(options: WatchHitControllerOptions): WatchHitController;
@@ -686,7 +691,17 @@ export interface Watch {
     readonly state: WatchState;
     readonly createdAt: number;
 }
-export type WatchHitDisposition = 'turn' | 'pending' | 'superseded' | 'removed' | 'paused' | 'unknown_watch' | 'bot_inactive';
+export type WatchHitDisposition = 'turn' | 'pending' | 'awaiting_write' | 'superseded' | 'removed' | 'paused' | 'unknown_watch' | 'bot_inactive';
+export interface WatchPendingWrite {
+    readonly watchId: string;
+    readonly botId: string;
+    readonly action: WatchAction;
+    readonly version: number;
+    readonly config: WatchConfig;
+    readonly targetState: WatchState;
+    readonly cardId?: string;
+    readonly createdAt: number;
+}
 export interface WatchHit extends Omit<WatchInboxHit, 'previous'> {
     readonly id: string;
     readonly bindingId: string;
@@ -845,7 +860,7 @@ export declare function watchContextPack(watches: readonly Watch[], botId: strin
 export declare function watchPromptGuidance(connection: WatchConnection): string;
 // ==== @byok-sdk/watch-worker dist/host/store.d.ts ====
 import type { WatchCatalog, WatchInboxHit } from '../contract.js';
-import { type Watch, type WatchCardPreview, type WatchCardWrite, type WatchCheck, type WatchCheckStatus, type WatchHit, type WatchHitDisposition } from './rules.js';
+import { type Watch, type WatchCardPreview, type WatchCardWrite, type WatchCheck, type WatchCheckStatus, type WatchHit, type WatchHitDisposition, type WatchPendingWrite } from './rules.js';
 export declare const WATCH_STORE_SCHEMA_VERSION = 1;
 export interface WatchCursor {
     readonly bindingId: string;
@@ -857,6 +872,8 @@ export interface PendingWatchTurnGroup {
     readonly turnKey: string;
     readonly watchId: string;
     readonly botId: string;
+    readonly version: number;
+    readonly attemptStarted: boolean;
     readonly turnRequest: string;
     readonly hitIds: readonly string[];
 }
@@ -889,11 +906,18 @@ export declare class WatchPluginStore {
         readonly updatedAt: number;
     }): WatchCheck | undefined;
     deleteWatchCheck(checkId: string): boolean;
+    putPendingWrite(write: WatchPendingWrite): void;
+    pendingWrite(watchId: string): WatchPendingWrite | undefined;
+    pendingWrites(): WatchPendingWrite[];
+    completePendingWrite(watchId: string, input: RecordInboxPageInput): Watch | undefined;
+    clearPendingWrite(watchId: string, input: RecordInboxPageInput): number;
     cursor(bindingId: string): WatchCursor | undefined;
     recordInboxPage(bindingId: string, hits: readonly WatchInboxHit[], input: RecordInboxPageInput): RecordInboxPageResult;
     pendingTurnGroups(): PendingWatchTurnGroup[];
+    markTurnAttemptStarted(turnKey: string): number;
     commitTurnGroup(turnKey: string, turnId: string): number;
-    abandonTurnGroup(turnKey: string, disposition: Exclude<WatchHitDisposition, 'pending' | 'turn'>): number;
+    abandonTurnGroup(turnKey: string, disposition: Exclude<WatchHitDisposition, 'pending' | 'awaiting_write' | 'turn'>): number;
+    contiguousCommittedSeq(bindingId: string, generation: number): number;
     markAcked(bindingId: string, generation: number, through: number, now: number): number;
     hits(watchId?: string): WatchHit[];
     countHitTurns(watchId: string): number;
@@ -923,7 +947,9 @@ export interface WebSocketLike {
 export interface WatchInboxReaderOptions {
     readonly binding: WatchInboxBinding;
     readonly inboxKey: string;
-    commit(hits: readonly WatchInboxHit[]): Promise<void>;
+    commit(hits: readonly WatchInboxHit[]): Promise<void | {
+        readonly ackThrough: number;
+    }>;
     readonly fetch?: typeof fetch;
     readonly openDoorbell?: (url: string, headers: Record<string, string>) => WebSocketLike;
     readonly setTimeout?: (callback: () => void, ms: number) => unknown;
@@ -936,6 +962,7 @@ export interface WatchInboxReader {
     start(): void;
     stop(): Promise<void>;
     drain(): Promise<number>;
+    ackThrough(through: number): Promise<void>;
     status(): Promise<{
         status: WatchStatus;
         connection: WatchConnection;

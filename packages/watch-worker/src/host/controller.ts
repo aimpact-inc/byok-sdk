@@ -47,7 +47,7 @@ export interface WatchHostTurnPort {
    * or suspended between hit persistence and turn submission). When it returns a
    * terminal disposition, the group is abandoned instead of retrying forever.
    */
-  classifyPermanentRefusal?(error: unknown): Exclude<WatchHitDisposition, 'pending' | 'turn'> | undefined;
+  classifyPermanentRefusal?(error: unknown): Exclude<WatchHitDisposition, 'pending' | 'awaiting_write' | 'turn'> | undefined;
 }
 
 export interface WatchHitControllerOptions {
@@ -59,12 +59,15 @@ export interface WatchHitControllerOptions {
 
 export interface WatchHitController {
   /**
-   * Persist one inbox page and deliver all pending turns before resolving.
+   * Persist one inbox page, deliver eligible pending turns, and return `{ added, ackThrough }` where
+   * `ackThrough` is the highest contiguous sequence safe to acknowledge to the Worker (`F1`).
    * Pass directly to `createWatchInboxReader({ commit: hits => controller.ingestPage(bindingId, hits) })`.
    */
-  ingestPage(bindingId: string, hits: readonly WatchInboxHit[]): Promise<number>;
-  /** Drain any uncommitted pending hits left by an interrupted process. Returns turns committed. */
+  ingestPage(bindingId: string, hits: readonly WatchInboxHit[]): Promise<{ readonly added: number; readonly ackThrough: number }>;
+  /** Drain any uncommitted pending hits left by an interrupted process or open-turn hold. Returns turns committed. */
   recover(): Promise<number>;
+  /** Highest contiguous sequence safe to acknowledge to the Worker for `(bindingId, generation)`. */
+  contiguousAckThrough(bindingId: string, generation: number): number;
   /** Stamp `acked_at` on hits confirmed deleted by `POST /v1/inbox/ack`. */
   markAcked(bindingId: string, generation: number, through: number): number;
 }
@@ -86,6 +89,27 @@ export function createWatchHitController(options: WatchHitControllerOptions): Wa
     const busyWatches = new Set<string>();
     for (const group of pending) {
       if (busyWatches.has(group.watchId)) continue;
+      // F5: before the first Host admission attempt, revalidate against current watch_settings & Bot state (ADR-059 D7).
+      // If Host admission was already attempted before a crash (`attemptStarted === true`), preserve idempotent replay
+      // so an already-created Host Turn is reconciled locally rather than silently abandoned.
+      if (!group.attemptStarted) {
+        const watch = store.watch(group.watchId);
+        const stale: Exclude<WatchHitDisposition, 'pending' | 'awaiting_write' | 'turn'> | undefined = !watch
+          ? 'unknown_watch'
+          : watch.state === 'removed'
+            ? 'removed'
+            : group.version !== watch.version
+              ? 'superseded'
+              : watch.state === 'paused'
+                ? 'paused'
+                : !host.isBotActive(watch.botId)
+                  ? 'bot_inactive'
+                  : undefined;
+        if (stale !== undefined) {
+          store.abandonTurnGroup(group.turnKey, stale);
+          continue;
+        }
+      }
       if (host.isTurnOpen) {
         const latestTurnId = store.latestHitTurnId(group.watchId);
         if (latestTurnId !== undefined && host.isTurnOpen(latestTurnId)) {
@@ -93,6 +117,7 @@ export function createWatchHitController(options: WatchHitControllerOptions): Wa
           continue;
         }
       }
+      store.markTurnAttemptStarted(group.turnKey);
       let turnId: string;
       try {
         turnId = await host.startBotTurn({
@@ -125,11 +150,19 @@ export function createWatchHitController(options: WatchHitControllerOptions): Wa
           now: now(),
         });
         await drainPendingInternal();
-        return added;
+        const generation = hits[0]?.generation;
+        const pageLastSeq = hits.length > 0 ? hits[hits.length - 1]!.seq : 0;
+        const ackThrough = generation === undefined
+          ? 0
+          : Math.min(store.contiguousCommittedSeq(bindingId, generation), pageLastSeq);
+        return { added, ackThrough };
       });
     },
     recover() {
       return serial(() => drainPendingInternal());
+    },
+    contiguousAckThrough(bindingId, generation) {
+      return store.contiguousCommittedSeq(bindingId, generation);
     },
     markAcked(bindingId, generation, through) {
       return store.markAcked(bindingId, generation, through, now());

@@ -33,6 +33,7 @@ export {
   type WatchFacts,
   type WatchHit,
   type WatchHitDisposition,
+  type WatchPendingWrite,
   type WatchPullPreview,
   type WatchPushPreview,
   type WatchSecretState,

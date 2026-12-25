@@ -1588,6 +1588,122 @@ describe('WatchService', () => {
     }, new AbortController().signal)).toEqual({ ok: true });
     await watches.close();
   });
+
+  it('persists watch_pending_writes across lost custody receipts (watch_create & watch_update) and restart so hits wait unacked instead of dropping as unknown_watch/superseded (F2)', async () => {
+    const k8 = fakeK8();
+    const doorbellListeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+    const ringDoorbell = (latestSeq: number) => {
+      for (const fn of doorbellListeners.get('message') ?? []) {
+        fn({ data: JSON.stringify({ latestSeq }) });
+      }
+    };
+    const realFetch = world.fetch;
+    let dropPutTarget: { watchId: string; version: number; seq: number } | undefined;
+    let refusePutTarget: string | undefined;
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const url = new URL(String(input));
+      if (refusePutTarget && init?.method === 'PUT' && url.pathname === `/v1/watches/${refusePutTarget}`) {
+        refusePutTarget = undefined;
+        return new Response(JSON.stringify({ error: 'bad_request', message: 'invalid watch config' }), {
+          status: 400, headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (dropPutTarget && init?.method === 'PUT' && url.pathname === `/v1/watches/${dropPutTarget.watchId}`) {
+        const target = dropPutTarget;
+        dropPutTarget = undefined;
+        // Worker applies PUT and immediately fires a hit, then the HTTP response is lost before reaching Host!
+        await realFetch(input, init);
+        world.hit(target.seq, target.watchId, target.version);
+        throw new TypeError('socket hang up');
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const makeSvc = async () => {
+      const store = watchBindingStore(watchBindingFile(root));
+      return WatchService.create({
+        store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+        changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+        openDoorbell: () => ({
+          addEventListener: (type, listener) => {
+            const list = doorbellListeners.get(type) ?? [];
+            list.push(listener as (event: { data?: unknown }) => void);
+            doorbellListeners.set(type, list);
+          },
+          close: () => { doorbellListeners.clear(); },
+        }),
+      });
+    };
+
+    const watches1 = await makeSvc();
+    await watches1.bind(k8);
+    await watches1.connect(ACCOUNT);
+
+    const settled = new Map<string, unknown>();
+    const start1 = watches1.connector({
+      owner: () => ({ botId: 'b', turnId: 't' }),
+      settle: async (id, outcome) => { settled.set(id, outcome); },
+    });
+
+    // 1. Definite Worker refusal clears watch_pending_writes immediately (no stuck awaiting_write).
+    const refusedId = newWatchId('f2-refused');
+    refusePutTarget = refusedId;
+    expect(start1({ id: 'f2-refused', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    await vi.waitFor(() => expect(settled.has('f2-refused')).toBe(true));
+    expect(watches1.watchStore.pendingWrite(refusedId)).toBeUndefined();
+
+    // 2. Lost watch_create receipt: Worker applied watch + hit seq 1 arrives while receipt is missing.
+    const createdId = newWatchId('f2-create');
+    dropPutTarget = { watchId: createdId, version: 1, seq: 1 };
+    expect(start1({ id: 'f2-create', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    await vi.waitFor(() => expect(settled.has('f2-create')).toBe(true));
+    expect(settled.get('f2-create')).toMatchObject({ error: expect.stringContaining('worker_unreachable') });
+    expect(watches1.watchStore.pendingWrite(createdId)).toMatchObject({ watchId: createdId, version: 1, targetState: 'active' });
+    expect(watches1.watchStore.watch(createdId)).toBeUndefined();
+
+    // Ring doorbell -> reader fetches seq 1 -> stored as 'awaiting_write' (turnCommitted=false), NOT acked on Worker!
+    ringDoorbell(1);
+    await vi.waitFor(() => expect(watches1.watchStore.hits(createdId)).toHaveLength(1));
+    expect(watches1.watchStore.hits(createdId)[0]).toMatchObject({ seq: 1, disposition: 'awaiting_write', turnCommitted: false });
+    expect(world.events).not.toContain('ack 1');
+    expect(k8.turns).toHaveLength(0);
+
+    // Full restart: prepare() + bind() probes /v1/status -> reconciles pendingWrite -> commits watch_settings + delivers Turn + acks Worker!
+    await watches1.close();
+    const watches2 = await makeSvc();
+    await watches2.prepare({ enabledBots: () => ['b'] });
+    await watches2.bind(k8);
+    await vi.waitFor(() => expect(world.events).toContain('ack 1'));
+    expect(watches2.watchStore.pendingWrite(createdId)).toBeUndefined();
+    expect(watches2.watchStore.watch(createdId)).toMatchObject({ id: createdId, version: 1, state: 'active' });
+    expect(k8.turns).toHaveLength(1);
+    expect(watches2.watchStore.hits(createdId)[0]).toMatchObject({ seq: 1, disposition: 'turn', turnCommitted: true });
+
+    // 3. Lost watch_update receipt (v1 -> v2): Worker applies v2 + fires v2 hit seq 2.
+    const start2 = watches2.connector({
+      owner: () => ({ botId: 'b', turnId: 't2' }),
+      settle: async (id, outcome) => { settled.set(id, outcome); },
+    });
+    const updatedConfig: WatchConfig = { ...CONFIG, title: 'EUR/USD above 1.25', condition: { op: 'gt', value: 1.25 } };
+    dropPutTarget = { watchId: createdId, version: 2, seq: 2 };
+    expect(start2({ id: 'f2-update', action: 'watch_update', draft: { watchId: createdId, config: updatedConfig } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    await vi.waitFor(() => expect(settled.has('f2-update')).toBe(true));
+    expect(watches2.watchStore.pendingWrite(createdId)).toMatchObject({ watchId: createdId, version: 2, targetState: 'active' });
+
+    ringDoorbell(2);
+    await vi.waitFor(() => expect(watches2.watchStore.hits(createdId)).toHaveLength(2));
+    expect(watches2.watchStore.hits(createdId)[1]).toMatchObject({ seq: 2, version: 2, disposition: 'awaiting_write', turnCommitted: false });
+    expect(world.events).not.toContain('ack 2');
+    expect(k8.turns).toHaveLength(1);
+
+    // Refresh probes /v1/status -> reconciles v2 -> promotes seq 2 -> delivers Turn #2 -> acks Worker!
+    await watches2.refresh();
+    await vi.waitFor(() => expect(world.events).toContain('ack 2'));
+    expect(watches2.watchStore.watch(createdId)).toMatchObject({ id: createdId, version: 2, state: 'active' });
+    expect(k8.turns).toHaveLength(2);
+    expect(watches2.watchStore.hits(createdId)[1]).toMatchObject({ seq: 2, version: 2, disposition: 'turn', turnCommitted: true });
+    await watches2.close();
+  });
 });
 
 const runFileAsync = promisify(execFile);

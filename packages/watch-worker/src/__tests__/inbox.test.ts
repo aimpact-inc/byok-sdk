@@ -347,4 +347,59 @@ describe('doorbell', () => {
     timers.at(-1)!.run();
     expect(sockets).toHaveLength(12);
   });
+
+  it('caps Worker ack at commit() ackThrough, advances pagination past held hits, and flushes deferred ack via ackThrough() with retry on failure (F1)', async () => {
+    const worker = fakeWorker({ hits: [hit(1), hit(2), hit(3)] });
+    const ackedByCallback: number[] = [];
+    const seenPages: number[][] = [];
+    const sockets: FakeSocket[] = [];
+    const timers: { ms: number; run: () => void; cancelled: boolean }[] = [];
+    const reader = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey: KEY,
+      fetch: worker.fetch,
+      commit: async (hits) => {
+        seenPages.push(hits.map((h) => h.seq));
+        // Seq 1 committed, seq 2 held, seq 3 committed -> contiguous ackThrough is 1.
+        return { ackThrough: 1 };
+      },
+      onAck: (through) => { ackedByCallback.push(through); },
+      onError: () => {},
+      openDoorbell: (url, headers) => { const s = new FakeSocket(url, headers); sockets.push(s); return s; },
+      setTimeout: (run, ms) => { const t = { ms, run, cancelled: false }; timers.push(t); return t; },
+      clearTimeout: (handle) => { (handle as { cancelled: boolean }).cancelled = true; },
+    });
+
+    reader.start();
+    await tick();
+    expect(seenPages).toEqual([[1, 2, 3]]);
+    expect(worker.log.filter((l) => l.startsWith('ack '))).toEqual(['ack 1']);
+    expect(ackedByCallback).toEqual([1]);
+    expect(worker.pending()).toBe(2); // seq 2 and seq 3 remain durably on the Worker!
+
+    // Deferred ackThrough(3) fails transiently once -> schedules retry timer -> succeeds on retry.
+    let failOnce = true;
+    worker.onAck(() => (failOnce ? (failOnce = false, json(503, { error: 'not_configured', message: 'down' })) : undefined));
+    await reader.ackThrough(3);
+    expect(worker.pending()).toBe(2);
+    expect(timers.map((t) => t.ms)).toEqual([1_000]);
+    timers[0]!.run();
+    await tick();
+    expect(worker.pending()).toBe(0);
+    expect(ackedByCallback).toEqual([1, 3]);
+    await reader.stop();
+  });
+
+  it('sends zero ack requests when commit() returns ackThrough: 0 (F1)', async () => {
+    const worker = fakeWorker({ hits: [hit(1)] });
+    const reader = createWatchInboxReader({
+      binding: BINDING,
+      inboxKey: KEY,
+      fetch: worker.fetch,
+      commit: async () => ({ ackThrough: 0 }),
+    });
+    expect(await reader.drain()).toBe(1);
+    expect(worker.log.filter((l) => l.startsWith('ack '))).toEqual([]);
+    expect(worker.pending()).toBe(1);
+  });
 });

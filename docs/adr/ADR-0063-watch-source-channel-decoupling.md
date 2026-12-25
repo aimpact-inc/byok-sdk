@@ -36,7 +36,7 @@ ADR-059 落地了 v1 数值型监察（`do_alarm_pull` 单路径），其前提�
    - `WatchHub`（`packages/watch-worker/src/worker/hub.ts`）的 DO SQLite 仅有 `watches`、`inbox`、`meta` 三张表（`:75-80`，行上限 `WATCH_HUB_ROWS_MAX = 256` 见 `:30`），没有入站事件去重表；`#runAlarm`（`:158-211`）是目前唯一调用 `stepCondition`（`:191`）、向 `inbox` 写入命中（`:198-199`）并触发门铃 `#ring`（`:210`）的入口；`#put`（`:318-356`）在 `:336-338` 仅做 `WATCH_HUB_ROWS_MAX` 校验（`409 watch_limit`）；`#ack`（`:247-272`）在恢复 `inbox_full` Watch 时扫描 `state = 'active' AND next_check_at IS NULL`（`:258`）并调用 `schedule`（`:519-526`）；`#seal`（`:382-392`）、`#resume`（`:400-409`）与旧代清理 `#current`（`:428-441`，清理 `watches` 见 `:435`）也只覆盖拉取路径。
 4. **必须原样保留的下游不变量与凭据/轮换现状**：
    - `watch-inbox.v1` 线协议（`WATCH_INBOX_PROTOCOL = 1`，`packages/protocol/src/watch.ts:30`；`WATCH_ROUTES` `:778-790`；`WatchInboxHit` `:802-812`；`parseWatchInboxPage` `:930-947`；`parseWatchStatus` `:984-996`）与 Host 出站拉取读者（`WatchInboxReader` `packages/watch-worker/src/inbox.ts:93-103`，`createWatchInboxReader` `:117-293`，先提交后 ack 见 `:162-165`）已锁定桌面端零入站端口（`docs/spec.md:36-58` 写明 `listenLoopback` 不是认证）。
-   - 命中唯一入口是 K8 `recordWatchHits`（`packages/bot-collaboration/src/host.ts:607-615` → `packages/bot-collaboration/src/rules/watches.ts:319-341`），按 `(bindingId, generation, seq)` 计算 `watchHitId`（`watches.ts:104,332`）去重；`watchRequest`（`:292-305`）只拼入已确认配置、目录标签/单位与有限数字/时间戳；`outcomeSchema`（`packages/bot-collaboration/src/rules/schema.ts:316,337`）把 `turn.source === 'watch'` 锁定为只能回复、`ask_user` 与 `status_note`。
+   - 命中唯一入口原为 K8 `recordWatchHits`（`packages/bot-collaboration/src/host.ts:607-615` → `packages/bot-collaboration/src/rules/watches.ts:319-341`，#3525 已整体迁至 `@byok-sdk/watch-worker/host` 的 `createWatchHitController` 与 `watch.sqlite`，按 `(bindingId, generation, seq)` 计算 `watchHitId` 去重并经通用 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot', coalesce: false })` 送入 `main`）；`watchRequest` 只拼入已确认配置、目录标签/单位与有限数字/时间戳。
    - 凭据隔离由 `byok-cloudflare-custody` 保证：`putWatchSecret`（`packages/watch-worker/src/custody.ts:293-304`）直接把非 `BYOK_WATCH_` 前缀的源密钥写入 Worker（前缀校验由 `isWatchSecretName` 统一强制，`packages/protocol/src/watch.ts:54-59`），Host 内存与模型永不接触任何源密钥。但当前代码在密钥轮换上存在三处硬约束：① `checkedConfig`（`packages/bot-collaboration/src/rules/watches.ts:134-141`，`:137-139`）与 `analyzeWatchUpgradeImpact`（`packages/protocol/src/watch.ts:657-664`）要求 `source.secrets` 中的**每一个**密钥均已写入 Worker，若将可选轮换旧槽放进 `source.secrets` 会阻断正常建卡；② `putWatchSecret` 明确拒绝空串（`packages/watch-worker/src/custody.ts:301`），且 `cloudflareRequest`（`packages/watch-worker/src/custody/cloudflare-api.ts:32-38`）仅支持 `'GET' | 'PUT' | 'POST'`（`:34`），`watch-worker/custody`、桌面 custody（`examples/desktop-bot-app/src/watch/custody/protocol.ts:41-62`、`role.ts:21-34`）与 Bridge（`examples/desktop-bot-app/src/bridge/domains/watch.ts:13-36`）均尚无删除单条 Worker secret 的操作；③ 模板升级携带 `keep_bindings: ['secret_text']`（`cloudflare-api.ts:108`），旧密钥不会随升级自动清除。
 
 **第一性原理结论**：拉取（`do_alarm_pull`）与签名推送（`signed_vendor_push`）不是两种不同的「监察产品类型」（不是 `numeric` vs `event`），而是**同一种数值时间序列进入用户 Worker 的两种入站传输通道**。只要把「数值载荷与条件契约」和「Worker 入站通道」拆成正交两层，拉与推就能在 `WatchHub` 内部汇聚到完全相同的条件状态机、`inbox` 表和门铃，Host 与 K8 的出站拉取协议保持零改动。
@@ -44,11 +44,11 @@ ADR-059 落地了 v1 数值型监察（`do_alarm_pull` 单路径），其前提�
 ## 2. 决定：正交双层架构
 
 ```
-                  ┌──────────────────────────────────────────────────────────┐
-                  │ Layer 1: WatchSource 数值载荷契约 (@byok-sdk/protocol)    │
-                  │ id, label, unit, tz, params(closed), secrets, channel    │
-                  │ finite value + asOf + 7-op condition + dedupe key rule   │
-                  └───────────────────────────┬──────────────────────────────┘
+                  ┌──────────────────────────────────────────────────────────────────┐
+                  │ Layer 1: WatchSource 数值载荷契约 (@byok-sdk/watch-worker/contract)│
+                  │ id, label, unit, tz, params(closed), secrets, channel            │
+                  │ finite value + asOf + 7-op condition + dedupe key rule           │
+                  └───────────────────────────┬──────────────────────────────────────┘
                                               │
                 ┌─────────────────────────────┴─────────────────────────────┐
                 ▼                                                           ▼
@@ -60,15 +60,16 @@ ADR-059 落地了 v1 数值型监察（`do_alarm_pull` 单路径），其前提�
 └─────────────────┬──────────────────┘                       └─────────────────┬──────────────────┘
                   └───────────────────────────┬────────────────────────────────┘
                                               ▼
-                  ┌──────────────────────────────────────────────────────────┐
-                  │ WatchHub DO: stepCondition() → inbox (seq) → #ring()     │
-                  └───────────────────────────┬──────────────────────────────┘
+                  ┌──────────────────────────────────────────────────────────────────┐
+                  │ WatchHub DO: stepCondition() → inbox (seq) → #ring()             │
+                  └───────────────────────────┬──────────────────────────────────────┘
                                               │ watch-inbox.v1 (unchanged outbound pull)
                                               ▼
-                  ┌──────────────────────────────────────────────────────────┐
-                  │ Host WatchInboxReader → K8 recordWatchHits() → watch Turn│
-                  │ Identity: (bindingId, generation, seq); reply + ask_user │
-                  └──────────────────────────────────────────────────────────┘
+                  ┌──────────────────────────────────────────────────────────────────┐
+                  │ Host WatchInboxReader → @byok-sdk/watch-worker/host              │
+                  │ watch.sqlite + createWatchHitController (contiguous ackThrough)  │
+                  │ → BotCollaboration.input(..., main, authority:'bot', coalesce:false) │
+                  └──────────────────────────────────────────────────────────────────┘
 ```
 
 ### D1. 第一层：`WatchSource` 数值载荷契约（`@byok-sdk/watch-worker/contract` 单一权威，#3525 迁出 `protocol`）
@@ -239,7 +240,7 @@ export type WatchSourceBinding =
 
 - **统一收件箱行**：拉取与推送命中写入完全相同的 `inbox (seq, watch_id, version, checked_at, as_of, value, previous)` 表（`packages/watch-worker/src/worker/hub.ts:77`），不新增通道专用列，不把供应商原始字段带入收件箱。推送命中的 `checked_at` 记录 Worker 接收并评估该推送的 epoch ms，`as_of` 记录已验签的数据时间。
 - **`watch-inbox.v1` 线协议零改动**：`WATCH_INBOX_PROTOCOL = 1`（`packages/protocol/src/watch.ts:30`）、`GET /v1/inbox`、`POST /v1/inbox/ack`、`GET /v1/status`（`nextCheckAt` 已允许 `null`，`:834,976`）、`GET /v1/doorbell` 以及换代接口 `POST /v1/generation/seal`、`/v1/generation/resume` 的请求/响应形状与 `parseWatch*` 校验器（`packages/protocol/src/watch.ts:930-996`）**逐字节不变**。推送评估计入 `status.usage.checks`，其 DO 行写计入 `status.usage.rowWrites`，`status.usage.alarms` 保持仅计 DO alarm（见 O5）。
-- **Host 出站拉取零改动，命中确认改由插件独立承担（#3525）**：`WatchInboxReader`（`packages/watch-worker/src/inbox.ts`）继续纯出站读取 `/v1/inbox` 与 WebSocket 门铃，桌面 Host **不开任何入站端口、不启用 Tunnel**（守住 `docs/spec.md:36-58`）；`@byok-sdk/watch-worker/host` 的 `WatchPluginStore` 与 `createWatchHitController` 承接按 `(bindingId, generation, seq)` 去重、冻结 `(turn_key, turn_request)` 先落盘再调通用 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot' })` 提交、提交确认后再 ack 的崩溃安全协议。
+- **Host 出站拉取零改动，命中确认改由插件独立承担（#3525）**：`WatchInboxReader`（`packages/watch-worker/src/inbox.ts`）继续纯出站读取 `/v1/inbox` 与 WebSocket 门铃，桌面 Host **不开任何入站端口、不启用 Tunnel**（守住 `docs/spec.md:36-58`）；`@byok-sdk/watch-worker/host` 的 `WatchPluginStore`（`watch.sqlite`）与 `createWatchHitController` 承接按 `(bindingId, generation, seq)` 去重、冻结 `(turn_key, turn_request)` 先落盘再调通用 `BotCollaboration.input(..., { threadId: mainThreadId(botId), authority: 'bot', coalesce: false })` 提交、提交确认后再按连续水位 `ackThrough` ack 的崩溃安全协议。
 
 - **新代恢复完成信号**：新代封存期间接受 `PUT /v1/watches/:id`。Host 在所有未移除的 Watch 恢复后调用现有 `POST /v1/generation/resume { generation }`；账本为空时也要调用。恢复失败时，在同一代重试剩余的写入；收到 resume 回执后才清除恢复记录。
 
@@ -250,7 +251,7 @@ export type WatchSourceBinding =
    - `watchRequest` 只渲染 Owner 确认过的 `watch.config`（`title`、`condition`、`params`）、模板目录静态元数据（`label`、`unit`、`tz`）与有限数值/时间戳（`value`、`previous`、`asOf`、`checkedAt`）。
    - Slack、GitHub、邮件等 IM / 协作平台推送继续永久排除在外，由 Host IM 适配器（`docs/host-im-adapter.md`）作为唯一入口。
 2. **命中 Turn 能力锁定（#3525 修订：送入主线程 `main`）**：
-   - 拉取与推送命中统一经插件 `createWatchHitController` 调通用 `BotCollaboration.input(turn_key, turn_request, { threadId: mainThreadId(botId), authority: 'bot' })` 送入 Bot 主线程 `main`，不再设置核心 `turn.source === 'watch'` 分支。主线程以 `authority: 'bot'` 决定回复、`ask_user` 或 `open_thread`。
+   - 拉取与推送命中统一经插件 `createWatchHitController` 调通用 `BotCollaboration.input(turn_key, turn_request, { threadId: mainThreadId(botId), authority: 'bot', coalesce: false })` 送入 Bot 主线程 `main`，不再设置核心 `turn.source === 'watch'` 分支。主线程以 `authority: 'bot'` 决定回复、`ask_user` 或 `open_thread`。
    - **保护的不变量**：外部推送数值永不能在 owner 未确认时直接驱动外部写操作或团队管理动作。命中 Turn 及其开出的线程为 `authority: 'bot'`，排在 owner 输入之后，线程内的外部写操作按 ADR-058 D1 的按工具权限触发 `ask` 确认卡。
 3. **失败关闭矩阵、Cloudflare 免费档预算边界与公网刷量残余风险**：
    - 缺失必填密钥、验签失败、全局公钥收件方绑定不匹配（`401 recipient_mismatch`）、无签名/静态令牌请求、时间戳越界、未知 `sourceId`、对拉取源发推送、正文超 `maxBytes`、非 JSON、参数越界、非有限数字、缺失必填 `vendorEventId`、旧代已封存、或 `push_dedupe` 满额，全部**失败关闭**，不写状态、不产命中、不发门铃。
@@ -271,7 +272,7 @@ export type WatchSourceBinding =
 ### D5. 原则核对、版本影响与实施切片
 
 - **换代顺序**：封存并读空旧代、部署初始封存的新代、恢复全部 Watch、恢复推送与拉取求值。Host 持久化剩余 Watch ID；空的 `restoring` 表示恢复写入已完成，仍待确认 resume，重启后可以重试此幂等操作。
-- **唯一事实来源**：数值载荷与参数校验仅在 `@byok-sdk/protocol/watch`；条件状态机仅有一份实现；时区仅存顶层 `descriptor.tz`；可管理密钥列表（必填 `descriptor.secrets` + 可选 `previousSecret`）由 `@byok-sdk/protocol/watch` 单一辅助函数派生；推送防重放仅在 `WatchHub` DO `push_dedupe`；扇出上限 `WATCH_PUSH_FANOUT_MAX = 32` 权威在 `PUT /v1/watches/:id` 写入期（K8 `proposeWatch` 镜像前置校验）；命中送达去重仅在 K8 `recordWatchHits` 的 `(bindingId, generation, seq)`；验签密钥仅由 custody 进程经 `cf` 写入与删除。
+- **唯一事实来源（#3525 修订）**：数值载荷与参数校验仅在 `@byok-sdk/watch-worker/contract`；条件状态机仅有一份实现；时区仅存顶层 `descriptor.tz`；可管理密钥列表（必填 `descriptor.secrets` + 可选 `previousSecret`）由 `@byok-sdk/watch-worker/contract` 单一辅助函数派生；推送防重放仅在 `WatchHub` DO `push_dedupe`；扇出上限 `WATCH_PUSH_FANOUT_MAX = 32` 权威在 `PUT /v1/watches/:id` 写入期（插件 `validateWatchProposal` 镜像前置校验）；命中送达去重与崩溃安全确认仅在 `@byok-sdk/watch-worker/host` 的 `watch.sqlite` + `createWatchHitController`（主键 `(bindingId, generation, seq)`）；验签密钥仅由 custody 进程经 `cf` 写入与删除。
 - **合约、线协议与存储版本影响（基于 `main@730c5a1d5`，当前发布 train `0.48.0`，`packages/protocol/package.json:3`）**：
 
   | 合约 / 版本锚点 | `main@730c5a1d5` 现状 | 本 ADR 变更 | 理由 |
@@ -299,9 +300,9 @@ export type WatchSourceBinding =
 | 供应商推送必须先在用户 Worker 边缘完成密码学验签、时间戳窗口校验与（全局公钥的）已签名收件方绑定，再转发至 `WatchHub` DO；禁止跳过验签、禁止无签名/静态令牌、禁止入站拉取远程 JWKS、禁止依赖 URL 保密性、禁止向桌面 Host 开放入站端口 | 未授权互联网流量消耗 0 次 DO 请求/行写与 0 次出站 SSRF 子请求；防止同供应商跨租户重放；桌面端维持零入站端口与 loopback 非认证边界（`docs/spec.md:36-58`） | 下游接入自定义行情或指标供应商时，用 WebCrypto `hmac-sha256` 或 `ed25519`/`ecdsa-p256`（全局公钥在模板静态钉死 `kid` 并强制签入收件方绑定，未绑定在构造/建 Watch 期拒收）实现 `WatchPushChannel` 并注册到 `createWatchWorker`，由 Owner 在供应商后台配置 Worker 的 `https://.../v1/push/<sourceId>` 回调地址；不支持密码学签名的供应商走 `do_alarm_pull` |
 | 供应商验签密钥与收件方绑定密钥只能由 custody 进程经 `cf` 写入或移除，且命名不得以 `BYOK_WATCH_` 开头；必填密钥列在 `descriptor.secrets`，可选 `previousSecret` 槽位独立声明在 `channel.auth`；密钥严禁流入 Host 内存、账本或模型 | Host 或模型受损时无法窃取供应商验签密钥伪造推送，也无法触碰模板系统密钥（ADR-058 D5）；`checkedConfig` 不会因未配置可选轮换旧槽而误拦正常建卡 | 下游在 `descriptor.secrets` 声明必填密钥名、在 `channel.auth.previousSecret` 声明可选轮换槽，由 Settings 页面的 custody 表单收集并下发；密钥轮换结束后调用 `deleteWatchSecret` 清除 `previousSecret` |
 | 推送去重必须在 `WatchHub` DO 进入 `stepCondition` 前通过确定性 `dedupeKey` 与有界 `push_dedupe` 表（`expires_at = Math.max(receivedAt, verifiedTs) + replayWindowSec * 1000`）完成，禁止修改 `watch-inbox.v1` 线协议或在 K8 层做推送去重 | 供应商 webhook 重试（含正向时钟偏斜下的重放）不会污染 `sustain`/`previous`/`cooldown` 状态机，且 `watch-inbox.v1` 与 Host `WatchInboxReader` 零破坏 | 下游在 `WatchPushChannel` 中为稳定事件 ID 供应商声明 `vendor_event_id` 并提取签过名的事件 ID；无稳定 ID 时声明 `canonical_payload_hash` 使用规范数值元组哈希 |
-| 同一 `(sourceId, params)` 的推送扇出上限 `WATCH_PUSH_FANOUT_MAX = 32` 必须在 `PUT /v1/watches/:id` 写入期以 `409 watch_push_fanout_limit` 强校验，禁止在推送求值期静默截断 | 单次推送恒在 10 ms CPU 与 ≤ 130 行写内评估全部匹配 Watch，且绝不静默漏报第 33 条 Watch | 下游在建卡期（K8 `proposeWatch`）与写入期（Worker `#put`）统一向上限对齐，超限时向 Owner 明确报错而非静默丢弃 |
+| 同一 `(sourceId, params)` 的推送扇出上限 `WATCH_PUSH_FANOUT_MAX = 32` 必须在 `PUT /v1/watches/:id` 写入期以 `409 watch_push_fanout_limit` 强校验，禁止在推送求值期静默截断 | 单次推送恒在 10 ms CPU 与 ≤ 130 行写内评估全部匹配 Watch，且绝不静默漏报第 33 条 Watch | 下游在建卡期（插件 `validateWatchProposal`）与写入期（Worker `#put`）统一向上限对齐，超限时向 Owner 明确报错而非静默丢弃 |
 | `WatchHub` 在封存或等待恢复时必须以 `503 generation_sealed` 拒收推送且不写 `push_dedupe`/`inbox` | 旧代 `latestSeq` 严格冻结，新代恢复全量 Watch 后才接受事件（ADR-059 D5） | Host 写回全部 Watch 后调用 `resumeWatchGeneration`；供应商按 webhook 5xx 重试策略重投，下游测试覆盖封存、新代恢复和重试送达 |
-| 推送 Watch 仍必须通过 `stepCondition`、`cooldown >= 15m` 与 `WATCH_INBOX_PER_WATCH = 16`，命中 Turn 仅限回复与 `ask_user` | 每 Bot 模型调用速率与 DO 收件箱存储始终有界，外部推送无法直接触发效应动作（ADR-059 D7、D8） | 需要单次推送即提醒的下游把 `sustain` 设为 `1` 并设定适当阈值与 `cooldown`；命中后若需执行外部操作，由 Bot 通过 `ask_user` 请 Owner 确认后在 owner Turn 中执行 |
+| 推送 Watch 仍必须通过 `stepCondition`、`cooldown >= 15m` 与 `WATCH_INBOX_PER_WATCH = 16`，命中 Turn 经通用 `authority: 'bot'`（`coalesce: false`）送入主线程 `main` | 每 Bot 模型调用速率与 DO 收件箱存储始终有界，外部推送无法直接触发效应动作（ADR-059 D7、D8） | 需要单次推送即提醒的下游把 `sustain` 设为 `1` 并设定适当阈值与 `cooldown`；命中后可由 `main` 回复、`ask_user` 或 `open_thread` 展开分析，任何外部写操作受 ADR-058 确认卡约束 |
 | 不得为兼容 v1 而在 `WatchSourceDescriptor` 或 `WatchConfig` 保留顶层可选 `cadence`/`every`/`window` 或新增 `kind` 字段 | 单一配置权威，杜绝「推送 Watch 带无效轮询周期」或「拉取源缺日历」的非法混合状态 | 下游模板升级时一次性把 `jsonNumberSource(desc, spec)` 迁移为 `do_alarm_pull` 通道绑定，并随新 `templateDigest` 走标准封存切代 |
 
 ## 4. 否决的备选方案

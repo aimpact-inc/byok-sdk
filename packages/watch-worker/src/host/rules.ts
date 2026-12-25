@@ -62,11 +62,24 @@ export interface Watch {
 export type WatchHitDisposition =
   | 'turn'
   | 'pending'
+  | 'awaiting_write'
   | 'superseded'
   | 'removed'
   | 'paused'
   | 'unknown_watch'
   | 'bot_inactive';
+
+/** Intended watch mutation persisted BEFORE calling custody so lost receipts never misclassify hits (`F2`). */
+export interface WatchPendingWrite {
+  readonly watchId: string;
+  readonly botId: string;
+  readonly action: WatchAction;
+  readonly version: number;
+  readonly config: WatchConfig;
+  readonly targetState: WatchState;
+  readonly cardId?: string;
+  readonly createdAt: number;
+}
 
 /** One hit persisted in the plugin's `watch_hits` table. Identity: `(bindingId, generation, seq)`. */
 export interface WatchHit extends Omit<WatchInboxHit, 'previous'> {

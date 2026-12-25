@@ -32,6 +32,7 @@ import {
   type WatchCheckStatus,
   type WatchHit,
   type WatchHitDisposition,
+  type WatchPendingWrite,
   type WatchState,
 } from './rules.js';
 
@@ -79,6 +80,17 @@ CREATE TABLE IF NOT EXISTS watch_cursors (
   updated_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS watch_pending_writes (
+  watch_id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  action TEXT NOT NULL CHECK (action IN ('watch_create', 'watch_update', 'watch_pause', 'watch_resume', 'watch_remove')),
+  version INTEGER NOT NULL CHECK (version >= 1),
+  config_json TEXT NOT NULL,
+  target_state TEXT NOT NULL CHECK (target_state IN ('active', 'paused', 'removed')),
+  card_id TEXT,
+  created_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS watch_hits (
   hit_id TEXT PRIMARY KEY,
   binding_id TEXT NOT NULL,
@@ -91,11 +103,13 @@ CREATE TABLE IF NOT EXISTS watch_hits (
   as_of INTEGER NOT NULL,
   value REAL NOT NULL,
   previous REAL,
-  disposition TEXT NOT NULL CHECK (disposition IN ('pending', 'turn', 'superseded', 'removed', 'paused', 'unknown_watch', 'bot_inactive')),
+  disposition TEXT NOT NULL CHECK (disposition IN ('pending', 'awaiting_write', 'turn', 'superseded', 'removed', 'paused', 'unknown_watch', 'bot_inactive')),
   turn_key TEXT,
   turn_request TEXT,
   turn_id TEXT,
+  turn_attempt_started INTEGER NOT NULL DEFAULT 0 CHECK (turn_attempt_started IN (0, 1)),
   turn_committed INTEGER NOT NULL DEFAULT 0 CHECK (turn_committed IN (0, 1)),
+  turn_committed_seq INTEGER,
   acked_at INTEGER,
   created_at INTEGER NOT NULL,
   UNIQUE (binding_id, generation, seq)
@@ -106,6 +120,9 @@ CREATE INDEX IF NOT EXISTS idx_watch_hits_uncommitted
 
 CREATE INDEX IF NOT EXISTS idx_watch_hits_watch
   ON watch_hits (watch_id, turn_committed);
+
+CREATE INDEX IF NOT EXISTS idx_watch_hits_binding_commit
+  ON watch_hits (binding_id, generation, turn_committed, seq);
 `;
 
 export interface WatchCursor {
@@ -120,6 +137,8 @@ export interface PendingWatchTurnGroup {
   readonly turnKey: string;
   readonly watchId: string;
   readonly botId: string;
+  readonly version: number;
+  readonly attemptStarted: boolean;
   readonly turnRequest: string;
   readonly hitIds: readonly string[];
 }
@@ -160,6 +179,17 @@ interface RawCheckRow {
   updated_at: number;
 }
 
+interface RawPendingWriteRow {
+  watch_id: string;
+  bot_id: string;
+  action: WatchAction;
+  version: number;
+  config_json: string;
+  target_state: WatchState;
+  card_id: string | null;
+  created_at: number;
+}
+
 interface RawHitRow {
   hit_id: string;
   binding_id: string;
@@ -176,9 +206,24 @@ interface RawHitRow {
   turn_key: string | null;
   turn_request: string | null;
   turn_id: string | null;
+  turn_attempt_started: number;
   turn_committed: number;
+  turn_committed_seq: number | null;
   acked_at: number | null;
   created_at: number;
+}
+
+function toPendingWrite(row: RawPendingWriteRow): WatchPendingWrite {
+  return {
+    watchId: row.watch_id,
+    botId: row.bot_id,
+    action: row.action,
+    version: row.version,
+    config: JSON.parse(row.config_json) as WatchConfig,
+    targetState: row.target_state,
+    ...(row.card_id === null ? {} : { cardId: row.card_id }),
+    createdAt: row.created_at,
+  };
 }
 
 function toWatch(row: RawWatchRow): Watch {
@@ -317,23 +362,7 @@ export class WatchPluginStore {
     write: Pick<WatchCardWrite, 'watchId' | 'version' | 'config' | 'state'>,
     now: number,
   ): Watch | undefined {
-    return this.#tx(() => {
-      const existing = this.watch(write.watchId);
-      if (!existing) {
-        if (write.state === 'removed') return undefined;
-        this.#db.prepare(
-          'INSERT INTO watch_settings (watch_id, bot_id, version, config_json, state, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-        ).run(write.watchId, botId, write.version, JSON.stringify(write.config), write.state, now);
-        return this.watch(write.watchId);
-      }
-      if (existing.state === 'removed' || write.version < existing.version) return existing;
-      if (write.version === existing.version && write.state === existing.state) return existing;
-      const configJson = write.version > existing.version ? JSON.stringify(write.config) : JSON.stringify(existing.config);
-      this.#db.prepare(
-        'UPDATE watch_settings SET version = ?, config_json = ?, state = ? WHERE watch_id = ?',
-      ).run(write.version, configJson, write.state, write.watchId);
-      return this.watch(write.watchId);
-    });
+    return this.#tx(() => this.#applyWatchWriteRaw(botId, write, now));
   }
 
   // -------------------------------------------------------------------------
@@ -430,6 +459,157 @@ export class WatchPluginStore {
   }
 
   // -------------------------------------------------------------------------
+  // watch_pending_writes (Durable in-flight/uncertain config write tracking)
+  // -------------------------------------------------------------------------
+
+  putPendingWrite(write: WatchPendingWrite): void {
+    this.#tx(() => {
+      this.#db.prepare(`
+        INSERT OR REPLACE INTO watch_pending_writes
+          (watch_id, bot_id, action, version, config_json, target_state, card_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        write.watchId,
+        write.botId,
+        write.action,
+        write.version,
+        JSON.stringify(write.config),
+        write.targetState,
+        write.cardId ?? null,
+        write.createdAt,
+      );
+    });
+  }
+
+  pendingWrite(watchId: string): WatchPendingWrite | undefined {
+    const row = this.#db.prepare('SELECT * FROM watch_pending_writes WHERE watch_id = ?').get(watchId) as RawPendingWriteRow | undefined;
+    return row ? toPendingWrite(row) : undefined;
+  }
+
+  pendingWrites(): WatchPendingWrite[] {
+    const rows = this.#db.prepare('SELECT * FROM watch_pending_writes ORDER BY created_at ASC, watch_id ASC').all() as unknown as RawPendingWriteRow[];
+    return rows.map(toPendingWrite);
+  }
+
+  /**
+   * Atomically commits a confirmed pending write into `watch_settings`, clears `watch_pending_writes`,
+   * and re-classifies any `'awaiting_write'` hits for `watchId` against the newly committed watch row.
+   */
+  completePendingWrite(watchId: string, input: RecordInboxPageInput): Watch | undefined {
+    return this.#tx(() => {
+      const pw = this.pendingWrite(watchId);
+      if (!pw) return undefined;
+      const watch = this.#applyWatchWriteRaw(pw.botId, {
+        watchId: pw.watchId,
+        version: pw.version,
+        config: pw.config,
+        state: pw.targetState,
+      }, input.now);
+      this.#db.prepare('DELETE FROM watch_pending_writes WHERE watch_id = ?').run(watchId);
+      this.#reclassifyAwaitingHits(watchId, input);
+      return watch;
+    });
+  }
+
+  /**
+   * Atomically clears a rejected/unapplied pending write and re-classifies any `'awaiting_write'` hits
+   * for `watchId` against the current `watch_settings` row.
+   */
+  clearPendingWrite(watchId: string, input: RecordInboxPageInput): number {
+    return this.#tx(() => {
+      this.#db.prepare('DELETE FROM watch_pending_writes WHERE watch_id = ?').run(watchId);
+      return this.#reclassifyAwaitingHits(watchId, input);
+    });
+  }
+
+  #applyWatchWriteRaw(botId: string, write: Pick<WatchCardWrite, 'watchId' | 'version' | 'config' | 'state'>, now: number): Watch | undefined {
+    const existing = this.watch(write.watchId);
+    if (!existing) {
+      if (write.state === 'removed') return undefined;
+      this.#db.prepare(
+        'INSERT INTO watch_settings (watch_id, bot_id, version, config_json, state, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(write.watchId, botId, write.version, JSON.stringify(write.config), write.state, now);
+      return this.watch(write.watchId);
+    }
+    if (existing.state === 'removed' || write.version < existing.version) return existing;
+    if (write.version === existing.version && write.state === existing.state) return existing;
+    const configJson = write.version > existing.version ? JSON.stringify(write.config) : JSON.stringify(existing.config);
+    this.#db.prepare(
+      'UPDATE watch_settings SET version = ?, config_json = ?, state = ? WHERE watch_id = ?',
+    ).run(write.version, configJson, write.state, write.watchId);
+    return this.watch(write.watchId);
+  }
+
+  #reclassifyAwaitingHits(watchId: string, input: RecordInboxPageInput): number {
+    const rows = this.#db.prepare(`
+      SELECT *
+        FROM watch_hits
+       WHERE watch_id = ? AND disposition = 'awaiting_write' AND turn_committed = 0
+       ORDER BY binding_id ASC, generation ASC, seq ASC
+    `).all(watchId) as unknown as RawHitRow[];
+    if (rows.length === 0) return 0;
+
+    const watch = this.watch(watchId);
+    const pendingByBinding = new Map<string, RawHitRow[]>();
+    const setTerminal = this.#db.prepare(`
+      UPDATE watch_hits
+         SET bot_id = ?, disposition = ?, turn_committed = 1
+       WHERE hit_id = ? AND turn_committed = 0
+    `);
+    const setPending = this.#db.prepare(`
+      UPDATE watch_hits
+         SET bot_id = ?, disposition = 'pending', turn_key = ?, turn_request = ?, turn_attempt_started = 0, turn_committed = 0
+       WHERE hit_id = ? AND turn_committed = 0
+    `);
+
+    for (const row of rows) {
+      const disposition: WatchHitDisposition = !watch
+        ? 'unknown_watch'
+        : watch.state === 'removed'
+          ? 'removed'
+          : row.version !== watch.version
+            ? 'superseded'
+            : watch.state === 'paused'
+              ? 'paused'
+              : !input.isBotActive(watch.botId)
+                ? 'bot_inactive'
+                : 'pending';
+      if (disposition === 'pending') {
+        const list = pendingByBinding.get(row.binding_id) ?? [];
+        list.push(row);
+        pendingByBinding.set(row.binding_id, list);
+      } else {
+        setTerminal.run(watch?.botId ?? null, disposition, row.hit_id);
+      }
+    }
+
+    if (watch && pendingByBinding.size > 0) {
+      const source = input.catalog.find(entry => entry.id === watch.config.source.id);
+      for (const entries of pendingByBinding.values()) {
+        const turnKey = watchTurnKey(entries[0]!.hit_id);
+        const turnRequest = watchRequest(
+          watch,
+          source,
+          entries.map(row => ({
+            generation: row.generation,
+            seq: row.seq,
+            watchId: row.watch_id,
+            version: row.version,
+            checkedAt: row.checked_at,
+            asOf: row.as_of,
+            value: row.value,
+            previous: row.previous,
+          })),
+        );
+        for (const row of entries) {
+          setPending.run(watch.botId, turnKey, turnRequest, row.hit_id);
+        }
+      }
+    }
+    return rows.length;
+  }
+
+  // -------------------------------------------------------------------------
   // watch_cursors & watch_hits (Crash-safe hit-confirm-once persistence)
   // -------------------------------------------------------------------------
 
@@ -469,18 +649,21 @@ export class WatchPluginStore {
         cursorGen = hit.generation;
         cursorSeq = hit.seq;
         const hitId = watchHitId(bindingId, hit.generation, hit.seq);
+        const pendingWrite = this.pendingWrite(hit.watchId);
         const watch = this.watch(hit.watchId);
-        const disposition: WatchHitDisposition = !watch
-          ? 'unknown_watch'
-          : watch.state === 'removed'
-            ? 'removed'
-            : hit.version !== watch.version
-              ? 'superseded'
-              : watch.state === 'paused'
-                ? 'paused'
-                : !input.isBotActive(watch.botId)
-                  ? 'bot_inactive'
-                  : 'pending';
+        const disposition: WatchHitDisposition = pendingWrite !== undefined
+          ? 'awaiting_write'
+          : !watch
+            ? 'unknown_watch'
+            : watch.state === 'removed'
+              ? 'removed'
+              : hit.version !== watch.version
+                ? 'superseded'
+                : watch.state === 'paused'
+                  ? 'paused'
+                  : !input.isBotActive(watch.botId)
+                    ? 'bot_inactive'
+                    : 'pending';
         unseen.push({ hit, hitId, watch, disposition });
       }
 
@@ -495,8 +678,8 @@ export class WatchPluginStore {
 
       const insertHit = this.#db.prepare(`
         INSERT INTO watch_hits
-          (hit_id, binding_id, generation, seq, watch_id, bot_id, version, checked_at, as_of, value, previous, disposition, turn_key, turn_request, turn_id, turn_committed, acked_at, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+          (hit_id, binding_id, generation, seq, watch_id, bot_id, version, checked_at, as_of, value, previous, disposition, turn_key, turn_request, turn_id, turn_attempt_started, turn_committed, turn_committed_seq, acked_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NULL, NULL, ?)
       `);
 
       // Group pending hits by watchId while preserving ascending (generation, seq) order.
@@ -523,7 +706,7 @@ export class WatchPluginStore {
             null,
             null,
             null,
-            1,
+            entry.disposition === 'awaiting_write' ? 0 : 1,
             input.now,
           );
         }
@@ -558,7 +741,15 @@ export class WatchPluginStore {
             input.now,
           );
         }
-        pendingGroups.push({ turnKey, watchId, botId: watch.botId, turnRequest, hitIds });
+        pendingGroups.push({
+          turnKey,
+          watchId,
+          botId: watch.botId,
+          version: entries[0]!.hit.version,
+          attemptStarted: false,
+          turnRequest,
+          hitIds,
+        });
       }
 
       return { added: unseen.length, pendingGroups };
@@ -568,27 +759,32 @@ export class WatchPluginStore {
   /** Reads all uncommitted pending hit groups (`disposition = 'pending' AND turn_committed = 0`), oldest first. */
   pendingTurnGroups(): PendingWatchTurnGroup[] {
     const rows = this.#db.prepare(`
-      SELECT hit_id, watch_id, bot_id, turn_key, turn_request
+      SELECT hit_id, watch_id, bot_id, version, turn_attempt_started, turn_key, turn_request
         FROM watch_hits
        WHERE disposition = 'pending' AND turn_committed = 0
-       ORDER BY generation ASC, seq ASC
+       ORDER BY created_at ASC, generation ASC, seq ASC
     `).all() as unknown as {
       hit_id: string;
       watch_id: string;
       bot_id: string;
+      version: number;
+      turn_attempt_started: number;
       turn_key: string;
       turn_request: string;
     }[];
 
-    const groups = new Map<string, { watchId: string; botId: string; turnRequest: string; hitIds: string[] }>();
+    const groups = new Map<string, { watchId: string; botId: string; version: number; attemptStarted: boolean; turnRequest: string; hitIds: string[] }>();
     for (const row of rows) {
       const existing = groups.get(row.turn_key);
       if (existing) {
         existing.hitIds.push(row.hit_id);
+        if (row.turn_attempt_started === 1) existing.attemptStarted = true;
       } else {
         groups.set(row.turn_key, {
           watchId: row.watch_id,
           botId: row.bot_id,
+          version: row.version,
+          attemptStarted: row.turn_attempt_started === 1,
           turnRequest: row.turn_request,
           hitIds: [row.hit_id],
         });
@@ -597,20 +793,35 @@ export class WatchPluginStore {
     return [...groups.entries()].map(([turnKey, group]) => ({ turnKey, ...group }));
   }
 
-  /** Step 3: marks a turn group durably committed locally after the Host turn-start API returns `turnId`. */
-  commitTurnGroup(turnKey: string, turnId: string): number {
+  /** Marks that Host Turn admission has been attempted for `turnKey` so crash recovery reconciles idempotently (`F5`). */
+  markTurnAttemptStarted(turnKey: string): number {
     return this.#tx(() => {
       const res = this.#db.prepare(`
         UPDATE watch_hits
-           SET disposition = 'turn', turn_id = ?, turn_committed = 1
-         WHERE turn_key = ? AND turn_committed = 0
-      `).run(turnId, turnKey);
+           SET turn_attempt_started = 1
+         WHERE turn_key = ? AND turn_committed = 0 AND turn_attempt_started = 0
+      `).run(turnKey);
       return Number(res.changes);
     });
   }
 
-  /** Marks an uncommitted group permanently non-deliverable (e.g. Bot archived before turn creation). */
-  abandonTurnGroup(turnKey: string, disposition: Exclude<WatchHitDisposition, 'pending' | 'turn'>): number {
+  /** Step 3: marks a turn group durably committed locally after the Host turn-start API returns `turnId`. */
+  commitTurnGroup(turnKey: string, turnId: string): number {
+    return this.#tx(() => {
+      const nextSeq = (this.#db.prepare(
+        'SELECT COALESCE(MAX(turn_committed_seq), 0) + 1 AS next_seq FROM watch_hits',
+      ).get() as { next_seq: number }).next_seq;
+      const res = this.#db.prepare(`
+        UPDATE watch_hits
+           SET disposition = 'turn', turn_id = ?, turn_attempt_started = 1, turn_committed = 1, turn_committed_seq = ?
+         WHERE turn_key = ? AND turn_committed = 0
+      `).run(turnId, nextSeq, turnKey);
+      return Number(res.changes);
+    });
+  }
+
+  /** Marks an uncommitted group permanently non-deliverable (e.g. Bot archived or watch removed before admission). */
+  abandonTurnGroup(turnKey: string, disposition: Exclude<WatchHitDisposition, 'pending' | 'awaiting_write' | 'turn'>): number {
     return this.#tx(() => {
       const res = this.#db.prepare(`
         UPDATE watch_hits
@@ -619,6 +830,31 @@ export class WatchPluginStore {
       `).run(disposition, turnKey);
       return Number(res.changes);
     });
+  }
+
+  /**
+   * Highest contiguous `seq` for `(bindingId, generation)` whose hits have all been durably committed
+   * (either turned into a Host Turn or resolved to a terminal disposition). Returns `0` when the earliest
+   * uncommitted hit blocks acknowledgment (`F1`, ADR-059 D6).
+   */
+  contiguousCommittedSeq(bindingId: string, generation: number): number {
+    const firstOpen = this.#db.prepare(`
+      SELECT MIN(seq) AS seq
+        FROM watch_hits
+       WHERE binding_id = ? AND generation = ? AND turn_committed = 0
+    `).get(bindingId, generation) as { seq: number | null };
+    const row = (firstOpen.seq === null
+      ? this.#db.prepare(`
+        SELECT MAX(seq) AS seq
+          FROM watch_hits
+         WHERE binding_id = ? AND generation = ? AND turn_committed = 1
+      `).get(bindingId, generation)
+      : this.#db.prepare(`
+        SELECT MAX(seq) AS seq
+          FROM watch_hits
+         WHERE binding_id = ? AND generation = ? AND turn_committed = 1 AND seq < ?
+      `).get(bindingId, generation, firstOpen.seq)) as { seq: number | null };
+    return row.seq ?? 0;
   }
 
   /** Records the Worker ack timestamp on hits `seq <= through` of `(bindingId, generation)`. */
@@ -656,13 +892,13 @@ export class WatchPluginStore {
     return row !== undefined;
   }
 
-  /** Most recent committed hit Turn id for `watchId`, if any (ADR-059 D8 per-watch open-turn bound). */
+  /** Most recent committed hit Turn id for `watchId`, ordered by monotonic local commit sequence (`F6`, ADR-059 D8). */
   latestHitTurnId(watchId: string): string | undefined {
     const row = this.#db.prepare(`
       SELECT turn_id
         FROM watch_hits
        WHERE watch_id = ? AND turn_id IS NOT NULL
-       ORDER BY generation DESC, seq DESC
+       ORDER BY turn_committed_seq DESC, created_at DESC, generation DESC, seq DESC
        LIMIT 1
     `).get(watchId) as { turn_id: string } | undefined;
     return row?.turn_id;

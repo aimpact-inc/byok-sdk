@@ -1,5 +1,4 @@
 import { PROPOSE_RULE_ACTION, type CardStart, type ProposeRuleDraft } from '@byok-sdk/bot-collaboration/host-kit';
-import { WATCH_ACTIONS } from '@byok-sdk/watch-worker/contract';
 import type { Json } from '@byok-sdk/server/execution-core';
 import { z } from 'zod';
 import type { AddStandingRuleParams, RemoveStandingRuleParams } from '../../bridge/domains/rules.ts';
@@ -8,34 +7,35 @@ import { CREATE_BOT_ACTION } from '../conversation/create-bot-guidance.ts';
 import type { CardPort } from '../k8/conversation.ts';
 import { StoreConflictError, type HostStore } from '../store/store.ts';
 import type { StandingRule } from '../store/types.ts';
-import { CLOUDFLARE_PUT_SECRET } from '../watch/service.ts';
 
 const ACTION_MAX_LENGTH = 128;
 
 /**
- * Single authoritative allowlist of actions that may ever be stored or matched as standing auto-confirm rules.
- * Extension actions, wildcards, `remote_setup`, and `propose_rule` are never allowlisted in 0.54 (#3214, #3217).
+ * Core allowlist of built-in actions that may be stored or matched as standing auto-confirm rules without plugins.
+ * Composable plugins (such as the optional watch plugin) register their additional actions via `StandingRulesService`
+ * composition (`F4`). Extension actions, wildcards, `remote_setup`, and `propose_rule` are never allowlisted (#3214, #3217).
  */
 export const STANDING_RULE_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   CREATE_BOT_ACTION,
-  CLOUDFLARE_PUT_SECRET,
-  ...WATCH_ACTIONS,
 ]);
 
-export function isStandingRuleAllowedAction(action: string): boolean {
-  return STANDING_RULE_ALLOWED_ACTIONS.has(action);
+export function isStandingRuleAllowedAction(action: string, extraAllowedActions?: ReadonlySet<string>): boolean {
+  return STANDING_RULE_ALLOWED_ACTIONS.has(action) || (extraAllowedActions?.has(action) ?? false);
 }
 
-const addRuleSchema = z.strictObject({
-  botId: z.string().refine(value => value.trim() !== '').nullable(),
-  action: z.string().min(1).max(ACTION_MAX_LENGTH).refine(
-    value => !/\s/.test(value) && value !== PROPOSE_RULE_ACTION && isStandingRuleAllowedAction(value),
-  ),
-});
 const removeRuleSchema = z.strictObject({ id: z.string().min(1) });
 
-export function addRuleParams(raw: unknown): AddStandingRuleParams {
-  const parsed = addRuleSchema.safeParse(raw);
+export function addRuleParams(
+  raw: unknown,
+  isAllowed: (action: string) => boolean = isStandingRuleAllowedAction,
+): AddStandingRuleParams {
+  const schema = z.strictObject({
+    botId: z.string().refine(value => value.trim() !== '').nullable(),
+    action: z.string().min(1).max(ACTION_MAX_LENGTH).refine(
+      value => !/\s/.test(value) && value !== PROPOSE_RULE_ACTION && isAllowed(value),
+    ),
+  });
+  const parsed = schema.safeParse(raw);
   if (!parsed.success) throw new BridgeError('invalid_params', 'rules.add takes { botId: string | null, action: string }');
   return parsed.data;
 }
@@ -53,10 +53,16 @@ export function removeRuleParams(raw: unknown): RemoveStandingRuleParams {
 export class StandingRulesService {
   readonly #store: HostStore;
   readonly #changed: () => void;
+  readonly #extraAllowedActions: ReadonlySet<string>;
 
-  constructor(store: HostStore, changed: () => void) {
+  constructor(store: HostStore, changed: () => void, extraAllowedActions?: Iterable<string>) {
     this.#store = store;
     this.#changed = changed;
+    this.#extraAllowedActions = extraAllowedActions ? new Set(extraAllowedActions) : new Set();
+  }
+
+  isAllowed(action: string): boolean {
+    return isStandingRuleAllowedAction(action, this.#extraAllowedActions);
   }
 
   list(): StandingRule[] {
@@ -64,7 +70,7 @@ export class StandingRulesService {
   }
 
   add(input: AddStandingRuleParams): StandingRule {
-    if (!isStandingRuleAllowedAction(input.action)) {
+    if (!this.isAllowed(input.action)) {
       throw new BridgeError('invalid_params', `standing_rule_action_not_allowed: Standing rules are not allowed for ${input.action}`);
     }
     let rule: StandingRule;
@@ -86,7 +92,7 @@ export class StandingRulesService {
 
   /** Synchronous lookup called by K8 when staging a `confirmable_action` card. Enforces the unified allowlist fail-closed. */
   match(botId: string, action: string): string | undefined {
-    if (!isStandingRuleAllowedAction(action)) return undefined;
+    if (!this.isAllowed(action)) return undefined;
     return this.#store.matchingStandingRule(botId, action)?.id;
   }
 }
@@ -113,7 +119,7 @@ export function standingRuleConnector(
       const owner = port.owner(card.id);
       if (!owner) return { error: 'bot_archived: Cannot add standing rule for an archived or unknown Bot' };
       const draft = card.draft as unknown as ProposeRuleDraft;
-      if (!isStandingRuleAllowedAction(draft.action)) {
+      if (!deps.rules.isAllowed(draft.action)) {
         return { error: `standing_rule_action_not_allowed: Standing rules are not allowed for ${draft.action}` };
       }
       const rule = deps.rules.add({ botId: owner.botId, action: draft.action });

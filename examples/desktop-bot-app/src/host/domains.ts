@@ -369,7 +369,7 @@ export async function composeDomains(
       providers: new LateProviders(),
       conversationPrepare: new LateConversationPrepare(),
       nextPrompt: new LateNextPrompt(),
-      standingRules: new StandingRulesService(store, host.changed),
+      standingRules: new StandingRulesService(store, host.changed, host.watches?.standingRuleActions()),
     };
     const open = async <M extends MethodTable<M>>(create: (context: HostContext) => Promise<HostDomain<M>>) => {
       const domain = await create(context);

@@ -3594,4 +3594,179 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
       watchStore.close();
     }
   }, 60_000);
+
+  it('fails closed during restart recovery when the Worker templateDigest mismatches (upgrade_needed), refusing both dry-run and confirmed writes (F3)', async () => {
+    const account = '0123456789abcdef0123456789abcdef';
+    const template: WatchTemplate = { bytes: new TextEncoder().encode('export default {};'), compatibilityDate: '2026-11-25' };
+    const digest = await watchTemplateDigest(template.bytes);
+    const mismatchedDigest = 'f'.repeat(64);
+    const cfg = {
+      title: 'EUR/USD above 1.2',
+      source: { id: 'fx-rate', params: { base: 'EUR', quote: 'USD' } },
+      condition: { op: 'gt' as const, value: 1.2 },
+      every: 'release' as const,
+      window: 'source' as const,
+      sustain: 1,
+      cooldown: '1d' as const,
+    };
+    const hex = async (text: string) => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).toString('hex');
+    const jsonResp = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+
+    const secrets = new InMemorySecretStore<string>();
+    const workerWrites: string[] = [];
+    let dryRunCalls = 0;
+    let servedDigest = digest;
+    let bindingId = '';
+    let inboxKeyHash = '';
+    let adminKeyHash = '';
+    const workerFetch: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      const auth = new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '') ?? '';
+      const hashHex = await hex(auth);
+      if (url.pathname.startsWith('/v1/watches/')) {
+        if (hashHex !== adminKeyHash) return jsonResp({ error: 'unauthorized', message: 'no' }, 401);
+        const watchId = url.pathname.split('/').pop()!;
+        workerWrites.push(watchId);
+        return jsonResp({ watchId, version: 1, state: 'active', health: 'ok', lastCheckedAt: 1, nextCheckAt: null, lastValue: 1.2, lastAsOf: 1, lastError: null, pendingHits: 0 });
+      }
+      if (hashHex !== inboxKeyHash) return jsonResp({ error: 'unauthorized', message: 'no' }, 401);
+      if (url.pathname === '/v1/status') {
+        return jsonResp({ inboxProtocol: 1, templateDigest: servedDigest, bindingId, generation: 1, day: '2026-12-04', usage: { checks: 0, rowWrites: 0, alarms: 0 }, watches: [] });
+      }
+      if (url.pathname === '/v1/inbox') {
+        return jsonResp({ inboxProtocol: 1, bindingId, generation: 1, hits: [], latestSeq: 0 });
+      }
+      if (url.pathname === '/v1/dry-run') {
+        dryRunCalls += 1;
+        return jsonResp({ ok: true, value: 1.23, asOf: 1_764_806_400_000, checkedAt: 1_764_850_000_000, satisfied: true, nextCheckAt: null });
+      }
+      return jsonResp({ error: 'not_found', message: 'no' }, 404);
+    };
+    const fakeCfRunner = {
+      connectWorker: async (input: { bindingId: string; scriptName: string; secrets: Record<string, string> }) => {
+        bindingId = input.bindingId;
+        inboxKeyHash = input.secrets.BYOK_WATCH_INBOX_KEY_SHA256!;
+        adminKeyHash = input.secrets.BYOK_WATCH_ADMIN_KEY_SHA256!;
+        return { url: `https://${input.scriptName}.acme.workers.dev` };
+      },
+      upgradeWorker: async () => {},
+      putSecret: async () => {},
+      deleteSecret: async () => {},
+    };
+    const custody = async (request: unknown) => {
+      const checked = parseCloudflareCustodyRequest(JSON.parse(JSON.stringify(request)));
+      return runCloudflareCustody(checked, {
+        secrets: secrets.scope(WATCH_CREDENTIAL_NAMESPACE), template, sourceSecrets: [], cf: fakeCfRunner, fetch: workerFetch,
+      }) as never;
+    };
+    const fakeCfCmd = { command: process.execPath, args: ['-e', 'console.log(JSON.stringify({ authenticated: true, email: "a@b.c", accounts: [] }))'] };
+    const watchAdapter = (watches: WatchService): ConversationWatches => ({
+      connected: () => watches.connected(),
+      confirmable: botId => watches.confirmable(botId),
+      contextSection: botId => watches.contextSection(botId),
+      extraInstruction: botId => watches.guidance(botId),
+      validateDraft: (action, draft, botId, openCards) => watches.validateDraft(action, draft, botId, openCards),
+      needsPrepare: (action, draft) => watches.needsPrepare(action, draft),
+      prepareCard: (card, signal) => watches.prepareCard(card, signal),
+      connector: port => watches.connector(port),
+    });
+
+    // Boot 1: connect matching Worker and seed persisted pull PendingCard + confirmed unstarted watch_create Card.
+    const fx = await open();
+    const watchDb = path.join(fx.root, 'host', 'watch.sqlite');
+    const bindingStore = watchBindingStore(watchBindingFile(fx.root));
+    const watches1 = await WatchService.create({
+      store: bindingStore, dbPath: watchDb, binding: await bindingStore.read(), template, catalog: WATCH_CATALOG,
+      custody, cf: () => fakeCfCmd, changed: () => {}, fetch: workerFetch,
+      openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
+    });
+    await watches1.bind({
+      startBotTurn: ({ botId, key, request, authority }) =>
+        fx.conversation.bot.input(key, request, { threadId: fx.conversation.bot.mainThreadId(botId), authority, coalesce: false }),
+      isBotActive: () => true,
+      mainThreadId: botId => fx.conversation.bot.mainThreadId(botId),
+      enabledBots: () => [WRITER.id],
+      offerChanged: () => fx.conversation.offerChanged(),
+    });
+    await watches1.connect(account);
+    await fx.conversation.saveBot(WRITER);
+
+    const workThread = await fx.conversation.openThread(WRITER.id, 'f3-work', 'Upgrade gate');
+    const seedTurn = await fx.conversation.send('f3-seed', WRITER.id, workThread, 'Seed');
+    await (await running(fx, seedTurn)).finish({}, true, 'Seeded');
+    await ended(fx, seedTurn);
+    fx.conversation.bot.ledger.transaction(s => {
+      const st = stateOf(s.application);
+      (st.pendingCards ??= {})['f3-pending-pull'] = {
+        id: 'f3-pending-pull', turnId: seedTurn, botId: WRITER.id, threadId: workThread, taskId: 'f3-task-1',
+        action: { action: 'watch_create', summary: 'Pull watch on old worker', draft: { config: cfg } as unknown as Json },
+        createdAt: Date.now(),
+      };
+      st.cards['f3-confirmed-unstarted'] = {
+        id: 'f3-confirmed-unstarted', turnId: seedTurn,
+        action: { action: 'watch_create', summary: 'Confirmed watch on old worker', draft: { config: { ...cfg, title: 'Confirmed watch' } } as unknown as Json },
+        state: 'confirmed', expiresAt: Date.now() + 86_400_000,
+      };
+    });
+    await fx.conversation.close();
+    await watches1.close();
+
+    // Boot 2: app upgraded (templateDigest no longer matches Worker's servedDigest!).
+    servedDigest = mismatchedDigest;
+    const watches2 = await WatchService.create({
+      store: bindingStore, dbPath: watchDb, binding: await bindingStore.read(), template, catalog: WATCH_CATALOG,
+      custody, cf: () => fakeCfCmd, changed: () => {}, fetch: workerFetch,
+      openDoorbell: () => ({ addEventListener: () => {}, close: () => {} }),
+    });
+    try {
+      await watches2.prepare({ enabledBots: () => [WRITER.id] });
+      expect(watches2.facts().connection).toBe('upgrade_needed');
+      expect(watches2.connected()).toBe(false);
+
+      fx.conversation = await openConversation(fx, false, { watches: watchAdapter(watches2) });
+
+      // Neither persisted card may touch the mismatched Worker!
+      expect(dryRunCalls).toBe(0);
+      expect(workerWrites).toEqual([]);
+      expect(fx.conversation.bot.snapshot().pendingCards).toBeUndefined();
+      expect(fx.conversation.bot.snapshot().cards['f3-pending-pull']).toBeUndefined();
+      await vi.waitFor(() => expect(fx.conversation.bot.snapshot().cards['f3-confirmed-unstarted']?.conclusion).toBe('failed'));
+      expect(workerWrites).toEqual([]);
+      expect(watches2.watchRows(WRITER.id)).toEqual([]);
+    } finally {
+      await watches2.close();
+    }
+  }, 60_000);
+
+  it('bundles desktop Host conversation, cards, and standing-rules modules cleanly when @byok-sdk/watch-worker is absent (F4)', async () => {
+    const esbuild = await import('esbuild');
+    const hostRoot = path.resolve(import.meta.dirname, '..');
+    const forbiddenImports: string[] = [];
+    const result = await esbuild.build({
+      entryPoints: [
+        path.join(hostRoot, 'k8/conversation.ts'),
+        path.join(hostRoot, 'conversation/service.ts'),
+        path.join(hostRoot, 'conversation/cards.ts'),
+        path.join(hostRoot, 'rules/service.ts'),
+      ],
+      outdir: path.join(os.tmpdir(), 'desktop-no-watch-check'),
+      bundle: true,
+      write: false,
+      platform: 'node',
+      format: 'esm',
+      packages: 'external',
+      plugins: [{
+        name: 'forbid-watch-plugin',
+        setup(build) {
+          build.onResolve({ filter: /watch-worker|(?:^|\/)watch\// }, args => {
+            forbiddenImports.push(`${args.importer} -> ${args.path}`);
+            return { errors: [{ text: `Forbidden watch dependency from core desktop Host: ${args.path}` }] };
+          });
+        },
+      }],
+    });
+    expect(forbiddenImports).toEqual([]);
+    expect(result.errors).toEqual([]);
+    expect(result.outputFiles.length).toBeGreaterThanOrEqual(4);
+  });
 });

@@ -16,7 +16,7 @@ import { isRemoteBridgeCaller, RemoteMethodForbiddenError } from '../connect/cal
 import {
   OWNER_PRINCIPAL, RESERVED_CONFIRMABLE_ACTIONS, validateConfirmableExtensions, type ConfirmableExtension, type Conversation,
 } from '../k8/conversation.ts';
-import { addRuleParams, isStandingRuleAllowedAction, StandingRulesService } from '../rules/service.ts';
+import { addRuleParams, StandingRulesService } from '../rules/service.ts';
 import { INSTALL_PLUGIN_ACTION } from '../plugins/creator-protocol.ts';
 import { pluginInstallSubject } from '../plugins/creator.ts';
 import type { PluginInstallSubject } from './card-types.ts';
@@ -629,13 +629,13 @@ export class ConversationService {
     if ((!isBuiltIn || action === INSTALL_PLUGIN_ACTION) && isRemoteBridgeCaller()) {
       throw new RemoteMethodForbiddenError('desktop');
     }
-    const ruleInput = always ? addRuleParams({ botId, action }) : undefined;
+    const ruleInput = always ? addRuleParams({ botId, action }, candidate => this.#standingRules.isAllowed(candidate)) : undefined;
     if (always && snapshot.team.bots[botId]?.archived) {
       throw new BridgeError('invalid_params', `Bot ${botId} is archived`);
     }
     if (action === PROPOSE_RULE_ACTION && decision === 'confirmed') {
       const proposed = (card.action.draft as unknown as ProposeRuleDraft | undefined)?.action;
-      if (typeof proposed !== 'string' || !isStandingRuleAllowedAction(proposed)) {
+      if (typeof proposed !== 'string' || !this.#standingRules.isAllowed(proposed)) {
         throw new BridgeError('invalid_params', `standing_rule_action_not_allowed: Standing rules are not allowed for ${String(proposed)}`);
       }
     }
