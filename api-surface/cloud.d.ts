@@ -2108,7 +2108,7 @@ export declare function parseRecordedWriteResult(write: 'keyPackagePut', text: s
 }>;
 export declare function parseRecordedWriteResult(write: 'memberKeyRegister', text: string): Extract<E2eeMemberRegisterResult, 'registered' | 'replayed'>;
 // ==== @byok-sdk/cloud dist/errors.d.ts ====
-import type { MailboxStreamCloseCause } from '@byok-sdk/core';
+import { type MailboxStreamCloseCause } from '@byok-sdk/core';
 export declare const CLOUD_ERROR_CODES: {
     readonly activity_history_gap: 'activity_history_gap';
     readonly activity_cursor_invalid: 'activity_cursor_invalid';
@@ -2148,6 +2148,7 @@ export declare const CLOUD_ERROR_CODES: {
     readonly agent_ref_mismatch: 'agent_ref_mismatch';
     readonly agent_task_already_exists: 'agent_task_already_exists';
     readonly task_offer_append_refused: 'task_offer_append_refused';
+    readonly task_offer_receipt_legacy_unsupported: 'task_offer_receipt_legacy_unsupported';
     readonly agent_content_request_mismatch: 'agent_content_request_mismatch';
     readonly agent_message_consumer_missing: 'agent_message_consumer_missing';
     readonly agent_message_sealed_consumer_missing: 'agent_message_sealed_consumer_missing';

@@ -79,8 +79,9 @@ Evidence for each row:
 - **L.** See [revokeDevice](#revokedevice) and [abandonTask](#abandontask). A cancellation marker set before the
   retirement still answers `readTaskResult`, as in rows I to K.
 
-Corrupt evidence throws. `readTaskOffer` throws `coordination_input_invalid` for an unreadable or mismatched offer receipt
-(`packages/cloud/src/cloud.ts:2324-2335`).
+Corrupt evidence throws. `readTaskOffer` throws `coordination_input_invalid` for an unreadable or mismatched offer receipt,
+and throws `task_offer_receipt_legacy_unsupported` for a pre-single-commit offer receipt lacking `delivery: 'atomic'`
+(`packages/cloud/src/api/task-reads.ts`).
 `readTaskResult` throws `terminal_receipt_unreadable` for a body that is not a terminal envelope
 (`packages/cloud/src/terminal-result.ts:111-121`, `packages/cloud/src/terminal-result.ts:195-199`).
 `readDeviceTerminal` throws `terminal_receipt_unreadable` for a wrong taskId or type (`packages/cloud/src/terminal-result.ts:24-28`).
@@ -427,7 +428,7 @@ What the kept rows hold:
 
 | Row | Content | Source |
 | --- | --- | --- |
-| `task-offer:<messageId>` receipt | `{ deviceId, type, payload }`: the full offer payload | `packages/cloud/src/api/enqueue.ts` |
+| `task-offer:<messageId>` receipt | `{ deviceId, type, delivery: 'atomic', payload }`: the full offer payload with atomic provenance | `packages/cloud/src/api/enqueue.ts` |
 | `task:<taskId>:terminal` receipt | The first terminal envelope, with summary, final message, document and usage | `packages/cloud/src/inbound.ts`, `packages/cloud/src/terminal-result.ts` |
 | `agent-message-offer:<deviceId>:<taskId>` receipt | AgentRef, session, message requirement and the Host message context | `packages/cloud/src/cloud.ts:1921-1928` |
 | `agent_message_admission` row | The full publish payload, with the message `body`, in `payload_body` (`NOT NULL`). The payload again in `terminal_body`, with the disposition. | `deploy/sql/0017_agent_message_admission.sql:16-17`, `packages/cloud/src/inbound.ts:262-268`, `packages/cloud/src/inbound.ts:289-296`, `packages/protocol/src/messages.ts:488-499` |

@@ -1549,14 +1549,17 @@ call the same port. Real OS-sleep timing is not measured by the fake-clock test.
 Hosts can pre-persist one execution identity and pass caller taskId with an
 explicit device to ordinary/fresh-Agent dispatch. Concurrent same-id calls are
 excluded within one facade. The kernel readTaskOffer and facade tasks.offer
-validate immutable executable offer receipt and delivered marker; tasks.get
+validate the immutable single-commit executable offer receipt (failing closed on
+pre-single-commit receipts lacking atomic delivery provenance); tasks.get
 already includes canonical terminal results, tasks.cancel invokes kernel cancel.
 A duplicate dispatch remains a conflict and requires exact host-binding readback;
 missing authority is not success. No transport seq, recovered promise, consumer
 ACK or management HTTP endpoint is invented. Hosts separately persist cancellation
-intent and bind host-only message context. A false delivered marker does not
-prove mailbox append never happened. End-to-end consumer/provider recovery and
-Postgres generic receipt retention remain separate boundaries.
+intent and bind host-only message context. Offer acceptance commits attempt,
+receipt, optional sealed blob reference, and mailbox row in one transaction;
+transport or lost-response failures still require authoritative readTaskOffer
+readback. End-to-end consumer/provider recovery and Postgres generic receipt
+retention remain separate boundaries.
 
 This new persistence/API authority belongs to the 0.17.0 MINOR candidate and is
 not part of the published 0.16.0 contract. A version bump is not publication.

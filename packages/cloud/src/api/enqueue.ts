@@ -173,6 +173,7 @@ export function createEnqueuePaths({ root, controlPlane, options }: Dependencies
       body: JSON.stringify({
         deviceId,
         type: proposed.type,
+        delivery: 'atomic',
         payload: proposed.payload,
       }),
     };
@@ -181,7 +182,9 @@ export function createEnqueuePaths({ root, controlPlane, options }: Dependencies
       : { key: `agent-message-offer:${deviceId}:${taskId}`, body: agentMessageOfferBody };
 
     // Single-commit acceptance: attempt row, ciphertext pin, offer receipt(s),
-    // and limited mailbox append commit together or roll back with zero trace.
+    // and limited mailbox append commit or roll back in one transaction.
+    // Transport or lost-response failures leave commit state indeterminate;
+    // TaskOfferAppendRefusedError carries `taskId` for authoritative `readTaskOffer` readback.
     const accepted = await stores.tasks.acceptOffer({
       taskId,
       deviceId,

@@ -1174,7 +1174,11 @@ async function checkOfferBinding(
   if (envelope.type === 'task.claim') {
     const executor = envelope.payload.executor;
     if (!offerAllowsExecutor(target, executor)) return refuse(reason);
-    if (attempt.status === 'offered') {
+    const firstClaim =
+      attempt.ownerDeviceId === undefined &&
+      attempt.cancellation === undefined &&
+      (attempt.status === 'offered' || attempt.status === 'cancel_requested');
+    if (firstClaim) {
       const device = await stores.devices.get(deviceId);
       const harness = device?.harnesses?.find(harness => harness.id === executor.id);
       if (harness === undefined || !harnessSupportsTarget(harness, target)) {

@@ -952,4 +952,130 @@ describe('inbound lifecycle recovery', () => {
       state: 'discarded',
     });
   });
+
+  it('validates first-claim harness inventory for both offered and unowned markerless cancel_requested attempts', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'byok-claim-inventory-'));
+    const path = join(root, 'server.sqlite');
+    const clock = createMutableClock();
+    const crypto = createWebCrypto();
+    const openDb = () => openSqliteByokCloud(path, { clock, crypto });
+    let opened = openDb();
+    try {
+      await opened.core.quota.writeEntitlement(TENANT_A, {
+        version: 1n,
+        hardLimitBytes: 1_000_000_000n,
+        maxObjectBytes: 100_000_000n,
+        maxInlineBytes: 1_000_000n,
+        mailboxLimitBytes: 100_000_000n,
+        retentionPolicyId: 'test',
+      });
+      const deviceId = 'dev-claim-inventory';
+      await opened.stores.devices.register(TENANT_A, {
+        deviceId,
+        productId: 'test-product',
+        deviceName: 'inventory-device',
+        devicePublicKey: 'pk-inventory',
+        proofKeyId: 'proof-inventory',
+        proofKeyEpoch: 1,
+        expectedDeviceDigest: null,
+      });
+      const piHarness = TEST_HARNESSES.find((h) => h.id === 'pi')!;
+      const codexHarness = TEST_HARNESSES.find((h) => h.id === 'codex')!;
+      await opened.stores.devices.recordCapabilities(TENANT_A, {
+        deviceId,
+        harnesses: [piHarness],
+        capabilities: ['agent-home-contract'],
+      });
+
+      const offered = await opened.cloud.enqueueAgentOffer(TENANT_A, deviceId, {
+        taskId: 'task-offered-inv',
+        payload: offerPayload(),
+      });
+      const markerlessCancel = await opened.cloud.enqueueAgentOffer(TENANT_A, deviceId, {
+        taskId: 'task-markerless-cancel-inv',
+        payload: offerPayload(),
+      });
+      const durablyCancelled = await opened.cloud.enqueueAgentOffer(TENANT_A, deviceId, {
+        taskId: 'task-durable-cancel-inv',
+        payload: offerPayload(),
+      });
+      await opened.cloud.cancelTask(TENANT_A, durablyCancelled.taskId, 'host-cancelled');
+
+      // Put `markerlessCancel` into unowned markerless `cancel_requested` (no cancel_requested_at).
+      await opened.close();
+      const direct = new DatabaseSync(path);
+      try {
+        direct
+          .prepare("UPDATE task_attempt SET status = 'cancel_requested', cancellation_requested_at = NULL WHERE tenant_id = ? AND task_id = ?")
+          .run(TENANT_A, markerlessCancel.taskId);
+      } finally {
+        direct.close();
+      }
+      opened = openDb();
+      const stores = tenantStoresFor(devicePrincipal(TENANT_A, deviceId), {
+        core: opened.core,
+        cloud: opened.stores,
+        mailboxWake: opened.mailboxWake,
+      });
+
+      // First claim with unadvertised `claude` fails closed with `claim_harness_unavailable` in BOTH states.
+      await expect(
+        handleInboundEnvelope(
+          stores,
+          deviceId,
+          createEnvelope('task.claim', { deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'claude' } }, { taskId: offered.taskId }),
+        ),
+      ).resolves.toEqual({ outcome: 'rejected', reason: 'claim_harness_unavailable' });
+      expect((await stores.tasks.get(offered.taskId))?.ownerDeviceId).toBeUndefined();
+
+      await expect(
+        handleInboundEnvelope(
+          stores,
+          deviceId,
+          createEnvelope('task.claim', { deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'claude' } }, { taskId: markerlessCancel.taskId }),
+        ),
+      ).resolves.toEqual({ outcome: 'rejected', reason: 'claim_harness_unavailable' });
+      expect((await stores.tasks.get(markerlessCancel.taskId))?.ownerDeviceId).toBeUndefined();
+
+      // First claim with advertised `pi` succeeds on unowned markerless `cancel_requested`.
+      await expect(
+        handleInboundEnvelope(
+          stores,
+          deviceId,
+          createEnvelope('task.claim', { deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: markerlessCancel.taskId }),
+        ),
+      ).resolves.toEqual({ outcome: 'accepted' });
+      expect(await stores.tasks.get(markerlessCancel.taskId)).toMatchObject({
+        status: 'claimed',
+        ownerDeviceId: deviceId,
+        claimedExecutor: { id: 'pi' },
+      });
+
+      // After device removes `pi` from its inventory, replay of the already-claimed
+      // executor still succeeds, and a durably cancelled attempt still refuses with
+      // `attempt_cancelled` rather than `claim_harness_unavailable`.
+      await opened.stores.devices.recordCapabilities(TENANT_A, {
+        deviceId,
+        harnesses: [codexHarness],
+        capabilities: ['agent-home-contract'],
+      });
+      await expect(
+        handleInboundEnvelope(
+          stores,
+          deviceId,
+          createEnvelope('task.claim', { deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'pi' } }, { taskId: markerlessCancel.taskId }),
+        ),
+      ).resolves.toEqual({ outcome: 'accepted' });
+      await expect(
+        handleInboundEnvelope(
+          stores,
+          deviceId,
+          createEnvelope('task.claim', { deviceId, agentRef: TEST_AGENT_REF, executor: { id: 'claude' } }, { taskId: durablyCancelled.taskId }),
+        ),
+      ).resolves.toEqual({ outcome: 'rejected', reason: 'attempt_cancelled' });
+    } finally {
+      await opened.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
