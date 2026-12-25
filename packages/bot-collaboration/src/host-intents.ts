@@ -116,7 +116,7 @@ export function commitOwnerCommand(
       admit: next => admitCommand(state, next),
       publish: (key, value) => project(s, key, value),
       intents: intentRows(s),
-      admitInput: fields => admitUserInput(state, fields, coalesce, now()),
+      admitInput: (fields, options) => admitUserInput(state, fields, coalesce, now(), options),
       contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
       updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models()),
       routes: {
@@ -208,7 +208,19 @@ export function commitBotOutcomeInHost(
         rootBudget: ctx.rootBudget,
       }),
       threadRuntime: threadId => state.threads[threadId] && ctx.schedulerFacts(committed, state.threads[threadId]!),
-      validateDraft: (action, draft, botId) => ctx.connector.validateDraft?.(action, draft, botId),
+      validateDraft: (action, draft, botId) => {
+        if (!ctx.connector.validateDraft) return undefined;
+        const openCards: { readonly id: string; readonly botId: string; readonly action: string; readonly draft: Json }[] = [];
+        for (const card of Object.values(state.cards)) {
+          if (card.state !== 'pending' && !(card.state === 'confirmed' && card.conclusion === undefined)) continue;
+          const ownerBotId = state.turns[card.turnId]?.botId;
+          if (ownerBotId) openCards.push({ id: card.id, botId: ownerBotId, action: card.action.action, draft: card.action.draft });
+        }
+        for (const pending of Object.values(state.pendingCards ?? {})) {
+          openCards.push({ id: pending.id, botId: pending.botId, action: pending.action.action, draft: pending.action.draft });
+        }
+        return ctx.connector.validateDraft(action, draft, botId, openCards);
+      },
       ...(ctx.connector.needsPrepare ? { needsPrepare: (action, draft, botId) => ctx.connector.needsPrepare!(action, draft, botId) } : {}),
       ...(ctx.matchStandingRule ? { matchStandingRule: ctx.matchStandingRule } : {}),
     },

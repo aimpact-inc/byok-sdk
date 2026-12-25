@@ -167,6 +167,7 @@
       "entry:@byok-sdk/watch-worker/contract",
       "entry:@byok-sdk/watch-worker/host",
       "export:@byok-sdk/bot-collaboration/host-kit#PendingCard",
+      "export:@byok-sdk/bot-collaboration/host-kit#admitUserInput",
       "export:@byok-sdk/watch-worker/contract#BOT_WATCH_MAX",
       "export:@byok-sdk/watch-worker/contract#CLOUDFLARE_FREE_TIER",
       "export:@byok-sdk/watch-worker/contract#WATCH_ACTIONS",

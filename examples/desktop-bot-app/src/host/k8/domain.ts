@@ -74,30 +74,35 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   const extensionGuidance = confirmableExtensions
     .map(extension => extension.guidance)
     .filter((guidance): guidance is string => typeof guidance === 'string' && guidance.trim() !== '');
-  // Recompute watch guidance dynamically so connecting/disconnecting/upgrading updates Bot instructions without a restart.
-  const extraGuidanceOf = () => [
-    ...(context.watches ? [context.watches.guidance()] : []),
-    ...extensionGuidance,
-  ];
   // The next-message switch (owner 2026-12-18): read at start, then applied by the settings domain on each change.
   let nextPrompt = false;
   let profiles: Parameters<typeof executionCatalog>[3] = [];
-  const catalogOf = () => {
-    const extraGuidance = extraGuidanceOf();
-    return executionCatalog(
-      brand, deviceId, context.adapters, profiles,
-      context.mcpToolsets.reservedIds.filter(id => id !== PLUGIN_CHECK_TOOLSET_ID && !(EFFECTS_READER_TOOLSET_IDS as readonly string[]).includes(id)),
-      { remoteSetup: context.remoteOnboarding !== undefined, nextPrompt, ...(extraGuidance.length === 0 ? {} : { extraGuidance }) },
-    );
-  };
+  const catalogOf = () => executionCatalog(
+    brand, deviceId, context.adapters, profiles,
+    context.mcpToolsets.reservedIds.filter(id => id !== PLUGIN_CHECK_TOOLSET_ID && !(EFFECTS_READER_TOOLSET_IDS as readonly string[]).includes(id)),
+    { remoteSetup: context.remoteOnboarding !== undefined, nextPrompt, ...(extensionGuidance.length === 0 ? {} : { extraGuidance: extensionGuidance }) },
+  );
   let catalog: ReturnType<typeof executionCatalog>;
   let opened: Conversation | undefined;
+  let liveBot: Conversation['bot'] | undefined;
   let conversation: Conversation;
   let closed = false;
-  let lastWatchGuidance = context.watches?.guidance();
-  let recatalogNow: (() => Promise<void>) | undefined;
   const effects = context.effects;
   const { watches, google, microsoft } = context;
+  const openCardsOf = () => {
+    if (!liveBot) return [];
+    const state = liveBot.snapshot();
+    const list: { readonly id: string; readonly botId: string; readonly action: string; readonly draft: unknown }[] = [];
+    for (const card of Object.values(state.cards)) {
+      if (card.state !== 'pending' && !(card.state === 'confirmed' && card.conclusion === undefined)) continue;
+      const botId = state.turns[card.turnId]?.botId;
+      if (botId) list.push({ id: card.id, botId, action: card.action.action, draft: card.action.draft });
+    }
+    for (const pending of Object.values(state.pendingCards ?? {})) {
+      list.push({ id: pending.id, botId: pending.botId, action: pending.action.action, draft: pending.action.draft });
+    }
+    return list;
+  };
   const toolsets = context.mcpToolsets;
   const skills = context.skills;
   // ADR-043 revised: Bot resource folders stay in the Host store and reach executor reader Turns through K8 `resolveOfferOptions`.
@@ -117,6 +122,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
   const changed = () => {
     context.changed();
     if (topicsLive) topics.scan();
+    watches?.drainPendingHits();
   };
   const eligibility: BotEntryEligibility = {
     supports: (kind, modelId) => catalog.choices.some(c => c.id === modelId && (kind === 'skills' ? c.skills : c.mcpToolsets)),
@@ -136,12 +142,21 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     catalog = catalogOf();
     store.syncDefaultToolsets(toolsets.defaultToolsetIds, toolsets.selectableProductIds);
     store.seedPluginDefaults(context.plugins.entries('enabled'), canTake);
+    // Prepare watch enablement, credential presence, and auth BEFORE Conversation.open / bot.recover()
+    // so persisted pending pull proposals and confirmed unstarted watch cards recover cleanly on restart.
+    await watches?.prepare({
+      enabledBots: () => store.connectorBots('cloudflare'),
+      openCards: openCardsOf,
+    });
     conversation = opened = await Conversation.open({
       server: context.server, turnUsageSink: context.usage?.turnUsageSink, productId: context.daemonConfig.productId, ledgerFile: path.join(hostDir, 'k8.sqlite'), store,
       execution: catalog.execution, models: catalog.models, dreaming: dreamingOption(settings.dreaming),
       runtime: context.runtime,
       resourceFolders: botId => resources.folders(botId),
-      onBotCreated: bot => context.offerOptions.bind(bot.resolveOfferOptions),
+      onBotCreated: bot => {
+        liveBot = bot;
+        context.offerOptions.bind(bot.resolveOfferOptions);
+      },
       changed,
       timeZones: routineTimeZones(),
       draftChoices: botId => {
@@ -206,7 +221,8 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
         connected: () => watches.connected(),
         confirmable: botId => watches.confirmable(botId),
         contextSection: botId => watches.contextSection(botId),
-        validateDraft: (action, draft, botId) => watches.validateDraft(action, draft, botId),
+        extraInstruction: botId => watches.guidance(botId),
+        validateDraft: (action, draft, botId, openCards) => watches.validateDraft(action, draft, botId, openCards),
         needsPrepare: (action, draft) => watches.needsPrepare(action, draft),
         prepareCard: (card, signal) => watches.prepareCard(card, signal),
         connector: port => watches.connector(port),
@@ -222,36 +238,28 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       threadTitle: threadId => conversation.bot.snapshot().threads[threadId]?.title ?? null,
       askPerson: (task, reason) => conversation.bot.askFromTask(task, reason),
     }, store.bots().filter(bot => bot.archived).map(bot => bot.id));
-    // ADR-059 D6/D7: watch plugin drains uncommitted hits and starts its inbox reader via the general Bot turn-start API.
+    // ADR-059 D6/D7/D8: watch plugin drains uncommitted hits and starts its inbox reader via independent bot-authority Turns.
     await watches?.bind({
       startBotTurn: ({ botId, key, request, authority }) =>
-        conversation.bot.input(key, request, { threadId: conversation.bot.mainThreadId(botId), authority }),
+        conversation.bot.input(key, request, { threadId: conversation.bot.mainThreadId(botId), authority, coalesce: false }),
       isBotActive: botId => {
         const bot = conversation.bot.snapshot().team.bots[botId];
         return !!bot && !bot.archived && bot.participation !== 'suspended';
       },
+      isTurnOpen: turnId => {
+        const turn = conversation.bot.snapshot().turns[turnId];
+        return turn !== undefined && !turn.conclusion;
+      },
       mainThreadId: botId => conversation.bot.mainThreadId(botId),
       enabledBots: () => store.connectorBots('cloudflare'),
+      openCards: openCardsOf,
       classifyPermanentRefusal: error => {
         if (error instanceof ThreadError && (error.code === 'thread_not_found' || error.code === 'thread_closed')) return 'bot_inactive';
         if (error instanceof TeamModeError && error.code === 'bot_suspended') return 'bot_inactive';
         const message = error instanceof Error ? error.message : String(error);
         return /archived|suspended|Bot not found/i.test(message) ? 'bot_inactive' : undefined;
       },
-      offerChanged: async () => {
-        await conversation.offerChanged();
-        const nextGuidance = watches.guidance();
-        if (nextGuidance !== lastWatchGuidance) {
-          if (recatalogNow) {
-            await recatalogNow();
-          } else {
-            const next = catalogOf();
-            await conversation.setModels(next.models);
-            catalog = next;
-          }
-          lastWatchGuidance = nextGuidance;
-        }
-      },
+      offerChanged: () => conversation.offerChanged(),
     });
   } catch (error) {
     await watches?.close();
@@ -455,7 +463,6 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     rebuilding = done;
     return done;
   };
-  recatalogNow = () => recatalog();
   const unsubscribe = context.profiles.subscribe(async next => {
     profiles = next;
     await recatalog();

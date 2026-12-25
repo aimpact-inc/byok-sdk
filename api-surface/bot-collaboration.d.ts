@@ -615,7 +615,9 @@ export declare function inboundKey(message: InboundMessage): string;
 import { type CollaborationState } from './model.js';
 import * as rules from './rules/coalesce.js';
 export { type CoalescePolicy, type InputFields } from './rules/coalesce.js';
-export declare function admitUserInput(state: CollaborationState, input: rules.InputFields, policy: rules.CoalescePolicy | undefined, now: number): string;
+export declare function admitUserInput(state: CollaborationState, input: rules.InputFields, policy: rules.CoalescePolicy | undefined, now: number, options?: {
+    readonly coalesce?: false;
+}): string;
 // ==== @byok-sdk/bot-collaboration dist/commit-vectors.test-support.d.ts ====
 import type { VectorTestApi } from './vector-test-api.js';
 import type { CollaborationState } from './model.js';
@@ -969,7 +971,13 @@ export interface BotOptions {
         readonly path: string;
         readonly access: 'read' | 'write';
     }[];
-    connector: CardConnector & Pick<OutcomePorts, 'validateDraft' | 'needsPrepare'> & {
+    connector: CardConnector & Pick<OutcomePorts, 'needsPrepare'> & {
+        validateDraft?: (action: string, draft: Json, botId?: string, openCards?: readonly {
+            readonly id: string;
+            readonly botId: string;
+            readonly action: string;
+            readonly draft: Json;
+        }[]) => string | undefined;
         prepareCard?: (card: PendingCard, signal: AbortSignal) => Promise<{
             readonly ok: true;
         } | {
@@ -1002,6 +1010,7 @@ export interface BotOptions {
     draftChoices?: (botId: string) => DraftChoices;
     confirmableForBot?: (botId: string, base: readonly ConfirmableSpec[]) => readonly ConfirmableSpec[];
     contextSections?: (botId: string) => Readonly<Record<string, Json>> | undefined;
+    extraInstruction?: (botId: string) => string | undefined;
     deviceConcurrency?: number;
     rootBudget?: RootBudgetPolicy;
     matchStandingRule?: MatchStandingRule;
@@ -1085,6 +1094,7 @@ export declare class BotCollaboration {
     input(key: string, input: string | Pick<InputFields, 'request' | 'images'>, target: {
         threadId: string;
         authority?: 'bot';
+        coalesce?: false;
         rootBudget?: RootBudgetPolicy;
     }, ...by: PrincipalArg): Promise<string>;
     mainThreadId(botId?: string): string;
@@ -2109,6 +2119,7 @@ export type KeyedCommand =
 ({
     kind: 'input';
     authority?: 'bot';
+    coalesce?: false;
 } & Pick<InputFields, 'threadId' | 'key' | 'request' | 'images' | 'sender'>)
  | {
     kind: 'receive';
@@ -2271,7 +2282,9 @@ export interface CommandPorts {
     now(): number;
     admit?(command: Command): void;
     publish: Publish;
-    admitInput?(fields: InputFields): string;
+    admitInput?(fields: InputFields, options?: {
+        readonly coalesce?: false;
+    }): string;
     remember?(root: string): void;
     deliver?(turn: Turn, key: string, text: string, staged: boolean): string | undefined;
     promote?(taskId: string): readonly string[];
@@ -2915,7 +2928,8 @@ export interface SyncOptions<R extends ContextRoutine> {
     offer?: CheckedOffer;
     draftChoices?(botId: string): DraftChoices;
     confirmableForBot?(botId: string, base: readonly ConfirmableSpec[]): readonly ConfirmableSpec[];
-    extraContext?: Readonly<Record<string, Json>>;
+    extraContext?: Readonly<Record<string, Json>> | ((botId: string) => Readonly<Record<string, Json>> | undefined);
+    extraInstruction?(botId: string): string | undefined;
     sealedTemplate?(routine: SealedRoutineRef): SealedRoutineTemplate | undefined;
     anotherAccount?(turn: Turn): boolean;
     rootBudget?: RootBudgetPolicy;

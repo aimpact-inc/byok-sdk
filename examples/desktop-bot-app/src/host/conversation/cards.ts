@@ -6,10 +6,8 @@
 import { PROPOSE_RULE_ACTION, type Card, type ConfirmableSpec, type ProposeRuleDraft } from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START } from '@byok-sdk/bot-collaboration/rules';
 import { logicalId } from '@byok-sdk/protocol/extension-preview';
-import { WATCH_ACTIONS, type WatchAction } from '@byok-sdk/watch-worker/contract';
 import { REMOTE_SETUP_ACTION, type RemoteSetupDraft } from '../connect/remote-onboarding-guidance.ts';
 import { INSTALL_PLUGIN_ACTION } from '../plugins/creator-protocol.ts';
-import { CLOUDFLARE_PUT_SECRET } from '../watch/service.ts';
 import type {
   CardActivity, CardItem, CardLabelledId, CardPhase, CardSubject, ExtensionCardField, ExtensionCardReportRef,
   ExtensionCardRisk, ExtensionCardSubject, PluginInstallSubject, WatchSubject,
@@ -68,7 +66,7 @@ export type WatchCardResolver = (card: Card) => WatchSubject | undefined;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-const isWatchAction = (action: string): action is WatchAction => (WATCH_ACTIONS as readonly string[]).includes(action);
+const isWatchAction = (action: string): boolean => action.startsWith('watch_');
 
 // A historical card can outlive a removed keys profile, toolset or skill, so fall back to its raw id when absent.
 const labelOf = (map: ReadonlyMap<string, string>, id: string): CardLabelledId => ({ id, label: map.get(id) ?? id });
@@ -261,7 +259,7 @@ export function cardSubject(card: Card, labels: CardCatalogLabels, resolveExtens
       ...(parsed.hostname === undefined ? {} : { hostname: parsed.hostname }),
     };
   }
-  if (action === CLOUDFLARE_PUT_SECRET && isRecord(draft) && typeof draft.name === 'string') return { kind: 'secret', name: draft.name };
+  if (action === 'cloudflare_put_secret' && isRecord(draft) && typeof draft.name === 'string') return { kind: 'secret', name: draft.name };
   const resolved = resolveExtension?.(card);
   if (resolved?.ok === true) return resolved.card.subject;
   return { kind: 'unknown', action: sanitizeCardDisplayText(action, 128) ?? 'unknown' };
@@ -345,7 +343,7 @@ export function cardActivity(card: Card, resolveExtension?: ExtensionCardResolve
     const parsed = draft as unknown as RemoteSetupDraft;
     return { subject: 'remote_setup', target: parsed.provider ?? parsed.operation };
   }
-  if (action === CLOUDFLARE_PUT_SECRET && isRecord(draft) && typeof draft.name === 'string') return { subject: 'secret', target: draft.name };
+  if (action === 'cloudflare_put_secret' && isRecord(draft) && typeof draft.name === 'string') return { subject: 'secret', target: draft.name };
   const resolved = resolveExtension?.(card);
   if (resolved?.ok === true) return { subject: 'extension', target: resolved.card.subject.target };
   return { subject: 'unknown', target: sanitizeCardDisplayText(action, 128) ?? 'unknown' };

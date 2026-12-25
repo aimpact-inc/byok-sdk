@@ -170,3 +170,35 @@ it('cancels a whole batch through a member id, before and after the batch reache
   await finish(first);
   expect(host.adapter.starts).toHaveLength(1);
 });
+
+it('#3525 R1: input({ coalesce: false }) bypasses coalescing for independent plugin events on a busy Bot, preserves replay, and keeps owner coalescing', async () => {
+  await setup();
+  const main = bot.mainThreadId();
+  const first = await bot.input('busy', 'Long owner task', { threadId: main });
+  await running(first);
+
+  // Queue an owner message into an open batch while busy.
+  const ownerBatchId = await bot.input('o1', 'owner while busy', { threadId: main });
+  expect(bot.snapshot().inputBatches![ownerBatchId]).toMatchObject({ state: 'open' });
+
+  // Two independent bot-authority plugin events must seal the prior owner batch at boundary and
+  // create TWO distinct durable Turns immediately (never an unsealed batch ID).
+  const ev1 = await bot.input('watch-hit-1', 'Watch A crossed 100', { threadId: main, authority: 'bot', coalesce: false });
+  const ev2 = await bot.input('watch-hit-2', 'Watch B crossed 200', { threadId: main, authority: 'bot', coalesce: false });
+  expect(ev1).toBe(idOf('watch-hit-1'));
+  expect(ev2).toBe(idOf('watch-hit-2'));
+  expect(ev1).not.toBe(ev2);
+  expect(bot.snapshot().inputBatches![ownerBatchId]).toMatchObject({ state: 'sealed', sealReason: 'boundary' });
+  expect(bot.snapshot().turns[ev1]).toMatchObject({ id: ev1, source: 'user', authority: 'bot', request: 'Watch A crossed 100' });
+  expect(bot.snapshot().turns[ev2]).toMatchObject({ id: ev2, source: 'user', authority: 'bot', request: 'Watch B crossed 200' });
+
+  // Replay after an interrupted commit returns the exact same Turn id without creating a duplicate or changing state.
+  expect(await bot.input('watch-hit-1', 'Watch A crossed 100', { threadId: main, authority: 'bot', coalesce: false })).toBe(ev1);
+  await expect(bot.input('watch-hit-1', 'Mutated payload', { threadId: main, authority: 'bot', coalesce: false })).rejects.toThrow(/Input identity conflict/);
+
+  // Subsequent owner messages while busy still coalesce normally into one batch.
+  const b2a = await bot.input('o2', 'follow-up 1', { threadId: main });
+  const b2b = await bot.input('o3', 'follow-up 2', { threadId: main });
+  expect(b2b).toBe(b2a);
+  expect(bot.snapshot().inputBatches![b2a]).toMatchObject({ state: 'open', inputIds: [idOf('o2'), idOf('o3')] });
+});

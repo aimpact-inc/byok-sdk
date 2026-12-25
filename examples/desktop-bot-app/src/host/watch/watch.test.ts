@@ -1456,6 +1456,138 @@ describe('WatchService', () => {
     expect(restarted.watches.watchStore.pendingTurnGroups()).toHaveLength(0);
     await restarted.watches.close();
   });
+
+  it('coordinates concurrent inbox hits with delayed watch_create and watch_update custody writes so hits are never dropped as unknown_watch or superseded (R2)', async () => {
+    const k8 = fakeK8();
+    const doorbellListeners = new Map<string, Array<(event: { data?: unknown }) => void>>();
+    const ringDoorbell = (latestSeq: number) => {
+      for (const fn of doorbellListeners.get('message') ?? []) {
+        fn({ data: JSON.stringify({ latestSeq }) });
+      }
+    };
+    const realFetch = world.fetch;
+    let holdWatchId: string | undefined;
+    let holdVersion = 0;
+    let holdSeq = 0;
+    let putEntered!: () => void;
+    let releasePut!: () => void;
+    let putWaiting: Promise<void> | undefined;
+    let putGate: Promise<void> | undefined;
+    const armHold = (watchId: string, version: number, seq: number) => {
+      holdWatchId = watchId;
+      holdVersion = version;
+      holdSeq = seq;
+      putWaiting = new Promise<void>(resolve => { putEntered = resolve; });
+      putGate = new Promise<void>(resolve => { releasePut = resolve; });
+    };
+    (world as { fetch: typeof fetch }).fetch = (async (input, init) => {
+      const url = new URL(String(input));
+      if (holdWatchId && init?.method === 'PUT' && url.pathname === `/v1/watches/${holdWatchId}`) {
+        const targetId = holdWatchId;
+        const version = holdVersion;
+        const seq = holdSeq;
+        holdWatchId = undefined;
+        // Worker commits the watch write and immediately fires a hit + doorbell BEFORE returning the HTTP response!
+        const response = await realFetch(input, init);
+        world.hit(seq, targetId, version);
+        ringDoorbell(seq);
+        putEntered();
+        await putGate;
+        return response;
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const store = watchBindingStore(watchBindingFile(root));
+    const watches = await WatchService.create({
+      store, dbPath: watchDbPath(), binding: await store.read(), template: TEMPLATE, catalog: CATALOG, custody, cf: () => fakeCf,
+      changed: () => {}, fetch: (input, init) => world.fetch(input, init),
+      openDoorbell: () => ({
+        addEventListener: (type, listener) => {
+          const list = doorbellListeners.get(type) ?? [];
+          list.push(listener as (event: { data?: unknown }) => void);
+          doorbellListeners.set(type, list);
+        },
+        close: () => { doorbellListeners.clear(); },
+      }),
+    });
+    await watches.bind(k8);
+    await watches.connect(ACCOUNT);
+
+    const settled = new Map<string, unknown>();
+    const start = watches.connector({
+      owner: () => ({ botId: 'b', turnId: 't' }),
+      settle: async (id, outcome) => { settled.set(id, outcome); },
+    });
+
+    // 1. Delayed watch_create: hit seq 1 arrives while custody PUT is still in flight.
+    const createdId = newWatchId('r2-create');
+    armHold(createdId, 1, 1);
+    expect(start({ id: 'r2-create', action: 'watch_create', draft: { config: CONFIG } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    await putWaiting;
+    // Allow inbox GET to run and hit the config-write gate; verify Worker is NOT acked and hit is NOT dropped yet.
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(world.events).not.toContain('ack 1');
+    expect(watches.watchStore.hits(createdId)).toEqual([]);
+
+    releasePut();
+    await vi.waitFor(() => expect(settled.has('r2-create')).toBe(true));
+    await vi.waitFor(() => expect(world.events).toContain('ack 1'));
+    expect(k8.turns).toHaveLength(1);
+    expect(watches.watchStore.hits(createdId)).toMatchObject([{ seq: 1, version: 1, disposition: 'turn', turnCommitted: true }]);
+
+    // 2. Delayed watch_update: v2 hit seq 2 arrives while custody PUT is still in flight.
+    armHold(createdId, 2, 2);
+    const updatedConfig: WatchConfig = { ...CONFIG, title: 'EUR/USD above 1.25', condition: { op: 'gt', value: 1.25 } };
+    expect(start({ id: 'r2-update', action: 'watch_update', draft: { watchId: createdId, config: updatedConfig } as never, deadlineAt: Date.now() + 60_000 }, new AbortController().signal)).toBe(true);
+    await putWaiting;
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect(world.events).not.toContain('ack 2');
+    expect(watches.watchStore.hits(createdId)).toHaveLength(1);
+
+    releasePut();
+    await vi.waitFor(() => expect(settled.has('r2-update')).toBe(true));
+    await vi.waitFor(() => expect(world.events).toContain('ack 2'));
+    expect(k8.turns).toHaveLength(2);
+    expect(watches.watchStore.hits(createdId)).toMatchObject([
+      { seq: 1, version: 1, disposition: 'turn', turnCommitted: true },
+      { seq: 2, version: 2, disposition: 'turn', turnCommitted: true },
+    ]);
+    await watches.close();
+  });
+
+  it('enforces pendingCreates reservations in validateDraft and prepareCard and releases them once the card closes (R6)', async () => {
+    const existing: Watch[] = Array.from({ length: 7 }, (_, i) => ({
+      id: String(i + 1).repeat(64).slice(0, 64),
+      botId: 'b',
+      version: 1,
+      config: { ...CONFIG, title: `Watch ${i + 1}` },
+      state: 'active',
+      createdAt: i + 1,
+    }));
+    let openCards = [{ id: 'pending-create-8', botId: 'b', action: 'watch_create', draft: { config: { ...CONFIG, title: 'Watch 8' } } }];
+    const k8 = fakeK8();
+    k8.openCards = () => openCards;
+    const { watches } = await connected(k8, existing);
+
+    // 7 live + 1 open create card => 9th proposal refuses synchronously and in prepareCard.
+    expect(watches.validateDraft('watch_create', { config: { ...CONFIG, title: 'Watch 9' } } as never, 'b')).toBe('watch_limit');
+    expect(await watches.prepareCard({
+      id: 'prep-9', botId: 'b', turnId: 't1', threadId: 'main:b', taskId: 'task-9',
+      action: { action: 'watch_create', summary: 'Create Watch 9', draft: { config: { ...CONFIG, title: 'Watch 9' } } as never },
+      createdAt: 10,
+    }, new AbortController().signal)).toEqual({ ok: false, reason: 'watch_limit' });
+
+    // Once the pending card is rejected/expired (leaves openCards), the slot is released immediately.
+    openCards = [];
+    expect(watches.validateDraft('watch_create', { config: { ...CONFIG, title: 'Watch 9' } } as never, 'b')).toBeUndefined();
+    expect(await watches.prepareCard({
+      id: 'prep-9-retry', botId: 'b', turnId: 't2', threadId: 'main:b', taskId: 'task-9b',
+      action: { action: 'watch_create', summary: 'Create Watch 9', draft: { config: { ...CONFIG, title: 'Watch 9' } } as never },
+      createdAt: 11,
+    }, new AbortController().signal)).toEqual({ ok: true });
+    await watches.close();
+  });
 });
 
 const runFileAsync = promisify(execFile);

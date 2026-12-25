@@ -4,7 +4,6 @@ import {
   type ConfirmableSpec, type MessageRef, type ProposeRuleDraft, type Turn, type TurnCancelResult,
 } from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId, threadReview } from '@byok-sdk/bot-collaboration/rules';
-import { WATCH_ACTIONS } from '@byok-sdk/watch-worker/contract';
 import { DEFAULT_GENUI_RUNTIME, type GenUiRuntime } from '../genui/config.ts';
 import { reportView, widgetView } from '../genui/project.ts';
 import { widgetIdOf } from '../reports/defaults.ts';
@@ -626,7 +625,7 @@ export class ConversationService {
     if (!turn) throw new BridgeError('invalid_params', `card_not_found: Card ${cardId} has no owning turn`);
     const botId = turn.botId;
     const action = card.action.action;
-    const isBuiltIn = RESERVED_CONFIRMABLE_ACTIONS.has(action) || (WATCH_ACTIONS as readonly string[]).includes(action);
+    const isBuiltIn = RESERVED_CONFIRMABLE_ACTIONS.has(action);
     if ((!isBuiltIn || action === INSTALL_PLUGIN_ACTION) && isRemoteBridgeCaller()) {
       throw new RemoteMethodForbiddenError('desktop');
     }

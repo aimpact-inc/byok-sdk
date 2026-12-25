@@ -132,7 +132,18 @@ export interface BotOptions {
    * synchronous `validateDraft` runs in the Turn's outcome transaction after the frozen schema check. Its returned
    * reason rejects the action before staging and goes to the Bot's next Turn in the same thread.
    */
-  connector: CardConnector & Pick<OutcomePorts, 'validateDraft' | 'needsPrepare'> & {
+  connector: CardConnector & Pick<OutcomePorts, 'needsPrepare'> & {
+    /**
+     * Optional synchronous draft validator run inside the Turn outcome transaction after the frozen schema check.
+     * Receives live in-transaction open cards (`pending`, unsettled `confirmed`, and `pendingCards`) as the optional
+     * 4th argument so plugins can enforce reservation limits atomically.
+     */
+    validateDraft?: (
+      action: string,
+      draft: Json,
+      botId?: string,
+      openCards?: readonly { readonly id: string; readonly botId: string; readonly action: string; readonly draft: Json }[],
+    ) => string | undefined;
     /**
      * Optional asynchronous pre-staging check run outside the ledger transaction for drafts where `needsPrepare` returned
      * `true`. Returning `{ ok: true }` stages the visible `Card` (and applies standing rules); returning `{ ok: false, reason }`
@@ -237,9 +248,14 @@ export interface BotOptions {
   confirmableForBot?: (botId: string, base: readonly ConfirmableSpec[]) => readonly ConfirmableSpec[];
   /**
    * Optional plugin-neutral extra top-level JSON sections merged into each frozen Turn's `ContextPack`
-   * (non-reserved keys only; reserved core keys throw fail-closed).
+   * (non-reserved keys only; reserved core keys throw fail-closed). Evaluated lazily per Bot when a Turn freezes.
    */
   contextSections?: (botId: string) => Readonly<Record<string, Json>> | undefined;
+  /**
+   * Optional plugin-neutral per-Bot guidance text appended to the Host base instruction when a Turn freezes.
+   * Evaluated lazily per Bot so disabled Bots never receive another plugin's guidance.
+   */
+  extraInstruction?: (botId: string) => string | undefined;
   /**
    * The concurrent task limit of each device (#1229 item 1), as the daemon's `maxConcurrentTasks`. Default 16.
    * The Host leaves one slot free for main-thread work; submitted work is never cancelled to make room.
@@ -487,15 +503,17 @@ export class BotCollaboration {
   }
   /**
    * Returns the id of the Turn (or coalesced batch) that answers this input (ADR-057 D7). The input has owner authority;
-   * a Host passes `authority: 'bot'` for text that it wrote itself.
+   * a Host passes `authority: 'bot'` for text that it wrote itself, and `coalesce: false` to bypass input coalescing and
+   * guarantee an independent durable Turn immediately.
    */
-  input(key: string, input: string | Pick<InputFields, 'request' | 'images'>, target: { threadId: string; authority?: 'bot'; rootBudget?: RootBudgetPolicy }, ...by: PrincipalArg): Promise<string> {
+  input(key: string, input: string | Pick<InputFields, 'request' | 'images'>, target: { threadId: string; authority?: 'bot'; coalesce?: false; rootBudget?: RootBudgetPolicy }, ...by: PrincipalArg): Promise<string> {
     return this.exclusive(async () => {
-      const { threadId, authority, rootBudget } = target, principal = this.ownerOnly(by, 'input', threadId);
+      const { threadId, authority, coalesce, rootBudget } = target, principal = this.ownerOnly(by, 'input', threadId);
       const override = rootBudget === undefined ? undefined : rootBudgetOverride(rootBudget);
       const { request, images } = typeof input === 'string' ? { request: input } : input;
       const result = this.commitOwner(inputCommandId(key, threadId), { kind: 'input', threadId, key, request, sender: principal.id,
-        ...(authority === undefined ? {} : { authority }), ...(images === undefined ? {} : { images }) });
+        ...(authority === undefined ? {} : { authority }), ...(coalesce === false ? { coalesce: false } : {}),
+        ...(images === undefined ? {} : { images }) });
       const turnId = turnOf(result);
       if (override !== undefined) this.writeRootBudget(this.snapshot().turns[turnId]?.root ?? turnId, override);
       await this.process();

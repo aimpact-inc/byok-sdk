@@ -24,9 +24,9 @@ import type { WatchPluginStore } from './store.js';
 /** Narrow Host port injected into the watch plugin (zero coupling to `@byok-sdk/bot-collaboration`). */
 export interface WatchHostTurnPort {
   /**
-   * Starts a turn on the Bot's `main` thread with `authority: 'bot'`.
-   * Must be idempotent on `(botId, key)` for identical `request` text and return
-   * the same `turnId` on replay (e.g. `BotCollaboration.input(key, request, { threadId: mainThreadId(botId), authority: 'bot' })`).
+   * Starts an independent durable turn on the Bot's `main` thread with `authority: 'bot'` (bypassing input coalescing,
+   * e.g. `BotCollaboration.input(key, request, { threadId: mainThreadId(botId), authority: 'bot', coalesce: false })`).
+   * Must be idempotent on `(botId, key)` for identical `request` text and return the same `turnId` on replay.
    */
   startBotTurn(input: {
     readonly botId: string;
@@ -36,6 +36,12 @@ export interface WatchHostTurnPort {
   }): Promise<string>;
   /** Whether `botId` is active (exists, not archived, not suspended). */
   isBotActive(botId: string): boolean;
+  /**
+   * Optional lifecycle check (ADR-059 D8): whether a previously committed hit Turn is still open (unconcluded) on the Host.
+   * When true for a watch's latest committed hit Turn, subsequent pending hit groups for that watch stay queued locally in
+   * `watch_hits` until the open Turn settles and `recover()` runs.
+   */
+  isTurnOpen?(turnId: string): boolean;
   /**
    * Optional classifier for permanent Host turn-start refusals (e.g. Bot archived
    * or suspended between hit persistence and turn submission). When it returns a
@@ -77,7 +83,16 @@ export function createWatchHitController(options: WatchHitControllerOptions): Wa
   async function drainPendingInternal(): Promise<number> {
     const pending = store.pendingTurnGroups();
     let committed = 0;
+    const busyWatches = new Set<string>();
     for (const group of pending) {
+      if (busyWatches.has(group.watchId)) continue;
+      if (host.isTurnOpen) {
+        const latestTurnId = store.latestHitTurnId(group.watchId);
+        if (latestTurnId !== undefined && host.isTurnOpen(latestTurnId)) {
+          busyWatches.add(group.watchId);
+          continue;
+        }
+      }
       let turnId: string;
       try {
         turnId = await host.startBotTurn({
@@ -96,6 +111,7 @@ export function createWatchHitController(options: WatchHitControllerOptions): Wa
       }
       store.commitTurnGroup(group.turnKey, turnId);
       committed += 1;
+      if (host.isTurnOpen) busyWatches.add(group.watchId);
     }
     return committed;
   }

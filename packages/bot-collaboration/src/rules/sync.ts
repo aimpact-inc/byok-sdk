@@ -156,9 +156,13 @@ export interface SyncOptions<R extends ContextRoutine> {
   confirmableForBot?(botId: string, base: readonly ConfirmableSpec[]): readonly ConfirmableSpec[];
   /**
    * Optional plugin-neutral extra top-level JSON sections merged into this Turn's `ContextPack`
-   * (non-reserved keys only; reserved core keys throw fail-closed).
+   * (non-reserved keys only; reserved core keys throw fail-closed). Pass a function to evaluate lazily only when freezing.
    */
-  extraContext?: Readonly<Record<string, Json>>;
+  extraContext?: Readonly<Record<string, Json>> | ((botId: string) => Readonly<Record<string, Json>> | undefined);
+  /**
+   * Optional plugin-neutral per-Bot guidance text appended to the Host base instruction only when freezing a Turn.
+   */
+  extraInstruction?(botId: string): string | undefined;
   /** Capability: the template of a sealed routine version (#953). Absent: refused, the Host keeps no sealed routine, so a sealed Turn fails. */
   sealedTemplate?(routine: SealedRoutineRef): SealedRoutineTemplate | undefined;
   /**
@@ -351,9 +355,15 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
       })
       : options.offer;
     schema = outcomeSchema(turn.botId, state, turn, options.models, options.routines, effectiveOffer, options.draftChoices?.(turn.botId), historyTurnIds, providers, options.threadOverviewMeta);
+    const baseHostInstruction = hostInstructionOf(executionBot.execution);
+    const botExtraInstruction = options.extraInstruction?.(turn.botId)?.trim();
+    const effectiveHostInstruction = botExtraInstruction
+      ? [baseHostInstruction, botExtraInstruction].filter(Boolean).join('\n\n')
+      : baseHostInstruction;
+    const extraContext = typeof options.extraContext === 'function' ? options.extraContext(turn.botId) : options.extraContext;
     frozen = botTurnInstruction(state, turn, options.limits, options.routines, history?.rows, promptActions(schema, effectiveOffer),
       history?.background, undefined, coordinator, session?.mode,
-      hostInstructionOf(executionBot.execution), options.extraContext);
+      effectiveHostInstruction, extraContext);
   } catch (error) {
     if (error instanceof BotTurnOutcomeSchemaError && error.code === 'schema-over-budget') {
       blockTurn(turn, 'schema_over_budget', `Outcome schema over budget: ${error.message}`, publish);

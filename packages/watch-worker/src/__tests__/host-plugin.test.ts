@@ -616,4 +616,64 @@ describe('host watch rules & entry boundary isolation', () => {
       expect(content, `${file} must not import bot-collaboration`).not.toMatch(importPattern('@byok-sdk/bot-collaboration'));
     }
   });
+
+  it('enforces ADR-059 D8 per-watch 1-open-Turn bound via isTurnOpen, holds extra hits locally, and drains sequentially on settle', async () => {
+    const dbPath = tempDbPath();
+    const watchA = newWatchId('open-bound-a');
+    const watchB = newWatchId('open-bound-b');
+    const store = new WatchPluginStore(dbPath);
+    try {
+      store.applyWatchWrite('bot-1', { watchId: watchA, version: 1, config: CONFIG, state: 'active' }, 1);
+      store.applyWatchWrite('bot-1', { watchId: watchB, version: 1, config: { ...CONFIG, title: 'Alibaba below 90' }, state: 'active' }, 2);
+
+      const openTurns = new Set<string>();
+      const hostTurns = makeIdempotentHostTurns();
+      const basePort = hostTurns.port();
+      const ctrl = createWatchHitController({
+        store,
+        catalog: CATALOG,
+        host: {
+          ...basePort,
+          startBotTurn: async input => {
+            const id = await basePort.startBotTurn(input);
+            openTurns.add(id);
+            return id;
+          },
+          isTurnOpen: turnId => openTurns.has(turnId),
+        },
+      });
+
+      // Page 1: Watch A gets turn-1 (now open).
+      await ctrl.ingestPage(BINDING.bindingId, [makeHit(watchA, 1)]);
+      expect(hostTurns.created).toHaveLength(1);
+      expect(store.latestHitTurnId(watchA)).toBe('turn-1');
+
+      // Page 2 while turn-1 is still open: Watch A seq 2 stays held locally, while Watch B gets turn-2 immediately.
+      await ctrl.ingestPage(BINDING.bindingId, [makeHit(watchA, 2), makeHit(watchB, 3)]);
+      expect(hostTurns.created).toHaveLength(2);
+      expect(store.latestHitTurnId(watchB)).toBe('turn-2');
+      expect(store.pendingTurnGroups().map(g => g.watchId)).toEqual([watchA]);
+
+      // Page 3 while turn-1 is still open: Watch A seq 4 also queues locally without starting a concurrent Turn.
+      await ctrl.ingestPage(BINDING.bindingId, [makeHit(watchA, 4)]);
+      expect(hostTurns.created).toHaveLength(2);
+      expect(store.pendingTurnGroups().map(g => g.watchId)).toEqual([watchA, watchA]);
+
+      // turn-1 concludes -> recover() drains ONLY the oldest queued group (seq 2 -> turn-3), keeping seq 4 held until turn-3 concludes.
+      openTurns.delete('turn-1');
+      expect(await ctrl.recover()).toBe(1);
+      expect(hostTurns.created).toHaveLength(3);
+      expect(store.latestHitTurnId(watchA)).toBe('turn-3');
+      expect(store.pendingTurnGroups().map(g => g.watchId)).toEqual([watchA]);
+
+      // turn-3 concludes -> recover() drains seq 4 -> turn-4.
+      openTurns.delete('turn-3');
+      expect(await ctrl.recover()).toBe(1);
+      expect(hostTurns.created).toHaveLength(4);
+      expect(store.latestHitTurnId(watchA)).toBe('turn-4');
+      expect(store.pendingTurnGroups()).toEqual([]);
+    } finally {
+      store.close();
+    }
+  });
 });

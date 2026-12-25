@@ -303,6 +303,24 @@ export function syncCollaborationLedger(
     }
     return meta;
   };
+  const extraContextCache = new Map<string, Readonly<Record<string, Json>> | undefined>();
+  const extraContext = ctx.options.contextSections
+    ? (botId: string) => {
+      if (extraContextCache.has(botId)) return extraContextCache.get(botId);
+      const value = ctx.options.contextSections!(botId);
+      extraContextCache.set(botId, value);
+      return value;
+    }
+    : undefined;
+  const extraInstructionCache = new Map<string, string | undefined>();
+  const extraInstruction = ctx.options.extraInstruction
+    ? (botId: string) => {
+      if (extraInstructionCache.has(botId)) return extraInstructionCache.get(botId);
+      const value = ctx.options.extraInstruction!(botId);
+      extraInstructionCache.set(botId, value);
+      return value;
+    }
+    : undefined;
   let materialized = false;
   for (const turn of Object.values(state.turns)) {
     if (supersedeWaitingRoutine(s, turn, now)) { materialized = true; continue; }
@@ -310,7 +328,6 @@ export function syncCollaborationLedger(
     if (!prior && !turn.conclusion && !mayFreezeTurn(ctx, s, state, turn)) continue;
     const main = isMainThread(state, turn.botId, turn.threadId);
     const providers = main ? ctx.providersFor(s, state, turn.botId, now) : [];
-    const extraContext = ctx.options.contextSections?.(turn.botId);
     materialized = syncTurnInLedger(ctx.ledger, s, rows, turn, {
       now,
       models: modelKeys,
@@ -324,6 +341,7 @@ export function syncCollaborationLedger(
       draftChoices: ctx.options.draftChoices,
       ...(ctx.options.confirmableForBot ? { confirmableForBot: ctx.options.confirmableForBot } : {}),
       ...(extraContext ? { extraContext } : {}),
+      ...(extraInstruction ? { extraInstruction } : {}),
       anotherAccount: failed => main ? coordinatorAccounts(state, failed.botId, models, runtime, now).length > 0
         : failed.provider !== undefined && boundProvider(failed.botId, failed.provider) !== undefined,
       rootBudget: ctx.rootBudget(),

@@ -645,6 +645,7 @@ export interface WatchHostTurnPort {
         readonly authority: 'bot';
     }): Promise<string>;
     isBotActive(botId: string): boolean;
+    isTurnOpen?(turnId: string): boolean;
     classifyPermanentRefusal?(error: unknown): Exclude<WatchHitDisposition, 'pending' | 'turn'> | undefined;
 }
 export interface WatchHitControllerOptions {
@@ -897,6 +898,7 @@ export declare class WatchPluginStore {
     hits(watchId?: string): WatchHit[];
     countHitTurns(watchId: string): number;
     hasHitTurn(turnId: string): boolean;
+    latestHitTurnId(watchId: string): string | undefined;
     close(): void;
 }
 // ==== @byok-sdk/watch-worker dist/inbox.d.ts ====

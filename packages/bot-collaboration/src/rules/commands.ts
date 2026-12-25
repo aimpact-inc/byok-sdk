@@ -30,9 +30,10 @@ export { expireQuestions, questionDue, recordQuestionAnswer } from './questions.
 export type KeyedCommand =
   /**
    * Input to a thread (ADR-057 D7). The thread names its Bot. The Turn id comes from the thread and the caller key.
-   * It is the owner's input unless `authority` is `bot`: text that the Host wrote itself.
+   * It is the owner's input unless `authority` is `bot`: text that the Host wrote itself. Pass `coalesce: false` to
+   * bypass input coalescing and guarantee an independent durable Turn immediately.
    */
-  | ({ kind: 'input'; authority?: 'bot' } & Pick<InputFields, 'threadId' | 'key' | 'request' | 'images' | 'sender'>)
+  | ({ kind: 'input'; authority?: 'bot'; coalesce?: false } & Pick<InputFields, 'threadId' | 'key' | 'request' | 'images' | 'sender'>)
   /** A received IM message that the Host classified (docs/host-im-adapter.md §3). `key` is its inbound key. */
   | { kind: 'receive'; inbound: 'owner_input'; key: string; botId: string; request: string; sender: string }
   | { kind: 'answer'; questionId: string; answer: string }
@@ -132,7 +133,7 @@ export interface CommandPorts {
    * Capability: input admission with the Host coalescing policy. Returns the id of the Turn that answers the input.
    * Absent: an owner input is refused with `MissingPortError`.
    */
-  admitInput?(fields: InputFields): string;
+  admitInput?(fields: InputFields, options?: { readonly coalesce?: false }): string;
   /** Capability: saves the inbound route of a received message. Absent: skipped, the Host has no channel. */
   remember?(root: string): void;
   /**
@@ -241,6 +242,7 @@ export function commandEvidence(command: KeyedCommand): Json {
   switch (command.kind) {
     case 'input': return { kind: command.kind, threadId: command.threadId, key: command.key, request: command.request,
       ...(command.authority === undefined ? {} : { authority: command.authority }),
+      ...(command.coalesce === false ? { coalesce: false } : {}),
       ...(command.images === undefined ? {} : { images: json(command.images) }) };
     case 'receive': return { kind: command.kind, inbound: command.inbound, botId: command.botId, key: command.key, request: command.request };
     case 'answer': return { kind: command.kind, questionId: command.questionId, answer: command.answer };
@@ -302,7 +304,8 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       refuseSuspended(state.team, botId);
       const input = need(ports.admitInput, command.kind)({ id: hash(['user', command.threadId, command.key]), key: command.key,
         botId, threadId: command.threadId, request: command.request, sender: command.sender, authority: command.authority ?? 'owner',
-        ...(command.images === undefined ? {} : { images: command.images }) });
+        ...(command.images === undefined ? {} : { images: command.images }) },
+        command.coalesce === false ? { coalesce: false } : undefined);
       delete thread.review;
       return accepted(input);
     }

@@ -8,7 +8,7 @@ import type { Card, CardStart, ConfirmableSpec, PendingCard } from '@byok-sdk/bo
 import type { Json } from '@byok-sdk/server/execution-core';
 import {
   analyzeWatchUpgradeImpact, checkWatchConfig, CLOUDFLARE_FREE_TIER, projectWatchUsage, WATCH_ACTIONS, WATCH_ROUTES,
-  watchManagedSecrets, type WatchAction, type WatchCatalog, type WatchStatus,
+  watchManagedSecrets, type WatchAction, type WatchCatalog, type WatchConfig, type WatchStatus,
 } from '@byok-sdk/watch-worker/contract';
 import { watchScriptName, watchTemplateDigest, type WatchTemplate } from '@byok-sdk/watch-worker/custody';
 import {
@@ -48,9 +48,17 @@ export const CLOUDFLARE_RUN_DEADLINE_MS = 120_000;
 export const WORKER_READY_POLL_MS = 2_000;
 export const WORKER_READY_TIMEOUT_MS = 60_000;
 
-/** Narrow Host port injected into the watch plugin (zero watch methods on `@byok-sdk/bot-collaboration`). */
+/** Summary of an open confirmation card or pending pre-staging card for reservation checks. */
+export interface WatchOpenCard {
+  readonly id: string;
+  readonly botId: string;
+  readonly action: string;
+  readonly draft: unknown;
+}
+
+/** Narrow Host port injected into the watch plugin (zero coupling to `@byok-sdk/bot-collaboration`). */
 export interface WatchK8Port {
-  /** Starts a `bot`-authority Turn on `botId`'s `main` thread, idempotent on `(botId, key)`. */
+  /** Starts an independent `bot`-authority Turn on `botId`'s `main` thread, idempotent on `(botId, key)`. */
   startBotTurn(input: {
     readonly botId: string;
     readonly key: string;
@@ -59,14 +67,24 @@ export interface WatchK8Port {
   }): Promise<string>;
   /** Whether `botId` is active (exists, not archived, not suspended). */
   isBotActive(botId: string): boolean;
+  /** Whether a previously committed hit Turn is still open (unconcluded) on the Host (ADR-059 D8). */
+  isTurnOpen?(turnId: string): boolean;
   /** The `main` thread id of `botId` (hits are delivered to `main`, ADR-059 D7). */
   mainThreadId(botId: string): string;
   /** Bots permitted by the owner to use the Cloudflare connection (ADR-059 D14). */
   enabledBots?(): readonly string[];
+  /** Live open cards (`pending`, unsettled `confirmed`, `pendingCards`) for reservation checks (ADR-059 D9/D10). */
+  openCards?(): readonly WatchOpenCard[];
   /** Optional classifier for permanent Host turn-start refusals (e.g. archived/suspended Bot). */
   classifyPermanentRefusal?(error: unknown): Exclude<WatchHitDisposition, 'pending' | 'turn'> | undefined;
   /** The offer changed: Turns frozen after it take the new one. */
   offerChanged(): Promise<void>;
+}
+
+/** Pre-`Conversation.open` preparation inputs so restart recovery sees live enablement, secrets, and open cards. */
+export interface WatchPrepareInput {
+  readonly enabledBots: () => readonly string[];
+  readonly openCards?: () => readonly WatchOpenCard[];
 }
 
 export interface WatchServiceOptions {
@@ -129,6 +147,13 @@ export class WatchService {
    */
   #aheadOfRecord = false;
   #port: WatchK8Port | undefined;
+  #enabledBots: (() => readonly string[]) | undefined;
+  #openCards: (() => readonly WatchOpenCard[]) | undefined;
+  #prepared = false;
+  #cfHooked = false;
+  #inFlightConfigWrite: Promise<void> | undefined;
+  #drainingPendingHits = false;
+  #drainPendingAgain = false;
   #lastError: { readonly code: string; readonly message: string; readonly at: number } | undefined;
   #closed = false;
   /** Owner operations, one at a time. */
@@ -161,15 +186,21 @@ export class WatchService {
   context(): WatchContext {
     return {
       ...this.facts(),
-      bots: this.#port?.enabledBots?.() ?? [],
+      bots: this.#port?.enabledBots?.() ?? this.#enabledBots?.() ?? [],
       catalog: this.#options.catalog,
       hostBranches: [CLOUDFLARE_PUT_SECRET],
     };
   }
 
-  /** Prompt guidance lines appended to Bot instructions while the watch plugin is composed (ADR-059 D9). */
-  guidance(): string {
-    return watchPromptGuidance(this.facts().connection);
+  /**
+   * Prompt guidance lines appended to Bot instructions while the watch plugin is composed (ADR-059 D9/D14).
+   * When `botId` is supplied, returns `undefined` for Bots without Cloudflare enabled so disabled Bots receive zero
+   * watch guidance.
+   */
+  guidance(botId?: string): string | undefined {
+    const ctx = this.context();
+    if (botId !== undefined && !ctx.bots.includes(botId)) return undefined;
+    return watchPromptGuidance(ctx.connection);
   }
 
   /**
@@ -232,6 +263,7 @@ export class WatchService {
     const action = pending.action.action;
     if (!isWatchAction(action)) return { ok: true };
     const ctx = this.context();
+    const { pendingCreates, pendingPushPeers } = this.#pendingReservations(pending.botId, pending.id);
     let write: ReturnType<typeof validateWatchProposal>;
     try {
       write = validateWatchProposal({
@@ -240,14 +272,15 @@ export class WatchService {
         action,
         draft: pending.action.draft,
         context: ctx,
+        pendingCreates,
+        pendingPushPeers,
         newIdSeed: pending.id,
       });
     } catch (error) {
       return { ok: false, reason: error instanceof WatchError ? error.reason : errorText(error) };
     }
     if (write.source.channel.mode !== 'do_alarm_pull') return { ok: true };
-    const reader = this.#reader;
-    if (!reader) return { ok: false, reason: 'watch_not_connected' };
+    if (this.#binding?.state !== 'connected') return { ok: false, reason: 'watch_not_connected' };
     const startedAt = this.#now();
     this.#watchStore.putWatchCheck({
       checkId: pending.id,
@@ -264,7 +297,7 @@ export class WatchService {
     });
     try {
       if (signal.aborted) throw new Error('watch_dry_run_aborted');
-      const result = await reader.dryRun(write.config);
+      const result = await this.#dryRun(write.config);
       if (signal.aborted) throw new Error('watch_dry_run_aborted');
       const finishedAt = this.#now();
       if (!result.ok) {
@@ -328,16 +361,20 @@ export class WatchService {
   }
 
   /** Synchronous pre-staging draft validator for `watch_*` and `cloudflare_put_secret` cards. */
-  validateDraft(action: string, draft: Json, botId?: string): string | undefined {
+  validateDraft(action: string, draft: Json, botId?: string, openCards?: readonly WatchOpenCard[]): string | undefined {
     const ctx = this.context();
     if (isWatchAction(action)) {
+      const targetBot = botId ?? '';
+      const { pendingCreates, pendingPushPeers } = this.#pendingReservations(targetBot, undefined, openCards);
       try {
         validateWatchProposal({
           watches: this.#watchStore.watchRows(),
-          botId: botId ?? '',
+          botId: targetBot,
           action,
           draft,
           context: ctx,
+          pendingCreates,
+          pendingPushPeers,
         });
         return undefined;
       } catch (error) {
@@ -398,20 +435,36 @@ export class WatchService {
   /** Whether the watch plugin is connected and offering `watch_*` confirmable branches (D9). */
   connected(): boolean { return this.facts().connection === 'connected'; }
 
+  /**
+   * Prepares enablement, open-card lookup, credential presence, and Cloudflare auth BEFORE `Conversation.open` /
+   * `bot.recover()`, so persisted pending pull proposals and confirmed unstarted watch cards recover cleanly on restart.
+   * Does not start inbox polling or deliver hit Turns until `bind(port)` runs after `Conversation.open`.
+   */
+  async prepare(input: WatchPrepareInput): Promise<void> {
+    this.#enabledBots = input.enabledBots;
+    if (input.openCards) this.#openCards = input.openCards;
+    await Promise.all([this.#refreshPresence(), this.#refreshAuth()]);
+    this.#hookCfProvisioned();
+    this.#prepared = true;
+  }
+
   /** Binds the Host turn port, drains uncommitted hits from `watch.sqlite`, and starts the inbox reader. */
   async bind(port: WatchK8Port): Promise<void> {
     if (this.#port) throw new Error('Watches are already bound');
     this.#port = port;
+    if (port.enabledBots) this.#enabledBots = port.enabledBots;
+    if (port.openCards) this.#openCards = port.openCards;
     this.#controller = createWatchHitController({
       store: this.#watchStore,
       catalog: this.#options.catalog,
       host: port,
       now: () => this.#now(),
     });
-    await Promise.all([this.#refreshPresence(), this.#refreshAuth()]);
-    void this.#options.cfProvisioned?.then(async () => {
-      if (!this.#closed) await this.#refreshAuth();
-    }).catch(error => this.#failed(error));
+    if (!this.#prepared) {
+      await Promise.all([this.#refreshPresence(), this.#refreshAuth()]);
+      this.#hookCfProvisioned();
+      this.#prepared = true;
+    }
     // Drain any uncommitted pending hits persisted before an earlier crash before pulling new pages.
     await this.#controller.recover().catch(error => this.#failed(error));
     // K8 built its offer before this presence was read: a secret waiting in custody adds `cloudflare_put_secret` now.
@@ -419,6 +472,28 @@ export class WatchService {
     this.#startReader();
     // A restart after a template switch finishes writing its watches back (D5 step 4).
     if (this.#binding?.state === 'connected' && this.#binding.restoring) void this.restoreWatches().catch(error => this.#failed(error));
+  }
+
+  /** Triggers an async drain of held local pending hits once a watch's open Turn settles (ADR-059 D8). */
+  drainPendingHits(): void {
+    if (this.#closed || !this.#controller) return;
+    if (this.#drainingPendingHits) {
+      this.#drainPendingAgain = true;
+      return;
+    }
+    if (this.#watchStore.pendingTurnGroups().length === 0) return;
+    this.#drainingPendingHits = true;
+    this.#drainPendingAgain = false;
+    void this.#controller.recover()
+      .then(committed => { if (committed > 0) this.#options.changed(); })
+      .catch(error => this.#failed(error))
+      .finally(() => {
+        this.#drainingPendingHits = false;
+        if (this.#drainPendingAgain && !this.#closed) {
+          this.#drainPendingAgain = false;
+          this.drainPendingHits();
+        }
+      });
   }
 
   /** The connector of watch cards and `cloudflare_put_secret` (ADR-058 D4): it takes the card over and settles it later. */
@@ -828,9 +903,11 @@ export class WatchService {
       if (!row || row.state === 'removed') throw new CloudflareCustodyError('watch_not_found', 'No such watch');
       const binding = this.#connected();
       if (this.facts().connection !== 'connected') throw new CloudflareCustodyError('watch_upgrade_needed', 'Upgrade the Worker before changing watches');
-      if (state === 'removed') await this.#options.custody({ op: 'remove_watch', url: binding.url, watchId });
-      else await this.#options.custody({ op: 'write_watch', url: binding.url, watchId, put: { version: row.version, config: row.config, state } });
-      this.#watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: row.version, config: row.config, state }, this.#now());
+      await this.#withConfigWrite(async () => {
+        if (state === 'removed') await this.#options.custody({ op: 'remove_watch', url: binding.url, watchId });
+        else await this.#options.custody({ op: 'write_watch', url: binding.url, watchId, put: { version: row.version, config: row.config, state } });
+        this.#watchStore.applyWatchWrite(row.botId, { watchId: row.id, version: row.version, config: row.config, state }, this.#now());
+      });
       await port.offerChanged();
       await this.#restored(watchId);
       const failures = this.#connected().restoring?.length === 0 ? await this.#restore() : [];
@@ -862,7 +939,6 @@ export class WatchService {
   }
 
   async #watchCard(card: CardStart, cardPort: CardPort): Promise<Json> {
-    const port = this.#bound();
     const owner = cardPort.owner(card.id);
     if (!owner) throw new CloudflareCustodyError('watch_not_found', `Card ${card.id} has no active Bot owner`);
     const binding = this.#connected();
@@ -875,13 +951,16 @@ export class WatchService {
       context: this.context(),
       newIdSeed: card.id,
     });
-    const result = write.state === 'removed'
-      ? await this.#options.custody({ op: 'remove_watch', url: binding.url, watchId: write.watchId })
-      : await this.#options.custody({ op: 'write_watch', url: binding.url, watchId: write.watchId,
-        put: { version: write.version, config: write.config, state: write.state } });
-    this.#watchStore.applyWatchWrite(owner.botId, write, this.#now());
-    this.#watchStore.updateWatchCheck(card.id, { status: 'applied', updatedAt: this.#now() });
-    await port.offerChanged();
+    const result = await this.#withConfigWrite(async () => {
+      const receipt = write.state === 'removed'
+        ? await this.#options.custody({ op: 'remove_watch', url: binding.url, watchId: write.watchId })
+        : await this.#options.custody({ op: 'write_watch', url: binding.url, watchId: write.watchId,
+          put: { version: write.version, config: write.config, state: write.state } });
+      this.#watchStore.applyWatchWrite(owner.botId, write, this.#now());
+      this.#watchStore.updateWatchCheck(card.id, { status: 'applied', updatedAt: this.#now() });
+      return receipt;
+    });
+    await this.#port?.offerChanged();
     return result as unknown as Json;
   }
 
@@ -932,8 +1011,12 @@ export class WatchService {
     const controller = this.#controller;
     this.#reader = createWatchInboxReader({
       ...this.#readerBase(binding),
-      // D6: persist unseen hits + commit Bot turn(s) locally BEFORE acking the Worker.
-      commit: async hits => { await controller.ingestPage(binding.bindingId, hits); this.#options.changed(); },
+      // D6: wait for any in-flight Worker config write to reconcile into watch.sqlite, then persist unseen hits + commit Bot turn(s) locally BEFORE acking the Worker.
+      commit: async hits => {
+        await this.#waitForConfigWrites();
+        await controller.ingestPage(binding.bindingId, hits);
+        this.#options.changed();
+      },
       onAck: through => { controller.markAcked(binding.bindingId, binding.generation, through); this.#options.changed(); },
       openDoorbell: this.#options.openDoorbell ?? platformDoorbell,
       onError: error => this.#failed(error),
@@ -1015,6 +1098,69 @@ export class WatchService {
   #bound(): WatchK8Port {
     if (!this.#port) throw new Error('Watches are not bound yet');
     return this.#port;
+  }
+
+  #hookCfProvisioned(): void {
+    if (this.#cfHooked) return;
+    this.#cfHooked = true;
+    void this.#options.cfProvisioned?.then(async () => {
+      if (!this.#closed) await this.#refreshAuth();
+    }).catch(error => this.#failed(error));
+  }
+
+  #pendingReservations(
+    botId: string,
+    excludeCardId?: string,
+    explicitOpenCards?: readonly WatchOpenCard[],
+  ): {
+    readonly pendingCreates: number;
+    readonly pendingPushPeers: readonly { readonly watchId: string; readonly config: WatchConfig }[];
+  } {
+    let pendingCreates = 0;
+    const pendingPushPeers: { readonly watchId: string; readonly config: WatchConfig }[] = [];
+    const cards = explicitOpenCards ?? this.#openCards?.() ?? [];
+    for (const card of cards) {
+      if (card.id === excludeCardId) continue;
+      if (card.action !== 'watch_create' && card.action !== 'watch_update') continue;
+      if (card.action === 'watch_create' && card.botId === botId) pendingCreates += 1;
+      const draft = (card.draft !== null && typeof card.draft === 'object' && !Array.isArray(card.draft)
+        ? card.draft : {}) as { watchId?: unknown; config?: unknown };
+      const checked = checkWatchConfig(draft.config, this.#options.catalog);
+      if (checked.ok && checked.source.channel.mode === 'signed_vendor_push') {
+        const watchId = card.action === 'watch_create'
+          ? newWatchId(card.id)
+          : typeof draft.watchId === 'string' ? draft.watchId : undefined;
+        if (watchId) pendingPushPeers.push({ watchId, config: checked.config });
+      }
+    }
+    return { pendingCreates, pendingPushPeers };
+  }
+
+  #dryRun(config: WatchConfig) {
+    if (this.#reader) return this.#reader.dryRun(config);
+    const binding = this.#connected();
+    return createWatchInboxReader({ ...this.#readerBase(binding), commit: async () => {} }).dryRun(config);
+  }
+
+  async #withConfigWrite<T>(work: () => Promise<T>): Promise<T> {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const prev = this.#inFlightConfigWrite;
+    this.#inFlightConfigWrite = prev ? prev.then(() => gate) : gate;
+    try {
+      return await work();
+    } finally {
+      release();
+      if (this.#inFlightConfigWrite === gate) this.#inFlightConfigWrite = undefined;
+    }
+  }
+
+  async #waitForConfigWrites(): Promise<void> {
+    while (this.#inFlightConfigWrite) {
+      const current = this.#inFlightConfigWrite;
+      await current;
+      if (this.#inFlightConfigWrite === current) this.#inFlightConfigWrite = undefined;
+    }
   }
 
   #now(): number { return this.#options.now?.() ?? Date.now(); }

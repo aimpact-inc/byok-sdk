@@ -342,3 +342,42 @@ it('#3525: confirmableForBot scopes confirmable_action branches per Bot and supp
   const t2 = await bot.input('s2', 'Act again', { threadId: work2 });
   expect(actionsOf(bot.snapshot().schemas[t2]!)).toEqual(['browser_run']);
 });
+
+it('#3525 R8/R5: evaluates contextSections and extraInstruction lazily only on Turn freeze, cached per Bot per pass, and scopes extraInstruction per Bot', async () => {
+  let contextCalls = 0;
+  let instructionCalls = 0;
+  let guidance = 'Dynamic plugin guidance v1';
+  bot = open(undefined, undefined, {
+    contextSections: botId => {
+      contextCalls += 1;
+      return botId === 'main' ? { plugin: { active: true } } : undefined;
+    },
+    extraInstruction: botId => {
+      instructionCalls += 1;
+      return botId === 'main' ? guidance : undefined;
+    },
+  });
+  const work = await bot.openThread('main', { requestId: 'lazy-1', title: 'Lazy' });
+  const t1 = await bot.input('l1', 'First', { threadId: work });
+  expect(contextCalls).toBe(1);
+  expect(instructionCalls).toBe(1);
+  const inst1 = String(Object.values(ledger!.snapshot().intents).find(row => row.key === t1)!.execution.payload.instruction);
+  expect(inst1).toContain('Dynamic plugin guidance v1');
+  expect(JSON.parse(inst1.split('ContextPack:\n')[1]!).plugin).toEqual({ active: true });
+
+  // Extra drain passes when no new Turn freezes must NOT invoke contextSections or extraInstruction again.
+  await bot.drain();
+  await bot.drain();
+  expect(contextCalls).toBe(1);
+  expect(instructionCalls).toBe(1);
+
+  // Updating dynamic guidance takes effect immediately on the next frozen Turn without recreating BotCollaboration.
+  guidance = 'Dynamic plugin guidance v2';
+  const work2 = await bot.openThread('main', { requestId: 'lazy-2', title: 'Lazy 2' });
+  const t2 = await bot.input('l2', 'Second', { threadId: work2 });
+  expect(contextCalls).toBe(2);
+  expect(instructionCalls).toBe(2);
+  const inst2 = String(Object.values(ledger!.snapshot().intents).find(row => row.key === t2)!.execution.payload.instruction);
+  expect(inst2).toContain('Dynamic plugin guidance v2');
+  expect(inst2).not.toContain('Dynamic plugin guidance v1');
+});

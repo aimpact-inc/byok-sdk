@@ -656,6 +656,18 @@ export class WatchPluginStore {
     return row !== undefined;
   }
 
+  /** Most recent committed hit Turn id for `watchId`, if any (ADR-059 D8 per-watch open-turn bound). */
+  latestHitTurnId(watchId: string): string | undefined {
+    const row = this.#db.prepare(`
+      SELECT turn_id
+        FROM watch_hits
+       WHERE watch_id = ? AND turn_id IS NOT NULL
+       ORDER BY generation DESC, seq DESC
+       LIMIT 1
+    `).get(watchId) as { turn_id: string } | undefined;
+    return row?.turn_id;
+  }
+
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
