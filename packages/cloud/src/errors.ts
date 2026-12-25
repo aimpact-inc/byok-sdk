@@ -115,11 +115,11 @@ export const CLOUD_ERROR_CODES = {
   /** A strict Agent task id already names a durable attempt and cannot be re-enqueued. */
   agent_task_already_exists: 'agent_task_already_exists',
   /**
-   * A task attempt was opened but the mailbox refused its offer append, so the
-   * device never saw it. Raised as {@link TaskOfferAppendRefusedError}, which
-   * names the task so the Host can retry with that `taskId` (the retry
-   * converges on the one offer) or cancel it; `cause` is the store's refusal,
-   * e.g. a core `storage_quota_exceeded`.
+   * An offer's mailbox append was refused and the whole offer transaction
+   * rolled back, leaving no durable attempt, receipt, blob reference, or
+   * mailbox row. Raised as {@link TaskOfferAppendRefusedError}, which names the
+   * task so the Host can retry with that `taskId`; `cause` is the store's
+   * refusal, e.g. a core `storage_quota_exceeded`.
    */
   task_offer_append_refused: 'task_offer_append_refused',
   /** A first-write-wins Agent control record was replayed with a different body. */
@@ -176,9 +176,9 @@ export class ByokCloudError extends Error {
 }
 
 /**
- * The one cloud error that carries a task identity: a refused offer append
- * after the attempt opened. Without `taskId` a Host that let cloud allocate the
- * id could neither retry nor cancel the attempt it now owns.
+ * A refused offer append whose transaction rolled back completely. Carries the
+ * `taskId` so a Host that let cloud allocate the id knows which id was
+ * attempted and can retry it once admission succeeds.
  */
 export class TaskOfferAppendRefusedError extends ByokCloudError {
   public readonly taskId: string;
@@ -186,7 +186,7 @@ export class TaskOfferAppendRefusedError extends ByokCloudError {
   constructor(taskId: string, cause: unknown) {
     super(
       'task_offer_append_refused',
-      `Task ${taskId} is open but its offer append was refused (${cause instanceof Error ? cause.message : String(cause)}); retry with this taskId or cancel it.`,
+      `Task ${taskId} offer append was refused (${cause instanceof Error ? cause.message : String(cause)}); no attempt or mailbox row was committed.`,
       { cause },
     );
     this.name = 'TaskOfferAppendRefusedError';
@@ -195,10 +195,9 @@ export class TaskOfferAppendRefusedError extends ByokCloudError {
 }
 
 /**
- * An append for a device whose retirement closed its mailbox stream. A refused
- * task offer also names its task, which cloud settled `cancelled` with the
- * retirement's cause in the same call, so the Host reads the outcome with
- * `readTaskResult` and has nothing to retry or cancel.
+ * An append for a device whose retirement closed its mailbox stream. Because
+ * offer acceptance commits in one transaction, a retired device rolls back the
+ * offer cleanly without leaving an attempt or mailbox row behind.
  */
 export class DeviceRetiredError extends ByokCloudError {
   public readonly deviceId: string;

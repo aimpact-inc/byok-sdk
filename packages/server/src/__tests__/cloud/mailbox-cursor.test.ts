@@ -8,7 +8,7 @@ import { createInProcessMailboxWake } from '@byok-sdk/cloud';
  * correct in every happy-path test and would silently drop work the instant a
  * daemon crashed between receiving an envelope and journaling it.
  */
-import { createMutableClock, isCoreConflictError, type CoreStores } from '@byok-sdk/core';
+import { createMutableClock, isCoreConflictError, type TenantId } from '@byok-sdk/core';
 import { decodeEnvelope } from '@byok-sdk/protocol';
 import { describe, expect, it } from 'vitest';
 import { createHmacTokenSigner } from '../../../../cloud/src/auth/tokens';
@@ -303,17 +303,21 @@ describe('enqueueAgentOffer', () => {
   it('fails loudly when the mailbox numbers a row differently from the delivery sequence', async () => {
     const clock = createMutableClock();
     const base = createSqliteByokCloud({ clock });
-    const skewedCore: CoreStores = {
-      ...base.core,
-      mailbox: {
-        ...base.core.mailbox,
-        append: async (tenant, input) => ({ ...(await base.core.mailbox.append(tenant, input)), seq: 99 }),
-      },
+    const skewedStores = {
+      ...base.stores,
+      tasks: Object.assign(Object.create(base.stores.tasks) as typeof base.stores.tasks, {
+        acceptOffer: async (tenant: TenantId, input: Parameters<typeof base.stores.tasks.acceptOffer>[1]) => {
+          const accepted = await base.stores.tasks.acceptOffer(tenant, input);
+          return accepted.outcome === 'accepted'
+            ? { ...accepted, message: { ...accepted.message, seq: 99 } }
+            : accepted;
+        },
+      }),
     };
     const skewed = createByokCloud({
       proofReceiptRetention: base.proofReceiptRetention,
-      core: skewedCore,
-      cloud: base.stores,
+      core: base.core,
+      cloud: skewedStores,
       mailboxWake: base.mailboxWake,
       // `fullCapabilityDeclaration()` names `blobs.contentproxy`, and a
       // declaration is not allowed to out-run the parts, so the proxy comes

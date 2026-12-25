@@ -26,6 +26,7 @@ export const CLOUD_PORT_METHODS: Readonly<Record<CloudStoreName, readonly string
   nonces: ['issue', 'consumeIfValid', 'collectExpired', 'deleteDevice'],
   dedup: ['checkAndRecord', 'checkAndRecordAgent', 'deleteDevice'],
   tasks: [
+    'acceptOffer',
     'reserveAgentOffer',
     'reserveAgentMessage',
     'recordFirstOutput',
@@ -37,6 +38,7 @@ export const CLOUD_PORT_METHODS: Readonly<Record<CloudStoreName, readonly string
     'list',
     'countByStatus',
     'applyCommand',
+    'settleAttempt',
     'claim',
     'recordStatus',
   ],

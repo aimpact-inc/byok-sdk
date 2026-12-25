@@ -124,9 +124,9 @@ describeSqlite('createByokServer SQLite composition', () => {
   });
 
   it.each([
-    ['agent-memory-commit-on-success', { agentMemoryCommit: 'on-success-if-advertised' as const }],
-    ['native-sessions', { nativeSessions: { fromMs: 1, toMs: 2, ifAdvertised: true as const } }],
-  ] as const)('replays frozen %s admission after SQLite restart and capability change', async (capability, conditional) => {
+    ['agent-memory-commit-on-success', { agentMemoryCommit: 'on-success-if-advertised' as const }, 'agentMemoryCommit', 'on-success'],
+    ['native-sessions', { nativeSessions: { fromMs: 1, toMs: 2, ifAdvertised: true as const } }, 'nativeSessions', { fromMs: 1, toMs: 2 }],
+  ] as const)('rolls back failed conditional %s offer cleanly and commits against current capabilities on retry', async (capability, conditional, resolvedField, resolvedValue) => {
     const directory = mkdtempSync(join(tmpdir(), 'byok-frozen-retry-')); directories.push(directory);
     const path = join(directory, 'server.sqlite'), productId = 'conditional-retry', tenant = serverTenantId(productId);
     const deviceId = 'device-1';
@@ -147,8 +147,8 @@ describeSqlite('createByokServer SQLite composition', () => {
     const submit = () => submitFrozen({ offer: server.tasks.offer, submit: server.executions.submit }, input, () => true);
     try {
       await expect(submit()).rejects.toMatchObject({ code: 'task_offer_append_refused' });
-      const recorded = await server.tasks.offer(input.taskId!);
-      expect(recorded).toMatchObject({ delivered: false });
+      expect(await server.tasks.attempt(input.taskId!)).toBeUndefined();
+      expect(await server.tasks.offer(input.taskId!)).toBeUndefined();
       await server.close();
       faults.length = 0;
       const reopened = openStores();
@@ -156,7 +156,10 @@ describeSqlite('createByokServer SQLite composition', () => {
       await reopened.close();
       server = createByokServer({ productId, storage: { kind: 'sqlite', path } });
       await expect(submit()).resolves.toBe('delivered');
-      expect(await server.tasks.offer(input.taskId!)).toMatchObject({ delivered: true, payload: recorded!.payload });
+      expect(await server.tasks.offer(input.taskId!)).toMatchObject({
+        delivered: true,
+        payload: { [resolvedField]: resolvedValue },
+      });
     } finally { await server.close(); }
   });
 });

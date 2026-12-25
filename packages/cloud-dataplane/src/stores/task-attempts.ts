@@ -29,14 +29,20 @@ import {
   type TaskAttemptCounts,
   type TaskAttemptListQuery,
   type TaskAttemptPage,
+  type TaskAttemptSettleInput,
+  type TaskAttemptSettleResult,
   type TaskAttemptStatus,
   type TaskAttemptStore,
+  type TaskOfferAcceptInput,
+  type TaskOfferAcceptResult,
   type TerminalReceiptParser,
 } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { Pool } from 'pg';
 import type { ByokPool } from '../pool.js';
-import { BEGIN_OUTBOX_WRITE } from './core/outbox-writer.js';
+import { toMailboxMessage } from './core/mailbox.js';
+import { pinValidatedReferenceInTransaction } from './core/objects.js';
+import { BEGIN_OUTBOX_WRITE, insertOutboxRow } from './core/outbox-writer.js';
 
 type StoreAgentRef = TaskAttempt['agentRef'];
 type StoredClaimedExecutor = NonNullable<TaskAttempt['claimedExecutor']>;
@@ -128,6 +134,99 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
     this.#pool = pool;
     this.#clock = clock;
     this.#parseTerminalReceipt = parseTerminalReceipt;
+  }
+
+  async acceptOffer(tenant: TenantId, input: TaskOfferAcceptInput): Promise<TaskOfferAcceptResult> {
+    const client = await this.#pool.connect();
+    try {
+      await client.query(BEGIN_OUTBOX_WRITE);
+      // Share-lock the device row when registered so concurrent device
+      // revocation/supersession cannot commit between our task insert and
+      // stream-close check, stranding an unfinished task on a revoked device.
+      await client.query(
+        'SELECT 1 FROM device WHERE tenant_id = $1 AND device_id = $2 FOR KEY SHARE',
+        [tenant, input.deviceId],
+      );
+      const now = this.#now();
+      const inserted = await client.query<TaskRow>(
+        `INSERT INTO task (
+           tenant_id, task_id, device_id, agent_id, agent_profile_revision,
+           owner_device_id, status, offered_at, updated_at
+         )
+         SELECT $1, $2, $3, $4, $5, NULL, 'offered', $6, $6
+          WHERE NOT EXISTS (SELECT 1 FROM task_agentless_retired WHERE tenant_id = $1 AND task_id = $2)
+         ON CONFLICT (tenant_id, task_id) DO NOTHING
+         RETURNING ${TASK_SELECT_COLUMNS}`,
+        [tenant, input.taskId, input.deviceId, input.agentRef.agentId, input.agentRef.profileRevision, now],
+      );
+      const created = inserted.rows[0];
+      if (created === undefined) {
+        const existingResult = await client.query<TaskRow>(
+          `SELECT ${TASK_SELECT_COLUMNS} FROM task WHERE tenant_id = $1 AND task_id = $2`,
+          [tenant, input.taskId],
+        );
+        const existing = existingResult.rows[0];
+        await client.query('ROLLBACK');
+        if (existing === undefined) {
+          return { outcome: 'conflict', reason: 'already_exists' };
+        }
+        const mismatch =
+          existing.device_id !== input.deviceId ||
+          existing.agent_id !== input.agentRef.agentId ||
+          existing.agent_profile_revision !== input.agentRef.profileRevision;
+        return {
+          outcome: 'conflict',
+          reason: mismatch ? 'agent_ref_mismatch' : 'already_exists',
+          attempt: taskRowToAttempt(existing),
+        };
+      }
+      if (input.ciphertextRef !== undefined) {
+        const pinned = await pinValidatedReferenceInTransaction(
+          client,
+          tenant,
+          input.ciphertextRef,
+          input.taskId,
+          now,
+        );
+        if (!pinned) {
+          await client.query('ROLLBACK');
+          return { outcome: 'invalid_ciphertext' };
+        }
+      }
+      await client.query(
+        `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at)
+         VALUES ($1, $2, $3, $4)`,
+        [tenant, input.offerReceipt.key, input.offerReceipt.body, now],
+      );
+      if (input.agentMessageOfferReceipt !== undefined) {
+        await client.query(
+          `INSERT INTO device_request_receipts (tenant_id, key, body, recorded_at)
+           VALUES ($1, $2, $3, $4)`,
+          [tenant, input.agentMessageOfferReceipt.key, input.agentMessageOfferReceipt.body, now],
+        );
+      }
+      const written = await insertOutboxRow(client, tenant, {
+        deviceId: input.deviceId,
+        messageId: input.messageId,
+        admission: 'limited',
+        now,
+        materialize: input.materialize,
+      });
+      if (!written.inserted) {
+        throw new Error(`Outbox already holds offer message ${input.messageId} for new task ${input.taskId}.`);
+      }
+      await client.query('COMMIT');
+      return {
+        outcome: 'accepted',
+        attempt: taskRowToAttempt(created),
+        message: toMailboxMessage(written.row),
+      };
+    } catch (cause) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw cause;
+    } finally {
+      client.release();
+    }
   }
 
   async reserveAgentOffer(
@@ -410,7 +509,11 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
       }
       if (decided.decision === 'replay') {
         await client.query('COMMIT');
-        return { decision: 'replay', attempt: existing };
+        return {
+          decision: 'replay',
+          attempt: existing,
+          ...(decided.redacted === true ? { redacted: true as const } : {}),
+        };
       }
 
       const now = this.#now();
@@ -426,7 +529,9 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
                     claimed_at = $4,
                     updated_at = $4
               WHERE tenant_id = $1 AND task_id = $2
-                AND owner_device_id IS NULL AND status = 'offered'
+                AND owner_device_id IS NULL
+                AND cancel_requested_at IS NULL
+                AND status IN ('offered', 'cancel_requested')
             RETURNING ${TASK_SELECT_COLUMNS}`,
             [
               tenant,
@@ -490,9 +595,27 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
             }
             if (redecided.decision === 'replay') {
               await client.query('COMMIT');
-              return { decision: 'replay', attempt: existing };
+              return {
+                decision: 'replay',
+                attempt: existing,
+                ...(redecided.redacted === true ? { redacted: true as const } : {}),
+              };
             }
             effective = redecided;
+          }
+          const wroteNewReceipt = receiptBody === undefined && inserted.rows.length === 1;
+          if (wroteNewReceipt && input.ciphertextRef !== undefined) {
+            const pinned = await pinValidatedReferenceInTransaction(
+              client,
+              tenant,
+              input.ciphertextRef,
+              input.taskId,
+              now,
+            );
+            if (!pinned) {
+              await client.query('ROLLBACK');
+              return { decision: 'invalid_ciphertext', attempt: existing };
+            }
           }
           const result = await client.query<TaskRow>(
             `UPDATE task
@@ -504,6 +627,10 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
               WHERE tenant_id = $1 AND task_id = $2
             RETURNING ${TASK_SELECT_COLUMNS}`,
             [tenant, input.taskId, effective.status, effective.terminalCause, now],
+          );
+          await client.query(
+            'DELETE FROM agent_message_draft WHERE tenant_id = $1 AND task_id = $2',
+            [tenant, input.taskId],
           );
           updated = result.rows[0]!;
           break;
@@ -517,6 +644,13 @@ export class PostgresTaskAttemptStore implements TaskAttemptStore {
     } finally {
       client.release();
     }
+  }
+
+  settleAttempt(
+    tenant: TenantId,
+    input: TaskAttemptSettleInput,
+  ): Promise<TaskAttemptSettleResult | undefined> {
+    return this.applyCommand(tenant, { ...input, type: 'settle' });
   }
 
   async claim(

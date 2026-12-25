@@ -82,11 +82,14 @@ describe('maintenance scheduler', () => {
       await daemon.next(); // The next cursor acknowledges the delivered offer.
       const before = await server.tasks.get(handle.taskId);
       expect(before).toMatchObject({ state: 'Complete', sessionRef: 'retained-session' });
+      const offer = await server.tasks.offer(handle.taskId);
+      expect(offer).toBeDefined();
       const keys = [...new Set([
         ...records.mock.calls.map(([, input]) => input.key),
+        `task-offer:${offer!.messageId}`,
         `task:${handle.taskId}:terminal`,
       ])];
-      for (const prefix of ['task-offer:', 'task-offer-delivered:', 'task:']) {
+      for (const prefix of ['task-offer:', 'task:']) {
         expect(keys.some(key => key.startsWith(prefix))).toBe(true);
       }
       const fences = await Promise.all(keys.map(key => composition.cloud.receipts.get(tenant, key)));

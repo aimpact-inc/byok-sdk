@@ -7,7 +7,7 @@ import {
   fullCapabilityDeclaration,
   type ByokCloud,
 } from '@byok-sdk/cloud';
-import { tenantId, type Clock, type MailboxStore } from '@byok-sdk/core';
+import { tenantId, type Clock } from '@byok-sdk/core';
 import { createEnvelope } from '@byok-sdk/protocol';
 import { createByokServer, type ByokServer, type TaskHandle } from '../index';
 import { TaskEventRelay } from '../relay';
@@ -33,7 +33,7 @@ function fixedClock(): Clock {
   return { now: () => new Date('2026-09-05T00:00:00.000Z') };
 }
 
-async function cloudWithFirstMailboxAppendFailure() {
+async function cloudWithFirstOfferAcceptFailure() {
   const clock = fixedClock();
   const { core: base, stores, blobContentProxy, proofReceiptRetention, crypto } = createSqliteByokCloud({ clock });
   // A limited append is admitted against the tenant entitlement (#411).
@@ -52,31 +52,21 @@ async function cloudWithFirstMailboxAppendFailure() {
   });
   await stores.devices.recordCapabilities(TENANT, { deviceId: 'device-a', capabilities: ['agent-home-contract'] });
   let fail = true;
-  const mailbox: MailboxStore = {
-    append: async (tenant, input) => {
+  const tasks = Object.assign(Object.create(stores.tasks) as typeof stores.tasks, {
+    acceptOffer: async (tenant: typeof TENANT, input: Parameters<typeof stores.tasks.acceptOffer>[1]) => {
       if (fail) {
         fail = false;
         throw new Error('injected mailbox append failure');
       }
-      return base.mailbox.append(tenant, input);
+      return stores.tasks.acceptOffer(tenant, input);
     },
-    readUsage: (tenant) => base.mailbox.readUsage(tenant),
-    readAfter: (tenant, input) => base.mailbox.readAfter(tenant, input),
-    readMessage: (tenant, input) => base.mailbox.readMessage(tenant, input),
-    recordDelivery: (tenant, input) => base.mailbox.recordDelivery(tenant, input),
-    advanceCursor: (tenant, input) => base.mailbox.advanceCursor(tenant, input),
-    readCursor: (tenant, deviceId) => base.mailbox.readCursor(tenant, deviceId),
-    collectExpired: (tenant, input) => base.mailbox.collectExpired(tenant, input),
-    expirePending: (tenant, input) => base.mailbox.expirePending(tenant, input),
-    closeStream: (tenant, input) => base.mailbox.closeStream(tenant, input),
-    reopenStream: (tenant, input) => base.mailbox.reopenStream(tenant, input),
-  };
+  });
   return {
     cloud: createByokCloud({
       proofReceiptRetention,
       mailboxWake: createInProcessMailboxWake(),
-      core: { ...base, mailbox },
-      cloud: stores,
+      core: base,
+      cloud: { ...stores, tasks },
       blobContentProxy,
       crypto,
       clock,
@@ -107,8 +97,8 @@ describe('issues #141-#144 server reliability regressions', () => {
     return { byok: instance, daemon };
   }
 
-  it('#141 reserves an Agent attempt before mailbox visibility and retries one stable offer only', async () => {
-    const { cloud, base } = await cloudWithFirstMailboxAppendFailure();
+  it('#141 rolls back failed offer accept cleanly and refuses duplicate taskIds once committed', async () => {
+    const { cloud, base } = await cloudWithFirstOfferAcceptFailure();
     const taskId = 'task-legacy-retry';
     const input = {
       taskId,
@@ -120,14 +110,8 @@ describe('issues #141-#144 server reliability regressions', () => {
       taskId,
       cause: new Error('injected mailbox append failure'),
     });
-    expect(await cloud.readTaskAttempt(TENANT, taskId)).toMatchObject({ taskId, deviceId: 'device-a' });
-
-    await expect(
-      cloud.enqueueAgentOffer(TENANT, 'device-a', {
-        taskId,
-        payload: { ...input.payload, instruction: 'changed before retry' },
-      }),
-    ).rejects.toMatchObject({ code: 'coordination_input_invalid' });
+    expect(await cloud.readTaskAttempt(TENANT, taskId)).toBeUndefined();
+    expect(await cloud.readTaskOffer(TENANT, taskId)).toBeUndefined();
 
     await cloud.enqueueAgentOffer(TENANT, 'device-a', input);
     await expect(

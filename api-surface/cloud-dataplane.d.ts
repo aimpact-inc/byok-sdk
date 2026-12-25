@@ -809,7 +809,7 @@ export declare class PostgresStoreEpochUnsupportedError extends Error {
     constructor(foundEpoch: number | undefined);
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/task-attempts.d.ts ====
-import { type AgentMessageAdmission, type TaskAttempt, type TaskAttemptCommandInput, type TaskAttemptCommandResult, type TaskAttemptCounts, type TaskAttemptListQuery, type TaskAttemptPage, type TaskAttemptStatus, type TaskAttemptStore, type TerminalReceiptParser } from '@byok-sdk/cloud';
+import { type AgentMessageAdmission, type TaskAttempt, type TaskAttemptCommandInput, type TaskAttemptCommandResult, type TaskAttemptCounts, type TaskAttemptListQuery, type TaskAttemptPage, type TaskAttemptSettleInput, type TaskAttemptSettleResult, type TaskAttemptStatus, type TaskAttemptStore, type TaskOfferAcceptInput, type TaskOfferAcceptResult, type TerminalReceiptParser } from '@byok-sdk/cloud';
 import type { Clock, TenantId } from '@byok-sdk/core';
 import type { ByokPool } from '../pool.js';
 // support
@@ -821,6 +821,7 @@ type StoredRuntimeCapabilities = NonNullable<TaskAttempt['claimedRuntimeCapabili
 export declare class PostgresTaskAttemptStore implements TaskAttemptStore {
     #private;
     constructor(pool: ByokPool, clock: Clock, parseTerminalReceipt?: TerminalReceiptParser);
+    acceptOffer(tenant: TenantId, input: TaskOfferAcceptInput): Promise<TaskOfferAcceptResult>;
     reserveAgentOffer(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;
@@ -861,6 +862,7 @@ export declare class PostgresTaskAttemptStore implements TaskAttemptStore {
     list(tenant: TenantId, query: TaskAttemptListQuery): Promise<TaskAttemptPage>;
     countByStatus(tenant: TenantId): Promise<TaskAttemptCounts>;
     applyCommand(tenant: TenantId, input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
+    settleAttempt(tenant: TenantId, input: TaskAttemptSettleInput): Promise<TaskAttemptSettleResult | undefined>;
     claim(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;

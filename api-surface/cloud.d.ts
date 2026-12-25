@@ -253,13 +253,18 @@
 //   TaskAttemptCounts -> dist/stores/ports.d.ts
 //   TaskAttemptListQuery -> dist/stores/ports.d.ts
 //   TaskAttemptPage -> dist/stores/ports.d.ts
+//   TaskAttemptSettleInput -> dist/stores/ports.d.ts
+//   TaskAttemptSettleResult -> dist/stores/ports.d.ts
 //   TaskAttemptStatus -> dist/stores/ports.d.ts
 //   TaskAttemptStore -> dist/stores/ports.d.ts
 //   TaskCancellationMutation -> dist/stores/ports.d.ts
 //   TaskCancellationRequest -> dist/stores/ports.d.ts
 //   TaskCancellationStore -> dist/stores/ports.d.ts
+//   TaskCiphertextRefInput -> dist/stores/ports.d.ts
 //   TaskEventsWake -> dist/task-events-wake.d.ts
 //   TaskEventsWakeSubscription -> dist/task-events-wake.d.ts
+//   TaskOfferAcceptInput -> dist/stores/ports.d.ts
+//   TaskOfferAcceptResult -> dist/stores/ports.d.ts
 //   TaskOfferAppendRefusedError -> dist/errors.d.ts
 //   TaskOfferReadback -> dist/cloud.d.ts
 //   TaskRedactionCodec -> dist/task-redaction.d.ts
@@ -1374,6 +1379,7 @@ export type StoredAttemptDecision = {
     readonly terminalCause: string | null;
 } | {
     readonly decision: 'replay';
+    readonly redacted?: true;
 } | {
     readonly decision: 'refuse';
     readonly refusal: AttemptRefusal;
@@ -2297,7 +2303,7 @@ export { TruthCommitError, isTruthCommitError } from './truth/errors.js';
 export type { TruthCommitErrorCode } from './truth/errors.js';
 export { BLOB_READ_ERROR_CODES, CLOUD_STORE_NAMES, TASK_ABANDON_CAUSES, TASK_ATTEMPT_STATUSES, TASK_ATTEMPT_ACTIVE_STATUSES, TASK_ATTEMPT_UNFINISHED_STATUSES, } from './stores/ports.js';
 export { CLOUD_PORT_METHODS } from './stores/ports-contract.js';
-export type { BlobContent, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, BlobReadResult, BlobWriteResult, CloudBlobStore, CloudStoreName, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult, InboundDedupStore, DeviceScopedStores, InboundRateLimiter, NonceStore, PairingCodeClaims, PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollment, PairingEnrollmentInput, PairingEnrollmentResult, ProofRequestReceipt, ProofRequestReceiptInput, ProofRequestReceiptStore, RateLimitDecision, RateLimitUnit, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskSteerRefusalStore, TaskAttempt, TaskAttemptCommandInput, TaskAttemptCommandResult, TaskAttemptListQuery, TaskAttemptCounts, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, AgentEgressRecord, AgentEgressStore, AgentMessageAdmission, TaskAbandonCause, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskCancellationStore, } from './stores/ports.js';
+export type { BlobContent, BlobContentProxy, BlobDeclaration, BlobObservation, BlobReadErrorCode, BlobReadResult, BlobWriteResult, CloudBlobStore, CloudStoreName, CloudStores, DeviceDirectory, DeviceRecord, DeviceRegistration, DeviceRegistrationResult, InboundDedupStore, DeviceScopedStores, InboundRateLimiter, NonceStore, PairingCodeClaims, PairingCodeInfo, PairingCodeIssueInput, PairingCodeStore, PairingEnrollment, PairingEnrollmentInput, PairingEnrollmentResult, ProofRequestReceipt, ProofRequestReceiptInput, ProofRequestReceiptStore, RateLimitDecision, RateLimitUnit, RequestReceipt, RequestReceiptStore, SteerRefusalRecord, TaskSteerRefusalStore, TaskAttempt, TaskAttemptCommandInput, TaskAttemptCommandResult, TaskAttemptSettleInput, TaskAttemptSettleResult, TaskAttemptListQuery, TaskAttemptCounts, TaskAttemptPage, TaskAttemptStatus, TaskAttemptStore, TaskCiphertextRefInput, TaskOfferAcceptInput, TaskOfferAcceptResult, AgentEgressRecord, AgentEgressStore, AgentMessageAdmission, TaskAbandonCause, TaskAbandonRequest, TaskCancellationMutation, TaskCancellationRequest, TaskCancellationStore, } from './stores/ports.js';
 export type { AgentRef } from '@byok-sdk/protocol';
 export { DEDUP_RING_CAPACITY, NONCE_TTL_MS } from './stores/ports.js';
 export { BLOB_URL_TTL_MS } from './blob-url-ttl.js';
@@ -2470,7 +2476,7 @@ import type { AgentMessageDraftStore } from '../agent-message-draft.js';
 import type { TaskArchiveStore } from '../task-archive.js';
 import type { E2eeMemberStore } from '../e2ee-member.js';
 import { type CollectExpiredInput, type CollectExpiredResult } from '@byok-sdk/core';
-import type { AttemptRefusal, AttemptReport, MailboxBody, MailboxMessage, PresenceStore, StorageReservation, TenantId, TenantReadiness } from '@byok-sdk/core';
+import type { AttemptRefusal, AttemptReport, ContentHash, MailboxBody, MailboxMessage, PresenceStore, StorageReservation, TenantId, TenantReadiness } from '@byok-sdk/core';
 import type { ActivityStore } from '../activity.js';
 import type { ApprovalTimelineStore } from '../approval-timeline.js';
 import type { TerminalReceiptParser } from '../attempt-report.js';
@@ -2696,6 +2702,51 @@ export interface TaskAttemptPage {
     readonly attempts: readonly TaskAttempt[];
     readonly nextCursor?: string;
 }
+export interface TaskCiphertextRefInput {
+    readonly hash: ContentHash;
+    readonly byteSize: bigint;
+    readonly contentType: string;
+    readonly refKind: string;
+}
+export interface TaskOfferAcceptInput {
+    readonly taskId: string;
+    readonly deviceId: string;
+    readonly agentRef: StoreAgentRef;
+    readonly messageId: string;
+    readonly offerReceipt: {
+        readonly key: string;
+        readonly body: string;
+    };
+    readonly agentMessageOfferReceipt?: {
+        readonly key: string;
+        readonly body: string;
+    };
+    readonly ciphertextRef?: TaskCiphertextRefInput;
+    readonly materialize: (seq: number) => MailboxBody | Promise<MailboxBody>;
+}
+export type TaskOfferAcceptResult = {
+    readonly outcome: 'accepted';
+    readonly attempt: TaskAttempt;
+    readonly message: MailboxMessage;
+} | {
+    readonly outcome: 'conflict';
+    readonly reason: 'already_exists' | 'agent_ref_mismatch';
+    readonly attempt?: TaskAttempt;
+} | {
+    readonly outcome: 'invalid_ciphertext';
+};
+export interface TaskAttemptSettleInput {
+    readonly taskId: string;
+    readonly by: string;
+    readonly executor: string | null;
+    readonly report: AttemptReport;
+    readonly terminalReceiptBody: string;
+    readonly terminalCause?: string;
+    readonly ciphertextRef?: TaskCiphertextRefInput;
+    readonly parseTerminalReceipt?: TerminalReceiptParser;
+    readonly terminalBodySha256?: string;
+    readonly reportSha256?: string;
+}
 export type TaskAttemptCommandInput = {
     readonly taskId: string;
     readonly type: 'claim';
@@ -2708,24 +2759,16 @@ export type TaskAttemptCommandInput = {
     readonly type: 'start';
     readonly by: string;
     readonly parseTerminalReceipt?: TerminalReceiptParser;
-} | {
-    readonly taskId: string;
+} | (TaskAttemptSettleInput & {
     readonly type: 'settle';
-    readonly by: string;
-    readonly executor: string | null;
-    readonly report: AttemptReport;
-    readonly terminalReceiptBody: string;
-    readonly terminalCause?: string;
-    readonly parseTerminalReceipt?: TerminalReceiptParser;
-    readonly terminalBodySha256?: string;
-    readonly reportSha256?: string;
-};
+});
 export type TaskAttemptCommandResult = {
     readonly decision: 'commit';
     readonly attempt: TaskAttempt;
 } | {
     readonly decision: 'replay';
     readonly attempt: TaskAttempt;
+    readonly redacted?: true;
 } | {
     readonly decision: 'refuse';
     readonly refusal: AttemptRefusal;
@@ -2733,8 +2776,13 @@ export type TaskAttemptCommandResult = {
 } | {
     readonly decision: 'corrupt_receipt';
     readonly attempt: TaskAttempt;
+} | {
+    readonly decision: 'invalid_ciphertext';
+    readonly attempt: TaskAttempt;
 };
+export type TaskAttemptSettleResult = TaskAttemptCommandResult;
 export interface TaskAttemptStore {
+    acceptOffer(tenant: TenantId, input: TaskOfferAcceptInput): Promise<TaskOfferAcceptResult>;
     reserveAgentOffer(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;
@@ -2775,6 +2823,7 @@ export interface TaskAttemptStore {
     list(tenant: TenantId, query: TaskAttemptListQuery): Promise<TaskAttemptPage>;
     countByStatus(tenant: TenantId): Promise<TaskAttemptCounts>;
     applyCommand(tenant: TenantId, input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
+    settleAttempt(tenant: TenantId, input: TaskAttemptSettleInput): Promise<TaskAttemptSettleResult | undefined>;
     claim(tenant: TenantId, input: {
         readonly taskId: string;
         readonly deviceId: string;
@@ -3211,7 +3260,7 @@ import type { MailboxWake, MailboxWakeSubscription } from './mailbox-wake.js';
 import type { ActivityAppendInput, ActivityTail, ActivityReadOptions } from './activity.js';
 import type { ApprovalTimelineAppendInput, ApprovalTimelineTail } from './approval-timeline.js';
 import type { TerminalReceiptParser } from './attempt-report.js';
-import type { BlobObservation, CloudStores, DeviceRecord, AgentEgressRecord, SteerRefusalRecord, StoreAgentRef, StoredClaimedExecutor, StoredHarnessInfo, StoredRuntimeCapabilities, TaskSteerRefusalStore, RateLimitDecision, RateLimitUnit, RequestReceipt, TaskAbandonRequest, TaskAttemptCommandInput, TaskAttemptCommandResult, TaskCancellationMutation, TaskCancellationRequest, TaskAttempt, TaskAttemptStatus } from './stores/ports.js';
+import type { BlobObservation, CloudStores, DeviceRecord, AgentEgressRecord, SteerRefusalRecord, StoreAgentRef, StoredClaimedExecutor, StoredHarnessInfo, StoredRuntimeCapabilities, TaskSteerRefusalStore, RateLimitDecision, RateLimitUnit, RequestReceipt, TaskAbandonRequest, TaskAttemptCommandInput, TaskAttemptCommandResult, TaskAttemptSettleInput, TaskAttemptSettleResult, TaskCancellationMutation, TaskCancellationRequest, TaskAttempt, TaskAttemptStatus, TaskOfferAcceptInput, TaskOfferAcceptResult } from './stores/ports.js';
 export interface TenantBoundMailbox {
     watch(deviceId: string, signal: AbortSignal): MailboxWakeSubscription;
     append(input: MailboxAppendInput): Promise<MailboxMessage>;
@@ -3259,6 +3308,7 @@ export interface TenantBoundDevices {
     readiness(): Promise<TenantReadiness>;
 }
 export interface TenantBoundTaskAttempts {
+    acceptOffer(input: TaskOfferAcceptInput): Promise<TaskOfferAcceptResult>;
     reserveAgentOffer(input: {
         readonly taskId: string;
         readonly deviceId: string;
@@ -3299,6 +3349,7 @@ export interface TenantBoundTaskAttempts {
     countByStatus(): Promise<import('./stores/ports.js').TaskAttemptCounts>;
     list(query: import('./stores/ports.js').TaskAttemptListQuery): Promise<import('./stores/ports.js').TaskAttemptPage>;
     applyCommand(input: TaskAttemptCommandInput): Promise<TaskAttemptCommandResult | undefined>;
+    settleAttempt(input: TaskAttemptSettleInput): Promise<TaskAttemptSettleResult | undefined>;
     claim(input: {
         readonly taskId: string;
         readonly deviceId: string;

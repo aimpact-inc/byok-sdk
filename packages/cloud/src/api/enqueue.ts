@@ -1,6 +1,6 @@
 import type { HostOfferPlainPayload, HostOfferSealedPayload } from '@byok-sdk/protocol';
-import type { ByokCloud, ByokCloudOptions, EnqueuedAgentControl, EnqueuedOffer } from '../cloud.js';
-import { contentHash, type ControlPlanePrincipal, type TenantId } from '@byok-sdk/core';
+import type { ByokCloudOptions, EnqueuedAgentControl, EnqueuedOffer } from '../cloud.js';
+import { contentHash, type ContentHash, type ControlPlanePrincipal, type TenantId } from '@byok-sdk/core';
 import { isProviderProfileModelId } from '@byok-sdk/core/provider-model';
 import {
   AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY,
@@ -13,7 +13,6 @@ import {
   encodeEnvelope,
   harnessSelectionNeedsModel,
   harnessSupportsTarget,
-  isSealedPayload,
   requiredReceiverCapabilities,
   uuidFromSha256,
   type AgentContentReceiptPayload,
@@ -27,13 +26,15 @@ import {
   type TaskOfferPayload,
 } from '@byok-sdk/protocol';
 import { sameAgentRef } from '../agent-message-disposition.js';
-import { ByokCloudError, DeviceRetiredError, TaskOfferAppendRefusedError } from '../errors.js';
+import { ByokCloudError, TaskOfferAppendRefusedError, isCloudError } from '../errors.js';
 import { taskOfferMessageId } from '../offer-identity.js';
-import { firstSealedPayload } from '../sealed-comparison.js';
-import { retainSealedCiphertext, sealedCiphertextCommitted, sealedCiphertextRef } from '../sealed-ciphertext.js';
+import {
+  SEALED_TASK_REFERENCE_KIND,
+  retainSealedCiphertext,
+  sealedCiphertextCommitted,
+  sealedCiphertextRef,
+} from '../sealed-ciphertext.js';
 import type { AgentEgressRecord, TaskAttemptStatus } from '../stores/ports.js';
-import { sameTaskBody } from '../task-redaction.js';
-import { parseCanonicalTerminalReceipt } from '../terminal-result.js';
 import { tenantStoresFor, type CloudRootStores, type TenantStores } from '../tenant-stores.js';
 
 /**
@@ -50,17 +51,6 @@ export function isTerminalAttemptStatus(status: TaskAttemptStatus): boolean {
  * identity.  Reserve UUIDv8 for this opaque sha256-derived namespace rather
  * than pretending a fresh random UUID can identify the same logical action.
  */
-
-function sameOfferEnvelope(expected: Envelope, actual: Envelope): boolean {
-  // `ts` is deliberately excluded: it records when this particular producer
-  // invocation ran, not the task body that a stable message identity names.
-  return (
-    expected.id === actual.id &&
-    expected.type === actual.type &&
-    expected.task_id === actual.task_id &&
-    JSON.stringify(expected.payload) === JSON.stringify(actual.payload)
-  );
-}
 
 /**
  * A plaintext lane refuses the sealed fields (#654), before any device read,
@@ -100,60 +90,61 @@ interface Dependencies {
   root: CloudRootStores;
   controlPlane: (tenant: TenantId) => ControlPlanePrincipal;
   options: ByokCloudOptions;
-  readTaskOffer: ByokCloud['readTaskOffer'];
 }
 
 /**
  * The admission gates and mailbox appends shared by every Host enqueue lane
  * and by the device routes that acknowledge inbound messages.
  */
-export function createEnqueuePaths({ root, controlPlane, options, readTaskOffer }: Dependencies) {
-  /** The first offer owns resolution and admission; retries compare against that receipt without another device read. */
+export function createEnqueuePaths({ root, controlPlane, options }: Dependencies) {
+  /** Rejects an already-committed task id before capability admission; resolves conditional flags once against the device row. */
   async function resolveOfferPayload(
-    tenant: TenantId, deviceId: string, payload: HostOfferPlainPayload | HostOfferSealedPayload,
+    tenant: TenantId,
+    deviceId: string,
+    payload: HostOfferPlainPayload | HostOfferSealedPayload,
     taskId?: string,
   ): Promise<TaskOfferPayload> {
     if (taskId !== undefined) {
-      const messageId = await taskOfferMessageId(tenant, taskId, deviceId, payload.agentRef, bytes => options.crypto.sha256(bytes));
-      await assertOfferUndelivered(tenantStoresFor(controlPlane(tenant), root), taskId, messageId);
+      const existing = await tenantStoresFor(controlPlane(tenant), root).tasks.get(taskId);
+      if (existing !== undefined) {
+        if (existing.deviceId !== deviceId || !sameAgentRef(payload.agentRef, existing.agentRef)) {
+          throw new ByokCloudError('agent_ref_mismatch', `Task ${taskId} already has a different durable target or Agent identity.`);
+        }
+        throw new ByokCloudError('agent_task_already_exists', `Task ${taskId} already has a durable attempt and cannot be enqueued again.`);
+      }
     }
-    const recorded = taskId === undefined ? undefined : await readTaskOffer(tenant, taskId);
     const { agentMemoryCommit, nativeSessions, ...rest } = payload;
     const conditionalCommit = agentMemoryCommit === 'on-success-if-advertised';
     const conditionalSessions = nativeSessions?.ifAdvertised === true;
-    const device = recorded === undefined && (conditionalCommit || conditionalSessions)
-      ? await options.cloud.devices.get(tenant, deviceId) : undefined;
+    const device = conditionalCommit || conditionalSessions
+      ? await options.cloud.devices.get(tenant, deviceId)
+      : undefined;
     const commit = conditionalCommit
-      ? (recorded !== undefined ? recorded.payload.agentMemoryCommit
-        : device?.capabilities?.includes(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY) ? 'on-success' : undefined)
+      ? (device?.capabilities?.includes(AGENT_MEMORY_COMMIT_ON_SUCCESS_CAPABILITY) ? 'on-success' : undefined)
       : agentMemoryCommit;
-    const window = nativeSessions !== undefined && (!conditionalSessions || (recorded !== undefined
-      ? recorded.payload.nativeSessions !== undefined : device?.capabilities?.includes(NATIVE_SESSIONS_CAPABILITY)))
-      ? { fromMs: nativeSessions.fromMs, toMs: nativeSessions.toMs } : undefined;
-    const resolved = { ...rest, ...(commit === undefined ? {} : { agentMemoryCommit: commit }),
-      ...(window === undefined ? {} : { nativeSessions: window }) };
-    if (recorded === undefined) {
-      await assertAgentCapabilities(tenant, deviceId, requiredReceiverCapabilities('task.offer', resolved));
-      const target = resolved.target;
-      if (target.lane === 'harness') {
-        const registered = device ?? await options.cloud.devices.get(tenant, deviceId);
-        const harness = registered?.harnesses?.find(entry => entry.id === target.harnessId);
-        if (harness !== undefined && harnessSelectionNeedsModel(target.selection, harness.capabilities.defaultModelModes)) {
-          throw new ByokCloudError('invalid_request', 'the requested harness selection requires a model ID');
-        }
-        if (harness === undefined || !harnessSupportsTarget(harness, target)) {
-          const options = target.serviceTier === undefined ? 'effort' : 'effort and service tier options';
-          throw new ByokCloudError('agent_capability_missing', `the device does not advertise the requested harness, selection mode and ${options}`);
-        }
+    const window = nativeSessions !== undefined && (!conditionalSessions
+      || device?.capabilities?.includes(NATIVE_SESSIONS_CAPABILITY))
+      ? { fromMs: nativeSessions.fromMs, toMs: nativeSessions.toMs }
+      : undefined;
+    const resolved = {
+      ...rest,
+      ...(commit === undefined ? {} : { agentMemoryCommit: commit }),
+      ...(window === undefined ? {} : { nativeSessions: window }),
+    };
+    await assertAgentCapabilities(tenant, deviceId, requiredReceiverCapabilities('task.offer', resolved));
+    const target = resolved.target;
+    if (target.lane === 'harness') {
+      const registered = device ?? await options.cloud.devices.get(tenant, deviceId);
+      const harness = registered?.harnesses?.find(entry => entry.id === target.harnessId);
+      if (harness !== undefined && harnessSelectionNeedsModel(target.selection, harness.capabilities.defaultModelModes)) {
+        throw new ByokCloudError('invalid_request', 'the requested harness selection requires a model ID');
+      }
+      if (harness === undefined || !harnessSupportsTarget(harness, target)) {
+        const optionLabel = target.serviceTier === undefined ? 'effort' : 'effort and service tier options';
+        throw new ByokCloudError('agent_capability_missing', `the device does not advertise the requested harness, selection mode and ${optionLabel}`);
       }
     }
     return resolved;
-  }
-
-  async function assertOfferUndelivered(stores: TenantStores, taskId: string, messageId: string): Promise<void> {
-    if (await stores.receipts.get(`task-offer-delivered:${messageId}`) !== undefined) {
-      throw new ByokCloudError('agent_task_already_exists', `Task ${taskId} already has a durable delivered attempt and cannot be enqueued again.`);
-    }
   }
 
   async function enqueueTaskEnvelope(
@@ -162,95 +153,67 @@ export function createEnqueuePaths({ root, controlPlane, options, readTaskOffer 
     requestedTaskId: string | undefined,
     agentRef: AgentRef,
     buildEnvelope: (taskId: string, seq: number, messageId: string) => Envelope,
-    beforeMailbox?: (stores: TenantStores, taskId: string) => Promise<void>,
+    agentMessageOfferBody?: string,
   ): Promise<EnqueuedOffer> {
     const stores = tenantStoresFor(controlPlane(tenant), root);
     const taskId = requestedTaskId ?? `task_${options.crypto.randomUuid()}`;
     const messageId = await taskOfferMessageId(tenant, taskId, deviceId, agentRef, bytes => options.crypto.sha256(bytes));
     const proposed = buildEnvelope(taskId, 0, messageId);
-    await assertSealedCiphertext(tenant, proposed.payload);
-    // An attempt is the task authority, so reserve it BEFORE the offer is
-    // observable in a mailbox.  The stable message identity then makes an
-    // append failure retry converge on the one offer rather than allocating a
-    // second executable body.
-    const reservation = await stores.tasks.reserveAgentOffer({ taskId, deviceId, agentRef });
-    const openedBeforeAppend = reservation.attempt;
-    if (
-      openedBeforeAppend.deviceId !== deviceId ||
-      !sameAgentRef(agentRef, openedBeforeAppend.agentRef)
-    ) {
-      throw new ByokCloudError('agent_ref_mismatch', `Task ${taskId} already has a different durable target or Agent identity.`);
-    }
+    const sealedRef = sealedCiphertextRef(proposed.payload);
+    const ciphertextRef = sealedRef === undefined
+      ? undefined
+      : {
+          hash: sealedRef.contentHash as ContentHash,
+          byteSize: BigInt(sealedRef.size),
+          contentType: sealedRef.contentType,
+          refKind: SEALED_TASK_REFERENCE_KIND,
+        };
+    const offerReceipt = {
+      key: `task-offer:${messageId}`,
+      body: JSON.stringify({
+        deviceId,
+        type: proposed.type,
+        payload: proposed.payload,
+      }),
+    };
+    const agentMessageOfferReceipt = agentMessageOfferBody === undefined
+      ? undefined
+      : { key: `agent-message-offer:${deviceId}:${taskId}`, body: agentMessageOfferBody };
 
-    const offerReceiptKey = `task-offer:${messageId}`;
-    const deliveryReceiptKey = `task-offer-delivered:${messageId}`;
-    // The task id is the immutable execution identity for every offer kind.
-    // This receipt outlives mailbox retention, so a completed or retired task
-    // can never be made executable again by reusing the caller-supplied id. A
-    // missing marker is the sole retryable state after a pre-delivery failure.
-    await assertOfferUndelivered(stores, taskId, messageId);
-
-    // Reserve the immutable executable semantics before a fallible mailbox
-    // append. The attempt intentionally contains no payload; this existing
-    // idempotent receipt authority supplies the missing comparison so a retry
-    // after append failure cannot silently replace an undelivered body.
-    const proposedBody = JSON.stringify({
+    // Single-commit acceptance: attempt row, ciphertext pin, offer receipt(s),
+    // and limited mailbox append commit together or roll back with zero trace.
+    const accepted = await stores.tasks.acceptOffer({
+      taskId,
       deviceId,
-      type: proposed.type,
-      payload: proposed.payload,
-    });
-    const recorded = await stores.receipts.record({
-      key: offerReceiptKey,
-      body: proposedBody,
-    });
-    // A sealed retry may seal the same content again. When its comparison
-    // projection matches, the first ciphertext stays the offer (§9.2).
-    let build = buildEnvelope;
-    let offerPayload: Record<string, unknown> = proposed.payload;
-    if (!recorded.created && !(await sameTaskBody(recorded.receipt.body, proposedBody, options.crypto, parseCanonicalTerminalReceipt))) {
-      const first = isSealedPayload(proposed.type, proposed.payload)
-        ? firstSealedPayload(recorded.receipt.body, { deviceId, type: proposed.type, payload: proposed.payload })
-        : undefined;
-      if (first === undefined) {
-        throw new ByokCloudError(
-          'coordination_input_invalid',
-          `Task ${taskId} already has a different executable offer body.`,
-        );
-      }
-      build = (id, seq, message) => ({ ...buildEnvelope(id, seq, message), payload: first }) as Envelope;
-      offerPayload = first;
-    }
-
-    await retainTaskCiphertext(tenant, taskId, offerPayload);
-    await beforeMailbox?.(stores, taskId);
-    // The attempt is already open, so a refused append must name it: a Host
-    // that let cloud allocate the id has no other way to retry or cancel it.
-    const message = await stores.mailbox.append({
-      admission: 'limited',
-      deviceId,
+      agentRef,
       messageId,
+      offerReceipt,
+      ...(agentMessageOfferReceipt === undefined ? {} : { agentMessageOfferReceipt }),
+      ...(ciphertextRef === undefined ? {} : { ciphertextRef }),
       materialize: async (seq) => {
-        // Core stays protocol-free: the mailbox reserves the one authoritative
-        // delivery number, then asks this producer to build opaque bytes while
-        // allocation and insertion are still serialized per device.
-        const envelope = build(taskId, seq, messageId);
-        const body = encodeEnvelope(envelope);
-        return materializeEnvelope(body, options.crypto);
+        const envelope = buildEnvelope(taskId, seq, messageId);
+        return materializeEnvelope(encodeEnvelope(envelope), options.crypto);
       },
-    }).catch(async (refusal: unknown) => {
-      // A retired device's stream refuses every retry of this offer, and the
-      // Host's cancel would append to the same closed stream, so the attempt
-      // opened above is settled here with the retirement's cause.
-      if (refusal instanceof DeviceRetiredError) {
-        await stores.cancellations.abandon({
-          taskId,
-          cause: refusal.retirementCause,
-          parseTerminalReceipt: parseCanonicalTerminalReceipt,
-        });
-        throw new DeviceRetiredError(refusal.deviceId, refusal.retirementCause, { cause: refusal, taskId });
-      }
+    }).catch((refusal: unknown) => {
+      if (isCloudError(refusal)) throw refusal;
       throw new TaskOfferAppendRefusedError(taskId, refusal);
     });
+    if (accepted.outcome === 'invalid_ciphertext') {
+      throw new ByokCloudError(
+        'coordination_input_invalid',
+        'A sealed ciphertextRef must name a committed object of this tenant with its size and content type.',
+      );
+    }
+    if (accepted.outcome === 'conflict') {
+      if (accepted.reason === 'agent_ref_mismatch') {
+        throw new ByokCloudError('agent_ref_mismatch', `Task ${taskId} already has a different durable target or Agent identity.`);
+      }
+      throw new ByokCloudError(
+        'agent_task_already_exists',
+        `Task ${taskId} already has a durable Agent attempt and cannot be enqueued again.`,
+      );
+    }
+    const { attempt, message } = accepted;
     const envelope = decodeEnvelope(message.body);
     if (envelope.seq !== message.seq) {
       throw new ByokCloudError(
@@ -258,20 +221,7 @@ export function createEnqueuePaths({ root, controlPlane, options, readTaskOffer 
         `Mailbox stored offer seq ${String(envelope.seq)} at row ${message.seq}; the daemon's redelivery cursor would be wrong.`,
       );
     }
-    if (!sameOfferEnvelope(build(taskId, message.seq, messageId), envelope)) {
-      throw new ByokCloudError(
-        'coordination_input_invalid',
-        `Task ${taskId} already has a different executable offer body.`,
-      );
-    }
-    const delivered = await stores.receipts.record({ key: deliveryReceiptKey, body: messageId });
-    if (!reservation.created && !delivered.created) {
-      throw new ByokCloudError(
-        'agent_task_already_exists',
-        `Task ${taskId} already has a durable Agent attempt and cannot be enqueued again.`,
-      );
-    }
-    return { taskId, seq: message.seq, envelope, attempt: openedBeforeAppend };
+    return { taskId, seq: message.seq, envelope, attempt };
   }
 
   /** A sealed member above the inline limit names its ciphertext blob (#654); see {@link sealedCiphertextCommitted}. */
@@ -450,8 +400,7 @@ export function createEnqueuePaths({ root, controlPlane, options, readTaskOffer 
     }
   }
 
-  function agentMessageOfferWriter(
-    deviceId: string,
+  function resolveAgentMessageOfferBody(
     payload: {
       agentRef: AgentRef;
       session: SessionSelection;
@@ -459,7 +408,7 @@ export function createEnqueuePaths({ root, controlPlane, options, readTaskOffer 
       sealing?: TaskOfferPayload['sealing'];
     },
     context: AgentMessageServerContext | undefined,
-  ): ((stores: TenantStores, taskId: string) => Promise<void>) | undefined {
+  ): string | undefined {
     if (payload.messageEgress === undefined) {
       if (context !== undefined) throw new ByokCloudError('coordination_input_invalid', 'agentMessageContext requires messageEgress');
       return undefined;
@@ -471,18 +420,12 @@ export function createEnqueuePaths({ root, controlPlane, options, readTaskOffer 
       );
     }
     const messageContext = AgentMessageServerContextSchema.parse(context);
-    const body = JSON.stringify({
+    return JSON.stringify({
       agentRef: payload.agentRef,
       ...(payload.session.mode === 'resume' ? { sessionRef: payload.session.sessionRef } : {}),
       requirement: payload.messageEgress,
       context: messageContext,
     });
-    return async (stores, taskId) => {
-      const recorded = await stores.receipts.record({ key: `agent-message-offer:${deviceId}:${taskId}`, body });
-      if (!recorded.created && !(await sameTaskBody(recorded.receipt.body, body, options.crypto, parseCanonicalTerminalReceipt))) {
-        throw new ByokCloudError('agent_content_request_mismatch', `Task ${taskId} already has a different Agent message context.`);
-      }
-    };
   }
 
   return {
@@ -496,7 +439,7 @@ export function createEnqueuePaths({ root, controlPlane, options, readTaskOffer 
     enqueueReliableEgressAck,
     enqueueContentReceiptAck,
     enqueueAgentMessageDisposition,
-    agentMessageOfferWriter,
+    resolveAgentMessageOfferBody,
   };
 }
 

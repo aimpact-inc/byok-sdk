@@ -329,9 +329,9 @@ describe('inbound lifecycle recovery', () => {
         ...stores,
         tasks: {
           ...stores.tasks,
-          applyCommand: async (input) => {
-            const applied = await stores.tasks.applyCommand(input);
-            if (faultPoint === 'attempt' && fault && input.type === 'settle') {
+          settleAttempt: async (input) => {
+            const applied = await stores.tasks.settleAttempt(input);
+            if (faultPoint === 'attempt' && fault) {
               fault = false;
               throw new Error('fault after terminal attempt');
             }

@@ -34,13 +34,13 @@ function assertResumeSession(payload: { readonly session?: unknown }): void {
 interface Dependencies {
   resolveOfferPayload: EnqueuePaths['resolveOfferPayload'];
   enqueueTaskEnvelope: EnqueuePaths['enqueueTaskEnvelope'];
-  agentMessageOfferWriter: EnqueuePaths['agentMessageOfferWriter'];
+  resolveAgentMessageOfferBody: EnqueuePaths['resolveAgentMessageOfferBody'];
 }
 
 export function createOffersApi({
   resolveOfferPayload,
   enqueueTaskEnvelope,
-  agentMessageOfferWriter,
+  resolveAgentMessageOfferBody,
 }: Dependencies): Pick<ByokCloud,
   | 'enqueueAgentOffer'
   | 'enqueuePreparedOffer'
@@ -71,9 +71,14 @@ export function createOffersApi({
       // `instruction` or a resume session onto this lane is rejected here.
       assertProviderProfileModelOverride(input.payload);
       const payload = await resolveOfferPayload(tenant, deviceId, PreparedOfferLaneSchema.parse(input.payload), input.taskId);
-      return enqueueTaskEnvelope(tenant, deviceId, input.taskId, payload.agentRef, (taskId, seq, messageId) =>
-        createEnvelope('task.offer', payload, { id: messageId, taskId, seq }),
-        agentMessageOfferWriter(deviceId, payload, input.agentMessageContext),
+      const agentMessageOfferBody = resolveAgentMessageOfferBody(payload, input.agentMessageContext);
+      return enqueueTaskEnvelope(
+        tenant,
+        deviceId,
+        input.taskId,
+        payload.agentRef,
+        (taskId, seq, messageId) => createEnvelope('task.offer', payload, { id: messageId, taskId, seq }),
+        agentMessageOfferBody,
       );
     },
 
@@ -82,15 +87,15 @@ export function createOffersApi({
       assertResumeSession(input.payload);
       assertProviderProfileModelOverride(input.payload);
       const payload = await resolveOfferPayload(tenant, deviceId, AgentEgressOfferLaneSchema.parse(input.payload), input.taskId);
-      const enqueued = await enqueueTaskEnvelope(
+      const agentMessageOfferBody = resolveAgentMessageOfferBody(payload, input.agentMessageContext);
+      return enqueueTaskEnvelope(
         tenant,
         deviceId,
         input.taskId,
         payload.agentRef,
         (taskId, seq, messageId) => createEnvelope('task.offer', payload, { id: messageId, taskId, seq }),
-        agentMessageOfferWriter(deviceId, payload, input.agentMessageContext),
+        agentMessageOfferBody,
       );
-      return enqueued;
     },
   };
 }

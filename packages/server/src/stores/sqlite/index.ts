@@ -109,7 +109,16 @@ export function createSqliteEmbeddedStores(
   const objects = new SqliteObjectStore(coordinator, dependencies.clock, ledger);
   const quota = new ProcessLocalQuotaStore(dependencies.clock, objects, ledger);
   const mailbox = new SqliteMailboxStore(coordinator, dependencies.clock, quota);
-  const tasks = new SqliteTaskAttemptStore(coordinator, dependencies.clock, dependencies.parseTerminalReceipt);
+  const agentMessageDraft = new ProcessLocalAgentMessageDraftStore(dependencies.clock);
+  const tasks = new SqliteTaskAttemptStore(
+    coordinator,
+    dependencies.clock,
+    quota,
+    dependencies.parseTerminalReceipt,
+    (tenant, taskId) => {
+      deleteAgentMessageDraft(agentMessageDraft, tenant, taskId);
+    },
+  );
   const cancellations = new SqliteTaskCancellationStore(
     coordinator,
     dependencies.clock,
@@ -136,7 +145,6 @@ export function createSqliteEmbeddedStores(
   };
   const nonces = new ProcessLocalNonceStore(dependencies.clock, dependencies.crypto);
   const dedup = new ProcessLocalInboundDedupStore();
-  const agentMessageDraft = new ProcessLocalAgentMessageDraftStore(dependencies.clock);
   const devices = new SqliteDeviceDirectory(coordinator, dependencies.clock, {
     presence: core.presence,
     nonces,

@@ -5394,9 +5394,12 @@ any admission side effect; without one the cloud throws `ByokCloudError`
 submission until registration is restored; it does not clear persisted
 cancellation or message evidence. A result-document execution without messageEgress
 needs neither that consumer nor message context. Context without messageEgress is
-rejected. Partial initial admission can recover using exactly the
-persisted input, including any selected server-held context. Changed context cannot reuse
-the execution identity. This does not authorize a new execution after failure.
+rejected. Offer acceptance commits the task attempt, offer receipt, optional
+Agent message binding, sealed ciphertext reference, and mailbox row in one atomic
+store transaction; a failed submission rolls back completely with no partial
+attempt or receipt left behind, so a retry with the persisted input submits
+cleanly without replay-repair. This does not authorize a new execution after an
+already-committed submission.
 
 ### Embedded per-task event feed
 

@@ -78,10 +78,15 @@ export function createTaskReadsApi({ root, controlPlane, options }: Dependencies
       const parsed = TaskOfferPayloadSchema.safeParse(stored.payload);
       if (!parsed.success || JSON.stringify(parsed.data) !== JSON.stringify(stored.payload)) throw invalid();
       if (!sameAgentRef(parsed.data.agentRef, attempt.agentRef)) throw invalid();
-      const delivered = await stores.receipts.get(`task-offer-delivered:${messageId}`);
-      if (delivered !== undefined && delivered.body !== messageId) throw invalid();
-      return { taskId, deviceId: attempt.deviceId, messageId, type: 'task.offer', payload: parsed.data,
-        recordedAt: receipt.recordedAt, delivered: delivered !== undefined };
+      return {
+        taskId,
+        deviceId: attempt.deviceId,
+        messageId,
+        type: 'task.offer',
+        payload: parsed.data,
+        recordedAt: receipt.recordedAt,
+        delivered: true,
+      };
     },
 
     readTaskAttempt(tenant, taskId) {

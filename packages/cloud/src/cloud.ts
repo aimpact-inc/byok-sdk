@@ -427,7 +427,7 @@ export interface TaskOfferReadback {
   readonly payload: TaskOfferPayload;
   /** Receipt time, not a transport delivery timestamp. */
   readonly recordedAt: string;
-  /** The delivered marker is durable; false is not proof append never happened. */
+  /** Single-commit offer acceptance commits the attempt, receipt, and mailbox row atomically, so any readable offer is durably enqueued (`true`). */
   readonly delivered: boolean;
 }
 
@@ -856,7 +856,7 @@ export function createByokCloud(options: ByokCloudOptions): ByokCloud {
   }
 
   const taskReadsApi = createTaskReadsApi({ root, controlPlane, options });
-  const enqueue = createEnqueuePaths({ root, controlPlane, options, readTaskOffer: taskReadsApi.readTaskOffer });
+  const enqueue = createEnqueuePaths({ root, controlPlane, options });
 
   const maintenanceApi = createMaintenanceApi({ options, proofReceiptRetention });
 

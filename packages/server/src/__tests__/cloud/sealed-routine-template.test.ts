@@ -10,7 +10,7 @@
  */
 import { decodeEnvelope, requiredReceiverCapabilities, type MessageType } from '@byok-sdk/protocol';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { TEST_HARNESSES, TENANT_A, createHarness, type CloudHarness, type PairedDevice } from './support/harness';
 import { SEALING, inlineMember, sealTemplate } from './support/sealed';
 
@@ -45,11 +45,28 @@ async function mailbox(harness: CloudHarness, device: PairedDevice) {
   return page.messages.map((message) => decodeEnvelope(message.body));
 }
 
-/** The first offer fails at its mailbox append, after its receipt. Only then may the same task id be offered again. */
+/** Fails the first offer inside acceptOffer via full mailbox quota and verifies zero partial state. */
 async function failedFirst(harness: CloudHarness, device: PairedDevice, taskId: string, payload: Payload): Promise<void> {
-  vi.spyOn(harness.core.mailbox, 'append').mockRejectedValueOnce(new Error('mailbox unavailable'));
-  await expect(submit(harness, device, taskId, payload)).rejects.toThrow('mailbox unavailable');
+  await harness.core.quota.writeEntitlement(TENANT_A, {
+    version: 2n,
+    hardLimitBytes: 1_000_000_000n,
+    maxObjectBytes: 100_000_000n,
+    maxInlineBytes: 1_000_000n,
+    mailboxLimitBytes: 0n,
+    retentionPolicyId: 'test',
+  });
+  await expect(submit(harness, device, taskId, payload)).rejects.toMatchObject({ code: 'task_offer_append_refused' });
+  expect(await harness.cloud.readTaskAttempt(TENANT_A, taskId)).toBeUndefined();
+  expect(await harness.cloud.readTaskOffer(TENANT_A, taskId)).toBeUndefined();
   expect(await mailbox(harness, device)).toEqual([]);
+  await harness.core.quota.writeEntitlement(TENANT_A, {
+    version: 3n,
+    hardLimitBytes: 1_000_000_000n,
+    maxObjectBytes: 100_000_000n,
+    maxInlineBytes: 1_000_000n,
+    mailboxLimitBytes: 100_000_000n,
+    retentionPolicyId: 'test',
+  });
 }
 
 function template(payload: Payload, routineRef: RoutineRef, instruction: string) {
@@ -77,7 +94,7 @@ describe('a sealed routine occurrence on the Host (#654 E3d)', () => {
     expect(enqueued.envelope.payload).toEqual(expired.payload);
   });
 
-  it('keeps the first template when a retry seals the same template again', async () => {
+  it('rolls back a failed occurrence cleanly and commits on retry', async () => {
     const { harness, device } = await routineDevice();
     const payload = occurrence();
     const first = await template(payload, payload.routineRef, 'Write the daily digest.');
@@ -85,7 +102,7 @@ describe('a sealed routine occurrence on the Host (#654 E3d)', () => {
     expect(again.header.salt).not.toBe(first.header.salt);
     await failedFirst(harness, device, 'routine-retry', { ...payload, sealed: inlineMember(first) });
     const retried = await submit(harness, device, 'routine-retry', { ...payload, sealed: inlineMember(again) });
-    expect(retried.envelope.payload).toMatchObject({ sealed: inlineMember(first) });
+    expect(retried.envelope.payload).toMatchObject({ sealed: inlineMember(again) });
     expect(await mailbox(harness, device)).toEqual([retried.envelope]);
   });
 
@@ -97,14 +114,11 @@ describe('a sealed routine occurrence on the Host (#654 E3d)', () => {
     ['another template under the same routineRef', async (payload) => ({ ...payload, sealed: inlineMember(await template(payload, payload.routineRef, 'Delete the archive.')) })],
   ];
 
-  it.each(conflicts)('refuses %s under the same task id, and keeps the first offer', async (_name, change) => {
+  it.each(conflicts)('refuses %s under an already-committed task id, and keeps the committed offer', async (_name, change) => {
     const { harness, device } = await routineDevice();
     const payload = occurrence();
-    await failedFirst(harness, device, 'routine-conflict', payload);
-    await expect(submit(harness, device, 'routine-conflict', await change(occurrence()))).rejects.toMatchObject({ code: 'coordination_input_invalid' });
-    expect(await mailbox(harness, device)).toEqual([]);
-    const retried = await submit(harness, device, 'routine-conflict', payload);
-    expect(retried.envelope.payload).toEqual(payload);
-    expect(await mailbox(harness, device)).toEqual([retried.envelope]);
+    const committed = await submit(harness, device, 'routine-conflict', payload);
+    await expect(submit(harness, device, 'routine-conflict', await change(occurrence()))).rejects.toMatchObject({ code: 'agent_task_already_exists' });
+    expect(await mailbox(harness, device)).toEqual([committed.envelope]);
   });
 });

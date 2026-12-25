@@ -57,8 +57,9 @@ it('recovers recurring admission and independent observations through a recreate
     faults.push("CREATE TEMP TRIGGER fail_append BEFORE INSERT ON main.mailbox_message BEGIN SELECT RAISE(ABORT, 'restart append fault'); END;");
     instance = createByokServer(options); http = await startServer(instance);
     await expect(instance.executions.submit(input)).rejects.toThrow('restart append fault');
-    expect(await instance.tasks.attempt(input.taskId)).toBeDefined();
-    expect(await instance.tasks.offer(input.taskId)).toMatchObject({ delivered: false });
+    // Single-commit rollback leaves zero partial attempt or offer receipt.
+    expect(await instance.tasks.attempt(input.taskId)).toBeUndefined();
+    expect(await instance.tasks.offer(input.taskId)).toBeUndefined();
     await stopServer(http.server); await instance.close();
     faults.length = 0;
     instance = createByokServer(options); http = await startServer(instance);

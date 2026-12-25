@@ -179,16 +179,16 @@ describe('dispatch target authority', () => {
       session: { mode: 'fresh' as const }, target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } } as const, egressPolicy: POLICY, terminalProjection: { mode: 'none' as const } } };
     let release!: () => void;
     let entered!: () => void;
-    const pendingAppend = new Promise<void>(resolve => { release = resolve; });
-    const appending = new Promise<void>(resolve => { entered = resolve; });
-    const append = started.stores.core.mailbox.append.bind(started.stores.core.mailbox);
-    vi.spyOn(started.stores.core.mailbox, 'append').mockImplementationOnce(async (...args) => {
+    const pendingAccept = new Promise<void>(resolve => { release = resolve; });
+    const accepting = new Promise<void>(resolve => { entered = resolve; });
+    const acceptOffer = started.stores.cloud.tasks.acceptOffer.bind(started.stores.cloud.tasks);
+    vi.spyOn(started.stores.cloud.tasks, 'acceptOffer').mockImplementationOnce(async (...args) => {
       entered();
-      await pendingAppend;
-      return append(...args);
+      await pendingAccept;
+      return acceptOffer(...args);
     });
     const first = lane === 'dispatch' ? started.byok.dispatch(dispatch) : started.byok.executions.submit(execution);
-    await appending;
+    await accepting;
     try {
       await expect(started.byok.dispatch(dispatch)).rejects.toMatchObject({ name: 'ByokCloudError', code: 'coordination_input_invalid' });
       await expect(started.byok.executions.submit(execution)).rejects.toMatchObject({ name: 'ByokCloudError', code: 'coordination_input_invalid' });
@@ -199,25 +199,20 @@ describe('dispatch target authority', () => {
     expect(await started.byok.tasks.offer(taskId)).toMatchObject({ delivered: true });
   });
 
-  it('retries a recorded offer without re-reading device capabilities after append refusal', async () => {
+  it('rolls back cleanly on accept refusal and commits on retry without partial state', async () => {
     const started = await start();
     const daemon = await connect(started, ['dispatch-selection', 'toolset-selection']);
     const input = { ...TEST_AGENT_DISPATCH, taskId: 'append-retry', deviceId: daemon.deviceId,
       instruction: 'retry exact bytes', target: SELECTION, requiredToolsets: ['crm.readonly'] };
-    const append = vi.spyOn(started.stores.core.mailbox, 'append').mockRejectedValueOnce(new Error('append fault'));
+    const accept = vi.spyOn(started.stores.cloud.tasks, 'acceptOffer').mockRejectedValueOnce(new Error('append fault'));
     await expect(started.byok.dispatch(input)).rejects.toMatchObject({ code: 'task_offer_append_refused' });
-    const recorded = await started.byok.tasks.offer(input.taskId);
-    expect(recorded).toMatchObject({ delivered: false });
-    expect(recorded?.payload).not.toHaveProperty('runtime');
-    const deviceRead = vi.spyOn(started.stores.cloud.devices, 'get').mockImplementation(async () => {
-      throw new Error('replay must not read the device');
-    });
+    expect(await started.byok.tasks.offer(input.taskId)).toBeUndefined();
+    expect(await started.byok.tasks.attempt(input.taskId)).toBeUndefined();
     await expect(started.byok.dispatch(input)).resolves.toMatchObject({ taskId: input.taskId });
-    expect(deviceRead).not.toHaveBeenCalled();
-    deviceRead.mockRestore();
-    expect(append).toHaveBeenCalledTimes(2);
+    expect(accept).toHaveBeenCalledTimes(2);
     const offer = await nextEnvelope(daemon);
-    expect(offer.payload).toEqual(recorded?.payload);
-    expect(await started.byok.tasks.offer(input.taskId)).toMatchObject({ delivered: true, payload: recorded?.payload });
+    const recorded = await started.byok.tasks.offer(input.taskId);
+    expect(recorded).toMatchObject({ delivered: true, payload: offer.payload });
+    expect(recorded?.payload).not.toHaveProperty('runtime');
   });
 });

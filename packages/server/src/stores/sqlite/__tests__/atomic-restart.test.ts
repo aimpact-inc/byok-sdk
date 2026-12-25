@@ -10,8 +10,8 @@ import {
   type StorageReservation,
   type TenantStorageEntitlementInput,
 } from '@byok-sdk/core';
-import { PROTOCOL_VERSION } from '@byok-sdk/protocol';
-import { createWebCrypto } from '@byok-sdk/cloud';
+import { createEnvelope, encodeEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
+import { createWebCrypto, parseCanonicalTerminalReceipt, terminalReceiptKey } from '@byok-sdk/cloud';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSqliteEmbeddedStores } from '..';
 import { isSqliteAvailable, SqliteSchemaError } from '../../../sqlite-support';
@@ -271,5 +271,242 @@ describeSqlite('SQLite embedded atomicity and restart', () => {
     ).resolves.toMatchObject({ seq: 2 });
     await expect(reopened.core.mailbox.readUsage(TENANT)).resolves.toEqual({ bytes: 60n });
     await reopened.close();
+  });
+
+  it('rolls back every write on failure at each write point of acceptOffer and commits cleanly on retry', async () => {
+    const path = databasePath();
+    const clock = createMutableClock();
+    const crypto = createWebCrypto();
+    const entitlement: TenantStorageEntitlementInput = {
+      version: 1n,
+      hardLimitBytes: 1_000_000n,
+      maxObjectBytes: 1_000_000n,
+      maxInlineBytes: 1_000_000n,
+      mailboxLimitBytes: 1_000_000n,
+      retentionPolicyId: 'atomicity',
+    };
+    const blobHash = contentHash(`sha256:${'d'.repeat(64)}`);
+    const seed = createSqliteEmbeddedStores({ path }, { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt });
+    await seed.core.objects.putManifest(TENANT, { hash: blobHash, byteSize: 64n, contentType: 'application/octet-stream' });
+    await seed.core.objects.commit(TENANT, { hash: blobHash, observedByteSize: 64n, observedContentType: 'application/octet-stream' });
+    await seed.close();
+
+    const faultPoints: readonly (readonly [string, string])[] = [
+      ['task_attempt insert', "CREATE TEMP TRIGGER fail_offer_task BEFORE INSERT ON main.task_attempt BEGIN SELECT RAISE(ABORT, 'fault:task_attempt'); END;"],
+      ['object_reference pin', "CREATE TEMP TRIGGER fail_offer_ref BEFORE INSERT ON main.object_reference BEGIN SELECT RAISE(ABORT, 'fault:object_reference'); END;"],
+      ['task-offer receipt', "CREATE TEMP TRIGGER fail_offer_receipt BEFORE INSERT ON main.request_receipt WHEN NEW.key LIKE 'task-offer:%' BEGIN SELECT RAISE(ABORT, 'fault:task_offer_receipt'); END;"],
+      ['agent-message-offer receipt', "CREATE TEMP TRIGGER fail_offer_msg_receipt BEFORE INSERT ON main.request_receipt WHEN NEW.key LIKE 'agent-message-offer:%' BEGIN SELECT RAISE(ABORT, 'fault:agent_msg_receipt'); END;"],
+      ['mailbox_message insert', "CREATE TEMP TRIGGER fail_offer_mailbox BEFORE INSERT ON main.mailbox_message BEGIN SELECT RAISE(ABORT, 'fault:mailbox_message'); END;"],
+      ['mailbox_cursor advance', "CREATE TEMP TRIGGER fail_offer_cursor BEFORE UPDATE OF next_seq ON main.mailbox_cursor BEGIN SELECT RAISE(ABORT, 'fault:mailbox_cursor'); END;"],
+    ];
+
+    const taskId = 'task-atomic-offer';
+    const messageId = 'msg-atomic-offer';
+    const offerKey = `task-offer:${messageId}`;
+    const msgOfferKey = `agent-message-offer:device-1:${taskId}`;
+    const offerInput = {
+      taskId,
+      deviceId: 'device-1',
+      agentRef: AGENT_REF,
+      messageId,
+      offerReceipt: { key: offerKey, body: '{"offer":true}' },
+      agentMessageOfferReceipt: { key: msgOfferKey, body: '{"context":true}' },
+      ciphertextRef: { hash: blobHash, byteSize: 64n, contentType: 'application/octet-stream', refKind: 'sealed-task' },
+      materialize: (seq: number) => ({
+        body: JSON.stringify({ v: PROTOCOL_VERSION, id: messageId, seq, ts: clock.now().toISOString(), type: 'task.offer', task_id: taskId, payload: {} }),
+        bodyHash: contentHash(`sha256:${'e'.repeat(64)}`),
+        byteSize: 96n,
+      }),
+    };
+
+    for (const [label, trigger] of faultPoints) {
+      faults.length = 0;
+      faults.push(trigger);
+      const composition = createSqliteEmbeddedStores({ path }, { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt });
+      await composition.core.quota.writeEntitlement(TENANT, entitlement);
+      try {
+        await expect(composition.cloud.tasks.acceptOffer(TENANT, offerInput), label).rejects.toThrow('fault:');
+        expect(await composition.cloud.tasks.get(TENANT, taskId), `${label}: task`).toBeUndefined();
+        expect(await composition.cloud.receipts.get(TENANT, offerKey), `${label}: offer receipt`).toBeUndefined();
+        expect(await composition.cloud.receipts.get(TENANT, msgOfferKey), `${label}: msg offer receipt`).toBeUndefined();
+        expect((await composition.core.objects.get(TENANT, blobHash))?.refCount, `${label}: blob refCount`).toBe(0);
+        expect((await composition.core.mailbox.readAfter(TENANT, { deviceId: 'device-1', afterSeq: 0 })).messages, `${label}: mailbox`).toEqual([]);
+        expect((await composition.core.mailbox.readUsage(TENANT)).bytes, `${label}: usage`).toBe(0n);
+      } finally {
+        await composition.close();
+      }
+    }
+
+    faults.length = 0;
+    const recovered = createSqliteEmbeddedStores({ path }, { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt });
+    await recovered.core.quota.writeEntitlement(TENANT, entitlement);
+    try {
+      // Mismatched ciphertext metadata also rolls back with zero partial state.
+      const invalid = await recovered.cloud.tasks.acceptOffer(TENANT, {
+        ...offerInput,
+        ciphertextRef: { ...offerInput.ciphertextRef, byteSize: 999n },
+      });
+      expect(invalid).toEqual({ outcome: 'invalid_ciphertext' });
+      expect(await recovered.cloud.tasks.get(TENANT, taskId)).toBeUndefined();
+      expect(await recovered.cloud.receipts.get(TENANT, offerKey)).toBeUndefined();
+      expect((await recovered.core.objects.get(TENANT, blobHash))?.refCount).toBe(0);
+
+      const accepted = await recovered.cloud.tasks.acceptOffer(TENANT, offerInput);
+      expect(accepted).toMatchObject({ outcome: 'accepted', attempt: { taskId, status: 'offered' }, message: { seq: 1, messageId } });
+      expect(await recovered.cloud.receipts.get(TENANT, offerKey)).toMatchObject({ body: '{"offer":true}' });
+      expect(await recovered.cloud.receipts.get(TENANT, msgOfferKey)).toMatchObject({ body: '{"context":true}' });
+      expect((await recovered.core.objects.get(TENANT, blobHash))?.refCount).toBe(1);
+    } finally {
+      await recovered.close();
+    }
+  });
+
+  it('rolls back every write on failure at each write point of settleAttempt and clears draft only on commit', async () => {
+    const path = databasePath();
+    const clock = createMutableClock();
+    const crypto = createWebCrypto();
+    const blobHash = contentHash(`sha256:${'f'.repeat(64)}`);
+    const taskId = 'task-atomic-settle';
+    const terminalBody = encodeEnvelope(
+      createEnvelope('task.complete', { summary: 'done', sessionRef: 's-1', agentRef: AGENT_REF, executor: { id: 'pi' } }, { taskId }),
+    );
+    const parsedTerminal = parseCanonicalTerminalReceipt(taskId, terminalBody)!;
+
+    const seed = createSqliteEmbeddedStores({ path }, { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt });
+    await seed.core.objects.putManifest(TENANT, { hash: blobHash, byteSize: 80n, contentType: 'application/octet-stream' });
+    await seed.core.objects.commit(TENANT, { hash: blobHash, observedByteSize: 80n, observedContentType: 'application/octet-stream' });
+    await seed.cloud.tasks.reserveAgentOffer(TENANT, { taskId, deviceId: 'device-1', agentRef: AGENT_REF });
+    await seed.cloud.tasks.claim(TENANT, { taskId, deviceId: 'device-1', executor: { id: 'pi' } });
+    await seed.close();
+
+    const faultPoints: readonly (readonly [string, string])[] = [
+      ['terminal receipt insert', "CREATE TEMP TRIGGER fail_settle_receipt BEFORE INSERT ON main.request_receipt WHEN NEW.key LIKE 'task:%:terminal' BEGIN SELECT RAISE(ABORT, 'fault:terminal_receipt'); END;"],
+      ['object_reference pin', "CREATE TEMP TRIGGER fail_settle_ref BEFORE INSERT ON main.object_reference BEGIN SELECT RAISE(ABORT, 'fault:settle_ref'); END;"],
+      ['task_attempt update', "CREATE TEMP TRIGGER fail_settle_task BEFORE UPDATE ON main.task_attempt BEGIN SELECT RAISE(ABORT, 'fault:settle_task'); END;"],
+    ];
+
+    const settleInput = {
+      taskId,
+      by: 'device-1',
+      executor: parsedTerminal.executor,
+      report: parsedTerminal.report,
+      terminalReceiptBody: terminalBody,
+      ciphertextRef: { hash: blobHash, byteSize: 80n, contentType: 'application/octet-stream', refKind: 'sealed-task' },
+      parseTerminalReceipt: parseCanonicalTerminalReceipt,
+    };
+
+    for (const [label, trigger] of faultPoints) {
+      faults.length = 0;
+      faults.push(trigger);
+      const composition = createSqliteEmbeddedStores({ path }, { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt });
+      try {
+        await composition.cloud.agentMessageDraft.apply(TENANT, {
+          taskId,
+          deviceId: 'device-1',
+          agentRef: AGENT_REF,
+          revision: 1,
+          offset: 0,
+          text: 'draft-in-progress',
+          maxBytes: 1024,
+          now: clock.now().toISOString(),
+        });
+        await expect(composition.cloud.tasks.settleAttempt(TENANT, settleInput), label).rejects.toThrow('fault:');
+        expect(await composition.cloud.tasks.get(TENANT, taskId), `${label}: task`).toMatchObject({ status: 'claimed' });
+        expect((await composition.cloud.tasks.get(TENANT, taskId))?.terminalAt, `${label}: terminalAt`).toBeUndefined();
+        expect(await composition.cloud.receipts.get(TENANT, terminalReceiptKey(taskId)), `${label}: receipt`).toBeUndefined();
+        expect((await composition.core.objects.get(TENANT, blobHash))?.refCount, `${label}: refCount`).toBe(0);
+        expect(await composition.cloud.agentMessageDraft.read(TENANT, taskId), `${label}: draft preserved`).toBeDefined();
+      } finally {
+        await composition.close();
+      }
+    }
+
+    faults.length = 0;
+    const recovered = createSqliteEmbeddedStores({ path }, { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt });
+    try {
+      await recovered.cloud.agentMessageDraft.apply(TENANT, {
+        taskId,
+        deviceId: 'device-1',
+        agentRef: AGENT_REF,
+        revision: 1,
+        offset: 0,
+        text: 'draft-in-progress',
+        maxBytes: 1024,
+        now: clock.now().toISOString(),
+      });
+      // Invalid ciphertext rolls back the receipt insert and keeps the draft.
+      expect(await recovered.cloud.tasks.settleAttempt(TENANT, {
+        ...settleInput,
+        ciphertextRef: { ...settleInput.ciphertextRef, contentType: 'text/plain' },
+      })).toMatchObject({ decision: 'invalid_ciphertext', attempt: { status: 'claimed' } });
+      expect(await recovered.cloud.receipts.get(TENANT, terminalReceiptKey(taskId))).toBeUndefined();
+      expect((await recovered.core.objects.get(TENANT, blobHash))?.refCount).toBe(0);
+      expect(await recovered.cloud.agentMessageDraft.read(TENANT, taskId)).toBeDefined();
+
+      // Clean commit atomically persists receipt + ref + terminal status and clears the draft.
+      expect(await recovered.cloud.tasks.settleAttempt(TENANT, settleInput)).toMatchObject({
+        decision: 'commit',
+        attempt: { taskId, status: 'complete', terminalAt: expect.any(String) },
+      });
+      expect(await recovered.cloud.receipts.get(TENANT, terminalReceiptKey(taskId))).toMatchObject({ body: terminalBody });
+      expect((await recovered.core.objects.get(TENANT, blobHash))?.refCount).toBe(1);
+      expect(await recovered.cloud.agentMessageDraft.read(TENANT, taskId)).toBeUndefined();
+    } finally {
+      await recovered.close();
+    }
+  });
+
+  it('claims an unowned markerless cancel_requested row while refusing a durably cancelled row (D1-017)', async () => {
+    const path = databasePath();
+    const clock = createMutableClock();
+    const crypto = createWebCrypto();
+    let composition = createSqliteEmbeddedStores({ path }, { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt });
+    await composition.cloud.tasks.reserveAgentOffer(TENANT, { taskId: 'task-markerless-claim', deviceId: 'device-1', agentRef: AGENT_REF });
+    await composition.cloud.tasks.reserveAgentOffer(TENANT, { taskId: 'task-cancelled-claim', deviceId: 'device-1', agentRef: AGENT_REF });
+    await composition.cloud.cancellations.request(TENANT, {
+      taskId: 'task-cancelled-claim',
+      proposedMessageId: 'cancel-durable',
+      reason: 'stop',
+      materialize: async () => ({
+        body: JSON.stringify({ v: PROTOCOL_VERSION, id: 'cancel-durable', seq: 1, ts: clock.now().toISOString(), type: 'task.cancel', task_id: 'task-cancelled-claim', payload: { reason: 'stop' } }),
+        bodyHash: contentHash(`sha256:${'a'.repeat(64)}`),
+        byteSize: 64n,
+      }),
+    });
+    await composition.close();
+
+    const db = new DatabaseSync(path);
+    try {
+      db.prepare(`UPDATE task_attempt SET status = 'cancel_requested', cancellation_requested_at = NULL WHERE tenant_id = ? AND task_id = ?`)
+        .run(TENANT, 'task-markerless-claim');
+    } finally {
+      db.close();
+    }
+
+    composition = createSqliteEmbeddedStores({ path }, { clock, crypto, parseTerminalReceipt: parseCanonicalTerminalReceipt });
+    try {
+      expect(await composition.cloud.tasks.applyCommand(TENANT, {
+        taskId: 'task-markerless-claim',
+        type: 'claim',
+        by: 'device-1',
+        executor: 'pi',
+      })).toMatchObject({
+        decision: 'commit',
+        attempt: { taskId: 'task-markerless-claim', status: 'claimed', ownerDeviceId: 'device-1', claimedExecutor: { id: 'pi' } },
+      });
+      expect(await composition.cloud.tasks.applyCommand(TENANT, {
+        taskId: 'task-cancelled-claim',
+        type: 'claim',
+        by: 'device-1',
+        executor: 'pi',
+      })).toMatchObject({
+        decision: 'refuse',
+        refusal: 'Cancelled',
+        attempt: { taskId: 'task-cancelled-claim', status: 'cancel_requested' },
+      });
+      expect((await composition.cloud.tasks.get(TENANT, 'task-cancelled-claim'))?.ownerDeviceId).toBeUndefined();
+    } finally {
+      await composition.close();
+    }
   });
 });

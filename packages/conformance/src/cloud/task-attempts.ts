@@ -17,9 +17,13 @@ import { describe, expect, it } from 'vitest';
 import { contentHash } from '@byok-sdk/core';
 import {
   AGENT_HOME_CONTRACT_CAPABILITY,
-  handleInboundEnvelope, tenantStoresFor, terminalReceiptKey, TASK_ATTEMPT_STATUSES,
+  handleInboundEnvelope,
+  parseCanonicalTerminalReceipt,
+  tenantStoresFor,
+  terminalReceiptKey,
+  TASK_ATTEMPT_STATUSES,
 } from '@byok-sdk/cloud';
-import { AGENT_MESSAGE_EGRESS_CAPABILITY, createEnvelope } from '@byok-sdk/protocol';
+import { AGENT_MESSAGE_EGRESS_CAPABILITY, createEnvelope, encodeEnvelope } from '@byok-sdk/protocol';
 import { PI_EXECUTOR, registration, TENANT_A, TENANT_B } from './fixtures';
 import { createConformanceHost } from './host';
 import { withCloudComposition, type CloudCompositionFactory } from './harness';
@@ -663,6 +667,124 @@ export function runTaskAttemptConformance(factory: CloudCompositionFactory): voi
         const stored = await stores.tasks.get(TENANT_A, 'task-1');
         expect(stored?.claimedExecutor).toEqual(PI_EXECUTOR);
         expect(stored?.claimedRuntimeCapabilities).toBeUndefined();
+      });
+    });
+
+    it('commits or rolls back acceptOffer and settleAttempt atomically with receipts, blob refs, and draft cleanup', async () => {
+      await withCloudComposition(factory, async ({ stores, host, now }) => {
+        const base = createConformanceHost(await host());
+        await base.core.quota.writeEntitlement(TENANT_A, {
+          version: 1n,
+          hardLimitBytes: 1_000_000n,
+          maxObjectBytes: 1_000_000n,
+          maxInlineBytes: 1_000_000n,
+          mailboxLimitBytes: 0n,
+          retentionPolicyId: 'conformance',
+        });
+        const offerBlob = contentHash(`sha256:${'1'.repeat(64)}`);
+        const settleBlob = contentHash(`sha256:${'2'.repeat(64)}`);
+        for (const hash of [offerBlob, settleBlob]) {
+          await base.core.objects.putManifest(TENANT_A, { hash, byteSize: 48n, contentType: 'application/octet-stream' });
+          await base.core.objects.commit(TENANT_A, { hash, observedByteSize: 48n, observedContentType: 'application/octet-stream' });
+        }
+
+        const makeOfferInput = (taskId: string, messageId: string, byteSize = 48n) => ({
+          taskId,
+          deviceId: 'device-atomic',
+          agentRef: AGENT_REF,
+          messageId,
+          offerReceipt: { key: `task-offer:${messageId}`, body: '{"offer":true}' },
+          agentMessageOfferReceipt: { key: `agent-message-offer:device-atomic:${taskId}`, body: '{"msg":true}' },
+          ciphertextRef: { hash: offerBlob, byteSize, contentType: 'application/octet-stream', refKind: 'sealed-task' },
+          materialize: (seq: number) => ({
+            body: JSON.stringify({ seq, taskId }),
+            bodyHash: contentHash(`sha256:${'3'.repeat(64)}`),
+            byteSize: 32n,
+          }),
+        });
+
+        // 1. Quota refusal rolls back attempt, receipts, blob ref, and mailbox row.
+        await expect(stores.tasks.acceptOffer(TENANT_A, makeOfferInput('atomic-quota', 'msg-quota'))).rejects.toThrow();
+        expect(await stores.tasks.get(TENANT_A, 'atomic-quota')).toBeUndefined();
+        expect(await stores.receipts.get(TENANT_A, 'task-offer:msg-quota')).toBeUndefined();
+        expect(await stores.receipts.get(TENANT_A, 'agent-message-offer:device-atomic:atomic-quota')).toBeUndefined();
+        expect((await base.core.objects.get(TENANT_A, offerBlob))?.refCount).toBe(0);
+        expect((await base.core.mailbox.readAfter(TENANT_A, { deviceId: 'device-atomic', afterSeq: 0 })).messages).toEqual([]);
+
+        await base.core.quota.writeEntitlement(TENANT_A, {
+          version: 2n,
+          hardLimitBytes: 1_000_000n,
+          maxObjectBytes: 1_000_000n,
+          maxInlineBytes: 1_000_000n,
+          mailboxLimitBytes: 1_000_000n,
+          retentionPolicyId: 'conformance',
+        });
+
+        // 2. Invalid ciphertext rolls back attempt with zero side effects.
+        expect(await stores.tasks.acceptOffer(TENANT_A, makeOfferInput('atomic-bad-blob', 'msg-bad-blob', 999n))).toEqual({
+          outcome: 'invalid_ciphertext',
+        });
+        expect(await stores.tasks.get(TENANT_A, 'atomic-bad-blob')).toBeUndefined();
+        expect(await stores.receipts.get(TENANT_A, 'task-offer:msg-bad-blob')).toBeUndefined();
+        expect((await base.core.objects.get(TENANT_A, offerBlob))?.refCount).toBe(0);
+
+        // 3. Valid acceptOffer commits all rows atomically; conflicting taskId returns typed conflict.
+        const accepted = await stores.tasks.acceptOffer(TENANT_A, makeOfferInput('atomic-ok', 'msg-ok'));
+        expect(accepted).toMatchObject({ outcome: 'accepted', attempt: { taskId: 'atomic-ok', status: 'offered' }, message: { seq: 1 } });
+        expect((await base.core.objects.get(TENANT_A, offerBlob))?.refCount).toBe(1);
+        expect(await stores.tasks.acceptOffer(TENANT_A, makeOfferInput('atomic-ok', 'msg-ok-2'))).toMatchObject({
+          outcome: 'conflict',
+          reason: 'already_exists',
+        });
+        expect(await stores.tasks.acceptOffer(TENANT_A, {
+          ...makeOfferInput('atomic-ok', 'msg-ok-3'),
+          agentRef: { agentId: 'other-agent', profileRevision: 'rev-2' },
+        })).toMatchObject({
+          outcome: 'conflict',
+          reason: 'agent_ref_mismatch',
+        });
+
+        // 4. settleAttempt rolls back on invalid ciphertext and commits receipt + ref + draft deletion together.
+        await stores.tasks.claim(TENANT_A, { taskId: 'atomic-ok', deviceId: 'device-atomic', executor: PI_EXECUTOR });
+        await stores.agentMessageDraft.apply(TENANT_A, {
+          taskId: 'atomic-ok',
+          deviceId: 'device-atomic',
+          agentRef: AGENT_REF,
+          revision: 1,
+          offset: 0,
+          text: 'draft',
+          maxBytes: 1024,
+          now: now(),
+        });
+        const terminalBody = encodeEnvelope(
+          createEnvelope('task.complete', { summary: 'ok', sessionRef: 's', agentRef: AGENT_REF, executor: PI_EXECUTOR }, { taskId: 'atomic-ok' }),
+        );
+        const parsed = parseCanonicalTerminalReceipt('atomic-ok', terminalBody)!;
+        expect(await stores.tasks.settleAttempt(TENANT_A, {
+          taskId: 'atomic-ok',
+          by: 'device-atomic',
+          executor: parsed.executor,
+          report: parsed.report,
+          terminalReceiptBody: terminalBody,
+          ciphertextRef: { hash: settleBlob, byteSize: 999n, contentType: 'application/octet-stream', refKind: 'sealed-task' },
+          parseTerminalReceipt: parseCanonicalTerminalReceipt,
+        })).toMatchObject({ decision: 'invalid_ciphertext', attempt: { status: 'claimed' } });
+        expect(await stores.receipts.get(TENANT_A, terminalReceiptKey('atomic-ok'))).toBeUndefined();
+        expect((await base.core.objects.get(TENANT_A, settleBlob))?.refCount).toBe(0);
+        expect(await stores.agentMessageDraft.read(TENANT_A, 'atomic-ok')).toBeDefined();
+
+        expect(await stores.tasks.settleAttempt(TENANT_A, {
+          taskId: 'atomic-ok',
+          by: 'device-atomic',
+          executor: parsed.executor,
+          report: parsed.report,
+          terminalReceiptBody: terminalBody,
+          ciphertextRef: { hash: settleBlob, byteSize: 48n, contentType: 'application/octet-stream', refKind: 'sealed-task' },
+          parseTerminalReceipt: parseCanonicalTerminalReceipt,
+        })).toMatchObject({ decision: 'commit', attempt: { status: 'complete', terminalAt: expect.any(String) } });
+        expect(await stores.receipts.get(TENANT_A, terminalReceiptKey('atomic-ok'))).toMatchObject({ body: terminalBody });
+        expect((await base.core.objects.get(TENANT_A, settleBlob))?.refCount).toBe(1);
+        expect(await stores.agentMessageDraft.read(TENANT_A, 'atomic-ok')).toBeUndefined();
       });
     });
   });

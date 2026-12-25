@@ -13,7 +13,7 @@
 import type { ContentHash } from '@byok-sdk/core';
 import { sealContent } from '@byok-sdk/core/sealed-payload';
 import { decodeEnvelope, requiredReceiverCapabilities } from '@byok-sdk/protocol';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { TEST_HARNESSES, TENANT_A, TENANT_B, TEST_AGENT_REF, createHarness, type CloudHarness, type PairedDevice } from './support/harness';
 import {
   BY_REFERENCE_TEXT_LENGTH,
@@ -86,11 +86,28 @@ function offer(harness: CloudHarness, device: PairedDevice, sealed: object, plai
   });
 }
 
-/** The first offer fails at its mailbox append, after its receipt. Only then may the same task id be offered again. */
+/** Fails the first offer inside the single acceptOffer transaction by exhausting mailbox quota. */
 async function failedFirstOffer(harness: CloudHarness, device: PairedDevice, sealed: object, plain: object = {}): Promise<void> {
-  vi.spyOn(harness.core.mailbox, 'append').mockRejectedValueOnce(new Error('mailbox unavailable'));
-  await expect(offer(harness, device, sealed, plain)).rejects.toThrow('mailbox unavailable');
+  await harness.core.quota.writeEntitlement(TENANT_A, {
+    version: 2n,
+    hardLimitBytes: 1_000_000_000n,
+    maxObjectBytes: 100_000_000n,
+    maxInlineBytes: 1_000_000n,
+    mailboxLimitBytes: 0n,
+    retentionPolicyId: 'test',
+  });
+  await expect(offer(harness, device, sealed, plain)).rejects.toMatchObject({ code: 'task_offer_append_refused' });
+  expect(await harness.cloud.readTaskAttempt(TENANT_A, TASK_ID)).toBeUndefined();
+  expect(await harness.cloud.readTaskOffer(TENANT_A, TASK_ID)).toBeUndefined();
   expect(await mailbox(harness, device)).toEqual([]);
+  await harness.core.quota.writeEntitlement(TENANT_A, {
+    version: 3n,
+    hardLimitBytes: 1_000_000_000n,
+    maxObjectBytes: 100_000_000n,
+    maxInlineBytes: 1_000_000n,
+    mailboxLimitBytes: 100_000_000n,
+    retentionPolicyId: 'test',
+  });
 }
 
 async function mailbox(harness: CloudHarness, device: PairedDevice) {
@@ -102,8 +119,8 @@ async function refCount(harness: CloudHarness, ref: CiphertextRef): Promise<numb
   return (await harness.core.objects.get(TENANT_A, ref.contentHash as ContentHash))?.refCount;
 }
 
-describe('a sealed offer retry keeps the first ciphertext (#654 §9.2)', () => {
-  it('returns the first envelope when the retry seals the same content again, and appends one mailbox row', async () => {
+describe('single-commit sealed offer acceptance (#654 E3b / #3524)', () => {
+  it('rolls back a failed offer completely, commits on retry, and refuses any resubmission of that task id', async () => {
     const { harness, device } = await sealedDevice();
     const first = await seal(device, 'review the patch');
     const again = await seal(device, 'review the patch');
@@ -113,35 +130,17 @@ describe('a sealed offer retry keeps the first ciphertext (#654 §9.2)', () => {
     await failedFirstOffer(harness, device, inlineMember(first));
     const retried = await offer(harness, device, inlineMember(again));
 
-    expect(retried.envelope.payload).toMatchObject({ sealed: inlineMember(first) });
+    expect(retried.envelope.payload).toMatchObject({ sealed: inlineMember(again) });
     expect(await mailbox(harness, device)).toEqual([retried.envelope]);
-    await expect(offer(harness, device, inlineMember(again)), 'a delivered offer is not offered again').rejects.toMatchObject({
+    await expect(offer(harness, device, inlineMember(again)), 'a committed offer is not offered again').rejects.toMatchObject({
       code: 'agent_task_already_exists',
     });
-  });
-
-  it('refuses other content under the same task id, and keeps the first offer', async () => {
-    const { harness, device } = await sealedDevice();
-    const first = inlineMember(await seal(device, 'review the patch'));
-    await failedFirstOffer(harness, device, first);
-
     await expect(offer(harness, device, inlineMember(await seal(device, 'delete the branch')))).rejects.toMatchObject({
-      code: 'coordination_input_invalid',
+      code: 'agent_task_already_exists',
     });
-    expect(await mailbox(harness, device)).toEqual([]);
-    const retried = await offer(harness, device, first);
-    expect(await mailbox(harness, device)).toEqual([retried.envelope]);
-  });
-
-  it('refuses a plaintext field change under the same task id and the same sealed member, and keeps the first offer', async () => {
-    const { harness, device } = await sealedDevice();
-    const sealed = inlineMember(await seal(device, 'review the patch'));
-    await failedFirstOffer(harness, device, sealed, { target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } } });
-
-    await expect(offer(harness, device, sealed, { target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } })).rejects.toMatchObject({ code: 'coordination_input_invalid' });
-    expect(await mailbox(harness, device)).toEqual([]);
-    const retried = await offer(harness, device, sealed, { target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } } });
-    expect(retried.envelope.payload).toMatchObject({ target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, sealed });
+    await expect(
+      offer(harness, device, inlineMember(again), { target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } } }),
+    ).rejects.toMatchObject({ code: 'agent_task_already_exists' });
     expect(await mailbox(harness, device)).toEqual([retried.envelope]);
   });
 });
@@ -160,7 +159,7 @@ describe('a sealed offer by ciphertextRef (#654 E3b)', () => {
     expect(await refCount(harness, ref)).toBe(1);
   });
 
-  it('keeps the first blob on a retry that sealed again into a new blob, and holds no reference to the new blob', async () => {
+  it('releases no leaked blob reference when an offer rolls back, and pins only the committed retry blob', async () => {
     const { harness, device } = await sealedDevice();
     const text = 'x'.repeat(BY_REFERENCE_TEXT_LENGTH);
     const first = await seal(device, text);
@@ -169,13 +168,18 @@ describe('a sealed offer by ciphertextRef (#654 E3b)', () => {
     const againRef = await uploadCiphertext(harness, device, again.ciphertext);
 
     await failedFirstOffer(harness, device, referenceMember(first, firstRef));
-    expect(await refCount(harness, firstRef)).toBe(1);
+    expect(await refCount(harness, firstRef)).toBe(0);
     const retried = await offer(harness, device, referenceMember(again, againRef));
 
-    expect(retried.envelope.payload).toMatchObject({ sealed: referenceMember(first, firstRef) });
+    expect(retried.envelope.payload).toMatchObject({ sealed: referenceMember(again, againRef) });
     expect(await mailbox(harness, device)).toEqual([retried.envelope]);
-    expect(await refCount(harness, firstRef)).toBe(1);
-    expect(await refCount(harness, againRef)).toBe(0);
+    expect(await refCount(harness, firstRef)).toBe(0);
+    expect(await refCount(harness, againRef)).toBe(1);
+    await expect(offer(harness, device, referenceMember(first, firstRef))).rejects.toMatchObject({
+      code: 'agent_task_already_exists',
+    });
+    expect(await refCount(harness, firstRef)).toBe(0);
+    expect(await refCount(harness, againRef)).toBe(1);
   });
 
   type Refusal = (harness: CloudHarness, device: PairedDevice, ciphertext: Uint8Array) => Promise<{ ref: CiphertextRef; uploaded?: CiphertextRef }>;
