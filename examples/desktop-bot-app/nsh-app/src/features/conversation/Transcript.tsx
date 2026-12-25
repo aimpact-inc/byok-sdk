@@ -23,6 +23,7 @@ import { WorkingRow } from "./WorkCard.tsx";
 import { ThreadRefs } from "../threads/ThreadCard.tsx";
 import { linkTasks, taskOfLink, transcriptTasks, type TaskRef } from "./taskLinks.ts";
 import { ConfirmCard } from "../effects/ConfirmCard.tsx";
+import { RunWithoutAskingLink } from "../settings/RunWithoutAsking.tsx";
 import { refusalText, STATUS_ICONS, statusText, threadBotName, threadErrorText, threadName } from "../threads/copy.ts";
 import { createCommand, type Command } from "./command.ts";
 import { BotReactions } from "./Reactions.tsx";
@@ -386,22 +387,28 @@ function ClearRow(props: { item: () => Item<"clear"> }) {
   );
 }
 
-/** A Turn that ended without a reply: one quiet line (nothing here waits on the user). */
+/**
+ * A Turn that ended without a reply: one quiet line (nothing here waits on the user), and the way to the setting that
+ * stopped it when there is one. The button sits outside the line, which screen readers take as one element.
+ */
 function EndedRow(props: { item: () => Item<"ended"> }) {
   const detail = () => failureText(props.item().end.reason);
   const glyph = () => (props.item().end.conclusion === "failed" ? "✕" : "○");
   return (
-    <View
-      testID={`conv-row-${props.item().key}`}
-      accessible
-      accessibilityLiveRegion="polite"
-      accessibilityLabel={detail() === undefined ? endLabel(props.item().end) : `${endLabel(props.item().end)}. ${detail()}`}
-      class="gap-0.5"
-    >
-      <Text class="text-xs text-muted-foreground">{`${glyph()} ${endLabel(props.item().end)}`}</Text>
-      <If when={detail()}>
-        <Text class="text-xs text-muted-foreground">{detail()}</Text>
-      </If>
+    <View class="items-start gap-1.5">
+      <View
+        testID={`conv-row-${props.item().key}`}
+        accessible
+        accessibilityLiveRegion="polite"
+        accessibilityLabel={detail() === undefined ? endLabel(props.item().end) : `${endLabel(props.item().end)}. ${detail()}`}
+        class="gap-0.5"
+      >
+        <Text class="text-xs text-muted-foreground">{`${glyph()} ${endLabel(props.item().end)}`}</Text>
+        <If when={detail()}>
+          <Text class="text-xs text-muted-foreground">{detail()}</Text>
+        </If>
+      </View>
+      <RunWithoutAskingLink testID={`conv-row-${props.item().key}-settings`} reason={props.item().end.reason} />
     </View>
   );
 }

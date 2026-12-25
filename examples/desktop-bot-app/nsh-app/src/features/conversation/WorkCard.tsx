@@ -8,6 +8,7 @@ import { stepCount, stepLines } from "./steps.ts";
 import { Card } from "../../ui/index.ts";
 import { MarkdownView } from "../../components/index.ts";
 import { openChatLink } from "../browser/state.ts";
+import { RunWithoutAskingLink } from "../settings/RunWithoutAsking.tsx";
 
 type WorkingItem = Extract<ConversationItem, { kind: "working" }>;
 
@@ -92,6 +93,7 @@ export function WorkingRow(props: { item: () => WorkingItem }) {
             </If>
           </View>
         </View>
+        <RunWithoutAskingLink testID={`${testID()}-settings`} reason={props.item().blocked} />
       </Card>
       <If when={taskId()}>
         <Each of={approvals()} key={(approval) => approval.approvalId}>

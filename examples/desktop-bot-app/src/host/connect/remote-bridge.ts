@@ -71,6 +71,7 @@ const LOCAL_SETUP_HINTS = {
   'extension.dryRun': 'settings.permissions',
   'routine.dryRun': 'settings.permissions', 'routine.grants': 'settings.permissions', 'routine.setGrant': 'settings.permissions',
   'permissions.view': 'settings.permissions', 'permissions.setToolDecision': 'settings.permissions',
+  'permissions.runWithoutAsking': 'settings.permissions', 'permissions.setRunWithoutAsking': 'settings.permissions',
   'rules.list': 'settings.permissions', 'rules.add': 'settings.permissions', 'rules.remove': 'settings.permissions',
   'settings.device': 'settings.device', 'settings.get': 'settings', 'settings.setDreaming': 'settings', 'settings.setNextPrompt': 'settings',
   'settings.exportDiagnostics': 'settings.device', 'settings.loginItem': 'settings', 'settings.setLoginItem': 'settings',

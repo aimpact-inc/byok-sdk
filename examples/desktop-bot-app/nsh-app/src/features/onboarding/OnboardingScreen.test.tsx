@@ -85,6 +85,7 @@ function onboardingShell(
         if (method === "bot.library") return { botId: params?.botId, threads: [] };
         if (method === "routine.list") return [];
         if (method === "bot.memory") return { resident: null, notes: null, lastDream: null, nextDream: null };
+        if (method === "permissions.runWithoutAsking") return "unasked";
         return null;
       },
     },
@@ -155,6 +156,9 @@ describe("OnboardingScreen (#2547)", () => {
     await app.waitFor("id:onboarding-screen", { state: "gone" });
     await app.waitFor("id:conversation-section");
     expect(app.shows("id:settings-section")).toBe(false);
+    // A new owner is not asked about Bots that work without asking until the next start.
+    expect(count(calls, "permissions.runWithoutAsking")).toBe(1);
+    expect(app.shows("id:start-alone-dialog")).toBe(false);
 
     const savePayloads = calls.filter((call) => call.method === "bot.save").map((call) => call.params);
     expect(savePayloads).toHaveLength(DEFAULT_FIRST_RUN_PRESETS.length + 1);

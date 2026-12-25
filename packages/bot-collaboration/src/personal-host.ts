@@ -20,7 +20,7 @@ import { botLedgerOptions } from './compaction.js';
 import { BotCollaboration, type AgentMessageInput, type BotOptions } from './host.js';
 import { SwitchExportedError } from './migration.js';
 import { createBotPersonaProjection } from './persona.js';
-import type { BotRuntimeAccess } from './providers.js';
+import type { BotExecutionTemplate, BotRuntimeAccess } from './providers.js';
 
 /** The store files one Personal Host owns. The SDK writes these; product tables live beside them, written only by the product. */
 export interface PersonalHostPaths {
@@ -181,6 +181,35 @@ export function daemonRuntimeAccess(
 ): BotRuntimeAccess {
   const byId = new Map(adapters.map(adapter => [adapter.descriptor.id, adapter] as const));
   const localDeviceId = () => daemon.status().deviceId;
+  /** `withheld`: the runtime could take the Turn, but it never asks and the user lets no agent run without asking. */
+  const admission = (template: BotExecutionTemplate): 'admitted' | 'withheld' | 'refused' => {
+    const status = daemon.status();
+    if (template.deviceId !== status.deviceId) return 'refused';
+    const { target } = template.payload;
+    if (target.lane !== 'harness') return 'refused';
+    const adapter = byId.get(target.harnessId);
+    if (!adapter) return 'refused';
+    const descriptor = adapter.descriptor;
+    if (!harnessSupportsTarget({
+      id: descriptor.id,
+      capabilities: {
+        selectionModes: descriptor.selectionModes,
+        defaultModelModes: descriptor.defaultModelModes,
+        effort: descriptor.supportsEffort === true,
+        serviceTier: descriptor.supportsServiceTier === true,
+        serviceTierFallback: descriptor.supportsServiceTierFallback === true,
+        byokProviderId: descriptor.byokProviderId,
+        accounts: descriptor.accounts !== undefined,
+      },
+    }, target)) return 'refused';
+    if (template.payload.requiredToolsets?.length && descriptor.capabilities.mcpToolsets !== true) return 'refused';
+    if (template.payload.requiredSkills?.length && descriptor.capabilities.skills !== true) return 'refused';
+    const observed = status.runtimes.find(runtime => runtime.id === target.harnessId);
+    if (!observed || !observed.present || observed.outcome !== 'available') return 'refused';
+    if (observed.versionVerdict?.state === 'block') return 'refused';
+    if (observed.authPresent === false && target.selection.mode !== 'byok-profile') return 'refused';
+    return descriptor.onlyWithoutAsking === true && !status.runWithoutAsking ? 'withheld' : 'admitted';
+  };
   return {
     describe(deviceId, runtimeId) {
       if (deviceId !== localDeviceId()) return undefined;
@@ -191,35 +220,8 @@ export function daemonRuntimeAccess(
       if (deviceId !== status.deviceId) return undefined;
       return status.runtimes.find(runtime => runtime.id === runtimeId)?.subscriptionAuth;
     },
-    turnAdmitted(template) {
-      const status = daemon.status();
-      if (template.deviceId !== status.deviceId) return false;
-      const { target } = template.payload;
-      if (target.lane !== 'harness') return false;
-      const adapter = byId.get(target.harnessId);
-      if (!adapter) return false;
-      const descriptor = adapter.descriptor;
-      if (descriptor.onlyWithoutAsking === true && !status.runWithoutAsking) return false;
-      if (!harnessSupportsTarget({
-        id: descriptor.id,
-        capabilities: {
-          selectionModes: descriptor.selectionModes,
-          defaultModelModes: descriptor.defaultModelModes,
-          effort: descriptor.supportsEffort === true,
-          serviceTier: descriptor.supportsServiceTier === true,
-          serviceTierFallback: descriptor.supportsServiceTierFallback === true,
-          byokProviderId: descriptor.byokProviderId,
-          accounts: descriptor.accounts !== undefined,
-        },
-      }, target)) return false;
-      if (template.payload.requiredToolsets?.length && descriptor.capabilities.mcpToolsets !== true) return false;
-      if (template.payload.requiredSkills?.length && descriptor.capabilities.skills !== true) return false;
-      const observed = status.runtimes.find(runtime => runtime.id === target.harnessId);
-      if (!observed || !observed.present || observed.outcome !== 'available') return false;
-      if (observed.versionVerdict?.state === 'block') return false;
-      if (observed.authPresent === false && target.selection.mode !== 'byok-profile') return false;
-      return true;
-    },
+    turnAdmitted: template => admission(template) === 'admitted',
+    turnWithheld: template => admission(template) === 'withheld',
     accounts(deviceId, runtimeId) {
       if (deviceId !== localDeviceId()) return [];
       return daemon.accounts.list(runtimeId).map(({ id, paused }) => ({ id, paused }));

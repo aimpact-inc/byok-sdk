@@ -25,10 +25,11 @@ import { executorTurn } from './thread-scheduling.js';
 import { applyModels, writeSnapshotBot } from './team.js';
 import { teamSnapshot, TeamModeError, type TeamSnapshot } from './rules/team.js';
 import { refuseExported } from './switch.js';
+import { deviceRefusal } from './topology.js';
 import { recoverDelivery } from './delivery.js';
 import type { WatchOptions } from './watches.js';
 import { recordWatchHits, type Watch } from './rules/watches.js';
-import { validateProviderConfiguration, type BotExecutionTemplate, type ProviderConfiguration, type ThreadProviderSelection } from './providers.js';
+import { threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type ProviderConfiguration, type ThreadProviderSelection } from './providers.js';
 import { inputCommandId, turnOf, valueOf } from './host-intents.js';
 import type { BotOptions } from './host.js';
 
@@ -116,7 +117,8 @@ export async function openHostThread(
     (_ledger, state) => ({
       threadProviders: id => {
         const { providers, fallback } = ctx.selectProviders(state, id, ctx.now());
-        return { providers: providers.map(provider => provider.key), ...(fallback ? { fallback } : {}) };
+        return { providers: providers.map(provider => provider.key), withheld: key => threadWithheld(state, id, key, ctx.models(), ctx.options.runtime,
+          deviceId => deviceRefusal(state, deviceId) === undefined), ...(fallback ? { fallback } : {}) };
       },
     }),
   );

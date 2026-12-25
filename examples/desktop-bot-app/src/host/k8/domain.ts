@@ -425,6 +425,10 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
     profiles = next;
     await recatalog();
   });
+  // K8 sets no timer for a Turn it holds back, so a changed answer runs one pass: a waiting message starts at once.
+  const unsubscribeRunWithoutAsking = context.runWithoutAsking.subscribe(() => {
+    void conversation.bot.drain().then(() => service.changed(), () => {});
+  });
   context.nextPrompt.bind(async enabled => {
     nextPrompt = enabled;
     await recatalog();
@@ -748,6 +752,7 @@ export async function createK8Domain(context: HostContext): Promise<HostDomain<B
       await conflicts.stop();
       await topics.settled();
       unsubscribe();
+      unsubscribeRunWithoutAsking();
       service.close();
       await widgets.close();
       await pages.close();

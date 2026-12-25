@@ -114,6 +114,7 @@ const REFUSAL_KEYS: Readonly<Record<ThreadRefusalCode, string>> = {
   thread_message_budget_exhausted: "threads.refusal.thread_message_budget_exhausted",
   forward_limit: "threads.refusal.forward_limit",
   provider_unavailable: "threads.refusal.provider_unavailable",
+  tool_authorization_unsupported: "failure.tool_authorization_unsupported",
   not_main_thread: "threads.refusal.not_main_thread",
   not_own_thread: "threads.refusal.thread_not_found",
   invalid_reason: "threads.refusal.invalid_text",

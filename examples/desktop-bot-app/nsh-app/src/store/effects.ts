@@ -1,9 +1,10 @@
 import { resource, signal } from "nsh";
-import type { PermissionRulesView } from "../../../src/bridge/domains/permissions.ts";
+import type { PermissionRulesView, RunWithoutAsking } from "../../../src/bridge/domains/permissions.ts";
 import type { CloseSessionParams, EffectShotView, EffectsBackend, EffectsView } from "../../../src/host/effects/types.ts";
 import { bridge } from "../bridge.ts";
 import { hostReady, stateHintCount } from "./host.ts";
 import { route } from "./navigation.ts";
+import { reloadProvidersView } from "./settings.ts";
 
 const permissionsReloadSignal = signal(0);
 const effectsReloadSignal = signal(0);
@@ -27,6 +28,19 @@ export const permissionsView = resource(
 /** Reads `permissions.view` again (Retry, and after a revision conflict). */
 export function reloadPermissionsView(): void {
   permissionsReloadSignal.update((n) => n + 1);
+}
+
+/** The owner's answer to Bots that work without asking, read once per Host start: only this window changes it. */
+export const runWithoutAsking = resource(
+  () => hostReady(),
+  async (): Promise<RunWithoutAsking> => await bridge.call("permissions.runWithoutAsking", undefined),
+);
+
+/** Lets every Bot work without asking, or not (`permissions.setRunWithoutAsking`). An answer in Settings also answers the start question. */
+export async function setRunWithoutAsking(enabled: boolean): Promise<void> {
+  runWithoutAsking.mutate(await bridge.call("permissions.setRunWithoutAsking", { enabled }));
+  // The answer decides which models can take work, and the composer lists only those.
+  reloadProvidersView();
 }
 
 /**

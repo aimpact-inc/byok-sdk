@@ -6353,6 +6353,13 @@ product meter. Downstream Hosts supply those extensions through
   decisions on the tools that leave: they ask again if the server comes back. A
   refused removal, turning a plugin off, or an update that keeps the server's
   address keeps them.
+  `permissions.setRunWithoutAsking` stores the owner's yes or no to agents that
+  run without asking in `host/run-without-asking.json`, a file that older
+  versions ignore. The Host reads the answer for each offer as
+  `DaemonConfig.runWithoutAsking`, and a saved change runs one K8 pass. A missing
+  or damaged file is off, and only a missing one makes the window ask. A restore
+  removes the file, so the window asks again. Only the desktop window can call
+  this method and `permissions.runWithoutAsking`, which reads the answer.
 - [#2938](https://github.com/aimpact-inc/byok-sdk/issues/2938) removed request
   origin from K8 input, batching, Turn projections, offer admission and usage
   reports. K8 ledger format 10, hosted scope version 9 and switch export
@@ -6410,7 +6417,12 @@ provider selection without hardcoding any provider in the SDK or Host.
   `provider` and non-blank `reason` (≤ 80 code points), displayed on the thread
   card; user order is advisory. At `applyOutcome`, Host re-checks availability
   and refuses unavailable choices with `provider_unavailable` without silently
-  substituting another provider. Threads not opened by `open_thread`
+  substituting another provider. A provider that waits only for the user of the
+  device to let agents run without asking (`BotRuntimeAccess.turnWithheld`) has a
+  reason of its own, the device's code `tool_authorization_unsupported`: an
+  owner's `openThread` that names it is refused with that code, and a Turn of a
+  thread bound to it, or of a thread that has no other provider, is blocked with
+  that `blockedReason` until a pass after the change. Threads not opened by `open_thread`
   (`routine`, `watch`, and `owner` when `provider` is omitted)
   select the first entry of the Bot's effective available enum by user priority
   order and can be changed later with `retarget_thread`.

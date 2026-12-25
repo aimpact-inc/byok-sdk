@@ -21,6 +21,7 @@ import { NOTION_MCP_URL, type ReadNotionPageArtifact } from './notion/service.ts
 import type { UsageOptions } from './usage/types.ts';
 import { createPermissionsController, permissionsFile, PermissionsDamagedError, permissionsStore, readPermissions } from './permissions/domain.ts';
 import { productToolsetPolicy } from './permissions/product-toolsets.ts';
+import { openRunWithoutAsking } from './permissions/run-without-asking.ts';
 import { connectedToolRules, productToolRules, toolDecisionStore } from './permissions/tool-rules.ts';
 import type { ConnectOptions } from './connect/domain.ts';
 import { guardRemoteHandlers } from './connect/mobile-remote.ts';
@@ -336,7 +337,7 @@ const launcherOf = (hosting: SdkHosting | undefined, hostStorageRoot: string, se
 function hostDaemonConfig(
   options: Pick<HostCompositionOptions, 'productId' | 'productName' | 'secretServicePrefix' | 'storeDir' | 'hostStorageRoot' | 'releaseVersion' | 'macosKeychainPath' | 'deviceCredentials'>,
   hosting: SdkHosting | undefined, serverUrl: string,
-  registries?: Pick<DaemonConfig, 'mcpToolsets' | 'hostReservedToolsets' | 'readerToolsetDefaults' | 'resolveOfferOptions' | 'skills'>): DaemonConfig {
+  registries?: Pick<DaemonConfig, 'mcpToolsets' | 'hostReservedToolsets' | 'readerToolsetDefaults' | 'resolveOfferOptions' | 'skills' | 'runWithoutAsking'>): DaemonConfig {
   const macosKeychainPath = options.macosKeychainPath ?? ciMacosKeychainPath();
   // DaemonConfig.deviceCredentials conflicts with an injected credential backend (`create-daemon/config.ts`).
   const deviceCredentials = options.deviceCredentials === undefined && macosKeychainPath !== undefined
@@ -440,6 +441,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
     throw error;
   });
   const toolDecisions = toolDecisionStore(permissions.tools ?? {});
+  const runWithoutAsking = await openRunWithoutAsking(options.hostStorageRoot);
   // The Host starts only with a registry it would admit today (ADR-058 D6): one rule for a saved file and a new save.
   const externalEffect = await externalEffectRefusal(toolsets.toolsets);
   if (externalEffect) {
@@ -605,6 +607,8 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
         ...(options.pluginCheckServer ? { [PLUGIN_CHECK_TOOLSET_ID]: pluginCheckToolset(options.pluginCheckServer, listener.serverUrl) } : {}),
         ...effectsReservedToolsets(options.effectsRunner, listener.serverUrl),
       },
+      // The daemon asks for each offer, so the owner's change holds for the next task without a restart.
+      runWithoutAsking: () => runWithoutAsking.current() === 'on',
       readerToolsetDefaults: [...EFFECTS_READER_TOOLSET_IDS, ...(options.pluginCheckServer ? [PLUGIN_CHECK_TOOLSET_ID] : [])],
       resolveOfferOptions: offer => {
         // Claude publishes pages with its own tool and the Host keeps the HTML (ADR-0070 D8).
@@ -706,7 +710,7 @@ export async function composeHost(options: HostCompositionOptions): Promise<Comp
       ...(options.resolveReadOperationEvidence === undefined ? {} : { resolveReadOperationEvidence: options.resolveReadOperationEvidence }),
       mcpToolAuthorizer,
       bindHeadlessRoutineHost: handle => { headlessRoutineHost = handle; },
-      permissionsController, toolDecisions, sdkHelperHost: options.sdkHosting?.helperHost,
+      permissionsController, runWithoutAsking, toolDecisions, sdkHelperHost: options.sdkHosting?.helperHost,
       ...(widgets ? { widgets } : {}),
       snapshotSources: options.snapshotSources ?? [],
       ...(pages ? { pages } : {}),

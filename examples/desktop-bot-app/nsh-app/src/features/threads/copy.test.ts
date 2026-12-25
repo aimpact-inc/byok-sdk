@@ -8,6 +8,10 @@ test("a thread command's refusal reads K8's leading code; any other failure read
     .toBe("That AI can't take work right now. Pick another one, or try again later.");
   expect(threadErrorText({ code: "invalid_params", message: "thread_closed: the thread is closed" }))
     .toBe("This task is closed. Reopen it first.");
+  const waits = "This AI can’t ask before it acts. To use it, let Bots work without asking.";
+  expect(threadErrorText({ code: "invalid_params", message: "tool_authorization_unsupported: The user on this device does not let agents run without asking" }))
+    .toBe(waits);
+  expect(statusLine({ status: "needs_you", approvals: [], reason: { kind: "blocked", code: "tool_authorization_unsupported" } })).toBe(`Needs you · Can't run: ${waits}`);
   // A refusal K8 did not word, or another bridge failure, keeps the bridge's own copy.
   expect(threadErrorText({ code: "invalid_params", message: "thread.open needs a title" })).toBe("The request wasn't accepted.");
   expect(threadErrorText({ code: "host_exited", message: "thread_closed: stale" })).toBe("The app has stopped running.");

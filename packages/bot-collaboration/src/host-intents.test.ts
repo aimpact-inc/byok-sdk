@@ -1576,3 +1576,36 @@ it('keeps a bound automatic thread running on its model when the next quota read
   expect(bot.core.intent(blocked)).toBeUndefined();
   expect(bot.snapshot().turns[blocked]).toMatchObject({ status: 'blocked', blockedReason: 'Provider unavailable' });
 });
+
+it('holds a thread whose runtime waits for the user to let agents run without asking under its own reason, and runs the same message after the yes', async () => {
+  const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
+  let allowed = true;
+  bot = openBot({}, {
+    models: { 'claude:opus': model('opus', 'claude'), 'codex:sol': model('sol', 'codex') },
+    runtime: {
+      describe: (_device, id) => ({ ...adapter, id }),
+      turnAdmitted: entry => allowed || entry.payload.target.lane !== 'harness' || entry.payload.target.harnessId !== 'codex',
+      turnWithheld: entry => !allowed && entry.payload.target.lane === 'harness' && entry.payload.target.harnessId === 'codex',
+      accountUsage: async () => ({ kind: 'available' as const, rateLimited: false, windows: [{ label: 'week', usedRatio: 0.1 }] }),
+    },
+    providers: { coordinator: 'claude:opus', overlays: { 'claude:opus': { enabled: false } } },
+  });
+  const bound = await bot.openThread('main', { requestId: 'bound', title: 'Bound', provider: 'codex:sol' });
+  allowed = false;
+  await expect(bot.openThread('main', { requestId: 'named', title: 'Named', provider: 'codex:sol' }))
+    .rejects.toMatchObject({ code: 'tool_authorization_unsupported' });
+  // A thread that found no model at all waits for the same yes.
+  const unbound = await bot.openThread('main', { requestId: 'unbound', title: 'Unbound' });
+  const turns = [await bot.input('held-bound', 'Do the work', { threadId: bound }), await bot.input('held-unbound', 'Do more work', { threadId: unbound })];
+  for (const turn of turns) {
+    expect(bot.core.intent(turn)).toBeUndefined();
+    expect(bot.snapshot().turns[turn]).toMatchObject({ status: 'blocked', blockedReason: 'tool_authorization_unsupported' });
+  }
+  expect(bot.threadStatus(bound)).toMatchObject({ status: 'needs_you', reason: { kind: 'blocked', reason: 'tool_authorization_unsupported' } });
+  allowed = true;
+  await bot.drain();
+  for (const turn of turns) {
+    expect(bot.core.intent(turn)?.execution.payload.target).toMatchObject({ harnessId: 'codex' });
+    expect(bot.snapshot().turns[turn]?.blockedReason).toBeUndefined();
+  }
+});

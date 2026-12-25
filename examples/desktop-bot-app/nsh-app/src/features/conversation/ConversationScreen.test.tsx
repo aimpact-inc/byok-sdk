@@ -111,6 +111,7 @@ function conversationShell(
         if (method === "bot.memory") return memory(params);
         if (method === "settings.device") return readDevice(params);
         if (method === "activity.cards") return [];
+        if (method === "permissions.runWithoutAsking") return "off";
         return command(method, params);
       },
     },
@@ -2381,7 +2382,7 @@ describe("Conversation pane (#2697)", () => {
     expect(calls.some((call) => call.method === "bot.archive")).toBe(false);
   });
 
-  test("a user message is a bubble, a reply is plain text, a clear shows its time, and an ended Turn is a quiet line", async () => {
+  test("a user message is a bubble, a reply is plain text, a clear shows its time, and an ended Turn is a quiet line with the way to the setting that stopped it", async () => {
     const at = Date.UTC(2026, 10, 30, 9, 5);
     const app = await openConversation(
       conversationShell([], (params) =>
@@ -2396,6 +2397,7 @@ describe("Conversation pane (#2697)", () => {
                   { kind: "input", key: "e2", text: "Hello", at, folded: false, forwardable: true, reactions: [] },
                   { kind: "reply", key: "e3", text: "Hi **there**", at, folded: false, forwardable: true },
                   { kind: "ended", key: "tt9", folded: false, end: { turnId: "t9", conclusion: "failed" } },
+                  { kind: "ended", key: "tt10", folded: false, end: { turnId: "t10", conclusion: "declined", reason: "tool_authorization_unsupported" } },
                 ],
               },
         ),
@@ -2409,6 +2411,31 @@ describe("Conversation pane (#2697)", () => {
     expect(app.shows("text:✕ Didn’t finish")).toBe(true);
     expect(app.viewStyle("id:conv-row-e2")?.backgroundColor).not.toBe(undefined);
     expect(app.viewStyle("id:conv-row-e3")?.backgroundColor).toBe(undefined);
+
+    // An agent that never asks says why it did not run and leads to the setting that lets it.
+    expect(app.shows("id:conv-row-tt10 >> text:This AI can’t ask before it acts. To use it, let Bots work without asking.")).toBe(true);
+    expect(app.shows("id:conv-row-tt9-settings")).toBe(false);
+    await app.press("id:conv-row-tt10-settings");
+    await app.waitFor("id:abilities-page");
+    await app.waitFor("id:abilities-alone-switch");
+  });
+
+  test("a message that waits for the yes to work without asking says so and leads to the setting", async () => {
+    const app = await openConversation(
+      conversationShell([], (params) =>
+        snapshot(
+          [bot("a")],
+          params.botId === null
+            ? undefined
+            : { botId: "a", items: [{ kind: "working", key: "tt1", turnId: "t1", blocked: "tool_authorization_unsupported" }] },
+        ),
+      ),
+    );
+    await app.press("id:conv-bot-a");
+    await app.waitFor("id:conv-work-t1 >> text:Waiting: This AI can’t ask before it acts. To use it, let Bots work without asking.");
+    await app.press("id:conv-work-t1-settings");
+    await app.waitFor("id:abilities-page");
+    await app.waitFor("id:abilities-alone-switch");
   });
 
   test("a fork page from brand/ui.ts opens in the centre, and a prepared message lands below the owner's draft unsent (ADR-0091)", async () => {

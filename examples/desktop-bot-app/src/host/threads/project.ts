@@ -10,6 +10,7 @@ import {
   threadStatus, type ThreadFacts, type ThreadMemoryWarning, type ThreadProviderFallback, type ThreadSessionReset,
   type ThreadStatus as K8ThreadStatus, type ThreadStatusReason,
 } from '@byok-sdk/bot-collaboration/rules';
+import type { Envelope } from '@byok-sdk/protocol';
 import type { LedgerState } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import type { TodoProgress } from '@byok-sdk/server';
@@ -183,6 +184,15 @@ export function progressTurn(facts: Pick<ThreadFacts, 'running' | 'turns'>): str
   return latest?.id;
 }
 
+/**
+ * Why the device declined a Turn's task: its own words, except for the code that the window has words and a next step
+ * for. In this Host only an agent with `onlyWithoutAsking` gets that code, while the owner lets no agent run without asking.
+ */
+export function declineReasonOf(terminal: Envelope | undefined): string | undefined {
+  if (terminal?.type !== 'task.decline' || terminal.payload.sealed !== undefined) return undefined;
+  return terminal.payload.code === 'tool_authorization_unsupported' ? terminal.payload.code : terminal.payload.reason;
+}
+
 const display = (thread: Thread): string | null => thread.origin === 'main' ? null : thread.title;
 
 /**
@@ -276,8 +286,7 @@ export class ThreadIndex {
         const turn = state.turns[reason.turnId];
         const intent = turn && ledger.intents[hash(turnIntentKey(turn))];
         const terminal = intent && ledger.executions[intent.taskId]?.terminal?.envelope;
-        const liveDetail = terminal?.type === 'task.decline' && terminal.payload.sealed === undefined ? terminal.payload.reason : undefined;
-        const detail = liveDetail ?? this.#recordsByTurn.get(reason.turnId)?.declineReason;
+        const detail = declineReasonOf(terminal) ?? this.#recordsByTurn.get(reason.turnId)?.declineReason;
         return detail ? { kind: 'blocked', code: detail } : reason;
       }
       case 'tool_approval': case 'provider_exhausted': case 'concurrency_full': return reason;

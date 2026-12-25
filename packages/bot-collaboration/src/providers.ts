@@ -1,5 +1,5 @@
 import type { Daemon, RuntimeAdapter, RuntimeAdapterDescriptor } from '@byok-sdk/client';
-import { mergeModelProfile, PROVIDER_ENUM_MAX, type EffectiveModelProfile, type ModelProfileOverlay, type RuntimeCapabilities } from '@byok-sdk/protocol';
+import { mergeModelProfile, PROVIDER_ENUM_MAX, type EffectiveModelProfile, type ModelProfileOverlay, type RuntimeCapabilities, type TaskDeclineCode } from '@byok-sdk/protocol';
 import type { ExecutionTemplate, LedgerState } from '@byok-sdk/server/execution-core';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { intentFor, type CollaborationState, type Turn } from './model.js';
@@ -49,6 +49,8 @@ export interface BotRuntimeAccess {
   /** Return the descriptor of this runtime on the currently bound device. */
   describe(deviceId: string, runtimeId: string): RuntimeAdapterDescriptor | undefined;
   turnAdmitted(template: BotExecutionTemplate): boolean;
+  /** Whether the Turn is not admitted only because the user of the device lets no agent run without asking. */
+  turnWithheld?(template: BotExecutionTemplate): boolean;
   /** Whether the confirmed native sign-in supports subscription selection. Unset when unmeasured. */
   defaultAccountSubscription?(deviceId: string, runtimeId: string): boolean | undefined;
   /** The device's managed accounts of a runtime whose descriptor declares `accounts` (the daemon's `accounts.list`). */
@@ -59,7 +61,7 @@ export interface BotRuntimeAccess {
 }
 
 /** The runtime facts needed to enumerate executor providers. */
-export interface BotProviderRuntimeAccess extends Pick<BotRuntimeAccess, 'turnAdmitted' | 'accounts' | 'defaultAccountSubscription'> {
+export interface BotProviderRuntimeAccess extends Pick<BotRuntimeAccess, 'turnAdmitted' | 'turnWithheld' | 'accounts' | 'defaultAccountSubscription'> {
   describe(deviceId: string, runtimeId: string): {
     readonly readerResourceFolders?: boolean;
     readonly accounts?: unknown;
@@ -302,9 +304,10 @@ export function coordinatorAccounts(state: CollaborationState, botId: string, mo
   return provider ? rankedAccounts(state, provider, runtime, now, 'main') : [];
 }
 
-function providerAdmitted(provider: Provider, runtime: BotProviderRuntimeAccess | undefined, bound: (deviceId: string) => boolean): boolean {
+function providerAdmitted(provider: Provider, runtime: BotProviderRuntimeAccess | undefined, bound: (deviceId: string) => boolean,
+  answer: 'turnAdmitted' | 'turnWithheld' = 'turnAdmitted'): boolean {
   const { template: { deviceId }, runtimeId, profile } = provider;
-  if (!profile.enabled || profile.unavailable || !bound(deviceId) || !runtime?.turnAdmitted(provider.template)) return false;
+  if (!profile.enabled || profile.unavailable || !bound(deviceId) || !runtime?.[answer]?.(provider.template)) return false;
   const descriptor = runtime.describe(deviceId, runtimeId);
   return !!descriptor?.readerResourceFolders && !!descriptor.capabilities.resume && !descriptor.capabilities.durableLane;
 }
@@ -327,6 +330,18 @@ export function availableProviderModels(state: CollaborationState, botId: string
   return selected.sort((a, b) => (a.profile.priority ?? Number.MAX_SAFE_INTEGER) - (b.profile.priority ?? Number.MAX_SAFE_INTEGER));
 }
 
+/**
+ * Whether only the user of the device, who lets no agent run without asking, keeps a thread of `botId` on the model
+ * `key` from work; without `key`, a thread that found no model. A Bot with another admitted model waits for that one's
+ * account or quota, so the user is not told to change the setting.
+ */
+export function threadWithheld(state: CollaborationState, botId: string, key: string | undefined,
+  models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, bound: (deviceId: string) => boolean): boolean {
+  const providers = modelsOnDevice(state, botId, models, runtime);
+  return providers.some(provider => (key === undefined || provider.key === key) && providerAdmitted(provider, runtime, bound, 'turnWithheld'))
+    && (key !== undefined || !providers.some(provider => providerAdmitted(provider, runtime, bound)));
+}
+
 /** Why the model `key`, which is not in `botId`'s available list, cannot take work. */
 function refusalReason(state: CollaborationState, botId: string, key: string,
   models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number,
@@ -340,6 +355,9 @@ function refusalReason(state: CollaborationState, botId: string, key: string,
     || reads.some(read => read && polledExhaustion(provider, read, now) !== undefined)) return 'provider_exhausted';
   return reads.some(read => read?.kind === 'reauth_required') ? 'reauth_required' : 'unavailable';
 }
+
+/** Why a Turn waits, and why a named model is refused, while the user lets no agent run without asking: the device's own decline code. */
+export const WITHHELD_REASON = 'tool_authorization_unsupported' satisfies TaskDeclineCode;
 
 export interface ThreadProviderSelection<P = AvailableProvider> {
   readonly providers: readonly P[];
@@ -406,7 +424,8 @@ export function assignThreadProviders(state: CollaborationState, selectionFor: (
 }
 
 export function resolveTurnExecution(state: CollaborationState, turn: Turn, models: Readonly<Record<string, BotExecutionTemplate>>,
-  runtime: BotRuntimeAccess | undefined, boundProvider: (botId: string, key: string) => AvailableProvider | undefined, now: number): ReturnType<ResolveTurnExecution<ExecutionTemplate>> {
+  runtime: BotRuntimeAccess | undefined, boundProvider: (botId: string, key: string) => AvailableProvider | undefined, now: number,
+  withheld: (botId: string, key: string | undefined) => boolean = () => false): ReturnType<ResolveTurnExecution<ExecutionTemplate>> {
   const bot = state.team.bots[turn.botId]!;
   const main = isMainThread(state, bot.id, turn.threadId), reader = !main && executorTurn(turn);
   if (!main && !reader) {
@@ -416,6 +435,7 @@ export function resolveTurnExecution(state: CollaborationState, turn: Turn, mode
   const key = reader ? thread?.provider : coordinatorKey(state, bot.id);
   const available = key === undefined || main ? undefined : boundProvider(bot.id, key);
   const model = key === undefined ? undefined : main ? own(models, key) : available?.template;
+  if (reader && !model && withheld(bot.id, key)) return { reason: WITHHELD_REASON };
   if (key === undefined || !model) return { reason: main && key !== undefined ? `Unavailable coordinator model: ${key}`
     : main ? 'Unavailable coordinator model' : 'Provider unavailable' };
   const execution = composeBotExecution(model, bot);

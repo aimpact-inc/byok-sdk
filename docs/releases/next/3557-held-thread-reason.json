@@ -1,0 +1,13 @@
+[
+  {
+    "id": "held-thread-reason",
+    "impact": "additive",
+    "summary": "@byok-sdk/bot-collaboration: BotRuntimeAccess.turnWithheld (optional, set by daemonRuntimeAccess) says that a runtime waits only for the user of the device to let agents run without asking. A Turn that waits for it has the blockedReason tool_authorization_unsupported and runs on the first pass after the change, so call drain() then. openThread with such a provider throws a ThreadError with that code, a new member of ThreadErrorCode.",
+    "migration": "docs/releases/next/3557-run-without-asking.md#agents-follow-the-users-own-rules-by-default-3557",
+    "items": [
+      "export:@byok-sdk/bot-collaboration#BotRuntimeAccess",
+      "export:@byok-sdk/bot-collaboration/host-kit#BotProviderRuntimeAccess",
+      "export:@byok-sdk/bot-collaboration/rules#ThreadErrorCode"
+    ]
+  }
+]

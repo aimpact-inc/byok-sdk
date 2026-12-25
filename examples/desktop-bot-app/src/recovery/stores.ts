@@ -23,6 +23,9 @@ export interface StoreLayout {
 /** Written last into a snapshot; a snapshot without it is partial and is never restored. */
 const COMPLETE_MARKER = 'complete.json';
 
+/** The owner's answer to agents that run without asking, in the Host stores. A restore never brings an old answer back. */
+export const RUN_WITHOUT_ASKING_FILE = 'run-without-asking.json';
+
 export const hostStoresDir = (layout: StoreLayout): string => path.join(layout.hostStorageRoot, 'host');
 export const agentHomesDir = (layout: Pick<StoreLayout, 'hostStorageRoot'>): string => path.join(layout.hostStorageRoot, 'agents');
 export const snapshotsDir = (layout: StoreLayout): string => path.join(hostStoresDir(layout), 'snapshots');
@@ -155,7 +158,7 @@ export async function snapshotStores(layout: StoreLayout, version: string, now: 
  * Puts the complete snapshot of `version` in place of the current stores. The
  * snapshot is copied to staging directories first; then the current SDK store
  * and Host stores move aside, the staged copies take their places, and the
- * snapshots move into the new Host stores. A failure moves every store back and
+ * snapshots move into the new Host stores. The app asks again whether agents may run without asking. A failure moves every store back and
  * removes the staged copies. Returns the Host stores' aside path.
  */
 export async function restoreSnapshot(layout: StoreLayout, version: string, stamp: string): Promise<string> {
@@ -174,6 +177,7 @@ export async function restoreSnapshot(layout: StoreLayout, version: string, stam
   try {
     await cp(path.join(snapshot, 'store'), staged.store, { recursive: true, errorOnExist: true, force: false });
     await cp(path.join(snapshot, 'host'), staged.host, { recursive: true, errorOnExist: true, force: false });
+    await rm(path.join(staged.host, RUN_WITHOUT_ASKING_FILE), { force: true, maxRetries: 5 });
     const done = await moveAll([{ from: layout.storeDir, to: `${layout.storeDir}.aside-${stamp}` }, { from: host, to: hostAside }]);
     try {
       for (const move of [{ from: staged.store, to: layout.storeDir }, { from: staged.host, to: host }, { from: path.join(hostAside, 'snapshots'), to: snapshotsDir(layout) }]) {

@@ -345,7 +345,8 @@ export function botPreview(entry: TranscriptEntry | undefined, ended: { readonly
 /** How an ended Turn shows. `taskReason` is the server's display reason of the Turn's task terminal, when it has one. */
 export function turnEnd(record: TurnRecord, taskReason: string | undefined): TurnEnd {
   const { projection } = record;
-  const reason = projection.reason ?? projection.profileFailure?.reason ?? projection.blockedReason ?? taskReason;
+  const reason = projection.reason ?? projection.profileFailure?.reason ?? projection.blockedReason
+    ?? record.declineReason ?? taskReason;
   const conclusion = projection.conclusion === 'succeeded' ? 'no_reply' : projection.conclusion!;
   return {
     turnId: record.turnId, conclusion, ...(reason === undefined ? {} : { reason }),

@@ -1627,12 +1627,13 @@ export type ProviderAccount = string | null;
 export interface BotRuntimeAccess {
     describe(deviceId: string, runtimeId: string): RuntimeAdapterDescriptor | undefined;
     turnAdmitted(template: BotExecutionTemplate): boolean;
+    turnWithheld?(template: BotExecutionTemplate): boolean;
     defaultAccountSubscription?(deviceId: string, runtimeId: string): boolean | undefined;
     accounts?(deviceId: string, runtimeId: string): readonly RuntimeAccountRow[];
     accountUsage?(deviceId: string, runtimeId: string, account: ProviderAccount): Promise<AccountUsage>;
     pinReaderSessions?(deviceId: string, ...args: Parameters<Daemon['pinReaderSessions']>): void;
 }
-export interface BotProviderRuntimeAccess extends Pick<BotRuntimeAccess, 'turnAdmitted' | 'accounts' | 'defaultAccountSubscription'> {
+export interface BotProviderRuntimeAccess extends Pick<BotRuntimeAccess, 'turnAdmitted' | 'turnWithheld' | 'accounts' | 'defaultAccountSubscription'> {
     describe(deviceId: string, runtimeId: string): {
         readonly readerResourceFolders?: boolean;
         readonly accounts?: unknown;
@@ -1695,7 +1696,7 @@ export declare function availableProviders(ledger: LedgerState, state: Collabora
     summary: ProviderSummary;
 }>;
 export declare function assignThreadProviders(state: CollaborationState, selectionFor: (botId: string) => ThreadProviderSelection<Provider>): void;
-export declare function resolveTurnExecution(state: CollaborationState, turn: Turn, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotRuntimeAccess | undefined, boundProvider: (botId: string, key: string) => AvailableProvider | undefined, now: number): ReturnType<ResolveTurnExecution<ExecutionTemplate>>;
+export declare function resolveTurnExecution(state: CollaborationState, turn: Turn, models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotRuntimeAccess | undefined, boundProvider: (botId: string, key: string) => AvailableProvider | undefined, now: number, withheld?: (botId: string, key: string | undefined) => boolean): ReturnType<ResolveTurnExecution<ExecutionTemplate>>;
 // ==== @byok-sdk/bot-collaboration dist/retention-vectors.test-support.d.ts ====
 import type { VectorTestApi } from './vector-test-api.js';
 import { type Json } from '@byok-sdk/server/execution-core';
@@ -2233,6 +2234,7 @@ export interface CommandPorts {
     threadProviders?(botId: string): {
         readonly providers: readonly string[];
         readonly fallback?: ThreadProviderFallback;
+        readonly withheld?: (provider: string) => boolean;
     };
     now(): number;
     admit?(command: Command): void;
@@ -3115,7 +3117,7 @@ export declare const THREAD_MESSAGE_MAX_LENGTH: 1000;
 export declare const THREAD_OVERVIEW_MAX = 16;
 export declare const REACT_TARGETS_MAX: 16;
 export declare const REACTION_MAX_PER_MESSAGE = 8;
-export type ThreadErrorCode = 'thread_not_found' | 'thread_closed' | 'thread_open' | 'main_thread' | 'routine_open' | 'invalid_title' | 'invalid_reason' | 'invalid_text' | 'provider_unavailable' | 'not_main_thread' | 'not_own_thread' | 'thread_bot_mismatch' | 'message_not_found' | 'content_mismatch' | 'not_forwardable' | 'not_reactable' | 'thread_budget_exhausted' | 'thread_message_budget_exhausted' | 'budget_exhausted' | 'bot_active_thread_limit' | 'forward_limit' | 'watch_open' | 'invalid_emoji' | 'reaction_limit';
+export type ThreadErrorCode = 'thread_not_found' | 'thread_closed' | 'thread_open' | 'main_thread' | 'routine_open' | 'invalid_title' | 'invalid_reason' | 'invalid_text' | 'provider_unavailable' | 'tool_authorization_unsupported' | 'not_main_thread' | 'not_own_thread' | 'thread_bot_mismatch' | 'message_not_found' | 'content_mismatch' | 'not_forwardable' | 'not_reactable' | 'thread_budget_exhausted' | 'thread_message_budget_exhausted' | 'budget_exhausted' | 'bot_active_thread_limit' | 'forward_limit' | 'watch_open' | 'invalid_emoji' | 'reaction_limit';
 export declare class ThreadError extends Error {
     readonly code: ThreadErrorCode;
     constructor(code: ThreadErrorCode, message: string);

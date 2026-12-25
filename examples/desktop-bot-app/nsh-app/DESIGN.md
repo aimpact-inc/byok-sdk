@@ -500,7 +500,7 @@ filled `primary` Send); every other state is grey text (`text-muted-foreground`)
 - **Rows**: the user's message is a `Bubble` (`bubble-user`, composer radius) at the trailing edge; a reply is a plain
   `MarkdownView` on the canvas, with no surface; a clear is a separator line with "Context cleared · <date, time>"
   (`Intl.DateTimeFormat`, the app's language); an ended Turn is one quiet grey line, its glyph first (`✕` failed,
-  `○` otherwise).
+  `○` otherwise). When a setting stopped it, the reason and an `outline` `sm` button to that setting follow; a working row that waits for the setting has the same reason and button (#3557).
 - **Message menu** (owner 2026-12-08, `MessageMenu.tsx`): a right click (Ctrl-click, Shift+F10, the Menu key, a held
   finger) on the owner's bubble or a reply opens a `ContextMenu`: 回复 (quotes the message in a chip above this
   thread's composer, `conv-composer-reply`, with ✕; the send carries it as Markdown `>` lines, cut at 400 characters,
@@ -717,8 +717,9 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
   Changes things, Risky) naming its tools, with an Allow / Ask me each time / Don't allow segmented choice for the whole
   group (Mixed selects nothing) and Set one by one opening each tool's `Select` (Default: … when changed). The Host
   stores one decision per tool, so a group's choice sends `permissions.setToolDecision` for each tool that differs, each
-  on the revision the last write returned; picking a tool's default clears its override; a conflict rereads. Each
-  product toolset follows under its name (lock `Badge`, which Bots get it, its own tools' groups). The page ends with
+  on the revision the last write returned; picking a tool's default clears its override; a conflict rereads. Working on
+  their own (`RunWithoutAsking.tsx`, #3557) is one switch, Let Bots work without asking: on opens an `alertdialog` that says what
+  on and off mean, which AIs take no task while it is off (`onlyWithoutAsking` models of this build), that the choices for single tools stay, and that Pi does not follow it yet, with the focus on Cancel; off is one step. Each product toolset follows under its name (lock `Badge`, which Bots get it, its own tools' groups). The page ends with
   Always: the fixed rules as three plain sentences (each Bot's own tools and folder; a confirmation card before acting
   outside; its own routines and memory).
 - **Updates**: a one-line intro, then one group: a row with this version, its update status and the action that fits
@@ -736,6 +737,7 @@ Copy never says Host, daemon, OAR, BYOK, precheck, verdict or sha256; the app's 
 | Copy pressed (Settings › Agents login command) | `Button` `outline` `sm` press (`motion.press`, `duration-150`, scale `0.97`); on `written` the label swaps in place to `✓ Copied` (same width class, no layout shift) inside a polite live region and swaps back after 2 s; a failure adds `role="alert"` text below without animation | `motion-reduce:` press scale `1.0`; label swap and alert text identical (no animation either way) |
 | Switches, segmented theme control, selects, checkboxes | Their `src/ui` motion (`switchThumb`, `Tabs` sliding thumb, `popupTransition`, checkbox wash) | Each control's own reduced-motion rule |
 | Confirmations (Remove skill, Restart and update) | `Dialog role="alertdialog"` with `animation={dialogAnimation()}`; focus starts on the safe button and returns to the opener | `dialogAnimation()` resolves to `"none"` |
+| Let Bots work without asking: the yes, a failed save | The same `Dialog`; `Button loading` on Turn on; the switch thumb moves only once the Host saved it; a failure is `role="alert"` text in the dialog or under the row | `dialogAnimation()` resolves to `"none"`; the thumb swaps at once |
 | Drag / swipe / throw | None on these pages (the dreaming model order is set by choosing, not dragging) | N/A |
 
 ---
@@ -1405,6 +1407,7 @@ Settings › AI accounts, in the group under the AI rows, after "Add other model
 
 ## 34. First run picks, quota side by side, idle install (owner 2026-12-11, after Mira)
 
+- **Working without asking (#3557).** An owner who never answered is asked once at start, in the dialog of Settings › What Bots can do with Not now in place of Cancel. Not now, Escape and the close button store off. It waits for the Bots window: never over the Host state screen, onboarding, a quit or an update that installs. A new owner gets it at the next start, not right after onboarding.
 - **First run.** "Choose where your Bots run" lists each AI found on this computer as a checkbox row: name, version or what to do, status badge. Every ready AI starts ticked. One ticked AI carries the `Default` badge; the others offer a quiet `Make default`. Unticking the default hands it to the next ticked AI. Continue names the default ("Continue with Codex"); an unticked AI is switched off for the Bots (its models' overlays `enabled: false`) before the Bots save. Under a rule, "Other ways to start" holds two ghost rows that leave first run for Settings › AI accounts without creating Bots: "Pi with your own key" and "Bring over a setup from cc-switch or Magpie" (§33).
 - **AI accounts quota.** An AI's windows sit side by side in its row, 5-hour beside weekly, more wrapping below. Each tile: the window's name with the share used on the right (warning colour from 80%), a thin bar, then when it resets.
 - **Updates.** With Update automatically on, a downloaded update installs by itself once the app has stayed out of the front for 10 minutes with no task running (ADR-0072); any return or task restarts the wait. The switch's line and the sidebar's ready notice say so in plain words. With the switch off, only `Restart and update` installs.

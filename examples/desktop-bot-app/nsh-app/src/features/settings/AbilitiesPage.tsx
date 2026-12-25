@@ -3,10 +3,11 @@ import { t } from "../../i18n.ts";
 import type { EffectsBackend, EffectsView } from "../../../../src/host/effects/types.ts";
 import type { PermissionRulesView } from "../../../../src/bridge/domains/permissions.ts";
 import { bridgeErrorText } from "../../statusCopy.ts";
-import { effectsView, holdComputerAccessPoll, hostReady, permissionsView, reloadPermissionsView } from "../../store.ts";
+import { effectsView, holdComputerAccessPoll, hostReady, permissionsView, reloadPermissionsView, runWithoutAsking } from "../../store.ts";
 import { Button, Spinner } from "../../ui/index.ts";
 import { BrowserDataRows } from "./BrowserDataRows.tsx";
 import { KindRow, Sessions } from "./EffectsRows.tsx";
+import { RunWithoutAskingRow } from "./RunWithoutAsking.tsx";
 import { PageIntro, Section } from "./SettingsLayout.tsx";
 import { ProductTools, RulesError, ToolGroups } from "./ToolRules.tsx";
 import { StandingRules } from "./StandingRules.tsx";
@@ -14,8 +15,8 @@ import { StandingRules } from "./StandingRules.tsx";
 /**
  * Settings › What Bots can do (settings review 2026-12-10: Browser and computer and Permissions as one page). The rules
  * hold for every Bot, whether a request comes from this app or a paired website. Going online and using the computer
- * each have their switch (ADR-058 D7), then one allow / ask / deny per kind of action (#2856); each product toolset
- * follows with its locked tools.
+ * each have their switch (ADR-058 D7), then one allow / ask / deny per kind of action (#2856); then the switch that lets
+ * Bots work without asking, and each product toolset with its locked tools.
  */
 export function AbilitiesPage() {
   cleanup(holdComputerAccessPoll());
@@ -64,7 +65,16 @@ export function AbilitiesPage() {
           </>
         )}
       </If>
-      <If when={permissionsView()}>{(rules) => <ProductTools view={rules()} />}</If>
+      <If when={runWithoutAsking()}>
+        <Section testID="abilities-alone" title={t("abilities.alone.title")}>
+          <RunWithoutAskingRow />
+        </Section>
+      </If>
+      <If when={permissionsView()}>
+        {(rules) => (
+          <ProductTools view={rules()} />
+        )}
+      </If>
       <StandingRules />
       <RulesError />
     </View>
