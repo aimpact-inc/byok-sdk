@@ -136,11 +136,11 @@ it('rolls back SQL failures and refuses malformed occurrence associations', () =
   const { ledger, filename } = open(); seed(ledger, 'done', { occurrence: true });
   const db = new DatabaseSync(filename);
   try {
-    db.exec("CREATE TRIGGER fail_retirement BEFORE INSERT ON host_retired_identity WHEN NEW.kind='intent' BEGIN SELECT RAISE(ABORT,'injected failure'); END;");
+    db.exec("CREATE TRIGGER fail_retirement BEFORE INSERT ON extension_rows WHEN NEW.area='k4.retired' AND NEW.key LIKE 'intent:%' BEGIN SELECT RAISE(ABORT,'injected failure'); END;");
     const before = ledger.snapshot();
     expect(() => ledger.compact({ ...policy, acknowledgedIntentKeys: ['done'] })).toThrow('injected failure');
     expect(ledger.snapshot()).toEqual(before);
-    expect(db.prepare('SELECT count(*) AS n FROM host_retired_identity').get()?.n).toBe(0);
+    expect(db.prepare("SELECT count(*) AS n FROM extension_rows WHERE area='k4.retired'").get()?.n).toBe(0);
     db.exec('DROP TRIGGER fail_retirement');
   } finally { db.close(); }
   ledger.transaction(state => { state.occurrences[state.intents[hash('done')]!.occurrence!]!.intentId = 'other'; });
@@ -203,7 +203,8 @@ it('expires routine occurrence identities with their slot while caller identitie
   expect(ledger.compact({ ...policy, acknowledgedIntentKeys: [routine, 'chat'] }).compactedIntents).toBe(2);
   const db = new DatabaseSync(filename);
   try {
-    const identities = () => db.prepare("SELECT identity, expires_at FROM host_retired_identity WHERE kind='intent' ORDER BY expires_at").all();
+    const identities = () => (db.prepare("SELECT body FROM extension_rows WHERE area='k4.retired' AND key LIKE 'intent:%' ORDER BY wake").all() as { body: string }[])
+      .map(row => { const parsed = JSON.parse(row.body) as { identity: string; expiresAt: number | null }; return { identity: parsed.identity, expires_at: parsed.expiresAt }; });
     expect(identities()).toEqual([{ identity: hash('chat'), expires_at: null }, { identity: hash(routine), expires_at: expires }]);
     expect(ledger.compact({ ...policy, acknowledgedIntentKeys: [routine] }).alreadyCompactedIntents).toBe(1);
     expect(ledger.hasTombstone('intent', routine, expires - 1)).toBe(true);
@@ -289,7 +290,7 @@ describe('Host ledger format', () => {
     refused(created({ k8: 3 }), { k8: 4 });
     refused(created({ k8: 3 }));
     const current = new HostLedger(created({ k8: 3 }), 'test', { expectedFormats: { k8: 3 } }); ledgers.push(current);
-    expect(current.formats).toEqual({ k4: 1, k8: 3 });
+    expect(current.formats).toEqual({ k4: 2, k8: 3 });
   });
 
   it('decides on the writable connection when the schema is only in the WAL, before any DDL', () => {
@@ -340,7 +341,7 @@ describe('Host ledger format', () => {
       expect(steps.filter(step => /^(BEGIN|COMMIT|ROLLBACK|PRAGMA journal_mode)/.test(step))).toEqual(['BEGIN IMMEDIATE', 'COMMIT', 'PRAGMA journal_mode=WAL']);
     } finally { exec.mockRestore(); }
     const read = new DatabaseSync(`file:${filename}?mode=ro&immutable=1`, { readOnly: true });
-    try { expect(read.prepare('SELECT owner, version FROM host_store_format').all()).toEqual([{ owner: 'k4', version: 1 }]); }
+    try { expect(read.prepare('SELECT owner, version FROM host_store_format').all()).toEqual([{ owner: 'k4', version: 2 }]); }
     finally { read.close(); }
   });
 });

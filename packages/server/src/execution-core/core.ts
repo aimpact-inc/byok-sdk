@@ -11,6 +11,7 @@ import { applyPlan, auditCalendarError, auditIgnoredWake, deferSchedule, nextWak
   switchVersion, versionSwitchDue, WAKE_HORIZON_MS, type RoutineCommands } from './routines.js';
 import { cancelWake, enqueue, fifoHeads, queuedExpiry, settle } from './transitions.js';
 import { frozenDelivered, SealedDispatchUnavailableError, submitFrozen, type FrozenSubmitPort } from './submit.js';
+import { reportRun, submitRun, type RunAttemptReport, type RunSubmission } from './run-decide.js';
 
 export type ExecutionServer = {
   /** `submitSealed` is the sealed lane (#654). Without it, the core fails a sealed intent before any submit. */
@@ -115,6 +116,96 @@ const isClaimed = (attempt: Attempt | undefined): boolean => !!(attempt?.claimed
 const isTaskAlreadySettledError = (error: unknown): boolean =>
   error !== null && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 'task_already_settled';
 
+/**
+ * Evaluates retry/backoff vs terminal conclusion through the pure `decideRun` / `reportRun`
+ * kernel so `HostExecutionCore` shares ONE transition authority with `run.json`.
+ */
+function decideIntentTerminalWithKernel(
+  row: Intent,
+  attempt: Attempt,
+  terminal: Terminal,
+  now: number,
+): { readonly kind: 'backoff'; readonly notBefore: number } | { readonly kind: 'settle'; readonly conclusion: 'declined' | 'failed' } {
+  const envelope = terminal.envelope;
+  const effectiveWaitUntil = Math.min(row.waitUntil, row.retryUntil ?? Number.MAX_SAFE_INTEGER);
+  const waitMs = BigInt(Math.max(0, effectiveWaitUntil - now));
+  const submission: RunSubmission = {
+    id: row.id,
+    installation: row.execution.deviceId,
+    agent: row.execution.payload.agentRef.agentId,
+    home: row.execution.payload.homeAccess === 'memory-reader'
+      ? { access: 'reader', lane: row.id }
+      : { access: 'writer' },
+    wait: waitMs,
+    retry: {
+      delays: row.retry.delaysMs.slice(0, Math.max(0, row.retry.maxAttempts - 1)).map((ms) => BigInt(ms)),
+      failures: row.retry.retryFailures,
+    },
+  };
+  const nowBig = BigInt(now);
+  const submitted = submitRun(submission, { holder: null, last: 0n }, nowBig);
+  if (submitted.decision !== 'commit' || submitted.change.started === null) {
+    return { kind: 'settle', conclusion: envelope.type === 'task.decline' ? 'declined' : 'failed' };
+  }
+  const claimed = isClaimed(attempt);
+  const baseRun = { ...submitted.change.runs[0]!, attempts: row.attempts };
+  const attemptId = `${row.id}.${row.attempts}`;
+  const runAttempt = {
+    ...submitted.change.started,
+    id: attemptId,
+    phase: claimed
+      ? { phase: 'claimed' as const, executor: attempt.claimedExecutor?.id ?? attempt.ownerDeviceId ?? 'device' }
+      : { phase: 'offered' as const },
+  };
+  let report: RunAttemptReport;
+  if (envelope.type === 'task.decline') {
+    report = {
+      kind: 'declined',
+      reason: envelope.payload.code ?? 'declined',
+      retryable: envelope.payload.retryable === true && !claimed,
+    };
+  } else if (envelope.type === 'task.fail') {
+    const failReason = 'reason' in envelope.payload && typeof envelope.payload.reason === 'string'
+      ? envelope.payload.reason
+      : 'failed';
+    report = {
+      kind: 'failed',
+      reason: failReason,
+      retryable: envelope.payload.retryable !== false,
+    };
+  } else {
+    return { kind: 'settle', conclusion: 'failed' };
+  }
+  const decision = reportRun(
+    {
+      queue: submitted.change.queue!,
+      run: baseRun,
+      attempt: runAttempt,
+      next: null,
+    },
+    {
+      type: 'settle',
+      by: row.execution.deviceId,
+      executor: claimed ? (attempt.claimedExecutor?.id ?? attempt.ownerDeviceId ?? 'device') : null,
+      report,
+    },
+    nowBig,
+  );
+  if (decision.decision === 'commit') {
+    const nextRun = decision.change.runs[0];
+    if (nextRun?.phase.phase === 'waiting' && !row.cancelReason) {
+      return { kind: 'backoff', notBefore: Number(nextRun.phase.until) };
+    }
+    if (nextRun?.phase.phase === 'ended') {
+      return {
+        kind: 'settle',
+        conclusion: nextRun.phase.conclusion.kind === 'declined' ? 'declined' : 'failed',
+      };
+    }
+  }
+  return { kind: 'settle', conclusion: envelope.type === 'task.decline' ? 'declined' : 'failed' };
+}
+
 function scanDue(
   state: LedgerState,
   readyAt: number,
@@ -180,7 +271,7 @@ export class HostExecutionCore {
     if (![undefined, 'promote', 'fail'].includes(options.hostJobExecution)) throw new Error('Invalid hostJobExecution');
     if (![undefined, 'allow', 'refuse'].includes(options.executionRoutines)) throw new Error('Invalid executionRoutines');
     if (options.executionRoutines === 'refuse') {
-      const held = Object.values(ledger.snapshot().routines)
+      const held = ledger.routines()
         .find(routine => routine.lifecycle !== 'completed' && (routine.definition.execution || routine.pending?.execution));
       if (held) throw new Error(`Execution routine ${held.definition.id} is refused by this Host`);
     }
@@ -198,7 +289,7 @@ export class HostExecutionCore {
       this.eventPump = this.watchEvents();
     }
   }
-  intent(key: string): Intent | undefined { return this.ledger.snapshot().intents[hash(key)]; }
+  intent(key: string): Intent | undefined { return this.ledger.getIntent(hash(key)); }
   /** Install directly as agentMessage.consume; SDK owns payload/schema admission. */
   readonly consumeMessage = async (input: AgentMessageInput): Promise<MessageDecision> => {
     this.assertOpen();
@@ -382,8 +473,7 @@ export class HostExecutionCore {
     } catch { /* A hint cannot change the drain result or roll back committed state. */ }
   }
   private notifyOutbox(): void {
-    if (this.stopped || !this.options.onOutbox ||
-        !Object.values(this.ledger.snapshot().outbox).some(row => row.kind === 'projection')) return;
+    if (this.stopped || !this.options.onOutbox || this.ledger.outboxRows('projection').length === 0) return;
     this.outboxQueued = true;
     if (this.outboxNotifying) return;
     this.outboxNotifying = Promise.resolve().then(() => this.outboxContext.run(true, async () => {
@@ -393,7 +483,7 @@ export class HostExecutionCore {
       }
     })).catch(error => {
       if (this.stopped) return;
-      for (const [key, row] of Object.entries(this.ledger.snapshot().outbox)) if (row.kind === 'projection') this.error(key, error);
+      for (const [key] of this.ledger.outboxRows('projection')) this.error(key, error);
     }).finally(() => {
       this.outboxNotifying = undefined;
       if (this.outboxQueued && !this.stopped) this.notifyOutbox();
@@ -406,7 +496,7 @@ export class HostExecutionCore {
         if (next.done || this.stopped) break;
         if (next.value.kind !== 'task.state' || !['Complete', 'Failed', 'Cancelled'].includes(next.value.state)) continue;
         const taskId = next.value.taskId;
-        if (Object.values(this.ledger.snapshot().intents).some(intent => !intent.conclusion && intent.taskId === taskId)) {
+        if (this.ledger.openIntents().some(intent => intent.taskId === taskId)) {
           void this.drain().catch(() => {});
         }
       }
@@ -743,7 +833,7 @@ export class HostExecutionCore {
   }
   /** An earlier release could hold an intent for its Agent's memory. Nothing releases such a hold now, so it ends here. */
   private resumeMemoryBlocked(): void {
-    if (!Object.values(this.ledger.snapshot().intents).some(intent => intent.phase === 'memory_blocked')) return;
+    if (!this.ledger.openIntents().some(intent => intent.phase === 'memory_blocked')) return;
     this.ledger.transaction(state => {
       for (const intent of Object.values(state.intents)) {
         if (intent.phase !== 'memory_blocked') continue;
@@ -881,20 +971,19 @@ export class HostExecutionCore {
         settle(state, row, 'succeeded'); return;
       }
       if (imageRefused) { settle(state, row, 'failed'); return; }
-      // Nothing ran before the claim, so the device alone decides. Cloud also accepts a decline from the owner of a claimed task:
-      // that run may have had effects and is not repeated. After a failed run the source policy decides too.
-      const retryable = envelope.type === 'task.decline' ? envelope.payload.retryable === true && !isClaimed(attempt)
-        : envelope.type === 'task.fail' && envelope.payload.retryable !== false && row.retry.retryFailures;
-      const retryAt = this.now() + (row.retry.delaysMs[row.attempts - 1] ?? Infinity);
-      if (retryable && !row.cancelReason && row.attempts < row.retry.maxAttempts && retryAt < Math.min(row.waitUntil, row.retryUntil ?? Infinity)) {
-        row.phase = 'backoff'; row.notBefore = retryAt;
-      } else settle(state, row, envelope.type === 'task.decline' ? 'declined' : 'failed');
+      const decision = decideIntentTerminalWithKernel(row, attempt, terminal, this.now());
+      if (decision.kind === 'backoff') {
+        row.phase = 'backoff';
+        row.notBefore = decision.notBefore;
+      } else {
+        settle(state, row, decision.conclusion);
+      }
     });
   }
   /** Host uploader: at-least-once delivery. The receiver must deduplicate by id. */
   async flushProjections(deliver: (id: string, value: Json) => Promise<void>): Promise<void> {
     this.assertOpen();
-    for (const [key, row] of Object.entries(this.ledger.snapshot().outbox)) {
+    for (const [key, row] of this.ledger.outboxRows('projection')) {
       if (row.kind !== 'projection') continue;
       try {
         await deliver(row.id, structuredClone(row.value));

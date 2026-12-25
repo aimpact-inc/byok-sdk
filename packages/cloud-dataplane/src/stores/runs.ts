@@ -1,0 +1,514 @@
+/**
+ * Unified Postgres {@link RunStore} & {@link ExtensionRowStore} mirroring
+ * `aimpact-inc/byok-rust` (`crates/byok-store/src/postgres/runs.rs`) 1:1.
+ *
+ * Portable across Node and Cloudflare Workers (`platform: 'neutral'`, zero `node:` imports).
+ */
+import {
+  deserializeRun,
+  RUN_ATTEMPT_EXTENSION_AREA,
+  runAttemptId,
+  runAttemptIds,
+  runLaneKey,
+  runQueuedAt,
+  runQueueKey,
+  runWake,
+  serializeRun,
+  StoreConflictError,
+  StoreNotRegisteredError,
+  validateRunCommit,
+  type Clock,
+  type DueRun,
+  type RowChange,
+  type Run,
+  type RunAttempt,
+  type RunChangeInput,
+  type RunCommit,
+  type RunMail,
+  type RunMessage,
+  type RunQueue,
+  type RunQueueKey,
+  type RunScope,
+  type RunStore,
+  type TenantId,
+  type Versioned,
+} from '@byok-sdk/core';
+import type { PoolClient } from 'pg';
+import type { ByokPool } from '../pool.js';
+import {
+  loadExtensionRow,
+  PostgresExtensionRowStore,
+  putExtensionRowsInTx,
+  putRowInTx,
+  type PostgresExtensionRowMetrics,
+} from './extension-rows.js';
+
+export interface PostgresRunStoreOptions {
+  readonly clock?: Clock;
+  /** Enforce that new runs and mail target an active registered row in `device`. Default `false`. */
+  readonly requireRegisteredDevice?: boolean;
+  /** Deliver `RunMessage` and `RunMail` entries into `outbox` in the same transaction. Default `false`. */
+  readonly deliverMailbox?: boolean;
+  readonly metrics?: PostgresExtensionRowMetrics;
+}
+
+type Querier = Pick<PoolClient, 'query'>;
+
+const RUN_SQL = 'SELECT body FROM runs WHERE tenant_id = $1 AND id = $2';
+const QUEUE_SQL = `SELECT revision, last, holder FROM queues
+  WHERE tenant_id = $1 AND installation = $2 AND agent = $3 AND lane = $4`;
+const NEXT_SQL = `SELECT body FROM runs
+  WHERE tenant_id = $1 AND installation = $2 AND agent = $3 AND lane = $4
+    AND queued_at IS NOT NULL
+  ORDER BY queued_at LIMIT 1`;
+
+function asBigInt(value: unknown): bigint {
+  return typeof value === 'bigint' ? value : BigInt(String(value));
+}
+
+function asRevision(value: unknown): number {
+  const num = Number(value);
+  if (!Number.isSafeInteger(num) || num < 1) {
+    throw new Error(`Invalid queue revision: ${String(value)}`);
+  }
+  return num;
+}
+
+function queueCols(key: RunQueueKey): readonly [string, string, string] {
+  return [key.installation, key.agent, runLaneKey(key.home)];
+}
+
+function compareQueueCols(a: readonly [string, string, string], b: readonly [string, string, string]): number {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i]! < b[i]!) return -1;
+    if (a[i]! > b[i]!) return 1;
+  }
+  return 0;
+}
+
+async function sha256HexPortable(body: string): Promise<{ readonly hash: string; readonly byteSize: bigint }> {
+  const bytes = new TextEncoder().encode(body);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  let hex = '';
+  for (const byte of digest) hex += byte.toString(16).padStart(2, '0');
+  return { hash: `sha256:${hex}`, byteSize: BigInt(bytes.byteLength) };
+}
+
+async function lockRegisteredDeviceInTx(
+  client: Querier,
+  tenant: TenantId,
+  installation: string,
+): Promise<void> {
+  const res = await client.query(
+    'SELECT 1 FROM device WHERE tenant_id = $1 AND device_id = $2 AND NOT revoked FOR KEY SHARE',
+    [tenant, installation],
+  );
+  if ((res.rowCount ?? res.rows.length) !== 1) {
+    throw new StoreNotRegisteredError(installation);
+  }
+}
+
+async function putQueueInTx(
+  client: Querier,
+  tenant: TenantId,
+  write: RunChangeInput,
+  queue: RunQueue,
+): Promise<void> {
+  const [installation, agent, lane] = queueCols(write.key);
+  if (write.expectedQueue === null) {
+    const res = await client.query(
+      `INSERT INTO queues (tenant_id, installation, agent, lane, revision, last, holder)
+       VALUES ($1, $2, $3, $4, 1, $5::bigint, $6) ON CONFLICT DO NOTHING`,
+      [tenant, installation, agent, lane, queue.last.toString(), queue.holder],
+    );
+    if ((res.rowCount ?? 0) !== 1) {
+      throw new StoreConflictError(`Queue ${installation}/${agent}/${lane} already exists`);
+    }
+  } else {
+    const res = await client.query(
+      `UPDATE queues SET revision = revision + 1, last = $5::bigint, holder = $6
+       WHERE tenant_id = $1 AND installation = $2 AND agent = $3 AND lane = $4 AND revision = $7::bigint`,
+      [tenant, installation, agent, lane, queue.last.toString(), queue.holder, String(write.expectedQueue)],
+    );
+    if ((res.rowCount ?? 0) !== 1) {
+      throw new StoreConflictError(`Queue revision conflict on ${installation}/${agent}/${lane}`);
+    }
+  }
+}
+
+async function putRunInTx(
+  client: Querier,
+  tenant: TenantId,
+  run: Run,
+  request: string | undefined,
+  requireRegisteredDevice: boolean,
+): Promise<void> {
+  const id = run.submission.id;
+  const queuedAt = runQueuedAt(run);
+  const wake = runWake(run);
+  const body = serializeRun(run);
+  if (request === undefined) {
+    const res = await client.query(
+      `UPDATE runs SET queued_at = $3::bigint, wake = $4::bigint, ended = $5::bigint, body = $6
+       WHERE tenant_id = $1 AND id = $2`,
+      [
+        tenant,
+        id,
+        queuedAt === null ? null : queuedAt.toString(),
+        wake === null ? null : wake.toString(),
+        run.ended === null ? null : run.ended.toString(),
+        body,
+      ],
+    );
+    if ((res.rowCount ?? 0) !== 1) {
+      throw new StoreConflictError(`Run ${id} does not exist for update`);
+    }
+    return;
+  }
+  const [installation, agent, lane] = queueCols(runQueueKey(run.submission));
+  const res = await client.query(
+    `INSERT INTO runs (tenant_id, id, installation, agent, lane, queued_at, wake, body)
+     VALUES ($1, $2, $3, $4, $5, $6::bigint, $7::bigint, $8) ON CONFLICT DO NOTHING`,
+    [
+      tenant,
+      id,
+      installation,
+      agent,
+      lane,
+      queuedAt === null ? null : queuedAt.toString(),
+      wake === null ? null : wake.toString(),
+      body,
+    ],
+  );
+  if ((res.rowCount ?? 0) !== 1) {
+    throw new StoreConflictError(`Run ${id} already exists`);
+  }
+  await client.query(
+    'INSERT INTO requests (tenant_id, run, body) VALUES ($1, $2, $3)',
+    [tenant, id, request],
+  );
+  if (requireRegisteredDevice) {
+    await lockRegisteredDeviceInTx(client, tenant, installation);
+  }
+}
+
+async function postOutboxRowInTx(
+  client: Querier,
+  tenant: TenantId,
+  installation: string,
+  messageId: string,
+  body: string,
+  nowIso: string,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO device_stream (tenant_id, device_id, next_seq, acked_seq, delivered_seq)
+     VALUES ($1, $2, 1, 0, 0) ON CONFLICT (tenant_id, device_id) DO NOTHING`,
+    [tenant, installation],
+  );
+  const streamRes = await client.query<{ readonly next_seq: bigint | string }>(
+    'SELECT next_seq FROM device_stream WHERE tenant_id = $1 AND device_id = $2 FOR UPDATE',
+    [tenant, installation],
+  );
+  const existing = await client.query(
+    'SELECT 1 FROM outbox WHERE tenant_id = $1 AND device_id = $2 AND message_id = $3',
+    [tenant, installation, messageId],
+  );
+  if ((existing.rowCount ?? existing.rows.length) > 0) return;
+
+  const seq = asBigInt(streamRes.rows[0]!.next_seq);
+  await client.query(
+    'UPDATE device_stream SET next_seq = $3::bigint WHERE tenant_id = $1 AND device_id = $2',
+    [tenant, installation, (seq + 1n).toString()],
+  );
+  const { hash, byteSize } = await sha256HexPortable(body);
+  await client.query(
+    `INSERT INTO outbox
+       (tenant_id, device_id, seq, message_id, body, body_hash, byte_size, state, appended_at)
+     VALUES ($1, $2, $3::bigint, $4, $5, $6, $7::bigint, 'pending', $8)`,
+    [tenant, installation, seq.toString(), messageId, body, hash, byteSize.toString(), nowIso],
+  );
+}
+
+async function deliverRunMessagesInTx(
+  client: Querier,
+  tenant: TenantId,
+  installation: string,
+  messages: readonly RunMessage[],
+  nowIso: string,
+): Promise<void> {
+  for (const msg of messages) {
+    await postOutboxRowInTx(client, tenant, installation, `run:${msg.type}:${msg.attempt}`, JSON.stringify(msg), nowIso);
+  }
+}
+
+async function postRunMailInTx(
+  client: Querier,
+  tenant: TenantId,
+  mail: RunMail,
+  nowIso: string,
+): Promise<void> {
+  await postOutboxRowInTx(client, tenant, mail.installation, mail.messageId, mail.body, nowIso);
+}
+
+/**
+ * Unified Postgres {@link RunStore} & {@link ExtensionRowStore} over the co-frozen
+ * Step 4 tables in `deploy/sql/0001_schema.sql`.
+ */
+export class PostgresRunStore extends PostgresExtensionRowStore implements RunStore {
+  readonly #clock: Clock | undefined;
+  readonly #requireRegisteredDevice: boolean;
+  readonly #deliverMailbox: boolean;
+
+  constructor(pool: ByokPool, options: PostgresRunStoreOptions = {}) {
+    super(pool, options.metrics);
+    this.#clock = options.clock;
+    this.#requireRegisteredDevice = options.requireRegisteredDevice ?? false;
+    this.#deliverMailbox = options.deliverMailbox ?? false;
+  }
+
+  async loadRun(tenant: TenantId, runId: string): Promise<Run | null> {
+    const res = await this.pool.query<{ readonly body: string }>(RUN_SQL, [tenant, runId]);
+    const row = res.rows[0];
+    return row === undefined ? null : deserializeRun(row.body);
+  }
+
+  async loadRequest(tenant: TenantId, runId: string): Promise<string | null> {
+    const res = await this.pool.query<{ readonly body: string }>(
+      'SELECT body FROM requests WHERE tenant_id = $1 AND run = $2',
+      [tenant, runId],
+    );
+    return res.rows[0]?.body ?? null;
+  }
+
+  async loadQueue(tenant: TenantId, key: RunQueueKey): Promise<Versioned<RunQueue> | null> {
+    const [installation, agent, lane] = queueCols(key);
+    const res = await this.pool.query<{
+      readonly revision: bigint | number | string;
+      readonly last: bigint | string;
+      readonly holder: string | null;
+    }>(QUEUE_SQL, [tenant, installation, agent, lane]);
+    const row = res.rows[0];
+    if (row === undefined) return null;
+    return {
+      revision: asRevision(row.revision),
+      value: { holder: row.holder, last: asBigInt(row.last) },
+    };
+  }
+
+  async loadAttempt(tenant: TenantId, attemptId: string): Promise<Versioned<RunAttempt> | null> {
+    const row = await loadExtensionRow(this.pool, tenant, RUN_ATTEMPT_EXTENSION_AREA, attemptId);
+    if (row === null) return null;
+    return { revision: row.revision, value: JSON.parse(row.value) as RunAttempt };
+  }
+
+  async scope(tenant: TenantId, runId: string, attemptId?: string): Promise<RunScope | null> {
+    const client = await this.pool.connect();
+    try {
+      // One repeatable-read snapshot across run, queue, next queued run, and attempt.
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const runRes = await client.query<{ readonly body: string }>(RUN_SQL, [tenant, runId]);
+      const runRow = runRes.rows[0];
+      if (runRow === undefined) {
+        await client.query('COMMIT');
+        return null;
+      }
+      const run = deserializeRun(runRow.body);
+      const [installation, agent, lane] = queueCols(runQueueKey(run.submission));
+      const queueRes = await client.query<{
+        readonly revision: bigint | number | string;
+        readonly last: bigint | string;
+        readonly holder: string | null;
+      }>(QUEUE_SQL, [tenant, installation, agent, lane]);
+      const queueRow = queueRes.rows[0];
+      if (queueRow === undefined) {
+        throw new Error(`Invariant violation: run ${runId} has no queue row`);
+      }
+      const nextRes = await client.query<{ readonly body: string }>(NEXT_SQL, [tenant, installation, agent, lane]);
+      const targetAttempt = attemptId ?? runAttemptId(run) ?? undefined;
+      const attemptRow = targetAttempt === undefined
+        ? null
+        : await loadExtensionRow(client, tenant, RUN_ATTEMPT_EXTENSION_AREA, targetAttempt);
+      await client.query('COMMIT');
+      return {
+        run,
+        queue: {
+          revision: asRevision(queueRow.revision),
+          value: { holder: queueRow.holder, last: asBigInt(queueRow.last) },
+        },
+        attempt: attemptRow === null
+          ? null
+          : { revision: attemptRow.revision, value: JSON.parse(attemptRow.value) as RunAttempt },
+        next: nextRes.rows[0] === undefined ? null : deserializeRun(nextRes.rows[0].body),
+      };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async commit(tenant: TenantId, commit: RunCommit): Promise<void> {
+    validateRunCommit(commit);
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      const nowIso = this.#clock ? this.#clock.now().toISOString() : new Date(0).toISOString();
+      if (commit.mail !== undefined && this.#requireRegisteredDevice) {
+        await lockRegisteredDeviceInTx(client, tenant, commit.mail.installation);
+      }
+      // Lock/update queues in canonical key order across multi-queue commits to prevent deadlocks.
+      const queueWrites = commit.runs
+        .filter((write): write is RunChangeInput & { readonly change: { readonly queue: RunQueue } } =>
+          write.change.queue !== null)
+        .map((write, index) => ({ write, index, cols: queueCols(write.key) }))
+        .sort((a, b) => compareQueueCols(a.cols, b.cols) || a.index - b.index);
+      for (const { write } of queueWrites) {
+        await putQueueInTx(client, tenant, write, write.change.queue);
+      }
+
+      const attemptRows: RowChange[] = [];
+      for (const write of commit.runs) {
+        for (const run of write.change.runs) {
+          await putRunInTx(client, tenant, run, write.request, this.#requireRegisteredDevice);
+        }
+        if (write.change.attempt !== null) {
+          attemptRows.push({
+            area: RUN_ATTEMPT_EXTENSION_AREA,
+            key: write.change.attempt.id,
+            expected: write.expectedAttempt,
+            body: JSON.stringify(write.change.attempt),
+          });
+        }
+        if (write.change.started !== null) {
+          attemptRows.push({
+            area: RUN_ATTEMPT_EXTENSION_AREA,
+            key: write.change.started.id,
+            expected: null,
+            body: JSON.stringify(write.change.started),
+          });
+        }
+      }
+
+      // Apply all checked rows, attempt rows, and extension rows in one sorted lock order.
+      await putExtensionRowsInTx(
+        client,
+        tenant,
+        commit.checks,
+        [...attemptRows, ...commit.rows],
+        this.metrics,
+      );
+
+      if (this.#deliverMailbox) {
+        for (const write of commit.runs) {
+          if (write.change.messages.length > 0) {
+            await deliverRunMessagesInTx(client, tenant, write.key.installation, write.change.messages, nowIso);
+          }
+        }
+        if (commit.mail !== undefined) {
+          await postRunMailInTx(client, tenant, commit.mail, nowIso);
+        }
+      }
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async #readDue(
+    column: 'wake' | 'ended',
+    until: bigint,
+    options?: { readonly after?: DueRun; readonly limit?: number },
+  ): Promise<readonly DueRun[]> {
+    const limit = options?.limit ?? 1000;
+    const afterAt = options?.after ? options.after.at.toString() : '-1';
+    const afterTenant = options?.after ? options.after.tenantId : '';
+    const afterRun = options?.after ? options.after.runId : '';
+    const res = await this.pool.query<{
+      readonly at: bigint | string;
+      readonly tenant_id: string;
+      readonly id: string;
+    }>(
+      `SELECT ${column} AS at, tenant_id, id FROM runs
+       WHERE ${column} IS NOT NULL AND ${column} <= $1::bigint
+         AND (${column}, tenant_id, id) > ($2::bigint, $3, $4)
+       ORDER BY ${column}, tenant_id, id LIMIT $5::bigint`,
+      [until.toString(), afterAt, afterTenant, afterRun, String(limit)],
+    );
+    return res.rows.map((row) => ({
+      at: asBigInt(row.at),
+      tenantId: row.tenant_id as TenantId,
+      runId: row.id,
+    }));
+  }
+
+  due(now: bigint, options?: { readonly after?: DueRun; readonly limit?: number }): Promise<readonly DueRun[]> {
+    return this.#readDue('wake', now, options);
+  }
+
+  ended(until: bigint, options?: { readonly after?: DueRun; readonly limit?: number }): Promise<readonly DueRun[]> {
+    return this.#readDue('ended', until, options);
+  }
+
+  async forgetRun(tenant: TenantId, run: Run, rows: readonly RowChange[] = []): Promise<void> {
+    const id = run.submission.id;
+    const body = serializeRun(run);
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      const res = await client.query(
+        `UPDATE runs SET ended = NULL, body = $3
+         WHERE tenant_id = $1 AND id = $2 AND ended IS NOT NULL`,
+        [tenant, id, body],
+      );
+      if ((res.rowCount ?? 0) !== 1) {
+        throw new StoreConflictError(`Run ${id} is not ended or was already forgotten`);
+      }
+      await client.query('DELETE FROM requests WHERE tenant_id = $1 AND run = $2', [tenant, id]);
+      if (this.#deliverMailbox) {
+        for (const attemptId of runAttemptIds(run)) {
+          await client.query(
+            `DELETE FROM outbox
+             WHERE tenant_id = $1 AND device_id = $2 AND message_id = ANY($3::text[])`,
+            [tenant, run.submission.installation, [`run:offer:${attemptId}`, `run:cancel:${attemptId}`]],
+          );
+        }
+      }
+      if (rows.length > 0) {
+        await putExtensionRowsInTx(client, tenant, [], rows, this.metrics);
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async nextWake(): Promise<bigint | null> {
+    const res = await this.pool.query<{ readonly wake: bigint | string }>(
+      'SELECT wake FROM runs WHERE wake IS NOT NULL ORDER BY wake LIMIT 1',
+    );
+    const row = res.rows[0];
+    return row === undefined ? null : asBigInt(row.wake);
+  }
+
+  async openRun(tenant: TenantId, installation: string): Promise<string | null> {
+    const res = await this.pool.query<{ readonly id: string }>(
+      `(SELECT 1 AS place, id FROM runs
+        WHERE tenant_id = $1 AND installation = $2 AND queued_at IS NOT NULL
+        ORDER BY agent, lane, queued_at LIMIT 1)
+       UNION ALL
+       (SELECT 2, holder FROM queues
+        WHERE tenant_id = $1 AND installation = $2 AND holder IS NOT NULL LIMIT 1)
+       ORDER BY place LIMIT 1`,
+      [tenant, installation],
+    );
+    return res.rows[0]?.id ?? null;
+  }
+}

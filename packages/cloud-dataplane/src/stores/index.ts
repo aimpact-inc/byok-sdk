@@ -58,6 +58,10 @@ export {
   PostgresStoreEpochUnsupportedError,
 } from './store-epoch.js';
 export { PostgresTaskSteerRefusalStore } from './steer-refusals.js';
+export { PostgresExtensionRowStore } from './extension-rows.js';
+export type { PostgresExtensionRowMetrics } from './extension-rows.js';
+export { PostgresRunStore } from './runs.js';
+export type { PostgresRunStoreOptions } from './runs.js';
 export { PostgresTaskRedactionStore } from './task-redaction.js';
 export { PostgresE2eeMemberStore } from './e2ee-member.js';
 import { PostgresE2eeMemberStore } from './e2ee-member.js';

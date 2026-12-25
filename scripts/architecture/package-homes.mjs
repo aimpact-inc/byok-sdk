@@ -7,13 +7,13 @@
 export const homes = {
   core: {
     entry: ['index.ts'],
-    kernel: ['approval.ts', 'attempt.ts', 'digest.ts', 'errors.ts', 'principals.ts', 'retention.ts', 'tenant.ts', 'time.ts'],
+    kernel: ['approval.ts', 'attempt.ts', 'digest.ts', 'errors.ts', 'principals.ts', 'retention.ts', 'run.ts', 'tenant.ts', 'time.ts'],
     wire: [
       'attestation.ts', 'capabilities.ts', 'crypto.ts', 'device-assertion.ts', 'direct-channel/', 'hpke.ts',
       'pairing.ts', 'sealed-payload/', 'sealed-provider-secret.ts', 'total-parse.ts', 'webcrypto.ts', 'wire-scalars.ts',
     ],
     store: [
-      'blob.ts', 'board.ts', 'clock.ts', 'device-assertion-replay.ts', 'local-skill.ts', 'mailbox.ts', 'ports-contract.ts', 'presence.ts', 'quota.ts', 'sqlite-node.ts',
+      'blob.ts', 'board.ts', 'clock.ts', 'device-assertion-replay.ts', 'local-skill.ts', 'mailbox.ts', 'ports-contract.ts', 'presence.ts', 'quota.ts', 'run-store.ts', 'sqlite-node.ts',
       'store-compatibility.ts', 'stores.ts', 'truth.ts',
     ],
     host: ['device-assertion-auth.ts'],

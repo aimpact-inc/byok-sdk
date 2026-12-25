@@ -34,16 +34,16 @@ it('reports an absent file without creating it', () => {
   expect(fs.readdirSync(root)).toEqual([]);
 });
 
-it('reports a database without the host_ledger table as absent', () => {
+it('reports a database without the extension_rows table as absent', () => {
   const root = rootDir(), file = join(root, 'host.sqlite'), other = join(root, 'other.sqlite');
   open(file, 'a').close(); ledgers.pop();
-  sql(file, 'DROP TABLE host_ledger');
+  sql(file, 'DROP TABLE extension_rows');
   sql(other, 'PRAGMA user_version=1');
   expect(readHostLedger(file)).toEqual({ kind: 'absent', reason: 'no_table' });
   expect(readHostLedger(other)).toEqual({ kind: 'absent', reason: 'no_table' });
 });
 
-it('reports a database with unrelated tables and no host_ledger as absent', () => {
+it('reports a database with unrelated tables and no extension_rows as absent', () => {
   const file = join(rootDir(), 'other.sqlite');
   sql(file, 'CREATE TABLE unrelated (id INTEGER PRIMARY KEY)');
   expect(readHostLedger(file)).toEqual({ kind: 'absent', reason: 'no_table' });
@@ -61,9 +61,10 @@ it('reads every tenant ordered by tenant, with only the application, intents and
 it('reports a malformed row and still returns the valid rows', () => {
   const file = join(rootDir(), 'host.sqlite');
   set(open(file, 'good'), 1);
-  const valid = JSON.stringify({ application: {}, intents: {}, executions: {} });
-  sql(file, `INSERT INTO host_ledger VALUES ('bad-json', '{'), ('bad-shape', '{"application":{},"intents":[],"executions":{}}'),
-    (X'07', '${valid}')`);
+  sql(file, `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body) VALUES
+    ('bad-json', 'k4.meta', 'meta', 1, NULL, '{'),
+    ('bad-shape', 'k4.meta', 'meta', 1, NULL, '[]'),
+    (X'07', 'k4.meta', 'meta', 1, NULL, '{"sequence":0,"scanSequence":0,"scanWake":null}')`);
   const rows = tenants(readHostLedger(file));
   // SQLite orders text before a blob tenant, which TEXT affinity keeps as a blob.
   expect(rows.map(row => [row.tenant, row.ok, row.ok ? undefined : row.code])).toEqual([
@@ -129,10 +130,10 @@ it('reads a ledger that also holds another layer format', () => {
   expect(tenants(readHostLedger(file))).toMatchObject([{ tenant: 'a', ok: true, state: { application: { n: 1 } } }]);
 });
 
-it('refuses a ledger without K4 format 1', () => {
+it('refuses a ledger without row-based K4 format 2 (including legacy host_ledger format 1)', () => {
   const root = rootDir(), file = join(root, 'host.sqlite'), unversioned = join(root, 'old.sqlite');
   open(file, 'a').close(); ledgers.pop();
-  sql(file, "UPDATE host_store_format SET version=2 WHERE owner='k4'");
+  sql(file, "UPDATE host_store_format SET version=1 WHERE owner='k4'");
   sql(unversioned, "CREATE TABLE host_ledger (tenant TEXT PRIMARY KEY, body TEXT NOT NULL); INSERT INTO host_ledger VALUES ('a', '{}')");
   expect(readHostLedger(file)).toMatchObject({ kind: 'unreadable', code: 'format_unsupported' });
   expect(readHostLedger(unversioned)).toMatchObject({ kind: 'unreadable', code: 'format_unsupported' });

@@ -136,11 +136,9 @@ it('refuses a tenant that is not empty, or one with a core bound, and changes no
     ['body', ledger => ledger.transaction(state => { state.application.x = 1; })],
     ['row', ledger => ledger.transaction((_state, rows) => rows.put('commands', 'c', {}))],
     ['row tombstone', ledger => ledger.transaction((_state, rows) => rows.retire('commands', 'c'))],
-    ['memory tombstone', (ledger, filename) => {
-      const db = new DatabaseSync(filename);
-      db.prepare('INSERT INTO host_retired_memory_intent VALUES (?,?,?,?,?)').run(ledger.tenant, 'm', 'a', '{}', 1);
-      db.close();
-    }],
+    ['extension row', ledger => ledger.rowTransaction(tx => {
+      tx.putRow({ area: 'bot', key: 'b1', expected: null, wake: null, body: '{}', places: [] });
+    })],
   ];
   for (const [what, use] of used) {
     const filename = file(), target = open(filename, 'source');
@@ -157,20 +155,15 @@ it('refuses a tenant that is not empty, or one with a core bound, and changes no
   expect(bound.dumpForSwitch()).toEqual(dump);
 });
 
-it('dumps retired memory intents, and refuses to load any memory state', () => {
+it('refuses to load any memory state or memory tombstones', () => {
   const filename = file(), source = open(filename, 'source');
   populate(source);
-  const db = new DatabaseSync(filename);
-  db.prepare('INSERT INTO host_retired_memory_intent VALUES (?,?,?,?,?)').run('source', 'memory-1', hash(['device', 'approval']),
-    JSON.stringify(memoryRow), 9_000_000);
-  db.close();
   const dump = source.dumpForSwitch();
-  expect(dump.memoryTombstones).toEqual([{ intentId: 'memory-1', approval: hash(['device', 'approval']), row: memoryRow, expiresAt: 9_000_000 }]);
+  expect(dump.memoryTombstones).toEqual([]);
+  const withTombstones = structuredClone(dump);
+  withTombstones.memoryTombstones = [{ intentId: 'memory-1', approval: hash(['device', 'approval']), row: memoryRow, expiresAt: 9_000_000 }];
   const target = twin(), empty = target.dumpForSwitch();
-  expect(() => target.loadForSwitch(dump, accept)).toThrow('A switch dump carries no memory state');
-  // The stored rows of an earlier release still leave with their expiry.
-  expect(source.compact({ acknowledgedIntentKeys: [], now: 9_000_000, tombstoneRetentionMs: MIN_TOMBSTONE_RETENTION_MS }).expiredTombstones).toBeGreaterThan(0);
-  expect(source.dumpForSwitch().memoryTombstones).toEqual([]);
+  expect(() => target.loadForSwitch(withTombstones, accept)).toThrow('A switch dump carries no memory state');
   const live = structuredClone(dump);
   live.memoryTombstones = [];
   live.body.memory = { intents: { 'memory-1': memoryRow }, approvals: {}, projections: {} };
@@ -250,8 +243,8 @@ it('discards every row of one tenant and closes that ledger, leaving other tenan
   imported.discard();
   expect(() => imported.snapshot()).toThrow('database is not open');
   const db = new DatabaseSync(filename);
-  for (const table of ['host_ledger', 'host_retired_identity', 'host_retired_memory_intent', 'host_application_row']) {
-    expect(db.prepare(`SELECT count(*) AS n FROM ${table} WHERE tenant='imported'`).get(), table).toEqual({ n: 0 });
+  for (const table of ['extension_rows', 'extension_places', 'runs', 'requests', 'queues', 'actions']) {
+    expect(db.prepare(`SELECT count(*) AS n FROM ${table} WHERE tenant_id='imported'`).get(), table).toEqual({ n: 0 });
   }
   db.close();
   expect(source.dumpForSwitch()).toEqual(dump);

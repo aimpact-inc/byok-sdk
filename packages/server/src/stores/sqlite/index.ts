@@ -30,15 +30,22 @@ import {
 } from './blobs.js';
 import { SqliteCoordinator } from './coordinator.js';
 import { SqliteDeviceDirectory, type DeviceDigestFn } from './device-directory.js';
+import { SqliteExtensionRowStore } from './extension-rows.js';
 import { SqliteMailboxStore } from './mailbox.js';
 import { SqliteObjectStore } from './objects.js';
 import { SqliteProofReceiptRetentionAuthority, SqliteProofRequestReceiptStore } from './proof-receipts.js';
 import { SqliteRequestReceiptStore } from './request-receipts.js';
+import { SqliteRunStore } from './runs.js';
 import { SqliteTaskSteerRefusalStore } from './steer-refusals.js';
 import { SqliteTaskArchiveStore } from './task-archive.js';
 import { SqliteTaskAttemptStore } from './task-attempts.js';
 import { SqliteTaskCancellationStore } from './task-cancellations.js';
 import { SqliteWakeStore } from './wakes.js';
+
+export { SqliteExtensionRowStore, checkRowInTx, countPlacesFromDb, loadRowFromDb, loadRowsFromDb, putRowInTx, readPlacesFromDb, readWakingRowsFromDb } from './extension-rows.js';
+export type { ExtensionRowMetrics, SqliteRowRunner } from './extension-rows.js';
+export { SqliteRunStore } from './runs.js';
+export type { SqliteRunStoreOptions } from './runs.js';
 
 const SQLITE_SCHEMA_VERSION = '12';
 /** Matches the current wire major; pinned to `PROTOCOL_VERSION` by `mailbox-protocol.test.ts` and injected by Host. */
@@ -81,6 +88,10 @@ export interface SqliteEmbeddedStores {
    * in-process wake hears every writer.
    */
   readonly taskEventsWake: TaskEventsWake;
+  /** Unified row-based Host Run + Extension Store sharing this SQLite coordinator. */
+  readonly runs: SqliteRunStore;
+  /** Extension row store sharing this SQLite coordinator. */
+  readonly extensionRows: SqliteExtensionRowStore;
   wakes(tenant: TenantId): WakeStore;
   close(): Promise<void>;
 }
@@ -174,6 +185,12 @@ export function createSqliteEmbeddedStores(
       deleteAgentMessageDraft: (tenant, taskId) => deleteAgentMessageDraft(agentMessageDraft, tenant, taskId),
     }),
   };
+  const runs = new SqliteRunStore(coordinator, {
+    clock: dependencies.clock,
+    deliverMailbox: true,
+    requireRegisteredDevice: true,
+  });
+  const extensionRows = new SqliteExtensionRowStore(coordinator);
   return {
     core,
     cloud,
@@ -181,6 +198,8 @@ export function createSqliteEmbeddedStores(
     embeddedBlobs: sqliteEmbeddedBlobAccess(registry),
     proofReceiptAuthority: new SqliteProofReceiptRetentionAuthority(coordinator),
     taskEventsWake: coordinator.taskEventsWake,
+    runs,
+    extensionRows,
     wakes: tenant => new SqliteWakeStore(coordinator, tenant),
     close: () => coordinator.close(),
   };
