@@ -507,7 +507,7 @@ describe('settings domain', () => {
   it('reads a settings file saved before the next-message switch as the switch on', async () => {
     const hostStorageRoot = await mkdtemp(path.join(tmpdir(), 'settings-domain-'));
     await mkdir(path.join(hostStorageRoot, 'host'), { recursive: true });
-    await writeFile(path.join(hostStorageRoot, 'host', 'settings.json'), JSON.stringify({ dreaming: { enabled: true, models: [] } }));
+    await writeFile(path.join(hostStorageRoot, 'host', 'settings.json'), JSON.stringify({ dreaming: { enabled: false, models: [] } }));
     const { handlers } = await createSettingsDomain({ hostStorageRoot, adapters: [] } as unknown as HostContext);
     expect(await handlers['settings.get'](undefined)).toEqual(DEFAULT_SETTINGS);
   });

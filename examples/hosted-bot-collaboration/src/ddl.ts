@@ -1,29 +1,21 @@
-import { LISTS, MAPS } from './layout';
-
 /**
- * The H store version. A store refuses any scope row whose stored version differs, under the scope
- * lock and before any write (fail closed; no in-place migrator). Layout stores `bot-turn-outcome.v4`
- * collaboration state: per-Bot threads with Turn ordinals and `Thread.session`, owner `reactions`,
- * `mailbox` reports, `threadCleanups`, `providers` state, duration/cost root budgets, and
- * `continue_thread` continuations.
+ * The H store version (#3524 Step 4b row-based Postgres store). A store refuses any scope row
+ * whose stored version differs, under the scope lock and before any write (fail closed; no
+ * in-place migrator). Collaboration state is stored row-by-row in the canonical Step 4
+ * `extension_rows` / `extension_places` tables alongside unified `runs` / `requests` / `queues`.
  */
-export const STORE_VERSION = 10;
-
-const names = (values: readonly string[]) => values.map(value => `'${value}'`).join(', ');
+export const STORE_VERSION = 12;
 
 /**
- * The example's own tables (#793 D2a). The SDK tables stay under the SDK migrations. The statements are
- * unqualified: the store runs them with `search_path` set to its own schema.
- * Scopes and keys hold `JSON.stringify(value)` (#793 O4). Bodies are `json`, so the stored text keeps its bytes (#793 O1).
- * `ordinal` is the insertion order of a row in its kind (#793 O2). It is set once and never changes.
+ * The hosted collaboration tables. The statements are unqualified: the store runs them with
+ * `search_path` set to its own schema.
+ * Scopes and keys hold `JSON.stringify(value)` (#793 O4) so lone surrogates and NUL bytes stay
+ * valid Postgres TEXT and never collide.
  */
 export const DDL = `
 CREATE TABLE IF NOT EXISTS scope (
   scope          text    PRIMARY KEY,
   state_version  integer NOT NULL CHECK (state_version >= 2),
-  -- The state with each map emptied and each list cleared: the scalars (revision, sequence,
-  -- team.external), the key order and which optional fields exist. It does not grow with history.
-  frame          json    NOT NULL,
   -- The earliest time that the K8 rule \`collaborationDue\` gives for this scope's state, or NULL for none. Each store
   -- transaction writes it from the state that it commits.
   due_at         bigint  CHECK (due_at >= 0),
@@ -41,31 +33,69 @@ CREATE TABLE IF NOT EXISTS scope (
   CHECK (switch_export IS NULL OR switch_import IS NULL)
 );
 CREATE INDEX IF NOT EXISTS scope_due ON scope (due_at, scope) WHERE due_at IS NOT NULL;
-CREATE TABLE IF NOT EXISTS dream_state (
-  scope    text PRIMARY KEY REFERENCES scope (scope),
-  body     json NOT NULL
+
+-- Canonical Step 4 unified host run & extension row tables (mirrors deploy/sql/0001_schema.sql).
+CREATE TABLE IF NOT EXISTS runs (
+  tenant_id    text    NOT NULL,
+  id           text    NOT NULL,
+  installation text    NOT NULL,
+  agent        text    NOT NULL,
+  lane         text    NOT NULL,
+  queued_at    bigint,
+  wake         bigint,
+  body         text    NOT NULL,
+  PRIMARY KEY (tenant_id, id)
 );
-CREATE TABLE IF NOT EXISTS provider_state (
-  scope    text PRIMARY KEY REFERENCES scope (scope),
-  body     json NOT NULL
+CREATE INDEX IF NOT EXISTS runs_queued
+  ON runs (tenant_id, installation, agent, lane, queued_at)
+  WHERE queued_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS runs_wake
+  ON runs (wake, tenant_id, id)
+  WHERE wake IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS requests (
+  tenant_id text NOT NULL,
+  id        text NOT NULL,
+  run_id    text NOT NULL,
+  PRIMARY KEY (tenant_id, id)
 );
-CREATE TABLE IF NOT EXISTS entity (
-  scope    text   NOT NULL REFERENCES scope (scope),
-  kind     text   NOT NULL,
-  key      text   NOT NULL,
-  ordinal  bigint NOT NULL CHECK (ordinal >= 0),
-  body     json   NOT NULL,
-  PRIMARY KEY (scope, kind, key),
-  UNIQUE (scope, kind, ordinal),
-  CONSTRAINT entity_kind_check CHECK (kind IN (${names(MAPS.map(([kind]) => kind))}))
+
+CREATE TABLE IF NOT EXISTS queues (
+  tenant_id    text   NOT NULL,
+  installation text   NOT NULL,
+  agent        text   NOT NULL,
+  lane         text   NOT NULL,
+  revision     bigint NOT NULL,
+  last         bigint NOT NULL,
+  holder       text,
+  PRIMARY KEY (tenant_id, installation, agent, lane)
 );
-CREATE TABLE IF NOT EXISTS entry (
-  scope     text   NOT NULL REFERENCES scope (scope),
-  kind      text   NOT NULL CHECK (kind IN (${names(LISTS.map(([kind]) => kind))})),
-  position  bigint NOT NULL CHECK (position >= 0),
-  body      json   NOT NULL,
-  PRIMARY KEY (scope, kind, position)
+
+CREATE TABLE IF NOT EXISTS extension_rows (
+  tenant_id text   NOT NULL,
+  area      text   NOT NULL,
+  key       text   NOT NULL,
+  revision  bigint NOT NULL,
+  wake      bigint,
+  body      text   NOT NULL,
+  PRIMARY KEY (tenant_id, area, key)
 );
+CREATE INDEX IF NOT EXISTS extension_rows_wake
+  ON extension_rows (area, wake, tenant_id, key)
+  WHERE wake IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS extension_places (
+  tenant_id text   NOT NULL,
+  area      text   NOT NULL,
+  name      text   NOT NULL,
+  grp       text   NOT NULL,
+  at        bigint NOT NULL,
+  key       text   NOT NULL,
+  PRIMARY KEY (tenant_id, area, name, grp, at, key)
+);
+CREATE INDEX IF NOT EXISTS extension_places_row
+  ON extension_places (tenant_id, area, key);
+
 CREATE TABLE IF NOT EXISTS command (
   scope     text   NOT NULL REFERENCES scope (scope),
   key       text   NOT NULL,

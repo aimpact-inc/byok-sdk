@@ -349,11 +349,11 @@ async function admitsDeviceSlot(client: PoolClient, scopeKey: string, key: strin
     bot_id: string | null; thread_id: string | null; thread_origin: string | null }>(
     `SELECT i.key, i.agent, i.ordinal::text, i.tries, i.input->>'deviceId' AS device,
       i.tries > 0 AND (i.submission = 'delivered' OR i.attempt IS NOT NULL OR i.started) AS occupies,
-      t.body->>'botId' AS bot_id, t.body->>'threadId' AS thread_id, th.body->>'origin' AS thread_origin
+      t.body::jsonb->>'botId' AS bot_id, t.body::jsonb->>'threadId' AS thread_id, th.body::jsonb->>'origin' AS thread_origin
       FROM intent i
-      LEFT JOIN entity t ON t.scope = i.scope AND t.kind = 'turn' AND t.key = i.key
-      LEFT JOIN entity th ON th.scope = i.scope AND th.kind = 'thread' AND t.body->>'threadId' IS NOT NULL
-        AND th.key = (t.body->'threadId')::text
+      LEFT JOIN extension_rows t ON t.tenant_id = i.scope AND t.area = 'k8.turn' AND t.key = i.key
+      LEFT JOIN extension_rows th ON th.tenant_id = i.scope AND th.area = 'k8.thread' AND t.body::jsonb->>'threadId' IS NOT NULL
+        AND th.key = (t.body::jsonb->'threadId')::text
       WHERE i.scope = $1 AND i.conclusion IS NULL
         AND i.input->>'deviceId' = (SELECT input->>'deviceId' FROM intent WHERE scope = $1 AND key = $2)`, [scopeKey, key]);
   const rows: DispatchIntent[] = found.rows.map(row => ({ id: row.key, agent: row.agent, sequence: Number(row.ordinal),
@@ -421,11 +421,11 @@ export class HostedSubmitter {
         const page = await client.query<{ scope: string; key: string; next_at: string; ordinal: string; tries: number; wait_until: string;
           retry_until: string | null; device: string; bot_id: string | null; thread_id: string | null; thread_origin: string | null }>(
           `SELECT i.scope, i.key, i.next_at::text, i.ordinal::text, i.tries, i.wait_until::text, i.retry_until::text,
-            i.input->>'deviceId' AS device, t.body->>'botId' AS bot_id, t.body->>'threadId' AS thread_id, th.body->>'origin' AS thread_origin
+            i.input->>'deviceId' AS device, t.body::jsonb->>'botId' AS bot_id, t.body::jsonb->>'threadId' AS thread_id, th.body::jsonb->>'origin' AS thread_origin
             FROM intent i JOIN scope s ON s.scope = i.scope
-            LEFT JOIN entity t ON t.scope = i.scope AND t.kind = 'turn' AND t.key = i.key
-            LEFT JOIN entity th ON th.scope = i.scope AND th.kind = 'thread' AND t.body->>'threadId' IS NOT NULL
-              AND th.key = (t.body->'threadId')::text
+            LEFT JOIN extension_rows t ON t.tenant_id = i.scope AND t.area = 'k8.turn' AND t.key = i.key
+            LEFT JOIN extension_rows th ON th.tenant_id = i.scope AND th.area = 'k8.thread' AND t.body::jsonb->>'threadId' IS NOT NULL
+              AND th.key = (t.body::jsonb->'threadId')::text
             WHERE s.state_version = $3 AND s.switch_export IS NULL AND s.switch_import IS NULL AND i.conclusion IS NULL AND i.submission <> 'delivered' AND i.cancel_reason IS NULL
             AND i.next_at <= $1 AND (
               (i.input->'payload'->>'homeAccess') = 'memory-reader'

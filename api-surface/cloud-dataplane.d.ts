@@ -41,6 +41,8 @@
 //   PostgresDeviceAssertionReplayAuthority -> dist/stores/device-assertion-replay.d.ts
 //   PostgresDeviceDirectory -> dist/stores/devices.d.ts
 //   PostgresE2eeMemberStore -> dist/stores/e2ee-member.d.ts
+//   PostgresExtensionRowMetrics -> dist/stores/extension-rows.d.ts
+//   PostgresExtensionRowStore -> dist/stores/extension-rows.d.ts
 //   PostgresInboundDedupStore -> dist/stores/dedup.d.ts
 //   PostgresMailboxStore -> dist/stores/core/mailbox.d.ts
 //   PostgresNonceStore -> dist/stores/nonces.d.ts
@@ -53,6 +55,8 @@
 //   PostgresQuotaStore -> dist/stores/core/quota.d.ts
 //   PostgresRateLimitOptions -> dist/stores/rate-limiter.d.ts
 //   PostgresRequestReceiptStore -> dist/stores/receipts.d.ts
+//   PostgresRunStore -> dist/stores/runs.d.ts
+//   PostgresRunStoreOptions -> dist/stores/runs.d.ts
 //   PostgresSaasHostStore -> dist/stores/saas-host.d.ts
 //   PostgresSaasHostStoreOptions -> dist/stores/saas-host.d.ts
 //   PostgresStoreEpochUnsupportedError -> dist/stores/store-epoch.d.ts
@@ -117,6 +121,8 @@
 //   PostgresDeviceAssertionReplayAuthority -> dist/stores/device-assertion-replay.d.ts
 //   PostgresDeviceDirectory -> dist/stores/devices.d.ts
 //   PostgresE2eeMemberStore -> dist/stores/e2ee-member.d.ts
+//   PostgresExtensionRowMetrics -> dist/stores/extension-rows.d.ts
+//   PostgresExtensionRowStore -> dist/stores/extension-rows.d.ts
 //   PostgresInboundDedupStore -> dist/stores/dedup.d.ts
 //   PostgresMailboxStore -> dist/stores/core/mailbox.d.ts
 //   PostgresNonceStore -> dist/stores/nonces.d.ts
@@ -129,6 +135,8 @@
 //   PostgresQuotaStore -> dist/stores/core/quota.d.ts
 //   PostgresRateLimitOptions -> dist/stores/rate-limiter.d.ts
 //   PostgresRequestReceiptStore -> dist/stores/receipts.d.ts
+//   PostgresRunStore -> dist/stores/runs.d.ts
+//   PostgresRunStoreOptions -> dist/stores/runs.d.ts
 //   PostgresSaasHostStore -> dist/stores/saas-host.d.ts
 //   PostgresSaasHostStoreOptions -> dist/stores/saas-host.d.ts
 //   PostgresStoreEpochUnsupportedError -> dist/stores/store-epoch.d.ts
@@ -299,8 +307,8 @@ export declare function createByokPool(options: ByokPoolOptions): ByokPool;
 // ==== @byok-sdk/cloud-dataplane dist/runtime.d.ts ====
 export { createByokPool } from './pool.js';
 export type { ByokPool, ByokPoolOptions } from './pool.js';
-export { PostgresDeviceDirectory, PostgresInboundDedupStore, PostgresNonceStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore, PostgresRequestReceiptStore, PostgresTaskAttemptStore, PostgresTaskSteerRefusalStore, PostgresTaskCancellationStore, PostgresTaskApprovalStore, PostgresAgentMessageDraftStore, PostgresDeviceAssertionReplayAuthority, PostgresTaskRedactionStore, PostgresE2eeMemberStore, DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStore, createPostgresSaasHostStore, createPostgresCloudStores, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './stores/index.js';
-export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresObjectStorageOptions, PostgresRateLimitOptions, PostgresTaskRedactionStoreOptions, PostgresSaasHostStoreOptions, } from './stores/index.js';
+export { PostgresDeviceDirectory, PostgresInboundDedupStore, PostgresNonceStore, PostgresPairingCodeStore, PostgresProofReceiptRetentionAuthority, PostgresProofRequestReceiptStore, PostgresRequestReceiptStore, PostgresTaskAttemptStore, PostgresTaskSteerRefusalStore, PostgresTaskCancellationStore, PostgresTaskApprovalStore, PostgresExtensionRowStore, PostgresRunStore, PostgresAgentMessageDraftStore, PostgresDeviceAssertionReplayAuthority, PostgresTaskRedactionStore, PostgresE2eeMemberStore, DEFAULT_SAAS_HOST_INLINE_RESULT_LIMIT_BYTES, PostgresSaasHostStore, createPostgresSaasHostStore, createPostgresCloudStores, POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './stores/index.js';
+export type { PostgresCloudStoreOptions, PostgresCloudStores, PostgresExtensionRowMetrics, PostgresObjectStorageOptions, PostgresRateLimitOptions, PostgresRunStoreOptions, PostgresTaskRedactionStoreOptions, PostgresSaasHostStoreOptions, } from './stores/index.js';
 export { DEFAULT_MAX_ATTEMPTS, DEFAULT_PRESIGN_TTL_SECONDS, DEFAULT_RETRY_DELAY_MS, MAX_PRESIGN_TTL_SECONDS, MIN_PRESIGN_TTL_SECONDS, ObjectStoreRequestError, R2_BLOB_ERROR_CODES, R2BlobStoreError, R2CloudBlobStore, R2ObjectMaintenanceStore, } from './stores/index.js';
 export type { ObjectStoreFetch, R2BlobErrorCode, R2BlobStoreOptions } from './stores/index.js';
 export type { R2DeleteResult, R2ListedObject, R2ObjectMaintenance, R2ObjectMaintenanceOptions, R2ObjectPage, } from './stores/index.js';
@@ -541,6 +549,48 @@ export declare class PostgresE2eeMemberStore implements E2eeMemberStore {
     }): Promise<string | undefined>;
     deleteDevice(tenant: TenantId, deviceId: string): Promise<void>;
 }
+// ==== @byok-sdk/cloud-dataplane dist/stores/extension-rows.d.ts ====
+import { type ExtensionRowStore, type RowChange, type RowCheck, type RowKey, type TenantId, type Versioned, type WakingRow } from '@byok-sdk/core';
+import type { Pool } from 'pg';
+import type { ByokPool } from '../pool.js';
+export interface PostgresExtensionRowMetrics {
+    rowsRead: number;
+    rowsWritten: number;
+    placesRead: number;
+    placesWritten: number;
+    checksRun: number;
+}
+export declare class PostgresExtensionRowStore implements ExtensionRowStore {
+    protected readonly pool: Pool;
+    protected readonly metrics: PostgresExtensionRowMetrics | undefined;
+    constructor(pool: ByokPool, metrics?: PostgresExtensionRowMetrics);
+    loadRow(tenant: TenantId, area: string, key: string): Promise<Versioned<string> | null>;
+    loadRows(tenant: TenantId, keys: readonly RowKey[]): Promise<ReadonlyMap<string, Versioned<string>>>;
+    places(tenant: TenantId, area: string, index: string, group: string, options?: {
+        readonly after?: {
+            readonly at: bigint;
+            readonly key: string;
+        };
+        readonly limit?: number;
+    }): Promise<readonly {
+        readonly at: bigint;
+        readonly key: string;
+    }[]>;
+    countPlaces(tenant: TenantId, area: string, index: string, group: string, options?: {
+        readonly upTo?: {
+            readonly at: bigint;
+            readonly key: string;
+        };
+    }): Promise<number>;
+    wakingRows(area: string, until: bigint, options?: {
+        readonly after?: WakingRow;
+        readonly limit?: number;
+    }): Promise<readonly WakingRow[]>;
+    writeRows(tenant: TenantId, input: {
+        readonly checks?: readonly RowCheck[];
+        readonly rows: readonly RowChange[];
+    }): Promise<void>;
+}
 // ==== @byok-sdk/cloud-dataplane dist/stores/index.d.ts ====
 export { PostgresAgentMessageDraftStore } from './agent-message-draft.js';
 import type { CloudCrypto, CloudStores, TerminalReceiptParser } from '@byok-sdk/cloud';
@@ -560,6 +610,10 @@ export { PostgresTaskApprovalStore } from './approvals.js';
 export type { PostgresRateLimitOptions } from './rate-limiter.js';
 export { POSTGRES_STORE_EPOCH_UNSUPPORTED, PostgresStoreEpochUnsupportedError, } from './store-epoch.js';
 export { PostgresTaskSteerRefusalStore } from './steer-refusals.js';
+export { PostgresExtensionRowStore } from './extension-rows.js';
+export type { PostgresExtensionRowMetrics } from './extension-rows.js';
+export { PostgresRunStore } from './runs.js';
+export type { PostgresRunStoreOptions } from './runs.js';
 export { PostgresTaskRedactionStore } from './task-redaction.js';
 export { PostgresE2eeMemberStore } from './e2ee-member.js';
 export type { PostgresTaskRedactionStoreOptions } from './task-redaction.js';
@@ -723,6 +777,37 @@ export declare class PostgresRequestReceiptStore implements RequestReceiptStore 
         readonly created: boolean;
     }>;
     get(tenant: TenantId, key: string): Promise<RequestReceipt | undefined>;
+}
+// ==== @byok-sdk/cloud-dataplane dist/stores/runs.d.ts ====
+import { type Clock, type DueRun, type RowChange, type Run, type RunAttempt, type RunCommit, type RunQueue, type RunQueueKey, type RunScope, type RunStore, type TenantId, type Versioned } from '@byok-sdk/core';
+import type { ByokPool } from '../pool.js';
+import { PostgresExtensionRowStore, type PostgresExtensionRowMetrics } from './extension-rows.js';
+export interface PostgresRunStoreOptions {
+    readonly clock?: Clock;
+    readonly requireRegisteredDevice?: boolean;
+    readonly deliverMailbox?: boolean;
+    readonly metrics?: PostgresExtensionRowMetrics;
+}
+export declare class PostgresRunStore extends PostgresExtensionRowStore implements RunStore {
+    #private;
+    constructor(pool: ByokPool, options?: PostgresRunStoreOptions);
+    loadRun(tenant: TenantId, runId: string): Promise<Run | null>;
+    loadRequest(tenant: TenantId, runId: string): Promise<string | null>;
+    loadQueue(tenant: TenantId, key: RunQueueKey): Promise<Versioned<RunQueue> | null>;
+    loadAttempt(tenant: TenantId, attemptId: string): Promise<Versioned<RunAttempt> | null>;
+    scope(tenant: TenantId, runId: string, attemptId?: string): Promise<RunScope | null>;
+    commit(tenant: TenantId, commit: RunCommit): Promise<void>;
+    due(now: bigint, options?: {
+        readonly after?: DueRun;
+        readonly limit?: number;
+    }): Promise<readonly DueRun[]>;
+    ended(until: bigint, options?: {
+        readonly after?: DueRun;
+        readonly limit?: number;
+    }): Promise<readonly DueRun[]>;
+    forgetRun(tenant: TenantId, run: Run, rows?: readonly RowChange[]): Promise<void>;
+    nextWake(): Promise<bigint | null>;
+    openRun(tenant: TenantId, installation: string): Promise<string | null>;
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/saas-host.d.ts ====
 import { type Clock, type TenantId } from '@byok-sdk/core';

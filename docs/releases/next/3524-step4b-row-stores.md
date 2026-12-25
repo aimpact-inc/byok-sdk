@@ -1,0 +1,20 @@
+## Row-based Host Run/Extension stores, Bot Collaboration by row, standing rules, and dreaming default OFF (#3524)
+
+This release completes the `#3524` Step 4b storage and collaboration alignment with `byok-rust`: Host runs and extension state move from whole-tenant JSON blobs into unified row tables (`runs`, `requests`, `queues`, `extension_rows`, `extension_places`) in both embedded SQLite and hosted Postgres, Bot Collaboration stores all 13 collaboration row types (including standing rules) in `extension_rows` / `extension_places` with O(1) per-command row reads/writes, all 20 TypeScript improvements (with the 5 `#3524` corrections) and 18 settled rules take effect, and Bot dreaming now defaults to OFF (`ADR-0049 D2`).
+
+### Row-based Host Run and Extension stores (T4 + T13)
+
+- **Unified SQLite & Postgres row stores**: `@byok-sdk/core` exports the pure `decideRun` state machine and `RunStore` / `ExtensionRowStore` interfaces (`RowChange`, `RowCheck`, `RunCommit`, `validateRunCommit`). Embedded SQLite (`@byok-sdk/server/execution-core`) and hosted Postgres (`@byok-sdk/cloud-dataplane` `PostgresRunStore` / `PostgresExtensionRowStore`) commit Run, Queue, and Extension row mutations atomically in a single transaction.
+- **`HostLedger` cutover (`K4_FORMAT = 2`)**: `HostLedger` drops whole-tenant JSON blob tables (`host_ledger`, `host_retired_memory_intent`, `host_application_row`) in favor of `runs`, `requests`, `queues`, `extension_rows`, and `extension_places`. `HostLedgerOptions` and `LedgerDump` reflect row-based persistence and optional `ApplicationRowCodec` / `ExtensionRowMetrics`. Open a fresh store path (empty-DB cutover, no legacy migrator).
+- **Hosted Postgres example (`examples/hosted-bot-collaboration`)**: Replaces the legacy scope-blob tables (`entity`, `entry`, `dream_state`, `provider_state`) with the unified Step 4 Postgres row tables (`STORE_VERSION = 12`).
+
+### Bot Collaboration stored by row, 20 improvements, and 18 settled rules (T31)
+
+- **Row-based Bot store (`K8_FORMAT = 13`)**: `BotRowStore` and `botCollaborationRowCodec` persist all 13 Bot row types (`Bot`, `Thread`, `Turn`, `TurnEnd`, `Card`, `CardEnd`, `Question`, `QuestionEnd`, `Rule`, `Root`, `Reactions`, `Slots`, `Receipt`) plus operational rows (`outgoing`, `routine`, `dream`, `channel`) in `extension_rows` / `extension_places` with zero watch rows and the B-2 read-only `RowCheck` matrix.
+- **Standing rules in Bot row store**: Standing rules live as `k8.rule` rows keyed by `(owner, scope, action, action_digest, account)`. `propose_rule` and desktop `ApproveAlways` commit in a single transaction without a separate standing-rule connector or Host SQLite table (`PROPOSE_RULE_RUN_DEADLINE_MS` removed; `ProposeRuleDraft` and `MatchStandingRule` updated).
+- **Single-commit card settle and `CardConnector.find` (`T31`)**: Card settlement (`settleCardRun`, `cancelCardRun`, `decide('rejected')`) writes the card ending and `action_result` turn in one commit; `reportCardDecisions` and `decisionReported` are removed. Approved cards enforce a 24h start deadline (`CARD_APPROVAL_START_MS`), and `Unknown` outcomes transition to `Later` and probe `CardConnector.find` until the 24h `CARD_UNKNOWN_FIND_MS` deadline (`not_found_out`).
+- **Settled rules & limits**: Enforces `THREAD_OPEN_ASKS_LIMIT = 16` reserving slots in `THREAD_QUEUE_LIMIT = 64`, keeps both `THREAD_CONTINUATION_LIMIT = 4` per thread and `ROOT_CONTINUATION_LIMIT = 16` per root (deriving total continuations from `threadContinuations`), drops duplicated stored `ThreadReport.summary` (rendered on read), interrupts running runs on `SetStanding`/`BotStopped` via `Bot::clock`, supports `clearMainThreadContext`, and dedupes forwards via `Receipt`.
+
+### Bot dreaming default OFF (ADR-0049 D2)
+
+- Bot dreaming now defaults to OFF (`dreaming.enabled = false`) across Bot Collaboration and Host settings (`examples/desktop-bot-app` and `examples/hosted-bot-collaboration`). Hosts that want periodic dreaming must opt in explicitly via settings or routine registration.

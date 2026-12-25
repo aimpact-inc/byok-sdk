@@ -280,7 +280,7 @@ export interface LedgerDump {
 const TOMBSTONE_KINDS: ReadonlySet<string> = new Set(['intent', 'application', 'slot', 'row']);
 const TENANT_ROW_TABLES = ['runs', 'requests', 'queues', 'extension_places', 'extension_rows', 'actions'] as const;
 
-const LEDGER_SCHEMA = `
+const SCHEMA = `
 CREATE TABLE host_store_format (owner TEXT PRIMARY KEY, version INTEGER NOT NULL);
 ${STEP4_TABLES_SCHEMA}
 `;
@@ -701,7 +701,7 @@ export class HostLedger {
       this.db.exec('BEGIN IMMEDIATE');
       try {
         if (admitFormat(this.db, formats) === 'empty') {
-          this.db.exec(LEDGER_SCHEMA);
+          this.db.exec(SCHEMA);
           const row = this.db.prepare('INSERT INTO host_store_format VALUES (?, ?)');
           for (const [owner, version] of Object.entries(formats)) row.run(owner, version);
         }

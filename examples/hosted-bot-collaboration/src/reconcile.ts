@@ -190,12 +190,15 @@ export class HostedReconciler {
     return false;
   }
 
-  /** Whether the K8 dream table of the scope has the routine row's occurrence open. */
+  /** Whether the K8 dream metadata row of the scope has the routine row's occurrence open. */
   private async openDream(scopeKey: string, key: string): Promise<boolean> {
     const occurrence = occurrenceOfIntentKey(JSON.parse(key) as string);
     if (occurrence === undefined) return false;
     const found = await inSchema(this.pool, this.schema, client => client.query<{ open: boolean }>(
-      `SELECT (body->'open'->$2) IS NOT NULL AS open FROM dream_state WHERE scope = $1`, [scopeKey, occurrence]), true);
+      `SELECT (body::jsonb->'open'->$2) IS NOT NULL AS open
+       FROM extension_rows
+       WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"dreams"'`,
+      [scopeKey, occurrence]), true);
     return found.rows[0]?.open === true;
   }
 

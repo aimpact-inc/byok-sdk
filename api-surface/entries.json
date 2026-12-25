@@ -29,6 +29,8 @@
         "packages/bot-collaboration/dist/index.d.ts"
       ],
       "bareImports": [
+        "#byok-core-errors",
+        "@byok-sdk/core",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
         "@byok-sdk/server/execution-core",
@@ -104,6 +106,8 @@
         "packages/bot-collaboration/dist/host-kit.d.ts"
       ],
       "bareImports": [
+        "#byok-core-errors",
+        "@byok-sdk/core",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
         "@byok-sdk/server/execution-core",
@@ -443,6 +447,8 @@
         "packages/bot-collaboration/dist/testing.d.ts"
       ],
       "bareImports": [
+        "#byok-core-errors",
+        "@byok-sdk/core",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
         "@byok-sdk/server/execution-core",
@@ -4302,6 +4308,8 @@
         "packages/server/dist/execution-core/index.d.ts"
       ],
       "bareImports": [
+        "#byok-core-errors",
+        "@byok-sdk/core",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
         "@cfworker/json-schema",

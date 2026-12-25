@@ -376,13 +376,10 @@ describe('render_widget through the real Host and child', { timeout: 60_000 }, (
       .toEqual([true, true, true]);
     expect(await render(await first.mint(), progress(4, 'w3'))).toMatchObject({ failure: { error: 'WIDGET_NOT_FOUND' } });
 
-    // Once K8 has recorded the start, an archive does not cancel the Turn, so it can still add a widget. Before that,
-    // the archive cancels it.
+    // Settled #14: archiving a Bot interrupts even a started Turn, so a write-time recheck after archive fails closed.
     await vi.waitFor(() => expect(ledger.snapshot().executions[first.taskId]?.started).toBe(true), { timeout: 10_000 });
-    await handlers['bot.archive']({ id: WRITER.id });
-    expect(await render(await first.mint(), progress(5))).toMatchObject({ ok: true, value: { id: 'w4' } });
-    expect(await duringWait(() => handlers['thread.cancel']({ turnId: first.turnId }), progress(6))).toMatchObject(inactive);
-    expect(store.widgets(WRITER.id)).toHaveLength(4);
+    expect(await duringWait(() => handlers['bot.archive']({ id: WRITER.id }), progress(5))).toMatchObject(inactive);
+    expect(store.widgets(WRITER.id)).toHaveLength(3);
   });
 
   it('anchors a widget at the input that its Turn answers, before that input is bound', async () => {

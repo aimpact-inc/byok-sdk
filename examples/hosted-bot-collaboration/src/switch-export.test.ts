@@ -275,7 +275,6 @@ describe.skipIf(POSTGRES_URL === undefined)('H switch export on real Postgres (#
     await expect(store().exportScope(scope, [{ deviceId: 'device', expectedRevision: 2 }], clock)).rejects.toEqual(exportedError(document.manifest.digest));
     await expect(store().commitSwitch(scope, 'device', 1, document.manifest.digest)).rejects.toMatchObject({ reason: 'stale_revision' });
     // A row that changed under the fence, as an operator edit would.
-    await query(`UPDATE ${table('scope')} SET frame = frame WHERE scope = $1`, [storedKey(scope)]);
     await query(`INSERT INTO ${table('archived_row')} (scope, namespace, id, body) VALUES ($1, 'notes', '"n1"', '{}')`, [storedKey(scope)]);
     await expect(store().commitSwitch(scope, 'device', 2, document.manifest.digest)).rejects.toThrow('The scope changed after its export');
     await query(`DELETE FROM ${table('archived_row')} WHERE scope = $1`, [storedKey(scope)]);
@@ -617,9 +616,11 @@ describe.skipIf(POSTGRES_URL === undefined)('H switch import on real Postgres (#
       content.tombstones.push({ kind: 'row', digest: hash(['turns', 'gone']) });
     });
     await expect(store().importScope(target, document, clock)).rejects.toMatchObject({ name: 'SwitchExportError', reason: 'manifest' });
-    for (const name of ['scope', 'entity', 'intent', 'device_binding', 'retired_identity', 'outbox']) {
+    for (const name of ['scope', 'intent', 'device_binding', 'retired_identity', 'outbox']) {
       expect(await query(`SELECT 1 FROM ${table(name)} WHERE scope = $1`, [storedKey(target)])).toEqual([]);
     }
+    expect(await query(`SELECT 1 FROM ${table('extension_rows')} WHERE tenant_id = $1`, [storedKey(target)])).toEqual([]);
+    expect(await query(`SELECT 1 FROM ${table('extension_places')} WHERE tenant_id = $1`, [storedKey(target)])).toEqual([]);
   });
 
   it('refuses a document from H, an existing scope and a document that does not verify, and writes nothing', async () => {
@@ -638,11 +639,10 @@ describe.skipIf(POSTGRES_URL === undefined)('H switch import on real Postgres (#
     const { fromL } = await throughL(scope), target = `tenant:${randomUUID()}`;
     await store().importScope(target, fromL, clock);
     expect((await store().read(target)).dreams).toEqual(dreams);
-    expect(await query(`SELECT 1 FROM ${table('dream_state')} WHERE scope = $1`, [storedKey(target)])).toHaveLength(1);
+    expect(await query(`SELECT 1 FROM ${table('extension_rows')} WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"dreams"'`, [storedKey(target)])).toHaveLength(1);
     await store().discardImport(target);
-    for (const name of ['dream_state', 'scope']) {
-      expect(await query(`SELECT 1 FROM ${table(name)} WHERE scope = $1`, [storedKey(target)])).toEqual([]);
-    }
+    expect(await query(`SELECT 1 FROM ${table('extension_rows')} WHERE tenant_id = $1`, [storedKey(target)])).toEqual([]);
+    expect(await query(`SELECT 1 FROM ${table('scope')} WHERE scope = $1`, [storedKey(target)])).toEqual([]);
   });
 
   it('commits only the import of its digest, once, and discards only an uncommitted one', async () => {
@@ -660,10 +660,12 @@ describe.skipIf(POSTGRES_URL === undefined)('H switch import on real Postgres (#
     await expect(store().commitImport(target, digest)).rejects.toThrow('This scope holds no switch import record');
     await expect(store().discardImport(target)).rejects.toThrow('This scope holds no switch import record');
     await store().discardImport(other);
-    for (const name of ['scope', 'entity', 'entry', 'command', 'intent', 'intent_execution', 'device_binding', 'routine', 'occurrence', 'outbox',
+    for (const name of ['scope', 'command', 'intent', 'intent_execution', 'device_binding', 'routine', 'occurrence', 'outbox',
       'retired_identity', 'archived_row']) {
       expect(await query(`SELECT 1 FROM ${table(name)} WHERE scope = $1`, [storedKey(other)])).toEqual([]);
     }
+    expect(await query(`SELECT 1 FROM ${table('extension_rows')} WHERE tenant_id = $1`, [storedKey(other)])).toEqual([]);
+    expect(await query(`SELECT 1 FROM ${table('extension_places')} WHERE tenant_id = $1`, [storedKey(other)])).toEqual([]);
     await expect(store().commitImport(other, digest)).rejects.toThrow('This scope holds no switch import record');
   });
 

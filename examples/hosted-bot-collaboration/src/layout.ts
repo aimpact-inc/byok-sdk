@@ -1,28 +1,9 @@
-import type { CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
+import type { Pool, PoolClient } from 'pg';
+import type { ByokPool } from '@byok-sdk/cloud-dataplane';
+import type { ApplicationRowEntry, Json } from '@byok-sdk/server/execution-core';
+import { botCollaborationRowCodec, stateOf, type CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
 
-// How H stores one `CollaborationState` (#793 D2a). Each map entry is one `entity` row and each list
-// element is one `entry` row, keyed by stable identity. The `frame` is the state with each map emptied and
-// each list cleared: it keeps the scalars, the key order and which optional fields exist, and it does not
-// grow with history. Bodies are `JSON.stringify` text, so the stored bytes keep their key order.
-
-/** Each keyed map of the state and its entity kind. */
-export const MAPS = [
-  ['thread', ['threads']], ['thread_view', ['threadViews']], ['reaction', ['reactions']], ['thread_cleanup', ['threadCleanups']], ['turn', ['turns']], ['budget', ['budgets']],
-  ['mailbox_report', ['mailbox', 'reports']], ['reply', ['replies']], ['schema', ['schemas']], ['question', ['questions']], ['card', ['cards']],
-  ['input', ['inputs']], ['input_batch', ['inputBatches']],
-  ['bot', ['team', 'bots']],
-  ['would_do', ['wouldDo']], ['inbound', ['channel', 'inbounds']], ['push_route', ['channel', 'pushRoutes']], ['delivery', ['channel', 'deliveries']],
-] as const satisfies ReadonlyArray<readonly [string, readonly string[]]>;
-/** Each list of the state and its entry kind. */
-export const LISTS = [
-  ['audit', ['audit']], ['rejected', ['rejected']], ['note', ['team', 'notes']], ['home_operation', ['team', 'homeOperations']],
-] as const satisfies ReadonlyArray<readonly [string, readonly string[]]>;
-export type EntityKind = typeof MAPS[number][0];
-export type EntryKind = typeof LISTS[number][0];
-/** The frame holds no history. A larger frame means a state field that this layout does not map. */
-export const FRAME_MAX_BYTES = 4096;
-
-/** A stored id is its JSON text: one form for any JavaScript string, also a lone surrogate or a NUL. */
+/** A stored id is its JSON text: one form for any JavaScript string, also a lone surrogate or a NUL (#793 O4). */
 export const storedKey = (id: string): string => JSON.stringify(id);
 export const idOf = (key: string): string => {
   const id: unknown = JSON.parse(key);
@@ -33,104 +14,287 @@ export const idOf = (key: string): string => {
 /** `root` is the #798 retention root of the record, when the record has one. */
 export interface StoredCommand { evidence: string; result: string; root?: string }
 const COMMAND_FIELDS = new Set(['evidence', 'result', 'root']);
-/** The rows of one state. Each map keeps the iteration order of the state. */
-export interface Split {
-  frame: string;
-  /** One scope row for the dream marks and open occurrences; they grow with the Bot count. */
-  dreams?: string;
-  /** One scope row for provider configuration, quota reads and exhaustion marks (ADR-064). */
-  providers?: string;
-  entities: Map<EntityKind, Map<string, string>>;
-  entries: Map<EntryKind, string[]>;
-  commands: Map<string, StoredCommand>;
-}
-type Container = Record<string, unknown>;
-const own = (value: Container, name: string): unknown => Object.hasOwn(value, name) ? value[name] : undefined;
-function parent(root: Container, path: readonly string[]): Container | undefined {
-  let at: unknown = root;
-  for (const name of path.slice(0, -1)) at = at && typeof at === 'object' ? own(at as Container, name) : undefined;
-  return at && typeof at === 'object' ? at as Container : undefined;
-}
-const plain = (value: unknown): value is Container => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/** Splits a state into rows. It does not change `state`. */
-export function split(state: CollaborationState): Split {
-  const root = JSON.parse(JSON.stringify(state)) as Container;
-  const out: Split = { frame: '', entities: new Map(), entries: new Map(), commands: new Map() };
-  const list = (kind: EntryKind, values: unknown) => {
-    if (!Array.isArray(values)) throw new Error(`Invalid ${kind} list`);
-    out.entries.set(kind, values.map(value => JSON.stringify(value)));
-  };
-  for (const [kind, path] of MAPS) {
-    const at = parent(root, path), name = path.at(-1)!, map = at && own(at, name);
-    if (map === undefined) continue;
-    if (!plain(map)) throw new Error(`Invalid ${kind} map`);
-    const rows = new Map<string, string>();
-    for (const [id, value] of Object.entries(map)) {
-      rows.set(storedKey(id), JSON.stringify(value));
-    }
-    out.entities.set(kind, rows);
-    at![name] = {};
-  }
-  for (const [kind, path] of LISTS) {
-    const at = parent(root, path), name = path.at(-1)!;
-    if (!at || own(at, name) === undefined) continue;
-    list(kind, at[name]);
-    at[name] = [];
-  }
-  const commands = own(root, 'commands');
-  if (commands !== undefined) {
-    if (!plain(commands)) throw new Error('Invalid command records');
-    for (const [id, record] of Object.entries(commands)) {
-      if (!plain(record) || typeof record.evidence !== 'string' || !plain(record.result)
-        || (record.root !== undefined && typeof record.root !== 'string') || Object.keys(record).some(name => !COMMAND_FIELDS.has(name))) {
+export interface LoadedRowSnapshot {
+  readonly raw: Map<string, Map<string, { readonly body: string; readonly ord: bigint }>>;
+  readonly commands: Map<string, StoredCommand>;
+  readonly state: CollaborationState;
+}
+
+const plain = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const define = (target: Record<string, unknown>, id: string, value: unknown): void => {
+  Object.defineProperty(target, id, { value, enumerable: true, writable: true, configurable: true });
+};
+
+/** Encodes a `CollaborationState` into row entries for `extension_rows` + command records for `command`. */
+export function encodeCollaborationRows(state: CollaborationState): {
+  readonly areas: Map<string, ApplicationRowEntry[]>;
+  readonly commands: Map<string, StoredCommand>;
+} {
+  const commands = new Map<string, StoredCommand>();
+  const copy = JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
+  if (Object.hasOwn(copy, 'commands') && copy.commands !== undefined) {
+    if (!plain(copy.commands)) throw new Error('Invalid command records');
+    for (const [id, record] of Object.entries(copy.commands)) {
+      if (
+        !plain(record)
+        || typeof record.evidence !== 'string'
+        || !plain(record.result)
+        || (record.root !== undefined && typeof record.root !== 'string')
+        || Object.keys(record).some(name => !COMMAND_FIELDS.has(name))
+      ) {
         throw new Error('Invalid command record');
       }
-      out.commands.set(storedKey(id), { evidence: record.evidence, result: JSON.stringify(record.result), ...(record.root === undefined ? {} : { root: record.root }) });
+      commands.set(storedKey(id), {
+        evidence: record.evidence,
+        result: JSON.stringify(record.result),
+        ...(record.root === undefined ? {} : { root: record.root }),
+      });
     }
-    root.commands = {};
+    copy.commands = {};
   }
-  if (root.dreams !== undefined) {
-    out.dreams = JSON.stringify(root.dreams);
-    root.dreams = {};
+  const encoded = botCollaborationRowCodec.write({ collaboration: copy as unknown as Json });
+  const areas = new Map<string, ApplicationRowEntry[]>();
+  for (const [area, entries] of encoded.areas) {
+    if (area === 'k8.command') continue;
+    areas.set(area, [...entries]);
   }
-  if (root.providers !== undefined) {
-    out.providers = JSON.stringify(root.providers);
-    root.providers = {};
-  }
-  out.frame = JSON.stringify(root);
-  if (Buffer.byteLength(out.frame) > FRAME_MAX_BYTES) throw new Error('Collaboration frame is too large: a state field has no row layout');
-  return out;
+  return { areas, commands };
 }
 
-const define = (target: Container, id: string, value: unknown) =>
-  Object.defineProperty(target, id, { value, enumerable: true, writable: true, configurable: true });
-/** Builds a state from its rows. Rows of each kind arrive in insertion order. */
-export function assemble(rows: Split): CollaborationState {
-  const root = JSON.parse(rows.frame) as Container;
-  if (Object.hasOwn(root, 'dreams') !== (rows.dreams !== undefined)) throw new Error('Stored dream row and frame disagree');
-  if (rows.dreams !== undefined) root.dreams = JSON.parse(rows.dreams);
-  if (Object.hasOwn(root, 'providers') !== (rows.providers !== undefined)) throw new Error('Stored provider row and frame disagree');
-  if (rows.providers !== undefined) root.providers = JSON.parse(rows.providers);
-  for (const [kind, path] of MAPS) {
-    const entities = rows.entities.get(kind);
-    if (!entities?.size) continue;
-    const map = parent(root, path) && own(parent(root, path)!, path.at(-1)!);
-    if (!plain(map)) throw new Error(`Stored ${kind} rows have no map in the frame`);
-    for (const [key, body] of entities) define(map, idOf(key), JSON.parse(body));
+/** Loads all `k8.*` collaboration rows + requested command row(s) directly from `extension_rows` / `extension_places`. */
+export async function loadCollaborationRows(
+  client: PoolClient,
+  scopeKey: string,
+  commandId: string | undefined,
+): Promise<LoadedRowSnapshot> {
+  const res = await client.query<{ area: string; key: string; body: string; ord: string | bigint }>(
+    `SELECT r.area, r.key, r.body, COALESCE(p.at, 0) AS ord
+     FROM extension_rows r
+     LEFT JOIN extension_places p
+       ON p.tenant_id = r.tenant_id AND p.area = r.area AND p.key = r.key AND p.name = 'ord' AND p.grp = ''
+     WHERE r.tenant_id = $1 AND r.area LIKE 'k8.%'
+     ORDER BY r.area, COALESCE(p.at, 0), r.key`,
+    [scopeKey],
+  );
+  const raw = new Map<string, Map<string, { readonly body: string; readonly ord: bigint }>>();
+  const areas = new Map<string, ApplicationRowEntry[]>();
+  for (const row of res.rows) {
+    const logicalKey = idOf(row.key);
+    const ord = typeof row.ord === 'bigint' ? row.ord : BigInt(row.ord);
+    let areaRaw = raw.get(row.area);
+    if (!areaRaw) raw.set(row.area, areaRaw = new Map());
+    areaRaw.set(row.key, { body: row.body, ord });
+    let list = areas.get(row.area);
+    if (!list) areas.set(row.area, list = []);
+    list.push({ key: logicalKey, body: row.body });
   }
-  for (const [kind, bodies] of rows.entries) {
-    const path = LISTS.find(([name]) => name === kind)![1];
-    const target = parent(root, path) && own(parent(root, path)!, path.at(-1)!);
-    if (!Array.isArray(target) || target.length) throw new Error(`Stored ${kind} rows have no list in the frame`);
-    for (const body of bodies) target.push(JSON.parse(body));
+
+  const commands = new Map<string, StoredCommand>();
+  const commandRes = await client.query<{ key: string; evidence: string; result: string; root: string | null }>(
+    commandId === undefined
+      ? 'SELECT key, evidence, result::text, root FROM command WHERE scope = $1 ORDER BY ordinal'
+      : 'SELECT key, evidence, result::text, root FROM command WHERE scope = $1 AND key = $2',
+    commandId === undefined ? [scopeKey] : [scopeKey, storedKey(commandId)],
+  );
+  for (const row of commandRes.rows) {
+    commands.set(row.key, {
+      evidence: row.evidence,
+      result: row.result,
+      ...(row.root === null ? {} : { root: row.root }),
+    });
   }
-  if (rows.commands.size) {
-    const commands = own(root, 'commands');
-    if (!plain(commands)) throw new Error('Stored command records have no map in the frame');
-    for (const [key, { evidence, result, root: owner }] of rows.commands) {
-      define(commands, idOf(key), { evidence, result: JSON.parse(result), ...(owner === undefined ? {} : { root: owner }) });
+
+  const decoded = botCollaborationRowCodec.read(areas);
+  const state = stateOf(decoded);
+  if (commands.size > 0) {
+    const map = state.commands;
+    if (!plain(map)) throw new Error('Stored command records have no map in the collaboration state');
+    for (const [key, { evidence, result, root: owner }] of commands) {
+      define(map as Record<string, unknown>, idOf(key), {
+        evidence,
+        result: JSON.parse(result),
+        ...(owner === undefined ? {} : { root: owner }),
+      });
     }
   }
-  return root as unknown as CollaborationState;
+  return { raw, commands, state };
+}
+
+/**
+ * Persists only the changed `k8.*` rows into `extension_rows` + `extension_places` (`ord`) and any new
+ * command records into `command`. Untouched rows incur zero writes.
+ */
+export async function writeCollaborationRowDiff(
+  client: PoolClient,
+  scopeKey: string,
+  beforeRaw: ReadonlyMap<string, ReadonlyMap<string, { readonly body: string; readonly ord: bigint }>>,
+  beforeCommands: ReadonlyMap<string, StoredCommand>,
+  after: { readonly areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>; readonly commands: ReadonlyMap<string, StoredCommand> },
+): Promise<void> {
+  for (const [area, entries] of after.areas) {
+    const before = beforeRaw.get(area);
+    const seen = new Set<string>();
+    let maxOrd = 0n;
+    if (before) {
+      for (const entry of before.values()) {
+        if (entry.ord > maxOrd) maxOrd = entry.ord;
+      }
+    }
+    let lastOrd = 0n;
+    for (const entry of entries) {
+      const encodedKey = storedKey(entry.key);
+      seen.add(encodedKey);
+      const prev = before?.get(encodedKey);
+      if (prev !== undefined && prev.body === entry.body && prev.ord > lastOrd) {
+        lastOrd = prev.ord;
+        continue;
+      }
+      const ord = prev !== undefined && prev.ord > lastOrd ? prev.ord : (maxOrd += 1n);
+      lastOrd = ord;
+      await client.query(
+        `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
+         VALUES ($1, $2, $3, 1, NULL, $4)
+         ON CONFLICT (tenant_id, area, key) DO UPDATE
+           SET revision = extension_rows.revision + 1, wake = NULL, body = EXCLUDED.body`,
+        [scopeKey, area, encodedKey, entry.body],
+      );
+      if (prev === undefined || prev.ord !== ord) {
+        await client.query(
+          `DELETE FROM extension_places WHERE tenant_id = $1 AND area = $2 AND key = $3 AND name = 'ord' AND grp = ''`,
+          [scopeKey, area, encodedKey],
+        );
+        await client.query(
+          `INSERT INTO extension_places (tenant_id, area, name, grp, at, key) VALUES ($1, $2, 'ord', '', $3, $4)`,
+          [scopeKey, area, ord.toString(), encodedKey],
+        );
+      }
+    }
+    if (before) {
+      for (const encodedKey of before.keys()) {
+        if (seen.has(encodedKey)) continue;
+        await client.query(
+          'DELETE FROM extension_places WHERE tenant_id = $1 AND area = $2 AND key = $3',
+          [scopeKey, area, encodedKey],
+        );
+        await client.query(
+          'DELETE FROM extension_rows WHERE tenant_id = $1 AND area = $2 AND key = $3',
+          [scopeKey, area, encodedKey],
+        );
+      }
+    }
+  }
+  for (const area of beforeRaw.keys()) {
+    if (after.areas.has(area)) continue;
+    await client.query('DELETE FROM extension_places WHERE tenant_id = $1 AND area = $2', [scopeKey, area]);
+    await client.query('DELETE FROM extension_rows WHERE tenant_id = $1 AND area = $2', [scopeKey, area]);
+  }
+  for (const [key, record] of after.commands) {
+    const prior = beforeCommands.get(key);
+    if (prior && prior.evidence === record.evidence && prior.result === record.result && prior.root === record.root) continue;
+    if (prior) throw new Error('A command record cannot change');
+    await client.query(
+      `INSERT INTO command (scope, key, ordinal, evidence, result, root)
+       SELECT $1, $2, coalesce(max(ordinal) + 1, 0), $3, $4::json, $5 FROM command WHERE scope = $1`,
+      [scopeKey, key, record.evidence, record.result, record.root ?? null],
+    );
+  }
+}
+
+/** O(1) append of one audit entry row into `extension_rows` (`k8.audit`) without loading scope history. */
+export async function appendAuditEntry(client: PoolClient, scopeKey: string, line: string): Promise<void> {
+  // Ensure `k8.meta` frame exists so a scope created directly via `audit()` reads back cleanly.
+  const hasFrame = await client.query(
+    `SELECT 1 FROM extension_rows WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"frame"'`,
+    [scopeKey],
+  );
+  if (hasFrame.rowCount === 0) {
+    const initial = encodeCollaborationRows(stateOf({}));
+    await writeCollaborationRowDiff(client, scopeKey, new Map(), new Map(), initial);
+  }
+  const next = await client.query<{ next_pos: string; next_ord: string }>(
+    `SELECT COUNT(*)::text AS next_pos, (COALESCE(MAX(p.at), 0) + 1)::text AS next_ord
+     FROM extension_rows r
+     LEFT JOIN extension_places p
+       ON p.tenant_id = r.tenant_id AND p.area = r.area AND p.key = r.key AND p.name = 'ord' AND p.grp = ''
+     WHERE r.tenant_id = $1 AND r.area = 'k8.audit'`,
+    [scopeKey],
+  );
+  const pos = Number(next.rows[0]?.next_pos ?? 0);
+  const ord = BigInt(next.rows[0]?.next_ord ?? 1);
+  const encodedKey = storedKey(String(pos));
+  await client.query(
+    `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body) VALUES ($1, 'k8.audit', $2, 1, NULL, $3)`,
+    [scopeKey, encodedKey, JSON.stringify(line)],
+  );
+  await client.query(
+    `INSERT INTO extension_places (tenant_id, area, name, grp, at, key) VALUES ($1, 'k8.audit', 'ord', '', $2, $3)`,
+    [scopeKey, ord.toString(), encodedKey],
+  );
+}
+
+/** O(1) deletion of one `thread_cleanup` row from `extension_rows` without loading scope history. */
+export async function deleteThreadCleanupRow(client: PoolClient, scopeKey: string, cleanupId: string): Promise<boolean> {
+  const encodedKey = storedKey(cleanupId);
+  await client.query(
+    `DELETE FROM extension_places WHERE tenant_id = $1 AND area = 'k8.thread_cleanup' AND key = $2`,
+    [scopeKey, encodedKey],
+  );
+  const deleted = await client.query(
+    `DELETE FROM extension_rows WHERE tenant_id = $1 AND area = 'k8.thread_cleanup' AND key = $2`,
+    [scopeKey, encodedKey],
+  );
+  return (deleted.rowCount ?? 0) > 0;
+}
+
+/**
+ * Wraps a `pg.Pool` so every connection and query runs with `search_path` pinned to `schema`,
+ * enabling `PostgresExtensionRowStore`, `PostgresRunStore`, and `BotRowStore` directly on a hosted schema.
+ */
+export function createSchemaScopedPool(pool: Pool, schema: string): ByokPool {
+  const setSearchPath = `SET search_path TO "${schema}"`;
+  return {
+    async connect(): Promise<PoolClient> {
+      const client = await pool.connect();
+      try {
+        await client.query(setSearchPath);
+      } catch (error) {
+        client.release(error instanceof Error ? error : new Error(String(error)));
+        throw error;
+      }
+      const rawRelease = client.release.bind(client);
+      client.release = ((err?: Error | boolean) => {
+        if (err) {
+          rawRelease(err);
+          return;
+        }
+        void client.query('RESET search_path').then(
+          () => rawRelease(),
+          (resetErr: unknown) => rawRelease(resetErr instanceof Error ? resetErr : new Error(String(resetErr))),
+        );
+      }) as PoolClient['release'];
+      return client;
+    },
+    async query(textOrConfig: unknown, values?: unknown[]): Promise<unknown> {
+      const client = await pool.connect();
+      let broken: Error | undefined;
+      try {
+        await client.query(setSearchPath);
+        return values === undefined
+          ? await (client.query as (arg: unknown) => Promise<unknown>)(textOrConfig)
+          : await (client.query as (arg: unknown, params: unknown[]) => Promise<unknown>)(textOrConfig, values);
+      } catch (error) {
+        throw error;
+      } finally {
+        try {
+          await client.query('RESET search_path');
+        } catch (resetError) {
+          broken = resetError instanceof Error ? resetError : new Error(String(resetError));
+        }
+        client.release(broken);
+      }
+    },
+  } as unknown as ByokPool;
 }

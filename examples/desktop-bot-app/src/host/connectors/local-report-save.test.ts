@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBotPersonaProjection, type BotRuntimeAccess, type ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { PROPOSE_RULE_ACTION, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
+import { defaultActionDigest, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, stateOf } from '@byok-sdk/bot-collaboration/host-kit';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
 import { createDaemonWithAdapters, type AgentEgressPolicy, type Daemon } from '@byok-sdk/client';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/client/testing';
@@ -465,10 +465,31 @@ describe('K8 confirmable extension lifecycle, remote denial, standing-rule allow
       // Standing rules: always: true rejected, propose_rule rejected, raw DB wildcard row never auto-confirms.
       await expect(h.service.decideCard({ cardId: card1.id, decision: 'confirmed', always: true }))
         .rejects.toMatchObject({ code: 'invalid_params' });
-      const rawDb = new DatabaseSync(path.join(h.root, 'host', 'store.sqlite'));
+      const rawDb = new DatabaseSync(path.join(h.root, 'host', 'k8.sqlite'));
       try {
-        rawDb.prepare(`INSERT INTO standing_rules (id, bot_id, action, created_at) VALUES (?, ?, ?, ?)`).run(
-          'wildcard-ext-rule', null, SAVE_ACTION, 100,
+        const tenant = h.conversation.bot.ledger.tenant;
+        const frameRow = rawDb.prepare(
+          `SELECT body FROM extension_rows WHERE tenant_id = ? AND area = 'k8.meta' AND key = 'frame'`,
+        ).get(tenant) as { body: string };
+        const frame = JSON.parse(frameRow.body) as Record<string, unknown>;
+        frame.standingRules ??= {};
+        rawDb.prepare(
+          `UPDATE extension_rows SET body = ? WHERE tenant_id = ? AND area = 'k8.meta' AND key = 'frame'`,
+        ).run(JSON.stringify(frame), tenant);
+        rawDb.prepare(
+          `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body) VALUES (?, 'k8.rule', ?, 1, NULL, ?)`,
+        ).run(
+          tenant,
+          'wildcard-ext-rule',
+          JSON.stringify({
+            id: 'wildcard-ext-rule',
+            owner: 'owner',
+            scope: { scope: 'all' },
+            action: SAVE_ACTION,
+            actionDigest: defaultActionDigest(SAVE_ACTION),
+            target: NO_ACCOUNT_TARGET,
+            createdAt: 100,
+          }),
         );
       } finally {
         rawDb.close();

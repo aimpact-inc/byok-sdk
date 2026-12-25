@@ -1698,16 +1698,6 @@ describe('Bot threads on the desktop (ADR-057, #2712)', () => {
 
   it('offers react on human inputs, projects Bot reactions only on inputs, and keeps resumed context incremental (#2751)', async () => {
     const fx = await open(), service = serviceOf(fx);
-    const settleReport = async (root: string) => {
-      const reportTurn = await vi.waitFor(async () => {
-        await fx.conversation.bot.drain();
-        const turn = Object.values(fx.conversation.bot.snapshot().turns).find(turn => turn.source === 'thread_report' && turn.root === root);
-        if (!turn) throw new Error(`The coordinator has no report Turn for ${root}`);
-        return turn.id;
-      }, { timeout: 10_000 });
-      await (await running(fx, reportTurn)).finish({}, true, 'Report received.');
-      await ended(fx, reportTurn);
-    };
     try {
       const topic = await topicOf(fx, service);
       const first = (await service.send({ actionId: 'r1', botId: WRITER.id, threadId: topic, text: 'Draft the release note' })).turnId;
@@ -1725,7 +1715,9 @@ describe('Bot threads on the desktop (ADR-057, #2712)', () => {
       expect(reply).toMatchObject({ kind: 'reply', forwardable: true });
       expect(reply).not.toHaveProperty('reactable');
       expect(reply).not.toHaveProperty('reactions');
-      await settleReport(first);
+      // Owner-direct topic inputs have Root::of_main = false (Settled #15) and emit no thread_report Turn on main.
+      await fx.conversation.bot.drain();
+      expect(Object.values(fx.conversation.bot.snapshot().turns).some(turn => turn.source === 'thread_report' && turn.root === first)).toBe(false);
 
       // A resumed Turn can react to either human input and omits the exchange already in its session.
       const second = (await service.send({ actionId: 'r2', botId: WRITER.id, threadId: topic, text: 'Publish it' })).turnId;
@@ -1748,7 +1740,8 @@ describe('Bot threads on the desktop (ADR-057, #2712)', () => {
       const afterSecond = (await service.view({ botId: WRITER.id, threadId: topic })).thread!.items;
       const inputs = afterSecond.filter(item => item.kind === 'input');
       expect(inputs.map(item => item.reactions)).toEqual([['👍', '🎉'], ['❤️']]);
-      await settleReport(second);
+      await fx.conversation.bot.drain();
+      expect(Object.values(fx.conversation.bot.snapshot().turns).some(turn => turn.source === 'thread_report' && turn.root === second)).toBe(false);
 
       // After clear, earlier human inputs above the clear are not offered in react.
       fx.conversation.clear('clear-topic', WRITER.id, topic);
@@ -3134,7 +3127,7 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
       await drainActionResult(threadId, seenResults);
 
       // 3. Removing the rule leaves already-confirmed cards intact; next matching card stays pending.
-      expect(standingRules.remove(rule.id)).toBe(true);
+      expect(await standingRules.remove(rule.id)).toBe(true);
       expect(standingRules.list()).toEqual([]);
       expect(fx.conversation.bot.snapshot().cards[autoCard.id]).toMatchObject({
         state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: rule.id, conclusion: 'succeeded',
@@ -4044,7 +4037,7 @@ describe('create_bot confirmation card & #3019 autonomy', () => {
   }, 60_000);
 
   it('refuses pre-extraction v11 K8 ledgers containing CollaborationState.watches at precheck and open without mutating bytes or opening watch.sqlite (W-005)', async () => {
-    expect(botLedgerOptions.expectedFormats?.k8).toBe(12);
+    expect(botLedgerOptions.expectedFormats?.k8).toBe(13);
     const dir = await mkdtemp(path.join(os.tmpdir(), 'w005-legacy-k8-v11-'));
     onTestFinished(() => rm(dir, { recursive: true, force: true }));
     const tenant = 'tenant:w005-legacy';

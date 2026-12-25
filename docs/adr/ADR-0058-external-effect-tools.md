@@ -17,7 +17,7 @@ appliesTo:
 > **修订 2026-12-12（[#3134](https://github.com/aimpact-inc/byok-sdk/issues/3134)）**：D1 中 Host 注入的两个任务 MCP server 改用 Host 自有名 `byok-desktop-browser`、`byok-desktop-computer`，不再沿用厂商名 `agent-browser`、`cua-driver`；`Settings › MCP` 的拒绝名单加上这两个新名；`host/permissions.json` 升到 `schemaVersion: 3`，Host 启动时把 v2 文件里旧名下的逐工具决定一次性改写到新名。后端身份（`serverInfo.name`、`backend`、最低版本、安装文件名）仍是厂商名。
 > **修订 2026-12-15（[#3135](https://github.com/aimpact-inc/byok-sdk/issues/3135)）**：`v0.54.0` 已发布且下游桌面 Host 已切到 `schemaVersion: 3`，移除 `host/permissions.json` 的一次性 v2 读取与改写路径；v2 文件现按不支持格式原样拒绝（`PermissionsDamagedError` → Host 停止）。
 > **补充说明**：D6 对 ADR-052 D2 的截图解码修订保持生效（已记入 ADR-052 修订一节）。
-> **待按 Rust 版修改**（2026-12-24，[ADR-0094](ADR-0094-align-with-rust.md) 第 2 节）：D2，动作超时后才查到的结果。改完之前本文仍是现状。
+> **修订 2026-12-26（[#3524](https://github.com/aimpact-inc/byok-sdk/issues/3524) Step 4b，对齐 [ADR-0094](ADR-0094-align-with-rust.md) / `byok-rust` Bot 规则 7、13 与 T31）**：D2 改为① 卡片批准后 24 小时未启动（`CARD_APPROVAL_START_MS`）直接以 `not_run`（`too_late`）结束且不再执行；② `Unknown` 结果接受连接器 `find`（`CardConnector.find` / `recordCardLaterOutcome`）查到的**第一个**迟到结果且不新开 Turn，超过 24 小时（`CARD_UNKNOWN_FIND_MS`）仍未查到则收口为 `not_found_out`；③ 卡片结算/取消/拒绝与 `action_result` Turn 在单次提交内原子完成（移除 `decisionReported` 与独立 `reportCardDecisions` 扫描）。
 
 ## 1. 背景
 
@@ -62,9 +62,10 @@ Bot 的执行线程需要操作浏览器、操作桌面应用、管理用户 Clo
 - **关闭线程。** `closeThread` 时立即中止本线程正在执行的外部操作与待批确认卡，未完成的卡片按结果未知结算。
 - **K8 两段 connector。** 走 K8 `confirmable_action` 的动作（包括 [ADR-059](./ADR-0059-watch-triggers.md) 的 Watch 管理分支、Cloudflare 写操作卡片和 `send_message` 等）统一采用两段 connector 契约：
   - `start(card, signal)`：在 `connectorStartTimeoutMs`（默认 5 秒）内返回表示已接手；抛错则卡片按失败结算。
-  - `settleCard(cardId, { result } | { error })`：动作完成后由 connector 调用，K8 在单个写事务里结算卡片并提交 `action_result` Turn。
-  - `cancelCard(cardId)`：owner 取消时中止 `start` 收到的 `signal`，之后到达的 `settleCard` 被拒，卡片按结果未知结算。
-  - `ConfirmableSpec` 声明必填 `runDeadlineMs`（1 秒到 15 分钟），超时未结算按 `CONNECTOR_OUTCOME_UNKNOWN` 结算，迟到的结算不覆盖结果。
+  - `settleCard(cardId, { result } | { error })`：动作完成后由 connector 调用，K8 在单个写事务里结算卡片、发布投影并提交 `action_result` Turn（移除 `decisionReported` 延迟扫描）。
+  - `cancelCard(cardId)`：owner 取消时中止 `start` 收到的 `signal`，之后到达的 `settleCard` 被拒，卡片在单次提交里按结果未知结算并生成 `action_result` Turn。
+  - `ConfirmableSpec` 声明必填 `runDeadlineMs`（1 秒到 15 分钟），超时未结算按 `CONNECTOR_OUTCOME_UNKNOWN` 结算；批准后超过 24 小时（`CARD_APPROVAL_START_MS`）仍未启动的卡片直接以 `not_run`（`too_late`）结束，不再启动。
+  - **迟到结果查询（规则 13，T31）**：处于 `unknown` 且 `later: open` 的卡片，connector 可选实现 `find(card)` 并在 24 小时窗口（`CARD_UNKNOWN_FIND_MS`）内查回实际结果；K8 记录**第一个**查到的结果（`recordCardLaterOutcome`），不新开 Turn，后续重复或更晚的查询忽略；超过 24 小时仍未查明则收口为 `not_found_out`。
   - 最多调用一次语义不变：claim 先于 `start` 提交；Host 重启后的第一个 pass 将重启前正在执行的卡片按结果未知结算，不会重复调用。
 
 **D3. 执行进程隔离与会话生命周期。**

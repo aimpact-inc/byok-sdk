@@ -210,9 +210,8 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
   }));
   const ruleOwner = ports.owner ?? 'owner';
   const matchRule: MatchStandingRule = (botId, action, actionDigest, target) => {
-    const stored = matchStoredStandingRule(state, ruleOwner, botId, action, actionDigest, target);
-    if (stored) return stored.id;
-    return ports.matchStandingRule?.(botId, action, actionDigest, target);
+    if (ports.matchStandingRule) return ports.matchStandingRule(botId, action, actionDigest, target);
+    return matchStoredStandingRule(state, ruleOwner, botId, action, actionDigest, target)?.id;
   };
   outcome.confirmable_action?.forEach((action, index) => {
     if (main) {

@@ -164,7 +164,8 @@ export class ConversationService {
     this.#skillLabels = options.skillLabels;
     this.#genui = options.genui ?? DEFAULT_GENUI_RUNTIME;
     this.#topicNeedsYou = options.topicNeedsYou;
-    this.#standingRules = options.standingRules ?? new StandingRulesService(options.store, options.changed);
+    this.#standingRules = options.standingRules ?? new StandingRulesService(options.store, options.changed, undefined, options.conversation.bot);
+    if (!this.#standingRules.hasBot) this.#standingRules.bindBot(options.conversation.bot);
     if (options.confirmableExtensions !== undefined && options.confirmableExtensions.length > 0) {
       validateConfirmableExtensions(options.confirmableExtensions);
       for (const extension of options.confirmableExtensions) {
@@ -637,7 +638,10 @@ export class ConversationService {
     if ((!isBuiltIn || action === INSTALL_PLUGIN_ACTION) && isRemoteBridgeCaller()) {
       throw new RemoteMethodForbiddenError('desktop');
     }
-    const ruleInput = always ? addRuleParams({ botId, action }, candidate => this.#standingRules.isAllowed(candidate)) : undefined;
+    if (always) {
+      // Validate Bot + allowlist fail-closed before invoking single-commit ApproveAlways (Improvement #15).
+      addRuleParams({ botId, action }, candidate => this.#standingRules.isAllowed(candidate));
+    }
     if (always && snapshot.team.bots[botId]?.archived) {
       throw new BridgeError('invalid_params', `Bot ${botId} is archived`);
     }
@@ -681,14 +685,15 @@ export class ConversationService {
     }
     try {
       try {
-        await this.#conversation.bot.decide(cardId, decision);
+        await (always
+          ? this.#conversation.bot.decide(cardId, decision, { always: true })
+          : this.#conversation.bot.decide(cardId, decision));
       } catch (error) {
         const current = this.#conversation.bot.snapshot().cards[cardId];
         if (current?.state === 'expired') throw new BridgeError('invalid_params', `card_expired: ${(error as Error).message}`);
         if (current !== undefined && current.state !== 'pending') throw new BridgeError('invalid_params', `card_decided: ${(error as Error).message}`);
         throw error;
       }
-      if (ruleInput) this.#standingRules.add(ruleInput);
     } finally {
       this.changed();
     }

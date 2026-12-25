@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { DeviceTerminal } from '@byok-sdk/cloud';
+import { PostgresExtensionRowStore, PostgresRunStore, type PostgresExtensionRowMetrics } from '@byok-sdk/cloud-dataplane';
 import type { TenantReadiness } from '@byok-sdk/core';
 import type { BotExecutionTemplate, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
-import { canonical, concludeOccurrence, hash, occurrenceIntentKey, occurrenceRun, type Conclusion, type ExecutionTemplate, type FrozenInput, type HostJobHandler,
+import { canonical, concludeOccurrence, hash, occurrenceIntentKey, occurrenceRun, type ApplicationRowEntry, type Conclusion, type ExecutionTemplate, type FrozenInput, type HostJobHandler,
   type HostJobRun, type HostJobRoutineDefinition, type IntentInput, type Json, type Routine, type RoutineCommands } from '@byok-sdk/server/execution-core';
 import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement, applyModels, assignThreadProviders, availableProviders, BOT_DREAM, botOutcomePorts, boundThreadProvider, type BotRoutineInput,
-  botRoutines, type Card, type ChannelPort, checkDreamInstruction, classifyInbound, cleanReplyTokens, type CollaborationState, type Command,
+  botRoutines, BotRowStore, type BotRowStoreOptions, type Card, type ChannelPort, checkDreamInstruction, classifyInbound, cleanReplyTokens, type CollaborationState, type Command,
   type CommandPorts, type CommitRequest, type CommitResult, type Delivery, deliveryRoute, type DreamingOptions,
   dreamHolds, dreamPolicy, type DreamSync, echoCandidates, enablePush, endable, exportMarkOf, failHomeFlush, homeEnqueued, homeHead, type HomeReadback,
   type InboundClass, inboundKey, type InboundMessage, type IntentOutcomeError, type OutboxIntent, owned, planHomeRetry, type PushRoute, queueNeedsYouNotice,
@@ -16,9 +17,9 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   SwitchExportError, type SwitchExportMark, SwitchImportedError, type SwitchReceipt, supersededDeliveryIds, syncHead, syncTail, type Turn, type TurnCancelResult,
   unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, runDeadlineOf, supersedeWaitingRoutine,
   runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
-import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, completeThreadCleanup, consumeRootReports,
-  defaultReportSummary, endCardRun, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
-  type IntentCancelResult, isMainThread, readyThreadCleanups, recordThreadTurnReport, reportCardDecisions, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
+import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
+  defaultReportSummary, endCardRun, expireUnknownCards, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
+  type IntentCancelResult, isMainThread, readyThreadCleanups, recordThreadTurnReport, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
   settleThreadCleanups, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer } from '@byok-sdk/bot-collaboration/rules';
 /** A K8 `update_routine` action. */
 type UpdateRoutineAction = Parameters<typeof updateDefinition>[2];
@@ -33,7 +34,7 @@ import { decideFinish, type HostedIntentHandler, type TaskEvidence } from './rec
 import { archivedRow, commitInStore, commitStored, decideRetention } from './retention';
 import { dueRoutine, hostedRoutineCommands, hostJobCommands, hostJobRowKey, loadSlice, planSlice, recordDue, switchDueVersions,
   writeSlice } from './routines';
-import { assemble, idOf, split, storedKey, type EntityKind, type EntryKind, type Split } from './layout';
+import { appendAuditEntry, createSchemaScopedPool, deleteThreadCleanupRow, encodeCollaborationRows, idOf, loadCollaborationRows, storedKey, writeCollaborationRowDiff } from './layout';
 import { hostedSwitchContent, importMarkOf, writeSwitchRows, type SwitchImportMark } from './switch';
 
 export type Publish = (id: string, value: Json) => void;
@@ -67,7 +68,7 @@ export interface ReaderSessionPin {
 export interface HostConfig {
   models: Record<string, BotExecutionTemplate>;
   providers?: ProviderConfiguration;
-  /** Absent means daily dreaming on; false disables it for this scope. */
+  /** Absent means daily dreaming is off (ADR-0049 D2); pass `{}` or options to enable it for this scope. */
   dreaming?: DreamingOptions | false;
 }
 
@@ -244,10 +245,10 @@ async function openWork(client: PoolClient, scopeKey: string, state: Collaborati
     // A home write that was never sent is not work on the device: it moves with the exported state.
     homes: state.team.homeOperations.filter(op => op.status === 'pending' && op.sent && op.request.deviceId === deviceId).map(op => op.sequence) };
 }
-const EMPTY_FRAME = split(stateOf({})).frame;
 
 /**
- * The H store of the #739 D1 commit contract (#793 D2a): one Postgres transaction holds the state change,
+ * The H store of the #739 D1 commit contract (#793 D2a, #3524 Step 4b row-based Postgres store):
+ * one Postgres transaction holds the row-level `extension_rows`/`extension_places` state change,
  * the command record and the outbox rows. A commit locks its scope row first, so the commits of one scope
  * run one at a time. H has no K4 to deduplicate terminals and messages, so it records callbacks too.
  */
@@ -289,6 +290,26 @@ export class HostedCollaborationStore {
       await client.query(DDL);
       await refuseOldWouldDo(client);
     }, false);
+  }
+
+  /**
+   * Opens a strict O(1) row-based {@link BotRowStore} backed directly by the canonical Step 4
+   * Postgres `extension_rows` / `extension_places` / `runs` / `requests` / `queues` tables in this schema.
+   */
+  rowStore(
+    options?: Omit<BotRowStoreOptions, 'runStore'>,
+  ): {
+    readonly bot: BotRowStore;
+    readonly rows: PostgresExtensionRowStore;
+    readonly runs: PostgresRunStore;
+    readonly metrics: PostgresExtensionRowMetrics;
+  } {
+    const metrics: PostgresExtensionRowMetrics = { rowsRead: 0, rowsWritten: 0, placesRead: 0, placesWritten: 0, checksRun: 0 };
+    const scopedPool = createSchemaScopedPool(this.pool, this.schema);
+    const rows = new PostgresExtensionRowStore(scopedPool, metrics);
+    const runs = new PostgresRunStore(scopedPool, { metrics });
+    const bot = new BotRowStore(rows, { runStore: runs, ...options });
+    return { bot, rows, runs, metrics };
   }
 
   /**
@@ -488,14 +509,16 @@ export class HostedCollaborationStore {
   }
 
   /**
-   * Appends one audit line to the scope's state, in its own transaction. The command entry writes
+   * Appends one audit line to the scope's `k8.audit` row area in O(1), in its own transaction. The command entry writes
    * an R2 refusal with it before it throws (#793 S10). Adapter data can be unverified, so a line is cut to 1024 characters.
    */
-  async audit(scope: string, line: string, clock: () => number): Promise<void> {
-    await this.change(scope, undefined, async state => {
-      state.audit.push(line.slice(0, 1024));
-      return { value: undefined, outbox: [], now: clock() };
-    });
+  async audit(scope: string, line: string, _clock: () => number): Promise<void> {
+    const key = storedKey(scope);
+    await this.transaction(async client => {
+      await this.upsertScope(client, key);
+      await lockScope(client, key);
+      await appendAuditEntry(client, key, line.slice(0, 1024));
+    }, false);
   }
 
   /**
@@ -516,11 +539,9 @@ export class HostedCollaborationStore {
     return this.transaction(async client => {
       const rows = [];
       for (const query of [
-        'SELECT state_version, frame::text, due_at::text, switch_export::text, switch_import::text FROM scope WHERE scope = $1',
-        'SELECT body::text FROM dream_state WHERE scope = $1',
-        'SELECT body::text FROM provider_state WHERE scope = $1',
-        'SELECT kind, key, ordinal::text, body::text FROM entity WHERE scope = $1 ORDER BY kind, key',
-        'SELECT kind, position::text, body::text FROM entry WHERE scope = $1 ORDER BY kind, entry.position',
+        'SELECT state_version, due_at::text, switch_export::text, switch_import::text FROM scope WHERE scope = $1',
+        'SELECT area, key, revision::text, wake::text, body FROM extension_rows WHERE tenant_id = $1 ORDER BY area, key',
+        'SELECT area, name, grp, at::text, key FROM extension_places WHERE tenant_id = $1 ORDER BY area, name, grp, at, key',
         'SELECT key, ordinal::text, evidence, result::text, root FROM command WHERE scope = $1 ORDER BY key',
         'SELECT key, ordinal::text, kind, body::text FROM outbox WHERE scope = $1 ORDER BY key',
         `SELECT key, task_id, ordinal::text, agent, source, input::text, wait_until::text, submission, tries, next_at::text, last_error,
@@ -632,7 +653,7 @@ export class HostedCollaborationStore {
           instructionMaxBytes: options.limits.instructionMaxBytes, now: options.now, refused: botId => facts.deviceRefusal!(botId) !== undefined,
           historyMode: options.historyMode, history: options.dreamHistory }) || more;
         const turns = Object.keys(state.turns).length;
-        reportCardDecisions(state, emit);
+        expireUnknownCards(state, options.now);
         // ADR-057 D6 & D10 R9: record immutable executor reports for newly concluded executor Turns, and emit IM needs_you notices.
         const newlyConcludedExec = Object.values(state.turns).filter(turn =>
           turn.threadId !== undefined && !isMainThread(state, turn.botId, turn.threadId)
@@ -869,9 +890,14 @@ export class HostedCollaborationStore {
     return readyThreadCleanups(await this.read(scope));
   }
 
-  /** ADR-057 D7: removes a completed post-close cleanup intent after session unpin and worktree cleanup finish. */
+  /** ADR-057 D7: removes a completed post-close cleanup intent in O(1) after session unpin and worktree cleanup finish. */
   completeThreadCleanup(scope: string, cleanupId: string): Promise<boolean> {
-    return this.change(scope, undefined, state => ({ value: completeThreadCleanup(state, cleanupId), outbox: [] }));
+    const key = storedKey(scope);
+    return this.transaction(async client => {
+      await this.upsertScope(client, key);
+      await lockScope(client, key);
+      return deleteThreadCleanupRow(client, key, cleanupId);
+    }, false);
   }
 
   /**
@@ -969,7 +995,7 @@ export class HostedCollaborationStore {
    */
   claimCard(scope: string, cardId: string, offer: CheckedOffer, clock: () => number): Promise<CardClaim> {
     const key = storedKey(scope), row = cardRowKey(cardId);
-    return this.transaction(client => this.decideIn<CardClaim>(client, key, undefined, async state => {
+    return this.transaction(client => this.decideIn<CardClaim>(client, key, undefined, async (state, publish) => {
       const now = clock(), card = state.cards[cardId];
       if (!card || !cardCallDue(card)) {
         await client.query(`UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'card' AND settled_at IS NULL`, [key, row, now]);
@@ -977,8 +1003,12 @@ export class HostedCollaborationStore {
       }
       const runDeadlineMs = runDeadlineOf(offer, card.action.action);
       if (runDeadlineMs === undefined) {
-        settleCardCall(card, { error: new Error(`The Host no longer offers ${card.action.action}`) });
-        return { value: { kind: 'none', changed: true }, outbox: [], now };
+        const published = new Set<string>();
+        settleCardCall(card, { error: new Error(`The Host no longer offers ${card.action.action}`) }, state, (id, body) => {
+          publish(id, body);
+          published.add(id);
+        });
+        return { value: { kind: 'none', changed: true }, outbox: [...published].map(id => ({ kind: 'projection' as const, id })), now };
       }
       startCardRun(card, now, runDeadlineMs);
       return { value: { kind: 'start', card: { id: card.id, action: card.action.action, draft: card.action.draft, deadlineAt: card.run!.deadlineAt } },
@@ -989,27 +1019,37 @@ export class HostedCollaborationStore {
   /**
    * A claimed start that did not take the card over (ADR-058 D4): a throw fails the card with its error, and a start timeout
    * ends it with `CONNECTOR_OUTCOME_UNKNOWN` as `start_timeout`. It writes only while the card still runs; returns whether it
-   * wrote.
+   * wrote. Commits the card conclusion, projection, and `action_result` Turn in ONE transaction (Correction #13).
    */
   failCardStart(scope: string, cardId: string, failure: CardStartFailure, clock: () => number): Promise<boolean> {
-    return this.transaction(client => this.decideIn(client, storedKey(scope), undefined, async state => {
+    return this.transaction(client => this.decideIn(client, storedKey(scope), undefined, async (state, publish) => {
       const card = state.cards[cardId];
       if (!card || !cardRunning(card)) return { value: false, outbox: [] };
-      if ('end' in failure) endCardRun(card, failure.end); else settleCardCall(card, { error: failure.error });
-      return { value: true, outbox: [], now: clock() };
+      const now = clock();
+      const published = new Set<string>();
+      const emit: Publish = (id, body) => { publish(id, body); published.add(id); };
+      if ('end' in failure) endCardRun(card, failure.end, now, state, emit);
+      else settleCardCall(card, { error: failure.error }, state, emit);
+      return { value: true, outbox: [...published].map(id => ({ kind: 'projection' as const, id })), now };
     }), false);
   }
 
   /**
    * The Host's `settleCard` (ADR-058 D4): the connector reports the end of a card's effect. One transaction under the scope
-   * lock applies K8 `settleCardRun` at the clock read after the lock. A settle of a card that is not running, or one at or
-   * after its run deadline, is refused. The deployment syncs the scope after a settled result, so its `action_result` Turn
-   * appears.
+   * lock applies K8 `settleCardRun` at the clock read after the lock, committing the settled card, its projection, and its
+   * `action_result` Turn together (Correction #13). A settle of a card that is not running, or one at or after its run
+   * deadline, is refused.
    */
   settleCard(scope: string, cardId: string, outcome: CardSettle, clock: () => number): Promise<CardSettleResult> {
-    return this.transaction(client => this.decideIn(client, storedKey(scope), undefined, async state => {
+    return this.transaction(client => this.decideIn(client, storedKey(scope), undefined, async (state, publish) => {
       const now = clock();
-      return { value: settleCardRun(state.cards[cardId], outcome, now), outbox: [], now };
+      const published = new Set<string>();
+      const emit: Publish = (id, body) => { publish(id, body); published.add(id); };
+      return {
+        value: settleCardRun(state.cards[cardId], outcome, now, state, emit),
+        outbox: [...published].map(id => ({ kind: 'projection' as const, id })),
+        now,
+      };
     }), false);
   }
 
@@ -1358,8 +1398,8 @@ export class HostedCollaborationStore {
     if (document.source !== 'L') throw new SwitchExportError('invalid', `An H owner imports only an L export, not one from ${document.source}`);
     const key = storedKey(scope), devices = document.devices.map(device => device.deviceId);
     return this.transaction(async client => {
-      const created = await client.query('INSERT INTO scope (scope, state_version, frame) VALUES ($1, $2, $3::json) ON CONFLICT (scope) DO NOTHING',
-        [key, STORE_VERSION, EMPTY_FRAME]);
+      const created = await client.query('INSERT INTO scope (scope, state_version) VALUES ($1, $2) ON CONFLICT (scope) DO NOTHING',
+        [key, STORE_VERSION]);
       if (!created.rowCount) throw new Error(`A switch import needs a new scope: ${scope} exists`);
       const now = clock();
       await this.decideIn(client, key, undefined, async (state, _publish, locked) => {
@@ -1408,8 +1448,11 @@ export class HostedCollaborationStore {
     const key = storedKey(scope);
     return this.transaction(async client => {
       await this.importMark(client, key);
-      for (const table of ['intent_execution', 'occurrence', 'routine', 'intent', 'outbox', 'entity', 'entry', 'command', 'device_binding',
-        'retired_identity', 'archived_row', 'dream_state', 'provider_state', 'scope']) await client.query(`DELETE FROM ${table} WHERE scope = $1`, [key]);
+      for (const table of ['extension_places', 'extension_rows', 'queues', 'requests', 'runs']) {
+        await client.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [key]);
+      }
+      for (const table of ['intent_execution', 'occurrence', 'routine', 'intent', 'outbox', 'command', 'device_binding',
+        'retired_identity', 'archived_row', 'scope']) await client.query(`DELETE FROM ${table} WHERE scope = $1`, [key]);
     }, false);
   }
 
@@ -1567,27 +1610,27 @@ export class HostedCollaborationStore {
 
   /** Upsert, then lock: a missing scope row would lock nothing, and two first writes would race. */
   private async upsertScope(client: PoolClient, key: string): Promise<void> {
-    await client.query('INSERT INTO scope (scope, state_version, frame) VALUES ($1, $2, $3::json) ON CONFLICT (scope) DO NOTHING',
-      [key, STORE_VERSION, EMPTY_FRAME]);
+    await client.query('INSERT INTO scope (scope, state_version) VALUES ($1, $2) ON CONFLICT (scope) DO NOTHING',
+      [key, STORE_VERSION]);
   }
 
-  /** Locks the scope row, runs `decide` on the loaded state, and writes the changed rows, the delivery index and the outbox. */
+  /** Locks the scope row, runs `decide` on the row-backed state, and writes only the changed rows in `extension_rows`/`extension_places`, the indexes and the outbox. */
   private async decideIn<T>(client: PoolClient, key: string, commandId: string | undefined, decide: Decide<T>, indexed = true): Promise<T> {
-    const frame = await lockScope(client, key);
-    const rows = await this.load(client, key, frame, commandId);
-    const state = stateOf({ collaboration: assemble(rows) as unknown as Json });
-    const before = split(state);
+    await lockScope(client, key);
+    const loaded = await loadCollaborationRows(client, key, commandId);
+    const state = loaded.state;
+    const before = encodeCollaborationRows(state);
     const published = new Map<string, Json>();
     const { value, outbox, now } = await decide(state, (id, body) => {
       if (published.has(id) && canonical(published.get(id)!) !== canonical(body)) throw new Error('Projection identity conflict');
       published.set(id, structuredClone(body));
     }, client);
-    const after = split(state);
-    await this.write(client, key, rows, before, after);
+    const after = encodeCollaborationRows(state);
+    await writeCollaborationRowDiff(client, key, loaded.raw, loaded.commands, after);
     if (indexed) {
-      await this.indexDeliveries(client, key, before, after, now);
-      await this.indexCards(client, key, before, after, now);
-      await this.indexHomes(client, key, before, after, now);
+      await this.indexDeliveries(client, key, before.areas, after.areas, now);
+      await this.indexCards(client, key, before.areas, after.areas, now);
+      await this.indexHomes(client, key, before.areas, after.areas, now);
     }
     await this.writeOutbox(client, key, outbox, published);
     // The scope's due time is a projection of the state that this transaction commits (#793 S4).
@@ -1598,11 +1641,10 @@ export class HostedCollaborationStore {
 
   /** The stored state of a scope in the caller's transaction. A scope row of an unknown store version is refused. */
   private async snapshot(client: PoolClient, key: string): Promise<CollaborationState> {
-    const head = await client.query<{ state_version: number; frame: string }>('SELECT state_version, frame::text AS frame FROM scope WHERE scope = $1', [key]);
+    const head = await client.query<{ state_version: number }>('SELECT state_version FROM scope WHERE scope = $1', [key]);
     if (head.rows[0] && head.rows[0].state_version !== STORE_VERSION) throw new HostedStoreVersionError(head.rows[0].state_version);
     if (head.rows[0]) await refuseOldWouldDo(client, key);
-    const rows = await this.load(client, key, head.rows[0]?.frame ?? EMPTY_FRAME, undefined);
-    return stateOf({ collaboration: assemble(rows) as unknown as Json });
+    return (await loadCollaborationRows(client, key, undefined)).state;
   }
 
   /**
@@ -1630,77 +1672,6 @@ export class HostedCollaborationStore {
     return due.length ? Math.min(...due) : null;
   }
 
-  /** Loads the scope's entities and entries, and only the one command record that a commit can replay. `scopeKey` is the stored scope key. */
-  private async load(client: PoolClient, scopeKey: string, frame: string, commandId: string | undefined): Promise<Split & { ordinals: Map<EntityKind, Map<string, number>> }> {
-    const rows: Split & { ordinals: Map<EntityKind, Map<string, number>> } =
-      { frame, entities: new Map(), entries: new Map(), commands: new Map(), ordinals: new Map() };
-    rows.dreams = (await client.query<{ body: string }>('SELECT body::text FROM dream_state WHERE scope = $1', [scopeKey])).rows[0]?.body;
-    rows.providers = (await client.query<{ body: string }>('SELECT body::text FROM provider_state WHERE scope = $1', [scopeKey])).rows[0]?.body;
-    const entities = await client.query<{ kind: EntityKind; key: string; ordinal: string; body: string }>(
-      'SELECT kind, key, ordinal::text, body::text FROM entity WHERE scope = $1 ORDER BY kind, entity.ordinal', [scopeKey]);
-    for (const row of entities.rows) {
-      if (!rows.entities.has(row.kind)) { rows.entities.set(row.kind, new Map()); rows.ordinals.set(row.kind, new Map()); }
-      rows.entities.get(row.kind)!.set(row.key, row.body);
-      rows.ordinals.get(row.kind)!.set(row.key, Number(row.ordinal));
-    }
-    const entries = await client.query<{ kind: EntryKind; position: string; body: string }>(
-      'SELECT kind, position::text, body::text FROM entry WHERE scope = $1 ORDER BY kind, entry.position', [scopeKey]);
-    for (const row of entries.rows) {
-      if (!rows.entries.has(row.kind)) rows.entries.set(row.kind, []);
-      const bodies = rows.entries.get(row.kind)!;
-      if (Number(row.position) !== bodies.length) throw new Error(`Stored ${row.kind} positions have a gap`);
-      bodies.push(row.body);
-    }
-    const commands = await client.query<{ key: string; evidence: string; result: string; root: string | null }>(commandId === undefined
-      ? 'SELECT key, evidence, result::text, root FROM command WHERE scope = $1 ORDER BY ordinal'
-      : 'SELECT key, evidence, result::text, root FROM command WHERE scope = $1 AND key = $2',
-    commandId === undefined ? [scopeKey] : [scopeKey, storedKey(commandId)]);
-    for (const row of commands.rows) {
-      rows.commands.set(row.key, { evidence: row.evidence, result: row.result, ...(row.root === null ? {} : { root: row.root }) });
-    }
-    return rows;
-  }
-
-  /** Writes only the rows that changed. A new row of a kind gets the next ordinal of that kind. */
-  private async write(client: PoolClient, scopeKey: string, loaded: { ordinals: Map<EntityKind, Map<string, number>> }, before: Split, after: Split): Promise<void> {
-    if (after.frame !== before.frame) await client.query('UPDATE scope SET frame = $2::json WHERE scope = $1', [scopeKey, after.frame]);
-    if (after.dreams !== before.dreams) {
-      if (after.dreams === undefined) await client.query('DELETE FROM dream_state WHERE scope = $1', [scopeKey]);
-      else await client.query(`INSERT INTO dream_state (scope, body) VALUES ($1, $2::json)
-        ON CONFLICT (scope) DO UPDATE SET body = EXCLUDED.body`, [scopeKey, after.dreams]);
-    }
-    if (after.providers !== before.providers) {
-      if (after.providers === undefined) await client.query('DELETE FROM provider_state WHERE scope = $1', [scopeKey]);
-      else await client.query(`INSERT INTO provider_state (scope, body) VALUES ($1, $2::json)
-        ON CONFLICT (scope) DO UPDATE SET body = EXCLUDED.body`, [scopeKey, after.providers]);
-    }
-    for (const kind of new Set([...before.entities.keys(), ...after.entities.keys()])) {
-      const old = before.entities.get(kind) ?? new Map<string, string>(), next = after.entities.get(kind) ?? new Map<string, string>();
-      const ordinals = loaded.ordinals.get(kind) ?? new Map<string, number>();
-      let ordinal = [...ordinals.values()].reduce((max, value) => Math.max(max, value), -1) + 1;
-      for (const key of old.keys()) if (!next.has(key)) await client.query('DELETE FROM entity WHERE scope = $1 AND kind = $2 AND key = $3', [scopeKey, kind, key]);
-      for (const [key, body] of next) {
-        if (!old.has(key)) await client.query('INSERT INTO entity (scope, kind, key, ordinal, body) VALUES ($1, $2, $3, $4, $5::json)', [scopeKey, kind, key, ordinal++, body]);
-        else if (old.get(key) !== body) await client.query('UPDATE entity SET body = $4::json WHERE scope = $1 AND kind = $2 AND key = $3', [scopeKey, kind, key, body]);
-      }
-    }
-    for (const kind of new Set([...before.entries.keys(), ...after.entries.keys()])) {
-      const old = before.entries.get(kind) ?? [], next = after.entries.get(kind) ?? [];
-      if (next.length < old.length) await client.query('DELETE FROM entry WHERE scope = $1 AND kind = $2 AND position >= $3', [scopeKey, kind, next.length]);
-      for (const [position, body] of next.entries()) {
-        if (position >= old.length) await client.query('INSERT INTO entry (scope, kind, position, body) VALUES ($1, $2, $3, $4::json)', [scopeKey, kind, position, body]);
-        else if (old[position] !== body) await client.query('UPDATE entry SET body = $4::json WHERE scope = $1 AND kind = $2 AND position = $3', [scopeKey, kind, position, body]);
-      }
-    }
-    for (const [key, record] of after.commands) {
-      const prior = before.commands.get(key);
-      if (prior && prior.evidence === record.evidence && prior.result === record.result && prior.root === record.root) continue;
-      if (prior) throw new Error('A command record cannot change');
-      await client.query(`INSERT INTO command (scope, key, ordinal, evidence, result, root)
-        SELECT $1, $2, coalesce(max(ordinal) + 1, 0), $3, $4::json, $5 FROM command WHERE scope = $1`, [scopeKey, key, record.evidence, record.result, record.root ?? null]);
-    }
-  }
-
   /**
    * The delivery outbox index (#793 D2b-out-2). It is the only writer of a delivery's outbox row: the K8 delivery entity is
    * the authority, and this projects it. For each delivery entity that is new, or whose `state` or `nextAttemptAt` changed in
@@ -1710,11 +1681,18 @@ export class HostedCollaborationStore {
    * `refuseRoute` inserts with no outbox intent. A `staged` entity gets its row only when its outcome promotes it, and a
    * staged entity that K8 withholds never gets one (#1762).
    */
-  private async indexDeliveries(client: PoolClient, scopeKey: string, before: Split, after: Split, now: number | undefined): Promise<void> {
-    const old = before.entities.get('delivery'), next = after.entities.get('delivery');
+  private async indexDeliveries(
+    client: PoolClient,
+    scopeKey: string,
+    before: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    after: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    now: number | undefined,
+  ): Promise<void> {
+    const old = new Map((before.get('k8.delivery') ?? []).map(entry => [storedKey(entry.key), entry.body]));
+    const next = (after.get('k8.delivery') ?? []).map(entry => [storedKey(entry.key), entry.body] as const);
     const inserted: Record<string, Delivery> = {};
-    for (const [key, body] of next ?? []) {
-      const prior = old?.get(key);
+    for (const [key, body] of next) {
+      const prior = old.get(key);
       if (prior === body) continue;
       const row = JSON.parse(body) as Delivery, was = prior === undefined ? undefined : JSON.parse(prior) as Delivery;
       if (!was) inserted[row.id] = row;
@@ -1744,10 +1722,17 @@ export class HostedCollaborationStore {
    * index: a card that K8 `cardCallDue` starts to select gets a `card` row, due at once; a card that leaves it (its run is
    * claimed, or it has an outcome) settles its row. The card is the authority.
    */
-  private async indexCards(client: PoolClient, scopeKey: string, before: Split, after: Split, now: number | undefined): Promise<void> {
-    const old = before.entities.get('card'), next = after.entities.get('card');
-    for (const [key, body] of next ?? []) {
-      const prior = old?.get(key);
+  private async indexCards(
+    client: PoolClient,
+    scopeKey: string,
+    before: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    after: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    now: number | undefined,
+  ): Promise<void> {
+    const old = new Map((before.get('k8.card') ?? []).map(entry => [storedKey(entry.key), entry.body]));
+    const next = (after.get('k8.card') ?? []).map(entry => [storedKey(entry.key), entry.body] as const);
+    for (const [key, body] of next) {
+      const prior = old.get(key);
       if (prior === body) continue;
       const due = cardCallDue(JSON.parse(body) as Card), was = prior !== undefined && cardCallDue(JSON.parse(prior) as Card);
       if (due && !was) {
@@ -1767,11 +1752,18 @@ export class HostedCollaborationStore {
    * `retryAt` changed moves its row's `next_at` there; an operation that is `applied` or `failed` settles its row. The
    * operation is the authority and the fence.
    */
-  private async indexHomes(client: PoolClient, scopeKey: string, before: Split, after: Split, now: number | undefined): Promise<void> {
-    const parse = (split: Split) => new Map((split.entries.get('home_operation') ?? []).map(body => {
-      const op = JSON.parse(body) as HomeOperation;
-      return [op.sequence, op] as const;
-    }));
+  private async indexHomes(
+    client: PoolClient,
+    scopeKey: string,
+    before: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    after: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
+    now: number | undefined,
+  ): Promise<void> {
+    const parse = (areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>) =>
+      new Map((areas.get('k8.home_op') ?? []).map(entry => {
+        const op = JSON.parse(entry.body) as HomeOperation;
+        return [op.sequence, op] as const;
+      }));
     const old = parse(before);
     for (const [sequence, op] of parse(after)) {
       const was = old.get(sequence);

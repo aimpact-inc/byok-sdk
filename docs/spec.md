@@ -6522,25 +6522,36 @@ never holds the K8 pass ([ADR-058](adr/ADR-0058-external-effect-tools.md) D2, #2
   seconds) once it has taken the card over; a throw fails the card with its
   error.
 - The connector reports the effect's end with the Host's `settleCard(cardId,
-  { result } | { error })`. One write transaction commits it, and the next sync
-  adds the `action_result` Turn under the root of the card's Turn.
+  { result } | { error })`. One atomic write transaction commits the settled
+  card, its projection, and its `action_result` Turn under the root of the
+  card's Turn (no delayed `decisionReported` scan).
 - The owner's `cancelCard(cardId)` (keyless `cancel_card` command) ends a
-  running card. A confirmed card that has not started fails with no start.
+  running card and records its `action_result` Turn in one commit. A confirmed
+  card that has not started fails with no start. An approved card not started
+  within 24 hours (`CARD_APPROVAL_START_MS`) expires `not_run` (`too_late`) and
+  never starts.
 - A running card ends with `CONNECTOR_OUTCOME_UNKNOWN` and a `runEnd` of
   `deadline`, `cancelled`, `start_timeout` or, on the local Host, `restart`:
   the first pass of a new Host process ends every running card it did not
   start, because the effects process ended with the old one. The start signal
-  aborts at each end. A settle after any end, or at or after the deadline, is
-  refused with `card_not_running`.
+  aborts at `cancelled`/`start_timeout`/`restart` (a `deadline` timeout leaves
+  the in-flight effect observable by `CardConnector.find`). A late `settleCard`
+  is refused with `card_not_running`; instead, an optional `CardConnector.find`
+  may record the first late outcome (`recordCardLaterOutcome`) within 24 hours
+  (`CARD_UNKNOWN_FIND_MS`) without creating a new Turn, after which an
+  unresolved `unknown` card closes as `not_found_out`.
 - A running card makes its thread `working` (`{ kind: 'action', cardId }`), and
   `closeThread` ends it as `cancelled` like `cancelCard`; the closed thread
   starts no `action_result` Turn for it.
 - A card starts at most once; no exactly-once external effect is claimed. The
   synchronous `connector(id, action, draft, signal)` contract and
   `connectorTimeoutMs` are removed in the local Host and the hosted example.
-- Card run records persist under the current K8 ledger format (`K8_FORMAT = 12`)
-  and hosted example store (`STORE_VERSION = 10`); earlier formats fail closed at
-  open with no migrator.
+- Host execution ledgers, K8 Bot collaboration state (including standing rules
+  keyed by `(owner, scope, action, actionDigest, target)`), and the hosted
+  example store persist row-by-row in `extension_rows` / `extension_places` /
+  `runs` / `requests` / `queues` under `K4_FORMAT = 2`, `K8_FORMAT = 13`, and
+  `STORE_VERSION = 12` (#3524); earlier formats fail closed at open with no
+  migrator.
 - The local Host replaces its outcome offer at run time with
   `setOffer(offer)` (#2714), for example when the owner connects or disconnects
   an external connector. It checks the offer as the
@@ -6578,10 +6589,12 @@ and adds no wire field. `@byok-sdk/protocol` exports the pure function
 `buildDreamInstruction`, and a Host calls it on its own data and offers the text
 as a fresh task.
 
-K8 Bots dream by default. `BotCollaboration` gives each unarchived Bot with a
-usable template a daily routine, at 03:00 in `dreaming.timeZone`, or in the
-process's local zone when the routine is created. `dreaming: false` turns dreaming
-off for the whole Host. A routine runs only when the Bot completed a Turn since
+K8 Bots have dreaming **off by default** (ADR-049 D2, #3524). Omitting
+`dreaming` or passing `dreaming: false` disables dreaming for the whole Host and
+ends any open dream routines. Passing `{}` or `DreamingOptions` enables daily
+dreaming for each unarchived Bot with a usable template, at 03:00 in
+`dreaming.timeZone`, or in the process's local zone when the routine is created.
+A routine runs only when the Bot completed a Turn since
 its last successful dream. The first dream window starts when dreaming was set
 up for the Bot; older Turns of an upgraded ledger still go into its pack. The pack
 holds whole Turns, oldest first, as many as fit; the dream's mark advances only
@@ -6639,7 +6652,8 @@ device, and a running dream is not interrupted, so that input waits at most
   only: nothing enforces a limit on it.
 
 The hosted example runs the same dreaming rules through K8 package exports
-(#1516). Each scope's Host config controls `dreaming`, on by default. Its scope
+(#1516, #3524). Each scope's Host config controls `dreaming`, off by default
+(pass `{}` or `DreamingOptions` to enable). Its scope
 transaction persists the occurrence and promotion; a later sync records the
 intent conclusion, advancing the mark only on success. An open dream retains
 its compaction veto until that result syncs. H also uses K8's `userFirst` rule
