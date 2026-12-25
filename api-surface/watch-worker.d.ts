@@ -913,7 +913,7 @@ export declare class WatchPluginStore {
     putPendingWrite(write: WatchPendingWrite): void;
     pendingWrite(watchId: string, bindingId?: string, generation?: number): WatchPendingWrite | undefined;
     pendingWrites(bindingId?: string, generation?: number): WatchPendingWrite[];
-    retirePendingWritesForBinding(bindingId: string, input: RecordInboxPageInput): number;
+    retirePendingWritesForBinding(bindingId: string | undefined, input: RecordInboxPageInput): number;
     completePendingWrite(watchId: string, input: RecordInboxPageInput): Watch | undefined;
     clearPendingWrite(watchId: string, input: RecordInboxPageInput): number;
     cursor(bindingId: string): WatchCursor | undefined;

@@ -182,6 +182,11 @@ export class WatchService {
    * an upgrade writes the record, the Host is `upgrade_needed`, so the owner's Update finishes that switch (D5).
    */
   #aheadOfRecord = false;
+  /**
+   * A same-generation template digest mismatch was observed (e.g. from `/v1/status` or `/v1/dry-run`). Retains
+   * `upgrade_needed` across transient follow-up status failures until a newer matching `'connected'` probe succeeds.
+   */
+  #templateMismatch = false;
   #port: WatchK8Port | undefined;
   #enabledBots: (() => readonly string[]) | undefined;
   #openCards: (() => readonly WatchOpenCard[]) | undefined;
@@ -268,7 +273,7 @@ export class WatchService {
       secrets[name] = connected && binding.secretsInWorker.includes(name) ? 'in_worker' : this.#presence?.sources[name] ? 'in_custody' : 'missing';
     }
     return {
-      connection: !connected ? 'none' : this.#status?.connection === 'upgrade_needed' || this.#aheadOfRecord ? 'upgrade_needed' : 'connected',
+      connection: !connected ? 'none' : this.#status?.connection === 'upgrade_needed' || this.#aheadOfRecord || this.#templateMismatch ? 'upgrade_needed' : 'connected',
       secrets,
       ...(this.#status ? { status: { readAt: this.#status.readAt, watches: this.#status.status.watches } } : {}),
     };
@@ -351,53 +356,12 @@ export class WatchService {
       createdAt: startedAt,
       updatedAt: startedAt,
     });
-    try {
-      if (signal.aborted) throw new Error('watch_dry_run_aborted');
-      const result = await this.#dryRun(write.config);
-      if (signal.aborted) throw new Error('watch_dry_run_aborted');
-      const finishedAt = this.#now();
-      if (!result.ok) {
-        this.#watchStore.putWatchCheck({
-          checkId: pending.id,
-          botId: pending.botId,
-          action,
-          watchId: write.watchId,
-          version: write.version,
-          config: write.config,
-          targetState: write.state,
-          status: 'failed',
-          errorCode: result.code,
-          cardId: pending.id,
-          createdAt: startedAt,
-          updatedAt: finishedAt,
-        });
-        return { ok: false, reason: `watch_dry_run_failed:${result.code}` };
-      }
-      const preview: WatchPullPreview = {
-        value: result.value,
-        asOf: result.asOf,
-        checkedAt: result.checkedAt,
-        satisfied: result.satisfied,
-        nextCheckAt: result.nextCheckAt,
-        usage: watchUsage(this.#watchStore.watchRows(), this.#options.catalog, write.watchId, write.config),
-      };
-      this.#watchStore.putWatchCheck({
-        checkId: pending.id,
-        botId: pending.botId,
-        action,
-        watchId: write.watchId,
-        version: write.version,
-        config: write.config,
-        targetState: write.state,
-        preview,
-        status: 'ready',
-        cardId: pending.id,
-        createdAt: startedAt,
-        updatedAt: finishedAt,
-      });
-      return { ok: true };
-    } catch (error) {
-      const code = error instanceof WatchInboxError ? error.code : errorCode(error);
+    // GK-005: settle the 'checking' row immediately if `signal` aborts while /v1/dry-run is in flight,
+    // and guard post-await writes so a late response can never overwrite an already-settled row.
+    let settled = false;
+    const settleFailed = (code: string): void => {
+      if (settled || this.#closed) return;
+      settled = true;
       this.#watchStore.putWatchCheck({
         checkId: pending.id,
         botId: pending.botId,
@@ -412,7 +376,74 @@ export class WatchService {
         createdAt: startedAt,
         updatedAt: this.#now(),
       });
+    };
+    const onAbort = (): void => { settleFailed('watch_dry_run_aborted'); };
+    if (signal.aborted) {
+      onAbort();
+      return { ok: false, reason: 'watch_dry_run_failed:watch_dry_run_aborted' };
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const result = await this.#dryRun(write.config);
+      if (settled || signal.aborted) {
+        settleFailed('watch_dry_run_aborted');
+        return { ok: false, reason: 'watch_dry_run_failed:watch_dry_run_aborted' };
+      }
+      const finishedAt = this.#now();
+      if (!result.ok) {
+        settled = true;
+        if (!this.#closed) {
+          this.#watchStore.putWatchCheck({
+            checkId: pending.id,
+            botId: pending.botId,
+            action,
+            watchId: write.watchId,
+            version: write.version,
+            config: write.config,
+            targetState: write.state,
+            status: 'failed',
+            errorCode: result.code,
+            cardId: pending.id,
+            createdAt: startedAt,
+            updatedAt: finishedAt,
+          });
+        }
+        return { ok: false, reason: `watch_dry_run_failed:${result.code}` };
+      }
+      const preview: WatchPullPreview = {
+        value: result.value,
+        asOf: result.asOf,
+        checkedAt: result.checkedAt,
+        satisfied: result.satisfied,
+        nextCheckAt: result.nextCheckAt,
+        usage: watchUsage(this.#watchStore.watchRows(), this.#options.catalog, write.watchId, write.config),
+      };
+      settled = true;
+      if (!this.#closed) {
+        this.#watchStore.putWatchCheck({
+          checkId: pending.id,
+          botId: pending.botId,
+          action,
+          watchId: write.watchId,
+          version: write.version,
+          config: write.config,
+          targetState: write.state,
+          preview,
+          status: 'ready',
+          cardId: pending.id,
+          createdAt: startedAt,
+          updatedAt: finishedAt,
+        });
+      }
+      return { ok: true };
+    } catch (error) {
+      const code = settled || signal.aborted
+        ? 'watch_dry_run_aborted'
+        : error instanceof WatchInboxError ? error.code : errorCode(error);
+      settleFailed(code);
       return { ok: false, reason: `watch_dry_run_failed:${code}` };
+    } finally {
+      signal.removeEventListener('abort', onAbort);
     }
   }
 
@@ -504,6 +535,7 @@ export class WatchService {
   connected(): boolean {
     return this.#binding?.state === 'connected'
       && !this.#aheadOfRecord
+      && !this.#templateMismatch
       && this.#status?.connection === 'connected';
   }
 
@@ -827,8 +859,14 @@ export class WatchService {
       const ready = await this.#waitUntilReady(binding);
       if (ready) {
         this.#applyStatus(ready.status, ready.connection, ready.snap);
-        const failures = this.#port && this.connected() ? await this.#restore() : [];
-        if (failures.length) this.#failed(restoreFailed(failures));
+        if (this.#port && this.connected()) {
+          try {
+            const failures = await this.#restore();
+            if (failures.length) this.#failed(restoreFailed(failures));
+          } catch (error) {
+            this.#failed(error);
+          }
+        }
       } else if (!this.#closed) {
         // `restoring` stays in the record: Write them back, or the next start, restores once the Worker answers.
         this.#failed(workerNotReady());
@@ -899,6 +937,7 @@ export class WatchService {
       await this.#write({ ...this.#connected(), generation: receipt.generation, restoring: ids });
       this.#status = undefined;
       this.#aheadOfRecord = false;
+      this.#templateMismatch = false;
       this.#lastAppliedStatusSeq = ++this.#statusProbeSeq;
       let failures: string[] = [];
       let restoreError: unknown;
@@ -944,11 +983,26 @@ export class WatchService {
   async #restore(): Promise<string[]> {
     this.#bound();
     if (this.#binding?.state !== 'connected' || !this.#binding.restoring) return [];
-    // R3: enforce verified binding/generation/template compatibility before issuing any Worker watch write (preserves `restoring` on refusal).
-    await this.#requireVerifiedConnected();
+    // GK-002: verify live Worker compatibility before EACH restoration write and before resume_generation,
+    // immediately aborting and preserving remaining `restoring` entries if a concurrent dry-run or Worker change
+    // reports a generation or template mismatch or unreachability.
+    const verifyLiveCompatible = async (): Promise<ConnectedBinding> => {
+      this.#connected();
+      if (this.#aheadOfRecord || this.#templateMismatch || this.facts().connection === 'upgrade_needed') {
+        throw new CloudflareCustodyError('watch_upgrade_needed', 'Upgrade the Worker before restoring watches');
+      }
+      const checked = await this.#refreshStatus();
+      if (checked === 'upgrade_needed' || this.#aheadOfRecord || this.#templateMismatch || this.facts().connection === 'upgrade_needed') {
+        throw new CloudflareCustodyError('watch_upgrade_needed', 'Upgrade the Worker before restoring watches');
+      }
+      if (checked !== 'connected' || !this.connected()) {
+        throw new CloudflareCustodyError('watch_unreachable', 'Could not verify Worker compatibility before restoring watches');
+      }
+      return this.#connected();
+    };
     const failures: string[] = [];
-    for (const watchId of this.#binding.restoring) {
-      const binding = this.#connected();
+    for (const watchId of [...this.#binding.restoring]) {
+      const binding = await verifyLiveCompatible();
       const row = this.#watchStore.watch(watchId);
       try {
         if (row && row.state !== 'removed') {
@@ -961,6 +1015,7 @@ export class WatchService {
     }
     const { restoring, ...binding } = this.#connected();
     if (binding.generation > 1 && restoring?.length === 0) {
+      await verifyLiveCompatible();
       try {
         await this.#options.custody({ op: 'resume_generation', url: binding.url, generation: binding.generation });
         await this.#write(binding);
@@ -1045,15 +1100,17 @@ export class WatchService {
       this.#clearPendingWriteReconcile();
       await this.#stopReader();
       await this.#options.custody({ op: 'disconnect' });
-      // GK-003: once the old Worker binding is torn down, its pending config writes can never reconcile — retire them
-      // cleanly so a subsequent connect() never strands hits or blocks mutations on the new binding.
-      if (priorBindingId !== undefined) {
-        this.#watchStore.retirePendingWritesForBinding(priorBindingId, this.#reconcileInput());
-      }
+      // GK-003: once custody tears down the binding, retire its pending writes — including all abandoned rows
+      // when disconnecting to recover from a damaged/missing binding record (`priorBindingId === undefined`).
+      this.#watchStore.retirePendingWritesForBinding(priorBindingId, this.#reconcileInput());
       await this.#write(null);
       this.#status = undefined;
       this.#aheadOfRecord = false;
+      this.#templateMismatch = false;
       this.#lastAppliedStatusSeq = ++this.#statusProbeSeq;
+      if (this.#controller && this.#watchStore.hasPendingTurnGroups()) {
+        await this.#controller.recover().catch(error => this.#failed(error));
+      }
       await this.#refreshPresence();
       await this.#port?.offerChanged();
     });
@@ -1112,8 +1169,12 @@ export class WatchService {
         } else if (checked !== 'connected') {
           restoreError = new CloudflareCustodyError('watch_unreachable', 'Could not verify Worker compatibility before restoring watches');
         } else {
-          const failures = await this.#restore();
-          if (failures.length) this.#failed(restoreFailed(failures));
+          try {
+            const failures = await this.#restore();
+            if (failures.length) this.#failed(restoreFailed(failures));
+          } catch (error) {
+            restoreError = error;
+          }
         }
       }
       if (this.#controller) {
@@ -1309,9 +1370,9 @@ export class WatchService {
     const binding = this.#binding;
     if (binding?.state !== 'connected' || binding.bindingId !== snap.bindingId || binding.generation !== snap.generation) return 'failed';
     if (status.bindingId !== snap.bindingId || status.generation !== snap.generation) return 'failed';
-    // R1 & W-001: ignore stale out-of-order status responses older than the latest applied observation or mismatch.
+    // R1, W-001 & GK-001: ignore stale out-of-order status responses older than the latest applied observation or mismatch.
     if (snap.probeSeq < this.#lastAppliedStatusSeq) {
-      return this.#aheadOfRecord || this.#status?.connection === 'upgrade_needed'
+      return this.#aheadOfRecord || this.#templateMismatch || this.#status?.connection === 'upgrade_needed'
         ? 'upgrade_needed'
         : this.#status?.connection === 'connected' ? 'connected' : 'failed';
     }
@@ -1320,10 +1381,14 @@ export class WatchService {
     const wasFacts = this.facts().connection;
     this.#status = { status, connection, readAt: this.#now() };
     this.#aheadOfRecord = false;
+    this.#templateMismatch = connection === 'upgrade_needed';
     this.#lastError = undefined;
     // W-003: watch-inbox.v1 /v1/status is wire-stable across template upgrades, so reconcile matching-generation pending writes on upgrade_needed too.
     if (connection === 'connected' || connection === 'upgrade_needed') {
       this.#reconcilePendingWrites(status, snap);
+    }
+    if (this.#watchStore.hasUnackedCommittedHits(binding.bindingId, binding.generation)) {
+      this.drainPendingHits();
     }
     if (this.connected() !== wasConnected || this.facts().connection !== wasFacts) {
       void this.#port?.offerChanged().catch(error => this.#failed(error));
@@ -1333,8 +1398,9 @@ export class WatchService {
   }
 
   /**
-   * W-001: Fences status failures on the same `(probeSeq, bindingId, generation)` sequence as `#applyStatus`.
-   * Accepted `watch_inbox_generation_mismatch` advances `#lastAppliedStatusSeq`, clears `#status`, and sets `#aheadOfRecord = true`;
+   * W-001 & GK-001: Fences status and dry-run compatibility failures on the same `(probeSeq, bindingId, generation)`
+   * sequence as `#applyStatus`. Accepted `watch_inbox_generation_mismatch` and `watch_upgrade_needed` advance
+   * `#lastAppliedStatusSeq`, clear `#status`, and retain incompatible state until a newer matching probe succeeds;
    * stale failures from older probes or prior bindings/generations are ignored without mutating connection state.
    */
   #applyStatusFailure(error: unknown, snap: PendingWriteSnapshot): StatusRefreshOutcome {
@@ -1342,12 +1408,13 @@ export class WatchService {
     if (binding?.state !== 'connected' || binding.bindingId !== snap.bindingId || binding.generation !== snap.generation) return 'failed';
     if (snap.probeSeq < this.#lastAppliedStatusSeq) return 'failed';
     const code = errorCode(error);
-    if (code === 'watch_inbox_generation_mismatch') {
+    if (code === 'watch_inbox_generation_mismatch' || code === 'watch_upgrade_needed') {
       this.#lastAppliedStatusSeq = snap.probeSeq;
       const wasConnected = this.connected();
       const wasFacts = this.facts().connection;
       this.#status = undefined;
-      this.#aheadOfRecord = true;
+      if (code === 'watch_inbox_generation_mismatch') this.#aheadOfRecord = true;
+      else this.#templateMismatch = true;
       this.#lastError = { code, message: errorText(error), at: this.#now() };
       if (this.connected() !== wasConnected || this.facts().connection !== wasFacts) {
         void this.#port?.offerChanged().catch(err => this.#failed(err));
@@ -1511,6 +1578,12 @@ export class WatchService {
     const reader = this.#reader;
     const controller = this.#controller;
     if (!reader || !controller || binding?.state !== 'connected') return;
+    // GK-004: NEVER ack the remote Worker when a generation/binding mismatch was observed (`#aheadOfRecord`) or before
+    // `/v1/status` has verified this exact `(bindingId, generation)` — sending a gen-1 watermark to a gen-2 Worker would
+    // delete unseen gen-2 hits. Same-generation template-only mismatches (`upgrade_needed` on matching binding+gen) remain eligible.
+    if (this.#aheadOfRecord) return;
+    const verified = this.#status?.status;
+    if (!verified || verified.bindingId !== binding.bindingId || verified.generation !== binding.generation) return;
     if (!this.#watchStore.hasUnackedCommittedHits(binding.bindingId, binding.generation)) return;
     const through = controller.contiguousAckThrough(binding.bindingId, binding.generation);
     if (through > 0) await reader.ackThrough(through);
@@ -1643,8 +1716,9 @@ export class WatchService {
   }
 
   /**
-   * Runs Worker `/v1/dry-run` with a pre-request `(probeSeq, bindingId, generation)` snapshot fence (`GK-002`):
-   * any generation or template compatibility mismatch observed by dry-run immediately updates connection state.
+   * Runs Worker `/v1/dry-run` with a pre-request `(probeSeq, bindingId, generation)` snapshot fence (`GK-001`, `GK-002`):
+   * any generation or template compatibility mismatch observed by dry-run advances `#lastAppliedStatusSeq` and retains
+   * incompatible state until a newer matching observation succeeds.
    */
   async #dryRun(config: WatchConfig) {
     const binding = this.#connected();
@@ -1654,19 +1728,9 @@ export class WatchService {
       return await runner.dryRun(config);
     } catch (error) {
       const code = error instanceof WatchInboxError ? error.code : errorCode(error);
-      if (code === 'watch_inbox_generation_mismatch') {
+      if (code === 'watch_inbox_generation_mismatch' || code === 'watch_upgrade_needed') {
         this.#applyStatusFailure(error, snap);
-      } else if (code === 'watch_upgrade_needed') {
-        const current = this.#binding;
-        if (
-          current?.state === 'connected'
-          && current.bindingId === snap.bindingId
-          && current.generation === snap.generation
-          && snap.probeSeq >= this.#lastAppliedStatusSeq
-        ) {
-          this.#status = undefined;
-        }
-        await this.#refreshStatus();
+        if (code === 'watch_upgrade_needed') await this.#refreshStatus();
       }
       throw error;
     }

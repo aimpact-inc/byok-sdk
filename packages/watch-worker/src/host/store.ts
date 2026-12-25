@@ -510,16 +510,22 @@ export class WatchPluginStore {
   }
 
   /**
-   * Retires all pending config writes bound to a disconnected/abandoned Worker binding and reclassifies any
+   * Retires pending config writes bound to a disconnected/abandoned Worker binding (or all pending writes when
+   * `bindingId` is omitted, e.g. recovering via disconnect from a damaged binding record) and reclassifies any
    * `'awaiting_write'` hits for those watches (`GK-003`).
    */
-  retirePendingWritesForBinding(bindingId: string, input: RecordInboxPageInput): number {
+  retirePendingWritesForBinding(bindingId: string | undefined, input: RecordInboxPageInput): number {
     return this.#tx(() => {
-      const rows = this.#db.prepare(
-        'SELECT watch_id FROM watch_pending_writes WHERE binding_id = ? OR binding_id IS NULL',
-      ).all(bindingId) as unknown as { watch_id: string }[];
+      const rows = (bindingId === undefined
+        ? this.#db.prepare('SELECT watch_id FROM watch_pending_writes').all()
+        : this.#db.prepare('SELECT watch_id FROM watch_pending_writes WHERE binding_id = ? OR binding_id IS NULL').all(bindingId)
+      ) as unknown as { watch_id: string }[];
       if (rows.length === 0) return 0;
-      this.#db.prepare('DELETE FROM watch_pending_writes WHERE binding_id = ? OR binding_id IS NULL').run(bindingId);
+      if (bindingId === undefined) {
+        this.#db.prepare('DELETE FROM watch_pending_writes').run();
+      } else {
+        this.#db.prepare('DELETE FROM watch_pending_writes WHERE binding_id = ? OR binding_id IS NULL').run(bindingId);
+      }
       for (const row of rows) {
         this.#reclassifyAwaitingHits(row.watch_id, input);
       }

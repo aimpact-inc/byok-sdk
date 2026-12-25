@@ -87,16 +87,19 @@ export function createWatchHitController(options: WatchHitControllerOptions): Wa
     const pending = store.pendingTurnGroups();
     let committed = 0;
     const busyWatches = new Set<string>();
+    const deferredWriteScopes = new Set<string>();
     for (const group of pending) {
       if (busyWatches.has(group.watchId)) continue;
+      const writeScopeKey = `${group.bindingId ?? ''}:${group.generation ?? 0}:${group.watchId}`;
+      if (!group.attemptStarted && deferredWriteScopes.has(writeScopeKey)) continue;
       // F5: before the first Host admission attempt, revalidate against current watch_settings & Bot state (ADR-059 D7).
       // If Host admission was already attempted before a crash (`attemptStarted === true`), preserve idempotent replay
       // so an already-created Host Turn is reconciled locally rather than silently abandoned.
       if (!group.attemptStarted) {
         // R2 & GK-003: defer unattempted hits while a config write for this watch on the same (bindingId, generation)
-        // is still awaiting Worker /v1/status reconciliation, keeping them unacked per F1 until reconciled.
+        // is still awaiting Worker /v1/status reconciliation, keeping them unacked per F1 without blocking other bindings/generations.
         if (store.pendingWrite(group.watchId, group.bindingId, group.generation) !== undefined) {
-          busyWatches.add(group.watchId);
+          deferredWriteScopes.add(writeScopeKey);
           continue;
         }
         const watch = store.watch(group.watchId);

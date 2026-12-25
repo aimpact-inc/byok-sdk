@@ -974,4 +974,37 @@ describe('host watch rules & entry boundary isolation', () => {
       store.close();
     }
   });
+
+  it('scopes pending-write deferral by (bindingId, generation, watchId) so an abandoned old-binding group never blocks fresh hits (#502 GK-003)', async () => {
+    const dbPath = tempDbPath();
+    const watchA = newWatchId('gk502-003-scoped');
+    const store = new WatchPluginStore(dbPath);
+    try {
+      store.applyWatchWrite('bot-1', { watchId: watchA, version: 1, config: CONFIG, state: 'active' }, 1);
+      // Old binding has an unattempted pending hit group + a pending pause write scoped to (oldBinding, gen 1).
+      const oldBinding = '1111111111111111';
+      const newBinding = '2222222222222222';
+      store.recordInboxPage(oldBinding, [makeHit(watchA, 1)], { catalog: CATALOG, isBotActive: () => true, now: 10 });
+      store.putPendingWrite({
+        watchId: watchA, botId: 'bot-1', action: 'watch_pause', version: 1, config: CONFIG, targetState: 'paused',
+        bindingId: oldBinding, generation: 1, createdAt: 11,
+      });
+
+      const hostTurns = makeIdempotentHostTurns();
+      const ctrl = createWatchHitController({ store, catalog: CATALOG, host: hostTurns.port() });
+
+      // Fresh hit on newBinding for the SAME watchId MUST NOT be blocked by oldBinding's deferred group!
+      const res = await ctrl.ingestPage(newBinding, [makeHit(watchA, 1)]);
+      expect(res.ackThrough).toBe(1);
+      expect(hostTurns.created).toHaveLength(1);
+      expect(ctrl.contiguousAckThrough(newBinding, 1)).toBe(1);
+      expect(ctrl.contiguousAckThrough(oldBinding, 1)).toBe(0); // Old group remains safely deferred!
+
+      // Retiring with bindingId = undefined clears abandoned pending writes even when binding record was lost/damaged.
+      expect(store.retirePendingWritesForBinding(undefined, { catalog: CATALOG, isBotActive: () => true, now: 20 })).toBe(1);
+      expect(store.pendingWrites()).toEqual([]);
+    } finally {
+      store.close();
+    }
+  });
 });
