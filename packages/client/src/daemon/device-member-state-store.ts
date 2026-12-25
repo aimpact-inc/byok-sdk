@@ -53,16 +53,40 @@ function assertMemberStateFormat(db: DatabaseSync): 'empty' | 'current' {
   ) {
     throw new DeviceMemberCustodyError('the stored device member state database is not in a supported format; re-pair the device');
   }
-  const tables = db.prepare(`SELECT name FROM sqlite_schema WHERE type = 'table' AND ${SQLITE_USER_OBJECT}`).all() as Array<{ name: string }>;
+  const tables = db.prepare(`SELECT name, sql FROM sqlite_schema WHERE type = 'table' AND ${SQLITE_USER_OBJECT}`).all() as Array<{ name: string; sql: string | null }>;
   const others = db.prepare(`SELECT count(*) AS n FROM sqlite_schema WHERE type <> 'table' AND ${SQLITE_USER_OBJECT}`).get() as { n: number };
   if (tables.length !== 1 || tables[0]?.name !== 'member' || Number(others.n) !== 0) {
     throw new DeviceMemberCustodyError('the stored device member state database has an unexpected schema; re-pair the device');
   }
-  const columns = (db.prepare('SELECT name FROM pragma_table_info(?)').all('member') as Array<{ name: string }>)
-    .map((column) => column.name)
-    .sort()
-    .join(',');
-  if (columns !== 'one,record') {
+  const tableSql = tables[0]?.sql ?? '';
+  if (!/CHECK\s*\(\s*one\s*=\s*1\s*\)/iu.test(tableSql) || !/\bSTRICT\s*$/iu.test(tableSql.trim())) {
+    throw new DeviceMemberCustodyError('the stored device member state database has an unexpected schema; re-pair the device');
+  }
+  const columns = db.prepare('SELECT name, type, "notnull", pk FROM pragma_table_info(?)').all('member') as Array<{
+    name: string;
+    type: string;
+    notnull: number;
+    pk: number;
+  }>;
+  const byName = new Map(columns.map((column) => [column.name, column]));
+  const oneCol = byName.get('one');
+  const recordCol = byName.get('record');
+  if (
+    columns.length !== 2 ||
+    oneCol?.type.toUpperCase() !== 'INTEGER' ||
+    Number(oneCol.notnull) !== 1 ||
+    Number(oneCol.pk) !== 1 ||
+    recordCol?.type.toUpperCase() !== 'TEXT' ||
+    Number(recordCol.notnull) !== 1 ||
+    Number(recordCol.pk) !== 0
+  ) {
+    throw new DeviceMemberCustodyError('the stored device member state database has an unexpected schema; re-pair the device');
+  }
+  const cardinality = db.prepare('SELECT count(*) AS total, count(CASE WHEN one = 1 THEN 1 END) AS valid FROM member').get() as {
+    total: number;
+    valid: number;
+  };
+  if (Number(cardinality.total) > 1 || Number(cardinality.total) !== Number(cardinality.valid)) {
     throw new DeviceMemberCustodyError('the stored device member state database has an unexpected schema; re-pair the device');
   }
   return 'current';
@@ -123,7 +147,9 @@ export class SqliteDeviceMemberStateStore implements DeviceMemberStateStore {
     try {
       const hasPendingJournal = existsSync(`${this.dbPath}-wal`) || existsSync(`${this.dbPath}-journal`);
       if (!hasPendingJournal) {
-        return readSqliteFileUnchanged(this.dbPath, readStoredRecord);
+        const record = readSqliteFileUnchanged(this.dbPath, readStoredRecord);
+        secureJournalFilePermissions(this.dbPath);
+        return record;
       }
       this.assertExistingFormatReadOnly('read');
       return this.withWritableDb('read', (db) => readStoredRecord(db));

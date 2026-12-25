@@ -120,14 +120,13 @@ export class ScratchRoot {
     if (stat === undefined) return;
     await privateDirectory(execDir, { ownedLeaf: true });
     for (const entry of await fs.readdir(execDir, { withFileTypes: true })) {
-      const entryPath = path.join(execDir, entry.name);
       if (entry.isSymbolicLink()) {
         throw new ScratchRootPathError(`(${this.root}) contains a non-directory or symbolic link`);
       }
-      if (entry.isDirectory()) {
-        if (this.live.has(entry.name)) continue;
-        if (await heldLogin(entryPath) !== undefined) continue;
-      }
+      if (!entry.isDirectory() || !EXECUTION_SCRATCH_TOKEN.test(entry.name)) continue;
+      if (this.live.has(entry.name)) continue;
+      const entryPath = path.join(execDir, entry.name);
+      if (await heldLogin(entryPath) !== undefined) continue;
       await fs.rm(entryPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
   }

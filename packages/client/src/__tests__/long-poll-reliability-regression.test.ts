@@ -581,4 +581,132 @@ describe('long-poll reliability regressions (#135, #136, #137)', () => {
     expect(durableCursor).toBe(2);
     vi.unstubAllGlobals();
   });
+
+  it('T47-01: retries a transiently failed post-withdrawal prefix cursor save on subsequent empty go-back pages without re-running processed handlers', async () => {
+    const auth = await seededAuth();
+    const mail = new Map<number, unknown>([
+      [1, {
+        v: PROTOCOL_VERSION,
+        id: '10000000-0000-4000-8000-000000000481',
+        ts: new Date().toISOString(),
+        type: 'control.future_command',
+        seq: 1,
+        payload: {},
+      }],
+      [2, offer('processed-before-save-fluke', 2)],
+    ]);
+    let durableCursor: number | undefined = 0;
+    let failFirstSaveOf2 = true;
+    const saveAttempts: number[] = [];
+    const cursorStore = {
+      load: async () => durableCursor,
+      save: async (_serverUrl: string, _deviceId: string, seq: number) => {
+        saveAttempts.push(seq);
+        if (seq === 2 && failFirstSaveOf2) {
+          failFirstSaveOf2 = false;
+          throw new Error('transient EIO on post-withdrawal cursor save');
+        }
+        durableCursor = seq;
+      },
+    } as unknown as CursorStore;
+
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const nativeFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname === '/byok/messages') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { messages?: Array<{ id: string }> };
+        const outcomes = (body.messages ?? []).map((message) => ({ id: message.id, outcome: 'accepted' as const }));
+        return Response.json({ accepted: outcomes.length, outcomes, ingress: TEST_ACTIVITY_INGRESS });
+      }
+      if (url.pathname === '/byok/events') {
+        const cursor = Number(url.searchParams.get('cursor') ?? '0');
+        const afterSeq = Number(url.searchParams.get('afterSeq') ?? String(cursor));
+        const ordered = [...mail.entries()]
+          .filter(([seq]) => seq > afterSeq)
+          .sort(([a], [b]) => a - b);
+        if (ordered.length === 0) {
+          return Response.json({ events: [], cursor: afterSeq, ingress: TEST_ACTIVITY_INGRESS });
+        }
+        return Response.json({
+          events: ordered.map(([, value]) => value),
+          cursor: ordered[ordered.length - 1]![0],
+          ingress: TEST_ACTIVITY_INGRESS,
+        });
+      }
+      return nativeFetch(input, init);
+    }) as typeof fetch);
+
+    const received: number[] = [];
+    const manager = new ConnectionManager({
+      serverUrl: 'http://example.invalid',
+      deviceId: 'dev-withdraw-save-retry',
+      productId: 'prod-test',
+      capabilities: [],
+      harnesses: [],
+      auth,
+      cursorStore,
+      longPollRetryDelayMs: 25,
+      longPollIdleDelayMs: 10,
+      onEnvelope: async (envelope) => {
+        if (typeof envelope.seq === 'number') received.push(envelope.seq);
+      },
+    });
+    connection = manager;
+    await manager.start();
+
+    await vi.waitFor(() => expect(received).toEqual([2]));
+    expect(durableCursor).toBe(0);
+
+    // Host withdraws both seq 1 and seq 2; first save(2) rejects, next empty go-back retries and commits 2.
+    mail.clear();
+    await vi.waitFor(() => expect(durableCursor).toBe(2), { timeout: 3000 });
+    expect(saveAttempts).toEqual([2, 2]);
+    expect(received).toEqual([2]);
+    vi.unstubAllGlobals();
+  });
+
+  it('T47-02: backs off exponentially on full read-ahead window even when isStalled() is false and resets once ACK advances', async () => {
+    const auth = await seededAuth();
+    let cursor = 0;
+    const windowAttempts: number[] = [];
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: string | URL | Request) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const afterSeq = Number(url.searchParams.get('afterSeq') ?? url.searchParams.get('cursor') ?? '0');
+      const targetSeq = cursor + 4096;
+      if (afterSeq < targetSeq) {
+        return Response.json({
+          events: [offer(`window-fill-${targetSeq}`, targetSeq)],
+          cursor: targetSeq,
+          ingress: TEST_ACTIVITY_INGRESS,
+        });
+      }
+      return Response.json({ events: [], cursor: afterSeq, ingress: TEST_ACTIVITY_INGRESS });
+    }));
+
+    const client = new LongPollClient({
+      serverUrl: 'http://example.invalid',
+      auth,
+      getCursor: () => cursor,
+      isStalled: () => false,
+      onEnvelope: () => true,
+      retryDelayMs: 5,
+      idleDelayMs: 5,
+      retryDelayForAttempt: (attempt) => {
+        windowAttempts.push(attempt);
+        if (windowAttempts.length === 3) cursor = 4096;
+        return 1;
+      },
+    });
+    client.start();
+    try {
+      await vi.waitFor(() => expect(windowAttempts.length).toBeGreaterThanOrEqual(4), { timeout: 3000 });
+      expect(windowAttempts.slice(0, 4)).toEqual([0, 1, 2, 0]);
+    } finally {
+      client.stop();
+      vi.unstubAllGlobals();
+    }
+  });
 });

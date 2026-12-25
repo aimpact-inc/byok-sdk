@@ -191,6 +191,46 @@ it('refuses a second daemon sharing an explicit external storage.scratchRoot whi
  expect(await exists(path.join(sharedScratch,'exec','1'))).toBe(false);
  await daemonB.stop();
 });
+it('enforces exclusive scratch ownership in both startup orders between a default <storeDir>/tmp root and an explicit storage.scratchRoot (T37-01)',async()=>{
+ const server=await TestServer.start();cleanups.push(()=>server.close());
+ const storeA=testScratchRoot(),storeB=testScratchRoot();
+ const defaultScratchA=path.join(storeA,'tmp');
+ const configA={productId:'scratch-order-a',productName:'Order A',localAgentRelease:{version:'0.0.0-test'},serverUrl:server.url,storeDir:storeA};
+ const configB={productId:'scratch-order-b',productName:'Order B',localAgentRelease:{version:'0.0.0-test'},serverUrl:server.url,storeDir:storeB,storage:{scratchRoot:defaultScratchA}};
+ const daemonA=createDaemonWithAdapters(configA,[new StubRuntimeAdapter('pi')]);
+ const daemonB=createDaemonWithAdapters(configB,[new StubRuntimeAdapter('pi')]);
+ cleanups.push(()=>daemonA.stop().catch(()=>undefined),()=>daemonB.stop().catch(()=>undefined));
+ await daemonA.pair('code-order-a');await daemonB.pair('code-order-b');
+
+ // Order 1: default-scratch daemon A starts first; explicit daemon B pointing at A's tmp fails closed.
+ await daemonA.start();
+ const liveA=path.join(defaultScratchA,'exec','1','sdk');
+ await fs.mkdir(liveA,{recursive:true});await fs.writeFile(path.join(liveA,'a.json'),'live-a');
+ await expect(daemonB.start()).rejects.toMatchObject({name:'DaemonHaltError',reason:'store_owned'});
+ expect(await fs.readFile(path.join(liveA,'a.json'),'utf8')).toBe('live-a');
+ await daemonA.stop();
+
+ // Order 2: explicit daemon B starts first; default-scratch daemon A fails closed without wiping B's live execution.
+ await daemonB.start();
+ const liveB=path.join(defaultScratchA,'exec','1','sdk');
+ await fs.mkdir(liveB,{recursive:true});await fs.writeFile(path.join(liveB,'b.json'),'live-b');
+ await expect(daemonA.start()).rejects.toMatchObject({name:'DaemonHaltError',reason:'store_owned'});
+ expect(await fs.readFile(path.join(liveB,'b.json'),'utf8')).toBe('live-b');
+ await daemonB.stop();
+});
+it('ScratchRoot.open() removes only numeric SDK execution directories and preserves unrecognized files and folders under exec/ (T37-02)',async()=>{
+ const root=testScratchRoot(),execDir=path.join(root,'exec');
+ await fs.mkdir(path.join(execDir,'1','sdk'),{recursive:true});
+ await fs.writeFile(path.join(execDir,'1','sdk','stale.json'),'stale');
+ await fs.writeFile(path.join(execDir,'notes.txt'),'keep-note');
+ await fs.mkdir(path.join(execDir,'archives'),{recursive:true});
+ await fs.writeFile(path.join(execDir,'archives','keep.txt'),'keep-archive');
+ const scratch=new ScratchRoot(root);
+ await scratch.open();
+ expect(await exists(path.join(execDir,'1'))).toBe(false);
+ expect(await fs.readFile(path.join(execDir,'notes.txt'),'utf8')).toBe('keep-note');
+ expect(await fs.readFile(path.join(execDir,'archives','keep.txt'),'utf8')).toBe('keep-archive');
+});
 it('default journal retention discovers old confirmed rows and protects unconfirmed and recovery-marked closure',async()=>{
  const store=testScratchRoot(),journal=new SqliteLocalTaskJournal({storeDir:store});cleanups.push(()=>journal.close());
  await terminal(journal,'expired','confirmed');await terminal(journal,'pending','pending');await terminal(journal,'marked','confirmed');await journal.markRecovered('marked',{disposition:'interrupted'});

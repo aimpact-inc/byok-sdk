@@ -329,6 +329,40 @@ describe('SqliteDeviceMemberStateStore (T52)', () => {
       expect(await fs.readFile(dbPath)).toEqual(before);
     }
   });
+
+  it('fails closed on a non-singleton member schema or multi-row member table without mutating it (T52-01)', async () => {
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite')!;
+    const storeDir = testScratchRoot();
+    const dbPath = path.join(storeDir, MEMBER_STATE_DB_FILENAME);
+    const db = new DatabaseSync(dbPath);
+    db.exec('PRAGMA application_id = 1652125541; PRAGMA user_version = 1;');
+    db.exec('CREATE TABLE member (one, record);');
+    db.exec("INSERT INTO member (one, record) VALUES (1, '{\"a\":1}'), (2, '{\"a\":2}');");
+    db.close();
+    const before = await fs.readFile(dbPath);
+    const store = new SqliteDeviceMemberStateStore({ storeDir });
+    await expect(store.read()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
+    await expect(store.save('{}')).rejects.toBeInstanceOf(DeviceMemberCustodyError);
+    await expect(store.delete()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
+    expect(await fs.readFile(dbPath)).toEqual(before);
+  });
+
+  it.skipIf(process.platform === 'win32')('hardens permissions to 0600 on validated journal-free read while leaving foreign files untouched (T52-02)', async () => {
+    const storeDir = testScratchRoot();
+    const store = new SqliteDeviceMemberStateStore({ storeDir });
+    await store.save('{"v":1,"ok":true}');
+    await fs.chmod(store.dbPath, 0o644);
+    expect((await fs.lstat(store.dbPath)).mode & 0o777).toBe(0o644);
+    expect(await store.read()).toBe('{"v":1,"ok":true}');
+    expect((await fs.lstat(store.dbPath)).mode & 0o777).toBe(0o600);
+
+    const foreignDir = testScratchRoot();
+    const foreignPath = path.join(foreignDir, MEMBER_STATE_DB_FILENAME);
+    await fs.writeFile(foreignPath, 'foreign-file', { mode: 0o644 });
+    await fs.chmod(foreignPath, 0o644);
+    await expect(new SqliteDeviceMemberStateStore({ storeDir: foreignDir }).read()).rejects.toBeInstanceOf(DeviceMemberCustodyError);
+    expect((await fs.lstat(foreignPath)).mode & 0o777).toBe(0o644);
+  });
 });
 
 describe('DeviceMemberRecords', () => {

@@ -99,9 +99,10 @@ is `'store'`); if `<storeDir>/tmp` exceeds the platform socket budget,
 construction fails closed instead of falling back to a second root.
 `resolveHostLayout` and `config check` report the result. An explicit
 `storage.scratchRoot` moves exec scratch to one short private root with no
-symbolic-link ancestors; daemon temps remain in the store. An explicit
-external root acquires its own exclusive daemon owner lease before startup
-cleanup so two stores cannot share or wipe one another's live executions. A
+symbolic-link ancestors; daemon temps remain in the store. Every daemon
+acquires an exclusive daemon owner lease on its canonical scratch root before
+startup cleanup so two stores cannot share or wipe one another's live
+executions in either startup order. A
 root owned by another user is refused before permission changes. Each
 retention class records its root, SDK/Host owner, store/home/replica scope and
 bound (see [Retention bounds](#retention-bounds)). The registry serves GC, pressure, status and support readback.

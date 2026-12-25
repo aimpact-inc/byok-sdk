@@ -445,6 +445,8 @@ export class LongPollClient {
     let retryAttempt = 0;
     let goBackAttempt = 0;
     let goBackAt: number | undefined;
+    let windowFullAttempt = 0;
+    let windowFullAck: number | undefined;
     let readCursor: number | undefined;
     let warnedWindowAt: number | undefined;
     while (this.running && !signal.aborted) {
@@ -464,6 +466,10 @@ export class LongPollClient {
         const url = new URL(BYOK_EVENTS_PATH, base);
         const cursor = this.opts.getCursor();
         const ack = cursor ?? 0;
+        if (windowFullAck !== undefined && ack > windowFullAck) {
+          windowFullAttempt = 0;
+          windowFullAck = undefined;
+        }
         // One bounded forward sweep, then replay the durable gap. Retained
         // processing state is bounded by this seq window plus one server page.
         if (readCursor !== undefined && readCursor - ack >= MAILBOX_READ_AHEAD_MAX_SEQS) {
@@ -471,8 +477,9 @@ export class LongPollClient {
             warnedWindowAt = ack;
             console.warn('[byok/client] mailbox read-ahead window full; acknowledgement is stalled');
           }
+          windowFullAck = ack;
           const baseMs = this.opts.retryDelayMs ?? 2000;
-          await abortableSleep(this.opts.retryDelayForAttempt?.(goBackAttempt++, baseMs) ?? baseMs, signal);
+          await abortableSleep(this.opts.retryDelayForAttempt?.(windowFullAttempt++, baseMs) ?? baseMs, signal);
           readCursor = ack;
           goBackAt = undefined;
           continue;
@@ -565,6 +572,16 @@ export class LongPollClient {
         });
 
         const stalled = Boolean(this.opts.isStalled?.() || hadValidationFailureThisBatch);
+        const currentAck = this.opts.getCursor() ?? 0;
+        if (
+          windowFullAck !== undefined && (
+            currentAck > windowFullAck ||
+            (parsed.events.length === 0 && readCursor - currentAck < MAILBOX_READ_AHEAD_MAX_SEQS)
+          )
+        ) {
+          windowFullAttempt = 0;
+          windowFullAck = undefined;
+        }
         if (parsed.events.length === 0) {
           retryAttempt = 0;
           this.opts.onOperationalOutcome?.('success');

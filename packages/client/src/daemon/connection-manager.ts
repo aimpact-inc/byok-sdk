@@ -1032,6 +1032,13 @@ export class ConnectionManager {
     this.stalledAtSeq = earliest;
   }
 
+  /**
+   * Set when a Host withdrawal unblocked processed followers but the durable
+   * cursor commit failed transiently, so the next go-back observation retries
+   * flushing the prefix without re-running already-processed handlers.
+   */
+  private pendingWithdrawalCommit = false;
+
   private enqueueCursorPrefixCommit(): Promise<void> {
     const completion = this.completionTail.catch(() => undefined).then(async () => {
       let firstUnresolved = Infinity;
@@ -1039,6 +1046,7 @@ export class ConnectionManager {
       let prefix = this.cursor ?? 0;
       for (const value of this.processedSeqs) if (value < firstUnresolved) prefix = Math.max(prefix, value);
       if (prefix > (this.cursor ?? 0)) await this.advanceCursor(prefix);
+      this.pendingWithdrawalCommit = false;
       for (const value of this.processedSeqs) {
         if (value <= (this.cursor ?? 0)) {
           this.processedSeqs.delete(value);
@@ -1087,17 +1095,23 @@ export class ConnectionManager {
         releasedAny = true;
       }
     }
-    if (!releasedAny) return;
+    const shouldRetryWithdrawalCommit =
+      this.pendingWithdrawalCommit && observation.afterSeq <= (this.cursor ?? 0);
+    if (!releasedAny && !shouldRetryWithdrawalCommit) return;
+    if (shouldRetryWithdrawalCommit) this.pendingWithdrawalCommit = false;
     this.recomputeStalledAtSeq();
     const commit = this.enqueueCursorPrefixCommit().catch((err) => {
-      if (this.processedSeqs.size > 0 && this.heldSeqs.size === 0) {
-        let earliestProcessed: number | undefined;
-        for (const seq of this.processedSeqs) {
-          if (earliestProcessed === undefined || seq < earliestProcessed) earliestProcessed = seq;
-        }
-        if (earliestProcessed !== undefined) {
-          this.heldSeqs.add(earliestProcessed);
-          this.recomputeStalledAtSeq();
+      if (this.processedSeqs.size > 0) {
+        this.pendingWithdrawalCommit = true;
+        if (this.heldSeqs.size === 0) {
+          let earliestProcessed: number | undefined;
+          for (const seq of this.processedSeqs) {
+            if (earliestProcessed === undefined || seq < earliestProcessed) earliestProcessed = seq;
+          }
+          if (earliestProcessed !== undefined) {
+            this.heldSeqs.add(earliestProcessed);
+            this.recomputeStalledAtSeq();
+          }
         }
       }
       console.error('[byok/client] failed to advance cursor after withdrawn mailbox message:', err);

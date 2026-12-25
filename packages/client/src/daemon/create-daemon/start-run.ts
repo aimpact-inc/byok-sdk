@@ -69,17 +69,15 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       `[byok/client] previous daemon run left owned runtime process groups: recorded=${reconciliation.recorded} found=${reconciliation.found} terminated=${reconciliation.terminated} survived=${reconciliation.survived} liveWriter=${reconciliation.liveWriter}`,
     );
   }
-  // Validate the scratch root before acquiring any external lease or sweeping.
-  // Default `<storeDir>/tmp` (and any root inside `storeDir`) is already
-  // exclusive under `daemonOwnerLease`; an explicit external `scratchRoot`
-  // acquires its own cross-process lease so two stores cannot wipe each
-  // other's live executions.
+  // Validate and exclusively lock the canonical scratch root before sweeping
+  // leftover executions. Acquiring a daemon lease on every non-storeDir
+  // scratch root (both default `<storeDir>/tmp` and explicit external roots)
+  // ensures two stores cannot contend on the same scratch root in either
+  // startup order.
   await privateDirectory(scratchRoot.root, { ownedLeaf: true });
   const canonicalStoreDir = realpathSync.native(storeDir);
   const canonicalScratchRoot = realpathSync.native(scratchRoot.root);
-  const relScratch = path.relative(canonicalStoreDir, canonicalScratchRoot);
-  const scratchInsideStore = relScratch === '' || (!relScratch.startsWith('..') && !path.isAbsolute(relScratch));
-  if (!scratchInsideStore && daemonState.scratchOwnerLease === undefined) {
+  if (canonicalScratchRoot !== canonicalStoreDir && daemonState.scratchOwnerLease === undefined) {
     try {
       daemonState.scratchOwnerLease = await acquireDaemonOwner(canonicalScratchRoot, 'daemon');
     } catch (err) {
