@@ -36,7 +36,7 @@ it.skipIf(process.platform === 'win32').each([
   execFileSync('bun', ['build', fileURLToPath(new URL('./fixtures/result-reply-kill-daemon.ts', import.meta.url)), journalWorkerBunDefine(), '--target=node', '--outfile', bundle], { stdio: 'pipe' });
   const consumed: string[] = [];
   const terminalPresentAtConsumption: boolean[] = [];
-  server = await startRealServer({ productId: 'result-reply-kill', storage: { kind: 'memory' }, longPollHoldMs: 30,
+  server = await startRealServer({ productId: 'result-reply-kill', storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 30,
     agentMessage: { consume: async ({ payload }) => {
       terminalPresentAtConsumption.push((await server!.byok.tasks.deviceTerminal('reply-accepted-then-killed')) !== undefined);
       consumed.push(payload.body);

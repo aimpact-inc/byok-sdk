@@ -59,7 +59,7 @@ describe('reference-server Agent egress contract', () => {
     capabilities: string[],
     opts: Pick<CreateByokServerOptions, 'agentMessage'> = {},
   ): Promise<{ byok: ByokServer; daemon: FakeLongPollDaemon }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS, ...opts });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: SHORT_HOLD_MS, ...opts });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;

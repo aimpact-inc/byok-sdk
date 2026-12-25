@@ -38,7 +38,7 @@ describe('authenticated enrollment tenant projection (reference server)', () => 
   });
 
   async function start(productId: string): Promise<{ byok: ByokServer; baseUrl: string }> {
-    const byok = createByokServer({ productId });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId });
     const started = await startServer(byok);
     servers.push(started.server);
     instances.push(byok);

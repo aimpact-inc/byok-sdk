@@ -15,7 +15,7 @@ import { ConnectionManager } from '../daemon/connection-manager';
 import { CursorStore } from '../daemon/cursor-store';
 import { recordingToolSurface } from './fixtures/prepared-tool-surface';
 import type { CompilePreparedInputRequest, CompiledPreparedInput, InputPreparationCompiler } from '../adapters/pi/input-preparation';
-import { createHarness, TENANT_A } from '../../../cloud/src/__tests__/support/harness';
+import { createHarness, TENANT_A } from '../../../server/src/__tests__/cloud/support/harness';
 import { inputPreparationRequestKey, inputPreparationCompletionKey } from '../../../cloud/src/input-preparations';
 
 // Real service/filesystem, completion HTTP client, authenticated cloud handlers,

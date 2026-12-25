@@ -3,13 +3,11 @@ import type { Server as HttpServer } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createHmacTokenSigner,
-  createInMemoryCloudStores, createInMemoryBlobBytes,
   createByokCloud,
-  createWebCrypto,
   fullCapabilityDeclaration,
   type ByokCloud,
 } from '@byok-sdk/cloud';
-import { createInMemoryCoreStores, tenantId, type Clock, type MailboxStore } from '@byok-sdk/core';
+import { tenantId, type Clock, type MailboxStore } from '@byok-sdk/core';
 import { createEnvelope } from '@byok-sdk/protocol';
 import { createByokServer, type ByokServer, type TaskHandle } from '../index';
 import { TaskEventRelay } from '../relay';
@@ -26,6 +24,7 @@ import {
   TEST_AGENT_REF,
   TEST_CLAIMED_EXECUTOR,
 } from './test-support';
+import { createSqliteByokCloud } from './cloud/support/sqlite-cloud';
 
 const PRODUCT_ID = 'server-reliability';
 const TENANT = tenantId('server-reliability');
@@ -36,9 +35,7 @@ function fixedClock(): Clock {
 
 async function cloudWithFirstMailboxAppendFailure() {
   const clock = fixedClock();
-  const crypto = createWebCrypto();
-  const objectBytes = createInMemoryBlobBytes(clock, crypto);
-  const base = createInMemoryCoreStores({ clock, objectBytes }).stores;
+  const { core: base, stores, blobContentProxy, proofReceiptRetention, crypto } = createSqliteByokCloud({ clock });
   // A limited append is admitted against the tenant entitlement (#411).
   void base.quota.writeEntitlement(TENANT, {
     version: 1n,
@@ -48,13 +45,12 @@ async function cloudWithFirstMailboxAppendFailure() {
     mailboxLimitBytes: 100_000_000n,
     retentionPolicyId: 'test',
   });
-  const composition = createInMemoryCloudStores(clock, crypto, base.objects, base.mailbox, base.presence, objectBytes);
-  await composition.stores.devices.register(TENANT, {
+  await stores.devices.register(TENANT, {
     productId: PRODUCT_ID, deviceId: 'device-a', deviceName: 'mailbox-retry-fixture',
     devicePublicKey: 'fixture-key', proofKeyId: 'fixture-proof', proofKeyEpoch: 1,
     expectedDeviceDigest: null,
   });
-  await composition.stores.devices.recordCapabilities(TENANT, { deviceId: 'device-a', capabilities: ['agent-home-contract'] });
+  await stores.devices.recordCapabilities(TENANT, { deviceId: 'device-a', capabilities: ['agent-home-contract'] });
   let fail = true;
   const mailbox: MailboxStore = {
     append: async (tenant, input) => {
@@ -77,11 +73,11 @@ async function cloudWithFirstMailboxAppendFailure() {
   };
   return {
     cloud: createByokCloud({
-      proofReceiptRetention: { authority: composition.proofReceiptAuthority },
-        mailboxWake: createInProcessMailboxWake(),
+      proofReceiptRetention,
+      mailboxWake: createInProcessMailboxWake(),
       core: { ...base, mailbox },
-      cloud: composition.stores,
-      blobContentProxy: composition.blobContentProxy,
+      cloud: stores,
+      blobContentProxy,
       crypto,
       clock,
       tokenSigner: createHmacTokenSigner(new Uint8Array(32), clock),
@@ -103,7 +99,7 @@ describe('issues #141-#144 server reliability regressions', () => {
   });
 
   async function start(): Promise<{ byok: ByokServer; daemon: FakeLongPollDaemon }> {
-    const instance = createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 30 });
+    const instance = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 30 });
     byok = instance;
     const started = await startServer(instance);
     server = started.server;

@@ -405,7 +405,7 @@ decline for such a task must take a closed sealed-code form (§2.5). Its
 
 That the server and hosted cloud actually refuse an undeclared receiver is
 tested at the senders (for example
-`packages/cloud/src/__tests__/wire-additions-admission.test.ts`).
+`packages/server/src/__tests__/cloud/wire-additions-admission.test.ts`).
 
 **v2 HTTP release evidence (retired).** The 0.25.0, 0.26.0 and 0.26.1 v2
 ledger entries are frozen envelope-only history; they never gain HTTP hashes.

@@ -52,6 +52,7 @@ describe('M4 Phase 4: rate-limit episode recovery', () => {
     // recovery below is driven by a real (bounded) admission poll rather than
     // a fixed sleep.
     const instance = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: PRODUCT_ID,
       longPollHoldMs: SHORT_HOLD_MS,
       rateLimit: { messagesPerSecond: 1, burst: 3 },

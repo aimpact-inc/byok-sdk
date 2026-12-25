@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { tenantId, type Clock } from '@byok-sdk/core';
 import { createEnvelope } from '@byok-sdk/protocol';
 import { PI_EXECUTOR } from './fixtures';
-import { createInMemoryByokCloud, handleInboundEnvelope, tenantStoresFor, DEFAULT_ACTIVITY_TTL_MS,
+import { createConformanceHost, type ConformanceHostOptions } from './host';
+import { handleInboundEnvelope, tenantStoresFor, DEFAULT_ACTIVITY_TTL_MS,
   type AgentMessageDraftStore, type AgentMessageDraftApplyInput } from '@byok-sdk/cloud';
 
 export interface AgentMessageDraftCompositionHandle {
   readonly store: AgentMessageDraftStore;
+  /** The rest of the composition that `store` belongs to. */
+  host(): ConformanceHostOptions | Promise<ConformanceHostOptions>;
   readonly clock: Clock;
   advanceTime(ms: number): void;
   dispose?(): void | Promise<void>;
@@ -107,9 +110,8 @@ export function runAgentMessageDraftConformance(name: string, factory: AgentMess
     });
     for (const type of ['task.complete', 'task.fail', 'task.cancelled', 'task.decline'] as const) {
       check(`deletes on inbound ${type} and rejects a wrong identity`, async h => {
-        const base = createInMemoryByokCloud({ clock: h.clock });
-        const stores = { ...base.stores, agentMessageDraft: h.store };
-        const bound = tenantStoresFor({ kind: 'control-plane', tenantId: tenant, operatorId: 'draft-test' }, { core: base.core, cloud: stores, mailboxWake: base.mailboxWake });
+        const { core, cloud: stores, mailboxWake } = createConformanceHost(await h.host());
+        const bound = tenantStoresFor({ kind: 'control-plane', tenantId: tenant, operatorId: 'draft-test' }, { core, cloud: stores, mailboxWake });
         await stores.tasks.reserveAgentOffer(tenant, { taskId, deviceId, agentRef });
         await stores.receipts.record(tenant, { key: `agent-message-offer:${deviceId}:${taskId}`, body: JSON.stringify({ agentRef,
           requirement: { mode: 'required', contract: 'draft.v1', contentType: 'text/plain', maxBytes: 16 }, context: { destinationBinding: 'chat' } }) });

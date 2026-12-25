@@ -115,6 +115,7 @@ describe('S1: tenant/product isolation at pairing, token, and hello (I2/I5/I9)',
 
   async function startWith(opts: { productId?: string; tokenSigner?: ByokServerFixtureSigner } = {}) {
     byok = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: opts.productId ?? PRODUCT_ID,
       longPollHoldMs: SHORT_HOLD_MS,
       tokenSigner: opts.tokenSigner,
@@ -257,7 +258,7 @@ describe('S1: tenant/product isolation at pairing, token, and hello (I2/I5/I9)',
   // instance config.
   // -----------------------------------------------------------------------
 
-  // Foreign-product bearer isolation is covered by packages/cloud/src/__tests__/bearer-instance-product.test.ts.
+  // Foreign-product bearer isolation is covered by packages/server/src/__tests__/cloud/bearer-instance-product.test.ts.
 
   it('accepts a hello whose productId matches the device row', async () => {
     const started = await startWith();

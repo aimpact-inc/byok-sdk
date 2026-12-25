@@ -17,7 +17,7 @@ describe('sealed fields on the server dispatch lanes (#654)', () => {
     ['sealing', { sealing: SEALING }],
     ['sealed', { sealed: SEALED }],
   ])('dispatch refuses %s before the device read', async (_label, extra) => {
-    const byok = createByokServer({ productId: 'acme' });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'acme' });
     try {
       await expect(byok.dispatch({ instruction: 'do the thing', deviceId: 'dev_ghost', ...extra } as never))
         .rejects.toMatchObject({ code: 'coordination_input_invalid' });
@@ -35,7 +35,7 @@ describe('sealed fields on the server dispatch lanes (#654)', () => {
     ...hidden('sealing', SEALING, { instruction: 'do the thing', deviceId: 'dev_ghost' }),
     ...hidden('sealed', SEALED, { instruction: 'do the thing', deviceId: 'dev_ghost', taskId: 'sealed-hidden' }),
   ])('dispatch refuses a hidden key: %s', async (_label, input) => {
-    const byok = createByokServer({ productId: 'acme' });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'acme' });
     try {
       await expect(byok.dispatch(input as never)).rejects.toMatchObject({ code: 'coordination_input_invalid' });
       expect((await byok.tasks.list()).tasks).toEqual([]);
@@ -45,7 +45,7 @@ describe('sealed fields on the server dispatch lanes (#654)', () => {
   it.each(hidden('sealing', SEALING, {
     instruction: 'do the thing', target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'device-default' } }, agentRef: AGENT_REF, terminalProjection: { mode: 'none' },
   }))('executions.submit refuses a hidden payload key: %s', async (_label, payload) => {
-    const byok = createByokServer({ productId: 'acme' });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'acme' });
     try {
       await expect(byok.executions.submit({ taskId: 'sealed-hidden', deviceId: 'dev_ghost', payload } as never))
         .rejects.toMatchObject({ code: 'coordination_input_invalid' });
@@ -57,7 +57,7 @@ describe('sealed fields on the server dispatch lanes (#654)', () => {
     ['sealing', { sealing: SEALING }],
     ['sealed', { sealed: SEALED }],
   ])('executions.submit refuses %s before the device read', async (_label, extra) => {
-    const byok = createByokServer({ productId: 'acme' });
+    const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'acme' });
     try {
       await expect(byok.executions.submit({
         taskId: 'sealed-refusal',

@@ -19,8 +19,6 @@ export type { CoreCompositionFactory, CoreCompositionHandle } from './core/index
 export {
   ackAndCollectMailbox,
   conformanceMailbox,
-  mailboxAppendHold,
-  mailboxExpiryFaults,
   CLOUD_CONFORMANCE_PORTS,
   runCloudConformance,
   withCloudComposition,
@@ -58,6 +56,7 @@ export { runCoreRetentionConformance } from './core/retention';
 
 export { runCloudRetentionConformance } from './cloud/retention';
 
+export type { ConformanceHostOptions } from './cloud/host';
 export { runAgentMessageDraftConformance } from './cloud/agent-message-draft';
 export type { AgentMessageDraftCompositionHandle, AgentMessageDraftCompositionFactory } from './cloud/agent-message-draft';
 

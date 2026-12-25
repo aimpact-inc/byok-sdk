@@ -32,7 +32,7 @@ async function send(envelope: Parameters<FakeLongPollDaemon['send']>[0]) {
 beforeEach(async () => {
   disposition = 'accepted';
   abort = new AbortController();
-  instance = createByokServer({ productId: 'draft-tests', storage: { kind: 'memory' }, longPollHoldMs: 20,
+  instance = createByokServer({ productId: 'draft-tests', storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 20,
     tokenSigner: createHmacTokenSigner(randomBytes(32), { now: () => new Date() }),
     agentMessage: { consume: async () => ({ outcome: disposition }) } });
   http = await startServer(instance);

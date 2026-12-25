@@ -9,7 +9,7 @@
  * then grows without limit under a chatty device.
  *
  * `DEDUP_RING_CAPACITY` is imported rather than restated because the bound is
- * the contract, not an in-memory detail — a durable composition reclaims to the
+ * the contract, not a detail of one store — a durable composition reclaims to the
  * same depth, and eviction is oldest-first so the ids most likely to be
  * redelivered are the ones still remembered.
  */

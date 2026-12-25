@@ -19,7 +19,6 @@ import { DEFAULT_AGENT_EGRESS_POLICY } from '../../daemon/agent-egress-policy';
 import { freshTestAgentRef } from './test-agent';
 import {
   AgentExecutionInputSchema,
-  createInMemoryByokCloud,
   fullCapabilityDeclaration,
   tenantId,
   type ByokCloud,
@@ -29,9 +28,10 @@ import {
   type TaskAttempt,
   type TenantId,
 } from '../../../../cloud/src/index';
+import { createSqliteByokCloud } from '../../../../server/src/__tests__/cloud/support/sqlite-cloud';
 
 /**
- * Boots the REAL `@byok-sdk/cloud` in-memory composition on an ephemeral loopback
+ * Boots the REAL `@byok-sdk/cloud` over the stores of a SQLite Host on an ephemeral loopback
  * port, for the end-to-end test that drives the unchanged daemon against it.
  *
  * Cloud is a stateless HTTP surface by construction, so a daemon pointed here
@@ -129,7 +129,7 @@ function closeServer(httpServer: HttpServer): Promise<void> {
 export async function startRealCloud(opts: StartRealCloudOptions): Promise<RealCloudHandle> {
   const tenant = tenantId(CLOUD_TEST_TENANT);
   const declaration = fullCapabilityDeclaration();
-  const { cloud, core } = createInMemoryByokCloud({
+  const { cloud, core } = createSqliteByokCloud({
     ...(opts.eventsPageLimit === undefined ? {} : { eventsPageLimit: opts.eventsPageLimit }),
     longPollHoldMs: opts.longPollHoldMs ?? 200,
     mailboxWake: createInProcessMailboxWake({ fallbackMs: opts.mailboxFallbackMs ?? 20 }),

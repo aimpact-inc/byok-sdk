@@ -1130,7 +1130,7 @@ The test runs the scan of [Measured inventory](#measured-inventory) on every tab
 
 The sealed `task.artifact` is in no store: the Host passes it to the observer only.
 The run sends no sealed input by reference.
-This run seals no Agent message. That category is measured at the store: `packages/cloud/src/__tests__/sealed-output-host.test.ts` admits a sealed message and reads it back without a body. [Measured inventory](#measured-inventory) covers where its plaintext form lands.
+This run seals no Agent message. That category is measured at the store: `packages/server/src/__tests__/cloud/sealed-output-host.test.ts` admits a sealed message and reads it back without a body. [Measured inventory](#measured-inventory) covers where its plaintext form lands.
 
 ### Plaintext that the canary run does not reach
 

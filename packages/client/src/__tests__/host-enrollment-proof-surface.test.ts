@@ -16,12 +16,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 // client package gains no dependency on the hosted surface.
 import {
   authenticateDeviceProof,
-  createInMemoryByokCloud,
   DEVICE_IDENTITY_PROOF_KEY_EPOCH,
   DEVICE_IDENTITY_PROOF_KEY_ID,
   tenantId,
-  type InMemoryByokCloud,
 } from '../../../cloud/src/index';
+import { createSqliteByokCloud, type SqliteByokCloud } from '../../../server/src/__tests__/cloud/support/sqlite-cloud';
 import {
   createStoredDeviceProofSigner,
   DeviceProofSignerError,
@@ -56,12 +55,12 @@ async function tmpDir(prefix: string): Promise<string> {
 }
 
 interface HostedCloud {
-  readonly hosted: InMemoryByokCloud;
+  readonly hosted: SqliteByokCloud;
   readonly url: string;
 }
 
 async function startCloud(): Promise<HostedCloud> {
-  const hosted = createInMemoryByokCloud({ longPollHoldMs: 50, mailboxWake: createInProcessMailboxWake({ fallbackMs: 10 }) });
+  const hosted = createSqliteByokCloud({ longPollHoldMs: 50, mailboxWake: createInProcessMailboxWake({ fallbackMs: 10 }) });
   const server = await new Promise<{ http: HttpServer; url: string }>((resolve) => {
     const http = serve({ fetch: (request: Request) => hosted.cloud.fetch(request), port: 0, hostname: '127.0.0.1' }, (info) => {
       resolve({ http: http as unknown as HttpServer, url: `http://127.0.0.1:${info.port}` });

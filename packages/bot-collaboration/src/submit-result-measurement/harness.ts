@@ -311,7 +311,7 @@ async function findStagedRecord(root: string, taskId: string): Promise<StagedRec
 interface Host { server: ByokServer; tap: HostTap; recorder: AdapterEventRecorder; daemon: Daemon; deviceId: string; homes: string; close(): Promise<void> }
 
 async function openHost(options: RunCellOptions): Promise<Host> {
-  const server = createByokServer({ productId: PRODUCT_ID, storage: { kind: 'memory' }, wake: { consume: async () => {} } });
+  const server = createByokServer({ productId: PRODUCT_ID, storage: { kind: 'sqlite', path: ':memory:' }, wake: { consume: async () => {} } });
   const tap = new HostTap(server);
   const http = serve({ fetch: tap.fetch, port: 0, hostname: '127.0.0.1' });
   if (!http.listening) await new Promise<void>(resolve => http.once('listening', resolve));

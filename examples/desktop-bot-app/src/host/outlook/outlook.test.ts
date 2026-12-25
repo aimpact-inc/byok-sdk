@@ -267,7 +267,7 @@ describe('Outlook Host-reserved MCP toolset (ADR-0087)', { timeout: 60_000 }, ()
 
     const serverUrl = 'http://127.0.0.1:4321';
     const productId = 'byok-outlook-unit';
-    const server = createByokServer({ productId, storage: { kind: 'memory' }, hostMcpTaskContext: { enabled: true } });
+    const server = createByokServer({ productId, storage: { kind: 'sqlite', path: ':memory:' }, hostMcpTaskContext: { enabled: true } });
     cleanups.push(() => server.close());
     const { publicKey, privateKey } = generateKeyPairSync('ed25519');
     const { code: pairingCode } = await server.pairing.createPairingCode({ productId });

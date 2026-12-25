@@ -942,7 +942,7 @@ three and runs these suites.
   environment refusals, dry-run zero-dispatch, tenant isolation, account consistency reconciliation, grant/account/device
   revocation, active task cancellation, lost-notification `syncTenantOutcome` reconciliation, and post-memory-reset
   fail-closed behavior. Simulated-port unit tests live separately in
-  `packages/cloud/src/__tests__/experimental-saas-host.test.ts`.
+  `packages/server/src/__tests__/cloud/experimental-saas-host.test.ts`.
 - The D1 commit vectors run on the store and on a reference subject (the pure rules in memory).
 - The D2b sync vectors run on the store.
 - The message consumer tests port the K4 Host-side message vectors (`host-execution-core/src/message.test.ts`).

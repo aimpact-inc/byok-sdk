@@ -25,14 +25,14 @@ const START_DEADLINE_MS = 2_000;
 const OPEN = { phase: 'running', connection: 'open' } as const;
 
 /** Start the unmodified `server.ts` with the example's tsx and resolve its listening URL. */
-function startExampleServer(): Promise<{ child: ChildProcess; url: string }> {
-  // Only PORT is set (0 = ephemeral), so parallel CI runs never collide on 8787.
+function startExampleServer(storage: { BYOK_SQLITE_PATH: string }): Promise<{ child: ChildProcess; url: string }> {
+  // PORT 0 is ephemeral, so parallel CI runs never collide on 8787.
   // tsx is loaded with --import rather than through its CLI wrapper: the wrapper
   // re-sends a signal when the child does not confirm it within 30 ms, which
   // kills a server that is shutting down gracefully (exit 143) on a loaded runner.
   const child = spawn(process.execPath, ['--import', 'tsx', 'server.ts'], {
     cwd: exampleDir,
-    env: { ...process.env, PORT: '0', BYOK_STORE: undefined, BYOK_EXAMPLE_PRODUCT_ID: undefined },
+    env: { ...process.env, PORT: '0', BYOK_EXAMPLE_PRODUCT_ID: undefined, ...storage },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   return new Promise((resolve, reject) => {
@@ -79,9 +79,9 @@ describe('examples/basic quickstart with default settings', () => {
   });
 
   it('pairs, reports ready, delivers a task, and stops cleanly', async () => {
-    server = await startExampleServer();
     // Under the per-run TMPDIR root of scripts/vitest/tmp-root.mjs.
     root = await mkdtemp(path.join(tmpdir(), 'qs-'));
+    server = await startExampleServer({ BYOK_SQLITE_PATH: path.join(root, 'byok.sqlite') });
     const adapter = new BotStubAdapter();
     // The README daemon config; no network or lifecycle overrides.
     daemon = createDaemonWithAdapters({

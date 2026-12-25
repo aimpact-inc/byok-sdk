@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { generateEd25519KeyPair } from '@byok-sdk/core/crypto';
-import { createByokCloud, createInMemoryByokCloud, AGENT_HOME_CONTRACT_CAPABILITY, createHmacTokenSigner, capabilityDeclarationForPorts, type ActivityStore, type ActivityAppendInput } from '@byok-sdk/cloud';
+import { AGENT_HOME_CONTRACT_CAPABILITY, type ActivityStore, type ActivityAppendInput } from '@byok-sdk/cloud';
 import { createEnvelope } from '@byok-sdk/protocol';
 import { PI_EXECUTOR, TENANT_A, sealedOutputMember } from './fixtures';
+import { createConformanceHost, type ConformanceHostOptions } from './host';
 
 export interface ActivityCompositionHandle {
   readonly store: ActivityStore;
+  /** The rest of the composition that `store` belongs to. */
+  host(): ConformanceHostOptions | Promise<ConformanceHostOptions>;
   advanceTime(ms: number): void | Promise<void>;
   dispose?(): void | Promise<void>;
 }
@@ -27,17 +30,10 @@ export function runActivityConformance(name: string, factory: ActivityCompositio
       });
     });
     it('an admitted empty progress envelope retains its log row and identity', async () => {
-      await withActivityComposition(factory, async ({ store }) => {
+      await withActivityComposition(factory, async (handle) => {
         // Exercise the same authenticated HTTP admission with each activity adapter.
-        const tokenSigner = createHmacTokenSigner(globalThis.crypto.getRandomValues(new Uint8Array(32)), { now: () => new Date() });
-        const base = createInMemoryByokCloud({ tokenSigner });
-        const cloud = createByokCloud({
-          core: base.core, cloud: { ...base.stores, activity: store }, clock: base.clock,
-          crypto: base.crypto, tokenSigner, mailboxWake: base.mailboxWake,
-          proofReceiptRetention: base.proofReceiptRetention,
-          capabilities: capabilityDeclarationForPorts({ blobContentProxy: base.blobContentProxy }),
-          blobContentProxy: base.blobContentProxy,
-        });
+        const base = createConformanceHost(await handle.host());
+        const cloud = base.byok;
         const json = async (path: string, init: RequestInit) => {
           const response = await cloud.fetch(new Request(`http://cloud.test${path}`, init));
           return { status: response.status, body: await response.json() };
@@ -59,7 +55,7 @@ export function runActivityConformance(name: string, factory: ActivityCompositio
         const TEST_AGENT_REF = { agentId: 'test-agent', profileRevision: 'rev-1' };
         const offerPayload = (instruction: string) => ({ instruction, agentRef: TEST_AGENT_REF, session: { mode: 'resume' as const, sessionRef: 'test-session' }, target: { lane: 'harness' as const, harnessId: 'pi', selection: { mode: 'device-default' as const } } });
         const device = await harness.pairDevice(TENANT_A);
-        await base.stores.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, capabilities: [AGENT_HOME_CONTRACT_CAPABILITY],
+        await base.cloud.devices.recordCapabilities(TENANT_A, { deviceId: device.deviceId, capabilities: [AGENT_HOME_CONTRACT_CAPABILITY],
           harnesses: [{ id: 'pi', capabilities: { selectionModes: ['device-default'], effort: false } }] });
         const taskId = 'empty-progress';
         await harness.cloud.enqueueAgentOffer(TENANT_A, device.deviceId, { taskId, payload: offerPayload('work') });

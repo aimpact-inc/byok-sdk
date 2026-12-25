@@ -84,7 +84,7 @@ const configPath = path.join(workDir, 'config.json');
 // in-flight `GET /byok/events` (`LongPollClient.stop()` aborts the loop's
 // signal), so the `start` child must exit within seconds of `unpair` even
 // while a poll is being held. A hold override here would hide a regression.
-const byok = createByokServer({ productId });
+const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId });
 /** @type {import('node:http').Server} */
 let httpServer;
 let startChild;

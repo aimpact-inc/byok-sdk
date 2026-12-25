@@ -2,12 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createMutableClock } from '@byok-sdk/core';
+import { contentHash, createMutableClock, tenantId } from '@byok-sdk/core';
 import { createWebCrypto } from '@byok-sdk/cloud';
 import { createByokServer } from '..';
 import { isSqliteAvailable } from '../sqlite-support';
 import { serverTenantId } from '../stores';
 import { createSqliteEmbeddedStores } from '../stores/sqlite';
+import { offerPayload } from './cloud/support/harness';
+import { openSqliteByokCloud } from './cloud/support/open-sqlite-cloud';
 import { submitFrozen, type FrozenInput } from '../execution-core';
 
 // Faults run as TEMP triggers on the store's own connection: a trigger written
@@ -63,6 +65,55 @@ describeSqlite('createByokServer SQLite composition', () => {
     });
     await Promise.all([server.close(), server.close()]);
     await expect(server.tasks.list()).rejects.toThrow('SQLite embedded composition is closed');
+  });
+
+  it('accounts reserve, upload, enqueue and cancel on one ledger, and restarts with the mailbox alone', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'byok-sqlite-quota-')); directories.push(directory);
+    const path = join(directory, 'server.sqlite'), tenant = tenantId('quota-numbers');
+    const first = openSqliteByokCloud(path);
+    const { core, stores, cloud } = first;
+    const usage = async () => {
+      const { reservedBytes, committedObjectBytes, objectCount } = await core.quota.readUsage(tenant);
+      return { reservedBytes, committedObjectBytes, objectCount, mailbox: (await core.mailbox.readUsage(tenant)).bytes };
+    };
+    const entitlement = { version: 1n, hardLimitBytes: 100n, maxObjectBytes: 100n, maxInlineBytes: 100n, mailboxLimitBytes: 10_000n, retentionPolicyId: 'test' };
+    await core.quota.writeEntitlement(tenant, entitlement);
+    const bytes = new Uint8Array(60).fill(7), hash = contentHash(await first.crypto.sha256(bytes));
+    const reserve = (reservationId: string, contentHash = hash) => core.quota.reserve(tenant, {
+      reservationId, kind: 'object', expectedBytes: 60n, contentHash, contentType: 'text/plain', ttlMs: 60_000 });
+
+    const reservation = await reserve('one');
+    expect(await usage()).toEqual({ reservedBytes: 60n, committedObjectBytes: 0n, objectCount: 0n, mailbox: 0n });
+    await expect(reserve('two')).rejects.toMatchObject({ code: 'storage_quota_exceeded' });
+    const { blobId } = await stores.blobs.createUpload(tenant, reservation);
+    expect(await first.blobContentProxy.writeContent(blobId, bytes)).toEqual({ ok: true });
+    await core.quota.finalizeReservation(tenant, { reservationId: 'one', observedByteSize: 60n, observedContentType: 'text/plain' });
+    expect(await usage()).toEqual({ reservedBytes: 0n, committedObjectBytes: 60n, objectCount: 1n, mailbox: 0n });
+    await expect(reserve('three')).rejects.toMatchObject({ code: 'storage_quota_exceeded' });
+
+    await stores.devices.register(tenant, { deviceId: 'device-1', productId: 'quota', deviceName: 'fixture', devicePublicKey: 'key', proofKeyId: 'proof', proofKeyEpoch: 1, expectedDeviceDigest: null });
+    await stores.devices.recordCapabilities(tenant, { deviceId: 'device-1', capabilities: ['agent-home-contract'], harnesses: [] });
+    await cloud.enqueueAgentOffer(tenant, 'device-1', { taskId: 'task-1', payload: offerPayload() });
+    const pending = async (from = core) => (await from.mailbox.readAfter(tenant, { deviceId: 'device-1', afterSeq: 0 })).messages
+      .reduce((sum, message) => sum + message.byteSize, 0n);
+    const offered = await usage();
+    expect(offered.mailbox).toBeGreaterThan(0n);
+    expect(offered).toEqual({ reservedBytes: 0n, committedObjectBytes: 60n, objectCount: 1n, mailbox: await pending() });
+    await cloud.cancelTask(tenant, 'task-1', 'stop');
+    const cancelled = await usage();
+    expect(cancelled.mailbox).toBeGreaterThan(offered.mailbox);
+    expect(cancelled).toEqual({ ...offered, mailbox: await pending() });
+    await first.close();
+
+    const reopened = openSqliteByokCloud(path);
+    try {
+      expect(await reopened.core.quota.readEntitlement(tenant)).toBeUndefined();
+      expect(await reopened.core.quota.readReservation(tenant, 'one')).toBeUndefined();
+      expect(await reopened.core.quota.readUsage(tenant)).toMatchObject({ reservedBytes: 0n, committedObjectBytes: 0n, objectCount: 0n });
+      expect((await reopened.core.mailbox.readUsage(tenant)).bytes).toBe(cancelled.mailbox);
+      expect(await pending(reopened.core)).toBe(cancelled.mailbox);
+      expect(await reopened.core.objects.get(tenant, hash)).toMatchObject({ state: 'committed', byteSize: 60n });
+    } finally { await reopened.close(); }
   });
 
   it('keeps memory as the zero-configuration default', async () => {

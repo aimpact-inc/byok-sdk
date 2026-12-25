@@ -303,7 +303,7 @@ try {
   // serves the wire over HTTP only (WP3B Step 2 removed the WS attachment), so
   // the daemon below runs the protocol §8 long-poll transport with the default
   // hold; stopping the daemon aborts the in-flight poll.
-  byok = createByokServer({ productId });
+  byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId });
   serverStates = recordServerStates(byok);
   const listening = await new Promise((resolve) => {
     httpServer = serve({ fetch: byok.hono.fetch, port: 0 }, (info) => resolve(info));

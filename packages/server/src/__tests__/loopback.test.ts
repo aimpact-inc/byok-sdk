@@ -233,7 +233,7 @@ it('releases the socket on persistence failure, readback mismatch and abort duri
 });
 
 it('mounts the embedded SDK and accepts native-fetch daemon pairing and long polling', async () => {
-  const sdk = createByokServer({ productId: 'loopback-test', longPollHoldMs: 20 });
+  const sdk = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: 'loopback-test', longPollHoldMs: 20 });
   cleanups.push(() => sdk.close());
   const selected = await availablePort();
   const listener: LoopbackListener = await listenLoopback({ portStore: store(selected), createHandler: () => request => sdk.hono.fetch(request) });

@@ -165,6 +165,7 @@ describe('ByokServer.tasks projection contract (#1113)', () => {
 
   it.each(terminals)('agrees across all eight readers after $name', async terminal => {
     const instance = createByokServer({
+      storage: { kind: 'sqlite', path: ':memory:' },
       productId: 'projection-contract', longPollHoldMs: 20,
       agentMessage: { consume: async () => ({ outcome: 'accepted' }) },
     });

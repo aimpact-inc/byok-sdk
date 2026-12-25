@@ -78,8 +78,11 @@ function closeServer(httpServer: HttpServer): Promise<void> {
   });
 }
 
-export async function startRealServer(opts: CreateByokServerOptions): Promise<RealServerHandle> {
-  const byok = createByokServer(opts);
+/** `storage` defaults to an ephemeral SQLite database, for the tests that do not restart the Host. */
+export type StartRealServerOptions = Omit<CreateByokServerOptions, 'storage'> & Partial<Pick<CreateByokServerOptions, 'storage'>>;
+
+export async function startRealServer(opts: StartRealServerOptions): Promise<RealServerHandle> {
+  const byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, ...opts });
   return new Promise((resolve) => {
     const httpServer = serve({ fetch: byok.hono.fetch, port: 0, hostname: LOOPBACK }, (info) => {
       resolve({

@@ -3,8 +3,8 @@ import { createInProcessMailboxWake } from '@byok-sdk/cloud';
  * The Postgres composition running the complete cloud-local conformance suite.
  *
  * This file is the entire integration between the durable implementation and
- * the suite: a factory, and nothing else — the same size as the in-memory
- * sibling in `@byok-sdk/conformance`. If it ever needs more than that, the port
+ * the suite: a factory, and nothing else — the same size as the SQLite
+ * sibling in `@byok-sdk/server`. If it ever needs more than that, the port
  * contract is what needs fixing, not this file. Not one assertion in
  * `runCloudConformance` knows which composition it is running against, and any
  * that needed to would be evidence of a port-contract bug to escalate.
@@ -14,7 +14,7 @@ import { createInProcessMailboxWake } from '@byok-sdk/cloud';
  * S4A.5) a property of every single test rather than a step someone remembers,
  * and it means the DDL under review is the DDL under test.
  *
- * The composition lives here rather than beside the in-memory entry because the
+ * The composition lives here rather than in the suite package because the
  * dependency direction has to stay one-way: `conformance → core + cloud`, and
  * `cloud-dataplane --devDep--> conformance`. Putting this file in the suite
  * package would make the suite depend on an adapter — the same cycle that
@@ -42,6 +42,7 @@ import {
   SKIP_DATAPLANE,
   SKIP_REASON,
 } from './support/dataplane';
+import { postgresHost } from './support/host';
 import { PostgresProofReceiptRetentionAuthority } from '../stores/proof-receipts';
 import { PostgresDeviceAssertionReplayAuthority } from '../stores/device-assertion-replay';
 
@@ -74,6 +75,7 @@ const postgresFactory: CloudCompositionFactory = {
       e2eeMember: e2eeMember!,
       replay: new PostgresDeviceAssertionReplayAuthority(scope.pool),
       stores,
+      host: () => postgresHost(scope.pool, clock),
       now: () => clock.now().toISOString(),
       advanceTime: (ms: number) => {
         clock.advance(ms);

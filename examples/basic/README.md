@@ -105,23 +105,16 @@ see `server.ts`); a mismatch is rejected by authenticated HTTP admission.
 
 ## Persistent storage
 
-The default is zero-setup, process-local memory. To persist the embedded
-coordination subset across restarts, select SQLite explicitly:
-
-```sh
-BYOK_STORE=sqlite bun run --filter @byok-sdk/example-basic dev
-```
-
-The default database is `examples/basic/data/byok.sqlite` (ignored by Git);
-override it with `BYOK_SQLITE_PATH=/absolute/path/to/byok.sqlite`. SQLite mode
-persists task attempts, cancellation delivery/mailbox state, object manifests,
+The server keeps its state in one SQLite file, `examples/basic/data/byok.sqlite`
+(ignored by Git); override it with `BYOK_SQLITE_PATH=/absolute/path/to/byok.sqlite`.
+The file persists task attempts, cancellation delivery/mailbox state, object manifests,
 blob metadata, blob bytes and device enrollment in one database. Unredeemed
-pairing codes, device presence, receipts, quota counters and other ports remain
-in-memory. Successfully paired devices can renew authentication after restart;
+pairing codes, device presence, nonces, quota counters and message drafts are
+process-local: a restart loses them. Successfully paired devices can renew authentication after restart;
 the host must retain the configured token signer and daemon credentials. An unavailable or invalid
-SQLite database aborts startup; there is no fallback to memory.
+SQLite database aborts startup.
 
-To exercise restart readback manually, dispatch a task in SQLite mode, stop the
+To exercise restart readback manually, dispatch a task, stop the
 server with `Ctrl-C`, and run the same command again with the same
 `BYOK_SQLITE_PATH`. The task snapshot remains in `/api/tasks`; existing device enrollment remains
 valid and reconnects without another pairing.

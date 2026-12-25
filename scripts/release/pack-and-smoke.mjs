@@ -422,6 +422,10 @@ try {
     );
     run(nodeBin, ['smoke.mjs'], smokeDir);
     await nodeNextConsumerProbe(smokeDir, typesBearingEntries(repoRoot, smokeImports));
+    // The multi-tenant smokes drive the installed cloud over the SQLite Host's stores, which no package exports.
+    run(bunBin, ['build', '--target=node', '--external', '@byok-sdk/*',
+      path.join(repoRoot, 'packages/server/src/__tests__/cloud/support/open-sqlite-cloud.ts'),
+      '--outfile', path.join(smokeDir, 'sqlite-cloud.mjs')]);
     copyFileSync(path.join(repoRoot, 'scripts/release/execution-submit-smoke.mjs'), path.join(smokeDir, 'execution-submit-smoke.mjs'));
     run(nodeBin, ['execution-submit-smoke.mjs'], smokeDir);
     // #1104: the packaging plugin builds and runs single-file bundles from the installed tarballs.

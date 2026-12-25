@@ -18,7 +18,7 @@ describe('single TTL presence lease', () => {
     if (server) await stopServer(server);
   });
   async function start(options: { longPollHoldMs?: number; presenceTtlMs?: number } = {}) {
-    byok = createByokServer({ productId: PRODUCT_ID, ...options });
+    byok = createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, ...options });
     const started = await startServer(byok);
     server = started.server;
     return { byok, baseUrl: started.baseUrl };
@@ -100,7 +100,7 @@ describe('single TTL presence lease', () => {
   });
 
   it('rejects a TTL that cannot outlast a held poll', () => {
-    expect(() => createByokServer({ productId: PRODUCT_ID, longPollHoldMs: 1_000, presenceTtlMs: 1_000 })).toThrow(/presenceTtlMs must be an integer greater than longPollHoldMs/);
+    expect(() => createByokServer({ storage: { kind: 'sqlite', path: ':memory:' }, productId: PRODUCT_ID, longPollHoldMs: 1_000, presenceTtlMs: 1_000 })).toThrow(/presenceTtlMs must be an integer greater than longPollHoldMs/);
   });
 
   it('projects durable conn.hello capabilities onto MachineInfo, filters unknown flags, and updates on refreshed conn.hello (#2471)', async () => {

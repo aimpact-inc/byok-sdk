@@ -277,7 +277,7 @@ describe('activity domain', () => {
 
   it('projects real server.tasks.timeline/approvals into ActivityCard and clears pending approvals once settled', async () => {
     const productId = 'activity-domain-live';
-    const server = createByokServer({ productId, storage: { kind: 'memory' }, longPollHoldMs: 50 });
+    const server = createByokServer({ productId, storage: { kind: 'sqlite', path: ':memory:' }, longPollHoldMs: 50 });
     const changed = vi.fn();
     const links = new TaskLinks();
     const resolvedApprovals: unknown[] = [];
