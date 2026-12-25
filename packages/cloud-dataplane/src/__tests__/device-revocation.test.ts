@@ -508,6 +508,49 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres device revocation deletes the registra
         ...(parsedLateDecline.terminalCause === undefined ? {} : { terminalCause: parsedLateDecline.terminalCause }),
       })).toMatchObject({ decision: 'refuse', refusal: 'AlreadySettled' });
 
+      // 5. Receipt-less terminal installation rows (`failed` and `cancelled`
+      //    without retirement cause) fail closed (`corrupt_receipt`) on settle
+      //    instead of synthesizing a report and returning `replay`.
+      for (const [taskId, status, cause, envelope] of [
+        [
+          'task-receiptless-failed',
+          'failed',
+          'boom',
+          createEnvelope('task.fail', { reason: 'boom', retryable: false, agentRef, executor: { id: 'pi' } }, { taskId: 'task-receiptless-failed' }),
+        ],
+        [
+          'task-receiptless-cancelled',
+          'cancelled',
+          undefined,
+          createEnvelope('task.cancelled', { agentRef, executor: { id: 'pi' } }, { taskId: 'task-receiptless-cancelled' }),
+        ],
+      ] as const) {
+        await tasks.reserveAgentOffer(TENANT_A, { taskId, deviceId: 'guard-device', agentRef });
+        await tasks.claim(TENANT_A, { taskId, deviceId: 'guard-device', executor: { id: 'pi' } });
+        await tasks.recordStatus(TENANT_A, {
+          taskId,
+          status,
+          agentRef,
+          ...(cause === undefined ? {} : { terminalCause: cause }),
+        });
+        const body = encodeEnvelope(envelope);
+        const parsed = parseCanonicalTerminalReceipt(taskId, body)!;
+        expect(await tasks.applyCommand(TENANT_A, {
+          taskId,
+          type: 'settle',
+          by: 'guard-device',
+          executor: parsed.executor,
+          report: parsed.report,
+          terminalReceiptBody: body,
+          ...(parsed.terminalCause === undefined ? {} : { terminalCause: parsed.terminalCause }),
+        })).toMatchObject({ decision: 'corrupt_receipt', attempt: { status } });
+        const receiptRow = await scope.pool.query(
+          'SELECT body FROM device_request_receipts WHERE tenant_id = $1 AND key = $2',
+          [TENANT_A, terminalReceiptKey(taskId)],
+        );
+        expect(receiptRow.rows).toHaveLength(0);
+      }
+
       // Revoke on bare device directory first against a second device holding
       // a malformed receipt (proving zero shadow fallback without per-call parser).
       await bareDevices.register(TENANT_A, {

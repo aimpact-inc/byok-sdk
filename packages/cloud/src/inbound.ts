@@ -1222,16 +1222,11 @@ async function checkOfferBinding(
     return;
   }
   // An unclaimed interruption may name the executor its device admitted. It is
-  // compared against the offer target while the attempt has no claim (`offered`,
-  // unclaimed `cancel_requested`, or a pre-D1 receipt-less unclaimed Host
-  // cancellation); claimed and settled phases are decided by `decideAttempt`.
+  // compared against the immutable offer target whenever the attempt has no
+  // claim (`ownerDeviceId === undefined`), whether open or already settled;
+  // claimed attempts are fenced by `decideAttempt` against `claimedExecutor`.
   const reported = envelope.payload.executor;
-  const unclaimedOpen =
-    attempt.ownerDeviceId === undefined &&
-    (attempt.status === 'offered' ||
-      attempt.status === 'cancel_requested' ||
-      (attempt.status === 'cancelled' && attempt.cancellation !== undefined && attempt.terminalCause === undefined));
-  return !unclaimedOpen || reported === undefined || offerAllowsExecutor(target, reported)
+  return attempt.ownerDeviceId !== undefined || reported === undefined || offerAllowsExecutor(target, reported)
     ? undefined : refuse('terminal_executor_mismatch');
 }
 

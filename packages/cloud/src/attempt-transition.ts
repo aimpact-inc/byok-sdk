@@ -106,6 +106,40 @@ function rowStatusForPhase(phase: AttemptPhase): TaskAttemptStatus {
   }
 }
 
+function isReceiptlessInstallationTerminal(
+  attempt: TaskAttempt,
+  terminalReceiptBody: string | undefined,
+): boolean {
+  if (attempt.cancellation !== undefined || terminalReceiptBody !== undefined) return false;
+  return (
+    attempt.status === 'complete' ||
+    attempt.status === 'failed' ||
+    (attempt.status === 'cancelled' && attempt.terminalCause === undefined)
+  );
+}
+
+function decideReceiptlessInstallationTerminal(
+  attempt: TaskAttempt,
+  command: AttemptCommand,
+): StoredAttemptDecision {
+  switch (command.type) {
+    case 'retire':
+      return { decision: 'replay' };
+    case 'cancel':
+      return { decision: 'refuse', refusal: 'AlreadySettled' };
+    case 'claim':
+    case 'start':
+      if (command.by !== attempt.deviceId) return { decision: 'refuse', refusal: 'WrongInstallation' };
+      return { decision: 'refuse', refusal: 'AlreadySettled' };
+    case 'settle':
+      if (command.by !== attempt.deviceId) return { decision: 'refuse', refusal: 'WrongInstallation' };
+      // A terminal installation row with no persisted terminal receipt has no
+      // verifiable winning report: fail closed rather than fabricating one or
+      // acknowledging `accepted` without durable receipt evidence.
+      return { decision: 'corrupt_receipt' };
+  }
+}
+
 function reconstructPhase(
   attempt: TaskAttempt,
   report: AttemptReport | undefined,
@@ -154,35 +188,14 @@ function reconstructPhase(
       return executor === null ? { phase: 'offered' } : { phase: 'running', executor };
     case 'cancel_requested':
       return { phase: 'cancelling', executor, reason: '' };
-    case 'complete':
-      return {
-        phase: 'settled',
-        settlement: {
-          by: 'installation',
-          executor,
-          report: { kind: 'completed', result: '' },
-        },
-      };
-    case 'failed':
-      return {
-        phase: 'settled',
-        settlement: {
-          by: 'installation',
-          executor,
-          report: { kind: 'failed', reason: attempt.terminalCause ?? '', retryable: false },
-        },
-      };
     case 'cancelled':
-      if (attempt.terminalCause !== undefined) {
-        return {
-          phase: 'settled',
-          settlement: { by: 'retired', cause: attempt.terminalCause },
-        };
-      }
       return {
         phase: 'settled',
-        settlement: { by: 'installation', executor, report: { kind: 'cancelled' } },
+        settlement: { by: 'retired', cause: attempt.terminalCause ?? '' },
       };
+    case 'complete':
+    case 'failed':
+      throw new Error(`Receipt-less ${attempt.status} attempt must be handled before phase reconstruction.`);
   }
 }
 
@@ -300,6 +313,9 @@ export function decideStoredAttempt(
   }
   if (terminalReceiptBody !== undefined && isTaskRedactionTombstone(terminalReceiptBody)) {
     return decideRedactedAttempt(attempt, terminalReceiptBody, command, options);
+  }
+  if (isReceiptlessInstallationTerminal(attempt, terminalReceiptBody)) {
+    return decideReceiptlessInstallationTerminal(attempt, command);
   }
   const parsedReceipt =
     terminalReceiptBody === undefined

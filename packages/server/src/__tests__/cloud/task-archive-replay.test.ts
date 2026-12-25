@@ -230,5 +230,43 @@ describe('replays across the terminal-task archive', () => {
       reason: 'terminal_executor_mismatch',
     });
     expect((await h.cloud.readTaskAttempt(TENANT_A, offer.taskId))?.status).toBe('cancel_requested');
+
+    // On an explicitly targeted offer, even after a valid unclaimed recovery
+    // naming the targeted harness settles the attempt, a subsequent unclaimed
+    // recovery naming a different harness is still refused by offer target.
+    const targeted = await h.cloud.enqueueAgentOffer(TENANT_A, deviceId, {
+      payload: {
+        ...offerPayload(),
+        target: { lane: 'harness', harnessId: 'codex', selection: { mode: 'subscription', modelId: 'test-model' } },
+      },
+    });
+    const validRecovery = createEnvelope(
+      'task.fail',
+      {
+        reason: 'daemon_interrupted',
+        retryable: false,
+        agentRef: TEST_AGENT_REF,
+        executor: { id: 'codex' },
+        recovery: { kind: 'daemon_interrupted', offerId: targeted.envelope.id },
+      },
+      { taskId: targeted.taskId },
+    );
+    expect(await handleInboundEnvelope(stores, deviceId, validRecovery)).toEqual({ outcome: 'accepted' });
+    expect((await h.cloud.readTaskAttempt(TENANT_A, targeted.taskId))?.status).toBe('failed');
+    const mismatchedFollowup = createEnvelope(
+      'task.fail',
+      {
+        reason: 'daemon_interrupted',
+        retryable: false,
+        agentRef: TEST_AGENT_REF,
+        executor: { id: 'h1' },
+        recovery: { kind: 'daemon_interrupted', offerId: targeted.envelope.id },
+      },
+      { taskId: targeted.taskId },
+    );
+    expect(await handleInboundEnvelope(stores, deviceId, mismatchedFollowup)).toEqual({
+      outcome: 'rejected',
+      reason: 'terminal_executor_mismatch',
+    });
   });
 });

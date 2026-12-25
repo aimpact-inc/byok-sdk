@@ -685,6 +685,53 @@ describe('inbound lifecycle recovery', () => {
       ).resolves.toEqual({ outcome: 'rejected', reason: 'attempt_already_settled' });
     }
 
+    // Receipt-less terminal installation rows (`failed`, `cancelled` without
+    // retirement cause, `complete` set via `recordStatus` with no terminal
+    // receipt) fail closed on `settle` (`terminal_receipt_not_canonical` ->
+    // wire `state_conflict`) instead of synthesizing a report and returning
+    // `accepted` while leaving `readTaskResult === undefined`.
+    for (const [status, cause, incoming] of [
+      [
+        'failed',
+        'boom',
+        (id: string) =>
+          createEnvelope(
+            'task.fail',
+            { reason: 'boom', retryable: false, agentRef: TEST_AGENT_REF, executor: EXECUTOR },
+            { taskId: id },
+          ),
+      ],
+      [
+        'cancelled',
+        undefined,
+        (id: string) =>
+          createEnvelope(
+            'task.cancelled',
+            { agentRef: TEST_AGENT_REF, executor: EXECUTOR },
+            { taskId: id },
+          ),
+      ],
+      ['complete', undefined, (id: string) => complete(id)],
+    ] as const) {
+      const receiptless = await offeredTask();
+      await handleInboundEnvelope(
+        receiptless.stores,
+        receiptless.device.deviceId,
+        claim(receiptless.taskId, receiptless.device.deviceId),
+      );
+      await receiptless.harness.stores.tasks.recordStatus(TENANT_A, {
+        taskId: receiptless.taskId,
+        status,
+        agentRef: TEST_AGENT_REF,
+        ...(cause === undefined ? {} : { terminalCause: cause }),
+      });
+      await expect(
+        handleInboundEnvelope(receiptless.stores, receiptless.device.deviceId, incoming(receiptless.taskId)),
+      ).resolves.toEqual({ outcome: 'rejected', reason: 'terminal_receipt_not_canonical' });
+      expect(await receiptless.harness.cloud.readTaskResult(TENANT_A, receiptless.taskId)).toBeUndefined();
+      expect(await receiptless.harness.cloud.readTerminalReceipt(TENANT_A, receiptless.taskId)).toBeUndefined();
+    }
+
     let dedupCalls = 0;
     let receiptCalls = 0;
     const guardedStores: TenantStores = {
