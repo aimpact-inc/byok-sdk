@@ -223,4 +223,60 @@ describe('SKILL.md frontmatter', () => {
       expect.objectContaining({ code: 'skill_pack_frontmatter_invalid' }),
     );
   });
+
+  it('parses bounded YAML 1.2 block scalars and preserves them when stripping local fields', () => {
+    const parallax = [
+      '---',
+      'name: nano-banana-parallax',
+      'description: >-',
+      '  Builds scroll-driven 4K multi-plane 2.5D parallax storytelling websites using',
+      "  Gemini Nano Banana 3's native transparency and Playwright contrast QA. Use",
+      '  when creating an immersive scroll-driven 2.5D microsite or layered visual',
+      '  story.',
+      'license: Apache-2.0',
+      'metadata:',
+      '  author: Google Gemini',
+      '  origin: gemini-original',
+      '  version: "1.0.0"',
+      '---',
+      '# Nano Banana Parallax',
+      '',
+    ].join('\n');
+    const local = parseLocalSkillEntry(parallax);
+    expect(local.frontmatter).toEqual({
+      name: 'nano-banana-parallax',
+      description:
+        "Builds scroll-driven 4K multi-plane 2.5D parallax storytelling websites using Gemini Nano Banana 3's native transparency and Playwright contrast QA. Use when creating an immersive scroll-driven 2.5D microsite or layered visual story.",
+      license: 'Apache-2.0',
+    });
+    expect(local.entryText).not.toContain('metadata:');
+    expect(local.entryText).toContain('description: >-\n  Builds scroll-driven 4K');
+    expect(parseSkillFrontmatter(local.entryText)).toEqual(local.frontmatter);
+
+    const litStrip = '---\nname: lit\ndescription: |-\n  Line one\n\n  Line two\n---\n';
+    expect(parseSkillFrontmatter(litStrip).description).toBe('Line one\n\nLine two');
+    expect(parseLocalSkillEntry(litStrip).entryText).toBe(litStrip);
+
+    const foldedClip = '---\nname: fc\ndescription: >\n  Line one\n\n  Line two\n    Indented\n---\n';
+    expect(parseSkillFrontmatter(foldedClip).description).toBe('Line one\nLine two\n  Indented\n');
+
+    const litClip = '---\nname: lc\ndescription: |\n  Line one\n  Line two\n---\n';
+    expect(parseSkillFrontmatter(litClip).description).toBe('Line one\nLine two\n');
+
+    const foldedKeep = '---\nname: fk\ndescription: >+\n  Line one\n\n  Line two\n\n---\n';
+    expect(parseSkillFrontmatter(foldedKeep).description).toBe('Line one\nLine two\n\n');
+  });
+
+  it.each([
+    ['empty block scalar', '---\nname: a\ndescription: >-\n---\n'],
+    ['tab indentation', '---\nname: a\ndescription: >-\n\tTabbed\n---\n'],
+    ['shallow indentation', '---\nname: a\ndescription: >-\n    Deep\n  Shallow\n---\n'],
+    ['block scalar on name', '---\nname: >-\n  bad\ndescription: ok\n---\n'],
+    ['anchor on header', '---\nname: a\ndescription: >- &anchor\n  text\n---\n'],
+    ['embedded carriage return', '---\nname: a\ndescription: >-\n  ok\n  bad\rchar\n---\n'],
+  ])('refuses invalid block scalar (%s)', (_label, text) => {
+    expect(() => parseSkillFrontmatter(text)).toThrowError(
+      expect.objectContaining({ code: 'skill_pack_frontmatter_invalid' }),
+    );
+  });
 });

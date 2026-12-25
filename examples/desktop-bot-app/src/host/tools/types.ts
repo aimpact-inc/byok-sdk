@@ -91,8 +91,8 @@ export interface ToolsImportResult {
 /** The shelves of the Tools catalog (#2896), shown as category chips. */
 export type CatalogCategory = 'docs' | 'data' | 'design' | 'web' | 'finance' | 'writing' | 'calendar' | 'chat' | 'code';
 
-/** Who made a catalog entry: Anthropic's open skills, or this app's own. */
-export type CatalogPublisher = 'anthropic' | 'app';
+/** Who made a catalog entry: Anthropic's or Google's open skills, or this app's own. */
+export type CatalogPublisher = 'anthropic' | 'google' | 'app';
 
 /** A program a catalog skill runs from `PATH`; the renderer names each one. */
 export type CatalogProgram = 'python3' | 'node' | 'soffice' | 'pandoc' | 'pdftoppm';

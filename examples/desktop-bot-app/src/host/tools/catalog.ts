@@ -45,6 +45,9 @@ export interface CatalogEntry {
 /** anthropics/skills, Apache-2.0 per skill (each folder below carries its LICENSE.txt). */
 const ANTHROPIC_SKILLS = { kind: 'github', repo: 'anthropics/skills', commit: 'c82f95bc9d46711013adb11f692bcd915f559ce0' } as const;
 
+/** google-gemini/demolab, Apache-2.0. */
+const GOOGLE_DEMOLAB = { kind: 'github', repo: 'google-gemini/demolab', commit: '19edd061dae1c4d792928177b7b8a16f0de8e7b6' } as const;
+
 export const CATALOG: readonly CatalogEntry[] = [
   {
     id: 'pdf', category: 'docs', publisher: 'anthropic', verified: true, featured: true, addedOn: '2026-12-08',
@@ -322,6 +325,55 @@ export const CATALOG: readonly CatalogEntry[] = [
         { path: 'themes/ocean-depths.md', bytes: 555, sha256: 'a7ad8eec85341dbfcb2665da827a4b6a4baee08ab3335ac02421f18e6b46b2e2' },
         { path: 'themes/sunset-boulevard.md', bytes: 558, sha256: '658af11ab04be4923692571081ffb42a428141ae537703117b9236d9f8ee22a3' },
         { path: 'themes/tech-innovation.md', bytes: 547, sha256: '183648163026dd5eeba3df5effa335b55ba333c3ee1fe215278605e55f40a52a' },
+      ],
+    },
+  },
+  {
+    id: 'deep-research', category: 'web', publisher: 'google', verified: true, featured: true, addedOn: '2026-12-25',
+    source: {
+      ...GOOGLE_DEMOLAB,
+      folder: 'skills/deep-research',
+      files: [
+        { path: 'SKILL.md', bytes: 2286, sha256: '1eff0251aaba9328e134afab64e5ca145dc22956e3c7b564fc5731f15c0b0c96' },
+      ],
+    },
+  },
+  {
+    id: 'gemini-frontend-design', category: 'design', publisher: 'google', verified: true, featured: true, addedOn: '2026-12-25',
+    source: {
+      ...GOOGLE_DEMOLAB,
+      folder: 'skills/gemini-frontend-design',
+      files: [
+        { path: 'SKILL.md', bytes: 15982, sha256: 'ddb259be8994bd83beaac0c70eaa0d199175c4b54e4200bed5b82c0ec1614e23' },
+      ],
+    },
+  },
+  {
+    id: 'nano-banana-parallax', category: 'design', publisher: 'google', verified: true, featured: false, addedOn: '2026-12-25',
+    needs: { programs: ['node'] },
+    source: {
+      ...GOOGLE_DEMOLAB,
+      folder: 'skills/nano-banana-parallax',
+      files: [
+        { path: 'SKILL.md', bytes: 26663, sha256: '371fbf3253e50abd6fff43b7c2107c69c27ac1c8196a3ff5969cea38c46f2403' },
+        { path: 'references/prompt-recipes.md', bytes: 10308, sha256: '215d40060f6d434c3fdae485f59ec2dfda3b6fdd45a19503a09715b3f1014e05' },
+        { path: 'scripts/layer_pipeline.mjs', bytes: 28238, sha256: '79e0523248b845f4506e8655f5b26f980064973e994a1c4d431dc5da10366b72' },
+        { path: 'scripts/package-lock.json', bytes: 37898, sha256: 'c709e4dd47c43712b132ff80859e61d0b2426351cd68fad6dc3e1efb57f6c691' },
+        { path: 'scripts/package.json', bytes: 400, sha256: 'a4763bfef781ab5dea974e83a35be4d519ae79b220509734f27224c13c554524' },
+        { path: 'scripts/qa_capture.mjs', bytes: 14260, sha256: '0c970ecb012fe1fed848acd726d7f274237d2aee38e962ec6d643097535bda29' },
+      ],
+    },
+  },
+  {
+    id: 'research-visuals', category: 'data', publisher: 'google', verified: true, featured: false, addedOn: '2026-12-25',
+    needs: { programs: ['python3'] },
+    source: {
+      ...GOOGLE_DEMOLAB,
+      folder: 'skills/research-visuals',
+      files: [
+        { path: 'SKILL.md', bytes: 4852, sha256: '2c1572884b3c4c7a111ab966cf52f32c4c6fd69b39beea7edc97df19c8a39d44' },
+        { path: 'references/nano-banana-3.md', bytes: 7982, sha256: '34affcdad8d99b2ee29743d92b4f4a95f29c3ec73bfd3c0a166ece444c94a1c9' },
+        { path: 'scripts/nb3.py', bytes: 6066, sha256: '63f3f97b489b490423f53250c3608db4773f8a9b761104367f4ed9567f850489' },
       ],
     },
   },
