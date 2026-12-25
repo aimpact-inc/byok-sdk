@@ -9,6 +9,7 @@ import type {
   AgentResultSubmitResult,
   TaskQueueWatermark,
 } from './control-protocol.js';
+import type { StuckStartupRecord } from './startup-ownership.js';
 import type { DaemonTaskMcpObservations } from './task-mcp-observations.js';
 import {
   recallAgentMemory,
@@ -31,7 +32,7 @@ import {
   requestApproval,
   resolveApprovalLocally,
 } from './task-runner/approvals.js';
-import { createTaskRunnerContext, type TaskRunnerContext } from './task-runner/context.js';
+import { createTaskRunnerContext, releaseHomeHolder, type TaskRunnerContext } from './task-runner/context.js';
 import type { HostToolsetContextLookup, TaskRunnerDeps } from './task-runner/deps.js';
 import { handleEnvelope } from './task-runner/envelope.js';
 import {
@@ -73,8 +74,11 @@ export class TaskRunner {
         revokeAgentResultContext(ctx, taskId);
         revokeAgentMemoryContext(ctx, taskId);
         deleteHostToolsetContexts(ctx, taskId);
-        // SH5 records the successful startup disposal; failed disposal retains startup ownership.
-        void ctx.host.dispatchOrReject({ type: 'startup.disposed', taskId, atMs: Date.now(), ok: true });
+        releaseHomeHolder(ctx, taskId);
+        if (ctx.host.current(taskId) !== undefined && !ctx.host.isDraining(taskId)) {
+          ctx.host.dispatchSync(taskId, { kind: 'worker_stopped' }, { suppressWireSettle: true });
+        }
+        ctx.host.endTask(taskId, true);
       },
     });
   }
@@ -83,14 +87,19 @@ export class TaskRunner {
     return this.ctx.tasks.size + this.ctx.startupOwnership.count;
   }
 
+  getStuckStartups(): readonly StuckStartupRecord[] {
+    return this.ctx.startupOwnership.stuckRecords();
+  }
+
   getQueueWatermarks(): TaskQueueWatermark[] {
     const host = this.ctx.host;
     return [...this.ctx.tasks.values()].map((active) => {
-      const approval = host.current(active.taskId)?.approval;
+      const current = host.current(active.taskId);
+      const pendingApprovals = current?.phase.phase === 'running' ? current.phase.approvals.length : 0;
       return {
         taskId: active.taskId,
         progressBatcherPending: active.batcher.pendingCount,
-        pendingApprovals: (approval?.pending !== undefined ? 1 : 0) + (approval?.queue.length ?? 0),
+        pendingApprovals,
       };
     });
   }

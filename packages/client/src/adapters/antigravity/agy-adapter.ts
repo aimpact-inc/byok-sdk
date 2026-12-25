@@ -175,6 +175,8 @@ export class AgyAdapter implements RuntimeAdapter {
       coordinator: process.platform === 'darwin' ? 'tools-off' : 'prompt-only',
       readerResourceFolders: true,
       onlyWithoutAsking: true,
+      mcpSchemaDialect: 'gemini',
+      readerCwdFollowsFirstGitWriteFolder: true,
       platforms: ['darwin', 'linux', 'win32'],
       capabilities: AGY_RUNTIME_CAPABILITIES,
       ...(this.effectiveVersionPolicy === undefined ? {} : { versionPolicy: this.effectiveVersionPolicy }),

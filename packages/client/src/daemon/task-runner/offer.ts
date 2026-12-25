@@ -2,20 +2,20 @@
 import { offerSelectionViolation, unknownSdkResultContract, type Envelope, type PreparedAgentMemoryMode } from '@byok-sdk/protocol';
 import { INPUT_IMAGES_CAPABILITY } from '@byok-sdk/protocol/constants';
 import type { AgentHomeExecutionBinding, AgentRef } from '../../agent-home.js';
+import type { AgentHomeAccessMode } from '../../agent-home-readers.js';
 import { outboundErrorMessage } from '../outbound-error.js';
 import type { ExecutionScratch } from '../retention/scratch.js';
 import { agentMemoryMcpAdmitted, endMemoryStartWait, revokeAgentMemoryContext, settleAgentMemoryCommitCopy } from './agent-memory.js';
-import { revokeAgentMessageContext, revokeAgentResultContext, type TaskRunnerContext } from './context.js';
+import { expectHomeRelease, releaseHomeHolder, revokeAgentMessageContext, revokeAgentResultContext, type TaskRunnerContext } from './context.js';
 import type { AcceptedOfferPayload } from './deps.js';
 import { releasePreparationPin } from './finish.js';
-import type { HostOfferContext } from './host.js';
+import { cancelledBeforeClaimReason, createDeviceOffer, type HostOfferContext } from './host.js';
 import { deleteHostToolsetContexts, revokeHostToolsetContexts } from './mcp-contexts.js';
 import type { OfferAdmissionTiming } from './offer-admission-timing.js';
 import { admitOfferLimits, declineSealedOffer, declineStrict, offerAlreadyHandled, reserveOfferHome } from './offer-admission.js';
 import { claimOffer, sealOfferManifest, startOfferRuntime } from './offer-launch.js';
 import { prepareOfferRuntime } from './offer-runtime.js';
 import { bindOfferWorkspace } from './offer-workspace.js';
-import type { OfferFactsV1 } from './state.js';
 import {
   errorMessage,
   hostDeclineSender,
@@ -41,46 +41,6 @@ export type OfferRuntime = NonNullable<Awaited<ReturnType<typeof prepareOfferRun
 export type OfferWorkspace = NonNullable<Awaited<ReturnType<typeof bindOfferWorkspace>>>;
 export type OfferManifest = NonNullable<Awaited<ReturnType<typeof sealOfferManifest>>>;
 export type OfferClaim = NonNullable<Awaited<ReturnType<typeof claimOffer>>>;
-
-/** The decision-relevant slice of the wire offer; no instruction or schema bytes. */
-function offerFactsFor(taskId: string, payload: AcceptedOfferPayload): OfferFactsV1 {
-  const homeAccess = offeredHomeAccess(payload);
-  const preparation = offeredPreparation(payload);
-  const message = payload.messageEgress;
-  const terminalProjection = payload.terminalProjection;
-  const sessionRef = offeredSessionRef(payload);
-  return {
-    digest: taskId,
-    readerAttempt: homeAccess === 'memory-reader',
-    homeAccess: homeAccess === 'memory-reader' ? 'memory-reader' : 'writer',
-    egressEnabled: payload.egressPolicy !== undefined,
-    requiredToolsets: [...(payload.requiredToolsets ?? [])],
-    ...(payload.requiredSkills === undefined ? {} : { requiredSkills: [...payload.requiredSkills] }),
-    strict: false,
-    sealed: payload.sealing !== undefined,
-    ...(sessionRef === undefined ? {} : { sessionRef }),
-    ...(payload.limits?.maxDurationMs === undefined ? {} : { maxDurationMs: payload.limits.maxDurationMs }),
-    ...(message === undefined ? {} : {
-      message: {
-        required: true,
-        contentType: message.contentType,
-        maxBytes: message.maxBytes,
-      },
-    }),
-    ...(terminalProjection === undefined ? {} : {
-      terminalProjection: {
-        mode: terminalProjection.mode,
-        ...(terminalProjection.mode === 'result-document' ? { contract: terminalProjection.contract } : {}),
-      },
-    }),
-    ...(preparation === undefined ? {} : {
-      preparation: {
-        reference: preparation.reference,
-        memoryMode: payload.agentMemory ?? 'none',
-      },
-    }),
-  };
-}
 
 export async function handleSealedOffer(ctx: TaskRunnerContext, envelope: Envelope, admission: OfferAdmissionTiming): Promise<void> {
   const taskId = envelope.task_id!;
@@ -134,34 +94,33 @@ async function executeOffer(
   if (offerAlreadyHandled(ctx, taskId)) return;
 
   const host = ctx.host;
-  const offerContext: HostOfferContext = host.beginOffer(taskId, {
+  host.beginOffer(taskId, {
     stage: 'receive',
     sendDecline: hostDeclineSender(ctx, taskId, admission),
   });
   const decline = ({ reason, retryable, code, runtimeUnavailable }: OfferDecline): void => {
     host.setRuntimeUnavailable(taskId, runtimeUnavailable);
+    host.setDeclineCode(taskId, code);
     try {
-      host.dispatchSync({
-        type: 'admission.declined',
+      host.dispatchSync(
         taskId,
-        atMs: Date.now(),
-        stage: offerContext.stage,
-        reason,
-        retryable,
-        ...(code === undefined ? {} : { code }),
-      });
+        { kind: 'fail', reason, retryable },
+        { ...(code === undefined ? {} : { declineCode: code }) },
+      );
     } finally {
       host.setRuntimeUnavailable(taskId, undefined);
+      host.setDeclineCode(taskId, undefined);
     }
   };
-  const received = host.dispatchSync({
-    type: 'offer.received',
-    taskId,
-    atMs: Date.now(),
-    generation: offerContext.generation,
-    offer: offerFactsFor(taskId, payload),
+  const received = host.dispatchSync(taskId, {
+    kind: 'offer',
+    offer: createDeviceOffer(taskId, {
+      agent: payload.agentRef?.agentId ?? 'agent',
+      sealsInput: ctx.deps.sealedTasks?.sealsInput(taskId) === true,
+      sealsOutput: ctx.deps.sealedTasks?.sealsOutput(taskId) === true,
+    }),
   });
-  if (received.disposition !== 'applied' && received.task === undefined) {
+  if (received.decision.decision !== 'commit' && received.execution === null) {
     host.endOffer(taskId);
     return;
   }
@@ -223,6 +182,7 @@ async function executeOffer(
 
   ctx.inFlightOffers.add(taskId);
   const blobAbort = new AbortController();
+  blobAbort.signal.addEventListener('abort', () => expectHomeRelease(ctx, taskId, true), { once: true });
   const startupDeadline = Date.now() + (ctx.deps.startupTimeoutMs ?? 30_000);
   const startupTimer = setTimeout(() => blobAbort.abort(new Error('runtime startup deadline exceeded during admission/start')),
     ctx.deps.startupTimeoutMs ?? 30_000);
@@ -230,12 +190,8 @@ async function executeOffer(
   const admissionWithdrawn = (deadlineDecline: OfferDecline = { reason: 'runtime startup deadline exceeded', retryable: true }): boolean => {
     if (!blobAbort.signal.aborted) return false;
     const current = host.current(taskId);
-    if (current?.phase === 'declined' || current?.terminal !== undefined) return true;
-    if (current?.cancel.requested === true) {
-      if (current.phase === 'claimed' || current.claim.journaled || current.claim.sent) return true;
-      decline({ reason: 'cancelled before claim', retryable: false });
-      return true;
-    }
+    if (current === undefined || current.phase.phase === 'ending' || current.phase.phase === 'ended') return true;
+    if (current.phase.phase === 'claiming' || current.phase.phase === 'starting' || current.phase.phase === 'running') return true;
     decline(ctx.stoppingOffers ? { reason: 'daemon is shutting down', retryable: true } : deadlineDecline);
     return true;
   };
@@ -245,16 +201,26 @@ async function executeOffer(
   let reservedHome: string | undefined;
   const releaseReservation = (): void => {
     if (reservedHome === undefined) return;
-    const remaining = ctx.homeReservations.get(reservedHome)! - 1;
-    if (remaining === 0) ctx.homeReservations.delete(reservedHome);
-    else ctx.homeReservations.set(reservedHome, remaining);
+    const holder = ctx.homeHolders.get(taskId);
+    if (holder !== undefined && !holder.leaseAcquired) {
+      releaseHomeHolder(ctx, taskId);
+    }
     reservedHome = undefined;
   };
-  const { promise: settled, resolve: settle } = Promise.withResolvers<void>();
-  const reserveHome = (reservationKey: string): void => {
-    ctx.homeReservations.set(reservationKey, (ctx.homeReservations.get(reservationKey) ?? 0) + 1);
+  const reserveHome = (reservationKey: string, canonicalHome: string, homeAccess: AgentHomeAccessMode): void => {
+    const { promise: settled, resolve: settle } = Promise.withResolvers<void>();
     reservedHome = reservationKey;
-    ctx.homeAdmissions.set(taskId, { reservationKey, sessionRef, settled });
+    ctx.homeHolders.set(taskId, {
+      taskId,
+      reservationKey,
+      canonicalHome,
+      homeAccess,
+      sessionRef,
+      leaseAcquired: false,
+      expectRelease: undefined,
+      settled,
+      settle,
+    });
   };
   const phase: OfferPhaseContext = {
     taskId, decline, admissionWithdrawn, admissionSignal: blobAbort.signal, startupDeadline, releaseReservation, reserveHome, admission,
@@ -262,27 +228,22 @@ async function executeOffer(
   const stage = (name: string): void => {
     host.setStage(taskId, name);
   };
-  const stageSucceeded = (name: string): void => {
-    host.dispatchSync({
-      type: 'admission.stage',
-      taskId,
-      atMs: Date.now(),
-      stage: name,
-    });
-  };
   try {
-    const began = host.dispatchSync({ type: 'admission.begin', taskId, atMs: Date.now() });
-    if (began.disposition !== 'applied' || began.task?.phase !== 'admitting') return;
-    if (preparation !== undefined) stageSucceeded('preparation');
+    // Checkpoint 1: a wire cancel recorded before this offer arrived declines before home/limits.
+    const pendingCancel = host.consumePendingCancel(taskId);
+    if (pendingCancel !== undefined) {
+      stage('checkpoint1');
+      decline({ reason: cancelledBeforeClaimReason(pendingCancel.reason), retryable: false });
+      return;
+    }
+    if (host.current(taskId)?.phase.phase !== 'received') return;
 
     stage('home');
     if (await reserveOfferHome(ctx, phase, agentRef, readerAttempt, sessionRef, homeAccess) === undefined) return;
-    stageSucceeded('home');
 
     stage('limits');
     const offerLimits = admitOfferLimits(ctx, phase, payload, agentRef);
     if (offerLimits === undefined) return;
-    stageSucceeded('limits');
     const { requiredToolsets, resolvedMcp, requiredSkills, resolvedSkills, localOptions } = offerLimits;
 
     stage('runtime');
@@ -296,7 +257,6 @@ async function executeOffer(
       readerAttempt, requiredToolsets, resolvedMcp, resolvedSkills, localOptions, blobAbort,
     });
     if (runtime === undefined) return;
-    stageSucceeded('runtime');
     const { scratch, offered, pick, env, mcpEnv, mcpToolsetTools, mcpToolApprovals, prepared, projectedSkills, projectedSkillsRoot } = runtime;
     let taskMcpServers = runtime.taskMcpServers;
 
@@ -306,7 +266,6 @@ async function executeOffer(
       disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking,
     });
     if (workspace === undefined) return;
-    stageSucceeded('workspace');
     const { agentBinding, sessionLease, workspaceDir, appliedAgentHomeProjection, readerMemoryBaseline } = workspace;
 
     stage('manifest');
@@ -316,11 +275,9 @@ async function executeOffer(
       preparationLane, terminalProjection, disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking,
     });
     if (sealed === undefined) return;
-    stageSucceeded('manifest');
     const { runtimeLaunch, manifest, preparedLaunch, preparedObservation, toolAuthorization } = sealed;
 
-    const claimable = host.dispatchSync({ type: 'admission.claimable', taskId, atMs: Date.now() });
-    if (claimable.disposition !== 'applied' || claimable.task?.phase !== 'claiming') return;
+    if (host.current(taskId)?.phase.phase !== 'received') return;
 
     stage('claim');
     const claimed = await claimOffer(ctx, phase, {
@@ -362,6 +319,7 @@ async function executeOffer(
           await settleAgentMemoryCommitCopy(ctx, taskId, held.agentBinding.lease);
         }
         await held.agentBinding?.lease.release().catch(() => {});
+        releaseHomeHolder(ctx, taskId);
         await releasePreparationPin(ctx, taskId);
       }
       if (held.owner === 'offer' && executionScratch !== undefined) {
@@ -378,8 +336,6 @@ async function executeOffer(
       endMemoryStartWait(ctx, taskId);
       ctx.deviceTaskReservations.delete(taskId);
       ctx.claimedExecutorIds.delete(taskId);
-      ctx.homeAdmissions.delete(taskId);
-      settle();
     }
   }
 }

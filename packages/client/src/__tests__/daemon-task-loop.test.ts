@@ -361,20 +361,19 @@ describe('daemon task loop (stub adapter + in-process HTTP server)', () => {
     await vi.waitFor(() => expect(adapter.sessions).toHaveLength(1));
     const session = adapter.sessions[0]!;
 
-    // Widen finish()'s tasks.delete() -> await session.close() window so we
-    // can deterministically land an event in it, instead of depending on
-    // real interprocess timing (see the fixture's doc comment). This
-    // reproduces exactly what a real runtime adapter's interrupt() handling
-    // can do: settle with a trailing turn_end shortly after handleCancel()
-    // already reported task.cancelled.
+    // Widen close() so a trailing turn_end lands while cancellation is tearing
+    // down the session. Under `device.json`, `task.cancelled` waits for close()
+    // proof, and the trailing turn_end must neither resurrect the task nor emit
+    // task.complete/task.progress.
     const releaseClose = session.blockClose();
     server.send(createEnvelope('task.cancel', { reason: 'race test' }, { taskId: 'task-race', seq: server.nextSeq() }));
     await vi.waitFor(() => expect(session.interruptCalled).toBe(true));
-    const cancelled = await server.waitFor((e) => e.type === 'task.cancelled' && e.task_id === 'task-race');
-    expect(cancelled.payload).toMatchObject({ reason: 'race test' });
+    expect(server.received.some((e) => e.type === 'task.cancelled' && e.task_id === 'task-race')).toBe(false);
 
     session.emit({ type: 'turn_end' }); // the stray, superseded event
     releaseClose();
+    const cancelled = await server.waitFor((e) => e.type === 'task.cancelled' && e.task_id === 'task-race');
+    expect(cancelled.payload).toMatchObject({ reason: 'race test' });
     await vi.waitFor(() => expect(session.closeCalled).toBe(true));
     await new Promise((resolve) => setTimeout(resolve, 50)); // let any stray pump() continuation run
 

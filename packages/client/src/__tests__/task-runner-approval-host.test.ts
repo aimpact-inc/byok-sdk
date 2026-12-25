@@ -12,8 +12,8 @@ import { createEnvelope, type Envelope } from '@byok-sdk/protocol';
 import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
-import { hostFor, forgetHost, type TaskRunnerHost } from '../daemon/task-runner/host';
-import { createOfferFacts, type ReducerEvent, type ReducerEventType } from '../daemon/task-runner/state';
+import { createDeviceOffer, hostFor, forgetHost, type TaskRunnerHost } from '../daemon/task-runner/host';
+import { executionReport, type DeviceExecution } from '../daemon/task-runner/device-machine';
 import type { BlobResolver } from '../daemon/blob-client';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
@@ -66,8 +66,12 @@ function awaitApprovals(sent: Envelope[]): Array<Extract<Envelope, { type: 'task
     envelope.type === 'task.await_approval');
 }
 
+function approvalsOf(execution: DeviceExecution | undefined): readonly string[] {
+  return execution?.phase.phase === 'running' ? execution.phase.approvals : [];
+}
+
 describe('TaskRunner approval host wiring (S5)', () => {
-  it('A1 records the dispatched approval, and the wire decision reduces A5 back to running', async () => {
+  it('records approvals[0] on request and pops it back to [] on wire approve', async () => {
     const adapter = new StubRuntimeAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(adapter, sent);
@@ -82,16 +86,15 @@ describe('TaskRunner approval host wiring (S5)', () => {
     expect(dispatched[0]!.payload.summary).toBe('Bash: echo hi');
 
     const pendingState = hostFor(runner).current(taskId);
-    expect(pendingState?.phase).toBe('awaiting_approval');
-    expect(pendingState?.approval.pending).toMatchObject({ approvalId, kind: 'task-terminal' });
-    expect(pendingState?.approval.queue).toEqual([]);
+    expect(pendingState?.phase.phase).toBe('running');
+    expect(approvalsOf(pendingState)).toEqual([approvalId]);
 
     await runner.handleEnvelope(createEnvelope('task.approve', { approvalId }, { taskId, seq: 2 }));
     await expect(outcome).resolves.toEqual({ approved: true, reason: undefined });
 
     const resumed = hostFor(runner).current(taskId);
-    expect(resumed?.phase).toBe('running');
-    expect(resumed?.approval.pending).toBeUndefined();
+    expect(resumed?.phase.phase).toBe('running');
+    expect(approvalsOf(resumed)).toEqual([]);
     // Wire decisions are never echoed back as task.approval_resolved.
     expect(wireTypes(sent, taskId)).not.toContain('task.approval_resolved');
     forgetHost(runner);
@@ -108,17 +111,16 @@ describe('TaskRunner approval host wiring (S5)', () => {
 
     const early = adapter.startCalls[0]!.ctx.approvalChannel!.request('Bash: early');
     await new Promise(resolve => setTimeout(resolve, 20));
-    // Still claimed: nothing may be dispatched, registered or recorded yet.
-    expect(hostFor(runner).current(taskId)?.phase).toBe('claimed');
-    expect(hostFor(runner).current(taskId)?.approval.pending).toBeUndefined();
+    // Still starting: nothing may be dispatched, registered or recorded yet.
+    expect(hostFor(runner).current(taskId)?.phase.phase).toBe('starting');
+    expect(approvalsOf(hostFor(runner).current(taskId))).toEqual([]);
     expect(awaitApprovals(sent)).toHaveLength(0);
 
     releaseStart();
     await offering;
     await vi.waitFor(() => expect(awaitApprovals(sent)).toHaveLength(1));
-    expect(hostFor(runner).current(taskId)?.phase).toBe('awaiting_approval');
-    expect(hostFor(runner).current(taskId)?.approval.pending?.approvalId)
-      .toBe(awaitApprovals(sent)[0]!.payload.approvalId);
+    expect(hostFor(runner).current(taskId)?.phase.phase).toBe('running');
+    expect(approvalsOf(hostFor(runner).current(taskId))).toEqual([awaitApprovals(sent)[0]!.payload.approvalId]);
 
     await runner.handleEnvelope(createEnvelope('task.approve', {
       approvalId: awaitApprovals(sent)[0]!.payload.approvalId,
@@ -127,7 +129,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
     forgetHost(runner);
   });
 
-  it('a tool-authorization deny reduces A6, reports the local decision and keeps the turn running', async () => {
+  it('a tool-authorization deny reports the local decision and keeps the turn running', async () => {
     const adapter = new StubRuntimeAdapter();
     const sent: Envelope[] = [];
     const { runner, approvalRegistry } = makeRunner(adapter, sent);
@@ -140,9 +142,9 @@ describe('TaskRunner approval host wiring (S5)', () => {
     await expect(outcome).resolves.toEqual({ approved: false, reason: 'operator said no' });
 
     const current = hostFor(runner).current(taskId);
-    expect(current?.phase).toBe('running');
-    expect(current?.terminal).toBeUndefined();
-    expect(current?.approval.pending).toBeUndefined();
+    expect(current?.phase.phase).toBe('running');
+    expect(executionReport(current!)).toBeNull();
+    expect(approvalsOf(current)).toEqual([]);
     expect(wireTypes(sent, taskId)).not.toContain('task.fail');
     const resolved = sent.find(envelope => envelope.type === 'task.approval_resolved');
     expect(resolved?.type === 'task.approval_resolved' && resolved.payload).toMatchObject({
@@ -151,7 +153,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
     forgetHost(runner);
   });
 
-  it('a task-terminal deny reduces A7: the failed terminal is selected once and the task fails once', async () => {
+  it('a task-terminal deny selects the failed terminal once and fails the task once', async () => {
     const adapter = new StubRuntimeAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(adapter, sent);
@@ -166,13 +168,13 @@ describe('TaskRunner approval host wiring (S5)', () => {
     await vi.waitFor(() => expect(wireTypes(sent, taskId)).toContain('task.fail'));
     expect(wireTypes(sent, taskId).filter(type => type === 'task.fail')).toEqual(['task.fail']);
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.terminal).toMatchObject({ kind: 'failed', reason: 'no continuation', retryable: false });
-    expect(archived?.approval.pending).toBeUndefined();
+    expect(executionReport(archived!)).toMatchObject({ kind: 'failed', reason: 'no continuation', retryable: false });
+    expect(approvalsOf(archived)).toEqual([]);
     expect(wireTypes(sent, taskId).filter(type => type === 'task.await_approval')).toHaveLength(1);
     forgetHost(runner);
   });
 
-  it('expiry reduces A7 as a fail-closed decision and reports approval_resolved', async () => {
+  it('expiry fails closed and reports approval_resolved', async () => {
     const adapter = new StubRuntimeAdapter();
     const sent: Envelope[] = [];
     const { runner } = makeRunner(adapter, sent, { approvalTimeoutMs: 20 });
@@ -182,15 +184,16 @@ describe('TaskRunner approval host wiring (S5)', () => {
     const outcome = await runner.requestApproval(taskId, 'Bash: sleep forever');
     expect(outcome.approved).toBe(false);
     expect(outcome.reason).toMatch(/timed out/);
-    const current = hostFor(runner).current(taskId);
-    expect(current?.approval.pending).toBeUndefined();
-    expect(current?.terminal).toMatchObject({ kind: 'failed' });
+    await vi.waitFor(() => expect(wireTypes(sent, taskId)).toContain('task.fail'));
+    const recorded = hostFor(runner).current(taskId) ?? hostFor(runner).archivedTask(taskId);
+    expect(approvalsOf(recorded)).toEqual([]);
+    expect(executionReport(recorded!)).toMatchObject({ kind: 'failed' });
     const resolved = sent.find(envelope => envelope.type === 'task.approval_resolved');
     expect(resolved?.type === 'task.approval_resolved' && resolved.payload.decision).toBe('reject');
     forgetHost(runner);
   });
 
-  it('redelivery of an already-resolved decision only audits (A11) and never re-sends', async () => {
+  it('redelivery of an already-resolved decision only audits and never re-sends', async () => {
     const adapter = new StubRuntimeAdapter();
     const sent: Envelope[] = [];
     const stale: Array<{ taskId: string; decision: string; reason?: string }> = [];
@@ -213,7 +216,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
     expect(stale[0]!.reason).toContain('does not match the currently pending approval (none pending)');
     expect(wireTypes(sent, taskId).filter(type => type === 'task.await_approval')).toHaveLength(1);
     expect(wireTypes(sent, taskId)).not.toContain('task.approval_resolved');
-    expect(hostFor(runner).current(taskId)?.approval.pending).toBeUndefined();
+    expect(approvalsOf(hostFor(runner).current(taskId))).toEqual([]);
     forgetHost(runner);
   });
 
@@ -233,41 +236,25 @@ describe('TaskRunner approval host wiring (S5)', () => {
     expect(settled.approved).toBe(false);
     expect(settled.reason).toContain('finished');
     expect(queuedOutcome.approved).toBe(false);
-    // The queue is drained BEFORE the pending entry: if A10 ran first, its
-    // dispatch.next would send a second task.await_approval for the queued
-    // request instead of settling it.
     expect(queuedOutcome.reason).toContain('finished before this queued approval request could be dispatched');
     expect(awaitApprovals(sent)).toHaveLength(1);
     expect(wireTypes(sent, taskId).filter(type => type === 'task.cancelled')).toEqual(['task.cancelled']);
     expect(wireTypes(sent, taskId)).not.toContain('task.fail');
     expect(approvalRegistry.list()).toEqual([]);
-    // S5 owns the approval half of this race: the pending entry is cleared
-    // and never re-dispatched. Selecting the cancelled terminal for an
-    // already-running task is the lifecycle slice's transition (S6).
-    expect(hostFor(runner).archivedTask(taskId)?.approval.pending).toBeUndefined();
+    expect(approvalsOf(hostFor(runner).archivedTask(taskId))).toEqual([]);
     forgetHost(runner);
   });
 });
 
 /* ------------------------- host-level FIFO (#1218) ------------------------- */
 
-function event(type: ReducerEventType, overrides: Omit<Partial<ReducerEvent>, 'type'> = {}): ReducerEvent {
-  return { type, taskId: 't1', atMs: 100, ...overrides };
-}
-
 /** Brings a synthetic host task to `running` so approval rows are eligible. */
 function bringToRunning(host: TaskRunnerHost): void {
   host.beginOffer('t1');
-  host.dispatchSync(event('offer.received', { offer: createOfferFacts() }));
-  host.dispatchSync(event('admission.begin'));
-  host.dispatchSync(event('admission.stage', { stage: 'home' }));
-  host.dispatchSync(event('admission.stage', { stage: 'limits' }));
-  host.dispatchSync(event('admission.claimable'));
-  host.registerHandler('send.claim', () => undefined);
-  host.dispatchSync(event('claim.journaled'));
-  const execution = { sessionRef: 'session-1', runtimeId: 'pi', harnessId: 'pi', home: '/home', cwd: '/work', leaseId: 'lease-1', startedAtMs: 1 };
-  host.dispatchSync(event('runtime.session_bound'));
-  host.dispatchSync(event('runtime.started', { execution }));
+  host.dispatchSync('t1', { kind: 'offer', offer: createDeviceOffer('t1') });
+  host.dispatchSync('t1', { kind: 'admitted', runner: { executor: 'pi', steer: true } });
+  host.dispatchSync('t1', { kind: 'claim_accepted' });
+  host.dispatchSync('t1', { kind: 'worker_started' });
 }
 
 describe('TaskRunnerHost: approval FIFO ordering (#1218)', () => {
@@ -275,32 +262,27 @@ describe('TaskRunnerHost: approval FIFO ordering (#1218)', () => {
     const runner = {} as TaskRunner;
     const host = hostFor(runner);
     bringToRunning(host);
-    expect(host.current('t1')?.phase).toBe('running');
+    expect(host.current('t1')?.phase.phase).toBe('running');
 
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
-    host.registerHandler('steer.session', async () => {
+    host.registerHandler('steer', async () => {
       await gate;
       // The barrier completes with an approval event; it must land at the
       // mailbox TAIL, behind everything already queued.
-      return { completion: { type: 'approval.requested', approvalId: 'a-late', requestId: 'r-late', kind: 'task-terminal' } };
+      return { completion: { input: { kind: 'approval_requested', approval: 'a-late' } } };
     });
 
-    const steered = host.dispatch(event('steer.received'));
-    const queuedApproval = host.dispatch(event('approval.requested', {
-      approvalId: 'a-first', requestId: 'r-first', kind: 'task-terminal',
-    }));
-    // The barrier owns the mailbox: neither the approval nor its effects ran.
-    expect(host.current('t1')?.approval.pending).toBeUndefined();
-    expect(host.current('t1')?.approval.queue).toEqual([]);
+    const steered = host.dispatch('t1', { kind: 'steer', sealed: false });
+    const queuedApproval = host.dispatch('t1', { kind: 'approval_requested', approval: 'a-first' });
+    // The barrier owns the mailbox: neither approval has reduced yet.
+    expect(approvalsOf(host.current('t1'))).toEqual([]);
 
     release();
     await Promise.all([steered, queuedApproval]);
 
-    // The queued approval reduced first (A1), then the barrier completion
-    // queued behind it (A2) — never the other way around.
-    expect(host.current('t1')?.approval.pending?.requestId).toBe('r-first');
-    expect(host.current('t1')?.approval.queue.map(entry => entry.requestId)).toEqual(['r-late']);
+    // The queued approval reduced first, then the barrier completion queued behind it.
+    expect(approvalsOf(host.current('t1'))).toEqual(['a-first', 'a-late']);
     forgetHost(runner);
   });
 });

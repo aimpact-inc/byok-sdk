@@ -1170,7 +1170,6 @@ linked JSON schema for full array/union shapes and descriptions.
 | `storage.retention.maxDeletionsPerPass` | advanced | number |
 | `storage.retention.maxPassDurationMs` | advanced | number |
 | `storage.retention.ttlMs` | advanced | object |
-| `storage.retention.ttlMs.agent-result` | advanced | number |
 | `storage.retention.ttlMs.agy-session-store` | advanced | number |
 | `storage.retention.ttlMs.codex-session-store` | advanced | number |
 | `storage.retention.ttlMs.confirmed-journal` | advanced | number |

@@ -210,6 +210,8 @@ export class CodexAdapter implements RuntimeAdapter {
     coordinator: 'tools-off',
     accounts: { configDirEnv: 'CODEX_HOME' },
     readerResourceFolders: true,
+    resourceFoldersIncludeCwdWhenReadOnly: true,
+    requiresWithoutAskingHandoffForResume: true,
     capabilities: {
       ...CODEX_RUNTIME_CAPABILITIES,
       isolation: {

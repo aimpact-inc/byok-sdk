@@ -1,6 +1,6 @@
 export const EXPIRING_CLASS_IDS = [
   'exec-sdk', 'daemon-temp', 'exec-runtime', 'durable-replica', 'input-preparation',
-  'confirmed-journal', 'reader-run', 'agent-result', 'home-temp', 'session-ledger',
+  'confirmed-journal', 'reader-run', 'home-temp', 'session-ledger',
   'terminal-evidence', 'pi-session-dir', 'agy-session-store', 'codex-session-store',
   'grok-session-store',
 ] as const;

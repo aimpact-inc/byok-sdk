@@ -70,7 +70,8 @@ export async function withAgentResultMcp(
     storeDir: ctx.deps.storeDir, productId: ctx.deps.productId, contextToken,
   });
   revokeAgentResultContext(ctx, taskId);
-  const context: AgentResultContext = { taskId, token: contextToken, contract: selection.contract, schema: selection.schema };
+  const resultContract = Object.freeze({ contract: selection.contract, schema: selection.schema });
+  const context: AgentResultContext = { taskId, token: contextToken, resultContract };
   ctx.resultContextByToken.set(contextToken, context);
   ctx.resultContextByTask.set(taskId, context);
   return Object.freeze({

@@ -8,10 +8,10 @@ import {
 } from '@byok-sdk/protocol';
 import { AgentHomeManager } from '../agent-home';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { AGENT_RESULT_DIRECTORY, AgentResultStore } from '../daemon/agent-result-store';
 import { AgentSessionHandoffStore } from '../daemon/agent-session-handoff-store';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
+import { contextFor } from '../daemon/task-runner/context';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { RESULT_NOT_SUBMITTED_REASON_PREFIX } from '../daemon/task-runner/result-reason-prefixes';
 import { RuntimeExecutionFailure } from '../runtime-failure';
@@ -101,8 +101,16 @@ function noDocumentAnywhere(sent: Envelope[]): void {
   expect(sent.some((e) => JSON.stringify(e.payload).includes('"document"'))).toBe(false);
 }
 
-async function stagedOnDisk(hostStorageRoot: string, taskId: string) {
-  return (await AgentResultStore.open(path.join(await fs.realpath(hostStorageRoot), 'agents', AGENT_REF.agentId))).get(taskId);
+function stagedInMemory(runner: TaskRunner, taskId: string) {
+  return contextFor(runner).resultContextByTask.get(taskId)?.staged;
+}
+
+async function resultsDirEntries(hostStorageRoot: string): Promise<string[]> {
+  const dir = path.join(await fs.realpath(hostStorageRoot), 'agents', AGENT_REF.agentId, '.byok', 'results');
+  return fs.readdir(dir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
 }
 
 describe('submit_result: injection and describe', () => {
@@ -187,12 +195,13 @@ describe('submit_result: stage, ack and turn_end', () => {
     expect(again).toEqual(first);
     await expect(runner.submitAgentResult({ contextToken, outcome: { verdict: 'fail', score: 1 } }))
       .rejects.toThrow(/already staged a different result/);
-    const record = await stagedOnDisk(hostStorageRoot, 'valid-task');
+    const record = stagedInMemory(runner, 'valid-task');
     expect(record).toMatchObject({
-      schema: 1, taskId: 'valid-task', tenantId: 'tenant-result', agentRef: AGENT_REF,
+      tenantId: 'tenant-result', agentRef: AGENT_REF,
       contract: 'example.review.v1', outcome: { verdict: 'pass', score: 9 },
       receiptId: first.state === 'staged' ? first.receiptId : '',
     });
+    expect(await resultsDirEntries(hostStorageRoot)).toEqual([]);
     adapter.sessions[0]!.emit({ type: 'progress', text: 'reviewed' });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     const done = await waitForTerminal(sent, 'valid-task');
@@ -203,23 +212,14 @@ describe('submit_result: stage, ack and turn_end', () => {
       .rejects.toThrow(/invalid or expired/);
   });
 
-  it('acks only after the outcome is on disk: a fault between stage and ack loses nothing and a resubmit returns the staged receipt', async () => {
+  it('keeps one immutable in-memory staged receipt across identical resubmits with no .byok/results disk files (T28)', async () => {
     const { adapter, runner, sent, hostStorageRoot } = await harness();
     await offerResult(runner, 'fault-task');
     const contextToken = resultToken(adapter);
-    const stage = AgentResultStore.prototype.stage;
-    let stagedReceipt: string | undefined;
-    const spy = vi.spyOn(AgentResultStore.prototype, 'stage').mockImplementationOnce(async function (this: AgentResultStore, ...args) {
-      const record = await stage.apply(this, args);
-      stagedReceipt = record.receiptId;
-      // Before the ack: the record must already be durable and readable by a fresh store.
-      expect(await stagedOnDisk(hostStorageRoot, 'fault-task')).toMatchObject({ receiptId: record.receiptId });
-      throw new Error('injected fault between stage and ack');
-    });
-    await expect(runner.submitAgentResult({ contextToken, outcome: { verdict: 'pass', score: 4 } })).rejects.toThrow(/injected fault/);
-    spy.mockRestore();
-    expect(await runner.submitAgentResult({ contextToken, outcome: { verdict: 'pass', score: 4 } }))
-      .toEqual({ state: 'staged', receiptId: stagedReceipt });
+    const first = await runner.submitAgentResult({ contextToken, outcome: { verdict: 'pass', score: 4 } });
+    expect(first).toMatchObject({ state: 'staged', receiptId: expect.any(String) });
+    expect(await runner.submitAgentResult({ contextToken, outcome: { score: 4, verdict: 'pass' } })).toEqual(first);
+    expect(await resultsDirEntries(hostStorageRoot)).toEqual([]);
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     expect((await waitForTerminal(sent, 'fault-task')).payload).toMatchObject({ document: { verdict: 'pass', score: 4 } });
   });
@@ -236,23 +236,22 @@ describe('submit_result: stage, ack and turn_end', () => {
     for (const issue of rejected.issues) expect(issue).toEqual({ pointer: expect.any(String), keyword: expect.any(String), message: expect.any(String) });
     const tooBig = await runner.submitAgentResult({ contextToken, outcome: { verdict: 'pass', score: 1, notes: ['x'.repeat(140_000)] } });
     expect(tooBig).toMatchObject({ state: 'rejected', reason: 'over-cap' });
-    expect(await stagedOnDisk(hostStorageRoot, 'invalid-task')).toBeUndefined();
-    const home = path.join(await fs.realpath(hostStorageRoot), 'agents', AGENT_REF.agentId, AGENT_RESULT_DIRECTORY);
-    expect(await fs.readdir(home)).toEqual([]);
+    expect(stagedInMemory(runner, 'invalid-task')).toBeUndefined();
+    expect(await resultsDirEntries(hostStorageRoot)).toEqual([]);
     expect(await runner.submitAgentResult({ contextToken, outcome: { verdict: 'fail', score: 0 } })).toMatchObject({ state: 'staged' });
     adapter.sessions[0]!.emit({ type: 'turn_end' });
     expect((await waitForTerminal(sent, 'invalid-task')).payload).toMatchObject({ document: { verdict: 'fail', score: 0 } });
   });
 
   it('rejects a bot-turn-outcome.v4 duplicate option id with contract-mismatch and stages the corrected resubmit', async () => {
-    const { adapter, runner, hostStorageRoot } = await harness();
+    const { adapter, runner } = await harness();
     const schema = composeBotTurnOutcomeSchema({ ask_user: botTurnOutcomeFragments.askUser() });
     await offerResult(runner, 'contract-task', { mode: 'result-document', contract: BOT_TURN_OUTCOME_CONTRACT, schema });
     const contextToken = resultToken(adapter);
     const ask = (second: string) => ({ ask_user: { question: 'which', answerKind: 'single_choice', recommended: 'a', undoable: true, options: [{ id: 'a', label: 'A' }, { id: second, label: 'B' }] } });
     expect(await runner.submitAgentResult({ contextToken, outcome: ask('a') })).toMatchObject({ state: 'rejected', reason: 'contract-mismatch',
       issues: [{ pointer: '/ask_user/options/1/id', keyword: 'duplicate-option-id', message: 'Duplicate option id' }] });
-    expect(await stagedOnDisk(hostStorageRoot, 'contract-task')).toBeUndefined();
+    expect(stagedInMemory(runner, 'contract-task')).toBeUndefined();
     expect(await runner.submitAgentResult({ contextToken, outcome: ask('b') })).toMatchObject({ state: 'staged' });
   });
 
@@ -270,15 +269,14 @@ describe('submit_result: stage, ack and turn_end', () => {
     noDocumentAnywhere(sent);
   });
 
-  it('a runtime failure after staging reports task.fail with no document', async () => {
+  it('a runtime failure after staging reports task.fail with no document and leaves no result file on disk', async () => {
     const { adapter, runner, sent, hostStorageRoot } = await harness();
     await offerResult(runner, 'failed-task');
     await runner.submitAgentResult({ contextToken: resultToken(adapter), outcome: { verdict: 'pass', score: 3 } });
     adapter.sessions[0]!.fail(new RuntimeExecutionFailure({ phase: 'run', retry: 'retryable', reason: 'runtime exited' }));
     expect((await waitForTerminal(sent, 'failed-task')).type).toBe('task.fail');
     noDocumentAnywhere(sent);
-    // The staged record stays as local audit evidence only.
-    expect(await stagedOnDisk(hostStorageRoot, 'failed-task')).toMatchObject({ outcome: { verdict: 'pass', score: 3 } });
+    expect(await resultsDirEntries(hostStorageRoot)).toEqual([]);
   });
 
   it('a cancel after staging reports task.cancelled with no document and revokes the context', async () => {

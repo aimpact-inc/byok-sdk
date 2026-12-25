@@ -192,6 +192,7 @@ export async function runShutdownSequence(daemonScope: DaemonScope, reason: stri
     await attempt(async () => {
       await daemonState.daemonOwnerLease?.release();
       daemonState.daemonOwnerLease = undefined;
+      daemonState.reconciledOwnerLease = undefined;
     }, false);
   }
   // Stage 2, the last observable act of this daemon, and gated on the ONE

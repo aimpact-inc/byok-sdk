@@ -5,11 +5,13 @@ import { DaemonHaltError } from '../daemon-lifecycle.js';
 import { AgentEgressController } from '../agent-egress-controller.js';
 import path from 'node:path';
 import { createFleetJitter } from '../deterministic-jitter.js';
-import { type JournalIdentity, journalHash } from '../journal/journal.js';
+import { type JournalIdentity, journalHash, type RecoverableTask } from '../journal/journal.js';
 import type { AgentRef } from '../../agent-home.js';
-import type { SealedRunState } from './state.js';
+import { reconcileOwnedProcessesUnderLease, type SealedRunState } from './state.js';
 import type { HeldOffer } from './held-offers.js';
-import { decodeEnvelope, createEnvelope, encodeEnvelope } from '@byok-sdk/protocol';
+import { decodeEnvelope, createEnvelope, encodeEnvelope, type Envelope } from '@byok-sdk/protocol';
+import type { DeviceExecution } from '../task-runner/device-machine.js';
+import { createDeviceOffer, TaskRunnerHost } from '../task-runner/host.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { hasTaskCancellation } from '../task-settlement.js';
 import { terminalIdentity } from '../terminal-identity.js';
@@ -45,8 +47,14 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
   // reclaimed as crash residue — and refuse to start while one survives.
   // Only then does this run's own ledger begin. win32 records none: its job
   // object already ended them.
-  const reconciliation = await ownedProcessLedger.reconcile();
-  daemonState.ownedProcessesReconciledUnder = daemonState.daemonOwnerLease;
+  if (daemonState.daemonOwnerLease === undefined) {
+    throw new Error('openStartRun requires an active daemon owner lease');
+  }
+  const { reconciliation, reconciledLease } = await reconcileOwnedProcessesUnderLease(
+    daemonState.daemonOwnerLease,
+    ownedProcessLedger,
+  );
+  daemonState.reconciledOwnerLease = reconciledLease;
   if (reconciliation.recorded > 0) {
     console.warn(
       `[byok/client] previous daemon run left owned runtime process groups: recorded=${reconciliation.recorded} found=${reconciliation.found} terminated=${reconciliation.terminated} survived=${reconciliation.survived} liveWriter=${reconciliation.liveWriter}`,
@@ -183,13 +191,6 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     if (task.localState === 'received' && task.seq > durableCursor) continue;
     const offer = decodeEnvelope(task.envelopeBytes);
     if (offer.type !== 'task.offer' || offer.task_id !== task.taskId) throw new Error('invalid durable recovery offer binding');
-    // A sealed offer is acknowledged before its admission only while it waits for the member, so nothing of it ran:
-    // `recordAdmission` moves the row on before the claim. It waits again, and the cloud refuses the claim of a task
-    // that ended in the meantime.
-    if (task.localState === 'received' && offer.payload.sealing !== undefined) {
-      recoveredHeldOffers.push({ offer, receivedAtMs: Date.parse(task.updatedAt) });
-      continue;
-    }
     const payload = offer.payload as { agentRef?: AgentRef; messageEgress?: { mode: string; contract?: string }; terminalProjection?: { mode: string; contract?: string } };
     const resultFailure = resultReplyFailureFromState(task.localState);
     if (resultFailure && (payload.agentRef === undefined || payload.messageEgress?.mode !== 'required' || typeof payload.messageEgress.contract !== 'string'
@@ -197,6 +198,13 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       throw new Error('durable result-reply failure does not match its original offer');
     }
     if (resultFailure) { resultReplyRecoveryTasks.set(task.taskId, { agentRef: payload.agentRef!, contract: payload.messageEgress!.contract! }); continue; }
+    // Drive startup recovery through pure `decideDevice(..., { kind: 'recover' })`:
+    // held sealed `received` offers re-admit; every past-receipt execution interrupts.
+    const decision = TaskRunnerHost.decideRecovery(reconstructRecoveryExecution(task, offer));
+    if (decision.effects.some((effect) => effect.kind === 'admit')) {
+      recoveredHeldOffers.push({ offer, receivedAtMs: Date.parse(task.updatedAt) });
+      continue;
+    }
     await recordRecoveryFailure(task, 'daemon_interrupted', true);
   }
 
@@ -280,3 +288,23 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
 
 /** The values of a start that got past enrollment; `openStartRun` returns `undefined` when it waits for enrollment. */
 export type StartRun = NonNullable<Awaited<ReturnType<typeof openStartRun>>>;
+
+function reconstructRecoveryExecution(
+  task: RecoverableTask,
+  offer: Extract<Envelope, { type: 'task.offer' }>,
+): DeviceExecution {
+  const deviceOffer = createDeviceOffer(task.taskId, {
+    agent: offer.payload.agentRef?.agentId ?? 'agent',
+    sealsInput: offer.payload.sealing?.categories.includes('task-input') === true,
+    sealsOutput: offer.payload.sealing?.categories.includes('task-output') === true,
+  });
+  // A sealed offer acknowledged before admission waits for the member and re-admits.
+  if (task.localState === 'received' && offer.payload.sealing !== undefined) {
+    return { offer: deviceOffer, phase: { phase: 'received' }, said: null };
+  }
+  const runner = { executor: task.claimedRuntime ?? 'unknown', steer: false };
+  const phase = task.localState === 'started'
+    ? ({ phase: 'running', runner, approvals: [] } as const)
+    : ({ phase: 'claiming', runner } as const);
+  return { offer: deviceOffer, phase, said: null };
+}

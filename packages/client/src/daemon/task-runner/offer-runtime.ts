@@ -307,7 +307,7 @@ export async function prepareOfferRuntime(ctx: TaskRunnerContext, phase: OfferPh
         gateway = await startMcpLoopbackGateway({
           servers: upstreams,
           baseEnv: mcpEnv,
-          schemaDialect: pick.descriptor.id === 'agy' ? 'gemini' : 'preserve',
+          schemaDialect: pick.descriptor.mcpSchemaDialect ?? 'preserve',
         });
       } catch (error) {
         if (!admissionWithdrawn()) {

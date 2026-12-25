@@ -48,7 +48,7 @@ export function terminalInferenceUsagePayload(ctx: TaskRunnerContext, active: Ac
       ...(reasoningTokens === undefined ? {} : { reasoningTokens }),
       ...(model === undefined ? {} : { model }),
       ...(durationMs === undefined ? {} : { durationMs }),
-      stepGranularity: runtimeId === 'pi' ? 'step' : 'turn_aggregate',
+      stepGranularity: active.adapter.descriptor.usageStepGranularity ?? 'turn_aggregate',
       steps,
       ...(stepsTruncated === undefined ? {} : { stepsTruncated }),
     },

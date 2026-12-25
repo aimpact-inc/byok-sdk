@@ -584,6 +584,20 @@ export interface RuntimeAdapterDescriptor {
    * only when such an adapter is configured. Absent: unsupported.
    */
   readonly providerProfileBinding?: boolean;
+  /** Enforces the RPC file-scope guard on ordinary memory-reader turns. */
+  readonly scopedReaderRpc?: boolean;
+  /** Needs the run cwd appended to writable resource folders when only read-only resource folders are offered. */
+  readonly resourceFoldersIncludeCwdWhenReadOnly?: boolean;
+  /** MCP loopback gateway JSON Schema dialect (`'gemini'` strips unsupported keywords; default `'preserve'`). */
+  readonly mcpSchemaDialect?: 'preserve' | 'gemini';
+  /** Resumes memory-reader turns only in the cwd derived from the first writable Git resource folder. */
+  readonly readerCwdFollowsFirstGitWriteFolder?: boolean;
+  /** Declines resuming legacy handoffs recorded before the SDK passed Agent-home instructions explicitly. */
+  readonly requiresWithoutAskingHandoffForResume?: boolean;
+  /** Has no runtime permission mode that breaks resume when `runWithoutAsking` toggles. */
+  readonly resumeIgnoresWithoutAsking?: boolean;
+  /** Granularity of reported terminal inference usage steps (default `'turn_aggregate'`). */
+  readonly usageStepGranularity?: 'step' | 'turn_aggregate';
 }
 
 /** The pure input to one adapter admission decision. It contains no credential values or workspace resources. */
@@ -979,6 +993,17 @@ export function freezeRuntimeAdapterDescriptor(descriptor: RuntimeAdapterDescrip
     ...(descriptor.trajectoryEvidence === 'event-stream' ? { trajectoryEvidence: 'event-stream' as const } : {}),
     ...(descriptor.platforms === undefined ? {} : { platforms: Object.freeze([...descriptor.platforms]) }),
     ...(descriptor.providerProfileBinding === true ? { providerProfileBinding: true } : {}),
+    ...(descriptor.scopedReaderRpc === true ? { scopedReaderRpc: true } : {}),
+    ...(descriptor.resourceFoldersIncludeCwdWhenReadOnly === true ? { resourceFoldersIncludeCwdWhenReadOnly: true } : {}),
+    ...(descriptor.mcpSchemaDialect === 'gemini' || descriptor.mcpSchemaDialect === 'preserve'
+      ? { mcpSchemaDialect: descriptor.mcpSchemaDialect }
+      : {}),
+    ...(descriptor.readerCwdFollowsFirstGitWriteFolder === true ? { readerCwdFollowsFirstGitWriteFolder: true } : {}),
+    ...(descriptor.requiresWithoutAskingHandoffForResume === true ? { requiresWithoutAskingHandoffForResume: true } : {}),
+    ...(descriptor.resumeIgnoresWithoutAsking === true ? { resumeIgnoresWithoutAsking: true } : {}),
+    ...(descriptor.usageStepGranularity === 'step' || descriptor.usageStepGranularity === 'turn_aggregate'
+      ? { usageStepGranularity: descriptor.usageStepGranularity }
+      : {}),
     ...(descriptor.versionPolicy === undefined ? {} : { versionPolicy: freezeRuntimeVersionPolicy(descriptor.versionPolicy) }),
     capabilities: Object.freeze({
       ...(descriptor.capabilities.toolAuthorizationAuto === undefined ? {} : { toolAuthorizationAuto: descriptor.capabilities.toolAuthorizationAuto === true }),

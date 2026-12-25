@@ -373,8 +373,8 @@ describe('diagnostics/format: formatLiveStatusLines', () => {
 
   it('renders each storage class with whether its measurement was truncated', () => {
     const lines = formatLiveStatusLines(baseLive({ storage: { measuredAt: 'T', usedBytes: 5, freeBytes: 9, lastSweep: null,
-      classes: [{ classId: 'agent-result', protected: false, measured: true, truncated: true, bytes: 5, entries: 1, oldestAgeMs: 0 }] } }));
-    expect(lines).toContain('live-storage-class: agent-result bytes=5 entries=1 protected=false measured=true truncated=true');
+      classes: [{ classId: 'terminal-evidence', protected: false, measured: true, truncated: true, bytes: 5, entries: 1, oldestAgeMs: 0 }] } }));
+    expect(lines).toContain('live-storage-class: terminal-evidence bytes=5 entries=1 protected=false measured=true truncated=true');
   });
 
   it('renders pid/uptime/lifecycle, paired+deviceId, and runtimes on their own lines', () => {

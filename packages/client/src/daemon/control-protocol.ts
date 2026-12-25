@@ -8,6 +8,7 @@ import type { ClockSkewObservation } from './auth-manager.js';
 import type { StoragePressureState } from './retention/pressure.js';
 import type { RetentionSnapshot } from './retention/sweeper.js';
 import type { OperationalHealthSnapshot } from './operational-health.js';
+import type { StuckStartupRecord } from './startup-ownership.js';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import type { RuntimeObservation, RuntimeVersionChange } from '../runtime-detection.js';
 import type { ServiceEnvironmentStatus } from '../login-shell-environment.js';
@@ -489,6 +490,8 @@ export interface ControlStatusResult {
    * parseable `Date`) and from an older control peer: report unknown.
    */
   clockSkew?: ClockSkewObservation;
+  /** Startup runtime ownership retained after disposal failed; absent when none are stuck. */
+  stuckStartups?: readonly StuckStartupRecord[];
 }
 
 export interface ToolsetsReloadParams {

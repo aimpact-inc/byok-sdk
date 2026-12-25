@@ -4,7 +4,6 @@ import { createEnvelope, SEALED_SPLIT_TABLE, validateResultOutcome, type AgentEv
 import { projectRuntimeBoundaryFailure } from '../../runtime-failure.js';
 import { AGENT_RESULT_TOOL_NAME } from '../../sdk-reserved-mcp.js';
 import { classifyToolCall, describeHighRiskToolCall } from '../../tool-authorization.js';
-import type { AgentResultRecord } from '../agent-result-store.js';
 import { DEFAULT_ARTIFACT_LIMITS, readArtifactBytes } from '../artifact-read.js';
 import { spillOversizedEvent } from '../event-spill.js';
 import { ProgressEventTooLargeError } from '../progress-batcher.js';
@@ -242,9 +241,6 @@ async function pumpTurnEnd(ctx: TaskRunnerContext, active: ActiveTask, event: Ex
           ...(failureReason === undefined ? {} : { failureReason }),
           ...(outcome.document === undefined ? {} : { document: outcome.document }),
         });
-        // T1 records the open completion gate (and its token) in the reducer;
-        // M1/M2 resolve it when the disposition arrives.
-        void host.dispatchOrReject({ type: 'turn.ended', taskId: active.taskId, atMs: Date.now() });
         const activated = await activateAgentMessage(outbox, active.taskId, active.session.sessionRef,
           () => canPublishAgentMessage(ctx, active), () => taskMessageSendAttempted(ctx, active.taskId));
         if (!canPublishAgentMessage(ctx, active)) return;
@@ -274,32 +270,26 @@ async function resolveStagedResult(
 ): Promise<{ deliver: true; document?: unknown; failure?: ResultReplyFailure } | { deliver: false }> {
   const selection = active.terminalProjection;
   if (selection?.mode !== 'result-document') return { deliver: true };
-  const submitAttempted = ctx.resultContextByTask.get(active.taskId)?.submitAttempted === true;
+  const context = ctx.resultContextByTask.get(active.taskId);
+  const submitAttempted = context?.submitAttempted === true;
+  const record = context?.staged;
+  const resultContract = active.resultContract ?? context?.resultContract
+    ?? Object.freeze({ contract: selection.contract, schema: selection.schema });
   revokeAgentResultContext(ctx, active.taskId);
-  let record: AgentResultRecord | undefined;
-  try {
-    if (active.resultStore === undefined) throw new Error('the task has no Agent result store');
-    record = await active.resultStore.get(active.taskId);
-  } catch (err) {
-    if (ctx.tasks.get(active.taskId) !== active || taskTearingDown(ctx, active.taskId)) return { deliver: false };
-    if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-unreadable' };
-    await fail(ctx, active.taskId, `${RESULT_UNREADABLE_REASON_PREFIX}: the staged result for contract ${selection.contract} could not be read: ${errorMessage(err)}`, false);
-    return { deliver: false };
-  }
   if (ctx.tasks.get(active.taskId) !== active || taskTearingDown(ctx, active.taskId)) return { deliver: false };
   if (record === undefined) {
-    const empty = submitAttempted ? undefined : validateResultOutcome({ contract: selection.contract, schema: selection.schema }, {});
+    const empty = submitAttempted ? undefined : validateResultOutcome(resultContract, {});
     if (empty?.ok === true) return { deliver: true, document: empty.canonical };
     if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-missing' };
     await fail(
       ctx,
       active.taskId,
-      `${RESULT_NOT_SUBMITTED_REASON_PREFIX}: the offer requires result contract ${selection.contract}, but the runtime ended its turn without a staged ${AGENT_RESULT_TOOL_NAME} outcome`,
+      `${RESULT_NOT_SUBMITTED_REASON_PREFIX}: the offer requires result contract ${resultContract.contract}, but the runtime ended its turn without a staged ${AGENT_RESULT_TOOL_NAME} outcome`,
       false,
     );
     return { deliver: false };
   }
-  if (record.contract !== selection.contract || record.tenantId !== ctx.deps.tenantId
+  if (record.contract !== resultContract.contract || record.tenantId !== ctx.deps.tenantId
     || record.agentRef.agentId !== active.agentRef.agentId
     || record.agentRef.profileRevision !== active.agentRef.profileRevision) {
     if (active.messageRequirement !== undefined) return { deliver: true, failure: 'required-reply-result-unreadable' };

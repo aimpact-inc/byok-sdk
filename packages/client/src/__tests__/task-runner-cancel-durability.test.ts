@@ -100,7 +100,7 @@ async function fixture(overrides: Partial<TaskRunnerDeps> = {}) {
 }
 
 describe('Octop F1 cancel write failures (#554, plan gaps 1a-1d)', () => {
-  it('1a: retains ownership after close failure until close retry and terminal commit succeed', async () => {
+  it('1a: retains ownership after close failure and withholds task.cancelled until close retry and terminal commit succeed', async () => {
     const failures = vi.fn();
     const h = await fixture({ onRuntimeDisposalFailure: failures });
     h.close.mockRejectedValueOnce(new RuntimeDisposalFailure({ stage: 'cleanup', reason: 'cancel close failed' }));
@@ -109,12 +109,15 @@ describe('Octop F1 cancel write failures (#554, plan gaps 1a-1d)', () => {
       expect(failures).toHaveBeenCalledTimes(1);
       expect(failures).toHaveBeenCalledWith(expect.objectContaining({ taskId: TASK, stage: 'cleanup', reason: 'cancel close failed' }));
       expect(h.close).toHaveBeenCalledTimes(1);
-      expect(h.terminals().map(event => event.type)).toEqual(['task.cancelled']);
+      // `device.json` invariant: cancellation tells the coordinator the work stopped,
+      // so `task.cancelled` is withheld while `close` has not succeeded.
+      expect(h.terminals()).toEqual([]);
       expect(h.awaitTerminalCommit).not.toHaveBeenCalled();
       await h.held();
       const retry = h.runner.retryTerminalFinalization(TASK);
       await h.committing.promise;
       expect(h.close).toHaveBeenCalledTimes(2);
+      expect(h.terminals().map(event => event.type)).toEqual(['task.cancelled']);
       await h.held();
       h.committed.resolve();
       await retry;
@@ -208,18 +211,19 @@ describe('Octop F2 duplicate cancel (#554, plan gaps 2a-2b)', () => {
     try {
       controls.push(h.cancel());
       await closing.promise;
-      await h.terminalSent.promise;
-      if (stage === 'commit') { releaseClose(); await h.committing.promise; }
+      if (stage === 'commit') { releaseClose(); await h.terminalSent.promise; await h.committing.promise; }
       controls.push(h.cancel('later cancel'), h.runner.shutdownActiveTasks('later shutdown'));
       await h.held();
       expect(h.close).toHaveBeenCalledTimes(1);
-      expect(h.terminals().map(event => event.type)).toEqual(['task.cancelled']);
       if (stage === 'close') {
+        expect(h.terminals()).toEqual([]);
         expect(h.awaitTerminalCommit).not.toHaveBeenCalled();
         releaseClose();
+        await h.terminalSent.promise;
         await h.committing.promise;
         await h.held();
       }
+      expect(h.terminals().map(event => event.type)).toEqual(['task.cancelled']);
       expect(h.awaitTerminalCommit).toHaveBeenCalledTimes(1);
       h.committed.resolve();
       await Promise.all(controls);

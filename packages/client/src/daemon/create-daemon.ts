@@ -54,6 +54,7 @@ import {
 } from '../input-preparation.js';
 import { deterministicJitterMs } from './deterministic-jitter.js';
 import { type OperationalHealthSnapshot } from './operational-health.js';
+import type { StuckStartupRecord } from './startup-ownership.js';
 import { DaemonObserver, type DaemonEventListener, type DaemonTaskInfo, type Unsubscribe } from './observer.js';
 import { type DeviceEnrollment } from './store.js';
 import { type DeviceMemberStatus } from './e2ee-key-package-notice.js';
@@ -437,7 +438,7 @@ export interface DaemonConfig {
    * tolerate for a single task before tearing it down as a resource-limit
    * violation (`task.fail`, `retryable: false`, reason prefixed
    * `resource limit exceeded: maxTaskOutputBytes` — see
-   * `MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX`, `task-runner/state.ts`) — see
+   * `MAX_OUTPUT_BYTES_EXCEEDED_REASON_PREFIX`, `task-runner/constants.ts`) — see
    * `TaskRunner.pump`'s own doc comment for exactly what's counted and what
    * isn't. Default {@link import('./task-runner.js').DEFAULT_MAX_TASK_OUTPUT_BYTES} (64 MiB) when
    * unset.
@@ -714,6 +715,8 @@ export interface DaemonStatus {
    * macOS or Windows x64 without the SDK release helper, or Windows arm64).
    */
   agentMemoryMcp: 'admitted' | 'off' | 'unavailable';
+  /** Startup runtime ownership retained after disposal failed; absent when none are stuck. */
+  stuckStartups?: readonly StuckStartupRecord[];
   /**
    * Effective values of this daemon's configuration (#1094): resolved
    * directories (store, Agent homes, execution scratch root and its socket
@@ -1025,8 +1028,8 @@ function buildDaemon(
     storeDir, config, egressPolicy,
     settleAgentMemoryCommit: home => agentMemoryCommitStore(daemonScope).settle(home),
     // Only a started run reclaims a crashed run's lease markers: it holds the
-    // owner lease and has ended that run's owned processes under it.
-    reclaimsResidue: () => daemonState.daemonOwnerLease !== undefined && daemonState.ownedProcessesReconciledUnder === daemonState.daemonOwnerLease,
+    // owner lease and has ended that run's owned processes under it (T34).
+    reclaimsResidue: () => daemonState.reconciledOwnerLease !== undefined && daemonState.reconciledOwnerLease.lease === daemonState.daemonOwnerLease,
   });
 
   const retentionRegistry = createRetentionRegistry({
@@ -1142,7 +1145,7 @@ function buildDaemon(
     serviceEnrollmentEpoch: undefined,
     serviceEnrollmentTransitioning: false,
     daemonOwnerLease: undefined,
-    ownedProcessesReconciledUnder: undefined,
+    reconciledOwnerLease: undefined,
     presencePublisher: undefined,
     detectedHarnessFacts: [],
     detectedRuntimeUnavailable: [],

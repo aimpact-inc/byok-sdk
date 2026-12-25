@@ -9,10 +9,11 @@ import { MAX_TIMER_DELAY_MS } from '../../util/timer-delay.js';
 import { BlobIntegrityError } from '../blob-client.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS, MAX_DURATION_EXCEEDED_REASON_PREFIX } from './constants.js';
-import type { TaskRunnerContext } from './context.js';
-import { beginTerminal, closeActiveSession, drainApprovals, retryTerminalFinalization, settleSemanticTerminal, terminalEffectsHost } from './finish.js';
+import { notifyHomeChanged, type TaskRunnerContext } from './context.js';
+import { decideDevice, type DeviceNotSteered } from './device-machine.js';
+import { beginTerminal, closeActiveSession, retryTerminalFinalization, settleSemanticTerminal, terminalEffectsHost } from './finish.js';
 import { materializeInputImages } from './input-images.js';
-import { revokeHostToolsetContexts } from './mcp-contexts.js';
+import { revokeAllHostToolsetContexts, revokeHostToolsetContexts } from './mcp-contexts.js';
 import { raceSettleFirst, taskFinalizing, taskTerminalSelected, type ActiveTask } from './support.js';
 import {
   agentTerminalPayload,
@@ -22,16 +23,12 @@ import {
 } from './terminal-evidence.js';
 
 export function stopAcceptingOffers(ctx: TaskRunnerContext): void {
-  // #1099 S6: SH1 owns the shutdown gate and its three side effects
-  // (revoke all host contexts, stop startup retry, abort in-flight blobs).
   const host = terminalEffectsHost(ctx);
-  if (!host.runnerSnapshot().acceptingOffers) return;
-  const event = { type: 'shutdown.stop_accepting' as const, atMs: Date.now(), reason: 'shutdown' };
-  if (host.isDraining(undefined)) {
-    void host.dispatch(event).catch(() => undefined);
-    return;
-  }
-  host.dispatchSync(event);
+  if (!host.stopAcceptingOffers()) return;
+  revokeAllHostToolsetContexts(ctx);
+  ctx.startupOwnership.stopRetry();
+  for (const abort of ctx.inFlightBlobAborts.values()) abort.abort();
+  notifyHomeChanged(ctx);
 }
 
 export async function interruptBounded(ctx: TaskRunnerContext, active: ActiveTask, drainEvents = true, capMs?: number): Promise<void> {
@@ -78,9 +75,12 @@ export async function teardownActiveTask(
 
 export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, reason: string, interruptTimeoutMs?: number): Promise<void> {
   const shutdownReason = `daemon shutting down: ${reason}`;
-  const host = ctx.host;
-  const needsRetry = host.current(active.taskId)?.terminal !== undefined
-    && host.terminalSettled(active.taskId) === true;
+  const host = terminalEffectsHost(ctx);
+  const current = host.current(active.taskId);
+  const intent = host.terminalIntent(active.taskId);
+  const needsRetry = (current?.phase.phase === 'ending' || current?.phase.phase === 'ended')
+    && host.terminalSettled(active.taskId) === true
+    && (intent?.closeFailed === true || intent?.commitFailed === true);
   const receipt = beginTerminal(ctx, active, {
     kind: 'failed',
     cause: 'shutdown',
@@ -100,7 +100,6 @@ export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, r
       }, { taskId: active.taskId });
     },
   });
-  const current = host.current(active.taskId);
   if (needsRetry) {
     const retried = await retryTerminalFinalization(ctx, active.taskId, true);
     if (!retried) {
@@ -111,16 +110,13 @@ export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, r
     }
     return;
   }
-  if (current?.terminal === undefined) {
-    await host.dispatch({
-      type: 'cancel.received',
-      taskId: active.taskId,
-      atMs: Date.now(),
-      source: 'shutdown',
-      reason,
+  if (current?.phase.phase === 'running' || current?.phase.phase === 'starting') {
+    await host.dispatch(active.taskId, {
+      kind: 'fail',
+      reason: shutdownReason,
+      retryable: true,
     });
   }
-  void drainApprovals(ctx, active.taskId);
   const disposed = await receipt;
   if (!disposed) {
     throw new RuntimeDisposalFailure({
@@ -156,7 +152,7 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
   // active-task lookup and before any `await`.
   revokeHostToolsetContexts(ctx, taskId);
   const active = ctx.tasks.get(taskId);
-  const host = ctx.host;
+  const host = terminalEffectsHost(ctx);
   if (!active) {
     const current = host.current(taskId);
     if (current === undefined) {
@@ -164,23 +160,27 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
         await ctx.startupOwnership.dispose(taskId);
         return;
       }
-      host.dispatchSync({ type: 'cancel.received', taskId, atMs: Date.now(), source: 'wire', ...(reason === undefined ? {} : { reason }) });
-      host.endTask(taskId);
+      // `decideDevice(null, { kind: 'cancel' })` refuses Unknown and records bounded pendingCancelled.
+      host.dispatchSync(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
       ctx.inFlightBlobAborts.get(taskId)?.abort();
       return;
     }
-    if (current.phase === 'claiming' && !current.claim.journaled && !current.claim.sent) {
+    const phase = current.phase.phase;
+    if (phase === 'received') {
+      // Pre-claim cancel: record in pendingCancelled so a redelivered offer after
+      // `endOffer` is also declined, then let `decideDevice` emit the pre-claim settle.
+      host.recordPendingCancel(taskId, reason);
+      host.dispatchSync(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
       ctx.inFlightBlobAborts.get(taskId)?.abort();
-      host.dispatchSync({ type: 'cancel.received', taskId, atMs: Date.now(), source: 'wire' });
       return;
     }
-    if (current.phase === 'claimed') {
+    if (phase === 'claiming' || phase === 'starting') {
       ctx.inFlightBlobAborts.get(taskId)?.abort();
-      host.dispatchSync({ type: 'cancel.received', taskId, atMs: Date.now(), source: 'wire', ...(reason === undefined ? {} : { reason }) });
+      host.dispatchSync(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
+      if (ctx.startupOwnership.has(taskId) && !ctx.inFlightOffers.has(taskId)) {
+        await ctx.startupOwnership.dispose(taskId);
+      }
       return;
-    }
-    if (['received', 'admitting', 'claiming', 'declined', 'terminalizing', 'retiring'].includes(current.phase)) {
-      host.dispatchSync({ type: 'cancel.received', taskId, atMs: Date.now(), source: 'wire', ...(reason === undefined ? {} : { reason }) });
     }
     if (ctx.startupOwnership.has(taskId) && !ctx.inFlightOffers.has(taskId)) {
       await ctx.startupOwnership.dispose(taskId);
@@ -189,16 +189,21 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
     ctx.inFlightBlobAborts.get(taskId)?.abort();
     return;
   }
-  const needsRetry = host.current(taskId)?.terminal !== undefined
-    && host.terminalSettled(taskId) === true;
+  const current = host.current(taskId);
+  const intent = host.terminalIntent(taskId);
+  const needsRetry = (current?.phase.phase === 'ending' || current?.phase.phase === 'ended')
+    && host.terminalSettled(taskId) === true
+    && (intent?.closeFailed === true || intent?.commitFailed === true);
   const receipt = beginTerminal(ctx, active, {
     kind: 'cancelled',
     cause: 'cancelled',
     reason,
     retryable: false,
-    prepare: async () => {
+    interrupt: async () => {
       active.blobAbort.abort();
       await interruptBounded(ctx, active);
+    },
+    prepare: async () => {
       await persistAgentTerminalEvidence(ctx, active, 'cancelled', reason);
       return createEnvelope('task.cancelled', {
         reason, ...terminalInferenceUsagePayload(ctx, active), ...agentTerminalPayload(active),
@@ -209,14 +214,23 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
     await retryTerminalFinalization(ctx, taskId, true);
     return;
   }
-  if (host.current(taskId)?.terminal === undefined) {
-    await host.dispatchOrReject({
-      type: 'cancel.received', taskId, atMs: Date.now(), source: 'wire',
-      ...(reason === undefined ? {} : { reason }),
-    });
+  if (current?.phase.phase === 'running' || current?.phase.phase === 'starting') {
+    await host.dispatchOrReject(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
   }
-  void drainApprovals(ctx, taskId);
   await receipt;
+}
+
+function wireSteerRefusal(reason: DeviceNotSteered): SteerRefusalReason | 'invalid_request' {
+  switch (reason) {
+    case 'unsupported':
+      return 'steer_unsupported';
+    case 'not_active':
+      return 'task_not_active';
+    case 'too_long':
+      return 'input_too_large';
+    case 'invalid':
+      return 'invalid_request';
+  }
 }
 
 /**
@@ -229,11 +243,20 @@ export async function refuseSteer(ctx: TaskRunnerContext, taskId: string, steerM
 
 export async function handleSteer(ctx: TaskRunnerContext, taskId: string, steerMessageId: string, text: string, images?: readonly InputImageBlobRef[]): Promise<void> {
   const active = ctx.tasks.get(taskId);
-  if (!active) {
-    await refuseSteer(ctx, taskId, steerMessageId, 'task_not_active');
+  const execution = ctx.host.current(taskId) ?? null;
+  const sealed = execution?.offer.sealsInput === true;
+  const decision = decideDevice(execution, { kind: 'steer', sealed });
+  const refused = decision.effects.find((effect): effect is { readonly kind: 'refuse_steer'; readonly reason: DeviceNotSteered } => effect.kind === 'refuse_steer');
+  if (refused !== undefined || !active) {
+    const wireReason = refused !== undefined ? wireSteerRefusal(refused.reason) : 'task_not_active';
+    if (wireReason === 'steer_unsupported' && active !== undefined) {
+      console.error(
+        `[byok/client] inbound task.steer for task ${taskId} rejected: runtime "${active.adapter.descriptor.id}" declares no steering channel — acked without retry; this envelope should have been gated server-side`,
+      );
+    }
+    await refuseSteer(ctx, taskId, steerMessageId, wireReason);
     return;
   }
-  // A stale relay can still send a steer after the runtime disables its channel.
   if (!active.steer || !active.adapter.descriptor.capabilities.steer) {
     console.error(
       `[byok/client] inbound task.steer for task ${taskId} rejected: runtime "${active.adapter.descriptor.id}" declares no steering channel — acked without retry; this envelope should have been gated server-side`,
@@ -298,16 +321,15 @@ export async function shutdownActiveTasks(ctx: TaskRunnerContext, reason: string
   const announce = !host.runnerSnapshot().acceptingOffers;
   const active = [...ctx.tasks.values()];
   const terminations = active.map((task) => shutdownTask(ctx, task, reason, interruptTimeoutMs));
-  if (announce) await host.dispatch({ type: 'shutdown.drain', atMs: Date.now(), reason });
+  if (announce) host.beginShutdownDrain(reason);
   await Promise.all(terminations);
   await ctx.startupOwnership.disposeAll();
-  if (announce) await host.dispatch({ type: 'shutdown.completed', atMs: Date.now() });
+  if (announce) host.completeShutdown();
 }
 
 /**
  * Shared entry point for resource-limit enforcers (wall-clock `maxDurationMs`
- * and output-cap `maxTaskOutputBytes`). Looks the task up fresh by id, no-ops
- * if already gone, and tears it down with `retryable: false`.
+ * and output-cap `maxTaskOutputBytes`).
  */
 export async function failActiveTaskForResourceLimit(
   ctx: TaskRunnerContext,

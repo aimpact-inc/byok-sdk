@@ -245,6 +245,7 @@ export type {
   AgentContentReadSurfaceConfig,
   AgentReliableEgressInput,
 } from './daemon/create-daemon.js';
+export type { StuckStartupRecord } from './daemon/startup-ownership.js';
 export {
   AgentMemorySnapshotLimitError,
   AgentMemoryRevisionConflictError,

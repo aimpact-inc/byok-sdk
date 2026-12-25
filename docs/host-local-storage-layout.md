@@ -131,7 +131,6 @@ until it has one. TTLs are `storage.retention.ttlMs[<class>]`.
 | `daemon-temp`, `home-temp` | TTL 1 hour | SDK |
 | `exec-runtime` | TTL 24 hours; an execution holding a Grok login is kept | SDK |
 | `reader-run` | TTL 7 days, 32 per home | SDK, idle home |
-| `agent-result` | TTL 7 days, 256 per home | SDK, idle home |
 | `confirmed-journal` | TTL 30 days (must exceed 7 days) | SDK |
 | `session-ledger` | TTL 30 days by last append | SDK, idle home |
 | `terminal-evidence` | TTL 30 days by last append | SDK, idle home |
@@ -297,7 +296,7 @@ decision. See [Host execution core](host-execution-core.md).
 | Egress | Send Agent events as the runtime produced them (ADR-037 D4); own the per-Agent reliable spool, cursor/ack/retry, quota and typed drop facts | Select one exact policy revision; decide what to store and show |
 | Explicit reads | Own per-surface capability, canonical path policy, per-Agent audit journal and BlobRef receipt fidelity | Author tenant/actor authz plus narrower root/MIME/text/size policy; never infer authorization from file presence |
 | Concurrency | Enforce one writer Attempt per canonical Agent home, and at most `maxConcurrentReaderAttemptsPerAgentHome` (default 4) `memory-reader` Attempts, each in its own `.byok/runs/<taskId>/`; report reader memory changes in `agentHomeMemoryChange` without enforcing read-only memory; remove reader run directories by retention (32 per home, 7 days, never an active one or one a recent reader handoff points to) | Send concurrent memory-reading work as reader offers and keep memory writes in the writer; do not write memory files while readers run if the attribution matters; do not schedule around or bypass a busy decline |
-| Results | Stage each `submit_result` outcome in `.byok/results/`; remove records from an idle home by retention (7 days by default, 256 per home) | Read structured outcomes from the terminal result document; do not read or delete `.byok/results/`; tune only `storage.retention.ttlMs['agent-result']` |
+| Results | Stage each `submit_result` outcome in memory for the live execution; persist only the journaled terminal document | Read structured outcomes from the terminal result document |
 | Credentials | Never persist credential bytes in Agent home | Store secrets in SDK-owned macOS Keychain, Windows Credential Manager, or Linux Secret Service entries; project references/configured state only |
 
 ## Host-root relocation authority

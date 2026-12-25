@@ -4,7 +4,6 @@ import type { McpLoopbackGateway } from '../../mcp/loopback-gateway.js';
 import type { RuntimeTaskInput } from '../../types.js';
 import type { AgentMemoryFilesystem } from '../agent-memory-filesystem.js';
 import type { AgentMessageOutbox, AgentMessageOutboxRecord } from '../agent-message-outbox.js';
-import type { AgentResultStore } from '../agent-result-store.js';
 import { DEFAULT_MAX_INLINE_EVENT_BYTES } from '../event-spill.js';
 import { StartupOwnership } from '../startup-ownership.js';
 import type { TaskRunner } from '../task-runner.js';
@@ -18,7 +17,7 @@ import { hostFor, type TaskRunnerHost } from './host.js';
 import type {
   ActiveTask,
   AgentResultContext,
-  HomeAdmission,
+  HomeHolder,
   HostToolsetContextEntry,
   PendingMessageTask,
 } from './support.js';
@@ -50,7 +49,6 @@ export interface TaskRunnerContext {
   /** Per-task `submit_result` authority, minted at injection and revoked at `turn_end` or teardown. */
   readonly resultContextByToken: Map<string, AgentResultContext>;
   readonly resultContextByTask: Map<string, AgentResultContext>;
-  readonly resultStoresByHome: Map<string, Promise<AgentResultStore>>;
   readonly memoryContextByToken: Map<string, AgentMemoryContextEntry>;
   readonly memoryContextByTask: Map<string, string>;
   readonly memoryInFlightByTask: Map<string, Set<Promise<unknown>>>;
@@ -75,20 +73,21 @@ export interface TaskRunnerContext {
   readonly sealedOpening: Set<string>;
   /** The adapter id each task claimed during its offer, so a terminal sent before the task is active echoes `executor`. */
   readonly claimedExecutorIds: Map<string, string>;
-  readonly homeReservations: Map<string, number>;
+  /** Single Agent-home hold table from reservation through workspace release (T38). */
+  readonly homeHolders: Map<string, HomeHolder>;
+  /** Waiters woken whenever a holder's `expectRelease` or ownership changes (T38). */
+  readonly homeWaiters: Array<() => void>;
   /** Offers admitted past the device-wide task cap that are not yet active; cleared when `handleOffer` returns. */
   readonly deviceTaskReservations: Set<string>;
   readonly startupOwnership: StartupOwnership;
   /** Blob I/O before an offer becomes an active task still belongs to that offer's cancellation authority. */
   readonly inFlightBlobAborts: Map<string, AbortController>;
   readonly finalizationAttempts: Map<string, Promise<boolean>>;
-  /** Offers from their Agent home reservation to the end of `handleOffer`, by task id. */
-  readonly homeAdmissions: Map<string, HomeAdmission>;
   /** In-flight `handleOffer` / `handleSealedOffer` promises awaited during shutdown. */
   readonly offerSettlements: Set<Promise<void>>;
   terminalEffectsInstalled: boolean;
   approvalEffectsInstalled: boolean;
-  /** SH1 owns the gate; derived read from `host.runnerSnapshot().acceptingOffers`. */
+  /** Derived from `host.runnerSnapshot().acceptingOffers`. */
   readonly stoppingOffers: boolean;
   readonly maxTaskOutputBytes: number;
   readonly ingressBudget: Readonly<ActivityIngress>;
@@ -121,7 +120,6 @@ export function createTaskRunnerContext(
     messageContextByTask: new Map<string, string>(),
     resultContextByToken: new Map<string, AgentResultContext>(),
     resultContextByTask: new Map<string, AgentResultContext>(),
-    resultStoresByHome: new Map<string, Promise<AgentResultStore>>(),
     memoryContextByToken: new Map<string, AgentMemoryContextEntry>(),
     memoryContextByTask: new Map<string, string>(),
     memoryInFlightByTask: new Map<string, Set<Promise<unknown>>>(),
@@ -139,12 +137,12 @@ export function createTaskRunnerContext(
     inFlightOffers,
     sealedOpening: new Set<string>(),
     claimedExecutorIds: new Map<string, string>(),
-    homeReservations: new Map<string, number>(),
+    homeHolders: new Map<string, HomeHolder>(),
+    homeWaiters: [],
     deviceTaskReservations: new Set<string>(),
     startupOwnership: undefined as unknown as StartupOwnership,
     inFlightBlobAborts: new Map<string, AbortController>(),
     finalizationAttempts: new Map<string, Promise<boolean>>(),
-    homeAdmissions: new Map<string, HomeAdmission>(),
     offerSettlements: new Set<Promise<void>>(),
     terminalEffectsInstalled: false,
     approvalEffectsInstalled: false,
@@ -178,23 +176,71 @@ export function createTaskRunnerContext(
     awaitTerminalCommit: (taskId) => deps.awaitTerminalCommit?.(taskId),
     onRegistered: (taskId) => deps.runtimeOwnership?.runtimeHeld(taskId),
     onDisposed: (taskId) => callbacks.onStartupDisposed(ctx, taskId),
-    onDisposalFailure: (taskId, runtimeId, failure) =>
+    onDisposalFailure: (taskId, runtimeId, failure) => {
+      expectHomeRelease(ctx, taskId, false);
       deps.onRuntimeDisposalFailure?.({
         taskId,
         runtimeId,
         stage: failure.stage,
         reason: failure.message,
-      }),
+      });
+    },
   });
   (ctx as { startupOwnership: StartupOwnership }).startupOwnership = startupOwnership;
 
-  // Startup and admission can revoke contexts before a terminal plan exists.
-  host.registerHandler('revoke.host_contexts', (_envelope, context) => {
-    if (context.taskId !== undefined) callbacks.revokeHostToolsetContexts(ctx, context.taskId);
+  // Ensure `revoke_tools` always revokes host toolsets even before terminal effects install.
+  host.registerHandler('revoke_tools', (_effect, context) => {
+    callbacks.revokeHostToolsetContexts(ctx, context.taskId);
+    expectHomeRelease(ctx, context.taskId, true);
   });
 
   contexts.set(runner, ctx);
   return ctx;
+}
+
+/** Wakes every offer waiting on an Agent-home release change (T38). */
+export function notifyHomeChanged(ctx: TaskRunnerContext): void {
+  const waiters = ctx.homeWaiters.splice(0);
+  for (const wake of waiters) wake();
+}
+
+/** Waits for the next Agent-home holder state change or abort signal. */
+export function waitHomeChange(ctx: TaskRunnerContext, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const done = (): void => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', done);
+      const index = ctx.homeWaiters.indexOf(done);
+      if (index !== -1) ctx.homeWaiters.splice(index, 1);
+      resolve();
+    };
+    ctx.homeWaiters.push(done);
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
+
+/**
+ * Single `expect_release` signal (T38): `true` once the execution's report is
+ * fixed and releasing soon; `false` once disposal/commit fails (permanently
+ * `false` so incoming offers decline busy immediately instead of waiting).
+ */
+export function expectHomeRelease(ctx: TaskRunnerContext, taskId: string, soon: boolean): void {
+  const holder = ctx.homeHolders.get(taskId);
+  if (holder === undefined) return;
+  holder.expectRelease = soon && holder.expectRelease !== false;
+  notifyHomeChanged(ctx);
+}
+
+/** Removes a task's Agent-home holder after its lease or reservation is released. */
+export function releaseHomeHolder(ctx: TaskRunnerContext, taskId: string): void {
+  const holder = ctx.homeHolders.get(taskId);
+  if (holder === undefined) return;
+  ctx.homeHolders.delete(taskId);
+  holder.settle();
+  notifyHomeChanged(ctx);
 }
 
 /** Returns the typed internal context owned by `runner` (for internal callers and unit tests). */

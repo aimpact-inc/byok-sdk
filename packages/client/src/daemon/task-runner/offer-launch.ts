@@ -73,7 +73,7 @@ export async function sealOfferManifest(ctx: TaskRunnerContext, phase: OfferPhas
     taskId, runtimeId: pick.descriptor.id, lane, homeAccess,
     ...(agentBinding.resolution.agentRef === undefined ? {} : { agentRef: agentBinding.resolution.agentRef }),
   })) ?? { default: 'all' };
-  const scopedReader = readerAttempt && pick.descriptor.id === 'pi' && lane === 'rpc'
+  const scopedReader = readerAttempt && pick.descriptor.scopedReaderRpc === true && lane === 'rpc'
     && pick.descriptor.capabilities.toolAuthorizationAuto === true;
   const { onAsk, rules } = resolvedAuthorization;
   const toolAuthorization: ToolAuthorizationPolicy = Object.freeze(scopedReader
@@ -262,9 +262,7 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
   } catch (error) {
     if (!admissionWithdrawn()) {
       const reason = `claim journal unavailable: ${outboundErrorMessage(error)}`;
-      host.dispatchSync({
-        type: 'claim.journal_failed', taskId, atMs: Date.now(), reason, retryable: true,
-      });
+      host.dispatchSync(taskId, { kind: 'fail', reason, retryable: true });
     }
     return;
   }
@@ -287,9 +285,26 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
     claim.settlement = ctx.deps.awaitClaimSettlement(taskId, envelope.id, blobAbort.signal);
     ctx.deps.send(envelope);
   });
+  host.setSendClaimedTerminal(taskId, (report, context) => {
+    if (report.kind !== 'cancelled') return;
+    revokeAgentMessageContext(ctx, taskId);
+    revokeAgentResultContext(ctx, taskId);
+    void ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
+    ctx.deps.send(createEnvelope('task.cancelled', {
+      reason: context.cancelReason,
+      ...terminalIdentity(ctx.claimedExecutorIds.get(taskId)),
+      agentRef: agentBinding.resolution.agentRef,
+    }, { taskId }));
+  });
   try {
-    const journaled = host.dispatchSync({ type: 'claim.journaled', taskId, atMs: Date.now() });
-    if (journaled.disposition !== 'applied' || host.current(taskId)?.claim.sent !== true) return;
+    const admitted = host.dispatchSync(taskId, {
+      kind: 'admitted',
+      runner: {
+        executor: manifest.descriptor.id,
+        steer: manifest.descriptor.capabilities.steer,
+      },
+    });
+    if (admitted.decision.decision !== 'commit' || admitted.execution?.phase.phase !== 'claiming') return;
   } finally {
     host.setSendClaim(taskId, undefined);
   }
@@ -306,6 +321,10 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
       ? ''
       : await resolveInstruction(ctx, offeredInstructionValue, blobAbort.signal);
   } catch (err) {
+    if (pendingCancelBeforeActive(ctx, taskId) !== undefined) {
+      await cancelBeforeStart(ctx, taskId);
+      return;
+    }
     const reason = `failed to resolve instruction blob: ${errorMessage(err)}`;
     await failBeforeStart(ctx, taskId, reason, true, {
       binding: agentBinding,
@@ -349,7 +368,12 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
       images = await materializeInputImages(payload.images, ctx.deps.inputImages!, scratch, blobAbort.signal);
     } catch (error) {
       if (blobAbort.signal.aborted) {
-        await claimAccepted(ctx, taskId, claim.settlement, blobAbort.signal, context);
+        if (pendingCancelBeforeActive(ctx, taskId) !== undefined) {
+          await cancelBeforeStart(ctx, taskId);
+        } else {
+          await failBeforeStart(ctx, taskId,
+            ctx.stoppingOffers ? 'daemon shutting down during runtime startup' : 'runtime startup deadline exceeded', true, context);
+        }
       } else {
         const corrupt = error instanceof BlobIntegrityError;
         await failBeforeStart(ctx, taskId, corrupt ? 'input image blob failed integrity verification' : 'input image blob could not be materialized', !corrupt, context,
@@ -361,6 +385,16 @@ export async function claimOffer(ctx: TaskRunnerContext, phase: OfferPhaseContex
   return { resolvedInstruction, taskMcpServers, images };
 }
 
+async function cancelBeforeStart(ctx: TaskRunnerContext, taskId: string): Promise<void> {
+  revokeAgentMessageContext(ctx, taskId);
+  revokeAgentResultContext(ctx, taskId);
+  await ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
+  const current = ctx.host.current(taskId);
+  if (current?.phase.phase === 'ending' && current.phase.open === 'worker_and_answer') {
+    ctx.host.dispatchSync(taskId, { kind: 'worker_stopped' });
+  }
+}
+
 function failBeforeStart(
   ctx: TaskRunnerContext,
   taskId: string,
@@ -369,7 +403,7 @@ function failBeforeStart(
   context: ClaimedAgentFailureContext,
   failure: TaskFailure = DAEMON_TASK_FAILURE,
 ): Promise<boolean> {
-  ctx.host.dispatchSync({ type: 'runtime.prestart_failed', taskId, atMs: Date.now(), reason, retryable });
+  ctx.host.dispatchSync(taskId, { kind: 'fail', reason, retryable }, { suppressWireSettle: true });
   return failClaimedAgent(ctx, taskId, reason, retryable, context, failure);
 }
 
@@ -382,30 +416,25 @@ async function claimAccepted(
 ): Promise<boolean> {
   const settled = await settlement;
   const host = ctx.host;
-  if (host.current(taskId)?.terminal !== undefined) return false;
+  const current = host.current(taskId);
+  if (current?.phase.phase === 'ending' || current?.phase.phase === 'ended') {
+    await ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
+    return false;
+  }
   if (settled?.outcome === 'rejected') {
-    host.dispatchSync({ type: 'claim.refused', taskId, atMs: Date.now(), reason: `claim refused: ${settled.reason}` });
+    host.dispatchSync(taskId, { kind: 'claim_refused', reason: `claim refused: ${settled.reason}` });
     return false;
   }
-  if (settled !== undefined && !signal.aborted) return true;
-  const pendingCancel = pendingCancelBeforeActive(ctx, taskId);
-  if (pendingCancel === undefined) {
-    await failBeforeStart(ctx, taskId,
-      ctx.stoppingOffers ? 'daemon shutting down during runtime startup' : 'runtime startup deadline exceeded', true, context);
+  if (settled !== undefined && !signal.aborted) {
+    const accepted = host.dispatchSync(taskId, { kind: 'claim_accepted' });
+    return accepted.decision.decision === 'commit' || accepted.execution?.phase.phase === 'starting';
+  }
+  if (pendingCancelBeforeActive(ctx, taskId) !== undefined) {
+    await cancelBeforeStart(ctx, taskId);
     return false;
   }
-  host.dispatchSync({
-    type: 'runtime.start_failed', taskId, atMs: Date.now(),
-    ...(pendingCancel.reason === undefined ? {} : { reason: pendingCancel.reason }),
-  });
-  revokeAgentMessageContext(ctx, taskId);
-  revokeAgentResultContext(ctx, taskId);
-  await ctx.pendingMessageTasks.get(taskId)?.outbox.revoke(taskId);
-  ctx.deps.send(createEnvelope('task.cancelled', {
-    reason: pendingCancel.reason,
-    ...terminalIdentity(ctx.claimedExecutorIds.get(taskId)),
-    agentRef: context.binding.resolution.agentRef,
-  }, { taskId }));
+  await failBeforeStart(ctx, taskId,
+    ctx.stoppingOffers ? 'daemon shutting down during runtime startup' : 'runtime startup deadline exceeded', true, context);
   return false;
 }
 
@@ -567,7 +596,7 @@ async function startAndActivateRuntime(
     : '';
   const writableResourcePaths = input.resourceFolders.filter(folder => folder.access === 'write').map(folder => folder.path);
   const readOnlyFolders = input.resourceFolders.filter(folder => folder.access === 'read').map(folder => folder.path);
-  if (pick.descriptor.id === 'codex' && input.resourceFolders.length > 0 && writableResourcePaths.length === 0) {
+  if (pick.descriptor.resourceFoldersIncludeCwdWhenReadOnly === true && input.resourceFolders.length > 0 && writableResourcePaths.length === 0) {
     writableResourcePaths.push(agentBinding.lease.cwd);
   }
   const startInput: RuntimeOperationStartInput = {
@@ -668,19 +697,13 @@ async function startAndActivateRuntime(
         },
       });
       held.owner = 'startup';
-      host.dispatchSync({ type: 'startup.registered', taskId, atMs: Date.now() });
-      const cancelReason = pendingCancel?.reason;
-      host.dispatchSync({
-        type: 'runtime.start_failed',
-        taskId,
-        atMs: Date.now(),
-        ...(cancelled
-          ? (cancelReason === undefined ? {} : { reason: cancelReason })
-          : {
-              reason: startFailureReason(),
-              retryable: ctx.stoppingOffers,
-            }),
-      });
+      if (!cancelled) {
+        host.dispatchSync(
+          taskId,
+          { kind: 'fail', reason: startFailureReason(), retryable: ctx.stoppingOffers },
+          { suppressWireSettle: true },
+        );
+      }
       if (disposalFailure && abortedStart === undefined) ctx.deps.onRuntimeDisposalFailure?.({ taskId,
         runtimeId: pick.descriptor.id, stage: 'quiescence', reason: err.message });
       if (!cancelled && !nativeSessions) {
@@ -694,9 +717,11 @@ async function startAndActivateRuntime(
     if (failure.contractViolation) {
       console.error(`[byok/client] runtime adapter ${pick.descriptor.id} start() returned an untyped failure for task ${taskId}`);
     }
-    host.dispatchSync({
-      type: 'runtime.start_failed', taskId, atMs: Date.now(), reason: failure.reason, retryable: failure.retryable,
-    });
+    host.dispatchSync(
+      taskId,
+      { kind: 'fail', reason: failure.reason, retryable: failure.retryable },
+      { suppressWireSettle: true },
+    );
     await failClaimedAgent(ctx, taskId, failure.reason, failure.retryable, {
       binding: agentBinding,
       runtimeId: pick.descriptor.id,
@@ -714,21 +739,6 @@ async function startAndActivateRuntime(
     },
   });
   held.owner = 'startup';
-  const host = ctx.host;
-  host.dispatchSync({ type: 'startup.registered', taskId, atMs: Date.now() });
-  host.dispatchSync({
-    type: 'runtime.session_bound',
-    taskId,
-    atMs: Date.now(),
-    execution: {
-      sessionRef: session.sessionRef,
-      runtimeId: manifest.descriptor.id,
-      home: agentBinding.resolution.canonicalHome,
-      cwd: manifest.workspace.workspaceDir,
-      leaseId: agentBinding.lease.leaseId,
-      startedAtMs: Date.now(),
-    },
-  });
   await activateOffer(ctx, phase, held, {
     ...activation, session, sessionMembers, residentMemoryStart: readerAttempt ? undefined : residentMemoryRead,
   });

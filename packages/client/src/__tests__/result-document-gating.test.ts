@@ -7,7 +7,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import { DEFAULT_AGENT_EGRESS_POLICY } from '../daemon/agent-egress-policy';
-import { AgentResultStore } from '../daemon/agent-result-store';
 import { createDaemonWithAdapters, type DaemonConfig } from '../daemon/create-daemon';
 import { DaemonJournalProtocolUnsupportedError } from '../daemon/daemon-errors';
 import { CursorStore } from '../daemon/cursor-store';
@@ -194,7 +193,7 @@ describe('result-document recovery from the journal', () => {
     expect(server.received.filter(e => e.task_id === taskId && e.type === 'task.fail')).toHaveLength(0);
   });
 
-  it('an interrupted task with a staged outcome recovers as daemon_interrupted with no document; the staged record stays as audit', async () => {
+  it('an interrupted result-document task recovers as daemon_interrupted with no document and writes no .byok/results directory', async () => {
     const { server, config, identity, offerBytes, home } = await pairedAgentStore();
     const taskId = 'staged-then-killed';
     let journal = new SqliteLocalTaskJournal({ storeDir: config.storeDir! });
@@ -203,9 +202,6 @@ describe('result-document recovery from the journal', () => {
       bytesHash: journalHash(bytes), opensTask: true, receivedAt: new Date().toISOString() });
     await journal.recordAdmission({ taskId, admitted: true, claimedRuntime: 'pi', decidedAt: new Date().toISOString() });
     await journal.close();
-    await fs.mkdir(home, { recursive: true });
-    const staged = await (await AgentResultStore.open(home)).stage({ taskId, tenantId: identity.tenantId, agentRef,
-      contract: selection.contract, schema: selection.schema, outcome: { verdict: 'pass' }, byteCount: 18 });
 
     journal = new SqliteLocalTaskJournal({ storeDir: config.storeDir! });
     await startWith(config, journal);
@@ -213,7 +209,7 @@ describe('result-document recovery from the journal', () => {
     expect(terminal.payload).toMatchObject({ reason: 'daemon_interrupted', retryable: false, agentRef, executor: { id: 'pi' } });
     expect(JSON.stringify(terminal)).not.toContain('"document"');
     expect(server.received.some((envelope) => envelope.type === 'task.complete')).toBe(false);
-    expect(await (await AgentResultStore.open(home)).get(taskId)).toEqual(staged);
+    await expect(fs.stat(path.join(home, '.byok', 'results'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('an acknowledged offer that was never claimed recovers as daemon_interrupted without an executor', async () => {

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "agent-result-in-memory-staging",
+    "impact": "breaking",
+    "summary": "submit_result outcomes are staged in memory on the live execution context instead of .byok/results/ on disk; the agent-result retention class and storage.retention.ttlMs['agent-result'] option are removed (#3524).",
+    "migration": "docs/releases/next/3524-step5b-device-cutover.md#agent-result-in-memory-staging-3524",
+    "items": [
+      "behavior:agent-result-in-memory-staging"
+    ]
+  },
+  {
+    "id": "device-machine-cutover-and-status",
+    "impact": "additive",
+    "summary": "TaskRunnerHost cuts over to decideDevice, RuntimeAdapterDescriptor gains declarative runtime behavior flags, and DaemonStatus / ControlStatusResult / DiagnosticsSnapshot expose optional stuckStartups records (#3524).",
+    "migration": "docs/releases/next/3524-step5b-device-cutover.md#agent-result-in-memory-staging-3524",
+    "items": [
+      "export:@byok-sdk/client#StuckStartupRecord",
+      "export:@byok-sdk/client#DiagnosticsSnapshot"
+    ]
+  }
+]

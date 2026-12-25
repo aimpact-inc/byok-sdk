@@ -112,12 +112,12 @@ it('directory classes leave the remainder of one shared pass for single-file ret
   await populate(execution.sdkDir, 2 * limits.shares['exec-sdk']);
   await populate(path.join(f.store, 'tmp/daemon/diag-abc123'), 2 * limits.shares['daemon-temp']);
   await populate(path.join(f.home, '.byok/runs/run-large'), 2 * limits.shares['reader-run']);
-  const results = path.join(f.home, '.byok/results'); await fs.mkdir(results, { recursive: true });
-  const result = path.join(results, `result-${'a'.repeat(64)}.json`); await fs.writeFile(result, 'x'); await fs.utimes(result, old, old);
+  const homeTemp = path.join(f.home, '.byok-memory-12345678-1234-1234-1234-123456789012.tmp');
+  await fs.writeFile(homeTemp, 'x'); await fs.utimes(homeTemp, old, old);
   const b = budget();
-  for (const id of ['exec-sdk', 'daemon-temp', 'reader-run', 'agent-result'] satisfies ExpiringClassId[]) await f.registry.sweep(id, b.value);
+  for (const id of ['exec-sdk', 'daemon-temp', 'reader-run', 'home-temp'] satisfies ExpiringClassId[]) await f.registry.sweep(id, b.value);
   expect(b.tally.inspections).toBeLessThan(limits.passInspections);
-  expect(await fs.lstat(result).then(() => true, () => false)).toBe(false);
+  expect(await fs.lstat(homeTemp).then(() => true, () => false)).toBe(false);
   expect(runtimeReclaimedBytes.get(b.value)).toBeGreaterThan(0);
 });
 it('reads complete reference authority beyond the deletion share before collecting an unreferenced run', async () => {

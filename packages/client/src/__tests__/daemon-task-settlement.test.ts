@@ -494,8 +494,10 @@ describe('Daemon.whenTaskSettled', () => {
       releaseClose = adapter.sessions[0]!.blockClose();
       const waiting = d.whenTaskSettled(taskId, { signal: AbortSignal.timeout(2_000) });
       releaseRead();
-      await server.waitFor((e) => e.type === 'task.cancelled' && e.task_id === taskId);
+      await vi.waitFor(() => expect(adapter.sessions[0]!.interruptCalled).toBe(true));
+      expect(server.received.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(false);
       releaseClose();
+      await server.waitFor((e) => e.type === 'task.cancelled' && e.task_id === taskId);
       await expect(waiting).resolves.toEqual({ terminal: 'cancelled', delivery: 'accepted', disposal: 'disposed' });
     } finally {
       releaseRead();

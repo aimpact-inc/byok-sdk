@@ -27,20 +27,21 @@ function lifecycleRecord(connection: 'open' | 'connecting', ts: string): DaemonR
 }
 
 describe('daemon/audit-log: createAuditAppender / readAuditRecords', () => {
-  it('reads back a retention failure for the agent-result class', async () => {
+  it('reads back a retention failure for the terminal-evidence class', async () => {
     const storeDir = await tmpDir('byok-audit-retention-');
-    const record: DaemonRecord = { kind: 'retention-failure', ts: '2026-10-14T00:00:00.000Z', trigger: 'periodic', classId: 'agent-result', code: 'sweep_failed', count: 1 };
+    const record: DaemonRecord = { kind: 'retention-failure', ts: '2026-10-14T00:00:00.000Z', trigger: 'periodic', classId: 'terminal-evidence', code: 'sweep_failed', count: 1 };
     const integrity: DaemonRecord = { kind: 'retention-failure', ts: '2026-10-14T00:00:01.000Z', trigger: 'periodic', classId: 'confirmed-journal', code: 'sweep_failed', count: 1, taskId: 'task-1' };
     await appendAuditRecord(storeDir, record);
     await appendAuditRecord(storeDir, integrity);
     expect(await readAuditRecords(storeDir)).toEqual([record, integrity]);
   });
 
-  it('skips an older build\'s retention failure for the removed workspace class (#925)', async () => {
+  it('skips an older build\'s retention failure for removed classes (#925, T28)', async () => {
     const storeDir = await tmpDir('byok-audit-retention-workspace-');
-    const record: DaemonRecord = { kind: 'retention-failure', ts: '2026-10-14T00:00:01.000Z', trigger: 'periodic', classId: 'agent-result', code: 'sweep_failed', count: 1 };
-    const removed = JSON.stringify({ kind: 'retention-failure', ts: '2026-10-14T00:00:00.000Z', trigger: 'periodic', classId: 'workspace', code: 'measurement_failed', count: 1 });
-    await fs.writeFile(auditLogPath(storeDir), `${removed}\n${formatDaemonRecordLine(record)}\n`, { mode: 0o600 });
+    const record: DaemonRecord = { kind: 'retention-failure', ts: '2026-10-14T00:00:01.000Z', trigger: 'periodic', classId: 'terminal-evidence', code: 'sweep_failed', count: 1 };
+    const removedWorkspace = JSON.stringify({ kind: 'retention-failure', ts: '2026-10-14T00:00:00.000Z', trigger: 'periodic', classId: 'workspace', code: 'measurement_failed', count: 1 });
+    const removedResult = JSON.stringify({ kind: 'retention-failure', ts: '2026-10-14T00:00:00.500Z', trigger: 'periodic', classId: 'agent-result', code: 'sweep_failed', count: 1 });
+    await fs.writeFile(auditLogPath(storeDir), `${removedWorkspace}\n${removedResult}\n${formatDaemonRecordLine(record)}\n`, { mode: 0o600 });
     expect(await readAuditRecords(storeDir)).toEqual([record]);
   });
 
@@ -49,7 +50,7 @@ describe('daemon/audit-log: createAuditAppender / readAuditRecords', () => {
     const ts = '2026-10-14T00:00:00.000Z', sweep = { trigger: 'periodic' as const, deleted: 1, bytesReclaimed: 5, failures: 0, truncated: false, durationMs: 3 };
     const old = JSON.stringify({ kind: 'retention-sweep', ts, at: ts, ...sweep });
     const current: DaemonRecord = { kind: 'retention-sweep', ts: '2026-10-14T00:00:01.000Z', at: '2026-10-14T00:00:01.000Z', ...sweep, busyHomes: 2 };
-    const failure: DaemonRecord = { kind: 'retention-failure', ts: '2026-10-14T00:00:02.000Z', trigger: 'periodic', classId: 'agent-result', code: 'sweep_failed', count: 1 };
+    const failure: DaemonRecord = { kind: 'retention-failure', ts: '2026-10-14T00:00:02.000Z', trigger: 'periodic', classId: 'terminal-evidence', code: 'sweep_failed', count: 1 };
     await fs.writeFile(auditLogPath(storeDir), `${old}\n${formatDaemonRecordLine(current)}\n${formatDaemonRecordLine(failure)}\n`, { mode: 0o600 });
     const records = await readAuditRecords(storeDir);
     expect(records).toEqual([current, failure]);

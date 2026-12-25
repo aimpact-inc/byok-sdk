@@ -48,7 +48,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
     workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp,
   } = input;
   const failActivation = (reason: string): Promise<boolean> => {
-    ctx.host.dispatchSync({ type: 'runtime.activation_failed', taskId, atMs: Date.now(), reason });
+    ctx.host.dispatchSync(taskId, { kind: 'fail', reason, retryable: false }, { suppressWireSettle: true });
     return failClaimedAgent(ctx, taskId, reason, false, {
       binding: agentBinding, runtimeId: pick.descriptor.id, sessionRef: session.sessionRef,
     });
@@ -56,6 +56,8 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
   try {
     try {
       await agentBinding.lease.bindSession(session.sessionRef);
+      const holder = ctx.homeHolders.get(taskId);
+      if (holder !== undefined) holder.sessionRef = session.sessionRef;
     } catch (error) {
       const reason = `Agent session execution lease could not bind the runtime session: ${outboundErrorMessage(error)}`;
       await failActivation(reason);
@@ -114,7 +116,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
         messageOutbox: ctx.pendingMessageTasks.get(taskId)!.outbox,
       }),
       ...(terminalProjection === undefined ? {} : { terminalProjection }),
-      ...(terminalProjection?.mode !== 'result-document' ? {} : { resultStore: ctx.resultContextByTask.get(taskId)?.store }),
+      ...(terminalProjection?.mode !== 'result-document' ? {} : { resultContract: ctx.resultContextByTask.get(taskId)?.resultContract }),
     };
     if (active.messageRequirement !== undefined
       && pick.descriptor.capabilities.messageDraft === true
@@ -165,23 +167,30 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
         cause: 'cancelled',
         reason,
         retryable: false,
-        prepare: async () => {
+        interrupt: async () => {
           active.eventPump ??= pump(ctx, active);
           await interruptBounded(ctx, active);
+        },
+        prepare: async () => {
           await persistAgentTerminalEvidence(ctx, active, 'cancelled', reason);
           return createEnvelope('task.cancelled', {
             reason, ...terminalInferenceUsagePayload(ctx, active), ...agentTerminalPayload(active),
           }, { taskId });
         },
       });
-      void host.dispatchOrReject({ type: 'runtime.started', taskId, atMs: Date.now() });
+      void host.dispatchOrReject(taskId, { kind: 'stop_failed' });
       void drainApprovals(ctx, taskId);
       await receipt;
       return;
     }
 
-    ctx.deps.send(createEnvelope('task.started', {}, { taskId }));
-    host.dispatchSync({ type: 'runtime.started', taskId, atMs: Date.now() });
+    host.setSendStart(taskId, () => ctx.deps.send(createEnvelope('task.started', {}, { taskId })));
+    try {
+      const started = host.dispatchSync(taskId, { kind: 'worker_started' });
+      if (started.decision.decision !== 'commit' && started.execution?.phase.phase !== 'running') return;
+    } finally {
+      host.setSendStart(taskId, undefined);
+    }
 
     ctx.inFlightBlobAborts.delete(taskId);
     ctx.startupOwnership.transferToActive(taskId);

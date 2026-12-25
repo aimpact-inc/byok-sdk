@@ -109,6 +109,7 @@ export async function pairEmbedded(daemonScope: DaemonScope, server: EmbeddedPai
       if (acquiredHere) {
         await daemonState.daemonOwnerLease?.release();
         daemonState.daemonOwnerLease = undefined;
+        daemonState.reconciledOwnerLease = undefined;
       }
     }
   });
@@ -209,6 +210,7 @@ export async function pairUnderLease(
     if (acquiredHere) {
       await daemonState.daemonOwnerLease?.release();
       daemonState.daemonOwnerLease = undefined;
+      daemonState.reconciledOwnerLease = undefined;
     }
     return record;
   } catch (err) {
@@ -216,6 +218,7 @@ export async function pairUnderLease(
     if (acquiredHere) {
       await daemonState.daemonOwnerLease?.release();
       daemonState.daemonOwnerLease = undefined;
+      daemonState.reconciledOwnerLease = undefined;
     }
     throw err;
   }

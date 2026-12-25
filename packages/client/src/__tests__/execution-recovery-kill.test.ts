@@ -910,7 +910,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     return JSON.parse(await fs.readFile(path.join(control, `${taskId}.receipt.json`), 'utf8')) as { receiptId: string; state: string };
   }
 
-  it('#468: SIGKILL after submit_result staged but before turn_end recovers as daemon_interrupted with no document and keeps the audit record', async () => {
+  it('#468: SIGKILL after submit_result staged but before turn_end recovers as daemon_interrupted with no document and no disk result files', async () => {
     const cloud = await startCloud();
     const { daemon, deviceId } = await pair(cloud, { agentHome: true });
     const offer = await cloud.rpc('enqueueResultOffer', { deviceId, taskId: globalThis.crypto.randomUUID() }) as { taskId: string };
@@ -929,9 +929,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
     expect(terminal.type).toBe('task.fail');
     if (terminal.type === 'task.fail') expect(terminal.payload).toMatchObject({ reason: 'daemon_interrupted', retryable: false });
     expect(body).not.toContain('"document"');
-    expect(await stagedResults()).toEqual([expect.objectContaining({
-      taskId: offer.taskId, receiptId: receipt.receiptId, contract: 'fixture.result.v1', outcome: { verdict: 'pass', score: 7 },
-    })]);
+    expect(await stagedResults()).toEqual([]);
     expect(starts()).toHaveLength(1);
   }, 30_000);
 

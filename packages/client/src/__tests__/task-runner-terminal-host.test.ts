@@ -15,6 +15,7 @@ import { TaskRunner } from '../daemon/task-runner';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { hostFor, forgetHost } from '../daemon/task-runner/host';
+import { executionReport } from '../daemon/task-runner/device-machine';
 import type { BlobResolver } from '../daemon/blob-client';
 import { FRESH_OFFER, freshOfferRunnerDeps } from './fixtures/fresh-offer';
 import { freshTestAgentRef, testAgentHomeDeps } from './fixtures/test-agent';
@@ -81,8 +82,9 @@ describe('TaskRunner terminal/finish/shutdown host wiring (S6)', () => {
     const wire = terminals(sent, taskId);
     expect(wire).toHaveLength(1);
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.terminal).toBeDefined();
-    expect(archived?.terminal?.kind === 'complete' ? 'task.complete' : 'task.cancelled').toBe(wire[0]!.type);
+    const report = archived === undefined ? null : executionReport(archived);
+    expect(report).not.toBeNull();
+    expect(report?.kind === 'completed' ? 'task.complete' : 'task.cancelled').toBe(wire[0]!.type);
     forgetHost(runner);
   });
 
@@ -101,7 +103,7 @@ describe('TaskRunner terminal/finish/shutdown host wiring (S6)', () => {
 
     expect(terminals(sent, taskId).map(envelope => envelope.type)).toEqual(['task.cancelled']);
     const archived = hostFor(runner).archivedTask(taskId);
-    expect(archived?.terminal).toMatchObject({ kind: 'cancelled' });
+    expect(executionReport(archived!)).toEqual({ kind: 'cancelled' });
     expect(wireTypes(sent, taskId)).not.toContain('task.complete');
     forgetHost(runner);
   });
@@ -165,9 +167,8 @@ describe('TaskRunner terminal/finish/shutdown host wiring (S6)', () => {
 
     const before = terminals(sent, taskId).map(envelope => envelope.type);
     expect(before).toEqual(['task.cancelled']);
-    // M4: an acceptance that arrives after the terminal only audits, even at
-    // the reducer level where no production disposition path exists anymore.
-    await host.dispatch({ type: 'message.accepted', taskId, atMs: Date.now(), completionToken: 'late' });
+    // M4: an acceptance that arrives after the terminal only audits.
+    await host.dispatch(taskId, { kind: 'message_decided', message: null, accepted: true });
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(terminals(sent, taskId).map(envelope => envelope.type)).toEqual(before);
     expect(hostFor(runner).current(taskId)).toBeUndefined();
@@ -190,16 +191,18 @@ describe('TaskRunner terminal/finish/shutdown host wiring (S6)', () => {
 
     session.emit({ type: 'turn_end' });
     await vi.waitFor(() => expect(sent.some(envelope => envelope.type === 'task.complete')).toBe(true));
-    await vi.waitFor(() => expect(hostFor(runner).current(taskId)?.teardown.commit).toBe('failed'));
+    await vi.waitFor(() => expect(hostFor(runner).terminalIntent(taskId)?.commitFailed).toBe(true));
     expect(runner.activeTaskCount).toBe(1);
-    const token = hostFor(runner).current(taskId)?.terminal?.token;
+    const token = hostFor(runner).terminalIntent(taskId)?.token;
     expect(token).toBeDefined();
+    const envelopeId = sent.find(e => e.type === 'task.complete')?.id;
 
     failCommit = false;
     await runner.retryTerminalFinalization(taskId);
     await vi.waitFor(() => expect(runner.activeTaskCount).toBe(0));
     expect(terminals(sent, taskId).map(envelope => envelope.type)).toEqual(['task.complete']);
-    expect(hostFor(runner).archivedTask(taskId)?.terminal?.token).toBe(token);
+    expect(terminals(sent, taskId)[0]!.id).toBe(envelopeId);
+    expect(executionReport(hostFor(runner).archivedTask(taskId)!)).toEqual({ kind: 'completed' });
     forgetHost(runner);
   });
 });
