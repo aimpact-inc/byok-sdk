@@ -55,6 +55,7 @@ import {
 } from './pi-config.js';
 import { preparedPiLaunchBin, startPreparedPiOperation } from './pi-prepared-launch.js';
 import { startPiRpcOperation } from './pi-rpc-launch.js';
+import { createPiUnattendedGate } from './unattended-gate.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -364,7 +365,8 @@ export class PiAdapter implements RuntimeAdapter {
           });
           return boundRuntime;
         },
-        start: async (startInput: RuntimeOperationStartInput): Promise<Session> => {
+        start: async (input: RuntimeOperationStartInput): Promise<Session> => {
+          let startInput = input;
           const runtimeLaunch = boundRuntime;
           if (runtimeLaunch === undefined || startInput.runtimeLaunch !== runtimeLaunch) throw authorityFailure('Pi start requires its resolved runtime launch');
           if (runtimeLaunch.scratch !== startInput.scratch) throw authorityFailure('Pi start scratch differs from runtime launch');
@@ -406,6 +408,18 @@ export class PiAdapter implements RuntimeAdapter {
             throw new RuntimeExecutionFailure({ phase: 'start', retry: 'non-retryable',
               reason: 'pi cannot apply the requested effort on this execution lane', failure: { class: 'invalid_request' } });
           }
+          // The prepared lane has only MCP tools, a read-only turn has no tool that
+          // writes, and the memory lane is limited to the memory files.
+          const commandsRefused = startInput.kind === 'instruction' && startInput.toolAuthorization === undefined
+            && startInput.withoutAsking !== true && startInput.disableNativeWriteTools !== true && startInput.memoryLane === undefined;
+          if (commandsRefused) {
+            const toolAuthorization = await createPiUnattendedGate({
+              cwd: manifestCwd,
+              sharedFolders: startInput.resourceFolders ?? [],
+              env: runtimeLaunch.env,
+            }).catch((cause: unknown) => { throw authorityFailure('Pi cannot check its working folder or a shared folder', cause); });
+            startInput = { ...startInput, toolAuthorization };
+          }
           if (this.options.durableLane === true) {
             if (startInput.kind !== 'instruction' || launcherArgs === undefined || this.options.byokLauncher === undefined) throw authorityFailure('durable Pi requires ordinary custody launch');
             requireImageInput(startInput.images, false);
@@ -446,6 +460,7 @@ export class PiAdapter implements RuntimeAdapter {
           }
           return await startPiRpcOperation({
             startInput,
+            commandsRefused,
             runtimeLaunch,
             resources,
             mcpEnv,

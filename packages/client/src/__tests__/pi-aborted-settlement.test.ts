@@ -37,6 +37,8 @@ vi.mock('node:fs/promises', () => Object.fromEntries([
   'realpath', 'rename', 'rm', 'stat', 'unlink', 'writeFile',
 ].map((name) => [name, () => sandbox.deny(`node:fs/promises ${name}`)])));
 vi.mock('node:fs', () => ({
+  constants: {},
+  realpath: Object.assign(() => sandbox.deny('realpath'), { native: () => sandbox.deny('realpath.native') }),
   readFileSync: () => sandbox.deny('readFileSync'),
   existsSync: () => sandbox.deny('existsSync'),
   realpathSync: () => sandbox.deny('realpathSync'),
@@ -139,7 +141,7 @@ const __executionScratch = inertScratch();
     taskId: 'p2-synthetic', runtimeId: adapter.descriptor.id, descriptor: adapter.descriptor,
     requiredToolsetIds: [], requiredSkillIds: [], workspace: { workspaceDir: cwd }, forwardedEnvironmentNames: [],
   });
-  session = await admitted.operation.start({ scratch: (runtimeLaunch).scratch,  kind: 'instruction', runtimeLaunch, manifest, instruction: offer.instruction, env: {}, mcpEnv: {} });
+  session = await admitted.operation.start({ scratch: (runtimeLaunch).scratch,  kind: 'instruction', runtimeLaunch, manifest, instruction: offer.instruction, env: {}, mcpEnv: {}, withoutAsking: true });
   return session.events[Symbol.asyncIterator]();
 }
 const abort = { phase: 'run', retry: 'non-retryable', message: 'pi run aborted before completion' };

@@ -63,7 +63,7 @@ describe('pi-rpc BYOK key custody (#385)', () => {
   type Respond = (res: ServerResponse, ordinal: number) => void;
 
   /** BYOK Pi operations through the adapter, the real keys launch sequence and the built host. */
-  async function runLane(instruction: string, respond: Respond, prepareHome?: (home: string) => Promise<void>, providerId?: 'opencode-go', modelIds: Array<string | undefined> = [undefined]) {
+  async function runLane(instruction: string, respond: Respond, prepareHome?: (home: string) => Promise<void>, providerId?: 'opencode-go', modelIds: Array<string | undefined> = [undefined], withoutAsking = false) {
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'byok-385-'))); roots.push(root);
     const control = path.join(root, 'control'), home = path.join(root, 'home'); await fs.mkdir(control); await fs.mkdir(home);
     await prepareHome?.(home);
@@ -121,7 +121,7 @@ describe('pi-rpc BYOK key custody (#385)', () => {
         instruction,
         target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'byok-profile', providerProfile: binding,
           ...(modelId === undefined ? {} : { modelId }) } },
-      }, { workspaceDir: home, scratch, env: { ...testRuntimeEnv(), HOME: root, PI_CODING_AGENT_DIR: ambientAgent } });
+      }, { workspaceDir: home, scratch, ...(withoutAsking ? { withoutAsking: true } : {}), env: { ...testRuntimeEnv(), HOME: root, PI_CODING_AGENT_DIR: ambientAgent } });
       sessions.push(session);
       runs.push({ session, scratch });
       for await (const event of session.events) { events.push(event); if (event.type === 'turn_end' || event.type === 'error') break; }
@@ -207,7 +207,7 @@ describe('pi-rpc BYOK key custody (#385)', () => {
   // elevated token's new directories are owned by BUILTIN\Administrators, and
   // the keys launcher refuses such a projection (`pi_projection_owner_mismatch`).
   it.skipIf(BUN_BIN === undefined)('real Pi bash `env` and the host process environment never see the provider key, and the provider still authenticates with it', async () => {
-    const { events, received, hostEnvironments, launches } = await runLane('Print the environment.', toolCall('bash', { command: 'env' }));
+    const { events, received, hostEnvironments, launches } = await runLane('Print the environment.', toolCall('bash', { command: 'env' }), undefined, undefined, [undefined], true);
 
     expect(events.filter(event => event.type === 'error')).toEqual([]);
     expect(launches).toHaveLength(1);

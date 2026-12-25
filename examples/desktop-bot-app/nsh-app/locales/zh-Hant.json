@@ -1617,7 +1617,6 @@
   "abilities.alone.off": "不開啟時，Bot 可以修改自己資料夾裡的檔案和你允許它修改的資料夾，也能打開網頁。其他要先問你的事，它都不會做。",
   "abilities.alone.waits": "不開啟時，%{ai} 接不了任務。",
   "abilities.alone.tools": "你設成「每次問我」或「不允許」的工具，開不開啟都照舊。",
-  "abilities.alone.builtIn": "內建的 AI「Pi」暫時不受這個設定影響。",
   "abilities.alone.turnOn": "開啟",
   "abilities.alone.notNow": "以後再說",
   "permissions.tools.mixed": "各不相同",

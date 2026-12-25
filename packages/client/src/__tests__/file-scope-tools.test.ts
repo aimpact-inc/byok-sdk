@@ -164,4 +164,23 @@ describe('scoped file tools (#1061 slice 3)', () => {
     expect(message).toContain('file_scope_unsupported');
     expect(message).toContain('unsupported_platform');
   });
+
+  it('lists an in-scope directory via read, skipping .byok, symlinks, and hardlinks, while refusing out-of-scope or symlink directories (#3559)', async () => {
+    const { root, grant } = await fixture();
+    const outside = await tmpDir('byok-tools-read-dir-out-');
+    await fs.mkdir(path.join(root, '.byok'));
+    await fs.mkdir(path.join(root, 'sub'));
+    await fs.writeFile(path.join(root, '.dot'), 'd');
+    await fs.writeFile(path.join(root, 'alpha.txt'), 'a');
+    await fs.writeFile(path.join(root, 'linked-a.txt'), 'h');
+    await fs.link(path.join(root, 'linked-a.txt'), path.join(root, 'linked-b.txt'));
+    await fs.symlink(outside, path.join(root, 'outside-link'), 'dir');
+
+    const tools = createScopedFileTools({ grant });
+    const read = toolByName(tools, 'read');
+    expect(await textOf(read('read-dir', { path: root }, root))).toBe('.dot\nalpha.txt\nsub/');
+    expect(await textOf(read('read-dir-page', { path: root, offset: 2, limit: 1 }, root))).toBe('alpha.txt');
+    expect(await failureOf(read('read-dir-out', { path: outside }, root))).toContain('outside_scope');
+    expect(await failureOf(read('read-dir-sym', { path: path.join(root, 'outside-link') }, root))).toContain('symlink');
+  });
 });

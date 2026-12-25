@@ -56,7 +56,7 @@ function fixture() {
   const entry = join(root, 'host-entry.ts');
   writeFileSync(entry, `import {runPiRpcHost} from ${JSON.stringify(resolve(import.meta.dirname, '../../dist/bin/pi-runtime-host.js'))}; runPiRpcHost(process.argv.slice(2)).catch(error=>{console.error(String(error));process.exit(1)});`);
   const command = spawnSync(bun, ['--print', 'process.execPath'], {encoding:'utf8'}).stdout.trim();
-  const config = { format: 'byok.pi.rpc-launch', version: 13, disableNativeWriteTools: false, credentialSource: 'pi-auth-store', cwd,
+  const config = { format: 'byok.pi.rpc-launch', version: 14, disableNativeWriteTools: false, commandsRefused: false, credentialSource: 'pi-auth-store', cwd,
     agentUserContext: 'inherit', agentHome: null as string | null, skillPaths: [], agentExtensionPaths: [], toolAuthorization: null as unknown,
     fileScope: null, mcp: { mcpEnv: {}, mcpServers: {}, observation: {} } };
   const configPath = join(root, 'config.json');
@@ -1119,4 +1119,18 @@ describe('SDK ordinary Pi RPC entry', () => {
       if (child.exitCode === null) { child.kill('SIGTERM'); await exited; }
     }
   }, 25_000);
+
+  it('rejects inconsistent commandsRefused launch configs fail-closed (#3559)', () => {
+    const f = fixture();
+    const gateConfig = { url: 'http://127.0.0.1:9/authorize-tool', token: 'a'.repeat(64), timeoutMs: 5_000 };
+    const invalidCases = [
+      { ...f.config, commandsRefused: 'yes' },
+      { ...f.config, commandsRefused: true, toolAuthorization: null },
+      { ...f.config, commandsRefused: true, toolAuthorization: gateConfig, disableNativeWriteTools: true },
+    ];
+    for (const bad of invalidCases) {
+      expect(evaluate(`try { host.parsePiRpcHostConfig(${JSON.stringify(bad)}); console.log(JSON.stringify({ ok: true })); } catch (e) { console.log(JSON.stringify({ ok: false, message: String(e) })); }`)).toMatchObject({ ok: false });
+    }
+    expect(evaluate(`console.log(JSON.stringify({ ok: true, commandsRefused: host.parsePiRpcHostConfig(${JSON.stringify({ ...f.config, commandsRefused: true, toolAuthorization: gateConfig })}).commandsRefused }))`)).toEqual({ ok: true, commandsRefused: true });
+  });
 });

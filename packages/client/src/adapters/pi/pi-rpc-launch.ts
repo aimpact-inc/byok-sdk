@@ -23,6 +23,8 @@ const MEMORY_LANE_ABORT_TIMEOUT_MS = 10_000;
 
 export interface PiRpcLaunchInput {
   readonly startInput: Extract<RuntimeOperationStartInput, { readonly kind: 'instruction' }>;
+  /** The gate of `startInput` is the rule of a device that does not let agents work without asking. */
+  readonly commandsRefused: boolean;
   readonly runtimeLaunch: PiRuntimeLaunchResources;
   readonly resources: PiAgentResources;
   readonly mcpEnv: Readonly<Record<string, string>>;
@@ -143,8 +145,9 @@ export async function startPiRpcOperation(input: PiRpcLaunchInput): Promise<Sess
     // What is written is the START observation, already compared
     // with the one this operation was admitted with.
     const serialized = serializePiHostConfig({
-      format: 'byok.pi.rpc-launch', version: 13,
+      format: 'byok.pi.rpc-launch', version: 14,
       disableNativeWriteTools: startInput.disableNativeWriteTools === true,
+      commandsRefused: input.commandsRefused,
       // Digest-bound, as in the prepared lane: under `keys-profile`
       // the host takes the provider key over the launcher's private
       // IPC channel and refuses to start without it.

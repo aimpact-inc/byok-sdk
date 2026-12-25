@@ -311,7 +311,7 @@ describe('Codex sandbox', () => {
 });
 
 describe('Pi launch', () => {
-  it('passes no tool selection flags and writes a v13 launch config with no auto gate or file scope', async () => {
+  it('passes no tool selection flags and writes a v14 launch config with unattended gate by default and no gate when withoutAsking is on', async () => {
     const argv: string[][] = [];
     const adapter = new PiAdapter({
       resolveBin: () => ({ command: FAKE_PI, source: 'env' }),
@@ -320,20 +320,33 @@ describe('Pi launch', () => {
         return realSpawn(FAKE_PI, args, options);
       }) as never,
     });
-    const session = await startPreparedOperation(adapter, { target: { lane: 'auto' }, instruction: 'hello' }, {
-      workspaceDir: await tempDir('byok-minimal-guardrails-pi-'),
+    const workspaceDir = await tempDir('byok-minimal-guardrails-pi-');
+    const offSession = await startPreparedOperation(adapter, { target: { lane: 'auto' }, instruction: 'hello' }, {
+      workspaceDir,
       env: process.env,
     });
-    sessions.push(session);
+    sessions.push(offSession);
 
-    const args = argv[0] ?? [];
-    expect(args).toContain('--mode');
-    for (const flag of ['--tools', '--exclude-tools', '--no-tools', '--no-skills', '--no-extensions']) expect(args).not.toContain(flag);
-    const config = JSON.parse(await fs.readFile(args[args.indexOf('--config') + 1]!, 'utf8')) as Record<string, unknown> & { mcp: Record<string, unknown> };
-    expect(config).toMatchObject({ format: 'byok.pi.rpc-launch', version: 13, disableNativeWriteTools: false, credentialSource: 'pi-auth-store', agentUserContext: 'inherit', agentHome: null, toolAuthorization: null, fileScope: null });
-    expect(config).not.toHaveProperty('binding');
-    expect(config).not.toHaveProperty('policy');
-    expect(config.mcp).not.toHaveProperty('permissionMode');
+    const offArgs = argv[0] ?? [];
+    expect(offArgs).toContain('--mode');
+    for (const flag of ['--tools', '--exclude-tools', '--no-tools', '--no-skills', '--no-extensions']) expect(offArgs).not.toContain(flag);
+    const offConfig = JSON.parse(await fs.readFile(offArgs[offArgs.indexOf('--config') + 1]!, 'utf8')) as Record<string, unknown> & { mcp: Record<string, unknown> };
+    expect(offConfig).toMatchObject({ format: 'byok.pi.rpc-launch', version: 14, disableNativeWriteTools: false, commandsRefused: true, credentialSource: 'pi-auth-store', agentUserContext: 'inherit', agentHome: null, fileScope: null });
+    expect(offConfig.toolAuthorization).not.toBeNull();
+    expect(offConfig).not.toHaveProperty('binding');
+    expect(offConfig).not.toHaveProperty('policy');
+    expect(offConfig.mcp).not.toHaveProperty('permissionMode');
+
+    const onSession = await startPreparedOperation(adapter, { target: { lane: 'auto' }, instruction: 'hello' }, {
+      workspaceDir,
+      env: process.env,
+      withoutAsking: true,
+    });
+    sessions.push(onSession);
+
+    const onArgs = argv[1] ?? [];
+    const onConfig = JSON.parse(await fs.readFile(onArgs[onArgs.indexOf('--config') + 1]!, 'utf8')) as Record<string, unknown> & { mcp: Record<string, unknown> };
+    expect(onConfig).toMatchObject({ format: 'byok.pi.rpc-launch', version: 14, disableNativeWriteTools: false, commandsRefused: false, credentialSource: 'pi-auth-store', agentUserContext: 'inherit', agentHome: null, toolAuthorization: null, fileScope: null });
   });
 });
 

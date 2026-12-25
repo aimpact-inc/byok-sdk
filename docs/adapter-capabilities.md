@@ -366,7 +366,7 @@ once, unless the user lets agents run without asking
 | dsh | `workspace-write` | `danger-full-access` |
 | OpenCode | not used | its default allows every tool; the user's `permission` rules apply, and a request is refused |
 | agy | not used: an offer declines before claim with `tool_authorization_unsupported`, except a main chat on macOS | `--dangerously-skip-permissions` |
-| Pi | no permission mode; the setting does not change it (#3559) | the same |
+| Pi | without `toolAuthorization`, refuses commands immediately, writes only in the working folder and writable shared folders (no symlinks or hard links), and loads no project settings, extensions or subagents; `read` and web pages stay open, and `read` of a folder lists its entries | runs commands and writes with the user's rights; project settings, extensions and subagents load |
 
 "Not used" is the descriptor field `onlyWithoutAsking`: an offer declines before
 claim with `tool_authorization_unsupported`, and `daemonRuntimeAccess` gives a

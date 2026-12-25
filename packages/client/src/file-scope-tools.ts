@@ -13,6 +13,7 @@ import {
 import type { FileScopeGuardCode, FileScopeGuardReason } from './file-scope-guard.js';
 import { isScopedFileToolName, type ScopedFileDenial, type ScopedFileToolName } from './file-scope-types.js';
 import type { ToolFileAccess } from './tool-authorization.js';
+import { folderEntries, folderListing } from './platform/folder-listing.js';
 
 export {
   SCOPED_FILE_TOOL_NAMES, isScopedFileToolName, type ScopedFileDenial, type ScopedFileToolName,
@@ -114,7 +115,7 @@ function scopedPath(toolName: ScopedFileToolName, value: unknown): unknown {
 
 function scopedKind(toolName: ScopedFileToolName): FileScopeTargetKind {
   if (toolName === 'find' || toolName === 'ls') return 'directory';
-  if (toolName === 'grep') return 'entry';
+  if (toolName === 'grep' || toolName === 'read') return 'entry';
   return 'file';
 }
 
@@ -368,6 +369,29 @@ async function walkScopedDirectory(
   return true;
 }
 
+/**
+ * The entries of one guarded directory that the scope lets a task see, each
+ * checked by the guard. Symlinks and hard-linked files are not listed; an
+ * unavailable guard authority is a failure, not a skip.
+ */
+async function* scopedEntries(
+  options: ScopedFileToolOptions, directory: string, names: readonly string[], cwd: string, signal: AbortSignal | undefined,
+): AsyncGenerator<{ readonly name: string; readonly isFolder: boolean }> {
+  for (const name of names) {
+    if (signal !== undefined && signal.aborted) throw new Error('Operation aborted');
+    if (name === '.byok') continue;
+    let entry: FileScopeTargetGrant;
+    try {
+      entry = await resolveTarget(options, directory + sep + name, 'read', cwd, 'entry');
+    } catch (error) {
+      if (error instanceof FileScopeGuardError && error.code === 'file_scope_denied') continue;
+      throw error;
+    }
+    if (!entry.exists || entry.kind === undefined) continue;
+    yield { name, isFolder: entry.kind === 'directory' };
+  }
+}
+
 async function readTextFile(
   target: FileScopeTargetGrant,
   signal: AbortSignal | undefined,
@@ -444,23 +468,30 @@ export function createScopedFileTools(options: ScopedFileToolOptions): ToolDefin
     label: 'Read file',
     description: 'Read a text file inside the authorized file scope. Scoped file tools replace Pi native file tools for this task.',
     parameters: readSchema,
-    async execute(toolCallId, { path, offset, limit }, _signal, _onUpdate, ctx) {
+    async execute(toolCallId, { path, offset, limit }, signal, _onUpdate, ctx) {
+      const shown = (bytes: Buffer) => {
+        const lines = bytes.subarray(0, MAX_READ_BYTES).toString('utf8').split('\n');
+        const start = offset === undefined ? 0 : Math.max(0, Math.trunc(offset) - 1);
+        const end = limit === undefined ? lines.length : start + Math.max(0, Math.trunc(limit));
+        const text = lines.slice(start, end).join('\n')
+          + (bytes.length > MAX_READ_BYTES ? '\n\n[truncated at ' + MAX_READ_BYTES + ' bytes; use offset/limit]' : '');
+        return { content: [{ type: 'text' as const, text }], details: {} };
+      };
       return guarded(options, 'read', toolCallId, path, async () => {
+        const entry = await resolveTarget(options, path, 'read', ctx.cwd, 'entry');
+        if (entry.kind === 'directory') {
+          const names = (await folderEntries(entry.path, signal)).map(({ name }) => name);
+          const entries = [];
+          for await (const listed of scopedEntries(options, entry.path, names, ctx.cwd, signal)) entries.push(listed);
+          return shown(Buffer.from(folderListing(entries)));
+        }
         const target = await resolveTarget(options, path, 'read', ctx.cwd);
         if (!target.exists) throw new FileScopeGuardError('file_scope_denied', 'not_regular_file', { rootId: target.root.id, access: 'read' });
         const handle = await openGuarded(target, fsConstants.O_RDONLY);
         try {
           const buffer = Buffer.alloc(MAX_READ_BYTES + 1);
           const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-          const truncated = bytesRead > MAX_READ_BYTES;
-          let text = buffer.subarray(0, Math.min(bytesRead, MAX_READ_BYTES)).toString('utf8');
-          let lines = text.split('\n');
-          const start = offset === undefined ? 0 : Math.max(0, Math.trunc(offset) - 1);
-          const end = limit === undefined ? lines.length : start + Math.max(0, Math.trunc(limit));
-          lines = lines.slice(start, end);
-          text = lines.join('\n');
-          if (truncated) text += '\n\n[truncated at ' + MAX_READ_BYTES + ' bytes; use offset/limit]';
-          return { content: [{ type: 'text' as const, text }], details: {} };
+          return shown(buffer.subarray(0, bytesRead));
         } finally {
           await handle.close().catch(() => {});
         }
@@ -717,24 +748,12 @@ export function createScopedFileTools(options: ScopedFileToolOptions): ToolDefin
         const effectiveLimit = boundedLimit(limit, DEFAULT_LS_LIMIT);
         const results: string[] = [];
         let entryLimitReached = false;
-        for (const name of names) {
-          if (signal !== undefined && signal.aborted) throw new Error('Operation aborted');
-          if (name === '.byok') continue;
+        for await (const entry of scopedEntries(options, directory.path, names, ctx.cwd, signal)) {
           if (results.length >= effectiveLimit) {
             entryLimitReached = true;
             break;
           }
-          let entry: FileScopeTargetGrant;
-          try {
-            entry = await resolveTarget(options, directory.path + sep + name, 'read', ctx.cwd, 'entry');
-          } catch (error) {
-            // Symlinks and hard-linked files are not listed; an unavailable
-            // guard authority is a failure, not a skip.
-            if (error instanceof FileScopeGuardError && error.code === 'file_scope_denied') continue;
-            throw error;
-          }
-          if (!entry.exists || entry.kind === undefined) continue;
-          results.push(name + (entry.kind === 'directory' ? '/' : ''));
+          results.push(entry.name + (entry.isFolder ? '/' : ''));
         }
         if (results.length === 0) {
           return { content: [{ type: 'text' as const, text: '(empty directory)' }], details: {} };

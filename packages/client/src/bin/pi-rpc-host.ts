@@ -22,6 +22,7 @@ import { createPiToolAuthorizationHook } from '../adapters/pi/tool-authorization
 import { parseSerializedFileScopeGrant, verifySerializedFileScopeGrant, type SerializedFileScopeGrant } from '../file-scope-launch.js';
 import { createPiFileScopeExtension } from '../adapters/pi/file-scope-extension.js';
 import { assertPiFileScopeRegistry } from '../adapters/pi/file-scope-registry.js';
+import { createPiFolderReadExtension } from '../adapters/pi/folder-read-extension.js';
 import { createPiMemoryLane, assertPiMemoryToolLoadout } from './pi-memory-lane.js';
 import { usePiJitiSeed } from '../adapters/pi/jiti-seed.mjs';
 import { PI_SUBAGENTS_ASSET_DIR } from '../adapters/pi/subagents.js';
@@ -39,8 +40,16 @@ export function createPiHostReady(session: { readonly sessionId: string }): PiHo
 
 export interface PiRpcHostConfig {
   readonly format: 'byok.pi.rpc-launch';
-  readonly version: 13;
+  readonly version: 14;
   readonly disableNativeWriteTools: boolean;
+  /**
+   * The gate refuses commands because the user of this device does not let
+   * agents work without asking. The gate sees tool calls only, so this session
+   * also loads nothing that starts a command without one: no project settings
+   * or extensions of the cwd, which another agent can write, and no
+   * pi-subagents, whose parent runs gate commands and schedules of the cwd.
+   */
+  readonly commandsRefused: boolean;
   /**
    * `keys-profile`: the keys launcher parents this host, and the provider key
    * arrives over its private IPC channel. `pi-auth-store`: the device's own
@@ -97,12 +106,16 @@ function failUsage(message: string): never {
 export function parsePiRpcHostConfig(value: unknown): PiRpcHostConfig {
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail('config must be an object');
   const raw = value as Record<string, unknown>;
-  const keys = ['format', 'version', 'credentialSource', 'cwd', 'mcp', 'agentUserContext', 'agentHome', 'skillPaths', 'agentExtensionPaths', 'toolAuthorization', 'fileScope', 'disableNativeWriteTools'];
+  const keys = ['format', 'version', 'credentialSource', 'cwd', 'mcp', 'agentUserContext', 'agentHome', 'skillPaths', 'agentExtensionPaths', 'toolAuthorization', 'fileScope', 'disableNativeWriteTools', 'commandsRefused'];
   if (Object.keys(raw).some((key) => !keys.includes(key)) || keys.some((key) => !(key in raw))) {
     fail(`config must contain exactly ${keys.join(', ')}`);
   }
-  if (raw.format !== 'byok.pi.rpc-launch' || raw.version !== 13) fail('unsupported config format/version');
+  if (raw.format !== 'byok.pi.rpc-launch' || raw.version !== 14) fail('unsupported config format/version');
   if (typeof raw.disableNativeWriteTools !== 'boolean') fail('config.disableNativeWriteTools must be a boolean');
+  if (typeof raw.commandsRefused !== 'boolean') fail('config.commandsRefused must be a boolean');
+  if (raw.commandsRefused && (raw.toolAuthorization === null || raw.fileScope !== null || raw.disableNativeWriteTools)) {
+    fail('config.commandsRefused requires its gate on the ordinary lane without a file scope');
+  }
   const resources = parsePiAgentResources({ agentUserContext: raw.agentUserContext, extensionPaths: raw.agentExtensionPaths });
   const skillPaths = parsePiResourcePaths(raw.skillPaths, 'skillPaths');
   const credentialSource = raw.credentialSource;
@@ -129,7 +142,7 @@ export function parsePiRpcHostConfig(value: unknown): PiRpcHostConfig {
     fail('memory lane requires only its Agent home and no resource or approval grants');
   }
   return {
-    format: 'byok.pi.rpc-launch', version: 13, disableNativeWriteTools: raw.disableNativeWriteTools,
+    format: 'byok.pi.rpc-launch', version: 14, disableNativeWriteTools: raw.disableNativeWriteTools, commandsRefused: raw.commandsRefused,
     credentialSource: credentialSource as PiRpcHostConfig['credentialSource'], cwd: raw.cwd, mcp,
     agentUserContext: resources.agentUserContext,
     agentHome: agentHome as string | null,
@@ -312,7 +325,7 @@ export async function runPiRpcHost(argv: readonly string[], packaging: 'installe
   // per-call approval.
   const subagentExtensionPaths: string[] = [];
   let ownedSubagentsPath: string | undefined;
-  if (config.credentialSource !== 'keys-profile' && !config.disableNativeWriteTools) {
+  if (config.credentialSource !== 'keys-profile' && !config.disableNativeWriteTools && !config.commandsRefused) {
     const fileScoped = config.fileScope !== null && config.toolAuthorization !== null;
     if (packaging === 'installed') {
       const gateExtension = fileURLToPath(new URL('./pi-subagent-gate.js', import.meta.url));
@@ -350,6 +363,11 @@ export async function runPiRpcHost(argv: readonly string[], packaging: 'installe
   if (fileScope !== undefined) {
     if (config.toolAuthorization === null) fail('file scope requires the auto tool-authorization gate');
     extensionFactories.push(createPiFileScopeExtension({ grant: fileScope, gate: config.toolAuthorization }));
+  } else {
+    extensionFactories.push({
+      name: 'byok-folder-read',
+      factory: createPiFolderReadExtension({ commandsRefused: config.commandsRefused || config.disableNativeWriteTools }),
+    });
   }
   // Register last: earlier handlers may rewrite the input the gate must judge.
   // The environment hands the same gate to native Pi subagent children. A
@@ -372,7 +390,11 @@ export async function runPiRpcHost(argv: readonly string[], packaging: 'installe
     cwd: config.cwd, credentialSource: config.credentialSource, session: args.session, sessionDir,
     onSessionReady: ready,
     ...(ownedSubagentsPath === undefined ? {} : { ownedSubagentsPath }),
-    configureSession: session => refusePiSubagentHostCommands(session, [`<inline:${PI_SUBAGENT_HOST_EXTENSION}>`, ...subagentExtensionPaths]),
+    commandsRefused: config.commandsRefused,
+    configureSession: session => {
+      refusePiSubagentHostCommands(session, [`<inline:${PI_SUBAGENT_HOST_EXTENSION}>`, ...subagentExtensionPaths]);
+      if (config.commandsRefused) session.executeBash = async () => { throw new Error('pi_host_command_denied: bash'); };
+    },
     provider: args.provider, model: args.model, exactModel: args.exactModel, thinking: args.thinking,
     ...(resourceAgentDir === undefined ? {} : { resourceAgentDir }),
     ...(config.disableNativeWriteTools ? {

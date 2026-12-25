@@ -241,7 +241,7 @@ describe('TaskRunner task-scoped skills', () => {
       expect(unsupported.startCalls).toHaveLength(0);
       expect(launches).toHaveLength(1);
       const { config: launch, skillText: text } = launches[0]!;
-      expect(launch.version).toBe(13);
+      expect(launch.version).toBe(14);
       expect(launch.fileScope?.skills).toMatchObject({ id: 'skills', access: 'read' });
       expect(launch.skillPaths).toEqual([path.join(launch.fileScope!.skills!.path, '0-review')]);
       expect(text).toBe(skillText('Snapshot A'));

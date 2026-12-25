@@ -89,13 +89,17 @@ export async function runPiSessionRuntime(options: {
   resourceLoaderOptions: NonNullable<Parameters<typeof createAgentSessionServices>[0]>['resourceLoaderOptions'];
   /** Pi extension path of BYOK's subagents extension when loaded, so BYOK stays the sole owner of its tools (#2990). */
   ownedSubagentsPath?: string;
+  /** Trust nothing in the cwd, and keep the user's own pi-subagents package out too: its children have no gate. */
+  commandsRefused?: boolean;
   /** The CLI RPC contract permits no-model startup; daemon admission does not. */
   initialModel: 'required' | 'on-prompt';
   label: string; reject: (message: string) => never;
 }): Promise<void> {
   const credentialAgentDir = getAgentDir();
   const agentDir = options.resourceAgentDir ?? credentialAgentDir;
-  const initialSettings = SettingsManager.create(options.cwd, credentialAgentDir);
+  const initialSettings = SettingsManager.create(options.cwd, credentialAgentDir, {
+    projectTrusted: options.resourceAgentDir === undefined && options.commandsRefused !== true,
+  });
   // The writer owns its socket, independently of the adapter process. A dead
   // adapter must not make a still-running Pi transcript eligible for deletion.
   const writers = new Map<string, PiSessionRetentionLease>();
@@ -186,14 +190,14 @@ export async function runPiSessionRuntime(options: {
         defaultProvider: selection.getDefaultProvider(), defaultModel: selection.getDefaultModel(),
         defaultThinkingLevel: selection.getDefaultThinkingLevel(),
       }, { projectTrusted: false })
-      : SettingsManager.create(options.cwd, agentDir, { projectTrusted: true });
+      : SettingsManager.create(options.cwd, agentDir, { projectTrusted: options.commandsRefused !== true });
     // Idle checks inside async extension decisions can become stale before Pi
     // dispatches a refresh. Native streaming mode cancels warming at settlement
     // and revalidates after decisions, so even a late "warm" cannot spend a key.
     // Cap this instance's public read; preserve "off" and never persist the cap.
     const getCacheWarmingMode = settingsManager.getCacheWarmingMode.bind(settingsManager);
     settingsManager.getCacheWarmingMode = () => getCacheWarmingMode() === 'off' ? 'off' : 'streaming';
-    if (options.ownedSubagentsPath !== undefined) disableUserPiSubagentsPackageExtensions(settingsManager);
+    if (options.ownedSubagentsPath !== undefined || options.commandsRefused === true) disableUserPiSubagentsPackageExtensions(settingsManager);
     const subagentAbort = createPiSubagentAbortBoundary();
     const services = await createAgentSessionServices({
       cwd: options.cwd, agentDir, modelRuntimeSignal: AbortSignal.timeout(15_000),
