@@ -106,6 +106,12 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
           ...(reason === undefined ? {} : { reason }),
           origin: reducerOrigin(origin),
         };
+        // #1099 S6: an A7 task-terminal reject continues into the reducer's
+        // terminal effects (interrupt/evidence/envelope are barriers), so that
+        // decision enters through the mailbox: `dispatchSync` would refuse its
+        // own barrier. Every other decision stays synchronous on an idle
+        // mailbox, exactly as S5 shipped, so a throwing dispatch callback still
+        // reaches the registry caller.
         if (decision === 'reject' && pending.kind === 'task-terminal') {
           void host.dispatchOrReject(decided);
           return;

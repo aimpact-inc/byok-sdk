@@ -51,12 +51,24 @@ function offerOf(state: DeviceRuleState | null, command: DeviceRuleCommand): Dev
   return typeof command === 'object' && 'offer' in command ? command.offer : null;
 }
 
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value as Record<string, unknown>)) {
+      deepFreeze(child);
+    }
+  }
+  return value;
+}
+
 function compareDeviceRules(table: DeviceTable, decide: DeviceRuleDecide): DeviceComparison {
   const problems: string[] = [];
   let passed = 0;
 
   for (const [s, state] of table.states.entries()) {
+    deepFreeze(state);
     for (const [c, command] of table.commands.entries()) {
+      deepFreeze(command);
       const expected = table.decisions[s]![c]!;
       const observed = decide(state, command);
       if (observed.decision === 'commit') {

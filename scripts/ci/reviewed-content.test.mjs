@@ -1246,3 +1246,36 @@ test('.gitattributes admits pinning /docs/api-surface.md to LF and rejects other
   writeFileSync(join(f.cwd, '.gitattributes'), `${baseAttrs}*.md text eol=lf\n`);
   assert.throws(() => selectImpact(['.gitattributes'], f), /\.gitattributes changes need a new reviewed mapping/);
 });
+
+test('#3524: client admits adding @byok-sdk/conformance as a workspace devDependency and rejects other edges', t => {
+  const f = fixture(t), path = 'packages/client/package.json';
+  const conformance = { name: '@byok-sdk/conformance', version: '0.0.1', private: true };
+  f.write('packages/conformance/package.json', conformance);
+  f.lock.workspaces['packages/conformance'] = { name: conformance.name, version: conformance.version };
+  f.lock.packages[conformance.name] = [`${conformance.name}@workspace:packages/conformance`];
+  f.write('bun.lock', f.lock);
+  rebase(f, 'base before client conformance devDependency');
+
+  const withConformance = { ...f.manifest, devDependencies: { '@byok-sdk/conformance': 'workspace:*' } };
+  f.write(path, withConformance);
+  f.lock.workspaces['packages/client'] = { ...f.lock.workspaces['packages/client'], devDependencies: withConformance.devDependencies };
+  f.write('bun.lock', f.lock);
+  const impact = selectImpact([path, 'bun.lock'], f);
+  assert.ok(impact.dirs.includes('packages/client'));
+  assert.ok(impact.families.includes('npm-release-pack'));
+  assert.ok(impact.families.includes('packed-examples'));
+
+  for (const invalid of [
+    { ...f.manifest, dependencies: { ...f.manifest.dependencies, '@byok-sdk/conformance': 'workspace:*' } },
+    { ...f.manifest, devDependencies: { '@byok-sdk/conformance': '^0.0.1' } },
+    { ...f.manifest, devDependencies: { '@byok-sdk/conformance': 'workspace:*', extra: '1.0.0' } },
+  ]) {
+    f.write(path, invalid);
+    assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+  }
+
+  f.write(path, withConformance);
+  rebase(f, 'client already declares conformance devDependency');
+  f.write(path, f.manifest);
+  assert.throws(() => selectImpact([path], f), /changes more than the reviewed fields/);
+});

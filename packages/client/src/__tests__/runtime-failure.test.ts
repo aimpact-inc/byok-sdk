@@ -134,7 +134,7 @@ describe('RuntimeExecutionFailure', () => {
     const bracketMatches: string[] = [];
     for (const file of daemonFiles) {
       const content = await fs.readFile(file, 'utf8');
-      if (/this\[['"]/.test(content)) bracketMatches.push(file);
+      if (/\b(?:this|runner)\[['"]/.test(content)) bracketMatches.push(file);
     }
     expect(bracketMatches).toEqual([]);
   });

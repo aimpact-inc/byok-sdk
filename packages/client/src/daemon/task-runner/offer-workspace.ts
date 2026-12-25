@@ -144,6 +144,9 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
       return;
     }
   }
+  // agy resumes only in the cwd its session saved, and that cwd follows the
+  // first Git write folder. A changed one declines before claim, so the Host
+  // starts the thread fresh instead of failing every resume at start.
   const runtimeCwd = readerAttempt && pick.descriptor.id === 'agy'
     ? agyWorkspaceCwd(workspaceDir, resourceFolders.filter(folder => folder.access === 'write').map(folder => folder.path))
     : undefined;
@@ -151,10 +154,13 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
     decline({ reason: `Agent session ${sessionRef} cannot resume: its first Git write folder changed`, retryable: false, code: 'reader_session_unavailable' });
     return;
   }
+  // Before this value was recorded, Codex read the home's AGENTS.md itself. It now withdraws those instructions on a
+  // resume, and takes the ones that the SDK passes only when it next compacts the thread.
   if (recorded !== undefined && recorded.withoutAsking === undefined && pick.descriptor.id === 'codex') {
     decline({ reason: `Agent session ${sessionRef} cannot resume: it began before the SDK passed the instructions of the Agent home to Codex`, retryable: false, code: 'reader_session_unavailable' });
     return;
   }
+  // A read-only turn sets its own limits again on each resume, and Pi has no permission mode to keep.
   if (recorded !== undefined && !input.disableNativeWriteTools && pick.descriptor.id !== 'pi'
     && (recorded.withoutAsking ?? true) !== input.withoutAsking) {
     decline({ reason: `Agent session ${sessionRef} cannot resume: the user has changed whether agents run without asking`, retryable: false, code: 'reader_session_unavailable' });
@@ -172,10 +178,14 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
     });
     return;
   }
+  // Terminal evidence only (#318): an unreadable projection record must not
+  // block an Attempt that ran before this evidence existed, so omit it.
   appliedAgentHomeProjection = await ctx.deps.agentHome!.readAppliedProjection(agentBinding).catch((error: unknown) => {
     console.warn(`[byok/client] Agent-home projection record is unreadable for ${taskId}; terminal evidence omits it: ${errorMessage(error)}`);
     return undefined;
   });
+  // Evidence only (#317): the SDK does not make memory read-only. The
+  // reader terminal compares this digest with one taken at the terminal.
   if (readerAttempt) {
     readerMemoryBaseline = { digest: await digestAgentHomeMemory(agentBinding.resolution.canonicalHome) };
   }
@@ -209,6 +219,7 @@ export async function bindOfferWorkspace(ctx: TaskRunnerContext, phase: OfferPha
       return;
     }
   }
+  // A read-only turn does not change what the session saved for the next turn that may write.
   const handoffWithoutAsking = recorded !== undefined && input.disableNativeWriteTools ? recorded.withoutAsking : input.withoutAsking;
   return { agentBinding, sessionLease, workspaceDir, runtimeCwd, handoffWithoutAsking, resourceFolders, appliedAgentHomeProjection, readerMemoryBaseline };
 }
