@@ -68,8 +68,10 @@ export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
     const { taskId } = context;
     revokeHostToolsetContexts(ctx, taskId);
     revokeAgentMessageContext(ctx, taskId);
+    host.clearMessageCompletion(taskId);
     expectHomeRelease(ctx, taskId, true);
     const active = activeOf(taskId);
+    active?.mcpObservations?.close();
     active?.batcher.stop();
     active?.messageDraft?.stop();
     host.drainTaskApprovals(taskId, (approvalId, reason) => {
@@ -194,22 +196,24 @@ export function beginTerminal(ctx: TaskRunnerContext, active: ActiveTask, plan: 
 }
 
 /** Records the first terminal diagnostic boundary once the attempt settles. */
-function trackFinalization(ctx: TaskRunnerContext, taskId: string, receipt: Promise<boolean>): void {
+export function trackFinalization(ctx: TaskRunnerContext, taskId: string, receipt: Promise<boolean>): void {
   ctx.finalizationAttempts.set(taskId, receipt);
   const active = ctx.tasks.get(taskId);
-  const intent = ctx.host.terminalIntent(taskId);
   const settled = (): void => {
     if (ctx.finalizationAttempts.get(taskId) === receipt) ctx.finalizationAttempts.delete(taskId);
-    if (active !== undefined) publishExecutionRecord(ctx, active, intent?.envelope);
+    const intent = ctx.host.terminalIntent(taskId);
+    if (active !== undefined && intent?.envelope !== undefined) {
+      publishExecutionRecord(ctx, active, intent.envelope);
+    }
   };
   void receipt.then(settled, settled);
 }
 
 /**
- * Entry point for terminal callers (`completed` or `failed`). Registers the
- * plan and dispatches the selecting `DeviceInput` (`decideDevice` enforces
- * first-terminal-wins via `ReportFixed`). Without a plan, joins the in-flight
- * receipt or retries a failed close/commit barrier.
+ * Entry point for terminal callers (`completed` or `failed`). Dispatches the
+ * selecting `DeviceInput` with a commit-bound `TerminalPlan` (`decideDevice`
+ * enforces first-terminal-wins via `ReportFixed` only after `persist` commits).
+ * Without a plan, joins the in-flight receipt or retries a failed barrier.
  */
 export function settleSemanticTerminal(
   ctx: TaskRunnerContext,
@@ -230,24 +234,22 @@ export function settleSemanticTerminal(
     if (current.phase.phase === 'ending' || current.phase.phase === 'ended') return Promise.resolve(true);
     return finish(ctx, active.taskId);
   }
-  active.mcpObservations?.close();
   const alreadyEnding = current.phase.phase === 'ending' || current.phase.phase === 'ended';
-  const needsRetry = alreadyEnding && host.terminalSettled(active.taskId) === true
-    && hasRetryableTerminalFailure(intent);
-  const { receipt, winner } = host.beginTerminalIntent(active.taskId, plan);
-  trackFinalization(ctx, active.taskId, receipt);
-  if (needsRetry) return retryTerminalFinalization(ctx, active.taskId, true);
-  if (winner) {
-    if (current.phase.phase === 'running' || current.phase.phase === 'starting') {
-      const input = plan.kind === 'complete'
-        ? ({ kind: 'completed' } as const)
-        : ({ kind: 'fail', reason: plan.reason ?? 'failed', retryable: plan.retryable === true } as const);
-      void host.dispatchOrReject(active.taskId, input);
-    } else if (!alreadyEnding) {
-      host.settleTerminal(active.taskId, false);
+  if (alreadyEnding) {
+    if (host.terminalSettled(active.taskId) === true && hasRetryableTerminalFailure(intent)) {
+      return retryTerminalFinalization(ctx, active.taskId, true);
     }
+    return host.terminalReceipt(active.taskId) ?? Promise.resolve(true);
   }
-  return receipt;
+  if (current.phase.phase === 'running' || current.phase.phase === 'starting') {
+    const input = plan.kind === 'complete'
+      ? ({ kind: 'completed' } as const)
+      : ({ kind: 'fail', reason: plan.reason ?? 'failed', retryable: plan.retryable === true } as const);
+    const receipt = host.dispatchTerminal(active.taskId, input, plan);
+    trackFinalization(ctx, active.taskId, receipt);
+    return receipt;
+  }
+  return Promise.resolve(false);
 }
 
 /** Re-drives only the failed send/revoke, close, or commit barrier; token and envelope bytes stay fixed. */
@@ -504,9 +506,9 @@ async function finishTaskCleanup(ctx: TaskRunnerContext, taskId: string, _envelo
 
 export function publishExecutionRecord(ctx: TaskRunnerContext, active: ActiveTask, envelope?: Envelope): void {
   if (active.executionRecordPublished) return;
-  active.executionRecordPublished = true;
   const terminal = executionTerminalOf(envelope);
   if (terminal === undefined) return;
+  active.executionRecordPublished = true;
   try {
     ctx.deps.onExecutionRecord?.(active.executionRecord.finish(terminal));
   } catch {

@@ -486,3 +486,93 @@ it('D5B-003: pre-start cancellation during instruction resolution retains startu
     h.runner.stopAcceptingOffers();
   }
 });
+
+it('#508-2: racing completed and cancel preserves cancel plan and sends task.cancelled when completed async persist fails', async () => {
+  const completedPersistEntered = deferred();
+  const completedPersistRelease = deferred();
+  let failedCompletedOnce = false;
+  const h = await cancellationFixture({
+    persistExecution: async ({ execution }) => {
+      if (execution.phase.phase === 'ending' && execution.phase.report.kind === 'completed' && !failedCompletedOnce) {
+        failedCompletedOnce = true;
+        completedPersistEntered.resolve();
+        await completedPersistRelease.promise;
+        throw new Error('completed persist failed');
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    }, { taskId: TASK, seq: 1 }));
+    expect(h.runner.activeTaskCount).toBe(1);
+    const session = h.adapter.sessions[0]!;
+    // Trigger `turn_end` -> `completed` (holds mailbox while async persist is pending).
+    session.emit({ type: 'turn_end' });
+    await completedPersistEntered.promise;
+    expect(hostFor(h.runner).current(TASK)?.phase.phase).toBe('running');
+
+    // Enqueue concurrent cancel while `completed`'s persist is still unresolved.
+    const cancelling = cancel(h.runner, 'cancel behind failed completed persist');
+    completedPersistRelease.resolve();
+    await cancelling;
+
+    expect(session.interruptCalled).toBe(true);
+    expect(session.closeCalled).toBe(true);
+    expect(h.runner.activeTaskCount).toBe(0);
+    expect(terminals(h.sent)).toHaveLength(1);
+    expect(terminals(h.sent)[0]).toMatchObject({
+      type: 'task.cancelled',
+      payload: { reason: 'cancel behind failed completed persist' },
+    });
+    const binding = await h.deps.agentHome!.acquire(AGENT);
+    await binding.lease.release();
+  } finally {
+    completedPersistRelease.resolve();
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('#508-3: persist failure on worker_started retains startup ownership until task.fail persists and delivers once', async () => {
+  let blockStartPersist = true;
+  const h = await cancellationFixture({
+    persistExecution: async ({ execution }) => {
+      if (!blockStartPersist) return;
+      if (execution.phase.phase === 'running' || (execution.phase.phase === 'ending' && execution.phase.report.kind === 'failed')) {
+        throw new Error('journal persist unavailable on worker_started');
+      }
+    },
+  });
+  try {
+    await h.runner.handleEnvelope(createEnvelope('task.offer', {
+      instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+      session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    }, { taskId: TASK, seq: 1 }));
+
+    expect(terminals(h.sent)).toHaveLength(0);
+    expect(h.runner.activeTaskCount).toBe(1);
+    expect(h.runner.getStuckStartups().map(record => record.taskId)).toContain(TASK);
+    expect(hostFor(h.runner).current(TASK)?.phase.phase).toBe('starting');
+    expect(hostFor(h.runner).offerSettled(TASK)).toBe(false);
+    await expect(h.deps.agentHome!.acquire(AGENT)).rejects.toThrow();
+
+    blockStartPersist = false;
+    await h.runner.shutdownActiveTasks('retry activation failure settlement');
+    expect(h.runner.activeTaskCount).toBe(0);
+    expect(h.runner.getStuckStartups()).toEqual([]);
+    expect(hostFor(h.runner).offerSettled(TASK)).toBe(true);
+    expect(terminals(h.sent)).toHaveLength(1);
+    expect(terminals(h.sent)[0]).toMatchObject({
+      type: 'task.fail',
+      payload: { retryable: true },
+    });
+    const binding = await h.deps.agentHome!.acquire(AGENT);
+    await binding.lease.release();
+  } finally {
+    blockStartPersist = false;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});

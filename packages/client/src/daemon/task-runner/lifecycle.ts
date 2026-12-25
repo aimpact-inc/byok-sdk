@@ -11,7 +11,7 @@ import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { DEFAULT_SHUTDOWN_INTERRUPT_TIMEOUT_MS, MAX_DURATION_EXCEEDED_REASON_PREFIX } from './constants.js';
 import { notifyHomeChanged, type TaskRunnerContext } from './context.js';
 import { decideDevice, type DeviceNotSteered } from './device-machine.js';
-import { beginTerminal, closeActiveSession, hasRetryableTerminalFailure, retryTerminalFinalization, settleSemanticTerminal, terminalEffectsHost } from './finish.js';
+import { closeActiveSession, hasRetryableTerminalFailure, retryTerminalFinalization, settleSemanticTerminal, terminalEffectsHost, trackFinalization } from './finish.js';
 import { materializeInputImages } from './input-images.js';
 import { revokeAllHostToolsetContexts, revokeHostToolsetContexts } from './mcp-contexts.js';
 import { raceSettleFirst, taskFinalizing, taskTerminalSelected, type ActiveTask } from './support.js';
@@ -77,32 +77,22 @@ export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, r
   const shutdownReason = `daemon shutting down: ${reason}`;
   const host = terminalEffectsHost(ctx);
   const current = host.current(active.taskId);
+  if (current === undefined) return;
   const intent = host.terminalIntent(active.taskId);
-  const needsRetry = (current?.phase.phase === 'ending' || current?.phase.phase === 'ended')
-    && host.terminalSettled(active.taskId) === true
-    && hasRetryableTerminalFailure(intent);
-  const receipt = beginTerminal(ctx, active, {
-    kind: 'failed',
-    cause: 'shutdown',
-    reason: shutdownReason,
-    retryable: true,
-    prepare: async () => {
-      active.blobAbort.abort();
-      await interruptBounded(ctx, active, true, interruptTimeoutMs);
-      await persistAgentTerminalEvidence(ctx, active, 'failed', shutdownReason);
-      return createEnvelope('task.fail', {
-        reason: shutdownReason,
-        retryable: true,
-        failure: DAEMON_TASK_FAILURE,
-        ...terminalInferenceUsagePayload(ctx, active),
-        ...preparedObservationPayload(active),
-        ...agentTerminalPayload(active),
-      }, { taskId: active.taskId });
-    },
-  });
-  if (needsRetry) {
-    const retried = await retryTerminalFinalization(ctx, active.taskId, true);
-    if (!retried) {
+  const alreadyEnding = current.phase.phase === 'ending' || current.phase.phase === 'ended';
+  if (alreadyEnding) {
+    if (host.terminalSettled(active.taskId) === true && hasRetryableTerminalFailure(intent)) {
+      const retried = await retryTerminalFinalization(ctx, active.taskId, true);
+      if (!retried) {
+        throw new RuntimeDisposalFailure({
+          stage: 'quiescence',
+          reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
+        });
+      }
+      return;
+    }
+    const disposed = await (host.terminalReceipt(active.taskId) ?? Promise.resolve(true));
+    if (!disposed) {
       throw new RuntimeDisposalFailure({
         stage: 'quiescence',
         reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
@@ -110,19 +100,38 @@ export async function shutdownTask(ctx: TaskRunnerContext, active: ActiveTask, r
     }
     return;
   }
-  if (current?.phase.phase === 'running' || current?.phase.phase === 'starting') {
-    await host.dispatch(active.taskId, {
-      kind: 'fail',
-      reason: shutdownReason,
-      retryable: true,
-    });
-  }
-  const disposed = await receipt;
-  if (!disposed) {
-    throw new RuntimeDisposalFailure({
-      stage: 'quiescence',
-      reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
-    });
+  if (current.phase.phase === 'running' || current.phase.phase === 'starting') {
+    const receipt = host.dispatchTerminal(
+      active.taskId,
+      { kind: 'fail', reason: shutdownReason, retryable: true },
+      {
+        kind: 'failed',
+        cause: 'shutdown',
+        reason: shutdownReason,
+        retryable: true,
+        prepare: async () => {
+          active.blobAbort.abort();
+          await interruptBounded(ctx, active, true, interruptTimeoutMs);
+          await persistAgentTerminalEvidence(ctx, active, 'failed', shutdownReason);
+          return createEnvelope('task.fail', {
+            reason: shutdownReason,
+            retryable: true,
+            failure: DAEMON_TASK_FAILURE,
+            ...terminalInferenceUsagePayload(ctx, active),
+            ...preparedObservationPayload(active),
+            ...agentTerminalPayload(active),
+          }, { taskId: active.taskId });
+        },
+      },
+    );
+    trackFinalization(ctx, active.taskId, receipt);
+    const disposed = await receipt;
+    if (!disposed) {
+      throw new RuntimeDisposalFailure({
+        stage: 'quiescence',
+        reason: `${active.adapter.descriptor.id} runtime ownership remains active after shutdown disposal failed`,
+      });
+    }
   }
 }
 
@@ -202,34 +211,42 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
     return;
   }
   const current = host.current(taskId);
+  if (current === undefined) return;
   const intent = host.terminalIntent(taskId);
-  const needsRetry = (current?.phase.phase === 'ending' || current?.phase.phase === 'ended')
-    && host.terminalSettled(taskId) === true
-    && hasRetryableTerminalFailure(intent);
-  const receipt = beginTerminal(ctx, active, {
-    kind: 'cancelled',
-    cause: 'cancelled',
-    reason,
-    retryable: false,
-    interrupt: async () => {
-      active.blobAbort.abort();
-      await interruptBounded(ctx, active);
-    },
-    prepare: async () => {
-      await persistAgentTerminalEvidence(ctx, active, 'cancelled', reason);
-      return createEnvelope('task.cancelled', {
-        reason, ...terminalInferenceUsagePayload(ctx, active), ...agentTerminalPayload(active),
-      }, { taskId });
-    },
-  });
-  if (needsRetry) {
-    await retryTerminalFinalization(ctx, taskId, true);
+  const alreadyEnding = current.phase.phase === 'ending' || current.phase.phase === 'ended';
+  if (alreadyEnding) {
+    if (host.terminalSettled(taskId) === true && hasRetryableTerminalFailure(intent)) {
+      await retryTerminalFinalization(ctx, taskId, true);
+      return;
+    }
+    await (host.terminalReceipt(taskId) ?? Promise.resolve(true));
     return;
   }
-  if (current?.phase.phase === 'running' || current?.phase.phase === 'starting') {
-    await host.dispatchOrReject(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
+  if (current.phase.phase === 'running' || current.phase.phase === 'starting') {
+    const receipt = host.dispatchTerminal(
+      taskId,
+      { kind: 'cancel' },
+      {
+        kind: 'cancelled',
+        cause: 'cancelled',
+        reason,
+        retryable: false,
+        interrupt: async () => {
+          active.blobAbort.abort();
+          await interruptBounded(ctx, active);
+        },
+        prepare: async () => {
+          await persistAgentTerminalEvidence(ctx, active, 'cancelled', reason);
+          return createEnvelope('task.cancelled', {
+            reason, ...terminalInferenceUsagePayload(ctx, active), ...agentTerminalPayload(active),
+          }, { taskId });
+        },
+      },
+      { ...(reason === undefined ? {} : { cancelReason: reason }) },
+    );
+    trackFinalization(ctx, taskId, receipt);
+    await receipt;
   }
-  await receipt;
 }
 
 function wireSteerRefusal(reason: DeviceNotSteered): SteerRefusalReason | 'invalid_request' {

@@ -19,6 +19,11 @@ import type { OfferHeld, OfferLimits, OfferManifest, OfferRequest, OfferRuntime,
 import { pendingCancelBeforeActive, type ActiveTask, type OfferPhaseContext } from './support.js';
 import { agentTerminalPayload, persistAgentTerminalEvidence, terminalInferenceUsagePayload } from './terminal-evidence.js';
 
+export interface ActivationSettlementState {
+  failureReason?: string;
+  settled: boolean;
+}
+
 export interface OfferActivationInput
   extends Pick<OfferRequest, 'readerAttempt'>,
     Pick<OfferLimits, 'resolvedMcp'>,
@@ -34,6 +39,7 @@ export interface OfferActivationInput
   readonly messageRequirement: ActiveTask['messageRequirement'];
   readonly terminalProjection: ActiveTask['terminalProjection'];
   readonly residentMemoryStart: ActiveTask['residentMemoryStart'];
+  readonly activationSettlement: ActivationSettlementState;
 }
 
 /**
@@ -45,14 +51,23 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
   const { taskId } = phase;
   const {
     agentBinding, readerAttempt, pick, scratch, appliedAgentHomeProjection, readerMemoryBaseline, preparedObservation,
-    workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp,
+    workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp, activationSettlement,
   } = input;
-  const failActivation = async (reason: string): Promise<boolean> => {
-    const decision = await ctx.host.dispatch(taskId, { kind: 'fail', reason, retryable: false }, { suppressWireSettle: true });
-    if (decision.decision.decision !== 'commit') return false;
-    return failClaimedAgent(ctx, taskId, reason, false, {
+  const failActivation = async (reason: string, retryable = false): Promise<boolean> => {
+    activationSettlement.failureReason = reason;
+    try {
+      const decision = await ctx.host.dispatch(taskId, { kind: 'fail', reason, retryable }, { suppressWireSettle: true });
+      if (decision.decision.decision !== 'commit') return false;
+    } catch {
+      // Leave `activationSettlement.settled = false` so `startupOwnership.dispose`
+      // retains ownership and retries settlement instead of stranding the claimed task.
+      return false;
+    }
+    const ok = await failClaimedAgent(ctx, taskId, reason, retryable, {
       binding: agentBinding, runtimeId: pick.descriptor.id, sessionRef: session.sessionRef,
     });
+    activationSettlement.settled = true;
+    return ok;
   };
   try {
     try {
@@ -192,6 +207,10 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
     try {
       const started = await host.dispatch(taskId, { kind: 'worker_started' });
       if (started.decision.decision !== 'commit' && started.execution?.phase.phase !== 'running') return;
+    } catch (error) {
+      const reason = `runtime start persistence failed: ${outboundErrorMessage(error)}`;
+      await failActivation(reason, true);
+      return;
     } finally {
       host.setSendStart(taskId, undefined);
     }

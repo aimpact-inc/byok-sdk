@@ -13,7 +13,7 @@ import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { DEFAULT_APPROVAL_TIMEOUT_MS } from './constants.js';
 import type { TaskRunnerContext } from './context.js';
 import { DEVICE_MAX_WAITING_APPROVALS, type DeviceVerdict } from './device-machine.js';
-import { beginTerminal, settleSemanticTerminal } from './finish.js';
+import { settleSemanticTerminal, terminalEffectsHost, trackFinalization } from './finish.js';
 import type { HostApprovalRequest, TaskRunnerHost } from './host.js';
 import { interruptBounded } from './lifecycle.js';
 import { taskTearingDown, taskTerminalSelected } from './support.js';
@@ -28,7 +28,7 @@ const WITHDRAWN = 'approval request was withdrawn by its requester';
 const NOT_ACTIVE = 'task is not currently active on this device';
 
 function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
-  const host = ctx.host;
+  const host = terminalEffectsHost(ctx);
   if (ctx.approvalEffectsInstalled) return host;
   ctx.approvalEffectsInstalled = true;
 
@@ -86,7 +86,21 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
         // enters through the mailbox; every other decision stays synchronous on
         // an idle mailbox so a throwing dispatch callback reaches the caller.
         if (decision === 'reject' && request.kind === 'task-terminal' && request.terminatesOnDeny === true) {
-          void host.dispatchOrReject(taskId, input);
+          const dispatched = host.dispatchOrReject(taskId, input);
+          if (request.onTerminalDispatch !== undefined) {
+            const onDispatch = request.onTerminalDispatch;
+            request.onTerminalDispatch = undefined;
+            const receipt = dispatched.then(async () => {
+              // Return a wrapper object so `runInMailbox` does not await `terminalReceipt`
+              // while holding the mailbox ahead of `worker_stopped` -> `release_workspace`.
+              const { terminalReceipt } = await host.runInMailbox(taskId, async () => ({
+                terminalReceipt: host.terminalReceipt(taskId),
+              }));
+              return terminalReceipt === undefined ? true : terminalReceipt;
+            });
+            trackFinalization(ctx, taskId, receipt);
+            onDispatch(receipt);
+          }
           return;
         }
         if (!host.isDraining(taskId) && !host.hasAsyncPersist()) {
@@ -103,23 +117,7 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
       const active = ctx.tasks.get(taskId);
       if (active !== undefined && request.kind === 'task-terminal') {
         request.terminatesOnDeny = true;
-        beginTerminal(ctx, active, {
-          kind: 'failed',
-          cause: 'rejected',
-          reason,
-          retryable: false,
-          prepare: async () => {
-            await persistAgentTerminalEvidence(ctx, active, 'failed', reason);
-            return createEnvelope('task.fail', {
-              reason,
-              retryable: false,
-              failure: DAEMON_TASK_FAILURE,
-              ...terminalInferenceUsagePayload(ctx, active),
-              ...preparedObservationPayload(active),
-              ...agentTerminalPayload(active),
-            }, { taskId: active.taskId });
-          },
-        });
+        request.skipInterruptOnReject = true;
       }
       try {
         ctx.deps.approvalRegistry.resolve(approvalId, 'reject', reason, 'fail-closed');
@@ -162,31 +160,34 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
     if (!approved && request.kind === 'task-terminal' && request.terminatesOnDeny === true) {
       const failReason = reason ?? 'rejected';
       const active = ctx.tasks.get(taskId);
-      if (active !== undefined && host.terminalIntent(taskId) === undefined) {
-        beginTerminal(ctx, active, {
-          kind: 'failed',
-          cause: 'rejected',
-          reason: failReason,
-          retryable: false,
-          prepare: async () => {
-            await interruptBounded(ctx, active);
-            await persistAgentTerminalEvidence(ctx, active, 'failed', failReason);
-            return createEnvelope('task.fail', {
-              reason: failReason,
-              retryable: false,
-              failure: DAEMON_TASK_FAILURE,
-              ...terminalInferenceUsagePayload(ctx, active),
-              ...preparedObservationPayload(active),
-              ...agentTerminalPayload(active),
-            }, { taskId });
-          },
-        });
-      }
+      const rejectionPlan = active === undefined
+        ? undefined
+        : {
+            kind: 'failed' as const,
+            cause: 'rejected' as const,
+            reason: failReason,
+            retryable: false,
+            prepare: async () => {
+              if (request.skipInterruptOnReject !== true) await interruptBounded(ctx, active);
+              await persistAgentTerminalEvidence(ctx, active, 'failed', failReason);
+              return createEnvelope('task.fail', {
+                reason: failReason,
+                retryable: false,
+                failure: DAEMON_TASK_FAILURE,
+                ...terminalInferenceUsagePayload(ctx, active),
+                ...preparedObservationPayload(active),
+                ...agentTerminalPayload(active),
+              }, { taskId });
+            },
+          };
       // Suppress any queued `ask_host` in this decision and fail immediately;
       // `fail`'s `revoke_tools` drains any remaining queued requests fail-closed.
       return {
         abortRemainingEffects: true,
-        completion: { input: { kind: 'fail', reason: failReason, retryable: false } },
+        completion: {
+          input: { kind: 'fail', reason: failReason, retryable: false },
+          ...(rejectionPlan === undefined ? {} : { meta: { terminalPlan: rejectionPlan } }),
+        },
       };
     }
     return undefined;
@@ -312,30 +313,20 @@ export async function handleReject(ctx: TaskRunnerContext, taskId: string, reaso
     return;
   }
   if (!pendingMatches(ctx, taskId, approvalId, 'reject')) return;
+  terminalEffectsHost(ctx);
   const request = host.approvalRequest(approvalId);
   const terminatesTask = request?.kind === 'task-terminal';
-  const receipt = terminatesTask
-    ? beginTerminal(ctx, active, {
-        kind: 'failed',
-        cause: 'rejected',
-        reason: reason ?? 'rejected',
-        retryable: false,
-        prepare: async () => {
-          await interruptBounded(ctx, active);
-          await persistAgentTerminalEvidence(ctx, active, 'failed', reason ?? 'rejected');
-          return createEnvelope('task.fail', {
-            reason: reason ?? 'rejected', retryable: false,
-            failure: DAEMON_TASK_FAILURE,
-            ...terminalInferenceUsagePayload(ctx, active),
-            ...preparedObservationPayload(active),
-            ...agentTerminalPayload(active),
-          }, { taskId });
-        },
-      })
-    : undefined;
+  let terminalWaiter: Promise<boolean> | undefined;
+  if (terminatesTask && request !== undefined) {
+    const waiter = Promise.withResolvers<boolean>();
+    request.onTerminalDispatch = (receipt) => {
+      void receipt.then(waiter.resolve, waiter.reject);
+    };
+    terminalWaiter = waiter.promise;
+  }
   ctx.deps.approvalRegistry.resolve(approvalId, 'reject', reason, decidedBy);
-  if (receipt === undefined) return;
-  await receipt;
+  if (terminalWaiter === undefined) return;
+  await terminalWaiter;
 }
 
 function pendingMatches(ctx: TaskRunnerContext, taskId: string, approvalId: string, decision: ApprovalDecision): boolean {

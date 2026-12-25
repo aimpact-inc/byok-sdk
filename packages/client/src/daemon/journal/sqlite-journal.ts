@@ -148,6 +148,7 @@ export const DEFAULT_JOURNAL_BUSY_TIMEOUT_MS = 5_000;
 
 /** Bound on a transition's free-form `detail` note — this is metadata, not a place for tool output. */
 const MAX_TRANSITION_DETAIL_BYTES = 4 * 1024;
+const MAX_DEVICE_EXECUTION_BYTES = 16 * 1024;
 
 /**
  * Named points inside a write where {@link JournalFaultSeam} may throw.
@@ -801,9 +802,9 @@ export class SqliteLocalTaskJournal implements LocalTaskJournal {
   }
 
   recordDeviceExecution(taskId: string, snapshotJson: string, updatedAt: string): Promise<void> {
-    if (byteLength(snapshotJson) > MAX_TRANSITION_DETAIL_BYTES) {
+    if (byteLength(snapshotJson) > MAX_DEVICE_EXECUTION_BYTES) {
       return Promise.reject(
-        new JournalRecordTooLargeError('deviceExecution', byteLength(snapshotJson), MAX_TRANSITION_DETAIL_BYTES),
+        new JournalRecordTooLargeError('deviceExecution', byteLength(snapshotJson), MAX_DEVICE_EXECUTION_BYTES),
       );
     }
     return this.#call('recordDeviceExecution', taskId, snapshotJson, updatedAt);

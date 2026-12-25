@@ -42,7 +42,7 @@ import type { AcceptedOfferPayload, TaskRunnerDeps } from './deps.js';
 import { failClaimedAgent, releasePreparationPin } from './finish.js';
 import { materializeInputImages } from './input-images.js';
 import { withAgentMemoryMcp } from './mcp-contexts.js';
-import { activateOffer, type OfferActivationInput } from './offer-activation.js';
+import { activateOffer, type ActivationSettlementState, type OfferActivationInput } from './offer-activation.js';
 import type { OfferClaim, OfferHeld, OfferLimits, OfferManifest, OfferRequest, OfferRuntime, OfferWorkspace } from './offer.js';
 import { errorMessage, offeredInstruction, pendingCancelBeforeActive, type ActiveTask, type ClaimedAgentFailureContext, type OfferPhaseContext, type PreparedExecutionObservation } from './support.js';
 
@@ -547,7 +547,7 @@ export async function startOfferRuntime(
   phase: OfferPhaseContext,
   held: OfferHeld,
   input: OfferStartInput,
-  activation: Omit<OfferActivationInput, 'session' | 'sessionMembers' | 'residentMemoryStart'>,
+  activation: Omit<OfferActivationInput, 'session' | 'sessionMembers' | 'residentMemoryStart' | 'activationSettlement'>,
 ): Promise<void> {
   let settleLaunch!: () => void;
   const launch: LaunchGate = { settled: false, promise: new Promise<void>((resolve) => { settleLaunch = resolve; }) };
@@ -567,7 +567,7 @@ async function startAndActivateRuntime(
   phase: OfferPhaseContext,
   held: OfferHeld,
   input: OfferStartInput,
-  activation: Omit<OfferActivationInput, 'session' | 'sessionMembers' | 'residentMemoryStart'>,
+  activation: Omit<OfferActivationInput, 'session' | 'sessionMembers' | 'residentMemoryStart' | 'activationSettlement'>,
   launch: LaunchGate,
 ): Promise<void> {
   const { taskId } = phase;
@@ -745,6 +745,7 @@ async function startAndActivateRuntime(
       const abortedStart = abortedStartOf(err);
       const startFailureReason = (): string => ctx.stoppingOffers ? 'daemon shutting down during runtime startup'
         : abortedStart !== undefined ? 'runtime startup deadline exceeded' : errorMessage(err);
+      let startFailureSettled = false;
       ctx.startupOwnership.register(taskId, {
         runtimeId: pick.descriptor.id,
         ...(abortedStart === undefined ? {} : { abortedStart }),
@@ -763,12 +764,25 @@ async function startAndActivateRuntime(
               input.cancelBarrier.sendCancelled(pendingCancel?.reason);
             }
           },
-        } : nativeSessions ? { settle: async () => {
-          if (disposalFailure) await err.retryDisposal();
-          await failClaimedAgent(ctx, taskId,
-            startFailureReason(),
-            ctx.stoppingOffers, { binding: agentBinding, runtimeId: pick.descriptor.id });
-        } } : {}),
+        } : {
+          settle: async () => {
+            if (startFailureSettled) return;
+            if (nativeSessions && disposalFailure) await err.retryDisposal();
+            const current = host.current(taskId);
+            if (current !== undefined && current.phase.phase !== 'ending' && current.phase.phase !== 'ended') {
+              const decision = await host.dispatch(
+                taskId,
+                { kind: 'fail', reason: startFailureReason(), retryable: ctx.stoppingOffers },
+                { suppressWireSettle: true },
+              );
+              if (decision.decision.decision !== 'commit') return;
+            }
+            await failClaimedAgent(ctx, taskId, startFailureReason(), ctx.stoppingOffers, {
+              binding: agentBinding, runtimeId: pick.descriptor.id,
+            });
+            startFailureSettled = true;
+          },
+        }),
         release: async () => {
           if (held.agentMemoryCommitCopy === true) await settleAgentMemoryCommitCopy(ctx, taskId, agentBinding.lease);
           await agentBinding.lease.release();
@@ -777,18 +791,25 @@ async function startAndActivateRuntime(
       });
       held.owner = 'startup';
       if (!cancelled) {
-        await host.dispatch(
-          taskId,
-          { kind: 'fail', reason: startFailureReason(), retryable: ctx.stoppingOffers },
-          { suppressWireSettle: true },
-        );
-      }
-      if (disposalFailure && abortedStart === undefined) ctx.deps.onRuntimeDisposalFailure?.({ taskId,
-        runtimeId: pick.descriptor.id, stage: 'quiescence', reason: err.message });
-      if (!cancelled && !nativeSessions) {
-        await failClaimedAgent(ctx, taskId, startFailureReason(), ctx.stoppingOffers, {
-          binding: agentBinding, runtimeId: pick.descriptor.id,
-        });
+        try {
+          const decision = await host.dispatch(
+            taskId,
+            { kind: 'fail', reason: startFailureReason(), retryable: ctx.stoppingOffers },
+            { suppressWireSettle: true },
+          );
+          if (disposalFailure && abortedStart === undefined) ctx.deps.onRuntimeDisposalFailure?.({ taskId,
+            runtimeId: pick.descriptor.id, stage: 'quiescence', reason: err.message });
+          if (!nativeSessions && decision.decision.decision === 'commit') {
+            await failClaimedAgent(ctx, taskId, startFailureReason(), ctx.stoppingOffers, {
+              binding: agentBinding, runtimeId: pick.descriptor.id,
+            });
+            startFailureSettled = true;
+          }
+        } catch {
+          // Persist failed: leave `startFailureSettled = false` so `startupOwnership.dispose` retries.
+          if (disposalFailure && abortedStart === undefined) ctx.deps.onRuntimeDisposalFailure?.({ taskId,
+            runtimeId: pick.descriptor.id, stage: 'quiescence', reason: err.message });
+        }
       }
       return;
     }
@@ -808,18 +829,45 @@ async function startAndActivateRuntime(
     return;
   }
 
+  let sessionClosed = false;
+  let scratchReleased = false;
+  const activationSettlement: ActivationSettlementState = { settled: false };
   ctx.startupOwnership.register(taskId, {
     runtimeId: pick.descriptor.id,
-    dispose: async () => { await session.close(); await scratch.release(); },
-    settleAfterDispose: async () => {
-      if (pendingCancelBeforeActive(ctx, taskId) === undefined || input.cancelBarrier.isSent()) return;
-      await input.cancelBarrier.revokeOutbox();
-      const current = ctx.host.current(taskId);
-      if (current?.phase.phase === 'ending' && current.phase.open === 'worker_and_answer') {
-        await ctx.host.dispatch(taskId, { kind: 'worker_stopped' });
-      } else {
-        input.cancelBarrier.sendCancelled();
+    dispose: async () => {
+      if (!sessionClosed) {
+        await session.close();
+        sessionClosed = true;
       }
+      if (!scratchReleased) {
+        await scratch.release();
+        scratchReleased = true;
+      }
+    },
+    settleAfterDispose: async () => {
+      if (pendingCancelBeforeActive(ctx, taskId) !== undefined) {
+        if (input.cancelBarrier.isSent()) return;
+        await input.cancelBarrier.revokeOutbox();
+        const current = ctx.host.current(taskId);
+        if (current?.phase.phase === 'ending' && current.phase.open === 'worker_and_answer') {
+          await ctx.host.dispatch(taskId, { kind: 'worker_stopped' });
+        } else {
+          input.cancelBarrier.sendCancelled();
+        }
+        return;
+      }
+      if (activationSettlement.settled) return;
+      const current = ctx.host.current(taskId);
+      if (current === undefined) return;
+      const reason = activationSettlement.failureReason ?? 'runtime activation failed before task start';
+      if (current.phase.phase !== 'ending' && current.phase.phase !== 'ended') {
+        const decision = await ctx.host.dispatch(taskId, { kind: 'fail', reason, retryable: true }, { suppressWireSettle: true });
+        if (decision.decision.decision !== 'commit') return;
+      }
+      await failClaimedAgent(ctx, taskId, reason, true, {
+        binding: agentBinding, runtimeId: pick.descriptor.id, sessionRef: session.sessionRef,
+      });
+      activationSettlement.settled = true;
     },
     release: async () => {
       if (held.agentMemoryCommitCopy === true) await settleAgentMemoryCommitCopy(ctx, taskId, agentBinding.lease);
@@ -829,6 +877,6 @@ async function startAndActivateRuntime(
   });
   held.owner = 'startup';
   await activateOffer(ctx, phase, held, {
-    ...activation, session, sessionMembers, residentMemoryStart: readerAttempt ? undefined : residentMemoryRead,
+    ...activation, session, sessionMembers, residentMemoryStart: readerAttempt ? undefined : residentMemoryRead, activationSettlement,
   });
 }

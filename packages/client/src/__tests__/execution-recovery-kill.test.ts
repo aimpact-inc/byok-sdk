@@ -668,15 +668,17 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
       await waitForJournalTruth('confirmed');
       const body = String(await cloud.rpc('readTerminalBody', { taskId: offer.taskId }));
       if (beforeCommit) {
-        expect(decodeEnvelope(body)).toMatchObject({ type: 'task.fail', task_id: offer.taskId,
-          payload: { reason: 'daemon_interrupted', retryable: false } });
+        // Persist-first commits `ending(cancelled)` to SQLite before `stop_worker`
+        // and `terminal:before-commit`, so restart recovery preserves `task.cancelled`.
+        expect(decodeEnvelope(body)).toMatchObject({ type: 'task.cancelled', task_id: offer.taskId,
+          payload: { reason: 'operator cancel before kill' } });
       } else expect(body).toBe(pending[0]!.bytes);
       expect(journalRows('SELECT terminal_type, truth_state FROM journal_terminal')).toEqual([
-        { terminal_type: beforeCommit ? 'failed' : 'cancelled', truth_state: 'confirmed' },
+        { terminal_type: 'cancelled', truth_state: 'confirmed' },
       ]);
       const wire = await cloud.rpc('readWire') as Array<{ type: string; task_id?: string }>;
       expect(wire.filter(row => row.task_id === offer.taskId && ['task.complete', 'task.fail', 'task.cancelled'].includes(row.type)))
-        .toEqual([expect.objectContaining({ type: beforeCommit ? 'task.fail' : 'task.cancelled' })]);
+        .toEqual([expect.objectContaining({ type: 'task.cancelled' })]);
       expect(starts().map(start => start.taskId)).toEqual([offer.taskId]);
 
       // Only the same daemon owner may reclaim crash residue. Prove that
@@ -700,6 +702,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')('
       finally { await next.lease.release(); }
       await expect(fs.access(marker)).rejects.toMatchObject({ code: 'ENOENT' });
     },
+    30_000,
   );
 
   it('settles an oversized result as a bounded durable failure without rerunning after restart', async () => {

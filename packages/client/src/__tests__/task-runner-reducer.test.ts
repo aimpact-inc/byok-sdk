@@ -2,13 +2,25 @@
 // reconciled owner-lease proof (T34), stuck-startup reporting (T36), and
 // single `expect_release` wakeup (T38). The full 3,478-case state-machine
 // table lives in `device-rules.test.ts`.
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  DEVICE_MAX_WAITING_APPROVALS,
   decideDevice,
   executionReport,
   type DeviceExecution,
 } from '../daemon/task-runner/device-machine';
-import { createDeviceOffer, forgetHost, hostFor } from '../daemon/task-runner/host';
+import {
+  createDeviceOffer,
+  decodePersistedDeviceExecution,
+  encodePersistedDeviceExecution,
+  forgetHost,
+  hostFor,
+} from '../daemon/task-runner/host';
+import { SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal';
+import { journalHash } from '../daemon/journal/journal';
 import { StartupOwnership } from '../daemon/startup-ownership';
 import { reconcileOwnedProcessesUnderLease } from '../daemon/create-daemon/state';
 import { waitForHomeProjectionFinalizations } from '../daemon/task-runner/finish';
@@ -247,5 +259,50 @@ describe('TaskRunnerHost + decideDevice invariants', () => {
     expect(host.current(taskId)).toBeUndefined();
     expect(sent).toEqual([]);
     forgetHost(runner);
+  });
+
+  it('#508-4: encodePersistedDeviceExecution stays within journal size limit with 17 waiting approvals and oversized strings', async () => {
+    const approvals = Array.from(
+      { length: DEVICE_MAX_WAITING_APPROVALS + 1 },
+      (_, idx) => `approval-${String(idx).padStart(2, '0')}-${'a'.repeat(160)}`,
+    );
+    const execution: DeviceExecution = {
+      offer: createDeviceOffer('task-many-approvals', { agent: 'agent-with-long-name' }),
+      phase: {
+        phase: 'running',
+        runner: { executor: 'pi', steer: true },
+        approvals,
+      },
+      said: { message: 'm'.repeat(8_192), accepted: null },
+    };
+    const encoded = encodePersistedDeviceExecution(execution, { cancelReason: 'c'.repeat(8_192) });
+    expect(Buffer.byteLength(encoded, 'utf8')).toBeLessThanOrEqual(16 * 1024);
+    const decoded = decodePersistedDeviceExecution(encoded);
+    expect(decoded?.execution.phase).toMatchObject({ phase: 'running', approvals });
+
+    const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-exec-size-'));
+    const journal = new SqliteLocalTaskJournal({ storeDir });
+    try {
+      const identity = { tenantId: 't1', productId: 'p1', deviceId: 'd1' };
+      const bytes = JSON.stringify({ type: 'task.offer', task_id: 'task-many-approvals' });
+      await journal.appendEnvelope({
+        identity,
+        envelopeId: 'env-1',
+        taskId: 'task-many-approvals',
+        seq: 1,
+        bytes,
+        bytesHash: journalHash(bytes),
+        receivedAt: new Date().toISOString(),
+        opensTask: true,
+      });
+      await expect(
+        journal.recordDeviceExecution('task-many-approvals', encoded, new Date().toISOString()),
+      ).resolves.toBeUndefined();
+      const [row] = await journal.listRecoverable();
+      expect(row?.deviceExecution).toBe(encoded);
+    } finally {
+      await journal.close();
+      await fs.rm(storeDir, { recursive: true, force: true });
+    }
   });
 });

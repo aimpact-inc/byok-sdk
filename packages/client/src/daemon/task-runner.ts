@@ -79,7 +79,8 @@ export class TaskRunner {
         if (current?.phase.phase === 'ending' && current.phase.open !== 'answer') {
           await ctx.host.dispatch(taskId, { kind: 'worker_stopped' }, { suppressWireSettle: true }).catch(() => undefined);
         }
-        ctx.host.endTask(taskId, true);
+        const settled = current === undefined || current.phase.phase === 'ending' || current.phase.phase === 'ended';
+        ctx.host.endTask(taskId, settled);
       },
     });
   }

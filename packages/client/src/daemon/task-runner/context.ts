@@ -197,11 +197,21 @@ export function createTaskRunnerContext(
     host.setPersistMode('async');
     host.registerHandler('persist', (_effect, context) => {
       if (context.execution === null) return undefined;
+      const offer = host.offerContext(context.taskId);
+      const cancelReason = context.meta.cancelReason ?? offer?.cancelReason;
+      const declineCode = context.meta.declineCode ?? offer?.declineCode;
+      const meta = cancelReason === context.meta.cancelReason && declineCode === context.meta.declineCode
+        ? context.meta
+        : Object.freeze({
+            ...context.meta,
+            ...(cancelReason === undefined ? {} : { cancelReason }),
+            ...(declineCode === undefined ? {} : { declineCode }),
+          });
       return persist({
         taskId: context.taskId,
         input: context.input,
         execution: context.execution,
-        meta: context.meta,
+        meta,
       });
     });
   } else if (deps.requirePersist !== true) {

@@ -66,6 +66,10 @@ export interface HostApprovalRequest {
   dispatched?: boolean;
   /** True only for deliberate reject (`wire`/`in-process`/`control`) or expiry, never withdrawal or registry eviction. */
   terminatesOnDeny?: boolean;
+  /** True when approval timeout fails the task without calling `interruptBounded`. */
+  skipInterruptOnReject?: boolean;
+  /** Optional waiter notified with the terminal finalization receipt when a task-terminal reject dispatches. */
+  onTerminalDispatch?: (receipt: Promise<boolean>) => void;
   timer?: ReturnType<typeof setTimeout>;
   detach?: () => void;
 }
@@ -131,12 +135,16 @@ export interface HostInputMeta {
   readonly strict?: boolean;
   /** Suppresses `task.decline` wire send on `claim_refused` (server already rejected the claim). */
   readonly suppressWireSettle?: boolean;
+  /** Candidate terminal IO plan installed atomically only if this dispatch commits entry into `ending`/`ended`. */
+  readonly terminalPlan?: HostTerminalPlan;
 }
 
 export interface HostDispatchResult {
   readonly decision: DeviceDecision;
   readonly execution: DeviceExecution | null;
   readonly stale?: boolean;
+  /** Captured synchronously before the next mailbox item drains when a terminal intent exists. */
+  readonly terminalReceipt?: Promise<boolean>;
 }
 
 export interface HostEffectContext {
@@ -508,10 +516,14 @@ export class TaskRunnerHost {
   private newTerminalReceipt(intent: HostTerminalIntent): Promise<boolean> {
     intent.settled = false;
     intent.finishOk = undefined;
-    return new Promise<boolean>((resolve, reject) => {
+    const receipt = new Promise<boolean>((resolve, reject) => {
       intent.settle = resolve;
       intent.reject = reject;
     });
+    // Prevent synchronous unhandled-rejection warnings if `rejectTerminal` fires
+    // inside an effect handler before `dispatchTerminal` unwraps the receipt.
+    void receipt.catch(() => undefined);
+    return receipt;
   }
 
   /* ----------------------- message completion gate ----------------------- */
@@ -589,6 +601,28 @@ export class TaskRunnerHost {
     return new Promise<HostDispatchResult>((resolve, reject) => {
       mailbox.queue.push({ taskId, input, meta: normalized, resolve, reject });
       this.drain(mailbox);
+    });
+  }
+
+  /**
+   * Dispatches a terminal-selecting input with a commit-bound `HostTerminalPlan`.
+   * The plan is installed atomically inside `commitNext()` only if this dispatch
+   * wins the transition into `ending`/`ended`; if an earlier dispatch fails `persist`,
+   * a queued racer still carries and installs its own plan.
+   */
+  dispatchTerminal(
+    taskId: string,
+    input: DeviceInput,
+    plan: HostTerminalPlan,
+    meta: HostInputMeta = {},
+  ): Promise<boolean> {
+    return this.dispatch(taskId, input, { ...meta, terminalPlan: plan }).then((result) => {
+      if (result.terminalReceipt !== undefined) return result.terminalReceipt;
+      const intent = this.terminalIntents.get(taskId);
+      if (intent?.receipt !== undefined) return intent.receipt;
+      const phase = result.execution?.phase.phase ?? this.executions.get(taskId)?.phase.phase;
+      if (phase === 'ended' || phase === undefined) return true;
+      return false;
     });
   }
 
@@ -727,15 +761,21 @@ export class TaskRunnerHost {
       }
       if (applied.pending === undefined) {
         mailbox.queue.shift();
-        queued.resolve(applied.result);
+        const terminalReceipt = this.terminalIntents.get(queued.taskId)?.receipt;
+        queued.resolve({
+          ...applied.result,
+          ...(terminalReceipt === undefined ? {} : { terminalReceipt }),
+        });
         continue;
       }
       mailbox.queue.shift();
       void applied.pending.then(
         () => {
+          const terminalReceipt = this.terminalIntents.get(queued.taskId)?.receipt;
           queued.resolve({
             ...applied.result,
             execution: this.executions.get(queued.taskId) ?? null,
+            ...(terminalReceipt === undefined ? {} : { terminalReceipt }),
           });
           mailbox.draining = false;
           this.drain(mailbox);
@@ -799,8 +839,17 @@ export class TaskRunnerHost {
       if (!this.handlers.has('persist')) {
         throw new Error(`TaskRunnerHost: persist handler is not registered for ${taskId} (${input.kind})`);
       }
+      const wasNotEnding = current === null || (current.phase.phase !== 'ending' && current.phase.phase !== 'ended');
       const commitNext = (): void => {
         this.executions.set(taskId, decision.next);
+        if (
+          wasNotEnding
+          && (decision.next.phase.phase === 'ending' || decision.next.phase.phase === 'ended')
+          && meta.terminalPlan !== undefined
+          && !this.terminalIntents.has(taskId)
+        ) {
+          this.beginTerminalIntent(taskId, meta.terminalPlan);
+        }
         if (decision.next.phase.phase === 'ended') {
           this.archive(taskId, decision.next);
           const report = executionReport(decision.next);
@@ -808,8 +857,11 @@ export class TaskRunnerHost {
         }
       };
       const rollbackUncommittedTerminal = (error: unknown): void => {
-        const wasNotEnding = current === null || (current.phase.phase !== 'ending' && current.phase.phase !== 'ended');
-        if (wasNotEnding && (decision.next.phase.phase === 'ending' || decision.next.phase.phase === 'ended')) {
+        if (
+          wasNotEnding
+          && (decision.next.phase.phase === 'ending' || decision.next.phase.phase === 'ended')
+          && meta.terminalPlan === undefined
+        ) {
           this.rejectTerminal(taskId, error);
           this.terminalIntents.delete(taskId);
         }
@@ -1006,9 +1058,10 @@ export interface PersistedDeviceExecution {
   readonly declineCode?: TaskDeclineCode;
 }
 
-const MAX_PERSISTED_EXECUTION_BYTES = 3_800;
+const MAX_PERSISTED_EXECUTION_BYTES = 16 * 1024;
 
 function truncateUtf8(value: string, maxBytes: number): string {
+  if (maxBytes <= 0) return '';
   if (Buffer.byteLength(value, 'utf8') <= maxBytes) return value;
   const raw = Buffer.from(value, 'utf8').subarray(0, maxBytes).toString('utf8');
   return raw.endsWith('\uFFFD') ? raw.slice(0, -1) : raw;
@@ -1040,9 +1093,11 @@ export function encodePersistedDeviceExecution(
     };
     return JSON.stringify(record);
   };
-  const full = build();
-  if (Buffer.byteLength(full, 'utf8') <= MAX_PERSISTED_EXECUTION_BYTES) return full;
-  return build(512);
+  for (const cap of [undefined, 1024, 256, 64, 0] as const) {
+    const encoded = build(cap);
+    if (Buffer.byteLength(encoded, 'utf8') <= MAX_PERSISTED_EXECUTION_BYTES) return encoded;
+  }
+  return build(0);
 }
 
 /** Decodes a persisted `DeviceExecution` snapshot; returns `undefined` when absent and throws on corruption. */
