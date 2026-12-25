@@ -24,7 +24,7 @@ export const scriptTestInputs = Object.freeze({
     /^packages\/[^/]+\/(?:README\.md|LICENSE)$/,
     /^packages\/client\/tsup\.config\.ts$/,
     /^packages\/client\/src\/adapters\/pi\/official-pi-(?:installation\.mjs|closure\.json)$/,
-    /^scripts\/release\/[^/]+\.mjs$/, /^scripts\/architecture\/dependency-graph\.mjs$/,
+    /^scripts\/release\/[^/]+\.mjs$/, /^scripts\/architecture\/(?:dependency-graph\.mjs|package-(?:directions|homes)\.mjs|byok-rust-architecture\.toml)$/,
     /^scripts\/api-surface\/module-scan\.mjs$/,
   ] },
   'scripts/release/beta-release.test.mjs': { inputs: [
@@ -62,8 +62,8 @@ export const scriptTestInputs = Object.freeze({
     /^packages\/[^/]+\/(?:scripts|src)\/.*\.[cm]?[jt]s$/,
   ] },
   'scripts/architecture/dependency-graph.test.mjs': { inputs: [
-    /^scripts\/architecture\/dependency-(?:graph\.mjs|baseline\.json)$/,
-    /^packages\/[^/]+\/(?:package\.json$|src\/(?!.*(?:\/__tests__\/|\.test\.|\.spec\.|\.d\.ts$)))/,
+    /^scripts\/architecture\/(?:dependency-(?:graph\.mjs|baseline\.json)|package-(?:directions(?:\.mjs|-baseline\.json)|homes\.mjs)|byok-rust-architecture\.toml)$/,
+    /^packages\/[^/]+\/(?:package\.json$|src\/(?!.*(?:\/__tests__\/|\.test\.|\.spec\.)))/,
   ] },
 });
 

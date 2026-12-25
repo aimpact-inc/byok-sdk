@@ -5,6 +5,7 @@ import { appendFileSync, cpSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseSources, inspectRepository, inspectExamplePortability, compareBaseline, compareBaselineHistory, cycleEdges, checkDependencyDirection, graphSourcePath, sourceOwner, directoryLayer } from './dependency-graph.mjs';
+import { checkPackageDirections, inspectPackageDirections, baselineFile, rustArchitecture } from './package-directions.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(path.join(tmpdir(), 'byok-direction-'));
@@ -12,6 +13,33 @@ function fixture(t) {
   const write = (file, text) => { const target = path.join(root, file); mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, text); return target; };
   const pkg = (name, dependencies = {}) => write(`packages/${name}/package.json`, JSON.stringify({ name: `@byok-sdk/${name}`, dependencies, exports: { '.': { import: './dist/index.js' }, './leaf': { import: './dist/leaf.js' } } }));
   return { root, write, pkg };
+}
+
+const ciBase = process.env.CI_BASE;
+/** The CI job sets CI_BASE for the real checkout; a fixture has its own base, or none. */
+function setBase(t, base) {
+  const set = value => { if (value === undefined) delete process.env.CI_BASE; else process.env.CI_BASE = value; };
+  set(base);
+  t.after(() => set(ciBase));
+}
+
+/** Commits the fixture and makes that commit the base of the CI comparison. */
+function commitBase(t, root) {
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  git('init'); git('add', '.');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-m', 'baseline');
+  setBase(t, git('rev-parse', 'HEAD'));
+}
+
+/** A workspace with the real `byok-rust-architecture.toml` and sources in the homes that `homes` gives them. */
+function directionFixture(t, homes, sources) {
+  const f = fixture(t);
+  setBase(t, undefined);
+  f.write(rustArchitecture.file, readFileSync(path.resolve(import.meta.dirname, '../..', rustArchitecture.file)));
+  for (const pkg of Object.keys(homes)) f.pkg(pkg);
+  for (const [file, text] of Object.entries(sources)) f.write(`packages/${file}`, text);
+  const violations = () => [...inspectPackageDirections(f.root, homes).violations.keys()].map(entry => entry.replaceAll('packages/', '').replaceAll('/src/', '/'));
+  return { ...f, violations, check: () => checkPackageDirections(f.root, homes) };
 }
 
 /** A temporary copy of the real workspace sources, so the portability regression exercises the shipped K4/K8 graph, not a mock. */
@@ -137,18 +165,127 @@ test('CI comparison rejects baseline expansion even when the candidate source ma
   f.write('packages/core/src/index.ts', 'export const x = 1;');
   f.write('packages/cloud/src/index.ts', 'export const x = 1;');
   f.write('scripts/architecture/dependency-graph.mjs', '// checker already installed; debt cleared');
-  const git = (...args) => execFileSync('git', args, { cwd: f.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  git('init'); git('add', '.');
-  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false', 'commit', '-m', 'baseline');
-  const oldBase = process.env.CI_BASE;
-  t.after(() => { if (oldBase === undefined) delete process.env.CI_BASE; else process.env.CI_BASE = oldBase; });
-  process.env.CI_BASE = git('rev-parse', 'HEAD');
+  commitBase(t, f.root);
   f.pkg('core', { '@byok-sdk/cloud': 'workspace:*' });
   const actual = inspectRepository(f.root);
   f.write('scripts/architecture/dependency-baseline.json', JSON.stringify(actual));
   assert.deepEqual(checkDependencyDirection(f.root), actual.map(edge => `baseline must shrink: ${edge}`));
 });
 
+test('package directions read every form of import, with the symbol and its kind', t => {
+  const forms = {
+    named: ["import { read as get, type Row } from '../inbound.js';", ['type Row', 'value read']],
+    'side-effect': ["import '../inbound.js';", ['value (side effect)']],
+    'type-only': ["import type { Row } from '../inbound.js';", ['type Row']],
+    'import-type': ["export type Local = import('../inbound.js').Row;", ['type Row']],
+    're-export': ["export { read } from '../inbound.js'; export const own = 1;", ['value read']],
+    're-export-all': ["export * from '../inbound.js';", ['value *']],
+    namespace: ["import * as inbound from '../inbound.js';", ['value *']],
+    dynamic: ["export const load = () => import('../inbound.js');", ['value *']],
+    'dynamic-named': ["const { read } = await import('../inbound.js');", ['value read']],
+    private: ["import { read } from '#inbound';", ['value read']],
+  };
+  const f = directionFixture(t, { cloud: { store: ['stores/'], host: ['inbound.ts'] } }, {
+    'cloud/src/inbound.ts': 'export interface Row {} export const read = 1;',
+    ...Object.fromEntries(Object.entries(forms).map(([form, [text]]) => [`cloud/src/stores/${form}.ts`, text])),
+    'cloud/src/stores/script.mjs': "import { read } from '../inbound.js';",
+    'cloud/src/stores/skipped.test.ts': "import { read } from '../inbound.js';",
+  });
+  f.write('packages/cloud/package.json', JSON.stringify({ name: '@byok-sdk/cloud', imports: { '#inbound': './dist/inbound.js' } }));
+  assert.deepEqual(f.violations(), [...Object.entries(forms).flatMap(([form, [, symbols]]) => symbols.map(symbol => `cloud/stores/${form}.ts -> cloud/inbound.ts: ${symbol}`)),
+    'cloud/stores/script.mjs -> cloud/inbound.ts: value read'].sort());
+});
+
+test('package directions follow architecture.toml, the TypeScript exceptions and the file behind an entry', t => {
+  const f = directionFixture(t, {
+    core: { entry: ['index.ts'], kernel: ['tenant.ts'], wire: ['wire.ts'] },
+    client: { worker: ['worker.ts'], device: ['device.ts'], cli: ['cli.ts'] },
+    plugin: { product: [''] },
+  }, {
+    'core/src/index.ts': "export * from './tenant.js'; export { frame } from './wire.js';",
+    'core/src/tenant.ts': 'export type TenantId = string; export const isTenantId = 1, other = 2;',
+    'core/src/wire.ts': "import { isTenantId, other, type TenantId } from './tenant.js'; export const frame = 1;",
+    'client/src/worker.ts': "import { frame, isTenantId } from '@byok-sdk/core'; export const drive = 1;",
+    'client/src/device.ts': "import { frame, isTenantId } from '@byok-sdk/core'; import { drive } from './worker.js'; import { watch } from '@byok-sdk/plugin';",
+    'client/src/cli.ts': "import { frame } from '@byok-sdk/core'; import { drive } from './worker.js'; import './device.js';",
+    'plugin/src/index.ts': "import { frame } from '@byok-sdk/core'; export const watch = frame;",
+  });
+  assert.deepEqual(f.violations(), [
+    'client/device.ts -> client/worker.ts: value drive',
+    'client/device.ts -> plugin/index.ts: value watch',
+    'client/worker.ts -> core/wire.ts: value frame',
+    'core/wire.ts -> core/tenant.ts: value other',
+  ]);
+});
+
+test('renamed barrel re-exports check symbol exceptions by resolved name and cyclic star barrels terminate', t => {
+  const renamed = directionFixture(t, {
+    core: { entry: ['index.ts'], kernel: ['tenant.ts'], wire: ['wire.ts'] },
+  }, {
+    'core/src/tenant.ts': 'export type TenantId = string; export const isTenantId = 1, other = 2;',
+    'core/src/index.ts': "export { other as TenantId, TenantId as AliasTenantId, isTenantId as checkTenant } from './tenant.js';",
+    'core/src/wire.ts': "import { TenantId, checkTenant, type AliasTenantId } from './index.js'; export const ok = [TenantId, checkTenant];",
+  });
+  assert.deepEqual(renamed.violations(), ['core/wire.ts -> core/tenant.ts: value other']);
+
+  const cyclic = directionFixture(t, {
+    cloud: { entry: ['a.ts', 'b.ts'], host: ['leaf.ts'], store: ['from-a.ts', 'from-b.ts'] },
+  }, {
+    'cloud/src/a.ts': "export * from './b.js';",
+    'cloud/src/b.ts': "export * from './a.js'; export * from './leaf.js';",
+    'cloud/src/leaf.ts': 'export const read = 1;',
+    'cloud/src/from-a.ts': "import { read } from './a.js'; export const a = read;",
+    'cloud/src/from-b.ts': "import { read } from './b.js'; export const b = read;",
+  });
+  assert.deepEqual(cyclic.violations(), [
+    'cloud/from-a.ts -> cloud/leaf.ts: value read',
+    'cloud/from-b.ts -> cloud/leaf.ts: value read',
+  ]);
+  cyclic.write('packages/cloud/src/from-a.ts', "import { missing } from './a.js'; export const a = missing;");
+  assert.throws(() => cyclic.violations(), /does not export missing/);
+});
+
+test('the package directions baseline never grows, and every source has a home', t => {
+  const f = directionFixture(t, { cloud: { store: ['stores/'], host: ['inbound.ts'] } }, {
+    'cloud/src/inbound.ts': 'export const read = 1, write = 2;',
+    'cloud/src/stores/row.ts': 'export const row = 1;',
+  });
+  const store = symbols => f.write('packages/cloud/src/stores/row.ts', `import { ${symbols} } from '../inbound.js';`);
+  const record = symbols => f.write(baselineFile, JSON.stringify(symbols.map(entry)));
+  const entry = symbol => `packages/cloud/src/stores/row.ts -> packages/cloud/src/inbound.ts: value ${symbol}`;
+  assert.deepEqual(f.check(), []);
+  store('read');
+  assert.deepEqual(f.check(), [`store must not import host: new ${entry('read')}`]);
+  record(['read']);
+  assert.deepEqual(f.check(), []);
+  f.write('scripts/architecture/package-directions.mjs', '// installed');
+  commitBase(t, f.root);
+  store('read, write');
+  assert.deepEqual(f.check(), [`store must not import host: new ${entry('write')}`]);
+  record(['read', 'write']);
+  assert.deepEqual(f.check(), [`${baselineFile}: grew from 1 to 2 entries`, `not in the base commit: ${entry('write')}`]);
+  // A moved or renamed import is a new entry, and the number stays.
+  store('write');
+  record(['write']);
+  assert.deepEqual(f.check(), []);
+  record(['read']);
+  store('read');
+  f.write('packages/cloud/src/stores/row.ts', 'export const row = 1;');
+  assert.deepEqual(f.check(), [`stale baseline (remove): ${entry('read')}`]);
+  record([]);
+  assert.deepEqual(f.check(), []);
+  f.write('packages/cloud/src/new.ts', 'export const added = 1;');
+  assert.deepEqual(f.check(), ['packages/cloud/src/new.ts: belongs to no target package; add it to scripts/architecture/package-homes.mjs']);
+  f.write('scripts/architecture/byok-rust-architecture.toml', '[crates.byok-cloud]\n');
+  assert.match(f.check().join(), /^scripts\/architecture\/byok-rust-architecture\.toml: is not the file of byok-rust /);
+});
+
+test('the checked-in package-homes.mjs and package-directions-baseline.json equal the actual sources', () => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const { homeless, violations } = inspectPackageDirections(root);
+  assert.deepEqual(homeless, []);
+  assert.deepEqual(compareBaseline([...violations.keys()], JSON.parse(readFileSync(path.join(root, baselineFile), 'utf8'))), []);
+});
 
 test('the checked-in K8 rules stay clear of the K4 Node-only closure', () => {
   const repo = path.resolve(import.meta.dirname, '../..');
@@ -168,9 +305,7 @@ test('K8 rules importing the K4 root entry reach node:sqlite and fail the check'
   const baselineFile = path.join(root, 'scripts/architecture/dependency-baseline.json');
   mkdirSync(path.dirname(baselineFile), { recursive: true });
   writeFileSync(baselineFile, JSON.stringify(inspectRepository(root)));
-  const previous = process.env.CI_BASE;
-  delete process.env.CI_BASE;
-  t.after(() => { if (previous !== undefined) process.env.CI_BASE = previous; });
+  setBase(t, undefined);
   assert.ok(checkDependencyDirection(root).some(error => error.includes('node:sqlite')), 'the repository check must go RED');
 });
 

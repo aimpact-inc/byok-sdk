@@ -1,0 +1,63 @@
+# The crate topology and its dependency directions. `cargo xtask arch` enforces this file in CI.
+# docs/architecture.md explains it. ADR-0002 records why the split looks like this.
+#
+# status   "active" crates exist in the workspace; "planned" crates must not exist yet.
+# internal The only byok crates that may be normal dependencies.
+# external When present, the only third-party crates that may be normal dependencies.
+
+[crates.byok-kernel]
+status = "active"
+owns = "Every rule that decides whether an execution state may change"
+internal = []
+external = ["serde", "thiserror"]
+wasm = true
+
+[crates.byok-wire]
+status = "active"
+owns = "The bytes between a coordinator and an installation: frames, payloads, signatures, sealing"
+internal = []
+wasm = true
+
+[crates.byok-store]
+status = "active"
+owns = "Every table, the atomic commit of a kernel decision, and the blobs"
+internal = ["byok-kernel"]
+wasm = true
+
+[crates.byok-runtime]
+status = "active"
+owns = "The contract with a coding agent, its conformance checks, and the frames that carry it to a worker process"
+internal = ["byok-kernel"]
+
+[crates.byok-platform]
+status = "active"
+owns = "Every OS call that needs unsafe or cfg(os): process trees, directory handles, file durability, key stores"
+internal = []
+external = ["libc", "parking_lot", "thiserror", "windows-sys", "zeroize"]
+
+[crates.byok-worker]
+status = "active"
+owns = "The process that runs an agent; the only crate that names oar types or speaks the pi-runtime RPC"
+internal = ["byok-kernel", "byok-platform", "byok-runtime"]
+
+[crates.byok-device]
+status = "active"
+owns = "One installation: identity, journal, admission, agent homes, workers, delivery"
+internal = ["byok-kernel", "byok-platform", "byok-runtime", "byok-store", "byok-wire"]
+
+[crates.byok-cli]
+status = "active"
+owns = "The headless executable; composition only"
+internal = ["byok-device", "byok-host", "byok-kernel", "byok-platform", "byok-store"]
+
+[crates.byok-host]
+status = "active"
+owns = "Runs and their retries, the HTTP application, the extension registry, and the schedules"
+internal = ["byok-kernel", "byok-store", "byok-wire"]
+wasm = true
+
+[crates.byok-bot-collaboration]
+status = "active"
+owns = "Bots, their threads and turns: the rules, the context of an agent, and the cards a person confirms"
+internal = ["byok-host", "byok-kernel", "byok-store", "byok-wire"]
+wasm = true
