@@ -10,8 +10,14 @@ import type { AgentRef } from '../../agent-home.js';
 import { reconcileOwnedProcessesUnderLease, type SealedRunState } from './state.js';
 import type { HeldOffer } from './held-offers.js';
 import { decodeEnvelope, createEnvelope, encodeEnvelope, type Envelope } from '@byok-sdk/protocol';
-import type { DeviceExecution } from '../task-runner/device-machine.js';
-import { createDeviceOffer, TaskRunnerHost } from '../task-runner/host.js';
+import { decideDevice, executionReport, type DeviceExecution, type DeviceReport } from '../task-runner/device-machine.js';
+import {
+  cancelledBeforeClaimReason,
+  createDeviceOffer,
+  decodePersistedDeviceExecution,
+  TaskRunnerHost,
+  type PersistedDeviceExecution,
+} from '../task-runner/host.js';
 import { DAEMON_TASK_FAILURE } from '../task-failure.js';
 import { hasTaskCancellation } from '../task-settlement.js';
 import { terminalIdentity } from '../terminal-identity.js';
@@ -165,6 +171,71 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       truthState: 'pending', attempt: 1, recordedAt: new Date().toISOString(),
       recovery: { disposition: interrupted ? 'interrupted' : 'abandoned', reason } });
   };
+  const recordPersistedEndingTerminal = async (
+    task: RecoverableTask,
+    offer: Extract<Envelope, { type: 'task.offer' }>,
+    execution: DeviceExecution,
+    report: DeviceReport,
+    persisted: PersistedDeviceExecution | undefined,
+  ): Promise<void> => {
+    const { agentRef } = offer.payload as { agentRef?: AgentRef };
+    const executor = execution.phase.phase === 'ending' ? execution.phase.executor : (task.claimedRuntime ?? null);
+    let plain: Envelope;
+    let terminalType: 'failed' | 'cancelled' | 'declined';
+    let recoveryReason: string;
+    if (report.kind === 'cancelled') {
+      if (executor === null) {
+        const reason = cancelledBeforeClaimReason(persisted?.cancelReason);
+        plain = createEnvelope('task.decline', {
+          reason,
+          retryable: false,
+          ...(agentRef === undefined ? {} : { agentRef }),
+        }, { taskId: task.taskId });
+        terminalType = 'declined';
+        recoveryReason = reason;
+      } else {
+        plain = createEnvelope('task.cancelled', {
+          ...(persisted?.cancelReason === undefined ? {} : { reason: persisted.cancelReason }),
+          ...terminalIdentity(task.claimedRuntime ?? executor, agentRef),
+        }, { taskId: task.taskId });
+        terminalType = 'cancelled';
+        recoveryReason = persisted?.cancelReason ?? 'cancelled';
+      }
+    } else if (report.kind === 'declined') {
+      plain = createEnvelope('task.decline', {
+        reason: report.reason,
+        retryable: report.retryable,
+        ...(persisted?.declineCode === undefined ? {} : { code: persisted.declineCode }),
+        ...(agentRef === undefined ? {} : { agentRef }),
+      }, { taskId: task.taskId });
+      terminalType = 'declined';
+      recoveryReason = report.reason;
+    } else if (report.kind === 'failed') {
+      plain = createEnvelope('task.fail', {
+        reason: report.reason,
+        retryable: report.retryable,
+        failure: DAEMON_TASK_FAILURE,
+        ...terminalIdentity(task.claimedRuntime ?? executor ?? undefined, agentRef),
+      }, { taskId: task.taskId });
+      terminalType = 'failed';
+      recoveryReason = report.reason;
+    } else {
+      await recordRecoveryFailure(task, 'daemon_interrupted', true);
+      return;
+    }
+    const envelope = sealedRun.sealedTasks === undefined ? plain : await sealedRun.sealedTasks.sealRecovered(offer, plain);
+    const bytes = encodeEnvelope(envelope);
+    await activeJournal.recordTerminal({
+      taskId: task.taskId,
+      terminalType,
+      bytes,
+      payloadHash: journalHash(bytes),
+      truthState: 'pending',
+      attempt: 1,
+      recordedAt: new Date().toISOString(),
+      recovery: { disposition: 'abandoned', reason: recoveryReason },
+    });
+  };
   const recoveredHeldOffers: HeldOffer[] = [];
   const durableCursor = await cursorStore.load(config.serverUrl, record.deviceId) ?? 0;
   const recoveryTasks = await activeJournal.listRecoveryTasks(journalIdentity);
@@ -179,7 +250,10 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     // A failed stop may still hold the real terminal in this process's commit
     // queue. Preserve that decision even if its journal row is still received.
     if (terminalCommits.hasPending(task.taskId)) continue;
-    if (task.localState === 'received' && await hasTaskCancellation(activeJournal, task.taskId, task.seq, journalIdentity)) {
+    const persisted = decodePersistedDeviceExecution(task.deviceExecution);
+    const hasPersistedEnding = persisted !== undefined
+      && (persisted.execution.phase.phase === 'ending' || persisted.execution.phase.phase === 'ended');
+    if (task.localState === 'received' && !hasPersistedEnding && await hasTaskCancellation(activeJournal, task.taskId, task.seq, journalIdentity)) {
       taskSettlement.cancelledBeforeAdmission(task.taskId);
       continue;
     }
@@ -188,7 +262,7 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
     // offer independently of cancellation/placement authority. An offer whose
     // acknowledged cancellation preceded it depends on that server suppression
     // contract; a non-conforming custom server is outside the restart guarantee.
-    if (task.localState === 'received' && task.seq > durableCursor) continue;
+    if (task.localState === 'received' && !hasPersistedEnding && task.seq > durableCursor) continue;
     const offer = decodeEnvelope(task.envelopeBytes);
     if (offer.type !== 'task.offer' || offer.task_id !== task.taskId) throw new Error('invalid durable recovery offer binding');
     const payload = offer.payload as { agentRef?: AgentRef; messageEgress?: { mode: string; contract?: string }; terminalProjection?: { mode: string; contract?: string } };
@@ -198,12 +272,24 @@ export async function openStartRun(daemonScope: DaemonScope, requestEpoch: numbe
       throw new Error('durable result-reply failure does not match its original offer');
     }
     if (resultFailure) { resultReplyRecoveryTasks.set(task.taskId, { agentRef: payload.agentRef!, contract: payload.messageEgress!.contract! }); continue; }
-    // Drive startup recovery through pure `decideDevice(..., { kind: 'recover' })`:
-    // held sealed `received` offers re-admit; every past-receipt execution interrupts.
-    const decision = TaskRunnerHost.decideRecovery(reconstructRecoveryExecution(task, offer));
-    if (decision.effects.some((effect) => effect.kind === 'admit')) {
+    // Drive startup recovery through pure `decideDevice(..., { kind: 'recover' })`
+    // using the durably persisted `DeviceExecution` snapshot when available.
+    const execution = persisted?.execution ?? reconstructRecoveryExecution(task, offer);
+    const decision = TaskRunnerHost.decideRecovery(execution);
+    if (decision.effects.some((effect) => effect.kind === 'admit') && offer.payload.sealing !== undefined) {
       recoveredHeldOffers.push({ offer, receivedAtMs: Date.parse(task.updatedAt) });
       continue;
+    }
+    if (execution.phase.phase === 'ending' || execution.phase.phase === 'ended') {
+      const settled = execution.phase.phase === 'ending' && execution.phase.open !== 'answer'
+        ? decideDevice(execution, { kind: 'worker_stopped' })
+        : undefined;
+      const finalExec = settled?.decision === 'commit' ? settled.next : execution;
+      const report = executionReport(finalExec);
+      if (report !== null) {
+        await recordPersistedEndingTerminal(task, offer, finalExec, report, persisted);
+        continue;
+      }
     }
     await recordRecoveryFailure(task, 'daemon_interrupted', true);
   }

@@ -783,4 +783,94 @@ describe('Daemon.whenTaskSettled', () => {
       await expect(r.wait('task-gone')).rejects.toBeInstanceOf(DaemonTaskUnknownError);
     });
   });
+
+  describe('D5B-004 production persist wiring and restart recovery', () => {
+    it('fails closed when production recordDeviceExecution rejects on cancel without running stop_worker or sending task.cancelled', async () => {
+      const adapter = new StubRuntimeAdapter();
+      const { d } = await started(adapter);
+      const taskId = 'task-d5b-persist-fail';
+      offer(taskId);
+      await server.waitFor((e) => e.type === 'task.started' && e.task_id === taskId);
+
+      const originalRecord = SqliteLocalTaskJournal.prototype.recordDeviceExecution;
+      let rejectedOnce = false;
+      const persistSpy = vi.spyOn(SqliteLocalTaskJournal.prototype, 'recordDeviceExecution').mockImplementation(async function (this: SqliteLocalTaskJournal, id, snapshotJson, updatedAt) {
+        if (id === taskId && !rejectedOnce && snapshotJson.includes('"phase":"ending"')) {
+          rejectedOnce = true;
+          throw new Error('injected execution persist failure');
+        }
+        return originalRecord.call(this, id, snapshotJson, updatedAt);
+      });
+      try {
+        server.send(createEnvelope('task.cancel', { reason: 'persist-fail-cancel' }, { taskId, seq: server.nextSeq() }));
+        await vi.waitFor(() => expect(rejectedOnce).toBe(true));
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(adapter.sessions[0]!.interruptCalled).toBe(false);
+        expect(server.received.some((e) => e.type === 'task.cancelled' && e.task_id === taskId)).toBe(false);
+        expect(d.status().activeTaskCount).toBe(1);
+
+        server.send(createEnvelope('task.cancel', { reason: 'persist-retry-cancel' }, { taskId, seq: server.nextSeq() }));
+        await server.waitFor((e) => e.type === 'task.cancelled' && e.task_id === taskId);
+        await expect(d.whenTaskSettled(taskId)).resolves.toEqual({ terminal: 'cancelled', delivery: 'accepted', disposal: 'disposed' });
+        expect(server.received.find((e) => e.type === 'task.cancelled' && e.task_id === taskId)?.payload)
+          .toMatchObject({ reason: 'persist-retry-cancel' });
+      } finally {
+        persistSpy.mockRestore();
+      }
+    });
+
+    it('recovers a persisted ending(cancelled) decision on restart before journal_terminal committed', async () => {
+      const storeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-d5b-persist-recover-'));
+      const journal1 = new SqliteLocalTaskJournal({ storeDir });
+      const adapter1 = new StubRuntimeAdapter();
+      const d1 = build(adapter1, storeDir, { journal: journal1 });
+      await d1.pair('pairing-code');
+      await d1.start();
+
+      const taskId = 'task-d5b-recover-cancel';
+      offer(taskId);
+      await server.waitFor((e) => e.type === 'task.started' && e.task_id === taskId);
+
+      const releaseClose = adapter1.sessions[0]!.blockClose();
+      const restartDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-d5b-persist-restart-'));
+      try {
+        let endingPersisted = false;
+        const originalRecord = journal1.recordDeviceExecution.bind(journal1);
+        vi.spyOn(journal1, 'recordDeviceExecution').mockImplementation(async (id, snapshotJson, updatedAt) => {
+          await originalRecord(id, snapshotJson, updatedAt);
+          if (id === taskId && snapshotJson.includes('"kind":"cancelled"')) endingPersisted = true;
+        });
+        server.send(createEnvelope('task.cancel', { reason: 'operator persisted cancel' }, { taskId, seq: server.nextSeq() }));
+        await vi.waitFor(() => expect(endingPersisted).toBe(true));
+        expect(server.received.some((e) => e.task_id === taskId && ['task.cancelled', 'task.fail', 'task.complete'].includes(e.type))).toBe(false);
+
+        // Simulate process death after `persist` committed and before `close()` / `recordTerminal()` ran:
+        // close the SQLite journal so WAL flushes, snapshot the store files without lock/socket files, then restart.
+        const recoverable = await journal1.listRecoverable();
+        expect(recoverable.find((row) => row.taskId === taskId)?.deviceExecution).toContain('"kind":"cancelled"');
+        await journal1.close();
+        for (const entry of await fs.readdir(storeDir)) {
+          if (entry.endsWith('.lock') || entry.includes('owner')) continue;
+          const src = path.join(storeDir, entry);
+          const stat = await fs.lstat(src);
+          if (stat.isSocket()) continue;
+          await fs.cp(src, path.join(restartDir, entry), { recursive: true });
+        }
+      } finally {
+        releaseClose();
+        await d1.stop().catch(() => undefined);
+        daemon = undefined;
+      }
+
+      // Restart a fresh daemon on the post-crash snapshot: it must recover `task.cancelled`
+      // with the persisted reason instead of overwriting it as `daemon_interrupted`.
+      const adapter2 = new StubRuntimeAdapter();
+      const d2 = build(adapter2, restartDir);
+      await d2.start();
+      const recovered = await server.waitFor((e) => e.task_id === taskId && ['task.cancelled', 'task.fail', 'task.complete'].includes(e.type));
+      expect(recovered.type).toBe('task.cancelled');
+      expect(recovered.payload).toMatchObject({ reason: 'operator persisted cancel' });
+      expect(adapter2.startCalls).toHaveLength(0);
+    });
+  });
 });

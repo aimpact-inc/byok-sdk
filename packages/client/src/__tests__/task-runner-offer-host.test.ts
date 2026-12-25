@@ -12,6 +12,7 @@ import type { TaskRunner } from '../daemon/task-runner';
 function makeHost(): { runner: TaskRunner; host: TaskRunnerHost } {
   const runner = {} as TaskRunner;
   const host = hostFor(runner);
+  host.registerHandler('persist', () => undefined);
   return { runner, host };
 }
 

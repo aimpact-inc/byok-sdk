@@ -393,6 +393,18 @@ export interface TaskRunnerDeps {
   agentMemoryHelperAssetRoot?: string;
   /** Present only with a proven strict backend: `agent-memory-commit-on-success` is declared exactly then. */
   agentMemoryCommit?: AgentMemoryCommitStore;
+  /**
+   * Production `persist` effect handler wired to `LocalTaskJournal.recordDeviceExecution`.
+   * Must resolve before `TaskRunnerHost` commits execution state or runs later effects.
+   */
+  persistExecution?: (event: {
+    readonly taskId: string;
+    readonly input: import('./device-machine.js').DeviceInput;
+    readonly execution: import('./device-machine.js').DeviceExecution;
+    readonly meta: import('./host.js').HostInputMeta;
+  }) => Promise<void> | void;
+  /** When true, `TaskRunnerHost` fails closed if `persistExecution` is absent. */
+  requirePersist?: boolean;
 }
 
 /** See {@link TaskRunnerDeps.admissionGuard}. */

@@ -168,6 +168,7 @@ export type JournalFaultStep =
   | 'append:after-commit'
   | 'admission:before-commit'
   | 'transition:before-commit'
+  | 'execution:before-commit'
   | 'terminal:before-commit'
   | 'terminal:after-commit'
   | 'recovery:after-commit'
@@ -797,6 +798,15 @@ export class SqliteLocalTaskJournal implements LocalTaskJournal {
       );
     }
     return this.#call('recordTransition', record);
+  }
+
+  recordDeviceExecution(taskId: string, snapshotJson: string, updatedAt: string): Promise<void> {
+    if (byteLength(snapshotJson) > MAX_TRANSITION_DETAIL_BYTES) {
+      return Promise.reject(
+        new JournalRecordTooLargeError('deviceExecution', byteLength(snapshotJson), MAX_TRANSITION_DETAIL_BYTES),
+      );
+    }
+    return this.#call('recordDeviceExecution', taskId, snapshotJson, updatedAt);
   }
 
   /** The record bound for terminal bytes: a sealed terminal may reach the inbound floor (#654). The worker enforces it. */

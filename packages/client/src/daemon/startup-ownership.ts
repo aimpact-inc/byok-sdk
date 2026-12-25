@@ -27,7 +27,7 @@ interface StartupOwnershipDeps {
   allowRetry(): boolean;
   awaitTerminalCommit(taskId: string): Promise<void> | undefined;
   onRegistered(taskId: string): void;
-  onDisposed(taskId: string): void;
+  onDisposed(taskId: string): void | Promise<void>;
   onDisposalFailure(taskId: string, runtimeId: string, failure: RuntimeDisposalFailure): void;
 }
 
@@ -121,7 +121,7 @@ export class StartupOwnership {
     }
     if (this.owners.get(taskId) === owner) this.owners.delete(taskId);
     this.stuck.delete(taskId);
-    this.deps.onDisposed(taskId);
+    await this.deps.onDisposed(taskId);
     return true;
   }
 

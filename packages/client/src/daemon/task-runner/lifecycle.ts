@@ -161,22 +161,34 @@ export async function handleCancel(ctx: TaskRunnerContext, taskId: string, reaso
         return;
       }
       // `decideDevice(null, { kind: 'cancel' })` refuses Unknown and records bounded pendingCancelled.
-      host.dispatchSync(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
+      await host.dispatch(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
       ctx.inFlightBlobAborts.get(taskId)?.abort();
       return;
     }
     const phase = current.phase.phase;
     if (phase === 'received') {
-      // Pre-claim cancel: record in pendingCancelled so a redelivered offer after
-      // `endOffer` is also declined, then let `decideDevice` emit the pre-claim settle.
-      host.recordPendingCancel(taskId, reason);
-      host.dispatchSync(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
-      ctx.inFlightBlobAborts.get(taskId)?.abort();
+      // Pre-claim cancel: once committed, record in pendingCancelled so a redelivered
+      // offer after `endOffer` is also declined, and abort any in-flight admission I/O.
+      try {
+        await host.dispatch(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
+      } finally {
+        const nextPhase = host.current(taskId)?.phase.phase;
+        if (nextPhase === 'ending' || nextPhase === 'ended') {
+          host.recordPendingCancel(taskId, reason);
+          ctx.inFlightBlobAborts.get(taskId)?.abort();
+        }
+      }
       return;
     }
     if (phase === 'claiming' || phase === 'starting') {
-      ctx.inFlightBlobAborts.get(taskId)?.abort();
-      host.dispatchSync(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
+      try {
+        await host.dispatch(taskId, { kind: 'cancel' }, { ...(reason === undefined ? {} : { cancelReason: reason }) });
+      } finally {
+        const nextPhase = host.current(taskId)?.phase.phase;
+        if (nextPhase === 'ending' || nextPhase === 'ended') {
+          ctx.inFlightBlobAborts.get(taskId)?.abort();
+        }
+      }
       if (ctx.startupOwnership.has(taskId) && !ctx.inFlightOffers.has(taskId)) {
         await ctx.startupOwnership.dispose(taskId);
       }

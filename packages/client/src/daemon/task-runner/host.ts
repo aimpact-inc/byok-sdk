@@ -49,7 +49,7 @@ export interface HostOfferContext {
   /** Synchronous `task.started` sender (invoked inside the atomic `worker_started` group). */
   sendStart?: (context: HostOfferContext) => void;
   /** Optional terminal sender for claimed pre-active transitions (`claiming` cancel/fail). */
-  sendClaimedTerminal?: (report: DeviceReport, context: HostOfferContext) => void;
+  sendClaimedTerminal?: (report: DeviceReport, context: HostOfferContext) => void | Promise<void>;
 }
 
 /**
@@ -93,6 +93,7 @@ export interface HostTerminalIntent {
   envelope?: Envelope;
   envelopeSent?: boolean;
   sendFailed?: boolean;
+  interruptFailed?: boolean;
   closeFailed?: boolean;
   commitFailed?: boolean;
   receipt?: Promise<boolean>;
@@ -211,6 +212,7 @@ export class TaskRunnerHost {
   private readonly terminalIntents = new Map<string, HostTerminalIntent>();
   private readonly messageCompletions = new Map<string, HostMessageCompletion>();
   private readonly handlers = new Map<DeviceEffect['kind'], HostEffectHandler>();
+  private persistMode: 'sync' | 'async' = 'sync';
   private generation = 0;
 
   constructor(_runner: TaskRunner) {}
@@ -299,6 +301,18 @@ export class TaskRunnerHost {
     return () => {
       if (this.handlers.get(kind) === handler) this.handlers.delete(kind);
     };
+  }
+
+  setPersistMode(mode: 'sync' | 'async'): void {
+    this.persistMode = mode;
+  }
+
+  hasAsyncPersist(): boolean {
+    return this.persistMode === 'async';
+  }
+
+  offerCancelReason(taskId: string): string | undefined {
+    return this.offers.get(taskId)?.cancelReason;
   }
 
   /**
@@ -607,8 +621,9 @@ export class TaskRunnerHost {
     mailbox.draining = true;
     let result: HostDispatchResult | undefined;
     try {
-      const applied = this.applyInput(taskId, input, this.normalizeMeta(taskId, meta), mailbox);
+      const applied = this.applyInput(taskId, input, this.normalizeMeta(taskId, meta), mailbox, false);
       if (applied.pending !== undefined) {
+        void applied.pending.catch(() => undefined);
         throw new Error('TaskRunnerHost: synchronous dispatch produced a barrier effect');
       }
       result = applied.result;
@@ -704,7 +719,7 @@ export class TaskRunnerHost {
       }
       let applied: AppliedInput;
       try {
-        applied = this.applyInput(queued.taskId, queued.input, queued.meta, mailbox);
+        applied = this.applyInput(queued.taskId, queued.input, queued.meta, mailbox, true);
       } catch (error) {
         mailbox.queue.shift();
         queued.reject(error);
@@ -751,7 +766,13 @@ export class TaskRunnerHost {
     });
   }
 
-  private applyInput(taskId: string, input: DeviceInput, meta: HostInputMeta, mailbox: Mailbox): AppliedInput {
+  private applyInput(
+    taskId: string,
+    input: DeviceInput,
+    meta: HostInputMeta,
+    mailbox: Mailbox,
+    allowAsync: boolean,
+  ): AppliedInput {
     const offer = this.offers.get(taskId);
     if (meta.generation !== undefined && offer !== undefined && offer.generation !== meta.generation) {
       return {
@@ -775,6 +796,9 @@ export class TaskRunnerHost {
       if (decision.effects[0]?.kind !== 'persist') {
         throw new Error(`decideDevice commit for ${taskId} did not emit persist first`);
       }
+      if (!this.handlers.has('persist')) {
+        throw new Error(`TaskRunnerHost: persist handler is not registered for ${taskId} (${input.kind})`);
+      }
       const commitNext = (): void => {
         this.executions.set(taskId, decision.next);
         if (decision.next.phase.phase === 'ended') {
@@ -783,27 +807,62 @@ export class TaskRunnerHost {
           if (report?.kind !== 'declined') this.markFinished(taskId);
         }
       };
+      const rollbackUncommittedTerminal = (error: unknown): void => {
+        const wasNotEnding = current === null || (current.phase.phase !== 'ending' && current.phase.phase !== 'ended');
+        if (wasNotEnding && (decision.next.phase.phase === 'ending' || decision.next.phase.phase === 'ended')) {
+          this.rejectTerminal(taskId, error);
+          this.terminalIntents.delete(taskId);
+        }
+      };
       // Enforce Persist-first: run effects[0] (`persist`) before committing in-memory
       // execution state so a throwing or rejecting persist leaves `current` intact.
-      const persistOutcome = this.runSingleEffect(
-        decision.effects[0],
-        taskId,
-        input,
-        meta,
-        decision.next,
-        decision,
-        mailbox,
-      );
+      let persistOutcome: void | HostEffectResult | Promise<void | HostEffectResult>;
+      try {
+        persistOutcome = this.runSingleEffect(
+          decision.effects[0],
+          taskId,
+          input,
+          meta,
+          decision.next,
+          decision,
+          mailbox,
+        );
+      } catch (error) {
+        rollbackUncommittedTerminal(error);
+        throw error;
+      }
       if (persistOutcome !== undefined && isPromise(persistOutcome)) {
+        if (!allowAsync) {
+          // Observe any rejection on the abandoned promise without attaching commitNext
+          // so `dispatchSync` cannot mutate or resurrect executions after throwing.
+          void persistOutcome.catch(() => undefined);
+          const error = new Error('TaskRunnerHost: synchronous dispatch produced an async persist barrier');
+          rollbackUncommittedTerminal(error);
+          throw error;
+        }
+        const expectedOffer = offer;
+        const expectedExecution = current;
         const result: HostDispatchResult = { decision, execution: current };
-        const pending = persistOutcome.then((resolved) => {
-          commitNext();
-          if (resolved?.completion !== undefined) {
-            this.enqueueCompletion(mailbox, taskId, resolved.completion.input, resolved.completion.meta);
-          }
-          if (resolved?.abortRemainingEffects === true) return undefined;
-          return this.executeEffects(decision.effects, 1, taskId, input, meta, decision.next, decision, mailbox);
-        });
+        const pending = persistOutcome.then(
+          (resolved) => {
+            if (
+              (expectedOffer !== undefined && this.offers.get(taskId) !== expectedOffer)
+              || (this.executions.get(taskId) ?? null) !== expectedExecution
+            ) {
+              return undefined;
+            }
+            commitNext();
+            if (resolved?.completion !== undefined) {
+              this.enqueueCompletion(mailbox, taskId, resolved.completion.input, resolved.completion.meta);
+            }
+            if (resolved?.abortRemainingEffects === true) return undefined;
+            return this.executeEffects(decision.effects, 1, taskId, input, meta, decision.next, decision, mailbox);
+          },
+          (error) => {
+            rollbackUncommittedTerminal(error);
+            throw error;
+          },
+        );
         return { result, pending };
       }
       commitNext();
@@ -909,8 +968,7 @@ export class TaskRunnerHost {
           return undefined;
         }
         if (effect.message.executor !== null && this.terminalIntents.get(taskId) === undefined && offer?.sendClaimedTerminal !== undefined) {
-          offer.sendClaimedTerminal(report, offer);
-          return undefined;
+          return offer.sendClaimedTerminal(report, offer);
         }
       }
     }
@@ -938,6 +996,78 @@ export class TaskRunnerHost {
       if (oldest !== undefined) this.archived.delete(oldest);
     }
   }
+}
+
+/** Durable JSON representation of one `decideDevice` execution stored by the daemon journal. */
+export interface PersistedDeviceExecution {
+  readonly v: 1;
+  readonly execution: DeviceExecution;
+  readonly cancelReason?: string;
+  readonly declineCode?: TaskDeclineCode;
+}
+
+const MAX_PERSISTED_EXECUTION_BYTES = 3_800;
+
+function truncateUtf8(value: string, maxBytes: number): string {
+  if (Buffer.byteLength(value, 'utf8') <= maxBytes) return value;
+  const raw = Buffer.from(value, 'utf8').subarray(0, maxBytes).toString('utf8');
+  return raw.endsWith('\uFFFD') ? raw.slice(0, -1) : raw;
+}
+
+/** Encodes a `DeviceExecution` + metadata into a bounded JSON record for `LocalTaskJournal.recordDeviceExecution`. */
+export function encodePersistedDeviceExecution(
+  execution: DeviceExecution,
+  meta: Pick<HostInputMeta, 'cancelReason' | 'declineCode'> = {},
+): string {
+  const build = (reasonCap?: number): string => {
+    const cap = (value: string | undefined): string | undefined =>
+      value === undefined || reasonCap === undefined ? value : truncateUtf8(value, reasonCap);
+    const phase = execution.phase;
+    const boundedPhase = (phase.phase === 'ending' || phase.phase === 'ended')
+      && (phase.report.kind === 'failed' || phase.report.kind === 'declined')
+      && reasonCap !== undefined
+      ? { ...phase, report: { ...phase.report, reason: truncateUtf8(phase.report.reason, reasonCap) } }
+      : phase;
+    const boundedSaid = execution.said === null || reasonCap === undefined
+      ? execution.said
+      : { ...execution.said, message: truncateUtf8(execution.said.message, reasonCap) };
+    const cancelReason = cap(meta.cancelReason);
+    const record: PersistedDeviceExecution = {
+      v: 1,
+      execution: { offer: execution.offer, phase: boundedPhase, said: boundedSaid },
+      ...(cancelReason === undefined ? {} : { cancelReason }),
+      ...(meta.declineCode === undefined ? {} : { declineCode: meta.declineCode }),
+    };
+    return JSON.stringify(record);
+  };
+  const full = build();
+  if (Buffer.byteLength(full, 'utf8') <= MAX_PERSISTED_EXECUTION_BYTES) return full;
+  return build(512);
+}
+
+/** Decodes a persisted `DeviceExecution` snapshot; returns `undefined` when absent and throws on corruption. */
+export function decodePersistedDeviceExecution(raw: string | undefined): PersistedDeviceExecution | undefined {
+  if (raw === undefined) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`corrupt persisted device execution snapshot: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (
+    typeof parsed !== 'object'
+    || parsed === null
+    || (parsed as { v?: unknown }).v !== 1
+    || typeof (parsed as { execution?: unknown }).execution !== 'object'
+    || (parsed as { execution?: unknown }).execution === null
+  ) {
+    throw new Error('corrupt persisted device execution snapshot: unsupported record shape');
+  }
+  const exec = (parsed as PersistedDeviceExecution).execution;
+  if (typeof exec.offer?.attempt !== 'string' || typeof exec.phase?.phase !== 'string') {
+    throw new Error('corrupt persisted device execution snapshot: missing offer or phase');
+  }
+  return parsed as PersistedDeviceExecution;
 }
 
 /** Helper to construct a pure `DeviceOffer` from task metadata. */

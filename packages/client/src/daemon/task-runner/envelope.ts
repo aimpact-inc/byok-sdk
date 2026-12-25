@@ -16,7 +16,7 @@ export async function handleEnvelope(ctx: TaskRunnerContext, envelope: Envelope)
       // The receiver half of the gates: checked on the wire payload, before
       // a sealed offer is opened. #654: a sealed offer that cannot be opened
       // is declined, not dropped, so the task does not wait for a timeout.
-      if (declineOfferMissingCapabilities(ctx, envelope, admission)) return;
+      if (await declineOfferMissingCapabilities(ctx, envelope, admission)) return;
       await trackOffer(ctx, envelope.payload.sealing === undefined
         ? handleOffer(ctx, envelope.task_id, envelope.payload, admission)
         : handleSealedOffer(ctx, envelope, admission));

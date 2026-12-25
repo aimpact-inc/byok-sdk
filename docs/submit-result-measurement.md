@@ -267,9 +267,17 @@ Fix the predicate that identifies a `submit_result` call for each runtime in the
 manifest, before the first counted trial.
 If a runtime has no confirmed predicate, the harness cannot show that no call happened.
 Do not use `missing` for that runtime.
-Record the trial as `unobservable`, unless a staged record or a rejection body
-shows a call.
-A staged record decides `valid` without any label.
+Record the trial as `unobservable`, unless a live `staged` receipt in
+`tool_result` (Source 2), a `result_rejected` body (Source 2), or a non-empty
+durable `task.complete.document` (Source 3) shows a call.
+A live `staged` receipt decides `valid` without any label.
+A durable `task.complete.document` decides `valid` only when the schema does
+not admit the empty outcome `{}` or when the document is non-empty; an empty
+`{}` terminal document under an empty-admitting schema does not prove a call
+occurred, so without a `staged` receipt, a `result_rejected` body, or a
+confirmed `tool_use` predicate, classify the trial as `unobservable` (and if
+the task failed or was cancelled with no live Source 2 receipt or confirmed
+predicate, also classify it as `unobservable`).
 The label decides only `invalid` against `missing`.
 Confirm a label from a `tool_result` whose body is a staged receipt or a
 `result_rejected` body (Source 2).
@@ -290,7 +298,11 @@ A C06 `tool_use` event holds the 64,011-byte document plus its own fields.
 It is a little over 64,011 bytes, so it is just under the 65,536-byte default cap.
 A smaller activity budget makes it spill.
 Never decide exact-target from event input.
-Use the staged record or `task.complete.document`.
+Use `task.complete.document` (Source 3); if the task did not reach
+`task.complete` (for example it failed or was cancelled before turn end) and
+the live `tool_result` receipt does not carry the full document body, classify
+exact-target as non-completed / `unobservable` rather than reading spilled
+event previews.
 
 ### Exact-target equality
 
@@ -302,7 +314,8 @@ A string comparison then reports a wrong mismatch.
 A model can write the keys of C02, C03, and C04 in any order.
 The SDK digest is `sha256(sortedJson(value))`.
 The function is `resultDigest` in `daemon/task-runner/agent-message.ts`.
-The in-memory staged record stores the digest as `contentHash`.
+The live `staged` tool receipt returns the digest as `contentHash` (no
+`.byok/results/` file is written on disk).
 The function is not in the public API surface, so the harness must implement it.
 
 1. For a value that is not an object or array, or for `null`, use `JSON.stringify(value)`.
@@ -318,7 +331,12 @@ The function is not in the public API surface, so the harness must implement it.
 A document is exact when its digest equals the digest of the target.
 Deep structural JSON equality gives the same answer.
 Compute the digest of each target once, and store it in the manifest.
-Take the document from `task.complete.document` or from the staged `outcome`.
+Take the document from `task.complete.document` (the sole durable terminal
+document; when no `task.complete.document` is present — e.g. failure,
+cancellation, or missing terminal — do not fall back to spilled event input,
+and classify exact-target as `unobservable` unless a non-spilled live
+`staged` receipt's `contentHash` is compared directly against the target
+digest).
 Never use `byteCount` for equality.
 The SDK measures it on the JSON in the key order that the model wrote.
 

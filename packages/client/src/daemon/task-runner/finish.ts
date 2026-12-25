@@ -49,9 +49,12 @@ export interface TerminalPlan {
   readonly prepare: () => Promise<Envelope>;
 }
 
-/** True when a terminal intent stalled on prepare/send, worker close, or journal commit. */
+/** True when a terminal intent stalled on prepare/send, worker interrupt/close, or journal commit. */
 export function hasRetryableTerminalFailure(intent: HostTerminalIntent | undefined): boolean {
-  return intent?.sendFailed === true || intent?.closeFailed === true || intent?.commitFailed === true;
+  return intent?.sendFailed === true
+    || intent?.interruptFailed === true
+    || intent?.closeFailed === true
+    || intent?.commitFailed === true;
 }
 
 export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
@@ -124,9 +127,17 @@ export function terminalEffectsHost(ctx: TaskRunnerContext): TaskRunnerHost {
     const report = context.execution === null ? null : executionReport(context.execution);
     return (async () => {
       // On cancel, interrupt runs before close so `task.cancelled` waits for the
-      // worker-stopped proof (`device.json`). On close retry, interrupt already ran.
-      if (report?.kind === 'cancelled' && intent?.plan.interrupt !== undefined && intent.closeFailed !== true) {
-        await intent.plan.interrupt();
+      // worker-stopped proof (`device.json`). On close-only retry, interrupt already succeeded.
+      if (report?.kind === 'cancelled' && intent?.plan.interrupt !== undefined && (intent.closeFailed !== true || intent.interruptFailed === true)) {
+        try {
+          await intent.plan.interrupt();
+          intent.interruptFailed = false;
+        } catch (error) {
+          expectHomeRelease(ctx, taskId, false);
+          intent.interruptFailed = true;
+          host.rejectTerminal(taskId, error);
+          return { abortRemainingEffects: true };
+        }
       }
       const closed = await awaitActiveSessionClose(ctx, active);
       if (!closed) {
@@ -295,7 +306,7 @@ export function retryTerminalFinalization(ctx: TaskRunnerContext, taskId: string
     });
     return Promise.all([retrySend, receipt ?? Promise.resolve(true)]).then(([, ok]) => ok);
   }
-  if (intent.closeFailed === true) {
+  if (intent.interruptFailed === true || intent.closeFailed === true) {
     const retry = host.dispatch(taskId, { kind: 'stop_failed' });
     return Promise.all([retry, receipt ?? Promise.resolve(true)]).then(([, ok]) => ok);
   }

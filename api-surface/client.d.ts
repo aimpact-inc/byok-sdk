@@ -3224,6 +3224,7 @@ export interface RecoverableTask {
     readonly workspaceRef?: string;
     readonly updatedAt: string;
     readonly envelopeBytes: string;
+    readonly deviceExecution?: string;
 }
 export interface WithheldOfferTask extends Omit<RecoverableTask, 'envelopeBytes'> {
     readonly withheldEnvelopeBytes: number;
@@ -3257,6 +3258,7 @@ export interface LocalTaskJournal {
     appendWithheldOffer(record: WithheldOfferRecord): Promise<JournalReceipt>;
     recordAdmission(record: AdmissionRecord): Promise<void>;
     recordTransition(record: LocalTransitionRecord): Promise<void>;
+    recordDeviceExecution(taskId: string, snapshotJson: string, updatedAt: string): Promise<void>;
     recordTerminal(record: LocalTerminalRecord): Promise<void>;
     listPendingTerminals(identity: JournalIdentity): Promise<LocalTerminalRecord[]>;
     confirmTerminal(taskId: string, payloadHash: string): Promise<void>;
@@ -3319,6 +3321,7 @@ export declare class SqliteLocalTaskJournal implements LocalTaskJournal {
     appendWithheldOffer(record: WithheldOfferRecord): Promise<JournalReceipt>;
     recordAdmission(record: AdmissionRecord): Promise<void>;
     recordTransition(record: LocalTransitionRecord): Promise<void>;
+    recordDeviceExecution(taskId: string, snapshotJson: string, updatedAt: string): Promise<void>;
     recordTerminal(record: LocalTerminalRecord): Promise<void>;
     readTask(taskId: string, identity: JournalIdentity): Promise<RecoverableTask | WithheldOfferTask | undefined>;
     readTaskCancellation(taskId: string, identity: JournalIdentity, afterSeq: number): Promise<{

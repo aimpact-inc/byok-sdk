@@ -221,7 +221,7 @@ export function admitOfferLimits(
   return { requiredToolsets, resolvedMcp, requiredSkills, resolvedSkills, localOptions };
 }
 
-export function declineOfferMissingCapabilities(ctx: TaskRunnerContext, envelope: Extract<Envelope, { type: 'task.offer' }>, admission: OfferAdmissionTiming): boolean {
+export async function declineOfferMissingCapabilities(ctx: TaskRunnerContext, envelope: Extract<Envelope, { type: 'task.offer' }>, admission: OfferAdmissionTiming): Promise<boolean> {
   const taskId = envelope.task_id;
   const advertised = ctx.deps.advertisedCapabilities();
   const selectionViolated = offerSelectionViolation(envelope.payload) !== undefined;
@@ -233,19 +233,19 @@ export function declineOfferMissingCapabilities(ctx: TaskRunnerContext, envelope
   console.error(`[byok/client] task.offer for task ${taskId} declined: this daemon does not advertise ${missing.join(', ')}`);
   const nativeSessionsMissing = missing.includes('native-sessions');
   if (sealing?.categories.includes('task-output') === true) {
-    declineSealedOffer(ctx, taskId, admission, agentRef, nativeSessionsMissing ? 'native_sessions_unsupported' : 'sealed_key_unavailable');
+    await declineSealedOffer(ctx, taskId, admission, agentRef, nativeSessionsMissing ? 'native_sessions_unsupported' : 'sealed_key_unavailable');
     return true;
   }
-  declineStrict(ctx, taskId, admission, agentRef, nativeSessionsMissing
+  await declineStrict(ctx, taskId, admission, agentRef, nativeSessionsMissing
     ? { reason: 'native_sessions_unsupported', code: 'native_sessions_unsupported' }
     : { reason: `this daemon does not advertise ${missing.join(', ')}`, code: 'offer_capability_missing' }, false);
   return true;
 }
 
 /** Declines a sealed offer whose time limit passed while it waited on the device, unless the runner already has the task. */
-export function declineExpiredSealedOffer(ctx: TaskRunnerContext, { task_id: taskId, payload }: Extract<Envelope, { type: 'task.offer' }>): void {
+export async function declineExpiredSealedOffer(ctx: TaskRunnerContext, { task_id: taskId, payload }: Extract<Envelope, { type: 'task.offer' }>): Promise<void> {
   if (offerAlreadyHandled(ctx, taskId) || ctx.sealedOpening.has(taskId)) return;
-  declineSealedOffer(ctx, taskId, new OfferAdmissionTiming(), payload.agentRef, 'sealed_key_unavailable');
+  await declineSealedOffer(ctx, taskId, new OfferAdmissionTiming(), payload.agentRef, 'sealed_key_unavailable');
 }
 
 const SEALED_OPEN_FAULTS: Readonly<Partial<Record<SealedDeclineCode, DeviceOpenFault>>> = {
@@ -255,14 +255,14 @@ const SEALED_OPEN_FAULTS: Readonly<Partial<Record<SealedDeclineCode, DeviceOpenF
   sealing_policy_mismatch: 'policy_mismatch',
 };
 
-export function declineStrict(
+export async function declineStrict(
   ctx: TaskRunnerContext,
   taskId: string,
   admission: OfferAdmissionTiming,
   agentRef: AgentRef | undefined,
   { reason, code }: { readonly reason: string; readonly code: TaskDeclineCode },
   sealed: boolean,
-): void {
+): Promise<void> {
   const host = ctx.host;
   host.beginOffer(taskId, { stage: 'receive', strict: true, sendDecline: hostDeclineSender(ctx, taskId, admission) });
   host.setAgentRef(taskId, agentRef);
@@ -272,18 +272,18 @@ export function declineStrict(
       sealsInput: sealed,
       sealsOutput: sealed,
     });
-    host.dispatchSync(taskId, { kind: 'offer', offer }, { strict: true });
+    await host.dispatch(taskId, { kind: 'offer', offer }, { strict: true });
     const fault = sealed ? SEALED_OPEN_FAULTS[code as SealedDeclineCode] : undefined;
     if (fault !== undefined) {
-      host.dispatchSync(taskId, { kind: 'unopenable', fault }, { declineCode: code, strict: true });
+      await host.dispatch(taskId, { kind: 'unopenable', fault }, { declineCode: code, strict: true });
     } else {
-      host.dispatchSync(taskId, { kind: 'fail', reason, retryable: false }, { declineCode: code, strict: true });
+      await host.dispatch(taskId, { kind: 'fail', reason, retryable: false }, { declineCode: code, strict: true });
     }
   } finally {
     host.endOffer(taskId);
   }
 }
 
-export function declineSealedOffer(ctx: TaskRunnerContext, taskId: string, admission: OfferAdmissionTiming, agentRef: AgentRef | undefined, code: SealedDeclineCode): void {
-  declineStrict(ctx, taskId, admission, agentRef, { reason: code, code }, true);
+export async function declineSealedOffer(ctx: TaskRunnerContext, taskId: string, admission: OfferAdmissionTiming, agentRef: AgentRef | undefined, code: SealedDeclineCode): Promise<void> {
+  await declineStrict(ctx, taskId, admission, agentRef, { reason: code, code }, true);
 }

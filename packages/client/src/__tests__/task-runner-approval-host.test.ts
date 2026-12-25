@@ -314,6 +314,7 @@ describe('TaskRunner approval host wiring (S5)', () => {
 
 /** Brings a synthetic host task to `running` so approval rows are eligible. */
 function bringToRunning(host: TaskRunnerHost): void {
+  host.registerHandler('persist', () => undefined);
   host.beginOffer('t1');
   host.dispatchSync('t1', { kind: 'offer', offer: createDeviceOffer('t1') });
   host.dispatchSync('t1', { kind: 'admitted', runner: { executor: 'pi', steer: true } });

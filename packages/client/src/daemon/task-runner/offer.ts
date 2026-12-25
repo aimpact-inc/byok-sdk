@@ -48,19 +48,19 @@ export async function handleSealedOffer(ctx: TaskRunnerContext, envelope: Envelo
   const agentRef = (envelope.payload as { agentRef?: AgentRef }).agentRef;
   const sealedTasks = ctx.deps.sealedTasks;
   if (sealedTasks === undefined) {
-    declineSealedOffer(ctx, taskId, admission, agentRef, 'sealed_key_unavailable');
+    await declineSealedOffer(ctx, taskId, admission, agentRef, 'sealed_key_unavailable');
     return;
   }
   ctx.sealedOpening.add(taskId);
   try {
     const opened = await sealedTasks.openOffer(envelope);
     if (!opened.ok) {
-      declineSealedOffer(ctx, taskId, admission, agentRef, opened.code);
+      await declineSealedOffer(ctx, taskId, admission, agentRef, opened.code);
       return;
     }
     const payload = opened.offer.payload as AcceptedOfferPayload;
     if (payload.images !== undefined && !ctx.deps.advertisedCapabilities().includes(INPUT_IMAGES_CAPABILITY)) {
-      declineStrict(ctx, taskId, admission, agentRef, { reason: 'this daemon does not advertise input-images', code: 'offer_capability_missing' }, true);
+      await declineStrict(ctx, taskId, admission, agentRef, { reason: 'this daemon does not advertise input-images', code: 'offer_capability_missing' }, true);
       return;
     }
     await handleOffer(ctx, taskId, payload, admission);
@@ -94,94 +94,99 @@ async function executeOffer(
   if (offerAlreadyHandled(ctx, taskId)) return;
 
   const host = ctx.host;
-  host.beginOffer(taskId, {
-    stage: 'receive',
-    sendDecline: hostDeclineSender(ctx, taskId, admission),
-  });
-  const decline = ({ reason, retryable, code, runtimeUnavailable }: OfferDecline): void => {
-    host.setRuntimeUnavailable(taskId, runtimeUnavailable);
-    host.setDeclineCode(taskId, code);
-    try {
-      host.dispatchSync(
-        taskId,
-        { kind: 'fail', reason, retryable },
-        { ...(code === undefined ? {} : { declineCode: code }) },
-      );
-    } finally {
-      host.setRuntimeUnavailable(taskId, undefined);
-      host.setDeclineCode(taskId, undefined);
-    }
-  };
-  const received = host.dispatchSync(taskId, {
-    kind: 'offer',
-    offer: createDeviceOffer(taskId, {
-      agent: payload.agentRef?.agentId ?? 'agent',
-      sealsInput: ctx.deps.sealedTasks?.sealsInput(taskId) === true,
-      sealsOutput: ctx.deps.sealedTasks?.sealsOutput(taskId) === true,
-    }),
-  });
-  if (received.decision.decision !== 'commit' && received.execution === null) {
-    host.endOffer(taskId);
-    return;
-  }
-
-  const request = readOfferRequest(ctx, taskId, payload, admission, decline);
-  if (request === undefined) return;
-  const {
-    agentRef, sessionRef, homeAccess, readerAttempt, homeBusyCode, preparation, agentMemory,
-    preparedMemorySelected, ordinaryMemoryMode, ordinaryMemoryMcp,
-  } = request;
-  const preparationLane = ctx.deps.inputPreparationLane;
-  if (preparation !== undefined) {
-    if (preparationLane === undefined) {
-      decline({ reason: 'this daemon is not configured for input preparation', retryable: false, code: 'preparation_lane_unconfigured' });
-      return;
-    }
-    ctx.inFlightOffers.add(taskId);
-    try {
-      await preparationLane.open();
-    } catch (error) {
-      decline({
-        reason: `the preparation store could not be opened: ${outboundErrorMessage(error)}`,
-        retryable: false,
-        code: 'preparation_store_unavailable',
-      });
-      return;
-    } finally {
-      ctx.inFlightOffers.delete(taskId);
-      endMemoryStartWait(ctx, taskId);
-    }
-    if (preparationLane.store.get(preparation.reference) === undefined) {
-      decline({ reason: 'no preparation record under this reference on this device', retryable: false, code: 'preparation_not_found' });
-      return;
-    }
-  }
-  const messageRequirement = payload.messageEgress;
-  const terminalProjection = payload.terminalProjection;
-  if (payload.egressPolicy !== undefined) {
-    if (ctx.deps.agentEgressPolicy === undefined || !sameEgressPolicy(ctx.deps.agentEgressPolicy, payload.egressPolicy)) {
-      decline({ reason: 'Agent egress offer policy is not exactly enabled by this daemon', retryable: false });
-      return;
-    }
-  }
-  if (messageRequirement !== undefined && ((preparation === undefined && ctx.deps.agentMessageMcpBin === undefined) || ctx.deps.tenantId === undefined)) {
-    decline({ reason: 'required Agent message egress is unavailable on this daemon', retryable: false });
-    return;
-  }
-  if (terminalProjection?.mode === 'result-document') {
-    if (unknownSdkResultContract(terminalProjection.contract)) {
-      decline({ reason: `offer requires result contract ${terminalProjection.contract}, which this daemon does not implement`,
-        retryable: false, code: 'result_contract_unknown' });
-      return;
-    }
-    if (ctx.deps.tenantId === undefined || ctx.deps.agentResultMcpBin === undefined) {
-      decline({ reason: 'offer requires a result document but this daemon cannot host the submit_result channel: it needs an Agent offer, an enrolled tenant and the SDK result helper', retryable: false });
-      return;
-    }
-  }
-
   ctx.inFlightOffers.add(taskId);
-  const blobAbort = new AbortController();
+  let pendingDecline: Promise<void> | undefined;
+  let handled = false;
+  try {
+    host.beginOffer(taskId, {
+      stage: 'receive',
+      sendDecline: hostDeclineSender(ctx, taskId, admission),
+    });
+    const decline = ({ reason, retryable, code, runtimeUnavailable }: OfferDecline): void => {
+      const run = async (): Promise<void> => {
+        host.setRuntimeUnavailable(taskId, runtimeUnavailable);
+        host.setDeclineCode(taskId, code);
+        try {
+          await host.dispatch(
+            taskId,
+            { kind: 'fail', reason, retryable },
+            { ...(code === undefined ? {} : { declineCode: code }) },
+          );
+        } finally {
+          host.setRuntimeUnavailable(taskId, undefined);
+          host.setDeclineCode(taskId, undefined);
+        }
+      };
+      pendingDecline = pendingDecline === undefined ? run() : pendingDecline.then(run);
+    };
+    const received = await host.dispatch(taskId, {
+      kind: 'offer',
+      offer: createDeviceOffer(taskId, {
+        agent: payload.agentRef?.agentId ?? 'agent',
+        sealsInput: ctx.deps.sealedTasks?.sealsInput(taskId) === true,
+        sealsOutput: ctx.deps.sealedTasks?.sealsOutput(taskId) === true,
+      }),
+    });
+    if (received.decision.decision !== 'commit' && received.execution === null) {
+      host.endOffer(taskId);
+      return;
+    }
+
+    const request = readOfferRequest(ctx, taskId, payload, admission, decline);
+    if (request === undefined) return;
+    const {
+      agentRef, sessionRef, homeAccess, readerAttempt, homeBusyCode, preparation, agentMemory,
+      preparedMemorySelected, ordinaryMemoryMode, ordinaryMemoryMcp,
+    } = request;
+    const preparationLane = ctx.deps.inputPreparationLane;
+    if (preparation !== undefined) {
+      if (preparationLane === undefined) {
+        decline({ reason: 'this daemon is not configured for input preparation', retryable: false, code: 'preparation_lane_unconfigured' });
+        return;
+      }
+      try {
+        await preparationLane.open();
+      } catch (error) {
+        decline({
+          reason: `the preparation store could not be opened: ${outboundErrorMessage(error)}`,
+          retryable: false,
+          code: 'preparation_store_unavailable',
+        });
+        return;
+      } finally {
+        endMemoryStartWait(ctx, taskId);
+      }
+      if (preparationLane.store.get(preparation.reference) === undefined) {
+        decline({ reason: 'no preparation record under this reference on this device', retryable: false, code: 'preparation_not_found' });
+        return;
+      }
+    }
+    const messageRequirement = payload.messageEgress;
+    const terminalProjection = payload.terminalProjection;
+    if (payload.egressPolicy !== undefined) {
+      if (ctx.deps.agentEgressPolicy === undefined || !sameEgressPolicy(ctx.deps.agentEgressPolicy, payload.egressPolicy)) {
+        decline({ reason: 'Agent egress offer policy is not exactly enabled by this daemon', retryable: false });
+        return;
+      }
+    }
+    if (messageRequirement !== undefined && ((preparation === undefined && ctx.deps.agentMessageMcpBin === undefined) || ctx.deps.tenantId === undefined)) {
+      decline({ reason: 'required Agent message egress is unavailable on this daemon', retryable: false });
+      return;
+    }
+    if (terminalProjection?.mode === 'result-document') {
+      if (unknownSdkResultContract(terminalProjection.contract)) {
+        decline({ reason: `offer requires result contract ${terminalProjection.contract}, which this daemon does not implement`,
+          retryable: false, code: 'result_contract_unknown' });
+        return;
+      }
+      if (ctx.deps.tenantId === undefined || ctx.deps.agentResultMcpBin === undefined) {
+        decline({ reason: 'offer requires a result document but this daemon cannot host the submit_result channel: it needs an Agent offer, an enrolled tenant and the SDK result helper', retryable: false });
+        return;
+      }
+    }
+
+    handled = true;
+    const blobAbort = new AbortController();
   blobAbort.signal.addEventListener('abort', () => expectHomeRelease(ctx, taskId, true), { once: true });
   const startupDeadline = Date.now() + (ctx.deps.startupTimeoutMs ?? 30_000);
   const startupTimer = setTimeout(() => blobAbort.abort(new Error('runtime startup deadline exceeded during admission/start')),
@@ -280,17 +285,17 @@ async function executeOffer(
     if (host.current(taskId)?.phase.phase !== 'received') return;
 
     stage('claim');
-    const claimed = await claimOffer(ctx, phase, {
+    const claimed = await claimOffer(ctx, phase, held, {
       agentBinding, agentRef, pick, scratch, manifest, preparedLaunch, blobAbort, payload, taskMcpServers, startupDeadline,
     });
     if (claimed === undefined) return;
-    const { resolvedInstruction, images } = claimed;
+    const { resolvedInstruction, images, cancelBarrier } = claimed;
     ({ taskMcpServers } = claimed);
 
     stage('start');
     await startOfferRuntime(ctx, phase, held, {
       agentBinding, sessionLease, ordinaryMemoryMode, ordinaryMemoryMcp, readerAttempt, sessionRef, env, mcpEnv, mcpToolsetTools, mcpToolApprovals, pick, prepared, scratch, manifest,
-      preparedLaunch, runtimeLaunch, resolvedInstruction, images, taskMcpServers, blobAbort, startupDeadline, toolAuthorization,
+      preparedLaunch, runtimeLaunch, resolvedInstruction, images, taskMcpServers, cancelBarrier, blobAbort, startupDeadline, toolAuthorization,
       disableNativeWriteTools: runtime.disableNativeWriteTools, withoutAsking: runtime.withoutAsking, mediatedMcpServers: runtime.mediatedMcpServers,
       bindMcpPermissionContext: runtime.bindMcpPermissionContext, resourceFolders: workspace.resourceFolders,
       nativeArtifacts: localOptions.nativeArtifacts,
@@ -300,6 +305,7 @@ async function executeOffer(
       workspaceDir, runtimeCwd: workspace.runtimeCwd, handoffWithoutAsking: workspace.handoffWithoutAsking, blobAbort, payload, messageRequirement, terminalProjection, resolvedMcp,
     });
   } finally {
+    await pendingDecline;
     clearTimeout(startupTimer);
     releaseReservation();
     try {
@@ -336,6 +342,15 @@ async function executeOffer(
       endMemoryStartWait(ctx, taskId);
       ctx.deviceTaskReservations.delete(taskId);
       ctx.claimedExecutorIds.delete(taskId);
+    }
+  }
+  } finally {
+    if (!handled) {
+      try {
+        await pendingDecline;
+      } finally {
+        ctx.inFlightOffers.delete(taskId);
+      }
     }
   }
 }

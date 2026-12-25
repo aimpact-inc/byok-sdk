@@ -48,7 +48,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
     workspaceDir, runtimeCwd, handoffWithoutAsking, blobAbort, payload, session, sessionMembers, messageRequirement, terminalProjection, toolAuthorization, residentMemoryStart, resolvedMcp,
   } = input;
   const failActivation = async (reason: string): Promise<boolean> => {
-    const decision = ctx.host.dispatchSync(taskId, { kind: 'fail', reason, retryable: false }, { suppressWireSettle: true });
+    const decision = await ctx.host.dispatch(taskId, { kind: 'fail', reason, retryable: false }, { suppressWireSettle: true });
     if (decision.decision.decision !== 'commit') return false;
     return failClaimedAgent(ctx, taskId, reason, false, {
       binding: agentBinding, runtimeId: pick.descriptor.id, sessionRef: session.sessionRef,
@@ -155,10 +155,7 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
       : await activateAgentMessage(active.messageOutbox, taskId, session.sessionRef,
         () => pendingCancelBeforeActive(ctx, taskId) === undefined && !blobAbort.signal.aborted);
 
-    const host = ctx.host;
-    const cancelled = pendingCancelBeforeActive(ctx, taskId);
-    if (cancelled !== undefined) {
-      const reason = cancelled.reason;
+    const teardownCancelledActive = async (reason: string | undefined): Promise<void> => {
       ctx.startupOwnership.transferToActive(taskId);
       ctx.tasks.set(taskId, active);
       endMemoryStartWait(ctx, taskId);
@@ -182,15 +179,27 @@ export async function activateOffer(ctx: TaskRunnerContext, phase: OfferPhaseCon
       void host.dispatchOrReject(taskId, { kind: 'stop_failed' });
       void drainApprovals(ctx, taskId);
       await receipt;
+    };
+
+    const host = ctx.host;
+    const cancelled = pendingCancelBeforeActive(ctx, taskId);
+    if (cancelled !== undefined) {
+      await teardownCancelledActive(cancelled.reason);
       return;
     }
 
     host.setSendStart(taskId, () => ctx.deps.send(createEnvelope('task.started', {}, { taskId })));
     try {
-      const started = host.dispatchSync(taskId, { kind: 'worker_started' });
+      const started = await host.dispatch(taskId, { kind: 'worker_started' });
       if (started.decision.decision !== 'commit' && started.execution?.phase.phase !== 'running') return;
     } finally {
       host.setSendStart(taskId, undefined);
+    }
+
+    const cancelledDuringStart = pendingCancelBeforeActive(ctx, taskId);
+    if (cancelledDuringStart !== undefined) {
+      await teardownCancelledActive(cancelledDuringStart.reason);
+      return;
     }
 
     ctx.inFlightBlobAborts.delete(taskId);

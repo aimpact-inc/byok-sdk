@@ -67,7 +67,7 @@ export class TaskRunner {
   constructor(deps: TaskRunnerDeps) {
     this.ctx = createTaskRunnerContext(this, deps, {
       revokeHostToolsetContexts: (ctx, taskId) => revokeHostToolsetContexts(ctx, taskId),
-      onStartupDisposed: (ctx, taskId) => {
+      onStartupDisposed: async (ctx, taskId) => {
         ctx.deps.runtimeOwnership?.runtimeDisposed(taskId);
         ctx.pendingMessageTasks.delete(taskId);
         revokeAgentMessageContext(ctx, taskId);
@@ -75,8 +75,9 @@ export class TaskRunner {
         revokeAgentMemoryContext(ctx, taskId);
         deleteHostToolsetContexts(ctx, taskId);
         releaseHomeHolder(ctx, taskId);
-        if (ctx.host.current(taskId) !== undefined && !ctx.host.isDraining(taskId)) {
-          ctx.host.dispatchSync(taskId, { kind: 'worker_stopped' }, { suppressWireSettle: true });
+        const current = ctx.host.current(taskId);
+        if (current?.phase.phase === 'ending' && current.phase.open !== 'answer') {
+          await ctx.host.dispatch(taskId, { kind: 'worker_stopped' }, { suppressWireSettle: true }).catch(() => undefined);
         }
         ctx.host.endTask(taskId, true);
       },
@@ -112,8 +113,8 @@ export class TaskRunner {
     return offerHasOwner(this.ctx, taskId);
   }
 
-  declineExpiredSealedOffer(envelope: Extract<Envelope, { type: 'task.offer' }>): void {
-    declineExpiredSealedOffer(this.ctx, envelope);
+  declineExpiredSealedOffer(envelope: Extract<Envelope, { type: 'task.offer' }>): Promise<void> {
+    return declineExpiredSealedOffer(this.ctx, envelope);
   }
 
   publishAgentMessage(input: {

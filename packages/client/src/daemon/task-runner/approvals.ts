@@ -89,7 +89,7 @@ function approvalHost(ctx: TaskRunnerContext): TaskRunnerHost {
           void host.dispatchOrReject(taskId, input);
           return;
         }
-        if (!host.isDraining(taskId)) {
+        if (!host.isDraining(taskId) && !host.hasAsyncPersist()) {
           host.dispatchSync(taskId, input);
           return;
         }

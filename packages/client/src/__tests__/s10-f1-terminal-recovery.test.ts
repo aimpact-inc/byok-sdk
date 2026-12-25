@@ -12,6 +12,8 @@ import { RuntimeExecutionFailure } from '../runtime-failure';
 import { ApprovalRegistry } from '../daemon/approvals';
 import { TaskRunner } from '../daemon/task-runner';
 import { contextFor } from '../daemon/task-runner/context';
+import { hostFor } from '../daemon/task-runner/host';
+import { PI_MEMORY_LANE } from '../adapters/pi/memory-lane-contract';
 import type { TaskRunnerDeps } from '../daemon/task-runner/deps';
 import * as mutationGate from '../util/path-mutation-gate';
 import { StubRuntimeAdapter } from './fixtures/stub-adapter';
@@ -343,4 +345,144 @@ it('S10-F1 preserves cancellation selected during the durable startup handoff', 
     expect(h.adapter.sessions[0]!.closeCalled).toBe(true);
     const binding = await h.deps.agentHome!.acquire(AGENT); await binding.lease.release();
   } finally { gate.resolve(); await offering; await h.runner.shutdownActiveTasks('cleanup').catch(() => {}); h.runner.stopAcceptingOffers(); }
+});
+
+it('D5B-001: retries rejected memory-lane interrupt through cancel and shutdown before publishing task.cancelled', async () => {
+  const h = await activeFixture(false);
+  const active = contextFor(h.runner).tasks.get(TASK)!;
+  (active as { memoryLane?: typeof PI_MEMORY_LANE }).memoryLane = PI_MEMORY_LANE;
+  let interruptAttempts = 0;
+  const origInterrupt = active.session.interrupt.bind(active.session);
+  vi.spyOn(active.session, 'interrupt').mockImplementation(async () => {
+    interruptAttempts += 1;
+    if (interruptAttempts === 1) throw new Error('rpc abort failed');
+    if (interruptAttempts === 2) throw new Error('rpc abort still failing');
+    await origInterrupt();
+  });
+  try {
+    await expect(cancel(h.runner, 'memory-lane cancel')).rejects.toThrow('rpc abort failed');
+    expect(terminals(h.sent)).toHaveLength(0);
+    expect(h.runner.activeTaskCount).toBe(1);
+    await expect(h.deps.agentHome!.acquire(AGENT)).rejects.toThrow();
+
+    await expect(cancel(h.runner, 'competing reason')).rejects.toThrow('rpc abort still failing');
+    expect(terminals(h.sent)).toHaveLength(0);
+    expect(h.runner.activeTaskCount).toBe(1);
+
+    await h.runner.shutdownActiveTasks('retry memory-lane interrupt');
+    expect(interruptAttempts).toBe(3);
+    expect(h.runner.activeTaskCount).toBe(0);
+    expect(h.adapter.sessions[0]!.closeCalled).toBe(true);
+    expect(terminals(h.sent)).toHaveLength(1);
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.cancelled', payload: { reason: 'memory-lane cancel' } });
+    const binding = await h.deps.agentHome!.acquire(AGENT);
+    await binding.lease.release();
+  } finally {
+    h.release();
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('D5B-002: claiming cancellation awaits outbox.revoke without detached rejection and retains ownership until retry succeeds', async () => {
+  const claimEntered = deferred();
+  const h = await cancellationFixture({
+    awaitClaimSettlement: (_taskId, _claimId, signal) => new Promise((resolve) => {
+      claimEntered.resolve();
+      signal.addEventListener('abort', () => resolve(undefined), { once: true });
+    }),
+  });
+  const revokeGate = deferred();
+  const originalRevoke = AgentMessageOutbox.prototype.revoke;
+  let failRevoke = true;
+  const revoke = vi.spyOn(AgentMessageOutbox.prototype, 'revoke').mockImplementation(async function (this: AgentMessageOutbox, taskId) {
+    if (failRevoke) {
+      await revokeGate.promise;
+      throw new Error('claim cancel revoke failed');
+    }
+    return originalRevoke.call(this, taskId);
+  });
+  const offering = h.runner.handleEnvelope(createEnvelope('task.offer', {
+    instruction: 'reply', target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+    session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+  }, { taskId: TASK, seq: 1 }));
+  try {
+    await claimEntered.promise;
+    const cancelling = cancel(h.runner, 'cancel while claiming');
+    revokeGate.resolve();
+    await expect(cancelling).rejects.toThrow('claim cancel revoke failed');
+    await offering;
+    expect(terminals(h.sent)).toHaveLength(0);
+    expect(h.runner.activeTaskCount).toBe(1);
+    expect(hostFor(h.runner).current(TASK)?.phase.phase).toBe('ending');
+    expect(hostFor(h.runner).offerSettled(TASK)).toBe(false);
+    await expect(h.deps.agentHome!.acquire(AGENT)).rejects.toThrow();
+
+    failRevoke = false;
+    await h.runner.shutdownActiveTasks('retry claiming cancel');
+    expect(h.runner.activeTaskCount).toBe(0);
+    expect(terminals(h.sent)).toHaveLength(1);
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.cancelled', payload: { reason: 'cancel while claiming' } });
+    const binding = await h.deps.agentHome!.acquire(AGENT);
+    await binding.lease.release();
+  } finally {
+    failRevoke = false;
+    revokeGate.resolve();
+    revoke.mockRestore();
+    await offering;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
+});
+
+it('D5B-003: pre-start cancellation during instruction resolution retains startup ownership when outbox.revoke fails and delivers once on retry', async () => {
+  const resolveEntered = deferred();
+  const resolveRelease = deferred();
+  const h = await cancellationFixture({
+    blobClient: {
+      resolveInstruction: async () => {
+        resolveEntered.resolve();
+        await resolveRelease.promise;
+        throw new Error('instruction fetch aborted');
+      },
+      uploadArtifact: async () => { throw new Error('unused'); },
+    },
+  });
+  const originalRevoke = AgentMessageOutbox.prototype.revoke;
+  const revoke = vi.spyOn(AgentMessageOutbox.prototype, 'revoke').mockRejectedValueOnce(new Error('pre-start revoke failed'));
+  const offering = h.runner.handleEnvelope(createEnvelope('task.offer', {
+    instruction: { blobRef: { blobId: 'b1', contentHash: `sha256:${'0'.repeat(64)}`, size: 10, contentType: 'text/plain' } },
+    target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'device-default' } }, agentRef: AGENT,
+    session: { mode: 'fresh' }, egressPolicy: DEFAULT_AGENT_EGRESS_POLICY,
+    messageEgress: { mode: 'required', contract: 'chat.v1', contentType: 'text/markdown', maxBytes: 1000 },
+  } as never, { taskId: TASK, seq: 1 }));
+  try {
+    await resolveEntered.promise;
+    await cancel(h.runner, 'cancel during blob fetch');
+    resolveRelease.resolve();
+    await offering;
+
+    expect(terminals(h.sent)).toHaveLength(0);
+    expect(h.runner.activeTaskCount).toBe(1);
+    expect(h.runner.getStuckStartups().map(record => record.taskId)).toContain(TASK);
+    expect(hostFor(h.runner).current(TASK)?.phase).toMatchObject({ phase: 'ending', open: 'worker_and_answer', report: { kind: 'cancelled' } });
+    expect(hostFor(h.runner).offerSettled(TASK)).toBe(false);
+    await expect(h.deps.agentHome!.acquire(AGENT)).rejects.toThrow();
+
+    revoke.mockImplementation(originalRevoke);
+    await h.runner.shutdownActiveTasks('retry pre-start cancel');
+    expect(h.runner.activeTaskCount).toBe(0);
+    expect(h.runner.getStuckStartups()).toEqual([]);
+    expect(terminals(h.sent)).toHaveLength(1);
+    expect(terminals(h.sent)[0]).toMatchObject({ type: 'task.cancelled', payload: { reason: 'cancel during blob fetch' } });
+    const binding = await h.deps.agentHome!.acquire(AGENT);
+    await binding.lease.release();
+  } finally {
+    resolveRelease.resolve();
+    revoke.mockRestore();
+    await offering;
+    await h.runner.shutdownActiveTasks('cleanup').catch(() => {});
+    h.runner.stopAcceptingOffers();
+  }
 });

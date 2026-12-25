@@ -97,7 +97,7 @@ export interface TaskRunnerContext {
 }
 
 export interface TaskRunnerContextCallbacks {
-  readonly onStartupDisposed: (ctx: TaskRunnerContext, taskId: string) => void;
+  readonly onStartupDisposed: (ctx: TaskRunnerContext, taskId: string) => void | Promise<void>;
   readonly revokeHostToolsetContexts: (ctx: TaskRunnerContext, taskId: string) => void;
 }
 
@@ -187,6 +187,27 @@ export function createTaskRunnerContext(
     },
   });
   (ctx as { startupOwnership: StartupOwnership }).startupOwnership = startupOwnership;
+
+  // Wire `persist` effect handler (Persist-first). Production daemon supplies
+  // `deps.persistExecution` + `deps.requirePersist: true`; omitting both installs
+  // an explicit sync in-memory persister for standalone unit harnesses, while
+  // `requirePersist: true` without `persistExecution` fails closed.
+  if (deps.persistExecution !== undefined) {
+    const persist = deps.persistExecution;
+    host.setPersistMode('async');
+    host.registerHandler('persist', (_effect, context) => {
+      if (context.execution === null) return undefined;
+      return persist({
+        taskId: context.taskId,
+        input: context.input,
+        execution: context.execution,
+        meta: context.meta,
+      });
+    });
+  } else if (deps.requirePersist !== true) {
+    host.setPersistMode('sync');
+    host.registerHandler('persist', () => undefined);
+  }
 
   // Ensure `revoke_tools` always revokes host toolsets even before terminal effects install.
   host.registerHandler('revoke_tools', (_effect, context) => {

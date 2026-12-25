@@ -62,6 +62,7 @@ describe('TaskRunnerHost + decideDevice invariants', () => {
     const taskId = 'task-approvals';
     const asked: string[] = [];
     const answered: string[] = [];
+    host.registerHandler('persist', () => undefined);
     host.registerHandler('ask_host', (effect) => {
       if (effect.kind === 'ask_host') asked.push(effect.approval);
     });
@@ -165,6 +166,12 @@ describe('TaskRunnerHost + decideDevice invariants', () => {
       if (effect.kind === 'send') sent.push(effect.message.kind);
     });
     host.beginOffer(taskId);
+    // Unregistered persist handler fails closed without mutating execution state.
+    expect(() => host.dispatchSync(taskId, { kind: 'offer', offer: createDeviceOffer(taskId) }))
+      .toThrow(/persist handler is not registered/);
+    expect(host.current(taskId)).toBeUndefined();
+
+    host.registerHandler('persist', () => undefined);
     host.dispatchSync(taskId, { kind: 'offer', offer: createDeviceOffer(taskId) });
 
     // Synchronous persist failure leaves phase at `received` and sends no claim.
@@ -210,5 +217,35 @@ describe('TaskRunnerHost + decideDevice invariants', () => {
     // Must return immediately instead of waiting on the unleased entry to release.
     await waitForHomeProjectionFinalizations(ctx, { agentId: 'a', profileRevision: '1' }, ac.signal);
     expect(ctx.homeWaiters.length).toBe(0);
+  });
+
+  it('D5B-005: dispatchSync rejects async persist without leaving a live continuation that can resurrect a removed execution', async () => {
+    const runner = {} as TaskRunner;
+    const host = hostFor(runner);
+    const taskId = 'task-sync-async-persist';
+    let resolvePersist!: () => void;
+    const persistGate = new Promise<void>((resolve) => { resolvePersist = resolve; });
+    const sent: string[] = [];
+    host.registerHandler('persist', () => undefined);
+    host.registerHandler('send', (effect) => {
+      if (effect.kind === 'send') sent.push(effect.message.kind);
+    });
+    host.beginOffer(taskId);
+    host.dispatchSync(taskId, { kind: 'offer', offer: createDeviceOffer(taskId) });
+
+    host.registerHandler('persist', () => persistGate);
+    expect(() => host.dispatchSync(taskId, { kind: 'admitted', runner: { executor: 'pi', steer: false } }))
+      .toThrow(/synchronous dispatch produced an async persist barrier/);
+    expect(host.current(taskId)?.phase.phase).toBe('received');
+    expect(sent).toEqual([]);
+
+    host.endOffer(taskId);
+    expect(host.current(taskId)).toBeUndefined();
+    resolvePersist();
+    await persistGate;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(host.current(taskId)).toBeUndefined();
+    expect(sent).toEqual([]);
+    forgetHost(runner);
   });
 });
