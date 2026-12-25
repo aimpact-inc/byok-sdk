@@ -51,14 +51,16 @@ export async function sealedCore() {
 
 async function localMemberState(config: DaemonConfig, deviceId: string, signal?: AbortSignal) {
   const { DeviceMemberRecords } = await import('../../../packages/client/src/daemon/device-member-custody.js');
-  const { createDeviceMemberCustody } = await import('../../../packages/client/src/daemon/device-credential-provider.js');
-  const state = await new DeviceMemberRecords(createDeviceMemberCustody({ productId: config.productId,
-    storeDir: config.storeDir!, deviceCredentials: config.deviceCredentials, nativeAssetRoot: config.nativeAssetRoot })).readState(signal);
+  const { createDeviceMemberCustody, createDeviceMemberStateStore } = await import('../../../packages/client/src/daemon/device-credential-provider.js');
+  const state = await new DeviceMemberRecords(
+    createDeviceMemberCustody({ productId: config.productId, storeDir: config.storeDir!, deviceCredentials: config.deviceCredentials, nativeAssetRoot: config.nativeAssetRoot }),
+    createDeviceMemberStateStore({ storeDir: config.storeDir! }),
+  ).readState(signal);
   if (!state || state.deviceId !== deviceId || state.member.deviceId !== deviceId) throw new Error('device member state mismatch');
   return state;
 }
 
-/** Pinned checkout-only read: the member-state entry contains public data; the member-keys entry is never read. */
+/** Pinned checkout-only read: member.db contains public member state; the OS member-keys entry is never read. */
 export async function localMemberApproval(config: DaemonConfig, deviceId: string, bundle: unknown) {
   try {
     const core = await sealedCore();

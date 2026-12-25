@@ -278,7 +278,7 @@ stdin, using this command (the placeholder denotes the actual JSON object):
 ```
 
 The runner validates the complete public bundle and its self-signature, rejecting private key fields and unexpected
-fields. It reads only the tenant id and public device bundle from the local OS `member-state` entry and emits exactly:
+fields. It reads only the tenant id and public device bundle from the local SQLite `member.db` state store and emits exactly:
 
 ```jsonl
 {"type":"approval-code","code":"50 decimal digits without spaces"}
@@ -304,7 +304,7 @@ module and measures the deadline from initiating pairing, never extending it. Bi
 Ctrl-C/SIGTERM. Discard the device root after a binding failure: its persisted anchor must never be resumed.
 
 This comparison uses SDK-internal `DeviceMemberRecords` and the credential provider through source imports from the
-pinned checkout. It reads only `member-state`, never the private `member-keys` entry or pairing-secret entry. The
+pinned checkout. It reads only the public SQLite member state (`member.db`), never the private `member-keys` entry or pairing-secret entry. The
 public `@byok-sdk/core/sealed-payload` parser and fingerprint function are resolved through the installed client's
 dependency. Missing modules or an incompatible/missing local record fail with a fixed comparison diagnostic. This is
 an example overlay pinned to the checkout above; no SDK export or wire shape changes. The remote W1 driver follows
