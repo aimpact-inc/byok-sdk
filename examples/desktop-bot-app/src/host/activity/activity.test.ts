@@ -329,8 +329,21 @@ describe('activity domain', () => {
       await send(createEnvelope('task.progress', {
         seq: 1,
         events: [
-          { type: 'tool_use', tool: 'read', toolCallId: 'c1', input: { file: 'a.ts' } },
-          { type: 'tool_result', tool: 'read', toolCallId: 'c1', output: 'ok', isError: false },
+          {
+            type: 'tool_use',
+            tool: 'read',
+            toolCallId: 'c1',
+            input: { file: 'a.ts' },
+            spill: { field: 'input', totalBytes: 1024, omittedBytes: 900, contentType: 'application/json', unstoredReason: 'too_large' },
+          },
+          {
+            type: 'tool_result',
+            tool: 'read',
+            toolCallId: 'c1',
+            output: 'ok',
+            isError: false,
+            spill: { field: 'output', totalBytes: 2048, omittedBytes: 1900, contentType: 'application/json', unstoredReason: 'too_large' },
+          },
           { type: 'tool_use', tool: 'edit', toolCallId: 'c2', input: { file: 'b.ts' } },
           { type: 'tool_result', tool: 'edit', toolCallId: 'c2', output: 'denied', isError: true },
           { type: 'tool_use', tool: 'search', toolCallId: 'c3', input: { query: 'todo' } },
@@ -348,6 +361,12 @@ describe('activity domain', () => {
 
       const pendingCard = await handlers['activity.card']({ taskId: 'task-live' });
       expect(pendingCard.summary).toEqual({ tools: 3, activeTool: 'search', failures: 1, pendingApprovals: 1 });
+      expect(pendingCard.timeline?.items[0]).toMatchObject({
+        kind: 'tool',
+        tool: 'read',
+        inputSpill: { field: 'input', totalBytes: 1024, omittedBytes: 900, contentType: 'application/json', unstoredReason: 'too_large' },
+        outputSpill: { field: 'output', totalBytes: 2048, omittedBytes: 1900, contentType: 'application/json', unstoredReason: 'too_large' },
+      });
       const beforeSettle = await links.approvals();
       expect([...beforeSettle.byBot]).toEqual([['writer', 1]]);
       expect(beforeSettle.byTask.get('task-live')).toEqual([{ approvalId: 'ap-live', summary: 'Run deploy?', undoability: 'unknown' }]);

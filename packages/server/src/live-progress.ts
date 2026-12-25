@@ -13,6 +13,7 @@ import type { AgentEventOrUnknown, TaskArtifactPayload } from '@byok-sdk/protoco
 export const LIVE_PROGRESS_MAX_ATTEMPT_ENTRIES = 16;
 export const LIVE_PROGRESS_MAX_ATTEMPT_BYTES = 64 * 1024;
 export const LIVE_PROGRESS_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
+export const LIVE_PROGRESS_MAX_TASKS = 4096;
 
 export type PlaintextTaskArtifact = Extract<TaskArtifactPayload, { sealed?: undefined }>;
 
@@ -50,6 +51,7 @@ export interface LiveProgressBufferOptions {
   readonly maxEntriesPerTask?: number;
   readonly maxBytesPerTask?: number;
   readonly maxTotalBytes?: number;
+  readonly maxTasks?: number;
 }
 
 interface StoredEntry {
@@ -81,13 +83,18 @@ export class LiveProgressBuffer {
   readonly #maxEntriesPerTask: number;
   readonly #maxBytesPerTask: number;
   readonly #maxTotalBytes: number;
+  readonly #maxTasks: number;
   readonly #tasks = new Map<string, TaskRing>();
   #totalBytes = 0;
 
   constructor(options: LiveProgressBufferOptions = {}) {
     this.#maxEntriesPerTask = options.maxEntriesPerTask ?? LIVE_PROGRESS_MAX_ATTEMPT_ENTRIES;
-    this.#maxBytesPerTask = options.maxBytesPerTask ?? LIVE_PROGRESS_MAX_ATTEMPT_BYTES;
     this.#maxTotalBytes = options.maxTotalBytes ?? LIVE_PROGRESS_MAX_TOTAL_BYTES;
+    this.#maxBytesPerTask = Math.min(
+      options.maxBytesPerTask ?? LIVE_PROGRESS_MAX_ATTEMPT_BYTES,
+      this.#maxTotalBytes,
+    );
+    this.#maxTasks = Math.max(1, options.maxTasks ?? LIVE_PROGRESS_MAX_TASKS);
   }
 
   get totalBytes(): number {
@@ -187,13 +194,15 @@ export class LiveProgressBuffer {
     const bytes = measureBytes(entry);
     ring.revision = revision;
 
-    if (bytes > this.#maxBytesPerTask || this.#maxEntriesPerTask <= 0) {
+    if (bytes > this.#maxBytesPerTask || bytes > this.#maxTotalBytes || this.#maxEntriesPerTask <= 0) {
       // A single entry larger than the per-task budget evicts the ring and
-      // advances the floor so readers observe `events_truncated`.
+      // advances the floor so readers observe `events_truncated`, while still
+      // enforcing global task-count bounds so empty rings cannot accumulate.
       this.#totalBytes -= ring.bytes;
       ring.bytes = 0;
       ring.entries.length = 0;
       ring.floor = revision;
+      this.#enforceGlobalCap(taskId);
       return;
     }
 
@@ -216,7 +225,7 @@ export class LiveProgressBuffer {
   }
 
   #enforceGlobalCap(protectedTaskId: string): void {
-    while (this.#totalBytes > this.#maxTotalBytes) {
+    while (this.#totalBytes > this.#maxTotalBytes || this.#tasks.size > this.#maxTasks) {
       let victimKey: string | undefined;
       for (const [key, candidate] of this.#tasks) {
         if (key === protectedTaskId) continue;

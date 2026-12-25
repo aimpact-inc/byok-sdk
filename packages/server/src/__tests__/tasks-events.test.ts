@@ -666,4 +666,20 @@ describe('LiveProgressBuffer (ADR-0018)', () => {
     expect(buffer.totalBytes).toBe(0);
     expect(buffer.read('active')).toEqual({ status: 'empty' });
   });
+
+  it('bounds empty oversized-entry rings by maxTasks and clamps per-task bytes to maxTotalBytes', () => {
+    const buffer = new LiveProgressBuffer({ maxEntriesPerTask: 4, maxBytesPerTask: 500, maxTotalBytes: 200, maxTasks: 2 });
+    // Entry exceeds maxTotalBytes (clamped below maxBytesPerTask), leaving empty ring without breaching totalBytes.
+    buffer.pushProgress('o1', [text('x'.repeat(250))]);
+    expect(buffer.totalBytes).toBe(0);
+    expect(buffer.read('o1')).toMatchObject({ status: 'ok', snapshot: { floor: 1, revision: 1, entries: [] } });
+
+    buffer.pushProgress('o2', [text('y'.repeat(250))]);
+    buffer.markClosed('o2');
+    // Third task forces eviction of the closed empty ring even though totalBytes is 0.
+    buffer.pushProgress('o3', [text('z'.repeat(250))]);
+    expect(buffer.read('o2')).toEqual({ status: 'empty' });
+    expect(buffer.read('o1').status).toBe('ok');
+    expect(buffer.read('o3').status).toBe('ok');
+  });
 });

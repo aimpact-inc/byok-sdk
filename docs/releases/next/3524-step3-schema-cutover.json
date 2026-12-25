@@ -3,7 +3,7 @@
     "id": "fresh-empty-db-schema-cutover",
     "impact": "breaking",
     "acceptance": "new-path-repair",
-    "summary": "Embedded SQLite (SQLITE_SCHEMA_VERSION '11' -> '12') and hosted Postgres (single fresh baseline deploy/sql/0001_schema.sql replacing 0001..0044) perform a fresh empty-DB cutover that fails closed on pre-existing schemas, drops retired tables (skill_pack*, agent_memory_projection_*, task_agentless_retired, activity_log_*, approval_timeline_tail, SQLite blob), co-freezes Step 4 row tables (runs, requests, queues, extension_rows, extension_places, actions), updates TENANT_ERASURE_TABLES and MAINTENANCE_STEPS, and persists TaskAttemptSettlementKind ('device' | 'host' | 'retired') for T55.",
+    "summary": "Embedded SQLite (SQLITE_SCHEMA_VERSION '11' -> '12') and hosted Postgres (single fresh baseline deploy/sql/0001_schema.sql replacing 0001..0044) perform a fresh empty-DB cutover that fails closed on pre-existing schemas, drops retired tables (skill_pack*, agent_memory_projection_*, task_agentless_retired, activity_log_*, approval_timeline_tail, SQLite blob), co-freezes Step 4 row tables (runs, requests, queues, extension_rows, extension_places, actions), updates TENANT_ERASURE_TABLES and MAINTENANCE_STEPS, and persists TaskAttemptSettlementKind ('installation' | 'host' | 'retired') for T55.",
     "migration": "docs/releases/next/3524-step3-schema-cutover.md#fresh-empty-db-storage-cutover",
     "items": [
       "export:@byok-sdk/cloud#CLOUD_STORE_NAMES",

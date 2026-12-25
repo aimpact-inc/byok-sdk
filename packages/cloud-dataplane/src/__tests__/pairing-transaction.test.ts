@@ -153,7 +153,92 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres pairing enrollment transaction', () =>
       const conflicts = results.filter((result) => result.outcome === 'conflict');
       expect(winners).toHaveLength(1);
       expect(conflicts).toHaveLength(7);
-      expect(await devices.list(TENANT)).toHaveLength(1);
+      const winnerDigest = await pairDeviceDigest({
+        tenantId: TENANT,
+        productId: 'product-race',
+        deviceId: winners[0]!.device.deviceId,
+      });
+      for (const conflict of conflicts) {
+        expect(conflict.currentDeviceDigest).toBe(winnerDigest);
+      }
+      expect(await devices.list(TENANT)).toEqual([winners[0]!.device]);
+    } finally {
+      await scope.dispose();
+    }
+  });
+
+  it('never lets a racing expectedDeviceDigest:null registration delete an already-committed active winner under READ COMMITTED (T48)', async () => {
+    const scope = await createDataplaneScope(6);
+    try {
+      await migrate(scope.pool, DEPLOY_SQL);
+      const clock = createMutableClock();
+      const winnerDir = new PostgresDeviceDirectory(scope.pool, clock);
+      let pausedOnDelete!: () => void;
+      const reachedDelete = new Promise<void>((resolve) => { pausedOnDelete = resolve; });
+      let releaseLoser!: () => void;
+      const allowLoserDelete = new Promise<void>((resolve) => { releaseLoser = resolve; });
+      let pausedOnce = false;
+      const interceptedPool = {
+        async connect() {
+          const client = await scope.pool.connect();
+          const origQuery = client.query.bind(client);
+          const wrapped = Object.create(client) as typeof client;
+          wrapped.query = (async (...args: unknown[]) => {
+            const first = args[0] as string | { readonly text?: string } | undefined;
+            const sql = typeof first === 'string' ? first : first?.text ?? '';
+            if (!pausedOnce && sql.includes('DELETE FROM device')) {
+              pausedOnce = true;
+              pausedOnDelete();
+              await allowLoserDelete;
+            }
+            return (origQuery as (...queryArgs: unknown[]) => Promise<unknown>)(...args);
+          }) as typeof client.query;
+          wrapped.release = (...args: Parameters<typeof client.release>) => client.release(...args);
+          return wrapped;
+        },
+      } as unknown as ByokPool;
+      const loserDir = new PostgresDeviceDirectory(interceptedPool, clock);
+
+      // Start loser first: it locks 0 rows, passes expectedDeviceDigest === null,
+      // and pauses immediately before its DELETE statement.
+      const loserPromise = loserDir.register(TENANT, {
+        productId: 'product-interleave',
+        deviceId: 'device-loser',
+        deviceName: 'loser',
+        devicePublicKey: 'pk-loser',
+        proofKeyId: 'identity',
+        proofKeyEpoch: 0,
+        machineId: MACHINE_ID,
+        expectedDeviceDigest: null,
+      });
+      await reachedDelete;
+
+      // Winner registers and commits while loser is poised before DELETE.
+      const winnerResult = await winnerDir.register(TENANT, {
+        productId: 'product-interleave',
+        deviceId: 'device-winner',
+        deviceName: 'winner',
+        devicePublicKey: 'pk-winner',
+        proofKeyId: 'identity',
+        proofKeyEpoch: 0,
+        machineId: MACHINE_ID,
+        expectedDeviceDigest: null,
+      });
+      expect(winnerResult).toMatchObject({ outcome: 'registered', device: { deviceId: 'device-winner' } });
+
+      // Release loser: its DELETE must not touch the active winner, its INSERT
+      // must hit 23505 device_active_machine_key, and retry must report conflict
+      // with digest(device-winner) while device-winner stays active.
+      releaseLoser();
+      const loserResult = await loserPromise;
+      const winnerDigest = await pairDeviceDigest({
+        tenantId: TENANT,
+        productId: 'product-interleave',
+        deviceId: 'device-winner',
+      });
+      expect(loserResult).toEqual({ outcome: 'conflict', currentDeviceDigest: winnerDigest });
+      const active = await winnerDir.list(TENANT);
+      expect(active.map((device) => device.deviceId)).toEqual(['device-winner']);
     } finally {
       await scope.dispose();
     }

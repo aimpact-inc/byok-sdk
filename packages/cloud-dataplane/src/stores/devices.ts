@@ -223,36 +223,65 @@ export async function registerDeviceOnClient(
   // supersession this exists to perform.
   if (input.machineId !== undefined) {
     // T48: serialize machine supersession without transaction advisory locks.
-    // Lock any existing active row for `(tenant, product, machine)` with
-    // `FOR UPDATE`; if a concurrent supersession deleted the row we waited on
-    // and inserted its replacement, a second `SELECT ... FOR UPDATE` observes
-    // the newly committed row. Two first-registrations that both see 0 rows
-    // race on `device_active_machine_key` (`23505`) and the loser retries.
-    const selectCurrentSql =
+    // Under READ COMMITTED, EvalPlanQual drops a row we waited on if a
+    // concurrent supersession deleted it before our lock succeeded. Loop
+    // `SELECT ... FOR UPDATE` and break on 0 rows only when a fresh non-locking
+    // snapshot also sees no active row, then restrict `DELETE` so it never
+    // deletes an active row we did not lock as `currentId` — forcing any
+    // concurrent first-registration to collide on `device_active_machine_key`
+    // (`23505`) and retry cleanly.
+    const selectCurrentForUpdateSql =
       'SELECT device_id FROM device WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3 AND NOT revoked FOR UPDATE';
-    let current = await client.query<{ device_id: string }>(selectCurrentSql, [
-      tenant,
-      input.productId,
-      input.machineId,
-    ]);
-    if (current.rows.length === 0) {
-      current = await client.query<{ device_id: string }>(selectCurrentSql, [
+    const selectCurrentExistsSql =
+      'SELECT device_id FROM device WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3 AND NOT revoked LIMIT 1';
+    let currentId: string | undefined;
+    let settled = false;
+    for (let lockAttempt = 0; lockAttempt < MAX_MACHINE_CONFLICT_RETRIES; lockAttempt += 1) {
+      const locked = await client.query<{ device_id: string }>(selectCurrentForUpdateSql, [
         tenant,
         input.productId,
         input.machineId,
       ]);
+      if (locked.rows.length > 0) {
+        currentId = locked.rows[0]!.device_id;
+        settled = true;
+        break;
+      }
+      const observed = await client.query<{ device_id: string }>(selectCurrentExistsSql, [
+        tenant,
+        input.productId,
+        input.machineId,
+      ]);
+      if (observed.rows.length === 0) {
+        currentId = undefined;
+        settled = true;
+        break;
+      }
     }
-    const currentId = current.rows[0]?.device_id;
+    if (!settled) {
+      throw new Error('Concurrent machine registration contention exceeded retry budget.');
+    }
     const currentDeviceDigest = currentId === undefined
       ? null
       : await deviceFenceDigest({ tenantId: tenant, productId: input.productId, deviceId: currentId });
     if (currentDeviceDigest !== input.expectedDeviceDigest) return { outcome: 'conflict', currentDeviceDigest };
-    const superseded = await client.query<{ device_id: string }>(
-      `DELETE FROM device
-        WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3 AND device_id <> $4
-      RETURNING device_id`,
-      [tenant, input.productId, input.machineId, input.deviceId],
-    );
+    const superseded = currentId === undefined
+      ? await client.query<{ device_id: string }>(
+          `DELETE FROM device
+            WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3
+              AND revoked
+              AND device_id <> $4
+          RETURNING device_id`,
+          [tenant, input.productId, input.machineId, input.deviceId],
+        )
+      : await client.query<{ device_id: string }>(
+          `DELETE FROM device
+            WHERE tenant_id = $1 AND product_id = $2 AND machine_id = $3
+              AND (device_id = $5 OR revoked)
+              AND device_id <> $4
+          RETURNING device_id`,
+          [tenant, input.productId, input.machineId, input.deviceId, currentId],
+        );
     const supersededIds = superseded.rows.map((row) => row.device_id);
     await runDeletes(client, DEVICE_STATE_DELETES, tenant, supersededIds);
     await runDeletes(client, E2EE_MEMBER_STATE_DELETES, tenant, supersededIds);

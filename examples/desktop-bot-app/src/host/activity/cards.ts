@@ -339,7 +339,7 @@ export class LiveTimelineFold {
     if (ev.type === 'tool_use' && typeof ev.tool === 'string') {
       this.#hasActivity = true;
       const toolCallId = typeof ev.toolCallId === 'string' ? ev.toolCallId : undefined;
-      const inputSpill = 'inputSpill' in ev && ev.inputSpill !== undefined ? (ev.inputSpill as AgentEventSpill) : undefined;
+      const inputSpill = 'spill' in ev && ev.spill !== undefined ? (ev.spill as AgentEventSpill) : undefined;
       const item: ToolTimelineItem = {
         kind: 'tool',
         tool: ev.tool,
@@ -357,7 +357,7 @@ export class LiveTimelineFold {
     if (ev.type === 'tool_result' && typeof ev.tool === 'string') {
       this.#hasActivity = true;
       const toolCallId = typeof ev.toolCallId === 'string' ? ev.toolCallId : undefined;
-      const outputSpill = 'outputSpill' in ev && ev.outputSpill !== undefined ? (ev.outputSpill as AgentEventSpill) : undefined;
+      const outputSpill = 'spill' in ev && ev.spill !== undefined ? (ev.spill as AgentEventSpill) : undefined;
       const state: ToolTimelineState =
         ev.isError === true ? 'output-error' : ev.isError === false ? 'output-available' : 'output-unknown';
       const existingIndex = toolCallId === undefined ? undefined : this.#openToolsByCallId.get(toolCallId);

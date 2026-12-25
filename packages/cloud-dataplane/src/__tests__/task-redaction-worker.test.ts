@@ -91,7 +91,7 @@ describe.skipIf(!RUN)(`task redaction on workerd — ${SKIP_REASON}`, () => {
         tasks: [{
           taskId: runA.taskId,
           outcome: 'redacted',
-          counts: { receiptsRedacted: 3, admissionsRedacted: 1, outboxRedacted: 2, ephemeralRowsDeleted: 1, objectsDeleted: 1 },
+          counts: { receiptsRedacted: 3, admissionsRedacted: 1, outboxRedacted: 2, ephemeralRowsDeleted: 0, objectsDeleted: 1 },
         }],
       });
 

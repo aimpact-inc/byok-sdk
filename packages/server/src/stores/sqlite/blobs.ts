@@ -170,10 +170,11 @@ export class SqliteBlobContentProxy implements BlobContentProxy {
     });
   }
 
-  writeContent(blobId: string, data: Uint8Array): Promise<BlobWriteResult> {
-    return this.registry.coordinator.run(async (db) => {
-      const parsed = decodeSqliteBlobId(blobId);
-      if (parsed === undefined) return { ok: false, reason: 'unknown blobId' };
+  async writeContent(blobId: string, data: Uint8Array): Promise<BlobWriteResult> {
+    const parsed = decodeSqliteBlobId(blobId);
+    if (parsed === undefined) return { ok: false, reason: 'unknown blobId' };
+    const digest = await this.registry.crypto.sha256(data);
+    return this.registry.coordinator.run((db) => {
       const row = db
         .prepare('SELECT byte_size, state FROM object_manifest WHERE tenant_id = ? AND hash = ?')
         .get(parsed.tenant, parsed.hash) as { byte_size: string; state: string } | undefined;
@@ -182,10 +183,12 @@ export class SqliteBlobContentProxy implements BlobContentProxy {
       if (BigInt(data.length) !== BigInt(row.byte_size)) {
         return { ok: false, reason: `size mismatch: declared ${row.byte_size}, received ${data.length}` };
       }
-      if (await this.registry.crypto.sha256(data) !== parsed.hash) {
+      if (digest !== parsed.hash) {
         return { ok: false, reason: 'contentHash mismatch' };
       }
-      sealBlobBytes(db, parsed.tenant, parsed.hash, data);
+      if (sealBlobBytes(db, parsed.tenant, parsed.hash, data) === 0) {
+        return { ok: false, reason: 'object state changed' };
+      }
       return { ok: true };
     });
   }
@@ -231,9 +234,11 @@ function sealBlobBytes(
   tenant: TenantId,
   hash: ContentHash,
   data: Uint8Array,
-): void {
-  db.prepare("UPDATE object_manifest SET data = ? WHERE tenant_id = ? AND hash = ? AND state = 'pending'")
+): number {
+  const result = db
+    .prepare("UPDATE object_manifest SET data = ? WHERE tenant_id = ? AND hash = ? AND state = 'pending'")
     .run(data, tenant, hash);
+  return Number(result.changes);
 }
 
 function readCommittedBlob(db: DatabaseSync, tenant: TenantId, blobId: string) {

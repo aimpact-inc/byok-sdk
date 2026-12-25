@@ -922,6 +922,10 @@ export class ConversationService {
           }
         } catch {
           // Live progress is ephemeral; terminal turns fall back to persisted `HostStore.todoProgress`.
+        } finally {
+          if (this.#liveProgress.get(taskId) === tracked) {
+            this.#liveProgress.delete(taskId);
+          }
         }
       })();
     }
