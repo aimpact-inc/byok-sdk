@@ -19,7 +19,7 @@ import type { CollectExpiredInput, CollectExpiredResult } from './retention.js';
  * checked under the reservation lock, which is what makes concurrent uploads
  * unable to oversell the tenant.
  */
-import type { ContentHash } from './blob.js';
+import type { ContentHash } from './digest.js';
 import type { CoreErrorCode } from './errors.js';
 import type { TenantId } from './tenant.js';
 

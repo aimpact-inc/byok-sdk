@@ -14,7 +14,7 @@ import type { CollectExpiredInput, CollectExpiredResult } from './retention.js';
  * message because core is protocol-free: the frozen v1 shape lives in
  * `@byok-sdk/protocol`, and core must not grow an edge to it (§12.1 invariant).
  */
-import type { ContentHash } from './blob.js';
+import type { ContentHash } from './digest.js';
 import { ByokCoreError } from './errors.js';
 import type { TenantId } from './tenant.js';
 

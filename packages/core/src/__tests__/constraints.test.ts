@@ -18,8 +18,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as publicApi from '../index';
+import { CONTENT_HASH_PATTERN } from '../digest';
 import { CORE_PORT_METHODS } from '../ports-contract';
 import type { CoreStoreName } from '../stores';
+import { isCanonicalTimestamp } from '../time';
+import { WIRE_CONTENT_HASH_PATTERN, isWireCanonicalTimestamp } from '../wire-scalars';
 
 /** Source interface names are test data; the shipped method inventory is the contract. */
 const CORE_PORT_INTERFACES: Readonly<Record<CoreStoreName, string>> = {
@@ -156,6 +159,7 @@ describe('public API surface', () => {
     './principals.js',
     './errors.js',
     './time.js',
+    './digest.js',
     './mailbox.js',
     './board.js',
     './truth.js',
@@ -164,6 +168,8 @@ describe('public API surface', () => {
     './quota.js',
     './attestation.js',
     './device-assertion.js',
+    './device-assertion-replay.js',
+    './device-assertion-auth.js',
     './pairing.js',
     './capabilities.js',
     './local-skill.js',
@@ -583,11 +589,31 @@ describe('tenant mint point', () => {
     expect(offenders.map((file) => file.path)).toEqual([]);
   });
 
-  it('casts to ContentHash only inside blob.ts', () => {
+  it('casts to ContentHash only inside digest.ts', () => {
     const offenders = SHIPPED_SOURCES.filter(
-      (file) => file.path !== 'blob.ts' && /as ContentHash\b/.test(file.text),
+      (file) => file.path !== 'digest.ts' && /as ContentHash\b/.test(file.text),
     );
     expect(offenders.map((file) => file.path)).toEqual([]);
+  });
+
+  it('keeps wire scalar validators in exact parity with kernel digest and time validators', () => {
+    expect(WIRE_CONTENT_HASH_PATTERN.source).toBe(CONTENT_HASH_PATTERN.source);
+    expect(WIRE_CONTENT_HASH_PATTERN.flags).toBe(CONTENT_HASH_PATTERN.flags);
+    for (const sample of [
+      '2026-01-01T00:00:00.000Z',
+      '2024-02-29T23:59:59.999Z',
+      '2026-02-29T00:00:00.000Z',
+      '2026-02-30T00:00:00.000Z',
+      '2026-08-08T00:00:00+08:00',
+      '2026-08-08T00:00:00Z',
+      '2026-08-08T00:00:00.00Z',
+      'not-a-timestamp',
+      '',
+      null,
+      123,
+    ]) {
+      expect(isWireCanonicalTimestamp(sample), String(sample)).toBe(isCanonicalTimestamp(sample));
+    }
   });
 
   it('mints tenant ids in test fixtures only through the factory', () => {

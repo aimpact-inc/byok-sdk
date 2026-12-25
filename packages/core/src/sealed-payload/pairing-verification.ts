@@ -23,9 +23,9 @@
 import { z } from 'zod';
 
 import { canonicalizeJsonBytes } from '../attestation.js';
-import { CONTENT_HASH_PATTERN } from '../blob.js';
 import { safeParseTotal } from '../total-parse.js';
 import { hmacSha256Verify } from '../webcrypto.js';
+import { WIRE_CONTENT_HASH_PATTERN } from '../wire-scalars.js';
 import type { MemberKeyBundleV1 } from './member-bundle.js';
 import { MemberKeyBundleV1Schema } from './member-bundle.js';
 import {
@@ -138,7 +138,7 @@ export interface ClientPairingMacInput {
 
 const ChainHeadSchema = z.strictObject({
   seq: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  hash: z.string().regex(CONTENT_HASH_PATTERN),
+  hash: z.string().regex(WIRE_CONTENT_HASH_PATTERN),
 });
 
 /** The caller data of the two MAC inputs, read once into plain values. */

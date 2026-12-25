@@ -9,7 +9,8 @@
  * checking cannot notice the template changing.
  */
 import { describe, expect, it } from 'vitest';
-import { contentHash, objectKeyPrefix, tenantObjectKey } from '../blob';
+import { objectKeyPrefix, tenantObjectKey } from '../blob';
+import { contentHash } from '../digest';
 import { ByokCoreError } from '../errors';
 import { tenantId } from '../tenant';
 

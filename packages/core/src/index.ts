@@ -117,18 +117,22 @@ export type {
   TenantReadiness,
 } from './presence.js';
 
-// Content addressing + object manifest (§12.7.4, §12.7.8)
+// Content addressing (§12.7.4)
 export {
   CONTENT_HASH_PATTERN,
-  OBJECT_KEY_PREFIX_PATTERN,
   contentHash,
   isContentHash,
+} from './digest.js';
+export type { ContentHash } from './digest.js';
+
+// Object manifest (§12.7.4, §12.7.8)
+export {
+  OBJECT_KEY_PREFIX_PATTERN,
   isLegalObjectTransition,
   objectKeyPrefix,
   tenantObjectKey,
 } from './blob.js';
 export type {
-  ContentHash,
   ObjectCommitInput,
   ObjectKeyPrefix,
   ObjectListQuery,
@@ -221,7 +225,6 @@ export type {
 // domain prefix, separate error code — see `device-assertion.ts`'s own doc
 // comment for why none of it is folded into the device proof above.
 export {
-  authenticateDeviceAssertion,
   DEVICE_ASSERTION_AUDIENCE_MAX_BYTES,
   DEVICE_ASSERTION_DEFAULT_TTL_MS,
   DEVICE_ASSERTION_DOMAIN_PREFIX,
@@ -238,7 +241,6 @@ export {
 // device assertion with extra claims. The two verifiers each accept only their
 // own schema.
 export {
-  authenticateTaskAssertion,
   TASK_ASSERTION_DOMAIN_PREFIX,
   TASK_ASSERTION_SCHEMA_ID,
   TaskAssertionAgentRefSchema,
@@ -248,19 +250,27 @@ export {
   verifyTaskAssertion,
 } from './device-assertion.js';
 export type {
-  AuthenticatedDeviceAssertion,
-  AuthenticatedTaskAssertion,
   DeviceAssertionClaims,
   DeviceAssertionDeviceRow,
   DeviceAssertionEnvelopeV1,
-  DeviceAssertionExpectedBinding,
-  DeviceAssertionReplayConsumeInput,
-  DeviceAssertionReplayAuthority,
   DeviceAssertionVerifier,
   TaskAssertionAgentRef,
   TaskAssertionClaims,
   TaskAssertionEnvelopeV1,
 } from './device-assertion.js';
+export type {
+  DeviceAssertionReplayConsumeInput,
+  DeviceAssertionReplayAuthority,
+} from './device-assertion-replay.js';
+export {
+  authenticateDeviceAssertion,
+  authenticateTaskAssertion,
+} from './device-assertion-auth.js';
+export type {
+  AuthenticatedDeviceAssertion,
+  AuthenticatedTaskAssertion,
+  DeviceAssertionExpectedBinding,
+} from './device-assertion-auth.js';
 // Sealed provider provisioning (plan web-sealed-provisioning): request
 // schema, canonical AAD/claim bytes, padding, and one-shot HPKE seal/open.
 // No reusable encryption context is exported.

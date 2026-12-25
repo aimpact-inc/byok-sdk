@@ -1,51 +1,22 @@
 import type { CollectExpiredInput, CollectExpiredResult } from './retention.js';
 /**
- * Content addressing and the object manifest (§12.7.4, §12.7.8).
+ * Object manifest (§12.7.4, §12.7.8).
  *
  * This module is **metadata only**. No byte transport, no presigning, no
  * hashing: R2/S3 URL signing and digest computation are composition concerns
  * that need platform crypto, and core stays Node-free. What core owns is the
- * shape everyone must agree on — the hash format, the manifest state machine,
- * and reference counting — so that Postgres and SQLite
- * cannot disagree about when an object is safe to delete.
+ * shape everyone must agree on — the manifest state machine and reference
+ * counting — so that Postgres and SQLite cannot disagree about when an object
+ * is safe to delete.
  *
  * Object keys are tenant-scoped by construction ({@link tenantObjectKey}).
  * A global `sha256/<hex>` key space would turn object existence into a
  * cross-tenant oracle, which is why §12.7.4 forbids it even though it would
  * deduplicate better.
  */
+import type { ContentHash } from './digest.js';
 import { ByokCoreError } from './errors.js';
 import type { TenantId } from './tenant.js';
-
-/** `sha256:<64 lowercase hex>`. The only content-address form core accepts. */
-export const CONTENT_HASH_PATTERN = /^sha256:[0-9a-f]{64}$/;
-
-/** A validated content address. Branded so an unvalidated digest cannot stand in for one. */
-export type ContentHash = string & { readonly __byokContentHash: unique symbol };
-
-/**
- * The single mint point for {@link ContentHash}.
- *
- * Fail-closed on uppercase hex: accepting both cases would make the same bytes
- * addressable under two keys, which breaks per-tenant deduplication and the
- * "count each hash once" billing rule (§12.7.6).
- *
- * @throws {ByokCoreError} code `content_hash_invalid`.
- */
-export function contentHash(value: string): ContentHash {
-  if (!CONTENT_HASH_PATTERN.test(value)) {
-    throw new ByokCoreError(
-      'content_hash_invalid',
-      `Content hash must match ${CONTENT_HASH_PATTERN.source}, received ${JSON.stringify(value)}.`,
-    );
-  }
-  return value as ContentHash;
-}
-
-/** Non-throwing form of {@link contentHash}. */
-export function isContentHash(value: unknown): value is ContentHash {
-  return typeof value === 'string' && CONTENT_HASH_PATTERN.test(value);
-}
 
 /**
  * What a deployment-level key namespace may look like: slash-joined segments of

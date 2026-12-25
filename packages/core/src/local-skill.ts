@@ -4,7 +4,7 @@
  * and a Host that reads skill folders apply the same ones. Core has no `node:`
  * import and no crypto here, so a caller supplies the hash it observed.
  */
-import type { ContentHash } from './blob.js';
+import type { ContentHash } from './digest.js';
 import { ByokCoreError } from './errors.js';
 
 /** Domain of the content hash. It is part of every stored `contentHash`, so it keeps its name. */
