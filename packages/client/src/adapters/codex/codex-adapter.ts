@@ -165,6 +165,8 @@ export interface CodexAdapterOptions {
 const READER_PROJECT_ROOT_ARGS = Object.freeze(['-c', 'project_root_markers=[".byok"]']);
 const DISABLE_PLUGINS_ARGS = ['-c', 'features.plugins=false'] as const;
 const DISABLE_MEMORIES_ARGS = ['-c', 'features.memories=false'] as const;
+// A command allowed by the user's Codex rules runs outside the read-only sandbox, so read-only turns turn the shell off.
+const DISABLE_SHELL_TOOL_ARGS = ['-c', 'features.shell_tool=false'] as const;
 // Codex 0.180 fetches experiment assignments at startup, before a thread or its provider exists.
 const DISABLE_STATSIG_ARGS = ['-c', 'features.statsig_gates=false'] as const;
 const ACCOUNT_READ_ARGS = [...DISABLE_STATSIG_ARGS, ...DISABLE_PLUGINS_ARGS, ...DISABLE_MEMORIES_ARGS];
@@ -422,11 +424,13 @@ export class CodexAdapter implements RuntimeAdapter {
       // Plugin sync and memory processing can start before the first thread opens.
       ...(excludeUserMcp || excludeUserContext ? DISABLE_PLUGINS_ARGS : []),
       ...(excludeUserContext ? DISABLE_MEMORIES_ARGS : []),
+      ...(coordinator ? DISABLE_SHELL_TOOL_ARGS : []),
       // Codex 0.174.0 disables update_plan by default; enable it so turn/plan/updated reports todo progress.
       ...ENABLE_UPDATE_PLAN_ARGS,
     ];
     return Object.freeze({ cwd, agentHome: agentHome === undefined ? undefined : Object.freeze({ ...agentHome }), scratch,
-      env: Object.freeze(env), sandbox, launchArgs: Object.freeze(launchArgs), excludeUserMcp, excludeUserContext, release: () => scratch.release() });
+      env: Object.freeze(env), sandbox, launchArgs: Object.freeze(launchArgs), excludeUserMcp, excludeUserContext,
+      disableNativeWriteTools: coordinator, release: () => scratch.release() });
   }
 
   async #readSubscription(invocation: RuntimeInvocation, env: Readonly<Record<string, string>>, cwd: string | undefined,
@@ -468,6 +472,7 @@ export class CodexAdapter implements RuntimeAdapter {
     };
     if (model !== undefined && (admittedLaunch === undefined || admittedLaunch !== input.runtimeLaunch
       || admittedLaunch.cwd !== cwd || admittedLaunch.scratch !== input.scratch
+      || admittedLaunch.disableNativeWriteTools !== (input.disableNativeWriteTools === true)
       || admittedLaunch.agentHome?.canonicalHome !== agentHome?.canonicalHome || admittedLaunch.agentHome?.access !== agentHome?.access)) {
       throw authority('Codex subscription start requires its exact admitted launch');
     }
@@ -534,7 +539,9 @@ export class CodexAdapter implements RuntimeAdapter {
           // Without a cwd the answer has no project layer: what a folder says is not the user's choice.
           const user = approvalsOfUser || fixedSandbox === undefined || persona !== undefined ? await request('config/read', { includeLayers: true }) : {};
           const windowsSandbox = approvalsOfUser && sandbox !== 'inherit' ? windowsSandboxConfig(codexUserConfig(user)) : {};
-          const config = Object.keys(windowsSandbox).length === 0 ? params.config : { ...recordOf(params.config), ...windowsSandbox };
+          const readOnlyConfig = input.disableNativeWriteTools ? { 'features.shell_tool': false } : {};
+          const extraConfig = { ...windowsSandbox, ...readOnlyConfig };
+          const config = Object.keys(extraConfig).length === 0 ? params.config : { ...recordOf(params.config), ...extraConfig };
           // Each value is named, because Codex otherwise takes it from the project layer, and on a resume from the saved session.
           const scoped = {
             ...params,
@@ -601,6 +608,7 @@ interface CodexAppServerLaunch {
   readonly launchArgs: readonly string[];
   readonly excludeUserMcp: boolean;
   readonly excludeUserContext: boolean;
+  readonly disableNativeWriteTools: boolean;
   release(): Promise<void>;
 }
 

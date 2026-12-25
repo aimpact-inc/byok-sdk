@@ -6042,8 +6042,14 @@ one. In an Agent home Codex always starts with the home marked as untrusted
 the home's `AGENTS.md` from the SDK as developer instructions. With
 `DaemonConfig.runWithoutAsking` on, a session uses `approvalPolicy: never` and
 `danger-full-access`. Shared folders keep `workspace-write` on those folders, and
-a read-only turn keeps `approvalPolicy: never` with `read-only`, in both
-positions. `DaemonConfig.codexSandbox` selects `read-only` or
+a read-only turn keeps `approvalPolicy: never` with `read-only` and disables
+the Codex shell tool (`features.shell_tool=false`) on both fresh starts and
+resumes, in both positions. Commands allowed by the user's own Codex rules
+would otherwise run outside the sandbox and write; the `read-only` sandbox
+remains for Codex's other tools. Because Codex reads files through its shell,
+a read-only turn cannot read local files natively (Bot memory remains
+accessible through the memory MCP server and injected resident `MEMORY.md`).
+`DaemonConfig.codexSandbox` selects `read-only` or
 `workspace-write`, or `inherit` to add no sandbox.
 With native opt-in the session launches with
 `-c features.default_mode_request_user_input=true`, so Codex 0.107.0 or later

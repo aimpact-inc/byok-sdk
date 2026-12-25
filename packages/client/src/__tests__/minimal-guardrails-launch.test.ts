@@ -241,7 +241,7 @@ describe('Codex sandbox', () => {
     await drainTurn(session);
     const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { method?: string; params: Record<string, unknown> });
     return {
-      argv: argv[0]!.filter((arg) => /^(?:sandbox_mode|projects)=/u.test(arg)).map((arg) => arg.replaceAll(JSON.stringify(process.platform === 'win32' ? workspaceDir.toLowerCase() : workspaceDir), '<home>')),
+      argv: argv[0]!.filter((arg) => /^(?:sandbox_mode|projects|features\.shell_tool)=/u.test(arg)).map((arg) => arg.replaceAll(JSON.stringify(process.platform === 'win32' ? workspaceDir.toLowerCase() : workspaceDir), '<home>')),
       open: Object.fromEntries(Object.entries(frames.find((frame) => frame.method === (resume ? 'thread/resume' : 'thread/start'))!.params)
         .filter(([key]) => ['sandbox', 'approvalPolicy', 'approvalsReviewer', 'config', 'developerInstructions'].includes(key))),
     };
@@ -262,9 +262,14 @@ describe('Codex sandbox', () => {
     ['the shared folders in both positions', { turn: { withoutAsking: true, resourceFolders: [os.tmpdir()] } },
       { argv: ['sandbox_mode="workspace-write"'], open: { sandbox: 'workspace-write', approvalPolicy: 'never' } }],
     ['reads only for a read-only turn', { turn: { disableNativeWriteTools: true } },
-      { argv: ['sandbox_mode="read-only"'], open: { sandbox: 'read-only', approvalPolicy: 'never',
-        // Such a turn has only the servers of the task, and no app or plugin of the user.
-        config: { 'features.apps': false, 'features.plugins': false, mcp_servers: {} } } }],
+      { argv: ['sandbox_mode="read-only"', 'features.shell_tool=false'], open: { sandbox: 'read-only', approvalPolicy: 'never',
+        // Such a turn turns the shell off, has only the servers of the task, and has no app or plugin of the user.
+        config: { 'features.apps': false, 'features.plugins': false, 'features.shell_tool': false, mcp_servers: {} } } }],
+    ['reads only and no shell on a read-only resume even when user config and withoutAsking allow more',
+      { resume: true, user: { sandbox_mode: 'danger-full-access', features: { shell_tool: true } },
+        turn: { disableNativeWriteTools: true, withoutAsking: true } },
+      { argv: ['sandbox_mode="read-only"', 'features.shell_tool=false'], open: { sandbox: 'read-only', approvalPolicy: 'never',
+        config: { 'features.apps': false, 'features.plugins': false, 'features.shell_tool': false, mcp_servers: {} } } }],
   ])('gives Codex %s', async (_name, options, expected) => {
     expect(await launch(options)).toEqual(expected);
   });

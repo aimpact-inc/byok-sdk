@@ -10,7 +10,7 @@ import { CodexAdapter, codexProbeTimeouts } from '../adapters/codex/codex-adapte
 import { observeAdmissionDetection } from '../runtime-detection';
 import { createCodexAgentHome } from '../adapters/codex/agent-user-context';
 import * as ownedRuntimeHome from '../adapters/owned-runtime-home';
-import type { Session, MessageDraftDelta } from '../types';
+import { sealRuntimeOperationManifest, type Session, type MessageDraftDelta } from '../types';
 import { RuntimeDisposalFailure } from '../platform/disposal-failure';
 import {
   RuntimeExecutionFailure,
@@ -721,12 +721,15 @@ describe('Codex persistent app-server adapter', () => {
     expect(frames.find((f) => f.method === 'thread/start').params.model).toBe('wanted');
   });
 
-  it('launches a Codex main offer read-only and excludes inherited MCP servers', async () => {
+  it.each(['fresh', 'resume'] as const)('launches a Codex main offer read-only with shell disabled and excludes inherited MCP servers (%s)', async mode => {
     const resources = await ctx({
       FAKE_CODEX_ACCOUNT_TYPE: 'chatgpt',
-      FAKE_CODEX_USER_CONFIG: JSON.stringify({ mcp_servers: { user_tool: { command: '/fixture/server' } } }),
+      FAKE_CODEX_USER_CONFIG: JSON.stringify({
+        features: { shell_tool: true },
+        mcp_servers: { user_tool: { command: '/fixture/server' } },
+      }),
     });
-    const receipt = path.join(resources.workspaceDir, 'coordinator-rpc.jsonl');
+    const receipt = path.join(resources.workspaceDir, `coordinator-rpc-${mode}.jsonl`);
     resources.env.FAKE_CODEX_RPC_RECEIPT = receipt;
     resources.agentHome = resources.workspaceDir;
     resources.disableNativeWriteTools = true;
@@ -736,15 +739,63 @@ describe('Codex persistent app-server adapter', () => {
       return spawn(command, args, options);
     }) as typeof spawn });
     expect(runtime.descriptor.coordinator).toBe('tools-off');
-    await turn(await open(runtime, { ...task, target: SUBSCRIPTION_TARGET }, resources));
-    expect(launches.map(args => args.filter(arg => arg.startsWith('sandbox_mode='))))
-      .toEqual([['sandbox_mode="read-only"'], ['sandbox_mode="read-only"']]);
+    await turn(await open(runtime, {
+      ...task,
+      target: SUBSCRIPTION_TARGET,
+      ...(mode === 'resume' ? { sessionRef: 'fake-thread-1' } : {}),
+    }, resources));
+    expect(launches.map(args => args.filter(arg => arg.startsWith('sandbox_mode=') || arg.startsWith('features.shell_tool='))))
+      .toEqual([['sandbox_mode="read-only"', 'features.shell_tool=false'], ['sandbox_mode="read-only"', 'features.shell_tool=false']]);
     const frames = (await fs.readFile(receipt, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
-    expect(frames.find(frame => frame.method === 'thread/start')?.params).toMatchObject({
+    expect(frames.find(frame => frame.method === (mode === 'resume' ? 'thread/resume' : 'thread/start'))?.params).toMatchObject({
       sandbox: 'read-only',
       approvalPolicy: 'never',
-      config: { mcp_servers: { user_tool: { enabled: false } } },
+      config: { 'features.shell_tool': false, mcp_servers: { user_tool: { enabled: false } } },
     });
+  });
+
+  it('refuses a subscription start whose read-only flag changed after resolveRuntimeLaunch', async () => {
+    const resources = await ctx({ FAKE_CODEX_ACCOUNT_TYPE: 'chatgpt' });
+    resources.agentHome = resources.workspaceDir;
+    const runtime = adapter();
+    const prepared = await runtime.prepare({
+      descriptor: runtime.descriptor,
+      offer: { ...task, target: SUBSCRIPTION_TARGET },
+      requiredToolsetIds: [],
+    });
+    expect(prepared.kind).toBe('prepared');
+    if (prepared.kind !== 'prepared') return;
+    const scratch = await testExecutionScratch();
+    const admitted = await prepared.operation.resolveRuntimeLaunch!({
+      kind: 'instruction',
+      cwd: resources.workspaceDir,
+      env: resources.env,
+      scratch,
+      agentHome: { canonicalHome: resources.workspaceDir, access: 'writer' },
+    });
+    const manifest = sealRuntimeOperationManifest({
+      taskId: 'codex-readonly-mismatch',
+      runtimeId: 'codex',
+      descriptor: runtime.descriptor,
+      selection: SUBSCRIPTION_TARGET.selection,
+      requiredToolsetIds: [],
+      requiredSkillIds: [],
+      forwardedEnvironmentNames: [],
+      cwd: resources.workspaceDir,
+      agentRef: { agentId: 'agent-1', profileRevision: '1' },
+      lease: { leaseId: 'lease-1', canonicalHome: resources.workspaceDir },
+      workspace: { workspaceDir: resources.workspaceDir },
+    });
+    await expect(prepared.operation.start({
+      kind: 'instruction',
+      instruction: 'coordinate',
+      manifest,
+      env: resources.env,
+      scratch,
+      runtimeLaunch: admitted,
+      disableNativeWriteTools: true,
+    })).rejects.toMatchObject({ phase: 'start', retry: 'non-retryable', message: 'Codex subscription start requires its exact admitted launch' });
+    await admitted.release();
   });
 
   it.each(['chatgpt', 'apiKey'])('disables plugins, memories and API-key model discovery only in the inherit subscription probe (%s)', async accountType => {
