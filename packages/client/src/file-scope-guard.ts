@@ -1,9 +1,6 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
-import {
-  win32FileScopePath,
-  type ToolFileAccess,
-} from './tool-authorization.js';
+import type { ToolFileAccess } from './tool-authorization.js';
 import type {
   FileScopeAudit,
   FileScopeAttempt,
@@ -20,6 +17,7 @@ import {
   nodeFileScopeIo,
   resolveFileScopeGrant,
   verifyRegularFileNoFollow,
+  win32FileScopePath,
   type FileScopeIo,
   type FileScopeOpenFile,
   type FileScopeStat,

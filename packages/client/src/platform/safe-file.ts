@@ -142,10 +142,22 @@ export const nodeFileScopeIo: FileScopeIo = Object.freeze({
   },
 });
 
-const WIN32_RESERVED_NAME = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/iu;
+// Win32 device names, including the superscript-digit COM/LPT variants Win32
+// also maps, with or without an extension.
+const WIN32_RESERVED_NAME = /^(?:CON|PRN|AUX|NUL|COM[0-9\u00b9\u00b2\u00b3]|LPT[0-9\u00b9\u00b2\u00b3]|CONIN\$|CONOUT\$)(?: *\..*)?$/iu;
 
-/** Normalized absolute win32 drive path, or `undefined` if UNC/relative-drive/reserved/ADS/trailing-dot-or-space. */
-export function normalizeWin32DrivePath(value: string, cwd?: string): string | undefined {
+/**
+ * The pure win32 path syntax of a file scope (#1423, steps 1-3), shared by
+ * root grant resolution and target checks. `/` becomes `\`; a path that starts
+ * with `\` (`\\?\`, `\\.\`, UNC, root-relative) or is drive-relative (`C:foo`)
+ * is refused; the rest resolves against `cwd` with `path.win32` and must be
+ * `X:\…`. Each segment is then refused when it holds `:` (an alternate data
+ * stream), ends in `.` or a space, or is a reserved device name: Node creates
+ * those names literally while Win32 programs read them as a device or strip the
+ * trailing characters, and a stream "create" writes into an existing file.
+ * Returns the resolved path, or undefined when the syntax is refused.
+ */
+export function win32FileScopePath(value: string, cwd?: string): string | undefined {
   const raw = value.replaceAll('/', '\\');
   if (raw.startsWith('\\') || /^[A-Za-z]:(?!\\)/u.test(raw)) return undefined;
   if (cwd === undefined && !/^[A-Za-z]:\\/u.test(raw)) return undefined;
@@ -169,7 +181,7 @@ function assertPathSyntax(value: unknown, code: SafeFileGuardCode, platform: Nod
   if (typeof value !== 'string' || value.length === 0 || value.length > 4_096 || /[\u0000\r\n]/u.test(value)) throw refuse();
   if (value.split(/[\\/]/u).some((segment) => segment === '.' || segment === '..')) throw refuse();
   if (platform === 'win32') {
-    const resolved = normalizeWin32DrivePath(value);
+    const resolved = win32FileScopePath(value);
     if (resolved === undefined) throw refuse();
     return resolved;
   }

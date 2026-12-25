@@ -25,11 +25,11 @@ function fields(properties, required = [], prefix = '') {
 }
 
 export function declaredCodes() {
-  const union = read('packages/client/src/daemon/config-schema/validate.ts').match(/export type DaemonConfigIssueCode\s*=([\s\S]*?);/);
+  const union = read('packages/client/src/runtime-contract/runtime-config.ts').match(/export type DaemonConfigIssueCode\s*=([\s\S]*?);/);
   const halts = read('packages/client/src/daemon/daemon-lifecycle.ts').match(/export const DAEMON_HALT_REASONS\s*=\s*\[([\s\S]*?)\] as const/);
   if (!union || !halts) throw new Error('Setup error declarations changed shape; update coverage extraction.');
   const literals = (text) => [...text.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
-  const classes = ['packages/client/src/daemon/daemon-errors.ts', 'packages/client/src/daemon-config-invalid-error.ts', 'packages/client/src/daemon/host-layout.ts']
+  const classes = ['packages/client/src/daemon/daemon-errors.ts', 'packages/client/src/runtime-contract/runtime-config.ts', 'packages/client/src/daemon/host-layout.ts']
     .flatMap((file) => [...read(file).matchAll(/readonly code\s*=\s*'([^']+)'/g)].map((m) => m[1]));
   if (!classes.length) throw new Error('No coded startup errors found');
   return [...new Set([...literals(union[1]), ...literals(halts[1]), ...classes])].sort();

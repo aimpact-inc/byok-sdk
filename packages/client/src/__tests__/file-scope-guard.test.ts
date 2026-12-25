@@ -163,6 +163,16 @@ describe('file-scope guard root resolution (#1061 slice 2)', () => {
       fileScope: { mode: 'home' }, attempt: { homeAccess: 'writer' }, home: { path: home, identity }, platform: 'freebsd',
     }))).toMatchObject({ code: 'file_scope_unsupported', reason: 'unsupported_platform' });
   });
+
+  it.each(['C:\\ws\\COM\u00b9', 'C:\\ws\\CONIN$', 'C:\\ws\\NUL .txt', 'C:\\ws\\COM0'])(
+    'refuses Win32 reserved device root %s through the shared win32 validator',
+    async (reservedRoot) => {
+      const identity = Object.freeze({ dev: 1n, ino: 1n });
+      expect(await guardReason(() => resolveFileScopeGrant({
+        fileScope: { mode: 'home' }, attempt: { homeAccess: 'writer' }, home: { path: reservedRoot, identity }, platform: 'win32',
+      }))).toMatchObject({ code: 'file_scope_unavailable', reason: 'path_syntax', rootId: 'home' });
+    },
+  );
 });
 
 describe('file-scope guard target checks (#1061 slice 2)', () => {
