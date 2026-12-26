@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.device-to-wire",
+  "kind": "depends-on",
+  "source": "module.sdk.device",
+  "target": "module.sdk.wire",
+  "synchrony": "synchronous",
+  "intent": "Speak the wire protocol and sign device/task proofs."
+}

@@ -19,7 +19,7 @@ import type { SecretStore } from '@byok-sdk/platform';
 import type { BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
 import type { AgentMessageInput, BotCollaboration } from '@byok-sdk/bot-collaboration/node';
 import type { CardStart } from '@byok-sdk/bot-collaboration';
-import type { Card, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/rules';
+import type { Card, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
 import type { ByokServer } from '@byok-sdk/host/node';
 import type { DueWake } from '@byok-sdk/store';
 import type { Json } from '@byok-sdk/host';

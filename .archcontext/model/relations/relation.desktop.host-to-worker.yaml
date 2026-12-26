@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.desktop.host-to-worker",
+  "kind": "depends-on",
+  "source": "component.desktop.host",
+  "target": "module.sdk.worker",
+  "synchrony": "synchronous",
+  "intent": "Detect and launch concrete agent runtime adapters."
+}

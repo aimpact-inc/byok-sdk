@@ -14,17 +14,7 @@
     "summary": "@byok-sdk/client: DaemonConfig.runWithoutAsking (a boolean, or a function in an embedded Host), the withoutAsking and readOnlyFolders inputs and the onlyWithoutAsking descriptor field of a runtime adapter, DaemonStatus.runWithoutAsking, the granted field of a tool authorization verdict, and the matching fields of the effective configuration.",
     "migration": "docs/releases/next/3557-run-without-asking.md#agents-follow-the-users-own-rules-by-default-3557",
     "items": [
-      "config:runWithoutAsking",
-      "export:@byok-sdk/client#DaemonEffectiveConfig",
-      "export:@byok-sdk/client#DaemonEffectiveRuntime",
-      "export:@byok-sdk/client#DaemonStatus",
-      "export:@byok-sdk/client#PreparedRuntimeOperation",
-      "export:@byok-sdk/client#RuntimeAdapterDescriptor",
-      "export:@byok-sdk/client#RuntimeOperationStartInput",
-      "export:@byok-sdk/client#ToolAuthorizationVerdict",
-      "export:@byok-sdk/client/adapters#PreparedRuntimeOperation",
-      "export:@byok-sdk/client/adapters#RuntimeAdapterDescriptor",
-      "export:@byok-sdk/client/adapters#RuntimeOperationStartInput"
+      "config:runWithoutAsking"
     ]
   },
   {

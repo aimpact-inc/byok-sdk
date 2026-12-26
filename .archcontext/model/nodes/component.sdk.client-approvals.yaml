@@ -4,14 +4,14 @@
   "kind": "component",
   "name": "Approvals and tool authorization",
   "status": "active",
-  "parent": "module.sdk.client",
+  "parent": "module.sdk.device",
   "layer": "device",
   "summary": "The single pending-approval registry and the local auto-mode tool authorization gate and its IPC bridge.",
   "source": {
     "include": [
-      "packages/client/src/daemon/approvals.ts",
-      "packages/client/src/tool-authorization.ts",
-      "packages/client/src/tool-authorization-ipc.ts"
+      "packages/device/src/daemon/approvals.ts",
+      "packages/runtime/src/tool-authorization.ts",
+      "packages/runtime/src/runtime-contract/tool-authorization-ipc.ts"
     ]
   }
 }

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.device-to-kernel",
+  "kind": "depends-on",
+  "source": "module.sdk.device",
+  "target": "module.sdk.kernel",
+  "synchrony": "synchronous",
+  "intent": "Use kernel state-machine rules and branded identifiers in the daemon."
+}

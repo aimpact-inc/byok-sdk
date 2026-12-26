@@ -23,7 +23,6 @@ export {
   stableAgentHomeOwnerId,
 } from './agent-home.js';
 export type { AgentHomeLeaseBlock, AgentHomeLeaseMarkerName } from './agent-home.js';
-export { serveAgentMemoryDescriptorOverStdio, serveGrantedAgentMemoryMcpOverStdio } from './agent-memory/mcp-server.js';
 export { configurationPendingError, withConfigurationLock } from './custody.js';
 export { versionPolicyConfigIssues } from './daemon-config-version-policy.js';
 export { AgentEgressController } from './daemon/agent-egress-controller.js';

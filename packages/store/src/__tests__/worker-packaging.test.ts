@@ -2,11 +2,12 @@
  * The Worker packaging probe: `wrangler deploy --dry-run` over the
  * `worker-smoke/` fixture, with the emitted bundle inspected.
  *
- * This is the one test that exercises the deployment story the runtime
- * subpath exists for: a host bundler (wrangler/esbuild) resolving
- * `@byok-sdk/cloud-dataplane/runtime` and bundling it together with `pg`
- * against `nodejs_compat`. A dry run needs no Cloudflare credentials and no
- * database — it is a pure build — so it runs ungated, like any unit test.
+ * This is the one test that exercises the deployment story the Workers-portable
+ * entries exist for: a host bundler (wrangler/esbuild) resolving
+ * `@byok-sdk/store/postgres`, `@byok-sdk/host`, and `@byok-sdk/bot-collaboration`
+ * (root) together with `pg` against `nodejs_compat`. A dry run needs no
+ * Cloudflare credentials and no database — it is a pure build — so it runs
+ * ungated, like any unit test.
  *
  * What the bundle must NOT contain: the Node-only half of this package. The
  * migration runner and the cleanup composition must be unreachable from the
@@ -37,7 +38,7 @@ const DIST_RUNTIME = path.join(PACKAGE_DIR, 'dist', 'runtime.js');
 
 if (!existsSync(DIST_RUNTIME)) {
   throw new Error(
-    `build this package before running its tests: ${DIST_RUNTIME} is missing (the fixture imports @byok-sdk/cloud-dataplane/runtime, which resolves to dist/)`,
+    `build this package before running its tests: ${DIST_RUNTIME} is missing (the fixture imports @byok-sdk/store/postgres, which resolves to dist/)`,
   );
 }
 
@@ -72,11 +73,15 @@ describe('the worker-smoke fixture bundles on wrangler', () => {
   it('reaches no node builtin that workerd does not implement', () => {
     expect(bundle).not.toContain('node:fs');
     expect(bundle).not.toContain('fs/promises');
+    expect(bundle).not.toContain('node:sqlite');
+    expect(bundle).not.toContain('node:child_process');
+    expect(bundle).not.toContain('node:async_hooks');
   });
 
-  it('leaves the migration runner out of the runtime bundle', () => {
+  it('leaves the migration runner and Node-only host/sqlite halves out of the runtime bundle', () => {
     expect(bundle).not.toContain('byok_schema_migration');
     expect(bundle).not.toContain('readMigrationFiles');
+    expect(bundle).not.toContain('listenLoopback');
   });
 
   it('leaves the cleanup composition out of the runtime bundle', () => {
@@ -84,15 +89,17 @@ describe('the worker-smoke fixture bundles on wrangler', () => {
     expect(bundle).not.toContain('cleanup_dead_letter_not_found');
   });
 
-  it('does keep the runtime entry itself in the bundle', () => {
-    // A bundle that lost the dataplane entirely would vacuously pass every
-    // "must not contain" above, so the positive control lives here too. The
-    // names are the ones the fixture actually exercises — wrangler's dry-run
-    // bundle is unminified and tree-shaken, so unused exports (the rest of
-    // the runtime surface) are legitimately absent.
+  it('keeps @byok-sdk/store/postgres, @byok-sdk/host, and @byok-sdk/bot-collaboration root in the bundle', () => {
+    // A bundle that lost any of the three portable packages would vacuously
+    // pass every "must not contain" above, so positive controls live here for
+    // all three. Wrangler's dry-run bundle is unminified and tree-shaken, so
+    // exercised exports stay visible.
     expect(bundle).toContain('createByokPool');
     expect(bundle).toContain('createPostgresCoreStores');
     expect(bundle).toContain('PostgresPairingCodeStore');
     expect(bundle).toContain('PostgresTruthCommitter');
+    expect(bundle).toContain('createByokCloud');
+    expect(bundle).toContain('BotRowStore');
+    expect(bundle).toContain('teamSnapshot');
   });
 });

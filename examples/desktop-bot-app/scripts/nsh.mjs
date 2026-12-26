@@ -116,9 +116,26 @@ export const FORBIDDEN_BUNDLE_PACKAGES = [
   'react-dom',
   'hono',
   'electron',
-  '@byok-sdk/client',
-  '@byok-sdk/server',
-  '@byok-sdk/cloud',
+  '@byok-sdk/device',
+  '@byok-sdk/worker',
+  '@byok-sdk/cli',
+  '@byok-sdk/host',
+  '@byok-sdk/store',
+  '@byok-sdk/platform',
+  '@byok-sdk/runtime',
+];
+/**
+ * The single QuickJS-portable subpath under a forbidden Node-side package:
+ * `@byok-sdk/runtime/provider-profile` (zero `node:*`, zero `@types/node`).
+ */
+export const ALLOWED_BUNDLE_SPECIFIERS = new Set([
+  '@byok-sdk/runtime/provider-profile',
+]);
+const ALLOWED_BUNDLE_SOURCE_PATTERNS = [
+  /\/(?:node_modules\/@byok-sdk\/runtime|packages\/runtime)\/dist\/provider-profile-(?:entry|error)\.js$/,
+  // Neutral-only shared chunk emitted by packages/runtime's neutral tsup entry (Node entry uses splitting: false).
+  /\/(?:node_modules\/@byok-sdk\/runtime|packages\/runtime)\/dist\/chunk-[A-Za-z0-9_-]+\.js$/,
+  /\/packages\/runtime\/src\/(?:provider-profile-entry|pi-api|pi-model-config|provider-profile|provider-profile-error|url)\.ts$/,
 ];
 const WORKSPACE_SCOPE = '@byok-sdk/';
 const NODE_BUILTINS = new Set(builtinModules);
@@ -899,6 +916,9 @@ export function verifyBundleSources(map, { sourceBase = dirname(DEFAULT_BUILT_BU
     const resolved = resolvedPath.replaceAll('\\', '/');
     const repoRelative = relative(repoRoot, resolvedPath).replaceAll('\\', '/');
     const candidate = `/${repoRelative.startsWith('..') ? resolved : repoRelative}`;
+    if (ALLOWED_BUNDLE_SOURCE_PATTERNS.some((pattern) => pattern.test(candidate))) {
+      continue;
+    }
     const root = roots.find((r) => candidate.includes(`/${r}`));
     assert.ok(root === undefined, `Forbidden module source in TSX bundle: ${entry} (under ${root})`);
   }
@@ -907,6 +927,9 @@ export function verifyBundleSources(map, { sourceBase = dirname(DEFAULT_BUILT_BU
 function forbiddenSpecifier(specifier) {
   if (specifier.startsWith('node:') || NODE_BUILTINS.has(specifier) || NODE_BUILTINS.has(specifier.split('/')[0])) {
     return 'Node builtin';
+  }
+  if (ALLOWED_BUNDLE_SPECIFIERS.has(specifier)) {
+    return undefined;
   }
   return FORBIDDEN_BUNDLE_PACKAGES.find((name) => specifier === name || specifier.startsWith(`${name}/`));
 }

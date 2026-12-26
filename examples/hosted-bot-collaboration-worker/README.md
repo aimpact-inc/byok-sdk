@@ -13,7 +13,7 @@ invocation is done:
 - two new pools over the Hyperdrive binding `BYOK_PG`: the SDK pool from `createByokPool` (its int8 parser, `max: 3`),
   and the H store's own `pg.Pool` (`max: 2`), as the H README asks. Together they stay below the connections that one
   Worker invocation may hold open at once;
-- `createPostgresCoreStores` and `createPostgresCloudStores` from `@byok-sdk/cloud-dataplane/runtime`, and
+- `createPostgresCoreStores` and `createPostgresCloudStores` from `@byok-sdk/store/postgres`, and
   `createByokCloud` with H's message consumer and a new in-process mailbox wake with a 1 s fallback;
 - `HostedCollaborationStore` and one `HostedPasses`, which runs the routine scheduler (`start()` and `run()`), the reconciler,
   the composed sync of each changed scope (reply checker, device observer, `store.sync`), the due scheduler and the
@@ -88,7 +88,7 @@ preserve existing entitlements; new tenants get the example limits (1 GB total, 
 
 | Name | Kind | Meaning |
 | --- | --- | --- |
-| `BYOK_PG` | Hyperdrive binding | the database of the SDK, H and `host_scope` schemas; see [Hyperdrive query caching](../../packages/cloud-dataplane/README.md#hyperdrive-query-caching) |
+| `BYOK_PG` | Hyperdrive binding | the database of the SDK, H and `host_scope` schemas; see [Hyperdrive query caching](../../packages/store/README.md#hyperdrive-query-caching) |
 | `HOST_CLOCK` | Durable Object binding | the namespace of `HostClock` (SQLite-backed class, migration `v1`) |
 | `H_SCHEMA`, `HOST_SCHEMA` | var | the H store's schema; the schema of `host_scope` |
 | `BYOK_TOKEN_SECRET` | secret | lowercase hex HMAC key of the SDK token signer |
@@ -305,7 +305,7 @@ Ctrl-C/SIGTERM. Discard the device root after a binding failure: its persisted a
 
 This comparison uses SDK-internal `DeviceMemberRecords` and the credential provider through source imports from the
 pinned checkout. It reads only the public SQLite member state (`member.db`), never the private `member-keys` entry or pairing-secret entry. The
-public `@byok-sdk/core/sealed-payload` parser and fingerprint function are resolved through the installed client's
+public `@byok-sdk/wire/sealed-payload` parser and fingerprint function are resolved through the installed device package's
 dependency. Missing modules or an incompatible/missing local record fail with a fixed comparison diagnostic. This is
 an example overlay pinned to the checkout above; no SDK export or wire shape changes. The remote W1 driver follows
 this same comparison gate.
@@ -405,7 +405,7 @@ Proposed text for lane K8 or the coordinator to apply. The status stays OPEN:
   by reading it: every statement runs in `inSchema` (`BEGIN`, `SET LOCAL search_path`, `COMMIT`), `migrate()` uses
   `pg_advisory_xact_lock`, and there is no `LISTEN`, session `SET`, named prepared statement or temp table.
 - R2: the SDK object path is the S3 API (`R2CloudBlobStore`, presigned URLs that the device uploads to). Miniflare's R2
-  is a binding with no S3 endpoint, so the tests use the compose S3 endpoint, as `packages/cloud-dataplane/worker-smoke/`
+  is a binding with no S3 endpoint, so the tests use the compose S3 endpoint, as `packages/store/worker-smoke/`
   does. No scenario here stores an object.
 - A failing scope or routine waits out H's backoff (`scope.retry_at`, `routine.retry_at`), which every invocation reads
   from Postgres. The Worker uses H's default of 60 s; `faults.test.ts` shows that the next pass does not retry a failed
@@ -416,5 +416,4 @@ Proposed text for lane K8 or the coordinator to apply. The status stays OPEN:
   occurrence key that differs from L's. Requests never reach the clock object: only the alarm and the once-a-minute
   arm-only cron do, so an alarm that is gone is replaced within a minute, with or without traffic. The next step is an
   alarm per scope: each scope's object sets its alarm to its own next due time and passes only its own rows.
-- The H bundle pulls `node:sqlite` and `node:http` through the K4 index. workerd loads them today, and H never calls
-  them.
+- The H bundle uses only Workers-portable `@byok-sdk/*` entries (`@byok-sdk/host`, `@byok-sdk/store/postgres`, `@byok-sdk/bot-collaboration`, `@byok-sdk/wire`, `@byok-sdk/kernel`) and `node:crypto` under `nodejs_compat` (zero `node:sqlite`, `node:http`, or `node:child_process`).

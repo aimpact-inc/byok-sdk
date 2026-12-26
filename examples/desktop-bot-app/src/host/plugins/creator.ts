@@ -2,7 +2,7 @@ import { promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { CardStart } from '@byok-sdk/bot-collaboration';
-import type { Card } from '@byok-sdk/bot-collaboration/rules';
+import type { Card } from '@byok-sdk/bot-collaboration/host-kit';
 import type { Json } from '@byok-sdk/host';
 import { HostMcpTaskAssertionError, verifyHostMcpTaskAssertion } from '@byok-sdk/host';
 import type { ByokServer } from '@byok-sdk/host/node';

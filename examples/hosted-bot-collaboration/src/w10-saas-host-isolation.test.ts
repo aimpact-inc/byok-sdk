@@ -36,7 +36,7 @@ import {
   createExperimentalSaasHost,
   operationDigest,
   operationKey,
-} from '@byok-sdk/host';
+} from '@byok-sdk/host/experimental/saas-host';
 import {
   type DesensitizedTenantAccount,
   type SaasHostAccountLookup,
@@ -133,7 +133,7 @@ const WRITE_CRM_MUTATE = {
 /**
  * Example-owned tenant account & credential registry.
  * Credentials stay strictly inside this Host-local fixture; only the desensitized
- * `SaasHostAccountPort` projection is handed to `@byok-sdk/cloud/experimental/saas-host`.
+ * `SaasHostAccountPort` projection is handed to `@byok-sdk/host/experimental/saas-host`.
  */
 class ExampleHostAccountStore {
   readonly #accounts = new Map<TenantId, Map<string, DesensitizedTenantAccount>>();
@@ -708,7 +708,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('enforces two-tenant strict execution, dry-run zero-dispatch, & isolation over real @byok-sdk/cloud and paired device daemons', async () => {
+  it('enforces two-tenant strict execution, dry-run zero-dispatch, & isolation over real @byok-sdk/host and paired device daemons', async () => {
     const h = await bootHarness();
     const TENANT_A = tenantId('tenant-a');
     const TENANT_B = tenantId('tenant-b');
@@ -810,7 +810,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
     if (!dispatchA.dispatched) throw new Error('expected dispatchA to succeed');
     const taskIdA = dispatchA.taskId;
 
-    // Wait until Tenant A's daemon raises task.await_approval on @byok-sdk/cloud.
+    // Wait until Tenant A's daemon raises task.await_approval on @byok-sdk/host.
     await vi.waitFor(async () => {
       const stateA = await h.host.readTaskState(TENANT_A, taskIdA);
       expect(stateA.approval?.head.state).toBe('waiting');
@@ -946,7 +946,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
       refusal: { code: 'cross_tenant_access_denied' },
     });
 
-    // Cross-tenant device targeting fails closed in both SaaS Host and raw @byok-sdk/cloud.
+    // Cross-tenant device targeting fails closed in both SaaS Host and raw @byok-sdk/host.
     expect(
       await h.host.dispatchOperation({
         tenant: TENANT_B,
@@ -1245,7 +1245,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
       },
     });
 
-    // Direct @byok-sdk/cloud bypass also refuses restrictedDevice on toolset-selection with zero attempt created.
+    // Direct @byok-sdk/host bypass also refuses restrictedDevice on toolset-selection with zero attempt created.
     await expect(
       h.cloud.submitAgentExecution(TENANT_A, {
         taskId: 'direct-cloud-missing-cap',
@@ -1689,7 +1689,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
     });
     expect((await h.cloud.listTaskAttempts(TENANT_A, { limit: 10 })).attempts).toHaveLength(1);
 
-    // Now revoke Tenant A's device on real @byok-sdk/cloud while an active task is awaiting approval.
+    // Now revoke Tenant A's device on real @byok-sdk/host while an active task is awaiting approval.
     const inflightA = await h.host.dispatchOperation({
       tenant: TENANT_A,
       actor: 'person',
@@ -1886,7 +1886,7 @@ describe('W10 Topology H multi-tenant SaaS Host isolation — real paired daemon
       credentialRef: 'secret-crm-a',
     });
 
-    // 1. Dispatch and let device complete on @byok-sdk/cloud without Host polling/updating its receipt (lost notification).
+    // 1. Dispatch and let device complete on @byok-sdk/host without Host polling/updating its receipt (lost notification).
     const dispatch1 = await h.host.dispatchOperation({
       tenant: TENANT_A,
       actor: 'person',

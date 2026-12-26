@@ -17,7 +17,7 @@ import {
   type TurnCancelResult,
   turnForIntent,
   turnIntentKey,
-} from '@byok-sdk/bot-collaboration/rules';
+} from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId, threadReview } from '@byok-sdk/bot-collaboration/rules';
 import { DEFAULT_GENUI_RUNTIME, type GenUiRuntime } from '../genui/config.ts';
 import { reportView, widgetView } from '../genui/project.ts';

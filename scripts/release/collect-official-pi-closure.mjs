@@ -5,7 +5,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-const output=fileURLToPath(new URL('../../packages/client/src/adapters/pi/official-pi-closure.json', import.meta.url));
+const output=fileURLToPath(new URL('../../packages/worker/src/adapters/pi/official-pi-closure.json', import.meta.url));
 const [evidence,version,commit]=process.argv.slice(2);
 const usage='usage: node scripts/release/collect-official-pi-closure.mjs <evidence-directory> <exact x.y.z version> <40-hex upstream commit>';
 if (!evidence) throw new Error(usage);

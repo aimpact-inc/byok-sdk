@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.cli-to-device",
+  "kind": "calls",
+  "source": "module.sdk.cli",
+  "target": "module.sdk.device",
+  "synchrony": "synchronous",
+  "intent": "Start and control the device daemon and Agent memory helpers from operator CLI commands."
+}

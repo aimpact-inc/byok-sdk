@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as sdkClient from '@byok-sdk/device';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { InMemoryDeviceCredentialBackend } from '@byok-sdk/platform/testing';
-import * as sdkServer from '@byok-sdk/server';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { PAGE_LIMITS, PAGE_MIME_TYPE } from '../../pages/limits.ts';
 import { extractPageHtmlFromShell } from '../../pages/shell.ts';

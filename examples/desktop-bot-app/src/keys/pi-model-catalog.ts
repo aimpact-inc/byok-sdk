@@ -1,7 +1,5 @@
-import type { ModelProviderAdapter } from '@byok-sdk/runtime';
-import { piApiOf } from '@byok-sdk/runtime';
-import { PI_MODEL_CATALOG } from './pi-model-catalog.generated.ts';
 import {
+  type ModelProviderAdapter,
   PI_COMPAT_KEYS_BY_API,
   PI_MODEL_APIS,
   PI_THINKING_LEVELS,
@@ -9,9 +7,11 @@ import {
   type PiModelConfig,
   PiModelConfigSchema,
   type PiThinkingLevel,
+  piApiOf,
   piCompatIssues,
   piSupportedThinkingLevels,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/provider-profile';
+import { PI_MODEL_CATALOG } from './pi-model-catalog.generated.ts';
 
 export { PI_MODEL_CATALOG_PI_AI_VERSION } from './pi-model-catalog.generated.ts';
 
@@ -51,7 +51,7 @@ export type PiCatalogLookup =
 /**
  * The `pi_model` for one entry of the pinned pi-ai catalog.
  *
- * The table is generated from the pi-ai version `@byok-sdk/client` pins
+ * The table is generated from the pi-ai version `@byok-sdk/worker` pins
  * ({@link PI_MODEL_CATALOG_PI_AI_VERSION}); nothing is read at run time. An
  * entry is either expressed exactly or refused with the field paths that
  * `PiModelConfig` cannot carry. Identity, endpoint and cost fields are not

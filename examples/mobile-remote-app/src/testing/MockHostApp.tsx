@@ -23,7 +23,7 @@ function base64ToBytes(b64: string): Uint8Array {
 /**
  * Test-only `DirectSocketFactory` bridging WebSocket frames over `nsh/test`'s `network`
  * HTTP route stubs so both headless `nsh test` and `--target ios` simulator run the REAL
- * `assertPairedOrigin` gate + REAL `@byok-sdk/core/direct-channel` E2EE handshake and framing.
+ * `assertPairedOrigin` gate + REAL `@byok-sdk/wire/direct-channel` E2EE handshake and framing.
  * Never imported by `App.tsx` (enforced by release bundle source-map check).
  */
 function createTestNetworkBridgeSocketFactory(): DirectSocketFactory {

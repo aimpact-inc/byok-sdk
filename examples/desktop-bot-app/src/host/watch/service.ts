@@ -5,7 +5,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { CardStart } from '@byok-sdk/bot-collaboration';
-import type { Card, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/rules';
+import type { Card, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/host-kit';
 import type { Json } from '@byok-sdk/host';
 import {
   analyzeWatchUpgradeImpact, checkWatchConfig, CLOUDFLARE_FREE_TIER, projectWatchUsage, WATCH_ACTIONS, WATCH_ROUTES,

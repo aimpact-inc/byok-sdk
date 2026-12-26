@@ -1,9 +1,0 @@
-{
-  "schemaVersion": "archcontext.relation/v1",
-  "id": "relation.sdk.client-to-protocol",
-  "kind": "depends-on",
-  "source": "module.sdk.client",
-  "target": "module.sdk.protocol",
-  "synchrony": "synchronous",
-  "intent": "Decode offers and encode device messages."
-}

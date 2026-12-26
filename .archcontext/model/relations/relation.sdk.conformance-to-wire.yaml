@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.conformance-to-wire",
+  "kind": "depends-on",
+  "source": "module.sdk.conformance",
+  "target": "module.sdk.wire",
+  "synchrony": "synchronous",
+  "intent": "Assert wire-level behavior and proof verification."
+}

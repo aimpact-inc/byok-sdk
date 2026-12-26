@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CollaborationState } from '@byok-sdk/bot-collaboration';
-import type { Card, Turn } from '@byok-sdk/bot-collaboration/rules';
+import type { Card, Turn } from '@byok-sdk/bot-collaboration/host-kit';
 import type { RuntimeAdapter, Session } from '@byok-sdk/runtime';
 import { hash } from '@byok-sdk/kernel';
 import type { Conversation } from '../k8/conversation.ts';

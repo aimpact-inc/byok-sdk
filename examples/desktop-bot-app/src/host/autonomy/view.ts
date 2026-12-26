@@ -1,4 +1,4 @@
-import type { WouldDo } from '@byok-sdk/bot-collaboration/rules';
+import type { WouldDo } from '@byok-sdk/bot-collaboration/host-kit';
 import type { RoutineScheduleFields } from '@byok-sdk/wire';
 import { BridgeError } from '../../bridge/protocol.ts';
 

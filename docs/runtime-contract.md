@@ -8,7 +8,7 @@ pattern).
 
 ## Cases
 
-Each adapter file under `packages/client/src/__tests__/runtime-contract/`
+Each adapter file under `packages/worker/src/__tests__/runtime-contract/`
 binds every case either to a check or to an explicit skip with a reason. A
 missing case is a type error. An adapter cannot skip a case for a capability
 its descriptor advertises: `mcpToolsets`, `messageDraft`,
@@ -147,13 +147,13 @@ prerelease (`0.2.1-rc.5`) as an exact version.
   reason, no skip of an advertised capability, a latest run needing its
   installed version, and a broken detector parser failing `detect.version` —
   are covered without a CLI by
-  `packages/client/src/__tests__/runtime-contract-harness.test.ts` in
+  `packages/device/src/__tests__/runtime-contract-harness.test.ts` in
   `bun run test`.
 
 `scripts/ci/runtime-contract-install.mjs <runtime> <minimum|latest>` installs
 a CLI and passes its path to the suite.
 
-To run locally, from `packages/client` after `bun run build`:
+To run locally, from `packages/worker` after `bun run build`:
 
 ```sh
 BYOK_RUNTIME_CONTRACT=minimum BYOK_CONTRACT_CODEX_BIN=/abs/path/to/codex \

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.desktop.host-to-host",
+  "kind": "depends-on",
+  "source": "component.desktop.host",
+  "target": "module.sdk.host",
+  "synchrony": "synchronous",
+  "intent": "Run the embedded coordination Host and execution core ledger."
+}

@@ -1,4 +1,5 @@
-// The Workers packaging probe for `@byok-sdk/cloud-dataplane/runtime`.
+// The Workers packaging probe for `@byok-sdk/store/postgres`, `@byok-sdk/host`,
+// and `@byok-sdk/bot-collaboration` (root).
 //
 // This is a build/probe fixture, not a product surface and not a conformance
 // suite: it exists so CI can prove the runtime subpath actually bundles and

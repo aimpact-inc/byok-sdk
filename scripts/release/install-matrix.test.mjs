@@ -9,11 +9,10 @@ import { readPublicManifests } from './publish.mjs';
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const runtimeFields = ['dependencies', 'optionalDependencies', 'peerDependencies'];
 
-// The direct packages of each README install set. Self-hosted and Hosted are the
-// sets ruled in #535 over the unchanged ADR-035 topology.
+// The direct packages of each README install set over the Stage E topology.
 const expectedSets = new Map([
-  ['Self-hosted', ['@byok-sdk/client', '@byok-sdk/keys', '@byok-sdk/server']],
-  ['Hosted / Cloudflare', ['@byok-sdk/cloud', '@byok-sdk/cloud-dataplane']],
+  ['Self-hosted', ['@byok-sdk/cli', '@byok-sdk/host']],
+  ['Hosted / Cloudflare', ['@byok-sdk/host', '@byok-sdk/store']],
 ]);
 
 function parseInstallMatrix(readme) {
@@ -96,10 +95,10 @@ test('README install sets match the package manifests and their runtime dependen
 
 
 test('the install-matrix check reports drift instead of passing it', () => {
-  const train = manifests.get('@byok-sdk/core').version;
+  const train = manifests.get('@byok-sdk/kernel').version;
   const drift = [
-    [`npm install @byok-sdk/client@${train}`, 'npm install @byok-sdk/client@0.0.1'],
-    ['Also installed: `@byok-sdk/core`, `@byok-sdk/protocol`.', 'Also installed: `@byok-sdk/core`.'],
+    [`npm install @byok-sdk/cli@${train}`, 'npm install @byok-sdk/cli@0.0.1'],
+    ['Also installed: `@byok-sdk/kernel`, `@byok-sdk/wire`.', 'Also installed: `@byok-sdk/kernel`.'],
   ];
   let drifted = readme;
   for (const [from, to] of drift) {
@@ -107,6 +106,6 @@ test('the install-matrix check reports drift instead of passing it', () => {
     drifted = drifted.replace(from, to);
   }
   const errors = installMatrixErrors(drifted, manifests);
-  assert.ok(errors.some((error) => /^Self-hosted: @byok-sdk\/client@0\.0\.1 does not match packages\/client\/package\.json/.test(error)), errors.join('\n'));
-  assert.ok(errors.some((error) => /^Hosted \/ Cloudflare: "Also installed" is \["@byok-sdk\/core"\]/.test(error)), errors.join('\n'));
+  assert.ok(errors.some((error) => /^Self-hosted: @byok-sdk\/cli@0\.0\.1 does not match packages\/cli\/package\.json/.test(error)), errors.join('\n'));
+  assert.ok(errors.some((error) => /^Hosted \/ Cloudflare: "Also installed" is \["@byok-sdk\/kernel"\]/.test(error)), errors.join('\n'));
 });

@@ -34,8 +34,7 @@ CREATE TABLE IF NOT EXISTS scope (
 );
 CREATE INDEX IF NOT EXISTS scope_due ON scope (due_at, scope) WHERE due_at IS NOT NULL;
 
--- Canonical Step 4 unified host run & extension row tables (mirrors deploy/sql/0001_schema.sql:775-859,
--- excluding the cloud-dataplane-only task_events_wake trigger).
+-- Canonical Step 4 unified host run & extension row tables (mirrors deploy/sql/0001_schema.sql).
 CREATE TABLE IF NOT EXISTS runs (
   tenant_id    text COLLATE "C" NOT NULL,
   id           text COLLATE "C" NOT NULL,

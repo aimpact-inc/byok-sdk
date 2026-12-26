@@ -74,9 +74,9 @@ function packageEntry(packageDir, subpath = '.') {
 
 /** Open every store once with the build whose packages live in `dirs`, writing into `out`. */
 async function writeStores(dirs, out, seedMainTurn = false) {
-  const server = await import(packageEntry(dirs.server).url);
-  const client = await import(packageEntry(dirs.client).url);
-  const keys = await import(packageEntry(dirs.keys).url);
+  const hostNode = await import(packageEntry(dirs.host, dirs.hostNodeSubpath ?? '.').url);
+  const device = await import(packageEntry(dirs.device).url);
+  const profilesPkg = dirs.keys ? await import(packageEntry(dirs.keys).url) : device;
   const durable = packageEntry(dirs.piDurable, './storage/sqlite/node');
   const { openNodeSqliteStorage } = await import(durable.url);
   const { BACKGROUND_CONTEXT } = await import(packageEntry(dirs.chord, './context').url);
@@ -86,11 +86,16 @@ async function writeStores(dirs, out, seedMainTurn = false) {
     mkdirSync(path.dirname(target), { recursive: true });
     return target;
   };
-  const byok = server.createByokServer({ productId: 'store-fixture', storage: { kind: 'sqlite', path: file('server-sqlite') } });
+  const byok = hostNode.createByokServer({ productId: 'store-fixture', storage: { kind: 'sqlite', path: file('server-sqlite') } });
   try {
     if (dirs.botCollaboration) {
-      const { BotCollaboration, botLedgerOptions } = await import(packageEntry(dirs.botCollaboration).url);
-      const { HostLedger } = await import(packageEntry(dirs.server, './execution-core').url);
+      const botRoot = await import(packageEntry(dirs.botCollaboration).url);
+      const botNode = dirs.botCollaborationNodeSubpath
+        ? await import(packageEntry(dirs.botCollaboration, dirs.botCollaborationNodeSubpath).url)
+        : botRoot;
+      const { BotCollaboration } = botNode;
+      const { botLedgerOptions } = botRoot;
+      const { HostLedger } = await import(packageEntry(dirs.host, dirs.executionCoreSubpath ?? './execution-core').url);
       const ledger = new HostLedger(file('bot-collaboration-ledger'), 'store-fixture', botLedgerOptions);
       let bot;
       try {
@@ -129,11 +134,11 @@ async function writeStores(dirs, out, seedMainTurn = false) {
   } finally {
     await byok.close();
   }
-  const journal = new client.SqliteLocalTaskJournal({ storeDir: path.dirname(file('client-journal')) });
+  const journal = new device.SqliteLocalTaskJournal({ storeDir: path.dirname(file('client-journal')) });
   await journal.close();
   const storage = await openNodeSqliteStorage(file('pi-durable'));
   await storage.close(BACKGROUND_CONTEXT);
-  const profiles = new keys.SqliteProviderProfileStore({ path: file('keys-profile-store') });
+  const profiles = new profilesPkg.SqliteProviderProfileStore({ path: file('keys-profile-store') });
   await profiles.close();
   return { piDurable: durable.version, ...(dirs.botCollaboration ? { ledgerTenant: 'store-fixture' } : {}) };
 }
@@ -176,8 +181,8 @@ async function generateRelease(version) {
     const modules = path.join(install, 'node_modules');
     const scratch = path.join(install, 'stores');
     const versions = await writeStores({
-      server: path.join(modules, '@byok-sdk/server'),
-      client: path.join(modules, '@byok-sdk/client'),
+      host: path.join(modules, '@byok-sdk/server'),
+      device: path.join(modules, '@byok-sdk/client'),
       keys: path.join(modules, '@byok-sdk/keys'),
       ...(includeLedger ? { botCollaboration: path.join(modules, '@byok-sdk/bot-collaboration') } : {}),
       piDurable: path.join(modules, '@earendil-works/pi-durable'),
@@ -192,14 +197,16 @@ async function generateRelease(version) {
 async function generateMain() {
   const scratch = mkdtempSync(path.join(tmpdir(), 'byok-store-fixture-main-'));
   try {
-    const clientModules = path.join(repoRoot, 'packages/client/node_modules');
+    const workerModules = path.join(repoRoot, 'packages/worker/node_modules');
     const versions = await writeStores({
-      server: path.join(repoRoot, 'packages/server'),
-      client: path.join(repoRoot, 'packages/client'),
-      keys: path.join(repoRoot, 'packages/keys'),
+      host: path.join(repoRoot, 'packages/host'),
+      hostNodeSubpath: './node',
+      executionCoreSubpath: './node',
+      device: path.join(repoRoot, 'packages/device'),
       botCollaboration: path.join(repoRoot, 'packages/bot-collaboration'),
-      piDurable: realpathSync(path.join(clientModules, '@earendil-works/pi-durable')),
-      chord: realpathSync(path.join(clientModules, '@earendil-works/chord')),
+      botCollaborationNodeSubpath: './node',
+      piDurable: realpathSync(path.join(workerModules, '@earendil-works/pi-durable')),
+      chord: realpathSync(path.join(workerModules, '@earendil-works/chord')),
     }, scratch, true);
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim();
     return finish('main', scratch, { source: `workspace at ${commit}`, ...versions });

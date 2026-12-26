@@ -19,7 +19,7 @@ import {
   routeTerminal,
   runHostIntentHandler,
 } from '@byok-sdk/bot-collaboration';
-import { type OutboxIntent, revisionOf, turnForIntent } from '@byok-sdk/bot-collaboration/rules';
+import { type OutboxIntent, revisionOf, turnForIntent } from '@byok-sdk/bot-collaboration/host-kit';
 import { isMainThread, recordThreadSession } from '@byok-sdk/bot-collaboration/rules';
 import { STORE_VERSION } from './ddl';
 import { commitStored } from './retention';

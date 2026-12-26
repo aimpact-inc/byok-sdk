@@ -1,23 +1,5 @@
 import { PI_MODEL_CATALOG } from './pi-model-catalog.generated.ts';
 import type { PiCatalogModelInput, PiModelCatalogTable } from './pi-model-catalog.ts';
-import { piApiOf } from '@byok-sdk/runtime';
-import {
-  PI_MODEL_APIS,
-  PI_OPENAI_COMPATIBLE_APIS,
-  type PiModelApi,
-  type PiModelConfig,
-  PiModelConfigSchema,
-  type PiThinkingLevel,
-  piClampThinkingLevel,
-  piSupportedThinkingLevels,
-} from '@byok-sdk/runtime';
-import { PI_DEFAULT_THINKING_LEVEL } from './pi-runtime-defaults.generated.ts';
-import {
-  MODEL_PROVIDER_VENDOR_IDS,
-  modelProviderVendor,
-  type ModelProviderVendor,
-  type ModelProviderVendorId,
-} from './provider-catalog.ts';
 import {
   MODEL_PROVIDER_ADAPTERS,
   type ModelProviderAdapter,
@@ -25,14 +7,30 @@ import {
   type ModelProviderProfile,
   type ModelProviderProfileInput,
   ModelProviderProfileSchema,
+  PI_MODEL_APIS,
+  PI_OPENAI_COMPATIBLE_APIS,
+  type PiModelApi,
+  type PiModelConfig,
+  PiModelConfigSchema,
+  type PiThinkingLevel,
   PROVIDER_MODEL_CAPABILITIES,
   type ProviderAuthMode,
   type ProviderModelCapability,
+  isPortableSecretValue,
+  normalizeProviderUrl,
+  piApiOf,
+  piClampThinkingLevel,
+  piSupportedThinkingLevels,
   providerAuthModesForAdapter,
   providerProfileRouteIssues,
-} from '@byok-sdk/runtime';
-import { isPortableSecretValue } from '@byok-sdk/platform';
-import { normalizeProviderUrl } from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/provider-profile';
+import { PI_DEFAULT_THINKING_LEVEL } from './pi-runtime-defaults.generated.ts';
+import {
+  MODEL_PROVIDER_VENDOR_IDS,
+  modelProviderVendor,
+  type ModelProviderVendor,
+  type ModelProviderVendorId,
+} from './provider-catalog.ts';
 
 /** The draft fields, in the order a Host renders them. */
 export const MODEL_ROUTE_FIELDS = [
@@ -756,8 +754,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export { MODEL_PROVIDER_VENDORS, MODEL_PROVIDER_VENDOR_IDS } from './provider-catalog.ts';
 export type { ModelProviderVendor, ModelProviderVendorId } from './provider-catalog.ts';
-export { PI_THINKING_LEVELS, piSupportedThinkingLevels } from '@byok-sdk/runtime';
-export type { PiModelApi, PiModelConfig, PiThinkingLevel } from '@byok-sdk/runtime';
+export { PI_THINKING_LEVELS, piSupportedThinkingLevels } from '@byok-sdk/runtime/provider-profile';
+export type { PiModelApi, PiModelConfig, PiThinkingLevel } from '@byok-sdk/runtime/provider-profile';
 export { PI_DEFAULT_THINKING_LEVEL };
 export type { PiCatalogModelInput, PiModelCatalogTable } from './pi-model-catalog.ts';
 export type {
@@ -765,4 +763,4 @@ export type {
   ModelProviderKind,
   ProviderAuthMode,
   ProviderModelCapability,
-} from '@byok-sdk/runtime';
+} from '@byok-sdk/runtime/provider-profile';

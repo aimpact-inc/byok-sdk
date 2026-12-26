@@ -2,7 +2,7 @@
 #
 # Apply every pending migration in `deploy/sql/` to $DATABASE_URL.
 #
-# A thin invocation of the runner in `@byok-sdk/cloud-dataplane`, and deliberately
+# A thin invocation of the runner in `@byok-sdk/store`, and deliberately
 # nothing more. The runner owns ordering, the advisory lock, per-file
 # transactions, the ledger, and the checksum check; a script that re-implemented
 # any of that would be a second source of truth about how this schema moves.
@@ -28,18 +28,20 @@ if [ -z "${DATABASE_URL:-}" ]; then
 fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-adapter="$repo_root/packages/cloud-dataplane/dist/index.js"
+runtime_adapter="$repo_root/packages/store/dist/runtime.js"
+migrate_adapter="$repo_root/packages/store/dist/postgres-migrate.js"
 
-if [ ! -f "$adapter" ]; then
+if [ ! -f "$runtime_adapter" ] || [ ! -f "$migrate_adapter" ]; then
   # Built output, not source: this script is meant to run in a deployment image
   # as readily as in a checkout, and neither should need a TypeScript loader.
-  echo "migrate: $adapter is missing. Run 'bun run build' first." >&2
+  echo "migrate: built @byok-sdk/store adapters missing ($runtime_adapter / $migrate_adapter). Run 'bun run build' first." >&2
   exit 2
 fi
 
-DATABASE_URL="$DATABASE_URL" MIGRATE_ADAPTER="$adapter" MIGRATE_SQL_DIR="$repo_root/deploy/sql" \
+DATABASE_URL="$DATABASE_URL" MIGRATE_RUNTIME="$runtime_adapter" MIGRATE_RUNNER="$migrate_adapter" MIGRATE_SQL_DIR="$repo_root/deploy/sql" \
   node --input-type=module -e '
-    const { createByokPool, migrate } = await import(process.env.MIGRATE_ADAPTER);
+    const { createByokPool } = await import(process.env.MIGRATE_RUNTIME);
+    const { migrate } = await import(process.env.MIGRATE_RUNNER);
 
     const pool = createByokPool({ connectionString: process.env.DATABASE_URL, max: 1 });
     try {

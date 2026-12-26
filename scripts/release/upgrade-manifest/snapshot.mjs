@@ -36,28 +36,28 @@ export const UNIONS = [
   {
     // Every wire envelope type: the keys of the payload-schema registry.
     id: 'wire',
-    golden: 'protocol',
+    golden: 'wire',
     statement: /^export declare const MESSAGE_PAYLOAD_SCHEMAS:/,
     members: (text) => matchAll(text, /^ {4}readonly '([^']+)':/gm),
   },
   {
     // Runtime events carried in `task.progress` (`AgentEvent` discriminators).
     id: 'agent-event',
-    golden: 'protocol',
+    golden: 'wire',
     statement: /^export declare const AgentEventSchema:/,
     members: (text) => matchAll(text, /^ {4}type: z\.ZodLiteral<"([^"]+)">;$/gm),
   },
   {
     // What a runtime `Session.events` may yield beyond `AgentEvent`.
     id: 'session-event',
-    golden: 'client',
+    golden: 'runtime',
     statement: /^export interface Session \{/,
     members: (text, context) => {
       const match = /^ {4}events: AsyncIterable<([^>]+)>;$/m.exec(text);
       if (!match) throw new Error('Session.events is not AsyncIterable<...>');
       return match[1].split('|').map((name) => name.trim()).map((name) => {
         if (name === 'AgentEvent') return 'AgentEvent';
-        const member = context.statement('client', new RegExp(`^export interface ${name} \\{`));
+        const member = context.statement('runtime', new RegExp(`^export interface ${name} \\{`));
         const type = /^ {4}type: '([^']+)';$/m.exec(member);
         if (!type) throw new Error(`${name} has no literal \`type\``);
         return type[1];
@@ -67,7 +67,7 @@ export const UNIONS = [
   {
     // Local daemon events (`Daemon.on` / `onEvent`).
     id: 'daemon-event',
-    golden: 'client',
+    golden: 'device',
     statement: /^export type DaemonEvent =/,
     members: (text) => matchAll(text, /^ {4}kind: '([^']+)';$/gm),
   },
@@ -81,11 +81,11 @@ export const UNIONS = [
 export const STORES = [
   {
     id: 'bot-collaboration-ledger',
-    source: 'packages/server/src/execution-core/ledger.ts',
+    source: 'packages/host/src/execution-core/ledger.ts',
     format: (root, file) => {
       // #2286: host_store_format holds one row per layer, k4 and K8's k8.
       const k8File = 'packages/bot-collaboration/src/compaction.ts';
-      const step4File = 'packages/server/src/stores/sqlite/schema.ts';
+      const step4File = 'packages/store/src/stores/sqlite/schema.ts';
       const ledger = read(root, file);
       const schema = requireMatch(ledger, /^const SCHEMA = `([\s\S]*?)`;$/m, file);
       const step4Schema = read(root, step4File);
@@ -96,22 +96,22 @@ export const STORES = [
   },
   {
     id: 'server-sqlite',
-    source: 'packages/server/src/stores/sqlite/index.ts',
+    source: 'packages/store/src/stores/sqlite/index.ts',
     format: (root, file) => `schema_version=${requireMatch(read(root, file), /^const SQLITE_SCHEMA_VERSION = '([^']+)';$/m, file)}`,
   },
   {
     id: 'client-journal',
-    source: 'packages/client/src/daemon/journal/sqlite-journal.ts',
+    source: 'packages/device/src/daemon/journal/sqlite-journal.ts',
     format: (root, file) => `ddl-sha256=${ddlDigest(root, file, ['SCHEMA'])}`,
   },
   {
     id: 'keys-profile-store',
-    source: 'packages/keys/src/sqlite-profile-store.ts',
-    format: (root, file) => `ddl-sha256=${ddlDigest(root, file, ['SCHEMA', 'ENABLED_INDEX', 'STORE_METADATA_SCHEMA'])}`,
+    source: 'packages/device/src/sqlite-profile-store.ts',
+    format: (root, file) => `ddl-sha256=${ddlDigest(root, file, ['SCHEMA', 'ENABLED_INDEX', 'STORE_METADATA_SCHEMA'], ['packages/device/src', 'packages/runtime/src'])}`,
   },
   {
     // Hosted Postgres: forward migrations authored only in deploy/sql and
-    // applied by cloud-dataplane `migrate()`.
+    // applied by `@byok-sdk/store/postgres/migrate` `migrate()`.
     id: 'cloud-dataplane-postgres',
     source: 'deploy/sql',
     format: (root, dir) => {
@@ -124,7 +124,7 @@ export const STORES = [
   {
     // pi-durable's SQLite schema belongs to the pinned upstream package.
     id: 'pi-durable',
-    source: 'packages/client/package.json',
+    source: 'packages/worker/package.json',
     format: (root, file) => {
       const version = readJson(root, file).dependencies?.['@earendil-works/pi-durable'];
       if (typeof version !== 'string') throw new Error(`${file} does not pin @earendil-works/pi-durable`);
@@ -140,8 +140,8 @@ export const STORES = [
  * integer in `source`.
  */
 export const INTERPROCESS_PROTOCOLS = [
-  { id: 'path-mutation-gate', source: 'packages/client/src/util/path-mutation-gate.ts', constant: 'PATH_MUTATION_GATE_PROTOCOL' },
-  { id: 'pi-projection-acl', source: 'packages/keys/src/pi-provider-launcher-core.ts', constant: 'PI_PROJECTION_ACL_PROTOCOL' },
+  { id: 'path-mutation-gate', source: 'packages/platform/src/util/path-mutation-gate.ts', constant: 'PATH_MUTATION_GATE_PROTOCOL' },
+  { id: 'pi-projection-acl', source: 'packages/cli/src/pi-provider-launcher-core.ts', constant: 'PI_PROJECTION_ACL_PROTOCOL' },
 ];
 
 /** Examples that Hosts copy (vendor) instead of installing. */
@@ -174,7 +174,7 @@ export function configFieldItems(root, track = (file) => file) {
     return { id: `config:${field}`, value: `${tier} schema-sha256=${sha256(JSON.stringify(withoutDocs(property))).slice(0, 16)}` };
   });
 }
-export const CONFIG_SCHEMA_PATH = 'packages/client/daemon-config.schema.json';
+export const CONFIG_SCHEMA_PATH = 'packages/device/daemon-config.schema.json';
 export const CONFIG_FIELDS_STATUS = { status: 'tracked', source: CONFIG_SCHEMA_PATH, owner: '#1094' };
 
 function withoutDocs(value) {
@@ -206,37 +206,39 @@ function readJson(root, file) {
 
 // Normalised digest of `const NAME = \`...\`;` SQL templates. An interpolated
 // `${fn(CONST)}` is replaced by the source of `CONST`'s array literal, looked
-// up in the same package's src, so widening an enum CHECK changes the digest.
-function ddlDigest(root, file, names) {
+// up across `searchDirs`, so widening an enum CHECK changes the digest.
+function ddlDigest(root, file, names, searchDirs = [file.split('/').slice(0, 3).join('/')]) {
   const source = read(root, file);
-  const packageSrc = file.split('/').slice(0, 3).join('/');
   const parts = names.map((name) => {
     const template = requireMatch(source, new RegExp(`^const ${name} = \`([\\s\\S]*?)\`;$`, 'm'), file);
-    return template.replace(/\$\{[^}]*?\b([A-Z][A-Z0-9_]+)\b[^}]*\}/g, (_, constant) => arrayLiteral(root, packageSrc, constant));
+    return template.replace(/\$\{[^}]*?\b([A-Z][A-Z0-9_]+)\b[^}]*\}/g, (_, constant) => arrayLiteral(root, searchDirs, constant));
   });
   return sha256(parts.join('\n').replace(/\s+/g, ' ').trim()).slice(0, 16);
 }
 
-function arrayLiteral(root, dir, constant) {
+function parseStringArrayElements(literal) {
+  return [...literal.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+}
+
+function arrayLiteral(root, dirs, constant) {
   const pattern = new RegExp(`^(?:export )?const ${constant}\\b[^=]*=\\s*(\\[[\\s\\S]*?\\])`, 'm');
-  for (const file of listFiles(root, dir).filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))) {
-    const match = pattern.exec(read(root, file));
-    if (match) {
+  for (const dir of dirs) {
+    for (const file of listFiles(root, dir).filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))) {
+      const text = read(root, file);
+      const match = pattern.exec(text);
+      if (!match) continue;
       const literal = match[1].replace(/\s+/g, ' ');
       if (constant !== 'MODEL_PROVIDER_KINDS') return literal;
-      const catalog = read(root, `${dir}/provider-catalog.ts`);
-      const body = requireMatch(catalog, /^export const MODEL_PROVIDER_VENDORS = \{\n([\s\S]*?)^\} as const satisfies /m, 'provider-catalog.ts');
-      const kinds = body.split('\n').filter((line) => /^  \S/.test(line) && line !== '  ),').map((line) => {
-        const name = /^  (?:'([^']+)'|([a-zA-Z_$][\w$]*)):\s/.exec(line);
-        if (!name) throw new Error('MODEL_PROVIDER_VENDORS must contain named properties');
-        return name[1] ?? name[2];
-      });
-      if (kinds.length === 0) throw new Error('MODEL_PROVIDER_VENDORS has no properties');
-      if (!literal.includes('...MODEL_PROVIDER_VENDOR_IDS')) throw new Error('MODEL_PROVIDER_KINDS catalog spread not found');
+      if (!literal.includes('...MODEL_PROVIDER_VENDOR_IDS')) throw new Error(`${file}: MODEL_PROVIDER_KINDS vendor spread not found`);
+      const openaiMatch = /^const OPENAI_COMPATIBLE_VENDOR_IDS\b[^=]*=\s*(\[[\s\S]*?\])/m.exec(text);
+      const anthropicMatch = /^const ANTHROPIC_VENDOR_IDS\b[^=]*=\s*(\[[\s\S]*?\])/m.exec(text);
+      if (!openaiMatch || !anthropicMatch) throw new Error(`${file}: vendor ID arrays for MODEL_PROVIDER_VENDOR_IDS not found`);
+      const kinds = [...parseStringArrayElements(openaiMatch[1]), ...parseStringArrayElements(anthropicMatch[1])];
+      if (kinds.length === 0) throw new Error(`${file}: MODEL_PROVIDER_VENDOR_IDS has no entries`);
       return literal.replace('...MODEL_PROVIDER_VENDOR_IDS', JSON.stringify(kinds));
     }
   }
-  throw new Error(`${dir}: const ${constant} array literal not found`);
+  throw new Error(`${dirs.join(', ')}: const ${constant} array literal not found`);
 }
 
 function listFiles(root, dir) {
@@ -304,7 +306,7 @@ export function buildSnapshot(root) {
   for (const pkg of PUBLIC_PACKAGES) {
     const manifest = JSON.parse(read(root, track(`packages/${pkg}/package.json`)));
     if (manifest.private) throw new Error(`packages/${pkg} is private but listed as public`);
-    if (pkg === 'client') version = manifest.version;
+    if (pkg === 'cli') version = manifest.version;
     for (const [name, target] of Object.entries(manifest.bin ?? {})) add(`bin:${name}`, `${manifest.name} ${target}`);
   }
 

@@ -33,7 +33,7 @@ manifest from these files and deletes them
 
 The [0.57.1 release](v0.57.1.md) carries the 0.57.0 → 0.57.1 manifest
 with zero breaking and zero additive entries. It has no Host upgrade steps. The
-[archived manifest](../../packages/client/upgrade-history/0.57.0-0.57.1.json)
+[archived manifest](../../packages/cli/upgrade-history/0.57.0-0.57.1.json)
 matches the manifest at the `v0.57.1` tag. The baseline is now 0.57.1. Put
 subsequent changes in the [next release files](#next-release-files).
 
@@ -44,103 +44,103 @@ profiles (`helium`), `@byok-sdk/bot-collaboration/testing/host` imports,
 pre-0.43.0 daemon journals, legacy Agent-home lease markers, or desktop
 `HostStore` Schema 20 / Bridge 35, or packaging the Host SEA (Node >= 25.5).
 The cut manifest is archived at
-`packages/client/upgrade-history/0.56.0-0.57.0.json`.
+`packages/cli/upgrade-history/0.56.0-0.57.0.json`.
 
 The [0.56.0 release](v0.56.0.md) carries the 0.55.0 → 0.56.0 manifest
 with two breaking entries and one additive entry. Read the
 [Host upgrade checklist](host-upgrade-0.56.0.md) before upgrading desktop
 Bridge 34 / NSH `v0.10.0` or applying hosted Postgres migration
 `0044_saas_host_store.sql`. The cut manifest is archived at
-`packages/client/upgrade-history/0.55.0-0.56.0.json`.
+`packages/cli/upgrade-history/0.55.0-0.56.0.json`.
 
 The [0.55.0 release](v0.55.0.md) carries the 0.54.0 → 0.55.0 manifest
 with three breaking entries and five additive entries. Read the
 [Host upgrade checklist](host-upgrade-0.55.0.md) before upgrading desktop
 Bridge 33, removing `permissions.json` v2 files, or updating `platformSecretStore`
 fork call sites. The cut manifest is archived at
-`packages/client/upgrade-history/0.54.0-0.55.0.json`.
+`packages/cli/upgrade-history/0.54.0-0.55.0.json`.
 
 The [0.54.0 release](v0.54.0.md) carries the 0.53.0 → 0.54.0 manifest
 with five breaking entries and seven additive entries. Read the
 [Host upgrade checklist](host-upgrade-0.54.0.md) before changing desktop
 stores, Bridge 32, or report layouts. The cut manifest is archived at
-`packages/client/upgrade-history/0.53.0-0.54.0.json`.
+`packages/cli/upgrade-history/0.53.0-0.54.0.json`.
 
 The [0.53.0 release](v0.53.0.md) carries the 0.52.0 → 0.53.0 manifest
 with 26 breaking entries and eight additive entries. Read the
 [Host upgrade checklist](host-upgrade-0.53.0.md) before changing stores.
 The cut manifest is archived at
-`packages/client/upgrade-history/0.52.0-0.53.0.json`.
+`packages/cli/upgrade-history/0.52.0-0.53.0.json`.
 
 The [0.52.0 release](v0.52.0.md) carries the 0.51.0 → 0.52.0 manifest
 with three breaking entries and one additive entry. Follow the
 [Host upgrade checklist](host-upgrade-0.52.0.md). The cut manifest is archived
-at `packages/client/upgrade-history/0.51.0-0.52.0.json`.
+at `packages/cli/upgrade-history/0.51.0-0.52.0.json`.
 
 The [0.51.0 release](v0.51.0.md) carries the 0.50.0 → 0.51.0 manifest
 with nine breaking and seven additive entries. Follow the
 [Host upgrade checklist](host-upgrade-0.51.0.md). The cut manifest is archived
-at `packages/client/upgrade-history/0.50.0-0.51.0.json`.
+at `packages/cli/upgrade-history/0.50.0-0.51.0.json`.
 
 The [0.50.0 release](v0.50.0.md) carries the 0.49.0 → 0.50.0 manifest
 with 26 breaking and 12 additive entries. Follow the
 [Host upgrade checklist](host-upgrade-0.50.0.md). The cut manifest is archived
-at `packages/client/upgrade-history/0.49.0-0.50.0.json`.
+at `packages/cli/upgrade-history/0.49.0-0.50.0.json`.
 
 The [0.49.0 release](v0.49.0.md) carries the 0.48.0 → 0.49.0 manifest
 with 19 breaking and 26 additive entries. Follow the
 [Host upgrade checklist](host-upgrade-0.49.0.md). The cut manifest is archived
-at `packages/client/upgrade-history/0.48.0-0.49.0.json` and the baseline reflects
+at `packages/cli/upgrade-history/0.48.0-0.49.0.json` and the baseline reflects
 the published snapshot.
 
 The [0.48.0 release](v0.48.0.md) carries the 0.47.1 → 0.48.0 manifest
 with three breaking and seven additive entries. Follow the
 [Host upgrade checklist](host-upgrade-0.48.0.md). The cut manifest is archived
-at `packages/client/upgrade-history/0.47.1-0.48.0.json` and the baseline reflects
+at `packages/cli/upgrade-history/0.47.1-0.48.0.json` and the baseline reflects
 the published snapshot.
 
 The [0.47.1 release](v0.47.1.md) carried the 0.47.0 → 0.47.1 manifest
 with zero breaking and zero additive entries. The cut manifest is archived
-at `packages/client/upgrade-history/0.47.0-0.47.1.json`.
+at `packages/cli/upgrade-history/0.47.0-0.47.1.json`.
 
 The [0.47.0 release](v0.47.0.md) carries the 0.46.1 → 0.47.0 manifest
 with zero breaking and five additive entries. Follow its
 [Host upgrade checklist](host-upgrade-0.47.0.md). The cut manifest is archived
-at `packages/client/upgrade-history/0.46.1-0.47.0.json`.
+at `packages/cli/upgrade-history/0.46.1-0.47.0.json`.
 
 The [0.46.1 release](v0.46.1.md) carried the 0.46.0 → 0.46.1 manifest
 with zero breaking and zero additive entries. The cut manifest is archived
-at `packages/client/upgrade-history/0.46.0-0.46.1.json`.
+at `packages/cli/upgrade-history/0.46.0-0.46.1.json`.
 
 The [0.46.0 release](v0.46.0.md) carries the 0.45.1 → 0.46.0 manifest
 with two breaking entries, `pi-160-closure` and `dsh-session-log-upload-off`.
 Follow its
 [Host upgrade checklist](host-upgrade-0.46.0.md). The cut manifest is archived
-at `packages/client/upgrade-history/0.45.1-0.46.0.json`.
+at `packages/cli/upgrade-history/0.45.1-0.46.0.json`.
 
 The [0.45.1 release](v0.45.1.md) carried the 0.45.0 → 0.45.1 manifest
 with zero breaking and zero additive entries. The cut manifest is archived
-at `packages/client/upgrade-history/0.45.0-0.45.1.json`.
+at `packages/cli/upgrade-history/0.45.0-0.45.1.json`.
 
 The [0.45.0 release](v0.45.0.md) carried the 0.44.1 → 0.45.0 manifest
 with 12 breaking and 14 additive entries. Follow its
 [Host upgrade checklist](host-upgrade-0.45.0.md) when migrating from wire v7.
 The cut manifest is archived at
-`packages/client/upgrade-history/0.44.1-0.45.0.json`.
+`packages/cli/upgrade-history/0.44.1-0.45.0.json`.
 
 The 0.44.0 → 0.44.1 manifest is archived at
-`packages/client/upgrade-history/0.44.0-0.44.1.json`. Keep using the
+`packages/cli/upgrade-history/0.44.0-0.44.1.json`. Keep using the
 [0.44.0 Host upgrade checklist](host-upgrade-0.44.0.md) when migrating from
 wire v6. The 0.43.0 → 0.44.0 manifest is archived at
-`packages/client/upgrade-history/0.43.0-0.44.0.json`.
+`packages/cli/upgrade-history/0.43.0-0.44.0.json`.
 The published 0.42.0 → 0.43.0 manifest remains in
-`packages/client/upgrade-history/0.42.0-0.43.0.json`.
+`packages/cli/upgrade-history/0.42.0-0.43.0.json`.
 
-A release ships `packages/client/upgrade-manifest.json` with one entry per Host-visible change since the previous release; breaking entries need a MINOR, never a PATCH (Q8). See [the upgrade manifest](../upgrade-manifest.md#release-steps).
+A release ships `packages/cli/upgrade-manifest.json` with one entry per Host-visible change since the previous release; breaking entries need a MINOR, never a PATCH (Q8). See [the upgrade manifest](../upgrade-manifest.md#release-steps).
 
 ## Protocol compatibility baseline
 
-`packages/protocol/src/__tests__/compat.test.ts` decides wire compatibility
+`packages/wire/src/__tests__/compat.test.ts` decides wire compatibility
 from evidence, not the author's judgment (see "Freeze rule" in
 `docs/protocol.md`). The wire is at major 9
 ([Wire v9](host-upgrade-0.49.0.md#wire-v9-2780)). 0.48.0 is the last v8 release,
@@ -182,21 +182,21 @@ rejects v8 envelopes.
 
 v9 evidence. The initial `golden/v9.envelopes.ndjson` and
 `golden/v9.http.ndjson` derive from the frozen v8 corpus through
-`packages/protocol/src/__tests__/generate-v9-corpus.mjs`. `golden/v9.releases.json`
+`packages/wire/src/__tests__/generate-v9-corpus.mjs`. `golden/v9.releases.json`
 registers 0.49.0 (538 envelope and 44 HTTP lines), 0.50.0 (559 and 45),
 0.51.0, 0.52.0, 0.53.0, 0.54.0, 0.55.0, 0.56.0, 0.57.0 and 0.57.1 (562 and 46 each). Each registration pins line counts and
 SHA-256 prefixes for both corpora. Covered prefixes are immutable, and
 further lines are append-only.
 
 Rejection oracle. The `devDependencies` alias `byok-protocol-previous` in
-`packages/protocol/package.json` pins the 0.48.0 registry tarball. The suite
+`packages/wire/package.json` pins the 0.48.0 registry tarball. The suite
 proves that its decoder rejects v9 envelopes and reads the frozen
 cross-version refusal. Use registry tarball URLs for published decoders.
 Bun can link an `npm:` alias to the current workspace when the versions match.
 
 ### Every stable release
 
-1. Before tagging, run `bun run --filter @byok-sdk/protocol test`. When the
+1. Before tagging, run `bun run --filter @byok-sdk/wire test`. When the
    package version is neither registered in v9 nor a v8 release, the test
    fails and prints the exact entry to append to `golden/v9.releases.json`,
    with both `envelopes` and `http` prefixes. Append it unchanged only as

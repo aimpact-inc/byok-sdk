@@ -1,6 +1,6 @@
 /**
  * Bounded-memory token-bucket rate limiters for the dedicated mobile remote listener
- * (ADR-0079 D3, #3091). Mirrors `packages/server/src/rate-limiter.ts`'s bounded-bucket
+ * (ADR-0079 D3, #3091). Mirrors `packages/host/src/rate-limiter.ts`'s bounded-bucket
  * design while enforcing pre-crypto / pre-store admission ceilings across pairing,
  * listener-wide handshake starts, per-claimed-phoneId handshakes, and authenticated frames.
  */

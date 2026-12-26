@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.conformance-to-store",
+  "kind": "depends-on",
+  "source": "module.sdk.conformance",
+  "target": "module.sdk.store",
+  "synchrony": "synchronous",
+  "intent": "Verify memory, SQLite, and Postgres store conformance."
+}

@@ -16,7 +16,7 @@
 // in isolation from whether the daemon is actually paired to a server,
 // which is a separate concern already covered by this repo's own
 // daemon/*.test.ts suite. `byok-agent install` (the real CLI subcommand —
-// see `packages/client/src/bin/commands/service.ts`) points the SAME
+// see `packages/cli/src/bin/commands/service.ts`) points the SAME
 // generator at the real `byok-agent start --config <path>` command by
 // default; only this smoke substitutes a deterministic placeholder so
 // "assert RUNNING" never races against the daemon's own (expected, in this
@@ -25,7 +25,7 @@
 // Usage (Windows only):
 //   WINSW_BIN=C:\path\to\WinSW-x64.exe node templates/service/winsw/smoke-test.mjs
 //
-// Requires @byok-sdk/client already built (`bun run --filter @byok-sdk/client build`).
+// Requires @byok-sdk/platform already built (`bun run --filter @byok-sdk/platform build`).
 
 import { execFile, spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -49,12 +49,12 @@ if (!winswBin) {
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..', '..', '..');
-const clientDistIndex = path.join(repoRoot, 'packages', 'client', 'dist', 'index.js');
+const platformDistIndex = path.join(repoRoot, 'packages', 'platform', 'dist', 'index.js');
 
 try {
-  await fs.stat(clientDistIndex);
+  await fs.stat(platformDistIndex);
 } catch {
-  console.error(`FAIL: ${clientDistIndex} not found -- run "bun run --filter @byok-sdk/client build" first`);
+  console.error(`FAIL: ${platformDistIndex} not found -- run "bun run --filter @byok-sdk/platform build" first`);
   process.exit(1);
 }
 
@@ -66,7 +66,7 @@ try {
 // what failed the first version of this script in CI on windows-latest).
 // `pathToFileURL` converts a native absolute path to a correct `file://`
 // URL on every platform, which `import()` always accepts.
-const { createServiceLifecycle, ensureSecureDir } = await import(pathToFileURL(clientDistIndex).href);
+const { createServiceLifecycle, ensureSecureDir } = await import(pathToFileURL(platformDistIndex).href);
 
 const name = `byok-winsw-smoke-${process.pid}`;
 const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'byok-winsw-smoke-'));
@@ -275,12 +275,12 @@ try {
   // placeholder command (see the header comment) to isolate service
   // lifecycle MECHANICS from the daemon/control-socket concern -- this
   // separate, throwaway service instance runs the REAL `byok-agent start`
-  // (paired against a real, ephemeral @byok-sdk/server this helper also boots)
+  // (paired against a real, ephemeral @byok-sdk/host server this helper also boots)
   // and proves `byok-agent status` reaches its control socket live over a
   // Windows named pipe. See
-  // packages/client/scripts/control-socket-check.mjs's own header comment.
+  // packages/cli/scripts/control-socket-check.mjs's own header comment.
   console.log('==> M4 Phase 2: control socket check (separate scratch service running the real byok-agent)');
-  const controlSocketCheck = path.join(repoRoot, 'packages', 'client', 'scripts', 'control-socket-check.mjs');
+  const controlSocketCheck = path.join(repoRoot, 'packages', 'cli', 'scripts', 'control-socket-check.mjs');
   const checkExitCode = await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [controlSocketCheck, `${name}-ctlsocket`, '--winsw-bin', winswBin], {
       stdio: 'inherit',

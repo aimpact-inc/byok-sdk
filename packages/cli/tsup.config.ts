@@ -14,7 +14,7 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   splitting: false,
-  treeshake: true,
+  treeshake: { moduleSideEffects: id => !id.startsWith('@byok-sdk/') },
   minifyWhitespace: true,
   esbuildPlugins: [{
     name: 'thin-pi-bin-helper-entry',

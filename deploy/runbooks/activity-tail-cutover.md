@@ -55,9 +55,7 @@ activity-history loss explicitly described above.
 ## Verification surface
 
 - Shared contract: `packages/conformance/src/cloud/activity.ts`
-- Real Postgres/cutover: `packages/cloud-dataplane/src/__tests__/activity-conformance.test.ts`
-- Independent-process restart and byte/count boundaries: `packages/cloud-dataplane/src/__tests__/activity-log-restart.test.ts`
-- Concurrent arrival ordering: `packages/cloud-dataplane/src/__tests__/board-concurrency.test.ts`
+- Real Postgres/cutover and concurrent arrival ordering: `packages/store/src/__tests__/board-concurrency.test.ts` (and conformance Postgres suites under `packages/store/src/__tests__/`)
 - Content removal and fences: `task-redaction.test.ts`, `task-archive.test.ts`
 - Tenant ownership and plaintext inventory: `tenant-erasure.test.ts`, `hosted-plaintext-inventory.test.ts`
 

@@ -5,7 +5,7 @@ Run a BYOK SDK-based daemon as a background Linux service using a
 **user unit** (`~/.config/systemd/user/`) — no root required, matching
 macOS's per-user LaunchAgent and Windows' per-machine Windows Service each
 doing the idiomatic "run this in the background for me" thing for their own
-platform. This is a **reference recipe**: `@byok-sdk/client` is an npm library
+platform. This is a **reference recipe**: `@byok-sdk/platform` and `@byok-sdk/cli` are npm libraries
 (Decision-6 boundary — see the repo root docs).
 
 ## Quick start
@@ -30,7 +30,7 @@ byok-agent uninstall       --config /path/to/your/config.json   # stop + remove 
 ```
 
 `--name <svc>` overrides the derived unit name (default: your config's
-`productId`). See `packages/client/src/bin/commands/service.ts` for every
+`productId`). See `packages/cli/src/bin/commands/service.ts` for every
 flag.
 
 ### Headless boxes: enable lingering first
@@ -50,7 +50,7 @@ environmental precondition, not something this SDK can paper over.
 ## What gets generated
 
 A unit file along these lines (see
-`packages/client/src/lifecycle/systemd.ts`'s `generateSystemdUnit` for the
+`packages/platform/src/lifecycle/systemd.ts`'s `generateSystemdUnit` for the
 exact, unit-tested template):
 
 ```ini
@@ -126,7 +126,7 @@ running, or predates this feature).
 ## Verifying it yourself
 
 Unit-test the exact generated content
-(`packages/client/src/__tests__/lifecycle-systemd.test.ts`) run on every
+(`packages/platform/src/__tests__/lifecycle-systemd.test.ts`) run on every
 push regardless of host OS. If you have systemd tooling available locally
 (any Linux desktop, or WSL with systemd enabled), you can additionally lint
 a generated unit with systemd's own validator:
@@ -143,7 +143,7 @@ node templates/service/systemd/smoke-test.mjs
 ```
 
 The smoke requires Linux with a working systemd **user manager**, a reachable
-user D-Bus, `systemctl`, and the built `packages/client/dist/index.js`.
+user D-Bus, `systemctl`, and the built `packages/platform/dist/index.js`.
 Set `XDG_RUNTIME_DIR=/run/user/$(id -u)` and
 `DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus` for that user.
 Missing preconditions fail the command; they never skip it. A container

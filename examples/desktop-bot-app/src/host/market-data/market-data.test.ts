@@ -23,7 +23,8 @@ const agentRef = { agentId: bot.id, profileRevision: '1' };
 const taskId = 'market-task';
 const threadId = 'thread';
 
-vi.mock('@byok-sdk/server', () => ({
+vi.mock('@byok-sdk/host', async importOriginal => ({
+  ...await importOriginal<typeof import('@byok-sdk/host')>(),
   HostMcpTaskAssertionError: Error,
   verifyHostMcpTaskAssertion: async () => ({ taskId, agentRef }),
 }));

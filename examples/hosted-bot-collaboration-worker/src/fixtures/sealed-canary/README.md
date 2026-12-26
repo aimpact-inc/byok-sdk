@@ -9,7 +9,7 @@ schema, using the role's database-scoped `search_path`. The Worker uses that
 same role through `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_BYOK_PG`;
 all pairing, member-chain, submission, steering, approval, device traffic and
 Host readback then execute in workerd. Each invocation creates the public
-`cloud-dataplane/runtime` stores and closes its pool via `waitUntil`.
+`@byok-sdk/store/postgres` stores and closes its pool via `waitUntil`.
 
 The shared E6 suite pairs a real daemon and a member with OS credential custody,
 then runs one C1/C3 sealed task and its plaintext twin through a scripted
@@ -220,7 +220,7 @@ and requests no caching or referrer transmission.
    --stub-canary` must echo the decrypted instruction into `document.text` and
    print its exact UTF-8 SHA-256. The normal manual stub does not echo it.
 6. Submit from the page. It generates a random canary privately, seals C1 using
-   `@byok-sdk/core/sealed-payload`, and calls the existing
+   `@byok-sdk/wire/sealed-payload`, and calls the existing
    `submitSealedAgentExecution`. It reports only task ID and expected canary hash.
    When the device completes, decrypt C3. The page reads the original offer's
    binding and the terminal from the Host, verifies the current chain and scope

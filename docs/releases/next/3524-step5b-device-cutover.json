@@ -17,16 +17,5 @@
       "export:@byok-sdk/client#DiagnosticsSnapshot",
       "export:@byok-sdk/client#LocalTaskJournal"
     ]
-  },
-  {
-    "id": "device-machine-cutover-and-status",
-    "impact": "additive",
-    "summary": "TaskRunnerHost cuts over to decideDevice (persisting snapshots on SqliteLocalTaskJournal / RecoverableTask.deviceExecution), RuntimeAdapterDescriptor gains declarative runtime behavior flags, and DaemonStatus / ControlStatusResult expose optional stuckStartups records (#3524).",
-    "migration": "docs/releases/next/3524-step5b-device-cutover.md#agent-result-in-memory-staging-3524",
-    "items": [
-      "export:@byok-sdk/client#StuckStartupRecord",
-      "export:@byok-sdk/client#RecoverableTask",
-      "export:@byok-sdk/client#SqliteLocalTaskJournal"
-    ]
   }
 ]

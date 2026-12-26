@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { BotRoutine, RoutineSummary } from '@byok-sdk/bot-collaboration';
 import { stateOf } from '@byok-sdk/bot-collaboration';
-import { turnForIntent } from '@byok-sdk/bot-collaboration/rules';
+import { turnForIntent } from '@byok-sdk/bot-collaboration/host-kit';
 import type {
   HostConfirmableActionDeclaration,
   HostMcpToolCallContext,
@@ -1144,7 +1144,7 @@ export class RoutineAuthorizationService {
   }
 
   /**
-   * Live per-call MCP tool authorization hook wired into `@byok-sdk/client` `DaemonOfferOptions.authorizeMcpToolCall`.
+   * Live per-call MCP tool authorization hook wired into `@byok-sdk/device` `DaemonOfferOptions.authorizeMcpToolCall`.
    * Re-checks K8 `Turn.source === 'routine'` + K4 `occurrence.{routineId, definitionVersion}`, live `routine_grants`,
    * routine lifecycle/version, global policy, toolset attachment, and account/binding state before every MCP call.
    * Never downgrades a routine Turn to plain Bot grants and never elevates global `deny`/`ask` policy.

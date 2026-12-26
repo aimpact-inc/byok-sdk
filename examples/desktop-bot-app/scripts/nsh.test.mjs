@@ -578,17 +578,22 @@ test('verifyBundleSources rejects a source map module from a forbidden package r
   const repoRoot = '/repo';
   const check = (entry) => verifyBundleSources({ sources: ['App.tsx', entry] }, { sourceBase, repoRoot });
   check('../../../node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/core.js');
-  check('../../../packages/keys/dist/model-route.js');
-  check('../../../packages/cloud-dataplane/dist/index.js');
+  check('../../../packages/wire/dist/index.js');
+  check('../../../packages/kernel/dist/index.js');
+  check('../../../packages/runtime/dist/provider-profile-entry.js');
+  check('../../../packages/runtime/dist/chunk-CR7GZQ3H.js');
+  check('../../../node_modules/@byok-sdk/runtime/dist/provider-profile-entry.js');
   assert.throws(
     () => check('../../../node_modules/.bun/react@19.0.0/node_modules/react/index.js'),
     /under node_modules\/react\//,
   );
   assert.throws(
-    () => check('../../../node_modules/@byok-sdk/client/dist/index.js'),
-    /under node_modules\/@byok-sdk\/client\//,
+    () => check('../../../node_modules/@byok-sdk/device/dist/index.js'),
+    /under node_modules\/@byok-sdk\/device\//,
   );
-  assert.throws(() => check('../../../packages/server/src/index.ts'), /under packages\/server\//);
+  assert.throws(() => check('../../../packages/host/src/index.ts'), /under packages\/host\//);
+  assert.throws(() => check('../../../packages/runtime/dist/index.js'), /under packages\/runtime\//);
+  assert.throws(() => check('../../../packages/platform/dist/index.js'), /under packages\/platform\//);
 });
 
 test('readBundleSourceMap fails closed on a missing or unparsable map and names its path', () => {
@@ -604,13 +609,15 @@ test('readBundleSourceMap fails closed on a missing or unparsable map and names 
 });
 
 test('verifyBundleSpecifiers parses AST import, export, dynamic import() and require() and fails closed on syntax errors', () => {
-  verifyBundleSpecifiers('import{a as b}from"nsh";import"nsh/base";export*from"byok-nsh-adapter";import("@byok-sdk/keys/model-route");');
+  verifyBundleSpecifiers('import{a as b}from"nsh";import"nsh/base";export*from"byok-nsh-adapter";import("@byok-sdk/wire");import("@byok-sdk/runtime/provider-profile");');
   assert.throws(() => verifyBundleSpecifiers('   '), /empty/i);
   assert.throws(() => verifyBundleSpecifiers('import { from "broken";'), /failed to parse/i);
   for (const code of [
     'import{version as v}from"react";',
-    'import x from"@byok-sdk/client";',
-    'export*from"@byok-sdk/server/node";',
+    'import x from"@byok-sdk/device";',
+    'export*from"@byok-sdk/host/node";',
+    'import y from"@byok-sdk/runtime";',
+    'import z from"@byok-sdk/platform";',
     'export{a}from"hono";',
     'import"node:path";',
     'const fs=require("fs");',
@@ -625,7 +632,7 @@ test('verifyBundleSpecifiers parses AST import, export, dynamic import() and req
 test('verifyBundleSpecifiers ignores import/require text inside string literals, templates, comments, and member calls', () => {
   verifyBundleSpecifiers([
     'const example = \'Example: import "electron"\';',
-    'const tmpl = `export * from "@byok-sdk/server"; require("fs")`;',
+    'const tmpl = `export * from "@byok-sdk/host"; require("fs")`;',
     '// import "react"\n/* await import("electron") */',
     'const note = "Runs without electron; see electron.md";',
     'const custom = { require: (x) => x }; custom.require("fs");',
@@ -689,13 +696,13 @@ test('verifyBundle checks every split chunk and map and resolves map sources aga
     rmSync(join(outDir, 'Orphan.js.map'));
 
     // Map sources resolve against dirname(bundlePath), not a hardcoded app directory.
-    const nestedDir = join(root, 'packages', 'server', 'dist');
+    const nestedDir = join(root, 'packages', 'host', 'dist');
     mkdirSync(nestedDir, { recursive: true });
     writeFileSync(join(nestedDir, 'bundle.js'), 'import{a}from"nsh";export{a};');
     writeFileSync(join(nestedDir, 'bundle.js.map'), sourceMap({ '../src/index.ts': 'export {};' }));
     assert.throws(
       () => verifyBundle(join(nestedDir, 'bundle.js'), { repoRoot: root, appDir: root }),
-      /under packages\/server\//,
+      /under packages\/host\//,
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
