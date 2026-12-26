@@ -15,7 +15,7 @@ import {
   piCertificateIdentityPattern, readLockedPiClosure,
 } from './pi-runtime-identity.mjs';
 import { assertNoStorePaths } from './published-store-paths.mjs';
-import { assertNpmKernelClosure, assertSingleVersionSet } from './install-graph.mjs';
+import { assertNpmKernelClosure, assertSingleVersionSet, smokeInstallDependencies } from './install-graph.mjs';
 import { nodeNextConsumerProbe } from './node-next-consumer-probe.mjs';
 import { checkArchcontextModuleParity } from './check-package-graph.mjs';
 import { checkRetiredIdentities } from './check-retired-identities.mjs';
@@ -42,6 +42,21 @@ test('installed package graph rejects unexpected, nested, and missing versions',
   assert.throws(() => assertSingleVersionSet(root, { '@byok-sdk/kernel': '1.0.0' }, 'test'), /nested copies/);
   assert.doesNotThrow(() => assertNpmKernelClosure({ dependencies: { '@byok-sdk/kernel': { version: '1.0.0' } } }, '1.0.0', 'test'));
   assert.throws(() => assertNpmKernelClosure({ dependencies: { '@byok-sdk/kernel': { version: '2.0.0' } } }, '1.0.0', 'test'), /expected only/);
+});
+
+test('a packed peer is installed from the matching local artifact and external peers must agree', () => {
+  const device = { package: '@byok-sdk/device', version: '1.0.0', file: 'device.tgz',
+    runtimeDependencies: { peerDependencies: { external: '^2.0.0' } } };
+  const bot = { package: '@byok-sdk/bot-collaboration', version: '1.0.0', file: 'bot.tgz',
+    runtimeDependencies: { peerDependencies: { '@byok-sdk/device': '1.0.0', external: '^2.0.0' } } };
+  assert.deepEqual(smokeInstallDependencies([bot, device]), {
+    '@byok-sdk/device': 'file:./artifacts/device.tgz', '@byok-sdk/bot-collaboration': 'file:./artifacts/bot.tgz', external: '^2.0.0',
+  });
+  assert.throws(() => smokeInstallDependencies([bot]), /missing packed peer/);
+  assert.throws(() => smokeInstallDependencies([bot, { ...device, version: '1.1.0' }]), /does not match/);
+  assert.throws(() => smokeInstallDependencies([bot, { ...device, runtimeDependencies: {
+    peerDependencies: { external: '^3.0.0' },
+  } }]), /different peer specs/);
 });
 
 test('a clean example install names only packed versions and accepts only the packed tarballs', () => {

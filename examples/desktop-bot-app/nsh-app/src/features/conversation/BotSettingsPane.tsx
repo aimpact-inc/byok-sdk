@@ -1,5 +1,5 @@
 import { cleanup, computed, effect, resource, Scroll, signal, Text, untracked, View, type ViewRef } from "nsh";
-import { collidingMcpToolsetServerName } from "@byok-sdk/wire";
+import { collidingMcpToolsetServerName } from "@byok-sdk/wire/constants";
 import type { BotConnectorView } from "../../../../src/bridge/domains/bot.ts";
 import type { PluginView } from "../../../../src/bridge/domains/plugins.ts";
 import type { ModelChoice } from "../../../../src/host/conversation/catalog.ts";

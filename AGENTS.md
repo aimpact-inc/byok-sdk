@@ -1,5 +1,3 @@
-# Repo Agent Context
-
 This is the root routing contract for Claude Code and Codex. Load this before task-local artifacts.
 
 ## Workflow Contract

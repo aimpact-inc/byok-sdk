@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Native systemd user-manager proof. Requires a built @byok-sdk/platform and reachable user D-Bus.
+// Native systemd user-manager proof. Requires the platform build and reachable user D-Bus.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

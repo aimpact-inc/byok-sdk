@@ -1,7 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { ExtensionFactory } from '@earendil-works/pi-coding-agent';
 import { PI_SUBAGENTS_ASSET_DIR, PI_SUBAGENT_EXTENSIONS_ASSET_DIR, isNodeSea, writePiSubagentsHostSdk } from './subagents.js';
 import { PI_SUBAGENTS_PEERS_KEY as PEERS_KEY, piSubagentHostPeersSource } from './jiti-seed.mjs';
 
@@ -115,23 +114,13 @@ export async function prepareBundledSubagents(root: string, assetRoot: string, t
   return trustedBun.root;
 }
 
-/** Refuse explicit async and every workflow; preserve upstream resolution of omitted async. */
-export const refuseBundledBackground: ExtensionFactory = pi => {
-  const reason = isNodeSea()
+export function bundledBackgroundRefusalReason(): string {
+  return isNodeSea()
     ? 'pi_background_unavailable: Node SEA cannot run background Pi subagents or workflows: pi-subagents 0.88.1 uses resolveNodeExecutable for its background runner and fork on process.execPath for its workflow supervisor; a SEA binary cannot stand in for Node. Foreground non-workflow subagents work; use a Bun-compiled product with shipped assets for background subagents and workflows.'
     : isBunExecutable()
       ? MISSING_BUN_ASSETS
       : 'pi_background_unavailable: the background runner cannot re-enter a bundle run by an interpreter. Foreground non-workflow subagents work; use a Bun-compiled product with shipped assets for background subagents and workflows.';
-  pi.on('tool_call', event => {
-    if (event.toolName === 'subagent' && (event.input.async === true || event.input.workflow !== undefined)) return { block: true, reason };
-  });
-  pi.on('tool_result', event => {
-    if (event.toolName !== 'subagent' || !event.isError) return;
-    if (event.content.some(part => part.type === 'text' && part.text.includes('Background children require'))) {
-      return { content: [{ type: 'text', text: reason }] };
-    }
-  });
-};
+}
 
 function sameFile(candidate: string | undefined, expected: string): boolean {
   if (candidate === undefined || !path.isAbsolute(candidate) || !existsSync(candidate) || !existsSync(expected)) return false;

@@ -25,11 +25,6 @@ export {
   replicaLockPath,
   resetReplica,
 } from './adapters/pi-durable/replica.js';
-export {
-  closeLocalDurableStorage,
-  openExistingLocalDurableStorage,
-  openLocalDurableStorage,
-} from './adapters/pi-durable/storage.js';
 export { pinBunSubagentAssets, runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
 export { mapPiMessageToAgentEvent } from './adapters/pi/events.js';
 export {
@@ -41,12 +36,6 @@ export {
 export { BYOK_PI_MCP_CONFIG_PATH } from './adapters/pi/mcp-config.js';
 export { projectPiMcpEnvironment } from './adapters/pi/mcp-environment.js';
 export { createPiMcpTools } from './adapters/pi/mcp-tools.js';
-export {
-  PREPARED_HOST_ASSISTANT_PROVENANCE,
-  PreparedRequestError,
-  PreparedSessionError,
-  buildPreparedTranscriptMessages,
-} from './adapters/pi/prepared-request.js';
 export { assemblePreparedPiToolSurface } from './adapters/pi/prepared-tools.js';
 export { PI_PACKAGE_NAME } from './adapters/pi/resolve-bin.js';
 export { PiRpcClient } from './adapters/pi/rpc-client.js';
@@ -80,6 +69,7 @@ export {
   piProjectionProviderId,
 } from './pi-provider-projection.js';
 export type { PiLauncherRuntimeEntry } from './pi-provider-projection.js';
+export { checkExistingDurableReplica } from './pi-replica-check.js';
 export { sessionCredentialRedactor } from './runtime/credential-redactor.js';
 export { buildRuntimeEnvironment, composeRuntimeEnvironment } from './runtime/environment.js';
 export { accountEnvironment, createRuntimeReaders } from './runtime/runtime-readers.js';

@@ -8,7 +8,7 @@ import { JOURNAL_DB_FILENAME, SqliteLocalTaskJournal } from '@byok-sdk/device';
 import { loadSqliteModule, sqliteFileProbe } from '@byok-sdk/store/sqlite';
 import { DURABLE_REPLICA_DIRNAME } from '@byok-sdk/runtime';
 import { durableReplicaFiles, isReplicaWriterLock } from '@byok-sdk/worker';
-import { closeLocalDurableStorage, openExistingLocalDurableStorage } from '@byok-sdk/worker';
+import { checkExistingDurableReplica } from '@byok-sdk/worker';
 
 export interface InspectDaemonStoresInput {
   /** The daemon's resolved store directory (`DaemonConfig.storeDir` or its default). */
@@ -36,10 +36,7 @@ async function inspectJournal(storeDir: string): Promise<StoreCompatibility> {
 }
 
 async function inspectDurableReplica(file: string): Promise<StoreCompatibility | undefined> {
-  return inspectCopy('pi-durable', file, async (copy) => {
-    const storage = await openExistingLocalDurableStorage(copy, sqliteFileProbe);
-    await closeLocalDurableStorage(storage);
-  }, () => undefined, (copy) => isReplicaWriterLock(copy, sqliteFileProbe));
+  return inspectCopy('pi-durable', file, (copy) => checkExistingDurableReplica(copy, sqliteFileProbe), () => undefined, (copy) => isReplicaWriterLock(copy, sqliteFileProbe));
 }
 
 type Refusal = Pick<StoreCompatibility, 'verdict' | 'code' | 'reason'>;

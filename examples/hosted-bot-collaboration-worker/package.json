@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@byok-sdk/bot-collaboration": "workspace:*",
+    "@byok-sdk/cli": "workspace:*",
     "@byok-sdk/device": "workspace:*",
     "@byok-sdk/example-host-execution-core": "workspace:*",
     "@byok-sdk/example-hosted-bot-collaboration": "workspace:*",

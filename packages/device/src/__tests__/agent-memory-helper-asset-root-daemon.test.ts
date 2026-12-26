@@ -45,7 +45,7 @@ it.skipIf(!helperClient.isAgentMemoryFilesystemHelperSupported() || !hasAgentMem
     await copyAgentMemoryHelperAssets({ outDir: assetRoot, platform: process.platform === 'win32' ? 'win32' : 'darwin' });
     const helperBin = resolveAgentMemoryFilesystemHelper(assetRoot);
     const entry = path.join(root, 'host.mjs');
-    const sdk = new URL('../../dist/index.js', import.meta.url).href;
+    const sdk = import.meta.resolve('@byok-sdk/cli');
     await fs.writeFile(entry, `import { runSdkReservedHelperCommand } from ${JSON.stringify(sdk)};\nif (!await runSdkReservedHelperCommand(process.argv.slice(2))) throw new Error('not an SDK helper');\n`);
     const adapter = new StubRuntimeAdapter('pi', undefined, { steer: true, resume: true, approvalInteractive: true, mcpToolsets: true });
     const agentRef = { agentId: 'relocated', profileRevision: '1' };

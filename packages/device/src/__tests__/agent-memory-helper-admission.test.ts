@@ -140,7 +140,8 @@ describe.skipIf(!isAgentMemoryFilesystemHelperSupported())('helper platform nati
     const executable = path.join(directory, process.platform === 'win32' ? 'memory-product.exe' : 'memory-product');
     const fixture = fileURLToPath(new URL('./fixtures/agent-memory-compiled-availability.ts', import.meta.url));
     execFileSync(bun!, ['build', fixture, '--compile', '--outfile', executable], { stdio: 'pipe' });
-    const result = JSON.parse(execFileSync(executable, [directory], { encoding: 'utf8' }));
+    // A compiled Bun executable can still resolve the workspace SDK through its working directory.
+    const result = JSON.parse(execFileSync(executable, [directory], { cwd: directory, encoding: 'utf8' }));
     expect(result.plainDaemonAdmitted).toBe(true);
     expect(result.memoryAdmitted).toBe(false);
     expect(result.memoryError).toBe(result.assetError);

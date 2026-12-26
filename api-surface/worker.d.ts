@@ -20,13 +20,10 @@
 //   PI_PACKAGE_NAME -> dist/adapters/pi/resolve-bin.d.ts
 //   PI_PROJECTED_KEY_ENV -> dist/adapters/provider-credential-environment.d.ts
 //   PI_WORKER_IMAGE_MODELS -> dist/pi-image-models.d.ts
-//   PREPARED_HOST_ASSISTANT_PROVENANCE -> dist/adapters/pi/prepared-request.d.ts
 //   PROVIDER_CREDENTIAL_ENV_DENY_NAMES -> dist/adapters/provider-credential-environment.d.ts
 //   PiLauncherRuntimeEntry -> dist/pi-provider-projection.d.ts
 //   PiRpcClient -> dist/adapters/pi/rpc-client.d.ts
 //   PiRuntimeAssetForm -> dist/adapters/pi/runtime-assets.d.ts
-//   PreparedRequestError -> dist/adapters/pi/prepared-request.d.ts
-//   PreparedSessionError -> dist/adapters/pi/prepared-request.d.ts
 //   RuntimeAdaptersConfig -> dist/adapters/runtime-adapters.d.ts
 //   RuntimeInvocationHost -> dist/adapters/runtime-invocation.d.ts
 //   SdkDistributionBin -> dist/sdk-native-assets.d.ts
@@ -43,11 +40,10 @@
 //   buildPiPreparedArgs -> dist/pi-provider-projection.d.ts
 //   buildPiProviderArgs -> dist/pi-provider-projection.d.ts
 //   buildPiProviderProjection -> dist/pi-provider-projection.d.ts
-//   buildPreparedTranscriptMessages -> dist/adapters/pi/prepared-request.d.ts
 //   buildRuntimeAdapters -> dist/adapters/runtime-adapters.d.ts
 //   buildRuntimeEnvironment -> dist/runtime/environment.d.ts
+//   checkExistingDurableReplica -> dist/pi-replica-check.d.ts
 //   classifyDetectError -> dist/adapters/detect-outcome.d.ts
-//   closeLocalDurableStorage -> dist/adapters/pi-durable/storage.d.ts
 //   composeRuntimeEnvironment -> dist/runtime/environment.d.ts
 //   copyPiRuntimeAssets -> dist/adapters/pi/runtime-assets.d.ts
 //   copySdkNativeAssets -> dist/sdk-native-assets.d.ts
@@ -64,8 +60,6 @@
 //   isReplicaWriterLock -> dist/adapters/pi-durable/replica.d.ts
 //   managedRuntimeDirectory -> dist/adapters/managed-runtime-path.d.ts
 //   mapPiMessageToAgentEvent -> dist/adapters/pi/events.d.ts
-//   openExistingLocalDurableStorage -> dist/adapters/pi-durable/storage.d.ts
-//   openLocalDurableStorage -> dist/adapters/pi-durable/storage.d.ts
 //   piProjectionProviderId -> dist/pi-provider-projection.d.ts
 //   pinBunSubagentAssets -> dist/adapters/pi/bundled-subagent-runtime.d.ts
 //   probeRuntimeVersion -> dist/adapters/detect-outcome.d.ts
@@ -125,10 +119,8 @@
 //   PiByokLauncherConfig -> @byok-sdk/runtime#PiByokLauncherConfig
 // entry @byok-sdk/worker/pi-runtime-host
 //   PiRpcHostConfig -> dist/bin/pi-rpc-host.d.ts
-//   createPreparedGate -> dist/adapters/pi/prepared-session.d.ts
 //   openPreparedMemoryCall -> dist/bin/pi-prepared-host.d.ts
 //   parsePreparedExpectedModel -> dist/bin/pi-prepared-host.d.ts
-//   registerPreparedProvider -> dist/adapters/pi/prepared-session.d.ts
 //   runPiDurableHost -> dist/bin/pi-durable-host.d.ts
 //   runPiPreparedHost -> dist/bin/pi-prepared-host.d.ts
 //   runPiRpcHost -> dist/bin/pi-rpc-host.d.ts
@@ -754,12 +746,6 @@ export declare function acquireReplicaLock(file: string, leaseId: string, probe:
 }>;
 export declare function resetReplica(file: string): Promise<void>;
 export declare function createDurableReplicaRetention(probe: SqliteFileProbe): DurableReplicaRetentionOps;
-// ==== @byok-sdk/worker dist/adapters/pi-durable/storage.d.ts ====
-import type { Storage } from '@earendil-works/pi-durable';
-import type { SqliteFileProbe } from '@byok-sdk/runtime';
-export declare function openLocalDurableStorage(file: string, probe: SqliteFileProbe): Promise<Storage>;
-export declare function openExistingLocalDurableStorage(file: string, probe: SqliteFileProbe): Promise<Storage>;
-export declare function closeLocalDurableStorage(storage: Storage): Promise<void>;
 // ==== @byok-sdk/worker dist/adapters/pi/bundled-subagent-runtime.d.ts ====
 // support
 export interface TrustedBunSubagentAssets {
@@ -776,7 +762,6 @@ export declare function mapPiMessageToAgentEvent(msg: PiRpcMessage, identities?:
 // ==== @byok-sdk/worker dist/adapters/pi/input-preparation.d.ts ====
 import type { InputPreparationRuntimeIdentityV1 } from '@byok-sdk/runtime';
 import { type CompiledPreparedInput, type InputPreparationCompiler, type PreparedPiInputV1 } from '@byok-sdk/runtime';
-export { type PreparedPiInputV1 } from '@byok-sdk/runtime';
 export declare function resolvePinnedPiRuntimeIdentity(): InputPreparationRuntimeIdentityV1;
 export declare function createPiInputPreparationCompiler(runtime: InputPreparationRuntimeIdentityV1): InputPreparationCompiler;
 export declare function verifyCompiledPreparedInput(envelope: PreparedPiInputV1, runtime: InputPreparationRuntimeIdentityV1): CompiledPreparedInput;
@@ -885,71 +870,6 @@ export declare class PiAdapter implements RuntimeAdapter {
     prepare(input: RuntimeAdapterPrepareInput): Promise<RuntimeAdapterPrepareResult>;
     private resolveBin;
 }
-// ==== @byok-sdk/worker dist/adapters/pi/prepared-prompt-frame.d.ts ====
-export type { PreparedGateRefusalCode } from '@byok-sdk/runtime';
-// ==== @byok-sdk/worker dist/adapters/pi/prepared-request.d.ts ====
-import type { Message } from '@earendil-works/pi-ai';
-import { type PreparedTranscriptV1 } from '@byok-sdk/runtime';
-export declare const PREPARED_HOST_ASSISTANT_PROVENANCE: Readonly<{
-    api: "byok-host-canonical-api";
-    provider: "byok-host-canonical-provider";
-    model: "byok-host-canonical-model";
-}>;
-// support
-export type PreparedRequestRefusalCode = 'prepared_transcript_invalid' | 'host_assistant_not_text' | 'tool_constrained_sampling_unsupported' | 'prepared_compile_capture_failed';
-export declare class PreparedRequestError extends Error {
-    readonly code: PreparedRequestRefusalCode;
-    constructor(code: PreparedRequestRefusalCode, message: string, options?: {
-        cause?: unknown;
-    });
-}
-// support
-export type PreparedSessionErrorCode = 'prepared_input_invalid' | 'prepared_digest_mismatch' | 'prepared_expectation_mismatch' | 'prepared_duplicate' | 'prepared_context_drift' | 'prepared_registry_drift' | 'prepared_model_drift' | 'prepared_model_unsupported' | 'prepared_session_ineligible' | 'prepared_endpoint_mismatch' | 'prepared_body_drift';
-export declare class PreparedSessionError extends Error {
-    readonly code: PreparedSessionErrorCode;
-    constructor(code: PreparedSessionErrorCode, message: string);
-}
-export declare function buildPreparedTranscriptMessages(transcript: PreparedTranscriptV1): Message[];
-// ==== @byok-sdk/worker dist/adapters/pi/prepared-session.d.ts ====
-import type { PreparedGateRefusalCode } from './prepared-prompt-frame.js';
-import { type ModelRuntime } from '@earendil-works/pi-coding-agent';
-import type { Api, AssistantMessageEventStream, Message, Model, SimpleStreamOptions, TranscriptContext } from '@earendil-works/pi-ai';
-import type { InputPreparationModelV1 } from '@byok-sdk/runtime';
-import type { PreparedPiInputV1 } from './input-preparation.js';
-// support
-export interface PreparedGateRefusal {
-    readonly code: PreparedGateRefusalCode;
-    readonly sequence: number;
-    readonly message: string;
-    readonly expectedSha256?: string;
-    readonly observedSha256?: string;
-    readonly observedBytes?: number;
-}
-// support
-export interface PreparedGateState {
-    sequence: number;
-    contextProjected: number;
-    contextAnomaly?: string;
-    refusal?: PreparedGateRefusal;
-    readonly admitted: number[];
-}
-// support
-export interface PreparedGate {
-    readonly state: PreparedGateState;
-    arm(envelope: PreparedPiInputV1, onFirstRequestVerdict: (refusal: PreparedGateRefusal | undefined) => void): void;
-    streamSimple(model: Model<Api>, context: TranscriptContext, options?: SimpleStreamOptions): AssistantMessageEventStream;
-    projectContext(messages: readonly Message[]): Message[] | undefined;
-}
-export declare function createPreparedGate(options?: {
-    readonly transport?: typeof fetch;
-    readonly onRefusal?: (refusal: PreparedGateRefusal) => void;
-}): PreparedGate;
-// support
-export interface PreparedProviderCredential {
-    readonly apiKey?: string;
-    readonly authHeader?: true;
-}
-export declare function registerPreparedProvider(modelRuntime: ModelRuntime, model: InputPreparationModelV1, credential: PreparedProviderCredential, gate: PreparedGate): Model<Api>;
 // ==== @byok-sdk/worker dist/adapters/pi/prepared-tools.d.ts ====
 import type { PreparedAgentMemoryMode, TerminalProjectionSelection } from '@byok-sdk/runtime';
 import type { CallToolResult } from '@modelcontextprotocol/client';
@@ -1239,7 +1159,6 @@ export { runPiRpcHost, type PiRpcHostConfig } from './pi-rpc-host.js';
 export { openPreparedMemoryCall, parsePreparedExpectedModel, runPiPreparedHost } from './pi-prepared-host.js';
 export { runPiDurableHost } from './pi-durable-host.js';
 export { usePiJitiSeed } from '../adapters/pi/jiti-seed.mjs';
-export { createPreparedGate, registerPreparedProvider } from '../adapters/pi/prepared-session.js';
 // ==== @byok-sdk/worker dist/file-scope-guard.d.ts ====
 import type { ToolFileAccess } from '@byok-sdk/runtime';
 import type { FileScopeGrant, FileScopeIdentity, FileScopeRootGrant } from '@byok-sdk/runtime';
@@ -1286,14 +1205,12 @@ export { runNpmChild } from './adapters/npm-child.js';
 export { createOwnedTerminalSpawn } from './adapters/owned-terminal-spawn.js';
 export { disposeDurableShellGroups } from './adapters/pi-durable/process-groups.js';
 export { acquireReplicaLock, admitReplica, createDurableReplicaRetention, durableReplicaFiles, isReplicaWriterLock, replicaLockPath, resetReplica, } from './adapters/pi-durable/replica.js';
-export { closeLocalDurableStorage, openExistingLocalDurableStorage, openLocalDurableStorage, } from './adapters/pi-durable/storage.js';
 export { pinBunSubagentAssets, runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
 export { mapPiMessageToAgentEvent } from './adapters/pi/events.js';
 export { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity, verifyCompiledPreparedInput, verifyPreparedPiInput, } from './adapters/pi/input-preparation.js';
 export { BYOK_PI_MCP_CONFIG_PATH } from './adapters/pi/mcp-config.js';
 export { projectPiMcpEnvironment } from './adapters/pi/mcp-environment.js';
 export { createPiMcpTools } from './adapters/pi/mcp-tools.js';
-export { PREPARED_HOST_ASSISTANT_PROVENANCE, PreparedRequestError, PreparedSessionError, buildPreparedTranscriptMessages, } from './adapters/pi/prepared-request.js';
 export { assemblePreparedPiToolSurface } from './adapters/pi/prepared-tools.js';
 export { PI_PACKAGE_NAME } from './adapters/pi/resolve-bin.js';
 export { PiRpcClient } from './adapters/pi/rpc-client.js';
@@ -1311,6 +1228,7 @@ export { resolveFileScopeTarget } from './file-scope-guard.js';
 export { PI_WORKER_IMAGE_MODELS } from './pi-image-models.js';
 export { PI_AUTH_NONE_API_KEY, PI_LAUNCHER_RUNTIME_ENTRIES, assertPiLaunchArgs, buildPiPreparedArgs, buildPiProviderArgs, buildPiProviderProjection, piProjectionProviderId, } from './pi-provider-projection.js';
 export type { PiLauncherRuntimeEntry } from './pi-provider-projection.js';
+export { checkExistingDurableReplica } from './pi-replica-check.js';
 export { sessionCredentialRedactor } from './runtime/credential-redactor.js';
 export { buildRuntimeEnvironment, composeRuntimeEnvironment } from './runtime/environment.js';
 export { accountEnvironment, createRuntimeReaders } from './runtime/runtime-readers.js';
@@ -1331,6 +1249,9 @@ export declare function buildPiProviderProjection(profile: ModelProviderProfile,
 export declare function assertPiLaunchArgs(profile: ModelProviderProfile, modelId?: string): void;
 export declare function buildPiProviderArgs(profile: ModelProviderProfile, delegatedArgs: readonly string[], modelId?: string): string[];
 export declare function buildPiPreparedArgs(delegatedArgs: readonly string[]): string[];
+// ==== @byok-sdk/worker dist/pi-replica-check.d.ts ====
+import type { SqliteFileProbe } from '@byok-sdk/runtime';
+export declare function checkExistingDurableReplica(file: string, probe: SqliteFileProbe): Promise<void>;
 // ==== @byok-sdk/worker dist/runtime/credential-redactor.d.ts ====
 import { type RedactionPath, type RedactionStructure } from "./redact-text.js";
 // support

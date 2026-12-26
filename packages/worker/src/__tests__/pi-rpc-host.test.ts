@@ -30,7 +30,8 @@ const host = join(hostScratch, 'host.mjs');
 const bun = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['bun'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/)[0]!;
 beforeAll(() => {
   const driver = join(hostScratch, 'build.ts');
-  const entry = `export {parsePiRpcHostArgs,parsePiRpcHostConfig,openPiRpcSession,createPiHostReady,parsePiHostReadyEvent} from ${JSON.stringify(resolve(import.meta.dirname, '../bin/pi-rpc-host.ts'))};`;
+  const entry = `export {parsePiRpcHostArgs,parsePiRpcHostConfig,createPiHostReady,parsePiHostReadyEvent} from ${JSON.stringify(resolve(import.meta.dirname, '../bin/pi-rpc-host.ts'))};
+    export {openPiRpcSession} from ${JSON.stringify(resolve(import.meta.dirname, '../bin/pi-session-runtime.ts'))};`;
   writeFileSync(driver, `
     import {createRequire} from 'node:module';
     const require = createRequire(createRequire(import.meta.url).resolve('tsup'));

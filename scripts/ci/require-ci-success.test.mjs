@@ -124,7 +124,7 @@ test('workflow separates targeted, nightly and approved release validation', () 
   assert.deepEqual(JSON.parse(aggregate.match(/^    needs: (\[[^\]]*\])$/m)[1]), inventory);
   const macos = jobs.slice(jobs.indexOf('  macos-client:')).split(/\n  [a-z][a-z0-9-]+:/)[0];
   assert.match(macos, /runs-on: macos-latest/);
-  assert.match(macos, /run: bun run --filter @byok-sdk\/client test\n/);
+  assert.match(macos, /run: bun run --filter @byok-sdk\/cli --filter @byok-sdk\/device --filter @byok-sdk\/kernel --filter @byok-sdk\/platform --filter @byok-sdk\/runtime --filter @byok-sdk\/worker test\n/);
   assert.match(macos, /BYOK_REQUIRE_BUN: '1'/);
   assert.match(macos, /BYOK_REQUIRE_SQLITE: '1'/);
   assert.match(macos, /BYOK_TEST_BUN_BIN=/);
@@ -161,7 +161,7 @@ test('the lookup of helpers that main verified, the ubuntu reuse path and the pi
   assert.match(build, /- name: Download the build that main verified\n        if: needs\.select\.outputs\.helper_reuse == 'true'\n        uses: &download-helper-action actions\/download-artifact@[0-9a-f]{40}[^\n]*\n        with:\n          name: byok-memory-helper-\$\{\{ matrix\.target \}\}\n[^\n]*\n          run-id: \$\{\{ needs\.select\.outputs\.helper_run \}\}\n/);
 
   assert.match(pin, /BYOK_AGENT_MEMORY_HELPER_REUSED: \$\{\{ needs\.select\.outputs\.helper_reuse \}\}/);
-  assert.match(pin, /if: \$\{\{ github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request' \}\}\n        env: \*helper-input\n        run: node packages\/client\/scripts\/check-agent-memory-helper-build\.mjs --check-pin\s*$/);
+  assert.match(pin, /if: \$\{\{ github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request' \}\}\n        env: \*helper-input\n        run: node packages\/platform\/scripts\/check-agent-memory-helper-build\.mjs --check-pin\s*$/);
 });
 
 test('a PR reuses the helpers only while the jobs that build and verify them match the base', { skip: process.platform === 'win32' }, () => {

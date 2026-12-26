@@ -1,26 +1,20 @@
 #!/usr/bin/env node
-// packages/client/scripts/control-socket-check.mjs
+// packages/cli/scripts/control-socket-check.mjs
 //
 // M4 Phase 2 addendum to the launchd/WinSW service-lifecycle smoke tests
 // (templates/service/{launchd,winsw}/smoke-test.*): proves the daemon's
-// control socket (packages/client/src/daemon/control-server.ts) also works
+// control socket (packages/device/src/daemon/control-server.ts) also works
 // when `byok-agent start` is launched BY the OS service manager, not just
 // as a bare foreground process -- that end-to-end proof for a foreground
-// process already lives in packages/client/scripts/ipc-smoke.mjs (run by
+// process already lives in packages/device/scripts/ipc-smoke.mjs (run by
 // its own dedicated `ipc-smoke` CI job on all three OSes); this closes the
 // narrower remaining gap of "does it also work under a service's own
 // environment/cwd".
 //
-// Lives alongside ipc-smoke.mjs (not under templates/service/) specifically
-// so `@hono/node-server`/`@byok-sdk/server` -- both @byok-sdk/client devDependencies
-// -- resolve normally via Node's ordinary node_modules walk; a script
-// physically under templates/ has no such node_modules chain leading to
-// them (confirmed empirically while writing this).
-//
 // Installs ONE MORE scratch, throwaway service instance (a distinct name
 // from whatever lifecycle-mechanics service the caller is already running)
 // whose program is the REAL `byok-agent start`, paired against a real,
-// ephemeral @byok-sdk/server instance this script also boots -- same
+// ephemeral @byok-sdk/host/node instance this script also boots -- same
 // real-server approach as ipc-smoke.mjs, for the same reason (no
 // hand-rolled protocol stub to keep in sync). Waits for the service to
 // report running, runs `byok-agent status --config <path>` and asserts a
@@ -28,7 +22,7 @@
 // even on failure, same spirit as the lifecycle smoke tests this runs
 // alongside.
 //
-// Usage: node packages/client/scripts/control-socket-check.mjs <name> [--winsw-bin <path>]
+// Usage: node packages/cli/scripts/control-socket-check.mjs <name> [--winsw-bin <path>]
 //   <name>        unique scratch service name/id (the caller's own
 //                 lifecycle-mechanics service already uses a different
 //                 PID/label-scoped name -- pass a distinct one here).
@@ -45,10 +39,10 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const clientDir = path.resolve(scriptDir, '..');
-const clientDistIndex = path.join(clientDir, 'dist', 'index.js');
-const byokAgentBin = path.join(clientDir, 'dist', 'bin', 'byok-agent.js');
-const serverDistIndex = path.join(clientDir, '..', 'server', 'dist', 'index.js');
+const cliDir = path.resolve(scriptDir, '..');
+const platformDistIndex = path.join(cliDir, '..', 'platform', 'dist', 'index.js');
+const byokAgentBin = path.join(cliDir, 'dist', 'bin', 'byok-agent.js');
+const serverDistIndex = path.join(cliDir, '..', 'host', 'dist', 'node.js');
 
 const [, , name, ...rest] = process.argv;
 if (!name) {
@@ -59,9 +53,9 @@ const winswBinFlagIndex = rest.indexOf('--winsw-bin');
 const winswBin = winswBinFlagIndex >= 0 ? rest[winswBinFlagIndex + 1] : undefined;
 
 for (const [label, file] of [
-  ['@byok-sdk/client', clientDistIndex],
-  ['@byok-sdk/client (bin)', byokAgentBin],
-  ['@byok-sdk/server', serverDistIndex],
+  ['@byok-sdk/platform', platformDistIndex],
+  ['@byok-sdk/cli (bin)', byokAgentBin],
+  ['@byok-sdk/host/node', serverDistIndex],
 ]) {
   try {
     await fs.stat(file);
@@ -71,7 +65,7 @@ for (const [label, file] of [
   }
 }
 
-const { createServiceLifecycle, nodeAgentProgram } = await import(pathToFileURL(clientDistIndex).href);
+const { createServiceLifecycle, nodeAgentProgram } = await import(pathToFileURL(platformDistIndex).href);
 const { createByokServer } = await import(pathToFileURL(serverDistIndex).href);
 const { serve } = await import('@hono/node-server');
 
@@ -120,7 +114,7 @@ try {
     httpServer = serve({ fetch: byok.hono.fetch, port: 0 }, (info) => resolve(info.port));
   });
   const serverUrl = `http://127.0.0.1:${port}`;
-  console.log(`==> real @byok-sdk/server reference implementation listening at ${serverUrl}`);
+  console.log(`==> real @byok-sdk/host/node reference implementation listening at ${serverUrl}`);
 
   const { code: pairingCode } = await byok.pairing.createPairingCode({ productId });
   await fs.writeFile(

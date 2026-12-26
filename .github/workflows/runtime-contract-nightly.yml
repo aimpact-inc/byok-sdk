@@ -125,7 +125,7 @@ jobs:
           log="${RUNNER_TEMP}/runtime-contract-${{ matrix.runtime }}.log"
           key="BYOK_CONTRACT_$(echo '${{ matrix.runtime }}' | tr '[:lower:]' '[:upper:]')_VERSION"
           echo "expectedVersion=${!key:-bundled}" >> "$log"
-          bun run --filter @byok-sdk/client test:runtime-contract -- \
+          bun run --filter @byok-sdk/worker test:runtime-contract -- \
             "$SUITE/${{ matrix.runtime }}.contract.ts" 2>&1 | tee -a "$log"
       - name: Retain the contract evidence
         if: ${{ always() }}

@@ -1,7 +1,5 @@
-import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 export const BYOK_SDK_HELPER_SUBCOMMAND = '__byok_sdk_helper';
 
@@ -71,41 +69,16 @@ export function resolveSdkReservedHelperBin(
     }
     binDir = distBinDir;
   } else {
-    let cliManifest: string | undefined;
-    for (const base of [import.meta.url, path.join(process.cwd(), 'noop.js')]) {
-      try {
-        cliManifest = createRequire(base).resolve('@byok-sdk/cli/package.json');
-        break;
-      } catch {
-        // Try next resolution root.
-      }
+    let cliManifest: string;
+    try {
+      cliManifest = createRequire(import.meta.url).resolve('@byok-sdk/cli/package.json');
+    } catch (cause) {
+      throw new Error(
+        'Cannot resolve @byok-sdk/cli/package.json for SDK reserved helper scripts; install @byok-sdk/cli or pass SdkHelperHostConfig / distBinDir',
+        { cause },
+      );
     }
-    if (cliManifest !== undefined) {
-      binDir = path.join(path.dirname(cliManifest), 'dist', 'bin');
-    } else {
-      // Walk up to the `@byok-sdk/platform` package root and check the sibling `cli/dist/bin`
-      // directory (covers both monorepo `packages/{platform,cli}` and hoisted `node_modules/@byok-sdk/{platform,cli}`).
-      let dir = path.dirname(fileURLToPath(import.meta.url));
-      let siblingBinDir: string | undefined;
-      for (let i = 0; i < 6; i += 1) {
-        if (existsSync(path.join(dir, 'package.json'))) {
-          const candidate = path.resolve(dir, '..', 'cli', 'dist', 'bin');
-          if (existsSync(path.join(candidate, DIST_SCRIPT_BY_KIND[kind]))) {
-            siblingBinDir = candidate;
-            break;
-          }
-        }
-        const parent = path.dirname(dir);
-        if (parent === dir) break;
-        dir = parent;
-      }
-      if (siblingBinDir === undefined) {
-        throw new Error(
-          'Cannot resolve @byok-sdk/cli/package.json for SDK reserved helper scripts; install @byok-sdk/cli or pass SdkHelperHostConfig / distBinDir',
-        );
-      }
-      binDir = siblingBinDir;
-    }
+    binDir = path.join(path.dirname(cliManifest), 'dist', 'bin');
   }
   const script = path.join(binDir, DIST_SCRIPT_BY_KIND[kind]);
   return Object.freeze({
