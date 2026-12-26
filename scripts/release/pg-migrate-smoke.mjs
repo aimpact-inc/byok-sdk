@@ -52,8 +52,8 @@ const manifest = JSON.parse(readFileSync(path.join(artifactsDir, 'release-manife
 const dependencies = Object.fromEntries(
   manifest.packages.map((entry) => [entry.package, `file:./artifacts/${entry.file}`]),
 );
-if (!dependencies['@byok-sdk/cloud-dataplane']) {
-  throw new Error('release manifest carries no @byok-sdk/cloud-dataplane tarball');
+if (!dependencies['@byok-sdk/store']) {
+  throw new Error('release manifest carries no @byok-sdk/store tarball');
 }
 
 const baselineFixture = JSON.parse(
@@ -117,8 +117,9 @@ try {
   writeFileSync(
     path.join(smokeDir, 'migrate-smoke.mjs'),
     `import assert from 'node:assert/strict';\n` +
-      `import { DEVICE_ASSERTION_SCHEMA_ID, TASK_ASSERTION_SCHEMA_ID } from '@byok-sdk/core';\n` +
-      `import { createByokPool, migrate, migrationsDir, MigrationStateMismatchError, PostgresDeviceAssertionReplayAuthority, verifyMigrations } from '@byok-sdk/cloud-dataplane';\n` +
+      `import { DEVICE_ASSERTION_SCHEMA_ID, TASK_ASSERTION_SCHEMA_ID } from '@byok-sdk/wire';\n` +
+      `import { createByokPool, PostgresDeviceAssertionReplayAuthority } from '@byok-sdk/store/postgres';\n` +
+      `import { migrate, migrationsDir, MigrationStateMismatchError, verifyMigrations } from '@byok-sdk/store/postgres/migrate';\n` +
       `const expected = ${JSON.stringify(expected)};\n` +
       `const baseline = ${JSON.stringify(baselineExpected)};\n` +
       `const baselineChecksums = ${JSON.stringify(baselineFixture.migrations)};\n` +

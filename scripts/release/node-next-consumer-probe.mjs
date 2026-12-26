@@ -40,10 +40,10 @@ function tscEntry() {
 }
 
 function compilerOptions() {
-  // The cloud-dataplane declarations import 'pg' and the package ships no
+  // The store/postgres declarations import 'pg' and the package ships no
   // `@types/pg` dependency, so the consumer supplies it, as a Host must.
-  const dataplane = createRequire(path.join(repoRoot, 'packages/cloud-dataplane/package.json'));
-  const pgTypes = path.dirname(dataplane.resolve('@types/pg/package.json'));
+  const storePkg = createRequire(path.join(repoRoot, 'packages/store/package.json'));
+  const pgTypes = path.dirname(storePkg.resolve('@types/pg/package.json'));
   return {
     target: 'ES2022',
     lib: ['ES2024'],
@@ -61,7 +61,7 @@ function compilerOptions() {
 export async function nodeNextConsumerProbe(installRoot, entries) {
   const consumer = path.join(installRoot, 'node-next-consumer-node');
   mkdirSync(consumer);
-  const { source, wrongLine } = probeSource(entries, { from: '@byok-sdk/client', name: 'createDaemonWithAdapters' });
+  const { source, wrongLine } = probeSource(entries, { from: '@byok-sdk/device', name: 'createDaemonWithAdapters' });
   writeFileSync(path.join(consumer, 'package.json'), `${JSON.stringify({ name: 'node-next-consumer-node', private: true, type: 'module' })}\n`);
   writeFileSync(path.join(consumer, 'probe.ts'), source);
   writeFileSync(path.join(consumer, 'tsconfig.json'), `${JSON.stringify({

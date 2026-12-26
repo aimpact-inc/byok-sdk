@@ -70,8 +70,9 @@ const { build } = await import(pathToFileURL(process.argv[esbuildArg + 1]).href)
 const MARKER = 'BYOK_PACKAGING_PLUGIN ';
 const entry = path.resolve('packaging-plugin-entry.mjs');
 writeFileSync(entry, [
-  "import { bundledSdkHelperHost, createDaemon, runSdkReservedHelperCommand } from '@byok-sdk/client';",
-  "import { createByokServer } from '@byok-sdk/server';",
+  "import { createDaemon, runSdkReservedHelperCommand } from '@byok-sdk/cli';",
+  "import { bundledSdkHelperHost } from '@byok-sdk/platform';",
+  "import { createByokServer } from '@byok-sdk/host/node';",
   '// No top-level await: the CommonJS bundle rejects it.',
   'void runSdkReservedHelperCommand().then(handled => {',
   '  if (handled) return;',

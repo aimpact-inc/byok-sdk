@@ -61,12 +61,14 @@ export function splitStatements(source, { raw = false } = {}) {
   const statements = [];
   let current = '';
   let depth = 0;
+  let angle = 0;
   const templates = [];
   let index = 0;
   const flush = () => {
     const text = raw ? current.replace(/^\s*\n/, '').trimEnd() : current.replace(/\s+/g, ' ').trim();
     if (text.trim() !== '' && text.trim() !== ';') statements.push(raw ? text : text.replace(/;$/, '').trim());
     current = '';
+    angle = 0;
   };
   const head = () => {
     const words = current.trim().split(/\s+/).filter((word) => !['export', 'declare', 'default', 'abstract', 'const'].includes(word));
@@ -119,10 +121,12 @@ export function splitStatements(source, { raw = false } = {}) {
       depth -= 1;
       if (depth < 0) throw new Error('unbalanced declaration source');
     }
+    if (char === '<') angle += 1;
+    else if (char === '>' && source[index - 1] !== '=' && angle > 0) angle -= 1;
     current += char;
     index += 1;
-    if (depth === 0 && char === ';') flush();
-    else if (depth === 0 && char === '}' && BLOCK_HEADS.has(head())) flush();
+    if (depth === 0 && angle === 0 && char === ';') flush();
+    else if (depth === 0 && angle === 0 && char === '}' && BLOCK_HEADS.has(head())) flush();
   }
   if (depth !== 0) throw new Error('unbalanced declaration source');
   flush();
@@ -280,8 +284,8 @@ function addDeclaration(module, name, statement) {
 
 function resolveRelative(files, fromFile, specifier) {
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
-  const stem = base.replace(/\.(?:d\.ts|js|mjs|cjs)$/, '');
-  for (const candidate of [`${stem}.d.ts`, `${stem}/index.d.ts`, `${base}.d.ts`, `${base}/index.d.ts`]) {
+  const stem = base.replace(/\.(?:d\.[cm]?ts|[cm]?js)$/, '');
+  for (const candidate of [`${stem}.d.ts`, `${stem}.d.mts`, `${stem}.d.cts`, `${stem}/index.d.ts`, `${stem}/index.d.mts`, `${base}.d.ts`, `${base}/index.d.ts`]) {
     if (files.has(candidate)) return candidate;
   }
   throw new Error(`${fromFile}: cannot resolve "${specifier}" inside the golden`);

@@ -15,8 +15,8 @@ import {
   helperPinText,
   sha256,
   verifyAgentMemoryHelperSourceDigest,
-} from '@byok-sdk/platform';
-import { agentMemoryHelperTargetDigest } from '@byok-sdk/platform';
+} from '../../packages/platform/scripts/agent-memory-helper-source.mjs';
+import { agentMemoryHelperTargetDigest } from '../../packages/platform/src/util/agent-memory-helper-digest.ts';
 
 function fixture(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'byok-helper-source-'));
@@ -49,8 +49,8 @@ test('the reproducibility command refuses a wrong manifest sourceDigest before c
   for (const dir of [path.join(source, 'src'), scripts, output, util]) mkdirSync(dir, { recursive: true });
   for (const name of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml']) copyFileSync(path.join(root, name), path.join(source, name));
   copyFileSync(path.join(root, 'src/main.rs'), path.join(source, 'src/main.rs'));
-  copyFileSync(new URL('../../packages/client/src/util/agent-memory-helper-digest.ts', import.meta.url), path.join(util, 'agent-memory-helper-digest.ts'));
-  for (const name of ['check-agent-memory-helper-build.mjs', 'agent-memory-helper-source.mjs']) copyFileSync(new URL(`../../packages/client/scripts/${name}`, import.meta.url), path.join(scripts, name));
+  copyFileSync(new URL('../../packages/platform/src/util/agent-memory-helper-digest.ts', import.meta.url), path.join(util, 'agent-memory-helper-digest.ts'));
+  for (const name of ['check-agent-memory-helper-build.mjs', 'agent-memory-helper-source.mjs']) copyFileSync(new URL(`../../packages/platform/scripts/${name}`, import.meta.url), path.join(scripts, name));
   writeFileSync(path.join(output, 'manifest.json'), JSON.stringify({ sourceDigest: '0'.repeat(64) }));
   const result = spawnSync(process.execPath, [path.join(scripts, 'check-agent-memory-helper-build.mjs')], { encoding: 'utf8', env: { ...process.env, PATH: '' } });
   assert.notEqual(result.status, 0);
@@ -60,10 +60,10 @@ test('the reproducibility command refuses a wrong manifest sourceDigest before c
 
 test('both release builders run verified native builds before packing', () => {
   const workspace = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
-  const client = JSON.parse(readFileSync(new URL('../../packages/client/package.json', import.meta.url), 'utf8'));
-  assert.doesNotMatch(client.scripts.build, /build-agent-memory-helper/);
-  assert.match(workspace.scripts['build:release'], /bun run build && bun run --filter @byok-sdk\/client build:agent-memory-helper/);
-  assert.match(client.scripts['build:agent-memory-helper'], /build-agent-memory-helper\.mjs && node scripts\/check-agent-memory-helper-build\.mjs/);
+  const platform = JSON.parse(readFileSync(new URL('../../packages/platform/package.json', import.meta.url), 'utf8'));
+  assert.doesNotMatch(platform.scripts.build, /build-agent-memory-helper/);
+  assert.match(workspace.scripts['build:release'], /bun run build && bun run --filter @byok-sdk\/platform build:agent-memory-helper/);
+  assert.match(platform.scripts['build:agent-memory-helper'], /build-agent-memory-helper\.mjs && node scripts\/check-agent-memory-helper-build\.mjs/);
   for (const name of ['publish.mjs', 'pack-and-smoke.mjs']) {
     const text = readFileSync(new URL(name, import.meta.url), 'utf8');
     assert.match(text, /\['run', 'build:release'\]/);
@@ -71,8 +71,8 @@ test('both release builders run verified native builds before packing', () => {
 });
 
 test('committed helper identity matches the current native sources without a Rust build', async () => {
-  const { AGENT_MEMORY_HELPER_RELEASE } = await import('@byok-sdk/platform');
-  verifyAgentMemoryHelperSourceDigest(fileURLToPath(new URL('../../packages/client/native/agent-memory-fs/', import.meta.url)), AGENT_MEMORY_HELPER_RELEASE);
+  const { AGENT_MEMORY_HELPER_RELEASE } = await import('../../packages/platform/src/util/agent-memory-helper-release-pin.ts');
+  verifyAgentMemoryHelperSourceDigest(fileURLToPath(new URL('../../packages/platform/native/agent-memory-fs/', import.meta.url)), AGENT_MEMORY_HELPER_RELEASE);
 });
 
 function clientFixture(t) {
@@ -87,7 +87,7 @@ function clientFixture(t) {
   writeFileSync(path.join(source, 'Cargo.lock'), 'version = 4\n');
   writeFileSync(path.join(source, 'src/main.rs'), 'fn main() {}\n');
   for (const relative of helperBuildScriptFiles) {
-    copyFileSync(new URL(`../../packages/client/${relative}`, import.meta.url), path.join(root, relative));
+    copyFileSync(new URL(`../../packages/platform/${relative}`, import.meta.url), path.join(root, relative));
   }
   return root;
 }
