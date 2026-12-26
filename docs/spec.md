@@ -6483,14 +6483,17 @@ provider selection without hardcoding any provider in the SDK or Host.
   ratio, `resetsAt`, read timestamp) enter ContextPack; private account fields
   (`email`, `displayName`, `plan`, credentials) never enter model context or
   ledger. `rateLimited === true` or `usedRatio >= 1` marks `exhausted` until
-  `resetsAt` (or the next hourly poll); `reauth_required` / `unavailable`
+  the reset of the exhausted window. A throttle without such a deadline gets a
+  30-second retry delay from the observation. Partial windows do not supply a
+  throttle deadline. Unread or failed usage reads keep the account eligible
+  after accounts with observed capacity. `reauth_required` / `unavailable`
   excludes the template; `unsupported` (API-key models) stays eligible without a
   quota window. K8 `SyncFacts` carries structured
   `failure: { class, resetsAt?, scope? }`: a Turn failing with
   `failure.class === 'quota'` immediately marks that provider `exhausted` on the
   account it ran on (and every same-device subscription template of the same
-  runtime on that account when `scope === 'account'`) until `resetsAt` or the
-  next clock hour (also for
+  runtime on that account when `scope === 'account'`) until a future `resetsAt` or for
+  30 seconds when none is supplied (also for
   unpolled `api_key`/`unsupported` templates; clearable via
   `BotCollaboration.clearProviderExhaustion`), puts the thread into
   `needs_you (provider_exhausted)` and reports to `main`, which can call

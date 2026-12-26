@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MODEL_PROFILES } from '@byok-sdk/protocol';
 import type { CollaborationState } from './model.js';
-import { assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
+import { recordQuotaRead, assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
 import { composeBotExecution } from './team.js';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { daemonRuntimeAccess } from './personal-host.js';
@@ -51,7 +51,7 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
     expect(threadModelPick(stateWith({ model: 'removed' }), 'bot-1', models)).toBeUndefined();
   });
 
-  it('allows unread/read_failed for the picked model only, reports unavailable/reauth_required/provider_exhausted fallbacks, and records them in assignThreadProviders (#3464)', () => {
+  it('keeps unknown quota eligible for automatic and picked models, reports unavailable/reauth_required/provider_exhausted fallbacks, and records them in assignThreadProviders (#3464)', () => {
     const classified = {
       'claude:opus': { ...template('claude', 'opus'), logicalModelId: 'opus', modelProfile: MODEL_PROFILES.opus },
       'claude:sonnet': { ...template('claude', 'sonnet'), logicalModelId: 'sonnet', modelProfile: MODEL_PROFILES.sonnet },
@@ -75,14 +75,34 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
       },
     }) as unknown as CollaborationState;
 
-    // Unread pick runs; unpicked claude:opus still excluded.
     const unread = makeState(undefined, { model: 'claude:sonnet' });
-    expect(availableProviderModels(unread, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['claude:sonnet', 'codex:sol']);
+    expect(availableProviderModels(unread, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['claude:opus', 'claude:sonnet', 'codex:sol']);
     expect(selectThreadProviders(unread, 'bot-1', classified, rt, 100, () => true).fallback).toBeUndefined();
 
-    // read_failed without pick: both claude models excluded from automatic choice.
     const autoReadFailed = makeState({ kind: 'read_failed', readAt: 0 });
-    expect(availableProviderModels(autoReadFailed, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['codex:sol']);
+    expect(availableProviderModels(autoReadFailed, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['claude:opus', 'claude:sonnet', 'codex:sol']);
+
+    // A generic throttle cannot turn a partially used week into a week-long ban.
+    const limited = makeState({ kind: 'available', readAt: 0, rateLimited: true,
+      windows: [5, 168].map(h => ({ usedRatio: 0.3, resetsAt: new Date(h * 3_600_000).toISOString() })) });
+    const choices = (at: number) => availableProviderModels(limited, 'bot-1', classified, rt, at, () => true).map(p => p.key);
+    expect(choices(100)).toEqual(['codex:sol']);
+    expect(choices(30_000)).toEqual(['claude:opus', 'claude:sonnet', 'codex:sol']);
+
+    const id = hash(['device-1', 'claude', null]);
+    const hour = 3_600_000;
+    recordQuotaRead(limited, id, { kind: 'available', rateLimited: false,
+      windows: [{ label: 'week', usedRatio: 1, resetsAt: new Date(2 * hour).toISOString() }] }, 0);
+    recordQuotaRead(limited, id, undefined, hour);
+    expect(choices(hour)).toEqual(['codex:sol']);
+    expect(choices(2 * hour)).toContain('claude:opus');
+    recordQuotaRead(limited, id, { kind: 'reauth_required' }, 2 * hour);
+    recordQuotaRead(limited, id, undefined, 3 * hour);
+    expect(choices(3 * hour)).toEqual(['codex:sol']);
+    recordQuotaRead(limited, id, { kind: 'available', rateLimited: true,
+      windows: [{ label: 'expired', usedRatio: 1, resetsAt: new Date(hour).toISOString() }] }, 4 * hour);
+    expect(choices(4 * hour)).toEqual(['codex:sol']);
+    expect(choices(4 * hour + 30_000)).toContain('claude:opus');
 
     // unavailable pick: falls back with reason 'unavailable' and assignThreadProviders records it.
     const unavailable = makeState({ kind: 'unavailable', readAt: 0 }, { model: 'claude:sonnet' });

@@ -108,6 +108,8 @@ export function accountPool(runtime: BotProviderRuntimeAccess | undefined, devic
   return [null, ...(runtime.accounts?.(deviceId, runtimeId) ?? []).filter(row => !row.paused).map(row => row.id)];
 }
 
+// Retry an undated rejection independently of the hourly telemetry poll.
+const THROTTLE_RETRY_MS = 30_000;
 const HOUR_MS = 3_600_000;
 const nextHour = (now: number) => Math.floor(now / HOUR_MS + 1) * HOUR_MS;
 type QuotaWindow = Pick<Extract<AccountUsage, { kind: 'available' }>['windows'][number], 'usedRatio' | 'scope' | 'resetsAt'>;
@@ -269,11 +271,13 @@ function matchingWindows(provider: AccountTarget, read: QuotaRead & { kind: 'ava
 
 function polledExhaustion(provider: AccountTarget, read: QuotaRead, now: number): number | undefined {
   if (read.kind !== 'available') return undefined;
-  const windows = matchingWindows(provider, read);
-  const exhausted = windows.filter(window => window.usedRatio >= 1);
-  const reset = (window: QuotaWindow) => window.resetsAt === undefined ? nextHour(read.readAt) : Date.parse(window.resetsAt);
-  const limiting = exhausted.length ? exhausted : read.rateLimited ? windows : [];
-  const until = limiting.length ? Math.max(...limiting.map(reset)) : read.rateLimited ? nextHour(read.readAt) : 0;
+  const full = matchingWindows(provider, read).filter(window => window.usedRatio >= 1);
+  const retry = read.readAt + THROTTLE_RETRY_MS;
+  const deadline = Math.max(0, ...full.map(window => {
+    const reset = Date.parse(window.resetsAt ?? '');
+    return Number.isFinite(reset) ? reset : retry;
+  }));
+  const until = deadline > read.readAt ? deadline : read.rateLimited ? retry : 0;
   return until > now ? until : undefined;
 }
 
@@ -296,23 +300,22 @@ export function providerExhaustion(state: CollaborationState, runtime: BotProvid
   return (marks as QuotaMark[]).reduce((first, mark) => mark.until < first.until ? mark : first);
 }
 
-/** An unread subscription can run main after read accounts; a picked or bound thread also runs on unknown quota. Unpicked automatic choice requires a read. */
-function accountLoad(provider: AccountTarget, usage: QuotaRead | undefined, now: number, role: 'main' | 'executor' | 'picked'): number | undefined {
-  if (usage === undefined) return role === 'executor' ? undefined : Infinity;
-  if (usage.kind === 'read_failed') return role === 'picked' ? Infinity : undefined;
+/** A missing usage report ranks behind observed capacity and does not disqualify an account. */
+function accountLoad(provider: AccountTarget, usage: QuotaRead | undefined, now: number): number | undefined {
+  if (usage === undefined || usage.kind === 'read_failed') return Infinity;
   if (usage.kind === 'reauth_required' || usage.kind === 'unavailable') return undefined;
   if (polledExhaustion(provider, usage, now) !== undefined) return undefined;
   return usage.kind === 'available' ? Math.max(0, ...matchingWindows(provider, usage).map(window => window.usedRatio)) : 0;
 }
 
 function rankedAccounts(state: CollaborationState, provider: AccountTarget, runtime: BotProviderRuntimeAccess | undefined,
-  now: number, role: 'main' | 'executor' | 'picked'): ProviderAccount[] {
+  now: number): ProviderAccount[] {
   const { key, template: { deviceId }, runtimeId } = provider;
   const subscription = usesSubscription(provider);
   const pool = providerAccounts(runtime, provider);
   return pool.flatMap(account => {
     if (accountMark(state, deviceId, key, account, now)) return [];
-    const load = subscription ? accountLoad(provider, state.providers?.usage?.[usageKey(deviceId, runtimeId, account)], now, role) : 0;
+    const load = subscription ? accountLoad(provider, state.providers?.usage?.[usageKey(deviceId, runtimeId, account)], now) : 0;
     return load === undefined ? [] : [{ account, load }];
   }).sort((a, b) => a.load - b.load).map(row => row.account);
 }
@@ -331,7 +334,7 @@ function coordinatorTarget(state: CollaborationState, botId: string, models: Rea
 export function coordinatorAccounts(state: CollaborationState, botId: string, models: Readonly<Record<string, BotExecutionTemplate>>,
   runtime: BotProviderRuntimeAccess | undefined, now: number): ProviderAccount[] {
   const provider = coordinatorTarget(state, botId, models);
-  return provider ? rankedAccounts(state, provider, runtime, now, 'main') : [];
+  return provider ? rankedAccounts(state, provider, runtime, now) : [];
 }
 
 function providerAdmitted(provider: Provider, runtime: BotProviderRuntimeAccess | undefined, bound: (deviceId: string) => boolean,
@@ -343,18 +346,17 @@ function providerAdmitted(provider: Provider, runtime: BotProviderRuntimeAccess 
 }
 
 function availableProvider(state: CollaborationState, provider: Provider, runtime: BotProviderRuntimeAccess | undefined,
-  now: number, bound: (deviceId: string) => boolean, role: 'executor' | 'picked'): AvailableProvider | undefined {
+  now: number, bound: (deviceId: string) => boolean): AvailableProvider | undefined {
   if (!providerAdmitted(provider, runtime, bound)) return undefined;
-  const accounts = rankedAccounts(state, provider, runtime, now, role);
+  const accounts = rankedAccounts(state, provider, runtime, now);
   return accounts.length ? { ...provider, accounts } : undefined;
 }
 
 export function availableProviderModels(state: CollaborationState, botId: string,
   models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number,
   bound: (deviceId: string) => boolean): AvailableProvider[] {
-  const pick = threadModelPick(state, botId, models)?.model;
   const selected = modelsOnDevice(state, botId, models, runtime).flatMap((provider): AvailableProvider[] => {
-    const candidate = availableProvider(state, provider, runtime, now, bound, provider.key === pick ? 'picked' : 'executor');
+    const candidate = availableProvider(state, provider, runtime, now, bound);
     return candidate ? [candidate] : [];
   });
   return selected.sort((a, b) => (a.profile.priority ?? Number.MAX_SAFE_INTEGER) - (b.profile.priority ?? Number.MAX_SAFE_INTEGER));
@@ -409,7 +411,7 @@ export function boundThreadProvider(state: CollaborationState, botId: string, ke
   models: Readonly<Record<string, BotExecutionTemplate>>, runtime: BotProviderRuntimeAccess | undefined, now: number,
   bound: (deviceId: string) => boolean): AvailableProvider | undefined {
   const provider = modelsOnDevice(state, botId, models, runtime).find(candidate => candidate.key === key);
-  return provider && availableProvider(state, provider, runtime, now, bound, 'picked');
+  return provider && availableProvider(state, provider, runtime, now, bound);
 }
 
 export function availableProviders(ledger: LedgerState, state: CollaborationState, botId: string,
@@ -539,7 +541,23 @@ export function dueQuotaReads(state: CollaborationState, models: Readonly<Record
 
 export function recordQuotaRead(state: CollaborationState, id: string, usage: AccountUsage | undefined, now: number): void {
   const data = state.providers ??= {};
-  (data.usage ??= {})[id] = usage?.kind === 'available' ? {
+  const reads = data.usage ??= {};
+  const prior = reads[id];
+  if (usage === undefined && prior) {
+    // A failed poll advances the poll clock, never a provider deadline or a sign-in state.
+    if (prior.kind === 'reauth_required' || prior.kind === 'unavailable') {
+      reads[id] = { kind: prior.kind, readAt: now };
+      return;
+    }
+    if (prior.kind === 'available') {
+      const windows = prior.windows.filter(w => w.usedRatio >= 1 && Date.parse(w.resetsAt ?? '') > now);
+      if (windows.length) {
+        reads[id] = { kind: 'available', readAt: now, rateLimited: false, windows };
+        return;
+      }
+    }
+  }
+  reads[id] = usage?.kind === 'available' ? {
     kind: 'available', readAt: now, rateLimited: usage.rateLimited,
     windows: usage.windows.map(({ usedRatio, resetsAt, scope }) => ({
       usedRatio, ...(scope === undefined ? {} : { scope }), ...(resetsAt === undefined ? {} : { resetsAt }),
@@ -552,6 +570,8 @@ export function quotaDue(state: CollaborationState, now: number): number[] {
   return [
     ...Object.values(provider?.usage ?? {}).flatMap(read => [
       nextHour(Math.max(now, read.readAt)),
+      ...(read.kind === 'available' && (read.rateLimited || read.windows.some(w => w.usedRatio >= 1 && !w.resetsAt))
+        ? [read.readAt + THROTTLE_RETRY_MS] : []),
       ...(read.kind === 'available' ? read.windows.flatMap(window => window.resetsAt ? [Date.parse(window.resetsAt)] : []) : []),
     ]),
     ...Object.values(provider?.exhausted ?? {}).map(mark => mark.until),
@@ -559,7 +579,7 @@ export function quotaDue(state: CollaborationState, now: number): number[] {
 }
 
 /**
- * Marks the account a Turn ran on as out of quota for its provider until the reported reset (else the next hour). An
+ * Marks the account a Turn ran on as out of quota for its provider until the reported reset (else a short retry delay). An
  * account-wide limit marks the same account for every subscription model of the same runtime (ADR-066 D4).
  */
 export function markQuotaFailure(state: CollaborationState, models: Readonly<Record<string, BotExecutionTemplate>>,
@@ -572,7 +592,7 @@ export function markQuotaFailure(state: CollaborationState, models: Readonly<Rec
     for (const row of providers) if (row.runtimeId === failed.runtimeId && usesSubscription(row)) keys.add(row.key);
   }
   const reset = failure.resetsAt === undefined ? 0 : Date.parse(failure.resetsAt);
-  const until = reset > now ? reset : nextHour(now);
+  const until = reset > now ? reset : now + THROTTLE_RETRY_MS;
   const data = state.providers ??= {}, marks = data.exhausted ??= {};
   for (const provider of keys) {
     const id = markKey(deviceId, provider, account);
