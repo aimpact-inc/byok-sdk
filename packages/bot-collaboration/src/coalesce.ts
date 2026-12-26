@@ -13,6 +13,8 @@ function threadCoalesceFacts(state: CollaborationState, botId: string, threadId:
     busy: Object.values(state.turns).some(turn => turn.botId === botId && turn.threadId === threadId && !turn.conclusion && turn.status !== 'blocked'),
     configKey: [bot.revision, bot.model],
     archived: bot.archived,
+    ...(bot.stoppedAt === undefined ? {} : { stoppedAt: bot.stoppedAt }),
+    ...(bot.stopEpoch === undefined ? {} : { stopEpoch: bot.stopEpoch }),
   };
 }
 /** Runs first in each Host sync. The window counts from the first input; later inputs never extend it. */

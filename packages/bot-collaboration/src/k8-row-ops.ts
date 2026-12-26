@@ -21,7 +21,7 @@ import {
   type ThreadCleanupIntent,
   type Turn,
 } from './model.js';
-import { k8RowPlaces } from './row-codec.js';
+import { k8RowPlaces, k8RowWake } from './row-codec.js';
 import { activeStandingRules, standingRuleKey, type StoredStandingRule } from './rules/standing-rules.js';
 import { autonomyOf, type Autonomy } from './rules/autonomy.js';
 import { rootBudgetExhausted, rootBudgetOverride, rootBudgetSpent, type RootBudgetPolicy } from './rules/budget.js';
@@ -148,6 +148,7 @@ function putK8Row(
     area,
     key,
     expected: existing?.revision ?? null,
+    wake: k8RowWake(area, key, body),
     body,
     places: [{ index: 'ord', group: '', at: ord }, ...k8RowPlaces(area, key, body)],
   });
@@ -700,6 +701,7 @@ export function settleK8CardInRows(
       const origin = slice.state.turns[card.turnId];
       if (origin) {
         loadSliceKeys(tx, slice, [
+          { area: 'k8.bot', key: origin.botId },
           { area: 'k8.thread', key: origin.threadId },
           { area: 'k8.budget', key: origin.root },
           { area: 'k8.turn', key: hash(['action_result', card.id]) },
@@ -1336,6 +1338,12 @@ export function syncCollaborationFromRows(
         reportIds.add(p.key);
       }
     }
+    // GK4B3-006: load every report already consumed by an open undispatched `thread_report` Turn so terminal text & payload stay complete on merge!
+    for (const tid of openTurnIds) {
+      for (const p of tx.places('k8.report', 'by_consumed_by', tid, { limit: 10_000 })) {
+        reportIds.add(p.key);
+      }
+    }
     const ids = new Set<string>(hostIntentIds.map(k => hash(k)));
     const turnIdsToInspect = new Set<string>(openTurnIds);
     if (inspectThreadIds.length > 0) {
@@ -1442,11 +1450,15 @@ export function syncCollaborationFromRows(
       threadExtraKeys.push({ area: 'k8.thread', key: b.threadId }, { area: 'k8.budget', key: b.id });
       for (const iid of b.inputIds) threadExtraKeys.push({ area: 'k8.input', key: iid });
     }
+    const consumedReportIds: string[] = [];
     for (const tid of openTurnIds) {
       loadSliceByPlace(tx, slice, 'k8.rejected', 'by_turn', tid);
       const t = slice.state.turns[tid];
       if (!t) continue;
       activeThreadIds.add(t.threadId);
+      if (t.source === 'thread_report') {
+        consumedReportIds.push(...loadSliceByPlace(tx, slice, 'k8.report', 'by_consumed_by', t.id));
+      }
       threadExtraKeys.push(
         { area: 'k8.thread', key: t.threadId },
         { area: 'k8.schema', key: t.id },
@@ -1474,7 +1486,7 @@ export function syncCollaborationFromRows(
       const q = slice.state.questions[qid];
       if (q) threadExtraKeys.push({ area: 'k8.turn', key: q.turnId });
     }
-    for (const rid of openReportIds) {
+    for (const rid of [...new Set([...openReportIds, ...consumedReportIds])]) {
       const r = slice.state.mailbox?.reports[rid];
       if (r) {
         threadExtraKeys.push(
@@ -1482,6 +1494,18 @@ export function syncCollaborationFromRows(
           { area: 'k8.turn', key: r.turnId },
           { area: 'k8.budget', key: r.root },
         );
+        if (r.reason?.kind === 'question') threadExtraKeys.push({ area: 'k8.question', key: r.reason.questionId });
+        else if (r.reason?.kind === 'card') threadExtraKeys.push({ area: 'k8.card', key: r.reason.cardId });
+      }
+    }
+    // GK4B3-007: resolve authoritative local ordinal by identity for injected history rows missing `ordinal` across ClearContext.
+    if (injected?.turns) {
+      for (const entry of injected.turns.values()) {
+        for (const row of [...entry.rows, ...(entry.background ?? [])]) {
+          if (row.ordinal === undefined && slice.state.threads[row.threadId]?.cleared) {
+            threadExtraKeys.push({ area: 'k8.turn', key: row.id });
+          }
+        }
       }
     }
     loadSliceKeys(tx, slice, threadExtraKeys);

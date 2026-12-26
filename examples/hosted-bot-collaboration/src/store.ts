@@ -17,7 +17,7 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   SwitchExportError, type SwitchExportMark, SwitchImportedError, type SwitchReceipt, supersededDeliveryIds, syncHead, syncTail, type Turn, type TurnCancelResult,
   unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, confirmableActionDigest, confirmableSpecOf, NO_ACCOUNT_TARGET, outcomeOffer, supersedeWaitingRoutine,
   runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnReactionRefs, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
-import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
+import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, CARD_UNKNOWN_FIND_MS, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
   defaultActionDigest, endCardRun, expireUnknownCards, flushThreadReports, flushThreadUntoldReports, hostIntentCancelAnswer, inactive, type InputFields,
   type IntentCancelResult, isMainThread, mainThreadId, ownerThreadId, REACT_TARGETS_MAX, reactionMessageKey, readyThreadCleanups, recordCardLaterOutcome, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
   settleThreadCleanups, standingRuleKey, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, terminalSummaryText, THREAD_BACKGROUND_TURNS, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
@@ -255,6 +255,7 @@ async function loadHostedSyncSlice(
   slice: HostedK8Slice,
   turnLimit: number,
   channel: boolean,
+  injectedHistory?: ReadonlyMap<string, TurnHistory>,
 ): Promise<void> {
   await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.bot');
   await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.note');
@@ -328,6 +329,7 @@ async function loadHostedSyncSlice(
     threadExtraKeys.push({ area: 'k8.thread', key: b.threadId }, { area: 'k8.turn', key: bid }, { area: 'k8.budget', key: bid });
     for (const iid of b.inputIds) threadExtraKeys.push({ area: 'k8.input', key: iid });
   }
+  const consumedReportIds: string[] = [];
   for (const tid of openTurnIds) {
     await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.rejected', 'by_turn', tid);
     const t = slice.state.turns[tid];
@@ -335,6 +337,9 @@ async function loadHostedSyncSlice(
     if (t.threadId !== undefined) {
       activeThreadIds.add(t.threadId);
       threadExtraKeys.push({ area: 'k8.thread', key: t.threadId });
+    }
+    if (t.source === 'thread_report') {
+      consumedReportIds.push(...await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'by_consumed_by', t.id));
     }
     threadExtraKeys.push(
       { area: 'k8.budget', key: t.root },
@@ -359,7 +364,7 @@ async function loadHostedSyncSlice(
     const q = slice.state.questions[qid];
     if (q) threadExtraKeys.push({ area: 'k8.turn', key: q.turnId }, { area: 'k8.turn', key: hash(['answer', q.id]) });
   }
-  for (const rid of openReportIds) {
+  for (const rid of [...new Set([...openReportIds, ...consumedReportIds])]) {
     const r = slice.state.mailbox?.reports[rid];
     if (r) {
       threadExtraKeys.push(
@@ -368,7 +373,19 @@ async function loadHostedSyncSlice(
         { area: 'k8.thread', key: r.threadId },
         { area: 'k8.thread', key: mainThreadId(r.botId) },
       );
+      if (r.reason?.kind === 'question') threadExtraKeys.push({ area: 'k8.question', key: r.reason.questionId });
+      else if (r.reason?.kind === 'card') threadExtraKeys.push({ area: 'k8.card', key: r.reason.cardId });
       activeThreadIds.add(mainThreadId(r.botId));
+    }
+  }
+  // GK4B3-007: resolve authoritative local ordinal by identity for injected history rows missing `ordinal` across ClearContext.
+  if (injectedHistory) {
+    for (const entry of injectedHistory.values()) {
+      for (const row of [...entry.rows, ...(entry.background ?? [])]) {
+        if (row.ordinal === undefined && slice.state.threads[row.threadId]?.cleared) {
+          threadExtraKeys.push({ area: 'k8.turn', key: row.id });
+        }
+      }
     }
   }
   await loadHostedSliceKeys(client, scopeKey, slice, threadExtraKeys);
@@ -1336,7 +1353,7 @@ export class HostedCollaborationStore {
       return this.changeInRows(
         scope,
         undefined,
-        (tx, scopeKey, slice) => loadHostedSyncSlice(tx, scopeKey, slice, options.limits.turnLimit, this.channel),
+        (tx, scopeKey, slice) => loadHostedSyncSlice(tx, scopeKey, slice, options.limits.turnLimit, this.channel, options.history),
         runSyncBody,
       );
     }
@@ -1689,25 +1706,44 @@ export class HostedCollaborationStore {
   }
 
   /**
-   * Indexed O(unknown cards) discovery across active hosted scopes (`GK4B2-019`, Settled #13).
+   * Indexed cross-tenant O(due unknown cards) discovery via canonical `waking_rows (area, wake, tenant_id, key)`
+   * (`GK4B2-019`, `GK4B3-010`, `GK4B3-013`, Settled #13).
    */
-  async listUnknownCards(limit = 50): Promise<Array<{ readonly scope: string; readonly cardId: string; readonly card: { readonly id: string; readonly action: string; readonly draft: Json } }>> {
-    const rows = await inSchema(this.pool, this.schema, client => client.query<{ scope: string; body: string }>(
-      `SELECT s.scope, r.body
-       FROM extension_places p
-       JOIN extension_rows r
-         ON r.tenant_id = p.tenant_id AND r.area = p.area AND r.key = p.key
-       JOIN scope s
-         ON s.scope = p.tenant_id
-       WHERE p.area = 'k8.card'
-         AND p.name = 'unknown'
-         AND p.grp = ''
-         AND s.state_version = $1
-         AND s.switch_export IS NULL
-         AND s.switch_import IS NULL
-       ORDER BY p.at, p.tenant_id, p.key
-       LIMIT $2`,
-      [STORE_VERSION, limit],
+  async listUnknownCards(
+    limit = 50,
+    now?: number,
+  ): Promise<Array<{ readonly scope: string; readonly cardId: string; readonly card: { readonly id: string; readonly action: string; readonly draft: Json } }>> {
+    const rows = await inSchema(this.pool, this.schema, client => (
+      now === undefined
+        ? client.query<{ scope: string; body: string }>(
+            `SELECT s.scope, r.body
+             FROM extension_rows r
+             JOIN scope s
+               ON s.scope = r.tenant_id
+             WHERE r.area = 'k8.card'
+               AND r.wake IS NOT NULL
+               AND s.state_version = $1
+               AND s.switch_export IS NULL
+               AND s.switch_import IS NULL
+             ORDER BY r.wake, r.tenant_id, r.key
+             LIMIT $2`,
+            [STORE_VERSION, limit],
+          )
+        : client.query<{ scope: string; body: string }>(
+            `SELECT s.scope, r.body
+             FROM extension_rows r
+             JOIN scope s
+               ON s.scope = r.tenant_id
+             WHERE r.area = 'k8.card'
+               AND r.wake IS NOT NULL
+               AND r.wake <= $3
+               AND s.state_version = $1
+               AND s.switch_export IS NULL
+               AND s.switch_import IS NULL
+             ORDER BY r.wake, r.tenant_id, r.key
+             LIMIT $2`,
+            [STORE_VERSION, limit, String(Math.max(0, Math.floor(now)))],
+          )
     ), true);
     const out: Array<{ readonly scope: string; readonly cardId: string; readonly card: { readonly id: string; readonly action: string; readonly draft: Json } }> = [];
     for (const row of rows.rows) {
@@ -1721,6 +1757,36 @@ export class HostedCollaborationStore {
       }
     }
     return out;
+  }
+
+  /**
+   * Advances an unresolved `unknown` card's next lookup wake (`GK4B3-010`, `GK4B3-013`) so one unresolved
+   * card never starves newer cards or other scopes on bounded sender batches; closes as `not_found_out`
+   * once the 24h discovery deadline is reached.
+   */
+  deferUnknownCardFind(scope: string, cardId: string, clock: () => number, backoffMs: number): Promise<boolean> {
+    return this.transaction(client => this.decideInRows(
+      client,
+      storedKey(scope),
+      undefined,
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadBot: false }),
+      async (state) => {
+        const now = clock();
+        const card = state.cards[cardId];
+        if (!card || card.outcome?.kind !== 'unknown' || card.outcome.later.kind !== 'open') {
+          return { value: false, outbox: [], now };
+        }
+        const deadline = card.outcome.at + CARD_UNKNOWN_FIND_MS;
+        if (now >= deadline) {
+          card.outcome = { ...card.outcome, later: { kind: 'not_found_out', at: now } };
+          return { value: true, outbox: [], now };
+        }
+        const prevWake = card.outcome.later.nextFindAt ?? card.outcome.at;
+        const nextFindAt = Math.min(deadline, Math.max(now + Math.max(1, backoffMs), prevWake + 1));
+        card.outcome = { ...card.outcome, later: { kind: 'open', nextFindAt } };
+        return { value: false, outbox: [], now };
+      },
+    ), false);
   }
 
   /**
@@ -1756,7 +1822,7 @@ export class HostedCollaborationStore {
       client,
       storedKey(scope),
       undefined,
-      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadBot: false }),
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadBot: true }),
       async (state, publish) => {
         const card = state.cards[cardId];
         if (!card || !cardRunning(card)) return { value: false, outbox: [] };
@@ -1781,7 +1847,7 @@ export class HostedCollaborationStore {
       client,
       storedKey(scope),
       undefined,
-      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadBot: false }),
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadBot: true }),
       async (state, publish) => {
         const now = clock();
         const published = new Set<string>();

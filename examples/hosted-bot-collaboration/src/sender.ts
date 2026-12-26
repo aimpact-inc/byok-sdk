@@ -155,13 +155,20 @@ export class HostedOutboxSender {
         }
       }
     }
-    // GK4B2-019 (Settled #13): indexed unknown-card discovery pass for connectors implementing `find`.
+    // GK4B2-019 / GK4B3-010 / GK4B3-013: indexed fair unknown-card discovery pass for connectors implementing `find`.
     if (this.options.connector?.find) {
-      const unknownCards = await this.store.listUnknownCards(this.batch);
+      const unknownCards = await this.store.listUnknownCards(this.batch, this.now());
       for (const item of unknownCards) {
         try {
           const learned = await this.findUnknown(item.card);
-          if (!learned) continue;
+          if (!learned) {
+            const closed = await this.store.deferUnknownCardFind(item.scope, item.cardId, this.now, this.backoffMs);
+            if (closed) {
+              pass.steps++;
+              changed.add(item.scope);
+            }
+            continue;
+          }
           const recorded = await this.store.reconcileUnknownCard(item.scope, item.cardId, learned, this.now);
           if (recorded) {
             pass.steps++;
@@ -178,15 +185,15 @@ export class HostedOutboxSender {
   }
 
   private async findUnknown(card: { readonly id: string; readonly action: string; readonly draft: Json }): Promise<CardSettle | undefined> {
-    const find = this.options.connector?.find;
-    if (!find) return undefined;
+    const connector = this.options.connector;
+    if (!connector?.find) return undefined;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<undefined>(resolve => {
       timer = setTimeout(() => { controller.abort(); resolve(undefined); }, this.connectorStartTimeoutMs);
     });
     try {
-      return await Promise.race([Promise.resolve().then(() => find(card, controller.signal)), deadline]);
+      return await Promise.race([Promise.resolve().then(() => connector.find!(card, controller.signal)), deadline]);
     } catch {
       return undefined;
     } finally {

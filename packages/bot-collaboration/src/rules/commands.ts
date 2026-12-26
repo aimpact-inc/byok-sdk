@@ -7,7 +7,7 @@ import { releaseRootBudget } from './budget.js';
 import { applyTurnOutcome, type OutcomePorts, type OutcomeState } from './outcome.js';
 import { acceptMessage, type MessageDisposition, type MessageFields } from './message.js';
 import { cancelCardRun, expireCard, recordCardResultTurn, settleCardCall } from './cards.js';
-import { questionDue, recordQuestionAnswer } from './questions.js';
+import { questionDue, recordQuestionAnswer, withdrawStoppedQuestion } from './questions.js';
 import {
   allowStoredStandingRule,
   NO_ACCOUNT_TARGET,
@@ -360,15 +360,17 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       }
       const answer = command.answer;
       if (!answer.trim() || question.value.answerKind === 'single_choice' && !question.value.options.some(o => o.id === answer)) throw new Error('Invalid answer');
-      // D4a: a question of a closed thread takes no answer. The answer Turn joins the question's thread.
-      if (question.closed) throw new ThreadError('thread_closed', 'The question\'s thread is closed');
+      // D4a / GK4B3-004: a question closed with its thread or withdrawn by Bot stop takes no answer.
+      if (question.closed) {
+        if (question.closedReason === 'bot_stopped') {
+          return { outcome: 'refused', reasonCode: 'bot_stopped', reason: 'Bot stopped after question was asked' };
+        }
+        throw new ThreadError('thread_closed', 'The question\'s thread is closed');
+      }
       const { botId } = state.turns[question.turnId]!;
       refuseSuspended(state.team, botId);
-      const askedAt = question.createdAt ?? (question.expiresAt !== undefined && question.value.answerKind === 'single_choice' && question.value.expires
-        ? question.expiresAt - question.value.expires.minutes * 60_000
-        : undefined);
-      if (botStoppedSince(state.team.bots[botId], askedAt, question.botEpoch)) {
-        throw new Error('Bot stopped after question was asked');
+      if (withdrawStoppedQuestion(state, question, publish)) {
+        return { outcome: 'refused', reasonCode: 'bot_stopped', reason: 'Bot stopped after question was asked' };
       }
       recordQuestionAnswer(state, question, answer, 'owner', now, publish);
       return accepted();

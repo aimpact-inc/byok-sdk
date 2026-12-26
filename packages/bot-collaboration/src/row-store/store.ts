@@ -2327,6 +2327,17 @@ export class BotRowStore {
               },
             };
             changes.push(makeCardEndChange(endRow, null));
+          } else if (ask.kind === 'question' && botHasStoppedSince(bot.value, ask.createdAt)) {
+            // GK4B3-004: withdraw pre-stop unanswered questions atomically so their ask reservations are released on stop/resume.
+            mutated = true;
+            const endRow: QuestionEndRow = {
+              question: ask.id,
+              bot: nextThread.bot,
+              thread: nextThread.id,
+              at: ts,
+              ending: { ending: 'closed', reason: 'bot_stopped' },
+            };
+            changes.push(rowChange(BOT_AREAS.questionEnd, endRow.question, null, endRow));
           } else {
             keptAsks.push(ask);
           }
@@ -3499,15 +3510,26 @@ export class BotRowStore {
       if (openAsk === undefined) {
         const existingEnd = decodeRow<QuestionEndRow>(qLoaded, BOT_AREAS.questionEnd, input.questionId);
         if (existingEnd === null) throw new BotRowRefusalError('not_found', 'Question already closed');
-        if (existingEnd.value.ending.ending === 'closed') throw new BotRowRefusalError('thread_closed', 'Question thread closed');
+        if (existingEnd.value.ending.ending === 'closed') {
+          if (existingEnd.value.ending.reason === 'bot_stopped') {
+            throw new BotRowRefusalError('bot_stopped', 'Bot stopped after question was asked');
+          }
+          throw new BotRowRefusalError('thread_closed', 'Question thread closed');
+        }
         if (existingEnd.value.ending.answer === input.answer) {
           return { checks: [], changes: [], reply: { kind: 'done' }, effects: [] };
         }
         throw new BotRowRefusalError('already_answered', 'Question already answered differently');
       }
 
+      if (bot.value.standing !== 'active') {
+        throw new BotRowRefusalError('bot_stopped', 'Bot is suspended or archived');
+      }
+      if (botHasStoppedSince(bot.value, openAsk.createdAt)) {
+        throw new BotRowRefusalError('bot_stopped', 'Bot stopped after question was asked');
+      }
       const ts = botClock(bot.value, input.now);
-      if (openAsk.expiresAt !== null && ts >= openAsk.expiresAt && !botHasStoppedSince(bot.value, openAsk.createdAt)) {
+      if (openAsk.expiresAt !== null && ts >= openAsk.expiresAt) {
         throw new BotRowRefusalError('too_late', 'Question expired');
       }
       if (question.value.answers.answers === 'text') {

@@ -1,6 +1,7 @@
 import { InputImagesSchema, type InputImageBlobRef } from '@byok-sdk/protocol';
 import { canonical, hash } from '@byok-sdk/server/execution-core/canonical';
 import { frame } from './frame.js';
+import { botStoppedSince } from './team.js';
 import { ThreadError } from './threads.js';
 
 /**
@@ -14,7 +15,9 @@ export type Authority = 'outside' | 'bot' | 'owner';
 export interface UserInput extends InputFields { bytes: number; receivedAt: number; batchId: string }
 export type SealReason = 'idle' | 'window' | 'items' | 'bytes' | 'images' | 'boundary' | 'key_changed' | 'cancel' | 'policy_off' | 'archived'
   /** ADR-057 D4a: the owner closed the batch's thread. The batch is discarded: no Turn answers its inputs. */
-  | 'thread_closed';
+  | 'thread_closed'
+  /** Settled #14 / GK4B3-003: the Bot stopped after this batch opened; withdrawn without runnable work. */
+  | 'bot_stopped';
 /**
  * `id` is the first input's id and the batch Turn id. `key` is the coalescing key.
  * `request` and `images` hold the rendered input while the batch is open; sealing moves them into the batch Turn.
@@ -24,6 +27,8 @@ export interface InputBatch {
   id: string; botId: string; threadId: string; key: string; inputIds: string[]; bytes: number;
   openedAt: number; sealAt: number; state: 'open' | 'sealed'; sealReason?: SealReason; request?: string;
   images?: readonly InputImageBlobRef[]; revision?: 1 | 2;
+  /** Bot stop generation active when this batch opened (GK4B3-003; absent before first stop). */
+  botEpoch?: number;
 }
 /** Values that apply when `BotOptions.coalesce` is present (owner ruling on #551). */
 export const COALESCE_DEFAULTS = { windowMs: 10_000, maxItems: 8, maxBytes: 8192 } as const;
@@ -44,7 +49,7 @@ export interface CoalesceState { inputs?: Record<string, UserInput>; inputBatche
  * `configKey`: the values that identify the Bot configuration; inputs merge only while they stay the same.
  * A Bot without facts counts as archived.
  */
-export interface BotFacts { busy: boolean; configKey: readonly string[]; archived: boolean }
+export interface BotFacts { busy: boolean; configKey: readonly string[]; archived: boolean; stoppedAt?: number; stopEpoch?: number }
 /** Per-(Bot, thread) coalescing facts lookup supplied by the Host. */
 export type ThreadCoalesceFacts = (botId: string, threadId: string) => BotFacts | undefined;
 /** A sealed batch becomes one user Turn with these fields. Neither changes after this. */
@@ -103,14 +108,33 @@ function sealInputBatch(state: CoalesceState, batch: InputBatch, reason: SealRea
   return { id: batch.id, botId: batch.botId, threadId: batch.threadId, request, authority, inputIds: [...batch.inputIds],
     ...(images === undefined ? {} : { images }) };
 }
+function batchStoppedSince(bot: Pick<BotFacts, 'stoppedAt' | 'stopEpoch'> | undefined, batch: Pick<InputBatch, 'openedAt' | 'botEpoch'>): boolean {
+  return botStoppedSince(bot, batch.openedAt, batch.botEpoch);
+}
+function withdrawBatch(batch: InputBatch): void {
+  batch.state = 'sealed'; batch.sealReason = 'bot_stopped'; delete batch.request; delete batch.images;
+}
 /**
  * Boundary rule (ADR-057 D3, D7): before any other new Turn of a thread, seal that thread's open input batch so the
- * thread keeps arrival order without disturbing other threads of the same Bot.
+ * thread keeps arrival order without disturbing other threads of the same Bot. Pre-stop batches are withdrawn instead.
  */
-export function sealAtBoundary(state: CoalesceState, botId: string, threadId: string): BatchTurn[] {
-  return Object.values(state.inputBatches ?? {})
-    .filter(batch => batch.botId === botId && batch.threadId === threadId && batch.state === 'open')
-    .sort((a, b) => a.openedAt - b.openedAt).map(batch => sealInputBatch(state, batch, 'boundary'));
+export function sealAtBoundary(
+  state: CoalesceState,
+  botId: string,
+  threadId: string,
+  bot?: Pick<BotFacts, 'stoppedAt' | 'stopEpoch'>,
+): BatchTurn[] {
+  const sealed: BatchTurn[] = [];
+  for (const batch of Object.values(state.inputBatches ?? {})
+    .filter(candidate => candidate.botId === botId && candidate.threadId === threadId && candidate.state === 'open')
+    .sort((a, b) => a.openedAt - b.openedAt)) {
+    if (batchStoppedSince(bot, batch)) {
+      withdrawBatch(batch);
+      continue;
+    }
+    sealed.push(sealInputBatch(state, batch, 'boundary'));
+  }
+  return sealed;
 }
 function dueSealReason(state: CoalesceState, batch: InputBatch, bot: BotFacts | undefined, policy: CoalescePolicy | undefined, now: number): SealReason | undefined {
   const first = state.inputs![batch.id]!;
@@ -119,6 +143,10 @@ function dueSealReason(state: CoalesceState, batch: InputBatch, bot: BotFacts | 
     : now >= batch.sealAt ? 'window' : !bot.busy ? 'idle' : undefined;
 }
 function sealIfDue(state: CoalesceState, batch: InputBatch, bot: BotFacts | undefined, policy: CoalescePolicy | undefined, now: number): BatchTurn | undefined {
+  if (batchStoppedSince(bot, batch)) {
+    withdrawBatch(batch);
+    return undefined;
+  }
   const reason = dueSealReason(state, batch, bot, policy, now);
   return reason && sealInputBatch(state, batch, reason);
 }
@@ -156,17 +184,24 @@ export function admitUserInput(
     throw new Error('Input identity conflict');
   }
   if (prior) return { id: prior.batchId, turn: false, sealed: [] };
+  let withdrawnSlots = 0;
   const assertCanReserveSlot = () => {
-    if (!facts.turn && facts.queueSlots && facts.queueSlots.used >= facts.queueSlots.limit) {
+    if (!facts.turn && facts.queueSlots && (facts.queueSlots.used - withdrawnSlots) >= facts.queueSlots.limit) {
       throw new ThreadError('queue_full', `Thread queue reached limit of ${facts.queueSlots.limit} items`);
     }
   };
+  let bot = facts.bot, open = openInputBatch(state, input.botId, input.threadId);
+  // GK4B3-003: withdraw any pre-stop open batch before admitting post-resume input so cross-generation membership is impossible and its slot releases atomically.
+  if (open && batchStoppedSince(bot, open)) {
+    withdrawBatch(open);
+    withdrawnSlots += 1;
+    open = undefined;
+  }
   if (options?.coalesce === false) {
     assertCanReserveSlot();
-    return { id: input.id, turn: true, sealed: facts.turn ? [] : sealAtBoundary(state, input.botId, input.threadId) };
+    return { id: input.id, turn: true, sealed: facts.turn ? [] : sealAtBoundary(state, input.botId, input.threadId, bot) };
   }
   const sealed: BatchTurn[] = [];
-  let bot = facts.bot, open = openInputBatch(state, input.botId, input.threadId);
   const dueReason = open && dueSealReason(state, open, bot, policy, now);
   if (dueReason) {
     // Sealing `open` transfers its 1 slot to a Turn (net 0); the incoming input needs 1 additional slot.
@@ -209,7 +244,8 @@ export function admitUserInput(
   (state.inputs ??= {})[row.id] = row;
   const batch: InputBatch = { id: row.id, botId: row.botId, threadId: row.threadId, key, inputIds: [row.id], bytes: row.bytes,
     openedAt: now, sealAt: now + policy.windowMs, state: 'open', request: batchRequest([row]),
-    ...(row.images === undefined ? {} : { images: row.images }) };
+    ...(row.images === undefined ? {} : { images: row.images }),
+    ...(bot?.stopEpoch === undefined ? {} : { botEpoch: bot.stopEpoch }) };
   (state.inputBatches ??= {})[batch.id] = batch;
   // An idle Agent takes the first input at once, with the same Turn id and Request as without coalescing.
   if (!bot!.busy) sealed.push(sealInputBatch(state, batch, 'idle'));

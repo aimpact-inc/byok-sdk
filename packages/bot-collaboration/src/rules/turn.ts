@@ -152,7 +152,7 @@ export function turnForIntent<T extends IntentKeyed>(turns: Readonly<Record<stri
 export type CardRunEnd = 'deadline' | 'cancelled' | 'restart' | 'start_timeout';
 /** Late discovery for an `unknown` card outcome (Settled #13). */
 export type CardOutcomeLater =
-  | { readonly kind: 'open' }
+  | { readonly kind: 'open'; readonly nextFindAt?: number }
   | { readonly kind: 'learned'; readonly at: number; readonly result?: Json; readonly error?: string }
   | { readonly kind: 'not_found_out'; readonly at: number };
 /** Sum-type card outcome (Improvement #11, Settled #7 & #13). */
@@ -227,6 +227,8 @@ export interface Question {
   /** Epoch ms when the question was answered (owner or expiry; ADR-0082). */
   answeredAt?: number;
   closed?: true;
+  /** Terminal disposal reason when `closed` is true (`thread_closed` vs `bot_stopped`, GK4B3-004). */
+  closedReason?: 'thread_closed' | 'bot_stopped';
 }
 /**
  * A refused or observed (`reason: 'observe'`) action on `TurnEnd` (Improvement #16).
@@ -426,7 +428,8 @@ function laneForNewTurn(fields: Pick<TurnFields, 'source' | 'authority'>): 'fore
  */
 export function addTurn(state: TurnsState, fields: TurnFields): Turn {
   const turn = validateInputImages(fields);
-  if (!state.turns[turn.id]) addBatchTurns(state, sealAtBoundary(state, turn.botId, turn.threadId));
+  const bot = state.team?.bots?.[turn.botId] as { readonly stoppedAt?: number; readonly stopEpoch?: number } | undefined;
+  if (!state.turns[turn.id]) addBatchTurns(state, sealAtBoundary(state, turn.botId, turn.threadId, bot));
   return insertTurn(state, turn);
 }
 /** One user Turn per sealed input batch, in order. A batch Turn id is new and its batch is sealed, so no boundary seal applies. */

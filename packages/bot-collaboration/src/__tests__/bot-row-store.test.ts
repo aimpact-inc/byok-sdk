@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { tenantId } from '@byok-sdk/core';
+import { extensionRowMapKey, tenantId } from '@byok-sdk/core';
 import {
   HostLedger,
   type ExtensionRowMetrics,
@@ -971,6 +971,48 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
       });
       expect((await env.store.loadThread(t, 'w3'))!.value.turns).toBe(turnsBefore);
       expect(await env.store.loadTurn(t, 't-never-late')).toBeNull();
+
+      // GK4B3-004: BotRowStore withdraws all 16 pre-stop unanswered questions on main in withdrawWork and refuses answerQuestion with bot_stopped!
+      await env.store.createBot(t, { botId: 'b-qstop', mainThreadId: 'm-qstop', now: 10_000 });
+      await env.store.send(t, { threadId: 'm-qstop', turnId: 'tq-1', messageId: 'mq-1', sender: 'owner', text: 'ask 16', now: 10_001 });
+      await env.store.start(t, { threadId: 'm-qstop', expectedTurnId: 'tq-1', runId: 'rq-1', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 10_002 });
+      const sixteenAsks = Array.from({ length: 16 }, (_, i) => ({
+        kind: 'question' as const,
+        id: `qs-${i}`,
+        owner: 'owner',
+        text: `Q${i}?`,
+        answers: { answers: 'text' as const },
+      }));
+      await env.store.end(t, { threadId: 'm-qstop', runId: 'rq-1', report: { kind: 'succeeded', asks: sixteenAsks }, now: 10_003 });
+      expect((await env.store.loadThread(t, 'm-qstop'))!.value.state).toMatchObject({ state: 'open', asks: expect.any(Array) });
+      // Suspend then resume Bot.
+      await env.store.setStanding(t, { botId: 'b-qstop', standing: 'suspended', now: 10_004 });
+      await env.store.setStanding(t, { botId: 'b-qstop', standing: 'active', now: 10_005 });
+      // Answering a pre-stop question refuses with bot_stopped even before withdrawWork runs!
+      await expect(
+        env.store.answerQuestion(t, { questionId: 'qs-0', by: 'owner', answer: 'late', answerTurnId: 'ta-late', now: 10_006 }),
+      ).rejects.toThrow(BotRowRefusalError);
+      // withdraw closes all 16 pre-stop questions atomically, freeing all 16 ask slots on main!
+      await env.store.withdraw(t, { threadId: 'm-qstop', now: 10_007 });
+      const afterWithdraw = (await env.store.loadThread(t, 'm-qstop'))!.value;
+      expect(afterWithdraw.state.state === 'open' ? afterWithdraw.state.asks : []).toEqual([]);
+      const qEndLoaded = await env.ext.loadRows(t, [{ area: BOT_AREAS.questionEnd, key: 'qs-0' }]);
+      const qEndRaw = qEndLoaded.get(extensionRowMapKey(BOT_AREAS.questionEnd, 'qs-0'));
+      expect(qEndRaw).toBeDefined();
+      expect(JSON.parse(qEndRaw!.value)).toMatchObject({ ending: { ending: 'closed', reason: 'bot_stopped' } });
+      // Answering after withdraw also refuses with bot_stopped, and fresh post-resume ask succeeds!
+      await expect(
+        env.store.answerQuestion(t, { questionId: 'qs-0', by: 'owner', answer: 'late2', answerTurnId: 'ta-late2', now: 10_008 }),
+      ).rejects.toThrow(/Bot stopped/);
+      await env.store.send(t, { threadId: 'm-qstop', turnId: 'tq-2', messageId: 'mq-2', sender: 'owner', text: 'new ask', now: 10_009 });
+      await env.store.start(t, { threadId: 'm-qstop', expectedTurnId: 'tq-2', runId: 'rq-2', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 10_010 });
+      await env.store.end(t, {
+        threadId: 'm-qstop', runId: 'rq-2',
+        report: { kind: 'succeeded', asks: [{ kind: 'question', id: 'qs-new', owner: 'owner', text: 'Fresh?', answers: { answers: 'text' } }] },
+        now: 10_011,
+      });
+      const afterNewAsk = (await env.store.loadThread(t, 'm-qstop'))!.value;
+      expect(afterNewAsk.state.state === 'open' ? afterNewAsk.state.asks.map(a => a.id) : []).toEqual(['qs-new']);
     } finally {
       await env.close();
     }

@@ -102,8 +102,10 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
       if (validGroup(value.threadId)) {
         places.push({ index: 'by_thread_desc', group: value.threadId, at: K8_DESC_BASE - createdAt });
       }
-      if (value.consumedBy === undefined) {
+      if (value.consumedBy === undefined && value.suppressed === undefined) {
         places.push({ index: 'open', group: '', at: createdAt });
+      } else if (validGroup(value.consumedBy)) {
+        places.push({ index: 'by_consumed_by', group: value.consumedBy, at: createdAt });
       }
       return places;
     }
@@ -150,6 +152,28 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
     default:
       return [];
   }
+}
+
+/**
+ * Single source of truth for `extension_rows.wake` on `k8.*` rows (`GK4B3-010` / `GK4B3-013`):
+ * open unknown cards carry their next `connector.find` lookup timestamp (`nextFindAt ?? at`)
+ * so cross-tenant discovery uses the canonical `waking_rows (area, wake, tenant_id, key)` index.
+ */
+export function k8RowWake(area: string, _key: string, body: string): bigint | null {
+  if (area !== 'k8.card') return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (!plain(value)) return null;
+  const outcome = plain(value.outcome) ? value.outcome : undefined;
+  const later = outcome && plain(outcome.later) ? outcome.later : undefined;
+  if (outcome?.kind === 'unknown' && later?.kind === 'open') {
+    return clampAt(later.nextFindAt ?? outcome.at);
+  }
+  return null;
 }
 
 const K8_MAPS = [
@@ -208,6 +232,7 @@ function parentOf(root: Container, path: readonly string[]): Container | undefin
 export const botCollaborationRowCodec: ApplicationRowCodec = Object.freeze({
   areaPrefix: K8_AREA_PREFIX,
   placesOf: k8RowPlaces,
+  wakeOf: k8RowWake,
 
   read(areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>): Record<string, Json> {
     const metaRows = areas.get(AREA_META);

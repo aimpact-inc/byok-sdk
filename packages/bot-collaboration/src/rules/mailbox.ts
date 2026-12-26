@@ -1,6 +1,7 @@
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import type { Authority } from './coalesce.js';
 import { frame } from './frame.js';
+import { botStoppedSince } from './team.js';
 import { isMainThread, lowerAuthority, mainThreadId, type Thread, type ThreadMemoryWarning, type ThreadStatus, type ThreadStatusReason,
   type ThreadStatusValue, type ThreadsState } from './threads.js';
 import { addTurn, stampTurnEnded, THREAD_QUEUE_LIMIT, threadQueueLoad, type Turn, type TurnsState } from './turn.js';
@@ -40,9 +41,13 @@ export interface ThreadReport {
   /** Source authority inherited from `turnId` (`outside` < `bot` < `owner`). */
   readonly authority: Authority;
   readonly createdAt: number;
+  /** Bot stop generation active when this report's source turn ran (GK4B3-005; absent before first stop). */
+  readonly botEpoch?: number;
   readonly memoryWarning?: ThreadMemoryWarning;
   /** `main` Turn id (`thread_report` or same-root owner `user` Turn) that consumed this report. */
   consumedBy?: string;
+  /** Retired without dispatch when the Bot stopped after this report was created (`GK4B3-005`). */
+  suppressed?: 'bot_stopped';
 }
 
 export interface MailboxState {
@@ -143,20 +148,36 @@ export function threadReportRequest(
   }).join('\n');
 }
 
+function reportBotOf(
+  state: { readonly team?: { readonly bots?: Readonly<Record<string, object>> } },
+  botId: string,
+): { readonly stoppedAt?: number; readonly stopEpoch?: number } | undefined {
+  return state.team?.bots?.[botId] as { readonly stoppedAt?: number; readonly stopEpoch?: number } | undefined;
+}
+
+function reportStoppedSince(
+  state: { readonly team?: { readonly bots?: Readonly<Record<string, object>> } },
+  report: Pick<ThreadReport, 'botId' | 'createdAt' | 'botEpoch'>,
+): boolean {
+  return botStoppedSince(reportBotOf(state, report.botId), report.createdAt, report.botEpoch);
+}
+
 function findUndispatchedReportTurn(
-  state: Pick<TurnsState, 'turns'>,
+  state: Pick<TurnsState, 'turns' | 'team'>,
   botId: string,
   root: string,
   hasIntent: (turnId: string) => boolean,
 ): Turn | undefined {
   const mainId = mainThreadId(botId);
+  const bot = reportBotOf(state, botId);
   return Object.values(state.turns).find(
     turn => turn.botId === botId
       && turn.threadId === mainId
       && turn.source === 'thread_report'
       && turn.root === root
       && !turn.conclusion
-      && !hasIntent(turn.id),
+      && !hasIntent(turn.id)
+      && !botStoppedSince(bot, turn.createdAt, turn.botEpoch),
   );
 }
 
@@ -194,8 +215,12 @@ export function recordThreadTurnReport(
   // Settled #15: only report work dispatched from main (`ofMain !== false`), skipping owner direct executor messages & routines.
   const budget = state.budgets[turn.root];
   if (budget?.ofMain === false) return undefined;
+  const bot = reportBotOf(state, turn.botId);
+  // GK4B3-005: pre-stop turns never enqueue new mailbox reports after Bot stop/resume.
+  if (botStoppedSince(bot, turn.createdAt ?? now, turn.botEpoch)) return undefined;
   const id = hash(['thread-report', turn.id]);
   if (state.mailbox && Object.hasOwn(state.mailbox.reports, id)) return undefined;
+  const botEpoch = turn.botEpoch ?? bot?.stopEpoch;
   const report: ThreadReport = {
     id,
     botId: turn.botId,
@@ -206,6 +231,7 @@ export function recordThreadTurnReport(
     root: turn.root,
     authority: turn.authority ?? 'bot',
     createdAt: now,
+    ...(botEpoch === undefined ? {} : { botEpoch }),
     ...(status.memoryWarning === undefined ? {} : { memoryWarning: status.memoryWarning }),
   };
   (state.mailbox ??= { reports: {} }).reports[id] = report;
@@ -238,7 +264,11 @@ export function consumeRootReports(
   const existingReportTurn = findUndispatchedReportTurn(state, mainTurn.botId, mainTurn.root, hasIntent);
   const consumed: ThreadReport[] = [];
   for (const report of Object.values(mailbox.reports)) {
-    if (report.botId !== mainTurn.botId || report.root !== mainTurn.root) continue;
+    if (report.botId !== mainTurn.botId || report.root !== mainTurn.root || report.suppressed !== undefined) continue;
+    if (report.consumedBy === undefined && reportStoppedSince(state, report)) {
+      report.suppressed = 'bot_stopped';
+      continue;
+    }
     if (report.consumedBy === undefined || (existingReportTurn && report.consumedBy === existingReportTurn.id)) {
       report.consumedBy = mainTurn.id;
       consumed.push(report);
@@ -261,6 +291,7 @@ export function recordUntoldTurn(state: MailboxTurnState, turn: Turn): boolean {
   const thread = state.threads[turn.threadId];
   if (!thread || thread.origin === 'main' || thread.state !== 'open') return false;
   if (state.budgets[turn.root]?.ofMain === false) return false;
+  if (botStoppedSince(reportBotOf(state, turn.botId), turn.createdAt, turn.botEpoch)) return false;
   const ownerCancelled = turn.conclusion === 'cancelled' && turn.cancelReason !== 'expired';
   if (ownerCancelled && !turn.memoryWarning?.length) return false;
   const untold = thread.untold ??= {};
@@ -366,6 +397,8 @@ export function flushThreadUntoldReports(
     for (const turnId of turnIds) {
       const turn = state.turns[turnId];
       if (!turn || turn.conclusion === undefined) continue;
+      // GK4B3-005: retire pre-stop untold turns without materializing reports after resume.
+      if (botStoppedSince(reportBotOf(state, turn.botId), turn.createdAt ?? now, turn.botEpoch)) continue;
       const status = untoldTurnReportStatus(state, thread, turn);
       const report = recordThreadTurnReport(
         state,
@@ -400,7 +433,12 @@ export function flushThreadReports(
   if (!mailbox) return [];
   const groups = new Map<string, ThreadReport[]>();
   for (const report of Object.values(mailbox.reports)) {
-    if (report.consumedBy !== undefined) continue;
+    if (report.consumedBy !== undefined || report.suppressed !== undefined) continue;
+    // GK4B3-005: retire pre-stop pending reports before dispatch so stopped work cannot restart on resume.
+    if (reportStoppedSince(state, report)) {
+      report.suppressed = 'bot_stopped';
+      continue;
+    }
     const key = `${report.botId}\0${report.root}`;
     const list = groups.get(key);
     if (list) list.push(report);
@@ -440,12 +478,14 @@ export function flushThreadReports(
 
 /** Pending unconsumed reports, optionally filtered by `botId` and/or `root`. */
 export function pendingThreadReports(
-  state: { readonly mailbox?: MailboxState },
+  state: { readonly mailbox?: MailboxState; readonly team?: { readonly bots?: Readonly<Record<string, object>> } },
   botId?: string,
   root?: string,
 ): ThreadReport[] {
   return Object.values(state.mailbox?.reports ?? {}).filter(
     report => report.consumedBy === undefined
+      && report.suppressed === undefined
+      && !reportStoppedSince(state, report)
       && (botId === undefined || report.botId === botId)
       && (root === undefined || report.root === root),
   );
@@ -473,12 +513,13 @@ export function latestThreadReport(
 
 /** Earliest debounce flush time per `(botId, root)` with pending unconsumed reports. */
 export function mailboxDue(
-  state: { readonly mailbox?: MailboxState } & Partial<Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches'>>,
+  state: { readonly mailbox?: MailboxState } & Partial<Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches' | 'team'>>,
   canDispatch?: (botId: string, root: string) => boolean,
 ): number[] {
   const earliest = new Map<string, number>();
   for (const report of Object.values(state.mailbox?.reports ?? {})) {
-    if (report.consumedBy !== undefined) continue;
+    if (report.consumedBy !== undefined || report.suppressed !== undefined) continue;
+    if (reportStoppedSince(state, report)) continue;
     if (canDispatch && !canDispatch(report.botId, report.root)) continue;
     if (state.turns && threadQueueLoad(state as Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches'>, mainThreadId(report.botId)).total >= THREAD_QUEUE_LIMIT) {
       continue;

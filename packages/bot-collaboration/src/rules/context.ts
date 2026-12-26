@@ -120,7 +120,7 @@ function contextTurn(turn: Turn | ContextTurn): ContextTurn & { conclusion: stri
     ...(turn.ordinal === undefined ? {} : { ordinal: turn.ordinal }) };
 }
 
-/** Settled #16 / GK4B2-014: enforces ClearContext consistently on stored turns, injected history, and fresh-session digest. */
+/** Settled #16 / GK4B2-014 / GK4B3-007: enforces ClearContext using authoritative ordinal ordering (never endedAt fallback). */
 function threadRemembersContextRow(
   thread: ThreadsState['threads'][string] | undefined,
   row: Pick<Turn | ContextTurn, 'id' | 'endedAt' | 'ordinal'>,
@@ -130,7 +130,6 @@ function threadRemembersContextRow(
   if (thread.cleared.waitingTurnIds.includes(row.id)) return true;
   const ordinal = row.ordinal ?? storedTurns[row.id]?.ordinal;
   if (ordinal !== undefined) return ordinal > thread.cleared.afterOrdinal;
-  if (row.endedAt !== undefined) return row.endedAt > thread.cleared.at;
   return false;
 }
 /** Brief inline suffix of the Bot's own past reactions on a human input Turn, or undefined when none exist (#2751). */

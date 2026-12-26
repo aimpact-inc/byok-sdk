@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { FrozenInput } from '@byok-sdk/server/execution-core';
-import { allowStoredStandingRule, CARD_APPROVAL_START_MS, CARD_UNKNOWN_FIND_MS, confirmableActionDigest, CONNECTOR_OUTCOME_UNKNOWN, revokeStoredStandingRule } from '@byok-sdk/bot-collaboration/rules';
+import type { FrozenInput, Json } from '@byok-sdk/server/execution-core';
+import { allowStoredStandingRule, CARD_APPROVAL_START_MS, CARD_UNKNOWN_FIND_MS, confirmableActionDigest, CONNECTOR_OUTCOME_UNKNOWN, revokeStoredStandingRule, type CardSettle } from '@byok-sdk/bot-collaboration/rules';
 import { type CardCallSubject, cardCallVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { storedKey } from './layout';
 import { testHostConfig, vectorClock } from './memory-subject.test-support';
@@ -331,5 +331,109 @@ describe.skipIf(POSTGRES_URL === undefined)('H card runs on real Postgres (ADR-0
     expect(Object.keys((await h2.subject.state()).turns)).toHaveLength(turnsBeforeLate);
     expect(await h2.subject.projection('card:c1:learned')).toEqual([]);
     expect(await store().listUnknownCards()).toEqual([]);
+  });
+
+  it('GK4B3-002: hosted settleCard and failCardStart load k8.bot so pre-stop cards settle silently and post-resume cards spawn runnable epoch-1 action_result turns', async () => {
+    // 1. Pre-stop running card settled after suspend+resume via settleCard -> silent (no action_result Turn).
+    const hPre = await confirmed();
+    clock = VECTOR_NOW;
+    await sender({ connector: { start: async () => {} } }).run();
+    // Suspend and resume on the same clock (stopEpoch = 1).
+    await store().seed(hPre.subject.scope, state => {
+      state.team.bots.main!.stoppedAt = VECTOR_NOW + 10;
+      state.team.bots.main!.stopEpoch = 1;
+      delete state.team.bots.main!.participation;
+    });
+    const preTurnsBefore = Object.keys((await hPre.subject.state()).turns).length;
+    expect(await store().settleCard(hPre.subject.scope, 'c1', { result: { sent: true } }, () => VECTOR_NOW + 20)).toEqual({ outcome: 'settled' });
+    expect(await hPre.card()).toMatchObject({ conclusion: 'succeeded', result: { sent: true } });
+    expect(Object.keys((await hPre.subject.state()).turns)).toHaveLength(preTurnsBefore);
+
+    // 2. Pre-stop running card failed via failCardStart after suspend+resume -> silent (no action_result Turn).
+    const hFail = await confirmed();
+    clock = VECTOR_NOW;
+    await sender({ connector: { start: async () => {} } }).run();
+    await store().seed(hFail.subject.scope, state => {
+      state.team.bots.main!.stoppedAt = VECTOR_NOW + 10;
+      state.team.bots.main!.stopEpoch = 1;
+    });
+    const failTurnsBefore = Object.keys((await hFail.subject.state()).turns).length;
+    expect(await store().failCardStart(hFail.subject.scope, 'c1', { error: new Error('boom') }, () => VECTOR_NOW + 20)).toBe(true);
+    expect(Object.keys((await hFail.subject.state()).turns)).toHaveLength(failTurnsBefore);
+
+    // 3. Post-resume card settled via settleCard -> creates runnable action_result Turn stamped with botEpoch: 1!
+    const hPost = await confirmed();
+    clock = VECTOR_NOW;
+    await store().seed(hPost.subject.scope, state => {
+      state.team.bots.main!.stoppedAt = VECTOR_NOW - 100;
+      state.team.bots.main!.stopEpoch = 1;
+      state.turns.t1!.createdAt = VECTOR_NOW;
+      state.turns.t1!.botEpoch = 1;
+      state.cards.c1!.decidedAt = VECTOR_NOW;
+      state.cards.c1!.botEpoch = 1;
+    });
+    await sender({ connector: { start: async () => {} } }).run();
+    expect(await store().settleCard(hPost.subject.scope, 'c1', { result: { sent: 'post' } }, () => VECTOR_NOW + 50)).toEqual({ outcome: 'settled' });
+    const postState = await hPost.subject.state();
+    const arTurn = Object.values(postState.turns).find(t => t.source === 'action_result')!;
+    expect(arTurn).toMatchObject({ source: 'action_result', botEpoch: 1 });
+    await hPost.subject.sync(VECTOR_NOW + 60);
+    const afterSync = await hPost.subject.state();
+    expect(afterSync.turns[arTurn.id]!.conclusion).toBeUndefined();
+  });
+
+  it('GK4B3-010 & GK4B3-011: batch-1 unknown-card discovery across scopes advances unresolved wake (zero starvation) and invokes stateful class connector.find with its receiver', async () => {
+    const hOld = await confirmed();
+    clock = VECTOR_NOW;
+    await sender({ connector: { start: async () => {} } }).run();
+    await hOld.subject.sync(VECTOR_NOW + 30_000);
+
+    const hNew = await confirmed();
+    clock = VECTOR_NOW + 100;
+    await sender({ connector: { start: async () => {} } }).run();
+    await hNew.subject.sync(VECTOR_NOW + 30_100);
+
+    class StatefulFindConnector {
+      readonly #results = new Map<string, CardSettle | undefined>();
+      readonly seen: string[] = [];
+      constructor(private readonly newerKey: string) {
+        this.#results.set(newerKey, { result: { foundByThis: true } });
+      }
+      start(): void {}
+      async find(card: { readonly id: string; readonly draft: Json }): Promise<CardSettle | undefined> {
+        const draftKey = JSON.stringify(card.draft);
+        this.seen.push(`${card.id}:${draftKey}`);
+        // Reading instance field proves `this` receiver is preserved!
+        return this.#results.get(this.newerKey) && this.seen.length >= 2
+          ? this.#results.get(this.newerKey)
+          : undefined;
+      }
+    }
+
+    // Give hNew a distinct draft so we can tell them apart cleanly.
+    await store().seed(hNew.subject.scope, state => {
+      state.cards.c1!.action = { ...state.cards.c1!.action, draft: { text: 'newer-card' } };
+    });
+    const connector = new StatefulFindConnector('newer');
+    clock = VECTOR_NOW + 40_000;
+    const batch1Sender = sender({ batch: 1, backoffMs: 5_000, connector });
+
+    // Pass 1: polls older unresolved card -> defers its wake to now + 5_000.
+    await batch1Sender.run();
+    expect(connector.seen).toHaveLength(1);
+    expect(connector.seen[0]).not.toContain('newer-card');
+
+    // Pass 2 on the EXACT same clock: older card is deferred, so newer card in second scope is immediately discovered & reconciled!
+    await batch1Sender.run();
+    expect(connector.seen).toHaveLength(2);
+    expect(connector.seen[1]).toContain('newer-card');
+    expect(await hNew.card()).toMatchObject({
+      outcome: { kind: 'unknown', later: { kind: 'learned', result: { foundByThis: true } } },
+    });
+
+    // Pass 3 after backoffMs: older card becomes due again!
+    clock = VECTOR_NOW + 45_000;
+    await batch1Sender.run();
+    expect(connector.seen).toHaveLength(3);
   });
 });

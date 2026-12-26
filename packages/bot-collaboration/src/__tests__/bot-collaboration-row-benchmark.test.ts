@@ -16,7 +16,16 @@ import { template } from '../k4-fixtures.test-support.js';
 import { testProviderOptions } from '../provider-options.test-support.js';
 import { DEFAULT_CONFIRMABLE } from '../schema.js';
 import { confirmableActionDigest, NO_ACCOUNT_TARGET } from '../rules/standing-rules.js';
-import { recordThreadTurnReport, recordUntoldTurn, flushThreadUntoldReports, mailboxDue, renderThreadReportSummary, flushThreadReports } from '../rules/mailbox.js';
+import {
+  consumeRootReports,
+  flushThreadReports,
+  flushThreadUntoldReports,
+  mailboxDue,
+  pendingThreadReports,
+  recordThreadTurnReport,
+  recordUntoldTurn,
+  renderThreadReportSummary,
+} from '../rules/mailbox.js';
 import { mainThreadId } from '../rules/threads.js';
 import { terminalSummaryText } from '../rules/terminal-facts.js';
 import { botHistory, botTurnInstruction, historyRowFromTurn } from '../rules/context.js';
@@ -28,6 +37,8 @@ import { applyTurnOutcome } from '../rules/outcome.js';
 import { expireQuestions } from '../rules/questions.js';
 import { syncTurn } from '../rules/sync.js';
 import { outcomeSchema } from '../rules/schema.js';
+import { admitUserInput as admitHostUserInput, coalescePolicy, sealDueBatches as sealHostDueBatches } from '../coalesce.js';
+import { settleK8CardInRows } from '../k8-row-ops.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -750,11 +761,14 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     expect(state.team.bots.main!.stoppedAt).toBe(now + 100);
     expect(state.team.bots.main!.stopEpoch).toBe(1);
 
-    // Pre-stop confirmed card still fails claim (`bot_stopped`), pre-stop question refuses expiry & answer,
+    // Pre-stop confirmed card still fails claim (`bot_stopped`), pre-stop question withdraws on expiry & answer,
     // pre-stop queued turn cancels, pre-stop running turn cancels & outcome goes audit-only, and pre-stop card settle spawns no Turn!
     expect(validateCardClaim(state, state.cards['c-pre']!, spec, now + 200)).toMatchObject({ ok: false, reason: 'bot_stopped' });
+    const answerPreResult = decideCommand(state, { kind: 'answer', questionId: 'q-pre', answer: 'yes' }, snapshotPorts(now + 200), () => {});
+    expect(answerPreResult).toMatchObject({ outcome: 'refused', reasonCode: 'bot_stopped' });
+    expect(state.questions['q-pre']!.closed).toBe(true);
+    expect(state.questions['q-pre']!.closedReason).toBe('bot_stopped');
     expect(expireQuestions(state, now + 120_000, () => {})).toEqual([]);
-    expect(() => decideCommand(state, { kind: 'answer', questionId: 'q-pre', answer: 'yes' }, snapshotPorts(now + 200), () => {})).toThrow('Bot stopped');
     const syncOpts = {
       now: now + 200,
       models: ['default'],
@@ -891,5 +905,384 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     const after = bot.snapshot();
     expect(after.pendingCards).toBeUndefined();
     expect(after.cards['pc-pre']).toBeUndefined();
+  });
+
+  it('GK4B3-002: SQLite settleK8CardInRows loads k8.bot so pre-stop settles silently and post-resume stamps botEpoch', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b3-002-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b3-002', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const now = 3_000_000;
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const digest = confirmableActionDigest(spec);
+    const mainId = mainThreadId('main');
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      st.team.bots.main = {
+        id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+        mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+      };
+      st.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+      const preOrigin = addTurn(st, { id: 't-pre', root: 't-pre', botId: 'main', threadId: mainId, source: 'user', request: 'pre', authority: 'owner' });
+      preOrigin.createdAt = now;
+      st.cards['c-pre'] = {
+        id: 'c-pre', turnId: preOrigin.id,
+        action: { action: spec.action, summary: 'pre', draft: { recipient: 'a', text: 'hi' } },
+        state: 'confirmed', expiresAt: now + 86_400_000, decidedAt: now + 1, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+        run: { deadlineAt: now + 60_000 },
+      };
+      // Suspend & resume on the same clock.
+      st.team.bots.main.stoppedAt = now + 100;
+      st.team.bots.main.stopEpoch = 1;
+      const postOrigin = addTurn(st, { id: 't-post', root: 't-post', botId: 'main', threadId: mainId, source: 'user', request: 'post', authority: 'owner' });
+      postOrigin.createdAt = now + 100;
+      st.cards['c-post'] = {
+        id: 'c-post', turnId: postOrigin.id,
+        action: { action: spec.action, summary: 'post', draft: { recipient: 'b', text: 'ok' } },
+        state: 'confirmed', expiresAt: now + 86_400_000, decidedAt: now + 100, botEpoch: 1, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+        run: { deadlineAt: now + 60_000 },
+      };
+    });
+
+    const preRes = settleK8CardInRows(ledger, 'c-pre', { result: { ok: true } }, now + 150);
+    expect(preRes).toEqual({ outcome: 'settled' });
+    const postRes = settleK8CardInRows(ledger, 'c-post', { result: { ok: true } }, now + 150);
+    expect(postRes).toEqual({ outcome: 'settled' });
+
+    const after = stateOf(ledger.snapshot().application);
+    expect(after.cards['c-pre']!.conclusion).toBe('succeeded');
+    expect(after.turns[hash(['action_result', 'c-pre'])]).toBeUndefined();
+    expect(after.cards['c-post']!.conclusion).toBe('succeeded');
+    const postResultTurn = after.turns[hash(['action_result', 'c-post'])];
+    expect(postResultTurn).toBeDefined();
+    expect(postResultTurn!.botEpoch).toBe(1);
+  });
+
+  it('GK4B3-003: suspend/resume withdraws pre-stop open coalesced batch, frees its queue slot, and prevents cross-gen merging', () => {
+    const now = 4_000_000;
+    const state = stateOf({});
+    state.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+    };
+    const mainId = mainThreadId('main');
+    state.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    // Keep thread busy so first user input opens a coalesced batch.
+    const running = addTurn(state, { id: 't-busy', root: 't-busy', botId: 'main', threadId: mainId, source: 'user', request: 'busy', authority: 'owner' });
+    running.createdAt = now;
+    const policy = coalescePolicy({ windowMs: 10_000, maxItems: 8, maxBytes: 4096 }, 64 * 1024);
+
+    const preId = admitHostUserInput(
+      state,
+      { id: 'in-pre', key: 'k-pre', botId: 'main', threadId: mainId, request: 'pre-stop msg', sender: 'owner', authority: 'owner' },
+      policy,
+      now + 10,
+    );
+    expect(preId).toBe('in-pre');
+    expect(state.inputBatches?.['in-pre']?.state).toBe('open');
+    expect(threadQueueLoad(state, mainId).total).toBe(2); // t-busy + open batch
+
+    // Suspend & resume on the same clock.
+    state.team.bots.main.stoppedAt = now + 100;
+    state.team.bots.main.stopEpoch = 1;
+
+    // sealDueBatches withdraws the pre-stop open batch with zero BatchTurn created and frees its slot.
+    const turnsBeforeSeal = Object.keys(state.turns).length;
+    sealHostDueBatches(state, policy, now + 100);
+    expect(Object.keys(state.turns)).toHaveLength(turnsBeforeSeal);
+    expect(state.inputBatches?.['in-pre']?.state).toBe('sealed');
+    expect(state.inputBatches?.['in-pre']?.sealReason).toBe('bot_stopped');
+    expect(state.inputBatches?.['in-pre']?.request).toBeUndefined();
+    expect(threadQueueLoad(state, mainId).total).toBe(1); // only t-busy remains
+
+    // Even if a pre-stop open batch wasn't swept before a post-resume input arrives, it never merges cross-generation.
+    state.inputBatches!['in-pre-2'] = {
+      id: 'in-pre-2', botId: 'main', threadId: mainId, key: state.inputBatches!['in-pre']!.key,
+      inputIds: ['in-pre-2'], bytes: 10, openedAt: now + 20, sealAt: now + 10_020, state: 'open', request: 'stale',
+    };
+    const postId = admitHostUserInput(
+      state,
+      { id: 'in-post', key: 'k-post', botId: 'main', threadId: mainId, request: 'post-resume msg', sender: 'owner', authority: 'owner' },
+      policy,
+      now + 100,
+    );
+    expect(postId).toBe('in-post');
+    expect(state.inputBatches!['in-pre-2']!.sealReason).toBe('bot_stopped');
+    expect(state.inputBatches!['in-pre-2']!.inputIds).toEqual(['in-pre-2']);
+    expect(state.turns['in-pre-2']).toBeUndefined();
+    expect(state.inputBatches!['in-post']?.botEpoch).toBe(1);
+  });
+
+  it('GK4B3-004: 16 pre-stop questions on main withdraw on expireQuestions/sync, freeing all 16 ask slots after resume', () => {
+    const now = 5_000_000;
+    const state = stateOf({});
+    state.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+    };
+    const mainId = mainThreadId('main');
+    state.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    const tPre = addTurn(state, { id: 't-pre', root: 't-pre', botId: 'main', threadId: mainId, source: 'user', request: 'hi', authority: 'owner' });
+    tPre.createdAt = now;
+    for (let i = 0; i < 16; i += 1) {
+      state.questions[`q-${i}`] = {
+        id: `q-${i}`, turnId: tPre.id, createdAt: now,
+        value: { question: `Q${i}?`, answerKind: 'text' },
+      };
+    }
+    expect(openAskCountForThread(state, mainId)).toBe(16);
+
+    // Suspend & resume on the same clock.
+    state.team.bots.main.stoppedAt = now + 50;
+    state.team.bots.main.stopEpoch = 1;
+
+    // expireQuestions withdraws all 16 pre-stop questions even without expiresAt, freeing all 16 slots!
+    const withdrawnEvents: string[] = [];
+    expect(expireQuestions(state, now + 50, key => { withdrawnEvents.push(key); })).toEqual([]);
+    expect(openAskCountForThread(state, mainId)).toBe(0);
+    expect(withdrawnEvents).toHaveLength(16);
+    expect(state.questions['q-0']!.closed).toBe(true);
+    expect(state.questions['q-0']!.closedReason).toBe('bot_stopped');
+
+    // A post-resume turn can immediately ask a new question without hitting the 16-ask cap.
+    const tPost = addTurn(state, { id: 't-post', root: 't-post', botId: 'main', threadId: mainId, source: 'user', request: 'after', authority: 'owner' });
+    tPost.createdAt = now + 50;
+    state.schemas[tPost.id] = outcomeSchema('main', state, tPost, ['default']);
+    applyTurnOutcome(state, tPost.id, 'task-post', { ask_user: { question: 'New Q?', answerKind: 'text' } }, {
+      now: () => now + 60,
+      publish: () => {},
+      manage: () => {},
+      createRoutine: () => 'r',
+      updateRoutine: () => {},
+      cancelRoutine: () => {},
+    });
+    expect(openAskCountForThread(state, mainId)).toBe(1);
+  });
+
+  it('GK4B3-005: pre-stop thread reports and untold turns are suppressed before dispatch and excluded from mailboxDue', () => {
+    const now = 6_000_000;
+    const state = stateOf({});
+    state.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+    };
+    const mainId = mainThreadId('main');
+    state.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    state.threads['bg-1'] = { id: 'bg-1', botId: 'main', origin: 'bot', state: 'open', title: 'BG', createdAt: now, lastTurnOrdinal: 0 };
+
+    const bgTurn = addTurn(state, { id: 't-bg-pre', root: 't-bg-pre', botId: 'main', threadId: 'bg-1', source: 'thread_open', request: 'work', authority: 'owner' });
+    bgTurn.createdAt = now;
+    bgTurn.conclusion = 'succeeded';
+    bgTurn.outcome = { status_note: 'Done pre-stop' };
+    bgTurn.endedAt = now + 10;
+    recordThreadTurnReport(
+      state,
+      bgTurn,
+      { threadId: 'bg-1', status: 'ready_for_review', reason: { kind: 'reply', turnId: bgTurn.id, seq: 1 } },
+      'Done pre-stop',
+      now + 10,
+      () => false,
+    );
+    recordUntoldTurn(state, bgTurn);
+
+    // Suspend & resume before debounce fires.
+    state.team.bots.main.stoppedAt = now + 50;
+    state.team.bots.main.stopEpoch = 1;
+
+    expect(mailboxDue(state)).toEqual([]);
+    expect(pendingThreadReports(state, 'main')).toEqual([]);
+
+    const turnsBefore = Object.keys(state.turns).length;
+    const flushed = flushThreadReports(state, () => false, now + 10_000);
+    expect(flushed).toEqual([]);
+    const postMainTurn = addTurn(state, { id: 't-main-post', root: 't-bg-pre', botId: 'main', threadId: mainId, source: 'user', request: 'ping', authority: 'owner' });
+    const consumed = consumeRootReports(state, postMainTurn, () => false, now + 10_000);
+    expect(consumed).toEqual([]);
+    const untoldFlushed = flushThreadUntoldReports(state, state.threads['bg-1']!, now + 10_000, () => false);
+    expect(untoldFlushed).toEqual([]);
+    expect(Object.keys(state.turns)).toHaveLength(turnsBefore + 1); // only postMainTurn added
+    const reportId = hash(['thread-report', bgTurn.id]);
+    expect(state.mailbox?.reports[reportId]?.suppressed).toBe('bot_stopped');
+  });
+
+  it('GK4B3-006: SQLite sliced sync preserves previously consumed reports on an undispatched thread_report Turn when a 3rd report merges', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b3-006-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b3-006', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const server = stubExecutionServer();
+    let now = 7_000_000;
+    const bot = new BotCollaboration(server, ledger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      execution: template('device'),
+      now: () => now,
+      dreaming: false,
+      connector: { start: () => {} },
+    });
+    cleanups.push(() => bot.close());
+
+    // Seed 3 background threads + 1 undispatched thread_report Turn on main that already consumed bg-1 & bg-2.
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      const mainId = mainThreadId('main');
+      // Keep main busy with a pre-existing queued turn so the thread_report Turn stays undispatched (no intent).
+      const blocker = addTurn(st, { id: 't-blocker', root: 't-blocker', botId: 'main', threadId: mainId, source: 'user', request: 'busy', authority: 'owner' });
+      blocker.createdAt = now;
+      for (const [id, title, note] of [
+        ['bg-1', 'Alpha', 'Alpha done'],
+        ['bg-2', 'Beta', 'Beta done'],
+        ['bg-3', 'Gamma', 'Gamma done'],
+      ] as const) {
+        st.threads[id] = { id, botId: 'main', origin: 'bot', state: 'open', title, createdAt: now, lastTurnOrdinal: 0 };
+        const t = addTurn(st, { id: `t-${id}`, root: 'root-shared', botId: 'main', threadId: id, source: 'thread_open', request: title, authority: 'owner' });
+        t.createdAt = now;
+        t.conclusion = 'succeeded';
+        t.outcome = { status_note: note };
+        t.endedAt = now + 10;
+      }
+      // First flush bg-1 and bg-2 into an undispatched thread_report Turn.
+      recordThreadTurnReport(st, st.turns['t-bg-1']!, { threadId: 'bg-1', status: 'ready_for_review', reason: { kind: 'reply', turnId: 't-bg-1', seq: 1 } }, 'Alpha done', now + 10, () => false);
+      recordThreadTurnReport(st, st.turns['t-bg-2']!, { threadId: 'bg-2', status: 'ready_for_review', reason: { kind: 'reply', turnId: 't-bg-2', seq: 2 } }, 'Beta done', now + 10, () => false);
+      const created = flushThreadReports(st, () => false, now + 5_000);
+      expect(created).toHaveLength(1);
+      // Now record a 3rd report ready to merge on the next sliced sync!
+      recordThreadTurnReport(st, st.turns['t-bg-3']!, { threadId: 'bg-3', status: 'ready_for_review', reason: { kind: 'reply', turnId: 't-bg-3', seq: 3 } }, 'Gamma done', now + 5_100, () => false);
+    });
+
+    now += 10_000;
+    await bot.drain();
+
+    const after = bot.snapshot();
+    const reportTurns = Object.values(after.turns).filter(t => t.source === 'thread_report');
+    expect(reportTurns).toHaveLength(1);
+    const mergedRequest = reportTurns[0]!.request;
+    expect(mergedRequest).toContain('Alpha done');
+    expect(mergedRequest).toContain('Beta done');
+    expect(mergedRequest).toContain('Gamma done');
+  });
+
+  it('GK4B3-007: ClearContext fails closed on injected rows missing ordinal (no endedAt fallback), resolves local ordinal, preserves waitingTurnIds', () => {
+    const now = 8_000_000;
+    const state = stateOf({});
+    state.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+    };
+    const mainId = mainThreadId('main');
+    state.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+
+    const t1 = addTurn(state, { id: 't-1', root: 't-1', botId: 'main', threadId: mainId, source: 'user', request: 'before clear', authority: 'owner' });
+    t1.createdAt = now;
+    t1.conclusion = 'succeeded';
+    t1.endedAt = now + 200; // intentionally AFTER cleared.at to prove endedAt is never trusted!
+    const t2 = addTurn(state, { id: 't-2', root: 't-2', botId: 'main', threadId: mainId, source: 'user', request: 'waiting turn', authority: 'owner' });
+    t2.createdAt = now + 10;
+
+    // ClearContext sets cleared = { at: now + 50, afterOrdinal: 2, waitingTurnIds: ['t-2'] } because t-2 is queued/unstarted!
+    clearMainThreadContext(state, mainId, now + 50);
+    // t-2 subsequently finishes after clear:
+    t2.conclusion = 'succeeded';
+    t2.status = 'succeeded';
+    t2.endedAt = now + 55;
+
+    const t3 = addTurn(state, { id: 't-3', root: 't-3', botId: 'main', threadId: mainId, source: 'user', request: 'after clear', authority: 'owner' });
+    t3.createdAt = now + 60;
+    t3.conclusion = 'succeeded';
+    t3.endedAt = now + 70;
+    const current = addTurn(state, { id: 't-cur', root: 't-cur', botId: 'main', threadId: mainId, source: 'user', request: 'now', authority: 'owner' });
+
+    const injected = [
+      // Pre-clear local turn missing ordinal, with endedAt > cleared.at -> MUST be excluded via local ordinal (1 <= 2)!
+      { ...historyRowFromTurn({ ...t1, owner: 'main', reply: 'old answer' }), ordinal: undefined },
+      // Unknown external row missing ordinal, with endedAt > cleared.at -> MUST fail closed (excluded)!
+      { id: 't-ext-missing', root: 't-ext-missing', threadId: mainId, source: 'user' as const, request: 'spoofed', status: 'succeeded' as const, conclusion: 'succeeded', outcomeSummary: [], reply: 'leaked', endedAt: now + 500 },
+      // Pre-clear turn with open question (waitingTurnIds) -> MUST remain visible!
+      { ...historyRowFromTurn({ ...t2, owner: 'main', reply: 'ask' }), ordinal: undefined },
+      // Post-clear local turn missing ordinal -> resolved via local k8.turn ordinal (3 > 2), included!
+      { ...historyRowFromTurn({ ...t3, owner: 'main', reply: 'fresh answer' }), ordinal: undefined },
+    ];
+
+    const history = botHistory(state, current, injected);
+    expect(history.turns.map(h => h.id)).toEqual(['t-2', 't-3', 't-cur']);
+  });
+
+  it('GK4B3-011: stateful class CardConnector.find preserves `this` binding during SQLite flush', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-gk4b3-011-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'gk4b3-011', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    class StatefulConnector {
+      readonly tag = 'bound-ok';
+      findCalls = 0;
+      start() {}
+      async find(this: StatefulConnector) {
+        this.findCalls += 1;
+        return { result: { tag: this.tag } };
+      }
+    }
+    const connector = new StatefulConnector();
+    const server = stubExecutionServer();
+    let now = 9_000_000;
+    const bot = new BotCollaboration(server, ledger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      execution: template('device'),
+      now: () => now,
+      dreaming: false,
+      connector,
+    });
+    cleanups.push(() => bot.close());
+
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const digest = confirmableActionDigest(spec);
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      const mainId = mainThreadId('main');
+      const origin = addTurn(st, { id: 't-unk', root: 't-unk', botId: 'main', threadId: mainId, source: 'user', request: 'send', authority: 'owner' });
+      origin.createdAt = now;
+      st.cards['c-unk-this'] = {
+        id: 'c-unk-this', turnId: origin.id,
+        action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+        state: 'confirmed', expiresAt: now + 86_400_000, decidedAt: now, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+        conclusion: 'failed', runEnd: 'deadline',
+        outcome: { kind: 'unknown', end: 'deadline', at: now, later: { kind: 'open' } },
+      };
+    });
+
+    await bot.drain();
+    expect(connector.findCalls).toBe(1);
+    const card = bot.snapshot().cards['c-unk-this']!;
+    expect(card.outcome).toMatchObject({ kind: 'unknown', later: { kind: 'learned', result: { tag: 'bound-ok' } } });
+  });
+
+  it('GK4B3-012: validateCardClaim rejects null/malformed target and non-finite/negative/future decidedAt without throwing', () => {
+    const now = 10_000_000;
+    const state = stateOf({});
+    state.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+    };
+    const mainId = mainThreadId('main');
+    state.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    const t = addTurn(state, { id: 't-1', root: 't-1', botId: 'main', threadId: mainId, source: 'user', request: 'go', authority: 'owner' });
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const digest = confirmableActionDigest(spec);
+    const baseCard = {
+      id: 'c-1', turnId: t.id,
+      action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+      state: 'confirmed' as const, expiresAt: now + 86_400_000, decidedAt: now, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+    };
+
+    expect(validateCardClaim(state, { ...baseCard, target: null as never }, spec, now)).toMatchObject({ ok: false, reason: 'contract_changed' });
+    expect(validateCardClaim(state, { ...baseCard, target: { kind: 'account', accountId: '' } as never }, spec, now)).toMatchObject({ ok: false, reason: 'contract_changed' });
+    expect(validateCardClaim(state, { ...baseCard, target: { kind: 'bogus' } as never }, spec, now)).toMatchObject({ ok: false, reason: 'contract_changed' });
+    expect(validateCardClaim(state, { ...baseCard, decidedAt: Number.NaN }, spec, now)).toMatchObject({ ok: false, reason: 'contract_changed' });
+    expect(validateCardClaim(state, { ...baseCard, decidedAt: -1 }, spec, now)).toMatchObject({ ok: false, reason: 'contract_changed' });
+    expect(validateCardClaim(state, { ...baseCard, decidedAt: now + 1 }, spec, now)).toMatchObject({ ok: false, reason: 'contract_changed' });
+    expect(validateCardClaim(state, baseCard, spec, now)).toMatchObject({ ok: true });
   });
 });

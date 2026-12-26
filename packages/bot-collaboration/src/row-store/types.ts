@@ -413,7 +413,7 @@ export interface QuestionRow {
 
 export type QuestionEnding =
   | { readonly ending: 'answered'; readonly answer: string; readonly by: 'owner' | 'default' }
-  | { readonly ending: 'closed' };
+  | { readonly ending: 'closed'; readonly reason?: 'thread_closed' | 'bot_stopped' };
 
 /** Row 8: `bot.question_end` — written once when a question closes or is answered. */
 export interface QuestionEndRow {
@@ -576,6 +576,7 @@ export type BotRefusalCode =
   | 'id_taken'
   | 'outdated'
   | 'bot_suspended'
+  | 'bot_stopped'
   | 'bot_archived'
   | 'thread_closed'
   | 'thread_open'

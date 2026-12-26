@@ -214,8 +214,8 @@ export function startHostCard(ctx: HostFlushContext, card: CardStart): void {
 
 /** T31 + Settled #13: poll `connector.find` for open `unknown` cards and record the first learned outcome (no new Turn). */
 export async function findHostUnknownCards(ctx: HostFlushContext, ledger?: LedgerState): Promise<boolean> {
-  const find = ctx.options.connector.find;
-  if (!find) return false;
+  const connector = ctx.options.connector;
+  if (!connector.find) return false;
   const candidates = usesK8RowStore(ctx.ledger)
     ? readK8UnknownCards(ctx.ledger)
     : Object.values(stateOf((ledger ?? ctx.ledger.snapshot()).application).cards).filter(
@@ -233,7 +233,7 @@ export async function findHostUnknownCards(ctx: HostFlushContext, ledger?: Ledge
     let learned: CardSettle | undefined;
     try {
       learned = await Promise.race([
-        Promise.resolve().then(() => find({ id: card.id, action: card.action.action, draft: card.action.draft }, controller.signal)),
+        Promise.resolve().then(() => connector.find!({ id: card.id, action: card.action.action, draft: card.action.draft }, controller.signal)),
         deadline,
       ]);
     } catch {

@@ -13,6 +13,14 @@ export type QuestionState = TurnsState & {
 
 type SingleChoiceAsk = Extract<Question['value'], { answerKind: 'single_choice' }>;
 
+function questionAskedAt(question: Question): number | undefined {
+  if (question.createdAt !== undefined) return question.createdAt;
+  if (question.expiresAt !== undefined && question.value.answerKind === 'single_choice' && question.value.expires) {
+    return question.expiresAt - question.value.expires.minutes * 60_000;
+  }
+  return undefined;
+}
+
 function expirableQuestion(
   state: Pick<QuestionState, 'threads' | 'turns' | 'team'>,
   question: Question,
@@ -23,14 +31,36 @@ function expirableQuestion(
   const bot = state.team.bots[origin.botId];
   if (inactive(bot)) return undefined;
   // Settled #14 / GK4B2-010: pre-stop questions never auto-expire to default even after Bot resumes.
-  const askedAt = question.createdAt ?? (question.expiresAt - (question.value as SingleChoiceAsk).expires!.minutes * 60_000);
-  if (botStoppedSince(bot, askedAt, question.botEpoch)) return undefined;
+  if (botStoppedSince(bot, questionAskedAt(question), question.botEpoch)) return undefined;
   return {
     botId: origin.botId,
     threadId: origin.threadId,
     defaultOption: (question.value as SingleChoiceAsk).expires!.default,
     expiresAt: question.expiresAt,
   };
+}
+
+/**
+ * GK4B3-004: withdraws one unanswered open question whose Bot stopped since it was asked,
+ * giving it an explicit terminal `closed` (`closedReason: 'bot_stopped'`) disposition that
+ * releases its `openAskCountForThread` reservation and publishes a terminal projection atomically.
+ */
+export function withdrawStoppedQuestion(
+  state: Pick<QuestionState, 'turns' | 'team'>,
+  question: Question,
+  publish?: Publish,
+): boolean {
+  if (question.answer !== undefined || question.closed) return false;
+  const origin = state.turns[question.turnId];
+  if (!origin) return false;
+  const bot = state.team.bots[origin.botId];
+  if (!botStoppedSince(bot, questionAskedAt(question) ?? origin.createdAt, question.botEpoch ?? origin.botEpoch)) {
+    return false;
+  }
+  question.closed = true;
+  question.closedReason = 'bot_stopped';
+  publish?.(`question:${question.id}:closed`, json(question));
+  return true;
 }
 
 /**
@@ -72,12 +102,14 @@ export function recordQuestionAnswer(
 }
 
 /**
- * Answers every overdue expiring `single_choice` question with its `expires.default`, recording `answeredBy: 'expiry'`.
+ * Answers every overdue expiring `single_choice` question with its `expires.default`, recording `answeredBy: 'expiry'`,
+ * and withdraws pre-stop open questions so their reserved ask slots release atomically (`GK4B3-004`).
  * Runs in `syncHead` (including recovery after Host restart) before Turn freezing so the answer Turn freezes in the same pass.
  */
 export function expireQuestions(state: QuestionState, now: number, publish: Publish): string[] {
   const answered: string[] = [];
   for (const question of Object.values(state.questions)) {
+    if (withdrawStoppedQuestion(state, question, publish)) continue;
     const expirable = expirableQuestion(state, question);
     if (!expirable || now < expirable.expiresAt) continue;
     if (recordQuestionAnswer(state, question, expirable.defaultOption, 'expiry', now, publish)) {

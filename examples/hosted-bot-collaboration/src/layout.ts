@@ -2,7 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { ByokPool } from '@byok-sdk/cloud-dataplane';
 import { StoreConflictError } from '@byok-sdk/core';
 import type { ApplicationRowEntry, Json } from '@byok-sdk/server/execution-core';
-import { botCollaborationRowCodec, k8RowPlaces, stateOf, type CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
+import { botCollaborationRowCodec, k8RowPlaces, k8RowWake, stateOf, type CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
 import { readyThreadCleanups, type ThreadCleanupIntent } from '@byok-sdk/bot-collaboration/rules';
 
 /** A stored id is its JSON text: one form for any JavaScript string, also a lone surrogate or a NUL (#793 O4). */
@@ -156,12 +156,13 @@ export async function writeCollaborationRowDiff(
       }
       const ord = prev !== undefined && prev.ord > lastOrd ? prev.ord : (maxOrd += 1n);
       lastOrd = ord;
+      const wake = k8RowWake(area, entry.key, entry.body);
       await client.query(
         `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
-         VALUES ($1, $2, $3, 1, NULL, $4)
+         VALUES ($1, $2, $3, 1, $4, $5)
          ON CONFLICT (tenant_id, area, key) DO UPDATE
-           SET revision = extension_rows.revision + 1, wake = NULL, body = EXCLUDED.body`,
-        [scopeKey, area, encodedKey, entry.body],
+           SET revision = extension_rows.revision + 1, wake = EXCLUDED.wake, body = EXCLUDED.body`,
+        [scopeKey, area, encodedKey, wake === null ? null : wake.toString(), entry.body],
       );
       await replaceRowPlaces(client, scopeKey, area, entry.key, encodedKey, entry.body, ord);
     }
@@ -551,13 +552,15 @@ export async function commitHostedK8Slice(
   const upsertRow = async (area: string, logicalKey: string, prev: LoadedHostedRow | null, body: string, explicitOrd?: bigint): Promise<void> => {
     const encodedKey = prev?.encodedKey ?? storedKey(logicalKey);
     const ord = explicitOrd ?? (prev !== null ? prev.ord : await nextOrd(area));
+    const wake = k8RowWake(area, logicalKey, body);
+    const wakeParam = wake === null ? null : wake.toString();
     // GK4B2-017: enforce revision-checked row CAS (insert-only for absent rows, expected-revision update for loaded rows).
     if (prev === null) {
       const inserted = await client.query(
         `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
-         VALUES ($1, $2, $3, 1, NULL, $4)
+         VALUES ($1, $2, $3, 1, $4, $5)
          ON CONFLICT (tenant_id, area, key) DO NOTHING`,
-        [scopeKey, area, encodedKey, body],
+        [scopeKey, area, encodedKey, wakeParam, body],
       );
       if ((inserted.rowCount ?? 0) !== 1) {
         throw new StoreConflictError(`Hosted K8 row already exists: ${area}/${logicalKey}`);
@@ -565,9 +568,9 @@ export async function commitHostedK8Slice(
     } else {
       const updated = await client.query(
         `UPDATE extension_rows
-         SET revision = revision + 1, wake = NULL, body = $4
-         WHERE tenant_id = $1 AND area = $2 AND key = $3 AND revision = $5`,
-        [scopeKey, area, encodedKey, body, prev.revision],
+         SET revision = revision + 1, wake = $4, body = $5
+         WHERE tenant_id = $1 AND area = $2 AND key = $3 AND revision = $6`,
+        [scopeKey, area, encodedKey, wakeParam, body, prev.revision],
       );
       if ((updated.rowCount ?? 0) !== 1) {
         throw new StoreConflictError(`Hosted K8 row revision conflict: ${area}/${logicalKey} (expected ${prev.revision})`);

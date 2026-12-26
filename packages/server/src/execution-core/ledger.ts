@@ -80,6 +80,8 @@ export interface ApplicationRowCodec {
   };
   /** Optional secondary `extension_places` indexes derived purely from one row's `(area, key, body)`. */
   placesOf?(area: string, key: string, body: string): readonly RowPlace[];
+  /** Optional `extension_rows.wake` timestamp derived purely from one row's `(area, key, body)`. */
+  wakeOf?(area: string, key: string, body: string): bigint | null;
 }
 
 export interface HostLedgerOptions {
@@ -645,7 +647,7 @@ function diffCodecAreas(
   afterAreas: ReadonlyMap<string, readonly ApplicationRowEntry[]>,
   metrics?: ExtensionRowMetrics,
 ): void {
-  const { areaPrefix, placesOf } = codec;
+  const { areaPrefix, placesOf, wakeOf } = codec;
   for (const [area, entries] of afterAreas) {
     if (!area.startsWith(areaPrefix)) {
       throw new Error(`ApplicationRowCodec area ${area} must start with ${areaPrefix}`);
@@ -660,13 +662,14 @@ function diffCodecAreas(
       maxOrd = ord;
       if (prev !== undefined && prev.body === entry.body && prev.ord === ord) continue;
       const extraPlaces = placesOf ? placesOf(area, entry.key, entry.body) : [];
+      const wake = wakeOf ? wakeOf(area, entry.key, entry.body) : null;
       upsertManagedRow(
         db,
         tenant,
         area,
         entry.key,
         entry.body,
-        null,
+        wake,
         [{ index: 'ord', group: '', at: ord }, ...extraPlaces],
         metrics,
       );
@@ -720,8 +723,8 @@ export class HostLedger {
   #runSyncWrite<T>(fn: () => T): T {
     this.#assertNoActiveTx('write');
     this.#activeWriter = true;
-    this.db.exec('BEGIN IMMEDIATE');
     try {
+      this.db.exec('BEGIN IMMEDIATE');
       const value = fn();
       if (value && typeof (value as { then?: unknown }).then === 'function') {
         throw new Error('Host transactions must be synchronous');

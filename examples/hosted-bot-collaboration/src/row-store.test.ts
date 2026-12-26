@@ -860,4 +860,124 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
     const continuation = Object.values(after.turns).find(t => t.source === 'continuation' && t.root === firstTurnId);
     expect(continuation).toMatchObject({ threadId: workThreadId, request: 'Continue after batch seal' });
   }, 30_000);
+
+  it('GK4B3-006 & GK4B3-013: sliced sync preserves all previously consumed reports when merging a 3rd report, and listUnknownCards uses canonical waking_rows index', async () => {
+    const scope = `report-merge-pg-${randomUUID()}`;
+    const hostStore = opened!.store;
+    const now = 5_000_000;
+    const mainId = mainThreadId('main');
+
+    await hostStore.seed(scope, state => {
+      seedCollaboration(state);
+      for (const t of Object.values(state.turns)) {
+        t.status = 'succeeded';
+        t.conclusion = 'succeeded';
+        t.reported = true;
+        t.endSeq = ++state.sequence;
+        t.endedAt = now - 50_000;
+      }
+      for (const c of Object.values(state.cards)) {
+        c.state = 'confirmed';
+        c.conclusion = 'succeeded';
+        c.result = { ok: true };
+        c.outcome = { kind: 'done', result: { ok: true } };
+      }
+      for (const q of Object.values(state.questions)) {
+        q.answer = 'done';
+        q.answeredBy = 'owner';
+        q.answeredAt = now - 50_000;
+      }
+      const rootId = 'root-merge';
+      for (const i of [1, 2, 3] as const) {
+        const thId = `exec-merge-${i}`;
+        state.threads[thId] = { id: thId, botId: 'main', origin: 'bot', parentThreadId: mainId, state: 'open', title: `Exec ${i}`, createdAt: now - 20_000, lastTurnOrdinal: 0 };
+        const t = addTurn(state, { id: `et-${i}`, root: rootId, botId: 'main', threadId: thId, source: 'thread_open', request: `Work ${i}`, authority: 'owner' });
+        t.status = 'succeeded';
+        t.conclusion = 'succeeded';
+        t.reported = true;
+        t.endSeq = ++state.sequence;
+        t.endedAt = now - 10_000 + i;
+        t.outcome = { status_note: `Summary payload #${i}` };
+      }
+      const blocker = addTurn(state, {
+        id: 't-blocker-merge',
+        root: 't-blocker-merge',
+        botId: 'main',
+        threadId: mainId,
+        source: 'user',
+        request: 'busy ahead of report turn',
+        authority: 'owner',
+      });
+      blocker.createdAt = now - 6_000;
+      const reportTurn = addTurn(state, {
+        id: 'tr-merge',
+        root: rootId,
+        botId: 'main',
+        threadId: mainId,
+        source: 'thread_report',
+        request: 'initial',
+        authority: 'owner',
+      });
+      reportTurn.createdAt = now - 5_000;
+      // Two previously consumed reports attached to the undispatched `tr-merge` turn, plus one fresh unconsumed 3rd report!
+      state.mailbox = {
+        reports: {
+          'rep-1': { id: 'rep-1', botId: 'main', threadId: 'exec-merge-1', status: 'ready_for_review', turnId: 'et-1', root: rootId, authority: 'owner', createdAt: now - 4_000, consumedBy: 'tr-merge' },
+          'rep-2': { id: 'rep-2', botId: 'main', threadId: 'exec-merge-2', status: 'ready_for_review', turnId: 'et-2', root: rootId, authority: 'owner', createdAt: now - 3_900, consumedBy: 'tr-merge' },
+          'rep-3': { id: 'rep-3', botId: 'main', threadId: 'exec-merge-3', status: 'ready_for_review', turnId: 'et-3', root: rootId, authority: 'owner', createdAt: now - 3_800 },
+        },
+      };
+      // Also seed an unknown card for the GK4B3-013 query plan verification.
+      state.cards['plan-unk'] = {
+        id: 'plan-unk',
+        turnId: 'et-1',
+        action: { action: 'send_message', summary: 'unk', draft: { text: 'plan' } },
+        state: 'confirmed',
+        expiresAt: now + 86_400_000,
+        decidedAt: now - 2_000,
+        conclusion: 'failed',
+        runEnd: 'deadline',
+        outcome: { kind: 'unknown', end: 'deadline', at: now - 1_000, later: { kind: 'open' } },
+      };
+    });
+    await hostStore.bindDevice(scope, 'device');
+
+    // Run sliced sync (t-blocker-merge runs ahead of tr-merge so tr-merge stays undispatched while rep-3 merges into it!).
+    await hostStore.sync(scope, { ...SYNC_OPTIONS, now, history: undefined });
+    const after = (await hostStore.read(scope))!;
+    const mergedReq = after.turns['tr-merge']!.request;
+    expect(mergedReq).toContain('Summary payload #1');
+    expect(mergedReq).toContain('Summary payload #2');
+    expect(mergedReq).toContain('Summary payload #3');
+    expect(after.mailbox!.reports['rep-3']!.consumedBy).toBe('tr-merge');
+
+    // GK4B3-013: insert 1,000 unrelated extension_rows, ANALYZE, and verify EXPLAIN uses waking_rows index!
+    await inSchema(opened!.pool, opened!.store.schema, async client => {
+      await client.query(
+        `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
+         SELECT $1, 'k8.turn', '"noise-' || g || '"', 1, NULL, '{}'
+         FROM generate_series(1, 1000) AS g`,
+        [storedKey(scope)],
+      );
+      await client.query('ANALYZE extension_rows');
+      await client.query('ANALYZE scope');
+      const planRes = await client.query<{ 'QUERY PLAN': unknown[] }>(
+        `EXPLAIN (FORMAT JSON)
+         SELECT s.scope, r.body
+         FROM extension_rows r
+         JOIN scope s ON s.scope = r.tenant_id
+         WHERE r.area = 'k8.card'
+           AND r.wake IS NOT NULL
+           AND r.wake <= $2
+           AND s.state_version = $1
+           AND s.switch_export IS NULL
+           AND s.switch_import IS NULL
+         ORDER BY r.wake, r.tenant_id, r.key
+         LIMIT 10`,
+        [15, String(now)],
+      );
+      const planText = JSON.stringify(planRes.rows[0]?.['QUERY PLAN'] ?? []);
+      expect(planText).toContain('waking_rows');
+    }, false);
+  }, 30_000);
 });

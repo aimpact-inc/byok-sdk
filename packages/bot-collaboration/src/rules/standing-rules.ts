@@ -60,6 +60,16 @@ export interface ProposeRuleDraft {
 
 export const NO_ACCOUNT_TARGET: StandingRuleTarget = Object.freeze({ target: 'no_account' });
 
+/** Runtime shape check for persisted `StandingRuleTarget` before rule-key derivation or comparison (`GK4B3-012`). */
+export function isValidStandingRuleTarget(value: unknown): value is StandingRuleTarget {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const candidate = value as { target?: unknown; id?: unknown; label?: unknown };
+  if (candidate.target === 'no_account') return true;
+  return candidate.target === 'connection'
+    && typeof candidate.id === 'string' && candidate.id.length > 0
+    && typeof candidate.label === 'string';
+}
+
 /** Account target identity comparison (Settled #12: compares connection `id`, ignoring mutable display `label`). */
 export function sameStandingRuleTarget(
   a: StandingRuleTarget = NO_ACCOUNT_TARGET,

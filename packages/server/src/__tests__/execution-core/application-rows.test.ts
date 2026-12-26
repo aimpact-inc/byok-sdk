@@ -136,3 +136,31 @@ it('refuses an invalid namespace, id or value and writes nothing', () => {
   expect(ledger.snapshot().application).toEqual({});
   expect(ledger.transaction((_state, rows) => [rows.get('turns', 'a'), rows.get('n'.repeat(128), 'i'.repeat(1024))])).toEqual([undefined, undefined]);
 });
+
+it('GK4B3-001: clears #activeWriter when BEGIN IMMEDIATE fails so subsequent reads and writes recover cleanly', () => {
+  const { ledger } = open();
+  let rawDb!: Parameters<Parameters<HostLedger['rowTransaction']>[0]>[0]['db'];
+  ledger.rowTransaction(tx => { rawDb = tx.db; });
+  const origExec = rawDb.exec.bind(rawDb);
+  let failOnce = true;
+  rawDb.exec = (sql: string) => {
+    if (failOnce && sql.trim().toUpperCase() === 'BEGIN IMMEDIATE') {
+      failOnce = false;
+      throw new Error('database is locked (SQLITE_BUSY)');
+    }
+    return origExec(sql);
+  };
+  try {
+    expect(() => ledger.transaction(state => { state.application.x = 1; })).toThrow('SQLITE_BUSY');
+    expect(rawDb.isTransaction).toBe(false);
+    // Both independent reads and subsequent writes recover immediately after the failed BEGIN IMMEDIATE.
+    expect(ledger.snapshot().application).toEqual({});
+    expect(ledger.readRows(tx => tx.loadRow('k4.application', 'x'))).toBeNull();
+    ledger.transaction(state => { state.application.recovered = true; });
+    expect(ledger.snapshot().application).toEqual({ recovered: true });
+    ledger.rowTransaction(tx => { tx.rows.put('turns', 'ok', 1); });
+    expect(read(ledger, 'turns', 'ok')).toBe(1);
+  } finally {
+    rawDb.exec = origExec;
+  }
+});

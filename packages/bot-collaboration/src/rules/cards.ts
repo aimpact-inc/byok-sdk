@@ -11,6 +11,7 @@ import {
 } from './turn.js';
 import {
   confirmableActionDigest,
+  isValidStandingRuleTarget,
   matchStoredStandingRule,
   NO_ACCOUNT_TARGET,
   sameStandingRuleTarget,
@@ -87,9 +88,9 @@ export function validateCardClaim(
   if (state.threads[origin.threadId]?.state === 'closed') {
     return { ok: false, reason: 'thread_closed', error: 'The card thread is closed' };
   }
-  // GK4B2-011: require explicit approval timestamp on every confirmed card before claim.
-  if (typeof card.decidedAt !== 'number' || !Number.isFinite(card.decidedAt)) {
-    return { ok: false, reason: 'contract_changed', error: `Card ${card.id} is missing an authoritative approval timestamp` };
+  // GK4B2-011 / GK4B3-012: require finite, non-negative, non-future approval timestamp before window or stop checks.
+  if (typeof card.decidedAt !== 'number' || !Number.isFinite(card.decidedAt) || card.decidedAt < 0 || card.decidedAt > now) {
+    return { ok: false, reason: 'contract_changed', error: `Card ${card.id} has an invalid approval timestamp` };
   }
   // GK4B2-010: pre-stop approvals cannot start even after the Bot resumes.
   if (botStoppedSince(bot, card.decidedAt, card.botEpoch) || botStoppedSince(bot, origin.createdAt, origin.botEpoch)) {
@@ -101,9 +102,9 @@ export function validateCardClaim(
   if (!spec) {
     return { ok: false, reason: 'not_offered', error: `The Host no longer offers ${card.action.action}` };
   }
-  // GK4B2-011: require explicit frozen contract digest and target on every confirmed card (never fall back to live values).
-  if (typeof card.actionDigest !== 'string' || card.actionDigest.length === 0 || card.target === undefined) {
-    return { ok: false, reason: 'contract_changed', error: `Card ${card.id} is missing frozen contract digest or target` };
+  // GK4B2-011 / GK4B3-012: validate frozen contract digest and target shape before rule-key derivation or comparison.
+  if (typeof card.actionDigest !== 'string' || card.actionDigest.length === 0 || !isValidStandingRuleTarget(card.target)) {
+    return { ok: false, reason: 'contract_changed', error: `Card ${card.id} is missing a valid frozen contract digest or target` };
   }
   const liveDigest = confirmableActionDigest(spec);
   if (card.actionDigest !== liveDigest) {
