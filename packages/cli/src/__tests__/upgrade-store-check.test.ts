@@ -18,7 +18,7 @@ import {
   replicaLockPath,
   resetReplica,
 } from '@byok-sdk/worker';
-import { openLocalDurableStorage } from '@byok-sdk/worker';
+import { openLocalDurableStorage } from '../../../worker/src/__tests__/fixtures/durable-storage';
 
 /** #2530: hooks into the precheck's file reads, so a store file can vanish at an exact step. */
 const fsHooks = vi.hoisted(() => ({

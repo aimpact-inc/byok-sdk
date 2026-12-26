@@ -6,7 +6,7 @@ import {
   PREPARED_HOST_ASSISTANT_PROVENANCE,
   PreparedRequestError,
   buildPreparedTranscriptMessages,
-} from '@byok-sdk/worker';
+} from '../../../worker/src/__tests__/fixtures/prepared-input';
 import {
   INPUT_PREPARATION_REQUEST_FORMAT,
   INPUT_PREPARATION_VERSION,

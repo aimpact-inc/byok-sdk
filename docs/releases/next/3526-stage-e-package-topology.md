@@ -18,3 +18,9 @@ Host migration steps:
 2. Move Node-only host and bot-collaboration composition imports (`createByokServer`, `HostLedger`, `BotCollaboration`, `connectPersonalHostBot`) to `@byok-sdk/host/node` and `@byok-sdk/bot-collaboration/node`; keep Worker/QuickJS consumers on the neutral roots (`@byok-sdk/kernel`, `@byok-sdk/wire`, `@byok-sdk/runtime/provider-profile`, `@byok-sdk/store`, `@byok-sdk/store/postgres`, `@byok-sdk/host`, `@byok-sdk/bot-collaboration`).
 3. Install `@byok-sdk/cli` for operator commands (`byok-agent`, `byok-pi-*`, `byok-agent-*-mcp`); `@byok-sdk/cli` installs and runs without `@byok-sdk/bot-collaboration`.
 4. Update any direct imports of Stage E aligned Rust-named symbols in `@byok-sdk/kernel` and `@byok-sdk/bot-collaboration` (`Kind`, `ACTIVE_THREADS_MAX`, `Deed`, `Row`, `Standing`, etc.).
+
+### Worker declaration boundary
+
+Stage E preview consumers should call `checkExistingDurableReplica(file, probe)` on a disposable replica copy. It opens and closes the existing replica inside Worker. It rejects invalid replicas without creating a database. The preview exports `openLocalDurableStorage`, `openExistingLocalDurableStorage` and `closeLocalDurableStorage` are now internal. The persisted format is unchanged.
+
+The test-only symbols `PREPARED_HOST_ASSISTANT_PROVENANCE`, `PreparedRequestError`, `PreparedSessionError` and `buildPreparedTranscriptMessages` leave the Worker root. `createPreparedGate` and `registerPreparedProvider` leave `@byok-sdk/worker/pi-runtime-host`. Applications should use the public input preparation compiler and runtime host operations. The Pi-specific model, message and storage types stay inside Worker.

@@ -3699,13 +3699,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/worker	PI_PACKAGE_NAME	const	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	PI_PROJECTED_KEY_ENV	const	worker	-	-	-	internal	-	-
 @byok-sdk/worker	PI_WORKER_IMAGE_MODELS	const	worker	-	-	-	internal	-	-
-@byok-sdk/worker	PREPARED_HOST_ASSISTANT_PROVENANCE	const	worker	-	-	-	internal	-	-
 @byok-sdk/worker	PROVIDER_CREDENTIAL_ENV_DENY_NAMES	const	worker	-	-	-	internal	-	-
 @byok-sdk/worker	PiLauncherRuntimeEntry	type	worker	-	-	-	internal	-	-
 @byok-sdk/worker	PiRpcClient	class	worker	-	-	-	internal	-	-
 @byok-sdk/worker	PiRuntimeAssetForm	type	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/worker	PreparedRequestError	class	worker	-	-	-	internal	-	-
-@byok-sdk/worker	PreparedSessionError	class	worker	-	-	-	internal	-	-
 @byok-sdk/worker	RuntimeAdaptersConfig	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	RuntimeInvocationHost	interface	worker	-	-	-	internal	-	-
 @byok-sdk/worker	SdkDistributionBin	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
@@ -3722,11 +3719,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/worker	buildPiPreparedArgs	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	buildPiProviderArgs	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	buildPiProviderProjection	function	worker	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/worker	buildPreparedTranscriptMessages	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	buildRuntimeAdapters	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	buildRuntimeEnvironment	function	device	byok_device::environment::of_agents	all	-	new shape	-	agent environment builder
+@byok-sdk/worker	checkExistingDurableReplica	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	classifyDetectError	function	worker	-	-	-	internal	-	-
-@byok-sdk/worker	closeLocalDurableStorage	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	composeRuntimeEnvironment	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	copyPiRuntimeAssets	function	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker	copySdkNativeAssets	function	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
@@ -3743,8 +3739,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/worker	isReplicaWriterLock	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	managedRuntimeDirectory	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	mapPiMessageToAgentEvent	function	worker	-	-	-	internal	-	-
-@byok-sdk/worker	openExistingLocalDurableStorage	function	worker	-	-	-	internal	-	-
-@byok-sdk/worker	openLocalDurableStorage	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	piProjectionProviderId	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	pinBunSubagentAssets	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker	probeRuntimeVersion	function	worker	-	-	-	internal	-	-
@@ -3796,10 +3790,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/worker/pi	PiAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker/pi	PiByokLauncherConfig	interface	runtime	-	-	-	TypeScript only	aiphabee	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/worker/pi-runtime-host	PiRpcHostConfig	interface	worker	-	-	-	internal	-	-
-@byok-sdk/worker/pi-runtime-host	createPreparedGate	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker/pi-runtime-host	openPreparedMemoryCall	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker/pi-runtime-host	parsePreparedExpectedModel	function	worker	-	-	-	internal	-	-
-@byok-sdk/worker/pi-runtime-host	registerPreparedProvider	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker/pi-runtime-host	runPiDurableHost	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker/pi-runtime-host	runPiPreparedHost	function	worker	-	-	-	internal	-	-
 @byok-sdk/worker/pi-runtime-host	runPiRpcHost	function	worker	-	-	-	internal	-	-

@@ -15,6 +15,7 @@ export {
 export type { ManagedRuntimeId, ManagedRuntimePointer } from './adapters/managed-runtime-path.js';
 export { runNpmChild } from './adapters/npm-child.js';
 export { createOwnedTerminalSpawn } from './adapters/owned-terminal-spawn.js';
+export { checkExistingDurableReplica } from './adapters/pi-durable/check-replica.js';
 export { disposeDurableShellGroups } from './adapters/pi-durable/process-groups.js';
 export {
   acquireReplicaLock,
@@ -25,11 +26,6 @@ export {
   replicaLockPath,
   resetReplica,
 } from './adapters/pi-durable/replica.js';
-export {
-  closeLocalDurableStorage,
-  openExistingLocalDurableStorage,
-  openLocalDurableStorage,
-} from './adapters/pi-durable/storage.js';
 export { pinBunSubagentAssets, runBundledSubagentCommand } from './adapters/pi/bundled-subagent-runtime.js';
 export { mapPiMessageToAgentEvent } from './adapters/pi/events.js';
 export {
@@ -41,12 +37,6 @@ export {
 export { BYOK_PI_MCP_CONFIG_PATH } from './adapters/pi/mcp-config.js';
 export { projectPiMcpEnvironment } from './adapters/pi/mcp-environment.js';
 export { createPiMcpTools } from './adapters/pi/mcp-tools.js';
-export {
-  PREPARED_HOST_ASSISTANT_PROVENANCE,
-  PreparedRequestError,
-  PreparedSessionError,
-  buildPreparedTranscriptMessages,
-} from './adapters/pi/prepared-request.js';
 export { assemblePreparedPiToolSurface } from './adapters/pi/prepared-tools.js';
 export { PI_PACKAGE_NAME } from './adapters/pi/resolve-bin.js';
 export { PiRpcClient } from './adapters/pi/rpc-client.js';
