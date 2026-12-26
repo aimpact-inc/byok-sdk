@@ -297,7 +297,7 @@ test('host-kit closure excludes filesystem and path builtins', () => {
   const entries = JSON.parse(readFileSync(new URL('../../api-surface/entries.json', import.meta.url), 'utf8'));
   const { policy, facts } = entries['@byok-sdk/bot-collaboration/host-kit'];
   assert.deepEqual(policy.nodeBuiltins.forbidden, ['fs', 'path']);
-  assert.deepEqual(facts.nodeBuiltins.workspace, ['crypto']);
+  assert.deepEqual(facts.nodeBuiltins.workspace, ['async_hooks', 'crypto']);
   assert.deepEqual(facts.nodeBuiltins.thirdParty, []);
 });
 

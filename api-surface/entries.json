@@ -36,6 +36,7 @@
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
         "@cfworker/json-schema",
+        "async_hooks",
         "crypto",
         "fs",
         "path",
@@ -50,6 +51,7 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
+          "async_hooks",
           "crypto",
           "fs",
           "path"
@@ -111,6 +113,7 @@
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
         "@cfworker/json-schema",
+        "async_hooks",
         "crypto",
         "zod"
       ],
@@ -123,6 +126,7 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
+          "async_hooks",
           "crypto"
         ],
         "thirdParty": []
@@ -230,6 +234,7 @@
         "@hono/node-server",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
+        "async_hooks",
         "child_process",
         "crypto",
         "fs",
@@ -292,6 +297,7 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
+          "async_hooks",
           "child_process",
           "crypto",
           "fs",
@@ -445,6 +451,7 @@
         "@byok-sdk/server/execution-core",
         "@byok-sdk/server/execution-core/canonical",
         "@cfworker/json-schema",
+        "async_hooks",
         "crypto",
         "zod"
       ],
@@ -457,6 +464,7 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
+          "async_hooks",
           "crypto"
         ],
         "thirdParty": []
@@ -534,6 +542,7 @@
         "@hono/node-server",
         "@modelcontextprotocol/client",
         "@modelcontextprotocol/client/validators/cf-worker",
+        "async_hooks",
         "child_process",
         "crypto",
         "fs",
@@ -597,6 +606,7 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
+          "async_hooks",
           "child_process",
           "crypto",
           "fs",
@@ -4293,6 +4303,7 @@
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/protocol",
         "@cfworker/json-schema",
+        "async_hooks",
         "crypto",
         "zod"
       ],
@@ -4305,6 +4316,7 @@
       "opaqueImports": [],
       "nodeBuiltins": {
         "workspace": [
+          "async_hooks",
           "crypto"
         ],
         "thirdParty": []

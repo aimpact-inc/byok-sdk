@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ByokServer } from '../index.js';
 import { isInputImageRefError } from '../input-image-ref-error.js';
 import type { ByokServerEvent, CreateByokServerOptions } from '../types.js';
@@ -280,9 +281,7 @@ export class HostExecutionCore {
   private outboxQueued = false;
   private outboxNotifying?: Promise<void>;
   private readonly outboxAbort = new AbortController();
-  // Portable re-entrancy depth so a synchronous `close()` invoked directly by
-  // `onOutbox` avoids deadlocking on `outboxNotifying` without `node:async_hooks`.
-  private inOutboxCallback = 0;
+  private readonly outboxContext = new AsyncLocalStorage<boolean>();
   private scheduleRetryTimer?: ReturnType<typeof setTimeout>;
   /** Outbox key of a failed wake call to its used timed retries and its pending timer. Rearming keeps the count. */
   private readonly wakeRetries = new Map<string, { used: number; timer?: ReturnType<typeof setTimeout> }>();
@@ -488,14 +487,13 @@ export class HostExecutionCore {
     return this.draining;
   }
   async close(): Promise<void> {
-    const selfClose = this.inOutboxCallback > 0;
     this.stopped = true; this.stopOutboxUpdates?.();
     clearTimeout(this.scheduleRetryTimer); clearTimeout(this.liveScanTimer); clearTimeout(this.cancelProbeTimer);
     for (const retry of this.wakeRetries.values()) clearTimeout(retry.timer);
     this.outboxAbort.abort(); this.jobAbort.abort();
     await this.eventIterator?.return?.();
     await Promise.all([this.draining, this.eventPump, this.cancelProbing,
-      ...(selfClose ? [] : [this.outboxNotifying])]);
+      ...(this.outboxContext.getStore() ? [] : [this.outboxNotifying])]);
   }
   /** Fires `onSettled` when any previously open intent concluded during this drain cycle. */
   private noticeSettled(openBefore: Set<string> | undefined, state?: LedgerState): void {
@@ -509,19 +507,12 @@ export class HostExecutionCore {
     if (this.stopped || !this.options.onOutbox || this.ledger.outboxRows('projection').length === 0) return;
     this.outboxQueued = true;
     if (this.outboxNotifying) return;
-    this.outboxNotifying = Promise.resolve().then(async () => {
+    this.outboxNotifying = Promise.resolve().then(() => this.outboxContext.run(true, async () => {
       while (this.outboxQueued && !this.stopped) {
         this.outboxQueued = false;
-        let pending: void | Promise<void>;
-        this.inOutboxCallback += 1;
-        try {
-          pending = this.options.onOutbox!(this.outboxAbort.signal);
-        } finally {
-          this.inOutboxCallback -= 1;
-        }
-        await pending;
+        await this.options.onOutbox!(this.outboxAbort.signal);
       }
-    }).catch(error => {
+    })).catch(error => {
       if (this.stopped) return;
       for (const [key] of this.ledger.outboxRows('projection')) this.error(key, error);
     }).finally(() => {

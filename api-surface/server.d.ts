@@ -322,7 +322,7 @@ export declare class HostExecutionCore {
     private outboxQueued;
     private outboxNotifying?;
     private readonly outboxAbort;
-    private inOutboxCallback;
+    private readonly outboxContext;
     private scheduleRetryTimer?;
     private readonly wakeRetries;
     private readonly hostJobs;
