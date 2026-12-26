@@ -51,9 +51,9 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
     entry: ['index.ts'],
     platform: ['platform/helper.ts'],
     runtime: ['types.ts'],
-    worker: ['adapters/index.ts', 'adapters/pi/pi-adapter.ts', 'adapters/npm-acp/relay-entry.ts', 'testing/index.ts'],
+    worker: ['adapters/index.ts', 'adapters/pi/pi-adapter.ts', 'adapters/npm-acp/relay-entry.ts', 'bin/pi-runtime-host.ts', 'testing/index.ts'],
     device: ['daemon/runner.ts', 'mcp-server/http.ts'],
-    cli: ['bin/byok-agent.ts'],
+    cli: ['bin/byok-agent.ts', 'bin/byok-pi-rpc.ts'],
   },
   cloud: {
     entry: ['index.ts'],
@@ -221,6 +221,7 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
     ].join('\n') + '\n',
     'packages/client/src/adapters/index.ts': `export { assignOwnedProcessToJob } from '../platform/helper.js';\nexport { PiAdapter } from './pi/pi-adapter.js';\n`,
     'packages/client/src/adapters/npm-acp/relay-entry.ts': `export const relay = true;\n`,
+    'packages/client/src/bin/pi-runtime-host.ts': `export async function runPiRpcHost(): Promise<void> {}\n`,
     'packages/client/src/testing/index.ts': `export { unmappedTestingSeam } from '../platform/helper.js';\n`,
     'packages/client/src/mcp-server/http.ts': `export const mcpHttp = true;\n`,
     'packages/client/src/__tests__/cross-pkg-test-internal.test.ts': [
@@ -257,6 +258,7 @@ function createSyntheticRepo(extraFiles = {}, { tsvRows = [], homesJs, extraPlan
       `import { PiAdapter } from '../adapters/pi/pi-adapter.js';`,
       `export function AgentCli(): DaemonRunner { void PiAdapter; return new DaemonRunner(); }`,
     ].join('\n') + '\n',
+    'packages/client/src/bin/byok-pi-rpc.ts': `export const run = () => import('#byok-pi-runtime-host').then((h) => h.runPiRpcHost());\n`,
 
     'packages/cloud/package.json': `${JSON.stringify({ name: '@byok-sdk/cloud', version: '0.57.1' }, null, 2)}\n`,
     'packages/cloud/src/index.ts': [
@@ -498,7 +500,15 @@ describe('scripts/stage-e/migrate.mjs', () => {
       assert.equal(platformPkg.optionalDependencies?.koffi, '3.3.7');
       assert.equal(workerPkg.optionalDependencies, undefined);
       assert.equal(workerPkg.byok?.piRuntimePin, '1.9.1');
+      assert.equal(workerPkg.bin, undefined);
+      assert.ok(workerPkg.exports?.['./pi-runtime-host']);
       assert.equal(cliPkg.byok, undefined);
+      assert.equal(cliPkg.bin?.['byok-pi-rpc'], './dist/bin/byok-pi-rpc.js');
+      assert.equal(cliPkg.bin?.['byok-pi-provider-launcher'], './dist/bin/pi-provider-launcher.js');
+      assert.match(
+        readFileSync(path.join(dir, 'packages/cli/src/bin/byok-pi-rpc.ts'), 'utf8'),
+        /import\('@byok-sdk\/worker\/pi-runtime-host'\)/,
+      );
       assert.equal(cliPkg.dependencies?.['@byok-sdk/bot-collaboration'], undefined);
       assert.equal(devicePkg.dependencies?.['@byok-sdk/worker'], undefined);
       assert.ok(wirePkg.devDependencies?.['byok-protocol-previous']);
@@ -536,6 +546,7 @@ describe('scripts/stage-e/migrate.mjs', () => {
       assert.match(workerVitest, /\.\.\/device\/src\/__tests__\/setup-device-credentials\.ts/);
       const cliTsup = readFileSync(path.join(dir, 'packages/cli/tsup.config.ts'), 'utf8');
       assert.match(cliTsup, /__BYOK_CLIENT_PACKAGE_VERSION__/);
+      assert.match(cliTsup, /thin-pi-bin-helper-entry/);
       const cliVitest = readFileSync(path.join(dir, 'packages/cli/vitest.config.ts'), 'utf8');
       assert.match(cliVitest, /__BYOK_CLIENT_PACKAGE_VERSION__/);
       assert.match(cliVitest, /\.\.\/device\/src\/__tests__\/setup-device-credentials\.ts/);

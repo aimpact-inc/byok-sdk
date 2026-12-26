@@ -893,6 +893,19 @@ function renderTsupConfig(pkg, template, existingPkgFiles) {
       },
     }`);
     }
+    if (tsup.thinPiBinHelperPlugin && existingPkgFiles.has(`packages/${pkg}/src/bin/byok-pi-rpc.ts`)) {
+      plugins.push(`{
+      name: 'thin-pi-bin-helper-entry',
+      setup(build) {
+        build.onResolve({ filter: /^\\.\\.\\/lifecycle\\/sdk-reserved-helper-command\\.js$/ }, args => {
+          if (/\\/src\\/bin\\/byok-pi-(?:rpc|prepared|durable)\\.ts$/.test(args.importer.replace(/\\\\/g, '/'))) {
+            return { path: '../index.js', external: true };
+          }
+          return undefined;
+        });
+      },
+    }`);
+    }
     if (plugins.length > 0) lines.push(`    esbuildPlugins: [${plugins.join(', ')}],`);
     if (b.external?.length) lines.push(`    external: ${formatJsArrayLiteral(b.external)},`);
     const defines = [];
@@ -1779,13 +1792,22 @@ export async function runMigration({
 
       const isOldPkgSpec = oldPackageNames.has(packageNameFromSpecifier(spec));
       const isRelSpec = spec.startsWith('.');
+      const privateRedirect = plan.crossPackagePrivateImports?.[spec];
+      const isCrossPrivateSpec = Boolean(privateRedirect && currentPkg !== privateRedirect.ownerPackage);
       const isBotCollabMovedSpec =
         spec === '@byok-sdk/bot-collaboration/personal-host' ||
         spec === '@byok-sdk/bot-collaboration/host-kit' ||
         spec === '@byok-sdk/bot-collaboration/rules' ||
         spec === '@byok-sdk/bot-collaboration';
 
-      if (!isOldPkgSpec && !isRelSpec && !isBotCollabMovedSpec) continue;
+      if (!isOldPkgSpec && !isRelSpec && !isBotCollabMovedSpec && !isCrossPrivateSpec) continue;
+
+      if (isCrossPrivateSpec) {
+        const span = { start: specNode.getStart(sf), end: specNode.getEnd() };
+        edits.push({ start: span.start, end: span.end, replacement: `${quote}${privateRedirect.targetSpecifier}${quote}` });
+        skipRanges.push(span);
+        continue;
+      }
 
       // Helper to inspect named elements on import/export
       const getNamedElements = () => {
@@ -2246,7 +2268,10 @@ export async function runMigration({
         const spec = litNode.text;
         const quote = sf.text[litNode.getStart(sf)] === '"' ? '"' : "'";
         let nextSpec;
-        if (oldPackageNames.has(packageNameFromSpecifier(spec))) {
+        const privateRedirect = plan.crossPackagePrivateImports?.[spec];
+        if (privateRedirect && currentPkg !== privateRedirect.ownerPackage) {
+          nextSpec = privateRedirect.targetSpecifier;
+        } else if (oldPackageNames.has(packageNameFromSpecifier(spec))) {
           // Resolve by destructured/accessed symbols first (e.g. `import('@byok-sdk/client/adapters').then(({ assignOwnedProcessToJob }) => ...)` -> `@byok-sdk/platform`).
           const dynSyms = extractDynamicSymbols(node);
           if (dynSyms.size > 0) {

@@ -309,10 +309,15 @@ export const testOverrides = Object.freeze({
   'packages/client/src/__tests__/minimal-guardrails-launch.test.ts': 'worker',
   'packages/client/src/__tests__/native-sessions-adapter.test.ts': 'worker',
   'packages/client/src/__tests__/opencode-adapter.test.ts': 'worker',
+  'packages/client/src/__tests__/pi-1.1-storage-order.test.ts': 'worker',
+  'packages/client/src/__tests__/pi-1.2-storage-failure.test.ts': 'worker',
+  'packages/client/src/__tests__/pi-durable-core.test.ts': 'worker',
   'packages/client/src/__tests__/pi-durable-daemon-recovery.test.ts': 'worker',
+  'packages/client/src/__tests__/pi-durable-engine.test.ts': 'worker',
   'packages/client/src/__tests__/pi-durable-journal-wiring.test.ts': 'worker',
   'packages/client/src/__tests__/pi-durable-launcher.test.ts': 'worker',
   'packages/client/src/__tests__/pi-durable-recovery.test.ts': 'worker',
+  'packages/client/src/__tests__/pi-durable-storage-seam.test.ts': 'worker',
   'packages/client/src/__tests__/pi-execution-record.test.ts': 'worker',
   'packages/client/src/__tests__/pi-export-assets.test.ts': 'worker',
   'packages/client/src/__tests__/pi-mcp-environment.test.ts': 'worker',
@@ -320,6 +325,7 @@ export const testOverrides = Object.freeze({
   'packages/client/src/__tests__/pi-prepared-launcher.test.ts': 'worker',
   'packages/client/src/__tests__/pi-prepared-tools.test.ts': 'worker',
   'packages/client/src/__tests__/pi-rpc-thinking.test.ts': 'worker',
+  'packages/client/src/__tests__/pi-runtime-host-binding.test.ts': 'worker',
   'packages/client/src/__tests__/pi-session-writer.test.ts': 'worker',
   'packages/client/src/__tests__/pi-todo-integration.test.ts': 'worker',
   'packages/client/src/__tests__/pi-todo-vendor.test.ts': 'worker',
@@ -353,6 +359,7 @@ export const testOverrides = Object.freeze({
   'packages/client/src/__tests__/execution-recovery-kill.test.ts': 'device',
   'packages/client/src/__tests__/host-enrollment-proof-surface.test.ts': 'device',
   'packages/client/src/__tests__/host-toolset-mcp-e2e.test.ts': 'device',
+  'packages/client/src/__tests__/input-preparation-control.test.ts': 'device',
   'packages/client/src/__tests__/input-preparation-message-support-set.test.ts': 'device',
   'packages/client/src/__tests__/input-preparation-model-parity.test.ts': 'device',
   'packages/client/src/__tests__/input-preparation-remote.test.ts': 'device',
@@ -585,6 +592,16 @@ export const oldEntrySubpathDefaults = Object.freeze({
   '@byok-sdk/client/adapters/opencode': '@byok-sdk/worker/opencode',
   '@byok-sdk/client/adapters/dsh': '@byok-sdk/worker/dsh',
   '@byok-sdk/client/adapters/grok': '@byok-sdk/worker/grok',
+});
+
+/**
+ * Package-private `#byok-*` specifiers that cross package boundaries after the split
+ * and must be rewritten to exported package subpaths outside their owning package.
+ */
+export const crossPackagePrivateImports = Object.freeze({
+  '#byok-pi-runtime-host': Object.freeze({ ownerPackage: 'worker', targetSpecifier: '@byok-sdk/worker/pi-runtime-host' }),
+  '#byok-runtime-detection': Object.freeze({ ownerPackage: 'runtime', targetSpecifier: '@byok-sdk/runtime' }),
+  '#byok-runtime-environment': Object.freeze({ ownerPackage: 'platform', targetSpecifier: '@byok-sdk/platform' }),
 });
 
 /**
@@ -848,12 +865,6 @@ export const packageTemplates = Object.freeze({
     byok: Object.freeze({
       piRuntimePin: '1.9.1',
     }),
-    bin: Object.freeze({
-      'byok-pi-durable': './dist/bin/byok-pi-durable.js',
-      'byok-pi-prepared': './dist/bin/byok-pi-prepared.js',
-      'byok-pi-rpc': './dist/bin/byok-pi-rpc.js',
-      'byok-pi-provider-launcher': './dist/bin/pi-provider-launcher.js',
-    }),
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
       './pi': { types: './dist/adapters/pi/pi-adapter.d.ts', import: './dist/adapters/pi/pi-adapter.js' },
@@ -863,6 +874,7 @@ export const packageTemplates = Object.freeze({
       './opencode': { types: './dist/adapters/opencode/opencode-adapter.d.ts', import: './dist/adapters/opencode/opencode-adapter.js' },
       './dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
       './grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
+      './pi-runtime-host': { types: './dist/bin/pi-runtime-host.d.ts', import: './dist/bin/pi-runtime-host.js' },
       './testing': { types: './dist/testing/index.d.ts', import: './dist/testing/index.js' },
       './package.json': './package.json',
     }),
@@ -940,10 +952,6 @@ export const packageTemplates = Object.freeze({
             'src/adapters/npm-acp/relay-entry.ts',
             'src/adapters/pi/mcp-extension.ts',
             'src/testing/index.ts',
-            'src/bin/byok-pi-prepared.ts',
-            'src/bin/byok-pi-durable.ts',
-            'src/bin/byok-pi-rpc.ts',
-            'src/bin/pi-provider-launcher.ts',
             'src/bin/pi-runtime-host.ts',
             'src/bin/pi-subagent-gate.ts',
             'src/bin/pi-subagent-file-scope.ts',
@@ -1134,6 +1142,10 @@ export const packageTemplates = Object.freeze({
       'byok-agent-message-mcp': './dist/bin/byok-agent-message-mcp.js',
       'byok-agent-result-mcp': './dist/bin/byok-agent-result-mcp.js',
       'byok-agent-memory-mcp': './dist/bin/byok-agent-memory-mcp.js',
+      'byok-pi-durable': './dist/bin/byok-pi-durable.js',
+      'byok-pi-prepared': './dist/bin/byok-pi-prepared.js',
+      'byok-pi-rpc': './dist/bin/byok-pi-rpc.js',
+      'byok-pi-provider-launcher': './dist/bin/pi-provider-launcher.js',
     }),
     exports: Object.freeze({
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
@@ -1149,6 +1161,7 @@ export const packageTemplates = Object.freeze({
     }),
     tsup: Object.freeze({
       defineClientVersion: true,
+      thinPiBinHelperPlugin: true,
       builds: Object.freeze([
         Object.freeze({
           platform: 'node',
@@ -1161,6 +1174,10 @@ export const packageTemplates = Object.freeze({
             'src/bin/byok-agent-result-mcp.ts',
             'src/bin/byok-agent-memory-mcp.ts',
             'src/bin/byok-agent-memory-describe.ts',
+            'src/bin/byok-pi-durable.ts',
+            'src/bin/byok-pi-prepared.ts',
+            'src/bin/byok-pi-rpc.ts',
+            'src/bin/pi-provider-launcher.ts',
           ]),
         }),
       ]),
@@ -1207,6 +1224,7 @@ export const defaultPlan = Object.freeze({
   testOverrides,
   renameResolution,
   oldEntrySubpathDefaults,
+  crossPackagePrivateImports,
   fileSubpathRules,
   packageTemplates,
   handPortedModules,
