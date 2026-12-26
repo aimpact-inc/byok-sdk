@@ -1,4 +1,5 @@
 import { turnForIntent, turnIntentKey } from './rules/turn.js';
+import { utf8ByteLength } from './rules/utf8.js';
 import {
   hash,
   occurrenceIntentKey,
@@ -171,7 +172,7 @@ export function settledSchemaTurnIds(ledger: LedgerState, compactedIntentKeys: R
 
 /** The result of a `compact` that has nothing to compact. */
 export function unchangedCompaction(ledger: LedgerState): CompactionResult {
-  const bytes = Buffer.byteLength(JSON.stringify(ledger));
+  const bytes = utf8ByteLength(JSON.stringify(ledger));
   return { compactedIntents: 0, alreadyCompactedIntents: 0, executions: 0, occurrences: 0,
     expiredTombstones: 0, beforeBytes: bytes, afterBytes: bytes };
 }
@@ -189,5 +190,5 @@ export function archiveSettledSchemas(s: LedgerState, rows: ApplicationRows): nu
       delete schemas[turnId];
     }
   }
-  return Buffer.byteLength(JSON.stringify(s));
+  return utf8ByteLength(JSON.stringify(s));
 }

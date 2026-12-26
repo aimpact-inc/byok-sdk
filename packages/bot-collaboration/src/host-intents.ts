@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '@byok-sdk/server/execution-core/canonical';
 import {
   enqueue,
   hash,
@@ -126,7 +126,7 @@ export function commitOwnerCommand(
       admit: next => admitCommand(state, next),
       publish,
       admitInput: (fields, options) => admitUserInput(state, fields, coalesce, now(), options),
-      contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
+      contentDigest: text => `sha256:${sha256Hex(text)}`,
       updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models()),
       routes: {
         enable: (conversation, channel, target, owner) => enablePush(state, conversation, channel, target, owner, now()).id,
@@ -145,7 +145,7 @@ export function commitOwnerCommand(
       publish: (key, value) => project(s, key, value),
       intents: intentRows(s),
       admitInput: (fields, options) => admitUserInput(state, fields, coalesce, now(), options),
-      contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
+      contentDigest: text => `sha256:${sha256Hex(text)}`,
       updatePersona: (botId, persona) => updateBot(state, { botId, persona }, models()),
       routes: {
         enable: (conversation, channel, target, owner) => enablePush(state, conversation, channel, target, owner, now()).id,

@@ -1,3 +1,4 @@
+import { utf8ByteLength } from '../rules/utf8.js';
 import {
   extensionRowMapKey,
   StoreConflictError,
@@ -847,7 +848,7 @@ export class BotRowStore {
 
       const ts = botClock(bot.value, input.now);
       const authority: RowAuthority = input.authority ?? 'owner';
-      const msgBytes = Buffer.byteLength(input.text, 'utf8');
+      const msgBytes = utf8ByteLength(input.text);
       const incomingMsg: CoalescedMessage = {
         id: input.messageId,
         text: input.text,

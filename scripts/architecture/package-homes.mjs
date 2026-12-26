@@ -145,7 +145,7 @@ export const homes = {
     device: ['persona.ts'],
     cli: ['personal-host-device.ts'],
     product: ['personal-host.ts'],
-    checks: ['l-test-host.test-support.ts', 'submit-result-measurement/', 'testing-host.ts'],
+    checks: ['channel-contract.test-support.ts', 'channel-contract.ts', 'l-test-host.test-support.ts', 'submit-result-measurement/', 'testing-host.ts'],
   },
   'market-data': {
     product: [''],

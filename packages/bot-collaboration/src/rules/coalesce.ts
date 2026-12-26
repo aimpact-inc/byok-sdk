@@ -3,6 +3,7 @@ import { canonical, hash } from '@byok-sdk/server/execution-core/canonical';
 import { frame } from './frame.js';
 import { botStoppedSince } from './team.js';
 import { ThreadError } from './threads.js';
+import { utf8ByteLength } from './utf8.js';
 
 /**
  * Input coalescing as pure rules (#606 R2). Each function changes only the input rows that the caller
@@ -214,7 +215,7 @@ export function admitUserInput(
     assertCanReserveSlot();
     return { id: input.id, turn: true, sealed };
   }
-  const row: UserInput = { ...input, bytes: Buffer.byteLength(input.request, 'utf8'), receivedAt: now, batchId: input.id };
+  const row: UserInput = { ...input, bytes: utf8ByteLength(input.request), receivedAt: now, batchId: input.id };
   const key = coalesceKey(input);
   if (open) {
     let reason: SealReason | undefined = open.key !== key ? 'key_changed' : open.inputIds.length >= policy.maxItems ? 'items' : undefined;

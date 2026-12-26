@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { canonical, hash, sha256Hex } from '../../execution-core/canonical.js';
 
 /**
- * #884: `@byok-sdk/server/execution-core/canonical` must load where `node:sqlite` and `node:async_hooks` do not exist
- * (Workers with `nodejs_compat`), so K8 `rules/` can import `hash` and `canonical`. Its module graph may reach
- * `node:crypto` and nothing else: no other builtin, no package, no sibling module.
+ * #884 / Stage E: `@byok-sdk/server/execution-core/canonical` must load in any
+ * portable JS runtime (Workers without `nodejs_compat`, QuickJS, browsers) with
+ * zero module imports: no Node builtins, no packages, no sibling modules.
  */
 const ENTRY = new URL('../../execution-core/canonical.ts', import.meta.url);
 
@@ -13,8 +15,24 @@ function specifiers(source: string): string[] {
   return [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)].map(match => match[1]!);
 }
 
-it('reaches only node:crypto', () => {
-  expect(specifiers(readFileSync(ENTRY, 'utf8'))).toEqual(['node:crypto']);
+it('has zero module imports', () => {
+  expect(specifiers(readFileSync(ENTRY, 'utf8'))).toEqual([]);
+});
+
+it('matches node:crypto SHA-256 across UTF-8 and block padding boundaries', () => {
+  const vectors = [
+    '',
+    'abc',
+    'abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq',
+    '中文测试 🚀 surrogate',
+    ...[0, 1, 54, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 1000].map(n => 'a'.repeat(n)),
+  ];
+  for (const text of vectors) {
+    const expected = createHash('sha256').update(text, 'utf8').digest('hex');
+    expect(sha256Hex(text)).toBe(expected);
+  }
+  const obj = { b: [1, { z: '中文', a: true }], a: null, drop: undefined };
+  expect(hash(obj)).toBe(createHash('sha256').update(canonical(obj), 'utf8').digest('hex'));
 });
 
 it('detects each import form it guards against', () => {

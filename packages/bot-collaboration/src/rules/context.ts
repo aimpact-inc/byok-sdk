@@ -6,6 +6,7 @@ import { autonomyOf } from './autonomy.js';
 import { forwardRefs, isMainThread, reactionMessageKey, THREAD_BACKGROUND_TURNS, threadOverview, threadRemembers, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
 import { consumedThreadReports, latestThreadReport, renderThreadReportSummary } from './mailbox.js';
 import { assertCrossBotResourcePolicy, DEFAULT_CROSS_BOT_RESOURCE_POLICY, projectRosterEntry, type CrossBotResourcePolicy } from './context-scope.js';
+import { utf8ByteLength } from './utf8.js';
 
 export const DEFAULT_INSTRUCTION_MAX_BYTES = 65_536;
 /** Roster entry: 64-byte id, name <= 40 and role <= 80 code points at 6 bytes each, keys. */
@@ -16,7 +17,7 @@ const TEAM_BOT_LIMIT = 24;
 
 /** UTF-8 bytes of the instruction parts around the Request and ContextPack sections. */
 export function instructionOverhead(prompt: string): number {
-  return Buffer.byteLength(`${prompt}\n\nRequest:\n\n\nContextPack:\n`, 'utf8');
+  return utf8ByteLength(`${prompt}\n\nRequest:\n\n\nContextPack:\n`);
 }
 /** Construction floor: prompt overhead plus fixed ContextPack roster and window framing. */
 export function minimumInstructionBytes(prompt: string): number {
@@ -163,7 +164,7 @@ export function handoffTurn(turn: Turn | ContextTurn, reactions?: string, dated 
 }
 /** The bytes of a pack of `turns` turns with nothing in it. */
 export function handoffFrameBytes(turns: number): number {
-  return Buffer.byteLength(JSON.stringify({ omittedTurns: turns, earlier: [], recent: [] }), 'utf8');
+  return utf8ByteLength(JSON.stringify({ omittedTurns: turns, earlier: [], recent: [] }));
 }
 const RESERVED_CONTEXT_KEYS: ReadonlySet<string> = new Set([
   'teamNotes', 'roster', 'rejectedActions', 'thread', 'threads', 'providers', 'reports', 'routines',
@@ -389,13 +390,13 @@ export function botHistory(state: BotHistoryState, turn: Turn, injected?: readon
 const FORWARD_DIGEST_MAX_BYTES = 2048;
 
 function cutUtf8(text: string, maxBytes: number): string {
-  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
+  if (utf8ByteLength(text) <= maxBytes) return text;
   const suffix = '…';
-  const budget = Math.max(0, maxBytes - Buffer.byteLength(suffix, 'utf8'));
+  const budget = Math.max(0, maxBytes - utf8ByteLength(suffix));
   let out = '';
   let used = 0;
   for (const ch of text) {
-    const size = Buffer.byteLength(ch, 'utf8');
+    const size = utf8ByteLength(ch);
     if (used + size > budget) break;
     out += ch;
     used += size;
@@ -498,7 +499,7 @@ export function contextPack<T extends object = Record<never, never>, R = Context
     questions: selectedQuestions, cards: selectedCards,
     routines: [...routines],
   };
-  const notice = Buffer.byteLength(`${HISTORY_OMITTED_NOTICE} `, 'utf8');
+  const notice = utf8ByteLength(`${HISTORY_OMITTED_NOTICE} `);
   const fitted = fitHistory(context, separateRequest ? current!.request : '', [], notice, fit.leading, fit.trimFirst);
   const window = fitted.historyWindow;
   const pack = buildHandoffPack(rows, handoff);

@@ -11,7 +11,7 @@ import { template } from './k4-fixtures.test-support';
 import { testProviderOptions } from './provider-options.test-support';
 import { BotCollaboration, type AgentMessageInput, type BotOptions } from './host';
 import { inboundKey, type ChannelPort, type InboundMessage } from './channel';
-import { channelContract } from './channel-contract';
+import { channelContract } from './channel-contract.test-support';
 import { stateOf } from './model';
 import { routineOf, seedRoutine } from './routines.test-support';
 import { botLedgerOptions } from './compaction';

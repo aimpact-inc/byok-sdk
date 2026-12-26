@@ -49,8 +49,8 @@ it('finds a boundary break in each import form that it reads', () => {
     .toEqual(['sample.ts: @byok-sdk/server/execution-core {hash}']);
 });
 
-it('#884: the K4 entry of the rules loads only node:crypto', () => {
-  expect(imports(readFileSync(K4_CANONICAL, 'utf8'))).toEqual([{ from: 'node:crypto', names: ['createHash'] }]);
+it('#884: the K4 canonical entry has zero imports', () => {
+  expect(imports(readFileSync(K4_CANONICAL, 'utf8'))).toEqual([]);
 });
 
 it('holds the #739 D1 pure modules under the boundary', () => {

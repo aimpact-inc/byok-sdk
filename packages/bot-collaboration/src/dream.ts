@@ -6,6 +6,7 @@ import { BOT_DREAM, dreamTable, ROUTINE_LATE_AFTER_MS, routineCalendar } from '.
 import { handoffFrameBytes, handoffTurn, type ContextTurn } from './rules/context.js';
 import { isAutonomous } from './rules/priority.js';
 import { inactive } from './rules/team.js';
+import { utf8ByteLength } from './rules/utf8.js';
 
 // Dreaming (#1475): each Bot gets a daily routine that tidies its memory. K8 owns the schedule and K4 owns the FIFO position,
 // supersede and deadline of the dream intent. A dream is a fresh writer with `agentMemory: 'none'` and no `agentMemoryCommit`
@@ -174,12 +175,12 @@ function dreamExecution(base: ExecutionTemplate, bot: ExecutionTemplate, instruc
  */
 function dreamInstruction(rows: readonly (Turn | ContextTurn)[], window: { fromMs: number; toMs: number }, maxDurationMs: number, instructionMaxBytes: number): { instruction: string; taken: number } {
   const budget = { maxDurationMs }, frame = { omittedTurns: 0, earlier: [], recent: [] };
-  const fixed = Buffer.byteLength(buildDreamInstruction({ history: frame, window, budget }), 'utf8') - Buffer.byteLength(JSON.stringify(frame), 'utf8');
+  const fixed = utf8ByteLength(buildDreamInstruction({ history: frame, window, budget })) - utf8ByteLength(JSON.stringify(frame));
   const totalBytes = Math.max(instructionMaxBytes - fixed, handoffFrameBytes(rows.length));
   const turns = rows.map(row => handoffTurn(row, undefined, true));
   let taken = 0;
   for (let used = 0; taken < turns.length; taken += 1) {
-    used += Buffer.byteLength(JSON.stringify(turns[taken]), 'utf8') + (taken === 0 ? 0 : 1);
+    used += utf8ByteLength(JSON.stringify(turns[taken])) + (taken === 0 ? 0 : 1);
     if (used > totalBytes - handoffFrameBytes(turns.length)) break;
   }
   taken = Math.max(taken, Math.min(turns.length, 1));
@@ -188,7 +189,7 @@ function dreamInstruction(rows: readonly (Turn | ContextTurn)[], window: { fromM
 }
 /** Refuses an `instructionMaxBytes` that leaves a dream no room for history. */
 export function checkDreamInstruction(instructionMaxBytes: number): void {
-  const room = instructionMaxBytes - Buffer.byteLength(dreamInstruction([], { fromMs: 0, toMs: 0 }, 1, 0).instruction, 'utf8');
+  const room = instructionMaxBytes - utf8ByteLength(dreamInstruction([], { fromMs: 0, toMs: 0 }, 1, 0).instruction);
   if (room < MIN_PACK_BYTES) throw new Error(`instructionMaxBytes leaves a dream ${room} bytes of history, under ${MIN_PACK_BYTES}`);
 }
 
