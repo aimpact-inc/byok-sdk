@@ -197,7 +197,8 @@ function assertTarballInternalEdges(tarballPath, packageName, expectedPackageVer
  * `runtimes`, and `start` work without `@byok-sdk/bot-collaboration` installed.
  */
 async function runCleanCliInstallSmoke(tarballs) {
-  const cliOnlyDir = mkdtempSync(path.join(os.tmpdir(), 'byok-release-cli-only-'));
+  // The default Darwin TMPDIR can exceed the socket budget before the daemon starts.
+  const cliOnlyDir = mkdtempSync(path.join(process.platform === 'darwin' ? '/tmp' : os.tmpdir(), 'byok-release-cli-only-'));
   try {
     const cliArtifactsDir = path.join(cliOnlyDir, 'artifacts');
     mkdirSync(cliArtifactsDir);
