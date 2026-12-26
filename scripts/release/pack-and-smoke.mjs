@@ -30,6 +30,7 @@ if (typeof releaseVersion !== 'string' || !exactReleaseVersion.test(releaseVersi
   throw new Error('packages/core/package.json: version must be an exact SemVer release train version');
 }
 const packages = [
+  { name: '@byok-sdk/kernel', directory: 'packages/kernel' },
   { name: '@byok-sdk/core', directory: 'packages/core' },
   { name: '@byok-sdk/protocol', directory: 'packages/protocol' },
   { name: '@byok-sdk/server', directory: 'packages/server' },

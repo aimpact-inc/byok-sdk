@@ -98,6 +98,18 @@ test('NodeNext probe accepts real declarations and rejects an any-typed consumer
   }
 });
 
+test('the packed basic example resolves the kernel through its actual client dependency', () => {
+  const packages = [...releasePackSource.matchAll(/name: '(@byok-sdk\/[a-z-]+)', directory: '(packages\/[a-z-]+)'/g)]
+    .map(([, name, directory]) => {
+      const manifest = JSON.parse(readFileSync(new URL('../../' + directory + '/package.json', import.meta.url)));
+      return { package: name, runtimeDependencies: { dependencies: manifest.dependencies ?? {} } };
+    });
+  const example = JSON.parse(readFileSync(new URL('../../examples/basic/package.json', import.meta.url)));
+  const { version: releaseVersion } = JSON.parse(readFileSync(new URL('../../packages/core/package.json', import.meta.url)));
+  const { tarballs } = cleanInstallPlan('examples/basic', { 'examples/basic': example }, { packages, releaseVersion });
+  assert.ok(tarballs['@byok-sdk/kernel']);
+});
+
 test('release pack includes keys and verifies its packed core edge', () => {
   assert.match(
     releasePackSource,
@@ -202,7 +214,7 @@ test('release graph rejects dev-only declaration dependencies and off-train keys
 
   const aligned = runGraph(releaseVersion);
   assert.equal(aligned.status, 0, aligned.stderr);
-  assert.match(aligned.stdout, /\[release-graph\] OK: published set is exactly 10 packages at /);
+  assert.match(aligned.stdout, /\[release-graph\] OK: published set is exactly 11 packages at /);
 
   const missingCloud = runGraph(releaseVersion, undefined, true);
   assert.equal(missingCloud.status, 1);

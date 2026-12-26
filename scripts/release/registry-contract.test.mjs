@@ -15,7 +15,9 @@ import {
 import { assertNoPartialPrereleaseRegistryState, assertPrereleaseReadyToPublish } from './publish.mjs';
 
 const reviewed = JSON.parse(readFileSync(new URL('./registry-expectations.json', import.meta.url), 'utf8'));
-const names = Object.keys(reviewed.packages);
+const reviewedNames = Object.keys(reviewed.packages);
+// The historical prerelease fixture predates the standalone kernel.
+const names = reviewedNames.filter(name => name !== '@byok-sdk/kernel');
 const fresh = '@byok-sdk/bot-collaboration';
 const old = '@byok-sdk/core';
 // Contract fixture: the 0.24.0-rc.1 baseline shape, with one declared first
@@ -95,9 +97,10 @@ function mutateResponse(fixture, selector, change) {
 
 // Independently pin the public registry baseline reviewed for the proposed 0.57.1 release.
 // Do not derive expected versions from the file under test.
-test('the reviewed plan enumerates all ten packages with their prior stable latest', () => {
+test('the reviewed plan distinguishes the new kernel from the ten existing packages', () => {
   assert.equal(names.length, 10);
-  assert.equal(validateRegistryExpectations(reviewed, names), reviewed);
+  assert.equal(validateRegistryExpectations(reviewed, reviewedNames), reviewed);
+  assert.deepEqual(reviewed.packages['@byok-sdk/kernel'], { priorPublication: 'none', previousLatest: null });
   assert.ok(!names.includes('@byok-sdk/implementation-identity'));
   assert.ok(!names.includes('@byok-sdk/cloud-do'));
   assert.ok(!names.includes('@byok-sdk/ui-runtime'));
