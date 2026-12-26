@@ -275,10 +275,11 @@ function polledExhaustion(provider: AccountTarget, read: QuotaRead, now: number)
   if (read.kind !== 'available') return undefined;
   const full = matchingWindows(provider, read).filter(window => window.usedRatio >= 1);
   const retry = read.readAt + THROTTLE_RETRY_MS;
-  const until = full.length ? Math.max(...full.map(window => {
+  const deadline = Math.max(0, ...full.map(window => {
     const reset = Date.parse(window.resetsAt ?? '');
     return Number.isFinite(reset) ? reset : retry;
-  })) : read.rateLimited ? retry : 0;
+  }));
+  const until = deadline > read.readAt ? deadline : read.rateLimited ? retry : 0;
   return until > now ? until : undefined;
 }
 
@@ -542,7 +543,23 @@ export function dueQuotaReads(state: CollaborationState, models: Readonly<Record
 
 export function recordQuotaRead(state: CollaborationState, id: string, usage: AccountUsage | undefined, now: number): void {
   const data = state.providers ??= {};
-  (data.usage ??= {})[id] = usage?.kind === 'available' ? {
+  const reads = data.usage ??= {};
+  const prior = reads[id];
+  if (usage === undefined && prior) {
+    // A failed poll advances the poll clock, never a provider deadline or a sign-in state.
+    if (prior.kind === 'reauth_required' || prior.kind === 'unavailable') {
+      reads[id] = { kind: prior.kind, readAt: now };
+      return;
+    }
+    if (prior.kind === 'available') {
+      const windows = prior.windows.filter(w => w.usedRatio >= 1 && Date.parse(w.resetsAt ?? '') > now);
+      if (windows.length) {
+        reads[id] = { kind: 'available', readAt: now, rateLimited: false, windows };
+        return;
+      }
+    }
+  }
+  reads[id] = usage?.kind === 'available' ? {
     kind: 'available', readAt: now, rateLimited: usage.rateLimited,
     windows: usage.windows.map(({ usedRatio, resetsAt, scope }) => ({
       usedRatio, ...(scope === undefined ? {} : { scope }), ...(resetsAt === undefined ? {} : { resetsAt }),

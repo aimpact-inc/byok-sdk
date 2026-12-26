@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollaborationState } from './model.js';
-import { assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
+import { recordQuotaRead, assignThreadProviders, availableProviderModels, selectThreadProviders, threadChoices, threadModelPick, threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type BotRuntimeAccess } from './providers.js';
 import { composeBotExecution } from './team.js';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { daemonRuntimeAccess } from './personal-host.js';
@@ -87,6 +87,21 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
     const choices = (at: number) => availableProviderModels(limited, 'bot-1', classified, rt, at, () => true).map(p => p.key);
     expect(choices(100)).toEqual(['codex:sol']);
     expect(choices(30_000)).toEqual(['claude:opus', 'claude:sonnet', 'codex:sol']);
+
+    const id = hash(['device-1', 'claude', null]);
+    const hour = 3_600_000;
+    recordQuotaRead(limited, id, { kind: 'available', rateLimited: false,
+      windows: [{ label: 'week', usedRatio: 1, resetsAt: new Date(2 * hour).toISOString() }] }, 0);
+    recordQuotaRead(limited, id, undefined, hour);
+    expect(choices(hour)).toEqual(['codex:sol']);
+    expect(choices(2 * hour)).toContain('claude:opus');
+    recordQuotaRead(limited, id, { kind: 'reauth_required' }, 2 * hour);
+    recordQuotaRead(limited, id, undefined, 3 * hour);
+    expect(choices(3 * hour)).toEqual(['codex:sol']);
+    recordQuotaRead(limited, id, { kind: 'available', rateLimited: true,
+      windows: [{ label: 'expired', usedRatio: 1, resetsAt: new Date(hour).toISOString() }] }, 4 * hour);
+    expect(choices(4 * hour)).toEqual(['codex:sol']);
+    expect(choices(4 * hour + 30_000)).toContain('claude:opus');
 
     // unavailable pick: falls back with reason 'unavailable' and assignThreadProviders records it.
     const unavailable = makeState({ kind: 'unavailable', readAt: 0 }, { model: 'claude:sonnet' });

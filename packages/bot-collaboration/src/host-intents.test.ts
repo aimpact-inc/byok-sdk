@@ -1522,6 +1522,12 @@ it('falls back and records picked model + provider_exhausted when the picked mod
       bots: { main: { threadModel: { model: 'claude:haiku' } } },
     },
   });
+  // The failed poll after restart must not clear the 02:00 deadline.
+  const during = await threadInput(bot, 'main', 'before-reset');
+  expect(bot.snapshot().threads[during.threadId]).toMatchObject({
+    provider: 'codex:sol', providerFallback: { picked: 'claude:haiku', reason: 'provider_exhausted' },
+  });
+  clock = Date.parse('2026-12-08T02:00:00Z');
   const first = await threadInput(bot, 'main', 'hits-quota');
   expect(bot.snapshot().threads[first.threadId]?.provider).toBe('claude:haiku');
   botTerminals.set(bot.core.intent(first.turnId)!.taskId, { type: 'task.fail', payload: { failure: { class: 'quota', scope: 'model' } } });
