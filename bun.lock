@@ -5,6 +5,7 @@
     "": {
       "name": "byok-sdk-workspace",
       "devDependencies": {
+        "@byok-sdk/cli": "workspace:*",
         "@types/node": "^24",
         "@vitest/browser-playwright": "5.1.0",
         "acorn": "8.19.0",

@@ -12,11 +12,11 @@ import { RUNTIMES } from './runtime-contract-install.mjs';
  * change that drops a runtime, flips the mode, tolerates a failing leg, or
  * removes the retained evidence must fail here before it ships. The forced
  * detector break itself is exercised without a CLI by
- * packages/client/src/__tests__/runtime-contract-harness.test.ts.
+ * packages/worker/src/__tests__/runtime-contract-harness.test.ts.
  */
 
 const workflow = readFileSync(new URL('../../.github/workflows/runtime-contract-nightly.yml', import.meta.url), 'utf8');
-const contractDirectory = new URL('../../packages/client/src/__tests__/runtime-contract/', import.meta.url);
+const contractDirectory = new URL('../../packages/worker/src/__tests__/runtime-contract/', import.meta.url);
 const contractFile = (runtime) => readFileSync(new URL(`${runtime}.contract.ts`, contractDirectory), 'utf8');
 
 /** One job block: from its 2-space header to the next 2-space job header. */

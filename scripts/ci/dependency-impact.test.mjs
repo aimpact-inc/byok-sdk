@@ -14,17 +14,17 @@ function fixture(t) {
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const write = (p, value) => { mkdirSync(dirname(join(cwd, p)), { recursive: true }); writeFileSync(join(cwd, p), JSON.stringify(value)); };
   const root = { name: 'root', scripts: { 'test:scripts': 'node --test --test-concurrency=1 scripts/old.test.mjs' }, devDependencies: { compiler: '1.0.0' } };
-  const client = { name: '@byok-sdk/client', version: '0.31.0', dependencies: { 'new-library': '1.0.0' } };
+  const client = { name: '@byok-sdk/device', version: '0.31.0', dependencies: { 'new-library': '1.0.0' } };
   const watch = { name: '@byok-sdk/watch-worker', version: '0.31.0', dependencies: { unrelated: '1.0.0' } };
   const lock = { lockfileVersion: 1, workspaces: {
     '': { name: root.name, devDependencies: root.devDependencies },
-    'packages/client': client, 'packages/watch-worker': watch,
+    'packages/device': client, 'packages/watch-worker': watch,
   }, packages: {
     compiler: ['compiler@1.0.0', '', {}],
     'new-library': ['new-library@1.0.0', '', { dependencies: { nested: '^1.0.0' } }],
     nested: ['nested@1.0.0', '', {}], unrelated: ['unrelated@1.0.0', '', {}],
   } };
-  write('package.json', root); write('packages/client/package.json', client); write('packages/watch-worker/package.json', watch); write('bun.lock', lock);
+  write('package.json', root); write('packages/device/package.json', client); write('packages/watch-worker/package.json', watch); write('bun.lock', lock);
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
   git('init'); git('add', '.'); git('-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', 'commit', '-m', 'base');
   return { cwd, base: git('rev-parse', 'HEAD'), root, client, watch, lock, write };
@@ -40,10 +40,10 @@ test('never-listed dependency upgrade creates a build/typecheck/test and platfor
   const f = fixture(t);
   f.client.dependencies['new-library'] = '2.0.0';
   f.lock.packages['new-library'][0] = 'new-library@2.0.0';
-  f.write('packages/client/package.json', f.client); f.write('bun.lock', f.lock);
-  const plan = planCi({ ...f, event: 'pull_request', sha: 'a'.repeat(40), paths: ['packages/client/package.json', 'bun.lock'] });
+  f.write('packages/device/package.json', f.client); f.write('bun.lock', f.lock);
+  const plan = planCi({ ...f, event: 'pull_request', sha: 'a'.repeat(40), paths: ['packages/device/package.json', 'bun.lock'] });
   assert.equal(needsBuild(plan), true);
-  assert.ok(plan.dirs.includes('packages/client'));
+  assert.ok(plan.dirs.includes('packages/device'));
   assert.ok(plan.dirs.includes('examples/basic'), 'reverse workspace consumer');
   for (const id of ['npm-release-pack', 'windows-client', 'adapter-lifecycle-smoke']) assert.ok(plan.families.includes(id));
   assert.ok(!plan.families.includes('build-test') && !plan.families.includes('macos-client'));
@@ -53,8 +53,9 @@ test('transitive lock-only security upgrade selects its consumers', t => {
   const f = fixture(t);
   f.lock.packages.nested[0] = 'nested@1.0.1'; f.write('bun.lock', f.lock);
   const plan = selectImpact(['bun.lock'], f);
-  assert.ok(plan.dirs.includes('packages/client'));
-  assert.ok(!plan.dirs.includes('packages/watch-worker'));
+  assert.ok(plan.dirs.includes('packages/device'));
+  assert.ok(plan.dirs.includes('packages/watch-worker'));
+  assert.ok(!plan.dirs.includes('packages/market-data'));
   assert.ok(plan.families.includes('npm-release-pack'));
 });
 
@@ -63,17 +64,17 @@ test('root tool upgrades qualify every workspace and routine platform family', t
   f.root.devDependencies.compiler = '2.0.0'; f.lock.packages.compiler[0] = 'compiler@2.0.0';
   f.write('package.json', f.root); f.write('bun.lock', f.lock);
   const plan = selectImpact(['package.json', 'bun.lock'], f);
-  assert.ok(plan.dirs.includes('packages/client') && plan.dirs.includes('packages/watch-worker'));
+  assert.ok(plan.dirs.includes('packages/device') && plan.dirs.includes('packages/watch-worker'));
   assert.deepEqual(plan.families, knownFamilies.filter(id => !['build-test', 'macos-client'].includes(id)).sort());
 });
 
 test('unrelated manifest edits and lock mismatches are not hidden by a version upgrade', t => {
   const f = fixture(t);
   f.client.dependencies['new-library'] = '2.0.0';
-  f.write('packages/client/package.json', { ...f.client, scripts: { test: 'echo bypass' } });
-  assert.throws(() => selectImpact(['packages/client/package.json'], f), /more than/);
-  f.write('packages/client/package.json', f.client);
-  f.lock.workspaces['packages/client'] = { ...f.client, dependencies: { 'new-library': '1.0.0' } };
+  f.write('packages/device/package.json', { ...f.client, scripts: { test: 'echo bypass' } });
+  assert.throws(() => selectImpact(['packages/device/package.json'], f), /more than/);
+  f.write('packages/device/package.json', f.client);
+  f.lock.workspaces['packages/device'] = { ...f.client, dependencies: { 'new-library': '1.0.0' } };
   f.write('bun.lock', f.lock);
   assert.throws(() => selectImpact(['bun.lock'], f), /differs from manifest/);
 });
@@ -93,19 +94,19 @@ test('#2411: only K8 may remove Vitest from optionalPeers with its peer', t => {
     lock => { lock.workspaces[dir].optionalPeers = []; },
     lock => { lock.workspaces[dir].optionalPeers = ['hono', 'other']; },
     lock => { lock.workspaces[dir].other = true; },
-    lock => { lock.workspaces['packages/client'].optionalPeers = ['other']; },
+    lock => { lock.workspaces['packages/device'].optionalPeers = ['other']; },
   ]) {
     const altered = structuredClone(next); change(altered);
     assert.throws(() => check(f.lock, altered), /lock workspace changes more than dependency fields/);
   }
   const otherBefore = structuredClone(f.lock), otherAfter = structuredClone(next);
-  otherBefore.workspaces['packages/client'].optionalPeers = ['vitest'];
-  otherAfter.workspaces['packages/client'].optionalPeers = [];
+  otherBefore.workspaces['packages/device'].optionalPeers = ['vitest'];
+  otherAfter.workspaces['packages/device'].optionalPeers = [];
   assert.throws(() => check(otherBefore, otherAfter), /lock workspace changes more than dependency fields/);
 });
 
 test('#3502: only the matching client MCP hub bin removal is admitted', t => {
-  const f = fixture(t), dir = 'packages/client', name = 'byok-mcp-hub';
+  const f = fixture(t), dir = 'packages/device', name = 'byok-mcp-hub';
   const kept = { existing: './dist/existing.js' };
   f.lock.workspaces[dir] = { ...f.client, bin: { ...kept, [name]: './dist/bin/byok-mcp-hub.js' } };
   f.client.bin = kept;
@@ -146,7 +147,7 @@ test('lockfileVersion transition selects every family but stays targeted and can
   assert.equal(plan.mode, 'targeted');
   assert.equal(plan.reason, LOCKFILE_VERSION_REASON);
   assert.deepEqual(plan.families, [...knownFamilies].sort());
-  assert.ok(plan.dirs.includes('packages/client') && plan.dirs.includes('packages/watch-worker'));
+  assert.ok(plan.dirs.includes('packages/device') && plan.dirs.includes('packages/watch-worker'));
   assert.ok(needsBuild(plan));
   assert.doesNotThrow(() => assertTargetedScope(plan));
   const needs = Object.fromEntries(['select', 'release-bookkeeping', 'targeted', ...helperArtifactJobs, ...knownFamilies]
@@ -202,7 +203,7 @@ test('other metadata and malformed format versions remain refused, including bes
   assert.throws(() => dependencyLockImpact(structuredClone(added.lock), addedLock, { cwd: added.cwd }), /workspace topology changed/);
   const depended = fixture(t);
   depended.client.dependencies['@byok-sdk/watch-worker'] = 'workspace:*';
-  depended.write('packages/client/package.json', depended.client);
+  depended.write('packages/device/package.json', depended.client);
   depended.write('bun.lock', depended.lock);
   depended.base = commit(depended.cwd, 'add workspace dependency');
   delete depended.lock.workspaces['packages/watch-worker'];
@@ -235,14 +236,14 @@ test('a new external root override is reviewed dependency data, not a mapping fa
   f.lock.overrides = { compiler: '2.0.0' };
   f.write('package.json', f.root); f.write('bun.lock', f.lock);
   const plan = selectImpact(['package.json', 'bun.lock'], f);
-  assert.ok(plan.dirs.includes('packages/client'));
+  assert.ok(plan.dirs.includes('packages/device'));
   assert.ok(plan.dirs.includes('packages/watch-worker'));
   assert.ok(plan.families.includes('npm-release-pack'));
 });
 
 test('new root overrides of workspaces, file/link specs or private names still fail closed', t => {
   for (const [name, spec] of [
-    ['@byok-sdk/client', '2.0.0'],
+    ['@byok-sdk/device', '2.0.0'],
     ['compiler', 'workspace:*'],
     ['compiler', 'file:../compiler'],
     ['compiler', 'link:../compiler'],
@@ -268,7 +269,7 @@ test('a changed existing root override remains reviewed dependency data', t => {
   f.lock.overrides.compiler = '2.0.0';
   f.write('package.json', f.root); f.write('bun.lock', f.lock);
   const plan = selectImpact(['package.json', 'bun.lock'], f);
-  assert.ok(plan.dirs.includes('packages/client') && plan.dirs.includes('packages/watch-worker'));
+  assert.ok(plan.dirs.includes('packages/device') && plan.dirs.includes('packages/watch-worker'));
   assert.ok(plan.families.includes('npm-release-pack'));
 });
 

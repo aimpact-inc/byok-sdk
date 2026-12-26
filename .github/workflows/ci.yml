@@ -10,7 +10,7 @@ name: CI
 # this workflow — deleting every package's `dist/` breaks
 # `bun run typecheck` with "Cannot find module '@byok-sdk/protocol'").
 #
-# The freeze-guard test (packages/protocol/src/__tests__/freeze-guard.test.ts)
+# The freeze-guard test (packages/wire/src/__tests__/freeze-guard.test.ts)
 # runs as an ordinary part of `bun run test` — no separate step for it.
 #
 # Node runtime: `.node-version` pins Node 24.22.3 for the baseline jobs.
@@ -232,19 +232,19 @@ jobs:
           sha256sum "$(command -v bun)"
           echo "BYOK_TEST_BUN_BIN=$(command -v bun)" >> "$GITHUB_ENV"
       - name: Cache core HPKE interop oracles (rust-hpke and pinned NSH)
-        if: ${{ needs.select.outputs.build == 'true' && contains(fromJSON(needs.select.outputs.plan).dirs, 'packages/core') }}
+        if: ${{ needs.select.outputs.build == 'true' && contains(fromJSON(needs.select.outputs.plan).dirs, 'packages/wire') }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &core-hpke-cache-paths |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/registry/src
-            packages/core/tests/rust-hpke-interop/target
+            packages/wire/tests/rust-hpke-interop/target
             _ops/nsh-pinned
-          key: core-hpke-oracles-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/core/tests/rust-hpke-interop/rust-toolchain.toml', 'packages/core/tests/rust-hpke-interop/Cargo.lock', 'examples/desktop-bot-app/scripts/nsh-pin.json') }}
+          key: core-hpke-oracles-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/wire/tests/rust-hpke-interop/rust-toolchain.toml', 'packages/wire/tests/rust-hpke-interop/Cargo.lock', 'examples/desktop-bot-app/scripts/nsh-pin.json') }}
       - name: Setup Rust HPKE interop oracle
-        if: ${{ needs.select.outputs.build == 'true' && contains(fromJSON(needs.select.outputs.plan).dirs, 'packages/core') }}
-        working-directory: packages/core/tests/rust-hpke-interop
+        if: ${{ needs.select.outputs.build == 'true' && contains(fromJSON(needs.select.outputs.plan).dirs, 'packages/wire') }}
+        working-directory: packages/wire/tests/rust-hpke-interop
         env:
           CARGO_INCREMENTAL: '0'
         run: &setup-rust-hpke-oracle |
@@ -256,7 +256,7 @@ jobs:
           echo "BYOK_RUST_HPKE_BIN=$bin" >> "$GITHUB_ENV"
           echo "BYOK_REQUIRE_RUST_HPKE=1" >> "$GITHUB_ENV"
       - name: Setup pinned NSH CLI for hardened QuickJS HPKE parity
-        if: ${{ needs.select.outputs.build == 'true' && contains(fromJSON(needs.select.outputs.plan).dirs, 'packages/core') }}
+        if: ${{ needs.select.outputs.build == 'true' && contains(fromJSON(needs.select.outputs.plan).dirs, 'packages/wire') }}
         run: &setup-nsh-quickjs-cli |
           nsh_bin="$(node examples/desktop-bot-app/scripts/nsh.mjs ensure | tail -n 1)"
           test -x "$nsh_bin"
@@ -294,7 +294,7 @@ jobs:
         node: [baseline, '26']
     env:
       # The formal gate half of the bun test gate
-      # (packages/client/src/__tests__/support/test-bun-bin.ts): with it set,
+      # (packages/platform/src/__tests__/support/test-bun-bin.ts): with it set,
       # the three bun-dependent suites hard-fail when no bun candidate exists
       # instead of silently skipping — a skip is not a success conclusion
       # here. Local developers leave it unset and keep the skip convenience.
@@ -386,10 +386,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *core-hpke-cache-paths
-          key: core-hpke-oracles-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/core/tests/rust-hpke-interop/rust-toolchain.toml', 'packages/core/tests/rust-hpke-interop/Cargo.lock', 'examples/desktop-bot-app/scripts/nsh-pin.json') }}
+          key: core-hpke-oracles-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/wire/tests/rust-hpke-interop/rust-toolchain.toml', 'packages/wire/tests/rust-hpke-interop/Cargo.lock', 'examples/desktop-bot-app/scripts/nsh-pin.json') }}
 
       - name: Setup Rust HPKE interop oracle
-        working-directory: packages/core/tests/rust-hpke-interop
+        working-directory: packages/wire/tests/rust-hpke-interop
         env:
           CARGO_INCREMENTAL: '0'
         run: *setup-rust-hpke-oracle
@@ -450,7 +450,7 @@ jobs:
       - run: bun ci
       - run: bun run build
       - name: Run every client test, including native macOS custody and recovery
-        run: bun run --filter @byok-sdk/client test
+        run: bun run --filter @byok-sdk/cli --filter @byok-sdk/device --filter @byok-sdk/kernel --filter @byok-sdk/platform --filter @byok-sdk/runtime --filter @byok-sdk/worker test
 
   agent-memory-export-linux:
     needs: select
@@ -471,7 +471,7 @@ jobs:
       - name: Qualify native export without platform skips
         env:
           BYOK_REQUIRE_MEMORY_EXPORT_TESTS: '1'
-        run: bun run --filter @byok-sdk/client test -- src/__tests__/agent-memory-export.test.ts
+        run: bun run --filter @byok-sdk/device test -- src/__tests__/agent-memory-export.test.ts
 
   agent-memory-helper-artifacts:
     needs: select
@@ -510,7 +510,7 @@ jobs:
         if: needs.select.outputs.helper_reuse != 'true'
         shell: bash
         run: |
-          toolchain="$(node --input-type=module -e 'import { helperToolchain } from "./packages/client/scripts/agent-memory-helper-source.mjs"; console.log(helperToolchain())')"
+          toolchain="$(node --input-type=module -e 'import { helperToolchain } from "./packages/platform/scripts/agent-memory-helper-source.mjs"; console.log(helperToolchain())')"
           rustup toolchain install "$toolchain" --profile minimal --target '${{ matrix.triple }}'
       - name: Restore Cargo source cache
         if: needs.select.outputs.helper_reuse != 'true'
@@ -520,14 +520,14 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/registry/src
-          key: helper-cargo-${{ matrix.os }}-${{ matrix.triple }}-${{ hashFiles('packages/client/native/agent-memory-fs/rust-toolchain.toml', 'packages/client/native/agent-memory-fs/Cargo.lock') }}
+          key: helper-cargo-${{ matrix.os }}-${{ matrix.triple }}-${{ hashFiles('packages/platform/native/agent-memory-fs/rust-toolchain.toml', 'packages/platform/native/agent-memory-fs/Cargo.lock') }}
       - name: Reproduce the release executable and verify its content digest
         if: needs.select.outputs.helper_reuse != 'true'
         shell: bash
         env:
           BYOK_HELPER_TARGET: ${{ matrix.target }}
           BYOK_HELPER_ARTIFACT_OUT: &helper-inputs ${{ runner.temp }}/byok-memory-helper-input
-        run: node packages/client/scripts/build-agent-memory-helper.mjs --produce "$BYOK_HELPER_ARTIFACT_OUT"
+        run: node packages/platform/scripts/build-agent-memory-helper.mjs --produce "$BYOK_HELPER_ARTIFACT_OUT"
       - name: Download the build that main verified
         if: needs.select.outputs.helper_reuse == 'true'
         uses: &download-helper-action actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -563,7 +563,7 @@ jobs:
         env: &helper-input
           BYOK_AGENT_MEMORY_HELPER_INPUT: *helper-inputs
           BYOK_AGENT_MEMORY_HELPER_REUSED: ${{ needs.select.outputs.helper_reuse }}
-        run: node packages/client/scripts/check-agent-memory-helper-build.mjs --write-pin "$RUNNER_TEMP/agent-memory-helper-release-pin.ts"
+        run: node packages/platform/scripts/check-agent-memory-helper-build.mjs --write-pin "$RUNNER_TEMP/agent-memory-helper-release-pin.ts"
       - name: Retain the generated pin for comparison with the committed authority
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -574,7 +574,7 @@ jobs:
       - name: Verify native Agent memory helper inputs match the committed pin
         if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env: *helper-input
-        run: node packages/client/scripts/check-agent-memory-helper-build.mjs --check-pin
+        run: node packages/platform/scripts/check-agent-memory-helper-build.mjs --check-pin
 
   agent-memory-helper-non-darwin:
     needs: [select, agent-memory-helper-pin]
@@ -593,7 +593,7 @@ jobs:
           node-version-file: .node-version
       - *download-helper-inputs
       - name: Build native Rust test executables
-        working-directory: packages/client/native/agent-memory-fs
+        working-directory: packages/platform/native/agent-memory-fs
         shell: pwsh
         run: |
           $toolchain = (Select-String '^channel = "([0-9.]+)"$' rust-toolchain.toml).Matches[0].Groups[1].Value
@@ -767,7 +767,7 @@ jobs:
 
       - name: Test native Rust helper on macOS
         if: runner.os == 'macOS'
-        working-directory: packages/client/native/agent-memory-fs
+        working-directory: packages/platform/native/agent-memory-fs
         env:
           BYOK_REQUIRE_DARWIN_NONLOCAL_VOLUME: '1'
         run: |
@@ -786,7 +786,7 @@ jobs:
 
       - name: Build and verify SDK helper release assets
         env: *helper-input
-        run: bun run --filter @byok-sdk/client build:agent-memory-helper
+        run: bun run --filter @byok-sdk/platform build:agent-memory-helper
 
       - name: Check macOS temp volume
         if: runner.os == 'macOS'
@@ -803,17 +803,18 @@ jobs:
       - name: Run SDK helper and capability contracts
         timeout-minutes: 10
         run: |
-          bun run --filter @byok-sdk/client test -- src/__tests__/agent-memory-fs-helper.test.ts src/__tests__/agent-memory-commit.test.ts src/__tests__/agent-memory-helper-release.test.ts src/__tests__/agent-memory-helper-assets.test.ts src/__tests__/agent-memory-helper-asset-root-daemon.test.ts src/__tests__/agent-memory-helper-release-errors.test.ts src/__tests__/agent-memory-helper-admission.test.ts src/__tests__/agent-memory-mcp-admission.test.ts src/__tests__/agent-memory-helper-crash.test.ts src/__tests__/daemon-conn-hello-capabilities.test.ts src/__tests__/agent-home-directory-barrier.test.ts src/__tests__/agent-memory-helper-identity.test.ts src/__tests__/agent-memory-windows-gate.test.ts src/__tests__/agent-memory-helper-protocol-four.test.ts src/__tests__/agent-memory-helper-p1-regressions.test.ts
+          bun run --filter @byok-sdk/device test -- src/__tests__/agent-memory-fs-helper.test.ts src/__tests__/agent-memory-commit.test.ts src/__tests__/agent-memory-helper-release.test.ts src/__tests__/agent-memory-helper-asset-root-daemon.test.ts src/__tests__/agent-memory-helper-admission.test.ts src/__tests__/agent-memory-mcp-admission.test.ts src/__tests__/agent-memory-helper-crash.test.ts src/__tests__/daemon-conn-hello-capabilities.test.ts src/__tests__/agent-home-directory-barrier.test.ts src/__tests__/agent-memory-helper-identity.test.ts src/__tests__/agent-memory-windows-gate.test.ts src/__tests__/agent-memory-helper-protocol-four.test.ts src/__tests__/agent-memory-helper-p1-regressions.test.ts
+          bun run --filter @byok-sdk/platform test -- src/__tests__/agent-memory-helper-assets.test.ts src/__tests__/agent-memory-helper-release-errors.test.ts
 
       - name: Qualify task-free export against the release helper
         env:
           BYOK_REQUIRE_MEMORY_EXPORT_TESTS: '1'
-        run: bun run --filter @byok-sdk/client test -- src/__tests__/agent-memory-export.test.ts
+        run: bun run --filter @byok-sdk/device test -- src/__tests__/agent-memory-export.test.ts
 
       - name: Prove real Node and Bun helper identity
         run: |
-          node packages/client/scripts/agent-memory-runtime-smoke.mjs
-          bun packages/client/scripts/agent-memory-runtime-smoke.mjs
+          node packages/platform/scripts/agent-memory-runtime-smoke.mjs
+          bun packages/platform/scripts/agent-memory-runtime-smoke.mjs
 
       # Node and Bun spawn the release helper with an empty environment. A
       # junction home is refused, and a junction inside the home refuses the
@@ -822,10 +823,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $helper = (Resolve-Path packages/client/dist/native/agent-memory-fs/win32-x64.exe).Path
-          node packages/client/scripts/agent-memory-windows-junction-smoke.mjs $helper
+          $helper = (Resolve-Path packages/platform/dist/native/agent-memory-fs/win32-x64.exe).Path
+          node packages/platform/scripts/agent-memory-windows-junction-smoke.mjs $helper
           if ($LASTEXITCODE -ne 0) { throw 'Node junction smoke failed' }
-          bun packages/client/scripts/agent-memory-windows-junction-smoke.mjs $helper
+          bun packages/platform/scripts/agent-memory-windows-junction-smoke.mjs $helper
           if ($LASTEXITCODE -ne 0) { throw 'Bun junction smoke failed' }
 
       # npm-release-pack verifies the Windows pack.
@@ -902,10 +903,10 @@ jobs:
             *) exit 1 ;;
           esac
           evidence_dir="$GITHUB_WORKSPACE/artifacts/execution-recovery"
-          recovery_command=(bun run --cwd packages/client test -- src/__tests__/execution-recovery-kill.test.ts src/__tests__/journal-sqlite.test.ts)
+          recovery_command=(bun run --cwd packages/device test -- src/__tests__/execution-recovery-kill.test.ts src/__tests__/journal-sqlite.test.ts)
           # On Windows the kill suite runs only its taskkill /F case.
           if [[ "$RUNNER_OS" == Windows ]]; then
-            recovery_command=(bun run --cwd packages/client test -- src/__tests__/execution-recovery-kill.test.ts)
+            recovery_command=(bun run --cwd packages/device test -- src/__tests__/execution-recovery-kill.test.ts)
           fi
           if [[ "$RUNNER_OS" == Linux ]]; then
             credential_root="$(mktemp -d /tmp/byok-recovery-credentials.XXXXXX)"
@@ -961,7 +962,7 @@ jobs:
 
       - name: Run built adapter lifecycle smoke
         if: matrix.os != 'windows-2022'
-        run: bun run --filter @byok-sdk/client smoke:adapters
+        run: bun run --filter @byok-sdk/worker smoke:adapters
 
       # The Host suites run the embedded server, daemon journal and Host ledger
       # in one process. Each commits to synchronous node:sqlite with fsync, so
@@ -994,7 +995,7 @@ jobs:
         if: startsWith(matrix.os, 'windows-')
         env:
           BYOK_TEST_WINDOWS_CREDENTIAL_MANAGER: '1'
-        run: bun run --filter @byok-sdk/keys test -- src/windows-credential-custody.integration.test.ts
+        run: bun run --filter @byok-sdk/device test -- src/windows-credential-custody.integration.test.ts
 
       # #609: Windows detection still refuses Grok (platform_unsupported).
       # This runs the Grok fixture contract (the fake ACP agent behind a
@@ -1003,7 +1004,7 @@ jobs:
       # needs one.
       - name: Grok fixture contract on Windows
         if: matrix.os == 'windows-latest'
-        run: bun run --filter @byok-sdk/client test -- src/adapters/grok/__tests__/grok-windows-contract.test.ts
+        run: bun run --filter @byok-sdk/worker test -- src/adapters/grok/__tests__/grok-windows-contract.test.ts
 
   # S4A dataplane guarantee: runs the suites that need a REAL Postgres, against
   # the same `docker-compose.test.yml` a developer starts locally. This job is
@@ -1013,13 +1014,13 @@ jobs:
   #
   # BYOK_REQUIRE_DATAPLANE=1 is what closes that hole: with it set, a missing
   # BYOK_TEST_POSTGRES_URL is a hard failure instead of a skip
-  # (packages/cloud-dataplane/src/__tests__/support/dataplane.ts throws at import
+  # (packages/store/src/__tests__/support/dataplane.ts throws at import
   # time). `process.env.CI` deliberately is NOT the gate -- `bun run test` in
   # build-test already runs with CI=true where these services do not exist, so
   # keying off it would turn that job red.
   #
   # This job's existence is itself pinned by a source-scan constraint test
-  # (packages/cloud-dataplane/src/__tests__/constraints.test.ts), the same idiom
+  # (packages/store/src/__tests__/postgres-constraints.test.ts), the same idiom
   # the core/cloud packages already use: deleting or renaming the job below
   # turns that test red rather than silently dropping dataplane coverage.
   #
@@ -1085,7 +1086,7 @@ jobs:
       # The migrate runner's fault suite plus the Postgres composition running
       # the cloud conformance suite.
       - name: Dataplane suites (Postgres composition + migrate runner)
-        run: bun run --filter @byok-sdk/cloud-dataplane test
+        run: bun run --filter @byok-sdk/store test
 
       # The same assertion source against the in-memory composition. Running
       # both in one job is what makes a divergence a failure here rather than a
@@ -1192,22 +1193,17 @@ jobs:
           New-Item -ItemType Directory -Force -Path $specialTemp | Out-Null
           $env:TEMP = $specialTemp
           $env:TMP = $specialTemp
-          bun run --filter @byok-sdk/client test -- `
-            src/__tests__/secure-dir.test.ts `
-            src/__tests__/task-assertion-broker.test.ts
+          bun run --filter @byok-sdk/platform test -- src/__tests__/secure-dir.test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun run --filter @byok-sdk/cli test -- src/__tests__/task-assertion-broker.test.ts
 
       - name: Run diagnostics and lifecycle lease safety tests on Windows
         run: |
-          bun run --filter @byok-sdk/client test -- `
-            src/__tests__/diagnostics.test.ts `
-            src/__tests__/support-bundle.test.ts `
-            src/__tests__/daemon-auth.test.ts `
-            src/__tests__/daemon-stop-shutdown-parity.test.ts `
-            src/__tests__/service-enrollment-handover.test.ts `
-            src/__tests__/local-state-relocation.test.ts
+          bun run --filter @byok-sdk/cli test -- src/__tests__/diagnostics.test.ts src/__tests__/support-bundle.test.ts src/__tests__/daemon-auth.test.ts src/__tests__/service-enrollment-handover.test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun run --filter @byok-sdk/device test -- src/__tests__/daemon-stop-shutdown-parity.test.ts src/__tests__/local-state-relocation.test.ts
           if ($LASTEXITCODE -ne 0) { throw 'Windows client lease safety tests failed' }
-          bun run --filter @byok-sdk/client test -- `
-            src/__tests__/agent-home-contract.test.ts
+          bun run --filter @byok-sdk/device test -- src/__tests__/agent-home-contract.test.ts
 
       # #2286: an existing journal past MAX_PATH is reopened through the
       # read-only format check and then the writable open.
@@ -1216,34 +1212,27 @@ jobs:
         run: |
           $env:BYOK_REQUIRE_BUN = '1'
           $env:BYOK_TEST_BUN_BIN = (Get-Command bun -CommandType Application | Select-Object -First 1).Source
-          bun run --filter @byok-sdk/client test -- src/__tests__/journal-sqlite-path.test.ts
+          bun run --filter @byok-sdk/device test -- src/__tests__/journal-sqlite-path.test.ts
 
       - name: Run runtime executable detection tests on Windows
         run: |
-          bun run --filter @byok-sdk/client test -- `
-            src/__tests__/runtime-executable-detection.test.ts
+          bun run --filter @byok-sdk/worker test -- src/__tests__/runtime-executable-detection.test.ts
 
       # #1317: the runtime environment base on win32, including a real
       # reg export of the logon keys and of a non-ASCII value.
       - name: Run runtime environment tests on Windows
-        run: bun run --filter @byok-sdk/client test -- src/__tests__/environment.test.ts
+        run: bun run --filter @byok-sdk/worker test -- src/__tests__/environment.test.ts
 
       # #738: writeHomeFile on NTFS. A child process is killed at five points
       # of a three-file projection apply; each file must keep its old or new bytes.
       - name: Run Agent-home file write crash tests on Windows
-        run: bun run --filter @byok-sdk/client test -- src/__tests__/agent-home-write-file.test.ts
+        run: bun run --filter @byok-sdk/device test -- src/__tests__/agent-home-write-file.test.ts
 
       # #1423: the file-scope guard, policy, launch, discovery and real Pi scoped tools on
       # NTFS (8.3 names on C:, a second volume on D:, junctions, mountvol).
       - name: Run file-scope guard and scoped Pi tool tests on Windows
         run: |
-          bun run --filter @byok-sdk/client test -- `
-            src/__tests__/file-scope-guard.test.ts `
-            src/__tests__/file-scope-policy.test.ts `
-            src/__tests__/file-scope-launch.test.ts `
-            src/__tests__/pi-scoped-file-tools.test.ts `
-            src/__tests__/file-scope-tool-approval.test.ts `
-            src/__tests__/file-scope-discovery-tools.test.ts
+          bun run --filter @byok-sdk/worker test -- src/__tests__/file-scope-guard.test.ts src/__tests__/file-scope-policy.test.ts src/__tests__/file-scope-launch.test.ts src/__tests__/pi-scoped-file-tools.test.ts src/__tests__/file-scope-tool-approval.test.ts src/__tests__/file-scope-discovery-tools.test.ts
 
       # #1710: the Pi host payload forms (Bun-background run, SEA refusal) and the
       # projection ACL on Windows, in gate mode: every host form runs, none skips.
@@ -1254,9 +1243,7 @@ jobs:
           if (!$env:SEA_NODE) { throw 'SEA_NODE is not set' }
           "bun: $env:BYOK_TEST_BUN_BIN"; & $env:BYOK_TEST_BUN_BIN --version
           "node: $env:SEA_NODE"; & $env:SEA_NODE --version
-          bun run --filter @byok-sdk/client test -- `
-            src/__tests__/pi-host-payload.test.ts `
-            src/__tests__/pi-runtime-launch.test.ts
+          bun run --filter @byok-sdk/worker test -- src/__tests__/pi-host-payload.test.ts src/__tests__/pi-runtime-launch.test.ts
 
   # M3-K packageability guarantee smoke: proves the daemon CAN be compiled
   # into a single-file executable (bun build --compile / Node SEA) while
@@ -1341,7 +1328,7 @@ jobs:
       - name: Build the Agent memory helper release assets
         if: matrix.recipe == 'sea' && matrix.os != 'ubuntu-latest'
         env: *helper-input
-        run: bun run --filter @byok-sdk/client build:agent-memory-helper
+        run: bun run --filter @byok-sdk/platform build:agent-memory-helper
 
       - name: Cross-build pinned Windows native assets on macOS
         if: matrix.recipe == 'sea' && matrix.os == 'macos-latest'
@@ -1354,7 +1341,7 @@ jobs:
       - name: Verify loopback ownership and native MCP transport
         if: matrix.recipe == 'bun'
         run: |
-          bun run --filter @byok-sdk/server test -- src/__tests__/loopback.test.ts
+          bun run --filter @byok-sdk/host test -- src/__tests__/loopback.test.ts
           bun run --filter @byok-sdk/example-byok-mcp-server test -- src/loopback.test.ts
 
       - name: SQLite ESM, CJS and relocated SEA smoke
@@ -1432,7 +1419,7 @@ jobs:
       - name: Build the Agent memory helper release assets
         if: matrix.os != 'ubuntu-latest'
         env: *helper-input
-        run: bun run --filter @byok-sdk/client build:agent-memory-helper
+        run: bun run --filter @byok-sdk/platform build:agent-memory-helper
 
       - name: Bundle, ship and run the embedded Host
         run: node examples/packaging/embedded-host-smoke.mjs --format ${{ matrix.format }}
@@ -1601,16 +1588,16 @@ jobs:
             Write-Host "[lowpriv] bun: $((Get-Command bun).Source)"
 
             # The clean checkout has no built workspace artifacts, and the keys
-            # suite resolves `@byok-sdk/core` through its dist-only package
+            # suite resolves `@byok-sdk/wire` through its dist-only package
             # entry, so build it before that suite loads it.
             # The other two legs get the equivalent build from pack-and-smoke.mjs,
             # which runs later in this child and rebuilds the full workspace for
             # packing.
-            bun run --filter @byok-sdk/core build
+            bun run --filter @byok-sdk/wire build
             if ($LASTEXITCODE -ne 0) { Fail $LASTEXITCODE 'core build failed under the standard-user token' }
 
             # Real credential-projection directory validation under this same token.
-            bun run --filter @byok-sdk/keys test -- src/pi-projection-windows.test.ts
+            bun run --filter @byok-sdk/cli test -- src/pi-projection-windows.test.ts
             if ($LASTEXITCODE -ne 0) { Fail $LASTEXITCODE 'Pi projection ACL positive/negative tests failed under the standard-user token' }
 
             # 3. Same driver, same arguments as the non-Windows legs. A `task.decline`
@@ -1622,7 +1609,7 @@ jobs:
             # The real Credential Manager through koffi, on the workspace
             # pack-and-smoke.mjs just built, under this standard-user token.
             $env:BYOK_NATIVE_WINDOWS_CREDENTIAL_SMOKE = '1'
-            bun run --filter @byok-sdk/client test -- src/__tests__/device-credential-store.native.test.ts
+            bun run --filter @byok-sdk/device test -- src/__tests__/device-credential-store.native.test.ts
             if ($LASTEXITCODE -ne 0) { Fail $LASTEXITCODE 'native Windows credential tests failed under the standard-user token' }
 
             # #385 on Windows: the real keys launch sequence and the built pi-rpc
@@ -1632,7 +1619,7 @@ jobs:
             # (pi_projection_owner_mismatch).
             $env:BYOK_REQUIRE_BUN = '1'
             $env:BYOK_TEST_BUN_BIN = Join-Path $ScratchRoot 'tools\bun.exe'
-            bun run --filter @byok-sdk/client test -- src/__tests__/pi-rpc-key-custody.test.ts
+            bun run --filter @byok-sdk/worker test -- src/__tests__/pi-rpc-key-custody.test.ts
             if ($LASTEXITCODE -ne 0) { Fail $LASTEXITCODE 'pi-rpc key custody lane failed under the standard-user token' }
 
             Write-Host '[lowpriv] release pack completed under a non-administrator token'
@@ -2055,7 +2042,7 @@ jobs:
         run: docker compose -f docker-compose.test.yml down -v
 
   # M3-4 Windows Service guarantee: proves the generated WinSW service
-  # descriptor (packages/client/src/lifecycle/winsw.ts) actually installs,
+  # descriptor (packages/platform/src/lifecycle/winsw.ts) actually installs,
   # runs, stops, restarts, and uninstalls as a REAL Windows Service via the
   # real Windows SCM -- this is the one platform in M3-4's lifecycle API
   # (launchd/systemd/WinSW) that cannot be verified on this repo's own
@@ -2148,8 +2135,7 @@ jobs:
               -password "$(uuidgen)" -shell /usr/bin/false
           fi
           id "$BYOK_TWO_USER_NAME"
-          bun run --filter @byok-sdk/client test -- \
-            src/__tests__/lifecycle-installation.test.ts \
+          bun run --filter @byok-sdk/cli test -- src/__tests__/lifecycle-installation.test.ts \
             -t '#2153' --reporter=verbose --reporter=json \
             --outputFile.json="$RUNNER_TEMP/two-user.json"
           node <<'JS'
@@ -2268,18 +2254,18 @@ jobs:
 
   # M4 Phase 2 daemon control socket guarantee: proves the local IPC control
   # socket (Unix domain socket on macOS/Linux, a named pipe on Windows --
-  # packages/client/src/daemon/control-server.ts,
-  # packages/client/src/daemon/control-protocol.ts) actually works
+  # packages/device/src/daemon/control-server.ts,
+  # packages/device/src/daemon/control-protocol.ts) actually works
   # end-to-end through the REAL packaged `byok-agent` CLI, on all three
   # OSes -- not just the in-process unit/integration tests already covered
-  # by `bun run test` above (packages/client/src/__tests__/control-*.test.ts,
+  # by `bun run test` above (packages/device/src/__tests__/control-*.test.ts,
   # daemon-control-socket.test.ts). Starts a real `byok-agent start` child
   # process (paired against a real, ephemeral `@byok-sdk/server` this script
   # also boots), reaches it live via a SEPARATE `byok-agent status`
   # invocation, then performs a real live `byok-agent unpair --yes` and
   # confirms the daemon process actually exits on its own -- the exact
   # "must not leave the process hanging" guarantee this feature exists to
-  # provide. See packages/client/scripts/ipc-smoke.mjs for the full script.
+  # provide. See packages/device/scripts/ipc-smoke.mjs for the full script.
   #
   # Deliberately independent of build-test/packageability-smoke/
   # windows-service-smoke above (no `needs:`): its own install + build, so
@@ -2339,7 +2325,7 @@ jobs:
         if: runner.os == 'Windows'
         env:
           BYOK_NATIVE_WINDOWS_CREDENTIAL_SMOKE: '1'
-        run: bun run --filter @byok-sdk/client test -- src/__tests__/device-credential-store.native.test.ts
+        run: bun run --filter @byok-sdk/device test -- src/__tests__/device-credential-store.native.test.ts
 
       - name: Run the IPC control socket smoke
         run: |
@@ -2350,10 +2336,10 @@ jobs:
             env HOME="$keyring_home" dbus-run-session -- bash -euo pipefail -c '
               printf "%s" "byok-ci-ephemeral" | gnome-keyring-daemon --unlock >/dev/null
               gnome-keyring-daemon --start --components=secrets >/dev/null
-              node packages/client/scripts/ipc-smoke.mjs
+              node packages/device/scripts/ipc-smoke.mjs
             '
           else
-            node packages/client/scripts/ipc-smoke.mjs
+            node packages/device/scripts/ipc-smoke.mjs
           fi
 
       # M5 pilot: credential-isolation audit. The client audit command owns the
@@ -2397,7 +2383,7 @@ jobs:
       - name: Run credential-isolation audit
         run: |
           mkdir -p "$AUDIT_ROOT/raw"
-          bun run --filter @byok-sdk/client audit:credentials -- \
+          bun run --filter @byok-sdk/worker audit:credentials -- \
             --trace-dir "$AUDIT_ROOT/raw" \
             --summary "$AUDIT_ROOT/summary.json"
 
@@ -2448,7 +2434,7 @@ jobs:
         run: node scripts/ci/runtime-contract-install.mjs agy minimum
 
       - name: Run the agy runtime contract suite
-        run: bun run --filter @byok-sdk/client test:runtime-contract -- src/__tests__/runtime-contract/agy.contract.ts
+        run: bun run --filter @byok-sdk/worker test:runtime-contract -- src/__tests__/runtime-contract/agy.contract.ts
 
   # #1593: the OpenCode runtime contract and lifecycle cases against the
   # minimum OpenCode lines on Windows, behind the loopback model. No
@@ -2491,7 +2477,7 @@ jobs:
         run: node scripts/ci/runtime-contract-install.mjs opencode2 minimum
 
       - name: Run the OpenCode runtime contract suites
-        run: bun run --filter @byok-sdk/client test:runtime-contract -- src/__tests__/runtime-contract/opencode1.contract.ts src/__tests__/runtime-contract/opencode2.contract.ts
+        run: bun run --filter @byok-sdk/worker test:runtime-contract -- src/__tests__/runtime-contract/opencode1.contract.ts src/__tests__/runtime-contract/opencode2.contract.ts
 
   # #1103, #2772: the runtime contract suite, one leg per adapter, against the
   # minimum CLI that scripts/ci/runtime-contract-install.mjs reads from the
@@ -2524,7 +2510,7 @@ jobs:
       - name: Install the minimum runtime CLI
         run: node scripts/ci/runtime-contract-install.mjs ${{ matrix.runtime }} minimum
       - name: Run the runtime contract suite
-        run: bun run --filter @byok-sdk/client test:runtime-contract -- src/__tests__/runtime-contract/${{ matrix.runtime }}.contract.ts
+        run: bun run --filter @byok-sdk/worker test:runtime-contract -- src/__tests__/runtime-contract/${{ matrix.runtime }}.contract.ts
 
   # #1804: the private desktop example: the NSH Mixed shell (byok-shell) and its Host.
   desktop:
@@ -2599,7 +2585,7 @@ jobs:
         if: runner.os != 'Linux'
         shell: bash
         env: *helper-input
-        run: bun run --filter @byok-sdk/client build:agent-memory-helper
+        run: bun run --filter @byok-sdk/platform build:agent-memory-helper
       - name: Desktop Vitest suite
         if: matrix.lane == 'app' && runner.os == 'Linux'
         run: bun run --filter @byok-sdk/example-desktop-bot-app test
@@ -2628,7 +2614,7 @@ jobs:
           const { pathToFileURL } = require('node:url');
           const path = require('node:path');
           (async () => {
-            const { LinuxSecretServiceSecretStore } = await import(pathToFileURL(path.resolve('packages/keys/dist/index.js')).href);
+            const { LinuxSecretServiceSecretStore } = await import(pathToFileURL(path.resolve('packages/platform/dist/index.js')).href);
             const store = new LinuxSecretServiceSecretStore({ account: 'd0-probe' });
             assert.equal(await store.available(), true);
             const name = `d0-${process.env.GITHUB_RUN_ID}`;

@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-test('every permanent server skip names a tracked decision', () => {
-  const root = fileURLToPath(new URL('../../packages/server/src/', import.meta.url));
+test('every permanent Host skip names a tracked decision', () => {
+  const root = fileURLToPath(new URL('../../packages/host/src/', import.meta.url));
   const files = readdirSync(root, { recursive: true }).filter(file => file.endsWith('.test.ts'));
   assert.ok(files.length > 0);
   for (const file of files) {

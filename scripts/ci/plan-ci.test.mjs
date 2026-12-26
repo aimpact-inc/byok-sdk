@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { planCi, changedPaths, isReleaseRef, needsBuild } from './plan-ci.mjs';
+import { decodePlan, encodePlan, planCi, changedPaths, isReleaseRef, needsBuild } from './plan-ci.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { requireCiPlan } from './require-ci-plan.mjs';
-import { helperArtifactConsumers, helperArtifactJobs, knownFamilies, reviewedScripts } from './select-impact.mjs';
+import { workspaceGraph, helperArtifactConsumers, helperArtifactJobs, knownFamilies, reviewedScripts } from './select-impact.mjs';
 const sha = 'a'.repeat(40);
 const ref = 'refs/heads/main';
 const targetedJobs = ['release-bookkeeping', 'targeted'];
@@ -64,27 +64,27 @@ test('release gate rejects every incomplete family and never accepts routine evi
 });
 
 test('renames include both deleted source and destination workspace paths', () => {
-  for (const target of ['docs/moved.md', 'packages/server/src/moved.ts']) {
+  for (const target of ['docs/moved.md', 'packages/host/src/moved.ts']) {
     const cwd = mkdtempSync(path.join(tmpdir(), 'ci-impact-rename-'));
     const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     try {
       git('init');
-      mkdirSync(path.join(cwd, 'packages/client/src'), { recursive: true });
-      writeFileSync(path.join(cwd, 'packages/client/src/source.ts'), 'export const value = 1;\n');
+      mkdirSync(path.join(cwd, 'packages/device/src'), { recursive: true });
+      writeFileSync(path.join(cwd, 'packages/device/src/source.ts'), 'export const value = 1;\n');
       git('add', '.'); git('-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid', 'commit', '-m', 'before');
       const base = git('rev-parse', 'HEAD').trim();
       mkdirSync(path.dirname(path.join(cwd, target)), { recursive: true });
-      renameSync(path.join(cwd, 'packages/client/src/source.ts'), path.join(cwd, target));
+      renameSync(path.join(cwd, 'packages/device/src/source.ts'), path.join(cwd, target));
       git('add', '-A'); git('-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid', 'commit', '-m', 'rename');
       const paths = changedPaths(base, cwd);
-      assert.deepEqual([...paths].sort(), ['packages/client/src/source.ts', target].sort());
-      assert.ok(planCi({ event: 'pull_request', sha, paths }).dirs.includes('packages/client'));
+      assert.deepEqual([...paths].sort(), ['packages/device/src/source.ts', target].sort());
+      assert.ok(planCi({ event: 'pull_request', sha, paths }).dirs.includes('packages/device'));
     } finally { rmSync(cwd, { recursive: true, force: true }); }
   }
 });
 test('the packed examples family is required for the packages, the two examples and their driver, and in every full run', () => {
   const id = 'packed-examples';
-  for (const file of ['packages/server/src/relay.ts', 'examples/basic/server.ts', 'examples/basic/packed-cases.ts',
+  for (const file of ['packages/host/src/relay.ts', 'examples/basic/server.ts', 'examples/basic/packed-cases.ts',
     'examples/hosted-bot-collaboration-worker/src/worker.ts', 'examples/hosted-bot-collaboration-worker/src/packed-cases.ts',
     'scripts/release/packed-examples.mjs', 'scripts/release/pack-and-smoke.mjs', 'docker-compose.test.yml', '.github/workflows/ci.yml']) {
     const plan = planCi({ event: 'pull_request', sha, paths: [file] });
@@ -114,14 +114,14 @@ test('a migration PR plans the targeted cloud-dataplane suite, the dataplane job
   const plan = planCi({ event: 'pull_request', sha, paths: ['deploy/sql/0027_e2ee_member.sql', 'tests/sql/control_plane_invariants.sql'] });
   assert.equal(plan.mode, 'targeted');
   // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
-  assert.deepEqual(plan.dirs, ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane']);
+  assert.deepEqual(plan.dirs, Object.keys(workspaceGraph).filter(dir => dir !== 'packages/market-data').sort());
   assert.deepEqual(plan.families, ['dataplane', 'packed-examples', 'release-pack-migrate']);
   assert.ok(needsBuild(plan));
   assert.ok(!plan.families.includes('build-test'));
 });
 test('a ci.yml change runs every routine family and the client suite, never the complete suite (W7)', () => {
   const plan = planCi({ event: 'pull_request', sha, paths: ['.github/workflows/ci.yml'] });
-  assert.ok(plan.dirs.includes('packages/client'));
+  assert.ok(plan.dirs.includes('packages/device'));
   assert.deepEqual(plan.families, knownFamilies.filter(id => id !== 'build-test' && id !== 'macos-client').sort());
   assert.equal(plan.reason, 'impacted');
 });
@@ -130,10 +130,10 @@ test('a ci.yml change runs every routine family and the client suite, never the 
 test('native memory export is required for its owned paths and skipped for other routine changes', () => {
   const id = 'agent-memory-export-linux';
   for (const event of ['pull_request', 'push']) {
-    for (const file of ['packages/protocol/src/constants.ts', 'packages/client/src/daemon/task-runner.ts']) {
+    for (const file of ['packages/wire/src/constants.ts', 'packages/device/src/daemon/task-runner.ts']) {
       assert.ok(!planCi({ event, sha, paths: [file] }).families.includes(id), file);
     }
-    for (const file of ['packages/client/src/daemon/agent-memory-export.ts', 'packages/client/src/__tests__/agent-memory-export.test.ts']) {
+    for (const file of ['packages/device/src/daemon/agent-memory-export.ts', 'packages/device/src/__tests__/agent-memory-export.test.ts']) {
       const plan = planCi({ event, sha, paths: [file] });
       assert.ok(plan.families.includes(id));
       assert.doesNotThrow(() => requireCiPlan(results(plan), plan, event, sha));
@@ -165,8 +165,8 @@ test('PR CLI pairs the tested merge with its actual main parent and rejects inco
     writeFileSync(path.join(cwd, 'docs/notes.md'), 'PR notes\n');
     const prHead = commit('PR');
     git('checkout', 'main');
-    mkdirSync(path.join(cwd, 'packages/client/src'), { recursive: true });
-    writeFileSync(path.join(cwd, 'packages/client/src/intervening.ts'), 'export const unrelated = 1;\n');
+    mkdirSync(path.join(cwd, 'packages/device/src'), { recursive: true });
+    writeFileSync(path.join(cwd, 'packages/device/src/intervening.ts'), 'export const unrelated = 1;\n');
     const actualBase = commit('intervening main production change');
     git('-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid', 'merge', '--no-ff', 'topic', '-m', 'tested merge');
     const merge = git('rev-parse', 'HEAD');
@@ -178,7 +178,7 @@ test('PR CLI pairs the tested merge with its actual main parent and rejects inco
     assert.deepEqual(plan.files, ['CONTRIBUTING.md', 'docs/notes.md']);
     assert.equal(plan.base, actualBase);
     assert.deepEqual(plan.families, []);
-    const evidence = { CI_PLAN: JSON.stringify(plan), CI_NEEDS: JSON.stringify(results(plan)) };
+    const evidence = { CI_PLAN: encodePlan(plan), CI_NEEDS: JSON.stringify(results(plan)) };
     assert.doesNotThrow(() => invoke('./run-targeted.mjs', evidence));
     assert.doesNotThrow(() => invoke('./require-ci-plan.mjs', evidence));
     for (const script of ['./plan-ci.mjs', './run-targeted.mjs', './require-ci-plan.mjs']) {
@@ -187,7 +187,7 @@ test('PR CLI pairs the tested merge with its actual main parent and rejects inco
       assert.throws(() => invoke(script, { ...evidence, CI_BASE: prHead }));
     }
     const omitted = { ...plan, files: [] };
-    for (const script of ['./run-targeted.mjs', './require-ci-plan.mjs']) assert.throws(() => invoke(script, { ...evidence, CI_PLAN: JSON.stringify(omitted) }));
+    for (const script of ['./run-targeted.mjs', './require-ci-plan.mjs']) assert.throws(() => invoke(script, { ...evidence, CI_PLAN: encodePlan(omitted) }));
     git('checkout', 'topic');
     assert.throws(() => invoke('./plan-ci.mjs', { GITHUB_SHA: prHead }));
   } finally { rmSync(cwd, { recursive: true, force: true }); }
@@ -207,7 +207,7 @@ test('the complete matrix runs only from an exact dispatch on main or release/*'
 
 test('a routine plan never contains the complete test suite', () => {
   for (const event of ['pull_request', 'push']) {
-    const plan = planCi({ event, sha, paths: ['packages/protocol/src/task.ts', 'packages/client/src/daemon/task-runner.ts', 'packages/client/src/adapters/codex/codex-adapter.ts'] });
+    const plan = planCi({ event, sha, paths: ['packages/wire/src/task.ts', 'packages/device/src/daemon/task-runner.ts', 'packages/worker/src/adapters/codex/codex-adapter.ts'] });
     assert.equal(plan.mode, 'targeted');
     assert.ok(!plan.families.includes('build-test'));
     assert.throws(() => requireCiPlan(results(plan), { ...plan, families: [...knownFamilies] }, event, sha));
@@ -217,7 +217,7 @@ test('a routine plan never contains the complete test suite', () => {
 // #649: the targeted job installs for a reviewed script whose tests need
 // installed packages; the other reviewed scripts run their tests without one.
 test('reviewed release scripts install only when their tests need packages', () => {
-  const install = ['scripts/public-packages.mjs', 'scripts/release/install-graph.mjs', 'scripts/api-surface/byok-rust-api.tsv', 'scripts/api-surface/check-api-surface.mjs', 'scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.mjs', 'scripts/api-surface/entry-closure.test.mjs', 'scripts/api-surface/module-scan.mjs', 'scripts/api-surface/public-name-map.mjs', 'scripts/api-surface/public-name-map.tsv', 'scripts/architecture/dependency-graph.mjs', 'scripts/architecture/dependency-graph.test.mjs', 'scripts/architecture/dependency-baseline.json', 'scripts/architecture/byok-rust-architecture.toml', 'scripts/architecture/package-directions-baseline.json', 'scripts/architecture/package-directions.mjs', 'scripts/architecture/package-homes.mjs', 'scripts/release/check-package-graph.mjs', 'scripts/release/check-retired-identities.mjs', 'scripts/release/pack-and-smoke.mjs', 'scripts/release/pack-and-smoke.test.mjs', 'scripts/release/packed-examples.mjs',
+  const install = ['scripts/build-workspaces.mjs', 'scripts/build-workspaces.test.mjs', 'scripts/public-packages.mjs', 'scripts/release/install-graph.mjs', 'scripts/api-surface/byok-rust-api.tsv', 'scripts/api-surface/check-api-surface.mjs', 'scripts/api-surface/check-api-surface.test.mjs', 'scripts/api-surface/entry-closure.mjs', 'scripts/api-surface/entry-closure.test.mjs', 'scripts/api-surface/module-scan.mjs', 'scripts/api-surface/public-name-map.mjs', 'scripts/api-surface/public-name-map.tsv', 'scripts/architecture/dependency-graph.mjs', 'scripts/architecture/dependency-graph.test.mjs', 'scripts/architecture/dependency-baseline.json', 'scripts/architecture/byok-rust-architecture.toml', 'scripts/architecture/package-directions-baseline.json', 'scripts/architecture/package-directions.mjs', 'scripts/architecture/package-homes.mjs', 'scripts/release/check-package-graph.mjs', 'scripts/release/check-retired-identities.mjs', 'scripts/release/pack-and-smoke.mjs', 'scripts/release/pack-and-smoke.test.mjs', 'scripts/release/packed-examples.mjs',
     'scripts/release/publish.mjs', 'scripts/release/publish.test.mjs', 'scripts/release/publish-recovery.test.mjs',
     'scripts/release/beta-release.test.mjs', 'scripts/release/registry-contract.mjs', 'scripts/release/registry-npm.test.mjs', 'scripts/release/registry-readback.mjs',
     'scripts/release/execution-submit-smoke.mjs', 'scripts/release/packaging-plugin-smoke.mjs', 'scripts/release/node-next-consumer-probe.mjs',
@@ -227,20 +227,28 @@ test('reviewed release scripts install only when their tests need packages', () 
     assert.equal(needsBuild(planCi({ event: 'push', sha, paths: [path] })), install.includes(path), path);
   }
   assert.equal(needsBuild(planCi({ event: 'push', sha, paths: ['README.md'] })), false);
-  assert.equal(needsBuild(planCi({ event: 'push', sha, paths: ['packages/core/src/index.ts'] })), true);
+  assert.equal(needsBuild(planCi({ event: 'push', sha, paths: ['packages/wire/src/index.ts'] })), true);
 });
 
 
 test('M build inputs require build and packed checks without turning unknown configs into a release fallback', () => {
-  const paths = [...['cloud-dataplane', 'cloud', 'protocol', 'server', 'testkit', 'watch-worker'].map(owner => `packages/${owner}/tsup.config.ts`)];
+  const paths = [...['store', 'host', 'wire', 'kernel', 'testkit', 'watch-worker'].map(owner => `packages/${owner}/tsup.config.ts`)];
   const plan = planCi({ event: 'pull_request', sha, paths });
   assert.equal(plan.mode, 'targeted');
   assert.equal(needsBuild(plan), true);
   assert.ok(plan.families.includes('npm-release-pack'));
   assert.ok(plan.families.includes('dataplane'));
   assert.ok(!plan.families.includes('build-test'));
-  for (const owner of ['cloud-dataplane', 'cloud', 'protocol', 'server', 'testkit', 'watch-worker']) assert.ok(plan.dirs.includes(`packages/${owner}`));
+  for (const owner of ['store', 'host', 'wire', 'kernel', 'testkit', 'watch-worker']) assert.ok(plan.dirs.includes(`packages/${owner}`));
   assert.doesNotThrow(() => requireCiPlan(results(plan), plan, 'pull_request', sha));
   assert.throws(() => requireCiPlan({ ...results(plan), 'npm-release-pack': { result: 'skipped' } }, plan, 'pull_request', sha));
-  assert.throws(() => planCi({ event: 'pull_request', sha, paths: [...paths, 'packages/client/tsup.unreviewed.config.ts'] }), /reviewed CI mapping required/i);
+  assert.throws(() => planCi({ event: 'pull_request', sha, paths: [...paths, 'packages/device/tsup.unreviewed.config.ts'] }), /reviewed CI mapping required/i);
+});
+
+test('a large package move preserves every path through the CI environment', () => {
+  const files = Array.from({ length: 5000 }, (_, i) => 'packages/device/src/__tests__/fixtures/case-' + i + '.ts');
+  const plan = planCi({ event: 'push', sha, base: 'b'.repeat(40), paths: files });
+  const encoded = encodePlan(plan);
+  assert.ok(Buffer.byteLength(encoded) < 128 * 1024);
+  assert.deepEqual(decodePlan(encoded), plan);
 });

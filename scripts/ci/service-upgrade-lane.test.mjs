@@ -6,15 +6,15 @@ import { planCi } from './plan-ci.mjs';
 
 test('service upgrade inputs select the required three-platform smoke in routine and full modes', () => {
   for (const path of ['examples/service-upgrade/upgrade-smoke.mjs', 'examples/service-upgrade/app-installer.ts',
-    'examples/service-upgrade/app-installer.test.ts', 'packages/client/src/lifecycle/service-installation.ts',
-    'packages/client/src/bin/byok-agent.ts', 'packages/client/src/daemon/control-client.ts',
-    'packages/client/src/bin/commands/service.ts', 'packages/client/src/bin/commands/upgrade.ts',
-    'packages/client/src/util/daemon-owner.ts', 'packages/client/src/daemon/owned-process-ledger.ts',
-    'packages/client/src/diagnostics/store-compatibility.ts', 'packages/client/src/adapters/packaging.ts',
+    'examples/service-upgrade/app-installer.test.ts', 'packages/cli/src/lifecycle/service-installation.ts',
+    'packages/cli/src/bin/byok-agent.ts', 'packages/device/src/daemon/control-client.ts',
+    'packages/cli/src/bin/commands/service.ts', 'packages/cli/src/bin/commands/upgrade.ts',
+    'packages/device/src/util/daemon-owner.ts', 'packages/device/src/daemon/owned-process-ledger.ts',
+    'packages/cli/src/diagnostics/store-compatibility.ts', 'packages/cli/src/adapters/packaging.ts',
     'templates/service/systemd/smoke-test.mjs', 'templates/service/launchd/install.sh', 'templates/service/winsw/smoke-test.mjs']) {
     assert.ok(selectImpact([path]).families.includes('service-upgrade-smoke'), path);
   }
-  assert.ok(!selectImpact(['packages/core/src/unrelated.ts']).families.includes('service-upgrade-smoke'));
+  assert.ok(!selectImpact(['packages/wire/src/unrelated.ts']).families.includes('service-upgrade-smoke'));
   const sha = 'a'.repeat(40);
   for (const event of ['schedule', 'workflow_dispatch']) {
     assert.ok(planCi({ event, ref: 'refs/heads/main', sha, approvedSha: sha }).families.includes('service-upgrade-smoke'));

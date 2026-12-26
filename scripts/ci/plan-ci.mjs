@@ -1,3 +1,4 @@
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { knownFamilies, scriptChecksForPaths, selectImpact } from './select-impact.mjs';
@@ -65,6 +66,19 @@ export function verifyPrPlan(plan, env = process.env, cwd = process.cwd()) {
   return base;
 }
 
+// A package move can exceed the single-variable limit on Linux. Keep all
+// paths and verify them against the exact merge in both consumers.
+export function encodePlan({ files, ...plan }) {
+  return JSON.stringify({ ...plan, pathsGzip: gzipSync(JSON.stringify(files)).toString('base64') });
+}
+
+export function decodePlan(value) {
+  const { pathsGzip, ...plan } = JSON.parse(value);
+  const files = JSON.parse(gunzipSync(Buffer.from(pathsGzip, 'base64')).toString('utf8'));
+  if (!Array.isArray(files)) throw new Error('Invalid CI path inventory');
+  return { ...plan, files };
+}
+
 if (import.meta.main) {
   const event = process.env.CI_EVENT;
   const base = resolveCiBase();
@@ -74,5 +88,5 @@ if (import.meta.main) {
   }
   const plan = planCi({ event, sha: process.env.GITHUB_SHA, approvedSha: process.env.CI_RELEASE_SHA, ref: process.env.CI_REF, paths, base });
   console.log(JSON.stringify(plan, null, 2));
-  appendFileSync(process.env.GITHUB_OUTPUT, `plan=${JSON.stringify(plan)}\nfamilies=${JSON.stringify(plan.families)}\nmode=${plan.mode}\nrelease=${plan.mode === 'release'}\nbuild=${needsBuild(plan)}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT, `plan=${encodePlan(plan)}\nfamilies=${JSON.stringify(plan.families)}\nmode=${plan.mode}\nrelease=${plan.mode === 'release'}\nbuild=${needsBuild(plan)}\n`);
 }
