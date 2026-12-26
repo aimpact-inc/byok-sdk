@@ -2038,8 +2038,10 @@ export async function runMigration({
         spec === '@byok-sdk/bot-collaboration/rules' ||
         spec === '@byok-sdk/bot-collaboration';
       const isDeviceCliControlSubpathCheck = spec === '@byok-sdk/device' && currentPkg !== 'device';
+      const isHostNodeSubpathCheck = spec === '@byok-sdk/host/node' && currentPkg !== 'host';
+      const isBotCollabNodeSubpathCheck = spec === '@byok-sdk/bot-collaboration' && currentPkg !== 'bot-collaboration';
 
-      if (!isOldPkgSpec && !isRelSpec && !isBotCollabMovedSpec && !isCrossPrivateSpec && !isDeviceCliControlSubpathCheck) continue;
+      if (!isOldPkgSpec && !isRelSpec && !isBotCollabMovedSpec && !isCrossPrivateSpec && !isDeviceCliControlSubpathCheck && !isHostNodeSubpathCheck) continue;
 
       if (isCrossPrivateSpec) {
         const span = { start: specNode.getStart(sf), end: specNode.getEnd() };
@@ -2268,6 +2270,21 @@ export async function runMigration({
             if (desc?.targetSubpath === 'internal/cli-control') return desc;
           }
           return undefined;
+        }
+        if (isHostNodeSubpathCheck) {
+          const decl = pickPrimaryDecl(liveDeclsByPkgSym.get(`host\0${symName}`));
+          if (decl) {
+            const desc = lookupSymbolFromFile(decl.file, symName);
+            if (desc && desc.targetSubpath === '') return desc;
+          }
+          return undefined;
+        }
+        if (isBotCollabNodeSubpathCheck) {
+          const decl = pickPrimaryDecl(liveDeclsByPkgSym.get(`bot-collaboration\0${symName}`));
+          if (decl) {
+            const desc = lookupSymbolFromFile(decl.file, symName);
+            if (desc?.targetSubpath === 'node') return desc;
+          }
         }
         const direct = symbolByEntryAndName.get(`${entrySpec}\0${symName}`);
         if (direct) return direct;
@@ -2977,7 +2994,9 @@ export async function runMigration({
       if (!manifest[field] && (!createIfMissing || addSet.size === 0)) return;
       const next = {};
       for (const [k, v] of Object.entries(manifest[field] ?? {})) {
-        if (!oldPackageNames.has(k)) next[k] = v;
+        if (oldPackageNames.has(k)) continue;
+        if (field === 'devDependencies' && manifest.dependencies?.[k]) continue;
+        next[k] = v;
       }
       for (const name of addSet) {
         if (!(name in next) && !(field === 'devDependencies' && manifest.dependencies?.[name])) {

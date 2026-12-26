@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DeviceTerminal } from '@byok-sdk/host';
 import type { TaskAttempt } from '@byok-sdk/store';
 import { type Json, taskId } from '@byok-sdk/host';
-import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host/node';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
 import {
   type ChannelPort,
   type Delivery,

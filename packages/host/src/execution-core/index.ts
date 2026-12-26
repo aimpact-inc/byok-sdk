@@ -1,7 +1,7 @@
 export { HostExecutionCore, WakeDispatchError } from './core.js';
 export type { ExecutionServer, HostOptions, OutcomeTransaction, OccurrenceHook, OccurrenceTransaction, AgentMessageInput, MessageDecision,
   MessageTransaction } from './core.js';
-export { CompactVetoError, HostLedger, HostStoreFormatError, OutboxFullError, MIN_TOMBSTONE_RETENTION_MS, RetiredIntentIdentityError, readHostLedger } from './ledger.js';
+export { CompactVetoError, HostLedger, HostStoreFormatError, OutboxFullError, RetiredIntentIdentityError, readHostLedger } from './ledger.js';
 export type { ExtensionRowMetrics } from '@byok-sdk/store/sqlite';
 export type { ApplicationRowCodec, ApplicationRowEntry, ApplicationRows, CompactionOptions, CompactionResult, CompactVeto, TombstoneKind, HostLedgerOptions, HostRowTransaction, ProjectionOutboxLimits, ProjectionOutboxUsage,
   LedgerDump, LedgerDumpMemoryTombstone, LedgerDumpRow, LedgerDumpTombstone, HostLedgerRead, HostLedgerReadState, HostLedgerTenantRead } from './ledger.js';
@@ -46,7 +46,7 @@ export type {
 } from '@byok-sdk/kernel';
 export { nextIntervalOccurrence } from './schedule.js';
 export type { NextOccurrence } from './schedule.js';
-export { DEFAULT_RETRY, frozenInput, isOccurrenceIntentKey, occurrenceIntentKey, occurrenceOfIntentKey, taskId, validateRetry } from './model.js';
+export { DEFAULT_RETRY, MIN_TOMBSTONE_RETENTION_MS, frozenInput, isOccurrenceIntentKey, occurrenceIntentKey, occurrenceOfIntentKey, taskId, validateRetry } from './model.js';
 export type { IntentInput, LedgerIntentInput, Intent, ExecutionTemplate, SealedExecutionTemplate, IntentExecution, SealedAgentExecutionInput, FrozenExecutionInput, RetryPolicy, AgentRoutineDefinition, HostJobRoutineDefinition, HostJobSpec, HostJobRun, HostJobResult, HostJobHandler,
   HostOccurrenceRoutineDefinition, HostOccurrenceRun, RoutineDefinition, Routine, Occurrence, Conclusion, Json } from './model.js';
 

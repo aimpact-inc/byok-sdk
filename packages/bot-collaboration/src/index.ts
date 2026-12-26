@@ -60,8 +60,6 @@ export {
 } from './dream.js';
 export type { DreamRecord, DreamSync, DreamingOptions } from './dream.js';
 export { buildHandoffPack } from './handoff-pack.js';
-export { BotCollaboration } from './host.js';
-export type { AgentMessageInput, BotOptions, MessageServer } from './host.js';
 export { projectInboundDispositions } from './inbound.js';
 export {
   DeviceSwitchingError,
@@ -115,8 +113,6 @@ export type {
 } from './model-profile-merge.js';
 export { stateOf } from './model.js';
 export type { CollaborationState } from './model.js';
-export { connectPersonalHostBot, lateServerConsumers, personalHostLedgerTenant } from './personal-host-bot.js';
-export type { PersonalHostBotContext } from './personal-host-bot.js';
 export {
   assignThreadProviders,
   availableProviders,

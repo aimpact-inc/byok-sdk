@@ -4,7 +4,8 @@
 // No per-step timer: Host must call tick/recover. Notification is at-least-once;
 // the receiver must durably deduplicate deliveryId. Never use SDK/Agent DBs here.
 import { randomUUID } from 'node:crypto';
-import type { AgentExecutionInput, ByokServer } from '@byok-sdk/host/node';
+import type { AgentExecutionInput } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { ExecutionTargetSchema, type ResultSchema } from '@byok-sdk/wire';
 import { HostRevisionConflict, type HostSnapshot } from './goal-btw-store';
 import type { BotTarget } from './goal-btw';

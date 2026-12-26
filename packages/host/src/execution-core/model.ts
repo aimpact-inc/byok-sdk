@@ -35,6 +35,7 @@ export type Attempt = TaskAttempt;
 export type Conclusion = 'succeeded' | 'failed' | 'declined' | 'cancelled' | 'expired' | 'superseded';
 export interface RetryPolicy { maxAttempts: number; delaysMs: number[]; retryFailures: boolean }
 export const DEFAULT_RETRY: RetryPolicy = { maxAttempts: 3, delaysMs: [300_000, 900_000], retryFailures: false };
+export const MIN_TOMBSTONE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export interface IntentInput {
   key: string;
   source: 'user' | 'bot' | 'routine';

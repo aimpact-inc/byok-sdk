@@ -1,15 +1,17 @@
 import { createHash } from 'node:crypto';
 import {
-  type AgentMessageInput,
-  BotCollaboration,
   type BotExecutionTemplate,
-  type BotOptions,
   type BotRuntimeAccess,
-  type MessageServer,
   type ProviderConfiguration,
   type RoutineSummary,
   botLedgerOptions,
 } from '@byok-sdk/bot-collaboration';
+import {
+  type AgentMessageInput,
+  BotCollaboration,
+  type BotOptions,
+  type MessageServer,
+} from '@byok-sdk/bot-collaboration/node';
 import {
   TeamModeError,
   type TeamSnapshot,

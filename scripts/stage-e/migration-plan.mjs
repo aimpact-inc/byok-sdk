@@ -636,7 +636,7 @@ export const fileSubpathRules = Object.freeze({
   'bot-collaboration': Object.freeze([
     Object.freeze({ match: /^src\/rules\//, subpath: 'rules' }),
     Object.freeze({ match: /^src\/testing\.ts$/, subpath: 'testing' }),
-    Object.freeze({ match: /^src\/store-compatibility\.ts$/, subpath: 'node' }),
+    Object.freeze({ match: /^src\/(?:host|personal-host-bot|store-compatibility)\.ts$/, subpath: 'node' }),
   ]),
   platform: Object.freeze([
     Object.freeze({ match: /^src\/testing\//, subpath: 'testing' }),
@@ -1188,7 +1188,11 @@ export const packageTemplates = Object.freeze({
       './package.json': './package.json',
     }),
     files: Object.freeze(['dist', 'README.md', 'LICENSE']),
-    scripts: DEFAULT_SCRIPTS,
+    scripts: Object.freeze({
+      ...DEFAULT_SCRIPTS,
+      build: 'rm -rf dist && tsup && tsc -p tsconfig.build.json',
+      dev: 'rm -rf dist && tsup --watch',
+    }),
     externalDependencies: Object.freeze({
       '@hono/node-server': '^2.1.6',
       hono: '^5.0.0',
@@ -1256,7 +1260,11 @@ export const packageTemplates = Object.freeze({
       './package.json': './package.json',
     }),
     files: Object.freeze(['dist', 'README.md', 'LICENSE']),
-    scripts: DEFAULT_SCRIPTS,
+    scripts: Object.freeze({
+      ...DEFAULT_SCRIPTS,
+      build: 'rm -rf dist && tsup && tsc -p tsconfig.build.json',
+      dev: 'rm -rf dist && tsup --watch',
+    }),
     externalDependencies: Object.freeze({}),
     peerDependencies: Object.freeze({
       '@hono/node-server': '^2.1.6',
@@ -1274,20 +1282,48 @@ export const packageTemplates = Object.freeze({
     tsup: Object.freeze({
       builds: Object.freeze([
         // Portable entries must load cleanly on Cloudflare Workers (`platform: 'neutral'`).
+        // Error/contract modules shared with `./node` are built as neutral entries with
+        // splitting so `instanceof` sees a single constructor across all subpaths.
         Object.freeze({
           platform: 'neutral',
           clean: false,
           splitting: true,
           chunkSideEffectTreeshake: true,
-          entry: Object.freeze(['src/index.ts', 'src/host-kit.ts', 'src/rules/index.ts', 'src/testing.ts']),
+          entry: Object.freeze([
+            'src/index.ts',
+            'src/host-kit.ts',
+            'src/rules/index.ts',
+            'src/testing.ts',
+            'src/adapter-steps.ts',
+            'src/commit.ts',
+            'src/migration.ts',
+            'src/retention.ts',
+            'src/routines.ts',
+            'src/topology.ts',
+            'src/rules/cancel.ts',
+            'src/rules/commands.ts',
+            'src/rules/threads.ts',
+          ]),
         }),
-        // Node-only SQLite ledger inspection and local L test Host entries.
+        // Node-only SQLite ledger host (`BotCollaboration`, `connectPersonalHostBot`, `inspectLedger`)
+        // and local L test Host entries.
         Object.freeze({
           platform: 'node',
           clean: false,
           removeNodeProtocol: false,
           splitting: true,
           chunkNames: 'chunk-node-[hash]',
+          sharedNeutralModules: Object.freeze([
+            'adapter-steps.ts',
+            'commit.ts',
+            'migration.ts',
+            'retention.ts',
+            'routines.ts',
+            'topology.ts',
+            'rules/cancel.ts',
+            'rules/commands.ts',
+            'rules/threads.ts',
+          ]),
           entry: Object.freeze(['src/node.ts', 'src/testing-host.ts']),
           external: Object.freeze([
             '@byok-sdk/device',

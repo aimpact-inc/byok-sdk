@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { enqueue } from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
 import {
   type AgentMessageInput,
   type ExecutionServer,
   HostExecutionCore,
   HostLedger,
-  MIN_TOMBSTONE_RETENTION_MS,
 } from '@byok-sdk/host/node';
 import { template } from './k4-fixtures.test-support';
 import { stateOf } from './model';

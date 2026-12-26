@@ -10,14 +10,14 @@ import type { CreateByokServerOptions } from '@byok-sdk/host';
 import type { ByokServer } from '@byok-sdk/host/node';
 import type { Json } from '@byok-sdk/host';
 import type { HostLedger } from '@byok-sdk/host/node';
-import type { BotCollaboration, BotOptions } from '@byok-sdk/bot-collaboration';
+import type { BotCollaboration, BotOptions } from '@byok-sdk/bot-collaboration/node';
 import { createBotPersonaProjection } from '@byok-sdk/device';
 import {
   type PersonalHostBotContext,
   connectPersonalHostBot,
   lateServerConsumers,
   personalHostLedgerTenant,
-} from '@byok-sdk/bot-collaboration';
+} from '@byok-sdk/bot-collaboration/node';
 import {
   PersonalHostPairingError,
   type PersonalHostPaths,

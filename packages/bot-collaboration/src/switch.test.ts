@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { type IntentInput, agentKey, taskId } from '@byok-sdk/host';
-import { type LedgerDump, MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host/node';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import type { LedgerDump } from '@byok-sdk/host/node';
 import { hash } from '@byok-sdk/kernel';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
 import { template } from './k4-fixtures.test-support';

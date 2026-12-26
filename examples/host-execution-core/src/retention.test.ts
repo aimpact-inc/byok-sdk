@@ -14,12 +14,12 @@ import {
   settle,
   taskId,
 } from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
 import {
   CompactVetoError,
   type ExecutionServer,
   HostExecutionCore,
   HostLedger,
-  MIN_TOMBSTONE_RETENTION_MS,
   RetiredIntentIdentityError,
 } from '@byok-sdk/host/node';
 import { hash } from '@byok-sdk/kernel';

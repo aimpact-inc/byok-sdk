@@ -17,12 +17,11 @@ import {
 } from '@byok-sdk/host/node';
 import type { ExecutionTemplate, Json } from '@byok-sdk/host';
 import {
-  type AgentMessageInput,
-  BotCollaboration,
   type BotRuntimeAccess,
   type ProviderConfiguration,
   botLedgerOptions,
 } from '@byok-sdk/bot-collaboration';
+import { type AgentMessageInput, BotCollaboration } from '@byok-sdk/bot-collaboration/node';
 import { inspectLedger } from '@byok-sdk/bot-collaboration/node';
 import { TeamModeError } from '@byok-sdk/bot-collaboration/rules';
 import { createBotPersonaProjection } from '@byok-sdk/device';

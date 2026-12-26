@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { HostLedger, MIN_TOMBSTONE_RETENTION_MS } from '../../../execution-core/ledger';
-import { hash, type IntentInput } from '../../../execution-core/model';
+import { HostLedger } from '../../../execution-core/ledger';
+import { MIN_TOMBSTONE_RETENTION_MS, hash, type IntentInput } from '../../../execution-core/model';
 import { enqueue, settle } from '../../../execution-core/transitions';
 
 const Ledger = process.argv[2] ? (await import(process.argv[2])).HostLedger as typeof HostLedger : HostLedger;

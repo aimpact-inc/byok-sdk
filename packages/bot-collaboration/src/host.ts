@@ -15,7 +15,8 @@ import {
 } from '@byok-sdk/host/node';
 import type { HostJobHandler, Routine } from '@byok-sdk/host';
 import { type Conclusion, time } from '@byok-sdk/host';
-import { type CompactionResult, HostLedger, MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host/node';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import { type CompactionResult, HostLedger } from '@byok-sdk/host/node';
 import type { Json, LedgerState } from '@byok-sdk/host';
 import type { ApplicationRows } from '@byok-sdk/host/node';
 import { canonical, hash } from '@byok-sdk/kernel';

@@ -36,6 +36,7 @@ export type {
 } from './device-assertion-auth.js';
 export {
   DEFAULT_RETRY,
+  MIN_TOMBSTONE_RETENTION_MS,
   frozenInput,
   isOccurrenceIntentKey,
   isSealed,

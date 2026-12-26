@@ -281,9 +281,6 @@
         "@byok-sdk/testkit": "workspace:*",
         "@byok-sdk/wire": "workspace:*",
       },
-      "devDependencies": {
-        "@byok-sdk/testkit": "workspace:*",
-      },
     },
     "packages/device": {
       "name": "@byok-sdk/device",

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HostJobResult, HostJobRoutineDefinition, RoutineDefinition } from '@byok-sdk/host';
-import { HostExecutionCore, MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host/node';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import { HostExecutionCore } from '@byok-sdk/host/node';
 import { hash } from '@byok-sdk/kernel';
 import { openHost, template, type TestHost } from './test-support';
 

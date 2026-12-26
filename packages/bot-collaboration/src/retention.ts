@@ -1,6 +1,6 @@
 import { type HandoffPackBudgets, buildHandoffPack } from './handoff-pack.js';
 import { type Json, type LedgerState, time } from '@byok-sdk/host';
-import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host/node';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';
 import { DEFAULT_CONTEXT_TURN_LIMIT, handoffFrameBytes, handoffTurn, turnReactionNote } from './rules/context.js';
 import { reactionMessageKey, turnReactionRefs } from './rules/threads.js';

@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FIN_UI_LIMITS } from '@aimpact-inc/fin-ui-spec';
-import { BotCollaboration } from '@byok-sdk/bot-collaboration';
+import { BotCollaboration } from '@byok-sdk/bot-collaboration/node';
 import * as sdkClient from '@byok-sdk/client';
 import * as runtimeAdapters from '@byok-sdk/worker';
 import { requestTaskAssertion } from '@byok-sdk/device';

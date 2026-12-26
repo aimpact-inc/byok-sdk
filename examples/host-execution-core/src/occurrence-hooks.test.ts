@@ -9,11 +9,8 @@ import {
   concludeOccurrence,
   promoteOccurrence,
 } from '@byok-sdk/host';
-import {
-  MIN_TOMBSTONE_RETENTION_MS,
-  type OccurrenceHook,
-  type OccurrenceTransaction,
-} from '@byok-sdk/host/node';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import type { OccurrenceHook, OccurrenceTransaction } from '@byok-sdk/host/node';
 import { hash } from '@byok-sdk/kernel';
 import { openHost, template, type TestHost } from './test-support';
 

@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { MachineInfo, TaskSnapshot } from '@byok-sdk/host';
-import type { AgentExecutionInput, ByokServer } from '@byok-sdk/host/node';
+import type { AgentExecutionInput } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { TASK_STATES, type TaskState } from '@byok-sdk/kernel';
 import { RequiredToolsetsSchema, type RuntimeId } from '@byok-sdk/wire';
 import type { ScopedTool } from './http';

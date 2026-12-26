@@ -13,7 +13,6 @@ export {
   CompactVetoError,
   HostLedger,
   HostStoreFormatError,
-  MIN_TOMBSTONE_RETENTION_MS,
   OutboxFullError,
   RetiredIntentIdentityError,
 } from './execution-core/ledger.js';

@@ -8,7 +8,8 @@ import {
   type HostJobRoutineDefinition,
   WAKE_HORIZON_MS,
 } from '@byok-sdk/host';
-import { HostLedger, MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host/node';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
+import { HostLedger } from '@byok-sdk/host/node';
 import { hash } from '@byok-sdk/kernel';
 import { openHost, type TestHost } from '@byok-sdk/example-host-execution-core/test-support';
 import { template } from './k4-fixtures.test-support';

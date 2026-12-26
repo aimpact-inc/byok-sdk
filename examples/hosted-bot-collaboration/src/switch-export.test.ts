@@ -11,7 +11,7 @@ import {
   occurrenceIntentKey,
   taskId,
 } from '@byok-sdk/host';
-import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host/node';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';
 import { template } from '@byok-sdk/example-host-execution-core/test-support';
 import {

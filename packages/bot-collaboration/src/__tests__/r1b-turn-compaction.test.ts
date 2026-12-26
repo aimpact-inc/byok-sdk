@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it, vi } from 'vitest';
 import { tenantId } from '@byok-sdk/kernel';
 import { type ExecutionTemplate, type LedgerState, enqueue } from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
 import {
   type AgentMessageInput,
   CompactVetoError,
@@ -14,7 +15,6 @@ import {
   type ExecutionServer,
   HostLedger,
   HostStoreFormatError,
-  MIN_TOMBSTONE_RETENTION_MS,
   RetiredIntentIdentityError,
 } from '@byok-sdk/host/node';
 import { hash } from '@byok-sdk/kernel';

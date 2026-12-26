@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BotCollaboration, botLedgerOptions, type BotOptions } from '@byok-sdk/bot-collaboration';
+import { botLedgerOptions } from '@byok-sdk/bot-collaboration';
+import { BotCollaboration, type BotOptions } from '@byok-sdk/bot-collaboration/node';
 import type { ChannelPort, InboundMessage } from '@byok-sdk/bot-collaboration';
 import { template } from '@byok-sdk/bot-collaboration/testing';
 import { openLTestHost, ResultStubAdapter, type LTestHost, type ResultStubSession } from '@byok-sdk/bot-collaboration/testing/host';

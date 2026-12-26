@@ -15,7 +15,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
-import { type AgentExecutionInput, createByokServer } from '@byok-sdk/host/node';
+import type { AgentExecutionInput } from '@byok-sdk/host';
+import { createByokServer } from '@byok-sdk/host/node';
 import { taskEventsRoute } from './task-events-route';
 
 const exampleDir = path.dirname(fileURLToPath(import.meta.url));

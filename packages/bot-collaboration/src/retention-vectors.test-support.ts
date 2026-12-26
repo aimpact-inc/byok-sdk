@@ -1,6 +1,6 @@
 import type { VectorTestApi } from './vector-test-api.js';
 import type { Json } from '@byok-sdk/host';
-import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host/node';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
 import { hash } from '@byok-sdk/kernel';
 import type { CollaborationState } from './model.js';
 import type { CommitRequest } from './rules/commit.js';

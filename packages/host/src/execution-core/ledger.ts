@@ -35,6 +35,7 @@ import {
 import { SqliteRunStore } from '@byok-sdk/store/sqlite';
 import { STEP4_TABLES_SCHEMA } from '@byok-sdk/store/sqlite';
 import {
+  MIN_TOMBSTONE_RETENTION_MS,
   hash,
   isOccurrenceIntentKey,
   occurrenceIntentKey,
@@ -242,7 +243,6 @@ function rowId(id: unknown): void {
   assertNoNulText(id, 'id');
 }
 
-export const MIN_TOMBSTONE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 export type TombstoneKind = 'intent' | 'application' | 'slot';
 
 /** A retired intent key, or a routine occurrence key outside its occurrence, cannot admit new work. */

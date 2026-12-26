@@ -16,7 +16,8 @@ import type {
 import type { SdkHelperHostConfig } from '@byok-sdk/platform';
 import type { HostMcpToolRule, RuntimeAdapter } from '@byok-sdk/runtime';
 import type { SecretStore } from '@byok-sdk/platform';
-import type { AgentMessageInput, BotCollaboration, BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
+import type { BotRuntimeAccess, ProviderConfiguration } from '@byok-sdk/bot-collaboration';
+import type { AgentMessageInput, BotCollaboration } from '@byok-sdk/bot-collaboration/node';
 import type { CardStart } from '@byok-sdk/bot-collaboration';
 import type { Card, ConfirmableSpec, PendingCard } from '@byok-sdk/bot-collaboration/rules';
 import type { ByokServer } from '@byok-sdk/host/node';

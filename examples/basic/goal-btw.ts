@@ -3,7 +3,8 @@
 // There is no per-step time limit; a stuck step is bounded by the goal deadline,
 // and only when the Host calls tickGoal. No background timer is installed. The Host
 // owns authentication, selected context, semantic acceptance and scheduling.
-import type { AgentExecutionInput, ByokServer } from '@byok-sdk/host/node';
+import type { AgentExecutionInput } from '@byok-sdk/host';
+import type { ByokServer } from '@byok-sdk/host/node';
 import { type ExecutionTarget, ExecutionTargetSchema, type ResultSchema } from '@byok-sdk/wire';
 import { HostRevisionConflict, SqliteGoalBtwStore, type HostSnapshot } from './goal-btw-store';
 

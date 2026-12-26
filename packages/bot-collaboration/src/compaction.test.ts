@@ -8,12 +8,12 @@ import {
   occurrenceIntentKey,
   taskId,
 } from '@byok-sdk/host';
+import { MIN_TOMBSTONE_RETENTION_MS } from '@byok-sdk/host';
 import {
   CompactVetoError,
   type ExecutionServer,
   HostLedger,
   HostStoreFormatError,
-  MIN_TOMBSTONE_RETENTION_MS,
 } from '@byok-sdk/host/node';
 import { hash } from '@byok-sdk/kernel';
 import { template as baseTemplate } from './k4-fixtures.test-support';
