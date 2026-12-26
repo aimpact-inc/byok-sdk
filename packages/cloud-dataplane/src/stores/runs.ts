@@ -27,6 +27,7 @@ import {
   type RunChangeInput,
   type RunCommit,
   type RunMail,
+  type RunMailboxEncoder,
   type RunMessage,
   type RunQueue,
   type RunQueueKey,
@@ -35,13 +36,6 @@ import {
   type TenantId,
   type Versioned,
 } from '@byok-sdk/core';
-import {
-  createEnvelope,
-  decodeEnvelope,
-  encodeEnvelope,
-  TaskOfferPayloadSchema,
-  type TaskOfferPayload,
-} from '@byok-sdk/protocol';
 import type { PoolClient } from 'pg';
 import type { ByokPool } from '../pool.js';
 import { BEGIN_OUTBOX_WRITE, insertOutboxRow } from './core/outbox-writer.js';
@@ -59,6 +53,8 @@ export interface PostgresRunStoreOptions {
   readonly requireRegisteredDevice?: boolean;
   /** Deliver `RunMessage` and `RunMail` entries into `outbox` in the same transaction. Default `false`. */
   readonly deliverMailbox?: boolean;
+  /** Wire-layer envelope encoder required when `deliverMailbox` is enabled. */
+  readonly mailboxEncoder?: RunMailboxEncoder;
   readonly metrics?: PostgresExtensionRowMetrics;
 }
 
@@ -216,31 +212,6 @@ function runIdFromAttemptId(attemptId: string): string {
   return dot > 0 ? attemptId.slice(0, dot) : attemptId;
 }
 
-function buildOfferPayload(agent: string, requestBody: string | null): TaskOfferPayload {
-  if (requestBody !== null) {
-    try {
-      const parsed: unknown = JSON.parse(requestBody);
-      const checked = TaskOfferPayloadSchema.safeParse(parsed);
-      if (checked.success) return checked.data;
-    } catch {
-      // Non-JSON opaque request body falls through to minimal valid protocol v9 offer payload.
-    }
-  }
-  return {
-    instruction: requestBody ?? '',
-    agentRef: { agentId: agent, profileRevision: 'v1' },
-    session: { mode: 'fresh' },
-    target: { lane: 'auto' },
-    terminalProjection: { mode: 'none' },
-    egressPolicy: {
-      policyRevision: 'run-default',
-      activity: { delivery: 'latest-value', maxCoalesceMs: 1_000, maxEventBytes: 65_536 },
-      reliable: { maxPendingEventsPerAgent: 64, maxPendingBytesPerAgent: 262_144, maxPendingBytesPerTenant: 1_048_576 },
-      transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
-    },
-  };
-}
-
 async function postOutboxRowInTx(
   client: PoolClient,
   tenant: TenantId,
@@ -257,7 +228,6 @@ async function postOutboxRowInTx(
     now: nowIso,
     materialize: async (seq) => {
       const body = await materializeEnvelope(seq);
-      decodeEnvelope(body);
       const { hash, byteSize } = await sha256HexPortable(body);
       return {
         body,
@@ -274,6 +244,7 @@ async function deliverRunMessagesInTx(
   installation: string,
   messages: readonly RunMessage[],
   nowIso: string,
+  encoder: RunMailboxEncoder,
 ): Promise<void> {
   for (const msg of messages) {
     const messageId = `run:${msg.type}:${msg.attempt}`;
@@ -284,16 +255,13 @@ async function deliverRunMessagesInTx(
       messageId,
       async (seq) => {
         const id = await deterministicUuidPortable(`${tenant}\0${installation}\0${messageId}`);
-        if (msg.type === 'cancel') {
-          return encodeEnvelope(createEnvelope('task.cancel', { reason: msg.reason }, { id, ts: nowIso, taskId: msg.attempt, seq }));
-        }
-        const runId = runIdFromAttemptId(msg.attempt);
-        const reqRes = await client.query<{ readonly body: string }>(
-          'SELECT body FROM requests WHERE tenant_id = $1 AND run = $2',
-          [tenant, runId],
-        );
-        const payload = buildOfferPayload(msg.agent, reqRes.rows[0]?.body ?? null);
-        return encodeEnvelope(createEnvelope('task.offer', payload, { id, ts: nowIso, taskId: msg.attempt, seq }));
+        const requestBody = msg.type === 'offer'
+          ? ((await client.query<{ readonly body: string }>(
+              'SELECT body FROM requests WHERE tenant_id = $1 AND run = $2',
+              [tenant, runIdFromAttemptId(msg.attempt)],
+            )).rows[0]?.body ?? null)
+          : null;
+        return encoder.encodeMessage({ id, ts: nowIso, seq, message: msg, requestBody });
       },
       msg.type === 'cancel' ? 'cancellation' : 'limited',
       nowIso,
@@ -306,16 +274,14 @@ async function postRunMailInTx(
   tenant: TenantId,
   mail: RunMail,
   nowIso: string,
+  encoder: RunMailboxEncoder,
 ): Promise<void> {
   await postOutboxRowInTx(
     client,
     tenant,
     mail.installation,
     mail.messageId,
-    async (seq) => {
-      const parsed = decodeEnvelope(mail.body);
-      return parsed.seq === seq ? mail.body : encodeEnvelope({ ...parsed, seq } as Parameters<typeof encodeEnvelope>[0]);
-    },
+    async (seq) => encoder.stampMail(mail.body, seq),
     'limited',
     nowIso,
   );
@@ -329,12 +295,14 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
   readonly #clock: Clock | undefined;
   readonly #requireRegisteredDevice: boolean;
   readonly #deliverMailbox: boolean;
+  readonly #mailboxEncoder: RunMailboxEncoder | undefined;
 
   constructor(pool: ByokPool, options: PostgresRunStoreOptions = {}) {
     super(pool, options.metrics);
     this.#clock = options.clock;
     this.#requireRegisteredDevice = options.requireRegisteredDevice ?? false;
     this.#deliverMailbox = options.deliverMailbox ?? false;
+    this.#mailboxEncoder = options.mailboxEncoder;
   }
 
   async loadRun(tenant: TenantId, runId: string): Promise<Run | null> {
@@ -425,6 +393,10 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
     if (hasDelivery && !this.#deliverMailbox) {
       throw new Error('PostgresRunStore commit carries mail or run messages while deliverMailbox is disabled');
     }
+    const encoder = this.#mailboxEncoder;
+    if (hasDelivery && encoder === undefined) {
+      throw new Error('PostgresRunStore commit carries mail or run messages without a mailboxEncoder');
+    }
     const client = await this.pool.connect();
     try {
       await client.query(BEGIN_OUTBOX_WRITE);
@@ -477,11 +449,11 @@ export class PostgresRunStore extends PostgresExtensionRowStore implements RunSt
       if (this.#deliverMailbox) {
         for (const write of commit.runs) {
           if (write.change.messages.length > 0) {
-            await deliverRunMessagesInTx(client, tenant, write.key.installation, write.change.messages, nowIso);
+            await deliverRunMessagesInTx(client, tenant, write.key.installation, write.change.messages, nowIso, encoder!);
           }
         }
         if (commit.mail !== undefined) {
-          await postRunMailInTx(client, tenant, commit.mail, nowIso);
+          await postRunMailInTx(client, tenant, commit.mail, nowIso, encoder!);
         }
       }
 

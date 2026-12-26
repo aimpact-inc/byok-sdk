@@ -779,13 +779,14 @@ export declare class PostgresRequestReceiptStore implements RequestReceiptStore 
     get(tenant: TenantId, key: string): Promise<RequestReceipt | undefined>;
 }
 // ==== @byok-sdk/cloud-dataplane dist/stores/runs.d.ts ====
-import { type Clock, type DueRun, type RowChange, type Run, type RunAttempt, type RunCommit, type RunQueue, type RunQueueKey, type RunScope, type RunStore, type TenantId, type Versioned } from '@byok-sdk/core';
+import { type Clock, type DueRun, type RowChange, type Run, type RunAttempt, type RunCommit, type RunMailboxEncoder, type RunQueue, type RunQueueKey, type RunScope, type RunStore, type TenantId, type Versioned } from '@byok-sdk/core';
 import type { ByokPool } from '../pool.js';
 import { PostgresExtensionRowStore, type PostgresExtensionRowMetrics } from './extension-rows.js';
 export interface PostgresRunStoreOptions {
     readonly clock?: Clock;
     readonly requireRegisteredDevice?: boolean;
     readonly deliverMailbox?: boolean;
+    readonly mailboxEncoder?: RunMailboxEncoder;
     readonly metrics?: PostgresExtensionRowMetrics;
 }
 export declare class PostgresRunStore extends PostgresExtensionRowStore implements RunStore {

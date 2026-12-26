@@ -14,6 +14,7 @@ import type {
   RunChange,
   RunCommand,
   RunHome,
+  RunMessage,
   RunQueue,
   RunQueueKey,
   RunRefusal,
@@ -98,6 +99,21 @@ export interface RunMail {
   readonly messageId: string;
   readonly kind: 'row' | 'offer' | 'cancel';
   readonly body: string;
+}
+
+/**
+ * Host/wire codec injected into row-based {@link RunStore} implementations so the `store`
+ * layer never imports wire schemas directly while still emitting valid current-protocol envelopes.
+ */
+export interface RunMailboxEncoder {
+  encodeMessage(input: {
+    readonly id: string;
+    readonly ts: string;
+    readonly seq: number;
+    readonly message: RunMessage;
+    readonly requestBody: string | null;
+  }): string;
+  stampMail(body: string, seq: number): string;
 }
 
 /**

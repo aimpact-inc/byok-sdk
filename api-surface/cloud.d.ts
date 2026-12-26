@@ -302,6 +302,7 @@
 //   decideStoredAttempt -> dist/attempt-transition.d.ts
 //   decideStoredRecordStatus -> dist/attempt-transition.d.ts
 //   declares -> dist/capabilities.d.ts
+//   encodeCanonicalRunMailbox -> dist/terminal-result.d.ts
 //   extractBearerToken -> dist/auth/bearer.d.ts
 //   fullCapabilityDeclaration -> dist/capabilities.d.ts
 //   handleInboundEnvelope -> dist/inbound.d.ts
@@ -1870,7 +1871,7 @@ export { INBOUND_REFUSAL_REASONS, handleInboundEnvelope } from './inbound.js';
 export { decideStoredAttempt, decideStoredRecordStatus, reconstructStoredAttempt, terminalReceiptKey, } from './attempt-transition.js';
 export type { DecideStoredAttemptOptions, ParsedTerminalReceipt, StoredAttemptDecision, StoredRecordStatusDecision, TerminalReceiptParser, } from './attempt-transition.js';
 export type { ByokCloudObserver, InboundCommitted, InboundOutcome, InboundRefusalReason, InboundResult, InboundRefused, } from './inbound.js';
-export { attemptReportFromEnvelopeJson, parseCanonicalTerminalReceipt, projectTerminalResult, } from './terminal-result.js';
+export { attemptReportFromEnvelopeJson, encodeCanonicalRunMailbox, parseCanonicalTerminalReceipt, projectTerminalResult, } from './terminal-result.js';
 export type { TerminalResult } from './terminal-result.js';
 export { tenantStoresFor } from './tenant-stores.js';
 export type { TenantBoundTaskApprovals, TenantBoundBoard, CloudRootStores, TenantBoundBlobs, TenantBoundDedup, TenantBoundDevices, TenantBoundMailbox, TenantBoundObjects, TenantBoundPresence, TenantBoundQuota, TenantBoundRateLimiter, TenantBoundReceipts, TenantBoundTaskAttempts, TenantStores, } from './tenant-stores.js';
@@ -3029,7 +3030,7 @@ export interface CloudRootStores {
 }
 export declare function tenantStoresFor(principal: Principal, root: CloudRootStores): TenantStores;
 // ==== @byok-sdk/cloud dist/terminal-result.d.ts ====
-import type { AttemptReport } from '@byok-sdk/core';
+import type { AttemptReport, RunMailboxEncoder } from '@byok-sdk/core';
 import { type AgentRef, type BlobRef, type ClaimedExecutor, type Envelope, type TerminalInferenceUsage, type TerminalPreparedObservation, type TerminalAgentHomeProjection, type TerminalAgentHomeMemoryChange, type TerminalResidentMemoryOverLimit, type TaskFailPayload, type TaskFailureReading, type TaskDeclineCodeReading } from '@byok-sdk/protocol';
 import { type ParsedTerminalReceipt } from './attempt-report.js';
 import type { RequestReceipt } from './stores/ports.js';
@@ -3068,6 +3069,7 @@ export interface TerminalResult {
     readonly recordedAt: string;
 }
 export declare function projectTerminalResult(taskId: string, receipt: RequestReceipt, claimedExecutor: ClaimedExecutor | undefined): TerminalResult;
+export declare const encodeCanonicalRunMailbox: RunMailboxEncoder;
 // ==== @byok-sdk/cloud dist/truth/contract.d.ts ====
 import type { ContentHash, TenantId, TruthBodyRef, TruthManifestEntry, TruthManifestQuery, TruthRecord, TruthRecordKind, TruthRecordSelector } from '@byok-sdk/core';
 import { z } from 'zod';

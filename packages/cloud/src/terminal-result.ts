@@ -1,11 +1,14 @@
-import type { AttemptReport } from '@byok-sdk/core';
+import type { AttemptReport, RunMailboxEncoder } from '@byok-sdk/core';
 import {
+  createEnvelope,
   decodeEnvelope,
   encodeEnvelope,
+  TaskOfferPayloadSchema,
   type AgentRef,
   type BlobRef,
   type ClaimedExecutor,
   type Envelope,
+  type TaskOfferPayload,
   type TerminalInferenceUsage,
   type TerminalPreparedObservation,
   type TerminalAgentHomeProjection,
@@ -425,3 +428,54 @@ export function projectTerminalResult(taskId: string, receipt: RequestReceipt, c
       );
   }
 }
+
+function buildCanonicalOfferPayload(agent: string, requestBody: string | null): TaskOfferPayload {
+  if (requestBody !== null) {
+    try {
+      const parsed: unknown = JSON.parse(requestBody);
+      const checked = TaskOfferPayloadSchema.safeParse(parsed);
+      if (checked.success) return checked.data;
+    } catch {
+      // Non-JSON opaque request body falls through to minimal valid current-protocol offer payload.
+    }
+  }
+  return {
+    instruction: requestBody ?? '',
+    agentRef: { agentId: agent, profileRevision: 'v1' },
+    session: { mode: 'fresh' },
+    target: { lane: 'auto' },
+    terminalProjection: { mode: 'none' },
+    egressPolicy: {
+      policyRevision: 'run-default',
+      activity: { delivery: 'latest-value', maxCoalesceMs: 1_000, maxEventBytes: 65_536 },
+      reliable: { maxPendingEventsPerAgent: 64, maxPendingBytesPerAgent: 262_144, maxPendingBytesPerTenant: 1_048_576 },
+      transfers: { workspace: 'disabled', transcript: 'disabled', artifact: 'disabled' },
+    },
+  };
+}
+
+/**
+ * Single source of truth for encoding kernel `RunMessage` (`offer`/`cancel`) and stamping `RunMail`
+ * into current-protocol wire envelopes, injected from the host layer into SQLite and Postgres `RunStore`s.
+ */
+export const encodeCanonicalRunMailbox: RunMailboxEncoder = Object.freeze<RunMailboxEncoder>({
+  encodeMessage({ id, ts, seq, message, requestBody }) {
+    const body = message.type === 'cancel'
+      ? encodeEnvelope(createEnvelope('task.cancel', { reason: message.reason }, { id, ts, taskId: message.attempt, seq }))
+      : encodeEnvelope(
+          createEnvelope(
+            'task.offer',
+            buildCanonicalOfferPayload(message.agent, requestBody),
+            { id, ts, taskId: message.attempt, seq },
+          ),
+        );
+    decodeEnvelope(body);
+    return body;
+  },
+  stampMail(body, seq) {
+    const parsed = decodeEnvelope(body);
+    const next = parsed.seq === seq ? body : encodeEnvelope({ ...parsed, seq } as Parameters<typeof encodeEnvelope>[0]);
+    decodeEnvelope(next);
+    return next;
+  },
+});

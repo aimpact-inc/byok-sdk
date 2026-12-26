@@ -18,7 +18,6 @@ import { refuseExported, refuseImported } from './switch.js';
 import { clearFreshReaderSession, executionStartedAt, failureOfTerminal, memoryWarningOfTerminal, retryDeclinedResume, retryOnAnotherAccount,
   usageOfExecution } from './rules/terminal-facts.js';
 import { json, stampTurnEnded } from './rules/turn.js';
-import { claimK8CardRunsInRows, usesK8RowStore } from './k8-row-ops.js';
 
 // The L store of the commit contract (#739 D1): one K4 ledger transaction holds the state change,
 // the command record and the outbox rows. K4 deduplicates terminals and messages, so L records no callback.
@@ -209,9 +208,6 @@ export function claimCardRuns(
   confirmableForBot?: (botId: string, base: readonly ConfirmableSpec[]) => readonly ConfirmableSpec[],
   validation?: CardClaimValidationOptions,
 ): CardStart[] {
-  if (usesK8RowStore(ledger)) {
-    return claimK8CardRunsInRows(ledger, offer, now, live, confirmableForBot, validation);
-  }
   const pre = snapshot ?? ledger.snapshot();
   const cards = (pre.application.collaboration as unknown as CollaborationState | undefined)?.cards;
   if (!cards || !hasClaimableCardRun(cards, live)) return [];

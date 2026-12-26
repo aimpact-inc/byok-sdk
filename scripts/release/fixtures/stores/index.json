@@ -382,7 +382,7 @@
       }
     },
     "main": {
-      "source": "workspace at 541936812ca005a6bd2768939ff93d5fb3de254a",
+      "source": "workspace at 51f2297695a20c6f308d0106f88a1e58dd42bd64",
       "piDurable": "1.9.1",
       "ledgerTenant": "store-fixture",
       "stores": {

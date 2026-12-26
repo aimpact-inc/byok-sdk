@@ -319,6 +319,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	clearFreshReaderSession	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	commitInLedger	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	concludeRoutineTurn	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/host-kit	confirmableActionDigest	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/host-kit	confirmableSpecOf	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	contextPack	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	contextTurns	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	createDefinition	function	bot-collaboration	-	-	-	internal	-	-
@@ -344,6 +346,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	inboundKey	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	isOwner	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	isThreadActive	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/host-kit	k8RowPlaces	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	matchStoredStandingRule	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	memoryWarningOfTerminal	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	minRowAuthority	function	bot-collaboration	-	-	-	internal	-	-
@@ -390,6 +393,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	runDeadlineOf	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	runHostIntentHandler	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	runtimeIdOf	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/host-kit	sameStandingRuleTarget	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	sealLedger	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	sealSwitchExport	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	sealedDefinition	function	bot-collaboration	-	-	-	internal	-	-
@@ -452,6 +456,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	COALESCE_DEFAULTS	const	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	CONNECTOR_OUTCOME_UNKNOWN	const	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	CROSS_BOT_RESOURCE_POLICIES	const	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	CardClaimValidation	type	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	CardClaimValidationOptions	interface	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	CardClaimValidationState	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	CardOutcome	type	bot-collaboration	byok_bot_collaboration::rules::Outcome	all	-	rename	-	1:1 Card outcome union matching byok_bot_collaboration::rules::Outcome
 @byok-sdk/bot-collaboration/rules	CardOutcomeLater	type	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	CardReportState	type	bot-collaboration	-	-	-	internal	-	-
@@ -560,6 +567,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	commitCommand	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	compactVeto	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	completeThreadCleanup	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	confirmableActionDigest	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	consumeRootReports	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	consumedThreadReports	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	defaultActionDigest	function	bot-collaboration	-	-	-	internal	-	-
@@ -609,6 +617,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	rootBudgetSpent	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	rootContinuationCount	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	routineThreadId	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	sameStandingRuleTarget	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	settleCardCall	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	settleCardRun	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	settleRootBudget	function	bot-collaboration	-	-	-	internal	-	-
@@ -627,6 +636,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	threadStatus	function	bot-collaboration	byok_bot_collaboration::views::Views	all	-	behavior first	aiphabee	thread status view (Stage D)
 @byok-sdk/bot-collaboration/rules	turnCancelAnswer	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	userFirst	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	validateCardClaim	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/testing	CardCallSubject	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/testing	CardSubject	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/testing	CoalesceSubject	interface	bot-collaboration	-	-	-	internal	-	-
@@ -1822,6 +1832,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	decideStoredAttempt	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	decideStoredRecordStatus	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	declares	function	host	-	-	-	internal	-	-
+@byok-sdk/cloud	encodeCanonicalRunMailbox	const	host	-	-	-	internal	-	-
 @byok-sdk/cloud	extractBearerToken	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	fullCapabilityDeclaration	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	handleInboundEnvelope	function	store	byok_store::execute	all	-	behavior first	salesko	ADR-0003: atomic kernel decide + store commit (Stage D)
@@ -2209,6 +2220,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	RunJoinFn	type	kernel	-	-	-	internal	-	-
 @byok-sdk/core	RunJoined	interface	store	byok_store::runs::Joined	all	-	rename	-	1:1 Joined struct matching byok_store::runs::Joined
 @byok-sdk/core	RunMail	interface	store	byok_store::Mail	all	-	rename	-	1:1 Mail enum matching byok_store::Mail
+@byok-sdk/core	RunMailboxEncoder	interface	store	-	-	-	internal	-	-
 @byok-sdk/core	RunMessage	type	kernel	-	-	-	internal	-	-
 @byok-sdk/core	RunNotFoundError	class	kernel	-	-	-	internal	-	-
 @byok-sdk/core	RunPhase	type	kernel	byok_kernel::run::Phase	all	-	rename	-	1:1 Phase union matching byok_kernel::run::Phase

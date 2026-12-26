@@ -5,6 +5,7 @@ import {
   type DeviceAssertionReplayAuthority,
   type MailboxStore,
   type PresenceStore,
+  type RunMailboxEncoder,
   type TenantId,
 } from '@byok-sdk/core';
 import {
@@ -105,6 +106,7 @@ export interface FacadeStoreOptions {
   readonly blobContentPath?: (blobId: string) => string;
   readonly deviceDigest?: DeviceDigestFn;
   readonly parseTerminalReceipt?: TerminalReceiptParser;
+  readonly mailboxEncoder?: RunMailboxEncoder;
   readonly rateLimit?: RateLimiterOptions;
   /** One TTL for heartbeat and authenticated transport observations. */
   readonly presenceTtlMs: number;
@@ -126,6 +128,7 @@ export function composeFacadeStores(options: FacadeStoreOptions): FacadeStoreCom
       ...(options.blobContentPath === undefined ? {} : { blobContentPath: options.blobContentPath }),
       ...(options.deviceDigest === undefined ? {} : { deviceDigest: options.deviceDigest }),
       ...(options.parseTerminalReceipt === undefined ? {} : { parseTerminalReceipt: options.parseTerminalReceipt }),
+      ...(options.mailboxEncoder === undefined ? {} : { mailboxEncoder: options.mailboxEncoder }),
     },
   );
   const { core, cloud: stores, embeddedBlobs, blobContentProxy } = sqlite;

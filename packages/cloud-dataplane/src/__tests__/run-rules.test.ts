@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { runRunStoreConformance } from '@byok-sdk/conformance';
+import { encodeCanonicalRunMailbox } from '@byok-sdk/cloud';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import {
   createMutableClock,
@@ -49,6 +50,7 @@ if (POSTGRES_URL === undefined) {
     const store = new PostgresRunStore(scope.pool, {
       clock,
       deliverMailbox: true,
+      mailboxEncoder: encodeCanonicalRunMailbox,
       requireRegisteredDevice: false,
     });
     const baseCommit = store.commit.bind(store);
@@ -147,6 +149,7 @@ if (POSTGRES_URL === undefined) {
         const store = new PostgresRunStore(scope.pool, {
           clock,
           deliverMailbox: true,
+          mailboxEncoder: encodeCanonicalRunMailbox,
           requireRegisteredDevice: false,
         });
         const tenant = tenantId('pg-fault-tenant');

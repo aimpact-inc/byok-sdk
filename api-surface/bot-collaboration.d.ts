@@ -325,6 +325,8 @@
 //   clearFreshReaderSession -> dist/rules/terminal-facts.d.ts
 //   commitInLedger -> dist/commit.d.ts
 //   concludeRoutineTurn -> dist/routines.d.ts
+//   confirmableActionDigest -> dist/rules/standing-rules.d.ts
+//   confirmableSpecOf -> dist/rules/schema.d.ts
 //   contextPack -> dist/schema.d.ts
 //   contextTurns -> dist/rules/context.d.ts
 //   createDefinition -> dist/routines.d.ts
@@ -350,6 +352,7 @@
 //   inboundKey -> dist/channel.d.ts
 //   isOwner -> dist/channel.d.ts
 //   isThreadActive -> dist/row-store/rows.d.ts
+//   k8RowPlaces -> dist/row-codec.d.ts
 //   matchStoredStandingRule -> dist/rules/standing-rules.d.ts
 //   memoryWarningOfTerminal -> dist/rules/terminal-facts.d.ts
 //   minRowAuthority -> dist/row-store/types.d.ts
@@ -396,6 +399,7 @@
 //   runDeadlineOf -> dist/rules/schema.d.ts
 //   runHostIntentHandler -> dist/adapter-steps.d.ts
 //   runtimeIdOf -> dist/providers.d.ts
+//   sameStandingRuleTarget -> dist/rules/standing-rules.d.ts
 //   sealLedger -> dist/switch.d.ts
 //   sealSwitchExport -> dist/migration.d.ts
 //   sealedDefinition -> dist/routines.d.ts
@@ -460,6 +464,9 @@
 //   COALESCE_DEFAULTS -> dist/rules/coalesce.d.ts
 //   CONNECTOR_OUTCOME_UNKNOWN -> dist/rules/cards.d.ts
 //   CROSS_BOT_RESOURCE_POLICIES -> dist/rules/context-scope.d.ts
+//   CardClaimValidation -> dist/rules/cards.d.ts
+//   CardClaimValidationOptions -> dist/rules/cards.d.ts
+//   CardClaimValidationState -> dist/rules/cards.d.ts
 //   CardOutcome -> dist/rules/turn.d.ts
 //   CardOutcomeLater -> dist/rules/turn.d.ts
 //   CardReportState -> dist/rules/cards.d.ts
@@ -568,6 +575,7 @@
 //   commitCommand -> dist/rules/commands.d.ts
 //   compactVeto -> dist/rules/compaction.d.ts
 //   completeThreadCleanup -> dist/rules/thread-actions.d.ts
+//   confirmableActionDigest -> dist/rules/standing-rules.d.ts
 //   consumeRootReports -> dist/rules/mailbox.d.ts
 //   consumedThreadReports -> dist/rules/mailbox.d.ts
 //   defaultActionDigest -> dist/rules/standing-rules.d.ts
@@ -617,6 +625,7 @@
 //   rootBudgetSpent -> dist/rules/budget.d.ts
 //   rootContinuationCount -> dist/rules/budget.d.ts
 //   routineThreadId -> dist/rules/threads.d.ts
+//   sameStandingRuleTarget -> dist/rules/standing-rules.d.ts
 //   settleCardCall -> dist/rules/cards.d.ts
 //   settleCardRun -> dist/rules/cards.d.ts
 //   settleRootBudget -> dist/rules/budget.d.ts
@@ -635,6 +644,7 @@
 //   threadStatus -> dist/rules/threads.d.ts
 //   turnCancelAnswer -> dist/rules/cancel.d.ts
 //   userFirst -> dist/rules/priority.d.ts
+//   validateCardClaim -> dist/rules/cards.d.ts
 // entry @byok-sdk/bot-collaboration/testing
 //   CardCallSubject -> dist/commit-vectors.test-support.d.ts
 //   CardSubject -> dist/commit-vectors.test-support.d.ts
@@ -1095,12 +1105,12 @@ export { contextTurns, historyRowFromTurn, type ContextTurn } from './rules/cont
 export { classifyInbound, inboundKey } from './channel.js';
 export type { ChannelOptions, ChannelPort, Conversation, Delivery, DeliveryState, InboundClass, InboundMessage, Principal, PushRoute, ReplyRoute, ThreadNeedsYouNotice } from './channel.js';
 export { DEFAULT_INSTRUCTION_MAX_BYTES, minimumInstructionBytes } from './rules/context.js';
-export { COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, applyDraftChoices, contextPack, outcomeOffer, outcomeSchema, runDeadlineOf, turnRole, DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_TURN_LIMIT, DEFAULT_HANDOFF_BUDGETS, DRAFT_CHOICE_MAX_LENGTH, DRAFT_CHOICE_VALUES_MAX } from './schema.js';
+export { COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, applyDraftChoices, confirmableSpecOf, contextPack, outcomeOffer, outcomeSchema, runDeadlineOf, turnRole, DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_TURN_LIMIT, DEFAULT_HANDOFF_BUDGETS, DRAFT_CHOICE_MAX_LENGTH, DRAFT_CHOICE_VALUES_MAX } from './schema.js';
 export type { CheckedOffer, ConfirmableSpec, CoordinatorContext, DraftChoices, MainAction, OutcomeOffer, PromptRole, ProviderSummary, TurnAction, TurnRole } from './schema.js';
 export type { Card, CardConfirmer, CardOutcome, CollaborationState, InputBatch, MessageRef, PendingCard, SealReason, StandingRulesState, StoredStandingRule, Thread, ThreadOrigin, Turn, TurnSource, UserInput } from './model.js';
-export { activeStandingRules, allowStoredStandingRule, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, revokeStoredStandingRule, standingRuleKey, type MatchStandingRule, type ProposeRuleDraft, type StandingRuleScope, type StandingRuleTarget } from './rules/standing-rules.js';
+export { activeStandingRules, allowStoredStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type MatchStandingRule, type ProposeRuleDraft, type StandingRuleScope, type StandingRuleTarget } from './rules/standing-rules.js';
 export { renderThreadReportSummary } from './rules/mailbox.js';
-export { botCollaborationRowCodec } from './row-codec.js';
+export { botCollaborationRowCodec, k8RowPlaces } from './row-codec.js';
 export * from './row-store/index.js';
 export { threadFacts } from './thread-status.js';
 export { BOT_DREAM, BOT_ROUTINE, botRoutines } from './routines.js';
@@ -1340,6 +1350,8 @@ export declare class BotCollaboration {
     private verifiedOnly;
     private ownerOnly;
     private applyOutcome;
+    private effectiveOfferForBot;
+    private resolveCardContract;
     private commitBotOutcome;
     private reportIntentFailures;
     enqueueHostIntent(input: IntentInput, handler: string): Promise<Intent>;
@@ -2143,7 +2155,9 @@ export declare function routineTurn(state: CollaborationState, run: HostOccurren
 export declare function routineOccurrence(turn: Pick<Turn, 'id'>): string;
 export declare function concludeRoutineTurn(s: LedgerState, turn: Turn): boolean;
 // ==== @byok-sdk/bot-collaboration dist/row-codec.d.ts ====
+import type { RowPlace } from '@byok-sdk/core';
 import type { ApplicationRowCodec } from '@byok-sdk/server/execution-core';
+export declare function k8RowPlaces(area: string, _key: string, body: string): readonly RowPlace[];
 export declare const botCollaborationRowCodec: ApplicationRowCodec;
 // ==== @byok-sdk/bot-collaboration dist/row-store/index.d.ts ====
 export * from './types.js';
@@ -3273,7 +3287,9 @@ export declare function turnCancelAnswer(state: {
     }>;
 }, intents: IntentRows, id: string): Omit<TurnCancelResult, 'turnId'> | undefined;
 // ==== @byok-sdk/bot-collaboration dist/rules/cards.d.ts ====
-import { type Card, type CardRunEnd, type Json, type Publish, type TurnsState } from './turn.js';
+import { type Card, type CardOutcome, type CardRunEnd, type Json, type Publish, type TurnsState } from './turn.js';
+import { type MatchStandingRule, type StandingRulesState } from './standing-rules.js';
+import type { ConfirmableSpec } from './schema.js';
 export declare const CARD_APPROVAL_START_MS: number;
 export declare const CARD_UNKNOWN_FIND_MS: number;
 export declare const CONNECTOR_OUTCOME_UNKNOWN = "Connector run ended with no settle; external outcome is unknown";
@@ -3284,6 +3300,29 @@ export declare const RUN_DEADLINE_MAX_MS = 900000;
 export type CardReportState = TurnsState & {
     readonly cards: Readonly<Record<string, Card>>;
 };
+export interface CardClaimValidationState extends CardReportState, StandingRulesState {
+    readonly team: {
+        readonly bots: Readonly<Record<string, {
+            readonly archived: boolean;
+            readonly participation?: 'suspended';
+        }>>;
+    };
+}
+export interface CardClaimValidationOptions {
+    readonly owner?: string;
+    readonly matchStandingRule?: MatchStandingRule;
+}
+export type CardClaimValidation = {
+    readonly ok: true;
+    readonly runDeadlineMs: number;
+} | {
+    readonly ok: false;
+    readonly reason: Extract<CardOutcome, {
+        kind: 'not_run';
+    }>['reason'];
+    readonly error: string;
+};
+export declare function validateCardClaim(state: CardClaimValidationState, card: Card, spec: ConfirmableSpec | undefined, now: number, options?: CardClaimValidationOptions): CardClaimValidation;
 export declare function recordCardResultTurn(state: CardReportState, card: Card, publish?: Publish, options?: {
     readonly silent?: boolean;
 }): void;
@@ -3825,7 +3864,7 @@ export interface InboundState {
 export declare function inboundDisposition(state: InboundState, row: InboundRow): InboundDisposition;
 export declare function inboundDispositions(state: InboundState): InboundDisposition[];
 // ==== @byok-sdk/bot-collaboration dist/rules/index.d.ts ====
-export { CARD_APPROVAL_EXPIRED, CARD_APPROVAL_START_MS, CARD_CANCELLED_BEFORE_START, CARD_UNKNOWN_FIND_MS, cancelCardRun, cardCallDue, cardRunning, CONNECTOR_OUTCOME_UNKNOWN, endCardRun, expireCardRuns, expireCards, expireUnknownCards, recordCardLaterOutcome, recordCardResultTurn, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, settleCardCall, settleCardRun, startCardRun, type CardReportState, type CardSettle, type CardSettleResult } from './cards.js';
+export { CARD_APPROVAL_EXPIRED, CARD_APPROVAL_START_MS, CARD_CANCELLED_BEFORE_START, CARD_UNKNOWN_FIND_MS, cancelCardRun, cardCallDue, cardRunning, CONNECTOR_OUTCOME_UNKNOWN, endCardRun, expireCardRuns, expireCards, expireUnknownCards, recordCardLaterOutcome, recordCardResultTurn, RUN_DEADLINE_MAX_MS, RUN_DEADLINE_MIN_MS, settleCardCall, settleCardRun, startCardRun, validateCardClaim, type CardClaimValidation, type CardClaimValidationOptions, type CardClaimValidationState, type CardReportState, type CardSettle, type CardSettleResult } from './cards.js';
 export { COALESCE_DEFAULTS, coalescePolicy, type CoalescePolicy, type InputFields, type ThreadCoalesceFacts } from './coalesce.js';
 export { commandBots, commitCommand, type KeylessCommand } from './commands.js';
 export type { CommandRecord } from './commit.js';
@@ -3843,7 +3882,7 @@ export { inactive, requireMain } from './team.js';
 export { addTurn, openAskCountForThread, stampTurnEnded, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, type ActiveBudgetRun, type CardOutcome, type CardOutcomeLater, type CardRunEnd, type QuestionAnsweredBy, type TurnEndingState, type TurnFailure } from './turn.js';
 export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact, forwardRefs, isMainThread, latestEndedTurn, mainThreadId, ownerThreadId, questionFact, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs, reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_AUTO_CLOSE_MS, THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH, THREAD_STATUSES, THREAD_TITLE_MAX_LENGTH, threadMessageTurnId, threadOverview, threadRemembers, threadStatus, type QueueItem, type SessionResetReason, type StateThreadFactsSlice, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadProviderFallback, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
 export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, clearMainThreadContext, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups, type ResolveProvider } from './thread-actions.js';
-export { activeStandingRules, allowStoredStandingRule, applyStandingRule, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, revokeStoredStandingRule, standingRuleKey, type StandingRuleScope, type StandingRulesState, type StandingRuleTarget, type StoredStandingRule } from './standing-rules.js';
+export { activeStandingRules, allowStoredStandingRule, applyStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type StandingRuleScope, type StandingRulesState, type StandingRuleTarget, type StoredStandingRule } from './standing-rules.js';
 // ==== @byok-sdk/bot-collaboration dist/rules/mailbox.d.ts ====
 import type { Authority } from './coalesce.js';
 import { type Thread, type ThreadMemoryWarning, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadsState } from './threads.js';
@@ -3936,7 +3975,7 @@ import type { RootBudgetPolicy } from './budget.js';
 import { type Autonomy, type AutonomyState } from './autonomy.js';
 import { type ThreadRuntimeFacts } from './threads.js';
 import { type ResolveProvider, type ThreadActionState } from './thread-actions.js';
-import { type MatchStandingRule, type StandingRulesState } from './standing-rules.js';
+import { type MatchStandingRule, type StandingRulesState, type StandingRuleTarget } from './standing-rules.js';
 // support
 export type Accept = (action: string, work: () => void) => void;
 // support
@@ -3979,6 +4018,10 @@ export interface OutcomePorts {
     rootBudget?: RootBudgetPolicy;
     matchStandingRule?: MatchStandingRule;
     owner?: string;
+    resolveCardContract?: (action: string, draft: Json | undefined, botId: string) => {
+        readonly actionDigest?: string;
+        readonly target?: StandingRuleTarget;
+    } | undefined;
 }
 // ==== @byok-sdk/bot-collaboration dist/rules/priority.d.ts ====
 import { type Turn } from './turn.js';
@@ -4030,6 +4073,7 @@ import { type ResultSchema } from '@byok-sdk/protocol';
 import type { Turn } from './turn.js';
 import type { Autonomy } from './autonomy.js';
 import { type Thread, type ThreadOverviewMeta, type ThreadsState } from './threads.js';
+import { type StandingRuleTarget } from './standing-rules.js';
 import type { ContextBotWorkspace } from './context-scope.js';
 import type { MailboxState } from './mailbox.js';
 // support
@@ -4093,7 +4137,10 @@ export interface ConfirmableSpec {
     readonly action: string;
     readonly draft: ResultSchema;
     readonly runDeadlineMs: number;
+    readonly actionDigest?: string;
+    readonly target?: StandingRuleTarget;
 }
+export declare function confirmableSpecOf(offer: CheckedOffer | undefined, action: string): ConfirmableSpec | undefined;
 export declare function runDeadlineOf(offer: CheckedOffer | undefined, action: string): number | undefined;
 export interface OutcomeOffer {
     readonly actions?: {
@@ -4167,7 +4214,13 @@ export interface ProposeRuleDraft {
     readonly target?: StandingRuleTarget;
 }
 export declare const NO_ACCOUNT_TARGET: StandingRuleTarget;
+export declare function sameStandingRuleTarget(a?: StandingRuleTarget, b?: StandingRuleTarget): boolean;
 export declare function defaultActionDigest(action: string): string;
+export declare function confirmableActionDigest(spec: {
+    readonly action: string;
+    readonly draft: unknown;
+    readonly actionDigest?: string;
+}): string;
 export declare function standingRuleKey(owner: string, scope: StandingRuleScope, action: string, actionDigest: string, target?: StandingRuleTarget): string;
 export declare function matchStoredStandingRule(state: StandingRulesState, owner: string, botId: string, action: string, actionDigest?: string, target?: StandingRuleTarget): StoredStandingRule | undefined;
 export declare function allowStoredStandingRule(state: StandingRulesState, input: {
@@ -4924,6 +4977,8 @@ export interface PendingCard {
         readonly summary: string;
         readonly draft: Json;
     };
+    readonly actionDigest?: string;
+    readonly target?: StandingRuleTarget;
     readonly createdAt: number;
 }
 export type QuestionAnsweredBy = 'owner' | 'expiry';
@@ -5001,7 +5056,7 @@ export declare function addTurn(state: TurnsState, fields: TurnFields): Turn;
 import type { HandoffPackBudgets } from '@byok-sdk/protocol';
 import type { CollaborationState } from './model.js';
 import type { BotRoutine } from './routines.js';
-export { applyDraftChoices, COORDINATOR_SYSTEM_PROMPT, DRAFT_CHOICE_MAX_LENGTH, DRAFT_CHOICE_VALUES_MAX, EXECUTOR_SYSTEM_PROMPT, outcomeOffer, outcomeSchema, runDeadlineOf, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, turnRole, type CheckedOffer, type ConfirmableSpec, type DraftChoices, type MainAction, type OutcomeOffer, type PromptRole, type ProviderSummary, type TurnAction, type TurnRole } from './rules/schema.js';
+export { applyDraftChoices, confirmableSpecOf, COORDINATOR_SYSTEM_PROMPT, DRAFT_CHOICE_MAX_LENGTH, DRAFT_CHOICE_VALUES_MAX, EXECUTOR_SYSTEM_PROMPT, outcomeOffer, outcomeSchema, runDeadlineOf, SYSTEM_PROMPT, SYSTEM_PROMPT_MAX, turnRole, type CheckedOffer, type ConfirmableSpec, type DraftChoices, type MainAction, type OutcomeOffer, type PromptRole, type ProviderSummary, type TurnAction, type TurnRole } from './rules/schema.js';
 export { DEFAULT_CONTEXT_MAX_BYTES, DEFAULT_CONTEXT_TURN_LIMIT, DEFAULT_HANDOFF_BUDGETS, type ContextTurn, type CoordinatorContext } from './rules/context.js';
 export declare function contextPack<T extends object = Record<never, never>>(state: CollaborationState, turnLimit?: number, currentTurnId?: string, maxBytes?: number, separateRequest?: boolean, shared?: T, fit?: {
     leading?: unknown[][];

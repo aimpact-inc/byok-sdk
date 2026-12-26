@@ -81,7 +81,7 @@
     "kind": "exports",
     "policy": {
       "purpose": "K8 modules a Host adapter composes; Worker-loadable, no @byok-sdk/client",
-      "budgetBytes": 790125,
+      "budgetBytes": 874257,
       "zod": true,
       "codegen": true,
       "nodeBuiltins": {

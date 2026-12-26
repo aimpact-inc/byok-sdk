@@ -337,7 +337,6 @@ export declare class HostExecutionCore {
     recover(): Promise<void>;
     drain(): Promise<void>;
     close(): Promise<void>;
-    private concluded;
     private noticeSettled;
     private notifyOutbox;
     private watchEvents;
@@ -388,10 +387,10 @@ export { WAKE_HORIZON_MS, IGNORED_WAKE_AUDIT_LIMIT, parseRoutineWakeKey, routine
 export type { RoutineValidation, RoutineCommands, RoutineCommandOptions } from './routines.js';
 // ==== @byok-sdk/server dist/execution-core/ledger.d.ts ====
 import type { DatabaseSync } from 'node:sqlite';
-import { type RowChange, type RowCheck, type RowKey, type RunCommit, type TenantId, type Versioned, type WakingRow } from '@byok-sdk/core';
+import { type RowChange, type RowCheck, type RowKey, type RowPlace, type RunCommit, type TenantId, type Versioned, type WakingRow } from '@byok-sdk/core';
 import { SqliteExtensionRowStore, type ExtensionRowMetrics } from '../stores/sqlite/extension-rows.js';
 import { SqliteRunStore } from '../stores/sqlite/runs.js';
-import { type Execution, type Intent, type Json, type LedgerState, type Outbox, type Routine } from './model.js';
+import { type Execution, type Intent, type Json, type LedgerState, type Occurrence, type Outbox, type Routine } from './model.js';
 export interface ProjectionOutboxLimits {
     maxCount?: number;
     maxBytes?: number;
@@ -408,6 +407,7 @@ export interface ApplicationRowCodec {
         readonly areas: ReadonlyMap<string, readonly ApplicationRowEntry[]>;
         readonly remaining: Record<string, Json>;
     };
+    placesOf?(area: string, key: string, body: string): readonly RowPlace[];
 }
 export interface HostLedgerOptions {
     projectionOutboxLimits?: ProjectionOutboxLimits;
@@ -468,6 +468,7 @@ export interface HostRowTransaction {
     }): WakingRow[];
     checkRow(check: RowCheck): void;
     putRow(row: RowChange): void;
+    deleteRow(area: string, key: string): boolean;
     publishProjection(id: string, value: Json): void;
     readonly rows: ApplicationRows;
 }
@@ -527,6 +528,28 @@ export interface LedgerDump {
             at: string;
         }[];
     }[];
+    runs?: {
+        id: string;
+        installation: string;
+        agent: string;
+        lane: string;
+        queuedAt: string | null;
+        wake: string | null;
+        ended: string | null;
+        body: string;
+    }[];
+    requests?: {
+        run: string;
+        body: string;
+    }[];
+    queues?: {
+        installation: string;
+        agent: string;
+        lane: string;
+        revision: string;
+        last: string;
+        holder: string | null;
+    }[];
 }
 export declare class HostLedger {
     #private;
@@ -538,6 +561,7 @@ export declare class HostLedger {
     private readonly metrics?;
     readonly compactVeto?: CompactVeto;
     readonly formats: Readonly<Record<string, number>>;
+    readonly applicationAreaPrefix: string | undefined;
     readonly extensionRows: SqliteExtensionRowStore;
     readonly runs: SqliteRunStore;
     onOutbox(listener: () => void): () => void;
@@ -547,6 +571,12 @@ export declare class HostLedger {
     openIntents(): Intent[];
     outboxRows(kind?: Outbox['kind']): [string, Outbox][];
     routines(): Routine[];
+    openOccurrences(): Occurrence[];
+    readRows<T>(apply: (tx: Pick<HostRowTransaction, 'db' | 'tenant' | 'loadRow' | 'loadRows' | 'places' | 'countPlaces' | 'wakingRows' | 'rows'>) => T): T;
+    k4OpenSnapshot(): LedgerState;
+    k4OpenTransaction<T>(apply: (state: LedgerState, tx: HostRowTransaction) => T, options?: {
+        readonly extraIntentIds?: readonly string[];
+    }): T;
     projectionOutboxUsage(): ProjectionOutboxUsage;
     snapshot(): LedgerState;
     rowTransaction<T>(apply: (tx: HostRowTransaction) => T): T;
@@ -1135,13 +1165,14 @@ export interface ByokServerStorage {
     readonly urlTtlMs?: number;
 }
 // ==== @byok-sdk/server dist/stores/sqlite/runs.d.ts ====
-import { type Clock, type DueRun, type RowChange, type Run, type RunAttempt, type RunCommit, type RunQueue, type RunQueueKey, type RunScope, type RunStore, type TenantId, type Versioned } from '@byok-sdk/core';
+import { type Clock, type DueRun, type RowChange, type Run, type RunAttempt, type RunCommit, type RunMailboxEncoder, type RunQueue, type RunQueueKey, type RunScope, type RunStore, type TenantId, type Versioned } from '@byok-sdk/core';
 import { SqliteExtensionRowStore, type ExtensionRowMetrics, type SqliteRowRunner } from './extension-rows.js';
 // support
 export interface SqliteRunStoreOptions {
     readonly clock?: Clock;
     readonly requireRegisteredDevice?: boolean;
     readonly deliverMailbox?: boolean;
+    readonly mailboxEncoder?: RunMailboxEncoder;
     readonly metrics?: ExtensionRowMetrics;
 }
 // support

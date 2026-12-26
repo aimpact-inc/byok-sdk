@@ -403,7 +403,7 @@ it('GK4B-007 & GK4B-008: claimCardRuns enforces B-2 authorization (revoked rule,
   };
 
   const draftV1 = DEFAULT_CONFIRMABLE[0].draft;
-  const draftV2 = { ...draftV1, properties: { text: { type: 'string', minLength: 1, maxLength: 500 } } };
+  const draftV2 = { ...draftV1, properties: { text: { type: 'string' as const, minLength: 1, maxLength: 500 } } };
   const targetA = { target: 'connection' as const, id: 'acct-1', label: 'Primary' };
   const targetB = { target: 'connection' as const, id: 'acct-2', label: 'Secondary' };
   const offerA = outcomeOffer({ confirmable: [{ action: 'send_message', draft: draftV1, runDeadlineMs: 30_000, target: targetA }] });

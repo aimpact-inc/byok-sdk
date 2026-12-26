@@ -1,4 +1,4 @@
-import type { Clock, CoreStores, TenantId } from '@byok-sdk/core';
+import type { Clock, CoreStores, RunMailboxEncoder, TenantId } from '@byok-sdk/core';
 import {
   BLOB_URL_TTL_MS,
   type BlobContentProxy,
@@ -107,6 +107,7 @@ export function createSqliteEmbeddedStores(
     readonly blobContentPath?: (blobId: string) => string;
     readonly deviceDigest?: DeviceDigestFn;
     readonly parseTerminalReceipt?: TerminalReceiptParser;
+    readonly mailboxEncoder?: RunMailboxEncoder;
   },
 ): SqliteEmbeddedStores {
   const coordinator = new SqliteCoordinator(
@@ -188,6 +189,7 @@ export function createSqliteEmbeddedStores(
   const runs = new SqliteRunStore(coordinator, {
     clock: dependencies.clock,
     deliverMailbox: true,
+    ...(dependencies.mailboxEncoder === undefined ? {} : { mailboxEncoder: dependencies.mailboxEncoder }),
     requireRegisteredDevice: true,
   });
   const extensionRows = new SqliteExtensionRowStore(coordinator);

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runRunStoreConformance } from '@byok-sdk/conformance';
+import { encodeCanonicalRunMailbox } from '@byok-sdk/cloud';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, PROTOCOL_VERSION } from '@byok-sdk/protocol';
 import {
   createMutableClock,
@@ -35,6 +36,7 @@ describeSqlite('SQLite RunStore', () => {
     const store = new SqliteRunStore(coordinator, {
       clock,
       deliverMailbox: true,
+      mailboxEncoder: encodeCanonicalRunMailbox,
       requireRegisteredDevice: false,
     });
 
@@ -132,6 +134,7 @@ describeSqlite('SQLite RunStore', () => {
     const store = new SqliteRunStore(coordinator, {
       clock,
       deliverMailbox: true,
+      mailboxEncoder: encodeCanonicalRunMailbox,
       requireRegisteredDevice: false,
     });
     const tenant = tenantId('fault-tenant');

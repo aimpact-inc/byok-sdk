@@ -28,13 +28,13 @@ function stubExecutionServer(): ExecutionServer {
   const offers = new Map<string, unknown>();
   return {
     executions: {
-      submit: async (input) => {
+      submit: async (input: { readonly taskId: string }) => {
         offers.set(input.taskId, input);
         return { taskId: input.taskId, state: 'Queued' as const };
       },
     },
     tasks: {
-      offer: async (taskId) => offers.get(taskId) as never,
+      offer: async (taskId: string) => offers.get(taskId) as never,
       attempt: async () => undefined,
       deviceTerminal: async () => undefined,
       cancel: async () => ({ cancelled: true }),
@@ -151,7 +151,7 @@ async function runBenchmarkAtScale(completedHistoryCount: number, mode: 'sibling
         answeredBy: 'owner',
         answeredAt: 32_000 + i,
       };
-      state.commands[`hist-cmd-${i}`] = {
+      (state.commands ??= {})[`hist-cmd-${i}`] = {
         evidence: hash(['hist', i]),
         result: { revision: i + 1, disposition: { outcome: 'accepted', value: turnId }, outbox: [] },
         root: turnId,

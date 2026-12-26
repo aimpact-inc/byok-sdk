@@ -53,6 +53,7 @@ import { dueQuotaReads, recordQuotaRead, type BotExecutionTemplate } from './pro
 import { awaitsOffer, type HostSyncContext } from './host-sync.js';
 import { turnOf } from './host-intents.js';
 import {
+  claimK8CardRunsInRows,
   hasMoreHostPassWorkFromRows,
   hasOpenHostWorkFromRows,
   hasPendingK8Homes,
@@ -259,12 +260,11 @@ export async function findHostUnknownCards(ctx: HostFlushContext, ledger?: Ledge
 export function flushHostCards(ctx: HostFlushContext, ledger?: LedgerState): boolean {
   if (usesK8RowStore(ctx.ledger)) {
     reapK8CardRuns(ctx.ledger, ctx.runs);
-    const starts = claimCardRuns(
+    const starts = claimK8CardRunsInRows(
       ctx.ledger,
       ctx.offer(),
       ctx.now(),
       id => ctx.runs.has(id),
-      undefined,
       ctx.options.confirmableForBot,
       {
         owner: ctx.owner.id,

@@ -160,6 +160,7 @@
 //   RunJoinFn -> dist/run-store.d.ts
 //   RunJoined -> dist/run-store.d.ts
 //   RunMail -> dist/run-store.d.ts
+//   RunMailboxEncoder -> dist/run-store.d.ts
 //   RunMessage -> dist/run.d.ts
 //   RunNotFoundError -> dist/run-store.d.ts
 //   RunPhase -> dist/run.d.ts
@@ -1630,7 +1631,7 @@ export type { ApprovalCommand, ApprovalDecision, ApprovalRefusal, ApprovalVerdic
 export { DEFAULT_RUN_RETRY, MAX_RUN_TIME, MIN_RUN_KEEP_MS, decideRun, deserializeRun, forgetRun, reportRun, runAttemptId, runAttemptIds, runConclusion, runDeadline, runQueueKey, runQueuedAt, runWake, sameRunSubmission, serializeRun, submitRun, } from './run.js';
 export type { Run, RunAttempt, RunAttemptClosing, RunAttemptCommand, RunAttemptOutcome, RunAttemptPhase, RunAttemptRefusal, RunAttemptReport, RunAttemptSettlement, RunChange, RunCommand, RunConclusion, RunDecision, RunHome, RunMessage, RunPhase, RunQueue, RunQueueKey, RunRefusal, RunRetry, RunState, RunSubmission, RunSubmitDecision, } from './run.js';
 export { NEWEST_FIRST, RUN_ATTEMPT_EXTENSION_AREA, RUN_STORE_MAX_CONFLICTS, RunIdReusedError, RunNotFoundError, RunRefusedError, RunStoreError, StoreConflictError, StoreNotRegisteredError, StoreNulByteError, applyRunStep, assertNoNulText, executeRunStep, extensionRowMapKey, forgetRunStep, reportRunStep, runLaneKey, submitRunStep, tellExtensionRow, validateRunCommit, writeExtensionRows, } from './run-store.js';
-export type { DueRun, ExtensionRowStore, RowChange, RowCheck, RowKey, RowPlace, RunApplied, RunChangeInput, RunCommit, RunJoinFn, RunJoined, RunMail, RunScope, RunStep, RunStore, RunStoreErrorCode, Versioned, WakingRow, } from './run-store.js';
+export type { DueRun, ExtensionRowStore, RowChange, RowCheck, RowKey, RowPlace, RunApplied, RunChangeInput, RunCommit, RunJoinFn, RunJoined, RunMail, RunMailboxEncoder, RunScope, RunStep, RunStore, RunStoreErrorCode, Versioned, WakingRow, } from './run-store.js';
 export { MAILBOX_STREAM_CLOSE_CAUSES, MailboxStreamClosedError, } from './mailbox.js';
 export type { MailboxAdmission, MailboxAdvanceCursorInput, MailboxAppendInput, MailboxBody, MailboxCursorState, MailboxMessage, MailboxMessageState, MailboxPage, MailboxReadQuery, MailboxRecordDeliveryInput, MailboxCloseStreamInput, MailboxCollectExpiredInput, MailboxExpirePendingInput, MailboxReopenStreamInput, MailboxStreamCloseCause, MailboxStore, MailboxUsage, } from './mailbox.js';
 export { BOARD_STATUSES, isLegalBoardTransition, } from './board.js';
@@ -2071,7 +2072,7 @@ export declare class CollectExpiredFailure extends ByokCoreError {
     constructor(committed: CollectExpiredCounts, failedRows: number, more?: boolean | undefined, options?: ErrorOptions);
 }
 // ==== @byok-sdk/core dist/run-store.d.ts ====
-import type { Run, RunAttempt, RunAttemptCommand, RunChange, RunCommand, RunHome, RunQueue, RunQueueKey, RunRefusal, RunSubmission } from './run.js';
+import type { Run, RunAttempt, RunAttemptCommand, RunChange, RunCommand, RunHome, RunMessage, RunQueue, RunQueueKey, RunRefusal, RunSubmission } from './run.js';
 import type { TenantId } from './tenant.js';
 export declare const RUN_STORE_MAX_CONFLICTS = 32;
 export declare const NEWEST_FIRST = 9223372036854775807n;
@@ -2110,6 +2111,16 @@ export interface RunMail {
     readonly messageId: string;
     readonly kind: 'row' | 'offer' | 'cancel';
     readonly body: string;
+}
+export interface RunMailboxEncoder {
+    encodeMessage(input: {
+        readonly id: string;
+        readonly ts: string;
+        readonly seq: number;
+        readonly message: RunMessage;
+        readonly requestBody: string | null;
+    }): string;
+    stampMail(body: string, seq: number): string;
 }
 export interface RunCommit {
     readonly runs: readonly RunChangeInput[];

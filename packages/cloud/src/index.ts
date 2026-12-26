@@ -190,6 +190,7 @@ export type {
 // Typed terminal read model (the receipt `readTerminalReceipt` hands back raw)
 export {
   attemptReportFromEnvelopeJson,
+  encodeCanonicalRunMailbox,
   parseCanonicalTerminalReceipt,
   projectTerminalResult,
 } from './terminal-result.js';
