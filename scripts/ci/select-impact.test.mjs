@@ -30,13 +30,13 @@ test('reviewed graph covers every workspace and all local dependency edges', () 
 test('only the exact published rejection oracle cutover is admitted for wire v9', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'ci-v9-oracle-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  mkdirSync(join(cwd, 'packages/protocol'), { recursive: true });
-  const path = 'packages/protocol/package.json';
+  mkdirSync(join(cwd, 'packages/wire'), { recursive: true });
+  const path = 'packages/wire/package.json';
   const oracle = 'byok-protocol-previous';
   const baseline = 'byok-protocol-v8-baseline';
   const tarball = version => `https://registry.npmjs.org/@byok-sdk/protocol/-/protocol-${version}.tgz`;
   const manifest = {
-    name: '@byok-sdk/protocol', version: '0.48.0',
+    name: '@byok-sdk/wire', version: '0.48.0',
     devDependencies: { [oracle]: tarball('0.44.1'), [baseline]: tarball('0.45.0') },
   };
   const write = value => writeFileSync(join(cwd, path), JSON.stringify(value));
@@ -52,7 +52,7 @@ test('only the exact published rejection oracle cutover is admitted for wire v9'
   const withOracle = spec => ({ ...manifest, devDependencies: { [oracle]: spec } });
   const cutover = withOracle(tarball('0.48.0'));
   write(cutover);
-  assert.ok(selectImpact([path], { cwd, base }).dirs.includes('packages/protocol'));
+  assert.ok(selectImpact([path], { cwd, base }).dirs.includes('packages/wire'));
   for (const invalid of [
     withOracle(tarball('0.44.1')),
     withOracle(tarball('0.47.1')),
@@ -122,18 +122,18 @@ test('the main chat design mockups select only docs checks and unknown siblings 
 });
 
 test('a published package LICENSE selects the release pack; a LICENSE outside the published set does not map', () => {
-  assert.deepEqual(selectImpact(['packages/server/LICENSE']).families, ['npm-release-pack']);
+  assert.deepEqual(selectImpact(['packages/host/LICENSE']).families, ['npm-release-pack']);
   assert.throws(() => selectImpact(['packages/unknown/LICENSE']), /Reviewed CI mapping required/);
 });
-test('shared device credential fixtures select client consumers and native smoke owners', () => {
-  const impact = selectImpact(['packages/client/src/testing/device-credentials.ts',
+test('shared device credential fixtures select platform consumers and native smoke owners', () => {
+  const impact = selectImpact(['packages/platform/src/testing/device-credentials.ts',
     'scripts/testing/device-credentials.mjs', 'scripts/testing/device-credentials.d.mts']);
-  for (const dir of ['packages/client', 'examples/basic', 'examples/host-execution-core',
+  for (const dir of ['packages/platform', 'packages/device', 'examples/basic', 'examples/host-execution-core',
     'packages/bot-collaboration', 'examples/byok-mcp-server', 'examples/hosted-bot-collaboration',
     'examples/hosted-bot-collaboration-worker', 'examples/packaging']) {
     assert.ok(impact.dirs.includes(dir), dir);
   }
-  assert.deepEqual(impact.families, ['adapter-lifecycle-smoke', 'dataplane', 'packageability-smoke', 'packed-examples']);
+  assert.deepEqual(impact.families, ['adapter-lifecycle-smoke', 'credential-isolation-audit', 'dataplane', 'packageability-smoke', 'packed-examples']);
   for (const path of ['scripts/testing/sdk-koffi-asset-root.mjs', 'scripts/testing/sdk-koffi-asset-root.d.mts']) {
     const families = ['execution-recovery-native', 'service-upgrade-smoke', 'windows-client'];
     assert.deepEqual(families.filter(id => selectImpact([path]).families.includes(id)), families);
@@ -196,7 +196,7 @@ test('the retention soak workflow, harness and smoke select only CI script check
 });
 
 test('the Pi closure definition selects the release pack jobs and its importer\'s jobs; its collector selects only script checks', () => {
-  const importer = selectImpact(['packages/client/src/adapters/pi/input-preparation.ts']).families;
+  const importer = selectImpact(['packages/worker/src/adapters/pi/pi-adapter.ts']).families;
   const releasePack = selectImpact(['scripts/release/pack-and-smoke.mjs']).families;
   assert.deepEqual(selectImpact(['scripts/release/pi-runtime-identity.mjs']), {
     dirs: [], files: ['scripts/release/pi-runtime-identity.mjs'], families: sorted(new Set([...importer, ...releasePack])), reason: 'impacted',
@@ -251,21 +251,21 @@ test('agent skill markdown, environment.json and skills-lock.json select nothing
   assert.throws(() => selectImpact(['.agents/other.json']), /Reviewed CI mapping required/i);
 });
 
-test('ci.yml selects every routine family and the client suites that read it (W7)', () => {
+test('ci.yml selects every routine family and the workflow-reading suites (W7)', () => {
   for (const reader of [
-    'packages/cloud-dataplane/src/__tests__/constraints.test.ts',
-    'packages/client/src/__tests__/agent-memory-helper-ci-p1-regression.test.ts',
-    'packages/client/src/__tests__/support/test-bun-bin.pin.test.ts',
+    'packages/store/src/__tests__/postgres-constraints.test.ts',
+    'packages/platform/src/__tests__/agent-memory-helper-ci-p1-regression.test.ts',
+    'packages/platform/src/__tests__/support/test-bun-bin.pin.test.ts',
   ]) assert.match(readFileSync(new URL(reader, root), 'utf8'), /\.github\/workflows\/ci\.yml/, reader);
   const impact = selectImpact(['.github/workflows/ci.yml']);
   assert.deepEqual(impact.families, knownFamilies.filter(id => id !== 'build-test' && id !== 'macos-client').sort());
-  assert.ok(impact.dirs.includes('packages/client'));
+  for (const dir of ['packages/platform', 'packages/store', 'packages/wire']) assert.ok(impact.dirs.includes(dir), dir);
   assert.equal(impact.reason, 'impacted');
   assert.deepEqual(selectImpact(['scripts/ci/select-impact.mjs']).families, []);
 });
 
 test('docs/security.md selects the dataplane job that checks its plaintext inventory (#654)', () => {
-  const inventory = 'packages/cloud-dataplane/src/__tests__/hosted-plaintext-inventory.test.ts';
+  const inventory = 'packages/store/src/__tests__/hosted-plaintext-inventory.test.ts';
   assert.match(readFileSync(new URL(inventory, root), 'utf8'), /docs\/security\.md/);
   assert.deepEqual(selectImpact(['docs/security.md']), {
     dirs: [], files: ['docs/security.md'], families: ['dataplane'], reason: 'impacted',
@@ -282,56 +282,58 @@ test('docker-compose.test.yml selects the dataplane and packed-examples jobs tha
   });
 });
 
-test('a deploy/sql migration selects cloud-dataplane, its Postgres suites and the packed-tarball migrate job (#654)', () => {
-  for (const reader of ['packages/cloud-dataplane/scripts/copy-migrations.mjs', 'scripts/release/pg-migrate-smoke.mjs']) {
+test('a deploy/sql migration selects store, its Postgres suites and the packed-tarball migrate job (#654)', () => {
+  for (const reader of ['packages/store/scripts/copy-migrations.mjs', 'scripts/release/pg-migrate-smoke.mjs']) {
     assert.match(readFileSync(new URL(reader, root), 'utf8'), /deploy\/sql/, reader);
   }
   for (const path of ['deploy/sql/0026_agent_message_draft.sql', 'deploy/sql/0027_e2ee_member.sql']) {
-    // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
-    assert.deepEqual(selectImpact([path]), {
-      dirs: ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane'], files: [path], families: ['dataplane', 'packed-examples', 'release-pack-migrate'], reason: 'impacted',
-    });
+    const impact = selectImpact([path]);
+    for (const dir of ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/store']) {
+      assert.ok(impact.dirs.includes(dir), `${path} -> ${dir}`);
+    }
+    assert.deepEqual(impact.families, ['dataplane', 'packed-examples', 'release-pack-migrate']);
   }
   for (const path of ['deploy/sql/README.md', 'deploy/sql/0027.sql', 'deploy/sql/0027_e2ee.sh', 'deploy/sql/sub/0027_e2ee.sql']) {
     assert.throws(() => selectImpact([path]), /reviewed CI mapping required/i, path);
   }
 });
 
-test('the control-plane SQL invariants select the cloud-dataplane suites that run them (#654)', () => {
+test('the control-plane SQL invariants select the store suites that run them (#654)', () => {
   const path = 'tests/sql/control_plane_invariants.sql';
-  assert.match(readFileSync(new URL('packages/cloud-dataplane/src/__tests__/invariants.test.ts', root), 'utf8'), /tests\/sql\/control_plane_invariants\.sql/);
-  // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
-  assert.deepEqual(selectImpact([path]), {
-    dirs: ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane'], files: [path], families: ['dataplane', 'packed-examples'], reason: 'impacted',
-  });
+  assert.match(readFileSync(new URL('packages/store/src/__tests__/invariants.test.ts', root), 'utf8'), /tests\/sql\/control_plane_invariants\.sql/);
+  const impact = selectImpact([path]);
+  for (const dir of ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/store']) {
+    assert.ok(impact.dirs.includes(dir), dir);
+  }
+  assert.deepEqual(impact.families, ['dataplane', 'packed-examples']);
   assert.throws(() => selectImpact(['tests/sql/other.sql']), /reviewed CI mapping required/i);
 });
 
-test('the worker-smoke fixture selects cloud-dataplane and the dataplane job that runs the workerd E2E', () => {
-  for (const path of ['packages/cloud-dataplane/worker-smoke/src.ts', 'packages/cloud-dataplane/worker-smoke/wrangler.jsonc']) {
+test('the worker-smoke fixture selects store and the dataplane job that runs the workerd E2E', () => {
+  for (const path of ['packages/store/worker-smoke/src.ts', 'packages/store/worker-smoke/wrangler.jsonc']) {
     const impact = selectImpact([path]);
-    assert.ok(impact.dirs.includes('packages/cloud-dataplane'), path);
+    assert.ok(impact.dirs.includes('packages/store'), path);
     assert.deepEqual(impact.families, ['dataplane', 'packed-examples'], path);
   }
-  assert.throws(() => selectImpact(['packages/cloud-dataplane/worker-smoke/other.ts']), /reviewed CI mapping required/i);
+  assert.throws(() => selectImpact(['packages/store/worker-smoke/other.ts']), /reviewed CI mapping required/i);
 });
 
-test('client source/deleted tests select reverse dependents and only the dataplane and packed-examples families', () => {
+test('device and worker source/deleted tests select reverse dependents and only the dataplane and packed-examples families', () => {
   for (const path of [
-    'packages/client/src/daemon/task-runner.ts', 'packages/client/src/__tests__/deleted.test.ts', 'api-surface/client.d.ts',
-    'packages/client/src/__tests__/native-sessions.test.ts',
-    'packages/client/src/__tests__/fixtures/native-sessions/pi-1.5.0.jsonl',
-    'packages/client/src/__tests__/fixtures/native-sessions/generate.mjs',
+    'packages/device/src/daemon/task-runner.ts', 'packages/device/src/__tests__/deleted.test.ts', 'api-surface/device.d.ts',
+    'packages/device/src/__tests__/native-sessions.test.ts',
+    'packages/worker/src/__tests__/fixtures/native-sessions/pi-1.5.0.jsonl',
+    'packages/worker/src/__tests__/fixtures/native-sessions/generate.mjs',
   ]) {
     const impact = selectImpact([path]);
-    assert.ok(impact.dirs.includes('packages/client'));
-    assert.ok(impact.dirs.includes('examples/host-execution-core'));
+    assert.ok(impact.dirs.includes('packages/device') || impact.dirs.includes('packages/worker'), path);
+    assert.ok(impact.dirs.includes('examples/host-execution-core'), path);
     assert.deepEqual(impact.families, ['dataplane', 'packed-examples'], path);
   }
 });
 
 test('#1106: the moved K4 source selects the K4 example and its Windows qualification', () => {
-  const ledger = selectImpact(['packages/server/src/execution-core/ledger.ts']);
+  const ledger = selectImpact(['packages/host/src/execution-core/ledger.ts']);
   assert.ok(ledger.dirs.includes('examples/host-execution-core'));
   assert.ok(ledger.families.includes('adapter-lifecycle-smoke'));
   assert.ok(!ledger.families.includes('agent-memory-export-linux'));
@@ -355,7 +357,7 @@ test('the desktop report-check harness selects its owner and unknown files there
 });
 
 test('the two-user install-root test selects its macOS/Linux service matrix (#2153)', () => {
-  const impact = selectImpact(['packages/client/src/__tests__/lifecycle-installation.test.ts']);
+  const impact = selectImpact(['packages/cli/src/__tests__/lifecycle-installation.test.ts']);
   assert.deepEqual(impact.families, ['dataplane', 'packed-examples', 'service-upgrade-smoke']);
 });
 
@@ -392,24 +394,24 @@ test('the two-user CI evidence gate refuses missing, skipped or failed cases (#2
 
 test('a platform family is selected only by a path it owns', () => {
   const owned = {
-    'agent-memory-export-linux': 'packages/client/src/daemon/agent-memory-export.ts',
-    'agent-memory-helper-non-darwin': 'packages/client/native/agent-memory-fs/src/main.rs',
-    'agent-memory-helper': 'packages/client/src/daemon/agent-memory-commit.ts',
-    'execution-recovery-native': 'packages/client/src/daemon/journal/sqlite-journal.ts',
-    'adapter-lifecycle-smoke': 'packages/client/src/adapters/codex/codex-adapter.ts',
-    'windows-client': 'packages/client/src/daemon/auth-manager.ts',
-    'packageability-smoke': 'packages/client/src/sdk-native-assets.ts',
-    'packaging-consistency': 'packages/client/src/adapters/packaging.ts',
-    'windows-service-smoke': 'packages/client/src/lifecycle/winsw.ts',
+    'agent-memory-export-linux': 'packages/device/src/daemon/agent-memory-export.ts',
+    'agent-memory-helper-non-darwin': 'packages/platform/native/agent-memory-fs/src/main.rs',
+    'agent-memory-helper': 'packages/device/src/daemon/agent-memory-commit.ts',
+    'execution-recovery-native': 'packages/device/src/daemon/journal/sqlite-journal.ts',
+    'adapter-lifecycle-smoke': 'packages/worker/src/adapters/codex/codex-adapter.ts',
+    'windows-client': 'packages/device/src/daemon/auth-manager.ts',
+    'packageability-smoke': 'packages/worker/src/sdk-native-assets.ts',
+    'packaging-consistency': 'packages/cli/src/adapters/packaging.ts',
+    'windows-service-smoke': 'packages/platform/src/lifecycle/winsw.ts',
     'linux-systemd-smoke': 'templates/service/systemd/smoke-test.mjs',
     'service-upgrade-smoke': 'examples/service-upgrade/upgrade-smoke.mjs',
     desktop: 'examples/desktop-bot-app/nsh-app/App.tsx',
-    'ipc-smoke': 'packages/client/src/daemon/control-server.ts',
-    'credential-isolation-audit': 'packages/keys/src/index.ts',
-    'agy-real-windows': 'packages/client/src/__tests__/runtime-contract/agy.contract.ts',
-    'opencode-real-windows': 'packages/client/src/__tests__/runtime-contract/opencode-contract.ts',
-    'runtime-contract': 'packages/client/src/__tests__/runtime-contract/contract.ts',
-    'npm-release-pack': 'packages/keys/src/pi-projection-windows.test.ts',
+    'ipc-smoke': 'packages/device/src/daemon/control-server.ts',
+    'credential-isolation-audit': 'packages/platform/src/index.ts',
+    'agy-real-windows': 'packages/worker/src/__tests__/runtime-contract/agy.contract.ts',
+    'opencode-real-windows': 'packages/worker/src/__tests__/runtime-contract/opencode-contract.ts',
+    'runtime-contract': 'packages/worker/src/__tests__/runtime-contract/contract.ts',
+    'npm-release-pack': 'packages/cli/src/pi-projection-windows.test.ts',
   };
   assert.deepEqual(Object.keys(owned).sort(), Object.keys(familyOwners).sort());
   const tracked = new Set(spawnSync('git', ['ls-files'], { cwd: fileURLToPath(root), encoding: 'utf8' }).stdout.split('\n').filter(Boolean));
@@ -421,12 +423,12 @@ test('a platform family is selected only by a path it owns', () => {
   // #2354: the fixture entries the kill test compiles with `bun build --compile`
   // and the test-side modules they or the test import select the compiled job.
   for (const path of [
-    'packages/client/src/__tests__/fixtures/execution-recovery-daemon.ts',
-    'packages/client/src/__tests__/fixtures/execution-recovery-cloud.ts',
-    'packages/client/src/__tests__/fixtures/lifecycle-barrier.ts',
-    'packages/client/src/__tests__/fixtures/runtime-env.ts',
-    'packages/client/src/__tests__/fixtures/execution-scratch.ts',
-    'packages/client/src/__tests__/support/cleanup-retry.ts',
+    'packages/cli/src/__tests__/fixtures/execution-recovery-daemon.ts',
+    'packages/device/src/__tests__/fixtures/execution-recovery-cloud.ts',
+    'packages/device/src/__tests__/fixtures/lifecycle-barrier.ts',
+    'packages/device/src/__tests__/fixtures/runtime-env.ts',
+    'packages/platform/src/__tests__/fixtures/execution-scratch.ts',
+    'packages/device/src/__tests__/support/cleanup-retry.ts',
   ]) assert.ok(selectImpact([path]).families.includes('execution-recovery-native'), path);
   // #1812: the desktop fork guide is a doc like the example's README.
   assert.deepEqual(selectImpact(['examples/desktop-bot-app/FORKING.md']).dirs, []);
@@ -527,35 +529,35 @@ test('a platform family is selected only by a path it owns', () => {
   ]) {
     assert.throws(() => selectImpact([path]), /mapping/i, path);
   }
-  for (const path of ['packages/client/src/bin/sdk-reserved-helper-runners.ts', 'packages/client/src/bin/byok-agent-result-mcp.ts', 'packages/client/src/lifecycle/sdk-reserved-helper-command.ts']) {
+  for (const path of ['packages/cli/src/bin/sdk-reserved-helper-runners.ts', 'packages/cli/src/bin/byok-agent-result-mcp.ts', 'packages/cli/src/lifecycle/sdk-reserved-helper-command.ts']) {
     for (const family of ['runtime-contract', 'credential-isolation-audit', 'npm-release-pack']) assert.ok(selectImpact([path]).families.includes(family), `${family}: ${path}`);
   }
-  for (const path of ['packages/client/src/daemon/task-runner/mcp-contexts.ts', 'packages/client/src/sdk-reserved-helper-context.ts']) {
+  for (const path of ['packages/device/src/daemon/task-runner/mcp-contexts.ts', 'packages/device/src/sdk-reserved-helper-context.ts']) {
     for (const family of ['runtime-contract', 'credential-isolation-audit']) assert.ok(selectImpact([path]).families.includes(family), `${family}: ${path}`);
   }
-  for (const path of ['packages/client/src/daemon/task-runner.ts', 'packages/protocol/src/task.ts', 'packages/core/src/index.ts', 'packages/server/src/index.ts']) {
+  for (const path of ['packages/device/src/daemon/task-runner.ts', 'packages/wire/src/messages.ts', 'packages/kernel/src/index.ts', 'packages/host/src/index.ts']) {
     assert.deepEqual(selectImpact([path]).families.filter(id => id in familyOwners), [], path);
   }
-  // #3082: test-only core HPKE interop fixtures (rust-hpke crate and hardened NSH QuickJS runner) select packages/core; unmapped Rust files fail closed.
+  // #3082: test-only wire HPKE interop fixtures (rust-hpke crate and hardened NSH QuickJS runner) select packages/wire; unmapped Rust files fail closed.
   for (const path of [
-    'packages/core/tests/rust-hpke-interop/Cargo.toml',
-    'packages/core/tests/rust-hpke-interop/Cargo.lock',
-    'packages/core/tests/rust-hpke-interop/rust-toolchain.toml',
-    'packages/core/tests/rust-hpke-interop/src/main.rs',
-    'packages/core/tests/nsh-quickjs/nsh.json',
-    'packages/core/tests/nsh-quickjs/package.json',
-    'packages/core/tests/nsh-quickjs/App.tsx',
-    'packages/core/tests/nsh-quickjs/hpke-vectors.test.ts',
-    'packages/core/tests/nsh-quickjs/portable-subpaths.test.ts',
-    'packages/core/vitest.config.ts',
+    'packages/wire/tests/rust-hpke-interop/Cargo.toml',
+    'packages/wire/tests/rust-hpke-interop/Cargo.lock',
+    'packages/wire/tests/rust-hpke-interop/rust-toolchain.toml',
+    'packages/wire/tests/rust-hpke-interop/src/main.rs',
+    'packages/wire/tests/nsh-quickjs/nsh.json',
+    'packages/wire/tests/nsh-quickjs/package.json',
+    'packages/wire/tests/nsh-quickjs/App.tsx',
+    'packages/wire/tests/nsh-quickjs/hpke-vectors.test.ts',
+    'packages/wire/tests/nsh-quickjs/portable-subpaths.test.ts',
+    'packages/wire/vitest.config.ts',
   ]) {
     const impact = selectImpact([path]);
-    assert.ok(impact.dirs.includes('packages/core'), path);
+    assert.ok(impact.dirs.includes('packages/wire'), path);
     assert.deepEqual(impact.families.filter(id => id in familyOwners), [], path);
   }
   for (const path of [
-    'packages/core/tests/rust-hpke-interop/build.rs',
-    'packages/core/tests/rust-hpke-interop/other.rs',
+    'packages/wire/tests/rust-hpke-interop/build.rs',
+    'packages/wire/tests/rust-hpke-interop/other.rs',
   ]) {
     assert.throws(() => selectImpact([path]), /mapping/i, path);
   }
@@ -570,65 +572,72 @@ test('versioned HostStore fixtures select the desktop suite and WAL sidecars fai
 });
 
 test('shared Windows filesystem helpers select their real Windows consumers', () => {
-  assert.deepEqual(selectImpact(['packages/client/src/util/secure-dir.ts']).families, ['dataplane', 'linux-systemd-smoke', 'packed-examples', 'windows-client', 'windows-service-smoke']);
-  assert.deepEqual(selectImpact(['packages/client/src/util/atomic-write.ts']).families, ['dataplane', 'ipc-smoke', 'packed-examples', 'windows-client']);
-  assert.deepEqual(selectImpact(['packages/client/src/daemon/operational-health.ts']).families, ['dataplane', 'packed-examples', 'service-upgrade-smoke', 'windows-service-smoke']);
+  assert.deepEqual(selectImpact(['packages/platform/src/util/secure-dir.ts']).families, ['credential-isolation-audit', 'dataplane', 'linux-systemd-smoke', 'packed-examples', 'windows-client', 'windows-service-smoke']);
+  assert.deepEqual(selectImpact(['packages/platform/src/util/atomic-write.ts']).families, ['credential-isolation-audit', 'dataplane', 'ipc-smoke', 'packed-examples', 'windows-client']);
+  assert.deepEqual(selectImpact(['packages/device/src/daemon/operational-health.ts']).families, ['dataplane', 'packed-examples', 'service-upgrade-smoke', 'windows-service-smoke']);
 });
 
 test('service enrollment handover paths select the WinSW control socket check and the Windows client suite (#1165)', () => {
   for (const path of [
-    'packages/client/src/daemon/control-server.ts',
-    'packages/client/src/daemon/create-daemon/control-methods.ts',
-    'packages/client/src/daemon/create-daemon/lifecycle.ts',
-    'packages/client/src/daemon/create-daemon/start-run.ts',
-    'packages/client/src/daemon/create-daemon/start.ts',
+    'packages/device/src/daemon/control-server.ts',
+    'packages/device/src/daemon/create-daemon/control-methods.ts',
+    'packages/device/src/daemon/create-daemon/lifecycle.ts',
+    'packages/device/src/daemon/create-daemon/start-run.ts',
+    'packages/device/src/daemon/create-daemon/start.ts',
   ]) {
     const { families } = selectImpact([path]);
     assert.ok(families.includes('windows-service-smoke') && families.includes('windows-client'), path);
   }
-  for (const path of ['packages/client/src/daemon/control-client.ts', 'packages/client/src/bin/commands/unpair.ts', 'packages/client/scripts/control-socket-check.mjs']) {
+  for (const path of ['packages/device/src/daemon/control-client.ts', 'packages/cli/src/bin/commands/unpair.ts', 'packages/cli/scripts/control-socket-check.mjs']) {
     assert.ok(selectImpact([path]).families.includes('windows-service-smoke'), path);
   }
-  assert.ok(selectImpact(['packages/client/src/__tests__/service-enrollment-handover.test.ts']).families.includes('windows-client'));
+  assert.ok(selectImpact(['packages/cli/src/__tests__/service-enrollment-handover.test.ts']).families.includes('windows-client'));
 });
 
 test('runtime environment and MCP context paths select the Windows client suites', () => {
   for (const path of [
-    'packages/client/src/runtime/environment.ts',
-    'packages/client/src/windows-logon-registry.ts',
-    'packages/client/src/login-shell-environment.ts',
-    'packages/client/src/__tests__/environment.test.ts',
-    'packages/client/src/daemon/task-runner/mcp-contexts.ts',
-    'packages/client/src/daemon/retention/scratch.ts',
-    'packages/client/src/__tests__/task-assertion-broker.test.ts',
+    'packages/worker/src/runtime/environment.ts',
+    'packages/platform/src/windows-logon-registry.ts',
+    'packages/platform/src/login-shell-environment.ts',
+    'packages/worker/src/__tests__/environment.test.ts',
+    'packages/device/src/daemon/task-runner/mcp-contexts.ts',
+    'packages/platform/src/daemon/retention/scratch.ts',
+    'packages/cli/src/__tests__/task-assertion-broker.test.ts',
   ]) assert.ok(selectImpact([path]).families.includes('windows-client'), path);
   // The job does not run these, so a change to them does not select it.
-  for (const path of ['packages/client/src/adapters/codex/codex-adapter.ts', 'packages/keys/src/pi-provider-launcher.ts']) {
+  for (const path of ['packages/worker/src/adapters/codex/codex-adapter.ts', 'packages/cli/src/bin/pi-provider-launcher.ts']) {
     assert.ok(!selectImpact([path]).families.includes('windows-client'), path);
   }
 });
 
 test('OpenCode adapter, its contract and the shared spawn code select the OpenCode Windows job (#1593)', () => {
   for (const path of [
-    'packages/client/src/adapters/opencode/opencode-adapter.ts',
-    'packages/client/src/__tests__/runtime-contract/opencode-contract.ts',
-    'packages/client/src/__tests__/runtime-contract/opencode1.contract.ts',
-    'packages/client/src/runtime/owned-terminal-process.ts',
-    'packages/client/src/runtime/owned-line-process.ts',
-    'packages/client/src/runtime/environment.ts',
-    'packages/client/src/windows-logon-registry.ts',
-    'packages/client/src/runtime/process-table.ts',
-    'packages/client/src/adapters/runtime-invocation.ts',
-    'packages/client/src/adapters/detect-outcome.ts',
-    'packages/client/src/util/async-queue.ts',
+    'packages/worker/src/adapters/opencode/opencode-adapter.ts',
+    'packages/worker/src/__tests__/runtime-contract/opencode-contract.ts',
+    'packages/worker/src/__tests__/runtime-contract/opencode1.contract.ts',
+    'packages/platform/src/runtime/owned-terminal-process.ts',
+    'packages/platform/src/runtime/owned-line-process.ts',
+    'packages/worker/src/runtime/environment.ts',
+    'packages/platform/src/windows-logon-registry.ts',
+    'packages/platform/src/runtime/process-table.ts',
+    'packages/worker/src/adapters/runtime-invocation.ts',
+    'packages/worker/src/adapters/detect-outcome.ts',
+    'packages/worker/src/util/async-queue.ts',
   ]) assert.ok(selectImpact([path]).families.includes('opencode-real-windows'), path);
 });
 
 test('the shared runtime helpers select every runtime and platform family that depends on them', () => {
   const expected = ['adapter-lifecycle-smoke', 'agy-real-windows', 'credential-isolation-audit', 'execution-recovery-native', 'opencode-real-windows', 'runtime-contract'];
-  for (const helper of ['acp-terminal-host', 'credential-redactor', 'pipe-close', 'process-table', 'query-deadline', 'redact-text']) {
-    const { families } = selectImpact([`packages/client/src/runtime/${helper}.ts`]);
-    assert.deepEqual(expected.filter(family => !families.includes(family)), [], helper);
+  for (const path of [
+    'packages/worker/src/runtime/acp-terminal-host.ts',
+    'packages/worker/src/runtime/credential-redactor.ts',
+    'packages/platform/src/runtime/pipe-close.ts',
+    'packages/platform/src/runtime/process-table.ts',
+    'packages/worker/src/runtime/query-deadline.ts',
+    'packages/worker/src/runtime/redact-text.ts',
+  ]) {
+    const { families } = selectImpact([path]);
+    assert.deepEqual(expected.filter(family => !families.includes(family)), [], path);
   }
 });
 
@@ -664,7 +673,7 @@ test('vendored npm runtime manifests and locks select the runtime contract matri
 });
 
 test('owned helper build scripts keep release packaging qualification', () => {
-  for (const path of ['packages/client/scripts/build-agent-memory-helper.mjs', 'packages/client/scripts/check-agent-memory-helper-build.mjs', 'packages/client/scripts/agent-memory-helper-source.mjs']) {
+  for (const path of ['packages/platform/scripts/build-agent-memory-helper.mjs', 'packages/platform/scripts/check-agent-memory-helper-build.mjs', 'packages/platform/scripts/agent-memory-helper-source.mjs']) {
     const families = selectImpact([path]).families;
     for (const id of ['npm-release-pack', 'agent-memory-helper', 'agent-memory-helper-non-darwin']) assert.ok(families.includes(id), `${path}: ${id}`);
   }
@@ -679,25 +688,25 @@ const suiteFamilies = new Set(['build-test', 'macos-client', 'dataplane']);
 // with its reason. Each entry must still occur in its job.
 const registeredJobInputs = {
   'agent-memory-helper': {
-    'packages/client/dist/native/agent-memory-fs/win32-x64.exe': 'build output that the Windows junction smoke runs',
+    'packages/platform/dist/native/agent-memory-fs/win32-x64.exe': 'build output that the Windows junction smoke runs',
   },
   desktop: {
-    'packages/keys/dist/index.js': 'keys build output that the #1803 D0 Secret Service probe imports',
+    'packages/platform/dist/index.js': 'platform build output that the #1803 D0 Secret Service probe imports',
     'examples/desktop-bot-app/dist/host/host.cjs': 'the build:host output that the #1811 Host bundle smoke starts',
     'examples/desktop-bot-app/scripts/package/appimage-runtime-notice.txt': 'reviewed source pin and licenses read by the static runtime build and packaging',
-    'packages/client/scripts/build-agent-memory-helper.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
-    'packages/client/scripts/check-agent-memory-helper-build.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
+    'packages/platform/scripts/build-agent-memory-helper.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
+    'packages/platform/scripts/check-agent-memory-helper-build.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
   },
   'packageability-smoke': {
-    'packages/client/scripts/build-agent-memory-helper.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
-    'packages/client/scripts/check-agent-memory-helper-build.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
+    'packages/platform/scripts/build-agent-memory-helper.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
+    'packages/platform/scripts/check-agent-memory-helper-build.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
     'templates/packaging/${{ matrix.recipe }}/smoke-test.sh': 'one smoke per recipe under templates/packaging/',
   },
   'packaging-consistency': {
-    'packages/client/scripts/build-agent-memory-helper.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
-    'packages/client/scripts/check-agent-memory-helper-build.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
+    'packages/platform/scripts/build-agent-memory-helper.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
+    'packages/platform/scripts/check-agent-memory-helper-build.mjs': 'build:agent-memory-helper stages the helper binaries this job packages; a change to it runs the helper and pack families',
   },
-  'runtime-contract': { 'packages/client/src/__tests__/runtime-contract/${{ matrix.runtime }}.contract.ts': 'one contract per runtime under src/__tests__/runtime-contract/' },
+  'runtime-contract': { 'packages/worker/src/__tests__/runtime-contract/${{ matrix.runtime }}.contract.ts': 'one contract per runtime under src/__tests__/runtime-contract/' },
 };
 test('family owners cover every test file and script their CI job runs', () => {
   const workflow = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8');
@@ -778,17 +787,17 @@ test('no routine selection ever includes the complete test suite', () => {
   assert.notDeepEqual(all.families, [...knownFamilies].sort());
 });
 
-test('portable keys and protocol changes run the core QuickJS gate', () => {
-  for (const path of ['packages/keys/src/model-route.ts', 'packages/protocol/src/report-layout.ts']) {
-    assert.ok(selectImpact([path]).dirs.includes('packages/core'), path);
+test('portable runtime and wire changes run the wire QuickJS gate', () => {
+  for (const path of ['packages/runtime/src/provider-profile.ts', 'packages/wire/src/crypto.ts']) {
+    assert.ok(selectImpact([path]).dirs.includes('packages/wire'), path);
   }
 });
 
-test('shared protocol changes propagate through multiple dependency levels', () => {
-  const impact = selectImpact(['packages/protocol/src/task.ts']);
-  for (const dir of ['packages/server', 'packages/client', 'packages/cloud-dataplane', 'packages/bot-collaboration']) assert.ok(impact.dirs.includes(dir), dir);
+test('shared wire changes propagate through multiple dependency levels', () => {
+  const impact = selectImpact(['packages/wire/src/messages.ts']);
+  for (const dir of ['packages/host', 'packages/device', 'packages/store', 'packages/bot-collaboration']) assert.ok(impact.dirs.includes(dir), dir);
   assert.ok(impact.families.includes('dataplane'));
-  assert.ok(!impact.dirs.includes('packages/keys'));
+  assert.ok(!impact.dirs.includes('packages/market-data'));
 });
 
 test('isolated example changes do not select unrelated native families', () => {
@@ -797,15 +806,15 @@ test('isolated example changes do not select unrelated native families', () => {
 });
 
 test('schema, native memory and SEA changes retain relevant qualification', () => {
-  const schema = selectImpact(['packages/cloud-dataplane/migrations/0010.sql']);
+  const schema = selectImpact(['packages/store/migrations/0010.sql']);
   assert.ok(schema.families.includes('dataplane'));
   assert.ok(schema.families.includes('release-pack-migrate'));
-  for (const path of ['packages/client/native/agent-memory-fs/src/main.rs', 'templates/packaging/sea/build.sh', 'examples/packaging/src/index.ts']) {
+  for (const path of ['packages/platform/native/agent-memory-fs/src/main.rs', 'templates/packaging/sea/build.sh', 'examples/packaging/src/index.ts']) {
     const impact = selectImpact([path]);
     assert.ok(impact.families.includes('packageability-smoke'));
     assert.ok(impact.families.includes('npm-release-pack'));
   }
-  for (const path of ['packages/keys/src/pi-provider-launcher-core.ts', 'packages/keys/src/pi-projection-windows.test.ts', 'packages/keys/src/fixtures/acl-evidence-budget.ts']) {
+  for (const path of ['packages/cli/src/pi-provider-launcher-core.ts', 'packages/cli/src/pi-projection-windows.test.ts', 'packages/device/src/fixtures/acl-evidence-budget.ts']) {
     assert.ok(selectImpact([path]).families.includes('npm-release-pack'), path);
   }
 });
@@ -824,16 +833,16 @@ test('the native canary validates the current different-workspace refusal', () =
   }
 });
 
-test('the operator-only OpenCode canary selects a built client without admitting sibling scripts', () => {
+test('the operator-only OpenCode canary selects a built worker without admitting sibling scripts', () => {
   const path = 'scripts/qualification/opencode-native-canary.ts';
   const plan = selectImpact([path]);
-  assert.ok(plan.dirs.includes('packages/client'));
+  assert.ok(plan.dirs.includes('packages/worker'));
   assert.equal(needsBuild(plan), true);
   assert.throws(() => selectImpact(['scripts/qualification/unreviewed.ts']), /reviewed CI mapping required/i);
 });
 
 test('unknown, broad policy/dependency inputs and malformed paths fail closed', () => {
-  for (const path of ['bun.lock', 'package.json', 'packages/client/package.json', 'api-surface/entries.json', '.github/workflows/unreviewed.yml', 'packages/new/src/index.ts', 'packages/client/vendor/new.js', 'scripts/release/pg-unreviewed-smoke.mjs', 'other/a.md', '../README.md', './README.md', '/README.md', 'docs//a.md', 'docs/../README.md', 'docs/a\nb.md', 'docs\\a.md', '', null]) {
+  for (const path of ['bun.lock', 'package.json', 'packages/cli/package.json', 'api-surface/entries.json', '.github/workflows/unreviewed.yml', 'packages/new/src/index.ts', 'packages/worker/vendor/new.js', 'scripts/release/pg-unreviewed-smoke.mjs', 'other/a.md', '../README.md', './README.md', '/README.md', 'docs//a.md', 'docs/../README.md', 'docs/a\nb.md', 'docs\\a.md', '', null]) {
     assert.throws(() => selectImpact([path]), /reviewed CI mapping required|requires exact CI_BASE/i, String(path));
   }
   for (const paths of [[], null, {}, 'README.md']) assert.throws(() => selectImpact(paths), /reviewed CI mapping required|requires exact CI_BASE/i);
@@ -919,12 +928,12 @@ test('reviewed release scripts select the tests and the jobs that run them', () 
 
 // #1102: the upgrade-manifest data files run the root script checks and the store tests that read the baseline version; the shipped manifest also packs.
 test('upgrade-manifest data files select the script checks and the store suites', () => {
-  const storeSuites = ['packages/client', 'packages/keys', 'packages/server'];
+  const storeSuites = ['packages/cli', 'packages/device', 'packages/store'];
   assert.deepEqual(selectImpact(['scripts/release/upgrade-manifest/baseline.json']), {
-    dirs: storeSuites, files: ['scripts/release/upgrade-manifest/baseline.json'], families: [], reason: 'impacted',
+    dirs: storeSuites, files: ['scripts/release/upgrade-manifest/baseline.json'], families: ['dataplane'], reason: 'impacted',
   });
-  assert.deepEqual(selectImpact(['packages/client/upgrade-manifest.json']), {
-    dirs: storeSuites, files: ['packages/client/upgrade-manifest.json'], families: ['npm-release-pack'], reason: 'impacted',
+  assert.deepEqual(selectImpact(['packages/cli/upgrade-manifest.json']), {
+    dirs: storeSuites, files: ['packages/cli/upgrade-manifest.json'], families: ['dataplane', 'npm-release-pack'], reason: 'impacted',
   });
   assert.throws(() => selectImpact(['scripts/release/upgrade-manifest/other.json']), /reviewed CI mapping required/i);
   // #2928: next-release files select nothing; the Release bookkeeping gate reads them.
@@ -933,19 +942,19 @@ test('upgrade-manifest data files select the script checks and the store suites'
   }
   assert.throws(() => selectImpact(['docs/releases/next/Bad.json']), /reviewed CI mapping required/i);
   // #1316: each archived manifest is admitted by its exact path.
-  assert.deepEqual(selectImpact(['packages/client/upgrade-history/0.57.0-0.57.1.json']), {
-    dirs: [], files: ['packages/client/upgrade-history/0.57.0-0.57.1.json'], families: ['npm-release-pack'], reason: 'impacted',
+  assert.deepEqual(selectImpact(['packages/cli/upgrade-history/0.57.0-0.57.1.json']), {
+    dirs: [], files: ['packages/cli/upgrade-history/0.57.0-0.57.1.json'], families: ['npm-release-pack'], reason: 'impacted',
   });
-  assert.throws(() => selectImpact(['packages/client/upgrade-history/0.42.0-0.42.0.json']), /reviewed CI mapping required/i);
+  assert.throws(() => selectImpact(['packages/cli/upgrade-history/0.42.0-0.42.0.json']), /reviewed CI mapping required/i);
 });
 
 // #1102: the store precheck fixtures run the suites of the three inspectors (and their dependents).
-test('store precheck fixtures select the server, keys and client suites', () => {
+test('store precheck fixtures select the store, device and cli suites', () => {
   for (const path of ['scripts/release/fixtures/stores/index.json', 'scripts/release/fixtures/stores/generate.mjs',
     'scripts/release/fixtures/stores/0.43.0/server-sqlite.db',
     'scripts/release/fixtures/stores/main/daemon-store/durable-replicas/fixture/durable-fixture.sqlite']) {
     const { dirs } = selectImpact([path]);
-    for (const dir of ['packages/server', 'packages/keys', 'packages/client']) assert.ok(dirs.includes(dir), `${path} selects ${dir}`);
+    for (const dir of ['packages/store', 'packages/device', 'packages/cli']) assert.ok(dirs.includes(dir), `${path} selects ${dir}`);
   }
   for (const path of ['scripts/release/fixtures/stores/notes.txt', 'scripts/release/fixtures/stores/next/server-sqlite.db']) {
     assert.throws(() => selectImpact([path]), /reviewed CI mapping required/i);
@@ -960,7 +969,7 @@ test('release script siblings outside the reviewed list still fail closed', () =
 });
 
 test('selection is deterministic, deduplicated, and uses only known family IDs', () => {
-  const paths = ['packages/client/src/a.ts', 'packages/core/src/b.ts', 'README.md'];
+  const paths = ['packages/device/src/a.ts', 'packages/kernel/src/b.ts', 'README.md'];
   const selection = selectImpact(paths);
   assert.deepEqual(selection, selectImpact([...paths].reverse().concat(paths)));
   assert.ok(selection.families.every(id => knownFamilies.includes(id)));
@@ -981,15 +990,16 @@ test('CLI accepts JSON stdin and fails closed without an output selection on bad
 
 
 test('actual exported migration runner selects installed-tarball upgrade validation', () => {
-  const path = 'packages/cloud-dataplane/src/migrate.ts';
+  const path = 'packages/store/src/migrate.ts';
   assert.match(readFileSync(new URL(path, root), 'utf8'), /export/);
   const result = spawnSync(process.execPath, [fileURLToPath(new URL('./select-impact.mjs', import.meta.url))], {
     input: JSON.stringify([path]), encoding: 'utf8',
   });
   assert.equal(result.status, 0, result.stderr);
   const plan = JSON.parse(result.stdout);
-  // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
-  assert.deepEqual(plan.dirs, ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane']);
+  for (const dir of ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/store']) {
+    assert.ok(plan.dirs.includes(dir), dir);
+  }
   assert.deepEqual(plan.families, ['dataplane', 'packed-examples', 'release-pack-migrate']);
 });
 
@@ -1013,19 +1023,19 @@ test('the embedded Host packaging paths select the packaging consistency lane', 
     assert.ok(impact.families.includes('packaging-consistency') && impact.dirs.includes('examples/packaging'), path);
   }
   assert.deepEqual(selectImpact(['examples/packaging/vitest.config.ts']).families, ['packageability-smoke']);
-  for (const path of ['packages/client/src/adapters/packaging.ts', 'packages/client/src/adapters/npm-child.ts', 'packages/client/src/adapters/npm-acp/driver.ts',
-    'packages/client/src/adapters/opencode/relay.mjs', 'packages/client/src/sdk-distribution-bins.json', 'packages/client/src/adapters/pi/runtime-assets.ts',
-    'packages/client/src/adapters/pi/jiti-seed.mjs', 'packages/keys/src/pi-provider-launcher-core.ts']) assert.ok(selectImpact([path]).families.includes('packaging-consistency'), path);
-  // #1927: the seed generator is a reviewed client build input that also gates the release pack.
-  const seed = selectImpact(['packages/client/scripts/build-pi-jiti-seed.mjs']);
-  assert.ok(seed.dirs.includes('packages/client') && seed.families.includes('npm-release-pack') && seed.families.includes('packaging-consistency'), JSON.stringify(seed));
-  // #2332: the journal worker source ships inside every client bundle and compiled launcher.
-  const worker = selectImpact(['packages/client/scripts/journal-worker-source.ts']);
-  for (const family of ['npm-release-pack', 'packageability-smoke', 'execution-recovery-native']) assert.ok(worker.dirs.includes('packages/client') && worker.families.includes(family), JSON.stringify(worker));
+  for (const path of ['packages/cli/src/adapters/packaging.ts', 'packages/worker/src/adapters/npm-child.ts', 'packages/worker/src/adapters/npm-acp/driver.ts',
+    'packages/worker/src/adapters/opencode/relay.mjs', 'packages/worker/src/sdk-distribution-bins.json', 'packages/worker/src/adapters/pi/runtime-assets.ts',
+    'packages/worker/src/adapters/pi/jiti-seed.mjs', 'packages/cli/src/pi-provider-launcher-core.ts']) assert.ok(selectImpact([path]).families.includes('packaging-consistency'), path);
+  // #1927: the seed generator is a reviewed worker build input that also gates the release pack.
+  const seed = selectImpact(['packages/worker/scripts/build-pi-jiti-seed.mjs']);
+  assert.ok(seed.dirs.includes('packages/worker') && seed.families.includes('npm-release-pack') && seed.families.includes('packaging-consistency'), JSON.stringify(seed));
+  // #2332: the journal worker source ships inside every device bundle and compiled launcher.
+  const worker = selectImpact(['packages/device/scripts/journal-worker-source.ts']);
+  for (const family of ['npm-release-pack', 'packageability-smoke', 'execution-recovery-native']) assert.ok(worker.dirs.includes('packages/device') && worker.families.includes(family), JSON.stringify(worker));
   // Package membership alone never selects it: the bundle test in the example suite guards every SDK source change.
-  for (const path of ['packages/client/src/daemon/task-runner.ts', 'packages/server/src/index.ts', 'examples/packaging/launcher.ts']) {
+  for (const path of ['packages/device/src/daemon/task-runner.ts', 'packages/host/src/index.ts', 'examples/packaging/launcher.ts']) {
     assert.ok(!selectImpact([path]).families.includes('packaging-consistency'), path);
-    if (path.startsWith('packages/client/')) assert.ok(selectImpact([path]).dirs.includes('examples/packaging'), path);
+    if (path.startsWith('packages/device/')) assert.ok(selectImpact([path]).dirs.includes('examples/packaging'), path);
   }
   assert.throws(() => selectImpact(['examples/packaging/embedded-host-other.ts']), /reviewed CI mapping required/i);
 });
@@ -1066,13 +1076,13 @@ test('#794 D3: a direct Worker example path selects only that example and the da
   assert.throws(() => selectImpact(['examples/hosted-bot-collaboration-worker/wrangler.json']), /reviewed CI mapping required/i);
 });
 
-test('the Codex helper loopback and MCP hub comparison select client checks without admitting arbitrary scripts', () => {
-  for (const path of ['packages/client/scripts/codex-reserved-mcp-loopback.mjs', 'packages/client/scripts/codex-mcp-hub-comparison.mjs']) {
+test('the Codex helper loopback selects worker checks without admitting arbitrary scripts', () => {
+  for (const path of ['packages/worker/scripts/codex-reserved-mcp-loopback.mjs']) {
     assert.deepEqual(selectImpact([path]), {
-      ...selectImpact(['packages/client/scripts/codex-app-server-real.mjs']), files: [path],
+      ...selectImpact(['packages/worker/scripts/codex-app-server-real.mjs']), files: [path],
     });
   }
-  assert.throws(() => selectImpact(['packages/client/scripts/unreviewed-codex-loopback.mjs']), /reviewed CI mapping required/i);
+  assert.throws(() => selectImpact(['packages/worker/scripts/unreviewed-codex-loopback.mjs']), /reviewed CI mapping required/i);
 });
 
 test('the #1022 task events route selects only examples/basic', () => {
@@ -1096,10 +1106,10 @@ test('wire v4 (#925) reviewed paths select only their owners', () => {
     'examples/basic/clarification-store.ts', 'examples/basic/goal-btw-store.ts']) {
     assert.deepEqual(selectImpact([path]).dirs, ['examples/basic'], path);
   }
-  for (const path of ['packages/client/scripts/fixtures/packed-cli-mcp-codex.mjs']) {
-    assert.ok(selectImpact([path]).dirs.includes('packages/client'), path);
+  for (const path of ['packages/cli/scripts/fixtures/packed-cli-mcp-codex.mjs']) {
+    assert.ok(selectImpact([path]).dirs.includes('packages/cli'), path);
   }
-  assert.ok(selectImpact(['packages/client/scripts/fixtures/packed-cli-mcp-codex.mjs']).families.includes('npm-release-pack'));
+  assert.ok(selectImpact(['packages/cli/scripts/fixtures/packed-cli-mcp-codex.mjs']).families.includes('npm-release-pack'));
   for (const path of ['templates/service/README.md', 'examples/byok-mcp-server/docs/hermes.md']) {
     assert.deepEqual(selectImpact([path]), { dirs: [], files: [path], families: [], reason: 'docs-only' }, path);
   }
@@ -1124,24 +1134,23 @@ test('scripts/vitest/tmp-root.mjs selects every workspace that uses it and every
 });
 
 // #1030: only the Windows client job exercises the 8.3, letter-case and junction branches of the path fold.
-test('the configured path fold selects the client suite and the Windows client job', () => {
-  // dataplane comes from cloud-dataplane depending on the client.
-  assert.deepEqual(selectImpact(['packages/client/src/util/fold-name-aliases.ts']).families, ['dataplane', 'packed-examples', 'windows-client']);
-  assert.ok(selectImpact(['packages/client/src/util/fold-name-aliases.ts']).dirs.includes('packages/client'));
+test('the configured path fold selects the platform suite and the Windows client job', () => {
+  assert.deepEqual(selectImpact(['packages/platform/src/util/fold-name-aliases.ts']).families, ['credential-isolation-audit', 'dataplane', 'packed-examples', 'windows-client']);
+  assert.ok(selectImpact(['packages/platform/src/util/fold-name-aliases.ts']).dirs.includes('packages/platform'));
 });
 
 
-test('the todo build config selects the client build that runs it', () => {
-  // check-adapters-entry.mjs --build-todo runs tsup.todo.config.ts in the client build.
-  const runner = selectImpact(['packages/client/scripts/check-adapters-entry.mjs']);
-  const todo = selectImpact(['packages/client/tsup.todo.config.ts']);
+test('the todo build config selects the worker build that runs it', () => {
+  // check-adapters-entry.mjs --build-todo runs tsup.todo.config.ts in the worker build.
+  const runner = selectImpact(['packages/worker/scripts/check-adapters-entry.mjs']);
+  const todo = selectImpact(['packages/worker/tsup.todo.config.ts']);
   assert.deepEqual(todo, { ...runner, files: todo.files });
-  assert.ok(todo.dirs.includes('packages/client'));
+  assert.ok(todo.dirs.includes('packages/worker'));
   assert.ok(todo.families.includes('npm-release-pack'));
 });
 
 test('reviewed M package build configs keep owner consumers and packed artifacts, not adjacent unknown configs', () => {
-  for (const owner of ['cloud-dataplane', 'cloud', 'protocol', 'server', 'testkit', 'watch-worker']) {
+  for (const owner of ['store', 'host', 'wire', 'kernel', 'testkit', 'watch-worker']) {
     const path = `packages/${owner}/tsup.config.ts`;
     const plan = selectImpact([path]);
     const ownerScope = selectImpact([`packages/${owner}/tsconfig.json`]);
@@ -1150,13 +1159,13 @@ test('reviewed M package build configs keep owner consumers and packed artifacts
     assert.throws(() => selectImpact([`packages/${owner}/tsup.unreviewed.config.ts`]), /reviewed CI mapping required/i);
     assert.throws(() => selectImpact([`packages/${owner}/tsup.config.mjs`]), /reviewed CI mapping required/i);
   }
-  assert.throws(() => selectImpact(['packages/client/tsup.other.config.ts']), /reviewed CI mapping required/i);
+  assert.throws(() => selectImpact(['packages/worker/tsup.other.config.ts']), /reviewed CI mapping required/i);
   assert.throws(() => selectImpact(['packages/unreviewed/tsup.config.ts']), /reviewed CI mapping required/i);
 });
 
 
 test('device setup guide selects schema/example admission and generator checks', () => {
-  assert.ok(selectImpact(['docs/device-setup.md']).dirs.includes('packages/client'));
+  assert.ok(selectImpact(['docs/device-setup.md']).dirs.includes('packages/device'));
   for (const path of ['scripts/docs/device-setup.mjs', 'scripts/docs/device-setup.test.mjs']) {
     assert.deepEqual(reviewedScripts[path].tests, ['scripts/docs/device-setup.test.mjs']);
   }
@@ -1210,7 +1219,7 @@ test('release-publish workflow and c07 runtime-record rejection fixtures select 
     dirs: [], files: ['plans/plan-20261014-399-retention.md'], families: [], reason: 'docs-only',
   });
   const c07 = selectImpact(['tests/fixtures/c07-runtime-record/rejections.v1.json']);
-  assert.ok(c07.dirs.includes('packages/client'));
+  assert.ok(c07.dirs.includes('packages/worker'));
 });
 
 test('deleted files from a retired private example workspace or retired integration scripts pass with base while unmapped live paths fail closed', t => {

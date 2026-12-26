@@ -31,7 +31,7 @@ function workspaces(cwd) {
  */
 export function normalizeDependencyVersions(before, after, path, cwd) {
   let changed = false;
-  if (path === 'packages/client/package.json' && before.byok?.piRuntimePin !== after.byok?.piRuntimePin) {
+  if (path === 'packages/worker/package.json' && before.byok?.piRuntimePin !== after.byok?.piRuntimePin) {
     const name = '@earendil-works/pi-coding-agent';
     if (before.byok?.piRuntimePin !== before.dependencies?.[name]
       || after.byok?.piRuntimePin !== after.dependencies?.[name]) fail('Pi runtime metadata must match its dependency pin');
@@ -98,7 +98,7 @@ export function dependencyLockImpact(before, after, { cwd, admitted = [] }) {
     if (fields.some(field => !isDeepStrictEqual(before.workspaces[dir]?.[field] ?? {}, record[field] ?? {}))) roots.add(dir);
     const old = structuredClone(before.workspaces[dir]), next = structuredClone(record);
     // Match the removed MCP hub bin in both the lockfile and package manifest.
-    if (dir === 'packages/client' && old.bin?.['byok-mcp-hub'] === './dist/bin/byok-mcp-hub.js'
+    if (dir === 'packages/cli' && old.bin?.['byok-mcp-hub'] === './dist/bin/byok-mcp-hub.js'
       && !Object.hasOwn(next.bin ?? {}, 'byok-mcp-hub') && !Object.hasOwn(manifest.bin ?? {}, 'byok-mcp-hub')) {
       delete old.bin['byok-mcp-hub'];
       roots.add(dir);

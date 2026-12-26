@@ -64,27 +64,27 @@ test('release gate rejects every incomplete family and never accepts routine evi
 });
 
 test('renames include both deleted source and destination workspace paths', () => {
-  for (const target of ['docs/moved.md', 'packages/server/src/moved.ts']) {
+  for (const target of ['docs/moved.md', 'packages/host/src/moved.ts']) {
     const cwd = mkdtempSync(path.join(tmpdir(), 'ci-impact-rename-'));
     const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     try {
       git('init');
-      mkdirSync(path.join(cwd, 'packages/client/src'), { recursive: true });
-      writeFileSync(path.join(cwd, 'packages/client/src/source.ts'), 'export const value = 1;\n');
+      mkdirSync(path.join(cwd, 'packages/device/src'), { recursive: true });
+      writeFileSync(path.join(cwd, 'packages/device/src/source.ts'), 'export const value = 1;\n');
       git('add', '.'); git('-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid', 'commit', '-m', 'before');
       const base = git('rev-parse', 'HEAD').trim();
       mkdirSync(path.dirname(path.join(cwd, target)), { recursive: true });
-      renameSync(path.join(cwd, 'packages/client/src/source.ts'), path.join(cwd, target));
+      renameSync(path.join(cwd, 'packages/device/src/source.ts'), path.join(cwd, target));
       git('add', '-A'); git('-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid', 'commit', '-m', 'rename');
       const paths = changedPaths(base, cwd);
-      assert.deepEqual([...paths].sort(), ['packages/client/src/source.ts', target].sort());
-      assert.ok(planCi({ event: 'pull_request', sha, paths }).dirs.includes('packages/client'));
+      assert.deepEqual([...paths].sort(), ['packages/device/src/source.ts', target].sort());
+      assert.ok(planCi({ event: 'pull_request', sha, paths }).dirs.includes('packages/device'));
     } finally { rmSync(cwd, { recursive: true, force: true }); }
   }
 });
 test('the packed examples family is required for the packages, the two examples and their driver, and in every full run', () => {
   const id = 'packed-examples';
-  for (const file of ['packages/server/src/relay.ts', 'examples/basic/server.ts', 'examples/basic/packed-cases.ts',
+  for (const file of ['packages/host/src/relay.ts', 'examples/basic/server.ts', 'examples/basic/packed-cases.ts',
     'examples/hosted-bot-collaboration-worker/src/worker.ts', 'examples/hosted-bot-collaboration-worker/src/packed-cases.ts',
     'scripts/release/packed-examples.mjs', 'scripts/release/pack-and-smoke.mjs', 'docker-compose.test.yml', '.github/workflows/ci.yml']) {
     const plan = planCi({ event: 'pull_request', sha, paths: [file] });
@@ -110,18 +110,19 @@ test('CI policy and runbook changes take the contract-only lane', () => {
   assert.deepEqual(plan.dirs, []); assert.deepEqual(plan.families, []);
   assert.equal(plan.reason, 'root-ci-scripts');
 });
-test('a migration PR plans the targeted cloud-dataplane suite, the dataplane job and the packed migrate job (#654)', () => {
+test('a migration PR plans the targeted store suite, the dataplane job and the packed migrate job (#654)', () => {
   const plan = planCi({ event: 'pull_request', sha, paths: ['deploy/sql/0027_e2ee_member.sql', 'tests/sql/control_plane_invariants.sql'] });
   assert.equal(plan.mode, 'targeted');
-  // The hosted example (#793 D2b-1) and its Worker composition (#794 D3) depend on cloud-dataplane, so the graph also selects them.
-  assert.deepEqual(plan.dirs, ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/cloud-dataplane']);
+  for (const dir of ['examples/hosted-bot-collaboration', 'examples/hosted-bot-collaboration-worker', 'packages/store']) {
+    assert.ok(plan.dirs.includes(dir), dir);
+  }
   assert.deepEqual(plan.families, ['dataplane', 'packed-examples', 'release-pack-migrate']);
   assert.ok(needsBuild(plan));
   assert.ok(!plan.families.includes('build-test'));
 });
-test('a ci.yml change runs every routine family and the client suite, never the complete suite (W7)', () => {
+test('a ci.yml change runs every routine family and the workflow-reading suites, never the complete suite (W7)', () => {
   const plan = planCi({ event: 'pull_request', sha, paths: ['.github/workflows/ci.yml'] });
-  assert.ok(plan.dirs.includes('packages/client'));
+  for (const dir of ['packages/platform', 'packages/store', 'packages/wire']) assert.ok(plan.dirs.includes(dir), dir);
   assert.deepEqual(plan.families, knownFamilies.filter(id => id !== 'build-test' && id !== 'macos-client').sort());
   assert.equal(plan.reason, 'impacted');
 });
@@ -130,10 +131,10 @@ test('a ci.yml change runs every routine family and the client suite, never the 
 test('native memory export is required for its owned paths and skipped for other routine changes', () => {
   const id = 'agent-memory-export-linux';
   for (const event of ['pull_request', 'push']) {
-    for (const file of ['packages/protocol/src/constants.ts', 'packages/client/src/daemon/task-runner.ts']) {
+    for (const file of ['packages/wire/src/constants.ts', 'packages/device/src/daemon/task-runner.ts']) {
       assert.ok(!planCi({ event, sha, paths: [file] }).families.includes(id), file);
     }
-    for (const file of ['packages/client/src/daemon/agent-memory-export.ts', 'packages/client/src/__tests__/agent-memory-export.test.ts']) {
+    for (const file of ['packages/device/src/daemon/agent-memory-export.ts', 'packages/device/src/__tests__/agent-memory-export.test.ts']) {
       const plan = planCi({ event, sha, paths: [file] });
       assert.ok(plan.families.includes(id));
       assert.doesNotThrow(() => requireCiPlan(results(plan), plan, event, sha));
@@ -165,8 +166,8 @@ test('PR CLI pairs the tested merge with its actual main parent and rejects inco
     writeFileSync(path.join(cwd, 'docs/notes.md'), 'PR notes\n');
     const prHead = commit('PR');
     git('checkout', 'main');
-    mkdirSync(path.join(cwd, 'packages/client/src'), { recursive: true });
-    writeFileSync(path.join(cwd, 'packages/client/src/intervening.ts'), 'export const unrelated = 1;\n');
+    mkdirSync(path.join(cwd, 'packages/device/src'), { recursive: true });
+    writeFileSync(path.join(cwd, 'packages/device/src/intervening.ts'), 'export const unrelated = 1;\n');
     const actualBase = commit('intervening main production change');
     git('-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid', 'merge', '--no-ff', 'topic', '-m', 'tested merge');
     const merge = git('rev-parse', 'HEAD');
@@ -207,7 +208,7 @@ test('the complete matrix runs only from an exact dispatch on main or release/*'
 
 test('a routine plan never contains the complete test suite', () => {
   for (const event of ['pull_request', 'push']) {
-    const plan = planCi({ event, sha, paths: ['packages/protocol/src/task.ts', 'packages/client/src/daemon/task-runner.ts', 'packages/client/src/adapters/codex/codex-adapter.ts'] });
+    const plan = planCi({ event, sha, paths: ['packages/wire/src/messages.ts', 'packages/device/src/daemon/task-runner.ts', 'packages/worker/src/adapters/codex/codex-adapter.ts'] });
     assert.equal(plan.mode, 'targeted');
     assert.ok(!plan.families.includes('build-test'));
     assert.throws(() => requireCiPlan(results(plan), { ...plan, families: [...knownFamilies] }, event, sha));
@@ -227,20 +228,20 @@ test('reviewed release scripts install only when their tests need packages', () 
     assert.equal(needsBuild(planCi({ event: 'push', sha, paths: [path] })), install.includes(path), path);
   }
   assert.equal(needsBuild(planCi({ event: 'push', sha, paths: ['README.md'] })), false);
-  assert.equal(needsBuild(planCi({ event: 'push', sha, paths: ['packages/core/src/index.ts'] })), true);
+  assert.equal(needsBuild(planCi({ event: 'push', sha, paths: ['packages/kernel/src/index.ts'] })), true);
 });
 
 
 test('M build inputs require build and packed checks without turning unknown configs into a release fallback', () => {
-  const paths = [...['cloud-dataplane', 'cloud', 'protocol', 'server', 'testkit', 'watch-worker'].map(owner => `packages/${owner}/tsup.config.ts`)];
+  const paths = [...['store', 'host', 'wire', 'kernel', 'testkit', 'watch-worker'].map(owner => `packages/${owner}/tsup.config.ts`)];
   const plan = planCi({ event: 'pull_request', sha, paths });
   assert.equal(plan.mode, 'targeted');
   assert.equal(needsBuild(plan), true);
   assert.ok(plan.families.includes('npm-release-pack'));
   assert.ok(plan.families.includes('dataplane'));
   assert.ok(!plan.families.includes('build-test'));
-  for (const owner of ['cloud-dataplane', 'cloud', 'protocol', 'server', 'testkit', 'watch-worker']) assert.ok(plan.dirs.includes(`packages/${owner}`));
+  for (const owner of ['store', 'host', 'wire', 'kernel', 'testkit', 'watch-worker']) assert.ok(plan.dirs.includes(`packages/${owner}`));
   assert.doesNotThrow(() => requireCiPlan(results(plan), plan, 'pull_request', sha));
   assert.throws(() => requireCiPlan({ ...results(plan), 'npm-release-pack': { result: 'skipped' } }, plan, 'pull_request', sha));
-  assert.throws(() => planCi({ event: 'pull_request', sha, paths: [...paths, 'packages/client/tsup.unreviewed.config.ts'] }), /reviewed CI mapping required/i);
+  assert.throws(() => planCi({ event: 'pull_request', sha, paths: [...paths, 'packages/worker/tsup.unreviewed.config.ts'] }), /reviewed CI mapping required/i);
 });

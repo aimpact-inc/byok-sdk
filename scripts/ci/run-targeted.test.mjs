@@ -56,7 +56,7 @@ function runTargeted(plan, cwd = root, readerExit, failScript = '') {
 // selected examples/packaging without that family before #671 too. #1104: the
 // example's bundle test runs with it, so a new SDK import.meta site fails here.
 test('dependent-only changes run every selected workspace check without the packaging smoke', posixOnly, () => {
-  for (const changed of ['packages/client/src/daemon/task-runner.ts', 'packages/keys/src/index.ts']) {
+  for (const changed of ['packages/worker/src/adapters/pi/pi-adapter.ts', 'packages/device/src/daemon/task-runner.ts']) {
     const plan = planCi({ event: 'push', sha, base, paths: [changed] });
     assert.ok(plan.dirs.includes('examples/packaging'), changed);
     assert.ok(!plan.families.includes('packageability-smoke'), changed);
@@ -70,7 +70,7 @@ test('dependent-only changes run every selected workspace check without the pack
       'scripts/architecture/dependency-graph.test.mjs',
       // #1387: the CLI entry-guard scan reads every packages/*/src script.
       'scripts/ci/permanent-skips.test.mjs',
-      ...(changed.startsWith('packages/client/')
+      ...(changed.startsWith('packages/worker/')
         ? ['scripts/api-surface/check-oar-bridge.test.mjs']
         : ['scripts/release/check-upgrade-manifest.test.mjs']),
     ].sort(), changed);
@@ -85,7 +85,7 @@ test('dependent-only changes run every selected workspace check without the pack
 });
 
 test('workspace check failures are reported across all selected workspaces', posixOnly, () => {
-  const plan = planCi({ event: 'push', sha, base, paths: ['packages/client/src/daemon/task-runner.ts'] });
+  const plan = planCi({ event: 'push', sha, base, paths: ['packages/device/src/daemon/task-runner.ts'] });
   assert.ok(plan.dirs.length > 1);
   for (const script of ['typecheck', 'test']) {
     const { calls, status, stderr } = runTargeted(plan, root, 0, script);
@@ -96,7 +96,7 @@ test('workspace check failures are reported across all selected workspaces', pos
 });
 
 test('a selected reader failure stops workspace execution', posixOnly, () => {
-  const plan = planCi({ event: 'push', sha, base, paths: ['packages/keys/src/index.ts'] });
+  const plan = planCi({ event: 'push', sha, base, paths: ['packages/device/src/index.ts'] });
   const result = runTargeted(plan, root, 23);
   assert.equal(result.status, 23, result.stderr);
   assert.ok(result.readers.includes('scripts/release/check-upgrade-manifest.test.mjs'));
@@ -127,7 +127,7 @@ test('a reviewed release script path runs its mapped node tests', posixOnly, () 
   assert.deepEqual([plan.dirs, plan.families], [[], []]);
   const { status, stdout, stderr, calls } = runTargeted(plan);
   assert.equal(status, 0, [stdout, stderr].filter(Boolean).join('\n'));
-  assert.match(stdout, /a README keys version that differs from the release train fails/);
+  assert.match(stdout, /a README worker version that differs from the release train fails/);
   assert.match(stdout, /(?:ℹ|#) fail 0/);
   assert.deepEqual(calls, []);
 });
@@ -145,8 +145,8 @@ test('manifest-declared documentation checks run for generator, markdown and SDK
       'test:scripts': 'node --test scripts/docs/capability-matrix.test.mjs',
     } }));
     for (const input of ['docs/adapter-capabilities.md', 'scripts/docs/capability-matrix.mjs',
-      'scripts/docs/capability-matrix.test.mjs', 'packages/client/src/adapters/pi/pi-capabilities.ts',
-      'packages/client/src/adapters/claude/claude-version.ts']) {
+      'scripts/docs/capability-matrix.test.mjs', 'packages/worker/src/adapters/pi/pi-capabilities.ts',
+      'packages/worker/src/adapters/claude/claude-version.ts']) {
       const plan = planCi({ event: 'push', sha, base, paths: [input], cwd });
       for (const dir of plan.dirs) {
         mkdirSync(path.join(cwd, dir), { recursive: true });

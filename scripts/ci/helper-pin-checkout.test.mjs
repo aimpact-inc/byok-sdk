@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import test from 'node:test';
 
-const pin = 'packages/client/src/util/agent-memory-helper-release-pin.ts';
+const pin = 'packages/platform/src/util/agent-memory-helper-release-pin.ts';
 const attributes = readFileSync(new URL('../../.gitattributes', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 function fixture(t, attrs) {

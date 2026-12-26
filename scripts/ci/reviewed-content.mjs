@@ -9,7 +9,7 @@ import { admitDocumentationScripts } from './documentation-checks.mjs';
 // The published manifests. A contract test keeps this list equal to the
 // non-private packages/*/package.json files.
 export const publicManifests = Object.freeze([
-  'bot-collaboration', 'client', 'cloud', 'cloud-dataplane', 'core', 'keys', 'market-data', 'protocol', 'server', 'watch-worker',
+  'bot-collaboration', 'cli', 'device', 'host', 'kernel', 'market-data', 'platform', 'runtime', 'store', 'watch-worker', 'wire', 'worker',
 ].map(name => `packages/${name}/package.json`));
 
 const version = value => typeof value === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value);
@@ -123,26 +123,35 @@ const K8_PUBLISHED = Object.freeze({
 const K8_EXPORTS = Object.freeze({
   '.': { types: './dist/index.d.ts', import: './dist/index.js' },
   './host-kit': { types: './dist/host-kit.d.ts', import: './dist/host-kit.js' },
-  './personal-host': { types: './dist/personal-host.d.ts', import: './dist/personal-host.js' },
   './rules': { types: './dist/rules/index.d.ts', import: './dist/rules/index.js' },
   './testing': { types: './dist/testing.d.ts', import: './dist/testing.js' },
   './testing/host': { types: './dist/testing-host.d.ts', import: './dist/testing-host.js' },
+  './node': { types: './dist/node.d.ts', import: './dist/node.js' },
   './package.json': './package.json',
 });
-const K8_SCRIPTS = Object.freeze({ build: 'tsup && tsc -p tsconfig.build.json', typecheck: 'tsc --noEmit', test: 'vitest run', clean: 'rm -rf dist' });
-const K8_CORE = '@byok-sdk/core';
-const K8_RUNTIME = Object.freeze({ '@byok-sdk/client': 'workspace:*', [K8_CORE]: 'workspace:*', '@byok-sdk/protocol': 'workspace:*', '@byok-sdk/server': 'workspace:*' });
-// `./testing` imports these; a Host that installs only `.` or `./rules` does not need them.
-const K8_OPTIONAL_PEERS = Object.freeze(['@hono/node-server']);
-// ADR-059 D5/D12: the new public watch Worker template. A manifest that is new
-// in this change has no base to compare with, so its whole reviewed shape is
-// the check: the three built entries, the published files, @byok-sdk/core and
-// @byok-sdk/protocol as the runtime edges, and the Cloudflare dev tools at the
-// exact specs the base lock already resolves (wrangler as cloud-dataplane
-// declares it, and the miniflare that wrangler pins). One-time: once a release
-// that ships watch-worker is the comparison base, its manifest exists there,
-// every later change takes the generic comparison below, and this admission is
-// removed.
+const K8_SCRIPTS = Object.freeze({
+  build: 'rm -rf dist && tsup && tsc -p tsconfig.build.json',
+  dev: 'rm -rf dist && tsup --watch',
+  test: 'vitest run',
+  'test:watch': 'vitest',
+  typecheck: 'tsc --noEmit',
+  clean: 'rm -rf dist',
+});
+const K8_KERNEL = '@byok-sdk/kernel';
+const K8_RUNTIME = Object.freeze({
+  '@byok-sdk/host': 'workspace:*',
+  [K8_KERNEL]: 'workspace:*',
+  '@byok-sdk/store': 'workspace:*',
+  '@byok-sdk/wire': 'workspace:*',
+});
+// `./node`, `./testing`, and `./testing/host` import these; Workers / neutral hosts that install only `.` or `./rules` do not need them.
+const K8_OPTIONAL_PEERS = Object.freeze([
+  '@byok-sdk/device',
+  '@byok-sdk/platform',
+  '@byok-sdk/runtime',
+  '@byok-sdk/worker',
+  '@hono/node-server',
+]);
 const WATCH_WORKER = Object.freeze({ dir: 'packages/watch-worker', name: '@byok-sdk/watch-worker' });
 const WATCH_WORKER_SHAPE = Object.freeze({
   name: WATCH_WORKER.name, type: 'module', license: 'Apache-2.0',
@@ -151,8 +160,10 @@ const WATCH_WORKER_SHAPE = Object.freeze({
   main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',
   exports: {
     '.': { types: './dist/index.d.ts', import: './dist/index.js' },
+    './contract': { types: './dist/contract.d.ts', import: './dist/contract.js' },
     './inbox': { types: './dist/inbox.d.ts', import: './dist/inbox.js' },
     './custody': { types: './dist/custody.d.ts', import: './dist/custody.js' },
+    './host': { types: './dist/host.d.ts', import: './dist/host.js' },
     './package.json': './package.json',
   },
   files: ['dist', 'README.md', 'LICENSE'],
@@ -161,7 +172,7 @@ const WATCH_WORKER_SHAPE = Object.freeze({
     build: 'rm -rf dist && tsup && tsc -p tsconfig.build.json', dev: 'rm -rf dist && tsup --watch',
     test: 'vitest run', 'test:watch': 'vitest', typecheck: 'tsc --noEmit', clean: 'rm -rf dist',
   },
-  dependencies: { '@byok-sdk/core': 'workspace:*', '@byok-sdk/protocol': 'workspace:*' },
+  dependencies: { '@byok-sdk/store': 'workspace:*', '@byok-sdk/wire': 'workspace:*' },
   devDependencies: { miniflare: '5.20261104.0-beta', wrangler: '4.158.0' },
 });
 function verifyNewWatchWorkerManifest(manifest, workspaceGraph) {
@@ -184,7 +195,7 @@ function verifyNewMarketDataManifest(manifest, workspaceGraph) {
     main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',
     exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' }, './package.json': './package.json' },
     files: ['dist', 'README.md', 'LICENSE'], publishConfig: { access: 'public' },
-    scripts: { ...K8_SCRIPTS, dev: 'tsup --watch', 'test:watch': 'vitest', 'smoke:live': 'bun scripts/smoke-live.ts' },
+    scripts: { build: 'tsup && tsc -p tsconfig.build.json', typecheck: 'tsc --noEmit', test: 'vitest run', clean: 'rm -rf dist', dev: 'tsup --watch', 'test:watch': 'vitest', 'smoke:live': 'bun scripts/smoke-live.ts' },
     dependencies: {
       '@aimpact-inc/fin-ui-spec': '0.4.0',
       // ISC with zero runtime dependencies. Desktop packaging inventories the installed LICENSE.
@@ -366,13 +377,12 @@ function stableRegistryFloor(spec) {
  * first publication still uses the original base-declaration admission below.
  */
 function verifyK8DependencyUpdates(before, after) {
-  // #2420 promotes the existing workspace dependency for SQLite snapshot reads.
-  if (plain(before.dependencies) && !Object.hasOwn(before.dependencies, K8_CORE)
-    && before.devDependencies?.[K8_CORE] === K8_RUNTIME[K8_CORE]
-    && after.dependencies[K8_CORE] === K8_RUNTIME[K8_CORE]
-    && plain(after.devDependencies) && !Object.hasOwn(after.devDependencies, K8_CORE)) {
-    const { [K8_CORE]: core, ...devDependencies } = before.devDependencies;
-    before = { ...before, dependencies: { ...before.dependencies, [K8_CORE]: core }, devDependencies };
+  if (plain(before.dependencies) && !Object.hasOwn(before.dependencies, K8_KERNEL)
+    && before.devDependencies?.[K8_KERNEL] === K8_RUNTIME[K8_KERNEL]
+    && after.dependencies[K8_KERNEL] === K8_RUNTIME[K8_KERNEL]
+    && plain(after.devDependencies) && !Object.hasOwn(after.devDependencies, K8_KERNEL)) {
+    const { [K8_KERNEL]: kernel, ...devDependencies } = before.devDependencies;
+    before = { ...before, dependencies: { ...before.dependencies, [K8_KERNEL]: kernel }, devDependencies };
   }
   for (const field of [...DEPENDENCY_FIELDS, 'peerDependencies']) {
     const previousNames = Object.keys(before[field] ?? {}).filter(name => !(field === 'peerDependencies' && name === 'vitest' && !Object.hasOwn(after[field] ?? {}, name))).sort();
@@ -403,7 +413,7 @@ function verifyK8Manifest(manifest, { base, cwd, workspaceGraph, before }) {
     || !isDeepStrictEqual(manifest.exports, K8_EXPORTS) || !isDeepStrictEqual(manifest.scripts, K8_SCRIPTS)) {
     refuse('has an unreviewed shape');
   }
-  if (!isDeepStrictEqual(manifest.dependencies, K8_RUNTIME)) refuse('runtime dependencies must be exactly client, core, protocol and server');
+  if (!isDeepStrictEqual(manifest.dependencies, K8_RUNTIME)) refuse('runtime dependencies must be exactly host, kernel, store and wire');
   const peers = manifest.peerDependencies, meta = manifest.peerDependenciesMeta;
   if (!plain(peers) || !isDeepStrictEqual(Object.keys(peers).sort(), K8_OPTIONAL_PEERS)
     || !isDeepStrictEqual(meta, Object.fromEntries(K8_OPTIONAL_PEERS.map(name => [name, { optional: true }])))
@@ -412,7 +422,7 @@ function verifyK8Manifest(manifest, { base, cwd, workspaceGraph, before }) {
   }
   if (before?.name === K8.name && before.private !== true) verifyK8DependencyUpdates(before, manifest);
   else verifyDeclaredSpecs(manifest, ['devDependencies'], { base, cwd });
-  const edges = [...new Set(DEPENDENCY_FIELDS.flatMap(field => Object.keys(manifest[field] ?? {}).filter(name => name.startsWith('@byok-sdk/'))))].sort();
+  const edges = [...new Set([...DEPENDENCY_FIELDS, 'peerDependencies'].flatMap(field => Object.keys(manifest[field] ?? {}).filter(name => name.startsWith('@byok-sdk/'))))].sort();
   if (!isDeepStrictEqual(edges, [...(workspaceGraph?.[K8.dir]?.dependencies ?? [])].sort())) refuse('edges differ from the reviewed graph');
   return manifest;
 }
@@ -527,7 +537,7 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
   const qualify = [];
   const before = parse(beforeText), after = parse(afterText);
   if (path.startsWith('examples/') && (before.private !== true || after.private !== true)) throw new Error('Example workspaces must stay private');
-  if (path === 'packages/protocol/package.json') {
+  if (path === 'packages/wire/package.json') {
     // Keep the released decoder pins outside generic dependency version normalization.
     const oracle = 'byok-protocol-previous';
     const baseline = 'byok-protocol-v8-baseline';
@@ -541,7 +551,7 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       }
       afterDev[oracle] = beforeDev[oracle];
       afterDev[baseline] = beforeDev[baseline];
-      qualify.push('packages/protocol');
+      qualify.push('packages/wire');
     }
   }
   if (path !== 'bun.lock') qualify.push(...normalizeDependencyVersions(before, after, path, cwd));
@@ -640,16 +650,16 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       qualify.push(path.slice(0, -'/package.json'.length));
     }
     // Admit the exact MCP hub bin removal while the previous manifest is the comparison base.
-    if (path === 'packages/client/package.json'
+    if (path === 'packages/cli/package.json'
       && before.bin?.['byok-mcp-hub'] === './dist/bin/byok-mcp-hub.js'
       && !Object.hasOwn(after.bin ?? {}, 'byok-mcp-hub')) {
       delete before.bin['byok-mcp-hub'];
-      qualify.push('packages/client');
+      qualify.push('packages/cli');
     }
-    // Admit moving the bundled todo TS build inputs from client dependencies to devDependencies
+    // Admit moving the bundled todo TS build inputs from worker dependencies to devDependencies
     // while the previous manifest is the comparison base.
     const bundledTodoInputs = ['@juicesharp/rpiv-i18n', '@juicesharp/rpiv-config'];
-    if (path === 'packages/client/package.json'
+    if (path === 'packages/worker/package.json'
       && bundledTodoInputs.every(name => typeof before.dependencies?.[name] === 'string'
         && !Object.hasOwn(after.dependencies ?? {}, name)
         && !Object.hasOwn(before.devDependencies ?? {}, name)
@@ -660,88 +670,86 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       }
       if (after.dependencies === undefined && Object.keys(before.dependencies).length === 0) delete before.dependencies;
       if (before.devDependencies === undefined && Object.keys(after.devDependencies).length === 0) delete after.devDependencies;
-      qualify.push('packages/client');
+      qualify.push('packages/worker');
     }
-    // The first published OpenCode driver dependency qualifies the client and its consumers.
+    // The first published OpenCode driver dependency qualifies worker and its consumers.
     // Subsequent upgrades use the existing external dependency version rule.
-    if (path === 'packages/client/package.json' && before.dependencies
+    if (path === 'packages/worker/package.json' && before.dependencies
       && !Object.hasOwn(before.dependencies, '@botiverse/oar')
       && after.dependencies?.['@botiverse/oar'] === '0.155.4') {
       delete after.dependencies['@botiverse/oar'];
-      qualify.push('packages/client');
+      qualify.push('packages/worker');
     }
-    // #3166: admit adding @types/node to client dependencies so published .d.ts files resolve standalone.
-    if (path === 'packages/client/package.json'
+    // #3166: admit adding @types/node to worker dependencies so published .d.ts files resolve standalone.
+    if (path === 'packages/worker/package.json'
       && !Object.hasOwn(before.dependencies ?? {}, '@types/node')
       && after.dependencies?.['@types/node'] === '^24') {
       delete after.dependencies['@types/node'];
       if (before.dependencies === undefined && Object.keys(after.dependencies).length === 0) delete after.dependencies;
-      qualify.push('packages/client');
+      qualify.push('packages/worker');
     }
-    // #3524: admit adding the private conformance workspace to client devDependencies for device.json rules tests.
-    if (path === 'packages/client/package.json'
+    // #3524: admit adding the private conformance workspace to device devDependencies for device.json rules tests.
+    if (path === 'packages/device/package.json'
       && !Object.hasOwn(before.devDependencies ?? {}, '@byok-sdk/conformance')
       && after.devDependencies?.['@byok-sdk/conformance'] === 'workspace:*') {
       delete after.devDependencies['@byok-sdk/conformance'];
       if (before.devDependencies === undefined && Object.keys(after.devDependencies).length === 0) delete after.devDependencies;
-      qualify.push('packages/client');
+      qualify.push('packages/device');
     }
-    // Admit per-runtime client adapter subpaths until the release containing them becomes the comparison base.
-    const newClientAdapterEntries = {
-      './adapters/claude': { types: './dist/adapters/claude/claude-adapter.d.ts', import: './dist/adapters/claude/claude-adapter.js' },
-      './adapters/codex': { types: './dist/adapters/codex/codex-adapter.d.ts', import: './dist/adapters/codex/codex-adapter.js' },
-      './adapters/pi': { types: './dist/adapters/pi/pi-adapter.d.ts', import: './dist/adapters/pi/pi-adapter.js' },
-      './adapters/agy': { types: './dist/adapters/antigravity/agy-adapter.d.ts', import: './dist/adapters/antigravity/agy-adapter.js' },
-      './adapters/opencode': { types: './dist/adapters/opencode/opencode-adapter.d.ts', import: './dist/adapters/opencode/opencode-adapter.js' },
-      './adapters/dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
-      './adapters/grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
+    // Admit per-runtime worker adapter subpaths until the release containing them becomes the comparison base.
+    const newWorkerAdapterEntries = {
+      './claude': { types: './dist/adapters/claude/claude-adapter.d.ts', import: './dist/adapters/claude/claude-adapter.js' },
+      './codex': { types: './dist/adapters/codex/codex-adapter.d.ts', import: './dist/adapters/codex/codex-adapter.js' },
+      './pi': { types: './dist/adapters/pi/pi-adapter.d.ts', import: './dist/adapters/pi/pi-adapter.js' },
+      './agy': { types: './dist/adapters/antigravity/agy-adapter.d.ts', import: './dist/adapters/antigravity/agy-adapter.js' },
+      './opencode': { types: './dist/adapters/opencode/opencode-adapter.d.ts', import: './dist/adapters/opencode/opencode-adapter.js' },
+      './dsh': { types: './dist/adapters/dsh/dsh-adapter.d.ts', import: './dist/adapters/dsh/dsh-adapter.js' },
+      './grok': { types: './dist/adapters/grok/grok-adapter.d.ts', import: './dist/adapters/grok/grok-adapter.js' },
     };
-    if (path === 'packages/client/package.json') {
+    if (path === 'packages/worker/package.json') {
       let admitted = false;
-      // #3438: qualify the client when the base still exports the retired Cursor adapter.
-      const cursor = './adapters/cursor';
+      // #3438: qualify worker when the base still exports the retired Cursor adapter.
+      const cursor = './cursor';
       if (!Object.hasOwn(after.exports ?? {}, cursor) && isDeepStrictEqual(before.exports?.[cursor], {
         types: './dist/adapters/cursor/cursor-adapter.d.ts', import: './dist/adapters/cursor/cursor-adapter.js',
       })) {
         delete before.exports[cursor];
         admitted = true;
       }
-      for (const [key, entry] of Object.entries(newClientAdapterEntries)) {
+      for (const [key, entry] of Object.entries(newWorkerAdapterEntries)) {
         if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
           delete after.exports[key];
           admitted = true;
         }
       }
-      if (admitted) qualify.push('packages/client');
+      if (admitted) qualify.push('packages/worker');
     }
-    // #2286: core gains exactly its sqlite-node entry, from none or from part A's node-only shape. One-time: remove
-    // this admission in the release that ships #2286, once that release's core manifest is the base (as #2218 did).
+    // #2286: store gains exactly its sqlite-node entry, from none or from part A's node-only shape.
     const sqliteNode = { types: './dist/sqlite-node.d.ts', default: './dist/sqlite-node.js' };
     const partA = { types: './dist/sqlite-node.d.ts', node: { import: './dist/sqlite-node.js' } };
     const prior = before.exports?.['./sqlite-node'];
-    if (path === 'packages/core/package.json' && (prior === undefined || isDeepStrictEqual(prior, partA))
+    if (path === 'packages/store/package.json' && (prior === undefined || isDeepStrictEqual(prior, partA))
       && isDeepStrictEqual(after.exports?.['./sqlite-node'], sqliteNode)) {
       if (prior === undefined) delete after.exports['./sqlite-node']; else after.exports['./sqlite-node'] = prior;
     }
-    // Admit each exact core export only while the comparison base lacks it.
-    if (path === 'packages/core/package.json') {
+    // Admit each exact wire export only while the comparison base lacks it.
+    if (path === 'packages/wire/package.json') {
       const newEntries = {
-        './provider-model': { types: './dist/provider-model.d.ts', import: './dist/provider-model.js' },
         './crypto': { types: './dist/crypto.d.ts', import: './dist/crypto.js' },
         './direct-channel': { types: './dist/direct-channel/index.d.ts', import: './dist/direct-channel/index.js' },
       };
       for (const [key, entry] of Object.entries(newEntries)) {
         if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
           delete after.exports[key];
-          qualify.push('packages/core');
+          qualify.push('packages/wire');
         }
       }
     }
     if (path === 'packages/watch-worker/package.json') {
       let admitted = false;
-      if (!Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/core')
-        && after.dependencies?.['@byok-sdk/core'] === 'workspace:*') {
-        delete after.dependencies['@byok-sdk/core'];
+      if (!Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/store')
+        && after.dependencies?.['@byok-sdk/store'] === 'workspace:*') {
+        delete after.dependencies['@byok-sdk/store'];
         admitted = true;
       }
       // #3525: admit the watch plugin's neutral contract and Node Host entries until the base includes them.
@@ -757,48 +765,27 @@ export function verifyReviewedContent(path, { base, cwd = process.cwd(), workspa
       }
       if (admitted) qualify.push('packages/watch-worker');
     }
-    // #2704: admit exactly protocol's report-layout entry and its test-only fixtures entry, and
-    // #3525: admit removing protocol's retired ./watch entry (moved to @byok-sdk/watch-worker/contract),
-    // until the release containing the move becomes the base.
-    const newProtocolEntries = {
-      './extension-preview': { types: './dist/extension-preview.d.ts', import: './dist/extension-preview.js' },
-      './report-layout': { types: './dist/report-layout.d.ts', import: './dist/report-layout.js' },
-      './report-layout/testing': { types: './dist/report-layout-testing.d.ts', import: './dist/report-layout-testing.js' },
-    };
-    const retiredProtocolWatch = { types: './dist/watch.d.ts', import: './dist/watch.js' };
-    if (path === 'packages/protocol/package.json') {
+    // #3218: admit host's experimental Topology H SaaS Host test entry and extension-preview entry.
+    if (path === 'packages/host/package.json') {
       let admitted = false;
-      if (!Object.hasOwn(after.exports ?? {}, './watch')
-        && isDeepStrictEqual(before.exports?.['./watch'], retiredProtocolWatch)) {
-        delete before.exports['./watch'];
-        admitted = true;
-      }
-      for (const [key, entry] of Object.entries(newProtocolEntries)) {
+      const newHostEntries = {
+        './extension-preview': { types: './dist/extension-preview.d.ts', import: './dist/extension-preview.js' },
+        './experimental/saas-host': { types: './dist/experimental/saas-host.d.ts', import: './dist/experimental/saas-host.js' },
+      };
+      for (const [key, entry] of Object.entries(newHostEntries)) {
         if (!Object.hasOwn(before.exports ?? {}, key) && isDeepStrictEqual(after.exports?.[key], entry)) {
           delete after.exports[key];
           admitted = true;
         }
       }
-      if (admitted) qualify.push('packages/protocol');
-    }
-    // #3218: admit exactly cloud's experimental Topology H SaaS Host test entry
-    // until the release containing it becomes the comparison base.
-    const cloudExperimentalSaasHost = {
-      types: './dist/experimental/saas-host.d.ts',
-      import: './dist/experimental/saas-host.js',
-    };
-    if (path === 'packages/cloud/package.json'
-      && !Object.hasOwn(before.exports ?? {}, './experimental/saas-host')
-      && isDeepStrictEqual(after.exports?.['./experimental/saas-host'], cloudExperimentalSaasHost)) {
-      delete after.exports['./experimental/saas-host'];
-      qualify.push('packages/cloud');
+      if (admitted) qualify.push('packages/host');
     }
   }
-  // #3166: hosted-bot-collaboration imports the shared @byok-sdk/protocol/extension-preview entry directly.
+  // #3166: hosted-bot-collaboration imports the shared @byok-sdk/wire entry directly.
   if (path === `${HOSTED.dir}/package.json`
-    && !Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/protocol')
-    && after.dependencies?.['@byok-sdk/protocol'] === 'workspace:*') {
-    delete after.dependencies['@byok-sdk/protocol'];
+    && !Object.hasOwn(before.dependencies ?? {}, '@byok-sdk/wire')
+    && after.dependencies?.['@byok-sdk/wire'] === 'workspace:*') {
+    delete after.dependencies['@byok-sdk/wire'];
     qualify.push(HOSTED.dir);
   }
   // ADR-0079 D5: admit just the first addition of the private phone entry, never a redirect or extra entry.
@@ -841,9 +828,9 @@ export function changedApiOwners({ base, cwd = process.cwd() } = {}) {
     if (bin) {
       // The removed MCP hub bin's owner is the manifest that declared it on the base.
       if (key === 'bin:byok-mcp-hub' && !Object.hasOwn(after, key)) {
-        const manifest = JSON.parse(execFileSync('git', ['show', `${base}:packages/client/package.json`], { cwd, encoding: 'utf8' }));
+        const manifest = JSON.parse(execFileSync('git', ['show', `${base}:packages/cli/package.json`], { cwd, encoding: 'utf8' }));
         if (manifest.bin?.[bin[1]] === './dist/bin/byok-mcp-hub.js') {
-          owners.add('packages/client');
+          owners.add('packages/cli');
           continue;
         }
       }

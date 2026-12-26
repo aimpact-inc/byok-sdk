@@ -37,18 +37,18 @@ export const AGY_MINIMUM = Object.freeze({
   }),
 });
 
-/** Each runtime's minimum version, from the adapter's own constant or the client manifest. */
+/** Each runtime's minimum version, from the adapter's own constant or the worker manifest. */
 export async function minimumVersions(repoRoot = root) {
-  const adapters = join(repoRoot, 'packages/client/src/adapters');
+  const adapters = join(repoRoot, 'packages/worker/src/adapters');
   const load = async (file, name) => (await import(pathToFileURL(join(adapters, file)).href))[name];
   let manifest;
   try {
-    manifest = JSON.parse(readFileSync(join(repoRoot, 'packages/client/package.json'), 'utf8'));
+    manifest = JSON.parse(readFileSync(join(repoRoot, 'packages/worker/package.json'), 'utf8'));
   } catch (error) {
-    throw new Error(`packages/client/package.json is unreadable: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`packages/worker/package.json is unreadable: ${error instanceof Error ? error.message : String(error)}`);
   }
   const pin = manifest?.byok?.piRuntimePin;
-  if (typeof pin !== 'string') throw new Error('packages/client/package.json has no byok.piRuntimePin');
+  if (typeof pin !== 'string') throw new Error('packages/worker/package.json has no byok.piRuntimePin');
   return {
     pi: pin,
     claude: await load('claude/claude-version.ts', 'MINIMUM_CLAUDE_VERSION'),

@@ -10,7 +10,8 @@ import { needsBuild, planCi } from './plan-ci.mjs';
 import { resolveScriptChecks, scriptTestInputs } from './script-test-inputs.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const schema = 'packages/client/daemon-config.schema.json';
+const schema = 'packages/device/daemon-config.schema.json';
+const historicalSchema = 'packages/client/daemon-config.schema.json';
 const upgrade = 'scripts/release/check-upgrade-manifest.test.mjs';
 const preFix = 'e1ec36df6e6db3bfb14190e80428f5618b983a66';
 
@@ -22,7 +23,7 @@ test('artifact readers select generically, deduplicate, and carry their install 
   assert.deepEqual(resolveScriptChecks(['docs/another.md'], {}, custom), { tests: [], families: [], install: false });
   assert.ok(scriptChecksForPaths([schema]).tests.includes(upgrade));
   assert.ok(!scriptChecksForPaths(['docs/unrelated.md']).tests.includes(upgrade));
-  assert.ok(!scriptChecksForPaths(['packages/server/src/unrelated.ts']).tests.includes(upgrade));
+  assert.ok(!scriptChecksForPaths(['packages/host/src/unrelated.ts']).tests.includes(upgrade));
   assert.ok(scriptChecksForPaths(['README.md']).tests.includes('scripts/release/install-matrix.test.mjs'));
   assert.ok(needsBuild(planCi({ event: 'push', sha: 'a'.repeat(40), paths: ['scripts/api-surface/check-oar-bridge.test.mjs'] })));
   assert.throws(() => selectImpact(['scripts/release/unreviewed.mjs']), /unmapped/,
@@ -32,21 +33,21 @@ test('artifact readers select generically, deduplicate, and carry their install 
 
 test('reader inventory includes copied fixtures, native identity and built cross-package inputs', () => {
   for (const [input, reader] of [
-    ['packages/client/upgrade-manifest.json', upgrade],
-    ['packages/client/upgrade-history/0.33.0-0.34.0.json', upgrade],
+    ['packages/cli/upgrade-manifest.json', upgrade],
+    ['packages/cli/upgrade-history/0.33.0-0.34.0.json', upgrade],
     ['scripts/release/upgrade-manifest/history.mjs', upgrade],
-    ['api-surface/core.d.ts', upgrade],
+    ['api-surface/kernel.d.ts', upgrade],
     ['packages/bot-collaboration/src/retention.ts', upgrade],
-    ['packages/client/native/agent-memory-fs/src/main.rs', 'scripts/release/agent-memory-helper-source.test.mjs'],
-    ['packages/client/native/agent-memory-fs/Cargo.lock', 'scripts/release/agent-memory-helper-source.test.mjs'],
-    ['packages/client/src/util/agent-memory-helper-release-pin.ts', 'scripts/release/agent-memory-helper-source.test.mjs'],
-    ['packages/client/src/runtime/oar-suggested-versions.d.ts', 'scripts/api-surface/check-oar-bridge.test.mjs'],
-    ['packages/client/src/adapters/pi/official-pi-closure.json', 'scripts/release/beta-release.test.mjs'],
-    ['packages/core/README.md', 'scripts/release/pack-and-smoke.test.mjs'],
+    ['packages/platform/native/agent-memory-fs/src/main.rs', 'scripts/release/agent-memory-helper-source.test.mjs'],
+    ['packages/platform/native/agent-memory-fs/Cargo.lock', 'scripts/release/agent-memory-helper-source.test.mjs'],
+    ['packages/platform/src/util/agent-memory-helper-release-pin.ts', 'scripts/release/agent-memory-helper-source.test.mjs'],
+    ['packages/worker/src/runtime/oar-suggested-versions.d.ts', 'scripts/api-surface/check-oar-bridge.test.mjs'],
+    ['packages/worker/src/adapters/pi/official-pi-closure.json', 'scripts/release/beta-release.test.mjs'],
+    ['packages/kernel/README.md', 'scripts/release/pack-and-smoke.test.mjs'],
     ['scripts/api-surface/module-scan.mjs', 'scripts/release/pack-and-smoke.test.mjs'],
     ['scripts/api-surface/module-scan.mjs', 'scripts/api-surface/check-api-surface.test.mjs'],
     ['scripts/api-surface/check-version-authority.mjs', 'scripts/api-surface/check-version-authority.test.mjs'],
-    ['packages/client/daemon-config.schema.json', 'scripts/docs/device-setup.test.mjs'],
+    ['packages/device/daemon-config.schema.json', 'scripts/docs/device-setup.test.mjs'],
     ['scripts/release/registry-expectations.json', 'scripts/release/registry-contract.test.mjs'],
   ]) assert.ok(scriptChecksForPaths([input]).tests.includes(reader), `${input} -> ${reader}`);
 });
@@ -83,7 +84,7 @@ test('#1168: pre-fix schema-only routing omits the gate test; fixed routing exec
   // the current graph legitimately changes the plan for the same paths, and the
   // regression is about routing (which tests run), not about freezing the graph.
   const { planCi: historicalPlanCi } = await import(pathToFileURL(join(historical, 'plan-ci.mjs')).href);
-  const historicalPlan = historicalPlanCi({ event: 'push', sha: 'a'.repeat(40), base: preFix, paths: [schema] });
+  const historicalPlan = historicalPlanCi({ event: 'push', sha: 'a'.repeat(40), base: preFix, paths: [historicalSchema] });
   writeFileSync(join(cwd, 'package.json'), '{}');
   for (const dir of new Set([...plan.dirs, ...historicalPlan.dirs])) {
     mkdirSync(join(cwd, dir), { recursive: true });

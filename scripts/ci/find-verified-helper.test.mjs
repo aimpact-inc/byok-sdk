@@ -21,7 +21,7 @@ test('a run is reused only from main and only while no helper input changed sinc
     return git('rev-parse', 'HEAD');
   };
   git('init', '--quiet');
-  const source = 'packages/client/native/agent-memory-fs/src/main.rs';
+  const source = 'packages/platform/native/agent-memory-fs/src/main.rs';
   const before = commit(source, 'one');
   const built = commit(source, 'two');
   const artifact = (id, head_sha, created_at, run = {}, expired = false) =>
@@ -29,7 +29,7 @@ test('a run is reused only from main and only while no helper input changed sinc
   const older = artifact(1, built, '2026-01-01T00:00:00Z');
   const newer = artifact(2, built, '2026-01-02T00:00:00Z');
 
-  commit('packages/client/scripts/check-agent-memory-helper-build.mjs', 'checked in every run');
+  commit('packages/platform/scripts/check-agent-memory-helper-build.mjs', 'checked in every run');
   assert.equal(findVerifiedRun([older, newer], cwd), 2);
   assert.equal(findVerifiedRun([older, { ...newer, expired: true }], cwd), 1);
   assert.equal(findVerifiedRun([
