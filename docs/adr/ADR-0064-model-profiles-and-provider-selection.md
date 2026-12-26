@@ -117,15 +117,15 @@ appliesTo:
 - **每小时轮询**：Host 每小时对已启用的订阅类 runtime 读取一次 `accountUsage()`，缓存最近一次读取结果与读取时间戳。
 - **隐私边界**：`RuntimeAccountUsage` 是 Host 私有数据；写入 `main` ContextPack 与线程提示的只有脱敏后的额度摘要（可用/耗尽状态、窗口消耗比例、重置时间、读取时间），绝不将 `email`、`displayName`、`plan` 原文或凭据细节送入模型或账本。
 - **状态映射**：
-  - `kind: 'available'`：若 `rateLimited === true` 或存在窗口已用满（`usedRatio >= 1`），标为 `exhausted`，有效期至对应窗口的 `resetsAt`（无则至下一次每小时读取）；否则标为可用并附窗口余量与读取时间。
+  - `kind: 'available'`：若 `rateLimited === true` 或存在窗口已用满（`usedRatio >= 1`），标为 `exhausted`，只采用已用满窗口的 `resetsAt`。没有对应时间时从观测起退避 30 秒，未满的窗口不能决定冷却期；否则标为可用并附窗口余量与读取时间。
   - `kind: 'reauth_required'` 或 `kind: 'unavailable'`：标为登录失效或不可用，从枚举排除并提示用户重新认证。
-  - `kind: 'read_failed'` 或尚未读取（[#3464](https://github.com/aimpact-inc/byok-sdk/issues/3464)）：视为额度未知，不作为无额度处理。未选定的自动选型仍要求成功读取；但 Bot 的 composer 选定模型（`threadModel`）以及**所有已绑定 provider 的线程（无论该线程最初来自选定模型还是自动选型）**在额度未知期间均可继续运行，真正触发限流时仍交由运行期 `TaskFailure(quota)` 立即标为耗尽。
+  - `kind: 'read_failed'` 或尚未读取（[#3593](https://github.com/aimpact-inc/byok-sdk/issues/3593)）时，保留账号的自动候选资格，排在同池有已知余量的账号之后。用户已选择或绑定的可用账号仍然优先。
   - `kind: 'unsupported'`（例如 API key 模式的 GLM、DeepSeek）：标记为无额度窗口，不因 `unsupported` 排除；由用户手动标不可用，或由运行期失败触发临时耗尽。
 - **运行期额度失败**：
   - K8 `SyncFacts` 新增 `failure` 读口，传入 `TaskFailure` 的结构化字段 `{ class, resetsAt?, scope? }`。
   - 线程 Turn 因 `failure.class === 'quota'` 失败时：
     - Host 立即将该线程使用的 `provider` 标为 `exhausted`；当 `failure.scope === 'account'` 且该模板关联了非 `api_key` 的 `quotaAccount` 时，只把同一设备上、同一 runtime 登录账号下（`quotaAccount` 相同且设备相同）的模板一并标为 `exhausted`；`quotaAccount` 只是类别，不同设备上的同类订阅可能是不同账号，互不连带；当 `failure.scope === 'model'` 或未报告 `scope` 时，仅标该 `provider` 模板为 `exhausted`。
-    - `exhausted` 状态持续至 `failure.resetsAt`（若存在且在未来）；否则持续到下一个每小时刷新时刻。该时刻对所有被标记的 provider 生效，包括不轮询 `accountUsage()` 的 `unsupported` / `api_key` 模板：到点即恢复为可用，再次失败再重新标记。用户也可以在设置里随时手动恢复。
+    - `exhausted` 状态持续至 `failure.resetsAt`（若存在且在未来）；否则从收到拒绝起退避 30 秒。该时刻对所有被标记的 provider 生效，包括不轮询 `accountUsage()` 的 `unsupported` / `api_key` 模板：到点即恢复为可用，再次失败再重新标记。用户也可以在设置里随时手动恢复。
     - 该线程进入 `needs_you`（原因 `provider_exhausted`）并向 `main` 投递回报（[ADR-057](./ADR-0057-bot-threads.md) D6、D9）。
     - `main` 通过 `retarget_thread` 为该线程更换其他可用 `provider` 后，下一个 Turn 按 [ADR-057](./ADR-0057-bot-threads.md) D4 自动以新会话加线程摘要继续运行。
 
@@ -183,7 +183,7 @@ appliesTo:
 
 1. **内置档案与合并**：`@byok-sdk/protocol` 导出全部逻辑模型档案与纯合并函数；用户差异覆写 `tier`、增删能力标签、加备注后，合并结果准确标明出处；档案外未分类模板被排除，补齐分类后立即进入枚举。
 2. **枚举与复核**：登录失效、`exhausted`、用户标不可用、未过门禁及不满足 `readerResourceFolders` / `capabilities.resume` / 非 `durableLane` 的 adapter（durable Pi、dsh、Grok、Cursor（#3438 已移除）、OpenCode v2）均不进入枚举；`applyOutcome` 在模板失效时拒绝 `open_thread` / `retarget_thread`（`provider_unavailable`），不静默回退。
-3. **额度追踪与耗尽切换**：每小时调用一次 `accountUsage()`，ContextPack 中不含 `email`/`displayName`；线程收到 `failure.class === 'quota'` 后立即标为 `exhausted` 直到 `resetsAt`（无则至下次整点读取），线程进入 `needs_you (provider_exhausted)` 并回报 `main`；`main` 调用 `retarget_thread` 更换 provider 后，下一 Turn 以新会话加摘要恢复执行。
+3. **额度追踪与耗尽切换**：每小时调用一次 `accountUsage()`，ContextPack 中不含 `email`/`displayName`；线程收到 `failure.class === 'quota'` 后立即标为 `exhausted` 直到 `resetsAt`（无则退避 30 秒），线程进入 `needs_you (provider_exhausted)` 并回报 `main`；`main` 调用 `retarget_thread` 更换 provider 后，下一 Turn 以新会话加摘要恢复执行。
 4. **协调者模型门禁**：按 D6 验证 Claude Code、普通 Pi 的工具关闭，Codex 的只读沙盒，以及 agy 通过协调者提示词、技能与事后记忆审计担任协调者。全路径无写死 provider。
 5. **schema 预算**：16 个打开线程 + 16 个可用 provider 同时进入 `main` 的 offer 时，`composeBotTurnOutcomeSchema` 稳定通过 32 KiB 预算检查。
 
