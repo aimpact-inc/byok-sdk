@@ -34,7 +34,7 @@ export function botTurnInstruction<R extends ContextRoutine>(options: BotTurnIns
 }
 export type { InstructionLimits } from './rules/context.js';
 export { HostIntentError } from './rules/cancel.js';
-export { ThreadError } from './rules/threads.js';
+export { forwardTurnId, ThreadError, turnReactionRefs } from './rules/threads.js';
 export { IntentOutcomeError } from './adapter-steps.js';
 export { RetentionRefused, retainRoots } from './retention.js';
 export type { RetentionFacts, RetentionInput, RetentionRefusedCode, RetentionLimits, RetentionResult, RetentionStore } from './retention.js';

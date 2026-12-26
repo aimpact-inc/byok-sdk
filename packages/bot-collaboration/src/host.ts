@@ -699,7 +699,7 @@ export class BotCollaboration {
   }
   private applyOutcome(document: unknown, tx: OutcomeTransaction): void {
     applyHostOutcome(document, tx, this.hostIntentHandlers, this.intentFailures,
-      (state, key, taskId, doc, transaction) => this.commitBotOutcome(state, key, taskId, doc, transaction));
+      (state, key, taskId, doc, transaction) => this.commitBotOutcome(state, key, taskId, doc, transaction), this.owner.id);
   }
   private effectiveOfferForBot(botId: string): CheckedOffer {
     if (!this.options.confirmableForBot) return this.offer;

@@ -9,24 +9,24 @@ import { canonical, concludeOccurrence, hash, occurrenceIntentKey, occurrenceRun
 import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement, applyModels, assignThreadProviders, availableProviders, BOT_DREAM, botOutcomePorts, boundThreadProvider, type BotRoutineInput,
   botRoutines, BotRowStore, type BotRowStoreOptions, type Card, type ChannelPort, checkDreamInstruction, classifyInbound, cleanReplyTokens, type CollaborationState, type Command,
   type CommandPorts, type CommitRequest, type CommitResult, type Delivery, deliveryRoute, type DreamingOptions,
-  dreamHolds, dreamPolicy, type DreamSync, echoCandidates, enablePush, endable, exportMarkOf, failHomeFlush, homeEnqueued, homeHead, type HomeReadback,
+  dreamHolds, dreamPolicy, type DreamSync, echoCandidates, enablePush, endable, exportMarkOf, failHomeFlush, forwardTurnId, homeEnqueued, homeHead, type HomeReadback,
   type InboundClass, inboundKey, type InboundMessage, type IntentOutcomeError, type OutboxIntent, owned, planHomeRetry, type PushRoute, queueNeedsYouNotice,
   readbackDelivery, reconcileDreamRoutines, recordDream, recoverDelivery, refuseRoute, rememberInbound, type ReplyRoute, resealDefinition, resolveTurnExecution,
   resendUnknown, type RetentionInput, type RetentionLimits, type RetentionResult, revisionOf, revokePush, routineTurn, sealedDefinition,
   type SealedRoutineAction, sealedTemplate, sealSwitchExport, settleDelivery, startDelivery, stateOf, type SwitchExport, SwitchExportedError,
   SwitchExportError, type SwitchExportMark, SwitchImportedError, type SwitchReceipt, supersededDeliveryIds, syncHead, syncTail, type Turn, type TurnCancelResult,
   unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, confirmableActionDigest, confirmableSpecOf, NO_ACCOUNT_TARGET, outcomeOffer, supersedeWaitingRoutine,
-  runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
+  runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnReactionRefs, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
 import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
   defaultActionDigest, endCardRun, expireUnknownCards, flushThreadReports, flushThreadUntoldReports, hostIntentCancelAnswer, inactive, type InputFields,
-  type IntentCancelResult, isMainThread, mainThreadId, ownerThreadId, readyThreadCleanups, recordCardLaterOutcome, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
-  settleThreadCleanups, standingRuleKey, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, terminalSummaryText, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
+  type IntentCancelResult, isMainThread, mainThreadId, ownerThreadId, REACT_TARGETS_MAX, reactionMessageKey, readyThreadCleanups, recordCardLaterOutcome, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
+  settleThreadCleanups, standingRuleKey, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, terminalSummaryText, THREAD_BACKGROUND_TURNS, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
 /** A K8 `update_routine` action. */
 type UpdateRoutineAction = Parameters<typeof updateDefinition>[2];
 import { activeBinding, beginSwitch, refusesHomeWrites, requireBound, switchRefusal, bindDevice, deviceRefusals, endSwitch, openSwitch, revokeDevice, DeviceSwitchRefusedError, type DeviceBinding } from './binding';
 import { acknowledgedTurnIds, decideCompaction, type IntentCompaction, type IntentCompactionInput } from './compaction';
 import { DDL, STORE_VERSION } from './ddl';
-import { cancelIntent, commandIntentFacts, freezeIntent, intentConclusions, liveIntentKey, submittedIntents, syncFacts, turnIntents, writeSyncStep } from './intents';
+import { cancelIntent, commandIntentFacts, freezeIntent, frozenIntent, intentConclusions, liveIntentKey, submittedIntents, syncFacts, turnIntents, writeSyncStep } from './intents';
 import { syncDreamSlice } from './dreams';
 import { HostedStoreVersionError, inSchema, lockScope, refuseOldWouldDo, SCHEMA } from './transaction';
 import { decideMessage, messageCommandId, type AgentMessageInput, type HostedIntentMessageHandler, type MessageDecision } from './messages';
@@ -46,6 +46,7 @@ import {
   loadHostedSliceByPlace,
   loadHostedSliceKeys,
   loadHostedWholeSmallArea,
+  normalizeHostedSliceChronology,
   openHostedK8Slice,
   storedKey,
   writeCollaborationRowDiff,
@@ -236,6 +237,313 @@ async function loadHostedCardSlice(
     ...ruleKeys,
   ]);
   await loadOpenBatchesForHostedThread(client, scopeKey, slice, origin.threadId);
+}
+
+async function loadHostedChannelSlice(client: PoolClient, scopeKey: string, slice: HostedK8Slice): Promise<void> {
+  await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.push_route');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.delivery', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.inbound', 'all', '');
+}
+
+/**
+ * O(open + contextWindow) bounded Postgres slice loader for `HostedCollaborationStore.sync` (`GK4B2-016`).
+ * Loads only open/untold threads, active asks/batches/reports/home ops, and bounded ContextPack history windows.
+ */
+async function loadHostedSyncSlice(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  turnLimit: number,
+  channel: boolean,
+): Promise<void> {
+  await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.bot');
+  await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.note');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.host_intent', 'open', '');
+  for (const hostKey of Object.keys(slice.state.hostIntents ?? {})) {
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.reply', 'by_turn', hostKey);
+  }
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.thread_cleanup', 'open', '');
+  const openPendingCardIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.pending_card', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.home_op', 'pending_all', '');
+  for (const bot of Object.values(slice.state.team.bots)) {
+    if (bot.readyRevision !== bot.revision) {
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.home_op', 'failed_rev', `${bot.id}:${bot.revision}`);
+    }
+  }
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.rejected', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.rule', 'active', 'owner');
+
+  const openThreadIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.thread', 'open', '');
+  const untoldThreadIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.thread', 'untold', '');
+  const loadedThreadIds = [...new Set([...openThreadIds, ...untoldThreadIds])];
+  const openTurnIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open', '');
+  const openOccurrences = await client.query<{ key: string }>(
+    'SELECT key FROM occurrence WHERE scope = $1 AND conclusion IS NULL',
+    [scopeKey],
+  );
+  if (openOccurrences.rows.length > 0) {
+    await loadHostedSliceKeys(
+      client,
+      scopeKey,
+      slice,
+      openOccurrences.rows.map(r => ({ area: 'k8.turn', key: occurrenceIntentKey(idOf(r.key)) })),
+    );
+  }
+  const openBatchIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'unprojected', '');
+  const openCardIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.card', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.card', 'unknown', '');
+  const openQuestionIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.question', 'open', '');
+  const openReportIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'open', '');
+  if (channel) await loadHostedChannelSlice(client, scopeKey, slice);
+
+  const threadExtraKeys: { area: string; key: string }[] = [];
+  for (const tid of loadedThreadIds) {
+    threadExtraKeys.push({ area: 'k8.thread_view', key: tid });
+    const th = slice.state.threads[tid];
+    if (th?.last?.turnId) threadExtraKeys.push({ area: 'k8.turn', key: th.last.turnId });
+    else if (th && th.lastTurnOrdinal > 0) await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'by_thread_desc', tid, 1);
+    if (th?.cleared?.waitingTurnIds) {
+      for (const wid of th.cleared.waitingTurnIds) threadExtraKeys.push({ area: 'k8.turn', key: wid });
+    }
+    if (th?.untold) {
+      for (const [rootId, turnIds] of Object.entries(th.untold)) {
+        threadExtraKeys.push({ area: 'k8.budget', key: rootId });
+        for (const turnId of turnIds) {
+          threadExtraKeys.push(
+            { area: 'k8.turn', key: turnId },
+            { area: 'k8.report', key: hash(['thread-report', turnId]) },
+          );
+        }
+      }
+    }
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'by_thread_desc', tid, 1);
+  }
+
+  const activeThreadIds = new Set<string>();
+  for (const bid of openBatchIds) {
+    const b = slice.state.inputBatches?.[bid];
+    if (!b) continue;
+    activeThreadIds.add(b.threadId);
+    threadExtraKeys.push({ area: 'k8.thread', key: b.threadId }, { area: 'k8.turn', key: bid }, { area: 'k8.budget', key: bid });
+    for (const iid of b.inputIds) threadExtraKeys.push({ area: 'k8.input', key: iid });
+  }
+  for (const tid of openTurnIds) {
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.rejected', 'by_turn', tid);
+    const t = slice.state.turns[tid];
+    if (!t) continue;
+    if (t.threadId !== undefined) {
+      activeThreadIds.add(t.threadId);
+      threadExtraKeys.push({ area: 'k8.thread', key: t.threadId });
+    }
+    threadExtraKeys.push(
+      { area: 'k8.budget', key: t.root },
+      { area: 'k8.budget', key: t.id },
+      { area: 'k8.schema', key: t.id },
+    );
+    for (const iid of t.inputIds ?? []) threadExtraKeys.push({ area: 'k8.input', key: iid });
+    if (t.forwardedFrom) {
+      threadExtraKeys.push({ area: 'k8.turn', key: t.forwardedFrom.turnId });
+      if (t.forwardedFrom.inputId) threadExtraKeys.push({ area: 'k8.input', key: t.forwardedFrom.inputId });
+    }
+  }
+  for (const cid of openCardIds) {
+    const c = slice.state.cards[cid];
+    if (c) threadExtraKeys.push({ area: 'k8.turn', key: c.turnId }, { area: 'k8.turn', key: hash(['action_result', c.id]) });
+  }
+  for (const pid of openPendingCardIds) {
+    const p = slice.state.pendingCards?.[pid];
+    if (p) threadExtraKeys.push({ area: 'k8.turn', key: p.turnId });
+  }
+  for (const qid of openQuestionIds) {
+    const q = slice.state.questions[qid];
+    if (q) threadExtraKeys.push({ area: 'k8.turn', key: q.turnId }, { area: 'k8.turn', key: hash(['answer', q.id]) });
+  }
+  for (const rid of openReportIds) {
+    const r = slice.state.mailbox?.reports[rid];
+    if (r) {
+      threadExtraKeys.push(
+        { area: 'k8.turn', key: r.turnId },
+        { area: 'k8.budget', key: r.root },
+        { area: 'k8.thread', key: r.threadId },
+        { area: 'k8.thread', key: mainThreadId(r.botId) },
+      );
+      activeThreadIds.add(mainThreadId(r.botId));
+    }
+  }
+  await loadHostedSliceKeys(client, scopeKey, slice, threadExtraKeys);
+
+  // Load bounded ContextPack window ONLY for threads with open work (never full completed history!).
+  const windowLimit = Math.max(turnLimit, REACT_TARGETS_MAX) + 4;
+  for (const threadId of activeThreadIds) {
+    const recentIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'by_thread_desc', threadId, windowLimit, true);
+    const th = slice.state.threads[threadId];
+    if (th?.parentThreadId) {
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.thread', key: th.parentThreadId }]);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'by_thread_desc', th.parentThreadId, THREAD_BACKGROUND_TURNS + 4, true);
+    }
+    const windowExtra: { area: string; key: string }[] = [];
+    for (const turnId of recentIds) {
+      const turn = slice.state.turns[turnId];
+      if (turn) {
+        windowExtra.push({ area: 'k8.budget', key: turn.root });
+        for (const iid of turn.inputIds ?? []) windowExtra.push({ area: 'k8.input', key: iid });
+        for (const ref of turnReactionRefs(turn)) windowExtra.push({ area: 'k8.reaction', key: reactionMessageKey(ref) });
+        if (turn.forwardedFrom) {
+          windowExtra.push({ area: 'k8.turn', key: turn.forwardedFrom.turnId });
+          if (turn.forwardedFrom.inputId) windowExtra.push({ area: 'k8.input', key: turn.forwardedFrom.inputId });
+        }
+      }
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.card', 'by_turn', turnId);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.question', 'by_turn', turnId);
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.reply', 'by_turn', turnId);
+    }
+    await loadHostedSliceKeys(client, scopeKey, slice, windowExtra);
+  }
+
+  const originExtra: { area: string; key: string }[] = [];
+  for (const turn of Object.values(slice.state.turns)) {
+    originExtra.push({ area: 'k8.budget', key: turn.root });
+    if (turn.threadId !== undefined) originExtra.push({ area: 'k8.thread', key: turn.threadId });
+    if (turn.forwardedFrom) {
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.reply', 'by_turn', turn.forwardedFrom.turnId);
+    }
+  }
+  await loadHostedSliceKeys(client, scopeKey, slice, originExtra);
+  normalizeHostedSliceChronology(slice);
+}
+
+/** O(1)/O(open) bounded Postgres slice loader for `HostedCollaborationStore.consume` (`GK4B2-016`). */
+async function loadHostedConsumeSlice(
+  client: PoolClient,
+  scope: string,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  taskId: string,
+  channel: boolean,
+): Promise<void> {
+  await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.reply', key: taskId }]);
+  const frozen = await frozenIntent(client, scope, taskId);
+  if (!frozen) return;
+  await loadHostedSliceKeys(client, scopeKey, slice, [
+    { area: 'k8.host_intent', key: frozen.turnId },
+    { area: 'k8.turn', key: frozen.turnId },
+  ]);
+  if (frozen.handler === null && !slice.state.turns[frozen.turnId]) {
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open', '');
+  }
+  const turn = turnForIntent(slice.state.turns, frozen.turnId);
+  if (turn) {
+    await loadHostedSliceKeys(client, scopeKey, slice, [
+      { area: 'k8.bot', key: turn.botId },
+      { area: 'k8.thread', key: turn.threadId },
+      { area: 'k8.budget', key: turn.root },
+    ]);
+  }
+  if (channel) {
+    await loadHostedChannelSlice(client, scopeKey, slice);
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open', '');
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open', '');
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'open', '');
+  }
+}
+
+/** O(1)/O(open) bounded Postgres slice loader for `HostedCollaborationStore.finish` (`GK4B2-016`). */
+async function loadHostedFinishSlice(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+  intentKey: string,
+  evidence: TaskEvidence,
+  channel: boolean,
+): Promise<void> {
+  await loadHostedSliceKeys(client, scopeKey, slice, [
+    { area: 'k8.host_intent', key: intentKey },
+    { area: 'k8.turn', key: intentKey },
+  ]);
+  const isHostIntent = Boolean(slice.state.hostIntents && Object.hasOwn(slice.state.hostIntents, intentKey));
+  if (isHostIntent) return;
+
+  await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.bot');
+  await loadHostedWholeSmallArea(client, scopeKey, slice, 'k8.note');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.thread', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open', '');
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open', '');
+  await loadHostedOpenAsks(client, scopeKey, slice);
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.rule', 'active', 'owner');
+  if (channel) {
+    await loadHostedChannelSlice(client, scopeKey, slice);
+    await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.report', 'open', '');
+  }
+
+  const turn = turnForIntent(slice.state.turns, intentKey);
+  const extraKeys: { area: string; key: string }[] = [];
+  for (const tid of Object.keys(slice.state.threads)) {
+    extraKeys.push({ area: 'k8.thread_view', key: tid });
+  }
+  if (turn) {
+    extraKeys.push(
+      { area: 'k8.schema', key: turn.id },
+      { area: 'k8.budget', key: turn.root },
+      { area: 'k8.budget', key: turn.id },
+      { area: 'k8.thread', key: turn.threadId },
+      { area: 'k8.thread_view', key: turn.threadId },
+      { area: 'k8.thread', key: mainThreadId(turn.botId) },
+    );
+    for (const iid of turn.inputIds ?? []) extraKeys.push({ area: 'k8.input', key: iid });
+    if (turn.forwardedFrom) {
+      extraKeys.push({ area: 'k8.turn', key: turn.forwardedFrom.turnId });
+      if (turn.forwardedFrom.inputId) extraKeys.push({ area: 'k8.input', key: turn.forwardedFrom.inputId });
+    }
+  } else {
+    extraKeys.push({ area: 'k8.schema', key: intentKey });
+  }
+
+  const doc = evidence.terminal.envelope.type === 'task.complete' && evidence.terminal.envelope.payload.sealed === undefined
+    ? evidence.terminal.envelope.payload.document
+    : undefined;
+  if (doc && typeof doc === 'object' && !Array.isArray(doc)) {
+    const record = doc as Record<string, unknown>;
+    const addThreadIds = (items: unknown) => {
+      if (!Array.isArray(items)) return;
+      for (const item of items) {
+        if (item && typeof item === 'object' && typeof (item as { threadId?: unknown }).threadId === 'string') {
+          extraKeys.push({ area: 'k8.thread', key: (item as { threadId: string }).threadId });
+        }
+      }
+    };
+    addThreadIds(record.message_thread);
+    addThreadIds(record.retitle_thread);
+    addThreadIds(record.retarget_thread);
+    addThreadIds(record.resolve_thread);
+    if (Array.isArray(record.forward_to_thread)) {
+      addThreadIds(record.forward_to_thread);
+      for (const item of record.forward_to_thread) {
+        if (!item || typeof item !== 'object') continue;
+        const targetId = (item as { threadId?: unknown }).threadId;
+        const ref = (item as { messageRef?: unknown }).messageRef;
+        if (typeof targetId === 'string' && typeof ref === 'string' && turn) {
+          const quotedRef = turn.inputIds?.includes(ref)
+            ? { turnId: turn.id, inputId: ref }
+            : turn.forwardedFrom && ref === turn.id
+              ? turn.forwardedFrom
+              : { turnId: turn.id, inputId: ref };
+          extraKeys.push({ area: 'k8.turn', key: forwardTurnId(quotedRef, targetId) });
+        }
+      }
+    }
+    if (Array.isArray(record.react) && record.react.length > 0 && turn?.threadId) {
+      await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'by_thread_desc', turn.threadId, REACT_TARGETS_MAX + 8, true);
+      for (const t of Object.values(slice.state.turns)) {
+        if (t.threadId !== turn.threadId) continue;
+        for (const ref of turnReactionRefs(t)) {
+          extraKeys.push({ area: 'k8.reaction', key: reactionMessageKey(ref) });
+        }
+      }
+    }
+  }
+  await loadHostedSliceKeys(client, scopeKey, slice, extraKeys);
+  normalizeHostedSliceChronology(slice);
 }
 
 async function loadHostedCommandSlice(
@@ -890,7 +1198,7 @@ export class HostedCollaborationStore {
     const key = storedKey(scope), config = await this.host(scope), models = Object.keys(config.models);
     const dreaming = dreamPolicy(config.dreaming);
     if (dreaming) checkDreamInstruction(options.limits.instructionMaxBytes);
-    return this.change(scope, undefined, async (state, publish, client) => {
+    const runSyncBody: Decide<SyncResult> = async (state, publish, client) => {
       // Re-project the Host's templates (#1357), so a freeze in this sync uses the scope config's current templates (#1358).
       applyModels(state, config.models);
       const published = new Set<string>();
@@ -972,7 +1280,9 @@ export class HostedCollaborationStore {
         const newlyBlockedExec = Object.values(state.turns).filter(turn =>
           turn.threadId !== undefined && !isMainThread(state, turn.botId, turn.threadId)
           && !blockedBefore.has(turn.id) && turn.status === 'blocked' && !turn.conclusion && state.threads[turn.threadId] !== undefined);
-        const conclusions = this.channel && (newlyConcludedExec.length || newlyBlockedExec.length) ? await intentConclusions(client, scope) : undefined;
+        const scopedIntentKeys = () => Object.keys(state.turns).map(id => liveIntentKey(state.turns, id));
+        const conclusions = this.channel && (newlyConcludedExec.length || newlyBlockedExec.length)
+          ? await intentConclusions(client, scope, scopedIntentKeys()) : undefined;
         for (const turn of newlyConcludedExec) {
           recordUntoldTurn(state, turn);
           if (conclusions) {
@@ -1012,9 +1322,19 @@ export class HostedCollaborationStore {
       }
       await writeSlice(client, key, slice);
       await switchDueVersions(client, key, options.now);
-      syncTail(state, state.channel ? await intentConclusions(client, scope) : undefined, options.now, emit);
+      syncTail(state, state.channel ? await intentConclusions(client, scope, Object.keys(state.turns).map(id => liveIntentKey(state.turns, id))) : undefined, options.now, emit);
       return { value: { dueAt: await this.dueAt(client, key, state) }, outbox: [...published].map(id => ({ kind: 'projection' as const, id })), now: options.now };
-    });
+    };
+    // GK4B2-016: run hosted sync on bounded O(open + contextWindow) row slices when dreaming is off (default).
+    if (dreaming === undefined) {
+      return this.changeInRows(
+        scope,
+        undefined,
+        (tx, scopeKey, slice) => loadHostedSyncSlice(tx, scopeKey, slice, options.limits.turnLimit, this.channel),
+        runSyncBody,
+      );
+    }
+    return this.change(scope, undefined, runSyncBody);
   }
 
   /**
@@ -1173,8 +1493,14 @@ export class HostedCollaborationStore {
     const config = await this.host(scope);
     return this.transaction(async client => {
       if (!await exists(client)) return refused;
-      return this.decideIn(client, key, messageCommandId(input), (state, publish) => decideMessage(client, scope, state, input,
-        this.ports(config, state, publish, clock), this.channel, this.hostIntentMessages));
+      // GK4B2-016: consume runs on bounded O(1)/O(open) row slices without scanning completed scope history.
+      return this.decideInRows(
+        client,
+        key,
+        messageCommandId(input),
+        (tx, scopeKey, slice) => loadHostedConsumeSlice(tx, scope, scopeKey, slice, input.taskId, this.channel),
+        (state, publish) => decideMessage(client, scope, state, input, this.ports(config, state, publish, clock), this.channel, this.hostIntentMessages),
+      );
     }, false);
   }
 
@@ -1186,20 +1512,26 @@ export class HostedCollaborationStore {
   async finish(scope: string, turnId: string, evidence: TaskEvidence, clock: () => number): Promise<Conclusion | undefined> {
     const config = await this.host(scope);
     const key = storedKey(scope);
-    return this.transaction(client => this.decideIn(client, key, evidence.terminal.envelope.task_id, async (state, publish) => {
-      const turn = turnForIntent(state.turns, turnId);
-      const bot = turn && state.team.bots[turn.botId];
-      const select = bot && evidence.terminal.envelope.type === 'task.complete'
-        ? this.threadSelection(config, state, clock, bot.execution.deviceId, await deviceRefusals(client, key, [bot.execution.deviceId])) : undefined;
-      const ports = this.ports(config, state, publish, clock);
-      ports.resolveProvider = (botId, provider) => {
-        if (!select) return undefined;
-        const { providers, fallback } = select(botId);
-        if (!providers.some(choice => choice.key === provider)) return undefined;
-        return fallback ? { fallback } : {};
-      };
-      return decideFinish(client, scope, turnId, state, evidence, ports, this.channel, this.hostIntents, this.threadLink);
-    }), false);
+    return this.transaction(client => this.decideInRows(
+      client,
+      key,
+      evidence.terminal.envelope.task_id,
+      (tx, scopeKey, slice) => loadHostedFinishSlice(tx, scopeKey, slice, turnId, evidence, this.channel),
+      async (state, publish) => {
+        const turn = turnForIntent(state.turns, turnId);
+        const bot = turn && state.team.bots[turn.botId];
+        const select = bot && evidence.terminal.envelope.type === 'task.complete'
+          ? this.threadSelection(config, state, clock, bot.execution.deviceId, await deviceRefusals(client, key, [bot.execution.deviceId])) : undefined;
+        const ports = this.ports(config, state, publish, clock);
+        ports.resolveProvider = (botId, provider) => {
+          if (!select) return undefined;
+          const { providers, fallback } = select(botId);
+          if (!providers.some(choice => choice.key === provider)) return undefined;
+          return fallback ? { fallback } : {};
+        };
+        return decideFinish(client, scope, turnId, state, evidence, ports, this.channel, this.hostIntents, this.threadLink);
+      },
+    ), false);
   }
 
   /** ADR-057 D7: durable post-close cleanup intents ready for the deployment layer to unpin sessions and clean worktrees (O(open)). */
@@ -1316,20 +1648,17 @@ export class HostedCollaborationStore {
    * whose branch the offer no longer has fails with no start. A row whose card is gone, or not due, settles with no start. A
    * crash after the claim leaves a running card, which the sync ends at its deadline with `CONNECTOR_OUTCOME_UNKNOWN`.
    */
-  claimCard(scope: string, cardId: string, fallbackOffer: CheckedOffer | undefined, clock: () => number): Promise<CardClaim> {
+  async claimCard(scope: string, cardId: string, fallbackOffer: CheckedOffer | undefined, clock: () => number): Promise<CardClaim> {
     const key = storedKey(scope), row = cardRowKey(cardId);
-    let liveOffer: CheckedOffer = fallbackOffer ?? outcomeOffer({});
+    // GK4B2-012 + #648: resolve the scope-specific authoritative offer from `this.host(scope)` BEFORE acquiring
+    // a Postgres connection/lock (honoring the `HostedStoreOptions.host` no-connection-held contract).
+    const config = await this.host(scope);
+    const liveOffer = this.resolveOffer(config, fallbackOffer);
     return this.transaction(client => this.decideInRows<CardClaim>(
       client,
       key,
       undefined,
-      async (tx, scopeKey, slice) => {
-        // GK4B2-012: resolve the scope-specific authoritative offer under the scope lock from the same
-        // `this.host(scope)` config used for staging, never trusting a stale global sender offer.
-        const config = await this.host(scope);
-        liveOffer = this.resolveOffer(config, fallbackOffer);
-        await loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadRule: true, loadBot: true, offer: liveOffer });
-      },
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadRule: true, loadBot: true, offer: liveOffer }),
       async (state, publish) => {
         const now = clock(), card = state.cards[cardId];
         if (!card || !cardCallDue(card)) {

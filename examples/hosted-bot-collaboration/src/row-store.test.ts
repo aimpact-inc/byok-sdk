@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { runQueueKey, submitRun, tenantId, type RunSubmission } from '@byok-sdk/core';
+import { runQueueKey, StoreConflictError, submitRun, tenantId, type RunSubmission } from '@byok-sdk/core';
+import { hash, taskId } from '@byok-sdk/server/execution-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   confirmableActionDigest,
@@ -10,10 +11,14 @@ import {
   type StoredStandingRule,
 } from '@byok-sdk/bot-collaboration/host-kit';
 import { addTurn, mainThreadId } from '@byok-sdk/bot-collaboration/rules';
-import { seedCollaboration } from '@byok-sdk/bot-collaboration/testing';
+import { seedCollaboration, SYNC_OPTIONS } from '@byok-sdk/bot-collaboration/testing';
+import { frozenIntent } from './intents';
+import { testHostConfig } from './memory-subject.test-support';
+import type { AgentMessageInput } from './messages';
 import { openStore, POSTGRES_URL } from './postgres.test-support';
 import { HostedCollaborationStore } from './store';
-import { commitHostedK8Slice, openHostedK8Slice, storedKey } from './layout';
+import { commitHostedK8Slice, loadHostedSliceKeys, openHostedK8Slice, storedKey } from './layout';
+import { inSchema } from './transaction';
 
 const SETUP: RunSetup = {
   provider: 'claude',
@@ -270,20 +275,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
         }],
       });
       const hostStore = new HostedCollaborationStore(instrumentedPool, opened!.store.schema, {
-        host: async () => ({
-          models: {
-            default: {
-              deviceId: 'device',
-              payload: {
-                agentRef: { agentId: 'main', profileRevision: '1' },
-                instruction: 'Be concise',
-                session: { mode: 'fresh' },
-                terminalProjection: { contract: 'bot-turn-v1', schema: { type: 'object' } },
-              },
-            } as never,
-          },
-          offer,
-        }),
+        host: async () => ({ ...testHostConfig(), offer }),
       });
       const scope = `hosted-bench-${mode}-${completedHistoryCount}-${randomUUID()}`;
       const now = 2_000_000;
@@ -473,11 +465,64 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       expect(claimCard.value.kind).toBe('start');
       const settleCard = await measure(() => hostStore.settleCard(scope, 'bench-card', { result: { ok: true } }, clock));
       expect(settleCard.value).toMatchObject({ outcome: 'settled' });
-      const inputTurn = (await measure(() =>
+      const inputTurn = await measure(() =>
         hostStore.commit(scope, { scope, commandId: 'c-input', command: { kind: 'input', key: 'probe-k', threadId: 'work-thread', request: 'Run probe', sender: 'owner' } }, clock),
-      )).stat;
+      );
+      if (inputTurn.value.disposition.outcome !== 'accepted') throw new Error('expected accepted input');
       const auditLine = (await measure(() => hostStore.audit(scope, 'benchmark audit line', clock))).stat;
       const cleanups = (await measure(() => hostStore.readyThreadCleanups(scope))).stat;
+
+      // GK4B2-016: measure recurring production `sync`, `consume`, `finish`, and post-finish `sync` on bounded row slices!
+      const syncFreeze = (await measure(() => hostStore.sync(scope, { ...SYNC_OPTIONS, now, history: undefined }))).stat;
+      // Owner `answer` turn takes thread-head priority over autonomous `action_result` turns.
+      const headTurnId = hash(['answer', 'bench-q']);
+      const frozen = await inSchema(opened!.pool, opened!.store.schema, c => frozenIntent(c, scope, taskId(headTurnId, 0)), true);
+      if (!frozen) throw new Error(`Expected frozen intent for ${headTurnId}`);
+      const msgBody = 'Benchmark agent reply';
+      const msgInput = {
+        tenant: scope,
+        taskId: frozen.input.taskId,
+        deviceId: frozen.input.deviceId,
+        context: frozen.input.agentMessageContext,
+        payload: {
+          agentRef: frozen.input.payload.agentRef,
+          sessionRef: 'bench-session-1',
+          contract: 'conversation-turn/v1',
+          messageId: 'bench-msg-1',
+          cursor: 1,
+          contentType: 'text/markdown',
+          body: msgBody,
+          contentHash: `sha256:${createHash('sha256').update(msgBody).digest('hex')}`,
+          byteCount: Buffer.byteLength(msgBody),
+        },
+      } as unknown as AgentMessageInput;
+      const consumeMsg = await measure(() => hostStore.consume(scope, msgInput, clock));
+      expect(consumeMsg.value).toEqual({ outcome: 'accepted' });
+
+      const finishTask = await measure(() => hostStore.finish(
+        scope,
+        headTurnId,
+        {
+          terminal: {
+            envelope: {
+              type: 'task.complete',
+              task_id: frozen.input.taskId,
+              payload: { document: { ask_user: { question: 'Continue?', answerKind: 'text' } } },
+            },
+          } as never,
+          attempt: {
+            taskId: frozen.input.taskId,
+            deviceId: frozen.input.deviceId,
+            agentRef: frozen.input.payload.agentRef,
+            status: 'completed',
+            claimedExecutor: { id: 'pi' },
+            ownerDeviceId: frozen.input.deviceId,
+          } as never,
+        },
+        clock,
+      ));
+      expect(finishTask.value).toBe('succeeded');
+      const syncAfterFinish = (await measure(() => hostStore.sync(scope, { ...SYNC_OPTIONS, now: now + 100, history: undefined }))).stat;
 
       return {
         totalExtensionRows,
@@ -492,16 +537,20 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
           decideCard,
           claimCard: claimCard.stat,
           settleCard: settleCard.stat,
-          inputTurn,
+          inputTurn: inputTurn.stat,
           auditLine,
           cleanups,
+          syncFreeze,
+          consumeMsg: consumeMsg.stat,
+          finishTask: finishTask.stat,
+          syncAfterFinish,
         },
       };
     };
 
-    for (const mode of ['sibling_threads', 'same_thread'] as const) {
-      const at1x = await runAtScale(5, mode);
-      const at10x = await runAtScale(50, mode);
+    for (const [mode, small, large] of [['sibling_threads', 5, 50], ['same_thread', 30, 300]] as const) {
+      const at1x = await runAtScale(small, mode);
+      const at10x = await runAtScale(large, mode);
       expect(at10x.totalExtensionRows).toBeGreaterThan(at1x.totalExtensionRows * 5);
       expect(at10x.stats).toEqual(at1x.stats);
       for (const [name, stat] of Object.entries(at10x.stats)) {
@@ -643,5 +692,65 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
     expect(allowed.disposition.outcome).toBe('accepted');
     const claimed = await hostStore.claimCard(scope, 'all-scope-card', offer, clock);
     expect(claimed).toMatchObject({ kind: 'start', card: { id: 'all-scope-card' } });
+  }, 30_000);
+
+  it('GK4B2-017: commitHostedK8Slice enforces expected-revision CAS on updates, deletes, and absent-row inserts against intervening PostgresExtensionRowStore writes', async () => {
+    const scope = `cas-pg-${randomUUID()}`;
+    const scopeKey = storedKey(scope);
+    const hostStore = opened!.store;
+    const { rows: ext } = hostStore.rowStore();
+    await hostStore.seed(scope, state => { seedCollaboration(state); });
+
+    const runInClient = async <T>(fn: (client: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await opened!.pool.connect();
+      try {
+        await client.query(`SET search_path TO "${hostStore.schema}", public`);
+        return await fn(client);
+      } finally {
+        client.release();
+      }
+    };
+
+    // 1. Stale update: open slice -> intervening generic row-store write bumps revision -> commitHostedK8Slice throws StoreConflictError.
+    const mainId = mainThreadId('main');
+    await runInClient(async client => {
+      const slice = await openHostedK8Slice(client, scopeKey);
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.thread', key: mainId }]);
+      const current = await ext.loadRow(tenantId(scopeKey), 'k8.thread', storedKey(mainId));
+      expect(current).not.toBeNull();
+      const bumped = { ...JSON.parse(current!.value), title: 'Concurrent Writer' };
+      await ext.writeRows(tenantId(scopeKey), {
+        rows: [{ area: 'k8.thread', key: storedKey(mainId), expected: current!.revision, body: JSON.stringify(bumped) }],
+      });
+      slice.state.threads[mainId]!.title = 'Stale Slice Writer';
+      await expect(commitHostedK8Slice(client, scopeKey, slice)).rejects.toThrow(StoreConflictError);
+      const after = await ext.loadRow(tenantId(scopeKey), 'k8.thread', storedKey(mainId));
+      expect(JSON.parse(after!.value).title).toBe('Concurrent Writer');
+    });
+
+    // 2. Absent-row insert collision: open slice without new key -> intervening write inserts key -> commitHostedK8Slice throws StoreConflictError.
+    await runInClient(async client => {
+      const slice = await openHostedK8Slice(client, scopeKey);
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.thread_view', key: 'tv-race' }]);
+      await ext.writeRows(tenantId(scopeKey), {
+        rows: [{ area: 'k8.thread_view', key: storedKey('tv-race'), expected: null, body: JSON.stringify({ lastViewedSeq: 9 }) }],
+      });
+      (slice.state.threadViews ??= {})['tv-race'] = { lastViewedSeq: 1 };
+      await expect(commitHostedK8Slice(client, scopeKey, slice)).rejects.toThrow(StoreConflictError);
+    });
+
+    // 3. Stale delete: open slice with loaded key -> intervening write bumps revision -> deleting key in slice throws StoreConflictError.
+    await runInClient(async client => {
+      const slice = await openHostedK8Slice(client, scopeKey);
+      await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.thread_view', key: 'tv-race' }]);
+      const current = await ext.loadRow(tenantId(scopeKey), 'k8.thread_view', storedKey('tv-race'));
+      await ext.writeRows(tenantId(scopeKey), {
+        rows: [{ area: 'k8.thread_view', key: storedKey('tv-race'), expected: current!.revision, body: JSON.stringify({ lastViewedSeq: 10 }) }],
+      });
+      delete slice.state.threadViews!['tv-race'];
+      await expect(commitHostedK8Slice(client, scopeKey, slice)).rejects.toThrow(StoreConflictError);
+      const stillThere = await ext.loadRow(tenantId(scopeKey), 'k8.thread_view', storedKey('tv-race'));
+      expect(JSON.parse(stillThere!.value)).toEqual({ lastViewedSeq: 10 });
+    });
   }, 30_000);
 });

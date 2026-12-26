@@ -1,6 +1,7 @@
 import {
   canonical,
   hash,
+  occurrenceIntentKey,
   type HostLedger,
   type HostRowTransaction,
   type Intent,
@@ -55,7 +56,9 @@ import { completeThreadCleanup, readyThreadCleanups } from './rules/thread-actio
 import {
   REACT_TARGETS_MAX,
   THREAD_BACKGROUND_TURNS,
+  forwardTurnId,
   isMainThread,
+  mainThreadId,
   reactionMessageKey,
   threadStatus,
   turnReactionRefs,
@@ -68,6 +71,7 @@ import { threadFacts } from './thread-status.js';
 import { botDeviceRefusal, deviceTopology, type DeviceTopology } from './topology.js';
 import { refuseExported, refuseImported } from './switch.js';
 import { dueQuotaReads, quotaDue } from './providers.js';
+import { dreamYield } from './dream.js';
 import { deviceRefusal, homeSent } from './topology.js';
 import type { CardStart } from './commit.js';
 import type { HostSyncContext, InjectedHistory } from './host-sync.js';
@@ -1403,8 +1407,11 @@ export function syncCollaborationFromRows(
     const openQuestionIds = loadSliceByPlace(tx, slice, 'k8.question', 'open', '');
     const openReportIds = loadSliceByPlace(tx, slice, 'k8.report', 'open', '');
 
-    // Load views, latest report, untold entries, and last ended turn for every open/untold thread.
+    // Load views, latest report, untold entries, open occurrence turns, and last ended turn for every open/untold thread.
     const threadExtraKeys: RowKey[] = [];
+    for (const occKey of Object.keys(k4State.occurrences)) {
+      threadExtraKeys.push({ area: 'k8.turn', key: occurrenceIntentKey(occKey) });
+    }
     for (const tid of loadedThreadIds) {
       threadExtraKeys.push({ area: 'k8.thread_view', key: tid });
       const th = slice.state.threads[tid];
@@ -1529,4 +1536,119 @@ export function syncCollaborationFromRows(
   }, { extraIntentIds });
 
   return { handled: true, value };
+}
+
+/**
+ * O(1)/O(open) bounded K8 outcome slice loader & committer (`GK4B2-015`).
+ * Runs inside `HostExecutionCore.finish()`'s `k4OpenTransaction` without ever invoking
+ * `HostLedger.transaction` (`#readFullState`).
+ */
+export function applyK8OutcomeInRows(
+  tx: HostRowTransaction,
+  intentKey: string,
+  taskId: string,
+  document: unknown,
+  ownerId: string,
+  run: (state: CollaborationState) => void,
+): void {
+  const slice = openK8Slice(tx);
+  refuseImported(slice.state);
+  loadSliceKeys(tx, slice, [
+    { area: 'k8.command', key: taskId },
+    { area: 'k8.host_intent', key: intentKey },
+    { area: 'k8.turn', key: intentKey },
+  ]);
+  const isHostIntent = Boolean(slice.state.hostIntents && Object.hasOwn(slice.state.hostIntents, intentKey));
+  if (!isHostIntent) {
+    loadWholeSmallArea(tx, slice, 'k8.bot');
+    loadWholeSmallArea(tx, slice, 'k8.topology');
+    loadWholeSmallArea(tx, slice, 'k8.note');
+    loadSliceByPlace(tx, slice, 'k8.thread', 'open', '');
+    loadSliceByPlace(tx, slice, 'k8.turn', 'open', '');
+    loadSliceByPlace(tx, slice, 'k8.batch', 'open', '');
+    loadOpenAsks(tx, slice);
+    loadSliceByPlace(tx, slice, 'k8.rule', 'active', ownerId);
+    if (ownerId !== 'owner') loadSliceByPlace(tx, slice, 'k8.rule', 'active', 'owner');
+
+    const turn = turnForIntent(slice.state.turns, intentKey);
+    const extraKeys: RowKey[] = [];
+    for (const tid of Object.keys(slice.state.threads)) {
+      extraKeys.push({ area: 'k8.thread_view', key: tid });
+    }
+    if (turn) {
+      extraKeys.push(
+        { area: 'k8.schema', key: turn.id },
+        { area: 'k8.budget', key: turn.root },
+        { area: 'k8.budget', key: turn.id },
+        { area: 'k8.thread', key: turn.threadId },
+        { area: 'k8.thread_view', key: turn.threadId },
+        { area: 'k8.thread', key: mainThreadId(turn.botId) },
+      );
+      if (turn.inputIds) {
+        for (const iid of turn.inputIds) extraKeys.push({ area: 'k8.input', key: iid });
+      }
+      if (turn.forwardedFrom) {
+        extraKeys.push({ area: 'k8.turn', key: turn.forwardedFrom.turnId });
+        if (turn.forwardedFrom.inputId) extraKeys.push({ area: 'k8.input', key: turn.forwardedFrom.inputId });
+      }
+    } else {
+      extraKeys.push({ area: 'k8.schema', key: intentKey });
+    }
+
+    // Point-load any specific threads, turns, or reaction buckets referenced by the outcome document.
+    if (document && typeof document === 'object' && !Array.isArray(document)) {
+      const doc = document as Record<string, unknown>;
+      const addThreadIds = (items: unknown) => {
+        if (!Array.isArray(items)) return;
+        for (const item of items) {
+          if (item && typeof item === 'object' && typeof (item as { threadId?: unknown }).threadId === 'string') {
+            extraKeys.push({ area: 'k8.thread', key: (item as { threadId: string }).threadId });
+          }
+        }
+      };
+      addThreadIds(doc.message_thread);
+      addThreadIds(doc.retitle_thread);
+      addThreadIds(doc.retarget_thread);
+      addThreadIds(doc.resolve_thread);
+      if (Array.isArray(doc.forward_to_thread)) {
+        addThreadIds(doc.forward_to_thread);
+        for (const item of doc.forward_to_thread) {
+          if (!item || typeof item !== 'object') continue;
+          const targetId = (item as { threadId?: unknown }).threadId;
+          const ref = (item as { messageRef?: unknown }).messageRef;
+          if (typeof targetId === 'string' && typeof ref === 'string' && turn) {
+            const quotedRef = turn.inputIds?.includes(ref)
+              ? { turnId: turn.id, inputId: ref }
+              : turn.forwardedFrom && ref === turn.id
+                ? turn.forwardedFrom
+                : { turnId: turn.id, inputId: ref };
+            extraKeys.push({ area: 'k8.turn', key: forwardTurnId(quotedRef, targetId) });
+          }
+        }
+      }
+      if (Array.isArray(doc.react) && doc.react.length > 0 && turn?.threadId) {
+        loadSliceByPlace(tx, slice, 'k8.turn', 'by_thread_desc', turn.threadId, REACT_TARGETS_MAX + 8, true);
+        for (const t of Object.values(slice.state.turns)) {
+          if (t.threadId !== turn.threadId) continue;
+          for (const ref of turnReactionRefs(t)) {
+            extraKeys.push({ area: 'k8.reaction', key: reactionMessageKey(ref) });
+          }
+        }
+      }
+    }
+    loadSliceKeys(tx, slice, extraKeys);
+    normalizeSliceChronology(slice);
+  }
+  run(slice.state);
+  commitK8Slice(tx, slice);
+}
+
+/** O(open) `dreamYield` check for `HostExecutionCore.yieldUnclaimed` without full-ledger `snapshot()` (`GK4B2-015`). */
+export function dreamYieldFromRows(ledger: HostLedger, intentKey: string): 'user_input' | undefined {
+  return ledger.readRows(tx => {
+    if (tx.loadRow(AREA_META, 'dreams') === null) return undefined;
+    const slice = openK8Slice(tx);
+    loadSliceByPlace(tx, slice, 'k8.turn', 'open', '');
+    return dreamYield(slice.state, intentKey);
+  });
 }

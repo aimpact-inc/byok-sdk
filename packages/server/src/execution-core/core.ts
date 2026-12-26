@@ -43,6 +43,8 @@ export interface OutcomeTransaction {
   readonly terminal: Terminal;
   /** The open transaction's ledger state; read from this instead of calling `ledger.snapshot()` inside the callback. */
   readonly ledgerState?: Readonly<LedgerState>;
+  /** Open O(1) row transaction handle when `finish` executes inside `k4OpenTransaction` (`GK4B2-015`). */
+  readonly rowTx?: HostRowTransaction;
   /** Business state participates in the same SQLite commit. Do not do external I/O here. */
   application: Record<string, Json>;
   /** The application rows of the same commit. The port closes when the transaction ends. */
@@ -99,6 +101,11 @@ export interface HostOptions {
   onSettled?: () => void;
   applyMessage?: (input: AgentMessageInput, transaction: MessageTransaction) => MessageDecision;
   applyOutcome?: (document: unknown, transaction: OutcomeTransaction) => void;
+  /**
+   * When true, `finish()` runs plaintext `task.complete` inside `k4OpenTransaction` (passing `transaction.rowTx`)
+   * instead of scanning the full tenant ledger (`GK4B2-015`).
+   */
+  applyOutcomeUsesRowTx?: boolean;
   /**
    * Submit admission (#957): asked in the transaction that begins a submit, and again in the readback right before the SDK
    * call, with the intent and the ledger state. `false` holds the intent: a queued or backoff intent keeps its phase and
@@ -376,11 +383,12 @@ export class HostExecutionCore {
    */
   async cancel(key: string): Promise<{ wakePending?: true; drainError?: unknown }> {
     this.assertOpen();
-    this.ledger.transaction(state => {
-      const intent = state.intents[hash(key)];
+    const id = hash(key);
+    this.ledger.k4OpenTransaction(state => {
+      const intent = state.intents[id];
       if (!intent) throw new Error('Intent not found');
       if (!intent.conclusion) intent.cancelReason = 'cancelled';
-    });
+    }, { extraIntentIds: [id] });
     try { await this.drain(); }
     catch (error) { return error instanceof WakeDispatchError ? { wakePending: true } : { drainError: error }; }
     return {};
@@ -809,7 +817,9 @@ export class HostExecutionCore {
   }
   private admits(intent: Intent, state: LedgerState, tx?: HostRowTransaction): boolean {
     if (!this.options.admitSubmit) return true;
-    const admitted: unknown = this.options.admitSubmit(intent, state, tx);
+    const admitted: unknown = tx !== undefined && this.options.admitSubmit.length >= 3
+      ? this.options.admitSubmit(intent, state, tx)
+      : this.options.admitSubmit(intent, state);
     if (typeof admitted !== 'boolean') throw new Error('Submit admission must return a boolean synchronously');
     return admitted;
   }
@@ -895,7 +905,10 @@ export class HostExecutionCore {
       intent.cancelReason = 'expired';
     }
     if (!terminal && !imageRefused && !intent.cancelReason && !execution.started && execution.submission === 'delivered') {
-      const reason = this.options.yieldUnclaimed?.(this.ledger.snapshot(), intent);
+      const reason = this.options.yieldUnclaimed?.(
+        this.options.applyOutcomeUsesRowTx === true ? (snapshot ?? this.ledger.k4OpenSnapshot()) : this.ledger.snapshot(),
+        intent,
+      );
       if (reason !== undefined) {
         await this.server.tasks.cancel(intent.taskId, reason, { ifUnclaimed: true }).catch(error => {
           if (!isTaskAlreadySettledError(error)) throw error;
@@ -956,7 +969,7 @@ export class HostExecutionCore {
     return false;
   }
   private finish(intent: Intent, terminal: Terminal, attempt: Attempt): void {
-    this.ledger.transaction((state, rows) => {
+    const runFinish = (state: LedgerState, rows: ApplicationRows, rowTx?: HostRowTransaction) => {
       const row = state.intents[intent.id]!;
       if (row.conclusion) return;
       const execution = state.executions[row.taskId]!;
@@ -970,6 +983,7 @@ export class HostExecutionCore {
         if (!state.applied[row.taskId]) {
           const result = this.options.applyOutcome?.(envelope.payload.document, {
             intent: structuredClone(row), terminal: structuredClone(terminal), ledgerState: state, application: state.application, rows,
+            ...(rowTx === undefined ? {} : { rowTx }),
             publish: (id, value) => project(state, id, value), routines: this.routineCommands(state),
           });
           if (result && typeof (result as { then?: unknown }).then === 'function') throw new Error('Outcome handler must be synchronous');
@@ -985,7 +999,15 @@ export class HostExecutionCore {
       } else {
         settle(state, row, decision.conclusion);
       }
-    });
+    };
+    const isPlaintextComplete = !attempt.cancellation
+      && terminal.envelope.type === 'task.complete'
+      && terminal.envelope.payload.sealed === undefined;
+    if (!isPlaintextComplete || this.options.applyOutcome === undefined || this.options.applyOutcomeUsesRowTx === true) {
+      this.ledger.k4OpenTransaction((state, rowTx) => runFinish(state, rowTx.rows, rowTx), { extraIntentIds: [intent.id] });
+      return;
+    }
+    this.ledger.transaction((state, rows) => runFinish(state, rows));
   }
   /** Host uploader: at-least-once delivery. The receiver must deduplicate by id. */
   async flushProjections(deliver: (id: string, value: Json) => Promise<void>): Promise<void> {
@@ -994,7 +1016,12 @@ export class HostExecutionCore {
       if (row.kind !== 'projection') continue;
       try {
         await deliver(row.id, structuredClone(row.value));
-        this.ledger.transaction(state => { if (canonical(state.outbox[key]) === canonical(row)) delete state.outbox[key]; });
+        this.ledger.rowTransaction(tx => {
+          const current = tx.loadRow('k4.outbox', key);
+          if (current !== null && canonical(JSON.parse(current.value) as Json) === canonical(row)) {
+            tx.deleteRow('k4.outbox', key);
+          }
+        });
       } catch (error) { this.error(key, error); }
     }
   }

@@ -37,19 +37,32 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-function stubExecutionServer(): ExecutionServer {
-  const offers = new Map<string, unknown>();
-  return {
+function stubExecutionServer() {
+  const offers = new Map<string, { readonly taskId: string; readonly deviceId: string; readonly payload: { readonly agentRef: { readonly agentId: string; readonly profileRevision: string } } }>();
+  const attempts = new Map<string, Record<string, unknown>>();
+  const terminals = new Map<string, { readonly envelope: Record<string, unknown> }>();
+  const server = {
     executions: {
-      submit: async (input: { readonly taskId: string }) => {
+      submit: async (input: { readonly taskId: string; readonly deviceId: string; readonly payload: { readonly agentRef: { readonly agentId: string; readonly profileRevision: string } } }) => {
         offers.set(input.taskId, input);
+        attempts.set(input.taskId, {
+          taskId: input.taskId,
+          deviceId: input.deviceId,
+          agentRef: input.payload.agentRef,
+          status: 'claimed',
+          claimedExecutor: { id: 'pi' },
+          ownerDeviceId: input.deviceId,
+        });
         return { taskId: input.taskId, state: 'Queued' as const };
       },
     },
     tasks: {
-      offer: async (taskId: string) => offers.get(taskId) as never,
-      attempt: async () => undefined,
-      deviceTerminal: async () => undefined,
+      offer: async (taskId: string) => {
+        const input = offers.get(taskId);
+        return (input && { taskId, deviceId: input.deviceId, type: 'task.offer', payload: input.payload, delivered: true }) as never;
+      },
+      attempt: async (taskId: string) => attempts.get(taskId) as never,
+      deviceTerminal: async (taskId: string) => terminals.get(taskId) as never,
       cancel: async () => ({ cancelled: true }),
     },
     wakes: {
@@ -61,6 +74,46 @@ function stubExecutionServer(): ExecutionServer {
       readProjection: async () => undefined,
     },
   } as unknown as ExecutionServer;
+  return Object.assign(server, {
+    completeTask(taskId: string, document: Record<string, unknown>) {
+      const offer = offers.get(taskId);
+      if (!offer) throw new Error(`No submitted offer for ${taskId}`);
+      attempts.set(taskId, {
+        taskId,
+        deviceId: offer.deviceId,
+        agentRef: offer.payload.agentRef,
+        status: 'completed',
+        claimedExecutor: { id: 'pi' },
+        ownerDeviceId: offer.deviceId,
+      });
+      terminals.set(taskId, {
+        envelope: {
+          type: 'task.complete',
+          task_id: taskId,
+          payload: { document },
+        },
+      });
+    },
+    declineTask(taskId: string) {
+      const offer = offers.get(taskId);
+      if (!offer) throw new Error(`No submitted offer for ${taskId}`);
+      attempts.set(taskId, {
+        taskId,
+        deviceId: offer.deviceId,
+        agentRef: offer.payload.agentRef,
+        status: 'declined',
+        claimedExecutor: { id: 'pi' },
+        ownerDeviceId: offer.deviceId,
+      });
+      terminals.set(taskId, {
+        envelope: {
+          type: 'task.decline',
+          task_id: taskId,
+          payload: { code: 'execution_declined', message: 'declined in bench' },
+        },
+      });
+    },
+  });
 }
 
 interface MetricSnapshot {
@@ -80,7 +133,8 @@ async function runBenchmarkAtScale(completedHistoryCount: number, mode: 'sibling
     rowMetrics: metrics,
   });
   const startedCards: string[] = [];
-  const bot = new BotCollaboration(stubExecutionServer(), ledger, {
+  const server = stubExecutionServer();
+  const bot = new BotCollaboration(server, ledger, {
     ...testProviderOptions(),
     botId: 'main',
     execution: template('device'),
@@ -248,6 +302,24 @@ async function runBenchmarkAtScale(completedHistoryCount: number, mode: 'sibling
   const inputTurn = await measure(() => bot.input('bench-probe', 'Execute probe', { threadId: targetThread }));
   expect(typeof inputTurn.value).toBe('string');
 
+  // GK4B2-015: measure real device `task.complete` (with `applyOutcome` + projection publish),
+  // `flushProjections` acknowledgement, and `task.decline` settlement at 1x vs 10x with 0 full transactions!
+  const actionResultTurnId = hash(['action_result', 'bench-card']);
+  const actionResultIntent = bot.core.intent(actionResultTurnId);
+  expect(actionResultIntent).toBeDefined();
+  server.completeTask(actionResultIntent!.taskId, { ask_user: { question: 'Follow-up?', answerKind: 'text' } });
+  nowMs += 1_000;
+  const terminalComplete = (await measure(() => bot.drain())).stat;
+  const deliveredProjections: string[] = [];
+  const flushProjections = (await measure(() => bot.core.flushProjections(async (id) => { deliveredProjections.push(id); }))).stat;
+  expect(deliveredProjections.length).toBeGreaterThan(0);
+
+  const probeIntent = bot.core.intent(inputTurn.value);
+  expect(probeIntent).toBeDefined();
+  server.declineTask(probeIntent!.taskId);
+  nowMs += 1_000;
+  const terminalDecline = (await measure(() => bot.drain())).stat;
+
   return {
     totalExtensionRows,
     stats: {
@@ -264,6 +336,9 @@ async function runBenchmarkAtScale(completedHistoryCount: number, mode: 'sibling
       decideCard,
       settleCard,
       input: inputTurn.stat,
+      terminalComplete,
+      flushProjections,
+      terminalDecline,
     },
   };
 }
@@ -738,5 +813,76 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     };
     expect(recordCardLaterOutcome(unknownCard, { result: { sent: true } }, now + CARD_UNKNOWN_FIND_MS)).toBe(false);
     expect(unknownCard.outcome).toEqual({ kind: 'unknown', end: 'deadline', at: now, later: { kind: 'not_found_out', at: now + CARD_UNKNOWN_FIND_MS } });
+  });
+
+  it('#648 (GK4B2-010): pre-stop PendingCard whose prepareCard finishes after suspend+resume is dropped silently without creating a Card', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-pending-stop-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'pending-stop-tenant', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const server = stubExecutionServer();
+    let now = 2_000_000;
+    let releasePrepare!: (res: { readonly ok: true }) => void;
+    let prepareStarted!: () => void;
+    const startedPromise = new Promise<void>(resolve => { prepareStarted = resolve; });
+    const bot = new BotCollaboration(server, ledger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      team: 'external',
+      execution: template('device'),
+      now: () => now,
+      dreaming: false,
+      connector: {
+        start: () => {},
+        needsPrepare: () => true,
+        prepareCard: () => new Promise<{ readonly ok: true }>(resolve => {
+          prepareStarted();
+          releasePrepare = resolve;
+        }),
+      },
+    });
+    cleanups.push(() => bot.close());
+
+    await bot.applyTeam({
+      revision: 1,
+      bots: [{ id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default', mainBot: true }],
+    });
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      const tid = mainThreadId('main');
+      const origin = addTurn(st, { id: 't-pre-prep', root: 't-pre-prep', botId: 'main', threadId: tid, source: 'user', request: 'go', authority: 'owner' });
+      origin.createdAt = now;
+      st.pendingCards = {
+        'pc-pre': {
+          id: 'pc-pre',
+          turnId: origin.id,
+          botId: 'main',
+          threadId: tid,
+          taskId: 'task-pre',
+          action: { action: 'send_message', summary: 'Send', draft: { recipient: 'a', text: 'hi' } },
+          actionDigest: confirmableActionDigest(DEFAULT_CONFIRMABLE[0]!),
+          target: NO_ACCOUNT_TARGET,
+          createdAt: now,
+        },
+      };
+    });
+
+    // Start drain so prepareCard is in flight, then suspend + resume the Bot on the same clock before prepareCard resolves!
+    const drainPromise = bot.drain();
+    await startedPromise;
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      const m = st.team.bots.main!;
+      m.stoppedAt = now;
+      m.stopEpoch = 1;
+      delete m.participation;
+    });
+    releasePrepare({ ok: true });
+    await drainPromise;
+
+    const after = bot.snapshot();
+    expect(after.pendingCards).toBeUndefined();
+    expect(after.cards['pc-pre']).toBeUndefined();
   });
 });

@@ -999,6 +999,7 @@ export class HostLedger {
     routinesRaw: Map<string, { body: string; ord: bigint }>;
     occurrencesRaw: Map<string, { body: string; ord: bigint }>;
     outboxRaw: Map<string, { body: string; ord: bigint }>;
+    appliedRaw: Map<string, { body: string; ord: bigint }>;
   } {
     const s = sqlOf(this.db);
     const metaRow = s.selectRow.get(this.tenant, AREA_META, META_KEY) as { body: string } | undefined;
@@ -1056,6 +1057,19 @@ export class HostLedger {
       }
     }
 
+    const applied: Record<string, true> = {};
+    const appliedRaw = new Map<string, { body: string; ord: bigint }>();
+    if (executionKeys.length > 0) {
+      const appliedKeys = executionKeys.map(k => ({ area: AREA_APPLIED, key: k.key }));
+      const loaded = loadRowsFromDb(this.db, this.#tenantId, appliedKeys, this.metrics);
+      for (const k of appliedKeys) {
+        const entry = loaded.get(`${AREA_APPLIED}\0${k.key}`);
+        if (entry === undefined) continue;
+        applied[k.key] = JSON.parse(entry.value) as true;
+        appliedRaw.set(k.key, { body: entry.value, ord: readOrd(AREA_APPLIED, k.key) });
+      }
+    }
+
     const routines = readAreaMap<Routine>(this.db, this.tenant, AREA_ROUTINE, this.metrics);
     const occPlacesList = readPlacesFromDb(this.db, this.#tenantId, AREA_OCCURRENCE, 'open', '', { limit: 100_000 }, this.metrics);
     const occurrences: Record<string, Occurrence> = {};
@@ -1086,7 +1100,7 @@ export class HostLedger {
       occurrences,
       slots: {},
       outbox: outbox.map,
-      applied: {},
+      applied,
       application: {},
       scanWake: meta.scanWake,
     };
@@ -1098,6 +1112,7 @@ export class HostLedger {
       routinesRaw: routines.raw,
       occurrencesRaw,
       outboxRaw: outbox.raw,
+      appliedRaw,
     };
   }
 
@@ -1263,6 +1278,7 @@ export class HostLedger {
       }
       persistPartialMap(AREA_INTENT, loaded.intentsRaw, state.intents, intentPlaces);
       persistPartialMap(AREA_EXECUTION, loaded.executionsRaw, state.executions);
+      persistPartialMap(AREA_APPLIED, loaded.appliedRaw, state.applied);
       diffAndPersistMap(this.db, this.tenant, AREA_ROUTINE, loaded.routinesRaw, state.routines, undefined, this.metrics);
       persistPartialMap(AREA_OCCURRENCE, loaded.occurrencesRaw, state.occurrences, occurrencePlaces);
       const outboxChanged = diffAndPersistMap(

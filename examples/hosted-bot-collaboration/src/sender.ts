@@ -163,7 +163,10 @@ export class HostedOutboxSender {
           const learned = await this.findUnknown(item.card);
           if (!learned) continue;
           const recorded = await this.store.reconcileUnknownCard(item.scope, item.cardId, learned, this.now);
-          if (recorded) pass.steps++;
+          if (recorded) {
+            pass.steps++;
+            changed.add(item.scope);
+          }
         } catch (error) {
           if (error instanceof SwitchExportedError) continue;
           pass.failed.push({ scope: item.scope, id: ['card', item.cardId] as const, error });

@@ -10,7 +10,7 @@ import {
   type LedgerState,
 } from '@byok-sdk/server/execution-core';
 import { json, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, turnForIntent } from './rules/turn.js';
-import { inactive } from './rules/team.js';
+import { botStoppedSince, inactive } from './rules/team.js';
 import { applyStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET } from './rules/standing-rules.js';
 import { stateOf, type Card, type CollaborationState, type Turn } from './model.js';
 import type { ThreadRuntimeFacts } from './rules/threads.js';
@@ -340,7 +340,8 @@ export async function flushHostPendingCards(
       if (Object.keys(state.pendingCards!).length === 0) delete state.pendingCards;
       const bot = state.team.bots[live.botId];
       const turn = state.turns[live.turnId];
-      if (!turn || inactive(bot)) return false;
+      // #648 (GK4B2-010): pre-stop pending preparations never revive after suspend/resume.
+      if (!turn || inactive(bot) || botStoppedSince(bot, turn.createdAt, turn.botEpoch)) return false;
       if (state.threads[live.threadId]?.state === 'closed') {
         state.rejected.push({ botId: live.botId, threadId: live.threadId, taskId: live.taskId, action: 'confirmable_action', reason: 'thread_closed' });
         return false;

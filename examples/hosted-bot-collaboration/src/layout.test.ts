@@ -107,7 +107,7 @@ describe('H row codec layout (#3524 Step 4b)', () => {
     expect(() => encodeCollaborationRows(state)).toThrow('K8 collaboration frame is too large');
   });
 
-  it('GK4B-017: hosted Step 4 table and index DDL stays in exact parity with deploy/sql/0001_schema.sql', () => {
+  it('GK4B-017 & GK4B2-020: hosted Step 4 table, index, trigger, and wake-function DDL stays in exact parity with deploy/sql/0001_schema.sql', () => {
     const canonicalPath = fileURLToPath(new URL('../../../deploy/sql/0001_schema.sql', import.meta.url));
     const canonicalSql = readFileSync(canonicalPath, 'utf8');
     const step4Start = canonicalSql.indexOf('CREATE TABLE runs');
@@ -128,25 +128,30 @@ describe('H row codec layout (#3524 Step 4b)', () => {
         )
         .filter(Boolean);
 
-    const canonicalStmts = normalizeSql(canonicalSql.slice(step4Start));
-    // Cloud-dataplane-only notification trigger is intentionally excluded from standalone hosted collaboration DDL.
-    const expectedTrigger = canonicalStmts.filter(s => s.startsWith('CREATE TRIGGER task_events_wake'));
-    expect(expectedTrigger).toHaveLength(1);
-    const canonicalStep4 = canonicalStmts.filter(s => !s.startsWith('CREATE TRIGGER task_events_wake'));
+    const canonicalStep4 = normalizeSql(canonicalSql.slice(step4Start));
+    expect(canonicalStep4.some(s => s.startsWith('CREATE TRIGGER task_events_wake'))).toBe(true);
 
     const step4Names = new Set([
       'runs', 'queued_runs', 'waking_runs', 'ended_runs',
       'requests',
       'queues', 'held_queues',
-      'extension_rows', 'waking_rows',
+      'extension_rows', 'waking_rows', 'task_events_wake',
       'extension_places', 'places_of_rows',
       'actions', 'waking_actions',
     ]);
     const hostedStep4 = normalizeSql(DDL).filter(stmt => {
-      const m = /^CREATE\s+(?:UNIQUE\s+)?(?:TABLE|INDEX)\s+(\w+)/i.exec(stmt);
+      const m = /^CREATE\s+(?:UNIQUE\s+)?(?:TABLE|INDEX|TRIGGER)\s+(\w+)/i.exec(stmt);
       return m !== null && step4Names.has(m[1]!);
     });
 
     expect(hostedStep4).toEqual(canonicalStep4);
+
+    // Also verify canonical `extension_row_approval_wake()` function body parity.
+    const extractFn = (sql: string): string => {
+      const m = /CREATE(?:\s+OR\s+REPLACE)?\s+FUNCTION\s+extension_row_approval_wake\(\)[\s\S]*?\$\$;/i.exec(sql);
+      if (!m) throw new Error('Missing extension_row_approval_wake function');
+      return m[0].replace(/\bOR\s+REPLACE\s+/i, '').replace(/\s+/g, ' ').trim();
+    };
+    expect(extractFn(DDL)).toEqual(extractFn(canonicalSql));
   });
 });

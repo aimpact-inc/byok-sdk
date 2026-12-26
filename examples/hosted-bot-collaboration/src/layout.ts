@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import type { ByokPool } from '@byok-sdk/cloud-dataplane';
+import { StoreConflictError } from '@byok-sdk/core';
 import type { ApplicationRowEntry, Json } from '@byok-sdk/server/execution-core';
 import { botCollaborationRowCodec, k8RowPlaces, stateOf, type CollaborationState } from '@byok-sdk/bot-collaboration/host-kit';
 import { readyThreadCleanups, type ThreadCleanupIntent } from '@byok-sdk/bot-collaboration/rules';
@@ -269,6 +270,7 @@ interface LoadedHostedRow {
   readonly encodedKey: string;
   readonly body: string;
   readonly ord: bigint;
+  readonly revision: number;
 }
 
 /** Bounded O(1)/O(open) slice of one hosted scope loaded directly from Postgres `extension_rows` / `extension_places`. */
@@ -276,6 +278,7 @@ export interface HostedK8Slice {
   readonly state: CollaborationState;
   readonly frameBody: string | null;
   readonly frameOrd: bigint | null;
+  readonly frameRevision: number | null;
   readonly singletons: Map<HostedSingleton, LoadedHostedRow | null>;
   readonly loaded: Map<string, Map<string, LoadedHostedRow>>;
   readonly listKeys: Map<string, string[]>;
@@ -346,8 +349,8 @@ export async function openHostedK8Slice(
   commandId?: string,
 ): Promise<HostedK8Slice> {
   const metaKeys = ['frame', ...HOSTED_SINGLETONS].map(storedKey);
-  const metaRes = await client.query<{ key: string; body: string; ord: string | bigint }>(
-    `SELECT r.key, r.body, COALESCE(p.at, 0) AS ord
+  const metaRes = await client.query<{ key: string; body: string; ord: string | bigint; revision: string | number }>(
+    `SELECT r.key, r.body, COALESCE(p.at, 0) AS ord, r.revision
      FROM extension_rows r
      LEFT JOIN extension_places p
        ON p.tenant_id = r.tenant_id AND p.area = r.area AND p.key = r.key AND p.name = 'ord' AND p.grp = ''
@@ -360,6 +363,7 @@ export async function openHostedK8Slice(
       encodedKey: row.key,
       body: row.body,
       ord: typeof row.ord === 'bigint' ? row.ord : BigInt(row.ord),
+      revision: Number(row.revision),
     });
   }
   const frame = metaByLogical.get('frame') ?? null;
@@ -394,6 +398,7 @@ export async function openHostedK8Slice(
     state,
     frameBody: frame?.body ?? null,
     frameOrd: frame?.ord ?? null,
+    frameRevision: frame?.revision ?? null,
     singletons,
     loaded: new Map(),
     listKeys: new Map(),
@@ -419,8 +424,8 @@ export async function loadHostedSliceKeys(
     missingEncodedKeys.push(storedKey(item.key));
   }
   if (missingAreas.length === 0) return;
-  const res = await client.query<{ area: string; key: string; body: string; ord: string | bigint }>(
-    `SELECT r.area, r.key, r.body, COALESCE(p.at, 0) AS ord
+  const res = await client.query<{ area: string; key: string; body: string; ord: string | bigint; revision: string | number }>(
+    `SELECT r.area, r.key, r.body, COALESCE(p.at, 0) AS ord, r.revision
      FROM unnest($2::text[], $3::text[]) AS q(area, key)
      JOIN extension_rows r
        ON r.tenant_id = $1 AND r.area = q.area AND r.key = q.key
@@ -434,6 +439,7 @@ export async function loadHostedSliceKeys(
       encodedKey: row.key,
       body: row.body,
       ord: typeof row.ord === 'bigint' ? row.ord : BigInt(row.ord),
+      revision: Number(row.revision),
     });
   }
   for (let i = 0; i < missingAreas.length; i++) {
@@ -475,8 +481,8 @@ export async function loadHostedWholeSmallArea(
   slice: HostedK8Slice,
   area: string,
 ): Promise<void> {
-  const res = await client.query<{ key: string; body: string; ord: string | bigint }>(
-    `SELECT r.key, r.body, COALESCE(p.at, 0) AS ord
+  const res = await client.query<{ key: string; body: string; ord: string | bigint; revision: string | number }>(
+    `SELECT r.key, r.body, COALESCE(p.at, 0) AS ord, r.revision
      FROM extension_rows r
      LEFT JOIN extension_places p
        ON p.tenant_id = r.tenant_id AND p.area = r.area AND p.key = r.key AND p.name = 'ord' AND p.grp = ''
@@ -489,8 +495,29 @@ export async function loadHostedWholeSmallArea(
       encodedKey: row.key,
       body: row.body,
       ord: typeof row.ord === 'bigint' ? row.ord : BigInt(row.ord),
+      revision: Number(row.revision),
     });
   }
+}
+
+/** Restores ascending `ord` insertion order on loaded slice maps so rule iteration matches `loadCollaborationRows`. */
+export function normalizeHostedSliceChronology(slice: HostedK8Slice): void {
+  const reorder = (area: string, map: Record<string, unknown> | undefined) => {
+    const loaded = slice.loaded.get(area);
+    if (!map || !loaded || loaded.size <= 1) return;
+    const entries = Object.entries(map).sort(([ka], [kb]) => {
+      const oa = loaded.get(ka)?.ord ?? 0n;
+      const ob = loaded.get(kb)?.ord ?? 0n;
+      return oa < ob ? -1 : oa > ob ? 1 : ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+    for (const key of Object.keys(map)) delete map[key];
+    for (const [k, v] of entries) define(map, k, v);
+  };
+  reorder('k8.thread', slice.state.threads as Record<string, unknown>);
+  reorder('k8.turn', slice.state.turns as Record<string, unknown>);
+  reorder('k8.card', slice.state.cards as Record<string, unknown>);
+  reorder('k8.question', slice.state.questions as Record<string, unknown>);
+  if (slice.state.mailbox?.reports) reorder('k8.report', slice.state.mailbox.reports as Record<string, unknown>);
 }
 
 /** Persists ONLY modified/added/deleted rows from a bounded `HostedK8Slice` into Postgres, never touching unloaded history. */
@@ -524,18 +551,40 @@ export async function commitHostedK8Slice(
   const upsertRow = async (area: string, logicalKey: string, prev: LoadedHostedRow | null, body: string, explicitOrd?: bigint): Promise<void> => {
     const encodedKey = prev?.encodedKey ?? storedKey(logicalKey);
     const ord = explicitOrd ?? (prev !== null ? prev.ord : await nextOrd(area));
-    await client.query(
-      `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
-       VALUES ($1, $2, $3, 1, NULL, $4)
-       ON CONFLICT (tenant_id, area, key) DO UPDATE
-         SET revision = extension_rows.revision + 1, wake = NULL, body = EXCLUDED.body`,
-      [scopeKey, area, encodedKey, body],
-    );
+    // GK4B2-017: enforce revision-checked row CAS (insert-only for absent rows, expected-revision update for loaded rows).
+    if (prev === null) {
+      const inserted = await client.query(
+        `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
+         VALUES ($1, $2, $3, 1, NULL, $4)
+         ON CONFLICT (tenant_id, area, key) DO NOTHING`,
+        [scopeKey, area, encodedKey, body],
+      );
+      if ((inserted.rowCount ?? 0) !== 1) {
+        throw new StoreConflictError(`Hosted K8 row already exists: ${area}/${logicalKey}`);
+      }
+    } else {
+      const updated = await client.query(
+        `UPDATE extension_rows
+         SET revision = revision + 1, wake = NULL, body = $4
+         WHERE tenant_id = $1 AND area = $2 AND key = $3 AND revision = $5`,
+        [scopeKey, area, encodedKey, body, prev.revision],
+      );
+      if ((updated.rowCount ?? 0) !== 1) {
+        throw new StoreConflictError(`Hosted K8 row revision conflict: ${area}/${logicalKey} (expected ${prev.revision})`);
+      }
+    }
     await replaceRowPlaces(client, scopeKey, area, logicalKey, encodedKey, body, ord);
   };
-  const deleteRow = async (area: string, encodedKey: string): Promise<void> => {
-    await client.query('DELETE FROM extension_places WHERE tenant_id = $1 AND area = $2 AND key = $3', [scopeKey, area, encodedKey]);
-    await client.query('DELETE FROM extension_rows WHERE tenant_id = $1 AND area = $2 AND key = $3', [scopeKey, area, encodedKey]);
+  const deleteRow = async (area: string, prev: LoadedHostedRow): Promise<void> => {
+    // GK4B2-017: check expected revision on delete before removing secondary places.
+    const deleted = await client.query(
+      'DELETE FROM extension_rows WHERE tenant_id = $1 AND area = $2 AND key = $3 AND revision = $4',
+      [scopeKey, area, prev.encodedKey, prev.revision],
+    );
+    if ((deleted.rowCount ?? 0) !== 1) {
+      throw new StoreConflictError(`Hosted K8 row delete conflict: ${area}/${prev.encodedKey} (expected ${prev.revision})`);
+    }
+    await client.query('DELETE FROM extension_places WHERE tenant_id = $1 AND area = $2 AND key = $3', [scopeKey, area, prev.encodedKey]);
   };
 
   const rootCopy = JSON.parse(JSON.stringify(slice.state)) as Record<string, unknown>;
@@ -590,7 +639,7 @@ export async function commitHostedK8Slice(
     if (loadedMap) {
       for (const [logicalKey, prev] of loadedMap) {
         if (!Object.hasOwn(currentMap, logicalKey) || currentMap[logicalKey] === undefined) {
-          await deleteRow(area, prev.encodedKey);
+          await deleteRow(area, prev);
           if (area === 'k8.card') diff.cards.set(logicalKey, { before: prev.body, after: undefined });
           else if (area === 'k8.delivery') diff.deliveries.set(logicalKey, { before: prev.body, after: undefined });
         }
@@ -628,7 +677,7 @@ export async function commitHostedK8Slice(
       const logicalKey = keys[i]!;
       const prev = loadedMap?.get(logicalKey) ?? null;
       if (prev !== null) {
-        await deleteRow(area, prev.encodedKey);
+        await deleteRow(area, prev);
         if (area === 'k8.home_op') diff.homes.set(logicalKey, { before: prev.body, after: undefined });
       }
     }
@@ -648,7 +697,7 @@ export async function commitHostedK8Slice(
       }
       rootCopy[name] = {};
     } else if (prev !== null) {
-      await deleteRow(HOSTED_META_AREA, prev.encodedKey);
+      await deleteRow(HOSTED_META_AREA, prev);
     }
   }
 
@@ -660,7 +709,9 @@ export async function commitHostedK8Slice(
     await upsertRow(
       HOSTED_META_AREA,
       'frame',
-      slice.frameBody === null ? null : { encodedKey: storedKey('frame'), body: slice.frameBody, ord: slice.frameOrd ?? 1n },
+      slice.frameBody === null
+        ? null
+        : { encodedKey: storedKey('frame'), body: slice.frameBody, ord: slice.frameOrd ?? 1n, revision: slice.frameRevision ?? 1 },
       nextFrame,
     );
   }

@@ -79,6 +79,23 @@ CREATE INDEX IF NOT EXISTS held_queues
   ON queues (tenant_id, installation)
   WHERE holder IS NOT NULL;
 
+CREATE OR REPLACE FUNCTION extension_row_approval_wake() RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.area = 'approvals' THEN
+      PERFORM pg_notify('byok_task_events_wake', md5(OLD.tenant_id || E'\\n' || OLD.key));
+    END IF;
+  ELSE
+    IF NEW.area = 'approvals' THEN
+      PERFORM pg_notify('byok_task_events_wake', md5(NEW.tenant_id || E'\\n' || NEW.key));
+    END IF;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
 CREATE TABLE IF NOT EXISTS extension_rows (
   tenant_id text COLLATE "C" NOT NULL,
   area      text COLLATE "C" NOT NULL,
@@ -91,6 +108,11 @@ CREATE TABLE IF NOT EXISTS extension_rows (
 CREATE INDEX IF NOT EXISTS waking_rows
   ON extension_rows (area, wake, tenant_id, key)
   WHERE wake IS NOT NULL;
+DROP TRIGGER IF EXISTS task_events_wake ON extension_rows;
+CREATE TRIGGER task_events_wake
+  AFTER INSERT OR UPDATE OR DELETE ON extension_rows
+  FOR EACH ROW
+  EXECUTE FUNCTION extension_row_approval_wake();
 
 CREATE TABLE IF NOT EXISTS extension_places (
   tenant_id text COLLATE "C" NOT NULL,

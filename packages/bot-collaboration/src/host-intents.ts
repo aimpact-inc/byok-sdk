@@ -39,6 +39,7 @@ import { CommitConflict, commitInLedger, type CommitResult } from './commit.js';
 import {
   admitsDeviceSlotFromRows,
   admitsThreadSubmitFromRows,
+  applyK8OutcomeInRows,
   deviceRefusalFromRows,
   tryCommitK8RowCommand,
   usesK8RowStore,
@@ -159,20 +160,32 @@ export function applyHostOutcome(
   hostIntentHandlers: ReadonlyMap<string, HostIntentHandler>,
   intentFailures: Map<string, IntentOutcomeError>,
   commitBotOutcome: (state: CollaborationState, key: string, taskId: string, document: unknown, tx: OutcomeTransaction) => void,
+  ownerId = 'owner',
 ): void {
-  const state = stateOf(tx.application), taskId = tx.intent.taskId, key = tx.intent.key;
-  const turnId = turnForIntent(state.turns, key)?.id ?? key;
-  refuseExported(state);
-  try {
-    const route = routeTerminal(state, turnId, hostIntent(state, key)?.handler);
-    if (route.kind === 'host_intent') runHostIntentHandler(key, route.handler, hostIntentHandlers.get(route.handler)?.bind(null, document, tx));
-    else if (route.kind === 'bot_turn') {
-      try { commitBotOutcome(state, turnId, taskId, document, tx); } catch (cause) { throw outcomeFailure(key, cause); }
+  const taskId = tx.intent.taskId, key = tx.intent.key;
+  const runOnState = (state: CollaborationState, activeTx: OutcomeTransaction) => {
+    const turnId = turnForIntent(state.turns, key)?.id ?? key;
+    refuseExported(state);
+    try {
+      const route = routeTerminal(state, turnId, hostIntent(state, key)?.handler);
+      if (route.kind === 'host_intent') runHostIntentHandler(key, route.handler, hostIntentHandlers.get(route.handler)?.bind(null, document, activeTx));
+      else if (route.kind === 'bot_turn') {
+        try { commitBotOutcome(state, turnId, taskId, document, activeTx); } catch (cause) { throw outcomeFailure(key, cause); }
+      }
+    } catch (error) {
+      if (error instanceof IntentOutcomeError) intentFailures.set(key, error);
+      throw error;
     }
-  } catch (error) {
-    if (error instanceof IntentOutcomeError) intentFailures.set(key, error);
-    throw error;
+  };
+  if (tx.rowTx) {
+    applyK8OutcomeInRows(tx.rowTx, key, taskId, document, ownerId, state => {
+      const application = { collaboration: state as unknown as Json };
+      const ledgerState = tx.ledgerState ? { ...tx.ledgerState, application } : undefined;
+      runOnState(state, { ...tx, application, ...(ledgerState === undefined ? {} : { ledgerState }) });
+    });
+    return;
   }
+  runOnState(stateOf(tx.application), tx);
 }
 
 export interface BotOutcomeContext {

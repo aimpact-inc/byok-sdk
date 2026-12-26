@@ -256,9 +256,19 @@ export async function cancelIntent(client: PoolClient, scope: string, turnId: st
 
 /**
  * The intent conclusions that the K8 delivery rules read (#793 D2b-out-2), keyed by K4 `hash(turnId)`.
+ * When `intentKeys` is provided (`GK4B2-016`), queries ONLY those keys instead of scanning all historical intents.
  * The caller holds the scope lock.
  */
-export async function intentConclusions(client: PoolClient, scope: string): Promise<IntentConclusions> {
+export async function intentConclusions(client: PoolClient, scope: string, intentKeys?: readonly string[]): Promise<IntentConclusions> {
+  if (intentKeys !== undefined) {
+    if (intentKeys.length === 0) return { intents: {} };
+    const stored = [...new Set(intentKeys)].map(storedKey);
+    const rows = await client.query<{ key: string; conclusion: Conclusion | null }>(
+      'SELECT key, conclusion FROM intent WHERE scope = $1 AND key = ANY($2::text[])',
+      [storedKey(scope), stored],
+    );
+    return { intents: Object.fromEntries(rows.rows.map(row => [hash(idOf(row.key)), row.conclusion === null ? {} : { conclusion: row.conclusion }])) };
+  }
   const rows = await client.query<{ key: string; conclusion: Conclusion | null }>('SELECT key, conclusion FROM intent WHERE scope = $1', [storedKey(scope)]);
   return { intents: Object.fromEntries(rows.rows.map(row => [hash(idOf(row.key)), row.conclusion === null ? {} : { conclusion: row.conclusion }])) };
 }
