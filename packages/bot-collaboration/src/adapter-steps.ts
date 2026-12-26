@@ -93,5 +93,5 @@ export function syncTail(state: CollaborationState, conclusions: IntentConclusio
     cleanReplyTokens(conclusions, state, now);
   }
   projectInputBatches(state, emit);
-  projectInboundDispositions(state, emit);
+  projectInboundDispositions(state, emit, { skipProjected: true });
 }

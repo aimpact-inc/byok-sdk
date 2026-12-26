@@ -27,7 +27,7 @@ import { deviceRefusal } from './topology.js';
 import { recoverDelivery } from './delivery.js';
 import { threadWithheld, validateProviderConfiguration, type BotExecutionTemplate, type ProviderConfiguration, type ThreadProviderSelection } from './providers.js';
 import { inputCommandId, turnOf, valueOf } from './host-intents.js';
-import { readK8InputRoot, usesK8RowStore } from './k8-row-ops.js';
+import { readK8InputRoot, recoverK8DeliveriesInRows, usesK8RowStore } from './k8-row-ops.js';
 import type { BotOptions } from './host.js';
 
 export interface HostCommandContext {
@@ -238,9 +238,13 @@ export async function updateHostRoutine(
 }
 
 export async function recoverHost(ctx: HostCommandContext): Promise<void> {
-  ctx.write((s, rows) => {
-    for (const row of Object.values(stateOf(s.application).channel?.deliveries ?? {})) recoverDelivery(row);
-    ctx.sync(s, rows);
-  });
+  if (usesK8RowStore(ctx.ledger) && !ctx.options.history && !ctx.options.dreaming) {
+    recoverK8DeliveriesInRows(ctx.ledger);
+  } else {
+    ctx.write((s, rows) => {
+      for (const row of Object.values(stateOf(s.application).channel?.deliveries ?? {})) recoverDelivery(row);
+      ctx.sync(s, rows);
+    });
+  }
   try { await ctx.core.recover(); } finally { await ctx.process(); }
 }

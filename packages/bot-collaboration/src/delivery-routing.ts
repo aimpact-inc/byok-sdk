@@ -16,6 +16,8 @@ interface StoredInbound {
   /** The classification that refused the message before any Turn (#1229 item 3). */
   filtered?: string;
   reply?: Omit<ReplyRoute, 'token'> & { token?: string };
+  /** Terminal disposition already emitted to the outbox (`GK4B3-009`), allowing completed inbounds to leave `open_disposition`. */
+  projectedDisposition?: 'filtered' | 'answered' | 'cancelled' | 'failed';
 }
 export interface ChannelState {
   inbounds: Record<string, StoredInbound>;

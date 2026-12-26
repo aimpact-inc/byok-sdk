@@ -31,7 +31,7 @@ function expirableQuestion(
   const bot = state.team.bots[origin.botId];
   if (inactive(bot)) return undefined;
   // Settled #14 / GK4B2-010: pre-stop questions never auto-expire to default even after Bot resumes.
-  if (botStoppedSince(bot, questionAskedAt(question), question.botEpoch)) return undefined;
+  if (botStoppedSince(bot, questionAskedAt(question) ?? origin.createdAt, question.botEpoch ?? origin.botEpoch)) return undefined;
   return {
     botId: origin.botId,
     threadId: origin.threadId,

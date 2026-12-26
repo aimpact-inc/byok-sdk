@@ -276,6 +276,7 @@ export type MessageDecision = {
 export interface MessageTransaction {
     readonly intent: Readonly<Intent>;
     readonly ledgerState?: Readonly<LedgerState>;
+    readonly rowTx?: HostRowTransaction;
     application: Record<string, Json>;
     rows: ApplicationRows;
     publish(id: string, value: Json): void;
@@ -412,6 +413,7 @@ export interface ApplicationRowCodec {
         readonly remaining: Record<string, Json>;
     };
     placesOf?(area: string, key: string, body: string): readonly RowPlace[];
+    wakeOf?(area: string, key: string, body: string): bigint | null;
 }
 export interface HostLedgerOptions {
     projectionOutboxLimits?: ProjectionOutboxLimits;
@@ -586,6 +588,7 @@ export declare class HostLedger {
     k4OpenSnapshot(): LedgerState;
     k4OpenTransaction<T>(apply: (state: LedgerState, tx: HostRowTransaction) => T, options?: {
         readonly extraIntentIds?: readonly string[];
+        readonly extraExecutionTaskIds?: readonly string[];
     }): T;
     projectionOutboxUsage(): ProjectionOutboxUsage;
     snapshot(): LedgerState;

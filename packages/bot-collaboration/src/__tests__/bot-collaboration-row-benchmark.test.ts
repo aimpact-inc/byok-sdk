@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tenantId } from '@byok-sdk/core';
 import { createEnvelope } from '@byok-sdk/protocol';
 import {
   hash,
@@ -15,7 +17,7 @@ import { addTurn, stateOf } from '../model.js';
 import { template } from '../k4-fixtures.test-support.js';
 import { testProviderOptions } from '../provider-options.test-support.js';
 import { DEFAULT_CONFIRMABLE } from '../schema.js';
-import { confirmableActionDigest, NO_ACCOUNT_TARGET } from '../rules/standing-rules.js';
+import { confirmableActionDigest, NO_ACCOUNT_TARGET, standingRuleKey } from '../rules/standing-rules.js';
 import {
   consumeRootReports,
   flushThreadReports,
@@ -34,11 +36,12 @@ import { openAskCountForThread, threadQueueLoad } from '../rules/turn.js';
 import { CARD_UNKNOWN_FIND_MS, recordCardLaterOutcome, settleCardRun, validateCardClaim } from '../rules/cards.js';
 import { decideCommand } from '../rules/commands.js';
 import { applyTurnOutcome } from '../rules/outcome.js';
-import { expireQuestions } from '../rules/questions.js';
+import { expireQuestions, questionDue } from '../rules/questions.js';
 import { syncTurn } from '../rules/sync.js';
 import { outcomeSchema } from '../rules/schema.js';
 import { admitUserInput as admitHostUserInput, coalescePolicy, sealDueBatches as sealHostDueBatches } from '../coalesce.js';
-import { settleK8CardInRows } from '../k8-row-ops.js';
+import { readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows } from '../k8-row-ops.js';
+import { inboundKey, type InboundMessage } from '../channel.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -1284,5 +1287,280 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     expect(validateCardClaim(state, { ...baseCard, decidedAt: -1 }, spec, now)).toMatchObject({ ok: false, reason: 'contract_changed' });
     expect(validateCardClaim(state, { ...baseCard, decidedAt: now + 1 }, spec, now)).toMatchObject({ ok: false, reason: 'contract_changed' });
     expect(validateCardClaim(state, baseCard, spec, now)).toMatchObject({ ok: true });
+  });
+
+  it('GK4B3-008: channel-enabled production BotCollaboration reads & writes EXACT same SQLite rows at 1x vs 10x with 0 full transactions, and never false-fails out-of-window answered inbounds', async () => {
+    const runChannelBench = async (completedHistoryCount: number) => {
+      const dir = mkdtempSync(join(tmpdir(), `byok-k8-chan-bench-${completedHistoryCount}-`));
+      const metrics: ExtensionRowMetrics = { rowsRead: 0, rowsWritten: 0, placesRead: 0, placesWritten: 0, checksRun: 0 };
+      const ledger = new HostLedger(join(dir, 'ledger.db'), `chan-bench-${completedHistoryCount}`, { ...botLedgerOptions, rowMetrics: metrics });
+      const server = stubExecutionServer();
+      let nowMs = 12_000_000;
+      const sentDeliveries: string[] = [];
+      const baseExec = template('device-1');
+      const bot = new BotCollaboration(server, ledger, {
+        ...testProviderOptions(),
+        botId: 'main',
+        execution: {
+          ...baseExec,
+          agentMessageContext: { destinationBinding: 'owner', freshnessCursor: 'delivery' },
+          payload: {
+            ...baseExec.payload,
+            messageEgress: { mode: 'required', contract: 'conversation-turn/v1', contentType: 'text/markdown', maxBytes: 65536 },
+          },
+        },
+        now: () => nowMs,
+        dreaming: false,
+        contextTurnLimit: 6,
+        connector: { start: () => {} },
+        channel: {
+          port: {
+            send: async input => {
+              sentDeliveries.push(input.deliveryId);
+              return { result: 'accepted', platformMessageId: `plat-${sentDeliveries.length}` };
+            },
+          },
+          self: { fake: ['own-bot'] },
+          sendTimeoutMs: 5_000,
+        },
+      });
+      cleanups.push(async () => {
+        await bot.close();
+        ledger.close();
+        rmSync(dir, { recursive: true, force: true });
+      });
+
+      const mainId = mainThreadId('main');
+      // Seed N completed sibling threads + N completed answered inbounds (already projected, reply token cleaned)
+      // + N accepted deliveries + N revoked push routes so history scales 10x across every channel table!
+      ledger.transaction(s => {
+        const state = stateOf(s.application);
+        state.channel = { inbounds: {}, pushRoutes: {}, deliveries: {} };
+        for (let i = 0; i < completedHistoryCount; i += 1) {
+          const thId = `ch-hist-th-${i}`;
+          state.threads[thId] = {
+            id: thId, botId: 'main', title: `Closed ${i}`, origin: 'owner', state: 'closed',
+            createdAt: 10_000 + i, closedAt: 20_000 + i, lastTurnOrdinal: 0,
+          };
+          const tid = `ch-hist-t-${i}`;
+          const t = addTurn(state, { id: tid, root: tid, botId: 'main', threadId: mainId, source: 'user', request: `Old ${i}`, authority: 'owner' });
+          t.status = 'succeeded';
+          t.conclusion = 'succeeded';
+          t.reported = true;
+          t.endSeq = ++state.sequence;
+          t.endedAt = 30_000 + i;
+          state.channel.inbounds[`hist-in-${i}`] = {
+            id: `hist-in-${i}`,
+            root: tid,
+            conversation: { kind: 'direct', id: 'main' },
+            channel: 'fake',
+            sequence: ++state.sequence,
+            projectedDisposition: 'answered',
+            reply: { kind: 'reply', channel: 'fake', inboundId: `hist-in-${i}`, expiresAt: 40_000 + i },
+          };
+          state.channel.deliveries[`hist-del-${i}`] = {
+            id: `hist-del-${i}`, taskId: `hist-task-${i}`, turnId: tid, messageId: `hist-m-${i}`, body: `Ans ${i}`,
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: `hist-in-${i}` },
+            state: 'accepted', attempts: 1, platformMessageId: `hist-plat-${i}`,
+          };
+          state.channel.pushRoutes[`hist-pr-${i}`] = {
+            kind: 'push', id: `hist-pr-${i}`, conversation: { kind: 'direct', id: 'main' },
+            channel: 'fake', target: `old-target-${i}`, optedInBy: 'owner', optedInAt: 10_000 + i, revokedAt: 15_000 + i,
+          };
+        }
+        state.threads[mainId]!.last = {
+          turnId: `ch-hist-t-${completedHistoryCount - 1}`,
+          status: 'succeeded',
+          conclusion: 'succeeded',
+          endSeq: state.sequence,
+          endedAt: 30_000 + completedHistoryCount,
+        };
+      });
+
+      const totalExtensionRows = ledger.readRows(tx => {
+        const row = tx.db.prepare('SELECT COUNT(*) AS n FROM extension_rows WHERE tenant_id = ?').get(tx.tenant) as { n: number };
+        return Number(row.n);
+      });
+
+      const txSpy = vi.spyOn(ledger, 'transaction');
+      const snapSpy = vi.spyOn(ledger, 'snapshot');
+      const measure = async <T>(fn: () => Promise<T> | T): Promise<{ readonly value: T; readonly stat: MetricSnapshot & { readonly snapshots: number } }> => {
+        metrics.rowsRead = 0;
+        metrics.rowsWritten = 0;
+        metrics.placesRead = 0;
+        metrics.placesWritten = 0;
+        metrics.checksRun = 0;
+        txSpy.mockClear();
+        snapSpy.mockClear();
+        const value = await fn();
+        return {
+          value,
+          stat: {
+            rowsRead: metrics.rowsRead,
+            rowsWritten: metrics.rowsWritten,
+            placesRead: metrics.placesRead,
+            placesWritten: metrics.placesWritten,
+            fullTransactions: txSpy.mock.calls.length,
+            snapshots: snapSpy.mock.calls.length,
+          },
+        };
+      };
+
+      const msg1: InboundMessage = {
+        channel: 'fake', platformMessageId: 'live-1', conversation: { kind: 'direct', id: 'main' },
+        sender: { id: 'owner', kind: 'human' }, text: 'Hello channel',
+        replyRoute: { kind: 'reply', channel: 'fake', inboundId: 'live-1', token: 'tok-live-1', expiresAt: nowMs + 600_000 },
+      };
+      const receive1 = await measure(() => bot.receive(msg1));
+      const turn1Id = receive1.value.id!;
+      const intent1 = bot.core.intent(turn1Id)!;
+      expect(intent1).toBeDefined();
+
+      const replyBody = 'Channel reply 1';
+      const consume1 = await measure(() => bot.consumeMessage({
+        tenant: tenantId(ledger.tenant),
+        taskId: intent1.taskId,
+        deviceId: 'device-1',
+        context: intent1.execution.agentMessageContext!,
+        payload: {
+          agentRef: intent1.execution.payload.agentRef,
+          sessionRef: 'sess-1',
+          contract: 'conversation-turn/v1',
+          messageId: 'msg-1',
+          cursor: 1,
+          contentType: 'text/markdown',
+          body: replyBody,
+          contentHash: `sha256:${createHash('sha256').update(replyBody).digest('hex')}`,
+          byteCount: Buffer.byteLength(replyBody),
+        },
+      }));
+      expect(consume1.value).toEqual({ outcome: 'accepted' });
+
+      server.completeTask(intent1.taskId, {});
+      const complete1 = await measure(() => bot.drain());
+      expect(sentDeliveries).toHaveLength(1);
+
+      const msg2: InboundMessage = {
+        channel: 'fake', platformMessageId: 'live-2', conversation: { kind: 'direct', id: 'main' },
+        sender: { id: 'owner', kind: 'human' }, text: 'Decline me',
+        replyRoute: { kind: 'reply', channel: 'fake', inboundId: 'live-2', token: 'tok-live-2', expiresAt: nowMs + 600_000 },
+      };
+      const receive2 = await measure(() => bot.receive(msg2));
+      const intent2 = bot.core.intent(receive2.value.id!)!;
+      server.declineTask(intent2.taskId);
+      const decline2 = await measure(() => bot.drain());
+
+      const enablePr = await measure(() => bot.enablePushRoute({ kind: 'direct', id: 'main' }, 'fake', 'target-new'));
+      const revokePr = await measure(() => bot.revokePushRoute(enablePr.value));
+
+      // Verify out-of-window answered inbound without projectedDisposition projects `answered` (NEVER `failed`)!
+      const oldInboundId = 'out-of-window-answered';
+      ledger.transaction(s => {
+        const st = stateOf(s.application);
+        st.channel!.inbounds[oldInboundId] = {
+          id: oldInboundId,
+          root: 'ch-hist-t-0', // oldest turn, far outside contextTurnLimit = 6!
+          conversation: { kind: 'direct', id: 'main' },
+          channel: 'fake',
+          sequence: ++st.sequence,
+        };
+      });
+      await bot.drain();
+      const outbox = ledger.snapshot().outbox;
+      const projIds = Object.values(outbox).filter(o => o.kind === 'projection').map(o => o.id);
+      expect(projIds).toContain(`inbound:${oldInboundId}:answered:ch-hist-t-0`);
+      expect(projIds).not.toContain(`inbound:${oldInboundId}:failed:ch-hist-t-0`);
+
+      return {
+        totalExtensionRows,
+        stats: {
+          receive1: receive1.stat,
+          consume1: consume1.stat,
+          complete1: complete1.stat,
+          receive2: receive2.stat,
+          decline2: decline2.stat,
+          enablePr: enablePr.stat,
+          revokePr: revokePr.stat,
+        },
+      };
+    };
+
+    const at1x = await runChannelBench(25);
+    const at10x = await runChannelBench(250);
+    expect(at10x.totalExtensionRows).toBeGreaterThan(at1x.totalExtensionRows * 5);
+    expect(at10x.stats).toEqual(at1x.stats);
+    for (const [name, stat] of Object.entries(at10x.stats)) {
+      expect(stat.rowsRead, `${name} must measure real SQLite row reads`).toBeGreaterThan(0);
+      expect(stat.fullTransactions, `${name} must execute ZERO full HostLedger.transaction calls`).toBe(0);
+      expect(stat.snapshots, `${name} must execute ZERO full HostLedger.snapshot calls`).toBe(0);
+    }
+  });
+
+  it('#657 P1 & P2: SQLite recordK8CardLaterOutcome persists 24h not_found_out (clearing wake/unknown), standingRuleKey handles null target, and expirableQuestion aligns with origin fallback', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-657-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), '657-tenant', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const now = 15_000_000;
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const digest = confirmableActionDigest(spec);
+    const mainId = mainThreadId('main');
+    ledger.transaction(s => {
+      const st = stateOf(s.application);
+      st.team.bots.main = {
+        id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+        mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+      };
+      st.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+      const origin = addTurn(st, { id: 't-657', root: 't-657', botId: 'main', threadId: mainId, source: 'user', request: 'go', authority: 'owner' });
+      origin.createdAt = now;
+      st.cards['c-late-24h'] = {
+        id: 'c-late-24h', turnId: origin.id,
+        action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+        state: 'confirmed', expiresAt: now + 86_400_000, decidedAt: now, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+        conclusion: 'failed', runEnd: 'deadline',
+        outcome: { kind: 'unknown', end: 'deadline', at: now, later: { kind: 'open' } },
+      };
+    });
+
+    // Before cutoff: card is in `unknown` place and `wakingRows`.
+    expect(readK8UnknownCards(ledger).map(c => c.id)).toEqual(['c-late-24h']);
+    expect(ledger.readRows(tx => tx.wakingRows('k8.card', BigInt(now + CARD_UNKNOWN_FIND_MS)))).toHaveLength(1);
+
+    // At 24h cutoff: recordK8CardLaterOutcome returns false AND persists `not_found_out`, clearing `wake` & `unknown` place, with NO `:learned` projection!
+    const ok = recordK8CardLaterOutcome(ledger, 'c-late-24h', { result: { sent: true } }, now + CARD_UNKNOWN_FIND_MS);
+    expect(ok).toBe(false);
+    expect(readK8UnknownCards(ledger)).toEqual([]);
+    expect(ledger.readRows(tx => tx.wakingRows('k8.card', BigInt(now + CARD_UNKNOWN_FIND_MS * 2)))).toEqual([]);
+    const persisted = stateOf(ledger.snapshot().application).cards['c-late-24h']!;
+    expect(persisted.outcome).toEqual({
+      kind: 'unknown', end: 'deadline', at: now,
+      later: { kind: 'not_found_out', at: now + CARD_UNKNOWN_FIND_MS },
+    });
+    expect(Object.values(ledger.snapshot().outbox).some(o => o.kind === 'projection' && o.id === 'card:c-late-24h:learned')).toBe(false);
+
+    // #657 P2a: standingRuleKey handles persisted JSON `null` target without throwing TypeError.
+    expect(standingRuleKey('owner', { scope: 'all' }, spec.action, digest, null as never))
+      .toBe(standingRuleKey('owner', { scope: 'all' }, spec.action, digest, NO_ACCOUNT_TARGET));
+
+    // #657 P2b: expirableQuestion / questionDue uses origin.createdAt & origin.botEpoch fallback just like withdrawStoppedQuestion.
+    const qState = stateOf({});
+    qState.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+      stoppedAt: now + 50, stopEpoch: 1,
+    };
+    qState.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    const preOrigin = addTurn(qState, { id: 't-q-origin', root: 't-q-origin', botId: 'main', threadId: mainId, source: 'user', request: 'hi', authority: 'owner' });
+    preOrigin.createdAt = now;
+    preOrigin.botEpoch = 0;
+    qState.questions['q-partial'] = {
+      id: 'q-partial', turnId: preOrigin.id, expiresAt: now + 60_000,
+      // Intentionally omit createdAt & botEpoch on question to test fallback to origin!
+      value: { question: 'Partial?', answerKind: 'single_choice', options: [{ id: 'yes', label: 'Yes' }], recommended: 'yes', undoable: true, expires: { minutes: 1, default: 'yes' } },
+    };
+    expect(questionDue(qState)).toEqual([]);
   });
 });

@@ -109,6 +109,7 @@ import {
   readK8Threads,
   readK8Topology,
   reapK8CardRuns,
+  refuseK8Exported,
   syncCollaborationFromRows,
   usesK8RowStore,
   writeK8RootBudget,
@@ -699,7 +700,8 @@ export class BotCollaboration {
   }
   private applyOutcome(document: unknown, tx: OutcomeTransaction): void {
     applyHostOutcome(document, tx, this.hostIntentHandlers, this.intentFailures,
-      (state, key, taskId, doc, transaction) => this.commitBotOutcome(state, key, taskId, doc, transaction), this.owner.id);
+      (state, key, taskId, doc, transaction) => this.commitBotOutcome(state, key, taskId, doc, transaction),
+      this.owner.id, this.options.channel !== undefined);
   }
   private effectiveOfferForBot(botId: string): CheckedOffer {
     if (!this.options.confirmableForBot) return this.offer;
@@ -778,7 +780,8 @@ export class BotCollaboration {
   /** Install as the server's `agentMessage.consume`. */
   async consumeMessage(input: AgentMessageInput): Promise<{ outcome: 'accepted' | 'refused'; reasonCode?: string }> {
     if (this.closed) throw new Error('Bot Host is closed');
-    refuseExported(this.snapshot());
+    if (usesK8RowStore(this.ledger)) refuseK8Exported(this.ledger);
+    else refuseExported(this.snapshot());
     const result = await this.core.consumeMessage(input);
     if (result.outcome === 'accepted') this.schedulePass();
     return result;
@@ -790,7 +793,8 @@ export class BotCollaboration {
   }
   private applyMessage(input: AgentMessageInput, tx: MessageTransaction): { outcome: 'accepted' | 'refused'; reasonCode?: string } {
     return applyHostMessage(input, tx, this.hostIntentMessageHandlers,
-      (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports), (s, st, id) => this.deliverPort(s, st, id), this.ledger);
+      (st, rows, id, cmd, ports) => this.commitCallback(st, rows, id, cmd, ports), (s, st, id) => this.deliverPort(s, st, id),
+      this.ledger, this.options.channel !== undefined);
   }
   private admitsThreadSubmit(intent: Intent, ledger: LedgerState, tx?: HostRowTransaction): boolean { return admitsThreadSubmit(intent, ledger, this.ledger, tx); }
   private admitsDeviceSlot(intent: Intent, state: LedgerState, tx?: HostRowTransaction): boolean { return admitsDeviceSlot(intent, state, this.deviceConcurrency, this.ledger, tx); }

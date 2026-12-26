@@ -5,8 +5,10 @@ import { hash, taskId } from '@byok-sdk/server/execution-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   confirmableActionDigest,
+  inboundKey,
   NO_ACCOUNT_TARGET,
   outcomeOffer,
+  type InboundMessage,
   type RunSetup,
   type StoredStandingRule,
 } from '@byok-sdk/bot-collaboration/host-kit';
@@ -980,4 +982,250 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       expect(planText).toContain('waking_rows');
     }, false);
   }, 30_000);
+
+  it('GK4B3-009 & #657 P2: channel-enabled HostedCollaborationStore reads & writes EXACT same Postgres rows at 1x vs 10x with 0 full-scope scans, never false-fails out-of-window answered inbounds, and handles null card target in claimCard', async () => {
+    const sendSpec = {
+      action: 'send_message',
+      runDeadlineMs: 60_000,
+      draft: {
+        type: 'object' as const,
+        additionalProperties: false as const,
+        required: ['text'],
+        properties: { text: { type: 'string' as const, minLength: 1, maxLength: 1000 } },
+      },
+    };
+    const offer = outcomeOffer({ confirmable: [sendSpec] });
+    const identity = { owner: 'owner', self: { fake: ['own-bot'] } };
+    const runChannelAtScale = async (completedInbounds: number) => {
+      const schema = opened!.store.schema;
+      const scope = `chan-pg-${completedInbounds}-${randomUUID()}`;
+      const basePool = opened!.pool;
+
+      interface PgStat {
+        queries: number;
+        rowsReturned: number;
+        rowsModified: number;
+        fullScopeScans: number;
+      }
+      const stat: PgStat = { queries: 0, rowsReturned: 0, rowsModified: 0, fullScopeScans: 0 };
+      const resetStat = () => {
+        stat.queries = 0;
+        stat.rowsReturned = 0;
+        stat.rowsModified = 0;
+        stat.fullScopeScans = 0;
+      };
+      const wrapQuery = (orig: PoolClient['query']): PoolClient['query'] => {
+        return (async (...args: unknown[]) => {
+          const text = typeof args[0] === 'string' ? args[0] : (args[0] as { text?: string })?.text ?? '';
+          if (text.includes("area LIKE 'k8.%'") || text.includes("name = 'all'")) stat.fullScopeScans += 1;
+          const res = await (orig as (...a: unknown[]) => Promise<{ rows?: unknown[]; rowCount?: number | null }>)(...args);
+          stat.queries += 1;
+          stat.rowsReturned += res?.rows?.length ?? 0;
+          if (/^\s*(INSERT|UPDATE|DELETE)\b/i.test(text)) stat.rowsModified += res?.rowCount ?? 0;
+          return res;
+        }) as PoolClient['query'];
+      };
+      const instrumentedPool = {
+        connect: async () => {
+          const client = await basePool.connect();
+          const orig = client.query.bind(client);
+          client.query = wrapQuery(orig);
+          return client;
+        },
+        query: wrapQuery(basePool.query.bind(basePool) as unknown as PoolClient['query']),
+      } as unknown as Pool;
+
+      const store = new HostedCollaborationStore(instrumentedPool, schema, {
+        host: TEST_HOST,
+        channel: true,
+      });
+      let now = 20_000_000;
+      const clock = () => now;
+      const mainId = mainThreadId('main');
+
+      await store.seed(scope, state => {
+        seedCollaboration(state);
+        for (const t of Object.values(state.turns)) {
+          t.status = 'succeeded';
+          t.conclusion = 'succeeded';
+          t.reported = true;
+          t.endSeq = ++state.sequence;
+          t.endedAt = now - 500_000;
+        }
+        for (const c of Object.values(state.cards)) {
+          c.state = 'confirmed';
+          c.conclusion = 'succeeded';
+          c.result = { ok: true };
+          c.outcome = { kind: 'done', result: { ok: true } };
+        }
+        for (const q of Object.values(state.questions)) {
+          q.answer = 'done';
+          q.answeredBy = 'owner';
+          q.answeredAt = now - 500_000;
+        }
+        state.channel = { inbounds: {}, pushRoutes: {}, deliveries: {} };
+        for (let i = 0; i < completedInbounds; i += 1) {
+          const tid = `pg-ch-hist-t-${i}`;
+          const t = addTurn(state, {
+            id: tid, root: tid, botId: 'main', threadId: mainId, source: 'user', request: `Old msg ${i}`, authority: 'owner',
+          });
+          t.status = 'succeeded';
+          t.conclusion = 'succeeded';
+          t.reported = true;
+          t.endSeq = ++state.sequence;
+          t.endedAt = now - 200_000 + i;
+          state.channel.inbounds[`pg-in-${i}`] = {
+            id: `pg-in-${i}`,
+            root: tid,
+            conversation: { kind: 'direct', id: 'main' },
+            channel: 'fake',
+            sequence: ++state.sequence,
+            projectedDisposition: 'answered',
+            reply: { kind: 'reply', channel: 'fake', inboundId: `pg-in-${i}`, expiresAt: now - 100_000 + i },
+          };
+          state.channel.deliveries[`pg-del-${i}`] = {
+            id: `pg-del-${i}`, taskId: `pg-task-${i}`, turnId: tid, messageId: `pg-m-${i}`, body: `Ans ${i}`,
+            conversation: { kind: 'direct', id: 'main' }, channel: 'fake',
+            route: { kind: 'reply', inboundId: `pg-in-${i}` },
+            state: 'accepted', attempts: 1, platformMessageId: `pg-plat-${i}`,
+          };
+          state.channel.pushRoutes[`pg-pr-${i}`] = {
+            kind: 'push', id: `pg-pr-${i}`, conversation: { kind: 'direct', id: 'main' },
+            channel: 'fake', target: `old-target-${i}`, optedInBy: 'owner', optedInAt: now - 300_000 + i, revokedAt: now - 250_000 + i,
+          };
+        }
+        state.threads[mainId]!.last = {
+          turnId: `pg-ch-hist-t-${completedInbounds - 1}`,
+          status: 'succeeded',
+          conclusion: 'succeeded',
+          endSeq: state.sequence,
+          endedAt: now - 200_000 + completedInbounds,
+        };
+      });
+      await store.bindDevice(scope, 'device');
+
+      const totalExtensionRows = Number((await basePool.query<{ n: string }>(
+        `SELECT COUNT(*) AS n FROM "${schema}".extension_rows WHERE tenant_id = $1`,
+        [storedKey(scope)],
+      )).rows[0]!.n);
+
+      const measure = async <T>(fn: () => Promise<T>): Promise<{ readonly value: T; readonly stat: PgStat }> => {
+        resetStat();
+        const value = await fn();
+        return { value, stat: { ...stat } };
+      };
+
+      const liveMsg: InboundMessage = {
+        channel: 'fake', platformMessageId: 'pg-live-1', conversation: { kind: 'direct', id: 'main' },
+        sender: { id: 'owner', kind: 'human' }, text: 'Live hosted channel prompt',
+        replyRoute: { kind: 'reply', channel: 'fake', inboundId: 'pg-live-1', token: 'pg-tok-1', expiresAt: now + 600_000 },
+      };
+      const receive = await measure(() => store.receive(scope, liveMsg, identity, clock));
+      const liveTurnId = receive.value.id!;
+      const syncFreeze = await measure(() => store.sync(scope, { ...SYNC_OPTIONS, now, limits: { ...SYNC_OPTIONS.limits, turnLimit: 4 }, history: undefined }));
+
+      const frozen = await inSchema(basePool, schema, c => frozenIntent(c, scope, taskId(liveTurnId, 0)), true);
+      expect(frozen).toBeDefined();
+      const body = 'Hosted reply payload';
+      const msgInput: AgentMessageInput = {
+        tenant: tenantId('tenant'),
+        taskId: frozen!.input.taskId,
+        deviceId: frozen!.input.deviceId,
+        context: frozen!.input.agentMessageContext!,
+        payload: {
+          agentRef: frozen!.input.payload.agentRef,
+          sessionRef: 'pg-sess-1',
+          contract: 'conversation-turn/v1',
+          messageId: 'pg-msg-1',
+          cursor: 1,
+          contentType: 'text/markdown',
+          body,
+          contentHash: `sha256:${createHash('sha256').update(body).digest('hex')}`,
+          byteCount: Buffer.byteLength(body),
+        },
+      };
+      const consume = await measure(() => store.consume(scope, msgInput, clock));
+      expect(consume.value).toEqual({ outcome: 'accepted' });
+
+      const finish = await measure(() => store.finish(scope, liveTurnId, {
+        attempt: { taskId: frozen!.input.taskId, deviceId: frozen!.input.deviceId, agentRef: frozen!.input.payload.agentRef, status: 'completed', claimedExecutor: { id: 'pi' }, ownerDeviceId: frozen!.input.deviceId },
+        terminal: { envelope: { type: 'task.complete', task_id: frozen!.input.taskId, payload: { document: {}, executor: { id: 'pi' } } } },
+      } as never, clock));
+      expect(finish.value).toBe('succeeded');
+
+      const syncAfterFinish = await measure(() => store.sync(scope, { ...SYNC_OPTIONS, now: now + 100, limits: { ...SYNC_OPTIONS.limits, turnLimit: 4 }, history: undefined }));
+
+      const afterState = (await store.read(scope))!;
+      const pendingDelivery = Object.values(afterState.channel!.deliveries).find(d => d.turnId === liveTurnId)!;
+      expect(pendingDelivery.state).toBe('pending');
+
+      const claimDel = await measure(() => store.claimDelivery(scope, pendingDelivery.id, () => now + 200, { leaseMs: 10_000, readback: false, readbackMs: 10_000 }));
+      expect(claimDel.value.kind).toBe('send');
+      const finishDel = await measure(() => store.finishDelivery(
+        scope, pendingDelivery.id, 1,
+        { result: { result: 'accepted', platformMessageId: 'pg-sent-1' } },
+        () => now + 300,
+        { leaseMs: 10_000, readback: false, readbackMs: 10_000 },
+      ));
+
+      // Verify out-of-window answered inbound without projectedDisposition projects `answered` (NEVER `failed`)!
+      const oowId = 'oow-answered-inbound';
+      await store.seed(scope, state => {
+        state.channel!.inbounds[oowId] = {
+          id: oowId,
+          root: 'pg-ch-hist-t-0', // oldest turn, completely outside turnLimit = 4!
+          conversation: { kind: 'direct', id: 'main' },
+          channel: 'fake',
+          sequence: ++state.sequence,
+        };
+      });
+      await store.sync(scope, { ...SYNC_OPTIONS, now: now + 400, limits: { ...SYNC_OPTIONS.limits, turnLimit: 4 }, history: undefined });
+      const outboxKeys = (await basePool.query<{ key: string }>(
+        `SELECT key FROM "${schema}".outbox WHERE scope = $1 AND kind = 'projection'`,
+        [storedKey(scope)],
+      )).rows.map(r => JSON.parse(r.key) as string);
+      expect(outboxKeys).toContain(`inbound:${oowId}:answered:pg-ch-hist-t-0`);
+      expect(outboxKeys).not.toContain(`inbound:${oowId}:failed:pg-ch-hist-t-0`);
+
+      // #657 P2: claimCard on a rule-confirmed card with persisted `target: null` fails closed as contract_changed without throwing TypeError!
+      await store.seed(scope, state => {
+        state.cards['null-target-card'] = {
+          id: 'null-target-card',
+          turnId: liveTurnId,
+          action: { action: 'send_message', summary: 'bad target', draft: { text: 'x' } },
+          actionDigest: confirmableActionDigest(sendSpec),
+          target: null as never,
+          state: 'confirmed',
+          confirmedBy: 'rule',
+          decidedAt: now,
+          expiresAt: now + 86_400_000,
+        };
+      });
+      const nullClaim = await store.claimCard(scope, 'null-target-card', offer, () => now + 500);
+      expect(nullClaim).toEqual({ kind: 'none', changed: true });
+      expect((await store.read(scope))!.cards['null-target-card']!.outcome).toMatchObject({ kind: 'not_run', reason: 'contract_changed' });
+
+      return {
+        totalExtensionRows,
+        stats: {
+          receive: receive.stat,
+          syncFreeze: syncFreeze.stat,
+          consume: consume.stat,
+          finish: finish.stat,
+          syncAfterFinish: syncAfterFinish.stat,
+          claimDel: claimDel.stat,
+          finishDel: finishDel.stat,
+        },
+      };
+    };
+
+    const at1x = await runChannelAtScale(25);
+    const at10x = await runChannelAtScale(250);
+    expect(at10x.totalExtensionRows).toBeGreaterThan(at1x.totalExtensionRows * 5);
+    expect(at10x.stats).toEqual(at1x.stats);
+    for (const [name, stat] of Object.entries(at10x.stats)) {
+      expect(stat.rowsReturned, `${name} must measure real Postgres row reads`).toBeGreaterThan(0);
+      expect(stat.fullScopeScans, `${name} must execute ZERO full-scope scans`).toBe(0);
+    }
+  }, 60_000);
 });

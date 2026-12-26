@@ -121,8 +121,21 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
       return places;
     }
     case 'k8.delivery': {
-      if (value.state === 'accepted' || value.state === 'rejected') return [];
-      return [{ index: 'open', group: '', at: clampAt(value.nextAttemptAt) }];
+      const places: RowPlace[] = [];
+      if (value.state !== 'accepted' && value.state !== 'rejected') {
+        places.push({ index: 'open', group: '', at: clampAt(value.nextAttemptAt) });
+      }
+      if (validGroup(value.resendOf)) {
+        places.push({ index: 'by_resend_of', group: value.resendOf, at: 0n });
+      }
+      if (validGroup(value.platformMessageId)) {
+        places.push({ index: 'by_platform_msg', group: value.platformMessageId, at: 0n });
+      }
+      return places;
+    }
+    case 'k8.push_route': {
+      if (value.revokedAt !== undefined) return [];
+      return [{ index: 'active', group: '', at: clampAt(value.optedInAt) }];
     }
     case 'k8.home_op': {
       const at = clampAt(value.sequence);
@@ -145,8 +158,21 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
       return [{ index: 'open', group: '', at: clampAt(value.createdAt) }];
     case 'k8.thread_cleanup':
       return [{ index: 'open', group: '', at: clampAt(value.closedAt) }];
-    case 'k8.inbound':
-      return [{ index: 'all', group: '', at: clampAt(value.sequence) }];
+    case 'k8.inbound': {
+      const seq = clampAt(value.sequence);
+      const places: RowPlace[] = [];
+      if (value.projectedDisposition === undefined && (value.filtered !== undefined || value.root !== undefined)) {
+        places.push({ index: 'open_disposition', group: '', at: seq });
+      }
+      const reply = plain(value.reply) ? value.reply : undefined;
+      if (reply && typeof reply.token === 'string' && reply.token.length > 0) {
+        places.push({ index: 'has_reply', group: '', at: clampAt(reply.expiresAt) });
+      }
+      if (validGroup(value.root)) {
+        places.push({ index: 'by_root_desc', group: value.root, at: K8_DESC_BASE - seq });
+      }
+      return places;
+    }
     case 'k8.host_intent':
       return [{ index: 'open', group: '', at: 0n }];
     default:

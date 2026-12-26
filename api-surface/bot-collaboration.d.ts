@@ -354,6 +354,7 @@
 //   isOwner -> dist/channel.d.ts
 //   isThreadActive -> dist/row-store/rows.d.ts
 //   k8RowPlaces -> dist/row-codec.d.ts
+//   k8RowWake -> dist/row-codec.d.ts
 //   matchStoredStandingRule -> dist/rules/standing-rules.d.ts
 //   memoryWarningOfTerminal -> dist/rules/terminal-facts.d.ts
 //   minRowAuthority -> dist/row-store/types.d.ts
@@ -936,6 +937,7 @@ interface StoredInbound {
     reply?: Omit<ReplyRoute, 'token'> & {
         token?: string;
     };
+    projectedDisposition?: 'filtered' | 'answered' | 'cancelled' | 'failed';
 }
 // support
 export interface ChannelState {
@@ -1119,7 +1121,7 @@ export type { CheckedOffer, ConfirmableSpec, CoordinatorContext, DraftChoices, M
 export type { Card, CardConfirmer, CardOutcome, CollaborationState, InputBatch, MessageRef, PendingCard, SealReason, StandingRulesState, StoredStandingRule, Thread, ThreadOrigin, Turn, TurnSource, UserInput } from './model.js';
 export { activeStandingRules, allowStoredStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, PROPOSE_RULE_ACTION, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type MatchStandingRule, type ProposeRuleDraft, type StandingRuleScope, type StandingRuleTarget } from './rules/standing-rules.js';
 export { renderThreadReportSummary } from './rules/mailbox.js';
-export { botCollaborationRowCodec, k8RowPlaces } from './row-codec.js';
+export { botCollaborationRowCodec, k8RowPlaces, k8RowWake } from './row-codec.js';
 export * from './row-store/index.js';
 export { threadFacts } from './thread-status.js';
 export { BOT_DREAM, BOT_ROUTINE, botRoutines } from './routines.js';
@@ -2167,6 +2169,7 @@ export declare function concludeRoutineTurn(s: LedgerState, turn: Turn): boolean
 import type { RowPlace } from '@byok-sdk/core';
 import type { ApplicationRowCodec } from '@byok-sdk/server/execution-core';
 export declare function k8RowPlaces(area: string, _key: string, body: string): readonly RowPlace[];
+export declare function k8RowWake(area: string, _key: string, body: string): bigint | null;
 export declare const botCollaborationRowCodec: ApplicationRowCodec;
 // ==== @byok-sdk/bot-collaboration dist/row-store/index.d.ts ====
 export * from './types.js';
@@ -3042,6 +3045,7 @@ export type QuestionEnding = {
     readonly by: 'owner' | 'default';
 } | {
     readonly ending: 'closed';
+    readonly reason?: 'thread_closed' | 'bot_stopped';
 };
 export interface QuestionEndRow {
     readonly question: string;
@@ -3193,7 +3197,7 @@ export interface BotCallOptions {
     readonly basis?: readonly RowCheck[];
     readonly beside?: readonly RowChange[];
 }
-export type BotRefusalCode = 'not_found' | 'id_taken' | 'outdated' | 'bot_suspended' | 'bot_archived' | 'thread_closed' | 'thread_open' | 'main_thread' | 'not_main_thread' | 'routine_open' | 'queue_full' | 'open_asks_limit' | 'budget_exhausted' | 'not_due' | 'too_late' | 'card_differs' | 'card_not_ready' | 'already_decided' | 'already_answered' | 'invalid_answer' | 'always_ask' | 'not_the_owner' | 'claimed_by_another' | 'request_conflict' | 'slot_full_bot' | 'slot_full_device' | 'slot_full_home' | 'turn_not_next' | 'invalid_input' | 'outside_authority';
+export type BotRefusalCode = 'not_found' | 'id_taken' | 'outdated' | 'bot_suspended' | 'bot_stopped' | 'bot_archived' | 'thread_closed' | 'thread_open' | 'main_thread' | 'not_main_thread' | 'routine_open' | 'queue_full' | 'open_asks_limit' | 'budget_exhausted' | 'not_due' | 'too_late' | 'card_differs' | 'card_not_ready' | 'already_decided' | 'already_answered' | 'invalid_answer' | 'always_ask' | 'not_the_owner' | 'claimed_by_another' | 'request_conflict' | 'slot_full_bot' | 'slot_full_device' | 'slot_full_home' | 'turn_not_next' | 'invalid_input' | 'outside_authority';
 export declare class BotRowRefusalError extends Error {
     readonly code: BotRefusalCode;
     constructor(code: BotRefusalCode, message: string);
@@ -3381,7 +3385,8 @@ export interface UserInput extends InputFields {
     batchId: string;
 }
 export type SealReason = 'idle' | 'window' | 'items' | 'bytes' | 'images' | 'boundary' | 'key_changed' | 'cancel' | 'policy_off' | 'archived'
- | 'thread_closed';
+ | 'thread_closed'
+ | 'bot_stopped';
 export interface InputBatch {
     id: string;
     botId: string;
@@ -3396,6 +3401,7 @@ export interface InputBatch {
     request?: string;
     images?: readonly InputImageBlobRef[];
     revision?: 1 | 2;
+    botEpoch?: number;
 }
 export declare const COALESCE_DEFAULTS: {
     readonly windowMs: 10000;
@@ -3427,6 +3433,8 @@ export interface BotFacts {
     busy: boolean;
     configKey: readonly string[];
     archived: boolean;
+    stoppedAt?: number;
+    stopEpoch?: number;
 }
 export type ThreadCoalesceFacts = (botId: string, threadId: string) => BotFacts | undefined;
 export declare function coalescePolicy(options: Partial<CoalescePolicy>, contextMaxBytes: number): CoalescePolicy;
@@ -3916,8 +3924,10 @@ export interface ThreadReport {
     readonly root: string;
     readonly authority: Authority;
     readonly createdAt: number;
+    readonly botEpoch?: number;
     readonly memoryWarning?: ThreadMemoryWarning;
     consumedBy?: string;
+    suppressed?: 'bot_stopped';
 }
 export interface MailboxState {
     reports: Record<string, ThreadReport>;
@@ -3956,6 +3966,9 @@ export declare function flushThreadUntoldReports(state: MailboxTurnState, thread
 export declare function flushThreadReports(state: MailboxTurnState, hasIntent: (turnId: string) => boolean, now: number, canDispatch?: (botId: string, root: string) => boolean, resolveTurnText?: (turnId: string) => string | undefined): string[];
 export declare function pendingThreadReports(state: {
     readonly mailbox?: MailboxState;
+    readonly team?: {
+        readonly bots?: Readonly<Record<string, object>>;
+    };
 }, botId?: string, root?: string): ThreadReport[];
 export declare function consumedThreadReports(state: {
     readonly mailbox?: MailboxState;
@@ -3965,7 +3978,7 @@ export declare function latestThreadReport(state: {
 }, threadId: string): ThreadReport | undefined;
 export declare function mailboxDue(state: {
     readonly mailbox?: MailboxState;
-} & Partial<Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches'>>, canDispatch?: (botId: string, root: string) => boolean): number[];
+} & Partial<Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches' | 'team'>>, canDispatch?: (botId: string, root: string) => boolean): number[];
 // ==== @byok-sdk/bot-collaboration dist/rules/message.d.ts ====
 // support
 export interface MessageFields {
@@ -4950,6 +4963,7 @@ export declare function turnForIntent<T extends IntentKeyed>(turns: Readonly<Rec
 export type CardRunEnd = 'deadline' | 'cancelled' | 'restart' | 'start_timeout';
 export type CardOutcomeLater = {
     readonly kind: 'open';
+    readonly nextFindAt?: number;
 } | {
     readonly kind: 'learned';
     readonly at: number;
@@ -5027,6 +5041,7 @@ export interface Question {
     answeredBy?: QuestionAnsweredBy;
     answeredAt?: number;
     closed?: true;
+    closedReason?: 'thread_closed' | 'bot_stopped';
 }
 // support
 export interface Rejection {

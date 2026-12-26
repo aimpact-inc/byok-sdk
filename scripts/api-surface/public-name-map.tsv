@@ -348,6 +348,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	isOwner	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	isThreadActive	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	k8RowPlaces	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/host-kit	k8RowWake	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	matchStoredStandingRule	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	memoryWarningOfTerminal	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	minRowAuthority	function	bot-collaboration	-	-	-	internal	-	-

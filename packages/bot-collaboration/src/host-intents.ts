@@ -39,6 +39,7 @@ import { CommitConflict, commitInLedger, type CommitResult } from './commit.js';
 import {
   admitsDeviceSlotFromRows,
   admitsThreadSubmitFromRows,
+  applyK8MessageInRows,
   applyK8OutcomeInRows,
   deviceRefusalFromRows,
   tryCommitK8RowCommand,
@@ -118,7 +119,7 @@ export function commitOwnerCommand(
   command: Command,
   extra?: (s: LedgerState, state: CollaborationState) => Partial<CommandPorts>,
 ): CommitResult {
-  if (!extra) {
+  if (!extra || command.kind === 'receive') {
     const fast = tryCommitK8RowCommand(ledger, { scope: ledger.tenant, commandId, command }, (state, publish) => ({
       now,
       admit: next => admitCommand(state, next),
@@ -131,6 +132,7 @@ export function commitOwnerCommand(
         revoke: routeId => revokePush(state, routeId, now()),
         resend: deliveryId => resendUnknown(state, deliveryId, now()).id,
       },
+      ...(extra ? extra(undefined as never, state) : {}),
     }));
     if (fast.handled) return fast.result;
   }
@@ -161,6 +163,7 @@ export function applyHostOutcome(
   intentFailures: Map<string, IntentOutcomeError>,
   commitBotOutcome: (state: CollaborationState, key: string, taskId: string, document: unknown, tx: OutcomeTransaction) => void,
   ownerId = 'owner',
+  channel = false,
 ): void {
   const taskId = tx.intent.taskId, key = tx.intent.key;
   const runOnState = (state: CollaborationState, activeTx: OutcomeTransaction) => {
@@ -217,7 +220,7 @@ export function applyHostOutcome(
           }
         }
       }
-    });
+    }, channel);
     return;
   }
   runOnState(stateOf(tx.application), tx);
@@ -333,30 +336,76 @@ export function applyHostMessage(
   ) => CommitResult,
   deliverPort: (ledger: LedgerState, state: CollaborationState, taskId: string) => Pick<CommandPorts, 'deliver' | 'promote'>,
   ledger?: HostLedger,
+  channel = false,
 ): { outcome: 'accepted' | 'refused'; reasonCode?: string } {
-  const state = stateOf(tx.application);
-  refuseExported(state);
-  const name = hostIntent(state, tx.intent.key)?.handler, handler = name === undefined ? undefined : hostIntentMessageHandlers.get(name);
-  let disposition;
-  try {
-    const ledgerState = tx.ledgerState ?? ledger?.snapshot();
-    ({ disposition } = commitCallback(
-      state,
-      tx.rows,
-      `${input.taskId}:${input.payload.messageId}`,
-      { kind: 'message', turnId: turnForIntent(state.turns, tx.intent.key)?.id ?? tx.intent.key, message: { taskId: input.taskId, payload: input.payload } },
-      {
-        publish: tx.publish,
-        ...(ledgerState ? deliverPort(ledgerState, state, input.taskId) : {}),
-        ...(handler ? { hostMessage: () => hostMessageDisposition(handler(input, tx)) } : {}),
-      },
-    ));
-  } catch (cause) {
-    // Other content for the id of a refused message: the same refusal that K4 gives for an accepted one.
-    if (cause instanceof CommitConflict && cause.code === 'identity_conflict') return { outcome: 'refused', reasonCode: 'message_conflict' };
-    throw cause;
+  const runOnState = (state: CollaborationState, activeTx: MessageTransaction): { outcome: 'accepted' | 'refused'; reasonCode?: string } => {
+    refuseExported(state);
+    const name = hostIntent(state, activeTx.intent.key)?.handler, handler = name === undefined ? undefined : hostIntentMessageHandlers.get(name);
+    let disposition;
+    try {
+      const ledgerState = activeTx.ledgerState ?? ledger?.snapshot();
+      ({ disposition } = commitCallback(
+        state,
+        activeTx.rows,
+        `${input.taskId}:${input.payload.messageId}`,
+        { kind: 'message', turnId: turnForIntent(state.turns, activeTx.intent.key)?.id ?? activeTx.intent.key, message: { taskId: input.taskId, payload: input.payload } },
+        {
+          publish: activeTx.publish,
+          ...(ledgerState ? deliverPort(ledgerState, state, input.taskId) : {}),
+          ...(handler ? { hostMessage: () => hostMessageDisposition(handler(input, activeTx)) } : {}),
+        },
+      ));
+    } catch (cause) {
+      // Other content for the id of a refused message: the same refusal that K4 gives for an accepted one.
+      if (cause instanceof CommitConflict && cause.code === 'identity_conflict') return { outcome: 'refused', reasonCode: 'message_conflict' };
+      throw cause;
+    }
+    return disposition.outcome === 'accepted' ? { outcome: 'accepted' } : { outcome: 'refused', reasonCode: disposition.reasonCode };
+  };
+  if (tx.rowTx) {
+    const rowTx = tx.rowTx;
+    return applyK8MessageInRows(rowTx, tx.intent.key, input.taskId, input.payload.messageId, channel, (state, isHostIntent) => {
+      const application: Record<string, Json> = { collaboration: state as unknown as Json };
+      let appBefore: Map<string, { revision: number; body: string }> | undefined;
+      if (isHostIntent) {
+        appBefore = new Map();
+        const rows = rowTx.db.prepare(
+          `SELECT key, revision, body FROM extension_rows WHERE tenant_id = ? AND area = 'k4.application' ORDER BY rowid ASC`,
+        ).all(rowTx.tenant) as { key: string; revision: number; body: string }[];
+        for (const row of rows) {
+          if (row.key === 'collaboration') continue;
+          appBefore.set(row.key, { revision: Number(row.revision), body: row.body });
+          application[row.key] = JSON.parse(row.body) as Json;
+        }
+      }
+      const ledgerState = tx.ledgerState ? { ...tx.ledgerState, application } : undefined;
+      const result = runOnState(state, { ...tx, application, ...(ledgerState === undefined ? {} : { ledgerState }) });
+      if (appBefore !== undefined) {
+        for (const [appKey, value] of Object.entries(application)) {
+          if (appKey === 'collaboration' || value === undefined) continue;
+          const encoded = JSON.stringify(value);
+          const prev = appBefore.get(appKey);
+          if (prev?.body !== encoded) {
+            rowTx.putRow({
+              area: 'k4.application',
+              key: appKey,
+              expected: prev === undefined ? null : prev.revision,
+              wake: null,
+              body: encoded,
+              places: [],
+            });
+          }
+        }
+        for (const appKey of appBefore.keys()) {
+          if (!Object.hasOwn(application, appKey) || application[appKey] === undefined) {
+            rowTx.deleteRow('k4.application', appKey);
+          }
+        }
+      }
+      return result;
+    });
   }
-  return disposition.outcome === 'accepted' ? { outcome: 'accepted' } : { outcome: 'refused', reasonCode: disposition.reasonCode };
+  return runOnState(stateOf(tx.application), tx);
 }
 
 export async function enqueueHostIntentInHost(

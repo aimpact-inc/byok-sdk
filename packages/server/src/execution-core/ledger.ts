@@ -425,9 +425,13 @@ function retiredKey(kind: TombstoneKind | 'row', identity: string): string {
 }
 
 function intentPlaces(intent: Intent): RowPlace[] {
-  if (intent.conclusion) return [];
+  const places: RowPlace[] = [];
+  if (typeof intent.taskId === 'string' && !intent.taskId.includes('\0')) {
+    places.push({ index: 'by_task', group: intent.taskId, at: 0n });
+  }
+  if (intent.conclusion) return places;
   const seq = typeof intent.sequence === 'number' && Number.isSafeInteger(intent.sequence) ? intent.sequence : 0;
-  const places: RowPlace[] = [{ index: 'open', group: '', at: BigInt(seq) }];
+  places.push({ index: 'open', group: '', at: BigInt(seq) });
   if (typeof intent.agent === 'string') {
     places.push({ index: 'agent', group: intent.agent, at: BigInt(seq) });
   }
@@ -994,7 +998,10 @@ export class HostLedger {
     return this.#runSyncRead(() => this.#readK4OpenState().state);
   }
 
-  #readK4OpenState(extraIntentIds: readonly string[] = []): {
+  #readK4OpenState(
+    extraIntentIds: readonly string[] = [],
+    extraExecutionTaskIds: readonly string[] = [],
+  ): {
     state: LedgerState;
     metaRaw: string;
     intentsRaw: Map<string, { body: string; ord: bigint }>;
@@ -1026,9 +1033,15 @@ export class HostLedger {
       if (row.kind === 'intent') intentKeySet.add(row.intentId);
     }
     for (const id of extraIntentIds) intentKeySet.add(id);
+    const executionKeySet = new Set<string>();
+    for (const tid of extraExecutionTaskIds) {
+      executionKeySet.add(tid);
+      for (const p of readPlacesFromDb(this.db, this.#tenantId, AREA_INTENT, 'by_task', tid, { limit: 8 }, this.metrics)) {
+        intentKeySet.add(p.key);
+      }
+    }
     const intents: Record<string, Intent> = {};
     const intentsRaw = new Map<string, { body: string; ord: bigint }>();
-    const executionKeys: RowKey[] = [];
     if (intentKeySet.size > 0) {
       const loaded = loadRowsFromDb(
         this.db,
@@ -1043,10 +1056,11 @@ export class HostLedger {
         intents[key] = intent;
         intentsRaw.set(key, { body: entry.value, ord: readOrd(AREA_INTENT, key) });
         for (let gen = 0; gen <= intent.generation; gen++) {
-          executionKeys.push({ area: AREA_EXECUTION, key: taskId(intent.key, gen) });
+          executionKeySet.add(taskId(intent.key, gen));
         }
       }
     }
+    const executionKeys: RowKey[] = [...executionKeySet].map(key => ({ area: AREA_EXECUTION, key }));
 
     const executions: Record<string, Execution> = {};
     const executionsRaw = new Map<string, { body: string; ord: bigint }>();
@@ -1126,7 +1140,7 @@ export class HostLedger {
    */
   k4OpenTransaction<T>(
     apply: (state: LedgerState, tx: HostRowTransaction) => T,
-    options?: { readonly extraIntentIds?: readonly string[] },
+    options?: { readonly extraIntentIds?: readonly string[]; readonly extraExecutionTaskIds?: readonly string[] },
   ): T {
     let addedProjection = false;
     const result = this.#runSyncWrite(() => {
@@ -1176,7 +1190,7 @@ export class HostLedger {
       }
       return mutated;
     };
-      const loaded = this.#readK4OpenState(options?.extraIntentIds);
+      const loaded = this.#readK4OpenState(options?.extraIntentIds, options?.extraExecutionTaskIds);
       const { state } = loaded;
       const existingIntents = new Set(Object.keys(state.intents));
       const priorOutbox = new Set(Object.keys(state.outbox));

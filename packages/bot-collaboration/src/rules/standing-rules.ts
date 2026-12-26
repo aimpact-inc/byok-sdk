@@ -105,7 +105,8 @@ export function standingRuleKey(
   target: StandingRuleTarget = NO_ACCOUNT_TARGET,
 ): string {
   const scopePart = scope.scope === 'all' ? 'all' : `bot:${scope.botId}`;
-  const accountPart = target.target === 'connection' ? `conn:${target.id}` : 'none';
+  const validTarget = isValidStandingRuleTarget(target) ? target : NO_ACCOUNT_TARGET;
+  const accountPart = validTarget.target === 'connection' ? `conn:${validTarget.id}` : 'none';
   return hash(['standing-rule', owner, scopePart, action, actionDigest, accountPart]);
 }
 

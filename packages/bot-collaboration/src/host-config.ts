@@ -284,7 +284,7 @@ export function createHostExecutionCore(
     },
     applyMessage: (input, tx) => cb.applyMessage(input, tx),
     applyOutcome: (document, tx) => cb.applyOutcome(document, tx),
-    applyOutcomeUsesRowTx: usesK8RowStore(ledger) && options.channel === undefined,
+    applyOutcomeUsesRowTx: usesK8RowStore(ledger),
     // #2244: K4 settles intents in drains that K8 did not start (events, cancel probes, retry timers).
     onSettled: () => cb.onSettled(),
     // #957: K4 sends nothing to a device that is frozen or owned by H: not the timer drain, not a `bot.core` call.

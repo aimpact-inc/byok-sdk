@@ -67,6 +67,8 @@ export interface MessageTransaction {
   readonly intent: Readonly<Intent>;
   /** The open transaction's ledger state; read from this instead of calling `ledger.snapshot()` inside the callback. */
   readonly ledgerState?: Readonly<LedgerState>;
+  /** Open O(1) row transaction handle when `consumeMessage` executes inside `k4OpenTransaction` (`GK4B3-008`). */
+  readonly rowTx?: HostRowTransaction;
   /** Synchronous business updates share the receipt/projection commit. No external I/O. */
   application: Record<string, Json>;
   /** The application rows of the same commit. The port closes when the hook returns. */
@@ -307,7 +309,7 @@ export class HostExecutionCore {
   /** Install directly as agentMessage.consume; SDK owns payload/schema admission. */
   readonly consumeMessage = async (input: AgentMessageInput): Promise<MessageDecision> => {
     this.assertOpen();
-    return this.ledger.transaction((state, rows) => {
+    const run = (state: LedgerState, rows: ApplicationRows, rowTx?: HostRowTransaction): MessageDecision => {
       const refuse = (reasonCode: string): MessageDecision => ({ outcome: 'refused', reasonCode });
       const execution = state.executions[input.taskId];
       if (!execution) return refuse('unknown_task');
@@ -325,7 +327,11 @@ export class HostExecutionCore {
       let decision: MessageDecision;
       try {
         decision = this.options.applyMessage(structuredClone(input), {
-          intent: structuredClone(intent), ledgerState: state, application: state.application, rows,
+          intent: structuredClone(intent),
+          ledgerState: state,
+          ...(rowTx === undefined ? {} : { rowTx }),
+          application: state.application,
+          rows,
           publish: (id, value) => {
             if (!open) throw new Error('Message transaction is closed');
             project(state, id, value);
@@ -341,7 +347,14 @@ export class HostExecutionCore {
         messageId: input.payload.messageId, contentHash: input.payload.contentHash,
       };
       return decision;
-    });
+    };
+    if (this.options.applyOutcomeUsesRowTx === true) {
+      return this.ledger.k4OpenTransaction(
+        (state, rowTx) => run(state, rowTx.rows, rowTx),
+        { extraExecutionTaskIds: [input.taskId] },
+      );
+    }
+    return this.ledger.transaction((state, rows) => run(state, rows));
   };
   async enqueue(input: IntentInput): Promise<Intent> {
     this.assertOpen();

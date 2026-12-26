@@ -53,15 +53,22 @@ import { dueQuotaReads, recordQuotaRead, type BotExecutionTemplate } from './pro
 import { awaitsOffer, type HostSyncContext } from './host-sync.js';
 import { turnOf } from './host-intents.js';
 import {
+  applyK8DeliveryReadback,
   claimK8CardRunsInRows,
+  claimK8DeliveryInRows,
+  cleanK8ReplyTokensInRows,
   hasMoreHostPassWorkFromRows,
   hasOpenHostWorkFromRows,
   hasPendingK8Homes,
+  readK8OpenDeliveriesForFlush,
   readK8PendingCards,
   readK8UnknownCards,
   reapK8CardRuns,
+  receiveEchoInRows,
+  receiveFilteredInRows,
   recordK8CardLaterOutcome,
   settleK8CardInRows,
+  settleK8DeliveryInRows,
   usesK8RowStore,
 } from './k8-row-ops.js';
 import type { BotOptions, MessageServer } from './host.js';
@@ -109,11 +116,15 @@ export async function receiveInboundMessage(
   const kind = classifyInbound(message, ctx.owner.id, ctx.options.channel?.self), { channel, conversation, platformMessageId, sender } = message;
   if (kind === 'echo') {
     // A send can be waiting for this echo. Do not queue it behind that send.
-    ctx.write(s => {
-      const state = stateOf(s.application), matches = echoCandidates(state, message);
-      if (matches.length !== 1 || !acceptDeliveryEcho(matches[0]!, platformMessageId)) state.audit.push(`Delivery unmatched_echo: ${channel} ${platformMessageId}`.slice(0, 1024));
-      cleanReplyTokens(s, state, ctx.now());
-    });
+    if (usesK8RowStore(ctx.ledger)) {
+      receiveEchoInRows(ctx.ledger, message, ctx.now());
+    } else {
+      ctx.write(s => {
+        const state = stateOf(s.application), matches = echoCandidates(state, message);
+        if (matches.length !== 1 || !acceptDeliveryEcho(matches[0]!, platformMessageId)) state.audit.push(`Delivery unmatched_echo: ${channel} ${platformMessageId}`.slice(0, 1024));
+        cleanReplyTokens(s, state, ctx.now());
+      });
+    }
     return { kind };
   }
   if (kind === 'owner_input') return ctx.exclusive(async () => {
@@ -128,11 +139,18 @@ export async function receiveInboundMessage(
   const who = verified(sender) ? ` ${sender.kind}:${sender.id}` : '';
   // #1229 item 3: a refused human message gets a durable inbound row too, so it never lacks a destination.
   const filtered = kind === 'unverified_sender' || kind === 'not_owner' ? kind : undefined;
-  await ctx.exclusive(async () => ctx.write(s => {
-    const state = stateOf(s.application);
-    if (filtered) rememberFilteredInbound(state, message, filtered);
-    state.audit.push(`Inbound ${kind}: ${channel} ${conversation.kind}:${conversation.id} ${platformMessageId}${who}`.slice(0, 1024));
-  }));
+  const auditLine = `Inbound ${kind}: ${channel} ${conversation.kind}:${conversation.id} ${platformMessageId}${who}`.slice(0, 1024);
+  await ctx.exclusive(async () => {
+    if (usesK8RowStore(ctx.ledger)) {
+      receiveFilteredInRows(ctx.ledger, message, filtered, auditLine);
+      return;
+    }
+    ctx.write(s => {
+      const state = stateOf(s.application);
+      if (filtered) rememberFilteredInbound(state, message, filtered);
+      state.audit.push(auditLine);
+    });
+  });
   return { kind };
 }
 
@@ -439,6 +457,44 @@ function hasCleanableReplyToken(ledger: LedgerState, state: CollaborationState, 
 export async function flushHostDeliveries(ctx: HostFlushContext, ledger?: LedgerState): Promise<boolean> {
   const port = ctx.options.channel?.port;
   if (!port) return false;
+  if (usesK8RowStore(ctx.ledger) && ledger === undefined) {
+    let open = readK8OpenDeliveriesForFlush(ctx.ledger);
+    if (open.unknownToReadback.length === 0 && open.pendingDue.length === 0 && !open.hasActiveReplyTokens) {
+      return false;
+    }
+    let touched = false;
+    if (port.readback) {
+      for (const old of open.unknownToReadback) {
+        try {
+          const result = await port.readback(old.id);
+          applyK8DeliveryReadback(ctx.ledger, old.id, old.attempts, result, ctx.now());
+          touched = true;
+        } catch { continue; }
+      }
+    }
+    if (touched) open = readK8OpenDeliveriesForFlush(ctx.ledger);
+    for (const old of open.pendingDue) {
+      if ((old.nextAttemptAt ?? 0) > ctx.now()) continue;
+      const claim = claimK8DeliveryInRows(ctx.ledger, old.id, ctx.now());
+      touched = true;
+      if (!claim) continue;
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => { controller.abort(); reject(new Error('delivery_timeout')); }, ctx.deliveryTimeoutMs);
+      });
+      try {
+        const result = await Promise.race([
+          Promise.resolve().then(() => port.send({ deliveryId: claim.row.id, route: claim.route, body: claim.row.body }, controller.signal)), deadline,
+        ]);
+        settleK8DeliveryInRows(ctx.ledger, claim.row.id, claim.row.attempts, { result }, ctx.now());
+      } catch {
+        settleK8DeliveryInRows(ctx.ledger, claim.row.id, claim.row.attempts, { unknownCode: controller.signal.aborted ? 'send_timeout' : 'send_failed' }, ctx.now());
+      } finally { clearTimeout(timer); }
+    }
+    if (cleanK8ReplyTokensInRows(ctx.ledger, ctx.now())) touched = true;
+    return touched;
+  }
   let current = ledger ?? ctx.ledger.snapshot();
   let touched = false;
   const deliveries = stateOf(current.application).channel?.deliveries ?? {}, superseded = supersededDeliveryIds(deliveries);
@@ -495,7 +551,7 @@ export async function flushHostDeliveries(ctx: HostFlushContext, ledger?: Ledger
  */
 export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState | undefined> {
   const syncCtx = ctx.syncCtx();
-  const rowMode = usesK8RowStore(ctx.ledger) && !ctx.options.history && !ctx.options.channel && syncCtx.dreaming === undefined;
+  const rowMode = usesK8RowStore(ctx.ledger) && !ctx.options.history && syncCtx.dreaming === undefined;
   if (rowMode) {
     const probe = hasOpenHostWorkFromRows(syncCtx, ctx.intentFailures.size, syncCtx.pendingTurnCancels.size, ctx.runs.size);
     if (probe.exported || !probe.hasWork) return undefined;
@@ -523,6 +579,7 @@ export async function runHostPass(ctx: HostFlushContext): Promise<LedgerState | 
         materialized = await ctx.syncWithHistory() || materialized;
       }
       if (ctx.options.runtime?.pinReaderSessions) ctx.pinThreadSessions();
+      await flushHostDeliveries(ctx);
       more = admitted || materialized || hasMoreHostPassWorkFromRows(syncCtx, ctx.mayFreeze);
     } while (more && !failure);
     if (failure) throw failure.error;
