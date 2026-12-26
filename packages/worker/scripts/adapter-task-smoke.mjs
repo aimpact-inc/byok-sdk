@@ -13,10 +13,10 @@ import { InMemoryDeviceCredentialBackend } from '../dist/testing/index.js';
 import { AGY_AUDIT_KEY, CANARY_RELATIVE_PATHS } from './credential-audit-core.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const clientDir = path.resolve(scriptDir, '..');
-const clientDistIndex = path.join(clientDir, 'dist', 'index.js');
-const serverDistIndex = path.join(clientDir, '..', 'server', 'dist', 'index.js');
-const fixtureDir = path.join(clientDir, 'src', '__tests__', 'fixtures');
+const workerDir = path.resolve(scriptDir, '..');
+const deviceDistIndex = path.join(workerDir, '..', 'device', 'dist', 'index.js');
+const serverDistIndex = path.join(workerDir, '..', 'host', 'dist', 'node.js');
+const fixtureDir = path.join(workerDir, 'src', '__tests__', 'fixtures');
 const runtimes = ['claude', 'codex', 'pi'];
 // The AGY fixture is executable on POSIX. Windows cannot execFile its .mjs.
 const runsAgy = process.platform !== 'win32';
@@ -176,8 +176,8 @@ function rawExecFileCode(command) {
   return result.error?.code ?? `exit ${result.status}`;
 }
 
-async function smokeNpmShimDetection(client, shimBin, hostPath) {
-  const adapters = { claude: client.ClaudeAdapter, codex: client.CodexAdapter };
+async function smokeNpmShimDetection({ ClaudeAdapter, CodexAdapter }, shimBin, hostPath) {
+  const adapters = { claude: ClaudeAdapter, codex: CodexAdapter };
   const overrides = { claude: 'BYOK_CLAUDE_BIN', codex: 'BYOK_CODEX_BIN' };
   const shimFile = (runtime) => path.join(shimBin, process.platform === 'win32' ? `${runtime}.cmd` : runtime);
   // The shim directory joins the live PATH below, so detection reads PATH through the public policy.
@@ -220,8 +220,8 @@ let originalEnvironment;
 const suppliedHome = process.env.BYOK_SMOKE_HOME;
 
 try {
-  await assertFile(clientDistIndex, '@byok-sdk/client dist');
-  await assertFile(serverDistIndex, '@byok-sdk/server dist');
+  await assertFile(deviceDistIndex, '@byok-sdk/device dist');
+  await assertFile(serverDistIndex, '@byok-sdk/host/node dist');
   for (const runtime of runtimes) {
     await assertFile(path.join(fixtureDir, `fake-${runtime}.mjs`), `${runtime} fixture`);
   }
@@ -291,15 +291,20 @@ try {
     `synthetic home authority escaped isolation: ${os.homedir()}`,
   );
 
-  const [{ createByokServer }, { serve }, client] = await Promise.all([
+  const [{ createByokServer }, { serve }, { createDaemonWithAdapters },
+    { ClaudeAdapter }, { CodexAdapter }, { PiAdapter }, { AgyAdapter }] = await Promise.all([
     import(pathToFileURL(serverDistIndex).href),
     import('@hono/node-server'),
-    import(pathToFileURL(clientDistIndex).href),
+    import(pathToFileURL(deviceDistIndex).href),
+    import('@byok-sdk/worker/claude'),
+    import('@byok-sdk/worker/codex'),
+    import('@byok-sdk/worker/pi'),
+    import('@byok-sdk/worker/agy'),
   ]);
-  await smokeNpmShimDetection(client, npmShimBin, hostPath);
+  await smokeNpmShimDetection({ ClaudeAdapter, CodexAdapter }, npmShimBin, hostPath);
 
   const productId = `byok-adapter-task-smoke-${process.pid}`;
-  // The server is a self-hosted façade over the `@byok-sdk/cloud` kernel and
+  // The server is the self-hosted `@byok-sdk/host/node` façade and
   // serves the wire over HTTP only (WP3B Step 2 removed the WS attachment), so
   // the daemon below runs the protocol §8 long-poll transport with the default
   // hold; stopping the daemon aborts the in-flight poll.
@@ -309,7 +314,7 @@ try {
     httpServer = serve({ fetch: byok.hono.fetch, port: 0 }, (info) => resolve(info));
   });
   const serverUrl = `http://127.0.0.1:${listening.port}`;
-  console.log(`real @byok-sdk/server listening at ${serverUrl}`);
+  console.log(`real @byok-sdk/host/node listening at ${serverUrl}`);
 
   const fake = (runtime) => path.join(fixtureDir, `fake-${runtime}.mjs`);
   const spawnFixture = (command, args, options) =>
@@ -333,9 +338,9 @@ try {
   const agyModel = 'gemini-3-pro-preview';
   Object.assign(process.env, { FAKE_ACP_VERSION: '1.6.1', FAKE_ACP_LOG: agyLog, FAKE_ACP_MODEL_CATALOG: agyModel });
   const adapters = [
-    new client.ClaudeAdapter({ runtimeEnvironment: fakeEnvironment('claude'), resolveBin: () => ({ command: runtimeShim('claude'), source: 'path' }) }),
-    new client.CodexAdapter({ runtimeEnvironment: fakeEnvironment('codex'), resolveBin: () => ({ command: runtimeShim('codex'), source: 'path' }) }),
-    lifecycleAdapter(new client.PiAdapter({
+    new ClaudeAdapter({ runtimeEnvironment: fakeEnvironment('claude'), resolveBin: () => ({ command: runtimeShim('claude'), source: 'path' }) }),
+    new CodexAdapter({ runtimeEnvironment: fakeEnvironment('codex'), resolveBin: () => ({ command: runtimeShim('codex'), source: 'path' }) }),
+    lifecycleAdapter(new PiAdapter({
       runtimeEnvironment: fakeEnvironment('pi'),
       resolveBin: () => ({ command: fake('pi'), source: 'path' }),
       byokLauncher: { command: fake('pi'), profileDbPath: path.join(workDir, 'pi-profiles.sqlite'), sessionDir: path.join(workDir, 'pi-sessions') },
@@ -347,7 +352,7 @@ try {
         return spawnFixture(command, args.slice(separator + 1), options);
       },
     })),
-    ...(runsAgy ? [new client.AgyAdapter({
+    ...(runsAgy ? [new AgyAdapter({
       home: path.join(workDir, 'agy-home'),
       resolveKey: async () => AGY_AUDIT_KEY,
       runtimeEnvironment: { pass: ['PATH', 'FAKE_ACP_*'] },
@@ -356,7 +361,7 @@ try {
   ];
 
   const pairingCode = (await byok.pairing.createPairingCode({ productId })).code;
-  daemon = client.createDaemonWithAdapters(
+  daemon = createDaemonWithAdapters(
     {
       localAgentRelease: { version: '0.0.0-adapter-smoke' },
       productName: 'Adapter Task Smoke',
