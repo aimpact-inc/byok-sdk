@@ -76,7 +76,7 @@ describe('Portable SDK entries and crypto vectors under hardened NSH QuickJS (Po
   it.skipIf(nshBin === undefined).each([
     { file: 'direct-channel-vectors.test.ts', passed: 4 },
     { file: 'hpke-vectors.test.ts', passed: 7 },
-    { file: 'portable-subpaths.test.ts', passed: 3 },
+    { file: 'portable-subpaths.test.ts', passed: 4 },
   ])('runs $file in nsh test', ({ file, passed }) => {
     const result = spawnSync(nshBin!, ['test', path.join(NSH_TEST_DIR, file)], {
       encoding: 'utf8',

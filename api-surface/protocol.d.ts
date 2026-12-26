@@ -401,9 +401,7 @@
 //   SteerRefusalReasonReading -> dist/messages-task-lifecycle.d.ts
 //   TASK_EXECUTION_OPTIONS_CAPABILITY -> dist/capability-constants.d.ts
 //   TASK_FAIL_REASON_MAX_BYTES -> dist/failure-reason.d.ts
-//   TASK_STATES -> dist/task-state.d.ts
 //   TASK_STEER_TEXT_MAX_BYTES -> dist/messages-task-lifecycle.d.ts
-//   TASK_TRANSITIONS -> dist/task-state.d.ts
 //   TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS -> dist/messages-task-terminal.d.ts
 //   TERMINAL_INFERENCE_USAGE_MAX_STEPS -> dist/messages-task-terminal.d.ts
 //   TERMINAL_INFERENCE_USAGE_MAX_TOKENS -> dist/messages-task-terminal.d.ts
@@ -434,7 +432,6 @@
 //   TaskProgressPayloadSchema -> dist/messages-task-lifecycle.d.ts
 //   TaskSealing -> dist/sealed-payload.d.ts
 //   TaskSealingSchema -> dist/sealed-payload.d.ts
-//   TaskState -> dist/task-state.d.ts
 //   TaskSteerRefusedPayload -> dist/messages-task-lifecycle.d.ts
 //   TaskSteerRefusedPayloadSchema -> dist/messages-task-lifecycle.d.ts
 //   TaskSteerSealedPayload -> dist/messages-task-lifecycle.d.ts
@@ -2781,8 +2778,6 @@ export { TerminalProjectionSelectionSchema, } from './terminal-projection.js';
 export type { TerminalProjectionSelection } from './terminal-projection.js';
 export { RESULT_SCHEMA_MAX_BYTES, RESULT_OUTCOME_MAX_BYTES, RESULT_ISSUES_MAX_COUNT, checkResultSchema, validateResultOutcome, } from './result-schema.js';
 export type { ResultSchema, ResultIssue, } from './result-schema.js';
-export { TASK_STATES, TASK_TRANSITIONS, } from './task-state.js';
-export type { TaskState } from './task-state.js';
 export { MESSAGE_TYPES, MESSAGE_PAYLOAD_SCHEMAS, SERVER_TO_DAEMON_TYPES, DAEMON_TO_SERVER_TYPES, } from './messages.js';
 export { RuntimeIdSchema, ProtocolVersionNumberSchema, HarnessIdSchema, RuntimeCapabilitiesSchema, AgentRefSchema, AgentHomeProjectionAgentRefSchema, AGENT_REF_MAX_BYTES, INPUT_IMAGE_MAX_BYTES, InputImageBlobRefSchema, InputImagesSchema, ClaimedExecutorSchema, ToolsetIdSchema, CONFIGURED_TOOLSETS_MAX_ITEMS, SkillIdSchema, CONFIGURED_SKILLS_MAX_ITEMS, } from './messages-common.js';
 export { HarnessInventorySchema, SelectionModeSchema, type DefaultModelSelectionMode, RuntimeVersionPolicyProjectionSchema, ConfiguredToolsetsSchema, CONN_HELLO_CAPABILITIES_MAX_ITEMS, } from './messages-conn.js';
@@ -7378,10 +7373,6 @@ export declare function isSealedPayload(type: string, payload: unknown): boolean
 // ==== @byok-sdk/protocol dist/steer-refusal.d.ts ====
 export declare function uuidFromSha256(value: string): string;
 export declare function steerRefusalEnvelopeId(steerMessageId: string): Promise<string>;
-// ==== @byok-sdk/protocol dist/task-state.d.ts ====
-export declare const TASK_STATES: readonly ['Offered', 'Claimed', 'Running', 'AwaitApproval', 'Complete', 'Failed', 'Cancelled'];
-export type TaskState = (typeof TASK_STATES)[number];
-export declare const TASK_TRANSITIONS: Readonly<Record<TaskState, readonly TaskState[]>>;
 // ==== @byok-sdk/protocol dist/terminal-projection.d.ts ====
 import { z } from 'zod';
 import { type ResultSchema } from './result-schema.js';

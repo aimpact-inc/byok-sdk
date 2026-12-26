@@ -25,6 +25,7 @@ export const workspaceGraph = {
       "@byok-sdk/client",
       "@byok-sdk/core",
       "@byok-sdk/example-host-execution-core",
+      "@byok-sdk/kernel",
       "@byok-sdk/protocol",
       "@byok-sdk/server",
       "@byok-sdk/testkit"
@@ -113,6 +114,7 @@ export const workspaceGraph = {
     "dependencies": [
       "@byok-sdk/conformance",
       "@byok-sdk/core",
+      "@byok-sdk/kernel",
       "@byok-sdk/protocol",
       "@byok-sdk/server"
     ]
@@ -146,6 +148,10 @@ export const workspaceGraph = {
     "name": "@byok-sdk/core",
     "dependencies": []
   },
+  "packages/kernel": {
+    "name": "@byok-sdk/kernel",
+    "dependencies": []
+  },
   "packages/keys": {
     "name": "@byok-sdk/keys",
     "dependencies": [
@@ -166,6 +172,7 @@ export const workspaceGraph = {
       "@byok-sdk/cloud",
       "@byok-sdk/conformance",
       "@byok-sdk/core",
+      "@byok-sdk/kernel",
       "@byok-sdk/protocol"
     ]
   },
@@ -386,6 +393,7 @@ export const reviewedScripts = Object.freeze({
   'scripts/architecture/byok-rust-architecture.toml': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
   'scripts/architecture/package-directions-baseline.json': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
   'scripts/architecture/package-directions.mjs': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
+  'scripts/architecture/move-task-state.mjs': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
   'scripts/architecture/package-homes.mjs': { tests: ['scripts/architecture/dependency-graph.test.mjs'], install: true },
   'scripts/public-packages.mjs': { tests: ['scripts/api-surface/check-api-surface.test.mjs', 'scripts/release/check-upgrade-manifest.test.mjs'], install: true, families: ['npm-release-pack'] },
   'scripts/release/install-graph.mjs': { tests: ['scripts/release/pack-and-smoke.test.mjs'], install: true, families: ['npm-release-pack', 'packed-examples'] },
@@ -1007,9 +1015,9 @@ export function selectImpact(paths, context = {}) {
   if ([...dirs].some(dir => dir.startsWith('packages/') || dir === 'examples/basic' || dir === 'examples/hosted-bot-collaboration-worker')) {
     families.add('packed-examples');
   }
-  // #3087: core's isolated NSH suite imports built keys and protocol entries.
+  // #3087: core's isolated NSH suite imports built kernel, keys and protocol entries.
   // This is test coverage only, not a reverse runtime dependency.
-  if (dirs.has('packages/keys') || dirs.has('packages/protocol')) leafDirs.add('packages/core');
+  if (dirs.has('packages/kernel') || dirs.has('packages/keys') || dirs.has('packages/protocol')) leafDirs.add('packages/core');
   for (const dir of leafDirs) dirs.add(dir);
   // #793 O5: the hosted example also runs in the dataplane job, the only job with a real Postgres.
   // #794 D3: so does its Worker composition, which needs that Postgres and wrangler.

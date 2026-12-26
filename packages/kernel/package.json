@@ -1,0 +1,46 @@
+{
+  "name": "@byok-sdk/kernel",
+  "version": "0.57.1",
+  "description": "Pure BYOK execution state rules",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aimpact-inc/byok-sdk.git",
+    "directory": "packages/kernel"
+  },
+  "bugs": {
+    "url": "https://github.com/aimpact-inc/byok-sdk/issues"
+  },
+  "homepage": "https://github.com/aimpact-inc/byok-sdk#readme",
+  "engines": {
+    "node": ">=24.22.3"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  }
+}

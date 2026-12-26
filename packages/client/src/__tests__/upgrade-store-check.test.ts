@@ -373,7 +373,7 @@ describeSqlite('byok-agent upgrade check --store', () => {
 });
 
 describe('upgrade check --from (#1316)', () => {
-  const TRAIN = ['client', 'bot-collaboration', 'cloud', 'cloud-dataplane', 'core', 'keys', 'market-data', 'protocol', 'server', 'watch-worker'];
+  const TRAIN = ['client', 'bot-collaboration', 'cloud', 'cloud-dataplane', 'core', 'kernel', 'keys', 'market-data', 'protocol', 'server', 'watch-worker'];
 
   /** A Host directory with an installed 0.34.0 train: the archived manifests and an in-development 0.34.0 one. */
   function host(options: { readonly versions?: Record<string, string>; readonly history?: boolean } = {}): string {

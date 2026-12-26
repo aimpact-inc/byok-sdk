@@ -7,6 +7,7 @@ import * as cryptoEntry from '../../dist/crypto.js';
 import * as directChannel from '../../dist/direct-channel/index.js';
 import * as provider from '../../dist/provider-model.js';
 import * as sealed from '../../dist/sealed-payload/index.js';
+import * as kernel from '../../../kernel/dist/index.js';
 import * as routes from '../../../keys/dist/model-route.js';
 import * as catalog from '../../../keys/dist/pi-catalog.js';
 import * as memory from '../../../protocol/dist/agent-memory.js';
@@ -24,9 +25,14 @@ describe('Portable SDK entries under hardened QuickJS', () => {
   });
 
   test('loads the public runtime exports', () => {
-    for (const entry of [core, cryptoEntry, directChannel, provider, sealed, routes, catalog, memory, constants, extensionPreview, reports, watchContract]) {
+    for (const entry of [core, cryptoEntry, directChannel, provider, sealed, kernel, routes, catalog, memory, constants, extensionPreview, reports, watchContract]) {
       expect(Object.keys(entry).length > 0).toBe(true);
     }
+  });
+
+  test('loads the task state rules without a Node runtime', () => {
+    expect(kernel.TASK_TRANSITIONS.Offered).toEqual(['Claimed', 'Cancelled', 'Failed']);
+    expect(kernel.TASK_TRANSITIONS.Complete).toEqual([]);
   });
 
   test('applies a report patch without mutating the source or the operation value', () => {

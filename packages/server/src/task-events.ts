@@ -1,5 +1,5 @@
 import { ByokCloudError, type TaskEventsWake, type TenantId } from '@byok-sdk/cloud';
-import { TASK_STATES, type TaskState } from '@byok-sdk/protocol';
+import { TASK_STATES, type TaskState } from '@byok-sdk/kernel';
 import type {
   LiveProgressPosition,
   LiveProgressReadResult,

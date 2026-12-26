@@ -61,6 +61,8 @@ Third-party dependencies and code-generation evidence follow static dependency e
 | `@byok-sdk/core/sqlite-node` | Read-only SQLite format admission and private snapshots for Node stores | — | forbidden | 5648 B |
 | `@byok-sdk/core/system-tool` | Trusted system tools for Node hosts | — | forbidden | 2981 B |
 | `@byok-sdk/core#byok-core-errors` | Private error class identity shared across core entries without pulling zod into schema-free subpaths | — | forbidden | 3373 B |
+| `@byok-sdk/kernel` | Task lifecycle states and transitions | — | forbidden | 2048 B |
+| `@byok-sdk/kernel/package.json` | Package metadata | — | forbidden | 2229 B |
 | `@byok-sdk/keys` | Local provider credential custody | `zod` | allowed | 321846 B |
 | `@byok-sdk/keys/model-route` | Headless Pi model route: choices, linkage, field errors and submission | `zod` | allowed | 367659 B |
 | `@byok-sdk/keys/package.json` | Package metadata | — | forbidden | 1779 B |

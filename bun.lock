@@ -43,6 +43,7 @@
         "@byok-sdk/client": "workspace:*",
         "@byok-sdk/core": "workspace:*",
         "@byok-sdk/example-host-execution-core": "workspace:*",
+        "@byok-sdk/kernel": "workspace:*",
         "@byok-sdk/protocol": "workspace:*",
         "@byok-sdk/server": "workspace:*",
       },
@@ -227,6 +228,7 @@
         "@agentclientprotocol/sdk": "1.9.0",
         "@botiverse/oar": "0.159.1",
         "@byok-sdk/core": "workspace:*",
+        "@byok-sdk/kernel": "workspace:*",
         "@byok-sdk/protocol": "workspace:*",
         "@earendil-works/chord": "1.9.1",
         "@earendil-works/pi-agent-core": "1.9.1",
@@ -303,6 +305,10 @@
         "@hpke/core": "1.10.0",
       },
     },
+    "packages/kernel": {
+      "name": "@byok-sdk/kernel",
+      "version": "0.57.1",
+    },
     "packages/keys": {
       "name": "@byok-sdk/keys",
       "version": "0.57.1",
@@ -343,6 +349,7 @@
       "dependencies": {
         "@byok-sdk/cloud": "workspace:*",
         "@byok-sdk/core": "workspace:*",
+        "@byok-sdk/kernel": "workspace:*",
         "@byok-sdk/protocol": "workspace:*",
         "@hono/node-server": "^2.1.6",
         "hono": "^5.0.0",
@@ -480,6 +487,8 @@
     "@byok-sdk/example-packaging": ["@byok-sdk/example-packaging@workspace:examples/packaging"],
 
     "@byok-sdk/example-service-upgrade": ["@byok-sdk/example-service-upgrade@workspace:examples/service-upgrade"],
+
+    "@byok-sdk/kernel": ["@byok-sdk/kernel@workspace:packages/kernel"],
 
     "@byok-sdk/keys": ["@byok-sdk/keys@workspace:packages/keys"],
 

@@ -30,6 +30,7 @@ if (typeof keysVersion !== 'string' || !exactReleaseVersion.test(keysVersion)) {
   throw new Error('packages/keys/package.json: version must be an exact SemVer version');
 }
 const packages = [
+  '@byok-sdk/kernel',
   '@byok-sdk/core',
   '@byok-sdk/protocol',
   '@byok-sdk/server',

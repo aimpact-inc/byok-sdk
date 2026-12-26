@@ -54,6 +54,7 @@
   "dependencies": {
     "@byok-sdk/cloud": "workspace:*",
     "@byok-sdk/core": "workspace:*",
+    "@byok-sdk/kernel": "workspace:*",
     "@byok-sdk/protocol": "workspace:*",
     "@hono/node-server": "^2.1.6",
     "hono": "^5.0.0"

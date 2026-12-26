@@ -17,7 +17,7 @@ import path from 'node:path';
  */
 const UPGRADE_TRAIN_PACKAGES = [
   '@byok-sdk/client', '@byok-sdk/bot-collaboration', '@byok-sdk/cloud', '@byok-sdk/cloud-dataplane', '@byok-sdk/core',
-  '@byok-sdk/keys', '@byok-sdk/market-data', '@byok-sdk/protocol', '@byok-sdk/server', '@byok-sdk/watch-worker',
+  '@byok-sdk/kernel', '@byok-sdk/keys', '@byok-sdk/market-data', '@byok-sdk/protocol', '@byok-sdk/server', '@byok-sdk/watch-worker',
 ] as const;
 
 /** The first release whose manifest is in the history. An older `from` has no manifest to read. */

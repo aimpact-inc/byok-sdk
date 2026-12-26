@@ -2383,7 +2383,7 @@ export declare function validateDaemonConfig(input: unknown, options: {
 // ==== @byok-sdk/client dist/daemon/connection-manager.d.ts ====
 export type ConnectionState = 'connecting' | 'open';
 // ==== @byok-sdk/client dist/daemon/control-protocol.d.ts ====
-import type { TaskState } from '@byok-sdk/protocol';
+import type { TaskState } from '@byok-sdk/kernel';
 import type { PendingApproval } from './approvals.js';
 import type { ClockSkewObservation } from './auth-manager.js';
 import type { StoragePressureState } from './retention/pressure.js';
@@ -3355,7 +3355,8 @@ export declare function prependAgentMemoryGuidance(instruction: string): string;
 // ==== @byok-sdk/client dist/daemon/observer.d.ts ====
 import type { RetentionClassId, RetentionTrigger, SweepReport } from './retention/registry.js';
 import type { ToolAuthorizationDecision, ToolFileAccess, ToolReminder } from '../tool-authorization.js';
-import { type AgentEvent, type BlobRef, type Envelope, type OfferAdmissionTimings, type TaskState } from '@byok-sdk/protocol';
+import { type AgentEvent, type BlobRef, type Envelope, type OfferAdmissionTimings } from '@byok-sdk/protocol';
+import { type TaskState } from '@byok-sdk/kernel';
 import type { DaemonLifecycle } from './daemon-lifecycle.js';
 import type { ExecutionRecord } from './execution-record.js';
 import type { RuntimeObservation } from '../runtime-detection.js';

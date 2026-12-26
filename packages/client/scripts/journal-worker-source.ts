@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
 
@@ -48,7 +50,10 @@ export function journalWorkerSource(): string {
   ].join('\n');
 }
 
-/** The same definition as a `bun build` argument, for test fixtures that bundle client source themselves. */
-export function journalWorkerBunDefine(): string {
-  return `--define=__BYOK_JOURNAL_WORKER_SOURCE__=${JSON.stringify(journalWorkerSource())}`;
+/** Keep the worker off the Windows command line. Bun expects a JS expression inside the TOML string. */
+export function journalWorkerBunConfig(scratch: string): string {
+  const config = join(scratch, 'journal-worker.toml');
+  const literal = JSON.stringify(journalWorkerSource());
+  writeFileSync(config, `[define]\n__BYOK_JOURNAL_WORKER_SOURCE__ = ${JSON.stringify(literal)}\n`, { mode: 0o600 });
+  return `--config=${config}`;
 }

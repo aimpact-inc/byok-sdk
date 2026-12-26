@@ -2568,6 +2568,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core/system-tool	resolveSystemTool	function	platform	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/core/system-tool	spawnStartError	function	platform	-	-	-	internal	-	-
 @byok-sdk/core/system-tool	systemExecutable	function	platform	-	-	-	internal	-	-
+@byok-sdk/kernel	TASK_STATES	const	kernel	byok_kernel::attempt::Phase	all	-	behavior first	-	ADR-0003: single kernel decide + sum-type Phase (Stage D)
+@byok-sdk/kernel	TASK_TRANSITIONS	const	kernel	byok_kernel::attempt::Attempt::decide	all	-	behavior first	-	ADR-0003: transition table replaced by kernel decide (Stage D)
+@byok-sdk/kernel	TaskState	type	kernel	byok_kernel::attempt::Phase	all	-	behavior first	-	ADR-0003: sum-type Attempt Phase (Stage D)
 @byok-sdk/keys	AnthropicMessage	interface	device	-	-	-	internal	-	-
 @byok-sdk/keys	AnthropicMessageRequest	interface	device	-	-	-	internal	-	-
 @byok-sdk/keys	AnthropicMessagesClient	class	device	-	-	-	internal	-	-
@@ -3155,9 +3158,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol	SteerRefusalReasonReading	type	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	TASK_EXECUTION_OPTIONS_CAPABILITY	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	TASK_FAIL_REASON_MAX_BYTES	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	TASK_STATES	const	kernel	byok_kernel::attempt::Phase	all	-	behavior first	-	ADR-0003: single kernel decide + sum-type Phase (Stage D)
 @byok-sdk/protocol	TASK_STEER_TEXT_MAX_BYTES	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	TASK_TRANSITIONS	const	kernel	byok_kernel::attempt::Attempt::decide	all	-	behavior first	-	ADR-0003: transition table replaced by kernel decide (Stage D)
 @byok-sdk/protocol	TERMINAL_INFERENCE_USAGE_MAX_DURATION_MS	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	TERMINAL_INFERENCE_USAGE_MAX_STEPS	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	TERMINAL_INFERENCE_USAGE_MAX_TOKENS	const	wire	-	-	-	internal	-	upgrade-notes: protocol
@@ -3188,7 +3189,6 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol	TaskProgressPayloadSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	TaskSealing	type	wire	byok_wire::v9::sealed::TaskSealing	all	-	rename	-	proof: same 3 wire fields (categories, epoch, scope_id)
 @byok-sdk/protocol	TaskSealingSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	TaskState	type	kernel	byok_kernel::attempt::Phase	all	-	behavior first	-	ADR-0003: sum-type Attempt Phase (Stage D)
 @byok-sdk/protocol	TaskSteerRefusedPayload	type	wire	byok_wire::v9::lifecycle::SteerRefused	all	-	new shape	-	task.steer_refused payload
 @byok-sdk/protocol	TaskSteerRefusedPayloadSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	TaskSteerSealedPayload	type	wire	byok_wire::v9::lifecycle::SealedSteer	all	-	new shape	-	sealed task.steer payload

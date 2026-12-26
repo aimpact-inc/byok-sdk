@@ -30,6 +30,7 @@ if (typeof releaseVersion !== 'string' || !exactReleaseVersion.test(releaseVersi
   throw new Error('packages/core/package.json: version must be an exact SemVer release train version');
 }
 const packages = [
+  { name: '@byok-sdk/kernel', directory: 'packages/kernel' },
   { name: '@byok-sdk/core', directory: 'packages/core' },
   { name: '@byok-sdk/protocol', directory: 'packages/protocol' },
   { name: '@byok-sdk/server', directory: 'packages/server' },
@@ -407,7 +408,7 @@ try {
         `  rmSync(piAssets, { recursive: true, force: true });\n` +
         `}\n` +
         `console.log('[release-pack] installed copyPiRuntimeAssets builds a Pi asset root');\n` +
-        `for (const [name, version] of [['@byok-sdk/core','${releaseVersion}'],['@byok-sdk/protocol','${releaseVersion}'],['@byok-sdk/client','${releaseVersion}'],['@byok-sdk/server','${releaseVersion}'],['@byok-sdk/cloud','${releaseVersion}'],['@byok-sdk/cloud-dataplane','${releaseVersion}'],['@byok-sdk/market-data','${releaseVersion}'],['@byok-sdk/bot-collaboration','${releaseVersion}'],['@byok-sdk/watch-worker','${releaseVersion}'],['@byok-sdk/keys','${releaseVersion}']]) {\n` +
+        `for (const [name, version] of Object.entries(${JSON.stringify(expectedPackageVersions)})) {\n` +
         `  const manifest = require(name + '/package.json');\n` +
         `  assert.equal(manifest.version, version, name);\n` +
         `}\n` +

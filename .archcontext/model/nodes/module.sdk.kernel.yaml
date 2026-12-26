@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "archcontext.node/v2",
+  "id": "module.sdk.kernel",
+  "kind": "module",
+  "name": "Execution rules",
+  "status": "active",
+  "parent": "capability.sdk.sdk-root",
+  "layer": "contract",
+  "summary": "Defines task lifecycle states and legal transitions for device observation and Host task status without I/O or workspace dependencies.",
+  "source": {
+    "include": [
+      "packages/kernel/**"
+    ]
+  }
+}

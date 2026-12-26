@@ -20,6 +20,7 @@ import type { Principal } from '@byok-sdk/bot-collaboration/host-kit';
 import { mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration, template } from '@byok-sdk/bot-collaboration/testing';
 import { taskId } from '@byok-sdk/server/execution-core';
+import { testModel } from '@byok-sdk/example-hosted-bot-collaboration/src/model.test-support';
 import { storedKey } from '@byok-sdk/example-hosted-bot-collaboration/src/layout';
 import { hostProjectionDdl, hostScopeDdl } from './host-scopes';
 import { provisionScope } from './operator-provision';
@@ -406,7 +407,7 @@ export async function openHome(options: Omit<WorkerOptions, 'persist'> = {}, dre
     async bot() {
       const agentId = 'main', execution = template(device!.deviceId, agentId);
       // A classified model profile (ADR-064 D4), so routine and other executor threads have a provider.
-      const token = await substrate.provision(home, OWNER, { models: { default: { ...execution, logicalModelId: 'glm-5.4' } }, dreaming });
+      const token = await substrate.provision(home, OWNER, { models: { default: { ...execution, ...testModel('glm-5.4') } }, dreaming });
       await substrate.store.seed(home, state => {
         seedCollaboration(state);
         Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });

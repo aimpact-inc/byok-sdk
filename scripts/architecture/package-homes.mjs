@@ -5,6 +5,7 @@
  * An entry without a file is harmless, and `package-directions.mjs --write` prints it.
  */
 export const homes = {
+  kernel: { kernel: ['index.ts'] },
   core: {
     entry: ['index.ts'],
     kernel: ['approval.ts', 'attempt.ts', 'digest.ts', 'errors.ts', 'principals.ts', 'provider-model-id.ts', 'retention.ts', 'run.ts', 'tenant.ts', 'time.ts'],
@@ -23,7 +24,6 @@ export const homes = {
   },
   protocol: {
     entry: ['index.ts'],
-    kernel: ['task-state.ts'],
     wire: [
       'agent-egress.ts', 'agent-event.ts', 'agent-home-projection.ts',
       'agent-memory.ts', 'base64url.ts', 'blob.ts', 'bot-turn-outcome-contract.ts', 'bot-turn-outcome.ts', 'capability-constants.ts',

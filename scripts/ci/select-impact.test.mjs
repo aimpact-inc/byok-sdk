@@ -778,8 +778,8 @@ test('no routine selection ever includes the complete test suite', () => {
   assert.notDeepEqual(all.families, [...knownFamilies].sort());
 });
 
-test('portable keys and protocol changes run the core QuickJS gate', () => {
-  for (const path of ['packages/keys/src/model-route.ts', 'packages/protocol/src/report-layout.ts']) {
+test('portable kernel, keys and protocol changes run the core QuickJS gate', () => {
+  for (const path of ['packages/kernel/src/index.ts', 'packages/keys/src/model-route.ts', 'packages/protocol/src/report-layout.ts']) {
     assert.ok(selectImpact([path]).dirs.includes('packages/core'), path);
   }
 });
@@ -851,7 +851,7 @@ test('reviewed release scripts select the tests and the jobs that run them', () 
     'scripts/api-surface/entry-closure.mjs', 'scripts/api-surface/entry-closure.test.mjs', 'scripts/api-surface/module-scan.mjs',
     'scripts/api-surface/public-name-map.mjs', 'scripts/api-surface/public-name-map.tsv',
     'scripts/architecture/byok-rust-architecture.toml', 'scripts/architecture/dependency-baseline.json', 'scripts/architecture/dependency-graph.mjs', 'scripts/architecture/dependency-graph.test.mjs',
-    'scripts/architecture/package-directions-baseline.json', 'scripts/architecture/package-directions.mjs', 'scripts/architecture/package-homes.mjs',
+    'scripts/architecture/move-task-state.mjs', 'scripts/architecture/package-directions-baseline.json', 'scripts/architecture/package-directions.mjs', 'scripts/architecture/package-homes.mjs',
     'scripts/ci/with-secret-service.sh',
     'scripts/docs/device-setup.mjs', 'scripts/docs/device-setup.test.mjs',
     'scripts/public-packages.mjs',

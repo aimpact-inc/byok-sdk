@@ -5,7 +5,8 @@ import {
   type TaskAbandonCause,
   type TaskAttempt,
 } from '@byok-sdk/cloud';
-import type { ClaimedExecutor, InputImageBlobRef, TaskState } from '@byok-sdk/protocol';
+import type { ClaimedExecutor, InputImageBlobRef } from '@byok-sdk/protocol';
+import type { TaskState } from '@byok-sdk/kernel';
 import type { TaskEventRelay } from './relay.js';
 import { readTaskEvents, type TaskEventDeps } from './task-events.js';
 import type { ServerTaskEvent, TaskHandle, TaskResult } from './types.js';

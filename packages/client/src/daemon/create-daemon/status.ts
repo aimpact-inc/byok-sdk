@@ -1,5 +1,5 @@
 import { toControlSkillRegistryStatus, type ControlStorageStatus, type ControlStatusResult, type ControlActiveTask } from '../control-protocol.js';
-import { TASK_TRANSITIONS } from '@byok-sdk/protocol';
+import { TASK_TRANSITIONS } from '@byok-sdk/kernel';
 import type { AgentHomeExecutionStatus } from '../../agent-home.js';
 import type { OutboundStatus } from '../outbound-settlement.js';
 import type { DaemonStatus } from '../create-daemon.js';

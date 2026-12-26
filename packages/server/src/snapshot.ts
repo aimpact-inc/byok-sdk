@@ -1,5 +1,6 @@
 import type { DeviceRecord, PendingApproval, TaskAttempt, TaskAttemptStatus, TaskOfferReadback, TerminalResult } from '@byok-sdk/cloud';
-import { CAPABILITY_FLAGS, type CapabilityFlag, type TaskState } from '@byok-sdk/protocol';
+import { CAPABILITY_FLAGS, type CapabilityFlag } from '@byok-sdk/protocol';
+import { type TaskState } from '@byok-sdk/kernel';
 import type { TenantReadinessPresence } from '@byok-sdk/core';
 import type { MachineInfo, TaskResult, TaskSnapshot } from './types.js';
 

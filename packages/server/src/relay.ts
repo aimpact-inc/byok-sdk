@@ -1,5 +1,6 @@
 import type { InboundCommitted, ByokCloudObserver } from '@byok-sdk/cloud';
-import type { ClaimedExecutor, TaskState } from '@byok-sdk/protocol';
+import type { ClaimedExecutor } from '@byok-sdk/protocol';
+import type { TaskState } from '@byok-sdk/kernel';
 import { AsyncEventQueue } from './event-queue.js';
 import type { ByokServerEvent } from './types.js';
 

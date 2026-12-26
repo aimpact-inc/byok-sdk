@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "packages": {
+    "@byok-sdk/kernel": { "priorPublication": "none", "previousLatest": null },
     "@byok-sdk/core": { "priorPublication": "existing", "previousLatest": "0.57.0" },
     "@byok-sdk/protocol": { "priorPublication": "existing", "previousLatest": "0.57.0" },
     "@byok-sdk/server": { "priorPublication": "existing", "previousLatest": "0.57.0" },
