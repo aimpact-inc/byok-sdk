@@ -4,8 +4,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration	BotCollaboration	class	bot-collaboration	byok_bot_collaboration::turns::Turns	all	-	behavior first	aiphabee	ADR-0008/0094: row-stored bot collaboration without client dep (Stage D)
 @byok-sdk/bot-collaboration	BotExecutionTemplate	type	bot-collaboration	byok_bot_collaboration::turns::Profile	all	-	behavior first	aiphabee	bot turn profile (Stage D)
 @byok-sdk/bot-collaboration	BotOptions	interface	bot-collaboration	byok_bot_collaboration::turns::Turns	all	-	behavior first	aiphabee	bot collaboration config (Stage D)
-@byok-sdk/bot-collaboration	BotPersonaProjectionContext	interface	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration	BotPersonaProjectionOptions	interface	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration	BotPersonaProjectionContext	interface	device	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration	BotPersonaProjectionOptions	interface	device	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration	BotProviderSettings	interface	bot-collaboration	byok_bot_collaboration::content::Model	all	-	behavior first	aiphabee	bot model/provider selection (Stage D)
 @byok-sdk/bot-collaboration	BotRoutine	interface	bot-collaboration	byok_bot_collaboration::routine::Routines	all	-	behavior first	aiphabee	bot routines manager (Stage D)
 @byok-sdk/bot-collaboration	BotRowRefusalError	class	bot-collaboration	-	-	-	internal	-	-
@@ -438,17 +438,17 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/host-kit	withholdTaskStaged	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/host-kit	wouldDoRows	function	bot-collaboration	byok_bot_collaboration::rules::Wanted	all	-	behavior first	aiphabee	supervised mode proposed actions (Stage D)
 @byok-sdk/bot-collaboration/host-kit	writeSnapshotBot	function	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/personal-host	PersonalHost	interface	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/personal-host	PersonalHostBotContext	interface	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/personal-host	PersonalHostOptions	interface	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/personal-host	PersonalHost	interface	product	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/personal-host	PersonalHostBotContext	interface	product	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/personal-host	PersonalHostOptions	interface	product	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/personal-host	PersonalHostPairingError	class	device	byok_device::identity::IdentityError	all	-	new shape	-	device identity/pairing error enum
-@byok-sdk/bot-collaboration/personal-host	PersonalHostPaths	interface	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/personal-host	daemonRuntimeAccess	function	bot-collaboration	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/bot-collaboration/personal-host	filePortStore	function	bot-collaboration	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/bot-collaboration/personal-host	lateServerConsumers	function	bot-collaboration	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/bot-collaboration/personal-host	openPersonalHost	function	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/bot-collaboration/personal-host	personalHostLedgerTenant	const	bot-collaboration	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/bot-collaboration/personal-host	personalHostPaths	const	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/personal-host	PersonalHostPaths	interface	product	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/personal-host	daemonRuntimeAccess	function	product	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/bot-collaboration/personal-host	filePortStore	function	product	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/bot-collaboration/personal-host	lateServerConsumers	function	product	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/bot-collaboration/personal-host	openPersonalHost	function	product	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/personal-host	personalHostLedgerTenant	const	product	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/bot-collaboration/personal-host	personalHostPaths	const	product	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	ACTIVE_THREAD_STATUSES	const	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	ActiveBudgetRun	interface	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	BOT_ACTIVE_THREADS_MAX	const	bot-collaboration	byok_bot_collaboration::rules::ACTIVE_THREADS_MAX	all	-	rename	aiphabee	proof: both equal 16
@@ -688,7 +688,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/testing/host	ResultStubAdapter	class	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/testing/host	ResultStubSession	class	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/testing/host	openLTestHost	function	bot-collaboration	-	-	-	internal	-	-
-@byok-sdk/client	ACCOUNT_LABEL_MAX	const	worker	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/client	ACCOUNT_LABEL_MAX	const	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/client	AGENT_CONTENT_READ_CAPABILITIES	const	device	-	-	-	internal	-	-
 @byok-sdk/client	AGENT_HOME_PROJECTION_STATE_FILE	const	device	-	-	-	internal	-	-
 @byok-sdk/client	AGENT_MEMORY_AUDIT_FILENAME	const	device	-	-	-	internal	-	-
@@ -765,7 +765,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	ApprovalKind	type	device	-	-	-	internal	-	-
 @byok-sdk/client	ArchiveAgentTerminalMessagesInput	interface	cli	-	-	-	internal	-	-
 @byok-sdk/client	AuthResponseInvalidError	class	device	-	-	-	internal	-	-
-@byok-sdk/client	BYOK_SDK_HELPER_SUBCOMMAND	const	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client	BYOK_SDK_HELPER_SUBCOMMAND	const	platform	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	BlobClient	class	device	byok_device::blobs::Blobs	all	-	new shape	-	device blob client
 @byok-sdk/client	BlobClientOptions	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	BlobRequestAbortReason	type	device	-	-	-	internal	-	-
@@ -777,7 +777,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	ClaudeAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	CodexAdapter	class	worker	-	-	-	TypeScript only	salesko	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	CodexAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client	CodexSandboxSetting	type	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client	CodexSandboxSetting	type	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	CompactOptions	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	CompactResult	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	ConfirmDeviceMaintenanceInput	interface	cli	-	-	-	internal	-	-
@@ -788,11 +788,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	CopyAgentMemoryHelperAssetsOptions	interface	platform	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	CopyPiRuntimeAssetsOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	CopySdkNativeAssetsOptions	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client	CreateServiceLifecycleOptions	interface	cli	-	-	-	internal	-	-
+@byok-sdk/client	CreateServiceLifecycleOptions	interface	platform	-	-	-	internal	-	-
 @byok-sdk/client	CreateStoredDeviceProofSignerOptions	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	DAEMON_CONFIG_SCHEMA_VERSION	const	device	-	-	-	internal	-	-
 @byok-sdk/client	DAEMON_HALT_REASONS	const	device	-	-	-	internal	-	-
-@byok-sdk/client	DAEMON_LOG_LIMITS	const	cli	-	-	-	internal	-	-
+@byok-sdk/client	DAEMON_LOG_LIMITS	const	platform	-	-	-	internal	-	-
 @byok-sdk/client	DAEMON_RECORD_KINDS	const	device	-	-	-	internal	-	-
 @byok-sdk/client	DEFAULT_MAX_INLINE_EVENT_BYTES	const	wire	-	-	-	internal	-	-
 @byok-sdk/client	DEFAULT_RETENTION_TTL_MS	const	device	-	-	-	internal	-	-
@@ -800,11 +800,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	DaemonBranding	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	DaemonCapabilitiesSettlement	type	device	-	-	-	internal	-	-
 @byok-sdk/client	DaemonConfig	interface	device	byok_device::identity::Settings	all	-	new shape	aiphabee,salesko	device installation settings
-@byok-sdk/client	DaemonConfigCheck	interface	device	-	-	-	internal	-	-
-@byok-sdk/client	DaemonConfigCheckOptions	interface	device	-	-	-	internal	-	-
-@byok-sdk/client	DaemonConfigInvalidError	class	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/client	DaemonConfigIssue	interface	device	-	-	-	internal	-	-
-@byok-sdk/client	DaemonConfigIssueCode	type	device	-	-	-	internal	-	-
+@byok-sdk/client	DaemonConfigCheck	interface	cli	-	-	-	internal	-	-
+@byok-sdk/client	DaemonConfigCheckOptions	interface	cli	-	-	-	internal	-	-
+@byok-sdk/client	DaemonConfigInvalidError	class	runtime	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/client	DaemonConfigIssue	interface	runtime	-	-	-	internal	-	-
+@byok-sdk/client	DaemonConfigIssueCode	type	runtime	-	-	-	internal	-	-
 @byok-sdk/client	DaemonConfigSource	type	device	-	-	-	internal	-	-
 @byok-sdk/client	DaemonConfigValidation	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	DaemonDeploymentDiscoveryState	type	device	-	-	-	internal	-	-
@@ -821,7 +821,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	DaemonJournalProtocolRecord	type	device	-	-	-	internal	-	-
 @byok-sdk/client	DaemonJournalProtocolUnsupportedError	class	device	-	-	-	internal	-	-
 @byok-sdk/client	DaemonLifecycle	type	device	byok_device::mailbox::Connection	all	-	behavior first	aiphabee	device mailbox connection lifecycle (Stage D)
-@byok-sdk/client	DaemonLogOptions	interface	cli	-	-	-	internal	-	-
+@byok-sdk/client	DaemonLogOptions	interface	platform	-	-	-	internal	-	-
 @byok-sdk/client	DaemonMemoryBackendProofState	type	device	-	-	-	internal	-	-
 @byok-sdk/client	DaemonMemoryHelperResolution	type	device	-	-	-	internal	-	-
 @byok-sdk/client	DaemonNotOpenError	class	device	-	-	-	internal	-	-
@@ -876,8 +876,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	DiagnosticsSnapshot	interface	cli	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/client	DshAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	DshAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client	DshModelSelection	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client	DshSandboxMode	type	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client	DshModelSelection	interface	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client	DshSandboxMode	type	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	EXIT_CODE_CONTRACT	const	cli	-	-	-	internal	-	-
 @byok-sdk/client	EmbeddedPairingError	class	device	byok_device::identity::IdentityError	all	-	new shape	aiphabee	device identity/pairing error enum
 @byok-sdk/client	EmbeddedPairingServer	interface	device	-	-	-	internal	-	-
@@ -1046,7 +1046,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	NativeInteractionTransport	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/client	NativeQuestion	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/client	NativeQuestionAnswer	interface	runtime	-	-	-	internal	-	-
-@byok-sdk/client	NodeAgentProgramOptions	interface	cli	-	-	-	internal	-	-
+@byok-sdk/client	NodeAgentProgramOptions	interface	platform	-	-	-	internal	-	-
 @byok-sdk/client	OpenCodeAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	OpenCodeAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	OperationalHealthSnapshot	type	device	-	-	-	internal	-	-
@@ -1061,7 +1061,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	PairingSupersededError	class	device	-	-	-	internal	-	-
 @byok-sdk/client	PiAdapter	class	worker	-	-	-	TypeScript only	salesko	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	PiAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client	PiByokLauncherConfig	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client	PiByokLauncherConfig	interface	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	PiRuntimeAssetForm	type	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client	PinnedSkillFile	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	PolicyUnsupportedError	class	runtime	-	-	-	internal	-	-
@@ -1087,15 +1087,15 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	RequestTaskAssertionOptions	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	RequestTaskAssertionResult	type	device	-	-	-	internal	-	-
 @byok-sdk/client	ResetDeviceCursorInput	interface	cli	-	-	-	internal	-	-
-@byok-sdk/client	ResolvedSdkReservedHelperBin	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client	ResolvedSdkReservedHelperBin	interface	platform	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	ResolvedSkillSnapshot	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	RetentionClassId	type	device	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeAccount	interface	worker	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeAccountIdentity	interface	worker	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeAccountStoreError	class	worker	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/client	RuntimeAccounts	class	worker	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/client	RuntimeAccountsOptions	interface	worker	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeAccountsView	interface	worker	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeAccount	interface	device	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeAccountIdentity	interface	device	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeAccountStoreError	class	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/client	RuntimeAccounts	class	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/client	RuntimeAccountsOptions	interface	device	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeAccountsView	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	RuntimeAdapter	interface	runtime	byok_runtime::Runtime	all	-	behavior first	aiphabee,salesko	ADR-0004: unified runtime trait (Stage D)
 @byok-sdk/client	RuntimeAdapterDescriptor	interface	runtime	byok_runtime::Descriptor	all	-	behavior first	aiphabee	ADR-0004: single capability source of truth (Stage D)
 @byok-sdk/client	RuntimeAdapterPrepareInput	interface	runtime	-	-	-	internal	-	-
@@ -1105,15 +1105,15 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	RuntimeCapabilities	interface	wire	byok_wire::v9::common::RuntimeCapabilities	all	-	new shape	-	client copy replaced by wire RuntimeCapabilities
 @byok-sdk/client	RuntimeDetectResult	type	runtime	byok_runtime::Found	all	-	behavior first	aiphabee,salesko	runtime probe result (Stage D)
 @byok-sdk/client	RuntimeDetectionRefusalReason	type	runtime	byok_runtime::UnavailableCause	all	-	new shape	salesko	runtime unavailability cause
-@byok-sdk/client	RuntimeDisposalFailure	class	runtime	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeDisposalFailureInput	interface	runtime	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeDisposalStage	type	runtime	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeEnvironment	interface	worker	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeEnvironmentConflictRule	type	worker	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeDisposalFailure	class	platform	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeDisposalFailureInput	interface	platform	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeDisposalStage	type	platform	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeEnvironment	interface	runtime	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeEnvironmentConflictRule	type	runtime	-	-	-	internal	-	-
 @byok-sdk/client	RuntimeEnvironmentPolicy	type	device	byok_device::environment::of_agents	all	-	new shape	aiphabee	agent environment policy
-@byok-sdk/client	RuntimeEnvironmentRemovalRule	type	worker	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeEnvironmentReport	interface	worker	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeEnvironmentSource	type	worker	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeEnvironmentRemovalRule	type	runtime	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeEnvironmentReport	interface	runtime	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeEnvironmentSource	type	runtime	-	-	-	internal	-	-
 @byok-sdk/client	RuntimeEnvironmentUnavailableError	class	platform	-	-	-	internal	-	-
 @byok-sdk/client	RuntimeExecutableSource	type	runtime	-	-	-	internal	-	-
 @byok-sdk/client	RuntimeExecutionFailure	class	runtime	-	-	-	internal	-	-
@@ -1131,7 +1131,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	RuntimeSessionLease	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/client	RuntimeStartupDisposalFailure	class	runtime	-	-	-	internal	-	-
 @byok-sdk/client	RuntimeTaskInput	interface	runtime	-	-	-	internal	-	-
-@byok-sdk/client	RuntimeUpgradeAdvice	interface	worker	-	-	-	internal	-	-
+@byok-sdk/client	RuntimeUpgradeAdvice	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/client	RuntimeUpgradeOptions	interface	cli	-	-	-	internal	-	-
 @byok-sdk/client	RuntimeUpgradeResult	type	cli	-	-	-	internal	-	-
 @byok-sdk/client	RuntimeVersionChange	interface	runtime	-	-	-	internal	-	-
@@ -1142,58 +1142,58 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	SDK_HOST_COMPOSITION_EXTENSION_KEYS	const	device	-	-	-	TypeScript only	aiphabee	TS wire/runtime constant used by downstream
 @byok-sdk/client	SENSITIVE_HOME_PATHS	const	runtime	-	-	-	internal	-	-
 @byok-sdk/client	SERVICE_PAYLOAD_MANIFEST	const	cli	-	-	-	internal	-	-
-@byok-sdk/client	SERVICE_REDIRECT_LIMITS	const	cli	-	-	-	internal	-	-
-@byok-sdk/client	SIGN_IN_ARGS	const	worker	-	-	-	internal	-	-
-@byok-sdk/client	SIGN_IN_ORIGINS	const	worker	-	-	-	internal	-	-
-@byok-sdk/client	SIGN_IN_TIMEOUT_MS	const	worker	-	-	-	internal	-	-
+@byok-sdk/client	SERVICE_REDIRECT_LIMITS	const	platform	-	-	-	internal	-	-
+@byok-sdk/client	SIGN_IN_ARGS	const	device	-	-	-	internal	-	-
+@byok-sdk/client	SIGN_IN_ORIGINS	const	device	-	-	-	internal	-	-
+@byok-sdk/client	SIGN_IN_TIMEOUT_MS	const	device	-	-	-	internal	-	-
 @byok-sdk/client	SKILL_PROJECTION_INTEGRITY_REASONS	const	device	-	-	-	internal	-	-
 @byok-sdk/client	SKILL_REGISTRY_ERROR_CODES	const	device	-	-	-	internal	-	-
 @byok-sdk/client	SUGGESTED_RUNTIME_VERSIONS_URL	const	worker	-	-	-	internal	-	-
 @byok-sdk/client	ScratchRootPathError	class	platform	-	-	-	internal	-	-
 @byok-sdk/client	SdkDistributionBin	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	SdkDistributionBinRole	type	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client	SdkHelperHostConfig	interface	worker	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client	SdkHelperHostConfig	interface	platform	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	SdkHosting	interface	cli	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	SdkHostingAssetsMissingError	class	cli	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	SdkHostingOptions	interface	cli	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	SdkPackagingFormat	type	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client	SdkReservedHelperKind	type	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client	SdkReservedHelperKind	type	platform	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	SecureDirHardeningError	class	platform	-	-	-	internal	-	-
 @byok-sdk/client	ServiceDaemonStore	interface	cli	-	-	-	internal	-	-
 @byok-sdk/client	ServiceDefinition	interface	platform	byok_platform::service::Definition	all	-	new shape	-	platform service definition
 @byok-sdk/client	ServiceEnvironmentRecord	interface	platform	-	-	-	internal	-	-
 @byok-sdk/client	ServiceEnvironmentStatus	type	platform	-	-	-	internal	-	-
 @byok-sdk/client	ServiceEnvironmentUnavailableCode	type	runtime	-	-	-	internal	-	-
-@byok-sdk/client	ServiceInstallOptions	interface	cli	-	-	-	internal	-	-
+@byok-sdk/client	ServiceInstallOptions	interface	platform	-	-	-	internal	-	-
 @byok-sdk/client	ServiceInstallation	interface	cli	-	-	-	internal	-	-
 @byok-sdk/client	ServiceInstallationError	class	cli	-	-	-	internal	-	-
 @byok-sdk/client	ServiceInstallationErrorCode	type	cli	-	-	-	internal	-	-
 @byok-sdk/client	ServiceInstallationOptions	interface	cli	-	-	-	internal	-	-
 @byok-sdk/client	ServiceInstallationRecord	interface	platform	-	-	-	internal	-	-
 @byok-sdk/client	ServiceLifecycle	interface	platform	byok_platform::service::Service	all	-	new shape	salesko	platform service lifecycle
-@byok-sdk/client	ServiceLifecycleOwnerInput	interface	cli	-	-	-	internal	-	-
-@byok-sdk/client	ServiceLogReport	interface	cli	-	-	-	internal	-	-
+@byok-sdk/client	ServiceLifecycleOwnerInput	interface	platform	-	-	-	internal	-	-
+@byok-sdk/client	ServiceLogReport	interface	platform	-	-	-	internal	-	-
 @byok-sdk/client	ServicePayloadManifest	interface	cli	-	-	-	internal	-	-
 @byok-sdk/client	ServiceProgram	interface	platform	byok_platform::service::Definition	all	-	new shape	salesko	platform service command definition
-@byok-sdk/client	ServiceRepairResult	type	cli	-	-	-	internal	-	-
+@byok-sdk/client	ServiceRepairResult	type	platform	-	-	-	internal	-	-
 @byok-sdk/client	ServiceStatusResult	interface	platform	byok_platform::service::State	all	-	new shape	salesko	platform service state enum
 @byok-sdk/client	ServiceStoreVerdict	interface	cli	-	-	-	internal	-	-
 @byok-sdk/client	ServiceUninstallResult	interface	cli	-	-	-	internal	-	-
-@byok-sdk/client	ServiceUnitError	class	cli	-	-	-	internal	-	-
-@byok-sdk/client	ServiceUnitErrorCode	type	cli	-	-	-	internal	-	-
-@byok-sdk/client	ServiceUnitInspection	interface	cli	-	-	-	internal	-	-
-@byok-sdk/client	ServiceUnitState	type	cli	-	-	-	internal	-	-
+@byok-sdk/client	ServiceUnitError	class	platform	-	-	-	internal	-	-
+@byok-sdk/client	ServiceUnitErrorCode	type	platform	-	-	-	internal	-	-
+@byok-sdk/client	ServiceUnitInspection	interface	platform	-	-	-	internal	-	-
+@byok-sdk/client	ServiceUnitState	type	platform	-	-	-	internal	-	-
 @byok-sdk/client	ServiceUpgradeReceipt	interface	cli	-	-	-	internal	-	-
-@byok-sdk/client	ServiceWindowsOptions	type	cli	-	-	-	internal	-	-
+@byok-sdk/client	ServiceWindowsOptions	type	platform	-	-	-	internal	-	-
 @byok-sdk/client	Session	interface	runtime	byok_runtime::Session	all	-	behavior first	aiphabee	split control+events handle (Stage D)
 @byok-sdk/client	SessionEvidence	interface	runtime	-	-	-	internal	-	-
-@byok-sdk/client	SignInChange	type	worker	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/client	SignInError	type	worker	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/client	SignInPhase	type	worker	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/client	SignInProcess	interface	worker	-	-	-	internal	-	-
-@byok-sdk/client	SignInSpawn	type	worker	-	-	-	internal	-	-
-@byok-sdk/client	SignInTarget	type	worker	-	-	-	internal	-	-
-@byok-sdk/client	SignInView	interface	worker	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/client	SignInChange	type	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/client	SignInError	type	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/client	SignInPhase	type	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/client	SignInProcess	interface	device	-	-	-	internal	-	-
+@byok-sdk/client	SignInSpawn	type	device	-	-	-	internal	-	-
+@byok-sdk/client	SignInTarget	type	device	-	-	-	internal	-	-
+@byok-sdk/client	SignInView	interface	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/client	SkillConfigInput	type	device	-	-	-	internal	-	-
 @byok-sdk/client	SkillEntryStatus	interface	device	byok_device::skills::PinnedSkill	all	-	new shape	aiphabee	pinned skill entry
 @byok-sdk/client	SkillProjectionIntegrityError	class	device	-	-	-	internal	-	-
@@ -1244,12 +1244,12 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	ToolRiskReason	type	runtime	-	-	-	internal	-	-
 @byok-sdk/client	ToolRule	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/client	Unsubscribe	type	device	-	-	-	internal	-	-
-@byok-sdk/client	UnsupportedServicePlatformError	class	cli	-	-	-	internal	-	-
+@byok-sdk/client	UnsupportedServicePlatformError	class	platform	-	-	-	internal	-	-
 @byok-sdk/client	UpgradeFromBreakingEntry	interface	cli	-	-	-	TypeScript only	-	ADR-0094 §3: upgrade check kept for AiphaBee updater
 @byok-sdk/client	UpgradeFromRefusalCode	type	cli	-	-	-	TypeScript only	-	ADR-0094 §3: upgrade check kept for AiphaBee updater
 @byok-sdk/client	UpgradeFromReport	interface	cli	-	-	-	TypeScript only	-	ADR-0094 §3: upgrade check kept for AiphaBee updater
 @byok-sdk/client	UpgradeTrainPackage	interface	cli	-	-	-	TypeScript only	-	ADR-0094 §3: upgrade check kept for AiphaBee updater
-@byok-sdk/client	UpgradeableRuntimeId	type	worker	-	-	-	internal	-	-
+@byok-sdk/client	UpgradeableRuntimeId	type	runtime	-	-	-	internal	-	-
 @byok-sdk/client	WithheldOfferRecord	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	WithheldOfferTask	interface	device	-	-	-	internal	-	-
 @byok-sdk/client	agentServiceDefinition	function	cli	-	-	-	internal	-	-
@@ -1258,13 +1258,13 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	archiveAgentTerminalMessages	function	cli	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/client	buildIcaclsArgs	function	platform	-	-	-	internal	-	-
 @byok-sdk/client	buildRuntimeEnvironment	function	device	byok_device::environment::of_agents	all	-	new shape	aiphabee	agent environment builder
-@byok-sdk/client	bundledSdkHelperHost	function	worker	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client	checkDaemonConfig	function	device	-	-	-	internal	-	-
+@byok-sdk/client	bundledSdkHelperHost	function	platform	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client	checkDaemonConfig	function	cli	-	-	-	internal	-	-
 @byok-sdk/client	checkSuggestedRuntimeVersion	function	worker	-	-	-	internal	-	-
 @byok-sdk/client	checkUpgradeFrom	function	cli	-	-	-	TypeScript only	-	ADR-0094 §3: upgrade check kept for AiphaBee updater
-@byok-sdk/client	claimServiceLifecycleOwner	function	cli	-	-	-	internal	-	-
+@byok-sdk/client	claimServiceLifecycleOwner	function	platform	-	-	-	internal	-	-
 @byok-sdk/client	classifyToolCall	function	runtime	-	-	-	internal	-	-
-@byok-sdk/client	claudeKeychainService	function	worker	-	-	-	internal	-	-
+@byok-sdk/client	claudeKeychainService	function	device	-	-	-	internal	-	-
 @byok-sdk/client	clearDeviceEnrollment	function	device	byok_device::identity::Identity::unpair	all	-	new shape	aiphabee	unpairs device identity
 @byok-sdk/client	connectMcpHttp	function	device	byok_device::gateway::Gateway::serve_remote	all	-	new shape	aiphabee	remote MCP HTTP connection via gateway
 @byok-sdk/client	connectMcpStdio	function	device	byok_device::gateway::Gateway::serve_stdio	all	-	new shape	aiphabee	stdio MCP connection via gateway
@@ -1284,26 +1284,26 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	ensureSecureDir	function	platform	-	-	-	TypeScript only	aiphabee,salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/client	exportDeviceSupportBundle	function	cli	-	-	-	TypeScript only	aiphabee,salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/client	freezeRuntimeAdapterDescriptor	function	runtime	-	-	-	internal	-	-
-@byok-sdk/client	generateLaunchdPlist	function	cli	-	-	-	internal	-	-
-@byok-sdk/client	generateServiceLauncher	function	cli	-	-	-	internal	-	-
-@byok-sdk/client	generateSystemdUnit	function	cli	-	-	-	internal	-	-
-@byok-sdk/client	generateWinswXml	function	cli	-	-	-	internal	-	-
+@byok-sdk/client	generateLaunchdPlist	function	platform	-	-	-	internal	-	-
+@byok-sdk/client	generateServiceLauncher	function	platform	-	-	-	internal	-	-
+@byok-sdk/client	generateSystemdUnit	function	platform	-	-	-	internal	-	-
+@byok-sdk/client	generateWinswXml	function	platform	-	-	-	internal	-	-
 @byok-sdk/client	inspectDaemonStores	function	cli	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/client	inspectDeviceEnrollmentClear	function	device	-	-	-	internal	-	-
-@byok-sdk/client	inspectServiceLogs	function	cli	-	-	-	internal	-	-
+@byok-sdk/client	inspectServiceLogs	function	platform	-	-	-	internal	-	-
 @byok-sdk/client	inspectStoreServiceState	function	cli	-	-	-	internal	-	-
 @byok-sdk/client	isAgentMemorySecureFilesystemAvailable	function	device	-	-	-	internal	-	-
 @byok-sdk/client	isDaemonHaltReason	function	device	-	-	-	internal	-	-
 @byok-sdk/client	isDaemonRecordKind	function	device	-	-	-	internal	-	-
 @byok-sdk/client	isMcpHttpServerConfig	function	runtime	-	-	-	internal	-	-
 @byok-sdk/client	isReservedMcpServerName	function	runtime	-	-	-	internal	-	-
-@byok-sdk/client	isRuntimeDisposalFailure	function	runtime	-	-	-	internal	-	-
+@byok-sdk/client	isRuntimeDisposalFailure	function	platform	-	-	-	internal	-	-
 @byok-sdk/client	isRuntimeExecutionFailure	function	runtime	-	-	-	internal	-	-
 @byok-sdk/client	isRuntimeStartupDisposalFailure	function	runtime	-	-	-	internal	-	-
 @byok-sdk/client	journalHash	function	device	-	-	-	internal	-	-
 @byok-sdk/client	localStateRelocation	const	device	-	-	-	internal	-	-
 @byok-sdk/client	mcpToolApprovalSummary	function	device	byok_device::gateway::RemotePermission	all	-	behavior first	aiphabee	MCP tool permission summary (Stage D)
-@byok-sdk/client	nodeAgentProgram	function	cli	-	-	-	internal	-	-
+@byok-sdk/client	nodeAgentProgram	function	platform	-	-	-	internal	-	-
 @byok-sdk/client	normalizeMcpToolSchemaForGemini	function	device	-	-	-	internal	-	-
 @byok-sdk/client	parseInputPreparationCancelParams	function	device	-	-	-	internal	-	-
 @byok-sdk/client	parseInputPreparationLookupParams	function	device	-	-	-	internal	-	-
@@ -1319,26 +1319,26 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client	readDeviceEnrollmentStatus	function	device	byok_device::identity::stored	all	-	new shape	salesko	reads stored device enrollment
 @byok-sdk/client	readPayloadManifest	function	cli	-	-	-	internal	-	-
 @byok-sdk/client	readServiceInstallationRecord	function	platform	-	-	-	internal	-	-
-@byok-sdk/client	readServiceLifecycleOwner	function	cli	-	-	-	internal	-	-
+@byok-sdk/client	readServiceLifecycleOwner	function	platform	-	-	-	internal	-	-
 @byok-sdk/client	releaseAgentHomeLeases	function	cli	-	-	-	internal	-	-
-@byok-sdk/client	releaseServiceLifecycleOwner	function	cli	-	-	-	internal	-	-
+@byok-sdk/client	releaseServiceLifecycleOwner	function	platform	-	-	-	internal	-	-
 @byok-sdk/client	repairDeviceEnrollmentMetadata	function	cli	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/client	requestDeviceAssertion	function	device	byok_device::assertions::Assertions::device	all	-	new shape	salesko	signs device assertion
 @byok-sdk/client	requestTaskAssertion	function	device	byok_device::assertions::ToolAssertions::issue	all	-	new shape	salesko	issues task/tool assertion
 @byok-sdk/client	resetDeviceCursor	function	cli	-	-	-	internal	-	-
 @byok-sdk/client	resolveLocalAgentReleaseIdentity	function	device	-	-	-	internal	-	-
 @byok-sdk/client	resolveSdkHosting	function	cli	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client	resolveSdkReservedHelperBin	function	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client	resolveSdkReservedHelperBin	function	platform	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	resolveStorageConfig	function	device	-	-	-	internal	-	-
 @byok-sdk/client	runSdkReservedHelperCommand	function	cli	-	-	-	TypeScript only	aiphabee,salesko	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client	sanitizeServiceName	function	cli	-	-	-	internal	-	-
+@byok-sdk/client	sanitizeServiceName	function	platform	-	-	-	internal	-	-
 @byok-sdk/client	sdkDistributionManifest	const	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	sdkNativeAssetTargets	const	worker	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	sdkPackagingAssetLayout	const	worker	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	sdkPackagingFormats	const	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client	sealRuntimeOperationManifest	function	runtime	-	-	-	internal	-	-
 @byok-sdk/client	serviceEnvironmentStatus	function	platform	-	-	-	internal	-	-
-@byok-sdk/client	signInUrl	function	worker	-	-	-	internal	-	-
+@byok-sdk/client	signInUrl	function	device	-	-	-	internal	-	-
 @byok-sdk/client	stableAgentHomeOwnerId	function	device	-	-	-	internal	-	-
 @byok-sdk/client	startMcpLoopbackFrontHost	function	device	-	-	-	internal	-	-
 @byok-sdk/client	startMcpLoopbackGateway	function	device	byok_device::gateway::Gateway::serve	all	-	behavior first	aiphabee	sorted hashed tools + one-request JSON gateway (Stage D)
@@ -1356,11 +1356,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client/adapters	ClaudeAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters	CodexAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters	CodexAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters	CodexSandboxSetting	type	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters	CodexSandboxSetting	type	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters	DshAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters	DshAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters	DshModelSelection	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters	DshSandboxMode	type	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters	DshModelSelection	interface	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters	DshSandboxMode	type	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters	ExecutionScratch	interface	platform	-	-	-	internal	-	-
 @byok-sdk/client/adapters	GrokAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters	GrokAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
@@ -1387,8 +1387,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client/adapters	PI_PACKAGE_NAME	const	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters	PiAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters	PiAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters	PiByokLauncherConfig	interface	worker	-	-	-	TypeScript only	aiphabee	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters	PiRuntimeConfig	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters	PiByokLauncherConfig	interface	runtime	-	-	-	TypeScript only	aiphabee	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters	PiRuntimeConfig	interface	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters	PreparedRuntimeOperation	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/client/adapters	RuntimeAccountUsage	type	runtime	-	-	-	internal	-	-
 @byok-sdk/client/adapters	RuntimeAccountUsageOptions	interface	runtime	-	-	-	internal	-	-
@@ -1401,19 +1401,19 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client/adapters	RuntimeAdapterPreparedOperation	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/client/adapters	RuntimeAdapterRejectedOperation	interface	runtime	-	-	-	internal	-	-
 @byok-sdk/client/adapters	RuntimeAdaptersConfig	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters	RuntimeAdaptersRuntimes	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters	RuntimeAdaptersRuntimes	interface	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters	RuntimeCapabilities	interface	wire	byok_wire::v9::common::RuntimeCapabilities	all	-	new shape	-	client copy replaced by wire RuntimeCapabilities
 @byok-sdk/client/adapters	RuntimeDetectResult	type	runtime	byok_runtime::Found	all	-	behavior first	-	runtime probe result (Stage D)
 @byok-sdk/client/adapters	RuntimeDetectionRefusalReason	type	runtime	byok_runtime::UnavailableCause	all	-	new shape	-	runtime unavailability cause
-@byok-sdk/client/adapters	RuntimeDisposalFailure	class	runtime	-	-	-	internal	-	-
-@byok-sdk/client/adapters	RuntimeDisposalFailureInput	interface	runtime	-	-	-	internal	-	-
-@byok-sdk/client/adapters	RuntimeDisposalStage	type	runtime	-	-	-	internal	-	-
-@byok-sdk/client/adapters	RuntimeEnvironment	interface	worker	-	-	-	internal	-	-
-@byok-sdk/client/adapters	RuntimeEnvironmentConflictRule	type	worker	-	-	-	internal	-	-
+@byok-sdk/client/adapters	RuntimeDisposalFailure	class	platform	-	-	-	internal	-	-
+@byok-sdk/client/adapters	RuntimeDisposalFailureInput	interface	platform	-	-	-	internal	-	-
+@byok-sdk/client/adapters	RuntimeDisposalStage	type	platform	-	-	-	internal	-	-
+@byok-sdk/client/adapters	RuntimeEnvironment	interface	runtime	-	-	-	internal	-	-
+@byok-sdk/client/adapters	RuntimeEnvironmentConflictRule	type	runtime	-	-	-	internal	-	-
 @byok-sdk/client/adapters	RuntimeEnvironmentPolicy	type	device	byok_device::environment::of_agents	all	-	new shape	-	agent environment policy
-@byok-sdk/client/adapters	RuntimeEnvironmentRemovalRule	type	worker	-	-	-	internal	-	-
-@byok-sdk/client/adapters	RuntimeEnvironmentReport	interface	worker	-	-	-	internal	-	-
-@byok-sdk/client/adapters	RuntimeEnvironmentSource	type	worker	-	-	-	internal	-	-
+@byok-sdk/client/adapters	RuntimeEnvironmentRemovalRule	type	runtime	-	-	-	internal	-	-
+@byok-sdk/client/adapters	RuntimeEnvironmentReport	interface	runtime	-	-	-	internal	-	-
+@byok-sdk/client/adapters	RuntimeEnvironmentSource	type	runtime	-	-	-	internal	-	-
 @byok-sdk/client/adapters	RuntimeEnvironmentUnavailableError	class	platform	-	-	-	internal	-	-
 @byok-sdk/client/adapters	RuntimeExecutionFailure	class	runtime	-	-	-	internal	-	-
 @byok-sdk/client/adapters	RuntimeExecutionFailureInput	interface	runtime	-	-	-	internal	-	-
@@ -1439,7 +1439,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client/adapters	delegateAdmissionDetection	function	runtime	byok_runtime::probe	all	-	behavior first	aiphabee	single runtime probe entry point (Stage D)
 @byok-sdk/client/adapters	isWireRuntimeId	function	runtime	-	-	-	internal	-	-
 @byok-sdk/client/adapters	observeRuntimeDetection	function	device	byok_device::runtimes::Runtimes	all	-	behavior first	aiphabee	device runtime detection observer (Stage D)
-@byok-sdk/client/adapters	projectRuntimeObservation	function	worker	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/client/adapters	projectRuntimeObservation	function	runtime	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/client/adapters	taskRuntimeTarget	function	runtime	-	-	-	internal	-	-
 @byok-sdk/client/adapters	validateRuntimeDetectResult	function	runtime	-	-	-	internal	-	-
 @byok-sdk/client/adapters/agy	AgyAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
@@ -1451,20 +1451,20 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client/adapters/claude	claudeProbeTimeouts	const	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/codex	CodexAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/codex	CodexAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters/codex	CodexSandboxSetting	type	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters/codex	assertCodexSandboxSetting	function	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters/codex	CodexSandboxSetting	type	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters/codex	assertCodexSandboxSetting	function	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/codex	codexProbeTimeouts	const	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/dsh	DshAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/dsh	DshAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters/dsh	DshModelSelection	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters/dsh	DshSandboxMode	type	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters/dsh	DshModelSelection	interface	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters/dsh	DshSandboxMode	type	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/grok	GrokAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/grok	GrokAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/opencode	OpenCodeAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/opencode	OpenCodeAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/pi	PiAdapter	class	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/adapters/pi	PiAdapterOptions	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
-@byok-sdk/client/adapters/pi	PiByokLauncherConfig	interface	worker	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
+@byok-sdk/client/adapters/pi	PiByokLauncherConfig	interface	runtime	-	-	-	TypeScript only	-	TS in-process runtime adapter/launcher (ADR-0007 §5)
 @byok-sdk/client/agent-memory	AGENT_MEMORY_GUIDANCE	const	device	-	-	-	internal	-	-
 @byok-sdk/client/agent-memory	AGENT_MEMORY_RECALL_TOOL_NAME	const	device	byok_device::memory::AgentMemory::RECALL	all	-	new shape	-	TS bare "memory_recall" vs Rust prefixed "mcp__byokagentmemory__memory_recall"
 @byok-sdk/client/agent-memory	AGENT_MEMORY_SAVE_TOOL_NAME	const	device	byok_device::memory::AgentMemory::SAVE	all	-	new shape	-	TS bare "memory_save" vs Rust prefixed "mcp__byokagentmemory__memory_save"
@@ -1525,18 +1525,18 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/client/mcp-server/http	McpHttpServer	interface	device	byok_device::gateway::Serving	all	-	behavior first	aiphabee	running MCP HTTP server handle (Stage D)
 @byok-sdk/client/mcp-server/http	McpHttpServerOptions	interface	device	-	-	-	internal	-	-
 @byok-sdk/client/mcp-server/http	createMcpHttpServer	function	device	byok_device::gateway::Gateway::serve	all	-	behavior first	aiphabee	one-request JSON MCP HTTP server (Stage D)
-@byok-sdk/client/packaging	ByokSdkPackagingOptions	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client/packaging	CopySdkPackagingAssetsOptions	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client/packaging	SdkBundleImportMetaExemption	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client/packaging	SdkPackagingAssets	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client/packaging	SdkPackagingBuild	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client/packaging	ByokSdkPackagingOptions	interface	cli	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client/packaging	CopySdkPackagingAssetsOptions	interface	cli	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client/packaging	SdkBundleImportMetaExemption	interface	cli	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client/packaging	SdkPackagingAssets	interface	cli	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client/packaging	SdkPackagingBuild	interface	cli	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client/packaging	SdkPackagingFormat	type	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client/packaging	SdkPackagingMessage	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client/packaging	SdkPackagingPlugin	interface	worker	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client/packaging	byokSdkPackaging	function	worker	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client/packaging	copySdkPackagingAssets	function	worker	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client/packaging	SdkPackagingMessage	interface	cli	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client/packaging	SdkPackagingPlugin	interface	cli	-	-	-	TypeScript only	-	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client/packaging	byokSdkPackaging	function	cli	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client/packaging	copySdkPackagingAssets	function	cli	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client/packaging	loadSdkKoffiAsset	function	platform	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
-@byok-sdk/client/packaging	sdkBundleImportMetaExemptions	const	worker	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
+@byok-sdk/client/packaging	sdkBundleImportMetaExemptions	const	cli	-	-	-	TypeScript only	aiphabee	TS/Bun/SEA/koffi packaging & helper asset surface (TS only)
 @byok-sdk/client/packaging	writeServicePayloadManifest	function	cli	-	-	-	internal	-	-
 @byok-sdk/client/testing	FakeRuntimeAdapterBehavior	interface	worker	-	-	-	internal	-	-
 @byok-sdk/client/testing	FakeRuntimeAdapterId	type	worker	-	-	-	internal	-	-
@@ -1839,7 +1839,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	createHmacTokenSigner	function	store	byok_store::devices::AccessToken	all	-	new shape	salesko	host access token issuance
 @byok-sdk/cloud	createInProcessMailboxWake	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	createInProcessTaskEventsWake	function	store	-	-	-	internal	-	-
-@byok-sdk/cloud	createWebCrypto	function	store	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/cloud	createWebCrypto	function	host	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/cloud	decideStoredApprovalAwait	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	decideStoredApprovalResolveLocal	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	decideStoredAttempt	function	store	-	-	-	internal	-	-
@@ -1868,10 +1868,10 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/cloud	resolveRetentionPolicy	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	routeKey	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	sameInputPreparationRequest	function	host	-	-	-	internal	-	-
-@byok-sdk/cloud	taskArchiveInput	function	store	-	-	-	internal	-	-
+@byok-sdk/cloud	taskArchiveInput	function	host	-	-	-	internal	-	-
 @byok-sdk/cloud	tenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	salesko	branded TenantId constructor
 @byok-sdk/cloud	tenantStoresFor	function	store	-	-	-	TypeScript only	salesko	TS-only helper/type/test-double imported by downstream
-@byok-sdk/cloud	terminalReceiptKey	function	host	-	-	-	internal	-	-
+@byok-sdk/cloud	terminalReceiptKey	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	toTaskApprovalRecord	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	truthManifestMetadata	function	store	-	-	-	internal	-	-
 @byok-sdk/cloud	truthRecordMetadata	function	store	-	-	-	internal	-	-
@@ -2108,7 +2108,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	BoardUnclaimInput	interface	store	-	-	-	internal	-	-
 @byok-sdk/core	ByokCoreError	class	kernel	-	-	-	internal	-	-
 @byok-sdk/core	CAPABILITY_NAME_PATTERN	const	wire	-	-	-	internal	-	-
-@byok-sdk/core	CONTENT_HASH_PATTERN	const	store	-	-	-	internal	-	-
+@byok-sdk/core	CONTENT_HASH_PATTERN	const	kernel	-	-	-	internal	-	-
 @byok-sdk/core	CORE_PORT_METHODS	const	store	-	-	-	internal	-	-
 @byok-sdk/core	CORE_STORE_NAMES	const	store	-	-	-	internal	-	-
 @byok-sdk/core	CapabilityDeclaration	type	wire	-	-	-	internal	-	-
@@ -2139,8 +2139,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	DeviceAssertionDeviceRow	interface	wire	byok_wire::proof::DeviceKeyRow	all	-	new shape	-	device public key lookup row
 @byok-sdk/core	DeviceAssertionEnvelopeV1	type	wire	byok_wire::proof::Envelope	all	-	new shape	-	generic proof envelope
 @byok-sdk/core	DeviceAssertionExpectedBinding	interface	wire	byok_wire::proof::ExpectedBinding	all	-	new shape	-	expected binding struct
-@byok-sdk/core	DeviceAssertionReplayAuthority	interface	wire	-	-	-	internal	-	-
-@byok-sdk/core	DeviceAssertionReplayConsumeInput	interface	wire	-	-	-	internal	-	-
+@byok-sdk/core	DeviceAssertionReplayAuthority	interface	store	-	-	-	internal	-	-
+@byok-sdk/core	DeviceAssertionReplayConsumeInput	interface	store	-	-	-	internal	-	-
 @byok-sdk/core	DeviceAssertionVerifier	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	-	typed proof verification
 @byok-sdk/core	DevicePrincipal	interface	kernel	-	-	-	internal	-	-
 @byok-sdk/core	DeviceProofEnvelopeV1	type	wire	byok_wire::proof::Envelope	all	-	new shape	-	generic proof envelope
@@ -2149,7 +2149,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	DeviceProofVerifier	interface	wire	byok_wire::proof::Envelope::verify	all	-	new shape	-	proof envelope verifier
 @byok-sdk/core	DueRun	interface	store	byok_store::runs::Due	all	-	rename	-	1:1 Due struct matching byok_store::runs::Due
 @byok-sdk/core	EncodedRunOffer	interface	store	-	-	-	internal	-	-
-@byok-sdk/core	ExtensionRowStore	interface	kernel	-	-	-	internal	-	-
+@byok-sdk/core	ExtensionRowStore	interface	store	-	-	-	internal	-	-
 @byok-sdk/core	HeadApproval	type	kernel	byok_kernel::approval::HeadApproval	all	-	rename	-	proof: 1:1 HeadApproval sum type matching byok_kernel::approval::HeadApproval
 @byok-sdk/core	IDLE_HEAD_APPROVAL	const	kernel	byok_kernel::approval::HeadApproval::Idle	all	-	rename	-	proof: constant Idle variant matching HeadApproval::Idle
 @byok-sdk/core	JsonObject	type	wire	-	-	-	internal	-	-
@@ -2208,11 +2208,11 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	ProviderProvisioningRequestV1	type	wire	-	-	-	internal	-	-
 @byok-sdk/core	QuotaCollectExpiredInput	interface	store	-	-	-	internal	-	-
 @byok-sdk/core	QuotaStore	interface	store	-	-	-	internal	-	-
-@byok-sdk/core	RUN_ATTEMPT_EXTENSION_AREA	const	kernel	-	-	-	internal	-	-
-@byok-sdk/core	RUN_STORE_MAX_CONFLICTS	const	kernel	-	-	-	internal	-	-
+@byok-sdk/core	RUN_ATTEMPT_EXTENSION_AREA	const	store	-	-	-	internal	-	-
+@byok-sdk/core	RUN_STORE_MAX_CONFLICTS	const	store	-	-	-	internal	-	-
 @byok-sdk/core	RowChange	interface	store	byok_store::runs::RowChange	all	-	rename	-	1:1 RowChange struct matching byok_store::runs::RowChange
 @byok-sdk/core	RowCheck	interface	store	byok_store::runs::RowCheck	all	-	rename	-	1:1 RowCheck struct matching byok_store::runs::RowCheck
-@byok-sdk/core	RowKey	interface	kernel	-	-	-	internal	-	-
+@byok-sdk/core	RowKey	interface	store	-	-	-	internal	-	-
 @byok-sdk/core	RowPlace	interface	store	byok_store::runs::Place	all	-	rename	-	1:1 Place struct matching byok_store::runs::Place
 @byok-sdk/core	Run	interface	kernel	byok_kernel::run::Run	all	-	rename	-	1:1 Run struct matching byok_kernel::run::Run
 @byok-sdk/core	RunApplied	type	store	byok_store::Applied	all	-	rename	-	1:1 Applied enum matching byok_store::Applied
@@ -2231,25 +2231,25 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	RunConclusion	type	kernel	byok_kernel::run::Conclusion	all	-	rename	-	1:1 Conclusion union matching byok_kernel::run::Conclusion
 @byok-sdk/core	RunDecision	type	kernel	byok_kernel::run::Decision	all	-	rename	-	1:1 Decision union matching byok_kernel::run::Decision
 @byok-sdk/core	RunHome	type	kernel	byok_kernel::run::Home	all	-	rename	-	1:1 Home union matching byok_kernel::run::Home
-@byok-sdk/core	RunIdReusedError	class	kernel	-	-	-	internal	-	-
-@byok-sdk/core	RunJoinFn	type	kernel	-	-	-	internal	-	-
+@byok-sdk/core	RunIdReusedError	class	store	-	-	-	internal	-	-
+@byok-sdk/core	RunJoinFn	type	store	-	-	-	internal	-	-
 @byok-sdk/core	RunJoined	interface	store	byok_store::runs::Joined	all	-	rename	-	1:1 Joined struct matching byok_store::runs::Joined
 @byok-sdk/core	RunMail	interface	store	byok_store::Mail	all	-	rename	-	1:1 Mail enum matching byok_store::Mail
 @byok-sdk/core	RunMailboxEncoder	interface	store	-	-	-	internal	-	-
 @byok-sdk/core	RunMessage	type	kernel	-	-	-	internal	-	-
-@byok-sdk/core	RunNotFoundError	class	kernel	-	-	-	internal	-	-
+@byok-sdk/core	RunNotFoundError	class	store	-	-	-	internal	-	-
 @byok-sdk/core	RunPhase	type	kernel	byok_kernel::run::Phase	all	-	rename	-	1:1 Phase union matching byok_kernel::run::Phase
 @byok-sdk/core	RunQueue	interface	kernel	byok_kernel::run::Queue	all	-	rename	-	1:1 Queue struct matching byok_kernel::run::Queue
 @byok-sdk/core	RunQueueKey	interface	kernel	byok_kernel::run::QueueKey	all	-	rename	-	1:1 QueueKey struct matching byok_kernel::run::QueueKey
 @byok-sdk/core	RunRefusal	type	kernel	byok_kernel::run::Refusal	all	-	rename	-	1:1 Refusal union matching byok_kernel::run::Refusal
-@byok-sdk/core	RunRefusedError	class	kernel	-	-	-	internal	-	-
+@byok-sdk/core	RunRefusedError	class	store	-	-	-	internal	-	-
 @byok-sdk/core	RunRetry	interface	kernel	byok_kernel::run::Retry	all	-	rename	-	1:1 Retry struct matching byok_kernel::run::Retry
 @byok-sdk/core	RunScope	interface	store	byok_store::runs::Scope	all	-	rename	-	1:1 Scope struct matching byok_store::runs::Scope
 @byok-sdk/core	RunState	interface	kernel	byok_kernel::run::State	all	-	rename	-	1:1 State struct matching byok_kernel::run::State
 @byok-sdk/core	RunStep	type	store	byok_store::runs::Step	all	-	rename	-	1:1 Step enum matching byok_store::runs::Step
 @byok-sdk/core	RunStore	interface	store	byok_store::runs::RunStore	all	-	behavior first	-	unified row-based run + extension store trait (Stage D)
 @byok-sdk/core	RunStoreError	class	store	byok_store::runs::RunError	all	-	behavior first	-	row run store error union (Stage D)
-@byok-sdk/core	RunStoreErrorCode	type	kernel	-	-	-	internal	-	-
+@byok-sdk/core	RunStoreErrorCode	type	store	-	-	-	internal	-	-
 @byok-sdk/core	RunSubmission	interface	kernel	byok_kernel::run::Submission	all	-	rename	-	1:1 Submission struct matching byok_kernel::run::Submission
 @byok-sdk/core	RunSubmitDecision	type	kernel	-	-	-	internal	-	-
 @byok-sdk/core	SKILL_PACK_ENTRY_PATH	const	device	-	-	-	internal	-	local skill library validation retained per ADR-0094 §3
@@ -2275,9 +2275,9 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	StorageWritePosture	type	store	-	-	-	internal	-	-
 @byok-sdk/core	StoreCompatibility	interface	store	-	-	-	internal	-	-
 @byok-sdk/core	StoreCompatibilityVerdict	type	store	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/core	StoreConflictError	class	kernel	-	-	-	internal	-	-
-@byok-sdk/core	StoreNotRegisteredError	class	kernel	-	-	-	internal	-	-
-@byok-sdk/core	StoreNulByteError	class	kernel	-	-	-	internal	-	-
+@byok-sdk/core	StoreConflictError	class	store	-	-	-	internal	-	-
+@byok-sdk/core	StoreNotRegisteredError	class	store	-	-	-	internal	-	-
+@byok-sdk/core	StoreNulByteError	class	store	-	-	-	internal	-	-
 @byok-sdk/core	TASK_ASSERTION_DOMAIN_PREFIX	const	wire	-	-	-	internal	-	-
 @byok-sdk/core	TASK_ASSERTION_SCHEMA_ID	const	wire	-	-	-	internal	-	-
 @byok-sdk/core	TENANT_ID_MAX_LENGTH	const	kernel	-	-	-	internal	-	-
@@ -2309,13 +2309,13 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	assertCanonicalTimestamp	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core	assertCapability	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	assertCollectExpiredInput	function	kernel	byok_kernel::retention::Keep	all	-	new shape	-	validated via Keep constructor
-@byok-sdk/core	assertNoNulText	function	kernel	-	-	-	internal	-	-
+@byok-sdk/core	assertNoNulText	function	store	-	-	-	internal	-	-
 @byok-sdk/core	assertProviderProvisioningConfigDigest	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	attemptAdmitsCalls	function	kernel	byok_kernel::attempt::Attempt::admits_calls	all	-	rename	-	proof: 1:1 call admission check matching Attempt::admits_calls
 @byok-sdk/core	attemptAdmitsOutput	function	kernel	byok_kernel::attempt::Attempt::admits_output	all	-	rename	-	proof: 1:1 output admission check matching Attempt::admits_output
 @byok-sdk/core	attemptOutcome	function	kernel	byok_kernel::attempt::Attempt::outcome	all	-	rename	-	proof: 1:1 outcome projection matching Attempt::outcome
 @byok-sdk/core	authenticateDeviceAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	-	typed proof verification
-@byok-sdk/core	authenticateTaskAssertion	function	wire	-	-	-	internal	-	-
+@byok-sdk/core	authenticateTaskAssertion	function	host	-	-	-	internal	-	-
 @byok-sdk/core	canonicalizeJson	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	canonicalizeJsonBytes	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	checkSkillPackFileContent	function	device	-	-	-	internal	-	local skill library validation retained per ADR-0094 §3
@@ -2332,7 +2332,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	deviceProofCanonicalClaims	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	deviceProofSigningInput	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	executeRunStep	function	store	byok_store::runs::execute	all	-	behavior first	-	execute run command on RunStore (Stage D)
-@byok-sdk/core	extensionRowMapKey	function	kernel	-	-	-	internal	-	-
+@byok-sdk/core	extensionRowMapKey	function	store	-	-	-	internal	-	-
 @byok-sdk/core	forgetRun	function	kernel	byok_kernel::run::Run::forget	all	-	behavior first	-	pure run forget kernel (Stage D)
 @byok-sdk/core	forgetRunStep	function	store	byok_store::runs::forget	all	-	behavior first	-	forget run on RunStore (Stage D)
 @byok-sdk/core	freezePresenceHarnessFact	function	store	-	-	-	internal	-	-
@@ -2367,7 +2367,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	runAttemptIds	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core	runConclusion	function	kernel	byok_kernel::run::Run::conclusion	all	-	behavior first	-	pure run conclusion helper (Stage D)
 @byok-sdk/core	runDeadline	function	kernel	-	-	-	internal	-	-
-@byok-sdk/core	runLaneKey	function	kernel	-	-	-	internal	-	-
+@byok-sdk/core	runLaneKey	function	store	-	-	-	internal	-	-
 @byok-sdk/core	runQueueKey	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core	runQueuedAt	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core	runWake	function	kernel	byok_kernel::run::Run::wake	all	-	behavior first	-	pure run wake calculation (Stage D)
@@ -2385,7 +2385,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core	tenantId	function	kernel	byok_kernel::TenantId::new	all	-	new shape	-	branded TenantId constructor
 @byok-sdk/core	tenantKey	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core	tenantObjectKey	function	store	-	-	-	internal	-	-
-@byok-sdk/core	validateRunCommit	function	kernel	-	-	-	internal	-	-
+@byok-sdk/core	validateRunCommit	function	store	-	-	-	internal	-	-
 @byok-sdk/core	verifyDeviceAssertion	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	verifyTaskAssertion	function	wire	-	-	-	internal	-	-
 @byok-sdk/core	writeExtensionRows	function	store	byok_store::runs::write_rows	all	-	behavior first	-	write extension rows atomically (Stage D)
@@ -2500,7 +2500,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/core/direct-channel	verifyRevocationNotice	function	wire	-	-	-	internal	-	-
 @byok-sdk/core/provider-model	PI_PROVIDER_MODEL_UNAVAILABLE_EXIT	const	runtime	-	-	-	internal	-	-
 @byok-sdk/core/provider-model	classifyModelProviderHttpError	function	runtime	-	-	-	internal	-	-
-@byok-sdk/core/provider-model	isProviderProfileModelId	function	runtime	-	-	-	internal	-	-
+@byok-sdk/core/provider-model	isProviderProfileModelId	function	kernel	-	-	-	internal	-	-
 @byok-sdk/core/sealed-payload	MEMBER_CHAIN_OPS	const	wire	-	-	-	internal	-	-
 @byok-sdk/core/sealed-payload	MemberChainEntryV1	interface	wire	-	-	-	internal	-	-
 @byok-sdk/core/sealed-payload	MemberChainOp	type	wire	-	-	-	internal	-	-
@@ -2596,7 +2596,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/keys	MODEL_PROVIDER_VENDOR_IDS	const	product	-	-	-	internal	-	-
 @byok-sdk/keys	MacOsKeychainSecretStore	class	platform	byok_platform::key_store::KeyStore::open_keychain	macos	-	new shape	aiphabee,salesko	macOS native Keychain backend
 @byok-sdk/keys	MacOsKeychainSecretStoreOptions	interface	platform	-	-	-	internal	-	-
-@byok-sdk/keys	ModelDiscoveryConnection	interface	product	-	-	-	internal	-	-
+@byok-sdk/keys	ModelDiscoveryConnection	interface	device	-	-	-	internal	-	-
 @byok-sdk/keys	ModelProviderAdapter	type	runtime	-	-	-	internal	-	-
 @byok-sdk/keys	ModelProviderClient	type	device	-	-	-	internal	-	-
 @byok-sdk/keys	ModelProviderClientOptions	interface	device	-	-	-	internal	-	-
@@ -2613,7 +2613,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/keys	PI_MODEL_APIS	const	runtime	-	-	-	internal	-	-
 @byok-sdk/keys	PI_OPENAI_COMPATIBLE_APIS	const	runtime	-	-	-	internal	-	-
 @byok-sdk/keys	PI_PROJECTED_KEY_ENV	const	worker	-	-	-	internal	-	-
-@byok-sdk/keys	PI_THINKING_LEVELS	const	product	-	-	-	internal	-	-
+@byok-sdk/keys	PI_THINKING_LEVELS	const	runtime	-	-	-	internal	-	-
 @byok-sdk/keys	PROVIDER_AUTH_MODES	const	runtime	-	-	-	TypeScript only	salesko	TS wire/runtime constant used by downstream
 @byok-sdk/keys	PROVIDER_CONFIGURATION_LOCK_WAIT_MS	const	device	-	-	-	internal	-	-
 @byok-sdk/keys	PROVIDER_KEY_CHECK_OUTCOMES	const	device	-	-	-	internal	-	-
@@ -2627,8 +2627,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/keys	PiModelConfig	type	runtime	byok_runtime::Provider	all	-	new shape	salesko	runtime provider/model config
 @byok-sdk/keys	PiModelConfigSchema	const	runtime	-	-	-	TypeScript only	salesko	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/keys	PiOpenAICompatibleApi	type	runtime	-	-	-	internal	-	-
-@byok-sdk/keys	PiProviderLauncherHost	interface	worker	-	-	-	internal	-	-
-@byok-sdk/keys	PiProviderLauncherOptions	interface	worker	-	-	-	internal	-	-
+@byok-sdk/keys	PiProviderLauncherHost	interface	cli	-	-	-	internal	-	-
+@byok-sdk/keys	PiProviderLauncherOptions	interface	cli	-	-	-	internal	-	-
 @byok-sdk/keys	PiThinkingLevel	type	wire	byok_wire::v9::input_preparation::ThinkingLevel	all	-	new shape	-	thinking level enum
 @byok-sdk/keys	ProviderAuthMode	type	runtime	-	-	-	internal	-	-
 @byok-sdk/keys	ProviderAuthProfile	interface	device	-	-	-	internal	-	-
@@ -2666,34 +2666,34 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/keys	buildPiProviderProjection	function	worker	-	-	-	TypeScript only	salesko	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/keys	chatCompletionText	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	checkProviderKey	function	device	-	-	-	internal	-	-
-@byok-sdk/keys	classifyModelProviderHttpError	function	runtime	-	-	-	internal	-	-
+@byok-sdk/keys	classifyModelProviderHttpError	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	decodeStrictBase64Utf8	function	platform	-	-	-	internal	-	-
 @byok-sdk/keys	discoverProviderModels	function	runtime	byok_runtime::DiscoveredModel	all	-	new shape	-	model discovery result
 @byok-sdk/keys	exactProviderProfileBinding	function	wire	byok_wire::v9::common::ProviderProfileBinding	all	-	new shape	aiphabee	binding builder
 @byok-sdk/keys	fetchWithProviderGuards	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	inspectProviderProfileStore	function	device	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
-@byok-sdk/keys	isLoopbackHost	function	device	-	-	-	internal	-	-
-@byok-sdk/keys	isLoopbackProviderUrl	function	device	-	-	-	internal	-	-
-@byok-sdk/keys	isPrivateNetworkLiteral	function	device	-	-	-	internal	-	-
+@byok-sdk/keys	isLoopbackHost	function	runtime	-	-	-	internal	-	-
+@byok-sdk/keys	isLoopbackProviderUrl	function	runtime	-	-	-	internal	-	-
+@byok-sdk/keys	isPrivateNetworkLiteral	function	runtime	-	-	-	internal	-	-
 @byok-sdk/keys	isSqliteAvailable	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	listProviderProfileSecretNames	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	loadSqliteModule	function	device	-	-	-	internal	-	-
-@byok-sdk/keys	modelApiUrl	function	device	-	-	-	internal	-	-
+@byok-sdk/keys	modelApiUrl	function	runtime	-	-	-	internal	-	-
 @byok-sdk/keys	modelMessageText	function	device	-	-	-	internal	-	-
-@byok-sdk/keys	modelProviderSecretName	function	platform	-	-	-	internal	-	-
+@byok-sdk/keys	modelProviderSecretName	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	modelProviderVendor	function	product	-	-	-	internal	-	-
-@byok-sdk/keys	normalizeProviderUrl	function	device	-	-	-	internal	-	-
+@byok-sdk/keys	normalizeProviderUrl	function	runtime	-	-	-	internal	-	-
 @byok-sdk/keys	objectValue	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	openSqliteDatabase	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	parseBoundedJsonResponse	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	parseModelProviderProfile	function	device	byok_device::providers::Profile	all	-	new shape	aiphabee	profile parser
-@byok-sdk/keys	parsePiProviderLauncherOptions	function	worker	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/keys	parsePiProviderLauncherOptions	function	cli	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/keys	providerHeaders	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	readModelProviderResponse	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	removeRetiredProviderCredentials	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	requiredProviderSecret	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	runCommand	function	platform	-	-	-	internal	-	-
-@byok-sdk/keys	runPiProviderLauncher	function	worker	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
+@byok-sdk/keys	runPiProviderLauncher	function	cli	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/keys	secretScopeId	function	platform	-	-	-	internal	-	-
 @byok-sdk/keys	secureSqliteFilePermissions	function	device	-	-	-	internal	-	-
 @byok-sdk/keys	withConfigurationLock	function	device	-	-	-	internal	-	-
@@ -2724,7 +2724,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/keys/model-route	ModelRouteSubmission	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/keys/model-route	ModelRouteView	interface	product	-	-	-	internal	-	-
 @byok-sdk/keys/model-route	PI_DEFAULT_THINKING_LEVEL	const	product	-	-	-	internal	-	-
-@byok-sdk/keys/model-route	PI_THINKING_LEVELS	const	product	-	-	-	internal	-	-
+@byok-sdk/keys/model-route	PI_THINKING_LEVELS	const	runtime	-	-	-	internal	-	-
 @byok-sdk/keys/model-route	PiCatalogModelInput	type	product	-	-	-	internal	-	-
 @byok-sdk/keys/model-route	PiCatalogModelListing	type	product	-	-	-	internal	-	-
 @byok-sdk/keys/model-route	PiModelApi	type	runtime	byok_runtime::Protocol	all	-	new shape	aiphabee	runtime protocol enum
@@ -2901,7 +2901,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol	ChallengeResponseSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	ClaimedExecutor	type	wire	byok_wire::v9::common::ClaimedExecutor	all	-	rename	-	proof: same wire field (id)
 @byok-sdk/protocol	ClaimedExecutorSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	ClassifiedModelProfile	interface	product	-	-	-	internal	-	upgrade-notes: protocol
+@byok-sdk/protocol	ClassifiedModelProfile	interface	bot-collaboration	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	ConfiguredToolsetsSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	ConfirmableAction	interface	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	ConnHelloPayload	type	wire	byok_wire::v9::conn::Hello	all	-	new shape	-	conn.hello payload struct
@@ -2943,7 +2943,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol	E2eeScopeKeyPackage	type	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	E2eeScopeKeyPackageSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	EXTENDED_TOOLSET_SELECTION_CAPABILITY	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	EffectiveModelProfile	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	EffectiveModelProfile	type	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/protocol	Envelope	type	wire	byok_wire::v9::Envelope	all	-	rename	-	proof: same wire v9 envelope JSON format
 @byok-sdk/protocol	EnvelopeParseError	class	wire	byok_wire::v9::DecodeError	all	-	new shape	-	typed decode error enum
 @byok-sdk/protocol	EnvelopeSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
@@ -3013,27 +3013,27 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol	MESSAGES_SEND_MAX_BODY_BYTES	const	wire	byok_wire::v9::http::MessagesSendRequest::MAX_BODY	all	-	rename	-	proof: both equal 2097152 (2 MiB)
 @byok-sdk/protocol	MESSAGE_PAYLOAD_SCHEMAS	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	MESSAGE_TYPES	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	MODEL_CAPABILITIES	const	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol	MODEL_FAMILIES	const	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	MODEL_CAPABILITIES	const	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	MODEL_FAMILIES	const	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/protocol	MODEL_PROFILES	const	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol	MODEL_RELATIVE_COSTS	const	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol	MODEL_RELATIVE_SPEEDS	const	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol	MODEL_TIERS	const	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	MODEL_RELATIVE_COSTS	const	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	MODEL_RELATIVE_SPEEDS	const	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	MODEL_TIERS	const	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/protocol	MessageThreadAction	interface	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	MessageType	type	wire	byok_wire::v9::MessageType	all	-	rename	-	proof: same 29 wire v9 message type tags
 @byok-sdk/protocol	MessagesSendRequestSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	MessagesSendResponse	type	wire	byok_wire::v9::http::MessagesSendResponse	all	-	rename	-	proof: same 4 wire HTTP fields (accepted, ingress, outcomes, rejected)
 @byok-sdk/protocol	MessagesSendResponseSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	ModelCapability	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol	ModelClassification	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol	ModelFamily	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	ModelCapability	type	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	ModelClassification	interface	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	ModelFamily	type	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/protocol	ModelProfile	interface	product	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	ModelProfileBase	interface	bot-collaboration	-	-	-	internal	-	upgrade-notes: protocol; pure profile helper split from catalog (#3523)
-@byok-sdk/protocol	ModelProfileOverlay	interface	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol	ModelRelativeCost	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol	ModelRelativeSpeed	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol	ModelRoute	interface	product	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	ModelTier	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	ModelProfileOverlay	interface	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	ModelRelativeCost	type	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	ModelRelativeSpeed	type	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	ModelRoute	interface	bot-collaboration	-	-	-	internal	-	upgrade-notes: protocol
+@byok-sdk/protocol	ModelTier	type	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/protocol	NATIVE_SESSIONS_CAPABILITY	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	NonEmptyIds	type	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	OFFER_ADMISSION_MAX_DURATION_MS	const	wire	-	-	-	internal	-	upgrade-notes: protocol
@@ -3068,7 +3068,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol	PreparedAgentMemoryModeSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	PreparedOfferDeclineCode	type	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	PresencePublishRequestSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	ProfileFieldSource	type	product	-	-	-	internal	-	upgrade-notes: protocol
+@byok-sdk/protocol	ProfileFieldSource	type	bot-collaboration	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	ProposeRuleAction	interface	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	ProtocolError	class	wire	byok_wire::v9::DecodeError	all	-	new shape	-	typed decode error enum
 @byok-sdk/protocol	ProtocolNegotiationError	class	wire	-	-	-	internal	-	upgrade-notes: protocol
@@ -3081,8 +3081,8 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol	ProviderProfileRefSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	ProviderProvisioningAvailablePayload	type	wire	byok_wire::v9::notice::ProvisioningAvailable	all	-	new shape	-	wire v9 notice payload retained per ADR-0094 §3
 @byok-sdk/protocol	ProviderProvisioningAvailablePayloadSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	QUOTA_ACCOUNTS	const	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
-@byok-sdk/protocol	QuotaAccount	type	product	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	QUOTA_ACCOUNTS	const	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
+@byok-sdk/protocol	QuotaAccount	type	bot-collaboration	-	-	-	TypeScript only	aiphabee	moves out of core SDK to product/plugin (ADR-0006/0094)
 @byok-sdk/protocol	REACTION_EMOJI_MAX_BYTES	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	RESIDENT_MEMORY_MAX_BYTES	const	device	byok_device::memory::MOST_RESIDENT_BYTES	all	-	rename	-	proof: both equal 8192 (8 KiB)
 @byok-sdk/protocol	RESOLVE_EVIDENCE_KINDS	const	wire	-	-	-	internal	-	upgrade-notes: protocol
@@ -3151,7 +3151,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol	SessionSelectionSchema	const	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	SkillId	type	wire	byok_wire::v9::common::SkillId	all	-	rename	-	proof: same wire skill identifier newtype
 @byok-sdk/protocol	SkillIdSchema	const	wire	-	-	-	TypeScript only	aiphabee	TS Zod runtime validator (Rust uses serde derives)
-@byok-sdk/protocol	SourcedValue	interface	product	-	-	-	internal	-	upgrade-notes: protocol
+@byok-sdk/protocol	SourcedValue	interface	bot-collaboration	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	SteerRefusalReason	type	wire	byok_wire::v9::lifecycle::SteerRefusalReason	all	-	new shape	-	Rust folds open-vocabulary Unrecognized variant into the enum whereas TS splits SteerRefusalReasonReading
 @byok-sdk/protocol	SteerRefusalReasonReading	type	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	TASK_EXECUTION_OPTIONS_CAPABILITY	const	wire	-	-	-	internal	-	upgrade-notes: protocol
@@ -3211,7 +3211,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/protocol	ToolsetId	type	wire	byok_wire::v9::common::ToolsetId	all	-	rename	-	proof: same wire toolset identifier newtype
 @byok-sdk/protocol	ToolsetIdSchema	const	wire	-	-	-	TypeScript only	aiphabee	TS Zod runtime validator (Rust uses serde derives)
 @byok-sdk/protocol	TruncateOptions	interface	wire	-	-	-	internal	-	upgrade-notes: protocol
-@byok-sdk/protocol	UnclassifiedModelProfile	interface	product	-	-	-	internal	-	upgrade-notes: protocol
+@byok-sdk/protocol	UnclassifiedModelProfile	interface	bot-collaboration	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	UnknownMessageTypeError	class	wire	byok_wire::v9::UnrecognizedToken	all	-	new shape	-	unrecognized wire token
 @byok-sdk/protocol	UpdateRoutineAction	interface	wire	-	-	-	internal	-	upgrade-notes: protocol
 @byok-sdk/protocol	WIRE_ADDITIONS	const	wire	-	-	-	internal	-	upgrade-notes: protocol
@@ -3422,7 +3422,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server	CreateByokServerOptions	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	CreatePairingCodeInput	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	DEFAULT_TASK_PAGE_LIMIT	const	host	-	-	-	internal	-	-
-@byok-sdk/server	DeviceAssertionReplayAuthority	interface	wire	-	-	-	internal	-	-
+@byok-sdk/server	DeviceAssertionReplayAuthority	interface	store	-	-	-	internal	-	-
 @byok-sdk/server	DeviceRecord	interface	store	byok_store::devices::Device	all	-	new shape	-	store device row
 @byok-sdk/server	DispatchInput	type	host	-	-	-	internal	-	-
 @byok-sdk/server	DueWake	interface	store	byok_store::runs::Due	all	-	behavior first	aiphabee	due run/action wake row (Stage D)
@@ -3449,7 +3449,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server	SteerRefusal	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	SteerRejectedError	class	host	-	-	-	internal	-	-
 @byok-sdk/server	SteerRejectionCode	type	host	-	-	-	internal	-	-
-@byok-sdk/server	TaskApprovalRecord	interface	host	-	-	-	internal	-	-
+@byok-sdk/server	TaskApprovalRecord	interface	store	-	-	-	internal	-	-
 @byok-sdk/server	TaskEventEntry	interface	host	-	-	-	internal	-	-
 @byok-sdk/server	TaskEventsUnavailableError	class	host	-	-	-	internal	-	-
 @byok-sdk/server	TaskHandle	interface	host	-	-	-	internal	-	-
@@ -3476,92 +3476,92 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server	createHmacTokenSigner	function	store	byok_store::devices::AccessToken	all	-	new shape	-	host access token issuance
 @byok-sdk/server	inspectSqliteStore	function	store	-	-	-	TypeScript only	aiphabee	TS/Node runtime or host-integration surface (no Rust crate equivalent)
 @byok-sdk/server	listenLoopback	function	host	-	-	-	TypeScript only	aiphabee	Node loopback HTTP listener (host/node subpath, TS only)
-@byok-sdk/server	pendingApproval	function	host	-	-	-	internal	-	-
+@byok-sdk/server	pendingApproval	function	store	-	-	-	internal	-	-
 @byok-sdk/server	verifyHostMcpTaskAssertion	function	wire	byok_wire::proof::Envelope::verify	all	-	new shape	aiphabee	verifies host MCP task assertion
 @byok-sdk/server/execution-core	AgentMessageInput	type	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	AgentRoutineDefinition	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	AgentRoutineDefinition	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	ApplicationRowCodec	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	ApplicationRowEntry	interface	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	ApplicationRows	interface	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	CompactVeto	type	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	CompactVetoError	class	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	CompactionOptions	interface	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	CompactionResult	interface	store	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	ApplicationRows	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	CompactVeto	type	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	CompactVetoError	class	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	CompactionOptions	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	CompactionResult	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	Conclusion	type	kernel	byok_kernel::run::Conclusion	all	-	behavior first	-	Rust has 5 variants (Completed vs succeeded, no superseded) (Stage D)
-@byok-sdk/server/execution-core	DEFAULT_RETRY	const	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	DEFAULT_RUN_RETRY	const	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	DEFAULT_RETRY	const	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	DEFAULT_RUN_RETRY	const	kernel	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	ExecutionServer	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	ExecutionTemplate	type	kernel	byok_kernel::run::Submission	all	-	behavior first	aiphabee	run submission template (Stage D)
-@byok-sdk/server/execution-core	ExtensionRowMetrics	interface	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	FrozenExecutionInput	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	ExtensionRowMetrics	interface	store	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	FrozenExecutionInput	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	FrozenInput	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	FrozenOffer	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	FrozenOfferMismatchError	class	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	FrozenSubmitPort	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	HostExecutionCore	class	host	byok_host::runs::Runs	all	-	behavior first	-	ADR-0009: Runs with atomic Run+Attempt commit (Stage D)
-@byok-sdk/server/execution-core	HostJobHandler	type	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	HostJobResult	interface	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	HostJobRoutineDefinition	type	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	HostJobRun	interface	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	HostJobSpec	interface	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostJobHandler	type	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostJobResult	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostJobRoutineDefinition	type	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostJobRun	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostJobSpec	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	HostLedger	class	store	byok_store::runs::RunStore	all	-	behavior first	aiphabee	ADR-0009: per-row RunStore replaces whole-tenant JSON ledger (Stage D)
-@byok-sdk/server/execution-core	HostLedgerOptions	interface	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	HostLedgerRead	type	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	HostLedgerReadState	type	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	HostLedgerTenantRead	type	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	HostOccurrenceRoutineDefinition	type	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	HostOccurrenceRun	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostLedgerOptions	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostLedgerRead	type	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostLedgerReadState	type	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostLedgerTenantRead	type	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostOccurrenceRoutineDefinition	type	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostOccurrenceRun	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	HostOptions	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	HostRowTransaction	interface	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	HostStoreFormatError	class	store	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	HostStoreFormatError	class	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	IGNORED_WAKE_AUDIT_LIMIT	const	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	IgnoredWakeAudit	interface	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	IgnoredWakeAudit	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	Intent	interface	kernel	byok_kernel::run::Run	all	-	behavior first	-	ADR-0009: Run replaces Intent (Stage D)
-@byok-sdk/server/execution-core	IntentExecution	type	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	IntentInput	interface	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	IntentExecution	type	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	IntentInput	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	Json	type	wire	byok_wire::v9::json::Json	all	-	rename	aiphabee	proof: same 6 JSON value variants
-@byok-sdk/server/execution-core	LedgerDump	interface	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	LedgerDumpMemoryTombstone	interface	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	LedgerDumpRow	interface	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	LedgerDumpTombstone	interface	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	LedgerIntentInput	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	LedgerDump	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	LedgerDumpMemoryTombstone	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	LedgerDumpRow	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	LedgerDumpTombstone	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	LedgerIntentInput	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	LedgerState	interface	kernel	byok_kernel::run::State	all	-	behavior first	aiphabee	ADR-0009: row-based run state (Stage D)
-@byok-sdk/server/execution-core	MAX_RUN_TIME	const	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	MIN_RUN_KEEP_MS	const	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	MIN_TOMBSTONE_RETENTION_MS	const	store	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	MAX_RUN_TIME	const	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	MIN_RUN_KEEP_MS	const	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	MIN_TOMBSTONE_RETENTION_MS	const	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	MessageDecision	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	MessageTransaction	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	NextOccurrence	type	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	Occurrence	interface	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	Occurrence	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	OccurrenceHook	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	OccurrenceTransaction	interface	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	OutboxFullError	class	store	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	OutboxFullError	class	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	OutcomeTransaction	interface	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	ProjectionOutboxLimits	interface	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	ProjectionOutboxUsage	interface	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	RetiredIntentIdentityError	class	store	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	RetryPolicy	interface	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	ProjectionOutboxLimits	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	ProjectionOutboxUsage	interface	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RetiredIntentIdentityError	class	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RetryPolicy	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	Routine	interface	bot-collaboration	byok_bot_collaboration::rules::Routine	all	-	behavior first	-	row-stored routine model (Stage D)
 @byok-sdk/server/execution-core	RoutineCommandOptions	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	RoutineCommands	interface	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	RoutineDefinition	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RoutineDefinition	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	RoutineRef	type	wire	byok_wire::v9::sealed::RoutineRef	all	-	rename	-	proof: same 3 wire fields (definition_version, not_after, routine_id)
 @byok-sdk/server/execution-core	RoutineValidation	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	Run	interface	kernel	byok_kernel::run::Run	all	-	rename	-	1:1 Run struct matching byok_kernel::run::Run
-@byok-sdk/server/execution-core	RunAttempt	interface	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	RunAttemptClosing	type	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	RunAttemptCommand	type	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	RunAttemptOutcome	type	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	RunAttemptPhase	type	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	RunAttemptRefusal	type	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	RunAttemptReport	type	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	RunAttemptSettlement	type	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RunAttempt	interface	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RunAttemptClosing	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RunAttemptCommand	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RunAttemptOutcome	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RunAttemptPhase	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RunAttemptRefusal	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RunAttemptReport	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RunAttemptSettlement	type	kernel	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	RunChange	interface	kernel	byok_kernel::run::Change	all	-	rename	-	1:1 Change struct matching byok_kernel::run::Change
 @byok-sdk/server/execution-core	RunCommand	type	kernel	byok_kernel::run::Command	all	-	rename	-	1:1 Command union matching byok_kernel::run::Command
 @byok-sdk/server/execution-core	RunConclusion	type	kernel	byok_kernel::run::Conclusion	all	-	rename	-	1:1 Conclusion union matching byok_kernel::run::Conclusion
 @byok-sdk/server/execution-core	RunDecision	type	kernel	byok_kernel::run::Decision	all	-	rename	-	1:1 Decision union matching byok_kernel::run::Decision
 @byok-sdk/server/execution-core	RunHome	type	kernel	byok_kernel::run::Home	all	-	rename	-	1:1 Home union matching byok_kernel::run::Home
-@byok-sdk/server/execution-core	RunMessage	type	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RunMessage	type	kernel	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	RunPhase	type	kernel	byok_kernel::run::Phase	all	-	rename	-	1:1 Phase union matching byok_kernel::run::Phase
 @byok-sdk/server/execution-core	RunQueue	interface	kernel	byok_kernel::run::Queue	all	-	rename	-	1:1 Queue struct matching byok_kernel::run::Queue
 @byok-sdk/server/execution-core	RunQueueKey	interface	kernel	byok_kernel::run::QueueKey	all	-	rename	-	1:1 QueueKey struct matching byok_kernel::run::QueueKey
@@ -3569,65 +3569,65 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/server/execution-core	RunRetry	interface	kernel	byok_kernel::run::Retry	all	-	rename	-	1:1 Retry struct matching byok_kernel::run::Retry
 @byok-sdk/server/execution-core	RunState	interface	kernel	byok_kernel::run::State	all	-	rename	-	1:1 State struct matching byok_kernel::run::State
 @byok-sdk/server/execution-core	RunSubmission	interface	kernel	byok_kernel::run::Submission	all	-	rename	-	1:1 Submission struct matching byok_kernel::run::Submission
-@byok-sdk/server/execution-core	RunSubmitDecision	type	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	SealedAgentExecutionInput	interface	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	RunSubmitDecision	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	SealedAgentExecutionInput	interface	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	SealedDispatchUnavailableError	class	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	SealedExecutionTemplate	type	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	SealedExecutionTemplate	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	SealedTaskInput	type	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	TombstoneKind	type	store	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	TombstoneKind	type	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	WAKE_HORIZON_MS	const	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	WakeDispatchError	class	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	agentKey	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	agentKey	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	applyPlan	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	auditCalendarError	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	canonical	function	wire	byok_wire::proof::canonical_json	all	-	new shape	-	canonical JSON encoder
 @byok-sdk/server/execution-core	concludeOccurrence	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	createRoutine	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	decideRun	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	deserializeRun	function	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	decideRun	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	deserializeRun	function	kernel	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	enqueue	function	kernel	byok_kernel::run::Run::submit	all	-	behavior first	-	ADR-0009: kernel run submission (Stage D)
-@byok-sdk/server/execution-core	fifoHeads	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	fifoHeads	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	forgetRun	function	kernel	byok_kernel::run::Run::forget	all	-	behavior first	-	pure run forget kernel (Stage D)
-@byok-sdk/server/execution-core	frozenInput	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	frozenInput	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	hash	function	kernel	byok_kernel::Digest	all	-	new shape	aiphabee	SHA-256 digest helper
-@byok-sdk/server/execution-core	isOccurrenceIntentKey	function	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	isSealed	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	isOccurrenceIntentKey	function	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	isSealed	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	nextIntervalOccurrence	const	host	byok_host::schedule::Schedule::next	all	-	new shape	-	schedule occurrence calculation
 @byok-sdk/server/execution-core	nextWake	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	occurrenceIntentKey	function	kernel	-	-	-	TypeScript only	aiphabee	TS-only helper/type/test-double imported by downstream
-@byok-sdk/server/execution-core	occurrenceOfIntentKey	function	kernel	-	-	-	TypeScript only	aiphabee	TS-only helper/type/test-double imported by downstream
+@byok-sdk/server/execution-core	occurrenceIntentKey	function	host	-	-	-	TypeScript only	aiphabee	TS-only helper/type/test-double imported by downstream
+@byok-sdk/server/execution-core	occurrenceOfIntentKey	function	host	-	-	-	TypeScript only	aiphabee	TS-only helper/type/test-double imported by downstream
 @byok-sdk/server/execution-core	occurrenceRun	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	parseRoutineWakeKey	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	project	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	project	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	promoteOccurrence	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	queuedExpiry	function	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	readHostLedger	function	store	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	queuedExpiry	function	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	readHostLedger	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	recordOccurrence	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	reportRun	function	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	reportRun	function	kernel	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	routineCommands	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	routineTemplateBinding	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	routineWakeKey	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	runAttemptId	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	runAttemptIds	function	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	runAttemptId	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	runAttemptIds	function	kernel	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	runConclusion	function	kernel	byok_kernel::run::Run::conclusion	all	-	behavior first	-	pure run conclusion helper (Stage D)
-@byok-sdk/server/execution-core	runDeadline	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	runQueueKey	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	runQueuedAt	function	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	runDeadline	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	runQueueKey	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	runQueuedAt	function	kernel	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	runWake	function	kernel	byok_kernel::run::Run::wake	all	-	behavior first	-	pure run wake calculation (Stage D)
 @byok-sdk/server/execution-core	sameFrozenOffer	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	sameRunSubmission	function	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	sameRunSubmission	function	kernel	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	scheduleNext	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	serializeRun	function	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	serializeRun	function	kernel	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	setLifecycle	function	host	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	settle	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	settle	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	stageVersion	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	submitFrozen	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	submitRun	function	kernel	byok_kernel::run::Run::submit	all	-	behavior first	-	pure run submission kernel (Stage D)
 @byok-sdk/server/execution-core	switchVersion	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	taskId	function	kernel	byok_kernel::RunId	all	-	behavior first	aiphabee	ADR-0026/0094: RunId + AttemptId replace taskId (Stage D/E)
-@byok-sdk/server/execution-core	time	function	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	validateJson	function	kernel	-	-	-	internal	-	-
-@byok-sdk/server/execution-core	validateRetry	function	kernel	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	time	function	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	validateJson	function	host	-	-	-	internal	-	-
+@byok-sdk/server/execution-core	validateRetry	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	validateRoutineDefinition	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core	versionSwitchDue	function	host	-	-	-	internal	-	-
 @byok-sdk/server/execution-core/canonical	canonical	function	wire	byok_wire::proof::canonical_json	all	-	new shape	aiphabee	canonical JSON encoder
