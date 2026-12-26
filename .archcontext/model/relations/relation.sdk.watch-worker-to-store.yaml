@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.watch-worker-to-store",
+  "kind": "depends-on",
+  "source": "module.sdk.watch-worker",
+  "target": "module.sdk.store",
+  "synchrony": "synchronous",
+  "intent": "Persist watch state through compatible store helpers."
+}

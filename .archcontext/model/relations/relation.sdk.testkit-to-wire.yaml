@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.testkit-to-wire",
+  "kind": "depends-on",
+  "source": "module.sdk.testkit",
+  "target": "module.sdk.wire",
+  "synchrony": "synchronous",
+  "intent": "Speak the wire protocol and sign proofs as a simulated device."
+}

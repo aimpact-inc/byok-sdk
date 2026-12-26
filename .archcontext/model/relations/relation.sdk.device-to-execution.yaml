@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.device-to-execution",
+  "kind": "depends-on",
+  "source": "module.sdk.device",
+  "target": "component.sdk.client-execution",
+  "synchrony": "synchronous",
+  "intent": "Delegate task offer admission and runtime execution inside the device daemon."
+}

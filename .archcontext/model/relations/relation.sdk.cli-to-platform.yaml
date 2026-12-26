@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.cli-to-platform",
+  "kind": "depends-on",
+  "source": "module.sdk.cli",
+  "target": "module.sdk.platform",
+  "synchrony": "synchronous",
+  "intent": "Manage launchd, systemd, and WinSW services and OS custody from CLI lifecycle commands."
+}

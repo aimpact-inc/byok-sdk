@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.cli-to-worker",
+  "kind": "depends-on",
+  "source": "module.sdk.cli",
+  "target": "module.sdk.worker",
+  "synchrony": "synchronous",
+  "intent": "Compose runtime adapters and Pi helper bins in the operator CLI."
+}

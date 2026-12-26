@@ -4,15 +4,15 @@
   "kind": "component",
   "name": "Install, service and diagnostics",
   "status": "active",
-  "parent": "module.sdk.client",
+  "parent": "module.sdk.cli",
   "layer": "device",
   "summary": "The byok-agent CLI and the other package bins, service definitions for launchd, systemd user and WinSW, login shell environment capture, doctor and support-bundle.",
   "source": {
     "include": [
-      "packages/client/src/bin/**",
-      "packages/client/src/lifecycle/**",
-      "packages/client/src/diagnostics/**",
-      "packages/client/src/login-shell-environment.ts"
+      "packages/cli/src/bin/**",
+      "packages/cli/src/lifecycle/**",
+      "packages/cli/src/diagnostics/**",
+      "packages/platform/src/login-shell-environment.ts"
     ]
   }
 }

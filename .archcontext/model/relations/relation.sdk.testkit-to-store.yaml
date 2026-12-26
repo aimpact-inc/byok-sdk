@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.testkit-to-store",
+  "kind": "depends-on",
+  "source": "module.sdk.testkit",
+  "target": "module.sdk.store",
+  "synchrony": "synchronous",
+  "intent": "Use store ports and proof helpers in the simulator."
+}

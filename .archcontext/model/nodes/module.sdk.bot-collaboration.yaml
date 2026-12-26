@@ -13,7 +13,7 @@
     ]
   },
   "notes": [
-    "Public @byok-sdk/bot-collaboration package. Entries: root, ./host-kit, ./rules and ./testing.",
-    "ADR-046 D4 keeps Bot state and rules in the Host collaboration layer; core packages must not depend on this package. Products without Bots compose the core Agent primitives directly."
+    "Public @byok-sdk/bot-collaboration package. Entries: root, ./node, ./host-kit, ./rules, ./testing, and ./testing/host.",
+    "ADR-046 D4 keeps Bot state and rules in the Host collaboration layer; core/host/cli packages must not depend on this package. Products without Bots compose the core Agent primitives directly."
   ]
 }

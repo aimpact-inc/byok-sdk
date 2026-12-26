@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "archcontext.relation/v1",
+  "id": "relation.sdk.client-session-to-host",
+  "kind": "calls",
+  "source": "component.sdk.client-session",
+  "target": "module.sdk.host",
+  "synchrony": "asynchronous",
+  "intent": "Exchange pairing, long-poll, and ack traffic with the coordination Host."
+}
