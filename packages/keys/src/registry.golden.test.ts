@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderFetch } from './http';
 import { ProviderRegistry, type ProviderConfiguration } from './registry';
 import { InMemorySecretStore } from './secret-store';
-import type { ModelProviderSecretName } from './secret-store';
+import type { ModelProviderSecretName } from './provider-credential-store';
 import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { isSqliteAvailable } from './sqlite-support';
 

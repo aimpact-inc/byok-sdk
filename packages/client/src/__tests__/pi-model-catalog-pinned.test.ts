@@ -13,7 +13,8 @@ import clientManifest from '../../package.json' with { type: 'json' };
 // dispatch packages disjoint, and keys has no pi-ai dependency. This is the
 // one place both the pinned pi-ai and the keys table are importable.
 import { PI_MODEL_CATALOG_FILE, pinnedPiAi, renderPiModelCatalog } from '../../../../scripts/keys/generate-pi-model-catalog';
-import { PI_MODEL_CATALOG, PI_MODEL_CATALOG_PI_AI_VERSION } from '../../../keys/src/pi-model-catalog.generated';
+import { PI_CATALOG_IMAGE_MODELS, PI_MODEL_CATALOG, PI_MODEL_CATALOG_PI_AI_VERSION } from '../../../keys/src/pi-model-catalog.generated';
+import { PI_WORKER_IMAGE_MODELS } from '../../../keys/src/pi-image-models';
 import { piModelConfigFromPinnedCatalog } from '../../../keys/src/pi-model-catalog';
 import {
   PI_COMPAT_KEYS_BY_API, PI_MODEL_APIS, PI_THINKING_LEVELS, piClampThinkingLevel, piSupportedThinkingLevels, type PiModelApi,
@@ -58,6 +59,10 @@ describe('keys Pi model catalog against the pinned pi-ai', () => {
 
   it("mirrors Pi's thinking levels", () => {
     expect(PI_THINKING_LEVELS).toEqual(MODEL_THINKING_LEVELS);
+  });
+
+  it('keeps the worker-owned Pi image model table in exact parity with the generated catalog', () => {
+    expect(PI_WORKER_IMAGE_MODELS).toEqual(PI_CATALOG_IMAGE_MODELS);
   });
 
   it('has exactly one entry per pinned model', () => {

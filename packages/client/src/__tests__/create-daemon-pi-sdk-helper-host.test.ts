@@ -14,7 +14,7 @@ vi.mock('../adapters/pi/pi-adapter', async (importOriginal) => {
   return { ...actual, PiAdapter: RecordingPiAdapter };
 });
 
-const { createDaemon } = await import('../daemon/create-daemon');
+const { createDaemon } = await import('../lifecycle/create-daemon');
 
 /** A single-file product configures one helper host; the Pi adapter re-enters it too. */
 describe('createDaemon: DaemonConfig.sdkHelperHost reaches the Pi adapter', () => {

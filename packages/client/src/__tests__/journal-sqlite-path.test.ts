@@ -95,6 +95,7 @@ describe.runIf(BUN !== undefined)('SQLite files after close under Bun (#2347)', 
     import { JournalCorruptError } from '../daemon/journal/journal';
     import { acquireReplicaLock, resetReplica } from '../adapters/pi-durable/replica';
     import { openLocalDurableStorage } from '../adapters/pi-durable/storage';
+    import { sqliteFileProbe } from '../util/sqlite-support';
     import { inspectDaemonStores } from '../diagnostics/store-compatibility';
     import { collectDiagnostics } from '../diagnostics/diagnostics';
 
@@ -108,7 +109,7 @@ describe.runIf(BUN !== undefined)('SQLite files after close under Bun (#2347)', 
     const journalStore = async (store) => { await new SqliteLocalTaskJournal({ storeDir: store }).close(); };
     const piReplica = async (file) => {
       mkdirSync(path.dirname(file), { recursive: true });
-      await (await openLocalDurableStorage(file)).close(BACKGROUND_CONTEXT);
+      await (await openLocalDurableStorage(file, sqliteFileProbe)).close(BACKGROUND_CONTEXT);
     };
 
     await check('quarantine', async (store) => {
@@ -132,7 +133,7 @@ describe.runIf(BUN !== undefined)('SQLite files after close under Bun (#2347)', 
       // The retention sweep's order: lock, reset the Pi replica, release, remove the lock.
       const file = replica(store);
       await piReplica(file);
-      const lock = await acquireReplicaLock(file, 'retention');
+      const lock = await acquireReplicaLock(file, 'retention', sqliteFileProbe);
       try { await resetReplica(file); } finally { lock.release(); }
       await rm(file + '.lock.sqlite');
       expectGone(file, file + '-wal', file + '-shm', file + '.lock.sqlite');

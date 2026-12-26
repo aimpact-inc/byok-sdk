@@ -8,7 +8,7 @@ import { extractPiConfigDigest, readPiHostConfig } from '../adapters/pi/runtime-
 import { applyPiHostNetworkDefaults } from './pi-host-network-defaults.js';
 import { receiveLauncherCredential } from '../adapters/pi/launcher-credential.js';
 import { PROVIDER_CREDENTIAL_ENV_DENY_NAMES } from '../adapters/provider-credential-environment.js';
-import { admitReplica, type DurableReplicaBinding } from '../adapters/pi-durable/replica.js';
+import { admitReplica, type DurableReplicaBinding, type SqliteFileProbe } from '../adapters/pi-durable/replica.js';
 import { DurableModelUnavailable, DurableRunInterrupted, openDurableEngine } from '../adapters/pi-durable/engine.js';
 import { projectDurableEvent, withMcpIdentity } from '../adapters/pi-durable/events.js';
 import { parseTaskScopedMcpConfig, McpServerPool } from '../adapters/pi/mcp-server-pool.js';
@@ -43,7 +43,7 @@ function projection(expectedProvider: string, expectedModel: string | undefined)
   return { provider, entry, modelId, digest };
 }
 
-export async function runPiDurableHost(argv: readonly string[]): Promise<void> {
+export async function runPiDurableHost(argv: readonly string[], sqliteProbe: SqliteFileProbe): Promise<void> {
   applyPiHostNetworkDefaults();
   const { args, digest } = extractPiConfigDigest(argv, message => { process.stderr.write(`byok-pi-durable: ${message}\n`); process.exit(78); });
   if (args.length !== 2 || args[0] !== '--config' || !path.isAbsolute(args[1]!)) throw new Error('durable accepts only --config <absolute path>');
@@ -126,7 +126,7 @@ export async function runPiDurableHost(argv: readonly string[]): Promise<void> {
       if (type !== 'start' || started || (command.resume !== false && command.resume !== true)) throw new Error('invalid durable start');
       if (command.resume === true && command.projectionDigest !== projectionDigest) throw new Error('durable provider projection drift on recovery');
       started = true;
-      engine = await openDurableEngine({ file, replicaRoot: root, binding: authority, models, model: { provider: expectedProvider, modelId }, instruction, resume: command.resume, ambient: process.env, tools,
+      engine = await openDurableEngine({ file, replicaRoot: root, binding: authority, sqliteProbe, models, model: { provider: expectedProvider, modelId }, instruction, resume: command.resume, ambient: process.env, tools,
         ...(authorize === undefined ? {} : { authorize }),
         shellOwnership:{own:pid=>new Promise<void>((resolve,reject)=>{pendingShells.set(pid,{resolve,reject});write({type:'tool_process',pid});}),released:pid=>write({type:'tool_process_closed',pid})},
         beforeTool: (nativeId, toolCallId, call) => new Promise<void>((resolve, reject) => {

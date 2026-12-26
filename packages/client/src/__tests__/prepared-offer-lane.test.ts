@@ -2138,9 +2138,9 @@ it('the real daemon sends prepared Agent egress to the Host as the runtime produ
   const built = await lane({ registryRevision: true, bindingOverrides: { deviceId: 'device-1' } });
   const server = await TestServer.start();
   const adapter = new StubRuntimeAdapter('pi', { kind: 'available' }, MCP_CAPABLE);
-  vi.spyOn(piInputPreparation, 'createPiInputPreparationCompiler').mockReturnValue({
+  const compiler = {
     runtime: RUNTIME, compile: async () => { throw new Error('fixture is already prepared'); },
-  } as never);
+  } as never;
   vi.spyOn(mcpProbe, 'probeMcpServer').mockImplementation(async () => built.observation[SERVER_NAME]!);
   const daemon = createDaemonWithAdapters({ storage: { scratchRoot: testScratchRoot() },
     localAgentRelease: { version: '0.0.0-test' }, productName: 'Prepared egress', productId: 'prepared-egress-transport',
@@ -2160,7 +2160,7 @@ it('the real daemon sends prepared Agent egress to the Host as the runtime produ
         resolveSource: async () => { throw new Error('no preparation requested'); },
       },
     },
-  }, [adapter]);
+  }, [adapter], { inputPreparationCompiler: () => compiler });
   ownedCleanups.push(async () => { await daemon.stop(); await server.close(); vi.restoreAllMocks(); });
   const device = await daemon.pair('prepared-wire-pair');
   expect(device.deviceId).toBe('device-1');

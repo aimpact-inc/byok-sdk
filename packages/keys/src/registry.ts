@@ -19,13 +19,13 @@ import {
   type ProviderProfileRef,
   parseModelProviderProfile,
 } from './provider-profile.js';
-import { bindProviderCredentialStore } from './provider-credential-store.js';
-import { exactProviderProfileBinding } from './provider-profile-binding.js';
 import {
-  type ModelProviderSecretName,
-  type SecretStore,
+  bindProviderCredentialStore,
   modelProviderSecretName,
-} from './secret-store.js';
+  type ModelProviderSecretName,
+} from './provider-credential-store.js';
+import { exactProviderProfileBinding } from './provider-profile-binding.js';
+import type { SecretStore } from './secret-store.js';
 import { secretStoreCall } from './secret-store-call.js';
 import { PROVIDER_PROVISIONING_SECRET_MAX_BYTES, isPortableSecretValue } from './secret-value.js';
 

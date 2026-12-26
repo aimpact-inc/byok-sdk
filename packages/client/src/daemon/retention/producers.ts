@@ -2,7 +2,7 @@ import { promises as fs, type Dir, type Dirent, type Stats } from 'node:fs';
 import path from 'node:path';
 import type { AgentHomeManager } from '../../agent-home.js';
 import { AGENT_HOME_READER_RUN_MAX_RETAINED } from '../../agent-home-readers.js';
-import { acquireReplicaLock, resetReplica } from '../../adapters/pi-durable/replica.js';
+import type { DurableReplicaRetentionOps } from '../../runtime-contract/durable-replica.js';
 import { sessionFileName, type AgentSessionHandoffStore } from '../agent-session-handoff-store.js';
 import type { InputPreparationService } from '../input-preparation-service.js';
 import type { JournalIdentity, LocalTaskJournal } from '../journal/journal.js';
@@ -28,6 +28,7 @@ interface ProducerOptions {
   readonly journal: () => LocalTaskJournal | undefined;
   readonly identity: () => JournalIdentity | undefined;
   readonly preparation: () => InputPreparationService | undefined;
+  readonly durableReplica?: DurableReplicaRetentionOps;
   readonly home?: AgentHomeManager;
   readonly handoffs?: AgentSessionHandoffStore;
   /** Folded `DaemonConfig.piByokLauncher.sessionDir`: the SDK expires Pi's own session files in it. */
@@ -220,8 +221,8 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
     }
   }
   async function sweepReplicas(budget: SweepBudget): Promise<void> {
-    const journal = options.journal(), identity = options.identity();
-    if (journal === undefined || identity === undefined) return;
+    const journal = options.journal(), identity = options.identity(), durableReplica = options.durableReplica;
+    if (journal === undefined || identity === undefined || durableReplica === undefined) return;
     for await (const agent of entries('durable-replica', replicas, budget)) {
       if (!agent.isDirectory() || !/^[a-f0-9]{64}$/u.test(agent.name)) continue;
       const root = path.join(replicas, agent.name);
@@ -233,12 +234,12 @@ export function createRetentionRegistry(options: ProducerOptions): RetentionRegi
         if (task === undefined || !(task.localState.startsWith('terminal:') || task.localState === 'interrupted')) continue;
         const file = path.join(root, entry.name);
         let lock: { release(): void };
-        try { lock = await acquireReplicaLock(file, 'retention'); }
+        try { lock = await durableReplica.acquireReplicaLock(file, 'retention'); }
         catch { continue; } // Lock helper deliberately coalesces locked/invalid; both remain protected.
         await withRelease(async () => {
           let bytes = 0;
           for (const candidate of [file, `${file}-wal`, `${file}-shm`]) bytes += (await measureTree(candidate, budget.now, limits.treeScanEntries)).bytes;
-          await resetReplica(file); budget.removed(bytes);
+          await durableReplica.resetReplica(file); budget.removed(bytes);
         }, () => lock.release());
         await fs.rm(`${file}.lock.sqlite`, { force: true });
       }

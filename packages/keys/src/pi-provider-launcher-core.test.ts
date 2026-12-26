@@ -8,7 +8,8 @@ import { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
 import { observeProviderCredentials } from './fixtures/observe-provider-credentials';
 import { PI_MODEL_FIXTURE } from './fixtures/pi-model-config';
 import { ByokKeysError } from './errors';
-import { InMemorySecretStore, modelProviderSecretName } from './secret-store';
+import { InMemorySecretStore } from './secret-store';
+import { modelProviderSecretName } from './provider-credential-store';
 import {
   assertPiPreparedProviderProfile,
   parsePiProviderLauncherOptions,

@@ -3,7 +3,8 @@ import { testScratchRoot } from "./fixtures/execution-scratch";
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createDaemon, type DaemonConfig } from '../daemon/create-daemon';
+import { type DaemonConfig } from '../daemon/create-daemon';
+import { createDaemon } from '../lifecycle/create-daemon';
 
 function config(piByokLauncher: DaemonConfig['piByokLauncher']): DaemonConfig {
   return {

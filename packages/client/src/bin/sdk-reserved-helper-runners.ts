@@ -6,6 +6,7 @@ import { serveAgentMemoryDescriptorOverStdio, serveAgentMemoryMcpOverStdio, serv
 import { parsePreparedAgentMemoryMode } from '../agent-memory/prepared-capability.js';
 import type { SdkReservedHelperKind } from '../sdk-reserved-helper-host.js';
 import { readMcpContextFile, sdkReservedHelperArgumentCount } from '../sdk-reserved-helper-context.js';
+import { sqliteFileProbe } from '../util/sqlite-support.js';
 
 
 function required(name: string): string {
@@ -110,7 +111,7 @@ export async function runSdkReservedHelper(kind: SdkReservedHelperKind, argv: re
       await (await import('#byok-pi-runtime-host')).runPiRpcHost(argv, 'bundled');
       return;
     case 'pi-durable':
-      await (await import('#byok-pi-runtime-host')).runPiDurableHost(argv);
+      await (await import('#byok-pi-runtime-host')).runPiDurableHost(argv, sqliteFileProbe);
       return;
     case 'pi-prepared':
       await (await import('#byok-pi-runtime-host')).runPiPreparedHost(argv);

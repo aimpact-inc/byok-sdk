@@ -1,8 +1,4 @@
 import { ByokKeysError } from './errors.js';
-import {
-  ProviderProfileRefSchema,
-  type ProviderProfileRef,
-} from './provider-profile.js';
 import { assertSecretName, assertSecretNamespace } from './secret-name.js';
 import { isSharedSecretValue } from './secret-value.js';
 
@@ -56,38 +52,6 @@ export interface SecretStore<TName extends string = string> {
  * `com.aiphabee.local-agent` value and keeps existing installs byte-compatible.
  */
 export const DEFAULT_SECRET_SERVICE_PREFIX = 'com.byok.keys';
-
-/**
- * Credential-store entry name for one provider profile.
- *
- * The former fixed `MODEL_PROVIDER_SECRET_NAMES` table could name exactly one
- * entry per provider kind, so two independent `custom` endpoints would have
- * shared — and overwritten — a single credential. The name is now derived from
- * the profile's own {@link ProviderProfileRef}, keeping the shape
- * `providers.ts:1624-1632` established (`model-<id>-api-key`, no vendor
- * branding; the branding lives in the service prefix).
- */
-export type ModelProviderSecretName = `model-${string}-api-key`;
-
-/**
- * Resolve a provider profile ref to the credential-store entry holding its API
- * key. The ref is validated here as well as by the profile schema: this
- * function composes a storage address, so an unvalidated ref would be an
- * address-injection surface rather than merely an invalid record.
- */
-export function modelProviderSecretName(
-  profileRef: ProviderProfileRef,
-): ModelProviderSecretName {
-  const parsed = ProviderProfileRefSchema.safeParse(profileRef);
-  if (!parsed.success) {
-    throw new ByokKeysError(
-      'PROVIDER_PROFILE_INVALID',
-      'Provider profile ref must be a lowercase portable identifier',
-      { cause: parsed.error },
-    );
-  }
-  return assertSecretName(`model-${parsed.data}-api-key` as const);
-}
 
 /**
  * The secret-shape invariant both OS backends share. Their size ceilings differ

@@ -5,9 +5,9 @@ import type { StoreCompatibility } from '@byok-sdk/core';
 import { copySqliteStoreFiles, SqliteSnapshotError } from '@byok-sdk/core/sqlite-node';
 import { JournalCorruptError, JournalUnavailableError } from '../daemon/journal/journal.js';
 import { JOURNAL_DB_FILENAME, SqliteLocalTaskJournal } from '../daemon/journal/sqlite-journal.js';
-import { loadSqliteModule } from '../util/sqlite-support.js';
+import { loadSqliteModule, sqliteFileProbe } from '../util/sqlite-support.js';
 import { DURABLE_REPLICA_DIRNAME, durableReplicaFiles, isReplicaWriterLock } from '../adapters/pi-durable/replica.js';
-import { openExistingLocalDurableStorage } from '../adapters/pi-durable/storage.js';
+import { closeLocalDurableStorage, openExistingLocalDurableStorage } from '../adapters/pi-durable/storage.js';
 
 export interface InspectDaemonStoresInput {
   /** The daemon's resolved store directory (`DaemonConfig.storeDir` or its default). */
@@ -36,10 +36,9 @@ async function inspectJournal(storeDir: string): Promise<StoreCompatibility> {
 
 async function inspectDurableReplica(file: string): Promise<StoreCompatibility | undefined> {
   return inspectCopy('pi-durable', file, async (copy) => {
-    const storage = await openExistingLocalDurableStorage(copy);
-    const { BACKGROUND_CONTEXT } = await import('@earendil-works/chord/context');
-    await storage.close(BACKGROUND_CONTEXT);
-  }, () => undefined, isReplicaWriterLock);
+    const storage = await openExistingLocalDurableStorage(copy, sqliteFileProbe);
+    await closeLocalDurableStorage(storage);
+  }, () => undefined, (copy) => isReplicaWriterLock(copy, sqliteFileProbe));
 }
 
 type Refusal = Pick<StoreCompatibility, 'verdict' | 'code' | 'reason'>;

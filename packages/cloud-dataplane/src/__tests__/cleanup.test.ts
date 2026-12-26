@@ -12,7 +12,7 @@ import {
   type TenantId,
 } from '@byok-sdk/core';
 import type { BlobObservation } from '@byok-sdk/cloud';
-import { createEnvelope, decodeEnvelope, encodeEnvelope } from '@byok-sdk/protocol';
+import { createEnvelope, decodeEnvelope, encodeEnvelope, EnvelopeSchema, isServerToDaemonType } from '@byok-sdk/protocol';
 import type { PoolClient } from 'pg';
 import type { ByokPool } from '../pool';
 import { PostgresCloudCleanup } from '../cleanup';
@@ -40,6 +40,14 @@ const TENANT = tenantId('tenant-cleanup');
 const HASH_A = contentHash(`sha256:${'a'.repeat(64)}`);
 const HASH_B = contentHash(`sha256:${'b'.repeat(64)}`);
 const HASH_C = contentHash(`sha256:${'c'.repeat(64)}`);
+
+const rebindEnvelopeSeq = (body: string, seq: number): string => {
+  const envelope = decodeEnvelope(body);
+  if (!isServerToDaemonType(envelope.type)) {
+    throw new Error(`Envelope type ${envelope.type} is not server-to-daemon.`);
+  }
+  return encodeEnvelope(EnvelopeSchema.parse({ ...envelope, seq }));
+};
 
 function opaqueBody(body: string, bodyHash: ContentHash) {
   return () => ({
@@ -256,7 +264,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
       await migrate(scope.pool, DEPLOY_SQL);
       const quota = new PostgresQuotaStore(scope.pool, clock);
       const mailbox = new PostgresMailboxStore(scope.pool, clock);
-      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage });
+      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage, rebindEnvelopeSeq });
       await seedEntitlement(quota, 2_000n, 2_000n);
 
       const first = await mailbox.append(TENANT, {
@@ -402,7 +410,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
       await migrate(scope.pool, DEPLOY_SQL);
       const quota = new PostgresQuotaStore(scope.pool, clock);
       const mailbox = new PostgresMailboxStore(scope.pool, clock);
-      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: new FakeObjectMaintenance() });
+      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: new FakeObjectMaintenance(), rebindEnvelopeSeq });
       await seedEntitlement(quota, 20_000n, 20_000n);
       for (let n = 1; n <= 2; n++) {
         await mailbox.append(TENANT, { deviceId: 'device-discard', messageId: `discard-${n}`, admission: 'limited', materialize: replayableOffer(60 + n) });
@@ -438,7 +446,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
       await migrate(scope.pool, DEPLOY_SQL);
       const quota = new PostgresQuotaStore(scope.pool, clock);
       const mailbox = new PostgresMailboxStore(scope.pool, clock);
-      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: new FakeObjectMaintenance() });
+      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: new FakeObjectMaintenance(), rebindEnvelopeSeq });
       await seedEntitlement(quota, 20_000n, 20_000n);
       for (let n = 1; n <= 3; n++) {
         await mailbox.append(TENANT, { deviceId: 'device-reap', messageId: `reap-${n}`, admission: 'limited', materialize: replayableOffer(40 + n) });
@@ -525,6 +533,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
         }),
         clock,
         objectStorage: storage,
+        rebindEnvelopeSeq,
       });
       clock.set('2026-01-01T00:00:02.000Z');
       await mailbox.collectExpired(TENANT, bounds(clock));
@@ -582,7 +591,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
         admission: 'limited',
         materialize: replayableOffer(5),
       });
-      const expirer = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage });
+      const expirer = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage, rebindEnvelopeSeq });
       clock.set('2026-01-01T00:00:02.000Z');
       await mailbox.collectExpired(TENANT, bounds(clock));
 
@@ -596,6 +605,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
         }),
         clock,
         objectStorage: storage,
+        rebindEnvelopeSeq,
       });
       const replay = cleanup.replayDeadLetter(TENANT, {
         deviceId: 'device-append-replay-race',
@@ -703,7 +713,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
       await migrate(scope.pool, DEPLOY_SQL);
       const quota = new PostgresQuotaStore(scope.pool, clock);
       const objects = new PostgresObjectStore(scope.pool, clock, storage);
-      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage });
+      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage, rebindEnvelopeSeq });
       await seedEntitlement(quota, 10n);
       await seedCommittedObject(quota, objects, HASH_A, 5n, 'reservation-a');
       await seedCommittedObject(quota, objects, HASH_B, 5n, 'reservation-b');
@@ -777,7 +787,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
       await migrate(scope.pool, DEPLOY_SQL);
       const quota = new PostgresQuotaStore(scope.pool, clock);
       const objects = new PostgresObjectStore(scope.pool, clock, storage);
-      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage });
+      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage, rebindEnvelopeSeq });
       await seedEntitlement(quota, 100n);
       await seedCommittedObject(quota, objects, HASH_A, 7n, 'reservation-a');
       storage.put(TENANT, HASH_A, 7n);
@@ -820,7 +830,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
       await migrate(scope.pool, DEPLOY_SQL);
       const quota = new PostgresQuotaStore(scope.pool, clock);
       const objects = new PostgresObjectStore(scope.pool, clock, storage);
-      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage });
+      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage, rebindEnvelopeSeq });
       await seedEntitlement(quota, 100n);
       await seedCommittedObject(quota, objects, HASH_A, 7n, 'reservation-a');
       await objects.addReference(TENANT, { hash: HASH_A, refKind: 'truth', refId: 'truth-a' });
@@ -842,7 +852,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
       await migrate(scope.pool, DEPLOY_SQL);
       const quota = new PostgresQuotaStore(scope.pool, clock);
       const mailbox = new PostgresMailboxStore(scope.pool, clock);
-      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage });
+      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage, rebindEnvelopeSeq });
       await seedEntitlement(quota, 2_000n, 2_000n);
 
       // No manual accounting: the rows are the only record of their bytes.
@@ -949,7 +959,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
       await migrate(scope.pool, DEPLOY_SQL);
       const quota = new PostgresQuotaStore(scope.pool, clock);
       const mailbox = new PostgresMailboxStore(scope.pool, clock);
-      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage });
+      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage, rebindEnvelopeSeq });
       await seedEntitlement(quota, 2_000n, 2_000n);
 
       // One key per family the SDK writes. Until #412 classifies which ones
@@ -1009,7 +1019,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
       await migrate(scope.pool, DEPLOY_SQL);
       const quota = new PostgresQuotaStore(scope.pool, clock);
       const mailbox = new PostgresMailboxStore(scope.pool, clock);
-      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage });
+      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: storage, rebindEnvelopeSeq });
       await seedEntitlement(quota, 2_000n, 2_000n);
       const original = await mailbox.append(TENANT, {
         deviceId: 'device-replay-limit',
@@ -1059,7 +1069,7 @@ describe.skipIf(SKIP_DATAPLANE)('Postgres cloud cleanup', () => {
     const clock = new MutableClock('2026-01-01T00:00:00.000Z');
     try {
       await migrate(scope.pool, DEPLOY_SQL);
-      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: new FakeObjectMaintenance() });
+      const cleanup = new PostgresCloudCleanup({ pool: scope.pool, clock, objectStorage: new FakeObjectMaintenance(), rebindEnvelopeSeq });
       for (const seq of [1, 2]) {
         const body = JSON.stringify({ v: 3, id: `v3-dead-letter-${seq}`, ts: clock.now().toISOString(), type: 'task.cancel', task_id: 'task-v3', seq, payload: {} });
         await scope.pool.query(

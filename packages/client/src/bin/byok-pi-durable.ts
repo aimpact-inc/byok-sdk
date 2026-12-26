@@ -2,8 +2,9 @@
 // #700: Node's own undici loads before Pi's npm copy (see `loadNodeUndici` in
 // `sdk-reserved-helper-command.ts`).
 Reflect.get(globalThis, 'Headers');
-import('#byok-pi-runtime-host').then(async host => {
-  const argv = process.argv.slice(2);
-  if (await host.runSdkReservedHelperCommand(argv)) return;
-  await host.runPiDurableHost(argv);
-}).catch(() => { process.stderr.write('byok-pi-durable: launch failed\n'); process.exit(78); });
+(async () => {
+  const a = process.argv.slice(2);
+  if (!a[0]?.startsWith('--config-digest=') && await (await import('../lifecycle/sdk-reserved-helper-command.js')).runSdkReservedHelperCommand(a)) return;
+  const [h, s] = await Promise.all([import('#byok-pi-runtime-host'), import('@byok-sdk/core/sqlite-node')]);
+  await h.runPiDurableHost(a, s.sqliteFileProbe);
+})().catch(() => { process.stderr.write('byok-pi-durable: launch failed\n'); process.exit(78); });

@@ -4,7 +4,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDaemon, type Daemon } from '../daemon/create-daemon';
+import { type Daemon } from '../daemon/create-daemon';
+import { createDaemon } from '../lifecycle/create-daemon';
 import { InsecureServerUrlError } from '../daemon/url';
 
 async function tmpDir(prefix: string): Promise<string> {

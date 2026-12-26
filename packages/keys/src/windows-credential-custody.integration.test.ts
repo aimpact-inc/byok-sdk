@@ -18,7 +18,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { ProviderRegistry, type ProviderConfiguration } from './registry';
 import { readProviderCustodySnapshot } from './pi-provider-launcher-core';
-import { modelProviderSecretName } from './secret-store';
+import { modelProviderSecretName } from './provider-credential-store';
 import { SqliteProviderProfileStore } from './sqlite-profile-store';
 import { runCommand } from './command-runner';
 import { WindowsCredentialManagerSecretStore } from './windows-credential-manager';

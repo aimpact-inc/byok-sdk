@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CodexAdapterOptions } from '../adapters/codex/codex-adapter';
-import { createDaemon, createDaemonWithAdapters, type DaemonConfig } from '../daemon/create-daemon';
+import { createDaemonWithAdapters, type DaemonConfig } from '../daemon/create-daemon';
+import { createDaemon } from '../lifecycle/create-daemon';
 
 /**
  * `DaemonConfig.codexSandbox` of the bundled Codex adapter. The recording subclass captures the options
