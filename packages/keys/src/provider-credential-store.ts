@@ -1,7 +1,30 @@
 import { isCredentialNamespaceId } from './credential-namespace.js';
 import { ByokKeysError } from './errors.js';
+import { ProviderProfileRefSchema, type ProviderProfileRef } from './provider-profile.js';
+import { assertSecretName } from './secret-name.js';
 import type { SecretStore } from './secret-store.js';
 import { sanitizeSecretStoreError } from './secret-store-call.js';
+
+/** Credential-store entry name for one provider profile (`model-<ref>-api-key`). */
+export type ModelProviderSecretName = `model-${string}-api-key`;
+
+/**
+ * Resolve a provider profile ref to the credential-store entry holding its API
+ * key. Validates the ref at the storage-address boundary.
+ */
+export function modelProviderSecretName(
+  profileRef: ProviderProfileRef,
+): ModelProviderSecretName {
+  const parsed = ProviderProfileRefSchema.safeParse(profileRef);
+  if (!parsed.success) {
+    throw new ByokKeysError(
+      'PROVIDER_PROFILE_INVALID',
+      'Provider profile ref must be a lowercase portable identifier',
+      { cause: parsed.error },
+    );
+  }
+  return assertSecretName(`model-${parsed.data}-api-key` as const);
+}
 
 export function bindProviderCredentialStore<TName extends string>(base: SecretStore<TName>, namespaceId: string): SecretStore<TName> {
   if (!isCredentialNamespaceId(namespaceId)) {

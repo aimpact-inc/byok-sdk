@@ -8,15 +8,16 @@ export const homes = {
   kernel: { kernel: ['index.ts'] },
   core: {
     entry: ['index.ts'],
-    kernel: ['approval.ts', 'attempt.ts', 'digest.ts', 'errors.ts', 'principals.ts', 'retention.ts', 'run.ts', 'tenant.ts', 'time.ts'],
+    kernel: ['approval.ts', 'attempt.ts', 'digest.ts', 'errors.ts', 'principals.ts', 'provider-model-id.ts', 'retention.ts', 'run.ts', 'tenant.ts', 'time.ts'],
     wire: [
       'attestation.ts', 'capabilities.ts', 'crypto.ts', 'device-assertion.ts', 'direct-channel/', 'hpke.ts',
       'pairing.ts', 'sealed-payload/', 'sealed-provider-secret.ts', 'total-parse.ts', 'webcrypto.ts', 'wire-scalars.ts',
     ],
     store: [
-      'blob.ts', 'board.ts', 'clock.ts', 'device-assertion-replay.ts', 'local-skill.ts', 'mailbox.ts', 'ports-contract.ts', 'presence.ts', 'quota.ts', 'run-store.ts', 'sqlite-node.ts',
+      'blob.ts', 'board.ts', 'clock.ts', 'device-assertion-replay.ts', 'mailbox.ts', 'ports-contract.ts', 'presence.ts', 'quota.ts', 'run-store.ts', 'sqlite-node.ts',
       'store-compatibility.ts', 'stores.ts', 'truth.ts',
     ],
+    device: ['local-skill.ts'],
     host: ['device-assertion-auth.ts'],
     runtime: ['provider-model.ts'],
     platform: ['system-tool.ts'],
@@ -38,46 +39,52 @@ export const homes = {
   },
   keys: {
     entry: ['index.ts'],
-    runtime: ['pi-api.ts', 'pi-model-config.ts', 'provider-profile-binding.ts', 'provider-profile.ts'],
+    runtime: ['pi-api.ts', 'pi-model-config.ts', 'provider-profile-binding.ts', 'provider-profile-error.ts', 'provider-profile.ts', 'url.ts'],
     platform: [
       'command-runner.ts', 'errors.ts', 'linux-secret-service.ts', 'macos-keychain.ts', 'secret-name.ts', 'secret-scope.ts',
       'secret-store-call.ts', 'secret-store.ts', 'secret-value.ts', 'windows-credential-manager.ts',
     ],
-    worker: ['bin/', 'pi-provider-launcher-core.ts', 'pi-provider-projection.ts'],
+    worker: ['pi-image-models.ts', 'pi-provider-projection.ts'],
+    cli: ['bin/', 'pi-provider-launcher-core.ts'],
     device: [
       'anthropic-client.ts', 'credential-namespace.ts', 'custody.ts', 'headers.ts',
-      'http.ts', 'openai-client.ts', 'profile-store.ts', 'provider-credential-store.ts', 'provider-key-check.ts',
+      'http.ts', 'model-discovery.ts', 'openai-client.ts', 'profile-store.ts', 'provider-credential-store.ts', 'provider-key-check.ts',
       'provider-secret-recovery.ts', 'registry.ts', 'sqlite-profile-store.ts', 'sqlite-support.ts',
-      'store-compatibility.ts', 'url.ts',
+      'store-compatibility.ts',
     ],
     product: [
-      'model-discovery.ts', 'model-route.ts', 'pi-catalog.ts', 'pi-model-catalog.generated.ts', 'pi-model-catalog.ts',
+      'model-route.ts', 'pi-catalog.ts', 'pi-model-catalog.generated.ts', 'pi-model-catalog.ts',
       'pi-runtime-defaults.generated.ts', 'provider-catalog.ts',
     ],
   },
   client: {
-    entry: ['index.ts'],
+    entry: ['index.ts', 'daemon/config-schema/index.ts'],
     kernel: [
       'daemon/task-runner/constants.ts', 'daemon/task-runner/device-machine.ts',
     ],
     runtime: [
       'adapters/pi/memory-lane-contract.ts', 'adapters/sandbox-option.ts',
       'agent-memory/prepared-agent-memory.ts', 'agent-memory/prepared-agent-result.ts', 'agent-memory/prepared-capability.ts',
-      'file-scope-types.ts', 'input-preparation.ts', 'mcp/authority-error.ts', 'mcp/event-identity.ts', 'mcp/observation.ts',
-      'mcp/projection.ts', 'native-interactions.ts', 'runtime-contract/', 'runtime-detection.ts', 'runtime-failure.ts', 'runtime-unavailable.ts',
+      'file-scope-types.ts', 'input-preparation.ts', 'mcp/authority-error.ts', 'mcp/client.ts', 'mcp/event-identity.ts', 'mcp/frame-limit.ts', 'mcp/observation.ts',
+      'mcp/projection.ts', 'mcp/server-pool.ts', 'native-interactions.ts', 'runtime-contract/', 'runtime-detection.ts', 'runtime-failure.ts', 'runtime-unavailable.ts',
       'runtime-version-policy.ts', 'runtime/compare-runtime-semver.d.ts', 'runtime/compare-runtime-semver.js',
       'runtime/runtime-reader-types.ts', 'sdk-reserved-mcp.ts', 'service-environment-unavailable.ts', 'steer-not-delivered.ts',
       'testing/stub-runtime-descriptor.ts', 'tool-authorization.ts', 'types.ts', 'util/compare-code-units.ts', 'util/plain-data.ts',
       'util/rpc-frame.ts',
     ],
+    store: ['util/sqlite-support.ts'],
     platform: [
       'adapters/process-tree.ts', 'adapters/taskkill-pid-set.ts', 'adapters/win32-job-object.ts',
-      'daemon/retention/scratch.ts', 'daemon/win32-credential-api.ts', 'login-shell-environment.ts', 'platform/', 'runtime/owned-line-process.ts',
+      'daemon/retention/scratch.ts', 'daemon/win32-credential-api.ts',
+      'lifecycle/control-chars.ts', 'lifecycle/create-service-lifecycle.ts', 'lifecycle/launchd.ts', 'lifecycle/managed-lifecycle.ts',
+      'lifecycle/platform-command.ts', 'lifecycle/service-environment.ts', 'lifecycle/service-log.ts', 'lifecycle/service-types.ts',
+      'lifecycle/service-unit.ts', 'lifecycle/systemd.ts', 'lifecycle/windows-user.ts', 'lifecycle/winsw.ts',
+      'login-shell-environment.ts', 'platform/', 'runtime/owned-line-process.ts',
       'runtime/owned-terminal-process.ts', 'runtime/pipe-close.ts', 'runtime/process-table.ts', 'sdk-native-assets-pin.ts',
       'sdk-native-assets-runtime.ts', 'testing/device-credentials.ts', 'util/', 'windows-logon-registry.ts',
     ],
     worker: [
-      'adapters/', 'bin/byok-pi-durable.ts', 'bin/byok-pi-prepared.ts', 'bin/byok-pi-rpc.ts', 'bin/pi-durable-host.ts',
+      'adapters/', 'bin/pi-durable-host.ts',
       'bin/pi-extension-factories.d.ts', 'bin/pi-extension-factories.js', 'bin/pi-host-network-defaults.ts', 'bin/pi-memory-lane.ts',
       'bin/pi-prepared-host.ts', 'bin/pi-rpc-host.ts', 'bin/pi-runtime-host.ts', 'bin/pi-session-runtime.ts',
       'bin/pi-subagent-file-scope.ts', 'bin/pi-subagent-gate.ts', 'bin/pi-todo-runtime.d.ts', 'bin/pi-todo-runtime.js',
@@ -97,8 +104,9 @@ export const homes = {
     cli: [
       'adapters/packaging.ts', 'bin/agent-message-mcp-server.ts', 'bin/agent-result-mcp-server.ts', 'bin/byok-agent-memory-describe.ts',
       'bin/byok-agent-memory-mcp.ts', 'bin/byok-agent-message-mcp.ts', 'bin/byok-agent-result-mcp.ts', 'bin/byok-agent.ts',
+      'bin/byok-pi-durable.ts', 'bin/byok-pi-prepared.ts', 'bin/byok-pi-rpc.ts',
       'bin/commands/', 'bin/config.ts', 'bin/official-release.ts',
-      'bin/sdk-reserved-helper-runners.ts', 'bin/version.ts', 'diagnostics/', 'lifecycle/', 'sdk-hosting.ts', 'service-payload-manifest.ts',
+      'bin/sdk-reserved-helper-runners.ts', 'bin/version.ts', 'daemon/config-schema/check.ts', 'diagnostics/', 'lifecycle/', 'sdk-hosting.ts', 'service-payload-manifest.ts',
     ],
   },
   cloud: {
@@ -120,9 +128,9 @@ export const homes = {
     store: [''],
   },
   server: {
-    kernel: ['execution-core/canonical.ts', 'execution-core/model.ts', 'execution-core/run-decide.ts', 'execution-core/transitions.ts'],
+    kernel: ['execution-core/canonical.ts', 'execution-core/run-decide.ts'],
     store: [
-      'embedded-blob-access.ts', 'execution-core/ledger.ts', 'rate-limiter.ts', 'sqlite-support.ts',
+      'embedded-blob-access.ts', 'rate-limiter.ts', 'sqlite-support.ts',
       'store-compatibility.ts', 'stores.ts', 'stores/', 'wakes/store.ts', 'wakes/types.ts',
     ],
     host: [
@@ -132,10 +140,12 @@ export const homes = {
     ],
   },
   'bot-collaboration': {
+    entry: ['index.ts'],
     'bot-collaboration': [''],
+    device: ['persona.ts'],
     cli: ['personal-host-device.ts'],
     product: ['personal-host.ts'],
-    checks: ['submit-result-measurement/'],
+    checks: ['channel-contract.test-support.ts', 'channel-contract.ts', 'l-test-host.test-support.ts', 'submit-result-measurement/', 'testing-host.ts'],
   },
   'market-data': {
     product: [''],

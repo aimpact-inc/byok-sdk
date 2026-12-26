@@ -7,6 +7,7 @@ import { forwardRefs, isMainThread, NEW_THREADS, reactRefs, threadOverview, type
 import { isValidActionDigest, isValidStandingRuleTarget, PROPOSE_RULE_ACTION, type StandingRuleTarget } from './standing-rules.js';
 import type { ContextBotWorkspace } from './context-scope.js';
 import type { MailboxState } from './mailbox.js';
+import { utf8ByteLength } from './utf8.js';
 
 /**
  * The frozen Bot Turn prompts and result schema as pure rules (#739 D1). The functions read only the
@@ -299,7 +300,7 @@ export function systemPrompt(actions?: readonly string[], role: PromptRole = 'co
 }
 export const COORDINATOR_SYSTEM_PROMPT = systemPrompt(undefined, 'coordinator');
 export const EXECUTOR_SYSTEM_PROMPT = systemPrompt(undefined, 'executor');
-const longerPrompt = (a: string, b: string) => Buffer.byteLength(a, 'utf8') >= Buffer.byteLength(b, 'utf8') ? a : b;
+const longerPrompt = (a: string, b: string) => utf8ByteLength(a) >= utf8ByteLength(b) ? a : b;
 /** Byte-longest role prompt, so `minimumInstructionBytes(SYSTEM_PROMPT)` bounds both coordinator and executor roles. */
 export const SYSTEM_PROMPT = [COORDINATOR_SYSTEM_PROMPT, EXECUTOR_SYSTEM_PROMPT].reduce(longerPrompt);
 /** Byte-longest Bot Turn prompt across both roles, so `minimumInstructionBytes(SYSTEM_PROMPT_MAX)` bounds every Turn. */

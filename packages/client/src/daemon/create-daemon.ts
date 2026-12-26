@@ -33,12 +33,12 @@ import {
   type LocalAgentReleaseIdentity,
 } from '../release-identity.js';
 import {
-  assertCodexSandboxSetting,
-  assertRuntimeEnvironmentPolicies,
   type CodexSandboxSetting,
   type DaemonRuntimesConfig,
   type PiByokLauncherConfig,
 } from '../runtime-contract/runtime-config.js';
+import type { DurableReplicaRetentionOps } from '../runtime-contract/durable-replica.js';
+import type { InputPreparationCompiler } from '../runtime-contract/prepared-input.js';
 import type { RuntimeEnvironmentPolicy } from '../runtime-contract/environment.js';
 import { ApprovalRegistry, type LocalToolApprovalPolicy } from './approvals.js';
 import { AuthManager } from './auth-manager.js';
@@ -72,7 +72,6 @@ import { type AgentEgressStatus } from './agent-egress-policy.js';
 import type { AgentReliableEgressRecord } from './agent-egress-spool.js';
 import { exportAgentMemoryHome, type AgentMemoryExportOptions } from './agent-memory-export.js';
 import { type SdkHelperHostConfig } from '../platform/sdk-reserved-helper-host.js';
-import { buildRuntimeAdapters } from '../adapters/runtime-adapters.js';
 import {
   type AgentContentReadRoot,
 } from './agent-content-read.js';
@@ -924,6 +923,10 @@ export interface DaemonOverrides {
    * owns its lifetime.
    */
   journal?: LocalTaskJournal;
+  /** Worker-supplied input-preparation compiler factory (automatically injected by `createDaemon` and `PiAdapter`). */
+  inputPreparationCompiler?: () => InputPreparationCompiler;
+  /** Worker-supplied durable-replica retention lock/reset hooks (automatically injected by `createDaemon`). */
+  durableReplicaRetention?: DurableReplicaRetentionOps;
 }
 
 /**
@@ -1032,9 +1035,11 @@ function buildDaemon(
     reclaimsResidue: () => daemonState.reconciledOwnerLease !== undefined && daemonState.reconciledOwnerLease.lease === daemonState.daemonOwnerLease,
   });
 
+  const durableReplica = overrides.durableReplicaRetention;
   const retentionRegistry = createRetentionRegistry({
     storeDir, scratch: scratchRoot, config: storageConfig, clock: retentionClock,
     journal: () => daemonState.journal, identity: () => daemonState.retentionIdentity, preparation: () => daemonState.inputPreparationService,
+    ...(durableReplica === undefined ? {} : { durableReplica }),
     ...(agentHomeManager === undefined ? {} : { home: agentHomeManager }),
     ...(agentSessionHandoffs === undefined ? {} : { handoffs: agentSessionHandoffs }),
     ...(piByokLauncher === undefined ? {} : { piSessionDir: piByokLauncher.sessionDir }),
@@ -1237,27 +1242,13 @@ function buildDaemon(
 }
 
 /**
- * Public white-label entry point (M0-M3): the "5-line launcher" — a product
- * only needs a `DaemonConfig`, no hand-built adapter list. The bundled
- * adapter set is built from `config.runtimeAllowlist` (see
- * `buildRuntimeAdapters` and that field's own doc comment for the exact
- * unset-vs-set contract); with no `runtimeAllowlist` configured, the default
- * is `DEFAULT_RUNTIME_IDS` (pi, claude, codex and agy), not pi alone: M0/M1
- * hard-wired pi-only unconditionally, which meant any product wanting
- * claude/codex had to drop to `createDaemonWithAdapters` and hand-build
- * adapters just to get a runtime that was already built into this SDK.
- * `detectRuntimes` only ever advertises what's actually present on the
- * device (protocol §10 gap #4), so constructing an adapter for a runtime the
- * device doesn't have costs one quick failed `--version` probe at `start()`
- * and is otherwise invisible — there's no reason to withhold it by default.
- * Products that DO want to restrict to a subset set `runtimeAllowlist`
- * (also independently enforced at task-pick time — see
- * `TaskRunnerDeps.runtimeAllowlist` / `TaskRunner.pickAdapter`); products
- * needing something this can't build (custom adapter options, an
- * in-house runtime, test stubs) use `createDaemonWithAdapters` directly.
+ * Internal CLI composition seam used by `lifecycle/create-daemon.ts` to wire
+ * SDK-built adapters from `worker` without `device` importing `worker`.
  */
-export function createDaemon(config: DaemonConfig, overrides: DaemonOverrides = {}): Daemon {
-  if (config.codexSandbox !== undefined) assertCodexSandboxSetting(config.codexSandbox, 'DaemonConfig.codexSandbox');
-  assertRuntimeEnvironmentPolicies(config);
-  return buildDaemon(config, (piByokLauncher) => buildRuntimeAdapters(config, piByokLauncher), 'sdk-built', overrides, undefined);
+export function buildSdkDaemon(
+  config: DaemonConfig,
+  buildAdapters: (piByokLauncher: DaemonConfig['piByokLauncher']) => RuntimeAdapter[],
+  overrides: DaemonOverrides = {},
+): Daemon {
+  return buildDaemon(config, buildAdapters, 'sdk-built', overrides, undefined);
 }

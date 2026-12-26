@@ -47,6 +47,7 @@ function assertExecutable(executable: string): void {
 export function resolveSdkReservedHelperBin(
   kind: SdkReservedHelperKind,
   host?: SdkHelperHostConfig,
+  distBinDir?: string,
 ): ResolvedSdkReservedHelperBin {
   if (host !== undefined) {
     if (host.mode !== 'self-executable') throw new Error(`unsupported SDK helper host mode: ${String(host.mode)}`);
@@ -61,16 +62,21 @@ export function resolveSdkReservedHelperBin(
       source: 'self-executable' as const,
     });
   }
-  const entryDir = path.dirname(fileURLToPath(import.meta.url));
-  // Root, adapters and official CLI bundles all project helpers from dist/bin;
-  // source-level test runs load this module under src/platform.
-  const entryKind = path.basename(entryDir);
-  const distDir = entryKind === 'adapters' || entryKind === 'bin' || entryKind === 'platform' ? path.dirname(entryDir) : entryDir;
-  const script = path.join(
-    distDir,
-    'bin',
-    DIST_SCRIPT_BY_KIND[kind],
-  );
+  let binDir: string;
+  if (distBinDir !== undefined) {
+    if (!path.isAbsolute(distBinDir) || /[\u0000\r\n]/u.test(distBinDir)) {
+      throw new Error('distBinDir must be an absolute single-line directory path');
+    }
+    binDir = distBinDir;
+  } else {
+    const entryDir = path.dirname(fileURLToPath(import.meta.url));
+    // Root, adapters and official CLI bundles all project helpers from dist/bin;
+    // source-level test runs load this module under src/platform.
+    const entryKind = path.basename(entryDir);
+    const distDir = entryKind === 'adapters' || entryKind === 'bin' || entryKind === 'platform' ? path.dirname(entryDir) : entryDir;
+    binDir = path.join(distDir, 'bin');
+  }
+  const script = path.join(binDir, DIST_SCRIPT_BY_KIND[kind]);
   return Object.freeze({
     command: process.execPath,
     args: Object.freeze([script]),

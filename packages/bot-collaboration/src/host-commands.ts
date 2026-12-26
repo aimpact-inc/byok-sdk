@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { PROVIDER_ENUM_MAX, type AgentRef, type UpdateRoutineAction } from '@byok-sdk/protocol';
 import {
   canonical,
@@ -125,7 +124,7 @@ export async function openHostThread(
 export async function closeHostThread(
   ctx: HostCommandContext, command: Extract<Command, { kind: 'close_thread' | 'review_thread' }>,
 ): Promise<boolean> {
-  const result = ctx.commitOwner(randomUUID(), command, s => ({
+  const result = ctx.commitOwner(globalThis.crypto.randomUUID(), command, s => ({
     submitted: turnId => { const intent = intentFor(s, turnId); return !!intent && !(intent.phase === 'queued' && intent.attempts === 0); },
     routineOpen: id => botRoutines(Object.values(s.routines)).some(r => r.lifecycle !== 'completed' && routineThreadId(r.owner, r.id) === id),
   }));
@@ -220,7 +219,7 @@ export async function setHostRoutineLifecycle(
 
 export async function endHostRoutine(ctx: HostCommandContext, id: string): Promise<void> {
   try {
-    ctx.commitOwner(randomUUID(), { kind: 'end_routine', botId: ctx.options.botId, routineId: id }, s => ({
+    ctx.commitOwner(globalThis.crypto.randomUUID(), { kind: 'end_routine', botId: ctx.options.botId, routineId: id }, s => ({
       routines: { end: routineId => setLifecycle(s, endable(Object.values(s.routines), routineId).definition.id, 'completed', ctx.now(), routineCalendar) },
     }));
   } finally { await ctx.process(); }

@@ -11,7 +11,7 @@ import { loadConfig } from '../bin/config';
 import { runConfigCheckCommand } from '../bin/commands/config-check';
 import { OFFICIAL_LOCAL_AGENT_RELEASE } from '../bin/official-release';
 import { checkDaemonConfig } from '../daemon/config-schema/check';
-import { createDaemon } from '../daemon/create-daemon';
+import { createDaemon } from '../lifecycle/create-daemon';
 
 /**
  * #1094 acceptance: a Acme-shaped `byok-agent` config file sets the

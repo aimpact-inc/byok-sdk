@@ -1,10 +1,10 @@
-import { readSqliteFileUnchanged } from '@byok-sdk/core/sqlite-node';
-import { loadSqliteModule, openSqliteCopyReadOnly } from '../../util/sqlite-support.js';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { ensureSecureDir } from '../../util/secure-dir.js';
+import type { DurableReplicaRetentionOps, SqliteFileProbe } from '../../runtime-contract/durable-replica.js';
 export { DURABLE_REPLICA_DIRNAME } from '../../runtime-contract/durable-replica.js';
+export type { DurableReplicaRetentionOps, SqliteFileProbe } from '../../runtime-contract/durable-replica.js';
 
 const REPLICA_FILE_PREFIX = 'durable-';
 const REPLICA_FILE_SUFFIX = '.sqlite';
@@ -24,8 +24,12 @@ export function durableReplicaFiles(names: readonly string[]): string[] {
 }
 
 /** Inspect an existing private copy and close its read-only handle even on refusal. */
-export function inspectReplicaDatabase<T>(file: string, inspect: (db: import('node:sqlite').DatabaseSync) => T): T {
-  const db = openSqliteCopyReadOnly(file);
+export function inspectReplicaDatabase<T>(
+  file: string,
+  inspect: (db: import('node:sqlite').DatabaseSync) => T,
+  probe: SqliteFileProbe,
+): T {
+  const db = probe.openCopyReadOnly(file);
   try { return inspect(db); } finally { db.close(); }
 }
 
@@ -44,8 +48,12 @@ function lockSchema(db: import('node:sqlite').DatabaseSync): 'empty' | 'lock' | 
  * a transaction that is rolled back, so nothing is written before the caller
  * decides. Opening still replays the WAL; that is the accepted residual.
  */
-export function readInRolledBackTransaction<T>(file: string, read: (db: import('node:sqlite').DatabaseSync) => T): T {
-  const { DatabaseSync } = loadSqliteModule();
+export function readInRolledBackTransaction<T>(
+  file: string,
+  read: (db: import('node:sqlite').DatabaseSync) => T,
+  probe: SqliteFileProbe,
+): T {
+  const { DatabaseSync } = probe.loadSqliteModule();
   const db = new DatabaseSync(file, { timeout: 0 });
   try {
     db.exec('BEGIN IMMEDIATE');
@@ -54,12 +62,12 @@ export function readInRolledBackTransaction<T>(file: string, read: (db: import('
 }
 
 /** Inspect a private copy; database errors must reach the compatibility refusal. */
-export function isReplicaWriterLock(file: string): boolean {
+export function isReplicaWriterLock(file: string, probe: SqliteFileProbe): boolean {
   return inspectReplicaDatabase(file, (db) => {
     if (lockSchema(db) !== 'lock') return false;
     const rows = db.prepare('SELECT slot, lease_id FROM owner').all();
     return rows.length === 1 && rows[0]?.slot === 1 && typeof rows[0].lease_id === 'string' && rows[0].lease_id.length > 0;
-  });
+  }, probe);
 }
 
 export interface DurableReplicaBinding {
@@ -102,7 +110,7 @@ export async function admitReplica(root: string, binding: DurableReplicaBinding)
 }
 
 /** SQLite locking_mode=EXCLUSIVE retains the OS lock until close, including after commit. */
-export async function acquireReplicaLock(file: string, leaseId: string): Promise<{ release(): void }> {
+export async function acquireReplicaLock(file: string, leaseId: string, probe: SqliteFileProbe): Promise<{ release(): void }> {
   const lockPath = replicaLockPath(file);
   try {
     const stat = await fs.lstat(lockPath);
@@ -111,8 +119,8 @@ export async function acquireReplicaLock(file: string, leaseId: string): Promise
   // Lock names overlap valid task names, so the lock path can hold another
   // task's replica: it is never written unless it is a lock or empty.
   const OTHER = 'durable replica lock path holds another database';
-  if (readSqliteFileUnchanged(lockPath, lockSchema) === 'other') throw new Error(OTHER);
-  const { DatabaseSync } = loadSqliteModule();
+  if (probe.readFileUnchanged(lockPath, lockSchema) === 'other') throw new Error(OTHER);
+  const { DatabaseSync } = probe.loadSqliteModule();
   const db = new DatabaseSync(lockPath);
   let schema: 'empty' | 'lock' | 'other';
   try {
@@ -141,4 +149,12 @@ export async function resetReplica(file: string): Promise<void> {
       await fs.unlink(candidate);
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   }
+}
+
+/** Bind a store-supplied SQLite safety probe into retention lock/reset hooks for `device`. */
+export function createDurableReplicaRetention(probe: SqliteFileProbe): DurableReplicaRetentionOps {
+  return Object.freeze({
+    acquireReplicaLock: (file: string, leaseId: string) => acquireReplicaLock(file, leaseId, probe),
+    resetReplica,
+  });
 }

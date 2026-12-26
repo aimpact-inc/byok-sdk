@@ -25,7 +25,27 @@ import {
   type McpStdioServerSpec,
 } from '../runtime-contract/mcp-types.js';
 import { MCP_MAX_FRAME_BYTES, MCP_MAX_READ_BYTES, oversizeToolResult } from './frame-limit.js';
-import { assertNoNulSpawnInput, spawnStartError } from '@byok-sdk/core/system-tool';
+
+function assertNoNulSpawnInput(
+  command: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>> | undefined,
+  cwd?: string,
+): void {
+  if (cwd?.includes('\0')) throw new Error('spawn cwd contains a NUL byte');
+  if (command.includes('\0')) throw new Error('spawn command contains a NUL byte');
+  args.forEach((arg, index) => { if (arg.includes('\0')) throw new Error(`spawn argument ${index} contains a NUL byte`); });
+  for (const name in env) {
+    if (name.includes('\0')) throw new Error('spawn env variable name contains a NUL byte');
+    if (env[name]?.includes('\0')) throw new Error(`spawn env variable ${name} contains a NUL byte`);
+  }
+}
+
+function spawnStartError(error: unknown): Error & { code?: string } {
+  const value = (error as { code?: unknown } | null | undefined)?.code;
+  const code = typeof value === 'string' ? value : undefined;
+  return Object.assign(new Error(`spawn failed: ${code ?? 'unknown'}`), { code });
+}
 
 export { McpAuthorityError };
 export {

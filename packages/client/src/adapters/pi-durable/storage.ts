@@ -1,6 +1,6 @@
 import type { Storage } from '@earendil-works/pi-durable';
-import { readSqliteFileUnchanged, SQLITE_USER_OBJECT } from '@byok-sdk/core/sqlite-node';
 import { existsSync } from 'node:fs';
+import type { SqliteFileProbe } from '../../runtime-contract/durable-replica.js';
 import { inspectReplicaDatabase, readInRolledBackTransaction } from './replica.js';
 
 /** Construction only: backends return pi's native Storage without translating its methods. */
@@ -22,13 +22,13 @@ export class DurableReplicaFormatError extends Error {
  * replica that crashed before its first checkpoint), on a writable connection
  * in a rolled-back transaction that is closed before pi-durable opens the file.
  */
-export const openLocalDurableStorage: DurableStorageFactory<string> = async file => {
+export async function openLocalDurableStorage(file: string, probe: SqliteFileProbe): Promise<Storage> {
   const [{ openNodeSqliteStorage }, { CURRENT_SQLITE_SCHEMA_VERSION }] = await Promise.all([
     import('@earendil-works/pi-durable/storage/sqlite/node'),
     import('@earendil-works/pi-durable/storage/sqlite'),
   ]);
   const assertCurrent = (db: import('node:sqlite').DatabaseSync): 'empty' | 'current' => {
-    if (db.prepare(`SELECT 1 FROM sqlite_schema WHERE ${SQLITE_USER_OBJECT}`).get() === undefined) return 'empty';
+    if (db.prepare(`SELECT 1 FROM sqlite_schema WHERE ${probe.userObjectFilter}`).get() === undefined) return 'empty';
     const table = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'durable_schema'").get();
     const row = table === undefined ? undefined : db.prepare('SELECT version FROM durable_schema WHERE singleton = 1').get() as { version: unknown } | undefined;
     if (row?.version !== CURRENT_SQLITE_SCHEMA_VERSION) {
@@ -36,16 +36,22 @@ export const openLocalDurableStorage: DurableStorageFactory<string> = async file
     }
     return 'current';
   };
-  if (readSqliteFileUnchanged(file, assertCurrent) === 'empty' && existsSync(`${file}-wal`)) readInRolledBackTransaction(file, assertCurrent);
+  if (probe.readFileUnchanged(file, assertCurrent) === 'empty' && existsSync(`${file}-wal`)) readInRolledBackTransaction(file, assertCurrent, probe);
   return openNodeSqliteStorage(file);
-};
+}
 
 /** Compatibility inspection must not initialize a candidate that was never a replica. */
-export const openExistingLocalDurableStorage: DurableStorageFactory<string> = async file => {
+export async function openExistingLocalDurableStorage(file: string, probe: SqliteFileProbe): Promise<Storage> {
   inspectReplicaDatabase(file, (db) => {
     if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'durable_schema'").get() === undefined) {
       throw new Error('Existing durable replica has no durable_schema table');
     }
-  });
-  return openLocalDurableStorage(file);
-};
+  }, probe);
+  return openLocalDurableStorage(file, probe);
+}
+
+/** Close a pi-durable Storage handle inside worker so `cli` never names `@earendil-works/chord`. */
+export async function closeLocalDurableStorage(storage: Storage): Promise<void> {
+  const { BACKGROUND_CONTEXT } = await import('@earendil-works/chord/context');
+  await storage.close(BACKGROUND_CONTEXT);
+}

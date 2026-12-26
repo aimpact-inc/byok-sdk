@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { ByokKeysError } from './errors.js';
+import { ProviderProfileError } from './provider-profile-error.js';
 import {
   parseModelProviderProfile,
   type ModelProviderProfile,
@@ -29,7 +29,7 @@ export function exactProviderProfileBinding(
   const profile = parseModelProviderProfile(profileInput);
   const revision = Date.parse(profile.updated_at);
   if (!Number.isSafeInteger(revision) || revision < 0) {
-    throw new ByokKeysError(
+    throw new ProviderProfileError(
       'PROVIDER_PROFILE_INVALID',
       'Provider updated_at cannot be represented as a canonical revision',
     );

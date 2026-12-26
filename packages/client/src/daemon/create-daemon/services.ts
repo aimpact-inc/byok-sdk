@@ -1,4 +1,3 @@
-import { createPiInputPreparationCompiler, resolvePinnedPiRuntimeIdentity } from '../../adapters/pi/input-preparation.js';
 import { createInputPreparationService, type InputPreparationService, InputPreparationRequestError } from '../input-preparation-service.js';
 import type { InputPreparationResult } from '../control-protocol.js';
 import { ControlError } from '../control-protocol.js';
@@ -17,10 +16,17 @@ import type { DaemonScope } from './scope.js';
 /** The daemon's lazily initialized local services: input preparation, the owned hosted journal and the Agent memory backend (#926). */
 
 export function initializeInputPreparation(daemonScope: DaemonScope): Promise<void> {
-  const { daemonState, config, inputPreparationLimits, storeDir, preparedToolSurface } = daemonScope;
+  const { daemonState, config, inputPreparationLimits, storeDir, preparedToolSurface, overrides } = daemonScope;
   return daemonState.inputPreparationInitialization ??= (async () => {
     if (config.inputPreparation === undefined || inputPreparationLimits === undefined) return;
-    const compiler = createPiInputPreparationCompiler(resolvePinnedPiRuntimeIdentity());
+    const compilerFactory = overrides.inputPreparationCompiler;
+    if (compilerFactory === undefined) {
+      throw new ControlError(
+        'runtime_identity_unavailable',
+        'input preparation requires createDaemon or DaemonOverrides.inputPreparationCompiler',
+      );
+    }
+    const compiler = compilerFactory();
     daemonState.inputPreparationService = createInputPreparationService({
       storeDir, limits: inputPreparationLimits,
       authorityResolver: config.inputPreparation.authorityResolver,

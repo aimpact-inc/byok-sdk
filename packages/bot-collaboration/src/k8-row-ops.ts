@@ -10,6 +10,7 @@ import {
 } from '@byok-sdk/server/execution-core';
 import type { RowKey, Versioned } from '@byok-sdk/core';
 import { botRoutines } from './routines.js';
+import { utf8ByteLength } from './rules/utf8.js';
 import {
   stateOf,
   type Budget,
@@ -483,7 +484,7 @@ function commitK8Slice(tx: HostRowTransaction, slice: K8Slice): void {
   }
 
   const nextFrame = JSON.stringify(rootCopy);
-  if (Buffer.byteLength(nextFrame, 'utf8') > FRAME_MAX_BYTES) {
+  if (utf8ByteLength(nextFrame) > FRAME_MAX_BYTES) {
     throw new Error('K8 collaboration frame is too large: a state field has no row layout');
   }
   if (nextFrame !== slice.frameBody) {

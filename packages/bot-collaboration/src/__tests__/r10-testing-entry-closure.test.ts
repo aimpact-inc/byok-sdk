@@ -238,7 +238,7 @@ describe('@byok-sdk/bot-collaboration/testing and ./testing/host entry closures'
     expect(vectors.workerdConditionBoundaries).toEqual([]);
     expect(Object.keys(vectors.workerdBuiltins).filter(name => WORKERD_BLOCKERS.includes(name))).toEqual([]);
     expect(Object.keys(vectors.byPackage)).toEqual(['@byok-sdk/bot-collaboration', '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/server']);
-    expect(Object.keys(host.byPackage)).toEqual(['@byok-sdk/bot-collaboration', '@byok-sdk/client', '@byok-sdk/cloud', '@byok-sdk/core', '@byok-sdk/protocol', '@byok-sdk/server']);
+    expect(Object.keys(host.byPackage)).toEqual(['@byok-sdk/bot-collaboration', '@byok-sdk/client', '@byok-sdk/cloud', '@byok-sdk/core', '@byok-sdk/kernel', '@byok-sdk/protocol', '@byok-sdk/server']);
     expect(host.thirdParty).toContain('@hono/node-server');
     expect(host.nodeBuiltins.workspace.map(strip)).toContain('child_process');
     expect(host.workerdConditionBoundaries).toEqual(['@byok-sdk/core/system-tool', 'pkce-challenge']);

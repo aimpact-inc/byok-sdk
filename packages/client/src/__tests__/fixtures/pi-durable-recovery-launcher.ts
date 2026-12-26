@@ -5,7 +5,8 @@ import { parsePiProviderLauncherOptions, startPiProvider } from '../../../../key
 import { parseModelProviderProfile } from '../../../../keys/src/provider-profile';
 import { assertExactProviderProfileBinding } from '../../../../keys/src/provider-profile-binding';
 import { InMemoryProviderProfileStore } from '../../../../keys/src/profile-store';
-import { InMemorySecretStore, modelProviderSecretName } from '../../../../keys/src/secret-store';
+import { InMemorySecretStore } from '../../../../keys/src/secret-store';
+import { modelProviderSecretName } from '../../../../keys/src/provider-credential-store';
 // Deliberately only in launcher memory; not daemon config/env/argv or on-disk execution state.
 const SENTINEL = 'BYOK_KNIFE3_PROVIDER_SECRET_SENTINEL';
 const options = parsePiProviderLauncherOptions(process.argv.slice(2));

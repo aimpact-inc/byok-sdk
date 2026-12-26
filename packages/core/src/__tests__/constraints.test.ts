@@ -131,7 +131,7 @@ describe('dependency isolation', () => {
     // structuredClone, and the keys root and two other core entries need Node.
     expect(portable).toEqual([
       '@byok-sdk/core', '@byok-sdk/core/crypto', '@byok-sdk/core/direct-channel', '@byok-sdk/core/provider-model', '@byok-sdk/core/sealed-payload',
-      '@byok-sdk/keys/model-route', '@byok-sdk/keys/pi-catalog',
+      '@byok-sdk/kernel', '@byok-sdk/keys/model-route', '@byok-sdk/keys/pi-catalog',
       '@byok-sdk/protocol/agent-memory', '@byok-sdk/protocol/constants', '@byok-sdk/protocol/extension-preview', '@byok-sdk/protocol/report-layout',
       '@byok-sdk/watch-worker/contract',
     ]);
@@ -179,6 +179,7 @@ describe('public API surface', () => {
     './local-skill.js',
     './stores.js',
     './ports-contract.js',
+    './provider-model-id.js',
     './sealed-provider-secret.js',
     './retention.js',
     './store-compatibility.js',
@@ -460,6 +461,7 @@ describe('public API surface', () => {
       'isHeadApprovalClosed',
       'isLegalBoardTransition',
       'isLegalObjectTransition',
+      'isProviderProfileModelId',
       'isSkillPackPathSafe',
       'isTenantId',
       'nonceSigningBytes',

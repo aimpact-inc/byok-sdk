@@ -1,5 +1,4 @@
 import {
-  mergeModelProfile,
   mergeModelProfileBase,
   PROVIDER_ENUM_MAX,
   type AgentRef,
@@ -215,8 +214,7 @@ function profileFor(state: CollaborationState, botId: string | undefined, key: s
   const config = state.providers?.configuration;
   const local = botId === undefined ? undefined : own(config?.bots, botId);
   const overlay: ModelProfileOverlay = { ...own(config?.overlays, key), ...own(local?.overlays, key) };
-  if (template.modelProfile !== undefined) return mergeModelProfileBase(template.modelProfile, template.logicalModelId, overlay);
-  return mergeModelProfile(template.logicalModelId, overlay);
+  return mergeModelProfileBase(template.modelProfile, template.logicalModelId, overlay);
 }
 
 /** The runtime-named device-default template already used by main can also serve its native non-subscription login. */

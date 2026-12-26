@@ -10,6 +10,7 @@ import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions';
 import { DURABLE_HARNESS_IDENTITY, DURABLE_HARNESS_SETTINGS, DurableRunInterrupted, openDurableEngine } from '../adapters/pi-durable/engine';
 import { admitReplica } from '../adapters/pi-durable/replica';
 import { projectDurableEvent } from '../adapters/pi-durable/events';
+import { sqliteFileProbe } from '../util/sqlite-support';
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
 async function fixture() {
@@ -26,7 +27,7 @@ async function fixture() {
     queueMicrotask(() => { out.push({ type: 'done', reason: 'stop', message }); out.end(message); }); return out;
   };
   const models = createModels(); models.setProvider(createProvider({ id: 'probe', auth: { apiKey: { name: 'synthetic', resolve: async () => ({ auth: { apiKey: 'synthetic' } }) } }, models: [model], api: { stream, streamSimple: stream } }));
-  return { file, replicaRoot, binding, models, model: { provider: 'probe', modelId: 'test' }, instruction: 'Reply', ambient: process.env, calls: () => calls };
+  return { file, replicaRoot, binding, sqliteProbe: sqliteFileProbe, models, model: { provider: 'probe', modelId: 'test' }, instruction: 'Reply', ambient: process.env, calls: () => calls };
 }
 describe('real Pi 1.0 durable engine', () => {
   it('reports completion once and projects final ordinary usage exactly once', async () => {

@@ -17,7 +17,6 @@ import {
   type MailboxStreamCloseCause,
   type TenantId,
 } from '@byok-sdk/core';
-import { decodeEnvelope, encodeEnvelope, EnvelopeSchema, isServerToDaemonType } from '@byok-sdk/protocol';
 import type { Pool, PoolClient } from 'pg';
 import type { ByokPool } from './pool.js';
 import { assertByokPool } from './pool-brand.js';
@@ -75,6 +74,12 @@ export interface PostgresCloudCleanupOptions {
   readonly clock: Clock;
   readonly objectStorage: R2ObjectMaintenance;
   readonly batchSize?: number;
+  /**
+   * Wire-layer envelope seq rebinder injected by the host for dead-letter
+   * replay. Validates the stored envelope is server-to-daemon, rebinds `seq`,
+   * and returns the canonical re-encoded JSON body.
+   */
+  readonly rebindEnvelopeSeq?: (body: string, seq: number) => string;
 }
 
 interface ManifestMaintenanceRow {
@@ -104,6 +109,7 @@ export class PostgresCloudCleanup {
   readonly #clock: Clock;
   readonly #objectStorage: R2ObjectMaintenance;
   readonly #batchSize: number;
+  readonly #rebindEnvelopeSeq: ((body: string, seq: number) => string) | undefined;
 
   constructor(options: PostgresCloudCleanupOptions) {
     assertByokPool(options.pool, 'PostgresCloudCleanup');
@@ -111,6 +117,7 @@ export class PostgresCloudCleanup {
     this.#clock = options.clock;
     this.#objectStorage = options.objectStorage;
     this.#batchSize = assertBatchSize(options.batchSize ?? DEFAULT_BATCH_SIZE);
+    this.#rebindEnvelopeSeq = options.rebindEnvelopeSeq;
   }
 
   /** Reconcile manifest/R2 observations as an explicit operator action. */
@@ -175,6 +182,13 @@ export class PostgresCloudCleanup {
   ): Promise<MailboxMessage> {
     assertDeadLetterRef(input);
     assertIdentifier(input.replayMessageId, 'replayMessageId');
+    const rebindEnvelopeSeq = this.#rebindEnvelopeSeq;
+    if (rebindEnvelopeSeq === undefined) {
+      throw new CloudCleanupError(
+        'cleanup_invalid_input',
+        'PostgresCloudCleanup requires rebindEnvelopeSeq to replay dead letters.',
+      );
+    }
     const client = await this.#pool.connect();
     let result: MailboxMessage | undefined;
     let rejection: Error | undefined;
@@ -215,11 +229,11 @@ export class PostgresCloudCleanup {
               messageId: input.replayMessageId,
               admission: 'limited',
               now: this.#now(),
-              materialize: (seq) => materializeReplayBody(original, seq),
+              materialize: (seq) => materializeReplayBody(original, seq, rebindEnvelopeSeq),
               replaySourceSeq: original.seq,
             })
           ).row;
-        if (!replayMatches(bound, original)) {
+        if (!replayMatches(bound, original, rebindEnvelopeSeq)) {
           rejection = new CloudCleanupError(
             'cleanup_invalid_input',
             `Replay id ${input.replayMessageId} already binds a different replay delivery.`,
@@ -507,14 +521,13 @@ interface ReplayBody {
   readonly byteSize: bigint;
 }
 
-function materializeReplayBody(original: OutboxRow, seq: number): ReplayBody {
+function materializeReplayBody(
+  original: OutboxRow,
+  seq: number,
+  rebindEnvelopeSeq: (body: string, seq: number) => string,
+): ReplayBody {
   try {
-    const envelope = decodeEnvelope(original.body);
-    if (!isServerToDaemonType(envelope.type)) {
-      throw new Error(`Envelope type ${envelope.type} is not server-to-daemon.`);
-    }
-    const rebound = EnvelopeSchema.parse({ ...envelope, seq });
-    const body = encodeEnvelope(rebound);
+    const body = rebindEnvelopeSeq(original.body, seq);
     const bytes = new TextEncoder().encode(body);
     return {
       body,
@@ -530,9 +543,13 @@ function materializeReplayBody(original: OutboxRow, seq: number): ReplayBody {
   }
 }
 
-function replayMatches(row: OutboxRow, original: OutboxRow): boolean {
+function replayMatches(
+  row: OutboxRow,
+  original: OutboxRow,
+  rebindEnvelopeSeq: (body: string, seq: number) => string,
+): boolean {
   if (row.replay_source_seq !== original.seq) return false;
-  const expected = materializeReplayBody(original, Number(row.seq));
+  const expected = materializeReplayBody(original, Number(row.seq), rebindEnvelopeSeq);
   return (
     row.body === expected.body &&
     row.body_hash === expected.bodyHash &&

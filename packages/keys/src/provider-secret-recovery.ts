@@ -6,8 +6,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { readSqliteFileUnchanged } from '@byok-sdk/core/sqlite-node';
 import { readCredentialNamespaceId } from './credential-namespace.js';
 import { ByokKeysError } from './errors.js';
-import { bindProviderCredentialStore } from './provider-credential-store.js';
-import type { ModelProviderSecretName, SecretStore } from './secret-store.js';
+import { bindProviderCredentialStore, type ModelProviderSecretName } from './provider-credential-store.js';
+import type { SecretStore } from './secret-store.js';
 import { secretStoreCall } from './secret-store-call.js';
 
 // Frozen signature of the first namespaced layout. Normal store opens use

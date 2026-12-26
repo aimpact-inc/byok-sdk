@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ByokKeysError } from './errors';
+import { ProviderProfileError } from './provider-profile-error';
 import {
   isLoopbackHost,
   isLoopbackProviderUrl,
@@ -15,8 +15,8 @@ const expectUrlRejected = (value: string) => {
   } catch (error) {
     thrown = error;
   }
-  expect(thrown).toBeInstanceOf(ByokKeysError);
-  expect((thrown as ByokKeysError).code).toBe('PROVIDER_URL_INVALID');
+  expect(thrown).toBeInstanceOf(ProviderProfileError);
+  expect((thrown as ProviderProfileError).code).toBe('PROVIDER_URL_INVALID');
 };
 
 describe('normalizeProviderUrl', () => {

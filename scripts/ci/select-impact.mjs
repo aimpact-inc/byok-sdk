@@ -1015,9 +1015,9 @@ export function selectImpact(paths, context = {}) {
   if ([...dirs].some(dir => dir.startsWith('packages/') || dir === 'examples/basic' || dir === 'examples/hosted-bot-collaboration-worker')) {
     families.add('packed-examples');
   }
-  // #3087: core's isolated NSH suite imports built keys and protocol entries.
+  // #3087: core's isolated NSH suite imports built kernel, keys and protocol entries.
   // This is test coverage only, not a reverse runtime dependency.
-  if (dirs.has('packages/keys') || dirs.has('packages/protocol')) leafDirs.add('packages/core');
+  if (dirs.has('packages/kernel') || dirs.has('packages/keys') || dirs.has('packages/protocol')) leafDirs.add('packages/core');
   for (const dir of leafDirs) dirs.add(dir);
   // #793 O5: the hosted example also runs in the dataplane job, the only job with a real Postgres.
   // #794 D3: so does its Worker composition, which needs that Postgres and wrangler.

@@ -7,8 +7,8 @@ import {
   DEFAULT_SECRET_SERVICE_PREFIX,
   InMemorySecretStore,
   decodeStrictBase64Utf8,
-  modelProviderSecretName,
 } from './secret-store';
+import { modelProviderSecretName } from './provider-credential-store';
 
 const CANARY = 'sk-canary-secret-store-0001';
 const NUL = String.fromCodePoint(0);

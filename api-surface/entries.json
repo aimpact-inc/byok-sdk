@@ -384,7 +384,6 @@
         "@byok-sdk/protocol",
         "@byok-sdk/server/execution-core/canonical",
         "@cfworker/json-schema",
-        "crypto",
         "zod"
       ],
       "lazyImports": [],
@@ -395,9 +394,7 @@
       "unavailableOptional": [],
       "opaqueImports": [],
       "nodeBuiltins": {
-        "workspace": [
-          "crypto"
-        ],
+        "workspace": [],
         "thirdParty": []
       },
       "codegen": [
@@ -2409,7 +2406,6 @@
       ],
       "bareImports": [
         "@byok-sdk/core/provider-model",
-        "@byok-sdk/core/sqlite-node",
         "@byok-sdk/core/system-tool",
         "@earendil-works/chord/context",
         "@earendil-works/pi-ai/api/openai-completions",
@@ -2445,8 +2441,6 @@
         "zod"
       ],
       "lazyImports": [
-        "#byok-npm-child",
-        "#byok-pi-runtime-host",
         "#byok-pi-todo-runtime",
         "@earendil-works/pi-ai",
         "@earendil-works/pi-ai/api/anthropic-messages",
@@ -2627,22 +2621,22 @@
         },
         {
           "file": "packages/client/dist/bin/pi-runtime-host.js",
-          "line": 37,
+          "line": 36,
           "rule": "opaque import()"
         },
         {
           "file": "packages/client/dist/bin/pi-runtime-host.js",
-          "line": 37,
+          "line": 36,
           "rule": "opaque import()"
         },
         {
           "file": "packages/client/dist/bin/pi-runtime-host.js",
-          "line": 37,
+          "line": 36,
           "rule": "opaque import()"
         },
         {
           "file": "packages/client/dist/bin/pi-runtime-host.js",
-          "line": 37,
+          "line": 36,
           "rule": "opaque import()"
         },
         {
@@ -2844,7 +2838,6 @@
         "#byok-core-errors",
         "@byok-sdk/core",
         "@byok-sdk/core/crypto",
-        "@byok-sdk/core/provider-model",
         "@byok-sdk/protocol",
         "@cfworker/json-schema",
         "hono",
@@ -2932,7 +2925,6 @@
         "@byok-sdk/cloud",
         "@byok-sdk/core",
         "@byok-sdk/core/crypto",
-        "@byok-sdk/core/provider-model",
         "@byok-sdk/protocol",
         "@cfworker/json-schema",
         "aws4fetch",
@@ -3093,7 +3085,6 @@
         "@byok-sdk/cloud",
         "@byok-sdk/core",
         "@byok-sdk/core/crypto",
-        "@byok-sdk/core/provider-model",
         "@byok-sdk/protocol",
         "@cfworker/json-schema",
         "aws4fetch",
@@ -4286,7 +4277,6 @@
         "@byok-sdk/cloud",
         "@byok-sdk/core",
         "@byok-sdk/core/crypto",
-        "@byok-sdk/core/provider-model",
         "@byok-sdk/core/sqlite-node",
         "@byok-sdk/kernel",
         "@byok-sdk/protocol",
@@ -4421,11 +4411,11 @@
     "kind": "exports",
     "policy": {
       "purpose": "Worker-safe canonical JSON hash",
-      "budgetBytes": 632,
+      "budgetBytes": 3000,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
-        "workspace": true,
+        "workspace": false,
         "thirdParty": false
       },
       "thirdParty": []
@@ -4438,17 +4428,13 @@
       "types": [
         "packages/server/dist/execution-core/canonical.d.ts"
       ],
-      "bareImports": [
-        "crypto"
-      ],
+      "bareImports": [],
       "lazyImports": [],
       "thirdParty": [],
       "unavailableOptional": [],
       "opaqueImports": [],
       "nodeBuiltins": {
-        "workspace": [
-          "crypto"
-        ],
+        "workspace": [],
         "thirdParty": []
       },
       "codegen": []
@@ -4850,6 +4836,7 @@
       "conditions": [],
       "types": [],
       "bareImports": [
+        "@byok-sdk/core/sqlite-node",
         "node:crypto",
         "node:fs",
         "node:net",
@@ -4891,6 +4878,7 @@
       "conditions": [],
       "types": [],
       "bareImports": [
+        "@byok-sdk/core/sqlite-node",
         "node:crypto",
         "node:fs",
         "node:net",
@@ -4932,6 +4920,7 @@
       "conditions": [],
       "types": [],
       "bareImports": [
+        "@byok-sdk/core/sqlite-node",
         "node:crypto",
         "node:fs",
         "node:net",
@@ -4959,7 +4948,7 @@
     "kind": "bin",
     "policy": {
       "purpose": "Pi durable launcher; host loads lazily",
-      "budgetBytes": 446,
+      "budgetBytes": 590,
       "zod": false,
       "codegen": false,
       "nodeBuiltins": {
@@ -4974,7 +4963,9 @@
       "types": [],
       "bareImports": [],
       "lazyImports": [
-        "#byok-pi-runtime-host"
+        "#byok-pi-runtime-host",
+        "../index.js",
+        "@byok-sdk/core/sqlite-node"
       ],
       "thirdParty": [],
       "unavailableOptional": [],
@@ -5005,7 +4996,8 @@
       "types": [],
       "bareImports": [],
       "lazyImports": [
-        "#byok-pi-runtime-host"
+        "#byok-pi-runtime-host",
+        "../index.js"
       ],
       "thirdParty": [],
       "unavailableOptional": [],
@@ -5103,7 +5095,8 @@
       "types": [],
       "bareImports": [],
       "lazyImports": [
-        "#byok-pi-runtime-host"
+        "#byok-pi-runtime-host",
+        "../index.js"
       ],
       "thirdParty": [],
       "unavailableOptional": [],

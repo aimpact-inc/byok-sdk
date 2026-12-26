@@ -6,6 +6,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { MemoryStorage } from '@earendil-works/pi-durable/storage/memory';
 import { createExpectAssertions, createStorageConformance, type StorageConformanceProvider } from '@earendil-works/pi-durable/testing';
 import { openLocalDurableStorage } from '../adapters/pi-durable/storage';
+import { sqliteFileProbe } from '../util/sqlite-support';
 
 // Exercise the breaking 1.1 scan contract on the actual backends BYOK uses.
 // Other upstream cases are deliberately outside this bounded regression suite.
@@ -16,7 +17,7 @@ const backends: Record<string, StorageConformanceProvider> = {
   },
   'node sqlite': async use => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'byok-pi-order-'));
-    const storage = await openLocalDurableStorage(path.join(root, 'replica.sqlite'));
+    const storage = await openLocalDurableStorage(path.join(root, 'replica.sqlite'), sqliteFileProbe);
     try { await use(storage); } finally { await storage.close(BACKGROUND_CONTEXT); await rm(root, { recursive: true, force: true }); }
   },
 };
@@ -33,7 +34,7 @@ it('reads context with a historical cutoff and preserves read-only state across 
   const rootDir = await mkdtemp(path.join(os.tmpdir(), 'byok-pi-context-'));
   const file = path.join(rootDir, 'replica.sqlite');
   const options = { models: createModels(), registry: createRegistry() };
-  let harness = await Harness.open(await openLocalDurableStorage(file), options, BACKGROUND_CONTEXT);
+  let harness = await Harness.open(await openLocalDurableStorage(file, sqliteFileProbe), options, BACKGROUND_CONTEXT);
   try {
     const root = await harness.root(BACKGROUND_CONTEXT);
     const first = await root.commit(tx => tx.appendEntry(root.id, {
@@ -50,7 +51,7 @@ it('reads context with a historical cutoff and preserves read-only state across 
     expect(await harness.inspect(BACKGROUND_CONTEXT)).toEqual(before);
     expect(before.tasks).toEqual([]);
     await harness.close(BACKGROUND_CONTEXT);
-    harness = await Harness.open(await openLocalDurableStorage(file), options, BACKGROUND_CONTEXT);
+    harness = await Harness.open(await openLocalDurableStorage(file, sqliteFileProbe), options, BACKGROUND_CONTEXT);
     const reopened = await harness.root(BACKGROUND_CONTEXT);
     expect((await reopened.context(BACKGROUND_CONTEXT, { at: first.id })).messages).toEqual(historical.messages);
     expect((await harness.inspect(BACKGROUND_CONTEXT)).tasks).toEqual([]);

@@ -8,7 +8,20 @@
  * the desensitized {@link SaasHostAccountPort} query boundary.
  */
 import type { TenantId } from '@byok-sdk/core';
-import type { TerminalResult } from '../terminal-result.js';
+
+/** Minimal store-layer view of a terminal result persisted in a {@link TenantExecutionReceipt}. */
+export interface StoredTerminalResult {
+  readonly taskId: string;
+  readonly state: 'complete' | 'failed' | 'cancelled';
+  readonly artifactRefs?: readonly { readonly contentHash: string; readonly contentType?: string }[];
+  readonly document?: unknown;
+  readonly summary?: string;
+  readonly finalMessage?: string;
+  readonly reason?: string;
+  readonly terminalCause?: string;
+  readonly retryable?: boolean;
+  readonly recordedAt: string;
+}
 
 /** Host-authenticated caller role for a Topology H capability check or dispatch. */
 export type CapabilityActor = 'person' | 'bot' | 'routine';
@@ -31,7 +44,7 @@ export interface TenantExecutionReceipt {
   readonly accountId?: string;
   readonly accountLabel?: string;
   readonly status: 'offered' | 'complete' | 'failed' | 'cancelled';
-  readonly result?: TerminalResult;
+  readonly result?: StoredTerminalResult;
   readonly recordedAt: string;
 }
 

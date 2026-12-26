@@ -205,6 +205,7 @@ export interface PostgresCloudCleanupOptions {
     readonly clock: Clock;
     readonly objectStorage: R2ObjectMaintenance;
     readonly batchSize?: number;
+    readonly rebindEnvelopeSeq?: (body: string, seq: number) => string;
 }
 export declare class PostgresCloudCleanup {
     #private;
@@ -320,7 +321,7 @@ export { CLOUD_CLEANUP_ERROR_CODES, CloudCleanupError } from './maintenance-erro
 export type { CloudCleanupErrorCode } from './maintenance-errors.js';
 // ==== @byok-sdk/cloud-dataplane dist/stores/agent-message-draft.d.ts ====
 import type { Clock, TenantId } from '@byok-sdk/core';
-import { type AgentMessageDraftStore, type AgentMessageDraftApplyInput, type AgentMessageDraftApplyResult, type AgentMessageDraftRow } from '@byok-sdk/cloud';
+import type { AgentMessageDraftStore, AgentMessageDraftApplyInput, AgentMessageDraftApplyResult, AgentMessageDraftRow } from '@byok-sdk/cloud';
 import type { ByokPool } from '../pool.js';
 export declare class PostgresAgentMessageDraftStore implements AgentMessageDraftStore {
     private readonly pool;

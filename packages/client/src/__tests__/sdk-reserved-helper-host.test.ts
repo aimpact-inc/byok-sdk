@@ -165,6 +165,14 @@ describe('SDK-reserved helper host composition', () => {
     }
     expect(resolveSdkReservedHelperBin('pi-rpc').args[0]).toMatch(/bin[/\\]byok-pi-rpc\.js$/u);
     expect(resolveSdkReservedHelperBin('pi-prepared').args[0]).toMatch(/bin[/\\]byok-pi-prepared\.js$/u);
+    expect(resolveSdkReservedHelperBin('pi-rpc', undefined, '/pkg/worker/dist/bin')).toEqual({
+      command: process.execPath,
+      args: [path.join('/pkg/worker/dist/bin', 'byok-pi-rpc.js')],
+      source: 'dist-script',
+    });
+    for (const dir of ['relative/bin', '/bad\nbin', '/bad\u0000bin']) {
+      expect(() => resolveSdkReservedHelperBin('pi-rpc', undefined, dir)).toThrow(/absolute single-line/);
+    }
   });
 
   it('forwards variable Pi argv to the corresponding callable entry without invoking another kind', async () => {

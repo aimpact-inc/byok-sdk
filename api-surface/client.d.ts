@@ -589,7 +589,7 @@
 //   copySdkNativeAssets -> dist/sdk-native-assets.d.ts
 //   createAgentHomeProjectionConsumer -> dist/agent-home.d.ts
 //   createAutoToolAuthorizationGate -> dist/tool-authorization.d.ts
-//   createDaemon -> dist/daemon/create-daemon.d.ts
+//   createDaemon -> dist/lifecycle/create-daemon.d.ts
 //   createDaemonRecordProjector -> dist/daemon/daemon-record.d.ts
 //   createDaemonWithAdapters -> dist/daemon/create-daemon.d.ts
 //   createExecutionScratch -> dist/platform/scratch.d.ts
@@ -2486,6 +2486,8 @@ import { type AgentHomeExecutionStatus, type AgentHomeProjection } from '../agen
 import type { AgentRef } from '../agent-home.js';
 import { type LocalAgentReleaseIdentity } from '../release-identity.js';
 import { type CodexSandboxSetting, type DaemonRuntimesConfig, type PiByokLauncherConfig } from '../runtime-contract/runtime-config.js';
+import type { DurableReplicaRetentionOps } from '../runtime-contract/durable-replica.js';
+import type { InputPreparationCompiler } from '../runtime-contract/prepared-input.js';
 import type { RuntimeEnvironmentPolicy } from '../runtime-contract/environment.js';
 import { type LocalToolApprovalPolicy } from './approvals.js';
 import type { DaemonCapabilitiesSettlement, DaemonLifecycle } from './daemon-lifecycle.js';
@@ -2733,9 +2735,10 @@ export interface DaemonOverrides {
         idleDelayMs?: number;
     };
     journal?: LocalTaskJournal;
+    inputPreparationCompiler?: () => InputPreparationCompiler;
+    durableReplicaRetention?: DurableReplicaRetentionOps;
 }
 export declare function createDaemonWithAdapters(config: DaemonConfig, adapters: RuntimeAdapter[], overrides?: DaemonOverrides): Daemon;
-export declare function createDaemon(config: DaemonConfig, overrides?: DaemonOverrides): Daemon;
 // ==== @byok-sdk/client dist/daemon/daemon-errors.d.ts ====
 import type { DeviceMetadata } from './device-credential-store.js';
 export type DaemonJournalProtocolRecord = 'recovery-offer' | 'pending-terminal';
@@ -4451,7 +4454,8 @@ export { RuntimeExecutionFailure, RuntimeStartupDisposalFailure, isRuntimeStartu
 export type { RuntimeExecutionFailureInput, RuntimeFailurePhase, RuntimeFailureProjection, RuntimeRetryDisposition, } from './runtime-failure.js';
 export { RuntimeDisposalFailure, isRuntimeDisposalFailure, } from './platform/disposal-failure.js';
 export type { RuntimeDisposalFailureInput, RuntimeDisposalStage, } from './platform/disposal-failure.js';
-export { createDaemon, createDaemonWithAdapters } from './daemon/create-daemon.js';
+export { createDaemon } from './lifecycle/create-daemon.js';
+export { createDaemonWithAdapters } from './daemon/create-daemon.js';
 export type { DaemonTaskMcpObservation, DaemonTaskMcpObservations, DaemonTaskMcpServerBinding } from './daemon/task-mcp-observations.js';
 export { DEFAULT_MAX_INLINE_EVENT_BYTES, MCP_OBSERVATION_MAX_STRUCTURED_BYTES, MCP_OBSERVATION_INDEX_MAX_ENTRIES, MCP_OBSERVATION_INDEX_MAX_BYTES, } from '@byok-sdk/protocol/constants';
 export { upgradeRuntime, uninstallManagedRuntime, type RuntimeUpgradeOptions, type RuntimeUpgradeResult } from './lifecycle/runtime-installation.js';
@@ -4912,6 +4916,9 @@ export interface AgentServiceInstallationInput extends Omit<AgentServiceDefiniti
     installRoot: string;
 }
 export declare function agentServiceInstallation(input: AgentServiceInstallationInput): ServiceInstallationOptions;
+// ==== @byok-sdk/client dist/lifecycle/create-daemon.d.ts ====
+import { type Daemon, type DaemonConfig, type DaemonOverrides } from '../daemon/create-daemon.js';
+export declare function createDaemon(config: DaemonConfig, overrides?: DaemonOverrides): Daemon;
 // ==== @byok-sdk/client dist/lifecycle/create-service-lifecycle.d.ts ====
 import { type LaunchdDeps } from './launchd.js';
 import { type SystemdDeps } from './systemd.js';
@@ -5790,7 +5797,7 @@ export interface ResolvedSdkReservedHelperBin {
     readonly args: readonly string[];
     readonly source: 'dist-script' | 'self-executable';
 }
-export declare function resolveSdkReservedHelperBin(kind: SdkReservedHelperKind, host?: SdkHelperHostConfig): ResolvedSdkReservedHelperBin;
+export declare function resolveSdkReservedHelperBin(kind: SdkReservedHelperKind, host?: SdkHelperHostConfig, distBinDir?: string): ResolvedSdkReservedHelperBin;
 export declare function bundledSdkHelperHost(): SdkHelperHostConfig & {
     readonly executable: string;
 };
@@ -5827,6 +5834,14 @@ export declare const AGENT_MEMORY_SAVE_TOOL_NAME = "memory_save";
 export declare const PREPARED_AGENT_MEMORY_OPERATION_META_KEY = "byok.agent-memory.operation";
 // support
 export type AgentMemoryOperation = 'read' | 'write';
+// ==== @byok-sdk/client dist/runtime-contract/durable-replica.d.ts ====
+// support
+export interface DurableReplicaRetentionOps {
+    acquireReplicaLock(file: string, leaseId: string): Promise<{
+        release(): void;
+    }>;
+    resetReplica(file: string): Promise<void>;
+}
 // ==== @byok-sdk/client dist/runtime-contract/environment.d.ts ====
 export type RuntimeEnvironmentPolicy = {
     readonly base?: 'login-shell';
@@ -5878,6 +5893,86 @@ export interface McpHttpServerSpec {
 }
 // support
 export type McpServerSpec = McpStdioServerSpec | McpHttpServerSpec;
+// ==== @byok-sdk/client dist/runtime-contract/prepared-input.d.ts ====
+import type { InputPreparationCompiledSnapshotV1, InputPreparationMessageV1, InputPreparationModelV1, InputPreparationOptionsV1, InputPreparationProjectionV1, InputPreparationResidualKeyV1, InputPreparationRuntimeIdentityV1, InputPreparationToolV1 } from '../input-preparation.js';
+// support
+export declare const PREPARED_ENVELOPE_FORMAT: 'byok.pi.prepared-input';
+// support
+export declare const PREPARED_REQUEST_FORMAT: 'byok.pi.openai-completions.request';
+// support
+declare const PREPARED_ENVELOPE_VERSION: 4;
+// support
+export interface PreparedTranscriptV1 {
+    readonly systemPrompt: string;
+    readonly tools: readonly InputPreparationToolV1[];
+    readonly messages: readonly InputPreparationMessageV1[];
+}
+// support
+export interface PreparedRequestOptionsV1 extends InputPreparationOptionsV1 {
+    readonly sessionId: string;
+}
+// support
+export interface PreparedPiBindingV1 {
+    readonly inputIdentity: string;
+    readonly runtimeIdentity: string;
+    readonly policyIdentity: string;
+    readonly profileRevision: string;
+}
+// support
+export interface PreparedPiToolManifestV1 {
+    readonly order: readonly string[];
+    readonly executors: readonly string[];
+    readonly digest: string;
+}
+// support
+export interface PreparedPiProviderRequestV1 {
+    readonly format: typeof PREPARED_REQUEST_FORMAT;
+    readonly compilerVersion: number;
+    readonly model: InputPreparationModelV1;
+    readonly binding: PreparedPiBindingV1;
+    readonly options: PreparedRequestOptionsV1;
+    readonly endpoint: string;
+    readonly body: string;
+    readonly counterProjection: string;
+    readonly projection: InputPreparationProjectionV1;
+    readonly residual: readonly InputPreparationResidualKeyV1[];
+    readonly digest: string;
+}
+// support
+export interface PreparedPiInputV1 {
+    readonly format: typeof PREPARED_ENVELOPE_FORMAT;
+    readonly version: typeof PREPARED_ENVELOPE_VERSION;
+    readonly transcript: PreparedTranscriptV1;
+    readonly providerRequest: PreparedPiProviderRequestV1;
+    readonly toolManifest: PreparedPiToolManifestV1;
+    readonly digest: string;
+}
+// support
+export interface CompiledPreparedInput {
+    readonly requestBody: string;
+    readonly counterProjection: string;
+    readonly requestBytes: number;
+    readonly projectionBytes: number;
+    readonly requestDigest: string;
+    readonly envelopeDigest: string;
+    readonly toolManifestDigest: string;
+    readonly projection: InputPreparationProjectionV1;
+    readonly residual: readonly InputPreparationResidualKeyV1[];
+    readonly envelope: PreparedPiInputV1;
+}
+// support
+export interface CompilePreparedInputRequest {
+    readonly snapshot: InputPreparationCompiledSnapshotV1;
+    readonly model: InputPreparationModelV1;
+    readonly options: InputPreparationOptionsV1;
+    readonly binding: PreparedPiBindingV1;
+    readonly toolExecutors: Readonly<Record<string, string>>;
+}
+// support
+export interface InputPreparationCompiler {
+    readonly runtime: InputPreparationRuntimeIdentityV1;
+    compile(request: CompilePreparedInputRequest): Promise<CompiledPreparedInput>;
+}
 // ==== @byok-sdk/client dist/runtime-contract/runtime-config.d.ts ====
 import type { RuntimeVersionPolicy } from '../types.js';
 import { type RuntimeEnvironmentPolicy } from './environment.js';

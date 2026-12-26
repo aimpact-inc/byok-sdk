@@ -778,8 +778,8 @@ test('no routine selection ever includes the complete test suite', () => {
   assert.notDeepEqual(all.families, [...knownFamilies].sort());
 });
 
-test('portable keys and protocol changes run the core QuickJS gate', () => {
-  for (const path of ['packages/keys/src/model-route.ts', 'packages/protocol/src/report-layout.ts']) {
+test('portable kernel, keys and protocol changes run the core QuickJS gate', () => {
+  for (const path of ['packages/kernel/src/index.ts', 'packages/keys/src/model-route.ts', 'packages/protocol/src/report-layout.ts']) {
     assert.ok(selectImpact([path]).dirs.includes('packages/core'), path);
   }
 });

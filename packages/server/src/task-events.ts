@@ -73,10 +73,28 @@ interface Position {
 }
 
 const START: Position = { offset: 0, approval: 0, steer: 0 };
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+
+function encodeBase64UrlUtf8(text: string): string {
+  const bytes = utf8Encoder.encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]!);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeBase64UrlUtf8(encoded: string): string {
+  if (!/^[A-Za-z0-9_-]*$/.test(encoded) || encoded.length % 4 === 1) throw new Error('invalid base64url');
+  const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (encoded.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return utf8Decoder.decode(bytes);
+}
 
 function encodeCursor(taskId: string, position: Position): string {
   const body = [taskId, position.log?.generation ?? null, position.log?.revision ?? 0, position.offset, position.approval, position.steer, position.state ?? null];
-  return CURSOR_PREFIX + Buffer.from(JSON.stringify(body)).toString('base64url');
+  return CURSOR_PREFIX + encodeBase64UrlUtf8(JSON.stringify(body));
 }
 
 /** The position `cursor` names for `taskId`, or `cursor_unknown` for anything this server did not hand out for that task. */
@@ -85,7 +103,7 @@ function decodeCursor(taskId: string, cursor: string): Position {
   if (!cursor.startsWith(CURSOR_PREFIX)) throw unknown();
   let body: unknown;
   try {
-    body = JSON.parse(Buffer.from(cursor.slice(CURSOR_PREFIX.length), 'base64url').toString('utf8'));
+    body = JSON.parse(decodeBase64UrlUtf8(cursor.slice(CURSOR_PREFIX.length)));
   } catch {
     throw unknown();
   }

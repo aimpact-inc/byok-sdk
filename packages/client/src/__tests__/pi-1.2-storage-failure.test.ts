@@ -8,6 +8,7 @@ import { createAssistantMessageEventStream, type AssistantMessage, type Model } 
 import { openDurableEngine } from '../adapters/pi-durable/engine';
 import { admitReplica } from '../adapters/pi-durable/replica';
 import { openLocalDurableStorage } from '../adapters/pi-durable/storage';
+import { sqliteFileProbe } from '../util/sqlite-support';
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
@@ -21,7 +22,7 @@ async function fixture() {
   const storageError = new Error('fixture storage unavailable');
   let armed = false; let thrown = 0;
   const storageFactory = async (location: string): Promise<Storage> => {
-    const storage = await openLocalDurableStorage(location);
+    const storage = await openLocalDurableStorage(location, sqliteFileProbe);
     return new Proxy(storage, { get(target, key) {
       if (key === 'commit') return async (...args: Parameters<Storage['commit']>) => {
         if (armed) { armed = false; thrown++; throw storageError; }
@@ -39,7 +40,7 @@ async function fixture() {
     queueMicrotask(() => { out.push({ type: 'done', reason: 'stop', message }); out.end(message); }); return out;
   };
   const models = createModels(); models.setProvider(createProvider({ id: 'probe', auth: { apiKey: { name: 'synthetic', resolve: async () => ({ auth: { apiKey: 'synthetic' } }) } }, models: [model], api: { stream, streamSimple: stream } }));
-  return { file, replicaRoot, binding, models, model: { provider: 'probe', modelId: 'test' }, instruction: 'Reply', ambient: process.env, storageFactory, storageError, thrown: () => thrown };
+  return { file, replicaRoot, binding, sqliteProbe: sqliteFileProbe, models, model: { provider: 'probe', modelId: 'test' }, instruction: 'Reply', ambient: process.env, storageFactory, storageError, thrown: () => thrown };
 }
 
 const settleWithin = <T>(promise: Promise<T>, ms: number) => Promise.race([

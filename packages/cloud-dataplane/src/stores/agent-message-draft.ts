@@ -1,12 +1,13 @@
 import type { Clock, TenantId } from '@byok-sdk/core';
-import {
-  DEFAULT_ACTIVITY_TTL_MS,
-  type AgentMessageDraftStore,
-  type AgentMessageDraftApplyInput,
-  type AgentMessageDraftApplyResult,
-  type AgentMessageDraftRow,
+import type {
+  AgentMessageDraftStore,
+  AgentMessageDraftApplyInput,
+  AgentMessageDraftApplyResult,
+  AgentMessageDraftRow,
 } from '@byok-sdk/cloud';
 import type { ByokPool } from '../pool.js';
+
+const AGENT_MESSAGE_DRAFT_TTL_MS = 10 * 60_000;
 
 type DraftRow = {
   task_id: string;
@@ -43,7 +44,7 @@ export class PostgresAgentMessageDraftStore implements AgentMessageDraftStore {
     // no outer quotes, so SQL concatenation preserves every protocol string.
     // Byte counts always describe the decoded UTF-8 text, not this encoding.
     const text = JSON.stringify(input.text).slice(1, -1);
-    const expiresAt = new Date(Date.parse(input.now) + DEFAULT_ACTIVITY_TTL_MS).toISOString();
+    const expiresAt = new Date(Date.parse(input.now) + AGENT_MESSAGE_DRAFT_TTL_MS).toISOString();
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');

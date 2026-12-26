@@ -7,6 +7,7 @@ import { intentFor, type CollaborationState, type Turn } from './model.js';
 import { routineOccurrence } from './routines.js';
 import { refuseUnmigratedWouldDo } from './rules/autonomy.js';
 import { supersededDeliveryIds } from './delivery-superseded.js';
+import { utf8ByteLength } from './rules/utf8.js';
 
 /**
  * Explicit retention (#798). The Host acknowledges settled roots. One call moves every row of each root out of the
@@ -167,7 +168,7 @@ function move<T>(store: RetentionStore, namespace: string, rows: Record<string, 
   return ids.length;
 }
 /** Bytes of the state, for the result. */
-const bytes = (state: CollaborationState) => Buffer.byteLength(JSON.stringify(state));
+const bytes = (state: CollaborationState) => utf8ByteLength(JSON.stringify(state));
 
 /**
  * Selects live roots outside the ContextPack window whose `protection(...)` is cleared

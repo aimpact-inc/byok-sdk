@@ -4,7 +4,8 @@ import path from 'node:path';
 import { parsePiProviderLauncherOptions, startPiProvider } from '../../../../keys/src/pi-provider-launcher-core';
 import { parseModelProviderProfile } from '../../../../keys/src/provider-profile';
 import { InMemoryProviderProfileStore } from '../../../../keys/src/profile-store';
-import { InMemorySecretStore, modelProviderSecretName } from '../../../../keys/src/secret-store';
+import { InMemorySecretStore } from '../../../../keys/src/secret-store';
+import { modelProviderSecretName } from '../../../../keys/src/provider-credential-store';
 // The real keys launch sequence (`startPiProvider`) with in-memory custody.
 // The key lives only in this launcher's memory and is read from the fixture
 // file named by --profile-db, never from daemon config, env or argv.

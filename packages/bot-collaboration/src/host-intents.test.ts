@@ -16,7 +16,7 @@ import { addBot, updateBot } from './team';
 import { deliverRoutine, routineOf, seedRoutine } from './routines.test-support';
 import type { HomeServer } from './home-projections';
 import { coordinatorAccounts, dueQuotaReads, recordQuotaRead, type BotExecutionTemplate, type BotRuntimeAccess } from './providers';
-import type { ExecutionTarget } from '@byok-sdk/protocol';
+import { isLogicalModelId, MODEL_PROFILES, type ExecutionTarget } from '@byok-sdk/protocol';
 
 /**
  * #882: the Host's own K4 work on the Bot tenant's core. A fake server: a submitted task with the K4 test contract
@@ -1036,7 +1036,8 @@ it('uses the task approval timeline for needs_you and returns to working when th
 function model(logicalModelId: string, runtimeId = 'pi', deviceId = 'device'): BotExecutionTemplate {
   const execution = template(deviceId);
   const target: ExecutionTarget = { lane: 'harness', harnessId: runtimeId, selection: { mode: 'device-default' } };
-  return { ...execution, logicalModelId, payload: { ...execution.payload, target } };
+  const modelProfile = isLogicalModelId(logicalModelId) ? MODEL_PROFILES[logicalModelId] : undefined;
+  return { ...execution, logicalModelId, ...(modelProfile === undefined ? {} : { modelProfile }), payload: { ...execution.payload, target } };
 }
 
 it('offers the native default with unknown quota and reserves subscription routes for managed accounts', async () => {
@@ -1046,7 +1047,7 @@ it('offers the native default with unknown quota and reserves subscription route
   const read = vi.fn(async () => ({ kind: 'available' as const, rateLimited: false, windows: [] }));
   const models: Record<string, BotExecutionTemplate> = {
     pi: base,
-    'pi:opus': { ...base, logicalModelId: 'opus', payload: { ...base.payload,
+    'pi:opus': { ...base, logicalModelId: 'opus', modelProfile: MODEL_PROFILES.opus, payload: { ...base.payload,
       target: { lane: 'harness', harnessId: 'pi', selection: { mode: 'subscription', modelId: 'opus' }, effort: 'high' } } },
   };
   bot = openBot({}, {
@@ -1266,7 +1267,7 @@ it('ranks unread coordinator accounts after read accounts for an unclassified su
 
 it('retries a main quota failure with its conversation intact and delivers one reply for the same Turn', async () => {
   const send = vi.fn(async () => ({ result: 'accepted' as const, platformMessageId: 'sent' }));
-  const coord = { ...chat, logicalModelId: 'opus' };
+  const coord = { ...chat, logicalModelId: 'opus', modelProfile: MODEL_PROFILES.opus };
   const runtime = coordinatorRuntime(async (_device, _runtime, account) => {
     if (account === managedAccount) throw new Error('usage unavailable');
     return { kind: 'available', rateLimited: false, windows: [{ label: 'week', usedRatio: 0.3 }] };
