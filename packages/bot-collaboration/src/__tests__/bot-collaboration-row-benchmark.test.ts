@@ -42,7 +42,7 @@ import { expireQuestions, questionDue } from '../rules/questions.js';
 import { syncTurn } from '../rules/sync.js';
 import { outcomeSchema } from '../rules/schema.js';
 import { admitUserInput as admitHostUserInput, coalescePolicy, sealDueBatches as sealHostDueBatches } from '../coalesce.js';
-import { readK8OpenDeliveriesForFlush, readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows } from '../k8-row-ops.js';
+import { computeNextTimerDelayMsFromRows, readK8OpenDeliveriesForFlush, readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows } from '../k8-row-ops.js';
 import { inboundKey, type InboundMessage } from '../channel.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -1891,6 +1891,20 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
 
     const flushWith10k = readK8OpenDeliveriesForFlush(ledger);
     expect(flushWith10k.pendingDue.map(d => d.id)).toEqual(['z-pending-live']);
+
+    // `armTimer()` (`computeNextTimerDelayMsFromRows`) also reads `'pending'` (limit 1) so 10,005 `unknown` rows never hide the 500ms timer!
+    metrics.rowsRead = 0;
+    const delayMs = computeNextTimerDelayMsFromRows({
+      ledger,
+      server: { tasks: {} } as never,
+      options: { channel: { port: { send: async () => ({ result: 'accepted', platformMessageId: 'x' }) }, self: {} } } as never,
+      now: () => now,
+      owner: { id: 'owner', kind: 'human' },
+      rootBudget: () => ({ maxDurationMs: 7_200_000 }),
+      unread: new Set(),
+    } as never);
+    expect(delayMs).toBe(500);
+    expect(metrics.rowsRead).toBeLessThan(20);
   });
 
   it('GK4B4-009: invalid approval timestamp (decidedAt=-1) settles as contract_changed on SQLite drain/claim, never too_late', async () => {

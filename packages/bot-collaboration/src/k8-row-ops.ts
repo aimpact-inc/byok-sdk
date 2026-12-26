@@ -1202,7 +1202,7 @@ export function computeNextTimerDelayMsFromRows(ctx: HostSyncContext): number | 
     const openReports = loadSliceByPlace(tx, slice, 'k8.report', 'open', '');
     const openThreads = loadSliceByPlace(tx, slice, 'k8.thread', 'open', '');
     const openTurns = loadSliceByPlace(tx, slice, 'k8.turn', 'open', '');
-    loadSliceByPlace(tx, slice, 'k8.delivery', 'open', '');
+    loadSliceByPlace(tx, slice, 'k8.delivery', 'pending', '', 1);
     loadSliceByPlace(tx, slice, 'k8.inbound', 'has_reply', '', 1);
     loadSliceByPlace(tx, slice, 'k8.home_op', 'pending_all', '');
     for (const bot of Object.values(slice.state.team.bots)) {
