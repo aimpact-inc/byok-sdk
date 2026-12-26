@@ -35,3 +35,4 @@ export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact
 export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, clearMainThreadContext, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups,
   type ResolveProvider } from './thread-actions.js';
 export { activeStandingRules, allowStoredStandingRule, applyStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type StandingRuleScope, type StandingRulesState, type StandingRuleTarget, type StoredStandingRule } from './standing-rules.js';
+export { terminalSummaryText } from './terminal-facts.js';

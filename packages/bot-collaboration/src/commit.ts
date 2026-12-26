@@ -16,7 +16,7 @@ import { botDeviceRefusal } from './topology.js';
 import { retainRoots, type RetentionInput, type RetentionLimits, type RetentionResult } from './retention.js';
 import { refuseExported, refuseImported } from './switch.js';
 import { clearFreshReaderSession, executionStartedAt, failureOfTerminal, memoryWarningOfTerminal, retryDeclinedResume, retryOnAnotherAccount,
-  usageOfExecution } from './rules/terminal-facts.js';
+  terminalSummaryText, usageOfExecution } from './rules/terminal-facts.js';
 import { json, stampTurnEnded } from './rules/turn.js';
 
 // The L store of the commit contract (#739 D1): one K4 ledger transaction holds the state change,
@@ -121,6 +121,10 @@ export function syncTurnInLedger(ledger: HostLedger, s: LedgerState, rows: Appli
     memoryWarning: id => {
       const row = intentFor(s, id);
       return memoryWarningOfTerminal(row && s.executions[row.taskId]?.terminal?.envelope);
+    },
+    terminalText: id => {
+      const row = intentFor(s, id);
+      return terminalSummaryText(row && s.executions[row.taskId]?.terminal?.envelope);
     },
     preparationError: id => intentFor(s, id)?.preparationError,
     retired: id => turnIntentRetired(ledger, s, turn, options.now) ? 'result_retired' : retiredIdentity(id, (namespace, row) => rows.isRetired(namespace, row)) ? 'turn_retired' : undefined,

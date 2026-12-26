@@ -121,6 +121,8 @@ export interface SyncFacts extends IntentRows {
   failure?(turnId: string): TurnFailure | undefined;
   /** Reader-attributed agent home memory paths from the terminal envelope (ADR-057 D9). */
   memoryWarning?(turnId: string): readonly string[] | undefined;
+  /** Terminal summary text (`task.complete` finalMessage/summary or `task.fail` reason) for render-on-read reports. */
+  terminalText?(turnId: string): string | undefined;
 }
 export interface SyncOptions<R extends ContextRoutine> {
   now: number;
@@ -349,9 +351,10 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
   if (options.historyMode && !history) return undefined;
   const historyTurnIds = history ? new Set(history.rows.map(row => row.id)) : undefined;
   const providers = options.providers ?? [];
-  const coordinator = options.providerSummaries || options.threadOverviewMeta
+  const coordinator = options.providerSummaries || options.threadOverviewMeta || facts.terminalText
     ? { ...(options.providerSummaries ? { providers: options.providerSummaries } : {}),
-      ...(options.threadOverviewMeta ? { threadMeta: options.threadOverviewMeta } : {}) } : undefined;
+      ...(options.threadOverviewMeta ? { threadMeta: options.threadOverviewMeta } : {}),
+      ...(facts.terminalText ? { resolveReportText: facts.terminalText } : {}) } : undefined;
   let schema: ResultSchema, frozen: ReturnType<typeof botTurnInstruction>;
   try {
     const effectiveOffer = options.confirmableForBot

@@ -1218,14 +1218,36 @@ export class BotRowStore {
         const nextQueue = thread.value.state.queue.map((q, i) =>
           i === 0 ? { ...q, block: { why: 'budget_exhausted' as const } } : q,
         );
-        const nextThread: ThreadRow = {
+        const blockedThread: ThreadRow = {
           ...thread.value,
           state: { ...thread.value.state, queue: nextQueue },
         };
-        // B-2 RowCheck: budget exhaustion MUST check `Root` (+ caller config `basis`).
+        // Settled #15: blocking head turn for budget exhaustion stops autonomous progress -> flush untold reports!
+        const flushedSelf = flushUntoldForRoot(blockedThread, root.value, bot.value, ts);
+        const extraFlushed = await this.#flushUntoldForThread(
+          tenant,
+          flushedSelf.thread,
+          bot.value,
+          ts,
+          new Set([root.value.id]),
+        );
+        const changes: RowChange[] = [makeThreadChange(extraFlushed.thread, thread.revision)];
+        if (flushedSelf.root !== null) {
+          changes.push(makeRootChange(flushedSelf.root, root.revision));
+        }
+        changes.push(...extraFlushed.changes);
+        const checks: RowCheck[] = [];
+        // B-2 RowCheck: budget exhaustion MUST check `Root` (when untouched; mutated root already enforces expected revision),
+        // and check `Bot` when any root report is flushed.
+        if (flushedSelf.root === null) {
+          checks.push({ area: BOT_AREAS.root, key: root.value.id, revision: root.revision });
+        }
+        if (flushedSelf.root !== null || extraFlushed.changes.length > 0) {
+          checks.push({ area: BOT_AREAS.bot, key: bot.value.id, revision: bot.revision });
+        }
         return {
-          checks: [{ area: BOT_AREAS.root, key: root.value.id, revision: root.revision }],
-          changes: [makeThreadChange(nextThread, thread.revision)],
+          checks,
+          changes,
           reply: { kind: 'done' },
           effects: [],
         };

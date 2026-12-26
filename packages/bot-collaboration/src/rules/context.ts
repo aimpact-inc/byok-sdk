@@ -168,6 +168,8 @@ function validatedExtraContext(extra: Readonly<Record<string, Json>>): Record<st
 export interface CoordinatorContext {
   readonly providers?: readonly ProviderSummary[];
   readonly threadMeta?: Readonly<Record<string, ThreadOverviewMeta>>;
+  /** Resolves authoritative terminal text (`task.complete` finalMessage/summary or `task.fail` reason) for render-on-read reports. */
+  readonly resolveReportText?: (turnId: string) => string | undefined;
 }
 export function turnContext<R extends ContextRoutine>(state: ContextState, history: ContextHistory, turn: Turn, turnLimit = HISTORY_MAX_ITEMS,
   maxBytes = HISTORY_MAX_BYTES, routines: readonly R[] = [], handoff = DEFAULT_HANDOFF_BUDGETS,
@@ -244,7 +246,7 @@ function threadContext(state: ContextState, turn: Turn, coordinator?: Coordinato
       if (row.botId !== turn.botId || row.state !== 'open' || row.origin === 'main') continue;
       if (augmented[row.id]?.latestReportSummary !== undefined) continue;
       const latest = latestThreadReport(state, row.id);
-      if (latest) augmented[row.id] = { ...augmented[row.id], latestReportSummary: renderThreadReportSummary(state, latest) };
+      if (latest) augmented[row.id] = { ...augmented[row.id], latestReportSummary: renderThreadReportSummary(state, latest, coordinator?.resolveReportText) };
     }
     mergedMeta = augmented;
   }
@@ -257,7 +259,7 @@ function threadContext(state: ContextState, turn: Turn, coordinator?: Coordinato
     status: report.status,
     ...(report.reason === undefined ? {} : { reason: report.reason }),
     turnId: report.turnId,
-    summary: renderThreadReportSummary(state, report),
+    summary: renderThreadReportSummary(state, report, coordinator?.resolveReportText),
     ...(report.memoryWarning === undefined ? {} : { memoryWarning: report.memoryWarning }),
   }));
   return {
@@ -389,7 +391,7 @@ export function botTurnInstruction<R extends ContextRoutine>(state: ContextState
       history = { ...history, turns: [...delta, turn],
         cards: history.cards.filter(row => recent.has(row.turnId)), questions: history.questions.filter(row => recent.has(row.turnId)) };
     } else if (last || injected?.some(row => row.id !== turn.id) || state.threads[turn.threadId]?.session || turn.sessionReset === 'resume_failed') {
-      const reports = new Map(Object.values(state.mailbox?.reports ?? {}).map(report => [report.turnId, renderThreadReportSummary(state, report)]));
+      const reports = new Map(Object.values(state.mailbox?.reports ?? {}).map(report => [report.turnId, renderThreadReportSummary(state, report, coordinator?.resolveReportText)]));
       const completed = (injected ?? previous).filter(row => row.id !== turn.id && row.conclusion !== undefined);
       const bounded = completed.slice(-limits.turnLimit);
       const conclusions = bounded.map(row => {

@@ -18,9 +18,9 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, confirmableActionDigest, confirmableSpecOf, NO_ACCOUNT_TARGET, outcomeOffer, supersedeWaitingRoutine,
   runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
 import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
-  defaultReportSummary, endCardRun, expireUnknownCards, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
+  defaultActionDigest, defaultReportSummary, endCardRun, expireUnknownCards, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
   type IntentCancelResult, isMainThread, mainThreadId, ownerThreadId, readyThreadCleanups, recordCardResultTurn, recordThreadTurnReport, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
-  settleThreadCleanups, standingRuleKey, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
+  settleThreadCleanups, standingRuleKey, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, terminalSummaryText, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
 /** A K8 `update_routine` action. */
 type UpdateRoutineAction = Parameters<typeof updateDefinition>[2];
 import { activeBinding, beginSwitch, refusesHomeWrites, requireBound, switchRefusal, bindDevice, deviceRefusals, endSwitch, openSwitch, revokeDevice, DeviceSwitchRefusedError, type DeviceBinding } from './binding';
@@ -146,6 +146,29 @@ async function loadOpenBatchesForHostedThread(client: PoolClient, scopeKey: stri
     }
   }
   await loadHostedSliceKeys(client, scopeKey, slice, extraKeys);
+  // Boundary-sealing an open batch inserts a `user` Turn via `addBatchTurns` -> `insertTurn`,
+  // which checks `queuedCount + openAskCountForThread >= 64`.
+  await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open_by_thread', threadId);
+  await loadHostedOpenAsks(client, scopeKey, slice);
+}
+
+async function loadHostedOpenAsks(
+  client: PoolClient,
+  scopeKey: string,
+  slice: HostedK8Slice,
+): Promise<void> {
+  const openCardIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.card', 'open', '');
+  const openQuestionIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.question', 'open', '');
+  const originKeys: { area: string; key: string }[] = [];
+  for (const cid of openCardIds) {
+    const c = slice.state.cards[cid];
+    if (c) originKeys.push({ area: 'k8.turn', key: c.turnId });
+  }
+  for (const qid of openQuestionIds) {
+    const q = slice.state.questions[qid];
+    if (q) originKeys.push({ area: 'k8.turn', key: q.turnId });
+  }
+  await loadHostedSliceKeys(client, scopeKey, slice, originKeys);
 }
 
 async function loadHostedThreadStatusSlice(
@@ -170,18 +193,7 @@ async function loadHostedThreadStatusSlice(
   }
   await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open_by_thread', threadId);
   await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.batch', 'open_by_thread', threadId);
-  const openCardIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.card', 'open', '');
-  const openQuestionIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.question', 'open', '');
-  const originKeys: { area: string; key: string }[] = [];
-  for (const cid of openCardIds) {
-    const c = slice.state.cards[cid];
-    if (c) originKeys.push({ area: 'k8.turn', key: c.turnId });
-  }
-  for (const qid of openQuestionIds) {
-    const q = slice.state.questions[qid];
-    if (q) originKeys.push({ area: 'k8.turn', key: q.turnId });
-  }
-  await loadHostedSliceKeys(client, scopeKey, slice, originKeys);
+  await loadHostedOpenAsks(client, scopeKey, slice);
 }
 
 async function loadHostedCardSlice(
@@ -189,7 +201,7 @@ async function loadHostedCardSlice(
   scopeKey: string,
   slice: HostedK8Slice,
   cardId: string,
-  options?: { readonly loadRule?: boolean; readonly loadBot?: boolean },
+  options?: { readonly loadRule?: boolean; readonly loadBot?: boolean; readonly offer?: CheckedOffer; readonly ruleOwner?: string },
 ): Promise<void> {
   await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.card', key: cardId }]);
   const card = slice.state.cards[cardId];
@@ -200,13 +212,23 @@ async function loadHostedCardSlice(
   ]);
   const origin = slice.state.turns[card.turnId];
   if (!origin) return;
+  const ruleKeys: { area: string; key: string }[] = [];
+  if (options?.loadRule && card.confirmedBy === 'rule') {
+    const spec = options.offer ? confirmableSpecOf(options.offer, card.action.action) : undefined;
+    const checkDigest = card.actionDigest ?? (spec ? confirmableActionDigest(spec) : defaultActionDigest(card.action.action));
+    const checkTarget = card.target ?? spec?.target ?? NO_ACCOUNT_TARGET;
+    const owner = options.ruleOwner ?? 'owner';
+    ruleKeys.push(
+      { area: 'k8.rule', key: standingRuleKey(owner, { scope: 'bot', botId: origin.botId }, card.action.action, checkDigest, checkTarget) },
+      { area: 'k8.rule', key: standingRuleKey(owner, { scope: 'all' }, card.action.action, checkDigest, checkTarget) },
+    );
+    if (card.confirmedRuleId) ruleKeys.push({ area: 'k8.rule', key: card.confirmedRuleId });
+  }
   await loadHostedSliceKeys(client, scopeKey, slice, [
     ...(options?.loadBot === false ? [] : [{ area: 'k8.bot', key: origin.botId }]),
     { area: 'k8.thread', key: origin.threadId },
     { area: 'k8.budget', key: origin.root },
-    ...(options?.loadRule && card.confirmedBy === 'rule' && card.confirmedRuleId
-      ? [{ area: 'k8.rule', key: card.confirmedRuleId }]
-      : []),
+    ...ruleKeys,
   ]);
   await loadOpenBatchesForHostedThread(client, scopeKey, slice, origin.threadId);
 }
@@ -320,6 +342,8 @@ async function loadHostedCommandSlice(
       await loadHostedSliceKeys(client, scopeKey, slice, [{ area: 'k8.bot', key: thread.botId }]);
       await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open_by_thread', command.threadId);
       await loadOpenBatchesForHostedThread(client, scopeKey, slice, command.threadId);
+      // Settled #1 & #6 (Correction #20): 64-slot queue check counts open asks on this thread.
+      await loadHostedOpenAsks(client, scopeKey, slice);
       return;
     }
     case 'receive': {
@@ -335,6 +359,7 @@ async function loadHostedCommandSlice(
       ]);
       await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.turn', 'open_by_thread', threadId);
       await loadOpenBatchesForHostedThread(client, scopeKey, slice, threadId);
+      await loadHostedOpenAsks(client, scopeKey, slice);
       return;
     }
     case 'open_thread': {
@@ -881,7 +906,8 @@ export class HostedCollaborationStore {
             }
           }
         }
-        const flushedBefore = flushThreadReports(state, hasIntent, options.now, canDispatch);
+        const resolveTerminalText = (turnId: string) => terminalSummaryText(facts.terminal(turnId));
+        const flushedBefore = flushThreadReports(state, hasIntent, options.now, canDispatch, resolveTerminalText);
         if (flushedBefore.length) facts = await syncFacts(client, scope, state, dreamHolds(slice.state));
         const ledger = { ...slice.state, intents: await turnIntents(client, scope, state.turns) };
         // Scope settings own the configuration; the K8 state supplies provider availability facts.
@@ -942,7 +968,7 @@ export class HostedCollaborationStore {
           const status = threadStatus(thread, stateThreadFacts(state, thread.id));
           const intentFact = facts.intent(turn.id);
           const summary = executorReportSummary(facts.terminal(turn.id), state, status);
-          recordThreadTurnReport(state, turn, status, summary, options.now, hasIntentAfter);
+          recordThreadTurnReport(state, turn, status, summary, options.now, hasIntentAfter, resolveTerminalText);
           if (conclusions && status.status === 'needs_you' && status.reason
             && (status.reason.kind === 'failed' || status.reason.kind === 'provider_exhausted')) {
             queueNeedsYouNotice(conclusions, state, turn, intentFact?.taskId ?? turn.id, status.reason.kind, options.now, this.threadLink);
@@ -953,7 +979,7 @@ export class HostedCollaborationStore {
             queueNeedsYouNotice(conclusions, state, turn, facts.intent(turn.id)?.taskId ?? turn.id, 'blocked', options.now, this.threadLink);
           }
         }
-        const flushedAfter = flushThreadReports(state, hasIntentAfter, options.now, canDispatch);
+        const flushedAfter = flushThreadReports(state, hasIntentAfter, options.now, canDispatch, resolveTerminalText);
         settleThreadCleanups(state, options.now, emit);
         const hasAutoCloseCandidate = Object.values(state.threads).some(thread =>
           thread.state === 'open' && (thread.origin === 'owner' || thread.origin === 'bot'));
@@ -1280,7 +1306,7 @@ export class HostedCollaborationStore {
       client,
       key,
       undefined,
-      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadRule: true, loadBot: true }),
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadRule: true, loadBot: true, offer }),
       async (state, publish) => {
         const now = clock(), card = state.cards[cardId];
         if (!card || !cardCallDue(card)) {
@@ -2296,14 +2322,8 @@ async function setHomeDue(client: PoolClient, scopeKey: string, row: string, at:
 
 /** Picks the immutable mailbox report summary text for a concluded executor Turn (ADR-057 D6), matching L's `executorReportSummary`. */
 function executorReportSummary(envelope: DeviceTerminal['envelope'] | undefined, state: CollaborationState, status: ThreadStatus): string {
-  if (envelope?.type === 'task.complete') {
-    const finalMessage = 'finalMessage' in envelope.payload && typeof envelope.payload.finalMessage === 'string' ? envelope.payload.finalMessage : undefined;
-    const summary = 'summary' in envelope.payload && typeof envelope.payload.summary === 'string' ? envelope.payload.summary : undefined;
-    const text = finalMessage ?? summary;
-    if (text && text.trim()) return text;
-  } else if (envelope?.type === 'task.fail' && 'reason' in envelope.payload && typeof envelope.payload.reason === 'string' && envelope.payload.reason.trim()) {
-    return envelope.payload.reason;
-  }
+  const terminalText = terminalSummaryText(envelope);
+  if (terminalText !== undefined) return terminalText;
   if (status.reason?.kind === 'question') {
     const q = state.questions[status.reason.questionId];
     if (q?.value.question.trim()) return q.value.question;

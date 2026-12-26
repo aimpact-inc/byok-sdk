@@ -636,6 +636,7 @@
 //   startCardRun -> dist/rules/cards.d.ts
 //   stateThreadFacts -> dist/rules/threads.d.ts
 //   syncTurn -> dist/rules/sync.d.ts
+//   terminalSummaryText -> dist/rules/terminal-facts.d.ts
 //   threadMessageTurnId -> dist/rules/threads.d.ts
 //   threadOverview -> dist/rules/threads.d.ts
 //   threadRemembers -> dist/rules/threads.d.ts
@@ -3793,6 +3794,7 @@ export declare function historyRowFromTurn(projection: Turn & {
 export interface CoordinatorContext {
     readonly providers?: readonly ProviderSummary[];
     readonly threadMeta?: Readonly<Record<string, ThreadOverviewMeta>>;
+    readonly resolveReportText?: (turnId: string) => string | undefined;
 }
 export interface InstructionLimits {
     turnLimit: number;
@@ -3883,6 +3885,7 @@ export { addTurn, openAskCountForThread, stampTurnEnded, THREAD_OPEN_ASKS_LIMIT,
 export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact, forwardRefs, isMainThread, latestEndedTurn, mainThreadId, ownerThreadId, questionFact, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs, reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_AUTO_CLOSE_MS, THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH, THREAD_STATUSES, THREAD_TITLE_MAX_LENGTH, threadMessageTurnId, threadOverview, threadRemembers, threadStatus, type QueueItem, type SessionResetReason, type StateThreadFactsSlice, type ThreadCardFact, type ThreadCleanupIntent, type ThreadErrorCode, type ThreadFacts, type ThreadMemoryWarning, type ThreadOverviewEntry, type ThreadOverviewMeta, type ThreadProviderFallback, type ThreadQuestionFact, type ThreadRuntimeFacts, type ThreadSession, type ThreadSessionReset, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadTurnFact } from './threads.js';
 export { addRoutineThread, threadReview, autoCloseDue, autoCloseIdleThreads, clearMainThreadContext, completeThreadCleanup, readyThreadCleanups, recordThreadSession, renameThread, settleThreadCleanups, type ResolveProvider } from './thread-actions.js';
 export { activeStandingRules, allowStoredStandingRule, applyStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET, revokeStoredStandingRule, sameStandingRuleTarget, standingRuleKey, type StandingRuleScope, type StandingRulesState, type StandingRuleTarget, type StoredStandingRule } from './standing-rules.js';
+export { terminalSummaryText } from './terminal-facts.js';
 // ==== @byok-sdk/bot-collaboration dist/rules/mailbox.d.ts ====
 import type { Authority } from './coalesce.js';
 import { type Thread, type ThreadMemoryWarning, type ThreadStatus, type ThreadStatusReason, type ThreadStatusValue, type ThreadsState } from './threads.js';
@@ -3917,10 +3920,6 @@ export declare function renderThreadReportSummary(state: Pick<ThreadsState, 'thr
         readonly botId?: string;
         readonly outcome?: Turn['outcome'];
     }>>;
-    readonly replies?: Readonly<Record<string, {
-        readonly turnId: string;
-        readonly text?: string;
-    }>>;
     readonly questions?: Readonly<Record<string, {
         readonly value: {
             readonly question: string;
@@ -3931,13 +3930,13 @@ export declare function renderThreadReportSummary(state: Pick<ThreadsState, 'thr
             readonly summary: string;
         };
     }>>;
-}, report: ThreadReport): string;
+}, report: ThreadReport, resolveTurnText?: (turnId: string) => string | undefined): string;
 export declare function threadReportRequest(state: Pick<ThreadsState, 'threads'> & {
     readonly turns?: Readonly<Record<string, Turn>>;
-}, reports: readonly ThreadReport[]): string;
-export declare function recordThreadTurnReport(state: MailboxTurnState, turn: Turn, status: ThreadStatus, _summary: string, now: number, hasIntent: (turnId: string) => boolean): ThreadReport | undefined;
+}, reports: readonly ThreadReport[], resolveTurnText?: (turnId: string) => string | undefined): string;
+export declare function recordThreadTurnReport(state: MailboxTurnState, turn: Turn, status: ThreadStatus, summary: string, now: number, hasIntent: (turnId: string) => boolean, resolveTurnText?: (turnId: string) => string | undefined): ThreadReport | undefined;
 export declare function consumeRootReports(state: MailboxTurnState, mainTurn: Turn, hasIntent: (turnId: string) => boolean, now: number): ThreadReport[];
-export declare function flushThreadReports(state: MailboxTurnState, hasIntent: (turnId: string) => boolean, now: number, canDispatch?: (botId: string, root: string) => boolean): string[];
+export declare function flushThreadReports(state: MailboxTurnState, hasIntent: (turnId: string) => boolean, now: number, canDispatch?: (botId: string, root: string) => boolean, resolveTurnText?: (turnId: string) => string | undefined): string[];
 export declare function pendingThreadReports(state: {
     readonly mailbox?: MailboxState;
 }, botId?: string, root?: string): ThreadReport[];
@@ -4322,6 +4321,7 @@ export interface SyncFacts extends IntentRows {
     executionUsages?(turnId: string): readonly ExecutionUsageFact[];
     failure?(turnId: string): TurnFailure | undefined;
     memoryWarning?(turnId: string): readonly string[] | undefined;
+    terminalText?(turnId: string): string | undefined;
 }
 export interface SyncOptions<R extends ContextRoutine> {
     now: number;
@@ -4444,6 +4444,7 @@ type ResumeState = SessionState & Pick<ThreadsState, 'threadCleanups'> & {
 export declare function executionStartedAt(attempt: AttemptTimes | undefined): number | undefined;
 export declare function failureOfTerminal(envelope: TerminalEnvelope | undefined): TurnFailure | undefined;
 export declare function memoryWarningOfTerminal(envelope: TerminalEnvelope | undefined): readonly string[] | undefined;
+export declare function terminalSummaryText(envelope: TerminalEnvelope | undefined): string | undefined;
 export declare function usageOfExecution(taskId: string, started: boolean, attempt: AttemptTimes | undefined, envelope: TerminalEnvelope | undefined): ExecutionUsageFact | undefined;
 export declare function retryDeclinedResume(state: ResumeState, turn: Turn, conclusion: string | undefined, sessionMode: string | undefined, envelope: TerminalEnvelope | undefined): boolean;
 export declare function retryOnAnotherAccount(state: ResumeState, turn: Turn, conclusion: string | undefined, failure: TurnFailure | undefined, anotherAccount: ((turn: Turn) => boolean) | undefined): boolean;

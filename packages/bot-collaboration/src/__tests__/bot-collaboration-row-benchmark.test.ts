@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createEnvelope } from '@byok-sdk/protocol';
 import {
   hash,
   HostLedger,
@@ -15,6 +16,9 @@ import { template } from '../k4-fixtures.test-support.js';
 import { testProviderOptions } from '../provider-options.test-support.js';
 import { DEFAULT_CONFIRMABLE } from '../schema.js';
 import { confirmableActionDigest, NO_ACCOUNT_TARGET } from '../rules/standing-rules.js';
+import { recordThreadTurnReport, renderThreadReportSummary, flushThreadReports } from '../rules/mailbox.js';
+import { mainThreadId } from '../rules/threads.js';
+import { terminalSummaryText } from '../rules/terminal-facts.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -281,5 +285,114 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     for (const [name, stat] of Object.entries(at10x.stats)) {
       expect(stat.fullTransactions, `${name} must not fall back to full HostLedger.transaction()`).toBe(0);
     }
+  }, 30_000);
+
+  it('enforces 64-slot queue+openAsks on O(1) input, monotonic list keys after deletion, k8.note loading on row sync, and render-on-read terminal summaries', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-k8-audit-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'audit-tenant', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const server = stubExecutionServer();
+    let now = 1_000_000;
+    const bot = new BotCollaboration(server, ledger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      execution: template('device'),
+      now: () => now,
+      dreaming: false,
+      connector: { start: () => {} },
+    });
+    cleanups.push(() => bot.close());
+
+    // 1. O(1) input enforces combined 64-slot queue + openAsks limit (Settled #1/#6, Correction #20).
+    const threadId = bot.mainThreadId();
+    ledger.transaction(({ application }) => {
+      const state = stateOf(application);
+      const origin = addTurn(state, { id: 'origin-asks', root: 'origin-asks', botId: 'main', threadId, source: 'user', request: 'seed', authority: 'owner' });
+      origin.status = 'succeeded';
+      origin.conclusion = 'succeeded';
+      origin.endSeq = ++state.sequence;
+      origin.endedAt = now;
+      for (let i = 0; i < 4; i++) {
+        state.questions[`open-q-${i}`] = { id: `open-q-${i}`, turnId: origin.id, value: { question: `Q${i}?`, answerKind: 'text' } };
+      }
+      for (let i = 0; i < 60; i++) {
+        addTurn(state, { id: `queued-${i}`, root: `queued-${i}`, botId: 'main', threadId, source: 'user', request: `msg ${i}`, authority: 'owner' });
+      }
+    });
+    const fullTxSpy = vi.spyOn(ledger, 'transaction');
+    await expect(bot.input('overflow-65', 'Too many queued+asks', { threadId })).rejects.toThrow(/queue_full/);
+    expect(fullTxSpy).toHaveBeenCalledTimes(0);
+
+    // 2. Monotonic list-key allocation after deleting an earlier k8.audit row (zero StoreConflictError).
+    ledger.transaction(({ application }) => {
+      const state = stateOf(application);
+      state.audit.push('audit-0', 'audit-1', 'audit-2');
+    });
+    ledger.rowTransaction(tx => {
+      tx.deleteRow('k8.audit', '0');
+    });
+    // Trigger O(1) appendK8AuditRow -> commitK8Slice after deleting earliest row '0'.
+    await expect(bot.setBotAutonomy('main', 'observe', { id: 'unverified', kind: 'user', verified: false } as never)).rejects.toThrow(/unverified_sender/);
+    const auditRows = ledger.readRows(tx => tx.places('k8.audit', 'ord', '', { limit: 100 }).map(p => ({
+      key: p.key,
+      body: JSON.parse(tx.loadRows([{ area: 'k8.audit', key: p.key }]).get(`k8.audit\0${p.key}`)!.value) as string,
+    })));
+    expect(auditRows.map(r => r.body)).toEqual(['audit-1', 'audit-2', expect.stringContaining('unverified_sender')]);
+    expect(Number(auditRows.at(-1)!.key)).toBeGreaterThan(2);
+
+    // 3. Row-backed sync loads k8.note so teamNotes reach frozen turn instructions!
+    const noteDir = mkdtempSync(join(tmpdir(), 'byok-k8-note-'));
+    cleanups.push(() => rmSync(noteDir, { recursive: true, force: true }));
+    const noteLedger = new HostLedger(join(noteDir, 'ledger.db'), 'note-tenant', botLedgerOptions);
+    cleanups.push(() => noteLedger.close());
+    const noteBot = new BotCollaboration(server, noteLedger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      execution: template('device'),
+      now: () => now,
+      dreaming: false,
+      connector: { start: () => {} },
+    });
+    cleanups.push(() => noteBot.close());
+    noteLedger.transaction(({ application }) => {
+      const state = stateOf(application);
+      state.team.notes.push({ id: 'n-shared', text: 'Shared team policy alpha' });
+    });
+    await noteBot.input('check-note', 'Read shared notes', { threadId: noteBot.mainThreadId() });
+    await noteBot.drain();
+    const frozenInstructions = Object.values(noteLedger.snapshot().intents).map(i => String(i.execution.payload.instruction ?? ''));
+    expect(frozenInstructions.some(text => text.includes('Shared team policy alpha'))).toBe(true);
+
+    // 4. Render-on-read thread report resolves task.complete.finalMessage when status_note is absent!
+    const execState = stateOf({});
+    execState.threads['exec-1'] = { id: 'exec-1', botId: 'main', origin: 'bot', state: 'open', title: 'Exec 1', createdAt: now, lastTurnOrdinal: 0 };
+    execState.threads[mainThreadId('main')] = { id: mainThreadId('main'), botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    const execTurn = addTurn(execState, { id: 'exec-turn-1', root: 'root-r', botId: 'main', threadId: 'exec-1', source: 'thread_open', request: 'work', authority: 'owner' });
+    execTurn.status = 'succeeded';
+    execTurn.conclusion = 'succeeded';
+    execTurn.endSeq = ++execState.sequence;
+    execTurn.endedAt = now;
+    const envelope = createEnvelope('task.complete', {
+      executor: { id: 'exec-device' },
+      summary: 'Fallback summary',
+      finalMessage: 'Final executor answer without status_note',
+      sessionRef: 'sess-1',
+    }, { taskId: 'task-1' });
+    const resolveText = (tid: string) => (tid === execTurn.id ? terminalSummaryText(envelope) : undefined);
+    const report = recordThreadTurnReport(
+      execState,
+      execTurn,
+      { threadId: 'exec-1', status: 'ready_for_review', reason: { kind: 'reply', turnId: execTurn.id, seq: execTurn.endSeq } },
+      'Final executor answer without status_note',
+      now,
+      () => false,
+      resolveText,
+    )!;
+    expect(renderThreadReportSummary(execState, report, resolveText)).toBe('Final executor answer without status_note');
+    const created = flushThreadReports(execState, () => false, now + 5_000, undefined, resolveText);
+    expect(created).toHaveLength(1);
+    expect(execState.turns[created[0]!]!.request).toContain('Final executor answer without status_note');
   }, 30_000);
 });

@@ -521,9 +521,9 @@ export async function commitHostedK8Slice(
     ordCache.set(area, next);
     return next;
   };
-  const upsertRow = async (area: string, logicalKey: string, prev: LoadedHostedRow | null, body: string): Promise<void> => {
+  const upsertRow = async (area: string, logicalKey: string, prev: LoadedHostedRow | null, body: string, explicitOrd?: bigint): Promise<void> => {
     const encodedKey = prev?.encodedKey ?? storedKey(logicalKey);
-    const ord = prev !== null ? prev.ord : await nextOrd(area);
+    const ord = explicitOrd ?? (prev !== null ? prev.ord : await nextOrd(area));
     await client.query(
       `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body)
        VALUES ($1, $2, $3, 1, NULL, $4)
@@ -602,14 +602,13 @@ export async function commitHostedK8Slice(
     }
   }
 
-  // Persist list areas (append-only for unloaded historical indices).
+  // Persist list areas (append-only for unloaded historical indices, monotonically keyed by `ord`).
   for (const [area, path] of Object.entries(HOSTED_LIST_TARGETS)) {
     const container = readHostedContainer(rootCopy, path);
     const loadedMap = slice.loaded.get(area);
     const keys = slice.listKeys.get(area) ?? [];
     const list = Array.isArray(container) ? container : [];
     if (!loadedMap && list.length === 0) continue;
-    let nextIndex: number | undefined;
     for (let i = 0; i < list.length; i++) {
       const body = JSON.stringify(list[i]);
       if (i < keys.length) {
@@ -619,15 +618,9 @@ export async function commitHostedK8Slice(
         await upsertRow(area, logicalKey, prev, body);
         if (area === 'k8.home_op') diff.homes.set(logicalKey, { before: prev?.body, after: body });
       } else {
-        if (nextIndex === undefined) {
-          const countRes = await client.query<{ n: string }>(
-            'SELECT COUNT(*)::text AS n FROM extension_rows WHERE tenant_id = $1 AND area = $2',
-            [scopeKey, area],
-          );
-          nextIndex = Number(countRes.rows[0]?.n ?? 0);
-        }
-        const logicalKey = String(nextIndex++);
-        await upsertRow(area, logicalKey, null, body);
+        const ord = await nextOrd(area);
+        const logicalKey = ord.toString();
+        await upsertRow(area, logicalKey, null, body, ord);
         if (area === 'k8.home_op') diff.homes.set(logicalKey, { before: undefined, after: body });
       }
     }
@@ -707,17 +700,14 @@ export async function appendAuditEntry(client: PoolClient, scopeKey: string, lin
     const initial = encodeCollaborationRows(stateOf({}));
     await writeCollaborationRowDiff(client, scopeKey, new Map(), new Map(), initial);
   }
-  const next = await client.query<{ next_pos: string; next_ord: string }>(
-    `SELECT COUNT(*)::text AS next_pos, (COALESCE(MAX(p.at), 0) + 1)::text AS next_ord
-     FROM extension_rows r
-     LEFT JOIN extension_places p
-       ON p.tenant_id = r.tenant_id AND p.area = r.area AND p.key = r.key AND p.name = 'ord' AND p.grp = ''
-     WHERE r.tenant_id = $1 AND r.area = 'k8.audit'`,
+  const next = await client.query<{ next_ord: string }>(
+    `SELECT (COALESCE(MAX(at), 0) + 1)::text AS next_ord
+     FROM extension_places
+     WHERE tenant_id = $1 AND area = 'k8.audit' AND name = 'ord' AND grp = ''`,
     [scopeKey],
   );
-  const pos = Number(next.rows[0]?.next_pos ?? 0);
   const ord = BigInt(next.rows[0]?.next_ord ?? 1);
-  const encodedKey = storedKey(String(pos));
+  const encodedKey = storedKey(ord.toString());
   await client.query(
     `INSERT INTO extension_rows (tenant_id, area, key, revision, wake, body) VALUES ($1, 'k8.audit', $2, 1, NULL, $3)`,
     [scopeKey, encodedKey, JSON.stringify(line)],

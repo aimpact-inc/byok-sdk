@@ -6,7 +6,7 @@ import { agentKey, canonical, fifoHeads, frozenInput, hash, isSealed, promoteOcc
 import { clearFreshReaderSession, type CollaborationState, concludeRoutineTurn, DEVICE_CONCURRENCY, dreamIntentIds, executionStartedAt,
   failureOfTerminal, type IntentConclusions, memoryWarningOfTerminal, retryDeclinedResume, routineOccurrence, type Turn, turnIntentKey, usageOfExecution } from '@byok-sdk/bot-collaboration/host-kit';
 import { admitDeviceSlot, autonomousIntentIds, type DispatchIntent, type ExecutionUsageFact, mainThreadId, type SyncFacts, type SyncStep,
-  type TurnFailure, userFirst } from '@byok-sdk/bot-collaboration/rules';
+  terminalSummaryText, type TurnFailure, userFirst } from '@byok-sdk/bot-collaboration/rules';
 import { activeBinding, DeviceBindingError, deviceRefusals } from './binding';
 import { STORE_VERSION } from './ddl';
 import { idOf, storedKey } from './layout';
@@ -225,6 +225,7 @@ export async function syncFacts(client: PoolClient, scope: string, state: Collab
     executionUsages: id => usages.get(key(id)) ?? [],
     failure: id => failures.get(key(id)),
     memoryWarning: id => memoryWarnings.get(key(id)),
+    terminalText: id => terminalSummaryText(terminals.get(key(id))),
     preparationError: id => prepErrors.get(key(id)),
     retired: id => compacted.has(liveIntentKey(state.turns, id)) ? 'result_retired' : retired.has(id) ? 'turn_retired' : undefined,
     deviceRefusal: botId => Object.hasOwn(bots, botId) ? devices.get(bots[botId]!.execution.deviceId) : undefined,

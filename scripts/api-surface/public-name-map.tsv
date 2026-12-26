@@ -628,6 +628,7 @@ entry	name	kind	target_package	rust_path	rust_os	rust_features	decision	downstre
 @byok-sdk/bot-collaboration/rules	startCardRun	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	stateThreadFacts	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	syncTurn	function	bot-collaboration	-	-	-	internal	-	-
+@byok-sdk/bot-collaboration/rules	terminalSummaryText	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	threadMessageTurnId	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	threadOverview	function	bot-collaboration	-	-	-	internal	-	-
 @byok-sdk/bot-collaboration/rules	threadRemembers	function	bot-collaboration	-	-	-	internal	-	-

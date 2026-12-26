@@ -92,37 +92,30 @@ export function shouldReportThreadTurn(thread: Pick<Thread, 'origin'>, status: T
   return status.status === 'ready_for_review' || status.status === 'needs_you' || status.memoryWarning !== undefined;
 }
 
-/** Renders a concise summary on read for `report` from its live turn/reply/question/card/status (Correction #19: no duplicated stored summary!). */
+/** Renders a concise summary on read for `report` from its live turn/terminal/question/card/status (Correction #19: no duplicated stored summary!). */
 export function renderThreadReportSummary(
   state: Pick<ThreadsState, 'threads'> & {
     readonly turns?: Readonly<Record<string, { readonly botId?: string; readonly outcome?: Turn['outcome'] }>>;
-    readonly replies?: Readonly<Record<string, { readonly turnId: string; readonly text?: string }>>;
     readonly questions?: Readonly<Record<string, { readonly value: { readonly question: string } }>>;
     readonly cards?: Readonly<Record<string, { readonly action: { readonly summary: string } }>>;
   },
   report: ThreadReport,
+  resolveTurnText?: (turnId: string) => string | undefined,
 ): string {
   const turn = state.turns?.[report.turnId];
   const outcome = turn?.outcome && typeof turn.outcome === 'object' && !Array.isArray(turn.outcome)
     ? (turn.outcome as { status_note?: unknown })
     : undefined;
   const note = typeof outcome?.status_note === 'string' && outcome.status_note.trim() ? outcome.status_note : undefined;
-  let replyText: string | undefined;
-  if (!note && state.replies) {
-    for (const reply of Object.values(state.replies)) {
-      if (reply.turnId === report.turnId && typeof reply.text === 'string' && reply.text.trim()) {
-        replyText = reply.text;
-        break;
-      }
-    }
-  }
+  const terminalRaw = !note ? resolveTurnText?.(report.turnId) : undefined;
+  const terminalText = typeof terminalRaw === 'string' && terminalRaw.trim() ? terminalRaw : undefined;
   const questionText = report.reason?.kind === 'question'
     ? state.questions?.[report.reason.questionId]?.value.question.trim() || undefined
     : undefined;
   const cardText = report.reason?.kind === 'card'
     ? state.cards?.[report.reason.cardId]?.action.summary.trim() || undefined
     : undefined;
-  const raw = note ?? replyText ?? questionText ?? cardText ?? defaultReportSummary({
+  const raw = note ?? terminalText ?? questionText ?? cardText ?? defaultReportSummary({
     threadId: report.threadId,
     status: report.status,
     ...(report.reason === undefined ? {} : { reason: report.reason }),
@@ -135,6 +128,7 @@ export function renderThreadReportSummary(
 export function threadReportRequest(
   state: Pick<ThreadsState, 'threads'> & { readonly turns?: Readonly<Record<string, Turn>> },
   reports: readonly ThreadReport[],
+  resolveTurnText?: (turnId: string) => string | undefined,
 ): string {
   return reports.map((report, index) => {
     const title = state.threads[report.threadId]?.title ?? report.threadId;
@@ -145,7 +139,7 @@ export function threadReportRequest(
       ...(report.reason === undefined ? {} : { reason: report.reason.kind }),
       turnId: report.turnId,
       ...(report.memoryWarning === undefined ? {} : { memoryWarning: [...report.memoryWarning.paths] }),
-    }, renderThreadReportSummary(state, report));
+    }, renderThreadReportSummary(state, report, resolveTurnText));
   }).join('\n');
 }
 
@@ -170,13 +164,14 @@ function mergeReportsIntoTurn(
   state: MailboxTurnState,
   turn: Turn,
   added: readonly ThreadReport[],
+  resolveTurnText?: (turnId: string) => string | undefined,
 ): void {
   for (const report of added) {
     report.consumedBy = turn.id;
     turn.authority = lowerAuthority(turn.authority ?? 'bot', report.authority);
   }
   const all = Object.values(state.mailbox?.reports ?? {}).filter(report => report.consumedBy === turn.id);
-  turn.request = threadReportRequest(state, all);
+  turn.request = threadReportRequest(state, all, resolveTurnText);
 }
 
 /**
@@ -188,9 +183,10 @@ export function recordThreadTurnReport(
   state: MailboxTurnState,
   turn: Turn,
   status: ThreadStatus,
-  _summary: string,
+  summary: string,
   now: number,
   hasIntent: (turnId: string) => boolean,
+  resolveTurnText?: (turnId: string) => string | undefined,
 ): ThreadReport | undefined {
   if (turn.threadId === undefined || turn.conclusion === undefined) return undefined;
   const thread = state.threads[turn.threadId];
@@ -214,7 +210,10 @@ export function recordThreadTurnReport(
   };
   (state.mailbox ??= { reports: {} }).reports[id] = report;
   const existing = findUndispatchedReportTurn(state, turn.botId, turn.root, hasIntent);
-  if (existing) mergeReportsIntoTurn(state, existing, [report]);
+  if (existing) {
+    const resolver = resolveTurnText ?? ((tid: string) => (tid === turn.id && summary.trim() ? summary : undefined));
+    mergeReportsIntoTurn(state, existing, [report], resolver);
+  }
   return report;
 }
 
@@ -263,6 +262,7 @@ export function flushThreadReports(
   hasIntent: (turnId: string) => boolean,
   now: number,
   canDispatch?: (botId: string, root: string) => boolean,
+  resolveTurnText?: (turnId: string) => string | undefined,
 ): string[] {
   const mailbox = state.mailbox;
   if (!mailbox) return [];
@@ -282,13 +282,13 @@ export function flushThreadReports(
     if (canDispatch && !canDispatch(first.botId, first.root)) continue;
     const existing = findUndispatchedReportTurn(state, first.botId, first.root, hasIntent);
     if (existing) {
-      mergeReportsIntoTurn(state, existing, group);
+      mergeReportsIntoTurn(state, existing, group, resolveTurnText);
       continue;
     }
     if (first.createdAt + THREAD_REPORT_DEBOUNCE_MS > now) continue;
     const id = hash(['thread_report', first.botId, first.root, first.id]);
     const authority = group.reduce<Authority>((acc, report) => lowerAuthority(acc, report.authority), 'owner');
-    const request = threadReportRequest(state, group);
+    const request = threadReportRequest(state, group, resolveTurnText);
     addTurn(state, {
       id,
       root: first.root,

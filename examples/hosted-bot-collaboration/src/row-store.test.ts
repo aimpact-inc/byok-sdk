@@ -13,7 +13,7 @@ import { addTurn, mainThreadId } from '@byok-sdk/bot-collaboration/rules';
 import { seedCollaboration } from '@byok-sdk/bot-collaboration/testing';
 import { openStore, POSTGRES_URL } from './postgres.test-support';
 import { HostedCollaborationStore } from './store';
-import { storedKey } from './layout';
+import { commitHostedK8Slice, openHostedK8Slice, storedKey } from './layout';
 
 const SETUP: RunSetup = {
   provider: 'claude',
@@ -509,4 +509,139 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
       }
     }
   }, 60_000);
+
+  it('enforces 64-slot queue+openAsks on O(1) input, monotonic audit/list keys after deletion, and all-scoped standing rule lookup in claimCard', async () => {
+    const scope = `audit-pg-${Date.now()}`;
+    const hostStore = opened!.store;
+    const now = 3_000_000;
+    const clock = () => now;
+    const sendSpec = {
+      action: 'send_message',
+      runDeadlineMs: 60_000,
+      draft: {
+        type: 'object' as const,
+        additionalProperties: false as const,
+        required: ['text'],
+        properties: { text: { type: 'string' as const, minLength: 1, maxLength: 1000 } },
+      },
+    };
+    const offer = outcomeOffer({ confirmable: [sendSpec] });
+    const actionDigest = confirmableActionDigest(sendSpec);
+
+    await hostStore.seed(scope, state => {
+      seedCollaboration(state);
+      for (const t of Object.values(state.turns)) {
+        t.status = 'succeeded';
+        t.conclusion = 'succeeded';
+        t.reported = true;
+        t.endSeq = ++state.sequence;
+        t.endedAt = now - 10_000;
+      }
+      for (const c of Object.values(state.cards)) {
+        c.state = 'confirmed';
+        c.conclusion = 'succeeded';
+        c.result = { ok: true };
+        c.outcome = { kind: 'done', result: { ok: true } };
+      }
+      for (const q of Object.values(state.questions)) {
+        q.answer = 'done';
+        q.answeredBy = 'owner';
+        q.answeredAt = now - 10_000;
+      }
+      const mainId = mainThreadId('main');
+      const origin = addTurn(state, {
+        id: 'pg-origin',
+        root: 'pg-origin',
+        botId: 'main',
+        threadId: mainId,
+        source: 'user',
+        request: 'seed',
+        authority: 'owner',
+      });
+      origin.status = 'succeeded';
+      origin.conclusion = 'succeeded';
+      origin.endSeq = ++state.sequence;
+      origin.endedAt = now;
+      for (let i = 0; i < 4; i++) {
+        state.questions[`pg-q-${i}`] = {
+          id: `pg-q-${i}`,
+          turnId: origin.id,
+          value: { question: `Q${i}?`, answerKind: 'text' },
+        };
+      }
+      for (let i = 0; i < 60; i++) {
+        addTurn(state, {
+          id: `pg-queued-${i}`,
+          root: `pg-queued-${i}`,
+          botId: 'main',
+          threadId: mainId,
+          source: 'user',
+          request: `msg ${i}`,
+          authority: 'owner',
+        });
+      }
+      state.audit.push('pg-audit-0', 'pg-audit-1', 'pg-audit-2');
+      // Rule-confirmed card backed by an `all`-scoped standing rule with NO confirmedRuleId stored.
+      state.cards['all-scope-card'] = {
+        id: 'all-scope-card',
+        turnId: origin.id,
+        action: { action: 'send_message', summary: 'Send via all-scope rule', draft: { text: 'hi' } },
+        actionDigest,
+        target: NO_ACCOUNT_TARGET,
+        state: 'confirmed',
+        confirmedBy: 'rule',
+        decidedAt: now,
+        expiresAt: now + 86_400_000,
+      };
+    });
+    await hostStore.bindDevice(scope, 'device');
+
+    // 1. O(1) input rejects with queue_full at 60 queued + 4 open asks = 64!
+    await expect(hostStore.commit(
+      scope,
+      { scope, commandId: 'c-overflow', command: { kind: 'input', key: 'k-65', threadId: mainThreadId('main'), request: '65th', sender: 'owner' } },
+      clock,
+    )).rejects.toThrow(/queue_full/);
+
+    // 2. Deleting earliest audit row then appending via BOTH appendAuditEntry AND commitHostedK8Slice
+    //    never collides or overwrites existing rows!
+    const scopeKey = storedKey(scope);
+    await opened!.pool.query(
+      `DELETE FROM "${hostStore.schema}".extension_places WHERE tenant_id = $1 AND area = 'k8.audit' AND key = $2`,
+      [scopeKey, storedKey('0')],
+    );
+    await opened!.pool.query(
+      `DELETE FROM "${hostStore.schema}".extension_rows WHERE tenant_id = $1 AND area = 'k8.audit' AND key = $2`,
+      [scopeKey, storedKey('0')],
+    );
+    await hostStore.audit(scope, 'pg-audit-direct', clock);
+    const client = await opened!.pool.connect();
+    try {
+      await client.query(`SET search_path TO "${hostStore.schema}", public`);
+      const slice = await openHostedK8Slice(client, scopeKey);
+      slice.state.audit.push('pg-audit-slice');
+      await commitHostedK8Slice(client, scopeKey, slice);
+    } finally {
+      client.release();
+    }
+    const audits = (await opened!.pool.query<{ body: string }>(
+      `SELECT r.body FROM "${hostStore.schema}".extension_rows r
+       JOIN "${hostStore.schema}".extension_places p
+         ON p.tenant_id = r.tenant_id AND p.area = r.area AND p.key = r.key AND p.name = 'ord' AND p.grp = ''
+       WHERE r.tenant_id = $1 AND r.area = 'k8.audit'
+       ORDER BY p.at`,
+      [scopeKey],
+    )).rows.map(r => JSON.parse(r.body) as string);
+    expect(audits).toEqual(['pg-audit-1', 'pg-audit-2', 'pg-audit-direct', 'pg-audit-slice']);
+
+    // 3. claimCard loads both bot-scoped and all-scoped standingRuleKeys even without confirmedRuleId!
+    const allowed = await hostStore.commit(
+      scope,
+      { scope, commandId: 'c-allow-all', command: { kind: 'allow_rule', owner: 'owner', scope: { scope: 'all' }, action: 'send_message', actionDigest, target: NO_ACCOUNT_TARGET } },
+      clock,
+    );
+    expect(allowed.disposition.outcome).toBe('accepted');
+    const claimed = await hostStore.claimCard(scope, 'all-scope-card', offer, clock);
+    expect(claimed).toMatchObject({ kind: 'start', card: { id: 'all-scope-card' } });
+  }, 30_000);
 });

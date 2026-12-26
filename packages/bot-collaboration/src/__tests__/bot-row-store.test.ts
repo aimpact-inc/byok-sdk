@@ -840,6 +840,44 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
       await env.store.end(t, { threadId: 'sub-ns', runId: 'run-sn-2b', report: { kind: 'not_started', sessionLost: false, reason: 'offline' }, now: 4_035 });
       expect((await env.store.loadThread(t, 'sub-ns'))!.value.untold).toEqual([]);
       expect((await env.store.loadRoot(t, 'r-fl'))!.value.reports?.turns).toContain('sn-1');
+
+      // 3d. start() budget_exhausted block: sub-bgt finishes bg-1 with continuation bg-2 (bg-1 sits in untold),
+      // then bg-2 blocks on budget_exhausted -> bg-1 flushes to r-bgt.reports!
+      await env.store.send(t, { threadId: 'm1', turnId: 'r-bgt', messageId: 'mb-1', sender: 'owner', text: 'delegate budget', now: 5_000 });
+      await env.store.start(t, { threadId: 'm1', expectedTurnId: 'r-bgt', runId: 'run-bgt-m', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 5_001 });
+      await env.store.end(t, {
+        threadId: 'm1',
+        runId: 'run-bgt-m',
+        report: {
+          kind: 'succeeded',
+          deeds: [{ kind: 'open_thread', threadId: 'sub-bgt', turnId: 'bg-1', title: 'Budget', provider: 'claude', reason: 'r', request: 'work' }],
+        },
+        now: 5_002,
+      });
+      await env.store.start(t, { threadId: 'sub-bgt', expectedTurnId: 'bg-1', runId: 'run-bg-1', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 5_010 });
+      await env.store.end(t, {
+        threadId: 'sub-bgt',
+        runId: 'run-bg-1',
+        report: { kind: 'succeeded', deeds: [{ kind: 'continue_thread', turnId: 'bg-2', request: 'next' }], usage: { durationMs: 2_000 } },
+        now: 6_500,
+      });
+      expect((await env.store.loadThread(t, 'sub-bgt'))!.value.untold).toHaveLength(1);
+      expect((await env.store.loadRoot(t, 'r-bgt'))!.value.reports).toBeNull();
+      await env.store.setLimits(t, { rootId: 'r-bgt', limits: { maxDurationMs: 1_000 }, now: 6_501 });
+      await env.store.start(t, {
+        threadId: 'sub-bgt',
+        expectedTurnId: 'bg-2',
+        runId: 'run-bg-2',
+        deviceId: 'dev1',
+        setup: DEFAULT_SETUP,
+        now: 6_505,
+      });
+      expect((await env.store.loadThread(t, 'sub-bgt'))!.value.untold).toEqual([]);
+      expect((await env.store.loadThread(t, 'sub-bgt'))!.value.state).toMatchObject({
+        state: 'open',
+        queue: [expect.objectContaining({ turn: 'bg-2', block: { why: 'budget_exhausted' } })],
+      });
+      expect((await env.store.loadRoot(t, 'r-bgt'))!.value.reports?.turns).toContain('bg-1');
     } finally {
       await env.close();
     }

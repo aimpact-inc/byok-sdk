@@ -21,6 +21,7 @@ import {
 } from './rules/threads.js';
 import { autoCloseIdleThreads, recordThreadSession, settleThreadCleanups } from './rules/thread-actions.js';
 import { consumeRootReports, defaultReportSummary, flushThreadReports, latestThreadReport, recordThreadTurnReport, renderThreadReportSummary } from './rules/mailbox.js';
+import { terminalSummaryText } from './rules/terminal-facts.js';
 import { threadFacts } from './thread-status.js';
 import { backgroundThread, contextTurns, type CheckedOffer, type ContextTurn } from './schema.js';
 import { intentRows } from './intents.js';
@@ -103,15 +104,8 @@ export function awaitsOffer(ledger: LedgerState, state: CollaborationState, turn
 /** Picks the immutable mailbox report summary text for a concluded executor Turn (ADR-057 D6). */
 function executorReportSummary(s: LedgerState, state: CollaborationState, turn: Turn, status: ThreadStatus): string {
   const intent = intentFor(s, turn.id);
-  const envelope = intent ? s.executions[intent.taskId]?.terminal?.envelope : undefined;
-  if (envelope?.type === 'task.complete') {
-    const finalMessage = 'finalMessage' in envelope.payload && typeof envelope.payload.finalMessage === 'string' ? envelope.payload.finalMessage : undefined;
-    const summary = 'summary' in envelope.payload && typeof envelope.payload.summary === 'string' ? envelope.payload.summary : undefined;
-    const text = finalMessage ?? summary;
-    if (text && text.trim()) return text;
-  } else if (envelope?.type === 'task.fail' && 'reason' in envelope.payload && typeof envelope.payload.reason === 'string' && envelope.payload.reason.trim()) {
-    return envelope.payload.reason;
-  }
+  const terminalText = terminalSummaryText(intent ? s.executions[intent.taskId]?.terminal?.envelope : undefined);
+  if (terminalText !== undefined) return terminalText;
   if (status.reason?.kind === 'question') {
     const q = state.questions[status.reason.questionId];
     if (q?.value.question.trim()) return q.value.question;
@@ -277,7 +271,11 @@ export function syncCollaborationLedger(
       consumeRootReports(state, turn, hasIntent, now);
     }
   }
-  const flushedBefore = flushThreadReports(state, hasIntent, now, canDispatch);
+  const resolveTerminalText = (turnId: string): string | undefined => {
+    const intent = intentFor(s, turnId);
+    return terminalSummaryText(intent ? s.executions[intent.taskId]?.terminal?.envelope : undefined);
+  };
+  const flushedBefore = flushThreadReports(state, hasIntent, now, canDispatch, resolveTerminalText);
   const openBefore = new Set(Object.values(state.turns).filter(turn => !turn.conclusion).map(turn => turn.id));
   const blockedBefore = new Set(Object.values(state.turns).filter(turn => turn.status === 'blocked').map(turn => turn.id));
   const limits = { turnLimit: ctx.contextTurnLimit, contextMaxBytes: ctx.contextMaxBytes, instructionMaxBytes: ctx.instructionMaxBytes, handoff: ctx.handoff };
@@ -298,7 +296,7 @@ export function syncCollaborationLedger(
       meta[thread.id] = {
         status: status.status,
         ...(status.reason === undefined ? {} : { reason: status.reason }),
-        ...(latestReport === undefined ? {} : { latestReportSummary: renderThreadReportSummary(state, latestReport) }),
+        ...(latestReport === undefined ? {} : { latestReportSummary: renderThreadReportSummary(state, latestReport, resolveTerminalText) }),
       };
     }
     return meta;
@@ -366,7 +364,7 @@ export function syncCollaborationLedger(
     if (!thread) continue;
     if (openBefore.has(turn.id) && turn.conclusion !== undefined) {
       const status = statusOfThread(thread);
-      recordThreadTurnReport(state, turn, status, executorReportSummary(s, state, turn, status), now, hasIntent);
+      recordThreadTurnReport(state, turn, status, executorReportSummary(s, state, turn, status), now, hasIntent, resolveTerminalText);
       if (ctx.options.channel && status.status === 'needs_you' && status.reason
         && (status.reason.kind === 'failed' || status.reason.kind === 'provider_exhausted')) {
         queueNeedsYouNotice(s, state, turn, intentFor(s, turn.id)?.taskId ?? turn.id, status.reason.kind, now, ctx.options.channel.threadLink);
@@ -377,7 +375,7 @@ export function syncCollaborationLedger(
       }
     }
   }
-  const flushedAfter = flushThreadReports(state, hasIntent, now, canDispatch);
+  const flushedAfter = flushThreadReports(state, hasIntent, now, canDispatch, resolveTerminalText);
   settleThreadCleanups(state, now, emit);
   const autoClosed = autoCloseIdleThreads(state, {
     intent: id => intentRows(s).intent(id),

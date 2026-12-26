@@ -102,11 +102,11 @@ function nextAreaOrd(tx: ReadRowTx, area: string): bigint {
   return (row?.max_at ?? -1n) + 1n;
 }
 
-function countAreaRows(tx: ReadRowTx, area: string): number {
-  const row = tx.db.prepare(
-    `SELECT COUNT(*) AS n FROM extension_rows WHERE tenant_id = ? AND area = ?`,
-  ).get(tx.tenant, area) as { n: number } | undefined;
-  return Number(row?.n ?? 0);
+function allocAreaOrd(tx: ReadRowTx, area: string, ordCache: Map<string, bigint>): bigint {
+  const cached = ordCache.get(area);
+  const ord = cached !== undefined ? cached + 1n : nextAreaOrd(tx, area);
+  ordCache.set(area, ord);
+  return ord;
 }
 
 function listAreaRows(tx: ReadRowTx, area: string): { readonly key: string; readonly revision: number; readonly body: string }[] {
@@ -128,6 +128,7 @@ function putK8Row(
   existing: { readonly revision: number } | null,
   body: string | null,
   ordCache: Map<string, bigint>,
+  explicitOrd?: bigint,
 ): void {
   if (body === null) {
     if (existing !== null) {
@@ -135,11 +136,9 @@ function putK8Row(
     }
     return;
   }
-  let ord = existing !== null ? readExistingOrd(tx, area, key) : undefined;
+  let ord = explicitOrd ?? (existing !== null ? readExistingOrd(tx, area, key) : undefined);
   if (ord === undefined) {
-    const cached = ordCache.get(area);
-    ord = cached !== undefined ? cached + 1n : nextAreaOrd(tx, area);
-    ordCache.set(area, ord);
+    ord = allocAreaOrd(tx, area, ordCache);
   }
   tx.putRow({
     area,
@@ -389,7 +388,6 @@ function commitK8Slice(tx: HostRowTransaction, slice: K8Slice): void {
     const list = Array.isArray(container) ? container : [];
     if (!loadedMap && list.length === 0) continue;
 
-    let nextIndex: number | undefined;
     for (let i = 0; i < list.length; i++) {
       const body = JSON.stringify(list[i]);
       if (i < keys.length) {
@@ -398,9 +396,9 @@ function commitK8Slice(tx: HostRowTransaction, slice: K8Slice): void {
         if (prev !== null && prev.value === body) continue;
         putK8Row(tx, area, key, prev, body, ordCache);
       } else {
-        if (nextIndex === undefined) nextIndex = countAreaRows(tx, area);
-        const key = String(nextIndex++);
-        putK8Row(tx, area, key, null, body, ordCache);
+        const ord = allocAreaOrd(tx, area, ordCache);
+        const key = ord.toString();
+        putK8Row(tx, area, key, null, body, ordCache, ord);
       }
     }
     // Handle deletions of previously loaded list slots (rare; e.g. compaction).
@@ -644,6 +642,21 @@ export function readK8PendingCards(ledger: HostLedger): PendingCard[] {
   });
 }
 
+function loadOpenAsks(tx: ReadRowTx, slice: K8Slice): void {
+  const openCardIds = loadSliceByPlace(tx, slice, 'k8.card', 'open', '');
+  const openQuestionIds = loadSliceByPlace(tx, slice, 'k8.question', 'open', '');
+  const extraTurns: RowKey[] = [];
+  for (const cid of openCardIds) {
+    const c = slice.state.cards[cid];
+    if (c) extraTurns.push({ area: 'k8.turn', key: c.turnId });
+  }
+  for (const qid of openQuestionIds) {
+    const q = slice.state.questions[qid];
+    if (q) extraTurns.push({ area: 'k8.turn', key: q.turnId });
+  }
+  loadSliceKeys(tx, slice, extraTurns);
+}
+
 function loadOpenBatchesForThread(tx: ReadRowTx, slice: K8Slice, threadId: string): void {
   const batchIds = loadSliceByPlace(tx, slice, 'k8.batch', 'open_by_thread', threadId);
   if (batchIds.length === 0) return;
@@ -655,6 +668,10 @@ function loadOpenBatchesForThread(tx: ReadRowTx, slice: K8Slice, threadId: strin
     }
   }
   loadSliceKeys(tx, slice, extraKeys);
+  // Boundary-sealing an open batch inserts a `user` Turn via `addBatchTurns` -> `insertTurn`,
+  // which checks `queuedCount + openAskCountForThread >= 64`.
+  loadSliceByPlace(tx, slice, 'k8.turn', 'open_by_thread', threadId);
+  loadOpenAsks(tx, slice);
 }
 
 /** O(1) settle of a running card and single-commit `action_result` Turn creation (Correction #13). */
@@ -834,18 +851,7 @@ export function tryCommitK8RowCommand(
       }
       loadSliceByPlace(tx, slice, 'k8.turn', 'open_by_thread', threadId);
       loadSliceByPlace(tx, slice, 'k8.batch', 'open_by_thread', threadId);
-      const openCardIds = loadSliceByPlace(tx, slice, 'k8.card', 'open', '');
-      const openQuestionIds = loadSliceByPlace(tx, slice, 'k8.question', 'open', '');
-      const extraTurns: RowKey[] = [];
-      for (const cid of openCardIds) {
-        const c = slice.state.cards[cid];
-        if (c) extraTurns.push({ area: 'k8.turn', key: c.turnId });
-      }
-      for (const qid of openQuestionIds) {
-        const q = slice.state.questions[qid];
-        if (q) extraTurns.push({ area: 'k8.turn', key: q.turnId });
-      }
-      loadSliceKeys(tx, slice, extraTurns);
+      loadOpenAsks(tx, slice);
     };
 
     switch (command.kind) {
@@ -967,6 +973,8 @@ export function tryCommitK8RowCommand(
           loadBotAndDevice(thread.botId);
           loadSliceByPlace(tx, slice, 'k8.turn', 'open_by_thread', command.threadId);
           loadOpenBatchesForThread(tx, slice, command.threadId);
+          // Settled #1 & #6 (Correction #20): 64-slot queue check counts open asks on this thread.
+          loadOpenAsks(tx, slice);
         }
         break;
       }
@@ -1284,16 +1292,37 @@ export function syncCollaborationFromRows(
   if (!usesK8RowStore(ctx.ledger) || ctx.dreaming !== undefined || ctx.options.channel !== undefined) {
     return { handled: false };
   }
-  // Collect open Turn intent IDs (so k4OpenTransaction loads their possibly-settled intents & executions too!).
+  // Collect open Turn + active report intent IDs (so k4OpenTransaction loads their intents & terminal executions too!).
   const extraIntentIds = ctx.ledger.readRows(tx => {
     const openTurnIds = tx.places('k8.turn', 'open', '', { limit: 10_000 }).map(p => p.key);
     const hostIntentIds = tx.places('k8.host_intent', 'open', '', { limit: 10_000 }).map(p => p.key);
+    const openReportIds = tx.places('k8.report', 'open', '', { limit: 10_000 }).map(p => p.key);
+    const openThreadIds = tx.places('k8.thread', 'open', '', { limit: 10_000 }).map(p => p.key);
+    const reportIds = new Set<string>(openReportIds);
+    for (const tid of openThreadIds) {
+      for (const p of tx.places('k8.report', 'by_thread_desc', tid, { limit: 1 })) {
+        reportIds.add(p.key);
+      }
+    }
     const ids = new Set<string>(hostIntentIds.map(k => hash(k)));
-    if (openTurnIds.length > 0) {
-      const loaded = tx.loadRows(openTurnIds.map(key => ({ area: 'k8.turn', key })));
-      for (const tid of openTurnIds) {
-        const row = loaded.get(`k8.turn\0${tid}`);
+    const turnIdsToInspect = new Set<string>(openTurnIds);
+    if (reportIds.size > 0) {
+      const loadedReports = tx.loadRows([...reportIds].map(key => ({ area: 'k8.report', key })));
+      for (const rid of reportIds) {
+        const row = loadedReports.get(`k8.report\0${rid}`);
         if (!row) continue;
+        const report = JSON.parse(row.value) as { turnId?: string };
+        if (report.turnId) turnIdsToInspect.add(report.turnId);
+      }
+    }
+    if (turnIdsToInspect.size > 0) {
+      const loaded = tx.loadRows([...turnIdsToInspect].map(key => ({ area: 'k8.turn', key })));
+      for (const tid of turnIdsToInspect) {
+        const row = loaded.get(`k8.turn\0${tid}`);
+        if (!row) {
+          ids.add(hash(tid));
+          continue;
+        }
         const turn = JSON.parse(row.value) as Turn;
         ids.add(hash(turn.id));
         ids.add(hash(turnIntentKey(turn)));
@@ -1307,6 +1336,7 @@ export function syncCollaborationFromRows(
     refuseImported(slice.state);
     loadWholeSmallArea(tx, slice, 'k8.bot');
     loadWholeSmallArea(tx, slice, 'k8.topology');
+    loadWholeSmallArea(tx, slice, 'k8.note');
     loadSliceByPlace(tx, slice, 'k8.host_intent', 'open', '');
     for (const hostKey of Object.keys(slice.state.hostIntents ?? {})) {
       loadSliceByPlace(tx, slice, 'k8.reply', 'by_turn', hostKey);
