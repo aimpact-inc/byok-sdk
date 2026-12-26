@@ -163,7 +163,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H card runs on real Postgres (ADR-0
       required: ['text'],
       properties: { text: { type: 'string', minLength: 1, maxLength: 1000 } },
     } as const;
-    const draftV2 = { ...draftV1, properties: { text: { type: 'string', minLength: 1, maxLength: 250 } } };
+    const draftV2 = { ...draftV1, properties: { text: { type: 'string' as const, minLength: 1, maxLength: 250 } } };
     const targetA = { target: 'connection' as const, id: 'conn-a', label: 'A' };
     const targetB = { target: 'connection' as const, id: 'conn-b', label: 'B' };
     const digestA = confirmableActionDigest({ action: 'send_message', draft: draftV1 });

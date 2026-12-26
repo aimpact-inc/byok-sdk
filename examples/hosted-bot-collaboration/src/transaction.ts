@@ -14,19 +14,31 @@ export class HostedOldWouldDoError extends Error {
   constructor() { super('Unsupported hosted would-do layout'); this.name = 'HostedOldWouldDoError'; }
 }
 
-/** Inspect row-store layout markers only, before reading or writing any scope contents. */
+/** Inspect row-store layout markers only, using PK-indexed lookups before reading or writing any scope contents. */
 export async function refuseOldWouldDo(client: PoolClient, scopeKey?: string): Promise<void> {
-  const result = await client.query(
-    `SELECT 1 FROM extension_rows r
-     WHERE ($1::text IS NULL OR r.tenant_id = $1) AND (
-       (r.area = 'k8.meta' AND r.key = '"frame"'
-         AND r.body::jsonb -> 'wouldDo' IS NOT NULL
-         AND r.body::jsonb -> 'wouldDo' <> '{}'::jsonb)
-       OR (r.area = 'k8.would_do' AND r.body::jsonb ->> 'turnId' IS NULL)
-     )
-     LIMIT 1`,
-    [scopeKey ?? null],
-  );
+  const result = scopeKey !== undefined
+    ? await client.query(
+      `SELECT 1 FROM (
+         SELECT 1 FROM extension_rows
+         WHERE tenant_id = $1 AND area = 'k8.meta' AND key = '"frame"'
+           AND body::jsonb -> 'wouldDo' IS NOT NULL
+           AND body::jsonb -> 'wouldDo' <> '{}'::jsonb
+         UNION ALL
+         SELECT 1 FROM extension_rows
+         WHERE tenant_id = $1 AND area = 'k8.would_do'
+           AND body::jsonb ->> 'turnId' IS NULL
+         LIMIT 1
+       ) legacy LIMIT 1`,
+      [scopeKey],
+    )
+    : await client.query(
+      `SELECT 1 FROM extension_rows r
+       WHERE (r.area = 'k8.meta' AND r.key = '"frame"'
+           AND r.body::jsonb -> 'wouldDo' IS NOT NULL
+           AND r.body::jsonb -> 'wouldDo' <> '{}'::jsonb)
+         OR (r.area = 'k8.would_do' AND r.body::jsonb ->> 'turnId' IS NULL)
+       LIMIT 1`,
+    );
   if (result.rows.length) throw new HostedOldWouldDoError();
 }
 

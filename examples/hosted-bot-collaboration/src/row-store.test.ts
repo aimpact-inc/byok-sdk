@@ -1,8 +1,19 @@
 import { randomUUID } from 'node:crypto';
+import type { Pool, PoolClient } from 'pg';
 import { runQueueKey, submitRun, tenantId, type RunSubmission } from '@byok-sdk/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { RunSetup } from '@byok-sdk/bot-collaboration/host-kit';
+import {
+  confirmableActionDigest,
+  NO_ACCOUNT_TARGET,
+  outcomeOffer,
+  type RunSetup,
+  type StoredStandingRule,
+} from '@byok-sdk/bot-collaboration/host-kit';
+import { addTurn, mainThreadId } from '@byok-sdk/bot-collaboration/rules';
+import { seedCollaboration } from '@byok-sdk/bot-collaboration/testing';
 import { openStore, POSTGRES_URL } from './postgres.test-support';
+import { HostedCollaborationStore } from './store';
+import { storedKey } from './layout';
 
 const SETUP: RunSetup = {
   provider: 'claude',
@@ -198,4 +209,304 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
     expect(await runs.due(100_000n)).toContainEqual(expect.objectContaining({ tenantId: t, runId: 'run-linked-1' }));
     expect(await runs.ended(100_000n)).toEqual([]);
   });
+
+  it('GK4B-006: production HostedCollaborationStore reads & writes EXACT same Postgres rows at 1x vs 10x history with 0 full-scope scans', async () => {
+    interface PgCounters {
+      queries: number;
+      rowsReturned: number;
+      rowsModified: number;
+      fullScopeScans: number;
+    }
+
+    const createInstrumentedPool = (rawPool: Pool, counters: PgCounters): Pool => {
+      const wrapClient = (client: PoolClient): PoolClient => {
+        const origQuery = client.query.bind(client);
+        return new Proxy(client, {
+          get(target, prop, receiver) {
+            if (prop !== 'query') return Reflect.get(target, prop, receiver);
+            return async (...args: unknown[]) => {
+              const sql = typeof args[0] === 'string'
+                ? args[0]
+                : (args[0] && typeof args[0] === 'object' && 'text' in args[0] ? String((args[0] as { text: unknown }).text) : '');
+              const res = await (origQuery as (...a: unknown[]) => Promise<{ rows?: unknown[]; rowCount?: number | null }>)(...args);
+              const trimmed = sql.trim();
+              if (!/^(BEGIN|COMMIT|ROLLBACK|SET\b|RESET\b)/i.test(trimmed)) {
+                counters.queries += 1;
+                if (/LIKE\s+'k8\.%'/i.test(trimmed)) counters.fullScopeScans += 1;
+                if (/^SELECT\b/i.test(trimmed)) {
+                  counters.rowsReturned += Array.isArray(res?.rows) ? res.rows.length : 0;
+                } else {
+                  counters.rowsModified += typeof res?.rowCount === 'number' ? res.rowCount : 0;
+                }
+              }
+              return res;
+            };
+          },
+        });
+      };
+      return new Proxy(rawPool, {
+        get(target, prop, receiver) {
+          if (prop === 'connect') {
+            return async () => wrapClient(await target.connect());
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+    };
+
+    const runAtScale = async (completedHistoryCount: number, mode: 'sibling_threads' | 'same_thread') => {
+      const counters: PgCounters = { queries: 0, rowsReturned: 0, rowsModified: 0, fullScopeScans: 0 };
+      const instrumentedPool = createInstrumentedPool(opened!.pool, counters);
+      const offer = outcomeOffer({
+        confirmable: [{
+          action: 'send_message',
+          draft: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['text'],
+            properties: { text: { type: 'string', minLength: 1, maxLength: 1000 } },
+          },
+          runDeadlineMs: 30_000,
+        }],
+      });
+      const hostStore = new HostedCollaborationStore(instrumentedPool, opened!.store.schema, {
+        host: async () => ({
+          models: {
+            default: {
+              deviceId: 'device',
+              payload: {
+                agentRef: { agentId: 'main', profileRevision: '1' },
+                instruction: 'Be concise',
+                session: { mode: 'fresh' },
+                terminalProjection: { contract: 'bot-turn-v1', schema: { type: 'object' } },
+              },
+            } as never,
+          },
+          offer,
+        }),
+      });
+      const scope = `hosted-bench-${mode}-${completedHistoryCount}-${randomUUID()}`;
+      const now = 2_000_000;
+      const clock = () => now;
+      await hostStore.seed(scope, (state) => {
+        seedCollaboration(state);
+        // Settle seed turns/cards/questions so only our explicit benchmark fixtures are open.
+        for (const t of Object.values(state.turns)) {
+          t.status = 'succeeded';
+          t.conclusion = 'succeeded';
+          t.reported = true;
+          t.endSeq = ++state.sequence;
+          t.endedAt = 10_000;
+        }
+        for (const c of Object.values(state.cards)) {
+          c.state = 'confirmed';
+          c.conclusion = 'succeeded';
+          c.result = { ok: true };
+          c.outcome = { kind: 'done', result: { ok: true } };
+        }
+        for (const q of Object.values(state.questions)) {
+          q.answer = 'done';
+          q.answeredBy = 'owner';
+          q.answeredAt = 10_000;
+        }
+        const targetThread = 'work-thread';
+        state.threads[targetThread] = {
+          id: targetThread,
+          botId: 'main',
+          title: 'Target Work',
+          origin: 'owner',
+          state: 'open',
+          lastTurnOrdinal: 0,
+          createdAt: 10_000,
+        };
+        const digest = confirmableActionDigest({
+          action: 'send_message',
+          draft: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['text'],
+            properties: { text: { type: 'string', minLength: 1, maxLength: 1000 } },
+          },
+        });
+        for (let i = 0; i < completedHistoryCount; i++) {
+          const thId = mode === 'same_thread' ? targetThread : `hist-thread-${i}`;
+          if (mode === 'sibling_threads') {
+            state.threads[thId] = {
+              id: thId,
+              botId: 'main',
+              title: `Archived ${i}`,
+              origin: 'owner',
+              state: 'open',
+              lastTurnOrdinal: 0,
+              createdAt: 10_000 + i,
+            };
+          }
+          const turnId = `hist-turn-${i}`;
+          const turn = addTurn(state, {
+            id: turnId,
+            root: turnId,
+            botId: 'main',
+            threadId: thId,
+            source: 'user',
+            request: `History ${i}`,
+            authority: 'owner',
+          });
+          turn.status = 'succeeded';
+          turn.conclusion = 'succeeded';
+          turn.reported = true;
+          turn.endSeq = ++state.sequence;
+          turn.endedAt = 20_000 + i;
+          state.threads[thId]!.last = {
+            turnId,
+            status: 'succeeded',
+            conclusion: 'succeeded',
+            endSeq: turn.endSeq,
+            endedAt: turn.endedAt,
+          };
+          if (mode === 'sibling_threads') {
+            state.threads[thId]!.state = 'closed';
+            state.threads[thId]!.closedAt = 25_000 + i;
+          }
+          state.cards[`hist-card-${i}`] = {
+            id: `hist-card-${i}`,
+            turnId,
+            action: { action: 'send_message', summary: `Old ${i}`, draft: { text: `old ${i}` } },
+            actionDigest: digest,
+            target: NO_ACCOUNT_TARGET,
+            state: 'confirmed',
+            expiresAt: 30_000 + i,
+            decidedAt: 21_000 + i,
+            conclusion: 'succeeded',
+            result: { ok: true },
+            outcome: { kind: 'done', result: { ok: true } },
+          };
+          state.questions[`hist-q-${i}`] = {
+            id: `hist-q-${i}`,
+            turnId,
+            value: { question: `Old Q ${i}`, answerKind: 'text' },
+            answer: 'yes',
+            answeredBy: 'owner',
+            answeredAt: 22_000 + i,
+          };
+          state.schemas[turnId] = { type: 'object', properties: {} };
+        }
+        const originId = 'bench-origin';
+        const origin = addTurn(state, {
+          id: originId,
+          root: originId,
+          botId: 'main',
+          threadId: targetThread,
+          source: 'user',
+          request: 'Seed target',
+          authority: 'owner',
+        });
+        origin.status = 'succeeded';
+        origin.conclusion = 'succeeded';
+        origin.reported = true;
+        origin.endSeq = ++state.sequence;
+        origin.endedAt = 40_000;
+        state.threads[targetThread]!.last = {
+          turnId: originId,
+          status: 'succeeded',
+          conclusion: 'succeeded',
+          endSeq: origin.endSeq,
+          endedAt: origin.endedAt,
+        };
+        state.cards['bench-card'] = {
+          id: 'bench-card',
+          turnId: originId,
+          action: { action: 'send_message', summary: 'Send benchmark', draft: { text: 'hello' } },
+          actionDigest: digest,
+          target: NO_ACCOUNT_TARGET,
+          state: 'pending',
+          expiresAt: now + 86_400_000,
+        };
+        state.questions['bench-q'] = {
+          id: 'bench-q',
+          turnId: originId,
+          value: { question: 'Proceed?', answerKind: 'text' },
+        };
+      });
+      await hostStore.bindDevice(scope, 'device');
+
+      const totalExtensionRows = Number((await opened!.pool.query<{ n: string }>(
+        `SELECT COUNT(*)::text AS n FROM "${opened!.store.schema}".extension_rows WHERE tenant_id = $1`,
+        [storedKey(scope)],
+      )).rows[0]!.n);
+
+      const measure = async <T>(fn: () => Promise<T>): Promise<{ readonly value: T; readonly stat: PgCounters }> => {
+        counters.queries = 0;
+        counters.rowsReturned = 0;
+        counters.rowsModified = 0;
+        counters.fullScopeScans = 0;
+        const value = await fn();
+        return { value, stat: { ...counters } };
+      };
+
+      const markViewed = (await measure(() =>
+        hostStore.commit(scope, { scope, commandId: 'c-view', command: { kind: 'mark_thread_viewed', threadId: 'work-thread', viewer: 'owner' } }, clock),
+      )).stat;
+      const renameThread = (await measure(() =>
+        hostStore.commit(scope, { scope, commandId: 'c-rename', command: { kind: 'rename_thread', threadId: 'work-thread', title: 'Renamed Work' } }, clock),
+      )).stat;
+      const allow = await measure(() =>
+        hostStore.commit(scope, { scope, commandId: 'c-allow', command: { kind: 'allow_rule', owner: 'owner', scope: { scope: 'bot', botId: 'main' }, action: 'send_message' } }, clock),
+      );
+      if (allow.value.disposition.outcome !== 'accepted') throw new Error('expected accepted allow_rule');
+      const ruleId = (allow.value.disposition.value as unknown as StoredStandingRule).id;
+      const revokeRule = (await measure(() =>
+        hostStore.commit(scope, { scope, commandId: 'c-revoke', command: { kind: 'revoke_rule', ruleId } }, clock),
+      )).stat;
+      const setAutonomy = (await measure(() =>
+        hostStore.commit(scope, { scope, commandId: 'c-auto', command: { kind: 'set_autonomy', botId: 'main', autonomy: 'observe' } }, clock),
+      )).stat;
+      const clearContext = (await measure(() =>
+        hostStore.commit(scope, { scope, commandId: 'c-clear', command: { kind: 'clear_context', threadId: mainThreadId('main') } }, clock),
+      )).stat;
+      const answerQ = (await measure(() =>
+        hostStore.commit(scope, { scope, commandId: 'c-answer', command: { kind: 'answer', questionId: 'bench-q', answer: 'Yes' } }, clock),
+      )).stat;
+      const decideCard = (await measure(() =>
+        hostStore.commit(scope, { scope, commandId: 'c-decide', command: { kind: 'decide', cardId: 'bench-card', decision: 'confirmed' } }, clock),
+      )).stat;
+      const claimCard = await measure(() => hostStore.claimCard(scope, 'bench-card', offer, clock));
+      expect(claimCard.value.kind).toBe('start');
+      const settleCard = await measure(() => hostStore.settleCard(scope, 'bench-card', { result: { ok: true } }, clock));
+      expect(settleCard.value).toMatchObject({ outcome: 'settled' });
+      const inputTurn = (await measure(() =>
+        hostStore.commit(scope, { scope, commandId: 'c-input', command: { kind: 'input', key: 'probe-k', threadId: 'work-thread', request: 'Run probe', sender: 'owner' } }, clock),
+      )).stat;
+      const auditLine = (await measure(() => hostStore.audit(scope, 'benchmark audit line', clock))).stat;
+      const cleanups = (await measure(() => hostStore.readyThreadCleanups(scope))).stat;
+
+      return {
+        totalExtensionRows,
+        stats: {
+          markViewed,
+          renameThread,
+          allowRule: allow.stat,
+          revokeRule,
+          setAutonomy,
+          clearContext,
+          answerQ,
+          decideCard,
+          claimCard: claimCard.stat,
+          settleCard: settleCard.stat,
+          inputTurn,
+          auditLine,
+          cleanups,
+        },
+      };
+    };
+
+    for (const mode of ['sibling_threads', 'same_thread'] as const) {
+      const at1x = await runAtScale(5, mode);
+      const at10x = await runAtScale(50, mode);
+      expect(at10x.totalExtensionRows).toBeGreaterThan(at1x.totalExtensionRows * 5);
+      expect(at10x.stats).toEqual(at1x.stats);
+      for (const [name, stat] of Object.entries(at10x.stats)) {
+        expect(stat.fullScopeScans, `${mode}:${name} must execute ZERO full-scope LIKE 'k8.%' scans`).toBe(0);
+      }
+    }
+  }, 60_000);
 });
