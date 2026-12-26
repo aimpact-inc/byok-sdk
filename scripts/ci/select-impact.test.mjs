@@ -1263,3 +1263,14 @@ test('deleted files from a retired private example workspace or retired integrat
     /Reviewed CI mapping required/i,
   );
 });
+
+test('the package migration selects its own regression and every routine family', () => {
+  const migration = 'scripts/stage-e/migrate.test.mjs';
+  for (const file of [migration, 'scripts/stage-e/migrate.mjs', 'scripts/stage-e/migration-plan.mjs']) {
+    const plan = selectImpact([file]);
+    assert.deepEqual(plan.dirs, Object.keys(workspaceGraph).sort());
+    assert.deepEqual(plan.families, knownFamilies.filter(f => f !== 'build-test' && f !== 'macos-client').sort());
+    assert.ok(scriptChecksForPaths(plan.files).tests.includes(migration));
+  }
+  assert.throws(() => selectImpact(['scripts/stage-e/other.mjs']), /reviewed CI mapping required/i);
+});

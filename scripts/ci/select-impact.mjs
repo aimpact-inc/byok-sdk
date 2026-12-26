@@ -566,8 +566,14 @@ export const reviewedScripts = Object.freeze({
   'scripts/release/upgrade-manifest/snapshot.mjs': { tests: ['scripts/release/check-upgrade-manifest.test.mjs'] },
   'scripts/release/upgrade-manifest/next.mjs': { tests: ['scripts/release/check-upgrade-manifest.test.mjs'] },
 });
+const migrationTest = 'scripts/stage-e/migrate.test.mjs';
+const migrationScripts = new Set(['scripts/stage-e/migrate.mjs', 'scripts/stage-e/migration-plan.mjs', migrationTest]);
+
 export const scriptChecksForPaths = paths => {
   const resolved = resolveScriptChecks(paths, reviewedScripts);
+  if (paths.some(path => migrationScripts.has(path))) {
+    return { ...resolved, tests: [...resolved.tests, migrationTest].sort(), install: true };
+  }
   if (paths.some(path => path.startsWith('examples/mobile-remote-app/'))) {
     return { ...resolved, install: true };
   }
@@ -686,7 +692,7 @@ export function selectImpact(paths, context = {}) {
     if (split?.removal && path === 'scripts/architecture/move-task-state.mjs' && !existsSync(resolve(context.cwd ?? process.cwd(), path))
       && readBaseFile(path, context) !== undefined) continue;
     if (split?.manifests.has(path) || split?.retired.has(path)) continue;
-    if (['scripts/build-workspaces.mjs', 'scripts/ci/build-workspaces.test.mjs', 'scripts/stage-e/migrate.mjs', 'scripts/stage-e/migration-plan.mjs'].includes(path)) {
+    if (migrationScripts.has(path) || path === 'scripts/build-workspaces.mjs' || path === 'scripts/ci/build-workspaces.test.mjs') {
       for (const dir of Object.keys(workspaceGraph)) dirs.add(dir);
       for (const id of knownFamilies) if (id !== 'build-test' && id !== 'macos-client') families.add(id);
       continue;
