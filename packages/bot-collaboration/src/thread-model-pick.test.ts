@@ -50,7 +50,7 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
     expect(threadModelPick(stateWith({ model: 'removed' }), 'bot-1', models)).toBeUndefined();
   });
 
-  it('allows unread/read_failed for the picked model only, reports unavailable/reauth_required/provider_exhausted fallbacks, and records them in assignThreadProviders (#3464)', () => {
+  it('keeps unknown quota eligible for automatic and picked models, reports unavailable/reauth_required/provider_exhausted fallbacks, and records them in assignThreadProviders (#3464)', () => {
     const classified = {
       'claude:opus': { ...template('claude', 'opus'), logicalModelId: 'opus' },
       'claude:sonnet': { ...template('claude', 'sonnet'), logicalModelId: 'sonnet' },
@@ -74,14 +74,19 @@ describe('composer thread model pick (ADR-064 D6, #2856 W7)', () => {
       },
     }) as unknown as CollaborationState;
 
-    // Unread pick runs; unpicked claude:opus still excluded.
     const unread = makeState(undefined, { model: 'claude:sonnet' });
-    expect(availableProviderModels(unread, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['claude:sonnet', 'codex:sol']);
+    expect(availableProviderModels(unread, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['claude:opus', 'claude:sonnet', 'codex:sol']);
     expect(selectThreadProviders(unread, 'bot-1', classified, rt, 100, () => true).fallback).toBeUndefined();
 
-    // read_failed without pick: both claude models excluded from automatic choice.
     const autoReadFailed = makeState({ kind: 'read_failed', readAt: 0 });
-    expect(availableProviderModels(autoReadFailed, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['codex:sol']);
+    expect(availableProviderModels(autoReadFailed, 'bot-1', classified, rt, 100, () => true).map(p => p.key)).toEqual(['claude:opus', 'claude:sonnet', 'codex:sol']);
+
+    // A generic throttle cannot turn a partially used week into a week-long ban.
+    const limited = makeState({ kind: 'available', readAt: 0, rateLimited: true,
+      windows: [5, 168].map(h => ({ usedRatio: 0.3, resetsAt: new Date(h * 3_600_000).toISOString() })) });
+    const choices = (at: number) => availableProviderModels(limited, 'bot-1', classified, rt, at, () => true).map(p => p.key);
+    expect(choices(100)).toEqual(['codex:sol']);
+    expect(choices(30_000)).toEqual(['claude:opus', 'claude:sonnet', 'codex:sol']);
 
     // unavailable pick: falls back with reason 'unavailable' and assignThreadProviders records it.
     const unavailable = makeState({ kind: 'unavailable', readAt: 0 }, { model: 'claude:sonnet' });

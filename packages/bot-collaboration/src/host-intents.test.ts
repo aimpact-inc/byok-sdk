@@ -1140,10 +1140,11 @@ it.each([
   expect(Object.values(bot.snapshot().mailbox!.reports)).toContainEqual(expect.objectContaining({ turnId, status: 'needs_you' }));
   expect(read).toHaveBeenCalledTimes(2);
 
-  current = clockReset ? Date.parse(explicitReset) : Date.parse('2026-12-08T01:00:00Z');
+  current = clockReset ? Date.parse(explicitReset) : start + 30_000;
+  expect(Object.values(bot.snapshot().providers!.exhausted!).map(row => row.until)).toEqual(marked.map(() => current));
   const later = await bot.input('retry-after-reset', 'Try again', { threadId });
   expect(bot.core.intent(later)?.phase).toBe('inflight');
-  expect(read).toHaveBeenCalledTimes(clockReset ? 2 : 4);
+  expect(read).toHaveBeenCalledTimes(2);
 });
 
 it('runs threads on the least used account, keeps it, and moves to another account of the same AI when one runs out (ADR-066 D4)', async () => {
@@ -1266,7 +1267,11 @@ it('ranks unread coordinator accounts after read accounts for an unclassified su
 it('retries a main quota failure with its conversation intact and delivers one reply for the same Turn', async () => {
   const send = vi.fn(async () => ({ result: 'accepted' as const, platformMessageId: 'sent' }));
   const coord = { ...chat, logicalModelId: 'opus' };
-  bot = openBot({}, { runtime: coordinatorRuntime(), models: { coord }, providers: { coordinator: 'coord', overlays: { coord: { enabled: false } } },
+  const runtime = coordinatorRuntime(async (_device, _runtime, account) => {
+    if (account === managedAccount) throw new Error('usage unavailable');
+    return { kind: 'available', rateLimited: false, windows: [{ label: 'week', usedRatio: 0.3 }] };
+  });
+  bot = openBot({}, { runtime, models: { coord }, providers: { coordinator: 'coord', overlays: { coord: { enabled: false } } },
     channel: { port: { send } } });
   const threadId = bot.mainThreadId();
   botDocument = () => ({});
@@ -1347,7 +1352,7 @@ it('opens new threads on the owner\'s composer pick with its effort, and threads
     .rejects.toThrow('Invalid thread model: missing');
 });
 
-it('runs a picked model whose quota read failed, handles a real quota refusal, and keeps unpicked models requiring a read (#3464)', async () => {
+it('runs a picked model whose quota read failed, handles a real quota refusal, and keeps automatic alternatives available (#3464)', async () => {
   const adapter = testProviderOptions().runtime!.describe('device', 'pi')!;
   const read = vi.fn(async (_device: string, runtimeId: string) => {
     if (runtimeId === 'claude') throw new Error('quota read failed');
@@ -1376,12 +1381,12 @@ it('runs a picked model whose quota read failed, handles a real quota refusal, a
   expect(bot.core.intent(turnId)?.phase).toBe('inflight');
   expect(bot.core.intent(turnId)?.execution.payload.target).toMatchObject({ harnessId: 'claude' });
 
-  // Clearing the pick restores automatic selection, which still requires a successful quota read.
+  // Clearing the pick restores all eligible models in configured order.
   await bot.setProviderConfiguration({
     coordinator: 'claude:opus',
     overlays: { 'claude:opus': { enabled: false }, 'codex:sol': { priority: 0 }, 'claude:haiku': { priority: 1 }, 'claude:sonnet': { priority: 2 } },
   });
-  expect(bot.threadProviders('main')).toEqual(['codex:sol']);
+  expect(bot.threadProviders('main')).toEqual(['codex:sol', 'claude:haiku', 'claude:sonnet']);
 
   // A real quota failure on the picked model marks it exhausted and surfaces provider_exhausted.
   botTerminals.set(bot.core.intent(turnId)!.taskId, { type: 'task.fail', payload: { failure: { class: 'quota', scope: 'model' }, reason: 'Quota limit' } });
@@ -1567,12 +1572,12 @@ it('keeps a bound automatic thread running on its model when the next quota read
   await bot.drain();
   expect(bot.snapshot().turns[firstTurn]?.conclusion).toBe('succeeded');
 
-  // Next hourly read fails: automatic choice for new threads drops claude:haiku, but the bound thread keeps running on it.
+  // A failed hourly read leaves automatic and bound threads eligible.
   claudeUsage = new Error('quota read failed');
   clock += 3_600_000;
   botDocument = undefined;
   const secondTurn = await bot.input('auto-second', 'Continue on bound model', { threadId });
-  expect(bot.threadProviders('main')).toEqual(['codex:sol']);
+  expect(bot.threadProviders('main')).toEqual(['claude:haiku', 'codex:sol']);
   expect(bot.core.intent(secondTurn)?.phase).toBe('inflight');
   expect(bot.core.intent(secondTurn)?.execution.payload.target).toMatchObject({ harnessId: 'claude' });
   expect(bot.snapshot().turns[secondTurn]?.blockedReason).toBeUndefined();
