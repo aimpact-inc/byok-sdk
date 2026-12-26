@@ -14,8 +14,8 @@ import {
   isValidActionDigest,
   isValidStandingRuleTarget,
   NO_ACCOUNT_TARGET,
-  resolveActiveStandingRuleId,
   sameStandingRuleTarget,
+  verifyApprovedStandingRule,
   type MatchStandingRule,
   type StandingRulesState,
 } from './standing-rules.js';
@@ -64,6 +64,10 @@ export interface CardClaimValidationState extends CardReportState, StandingRules
 }
 export interface CardClaimValidationOptions {
   readonly owner?: string;
+  /**
+   * Optional restrictive Host filter invoked only after the card's exact approving stored rule
+   * (`card.confirmedRuleId`) passes canonical validation; claim requires the filter to return that exact rule id.
+   */
   readonly matchStandingRule?: MatchStandingRule;
 }
 export type CardClaimValidation =
@@ -121,7 +125,8 @@ export function validateCardClaim(
     return { ok: false, reason: 'contract_changed', error: `Account target changed for ${card.action.action}; re-approval required` };
   }
   if (card.confirmedBy === 'rule') {
-    const activeRuleId = resolveActiveStandingRuleId(state, {
+    const activeRuleId = verifyApprovedStandingRule(state, {
+      confirmedRuleId: card.confirmedRuleId,
       owner: options?.owner ?? 'owner',
       botId: origin.botId,
       action: card.action.action,

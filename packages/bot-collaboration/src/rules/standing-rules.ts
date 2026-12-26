@@ -37,8 +37,10 @@ export interface StandingRulesState {
 }
 
 /**
- * Synchronous Host lookup for standing auto-confirm rules (ADR-0084).
- * Returns the matching rule id when covered by an owner-defined standing rule, or `undefined`.
+ * Optional restrictive Host filter for standing auto-confirm rules (ADR-0084 §4, Settled #12).
+ * Invoked only after canonical stored-rule validation in `state.standingRules` finds an active rule
+ * matching `(owner, scope, action, actionDigest, target)`. Both staging and claim require this filter
+ * to return the exact validated stored rule id (returning `undefined` or a different id refuses auto-confirm/claim).
  * Never called for `propose_rule` cards or `'outside'` authority turns.
  */
 export type MatchStandingRule = (
@@ -196,6 +198,63 @@ export function resolveActiveStandingRuleId(
       input.actionDigest,
       input.target,
       state.standingRules ?? {},
+    );
+    if (callbackId !== stored.id) return undefined;
+  }
+  return stored.id;
+}
+
+/**
+ * Validates that the exact approving standing rule (`confirmedRuleId`) recorded on a rule-confirmed card
+ * is still active and matches `(owner, botId, action, actionDigest, target)` and its original scope at claim time
+ * (`GK4B8-001`, B-2 `Card::Start`). Rejects missing, revoked, tampered, or different-scope replacement rules.
+ * When an optional product `matchStandingRule` filter is supplied, its returned id must agree with `confirmedRuleId`.
+ */
+export function verifyApprovedStandingRule(
+  state: StandingRulesState,
+  input: {
+    readonly confirmedRuleId: string | undefined;
+    readonly owner: string;
+    readonly botId: string;
+    readonly action: string;
+    readonly actionDigest: string;
+    readonly target: StandingRuleTarget;
+    readonly matchStandingRule?: MatchStandingRule;
+  },
+): string | undefined {
+  const { confirmedRuleId, owner, botId, action, actionDigest, target } = input;
+  const rules = state.standingRules;
+  if (
+    !rules
+    || typeof confirmedRuleId !== 'string'
+    || confirmedRuleId.length === 0
+    || action === PROPOSE_RULE_ACTION
+    || !isValidActionDigest(actionDigest)
+    || !isValidStandingRuleTarget(target)
+  ) {
+    return undefined;
+  }
+  const botScope: StandingRuleScope = { scope: 'bot', botId };
+  const botKey = standingRuleKey(owner, botScope, action, actionDigest, target);
+  const allScope: StandingRuleScope = { scope: 'all' };
+  const allKey = standingRuleKey(owner, allScope, action, actionDigest, target);
+  let expectedScope: StandingRuleScope | undefined;
+  if (confirmedRuleId === botKey) expectedScope = botScope;
+  else if (confirmedRuleId === allKey) expectedScope = allScope;
+  else return undefined;
+  const stored = Object.hasOwn(rules, confirmedRuleId) ? rules[confirmedRuleId] : undefined;
+  if (!matchesStoredRuleContract(stored, confirmedRuleId, owner, expectedScope, action, actionDigest, target)) {
+    return undefined;
+  }
+  if (input.matchStandingRule !== undefined) {
+    // Pass only the exact approving rule so a bot-over-all product matcher evaluates policy for that rule
+    // without being shadowed when another scope also exists.
+    const callbackId = input.matchStandingRule(
+      botId,
+      action,
+      actionDigest,
+      target,
+      { [stored.id]: stored },
     );
     if (callbackId !== stored.id) return undefined;
   }

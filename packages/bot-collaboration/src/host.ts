@@ -284,9 +284,10 @@ export interface BotOptions {
    */
   rootBudget?: RootBudgetPolicy;
   /**
-   * Synchronous standing-rule matcher (ADR-0084). Called inside the outcome commit transaction when a
-   * `confirmable_action` card is staged; returning a rule id immediately confirms the card with `confirmedBy: 'rule'`
-   * and `confirmedRuleId`. Never called for `propose_rule` cards.
+   * Optional restrictive Host filter for standing auto-confirm rules (ADR-0084 §4, Settled #12).
+   * Invoked inside staging (immediate and prepared) and card claim only after canonical stored-rule validation
+   * finds an active rule in the Bot row store; auto-confirmation and claim require the filter to return the exact
+   * validated stored rule id. Never called for `propose_rule` cards or `'outside'` authority turns.
    */
   matchStandingRule?: MatchStandingRule;
   /**

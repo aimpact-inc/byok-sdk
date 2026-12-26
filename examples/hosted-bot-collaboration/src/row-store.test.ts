@@ -8,6 +8,7 @@ import {
   inboundKey,
   NO_ACCOUNT_TARGET,
   outcomeOffer,
+  standingRuleKey,
   type InboundMessage,
   type RunSetup,
   type StoredStandingRule,
@@ -633,7 +634,8 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
         });
       }
       state.audit.push('pg-audit-0', 'pg-audit-1', 'pg-audit-2');
-      // Rule-confirmed card backed by an `all`-scoped standing rule with NO confirmedRuleId stored.
+      // Rule-confirmed card backed by an `all`-scoped standing rule with its canonical confirmedRuleId.
+      const allScopeRuleId = standingRuleKey('owner', { scope: 'all' }, 'send_message', actionDigest, NO_ACCOUNT_TARGET);
       state.cards['all-scope-card'] = {
         id: 'all-scope-card',
         turnId: origin.id,
@@ -642,6 +644,7 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
         target: NO_ACCOUNT_TARGET,
         state: 'confirmed',
         confirmedBy: 'rule',
+        confirmedRuleId: allScopeRuleId,
         decidedAt: now,
         expiresAt: now + 86_400_000,
       };
@@ -1547,5 +1550,56 @@ describe.skipIf(POSTGRES_URL === undefined)('H BotRowStore on real Postgres (#35
 
     const claimed = await store.claimDelivery(scope, 'del-h-open-disp', () => now + 500, { leaseMs: 10_000, readback: false, readbackMs: 10_000 });
     expect(claimed).toMatchObject({ kind: 'send', route: { kind: 'reply', token: 'tok-h-open-disp' } });
+  }, 30_000);
+
+  it('GK4B8-001 (hosted): claimCard refuses an alternate-scope rule after the original approving rule is revoked', async () => {
+    const schema = opened!.store.schema;
+    const scope = `hosted-rule-scope-${randomUUID()}`;
+    const sendSpec = {
+      action: 'send_message',
+      runDeadlineMs: 60_000,
+      draft: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['text'],
+        properties: { text: { type: 'string', maxLength: 200 } },
+      },
+    } as const;
+    const offer = outcomeOffer({ confirmable: [sendSpec] });
+    const digest = confirmableActionDigest(sendSpec);
+    const store = new HostedCollaborationStore(opened!.pool, schema, { host: TEST_HOST });
+    const now = 35_000_000;
+    const mainId = mainThreadId('main');
+    const botRuleId = standingRuleKey('owner', { scope: 'bot', botId: 'main' }, sendSpec.action, digest, NO_ACCOUNT_TARGET);
+    const allRuleId = standingRuleKey('owner', { scope: 'all' }, sendSpec.action, digest, NO_ACCOUNT_TARGET);
+
+    await store.seed(scope, state => {
+      seedCollaboration(state);
+      const t = addTurn(state, { id: 't-h-rule-scope', root: 't-h-rule-scope', botId: 'main', threadId: mainId, source: 'user', request: 'go', authority: 'owner' });
+      state.standingRules = {
+        [botRuleId]: {
+          id: botRuleId, owner: 'owner', scope: { scope: 'bot', botId: 'main' },
+          action: sendSpec.action, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+          createdAt: now - 1000, changedAt: now - 500, revokedAt: now - 500,
+        },
+        [allRuleId]: {
+          id: allRuleId, owner: 'owner', scope: { scope: 'all' },
+          action: sendSpec.action, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+          createdAt: now - 600, changedAt: now - 600,
+        },
+      };
+      state.cards['c-h-revoked-bot-rule'] = {
+        id: 'c-h-revoked-bot-rule', turnId: t.id,
+        action: { action: sendSpec.action, summary: 'send', draft: { text: 'hi' } },
+        actionDigest: digest, target: NO_ACCOUNT_TARGET,
+        state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: botRuleId,
+        decidedAt: now - 800, expiresAt: now + 86_400_000,
+      };
+    });
+
+    const claimed = await store.claimCard(scope, 'c-h-revoked-bot-rule', offer, () => now);
+    expect(claimed).toEqual({ kind: 'none', changed: true });
+    const after = (await store.read(scope))!;
+    expect(after.cards['c-h-revoked-bot-rule']!.outcome).toMatchObject({ kind: 'not_run', reason: 'rule_revoked' });
   }, 30_000);
 });

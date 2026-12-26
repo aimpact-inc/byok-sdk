@@ -67,9 +67,10 @@ export interface OutcomePorts {
   /** User-adjustable per-root duration/cost/token budget policy (ADR-0083, ADR-0085). Absent uses `DEFAULT_ROOT_BUDGET`. */
   rootBudget?: RootBudgetPolicy;
   /**
-   * Synchronous standing-rule lookup (ADR-0084). When it returns a rule id for `(botId, action)`, the newly staged
-   * `confirmable_action` card is confirmed immediately with `confirmedBy: 'rule'` and `confirmedRuleId`.
-   * Never invoked for `propose_rule` cards.
+   * Optional restrictive Host filter for standing auto-confirm rules (ADR-0084 §4, Settled #12).
+   * Invoked only after canonical stored-rule matching finds an active rule in `state.standingRules`;
+   * auto-confirmation requires the filter to return the exact validated stored rule id.
+   * Never invoked for `propose_rule` cards or `'outside'` authority turns.
    */
   matchStandingRule?: MatchStandingRule;
   /** Owner principal id for matching standing rules stored inside the Bot row store. Default `'owner'`. */

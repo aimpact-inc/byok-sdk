@@ -43,7 +43,8 @@ import { expireQuestions, questionDue } from '../rules/questions.js';
 import { syncTurn } from '../rules/sync.js';
 import { outcomeOffer, outcomeSchema } from '../rules/schema.js';
 import { admitUserInput as admitHostUserInput, coalescePolicy, sealDueBatches as sealHostDueBatches } from '../coalesce.js';
-import { applyK8DeliveryReadback, computeNextTimerDelayMsFromRows, readK8OpenDeliveriesForFlush, readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows, UNKNOWN_READBACK_BATCH_LIMIT } from '../k8-row-ops.js';
+import { flushHostPendingCards } from '../host-flush.js';
+import { applyK8DeliveryReadback, claimK8CardRunsInRows, computeNextTimerDelayMsFromRows, readK8OpenDeliveriesForFlush, readK8UnknownCards, recordK8CardLaterOutcome, settleK8CardInRows, UNKNOWN_READBACK_BATCH_LIMIT } from '../k8-row-ops.js';
 import { inboundKey, type InboundMessage } from '../channel.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -2802,5 +2803,164 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     expect(st.channel.inbounds['in-group-batch']!.reply?.token).toBe('t3');
     expect(st.channel.inbounds['in-direct-report']!.reply?.token).toBe('t4');
     expect(st.channel.inbounds['in-other-bot-report']!.reply?.token).toBeUndefined();
+  });
+
+  it('GK4B8-001: validateCardClaim and claimK8CardRunsInRows recheck the exact approving confirmedRuleId and refuse alternate-scope replacement after revocation', async () => {
+    const now = 35_000_000;
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const digest = confirmableActionDigest(spec);
+    const offer = outcomeOffer({ confirmable: [spec] });
+    const botScope = { scope: 'bot', botId: 'main' } as const;
+    const allScope = { scope: 'all' } as const;
+
+    // Product matcher mirroring desktop's StandingRulesService.match (prioritizing bot over all from passed storedRules).
+    const productMatcher = (
+      botId: string,
+      action: string,
+      actionDigest?: string,
+      target?: typeof NO_ACCOUNT_TARGET,
+      storedRules?: Readonly<Record<string, ReturnType<typeof allowStoredStandingRule>>>,
+    ) => matchStoredStandingRule({ standingRules: storedRules ? { ...storedRules } : {} }, 'owner', botId, action, actionDigest, target)?.id;
+
+    for (const staging of ['immediate', 'prepared'] as const) {
+      for (const direction of ['bot_to_all', 'all_to_bot'] as const) {
+        for (const withMatcher of [false, true] as const) {
+          const initialScope = direction === 'bot_to_all' ? botScope : allScope;
+          const replacementScope = direction === 'bot_to_all' ? allScope : botScope;
+          const label = `${staging}/${direction}/matcher=${withMatcher}`;
+          const dir = mkdtempSync(join(tmpdir(), `byok-k8-gk4b8-001-${staging}-`));
+          cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+          const ledger = new HostLedger(join(dir, 'ledger.db'), `gk4b8-${label}`, botLedgerOptions);
+          cleanups.push(() => ledger.close());
+
+          const started: string[] = [];
+          const bot = new BotCollaboration(stubExecutionServer(), ledger, {
+            ...testProviderOptions(),
+            botId: 'main',
+            execution: template('device'),
+            now: () => now,
+            dreaming: false,
+            outcome: { confirmable: [spec] },
+            ...(withMatcher ? { matchStandingRule: productMatcher } : {}),
+            connector: {
+              ...(staging === 'prepared'
+                ? { needsPrepare: () => true, prepareCard: async () => ({ ok: true }) }
+                : {}),
+              start: card => { started.push(card.id); },
+            },
+          });
+          cleanups.push(() => bot.close());
+
+          const initialRule = await bot.allowRule({ scope: initialScope, action: spec.action, actionDigest: digest, target: NO_ACCOUNT_TARGET });
+
+          // Stage & auto-confirm a card under `initialRule` WITHOUT running connector claim yet.
+          const workId = 'th-gk4b8-001';
+          const cardId = staging === 'immediate' ? hash(['task-gk4b8-imm', 'confirmable_action', 0]) : 'pc-gk4b8-prep';
+          ledger.transaction(s => {
+            const st = stateOf(s.application);
+            st.threads[workId] = { id: workId, botId: 'main', origin: 'owner', state: 'open', title: 'Work', createdAt: now, lastTurnOrdinal: 0 };
+            const origin = addTurn(st, { id: 't-gk4b8', root: 't-gk4b8', botId: 'main', threadId: workId, source: 'user', request: 'go', authority: 'owner' });
+            st.schemas[origin.id] = outcomeSchema('main', st, origin, ['default'], [], offer, undefined, undefined, ['default']);
+            if (staging === 'immediate') {
+              applyTurnOutcome(
+                st,
+                origin.id,
+                'task-gk4b8-imm',
+                { confirmable_action: [{ action: spec.action, summary: 'send', draft: { text: 'hi' } }] },
+                {
+                  now: () => now,
+                  publish: () => {},
+                  manage: () => {},
+                  createRoutine: () => { throw new Error('unused'); },
+                  updateRoutine: () => {},
+                  cancelRoutine: () => {},
+                  resolveCardContract: () => ({ actionDigest: digest, target: NO_ACCOUNT_TARGET }),
+                  ...(withMatcher ? { matchStandingRule: productMatcher } : {}),
+                },
+              );
+            } else {
+              st.pendingCards = {
+                [cardId]: {
+                  id: cardId, turnId: origin.id, botId: 'main', threadId: workId, taskId: 'task-gk4b8-prep',
+                  action: { action: spec.action, summary: 'send', draft: { text: 'hi' } },
+                  actionDigest: digest, target: NO_ACCOUNT_TARGET, createdAt: now,
+                },
+              };
+            }
+          });
+          if (staging === 'prepared') {
+            const flushed = await flushHostPendingCards({
+              ledger,
+              now: () => now,
+              owner: { id: 'owner', kind: 'human' },
+              offer: () => offer,
+              options: {
+                connector: { needsPrepare: () => true, prepareCard: async () => ({ ok: true }), start: () => {} },
+                ...(withMatcher ? { matchStandingRule: productMatcher } : {}),
+              },
+              isClosed: () => false,
+              write: (work: Parameters<HostLedger['transaction']>[0]) => ledger.transaction(work),
+              deliverPort: () => ({}),
+            } as never);
+            expect(flushed, `${label} prepared flush`).toEqual({ touched: true, autoConfirmed: true });
+          }
+
+          const stagedCard = bot.snapshot().cards[cardId]!;
+          expect(stagedCard, label).toMatchObject({ state: 'confirmed', confirmedBy: 'rule', confirmedRuleId: initialRule.id });
+
+          // Add the alternate-scope rule FIRST (without running bot.process() yet): while initialRule is still active, claim validation succeeds!
+          const replacementRule = ledger.transaction(s => allowStoredStandingRule(stateOf(s.application), {
+            owner: 'owner',
+            scope: replacementScope,
+            action: spec.action,
+            actionDigest: digest,
+            target: NO_ACCOUNT_TARGET,
+            now: now + 25,
+          }));
+          expect(replacementRule.id).not.toBe(initialRule.id);
+          expect(
+            validateCardClaim(bot.snapshot(), stagedCard, spec, now + 50, { owner: 'owner', ...(withMatcher ? { matchStandingRule: productMatcher } : {}) }),
+            `${label} while approving rule still active`,
+          ).toMatchObject({ ok: true });
+
+          // Now revoke the original approving rule while the alternate-scope rule remains active!
+          expect(await bot.revokeRule(initialRule.id)).toBe(true);
+
+          // Direct validateCardClaim, SQLite claimK8CardRunsInRows, AND bot.revokeRule's process() MUST refuse with `rule_revoked` and 0 starts!
+          expect(
+            validateCardClaim(bot.snapshot(), stagedCard, spec, now + 100, { owner: 'owner', ...(withMatcher ? { matchStandingRule: productMatcher } : {}) }),
+            `${label} after revoking approving rule`,
+          ).toMatchObject({ ok: false, reason: 'rule_revoked' });
+
+          const claimed = claimK8CardRunsInRows(
+            ledger,
+            offer,
+            now + 100,
+            () => false,
+            undefined,
+            { owner: 'owner', ...(withMatcher ? { matchStandingRule: productMatcher } : {}) },
+          );
+          expect(claimed, `${label} must start 0 cards`).toEqual([]);
+          expect(started, `${label} connector starts`).toEqual([]);
+          expect(bot.snapshot().cards[cardId]!.outcome, `${label} card outcome`).toMatchObject({ kind: 'not_run', reason: 'rule_revoked' });
+        }
+      }
+    }
+
+    // Missing or substituted confirmedRuleId also fails closed as rule_revoked.
+    const st = stateOf({});
+    st.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+    };
+    st.threads[mainThreadId('main')] = { id: mainThreadId('main'), botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    const t = addTurn(st, { id: 't-missing-id', root: 't-missing-id', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'hi', authority: 'owner' });
+    allowStoredStandingRule(st, { owner: 'owner', scope: botScope, action: spec.action, actionDigest: digest, target: NO_ACCOUNT_TARGET, now });
+    expect(validateCardClaim(st, {
+      id: 'c-no-rule-id', turnId: t.id,
+      action: { action: spec.action, summary: 'send', draft: { text: 'hi' } },
+      actionDigest: digest, target: NO_ACCOUNT_TARGET,
+      state: 'confirmed', confirmedBy: 'rule', decidedAt: now, expiresAt: now + 86_400_000,
+    }, spec, now + 100)).toMatchObject({ ok: false, reason: 'rule_revoked' });
   });
 });
