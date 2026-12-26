@@ -15,7 +15,8 @@ import type { MailboxState } from './mailbox.js';
 /** The Bot fields that the schema and the ContextPack read. */
 export interface ContextBot {
   readonly id: string; readonly name: string; readonly role: string; readonly mainBot: boolean; readonly archived: boolean;
-  readonly participation?: 'suspended'; readonly readyRevision: string | null; readonly autonomy?: Autonomy;
+  readonly participation?: 'suspended'; readonly stoppedAt?: number; readonly stopEpoch?: number;
+  readonly readyRevision: string | null; readonly autonomy?: Autonomy;
   readonly workspace?: ContextBotWorkspace;
 }
 /**

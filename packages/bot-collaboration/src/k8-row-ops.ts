@@ -1024,6 +1024,7 @@ export function computeNextTimerDelayMsFromRows(ctx: HostSyncContext): number | 
     loadSliceByPlace(tx, slice, 'k8.batch', 'open', '');
     const openCards = loadSliceByPlace(tx, slice, 'k8.card', 'open', '');
     loadSliceByPlace(tx, slice, 'k8.card', 'unknown', '');
+    const openPendingCards = loadSliceByPlace(tx, slice, 'k8.pending_card', 'open', '');
     const openQuestions = loadSliceByPlace(tx, slice, 'k8.question', 'open', '');
     const openReports = loadSliceByPlace(tx, slice, 'k8.report', 'open', '');
     const openThreads = loadSliceByPlace(tx, slice, 'k8.thread', 'open', '');
@@ -1046,6 +1047,10 @@ export function computeNextTimerDelayMsFromRows(ctx: HostSyncContext): number | 
     for (const cid of openCards) {
       const c = slice.state.cards[cid];
       if (c) extraKeys.push({ area: 'k8.turn', key: c.turnId });
+    }
+    for (const pid of openPendingCards) {
+      const p = slice.state.pendingCards?.[pid];
+      if (p) extraKeys.push({ area: 'k8.turn', key: p.turnId });
     }
     for (const qid of openQuestions) {
       const q = slice.state.questions[qid];
@@ -1376,7 +1381,7 @@ export function syncCollaborationFromRows(
       loadSliceByPlace(tx, slice, 'k8.reply', 'by_turn', hostKey);
     }
     loadSliceByPlace(tx, slice, 'k8.thread_cleanup', 'open', '');
-    loadSliceByPlace(tx, slice, 'k8.pending_card', 'open', '');
+    const openPendingCardIds = loadSliceByPlace(tx, slice, 'k8.pending_card', 'open', '');
     loadSliceByPlace(tx, slice, 'k8.home_op', 'pending_all', '');
     for (const bot of Object.values(slice.state.team.bots)) {
       if (bot.readyRevision !== bot.revision) {
@@ -1451,6 +1456,10 @@ export function syncCollaborationFromRows(
     for (const cid of openCardIds) {
       const c = slice.state.cards[cid];
       if (c) threadExtraKeys.push({ area: 'k8.turn', key: c.turnId });
+    }
+    for (const pid of openPendingCardIds) {
+      const p = slice.state.pendingCards?.[pid];
+      if (p) threadExtraKeys.push({ area: 'k8.turn', key: p.turnId });
     }
     for (const qid of openQuestionIds) {
       const q = slice.state.questions[qid];

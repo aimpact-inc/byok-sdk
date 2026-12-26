@@ -2,7 +2,8 @@ import type { VectorTestApi } from './vector-test-api.js';
 import { hash } from '@byok-sdk/server/execution-core';
 import { template } from './k4-fixtures.test-support.js';
 import type { CollaborationState } from './model.js';
-import { outcomeSchema } from './schema.js';
+import { DEFAULT_CONFIRMABLE, outcomeSchema } from './schema.js';
+import { confirmableActionDigest, NO_ACCOUNT_TARGET } from './rules/standing-rules.js';
 import { CommitConflict, type CommitRequest, type CommitResult } from './rules/commit.js';
 import type { Command } from './rules/commands.js';
 import { CARD_CANCELLED_BEFORE_START, CONNECTOR_OUTCOME_UNKNOWN, type CardSettle, type CardSettleResult } from './rules/cards.js';
@@ -44,7 +45,15 @@ export function seedCollaboration(state: CollaborationState, team: SeedTeam = 'l
   addTurn(state, { id: 't1', root: 't1', botId: 'main', threadId: mainThreadId('main'), source: 'user', request: 'Work', authority: 'owner' }).status = 'processing';
   state.schemas.t1 = outcomeSchema('main', state, state.turns.t1, ['default'], [], undefined, undefined, undefined, ['default']);
   state.questions.q1 = { id: 'q1', turnId: 't1', value: { question: 'Go?', answerKind: 'text' } };
-  state.cards.c1 = { id: 'c1', turnId: 't1', action: { action: 'send_message', summary: 'Send', draft: { text: 'hi' } }, state: 'pending', expiresAt: 0 };
+  state.cards.c1 = {
+    id: 'c1',
+    turnId: 't1',
+    action: { action: 'send_message', summary: 'Send', draft: { text: 'hi' } },
+    actionDigest: confirmableActionDigest(DEFAULT_CONFIRMABLE[0]!),
+    target: NO_ACCOUNT_TARGET,
+    state: 'pending',
+    expiresAt: 0,
+  };
   if (team === 'external') state.team.external = { revision: 1 };
 }
 const input = (key: string, request = 'Hello'): Extract<Command, { kind: 'input' }> => ({ kind: 'input', threadId: mainThreadId('main'), key, request, sender: 'owner' });

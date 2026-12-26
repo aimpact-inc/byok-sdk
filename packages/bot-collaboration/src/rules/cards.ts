@@ -18,7 +18,7 @@ import {
   type StandingRulesState,
 } from './standing-rules.js';
 import type { ConfirmableSpec } from './schema.js';
-import { inactive } from './team.js';
+import { botStoppedSince, inactive } from './team.js';
 
 // Confirmation card rules (#793 S5, #3524 Step 4b):
 // - Correction #13: every card terminal write (`settleCardRun`, `cancelCardRun`, `decide('rejected')`, `endCardRun`,
@@ -52,7 +52,12 @@ export type CardReportState = TurnsState & { readonly cards: Readonly<Record<str
 
 export interface CardClaimValidationState extends CardReportState, StandingRulesState {
   readonly team: {
-    readonly bots: Readonly<Record<string, { readonly archived: boolean; readonly participation?: 'suspended' }>>;
+    readonly bots: Readonly<Record<string, {
+      readonly archived: boolean;
+      readonly participation?: 'suspended';
+      readonly stoppedAt?: number;
+      readonly stopEpoch?: number;
+    }>>;
   };
 }
 export interface CardClaimValidationOptions {
@@ -82,26 +87,36 @@ export function validateCardClaim(
   if (state.threads[origin.threadId]?.state === 'closed') {
     return { ok: false, reason: 'thread_closed', error: 'The card thread is closed' };
   }
-  if (card.decidedAt !== undefined && now >= card.decidedAt + CARD_APPROVAL_START_MS) {
+  // GK4B2-011: require explicit approval timestamp on every confirmed card before claim.
+  if (typeof card.decidedAt !== 'number' || !Number.isFinite(card.decidedAt)) {
+    return { ok: false, reason: 'contract_changed', error: `Card ${card.id} is missing an authoritative approval timestamp` };
+  }
+  // GK4B2-010: pre-stop approvals cannot start even after the Bot resumes.
+  if (botStoppedSince(bot, card.decidedAt, card.botEpoch) || botStoppedSince(bot, origin.createdAt, origin.botEpoch)) {
+    return { ok: false, reason: 'bot_stopped', error: 'Bot stopped after card approval' };
+  }
+  if (now >= card.decidedAt + CARD_APPROVAL_START_MS) {
     return { ok: false, reason: 'too_late', error: CARD_APPROVAL_EXPIRED };
   }
   if (!spec) {
     return { ok: false, reason: 'not_offered', error: `The Host no longer offers ${card.action.action}` };
   }
+  // GK4B2-011: require explicit frozen contract digest and target on every confirmed card (never fall back to live values).
+  if (typeof card.actionDigest !== 'string' || card.actionDigest.length === 0 || card.target === undefined) {
+    return { ok: false, reason: 'contract_changed', error: `Card ${card.id} is missing frozen contract digest or target` };
+  }
   const liveDigest = confirmableActionDigest(spec);
-  if (card.actionDigest !== undefined && card.actionDigest !== liveDigest) {
+  if (card.actionDigest !== liveDigest) {
     return { ok: false, reason: 'contract_changed', error: `Contract changed for ${card.action.action}; re-approval required` };
   }
   const liveTarget = spec.target ?? NO_ACCOUNT_TARGET;
-  if (card.target !== undefined && !sameStandingRuleTarget(card.target, liveTarget)) {
+  if (!sameStandingRuleTarget(card.target, liveTarget)) {
     return { ok: false, reason: 'contract_changed', error: `Account target changed for ${card.action.action}; re-approval required` };
   }
   if (card.confirmedBy === 'rule') {
-    const checkDigest = card.actionDigest ?? liveDigest;
-    const checkTarget = card.target ?? liveTarget;
     const activeRuleId = options?.matchStandingRule
-      ? options.matchStandingRule(origin.botId, card.action.action, checkDigest, checkTarget)
-      : matchStoredStandingRule(state, options?.owner ?? 'owner', origin.botId, card.action.action, checkDigest, checkTarget)?.id;
+      ? options.matchStandingRule(origin.botId, card.action.action, card.actionDigest, card.target)
+      : matchStoredStandingRule(state, options?.owner ?? 'owner', origin.botId, card.action.action, card.actionDigest, card.target)?.id;
     if (activeRuleId === undefined) {
       return { ok: false, reason: 'rule_revoked', error: 'Standing rule is no longer active' };
     }
@@ -126,6 +141,11 @@ export function recordCardResultTurn(
   if (card.state === 'expired' || card.threadClosed || options?.silent) return;
   const origin = state.turns[card.turnId];
   if (!origin) return;
+  // GK4B2-010: settling a pre-stop card after suspend/resume keeps the outcome & projection but spawns no paid Turn.
+  const ownerBot = state.team?.bots?.[origin.botId] as { readonly stoppedAt?: number; readonly stopEpoch?: number } | undefined;
+  if (botStoppedSince(ownerBot, card.decidedAt, card.botEpoch) || botStoppedSince(ownerBot, origin.createdAt, origin.botEpoch)) {
+    return;
+  }
   const turnId = hash(['action_result', card.id]);
   if (Object.hasOwn(state.turns, turnId)) return;
   // ADR-057 D4a: the result of a card whose thread is closed is recorded and starts no Turn, also after a reopen.
@@ -225,6 +245,11 @@ export function expireUnknownCards(state: { readonly cards: Readonly<Record<stri
  */
 export function recordCardLaterOutcome(card: Card | undefined, outcome: CardSettle, now: number): boolean {
   if (!card || card.outcome?.kind !== 'unknown' || card.outcome.later.kind !== 'open') return false;
+  // GK4B2-018: at or beyond the 24h cutoff, close as not_found_out and reject the late result without creating a turn.
+  if (now >= card.outcome.at + CARD_UNKNOWN_FIND_MS) {
+    card.outcome = { ...card.outcome, later: { kind: 'not_found_out', at: now } };
+    return false;
+  }
   if ('error' in outcome) {
     card.outcome = {
       ...card.outcome,

@@ -353,8 +353,10 @@ export function botHistory(state: BotHistoryState, turn: Turn, injected?: readon
   if (injectedBackground?.some(row => row.threadId !== parent)) throw new Error('Invalid injected history');
   const threadRow = state.threads[turn.threadId];
   const threadTurns = Object.values({ ...Object.fromEntries(Object.entries(state.turns).filter(([, row]) => mine(row) && threadRemembers(threadRow, row))), [turn.id]: turn });
+  const parentThread = parent === undefined ? undefined : state.threads[parent];
   const background = parent === undefined ? undefined
     : (injectedBackground ?? Object.values(state.turns).filter(row => row.botId === turn.botId && row.threadId === parent))
+      .filter(row => threadRemembersContextRow(parentThread, row, state.turns))
       .slice(-THREAD_BACKGROUND_TURNS).map(row => handoffTurn(row));
   const turnReactions: Record<string, string> = {};
   if (state.reactions) {
@@ -363,12 +365,24 @@ export function botHistory(state: BotHistoryState, turn: Turn, injected?: readon
       if (note) turnReactions[row.id] = note;
     }
   }
+  const cardRemembered = (card: Card): boolean => {
+    const isOpen = card.state === 'pending' || (card.state === 'confirmed' && card.result === undefined && card.error === undefined && card.outcome === undefined);
+    if (isOpen) return true;
+    const origin = state.turns[card.turnId];
+    return origin ? threadRemembers(threadRow, origin) : !threadRow?.cleared;
+  };
+  const questionRemembered = (question: Question): boolean => {
+    if (question.answer === undefined && !question.closed) return true;
+    const origin = state.turns[question.turnId];
+    return origin ? threadRemembers(threadRow, origin) : !threadRow?.cleared;
+  };
   return {
     // Injected rows replace the stored Turns, honoring the same ClearContext boundary (GK4B2-014). The current Turn always comes from this ledger.
     turns: injected
       ? [...injected.filter(row => row.id !== turn.id && threadRemembersContextRow(threadRow, row, state.turns)), turn]
       : threadTurns,
-    cards: own(state.cards), questions: own(state.questions),
+    cards: own(state.cards).filter(cardRemembered),
+    questions: own(state.questions).filter(questionRemembered),
     rejected: state.rejected.filter(rejection => rejection.botId === turn.botId && rejection.threadId === turn.threadId && !rejection.consumedBy),
     ...(background ? { background } : {}), ...(Object.keys(turnReactions).length ? { turnReactions } : {}),
   };

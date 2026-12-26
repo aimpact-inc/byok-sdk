@@ -2,7 +2,7 @@ import { BOT_TURN_OUTCOME_CONTRACT, validateResultOutcome, type AskUserAction, t
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { json, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
 import type { RootBudgetPolicy } from './budget.js';
-import { inactive } from './team.js';
+import { botStoppedSince, inactive } from './team.js';
 import { autonomyGate, observes, wouldDoId, type Autonomy, type AutonomyState } from './autonomy.js';
 import { isMainThread, ThreadError, type ThreadRuntimeFacts } from './threads.js';
 import { addRoutineThread, applyBotForward, applyBotReact, applyContinueThread, applyMessageThread, applyOpenThread, applyResolveThread,
@@ -28,6 +28,7 @@ export type Accept = (action: string, work: () => void) => void;
 type Action<K extends 'create_routine' | 'update_routine' | 'cancel_routine'> = NonNullable<BotTurnOutcome[K]>[number];
 export interface OutcomeBot {
   readonly id: string; readonly name: string; readonly archived: boolean; readonly participation?: 'suspended';
+  readonly stoppedAt?: number; readonly stopEpoch?: number;
   readonly mainBot: boolean; readonly autonomy?: Autonomy;
 }
 export interface OutcomeState extends ThreadActionState, AutonomyState, StandingRulesState {
@@ -106,19 +107,21 @@ function formatAskUser(question: AskUserAction): string {
   return [question.question, ...lines, ...notes].join('\n');
 }
 export function recordAskUser(
-  state: Pick<OutcomeState, 'questions'>, turn: Turn, id: string, question: AskUserAction,
+  state: Pick<OutcomeState, 'questions'> & Partial<Pick<OutcomeState, 'team'>>, turn: Turn, id: string, question: AskUserAction,
   ports: Pick<OutcomePorts, 'now' | 'publish' | 'deliver'>,
 ): void {
   const now = ports.now();
   const expiresAt = question.answerKind === 'single_choice' && question.expires !== undefined
     ? now + question.expires.minutes * 60_000
     : undefined;
+  const botEpoch = state.team?.bots[turn.botId]?.stopEpoch;
   state.questions[id] = {
     id,
     turnId: turn.id,
     value: question,
     ...(turn.authority === undefined ? {} : { authority: turn.authority }),
     createdAt: now,
+    ...(botEpoch === undefined ? {} : { botEpoch }),
     ...(expiresAt === undefined ? {} : { expiresAt }),
   };
   ports.publish(`question:${id}`, json(state.questions[id]));
@@ -152,7 +155,7 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
     }
   };
   const bot = state.team.bots[turn.botId];
-  if (inactive(bot)) {
+  if (inactive(bot) || botStoppedSince(bot, turn.createdAt, turn.botEpoch)) {
     state.audit.push(`Outcome audit only: ${taskId}`); return;
   }
   const canStageAsk = (action: string, detail?: Json): boolean => {
@@ -275,6 +278,7 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
       action: { action: action.action, summary: action.summary, draft },
       actionDigest,
       target,
+      ...(bot?.stopEpoch === undefined ? {} : { botEpoch: bot.stopEpoch }),
       state: 'pending',
       expiresAt: ports.now() + 86_400_000,
     };
@@ -304,6 +308,7 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
         action: { action: PROPOSE_RULE_ACTION, summary: proposal.reason, draft },
         actionDigest,
         target,
+        ...(bot?.stopEpoch === undefined ? {} : { botEpoch: bot.stopEpoch }),
         state: 'pending',
         expiresAt: ports.now() + 86_400_000,
       };

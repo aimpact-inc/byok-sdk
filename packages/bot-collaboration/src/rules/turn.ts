@@ -80,6 +80,10 @@ export interface Turn {
   joinsUntil?: number;
   /** A forward Turn (D4b): the message it quotes. The author, thread and authority come from that record. */
   forwardedFrom?: MessageRef;
+  /** Host clock timestamp (`now`) when this Turn was created (optional; used with `bot.stoppedAt`). */
+  createdAt?: number;
+  /** Bot stop epoch active when this Turn was created (GK4B2-010; absent before first Bot stop). */
+  botEpoch?: number;
   /**
    * The `sequence` value at which this Turn concluded. `threadStatus` compares it with the owner's last viewed
    * position (ADR-057 D9). Written on every terminal path alongside `endedAt`.
@@ -167,6 +171,8 @@ export interface Card {
   state: 'pending' | 'confirmed' | 'rejected' | 'expired'; expiresAt: number;
   /** Epoch ms when the owner or standing rule confirmed or rejected the card (ADR-0082, Settled #7). */
   decidedAt?: number;
+  /** Bot stop epoch active when this card was proposed/confirmed (GK4B2-010; absent before first Bot stop). */
+  botEpoch?: number;
   /**
    * The connector run (ADR-058 D4): written in the transaction that claims the card's one `start`, before the call. A card
    * with a run and no outcome is running until its settle, its cancel, or `deadlineAt`.
@@ -212,6 +218,8 @@ export interface Question {
   authority?: Authority;
   /** Creation time of the question (Settled #14: pre-stop questions never auto-expire). */
   createdAt?: number;
+  /** Bot stop epoch active when this question was asked (GK4B2-010; absent before first Bot stop). */
+  botEpoch?: number;
   /** Epoch ms when an unanswered `single_choice` question with `value.expires` auto-answers with `value.expires.default`. */
   expiresAt?: number;
   answer?: string;
@@ -270,6 +278,7 @@ export interface TurnsState extends CoalesceState, Pick<ThreadsState, 'threads'>
   questions?: Readonly<Record<string, Question>>;
   cards?: Readonly<Record<string, Card>>;
   pendingCards?: Readonly<Record<string, PendingCard>>;
+  team?: { readonly bots?: Readonly<Record<string, object>> };
 }
 /** An `answer` Turn that the owner's own answer started. It is the root of its work; an expiry default continues the asking root. */
 export function isOwnerAnswer(turn: Pick<Turn, 'id' | 'root' | 'source'>): boolean {
@@ -441,7 +450,14 @@ function insertTurn(state: TurnsState, fields: TurnFields): Turn {
     }
   }
   const lane = laneForNewTurn(fields);
-  const created: Turn = { ...fields, lane, status: 'queued', ordinal: ++thread.lastTurnOrdinal };
+  const botEpoch = (state.team?.bots?.[fields.botId] as { readonly stopEpoch?: number } | undefined)?.stopEpoch;
+  const created: Turn = {
+    ...fields,
+    lane,
+    status: 'queued',
+    ordinal: ++thread.lastTurnOrdinal,
+    ...(botEpoch === undefined ? {} : { botEpoch }),
+  };
   state.turns[fields.id] = created;
   (thread.queue ??= []).push(created.id);
   state.budgets[fields.root] ??= newBudget(

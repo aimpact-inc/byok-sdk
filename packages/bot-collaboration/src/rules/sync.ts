@@ -6,7 +6,7 @@ import { releaseRootBudget, reserveRootBudget, rootBudgetExhausted, settleRootBu
 import { CurrentRequestTooLargeError } from './history.js';
 import { outcomeOffer, outcomeSchema, promptActions, type ConfirmableSpec, type ContextBot, type ContextRoutine, type ContextState, type CheckedOffer, type DraftChoices, type ProviderSummary } from './schema.js';
 import { botTurnInstruction, type BotHistoryState, type ContextTurn, type InstructionLimits } from './context.js';
-import { inactive } from './team.js';
+import { botStoppedSince, inactive } from './team.js';
 import { isAutonomous } from './priority.js';
 import { isMainThread, type SessionResetReason, type ThreadOverviewMeta } from './threads.js';
 
@@ -215,13 +215,14 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
   const intent = facts.intent(turn.id), bot = state.team.bots[turn.botId];
   // A missing Bot is not archived here: its Turn stays unadmitted, as before #1319.
   const stopped = bot && inactive(bot);
+  const preStopTurn = botStoppedSince(bot, turn.createdAt ?? (intent ? facts.executionStartedAt?.(turn.id) : undefined), turn.botEpoch);
   if (intent) {
     if (!intent.conclusion) {
       if (state.budgets && facts.executionStarted(turn.id)) {
         reserveRootBudget(state as { budgets: Record<string, Budget> }, turn.root, intent.taskId, facts.executionStartedAt?.(turn.id) ?? options.now);
       }
-      // Settled #14: suspended/archived Bot interrupts RUNNING runs too (`stopped` cancels even after claim!).
-      return stopped || (turn.conclusion === 'cancelled' && !facts.executionStarted(turn.id)) ? { kind: 'cancel' } : undefined;
+      // Settled #14 / GK4B2-010: suspended/archived Bot interrupts RUNNING runs too, and pre-stop runs stay cancelled even after resume!
+      return stopped || preStopTurn || (turn.conclusion === 'cancelled' && !facts.executionStarted(turn.id)) ? { kind: 'cancel' } : undefined;
     }
     // Work that never started did not consume its rejected actions.
     if (intent.conclusion !== 'succeeded' && !facts.executionStarted(turn.id)) {
@@ -289,10 +290,11 @@ export function syncTurn<E extends FreezeExecution, R extends ContextRoutine>(st
     turn.reported = true;
     return undefined;
   }
-  // An archived or suspended Bot never starts this Turn. A concluded Turn keeps its conclusion.
+  // An archived or suspended Bot never starts this Turn; a pre-stop queued Turn never revives after resume (GK4B2-010).
   // Settled #4: draining unstarted queue on Bot stop does NOT overwrite `thread.last`.
-  if (!turn.conclusion && stopped) {
+  if (!turn.conclusion && (stopped || preStopTurn)) {
     turn.status = 'failed'; turn.conclusion = 'cancelled'; turn.cancelReason = 'cancelled';
+    turn.ending = { kind: 'cancelled', reason: 'bot_stopped' };
     stampTurnEnded(state, turn, options.now, { unstartedCancel: true });
     if (state.budgets) releaseRootBudget(state as { budgets: Record<string, Budget> }, turn.root, turn.id);
   }

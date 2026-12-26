@@ -1,6 +1,6 @@
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { addBatchTurns, json, stampTurnEnded, type IntentRows, type Json, type Publish, type Turn } from './turn.js';
-import { activeBot, archiveBot, profileRevision, refuseExternalTeam, refuseSuspended, requireMain, teamSnapshot, TeamModeError,
+import { activeBot, archiveBot, botStoppedSince, profileRevision, refuseExternalTeam, refuseSuspended, requireMain, teamSnapshot, TeamModeError,
   type ExternalTeam, type TeamSnapshot, type TeamSnapshotBot } from './team.js';
 import { sealBatchForCancel, validateInputImages, type InputFields } from './coalesce.js';
 import { releaseRootBudget } from './budget.js';
@@ -108,8 +108,8 @@ export type Command = KeyedCommand | KeylessCommand;
 interface TeamRows {
   team: {
     external?: ExternalTeam;
-    bots: Readonly<Record<string, { mainBot: boolean; archived: boolean; participation?: 'suspended'; readonly revision: string;
-      readyRevision: string | null; readonly persona: string; autonomy?: Autonomy }>>;
+    bots: Readonly<Record<string, { mainBot: boolean; archived: boolean; participation?: 'suspended'; stoppedAt?: number; stopEpoch?: number;
+      readonly revision: string; readyRevision: string | null; readonly persona: string; autonomy?: Autonomy }>>;
     homeOperations: ReadonlyArray<{ readonly botId: string; readonly status: string;
       readonly request: { readonly payload: { readonly agentRef: { readonly profileRevision: string } } } }>;
   };
@@ -364,6 +364,12 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
       if (question.closed) throw new ThreadError('thread_closed', 'The question\'s thread is closed');
       const { botId } = state.turns[question.turnId]!;
       refuseSuspended(state.team, botId);
+      const askedAt = question.createdAt ?? (question.expiresAt !== undefined && question.value.answerKind === 'single_choice' && question.value.expires
+        ? question.expiresAt - question.value.expires.minutes * 60_000
+        : undefined);
+      if (botStoppedSince(state.team.bots[botId], askedAt, question.botEpoch)) {
+        throw new Error('Bot stopped after question was asked');
+      }
       recordQuestionAnswer(state, question, answer, 'owner', now, publish);
       return accepted();
     }
@@ -378,10 +384,16 @@ export function decideCommand(state: CommandState, command: Command, ports: Comm
         if (command.always) return { outcome: 'refused', reasonCode: 'card_decided', reason: `Card already ${card.state}` };
         return card.state === command.decision ? accepted() : { outcome: 'refused', reasonCode: 'card_decided', reason: `Card already ${card.state}` };
       }
-      const ownerBotId = state.turns[card.turnId]!.botId;
+      const origin = state.turns[card.turnId]!;
+      const ownerBotId = origin.botId;
       refuseSuspended(state.team, ownerBotId);
+      const ownerBot = state.team.bots[ownerBotId];
+      if (command.decision === 'confirmed' && botStoppedSince(ownerBot, origin.createdAt, card.botEpoch ?? origin.botEpoch)) {
+        return { outcome: 'refused', reasonCode: 'bot_stopped', reason: 'Bot stopped after card was proposed' };
+      }
       card.state = command.decision;
       card.decidedAt = now;
+      if (ownerBot?.stopEpoch !== undefined) card.botEpoch = ownerBot.stopEpoch;
       if (command.decision === 'confirmed') {
         card.confirmedBy = 'owner';
         const ruleOwner = command.owner ?? 'owner';
@@ -570,17 +582,24 @@ function applyTeamSnapshot(state: CommandState, snapshot: TeamSnapshot, ports: C
   if (snapshot.bots.some(bot => (bot.profileRevision !== undefined) !== !!external.persona)) {
     throw new Error(external.persona ? 'Each snapshot Bot needs a profileRevision in the Host persona mode' : 'profileRevision needs the Host persona mode');
   }
+  const now = ports.now();
   const listed = new Set(snapshot.bots.map(bot => bot.id));
-  for (const bot of Object.values(team.bots)) if (!bot.archived && !listed.has(bot.id)) archiveBot(team, bot.id);
+  for (const bot of Object.values(team.bots)) if (!bot.archived && !listed.has(bot.id)) archiveBot(team, bot.id, now);
   const write = need(ports.teamBot, 'team_snapshot');
   for (const bot of snapshot.bots) {
     write(bot);
     // The flags are not in the persona projection, so they change no profile revision.
     const row = activeBot(team, bot.id);
     row.mainBot = bot.mainBot;
-    // #1319: a suspended Bot keeps its profile, readiness and autonomy, so a later snapshot restores it as it was.
-    if (bot.participation) row.participation = bot.participation;
-    else delete row.participation;
+    // #1319 + GK4B2-010: a suspended Bot keeps its profile, readiness and autonomy, and records monotonic stoppedAt/stopEpoch
+    // (never cleared on resume so pre-stop approvals, asks, and turns stay permanently invalid).
+    if (bot.participation) {
+      if (row.participation !== bot.participation || row.stoppedAt === undefined) {
+        row.stoppedAt = Math.max(row.stoppedAt ?? 0, now);
+        row.stopEpoch = (row.stopEpoch ?? 0) + 1;
+      }
+      row.participation = bot.participation;
+    } else delete row.participation;
   }
   external.revision = snapshot.revision;
   return accepted();

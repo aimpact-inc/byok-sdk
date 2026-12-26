@@ -19,7 +19,7 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
 import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
   defaultActionDigest, endCardRun, expireUnknownCards, flushThreadReports, flushThreadUntoldReports, hostIntentCancelAnswer, inactive, type InputFields,
-  type IntentCancelResult, isMainThread, mainThreadId, ownerThreadId, readyThreadCleanups, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
+  type IntentCancelResult, isMainThread, mainThreadId, ownerThreadId, readyThreadCleanups, recordCardLaterOutcome, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
   settleThreadCleanups, standingRuleKey, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, terminalSummaryText, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
 /** A K8 `update_routine` action. */
 type UpdateRoutineAction = Parameters<typeof updateDefinition>[2];
@@ -787,13 +787,18 @@ export class HostedCollaborationStore {
       id => id === deviceId && !refusals.has(id));
   }
 
+  /** Single per-scope offer authority (`GK4B2-012`): `HostConfig.offer` wins whenever configured on the scope (even if explicitly `undefined`), falling back to a deployment-wide offer only when `HostConfig` omits `offer`. */
+  private resolveOffer(config: HostConfig, fallback?: CheckedOffer): CheckedOffer {
+    return 'offer' in config ? (config.offer ?? outcomeOffer({})) : (fallback ?? outcomeOffer({}));
+  }
+
   /**
    * The command ports of one transaction on `state`, from the scope's Host config.
    * The route ports exist only with a channel.
    */
   private ports(config: HostConfig, state: CollaborationState, publish: Publish, now: () => number): StorePorts {
     const { models } = config;
-    const offer = config.offer ?? outcomeOffer({});
+    const offer = this.resolveOffer(config);
     return { now, publish,
       contentDigest: text => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
       resolveProvider: (_botId, key) => Object.hasOwn(models, key) ? {} : undefined,
@@ -941,7 +946,7 @@ export class HostedCollaborationStore {
           const providers = !turn.conclusion && !hasIntent(turn.id) && main
             ? availableProviders(ledger, providerState, turn.botId, config.models, config.runtime, options.now, boundFor(turn.botId)) : [];
           // Hosted submission has no device-local binding for paired cloud ingress.
-          const step = syncTurn(state, turn, facts, { ...options, models, routines, history: options.history?.get(turn.id),
+          const step = syncTurn(state, turn, facts, { ...options, offer: this.resolveOffer(config, options.offer), models, routines, history: options.history?.get(turn.id),
             providers: providers.map(provider => provider.key),
             ...(main ? { providerSummaries: providers.map(provider => provider.summary) } : {}),
             sealedTemplate: ref => sealedTemplate(Object.values(slice.state.routines), ref) }, emit, resolveExecution);
@@ -1311,20 +1316,27 @@ export class HostedCollaborationStore {
    * whose branch the offer no longer has fails with no start. A row whose card is gone, or not due, settles with no start. A
    * crash after the claim leaves a running card, which the sync ends at its deadline with `CONNECTOR_OUTCOME_UNKNOWN`.
    */
-  claimCard(scope: string, cardId: string, offer: CheckedOffer, clock: () => number): Promise<CardClaim> {
+  claimCard(scope: string, cardId: string, fallbackOffer: CheckedOffer | undefined, clock: () => number): Promise<CardClaim> {
     const key = storedKey(scope), row = cardRowKey(cardId);
+    let liveOffer: CheckedOffer = fallbackOffer ?? outcomeOffer({});
     return this.transaction(client => this.decideInRows<CardClaim>(
       client,
       key,
       undefined,
-      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadRule: true, loadBot: true, offer }),
+      async (tx, scopeKey, slice) => {
+        // GK4B2-012: resolve the scope-specific authoritative offer under the scope lock from the same
+        // `this.host(scope)` config used for staging, never trusting a stale global sender offer.
+        const config = await this.host(scope);
+        liveOffer = this.resolveOffer(config, fallbackOffer);
+        await loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadRule: true, loadBot: true, offer: liveOffer });
+      },
       async (state, publish) => {
         const now = clock(), card = state.cards[cardId];
         if (!card || !cardCallDue(card)) {
           await client.query(`UPDATE outbox SET settled_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'card' AND settled_at IS NULL`, [key, row, now]);
           return { value: { kind: 'none', changed: false }, outbox: [] };
         }
-        const check = validateCardClaim(state, card, confirmableSpecOf(offer, card.action.action), now);
+        const check = validateCardClaim(state, card, confirmableSpecOf(liveOffer, card.action.action), now);
         if (!check.ok) {
           const published = new Set<string>();
           const emit: Publish = (id, body) => { publish(id, body); published.add(id); };
@@ -1337,6 +1349,64 @@ export class HostedCollaborationStore {
         startCardRun(card, now, check.runDeadlineMs);
         return { value: { kind: 'start', card: { id: card.id, action: card.action.action, draft: card.action.draft, deadlineAt: card.run!.deadlineAt } },
           outbox: [], now };
+      },
+    ), false);
+  }
+
+  /**
+   * Indexed O(unknown cards) discovery across active hosted scopes (`GK4B2-019`, Settled #13).
+   */
+  async listUnknownCards(limit = 50): Promise<Array<{ readonly scope: string; readonly cardId: string; readonly card: { readonly id: string; readonly action: string; readonly draft: Json } }>> {
+    const rows = await inSchema(this.pool, this.schema, client => client.query<{ scope: string; body: string }>(
+      `SELECT s.scope, r.body
+       FROM extension_places p
+       JOIN extension_rows r
+         ON r.tenant_id = p.tenant_id AND r.area = p.area AND r.key = p.key
+       JOIN scope s
+         ON s.scope = p.tenant_id
+       WHERE p.area = 'k8.card'
+         AND p.name = 'unknown'
+         AND p.grp = ''
+         AND s.state_version = $1
+         AND s.switch_export IS NULL
+         AND s.switch_import IS NULL
+       ORDER BY p.at, p.tenant_id, p.key
+       LIMIT $2`,
+      [STORE_VERSION, limit],
+    ), true);
+    const out: Array<{ readonly scope: string; readonly cardId: string; readonly card: { readonly id: string; readonly action: string; readonly draft: Json } }> = [];
+    for (const row of rows.rows) {
+      const card = JSON.parse(row.body) as Card;
+      if (card.outcome?.kind === 'unknown' && card.outcome.later.kind === 'open') {
+        out.push({
+          scope: JSON.parse(row.scope) as string,
+          cardId: card.id,
+          card: { id: card.id, action: card.action.action, draft: card.action.draft },
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Scope-locked first-result commit for a late `connector.find` lookup on an `unknown` card (`GK4B2-019`, Settled #13).
+   * Atomically writes the learned outcome + distinct `card:<id>:learned` projection WITHOUT creating another `action_result` Turn;
+   * at or beyond the 24h cutoff (`GK4B2-018`), closes as `not_found_out` and rejects the late result.
+   */
+  reconcileUnknownCard(scope: string, cardId: string, outcome: CardSettle, clock: () => number): Promise<boolean> {
+    return this.transaction(client => this.decideInRows(
+      client,
+      storedKey(scope),
+      undefined,
+      (tx, scopeKey, slice) => loadHostedCardSlice(tx, scopeKey, slice, cardId, { loadBot: false }),
+      async (state, publish) => {
+        const now = clock();
+        const card = state.cards[cardId];
+        const ok = recordCardLaterOutcome(card, outcome, now);
+        if (!ok || !card) return { value: false, outbox: [], now };
+        const projectionId = `card:${card.id}:learned`;
+        publish(projectionId, JSON.parse(JSON.stringify(card)) as Json);
+        return { value: true, outbox: [{ kind: 'projection' as const, id: projectionId }], now };
       },
     ), false);
   }
@@ -1995,6 +2065,7 @@ export class HostedCollaborationStore {
     await loadHostedSliceByPlace(client, key, slice, 'k8.batch', 'open', '');
     const openCards = await loadHostedSliceByPlace(client, key, slice, 'k8.card', 'open', '');
     await loadHostedSliceByPlace(client, key, slice, 'k8.card', 'unknown', '');
+    const openPendingCards = await loadHostedSliceByPlace(client, key, slice, 'k8.pending_card', 'open', '');
     const openQuestions = await loadHostedSliceByPlace(client, key, slice, 'k8.question', 'open', '');
     const openReports = await loadHostedSliceByPlace(client, key, slice, 'k8.report', 'open', '');
     const openThreads = await loadHostedSliceByPlace(client, key, slice, 'k8.thread', 'open', '');
@@ -2009,6 +2080,10 @@ export class HostedCollaborationStore {
     for (const cid of openCards) {
       const c = slice.state.cards[cid];
       if (c) extraKeys.push({ area: 'k8.turn', key: c.turnId });
+    }
+    for (const pid of openPendingCards) {
+      const p = slice.state.pendingCards?.[pid];
+      if (p) extraKeys.push({ area: 'k8.turn', key: p.turnId });
     }
     for (const qid of openQuestions) {
       const q = slice.state.questions[qid];

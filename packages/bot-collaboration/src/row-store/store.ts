@@ -249,7 +249,12 @@ export type EndTurnReport =
 
 export interface CardOfferSpec {
   readonly kind: ActionKind;
+  readonly target: CardTarget;
   readonly runMs: number;
+}
+
+function sameCardTarget(a: CardTarget, b: CardTarget): boolean {
+  return a.target === b.target && targetConnectionId(a) === targetConnectionId(b);
 }
 
 export interface BotCommitOutcome {
@@ -3142,6 +3147,8 @@ export class BotRowStore {
         throw new BotRowRefusalError('invalid_input', 'Offer action name mismatch');
       } else if (input.offer.kind.actionDigest !== card.value.proposal.kind.actionDigest) {
         notRun = 'contract_changed';
+      } else if (!sameCardTarget(input.offer.target, card.value.proposal.target)) {
+        notRun = 'contract_changed';
       } else if (!input.offer.kind.repeatable && approval.by.kind === 'rule') {
         notRun = 'rule_revoked';
       }
@@ -3228,13 +3235,17 @@ export class BotRowStore {
           && ending.outcome.outcome === 'unknown'
           && ending.outcome.later.later === 'open'
         ) {
+          // GK4B2-018: at or beyond the 24h cutoff, close as not_found_out and reject the late result without creating a turn.
+          const finalReport: CardActionReport = ts >= ending.outcome.at + CARD_UNKNOWN_FIND_MS
+            ? { kind: 'not_found_out' }
+            : normalized;
           const updatedEnd: CardEndRow = {
             ...existingEnd.value,
             ending: {
               ...ending,
               outcome: {
                 ...ending.outcome,
-                later: { later: 'learned', at: ts, report: normalized },
+                later: { later: 'learned', at: ts, report: finalReport },
               },
             },
           };

@@ -1,13 +1,13 @@
 import { hash } from '@byok-sdk/server/execution-core/canonical';
 import { addTurn, json, type Question, type QuestionAnsweredBy, type TurnsState } from './turn.js';
 import type { Publish } from './turn.js';
-import { inactive } from './team.js';
+import { botStoppedSince, inactive } from './team.js';
 
 /** Pure K8 state slice read and updated by question answering and expiry (ADR-0082). */
 export type QuestionState = TurnsState & {
   readonly questions: Readonly<Record<string, Question>>;
   readonly team: {
-    readonly bots: Readonly<Record<string, { readonly archived: boolean; readonly participation?: 'suspended'; readonly stoppedAt?: number }>>;
+    readonly bots: Readonly<Record<string, { readonly archived: boolean; readonly participation?: 'suspended'; readonly stoppedAt?: number; readonly stopEpoch?: number }>>;
   };
 };
 
@@ -22,9 +22,9 @@ function expirableQuestion(
   if (state.threads[origin.threadId]!.state !== 'open') return undefined;
   const bot = state.team.bots[origin.botId];
   if (inactive(bot)) return undefined;
-  // Settled #14: pre-stop questions never auto-expire to default even after Bot resumes.
+  // Settled #14 / GK4B2-010: pre-stop questions never auto-expire to default even after Bot resumes.
   const askedAt = question.createdAt ?? (question.expiresAt - (question.value as SingleChoiceAsk).expires!.minutes * 60_000);
-  if (bot?.stoppedAt !== undefined && askedAt <= bot.stoppedAt) return undefined;
+  if (botStoppedSince(bot, askedAt, question.botEpoch)) return undefined;
   return {
     botId: origin.botId,
     threadId: origin.threadId,

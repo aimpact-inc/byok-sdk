@@ -6,8 +6,31 @@ export function activeBot<B extends { readonly archived: boolean }>(team: { read
   if (!bot || bot.archived) throw new Error('Bot is archived or absent');
   return bot;
 }
-export function archiveBot(team: { readonly bots: Readonly<Record<string, { archived: boolean }>> }, botId: string): void {
-  activeBot(team, botId).archived = true;
+export function archiveBot(
+  team: { readonly bots: Readonly<Record<string, { archived: boolean; stoppedAt?: number; stopEpoch?: number }>> },
+  botId: string,
+  now?: number,
+): void {
+  const bot = activeBot(team, botId);
+  bot.archived = true;
+  if (now !== undefined) bot.stoppedAt = Math.max(bot.stoppedAt ?? 0, now);
+  bot.stopEpoch = (bot.stopEpoch ?? 0) + 1;
+}
+
+/**
+ * Settled #14 / GK4B2-010: whether an approval, ask, or turn predates this Bot's latest suspend/archive
+ * (even if the Bot has since resumed). Prefers causal `stopEpoch` when present; falls back to `stoppedAt`.
+ */
+export function botStoppedSince(
+  bot: { readonly stoppedAt?: number; readonly stopEpoch?: number } | undefined,
+  itemAt: number | undefined,
+  itemEpoch?: number,
+): boolean {
+  if (!bot) return false;
+  if (bot.stopEpoch !== undefined) {
+    return (itemEpoch ?? 0) < bot.stopEpoch;
+  }
+  return bot.stoppedAt !== undefined && itemAt !== undefined && itemAt <= bot.stoppedAt;
 }
 
 export function requireMain(team: { readonly bots: Readonly<Record<string, { readonly archived: boolean; readonly mainBot: boolean }>> }, actor: string): void {

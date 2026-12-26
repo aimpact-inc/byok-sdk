@@ -256,7 +256,7 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
       await env.store.startCard(t, {
         cardId: 'c-auto',
         claim: 'claim-late',
-        offer: { kind: kindV1, runMs: 5_000 },
+        offer: { kind: kindV1, target: TARGET_CONN('acct-1', 'Work'), runMs: 5_000 },
         actionResultTurnId: 't-late-res',
         now: 400_021 + CARD_APPROVAL_START_MS,
       });
@@ -278,7 +278,7 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
       const act = await env.store.startCard(t, {
         cardId: 'c-v2',
         claim: 'claim-1',
-        offer: { kind: kindV2, runMs: 5_000 },
+        offer: { kind: kindV2, target: TARGET_CONN('acct-1', 'Work Renamed Label'), runMs: 5_000 },
         actionResultTurnId: 'unused',
         now: 400_031,
       });
@@ -311,7 +311,7 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
         },
         now: 500_003,
       });
-      await env.store.startCard(t, { cardId: 'c-nfo', claim: 'cn', offer: { kind: kindV2, runMs: 1_000 }, actionResultTurnId: 'unused', now: 500_004 });
+      await env.store.startCard(t, { cardId: 'c-nfo', claim: 'cn', offer: { kind: kindV2, target: TARGET_CONN('acct-1', 'S'), runMs: 1_000 }, actionResultTurnId: 'unused', now: 500_004 });
       await env.store.expireCard(t, { cardId: 'c-nfo', actionResultTurnId: 't-nfo-res', now: 501_004 });
       await env.store.expireUnknownCard(t, { cardId: 'c-nfo', now: 501_004 + CARD_UNKNOWN_FIND_MS });
       expect((await env.store.loadCardEnd(t, 'c-nfo'))!.value.ending).toMatchObject({
@@ -518,7 +518,7 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
           env.store.decideCard(t, { cardId: 'pc-1', by: 'owner', shownDigest: 'pd-1', verdict: 'approve_always', actionResultTurnId: 'unused', now: ++clock }),
         );
         const startCardMetrics = await measure(() =>
-          env.store.startCard(t, { cardId: 'pc-1', claim: 'cl-1', offer: { kind: { action: 'send', actionDigest: 'v1', repeatable: true }, runMs: 5_000 }, actionResultTurnId: 'unused', now: ++clock }),
+          env.store.startCard(t, { cardId: 'pc-1', claim: 'cl-1', offer: { kind: { action: 'send', actionDigest: 'v1', repeatable: true }, target: TARGET_NONE, runMs: 5_000 }, actionResultTurnId: 'unused', now: ++clock }),
         );
         const endCardMetrics = await measure(() =>
           env.store.endCard(t, { cardId: 'pc-1', report: { kind: 'done', result: { sent: true } }, actionResultTurnId: 'pr-card-res', now: ++clock }),
@@ -621,7 +621,7 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
       expect(await env.store.listRules(t, 'owner')).toHaveLength(1);
 
       // Fault injection during card settle + action_result Turn creation (Correction #13)!
-      await env.store.startCard(t, { cardId: 'c-atomic', claim: 'cl1', offer: { kind: { action: 'deploy', actionDigest: 'v1', repeatable: true }, runMs: 5_000 }, actionResultTurnId: 'unused', now: 1_011 });
+      await env.store.startCard(t, { cardId: 'c-atomic', claim: 'cl1', offer: { kind: { action: 'deploy', actionDigest: 'v1', repeatable: true }, target: TARGET_NONE, runMs: 5_000 }, actionResultTurnId: 'unused', now: 1_011 });
       const beforeEndCard = snapshotTable();
       env.runDb((db) =>
         db.exec("CREATE TRIGGER fail_turn BEFORE INSERT ON extension_rows WHEN NEW.area = 'bot.turn' BEGIN SELECT RAISE(ABORT, 'fault:turn'); END;"),
@@ -878,6 +878,99 @@ describe('BotRowStore (13 row types, 20 improvements w/ 5 corrections, 18 settle
         queue: [expect.objectContaining({ turn: 'bg-2', block: { why: 'budget_exhausted' } })],
       });
       expect((await env.store.loadRoot(t, 'r-bgt'))!.value.reports?.turns).toContain('bg-1');
+    } finally {
+      await env.close();
+    }
+  });
+
+  it('GK4B2-013 & GK4B2-018: startCard rejects changed account target while allowing label-only changes, and endCard enforces 24h unknown cutoff', async () => {
+    const env = openRowStore();
+    try {
+      const t = tenantId('gk4b2-013-018');
+      await env.store.createBot(t, { botId: 'b1', mainThreadId: 'm1', now: 1_000 });
+      await env.store.openThread(t, { botId: 'b1', threadId: 'w1', title: 'W1', origin: { kind: 'owner' }, now: 1_001 });
+      const kind = { action: 'send_email', actionDigest: 'digest-1', repeatable: true };
+
+      // 1. Account connectionId change at startCard -> settles as not_run (contract_changed).
+      await env.store.send(t, { threadId: 'w1', turnId: 't1', messageId: 'm1', sender: 'owner', text: 'mail', now: 1_002 });
+      await env.store.start(t, { threadId: 'w1', expectedTurnId: 't1', runId: 'r1', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 1_003 });
+      await env.store.end(t, {
+        threadId: 'w1', runId: 'r1',
+        report: {
+          kind: 'succeeded',
+          asks: [{ kind: 'card', id: 'c-acct', owner: 'owner', digest: 'd1', proposal: { proposal: 'action', kind, target: TARGET_CONN('acct-A', 'Work A'), summary: 'send', draft: {} } }],
+        },
+        now: 1_004,
+      });
+      await env.store.decideCard(t, { cardId: 'c-acct', by: 'owner', shownDigest: 'd1', verdict: 'approve', actionResultTurnId: 'unused', now: 1_005 });
+      const rejected = await env.store.startCard(t, {
+        cardId: 'c-acct', claim: 'claim-bad-conn',
+        offer: { kind, target: TARGET_CONN('acct-B', 'Work B'), runMs: 5_000 },
+        actionResultTurnId: 't-res-bad-conn', now: 1_006,
+      });
+      expect(rejected.reply).toEqual({ kind: 'done' });
+      expect((await env.store.loadCardEnd(t, 'c-acct'))!.value.ending).toMatchObject({
+        ending: 'approved',
+        outcome: { outcome: 'not_run', why: 'contract_changed' },
+      });
+
+      // 2. Target kind change (account -> no_account) at startCard -> settles as not_run (contract_changed).
+      await env.store.openThread(t, { botId: 'b1', threadId: 'w2', title: 'W2', origin: { kind: 'owner' }, now: 1_999 });
+      await env.store.send(t, { threadId: 'w2', turnId: 't2', messageId: 'm2', sender: 'owner', text: 'mail2', now: 2_000 });
+      await env.store.start(t, { threadId: 'w2', expectedTurnId: 't2', runId: 'r2', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 2_001 });
+      await env.store.end(t, {
+        threadId: 'w2', runId: 'r2',
+        report: {
+          kind: 'succeeded',
+          asks: [{ kind: 'card', id: 'c-kind', owner: 'owner', digest: 'd2', proposal: { proposal: 'action', kind, target: TARGET_CONN('acct-A', 'Work A'), summary: 'send', draft: {} } }],
+        },
+        now: 2_002,
+      });
+      await env.store.decideCard(t, { cardId: 'c-kind', by: 'owner', shownDigest: 'd2', verdict: 'approve', actionResultTurnId: 'unused', now: 2_003 });
+      const kindRejected = await env.store.startCard(t, {
+        cardId: 'c-kind', claim: 'claim-bad-kind',
+        offer: { kind, target: TARGET_NONE, runMs: 5_000 },
+        actionResultTurnId: 't-res-bad-kind', now: 2_004,
+      });
+      expect(kindRejected.reply).toEqual({ kind: 'done' });
+      expect((await env.store.loadCardEnd(t, 'c-kind'))!.value.ending).toMatchObject({
+        ending: 'approved',
+        outcome: { outcome: 'not_run', why: 'contract_changed' },
+      });
+
+      // 3. Label-only change succeeds, and endCard late discovery at/beyond 24h closes as not_found_out without creating a Turn (GK4B2-018).
+      await env.store.openThread(t, { botId: 'b1', threadId: 'w3', title: 'W3', origin: { kind: 'owner' }, now: 2_999 });
+      await env.store.send(t, { threadId: 'w3', turnId: 't3', messageId: 'm3', sender: 'owner', text: 'mail3', now: 3_000 });
+      await env.store.start(t, { threadId: 'w3', expectedTurnId: 't3', runId: 'r3', deviceId: 'dev1', setup: DEFAULT_SETUP, now: 3_001 });
+      await env.store.end(t, {
+        threadId: 'w3', runId: 'r3',
+        report: {
+          kind: 'succeeded',
+          asks: [{ kind: 'card', id: 'c-late', owner: 'owner', digest: 'd3', proposal: { proposal: 'action', kind, target: TARGET_CONN('acct-A', 'Old Label'), summary: 'send', draft: {} } }],
+        },
+        now: 3_002,
+      });
+      await env.store.decideCard(t, { cardId: 'c-late', by: 'owner', shownDigest: 'd3', verdict: 'approve', actionResultTurnId: 'unused', now: 3_003 });
+      const act = await env.store.startCard(t, {
+        cardId: 'c-late', claim: 'claim-ok',
+        offer: { kind, target: TARGET_CONN('acct-A', 'Renamed Label'), runMs: 5_000 },
+        actionResultTurnId: 'unused', now: 3_004,
+      });
+      expect(act.reply).toMatchObject({ kind: 'act', cardId: 'c-late', claim: 'claim-ok' });
+      await env.store.expireCard(t, { cardId: 'c-late', actionResultTurnId: 't-res-unk', now: 8_004 });
+      const turnsBefore = (await env.store.loadThread(t, 'w3'))!.value.turns;
+      await env.store.endCard(t, {
+        cardId: 'c-late',
+        report: { kind: 'done', result: { delivered: true } },
+        actionResultTurnId: 't-never-late',
+        now: 8_004 + CARD_UNKNOWN_FIND_MS,
+      });
+      expect((await env.store.loadCardEnd(t, 'c-late'))!.value.ending).toMatchObject({
+        ending: 'approved',
+        outcome: { outcome: 'unknown', later: { later: 'learned', report: { kind: 'not_found_out' } } },
+      });
+      expect((await env.store.loadThread(t, 'w3'))!.value.turns).toBe(turnsBefore);
+      expect(await env.store.loadTurn(t, 't-never-late')).toBeNull();
     } finally {
       await env.close();
     }

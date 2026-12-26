@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FrozenInput } from '@byok-sdk/server/execution-core';
-import { allowStoredStandingRule, CARD_APPROVAL_START_MS, confirmableActionDigest, CONNECTOR_OUTCOME_UNKNOWN, revokeStoredStandingRule } from '@byok-sdk/bot-collaboration/rules';
+import { allowStoredStandingRule, CARD_APPROVAL_START_MS, CARD_UNKNOWN_FIND_MS, confirmableActionDigest, CONNECTOR_OUTCOME_UNKNOWN, revokeStoredStandingRule } from '@byok-sdk/bot-collaboration/rules';
 import { type CardCallSubject, cardCallVectors, seedCollaboration, SYNC_OPTIONS, type SyncIntentRecord, VECTOR_NOW } from '@byok-sdk/bot-collaboration/testing';
 import { storedKey } from './layout';
-import { vectorClock } from './memory-subject.test-support';
-import { openStore, POSTGRES_URL } from './postgres.test-support';
+import { testHostConfig, vectorClock } from './memory-subject.test-support';
+import { openStore, POSTGRES_URL, VectorStore } from './postgres.test-support';
 import { HostedOutboxSender, type CardConnector, type SenderOptions } from './sender';
 import { outcomeOffer } from '@byok-sdk/bot-collaboration/host-kit';
 import { cardRowKey } from './store';
@@ -229,5 +229,107 @@ describe.skipIf(POSTGRES_URL === undefined)('H card runs on real Postgres (ADR-0
       expect(claim).toEqual({ kind: 'none', changed: true });
       expect(await h.card()).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'contract_changed' } });
     }
+  });
+
+  it('GK4B2-012: claimCard resolves live scope HostConfig.offer under lock even when HostedOutboxSender retains an older offer', async () => {
+    const draft = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['text'],
+      properties: { text: { type: 'string', minLength: 1, maxLength: 1000 } },
+    } as const;
+    const targetA = { target: 'connection' as const, id: 'conn-a', label: 'A' };
+    const targetB = { target: 'connection' as const, id: 'conn-b', label: 'B' };
+    const offerA = outcomeOffer({ confirmable: [{ action: 'send_message', draft, runDeadlineMs: 30_000, target: targetA }] });
+    const offerB = outcomeOffer({ confirmable: [{ action: 'send_message', draft, runDeadlineMs: 30_000, target: targetB }] });
+    const digestA = confirmableActionDigest({ action: 'send_message', draft });
+
+    let scopeOffer = offerA;
+    const scopedStore = new VectorStore(opened!.pool, store().schema, {
+      host: async () => ({ ...testHostConfig(), offer: scopeOffer }),
+    });
+    const scope = `tenant:${randomUUID()}`;
+    await scopedStore.seed(scope, state => {
+      seedCollaboration(state);
+      Object.assign(state.turns.t1!, { status: 'succeeded', conclusion: 'succeeded', reported: true });
+      state.cards.c1!.expiresAt = VECTOR_NOW + 60_000;
+      state.cards.c1!.actionDigest = digestA;
+      state.cards.c1!.target = targetA;
+    });
+    await scopedStore.bindDevice(scope, 'device');
+    await scopedStore.commit(scope, { scope, commandId: 'decide-a', command: { kind: 'decide', cardId: 'c1', decision: 'confirmed' } }, vectorClock);
+
+    // Scope switches its authoritative account target to targetB while HostedOutboxSender still carries stale offerA!
+    scopeOffer = offerB;
+    let calls = 0;
+    const staleSender = new HostedOutboxSender(opened!.pool, scopedStore, {
+      projections: { deliver: async () => {} },
+      now: () => VECTOR_NOW + 10,
+      leaseMs: 20_000,
+      sendTimeoutMs: 10_000,
+      connectorStartTimeoutMs: 10_000,
+      backoffMs: 5_000,
+      offer: offerA,
+      connector: { start: () => { calls++; } },
+    });
+    const pass = await staleSender.run();
+    expect(pass).toEqual({ steps: 1, failed: [] });
+    expect(calls).toBe(0);
+    const card = (await scopedStore.read(scope)).cards.c1!;
+    expect(card).toMatchObject({ conclusion: 'failed', outcome: { kind: 'not_run', reason: 'contract_changed' } });
+  });
+
+  it('GK4B2-019 & GK4B2-018: HostedOutboxSender discovers unknown cards via connector.find, commits learned + distinct projection with no extra turn, and closes as not_found_out at 24h', async () => {
+    // 1. Unknown card discovered before 24h via connector.find -> learned + card:<id>:learned projection, NO extra action_result turn.
+    const h = await confirmed();
+    await sender({ connector: { start: async () => {} } }).run();
+    // Expire running card at deadline -> unknown outcome + one action_result turn.
+    await h.subject.sync(VECTOR_NOW + 30_000);
+    expect(await h.card()).toMatchObject({
+      conclusion: 'failed',
+      runEnd: 'deadline',
+      outcome: { kind: 'unknown', end: 'deadline', at: VECTOR_NOW + 30_000, later: { kind: 'open' } },
+    });
+    const turnsBeforeFind = Object.keys((await h.subject.state()).turns).length;
+    expect(await store().listUnknownCards()).toMatchObject([{ scope: h.subject.scope, cardId: 'c1' }]);
+
+    clock = VECTOR_NOW + 40_000;
+    let findCalls = 0;
+    const pass1 = await sender({
+      connector: {
+        start: async () => {},
+        find: async () => { findCalls++; return { result: { messageId: 'ext-42' } }; },
+      },
+    }).run();
+    expect(findCalls).toBe(1);
+    expect(pass1.failed).toEqual([]);
+    expect(await h.card()).toMatchObject({
+      outcome: { kind: 'unknown', end: 'deadline', later: { kind: 'learned', at: VECTOR_NOW + 40_000, result: { messageId: 'ext-42' } } },
+    });
+    expect(Object.keys((await h.subject.state()).turns)).toHaveLength(turnsBeforeFind);
+    expect(await h.subject.projection('card:c1:learned')).toMatchObject([{ id: 'c1', outcome: { kind: 'unknown', later: { kind: 'learned', result: { messageId: 'ext-42' } } } }]);
+    // Indexed unknown place is cleared; second pass makes zero find calls and second reconcile is ignored.
+    expect(await store().listUnknownCards()).toEqual([]);
+    expect(await store().reconcileUnknownCard(h.subject.scope, 'c1', { error: 'ignored' }, () => VECTOR_NOW + 41_000)).toBe(false);
+
+    // 2. Late find at or beyond 24h cutoff -> closes as not_found_out without learned projection or extra turn (GK4B2-018).
+    const h2 = await confirmed();
+    clock = VECTOR_NOW;
+    await sender({ connector: { start: async () => {} } }).run();
+    await h2.subject.sync(VECTOR_NOW + 30_000);
+    const turnsBeforeLate = Object.keys((await h2.subject.state()).turns).length;
+    clock = VECTOR_NOW + 30_000 + CARD_UNKNOWN_FIND_MS;
+    await sender({
+      connector: {
+        start: async () => {},
+        find: async () => ({ result: { messageId: 'too-late' } }),
+      },
+    }).run();
+    expect(await h2.card()).toMatchObject({
+      outcome: { kind: 'unknown', end: 'deadline', later: { kind: 'not_found_out', at: VECTOR_NOW + 30_000 + CARD_UNKNOWN_FIND_MS } },
+    });
+    expect(Object.keys((await h2.subject.state()).turns)).toHaveLength(turnsBeforeLate);
+    expect(await h2.subject.projection('card:c1:learned')).toEqual([]);
+    expect(await store().listUnknownCards()).toEqual([]);
   });
 });

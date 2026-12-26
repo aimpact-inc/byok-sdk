@@ -22,6 +22,12 @@ import { terminalSummaryText } from '../rules/terminal-facts.js';
 import { botHistory, botTurnInstruction, historyRowFromTurn } from '../rules/context.js';
 import { clearMainThreadContext } from '../rules/thread-actions.js';
 import { openAskCountForThread, threadQueueLoad } from '../rules/turn.js';
+import { CARD_UNKNOWN_FIND_MS, recordCardLaterOutcome, settleCardRun, validateCardClaim } from '../rules/cards.js';
+import { decideCommand } from '../rules/commands.js';
+import { applyTurnOutcome } from '../rules/outcome.js';
+import { expireQuestions } from '../rules/questions.js';
+import { syncTurn } from '../rules/sync.js';
+import { outcomeSchema } from '../rules/schema.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -580,5 +586,157 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     expect(freshInjected.instruction).not.toContain('pre-clear-turn');
     expect(freshInjected.instruction).not.toContain('Pre-clear reply');
     expect(freshInjected.instruction).toContain('waiting-turn');
+
+    // 5. #646 #3: ClearContext filters cleared parent background AND excludes settled pre-clear cards & answered pre-clear questions while keeping open asks visible.
+    clearState.threads['child-1'] = {
+      id: 'child-1', botId: 'main', origin: 'bot', parentThreadId: mainId, state: 'open', title: 'Child', createdAt: now + 200, lastTurnOrdinal: 0,
+    };
+    clearState.cards['settled-pre'] = {
+      id: 'settled-pre', turnId: preClear.id, action: { action: 'send_message', summary: 'old', draft: {} },
+      state: 'confirmed', expiresAt: now + 86_400_000, decidedAt: now + 10, conclusion: 'succeeded', result: { ok: true },
+      actionDigest: 'd', target: NO_ACCOUNT_TARGET,
+    };
+    clearState.cards['open-pre'] = {
+      id: 'open-pre', turnId: preClear.id, action: { action: 'send_message', summary: 'still pending', draft: {} },
+      state: 'pending', expiresAt: now + 86_400_000, actionDigest: 'd', target: NO_ACCOUNT_TARGET,
+    };
+    clearState.questions['answered-pre'] = {
+      id: 'answered-pre', turnId: preClear.id, value: { question: 'Old Q', answerKind: 'free_text' },
+      createdAt: now, answer: 'done', answeredAt: now + 10,
+    };
+    clearState.questions['open-pre-q'] = {
+      id: 'open-pre-q', turnId: preClear.id, value: { question: 'Open Q', answerKind: 'free_text' }, createdAt: now,
+    };
+    const mainHist = botHistory(clearState, postClear);
+    expect(mainHist.cards.map(c => c.id)).toEqual(['open-pre']);
+    expect(mainHist.questions.map(q => q.id)).toEqual(['open-pre-q']);
+    const childTurn = addTurn(clearState, {
+      id: 'child-t1', root: 'child-t1', botId: 'main', threadId: 'child-1', source: 'thread_open', request: 'work', authority: 'owner',
+    });
+    const childHist = botHistory(clearState, childTurn);
+    expect(childHist.background).toHaveLength(2);
+    expect(JSON.stringify(childHist.background)).not.toContain('Secret before clear');
+    expect(JSON.stringify(childHist.background)).toContain('Queued before clear');
+    expect(JSON.stringify(childHist.background)).toContain('After clear');
   }, 30_000);
+
+  it('GK4B2-010, GK4B2-011 & GK4B2-018: monotonic Bot stop persists across suspend/resume, validateCardClaim rejects incomplete approvals, and recordCardLaterOutcome enforces 24h cutoff', () => {
+    const now = 1_770_000_000_000;
+    const state = stateOf({});
+    state.team.external = { revision: 1 };
+    state.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+    };
+    const mainId = mainThreadId('main');
+    state.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+
+    // Pre-stop turn, approved card, expiring question, and queued turn.
+    const preTurn = addTurn(state, { id: 't-pre', root: 't-pre', botId: 'main', threadId: mainId, source: 'user', request: 'before stop', authority: 'owner' });
+    preTurn.createdAt = now;
+    const queuedPre = addTurn(state, { id: 't-pre-q', root: 't-pre-q', botId: 'main', threadId: mainId, source: 'user', request: 'queued before stop', authority: 'owner' });
+    queuedPre.createdAt = now;
+    const spec = DEFAULT_CONFIRMABLE[0]!;
+    const digest = confirmableActionDigest(spec);
+    state.schemas[preTurn.id] = outcomeSchema('main', state, preTurn, ['default']);
+    state.cards['c-pre'] = {
+      id: 'c-pre', turnId: preTurn.id, action: { action: spec.action, summary: 'send', draft: { recipient: 'a', text: 'hi' } },
+      state: 'confirmed', expiresAt: now + 86_400_000, decidedAt: now + 10, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+    };
+    state.cards['c-running-pre'] = {
+      id: 'c-running-pre', turnId: preTurn.id, action: { action: spec.action, summary: 'running', draft: { recipient: 'a', text: 'hi' } },
+      state: 'confirmed', expiresAt: now + 86_400_000, decidedAt: now + 10, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+      run: { deadlineAt: now + 60_000 },
+    };
+    state.questions['q-pre'] = {
+      id: 'q-pre', turnId: preTurn.id, createdAt: now, expiresAt: now + 60_000,
+      value: { question: 'Proceed?', answerKind: 'single_choice', options: [{ id: 'yes', label: 'Yes' }], undoable: true, expires: { minutes: 1, default: 'yes' } },
+    };
+
+    // Suspend via production applyTeamSnapshot, then resume ON THE SAME MILLISECOND CLOCK!
+    const snapshotPorts = (t: number) => ({
+      now: () => t,
+      publish: () => {},
+      teamBot: () => {},
+    });
+    decideCommand(state, {
+      kind: 'team_snapshot',
+      snapshot: { revision: 2, bots: [{ id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default', mainBot: true, participation: 'suspended' }] },
+    }, snapshotPorts(now + 100));
+    expect(state.team.bots.main!.stoppedAt).toBe(now + 100);
+    expect(state.team.bots.main!.stopEpoch).toBe(1);
+
+    decideCommand(state, {
+      kind: 'team_snapshot',
+      snapshot: { revision: 3, bots: [{ id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default', mainBot: true }] },
+    }, snapshotPorts(now + 100));
+    // Monotonic stoppedAt & stopEpoch persist after resume!
+    expect(state.team.bots.main!.participation).toBeUndefined();
+    expect(state.team.bots.main!.stoppedAt).toBe(now + 100);
+    expect(state.team.bots.main!.stopEpoch).toBe(1);
+
+    // Pre-stop confirmed card still fails claim (`bot_stopped`), pre-stop question refuses expiry & answer,
+    // pre-stop queued turn cancels, pre-stop running turn cancels & outcome goes audit-only, and pre-stop card settle spawns no Turn!
+    expect(validateCardClaim(state, state.cards['c-pre']!, spec, now + 200)).toMatchObject({ ok: false, reason: 'bot_stopped' });
+    expect(expireQuestions(state, now + 120_000)).toEqual([]);
+    expect(() => decideCommand(state, { kind: 'answer', questionId: 'q-pre', answer: 'yes' }, snapshotPorts(now + 200))).toThrow('Bot stopped');
+    const runningStep = syncTurn(state, preTurn, {
+      intent: () => ({ taskId: 'task-pre', status: 'running' }),
+      executionStarted: () => true,
+      executionStartedAt: () => now + 5,
+      retired: () => undefined,
+      failure: () => undefined,
+    }, { now: now + 200, models: ['default'], limits: { turnLimit: 12, contextMaxBytes: 64 * 1024, instructionMaxBytes: 65_536, handoff: { recentBytes: 40 * 1024, earlyBytes: 6 * 1024, totalBytes: 46 * 1024 } } });
+    expect(runningStep).toEqual({ kind: 'cancel' });
+    syncTurn(state, queuedPre, {
+      intent: () => undefined,
+      executionStarted: () => false,
+      retired: () => undefined,
+      failure: () => undefined,
+    }, { now: now + 200, models: ['default'], limits: { turnLimit: 12, contextMaxBytes: 64 * 1024, instructionMaxBytes: 65_536, handoff: { recentBytes: 40 * 1024, earlyBytes: 6 * 1024, totalBytes: 46 * 1024 } } });
+    expect(queuedPre.conclusion).toBe('cancelled');
+    expect(queuedPre.ending).toEqual({ kind: 'cancelled', reason: 'bot_stopped' });
+    applyTurnOutcome(state, preTurn.id, 'task-pre', { ask_user: { question: 'Late Q', answerKind: 'text' } }, {
+      now: () => now + 200,
+      publish: () => {},
+      manage: () => {},
+      createRoutine: () => 'r',
+      updateRoutine: () => {},
+      cancelRoutine: () => {},
+    });
+    expect(state.audit).toContain('Outcome audit only: task-pre');
+    expect(Object.keys(state.questions)).toEqual(['q-pre']);
+    const turnCountBeforeSettle = Object.keys(state.turns).length;
+    expect(settleCardRun(state.cards['c-running-pre'], { result: { sent: true } }, now + 200, state)).toEqual({ outcome: 'settled' });
+    expect(state.cards['c-running-pre']!.conclusion).toBe('succeeded');
+    expect(Object.keys(state.turns)).toHaveLength(turnCountBeforeSettle);
+
+    // Post-resume work succeeds even at the exact same millisecond as stoppedAt!
+    const postTurn = addTurn(state, { id: 't-post', root: 't-post', botId: 'main', threadId: mainId, source: 'user', request: 'after resume', authority: 'owner' });
+    expect(postTurn.botEpoch).toBe(1);
+    state.cards['c-post'] = {
+      id: 'c-post', turnId: postTurn.id, action: { action: spec.action, summary: 'ok', draft: { recipient: 'a', text: 'hi' } },
+      state: 'confirmed', expiresAt: now + 86_400_000, decidedAt: now + 100, botEpoch: 1, actionDigest: digest, target: NO_ACCOUNT_TARGET,
+    };
+    expect(validateCardClaim(state, state.cards['c-post']!, spec, now + 100)).toMatchObject({ ok: true });
+
+    // GK4B2-011: confirmed cards missing decidedAt, actionDigest, or target are rejected fail-closed (`contract_changed`).
+    const missingDecidedAt = { ...state.cards['c-post']!, decidedAt: undefined };
+    const missingDigest = { ...state.cards['c-post']!, actionDigest: undefined };
+    const missingTarget = { ...state.cards['c-post']!, target: undefined };
+    expect(validateCardClaim(state, missingDecidedAt, spec, now + 100)).toMatchObject({ ok: false, reason: 'contract_changed' });
+    expect(validateCardClaim(state, missingDigest, spec, now + 100)).toMatchObject({ ok: false, reason: 'contract_changed' });
+    expect(validateCardClaim(state, missingTarget, spec, now + 100)).toMatchObject({ ok: false, reason: 'contract_changed' });
+
+    // GK4B2-018: recordCardLaterOutcome enforces the 24h cutoff directly, closing as not_found_out and returning false.
+    const unknownCard = {
+      ...state.cards['c-post']!,
+      id: 'c-unk',
+      conclusion: 'failed' as const,
+      runEnd: 'deadline' as const,
+      outcome: { kind: 'unknown' as const, end: 'deadline' as const, at: now, later: { kind: 'open' as const } },
+    };
+    expect(recordCardLaterOutcome(unknownCard, { result: { sent: true } }, now + CARD_UNKNOWN_FIND_MS)).toBe(false);
+    expect(unknownCard.outcome).toEqual({ kind: 'unknown', end: 'deadline', at: now, later: { kind: 'not_found_out', at: now + CARD_UNKNOWN_FIND_MS } });
+  });
 });

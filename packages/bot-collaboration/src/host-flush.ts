@@ -387,6 +387,7 @@ export async function flushHostPendingCards(
         expiresAt: now + 86_400_000,
         actionDigest,
         target,
+        ...(bot?.stopEpoch === undefined ? {} : { botEpoch: bot.stopEpoch }),
       };
       if (ctx.options.matchStandingRule !== undefined) {
         applyStandingRule(card, live.botId, ctx.options.matchStandingRule, now);

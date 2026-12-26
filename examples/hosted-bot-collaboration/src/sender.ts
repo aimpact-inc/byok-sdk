@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { validateJson, type Json } from '@byok-sdk/server/execution-core';
-import { CONNECTOR_OUTCOME_UNKNOWN } from '@byok-sdk/bot-collaboration/rules';
+import { CONNECTOR_OUTCOME_UNKNOWN, type CardSettle } from '@byok-sdk/bot-collaboration/rules';
 import { type CardConnector, type ChannelPort, type CheckedOffer, checkHomeReadback, type HomeReadback, homeRequests, outcomeOffer,
   SwitchExportedError } from '@byok-sdk/bot-collaboration/host-kit';
 import { STORE_VERSION } from './ddl';
@@ -155,8 +155,40 @@ export class HostedOutboxSender {
         }
       }
     }
+    // GK4B2-019 (Settled #13): indexed unknown-card discovery pass for connectors implementing `find`.
+    if (this.options.connector?.find) {
+      const unknownCards = await this.store.listUnknownCards(this.batch);
+      for (const item of unknownCards) {
+        try {
+          const learned = await this.findUnknown(item.card);
+          if (!learned) continue;
+          const recorded = await this.store.reconcileUnknownCard(item.scope, item.cardId, learned, this.now);
+          if (recorded) pass.steps++;
+        } catch (error) {
+          if (error instanceof SwitchExportedError) continue;
+          pass.failed.push({ scope: item.scope, id: ['card', item.cardId] as const, error });
+        }
+      }
+    }
     for (const scope of changed) this.options.changed?.(scope);
     return pass;
+  }
+
+  private async findUnknown(card: { readonly id: string; readonly action: string; readonly draft: Json }): Promise<CardSettle | undefined> {
+    const find = this.options.connector?.find;
+    if (!find) return undefined;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<undefined>(resolve => {
+      timer = setTimeout(() => { controller.abort(); resolve(undefined); }, this.connectorStartTimeoutMs);
+    });
+    try {
+      return await Promise.race([Promise.resolve().then(() => find(card, controller.signal)), deadline]);
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
