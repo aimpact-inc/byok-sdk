@@ -1,7 +1,3 @@
-# Repo Agent Context
-
-This is the root routing contract for Claude Code, Codex, Gemini, and Pi. Load this before task-local artifacts.
-
 ## Workflow Contract
 
 - Use first principles, one source of truth, and no steady-state compatibility paths.
