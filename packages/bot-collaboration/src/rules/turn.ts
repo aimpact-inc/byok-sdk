@@ -269,6 +269,7 @@ export interface TurnsState extends CoalesceState, Pick<ThreadsState, 'threads'>
   budgets: Record<string, Budget>;
   questions?: Readonly<Record<string, Question>>;
   cards?: Readonly<Record<string, Card>>;
+  pendingCards?: Readonly<Record<string, PendingCard>>;
 }
 /** An `answer` Turn that the owner's own answer started. It is the root of its work; an expiry default continues the asking root. */
 export function isOwnerAnswer(turn: Pick<Turn, 'id' | 'root' | 'source'>): boolean {
@@ -281,9 +282,9 @@ export interface TurnFields {
   forwardedFrom?: MessageRef;
 }
 
-/** Counts currently open questions + open cards on `threadId` (Settled #6 & Correction #20). */
+/** Counts currently open questions + open cards + preparing pending cards on `threadId` (Settled #6 & Correction #20). */
 export function openAskCountForThread(
-  state: Pick<TurnsState, 'turns' | 'questions' | 'cards'>,
+  state: Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards'>,
   threadId: string,
 ): number {
   let count = 0;
@@ -294,7 +295,39 @@ export function openAskCountForThread(
     const open = c.state === 'pending' || (c.state === 'confirmed' && c.result === undefined && c.error === undefined);
     if (open && state.turns[c.turnId]?.threadId === threadId) count += 1;
   }
+  for (const p of Object.values(state.pendingCards ?? {})) {
+    if ((p.threadId ?? state.turns[p.turnId]?.threadId) === threadId) count += 1;
+  }
   return count;
+}
+
+/** Counts open input batches on `threadId`; each open batch reserves 1 queue slot until sealed (GK4B2-006). */
+export function openBatchCountForThread(
+  state: Pick<CoalesceState, 'inputBatches'>,
+  threadId: string,
+): number {
+  let count = 0;
+  for (const batch of Object.values(state.inputBatches ?? {})) {
+    if (batch.threadId === threadId && batch.state === 'open') count += 1;
+  }
+  return count;
+}
+
+/** Single authority for per-thread queue load: queued turns + reserved open asks (incl. pendingCards) + open batches. */
+export function threadQueueLoad(
+  state: Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches'>,
+  threadId: string,
+): { readonly queued: number; readonly openAsks: number; readonly openBatches: number; readonly total: number } {
+  const openTurns = Object.values(state.turns).filter(
+    (t) => t.threadId === threadId && !t.conclusion,
+  );
+  // At most one turn runs on a thread at a time; on `main`, additional K4-frozen turns (`status === 'processing'`)
+  // are still waiting in the FIFO queue and MUST count against the 64-slot thread limit.
+  const hasRunning = openTurns.some((t) => t.status === 'processing');
+  const queued = openTurns.length - (hasRunning ? 1 : 0);
+  const openAsks = openAskCountForThread(state, threadId);
+  const openBatches = openBatchCountForThread(state, threadId);
+  return { queued, openAsks, openBatches, total: queued + openAsks + openBatches };
 }
 
 /**
@@ -400,14 +433,10 @@ function insertTurn(state: TurnsState, fields: TurnFields): Turn {
   if (thread?.botId !== fields.botId) throw new Error('A Turn belongs to a thread of its own Bot');
   // D4a: a closed thread takes no new Turn.
   if (thread.state === 'closed') throw new ThreadError('thread_closed', 'The thread is closed');
-  // Settled #1 & #6 (Correction #20): cap queued turns + reserved open asks at 64.
+  // Settled #1 & #6 (Correction #20): cap queued turns + reserved open asks + open batches at 64.
   // Answer and action_result turns consume a slot already reserved by their open ask.
   if (fields.source !== 'answer' && fields.source !== 'action_result') {
-    const queuedCount = Object.values(state.turns).filter(
-      (t) => t.threadId === fields.threadId && !t.conclusion && t.status !== 'processing',
-    ).length;
-    const openAsks = openAskCountForThread(state, fields.threadId);
-    if (queuedCount + openAsks >= THREAD_QUEUE_LIMIT) {
+    if (threadQueueLoad(state, fields.threadId).total >= THREAD_QUEUE_LIMIT) {
       throw new ThreadError('queue_full', `Thread queue reached limit of ${THREAD_QUEUE_LIMIT} items`);
     }
   }

@@ -18,8 +18,8 @@ import { acceptDeliveryEcho, admitUserInput, applyHomeTerminal, applyManagement,
   unknownDelivery, updateBot, updateDefinition, verified, verifySwitchExport, writeSnapshotBot, confirmableActionDigest, confirmableSpecOf, NO_ACCOUNT_TARGET, outcomeOffer, supersedeWaitingRoutine,
   runtimeIdOf, selectThreadProviders, threadHead, turnForIntent, turnRole, type BotProviderRuntimeAccess, type CardStart, type CheckedOffer, type ThreadProviderSelection } from '@byok-sdk/bot-collaboration/host-kit';
 import { addRoutineThread, autoCloseIdleThreads, BOT_ACTIVE_THREADS_MAX, cardCallDue, cardRunning, type CardSettle, type CardSettleResult, coalescePolicy, type CoalescePolicy, collaborationDue, commandBots, consumeRootReports,
-  defaultActionDigest, defaultReportSummary, endCardRun, expireUnknownCards, flushThreadReports, hostIntentCancelAnswer, inactive, type InputFields,
-  type IntentCancelResult, isMainThread, mainThreadId, ownerThreadId, readyThreadCleanups, recordCardResultTurn, recordThreadTurnReport, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
+  defaultActionDigest, endCardRun, expireUnknownCards, flushThreadReports, flushThreadUntoldReports, hostIntentCancelAnswer, inactive, type InputFields,
+  type IntentCancelResult, isMainThread, mainThreadId, ownerThreadId, readyThreadCleanups, recordCardResultTurn, recordUntoldTurn, requireMain, rootBudgetPolicy, type RootBudgetPolicy, routineThreadId, settleCardCall, settleCardRun,
   settleThreadCleanups, standingRuleKey, startCardRun, stateThreadFacts, type SyncOptions, type SyncStep, syncTurn, terminalSummaryText, type ThreadCleanupIntent, type ThreadStatus, threadStatus, turnCancelAnswer, validateCardClaim } from '@byok-sdk/bot-collaboration/rules';
 /** A K8 `update_routine` action. */
 type UpdateRoutineAction = Parameters<typeof updateDefinition>[2];
@@ -159,6 +159,7 @@ async function loadHostedOpenAsks(
 ): Promise<void> {
   const openCardIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.card', 'open', '');
   const openQuestionIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.question', 'open', '');
+  const openPendingCardIds = await loadHostedSliceByPlace(client, scopeKey, slice, 'k8.pending_card', 'open', '');
   const originKeys: { area: string; key: string }[] = [];
   for (const cid of openCardIds) {
     const c = slice.state.cards[cid];
@@ -167,6 +168,10 @@ async function loadHostedOpenAsks(
   for (const qid of openQuestionIds) {
     const q = slice.state.questions[qid];
     if (q) originKeys.push({ area: 'k8.turn', key: q.turnId });
+  }
+  for (const pid of openPendingCardIds) {
+    const p = slice.state.pendingCards?.[pid];
+    if (p) originKeys.push({ area: 'k8.turn', key: p.turnId });
   }
   await loadHostedSliceKeys(client, scopeKey, slice, originKeys);
 }
@@ -964,14 +969,20 @@ export class HostedCollaborationStore {
           && !blockedBefore.has(turn.id) && turn.status === 'blocked' && !turn.conclusion && state.threads[turn.threadId] !== undefined);
         const conclusions = this.channel && (newlyConcludedExec.length || newlyBlockedExec.length) ? await intentConclusions(client, scope) : undefined;
         for (const turn of newlyConcludedExec) {
-          const thread = state.threads[turn.threadId!]!;
-          const status = threadStatus(thread, stateThreadFacts(state, thread.id));
-          const intentFact = facts.intent(turn.id);
-          const summary = executorReportSummary(facts.terminal(turn.id), state, status);
-          recordThreadTurnReport(state, turn, status, summary, options.now, hasIntentAfter, resolveTerminalText);
-          if (conclusions && status.status === 'needs_you' && status.reason
-            && (status.reason.kind === 'failed' || status.reason.kind === 'provider_exhausted')) {
-            queueNeedsYouNotice(conclusions, state, turn, intentFact?.taskId ?? turn.id, status.reason.kind, options.now, this.threadLink);
+          recordUntoldTurn(state, turn);
+          if (conclusions) {
+            const thread = state.threads[turn.threadId!]!;
+            const status = threadStatus(thread, stateThreadFacts(state, thread.id));
+            const intentFact = facts.intent(turn.id);
+            if (status.status === 'needs_you' && status.reason
+              && (status.reason.kind === 'failed' || status.reason.kind === 'provider_exhausted')) {
+              queueNeedsYouNotice(conclusions, state, turn, intentFact?.taskId ?? turn.id, status.reason.kind, options.now, this.threadLink);
+            }
+          }
+        }
+        for (const thread of Object.values(state.threads)) {
+          if (thread.origin !== 'main' && thread.untold) {
+            flushThreadUntoldReports(state, thread, options.now, hasIntentAfter, resolveTerminalText);
           }
         }
         if (conclusions) {
@@ -2318,21 +2329,6 @@ export class HostedCollaborationStore {
 /** Moves the `next_at` of an unsettled home row: the home index, a flush that keeps its lease, and the end of that lease. */
 async function setHomeDue(client: PoolClient, scopeKey: string, row: string, at: number): Promise<void> {
   await client.query(`UPDATE outbox SET next_at = $3 WHERE scope = $1 AND key = $2 AND kind = 'home' AND settled_at IS NULL`, [scopeKey, row, at]);
-}
-
-/** Picks the immutable mailbox report summary text for a concluded executor Turn (ADR-057 D6), matching L's `executorReportSummary`. */
-function executorReportSummary(envelope: DeviceTerminal['envelope'] | undefined, state: CollaborationState, status: ThreadStatus): string {
-  const terminalText = terminalSummaryText(envelope);
-  if (terminalText !== undefined) return terminalText;
-  if (status.reason?.kind === 'question') {
-    const q = state.questions[status.reason.questionId];
-    if (q?.value.question.trim()) return q.value.question;
-  }
-  if (status.reason?.kind === 'card') {
-    const c = state.cards[status.reason.cardId];
-    if (c?.action.summary.trim()) return c.action.summary;
-  }
-  return defaultReportSummary(status);
 }
 
 /** Takes the scope lock as a switch step (#975) and reads the scope's export mark and import record. */

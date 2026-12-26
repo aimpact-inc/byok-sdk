@@ -645,6 +645,7 @@ export function readK8PendingCards(ledger: HostLedger): PendingCard[] {
 function loadOpenAsks(tx: ReadRowTx, slice: K8Slice): void {
   const openCardIds = loadSliceByPlace(tx, slice, 'k8.card', 'open', '');
   const openQuestionIds = loadSliceByPlace(tx, slice, 'k8.question', 'open', '');
+  const openPendingCardIds = loadSliceByPlace(tx, slice, 'k8.pending_card', 'open', '');
   const extraTurns: RowKey[] = [];
   for (const cid of openCardIds) {
     const c = slice.state.cards[cid];
@@ -653,6 +654,10 @@ function loadOpenAsks(tx: ReadRowTx, slice: K8Slice): void {
   for (const qid of openQuestionIds) {
     const q = slice.state.questions[qid];
     if (q) extraTurns.push({ area: 'k8.turn', key: q.turnId });
+  }
+  for (const pid of openPendingCardIds) {
+    const p = slice.state.pendingCards?.[pid];
+    if (p) extraTurns.push({ area: 'k8.turn', key: p.turnId });
   }
   loadSliceKeys(tx, slice, extraTurns);
 }
@@ -1312,6 +1317,8 @@ export function syncCollaborationFromRows(
     const hostIntentIds = tx.places('k8.host_intent', 'open', '', { limit: 10_000 }).map(p => p.key);
     const openReportIds = tx.places('k8.report', 'open', '', { limit: 10_000 }).map(p => p.key);
     const openThreadIds = tx.places('k8.thread', 'open', '', { limit: 10_000 }).map(p => p.key);
+    const untoldThreadIds = tx.places('k8.thread', 'untold', '', { limit: 10_000 }).map(p => p.key);
+    const inspectThreadIds = [...new Set([...openThreadIds, ...untoldThreadIds])];
     const reportIds = new Set<string>(openReportIds);
     for (const tid of openThreadIds) {
       for (const p of tx.places('k8.report', 'by_thread_desc', tid, { limit: 1 })) {
@@ -1320,6 +1327,19 @@ export function syncCollaborationFromRows(
     }
     const ids = new Set<string>(hostIntentIds.map(k => hash(k)));
     const turnIdsToInspect = new Set<string>(openTurnIds);
+    if (inspectThreadIds.length > 0) {
+      const loadedThreads = tx.loadRows(inspectThreadIds.map(key => ({ area: 'k8.thread', key })));
+      for (const tid of inspectThreadIds) {
+        const row = loadedThreads.get(`k8.thread\0${tid}`);
+        if (!row) continue;
+        const thread = JSON.parse(row.value) as Thread;
+        if (thread.untold) {
+          for (const turnIds of Object.values(thread.untold)) {
+            for (const turnId of turnIds) turnIdsToInspect.add(turnId);
+          }
+        }
+      }
+    }
     if (reportIds.size > 0) {
       const loadedReports = tx.loadRows([...reportIds].map(key => ({ area: 'k8.report', key })));
       for (const rid of reportIds) {
@@ -1367,6 +1387,8 @@ export function syncCollaborationFromRows(
     loadSliceByPlace(tx, slice, 'k8.rule', 'active', ctx.owner.id);
 
     const openThreadIds = loadSliceByPlace(tx, slice, 'k8.thread', 'open', '');
+    const untoldThreadIds = loadSliceByPlace(tx, slice, 'k8.thread', 'untold', '');
+    const loadedThreadIds = [...new Set([...openThreadIds, ...untoldThreadIds])];
     const openTurnIds = loadSliceByPlace(tx, slice, 'k8.turn', 'open', '');
     const openBatchIds = loadSliceByPlace(tx, slice, 'k8.batch', 'open', '');
     loadSliceByPlace(tx, slice, 'k8.batch', 'unprojected', '');
@@ -1376,13 +1398,24 @@ export function syncCollaborationFromRows(
     const openQuestionIds = loadSliceByPlace(tx, slice, 'k8.question', 'open', '');
     const openReportIds = loadSliceByPlace(tx, slice, 'k8.report', 'open', '');
 
-    // Load views, latest report, and last ended turn for every open thread.
+    // Load views, latest report, untold entries, and last ended turn for every open/untold thread.
     const threadExtraKeys: RowKey[] = [];
-    for (const tid of openThreadIds) {
+    for (const tid of loadedThreadIds) {
       threadExtraKeys.push({ area: 'k8.thread_view', key: tid });
       const th = slice.state.threads[tid];
       if (th?.last?.turnId) threadExtraKeys.push({ area: 'k8.turn', key: th.last.turnId });
       else if (th && th.lastTurnOrdinal > 0) loadSliceByPlace(tx, slice, 'k8.turn', 'by_thread_desc', tid, 1);
+      if (th?.untold) {
+        for (const [rootId, turnIds] of Object.entries(th.untold)) {
+          threadExtraKeys.push({ area: 'k8.budget', key: rootId });
+          for (const turnId of turnIds) {
+            threadExtraKeys.push(
+              { area: 'k8.turn', key: turnId },
+              { area: 'k8.report', key: hash(['thread-report', turnId]) },
+            );
+          }
+        }
+      }
       loadSliceByPlace(tx, slice, 'k8.report', 'by_thread_desc', tid, 1);
     }
 

@@ -33,9 +33,14 @@ export function k8RowPlaces(area: string, _key: string, body: string): readonly 
   if (!plain(value)) return [];
   switch (area) {
     case 'k8.thread': {
-      if (value.state !== 'open') return [];
-      const places: RowPlace[] = [{ index: 'open', group: '', at: 0n }];
-      if (validGroup(value.botId)) places.push({ index: 'by_bot_open', group: value.botId, at: 0n });
+      const places: RowPlace[] = [];
+      if (value.state === 'open') {
+        places.push({ index: 'open', group: '', at: 0n });
+        if (validGroup(value.botId)) places.push({ index: 'by_bot_open', group: value.botId, at: 0n });
+      }
+      if (plain(value.untold) && Object.keys(value.untold).length > 0) {
+        places.push({ index: 'untold', group: '', at: 0n });
+      }
       return places;
     }
     case 'k8.turn': {

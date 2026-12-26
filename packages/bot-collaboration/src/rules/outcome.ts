@@ -1,6 +1,6 @@
 import { BOT_TURN_OUTCOME_CONTRACT, validateResultOutcome, type AskUserAction, type BotTurnOutcome, type ResultSchema } from '@byok-sdk/protocol';
 import { hash } from '@byok-sdk/server/execution-core/canonical';
-import { json, openAskCountForThread, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
+import { json, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, type Card, type Json, type PendingCard, type Publish, type Question, type Rejection, type Turn } from './turn.js';
 import type { RootBudgetPolicy } from './budget.js';
 import { inactive } from './team.js';
 import { autonomyGate, observes, wouldDoId, type Autonomy, type AutonomyState } from './autonomy.js';
@@ -156,15 +156,12 @@ export function applyTurnOutcome(state: OutcomeState, turnId: string, taskId: st
     state.audit.push(`Outcome audit only: ${taskId}`); return;
   }
   const canStageAsk = (action: string, detail?: Json): boolean => {
-    const openAsks = openAskCountForThread(state, turn.threadId);
+    const { openAsks, total } = threadQueueLoad(state, turn.threadId);
     if (openAsks >= THREAD_OPEN_ASKS_LIMIT) {
       reject(action, 'open_asks_limit', detail);
       return false;
     }
-    const queuedCount = Object.values(state.turns).filter(
-      (t) => t.threadId === turn.threadId && !t.conclusion && t.status !== 'processing',
-    ).length;
-    if (queuedCount + openAsks >= THREAD_QUEUE_LIMIT) {
+    if (total >= THREAD_QUEUE_LIMIT) {
       reject(action, 'queue_full', detail);
       return false;
     }

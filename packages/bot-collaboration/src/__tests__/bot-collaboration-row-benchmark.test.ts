@@ -16,9 +16,12 @@ import { template } from '../k4-fixtures.test-support.js';
 import { testProviderOptions } from '../provider-options.test-support.js';
 import { DEFAULT_CONFIRMABLE } from '../schema.js';
 import { confirmableActionDigest, NO_ACCOUNT_TARGET } from '../rules/standing-rules.js';
-import { recordThreadTurnReport, renderThreadReportSummary, flushThreadReports } from '../rules/mailbox.js';
+import { recordThreadTurnReport, recordUntoldTurn, flushThreadUntoldReports, mailboxDue, renderThreadReportSummary, flushThreadReports } from '../rules/mailbox.js';
 import { mainThreadId } from '../rules/threads.js';
 import { terminalSummaryText } from '../rules/terminal-facts.js';
+import { botHistory, botTurnInstruction, historyRowFromTurn } from '../rules/context.js';
+import { clearMainThreadContext } from '../rules/thread-actions.js';
+import { openAskCountForThread, threadQueueLoad } from '../rules/turn.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -394,5 +397,188 @@ describe('GK4B-005: production BotCollaboration 10x-history constant row-read/wr
     const created = flushThreadReports(execState, () => false, now + 5_000, undefined, resolveText);
     expect(created).toHaveLength(1);
     expect(execState.turns[created[0]!]!.request).toContain('Final executor answer without status_note');
+  }, 30_000);
+
+  it('GK4B2-006/007/008/009/014: batch & pendingCard slot reservations, full-main deferred reports, per-root untold flushes, and ClearContext injected/digest parity', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'byok-gk4b2-clusterb-'));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const ledger = new HostLedger(join(dir, 'ledger.db'), 'clusterb-tenant', botLedgerOptions);
+    cleanups.push(() => ledger.close());
+
+    const server = stubExecutionServer();
+    let now = 2_000_000;
+    const bot = new BotCollaboration(server, ledger, {
+      ...testProviderOptions(),
+      botId: 'main',
+      execution: template('device'),
+      now: () => now,
+      dreaming: false,
+      coalesce: { windowMs: 1_000 },
+      connector: { start: () => {} },
+    });
+    cleanups.push(() => bot.close());
+
+    // 1. GK4B2-006 & GK4B2-007: coalesced batches + pendingCards reserve slots in the 64-slot queue & 16-ask limits.
+    const mainId = bot.mainThreadId();
+    ledger.transaction(({ application }) => {
+      const state = stateOf(application);
+      const origin = addTurn(state, { id: 'seed-b', root: 'seed-b', botId: 'main', threadId: mainId, source: 'user', request: 'seed', authority: 'owner' });
+      origin.status = 'succeeded';
+      origin.conclusion = 'succeeded';
+      origin.endSeq = ++state.sequence;
+      origin.endedAt = now;
+      // 3 open questions + 1 preparing pendingCard = 4 reserved open asks (GK4B2-007).
+      for (let i = 0; i < 3; i++) {
+        state.questions[`q-${i}`] = { id: `q-${i}`, turnId: origin.id, value: { question: `Q${i}?`, answerKind: 'text' } };
+      }
+      state.pendingCards = {
+        'pc-1': {
+          id: 'pc-1',
+          turnId: origin.id,
+          botId: 'main',
+          threadId: mainId,
+          taskId: 'task-pc-1',
+          action: { action: 'send_message', summary: 'Prepare send', draft: { text: 'hi' } },
+          createdAt: now,
+        },
+      };
+      for (let i = 0; i < 60; i++) {
+        addTurn(state, { id: `q-turn-${i}`, root: `q-turn-${i}`, botId: 'main', threadId: mainId, source: 'user', request: `m${i}`, authority: 'owner' });
+      }
+      expect(openAskCountForThread(state, mainId)).toBe(4);
+      expect(threadQueueLoad(state, mainId).total).toBe(64);
+    });
+    const fullTxBefore = vi.spyOn(ledger, 'transaction');
+    // GK4B2-006 + GK4B2-007: 60 queued + 3 questions + 1 pendingCard = 64 -> coalesced input rejects queue_full in O(1) slice!
+    await expect(bot.input('overflow-65-pending', 'Blocked by pendingCard + coalesce', { threadId: mainId })).rejects.toThrow(/queue_full/);
+    expect(fullTxBefore).toHaveBeenCalledTimes(0);
+
+    // Now drop pendingCard and turn q-turn-0 into active processing -> 59 queued + 3 questions = 62 -> add 1 question = 63,
+    // so slot 64 opens a coalesced batch, joining that SAME batch succeeds, and slot 65 (new key / coalesce:false) rejects!
+    ledger.transaction(({ application }) => {
+      const state = stateOf(application);
+      delete state.pendingCards;
+      state.turns['q-turn-0']!.status = 'processing';
+      state.questions['q-3'] = { id: 'q-3', turnId: 'seed-b', value: { question: 'Q3?', answerKind: 'text' } };
+      expect(threadQueueLoad(state, mainId).total).toBe(63);
+    });
+    const batchId = await bot.input('batch-64-a', 'First in batch 64', { threadId: mainId });
+    const joinedId = await bot.input('batch-64-b', 'Second in batch 64', { threadId: mainId });
+    expect(joinedId).toBe(batchId);
+    // Different authority or coalesce:false needs slot 65 -> rejects queue_full without creating a second batch!
+    await expect(bot.input('overflow-65-bot', 'Different authority', { threadId: mainId, authority: 'bot' })).rejects.toThrow(/queue_full/);
+    await expect(bot.input('overflow-65-direct', 'Bypass coalesce', { threadId: mainId, coalesce: false })).rejects.toThrow(/queue_full/);
+
+    // 2. GK4B2-008: full main queue (64 reserved) defers due thread_report without throwing queue_full; materializes once capacity frees!
+    const deferState = stateOf({});
+    deferState.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    deferState.threads['exec-defer'] = { id: 'exec-defer', botId: 'main', origin: 'bot', state: 'open', title: 'Exec', createdAt: now, lastTurnOrdinal: 0 };
+    for (let i = 0; i < 64; i++) {
+      addTurn(deferState, { id: `main-full-${i}`, root: `main-full-${i}`, botId: 'main', threadId: mainId, source: 'user', request: `m${i}`, authority: 'owner' });
+    }
+    const doneExec = addTurn(deferState, { id: 'exec-done-1', root: 'root-defer', botId: 'main', threadId: 'exec-defer', source: 'thread_open', request: 'run', authority: 'owner' });
+    doneExec.status = 'succeeded';
+    doneExec.conclusion = 'succeeded';
+    doneExec.endSeq = ++deferState.sequence;
+    doneExec.endedAt = now;
+    recordThreadTurnReport(
+      deferState,
+      doneExec,
+      { threadId: 'exec-defer', status: 'ready_for_review', reason: { kind: 'reply', turnId: doneExec.id, seq: doneExec.endSeq } },
+      'done',
+      now,
+      () => false,
+    );
+    expect(mailboxDue(deferState)).toEqual([]);
+    expect(flushThreadReports(deferState, () => false, now + 5_000)).toEqual([]);
+    expect(Object.values(deferState.mailbox!.reports)[0]!.consumedBy).toBeUndefined();
+    // Free 1 slot on main -> deferred report materializes on next flush!
+    deferState.turns['main-full-0']!.conclusion = 'succeeded';
+    deferState.turns['main-full-0']!.status = 'succeeded';
+    expect(mailboxDue(deferState)).toEqual([now + 3_000]);
+    const materialized = flushThreadReports(deferState, () => false, now + 5_000);
+    expect(materialized).toHaveLength(1);
+    expect(Object.values(deferState.mailbox!.reports)[0]!.consumedBy).toBe(materialized[0]);
+
+    // 3. GK4B2-009: per-root untold tracking flushes Root A immediately while Root B is queued on the SAME executor thread,
+    // AND retains every completed turn ID of multi-turn Root C until Root C finishes!
+    const multiState = stateOf({});
+    multiState.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    multiState.threads['exec-shared'] = { id: 'exec-shared', botId: 'main', origin: 'bot', state: 'open', title: 'Shared Exec', createdAt: now, lastTurnOrdinal: 0 };
+    const turnA1 = addTurn(multiState, { id: 'turn-A1', root: 'root-A', botId: 'main', threadId: 'exec-shared', source: 'thread_open', request: 'work A', authority: 'owner' });
+    addTurn(multiState, { id: 'turn-B1', root: 'root-B', botId: 'main', threadId: 'exec-shared', source: 'thread_message', request: 'work B', authority: 'owner' });
+    turnA1.status = 'succeeded';
+    turnA1.conclusion = 'succeeded';
+    turnA1.endSeq = ++multiState.sequence;
+    turnA1.endedAt = now;
+    expect(recordUntoldTurn(multiState, turnA1)).toBe(true);
+    const flushedA = flushThreadUntoldReports(multiState, multiState.threads['exec-shared']!, now, () => false);
+    expect(flushedA.map(r => r.turnId)).toEqual(['turn-A1']);
+    expect(flushedA[0]!.status).toBe('ready_for_review');
+    expect(multiState.threads['exec-shared']!.untold).toBeUndefined();
+
+    // Multi-turn Root C (C1 followed by C2): C1 buffers while C2 is queued, then BOTH C1 & C2 flush when C2 finishes!
+    const turnC1 = addTurn(multiState, { id: 'turn-C1', root: 'root-C', botId: 'main', threadId: 'exec-shared', source: 'thread_message', request: 'C1', authority: 'owner' });
+    const turnC2 = addTurn(multiState, { id: 'turn-C2', root: 'root-C', botId: 'main', threadId: 'exec-shared', source: 'continuation', request: 'C2', authority: 'owner' });
+    turnC1.status = 'succeeded';
+    turnC1.conclusion = 'succeeded';
+    turnC1.endSeq = ++multiState.sequence;
+    turnC1.endedAt = now + 10;
+    recordUntoldTurn(multiState, turnC1);
+    expect(flushThreadUntoldReports(multiState, multiState.threads['exec-shared']!, now + 10, () => false)).toEqual([]);
+    expect(multiState.threads['exec-shared']!.untold?.['root-C']).toEqual(['turn-C1']);
+    turnC2.status = 'succeeded';
+    turnC2.conclusion = 'succeeded';
+    turnC2.endSeq = ++multiState.sequence;
+    turnC2.endedAt = now + 20;
+    recordUntoldTurn(multiState, turnC2);
+    const flushedC = flushThreadUntoldReports(multiState, multiState.threads['exec-shared']!, now + 20, () => false);
+    expect(flushedC.map(r => r.turnId)).toEqual(['turn-C1', 'turn-C2']);
+    expect(multiState.threads['exec-shared']!.untold).toBeUndefined();
+
+    // 4. GK4B2-014: ClearContext filters stored history, injected history, AND fresh-session digest identically while keeping waitingTurnIds!
+    const clearState = stateOf({});
+    clearState.team.bots.main = {
+      id: 'main', name: 'Main', role: 'Lead', persona: 'Helpful', model: 'default',
+      mainBot: true, archived: false, revision: '1', readyRevision: '1', execution: template('device'),
+    };
+    clearState.threads[mainId] = { id: mainId, botId: 'main', origin: 'main', state: 'open', title: 'Main', createdAt: now, lastTurnOrdinal: 0 };
+    const preClear = addTurn(clearState, {
+      id: 'pre-clear-turn', root: 'pre-clear-turn', botId: 'main', threadId: mainId, source: 'user',
+      request: 'Secret before clear', authority: 'owner', forwardedFrom: { turnId: 'fwd-origin' },
+    });
+    preClear.status = 'succeeded';
+    preClear.conclusion = 'succeeded';
+    preClear.endSeq = ++clearState.sequence;
+    preClear.endedAt = now;
+    const waitingTurn = addTurn(clearState, {
+      id: 'waiting-turn', root: 'waiting-turn', botId: 'main', threadId: mainId, source: 'user',
+      request: 'Queued before clear', authority: 'owner',
+    });
+    clearMainThreadContext(clearState, mainId, now + 100);
+    // Simulate waitingTurn completing after clear, then a post-clear turn freezing fresh!
+    waitingTurn.status = 'succeeded';
+    waitingTurn.conclusion = 'succeeded';
+    waitingTurn.endSeq = ++clearState.sequence;
+    waitingTurn.endedAt = now + 150;
+    const postClear = addTurn(clearState, {
+      id: 'post-clear-turn', root: 'post-clear-turn', botId: 'main', threadId: mainId, source: 'user',
+      request: 'After clear', authority: 'owner',
+    });
+    const injectedRows = [
+      historyRowFromTurn({ owner: 'main', ...preClear, reply: 'Pre-clear reply' }),
+      historyRowFromTurn({ owner: 'main', ...waitingTurn, reply: 'Waiting reply' }),
+    ];
+    expect(botHistory(clearState, postClear).turns.map(t => t.id)).toEqual(['waiting-turn', 'post-clear-turn']);
+    expect(botHistory(clearState, postClear, injectedRows).turns.map(t => t.id)).toEqual(['waiting-turn', 'post-clear-turn']);
+    const limits = { turnLimit: 12, contextMaxBytes: 64 * 1024, instructionMaxBytes: 65_536, handoff: { recentBytes: 40 * 1024, earlyBytes: 6 * 1024, totalBytes: 46 * 1024 } };
+    const freshLocal = botTurnInstruction(clearState, postClear, limits, [], undefined, undefined, undefined, undefined, undefined, 'fresh');
+    const freshInjected = botTurnInstruction(clearState, postClear, limits, [], injectedRows, undefined, undefined, undefined, undefined, 'fresh');
+    expect(freshLocal.instruction).not.toContain('pre-clear-turn');
+    expect(freshLocal.instruction).not.toContain('Secret before clear');
+    expect(freshLocal.instruction).toContain('waiting-turn');
+    expect(freshInjected.instruction).not.toContain('pre-clear-turn');
+    expect(freshInjected.instruction).not.toContain('Pre-clear reply');
+    expect(freshInjected.instruction).toContain('waiting-turn');
   }, 30_000);
 });

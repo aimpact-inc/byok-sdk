@@ -3,7 +3,7 @@ import type { Authority } from './coalesce.js';
 import { frame } from './frame.js';
 import { isMainThread, lowerAuthority, mainThreadId, type Thread, type ThreadMemoryWarning, type ThreadStatus, type ThreadStatusReason,
   type ThreadStatusValue, type ThreadsState } from './threads.js';
-import { addTurn, stampTurnEnded, type Turn, type TurnsState } from './turn.js';
+import { addTurn, stampTurnEnded, THREAD_QUEUE_LIMIT, threadQueueLoad, type Turn, type TurnsState } from './turn.js';
 
 /**
  * Per-root executor-to-`main` mailbox as pure rules (ADR-057 D1, D6).
@@ -253,9 +253,137 @@ export function consumeRootReports(
 }
 
 /**
+ * Settled #15 (`GK4B2-009`): records a concluded main-origin executor turn on `thread.untold[root]`
+ * so each root flushes independently once its own autonomous work on `thread` ends or needs owner input.
+ */
+export function recordUntoldTurn(state: MailboxTurnState, turn: Turn): boolean {
+  if (turn.threadId === undefined || turn.conclusion === undefined) return false;
+  const thread = state.threads[turn.threadId];
+  if (!thread || thread.origin === 'main') return false;
+  if (state.budgets[turn.root]?.ofMain === false) return false;
+  const ownerCancelled = turn.conclusion === 'cancelled' && turn.cancelReason !== 'expired';
+  if (ownerCancelled && !turn.memoryWarning?.length) return false;
+  const untold = thread.untold ??= {};
+  const list = untold[turn.root] ??= [];
+  if (list.includes(turn.id)) return false;
+  list.push(turn.id);
+  return true;
+}
+
+/** Whether `root` still has remaining autonomous work (open non-blocked turn, acting card, or preparing card) on `threadId`. */
+export function rootHasAutonomousWorkOnThread(
+  state: Pick<TurnsState, 'turns' | 'cards' | 'pendingCards' | 'inputBatches'>,
+  threadId: string,
+  root: string,
+): boolean {
+  for (const t of Object.values(state.turns)) {
+    if (t.threadId === threadId && t.root === root && !t.conclusion && t.status !== 'blocked') return true;
+  }
+  for (const batch of Object.values(state.inputBatches ?? {})) {
+    if (batch.threadId === threadId && batch.id === root && batch.state === 'open') return true;
+  }
+  for (const c of Object.values(state.cards ?? {})) {
+    if (c.state === 'confirmed' && c.conclusion === undefined) {
+      const origin = state.turns[c.turnId];
+      if (origin?.threadId === threadId && origin.root === root) return true;
+    }
+  }
+  for (const p of Object.values(state.pendingCards ?? {})) {
+    const origin = state.turns[p.turnId];
+    if ((p.threadId ?? origin?.threadId) === threadId && origin?.root === root) return true;
+  }
+  return false;
+}
+
+function untoldTurnReportStatus(
+  state: Pick<TurnsState, 'turns' | 'questions' | 'cards'>,
+  thread: Pick<Thread, 'id' | 'provider'>,
+  turn: Turn,
+): ThreadStatus {
+  const memoryWarning = turn.memoryWarning?.length ? { turnId: turn.id, paths: turn.memoryWarning } : undefined;
+  const withSide = (status: ThreadStatusValue, reason?: ThreadStatusReason): ThreadStatus => ({
+    threadId: thread.id,
+    status,
+    ...(reason === undefined ? {} : { reason }),
+    ...(memoryWarning === undefined ? {} : { memoryWarning }),
+  });
+  for (const q of Object.values(state.questions ?? {})) {
+    if (q.turnId === turn.id && q.answer === undefined && !q.closed) {
+      return withSide('needs_you', { kind: 'question', questionId: q.id });
+    }
+  }
+  for (const c of Object.values(state.cards ?? {})) {
+    if (c.turnId === turn.id && c.state === 'pending') {
+      return withSide('needs_you', { kind: 'card', cardId: c.id });
+    }
+  }
+  const ownerCancelled = turn.conclusion === 'cancelled' && turn.cancelReason !== 'expired';
+  if (turn.conclusion === 'succeeded' || turn.conclusion === 'delivered') {
+    return withSide('ready_for_review', { kind: 'reply', turnId: turn.id, seq: turn.endSeq ?? 0 });
+  }
+  if (!ownerCancelled && turn.conclusion !== undefined) {
+    if (turn.failure?.class === 'quota') {
+      return withSide('needs_you', {
+        kind: 'provider_exhausted',
+        turnId: turn.id,
+        ...(thread.provider === undefined ? {} : { provider: thread.provider }),
+        ...(turn.failure.resetsAt === undefined ? {} : { resetsAt: turn.failure.resetsAt }),
+        ...(turn.failure.scope === undefined ? {} : { scope: turn.failure.scope }),
+      });
+    }
+    return withSide('needs_you', {
+      kind: 'failed',
+      turnId: turn.id,
+      conclusion: turn.conclusion,
+      ...(turn.failure === undefined ? {} : {
+        failureClass: turn.failure.class,
+        ...(turn.failure.reason === undefined ? {} : { reason: turn.failure.reason }),
+      }),
+    });
+  }
+  return withSide('idle');
+}
+
+/**
+ * Settled #15 (`GK4B2-009`): flushes every root in `thread.untold` that no longer has autonomous work on `thread`,
+ * recording a report for EVERY completed turn ID of that root regardless of other queued roots on the same thread.
+ */
+export function flushThreadUntoldReports(
+  state: MailboxTurnState,
+  thread: Thread,
+  now: number,
+  hasIntent: (turnId: string) => boolean,
+  resolveTurnText?: (turnId: string) => string | undefined,
+): ThreadReport[] {
+  if (thread.origin === 'main' || !thread.untold) return [];
+  const flushed: ThreadReport[] = [];
+  for (const [rootId, turnIds] of Object.entries(thread.untold)) {
+    if (rootHasAutonomousWorkOnThread(state, thread.id, rootId)) continue;
+    for (const turnId of turnIds) {
+      const turn = state.turns[turnId];
+      if (!turn || turn.conclusion === undefined) continue;
+      const status = untoldTurnReportStatus(state, thread, turn);
+      const report = recordThreadTurnReport(
+        state,
+        turn,
+        status,
+        defaultReportSummary(status),
+        now,
+        hasIntent,
+        resolveTurnText,
+      );
+      if (report) flushed.push(report);
+    }
+    delete thread.untold[rootId];
+  }
+  if (Object.keys(thread.untold).length === 0) delete thread.untold;
+  return flushed;
+}
+
+/**
  * Per-root 3 s debounce flush: merges pending same-root reports into any existing undispatched `thread_report` Turn
  * of that `(botId, root)`, or materializes one `thread_report` Turn per `(botId, root)` whose oldest pending report
- * reached `createdAt + THREAD_REPORT_DEBOUNCE_MS <= now`. Returns the newly created Turn ids.
+ * reached `createdAt + THREAD_REPORT_DEBOUNCE_MS <= now`. Defers without throwing when `main`'s queue is full (`GK4B2-008`).
  */
 export function flushThreadReports(
   state: MailboxTurnState,
@@ -286,6 +414,8 @@ export function flushThreadReports(
       continue;
     }
     if (first.createdAt + THREAD_REPORT_DEBOUNCE_MS > now) continue;
+    // GK4B2-008: defer materializing when main's queue has no unreserved slot so existing work drains first.
+    if (threadQueueLoad(state, mainId).total >= THREAD_QUEUE_LIMIT) continue;
     const id = hash(['thread_report', first.botId, first.root, first.id]);
     const authority = group.reduce<Authority>((acc, report) => lowerAuthority(acc, report.authority), 'owner');
     const request = threadReportRequest(state, group, resolveTurnText);
@@ -338,11 +468,17 @@ export function latestThreadReport(
 }
 
 /** Earliest debounce flush time per `(botId, root)` with pending unconsumed reports. */
-export function mailboxDue(state: { readonly mailbox?: MailboxState }, canDispatch?: (botId: string, root: string) => boolean): number[] {
+export function mailboxDue(
+  state: { readonly mailbox?: MailboxState } & Partial<Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches'>>,
+  canDispatch?: (botId: string, root: string) => boolean,
+): number[] {
   const earliest = new Map<string, number>();
   for (const report of Object.values(state.mailbox?.reports ?? {})) {
     if (report.consumedBy !== undefined) continue;
     if (canDispatch && !canDispatch(report.botId, report.root)) continue;
+    if (state.turns && threadQueueLoad(state as Pick<TurnsState, 'turns' | 'questions' | 'cards' | 'pendingCards' | 'inputBatches'>, mainThreadId(report.botId)).total >= THREAD_QUEUE_LIMIT) {
+      continue;
+    }
     const key = `${report.botId}\0${report.root}`;
     const prev = earliest.get(key);
     if (prev === undefined || report.createdAt < prev) earliest.set(key, report.createdAt);

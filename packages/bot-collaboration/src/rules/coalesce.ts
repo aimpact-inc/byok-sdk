@@ -1,6 +1,7 @@
 import { InputImagesSchema, type InputImageBlobRef } from '@byok-sdk/protocol';
 import { canonical, hash } from '@byok-sdk/server/execution-core/canonical';
 import { frame } from './frame.js';
+import { ThreadError } from './threads.js';
 
 /**
  * Input coalescing as pure rules (#606 R2). Each function changes only the input rows that the caller
@@ -111,11 +112,14 @@ export function sealAtBoundary(state: CoalesceState, botId: string, threadId: st
     .filter(batch => batch.botId === botId && batch.threadId === threadId && batch.state === 'open')
     .sort((a, b) => a.openedAt - b.openedAt).map(batch => sealInputBatch(state, batch, 'boundary'));
 }
-function sealIfDue(state: CoalesceState, batch: InputBatch, bot: BotFacts | undefined, policy: CoalescePolicy | undefined, now: number): BatchTurn | undefined {
+function dueSealReason(state: CoalesceState, batch: InputBatch, bot: BotFacts | undefined, policy: CoalescePolicy | undefined, now: number): SealReason | undefined {
   const first = state.inputs![batch.id]!;
-  const reason: SealReason | undefined = !policy ? 'policy_off' : !bot || bot.archived ? 'archived'
+  return !policy ? 'policy_off' : !bot || bot.archived ? 'archived'
     : coalesceKey(first) !== batch.key ? 'key_changed'
     : now >= batch.sealAt ? 'window' : !bot.busy ? 'idle' : undefined;
+}
+function sealIfDue(state: CoalesceState, batch: InputBatch, bot: BotFacts | undefined, policy: CoalescePolicy | undefined, now: number): BatchTurn | undefined {
+  const reason = dueSealReason(state, batch, bot, policy, now);
   return reason && sealInputBatch(state, batch, reason);
 }
 /**
@@ -139,21 +143,42 @@ export function sealDueBatches(state: CoalesceState, factsOf: ThreadCoalesceFact
  * Admit one user input before the Host queues it. `facts.turn` is a Turn that already has the input's id,
  * from a time without coalescing. Without a policy, or with such a Turn, the input keeps its own Turn.
  */
-export function admitUserInput(state: CoalesceState, input: InputFields, facts: { bot?: BotFacts; turn?: Pick<InputFields, 'request' | 'images'> },
-  policy: CoalescePolicy | undefined, now: number, options?: { readonly coalesce?: false }): Admission {
+export function admitUserInput(
+  state: CoalesceState,
+  input: InputFields,
+  facts: { bot?: BotFacts; turn?: Pick<InputFields, 'request' | 'images'>; queueSlots?: { readonly used: number; readonly limit: number } },
+  policy: CoalescePolicy | undefined,
+  now: number,
+  options?: { readonly coalesce?: false },
+): Admission {
   const prior = state.inputs?.[input.id], original = prior ?? facts.turn;
   if (original && (original.request !== input.request || canonical(original.images) !== canonical(input.images))) {
     throw new Error('Input identity conflict');
   }
   if (prior) return { id: prior.batchId, turn: false, sealed: [] };
+  const assertCanReserveSlot = () => {
+    if (!facts.turn && facts.queueSlots && facts.queueSlots.used >= facts.queueSlots.limit) {
+      throw new ThreadError('queue_full', `Thread queue reached limit of ${facts.queueSlots.limit} items`);
+    }
+  };
   if (options?.coalesce === false) {
+    assertCanReserveSlot();
     return { id: input.id, turn: true, sealed: facts.turn ? [] : sealAtBoundary(state, input.botId, input.threadId) };
   }
   const sealed: BatchTurn[] = [];
   let bot = facts.bot, open = openInputBatch(state, input.botId, input.threadId);
-  const due = open && sealIfDue(state, open, bot, policy, now);
-  if (due) { sealed.push(due); bot = busyAfterSeal(bot); open = undefined; }
-  if (!policy || facts.turn) return { id: input.id, turn: true, sealed };
+  const dueReason = open && dueSealReason(state, open, bot, policy, now);
+  if (dueReason) {
+    // Sealing `open` transfers its 1 slot to a Turn (net 0); the incoming input needs 1 additional slot.
+    assertCanReserveSlot();
+    sealed.push(sealInputBatch(state, open!, dueReason));
+    bot = busyAfterSeal(bot);
+    open = undefined;
+  }
+  if (!policy || facts.turn) {
+    assertCanReserveSlot();
+    return { id: input.id, turn: true, sealed };
+  }
   const row: UserInput = { ...input, bytes: Buffer.byteLength(input.request, 'utf8'), receivedAt: now, batchId: input.id };
   const key = coalesceKey(input);
   if (open) {
@@ -168,13 +193,18 @@ export function admitUserInput(state: CoalesceState, input: InputFields, facts: 
       if (bytes > policy.maxBytes) reason = 'bytes';
       else if (open.images && row.images && !InputImagesSchema.safeParse(images).success) reason = 'images';
       else {
+        // Joining an already-reserved open batch consumes 0 additional queue slots.
         state.inputs![member.id] = member;
         open.inputIds.push(member.id); open.request = request; open.bytes = bytes;
         if (images !== undefined) open.images = images;
         return { id: open.id, turn: false, sealed };
       }
     }
+    // Cannot join `open`; sealing `open` keeps load constant and opening a new batch needs 1 additional slot.
+    assertCanReserveSlot();
     sealed.push(sealInputBatch(state, open, reason)); bot = busyAfterSeal(bot);
+  } else {
+    assertCanReserveSlot();
   }
   (state.inputs ??= {})[row.id] = row;
   const batch: InputBatch = { id: row.id, botId: row.botId, threadId: row.threadId, key, inputIds: [row.id], bytes: row.bytes,

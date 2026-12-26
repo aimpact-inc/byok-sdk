@@ -9,7 +9,7 @@ import {
   type Json,
   type LedgerState,
 } from '@byok-sdk/server/execution-core';
-import { json, turnForIntent } from './rules/turn.js';
+import { json, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, turnForIntent } from './rules/turn.js';
 import { inactive } from './rules/team.js';
 import { applyStandingRule, confirmableActionDigest, defaultActionDigest, matchStoredStandingRule, NO_ACCOUNT_TARGET } from './rules/standing-rules.js';
 import { stateOf, type Card, type CollaborationState, type Turn } from './model.js';
@@ -347,6 +347,16 @@ export async function flushHostPendingCards(
       }
       if (!outcome.ok) {
         state.rejected.push({ botId: live.botId, threadId: live.threadId, taskId: live.taskId, action: 'confirmable_action', reason: outcome.reason });
+        return false;
+      }
+      // Defense-in-depth after releasing the pendingCard reservation: enforce both 16-ask and 64-slot thread limits (GK4B2-007).
+      const { openAsks, total } = threadQueueLoad(state, live.threadId);
+      if (openAsks >= THREAD_OPEN_ASKS_LIMIT) {
+        state.rejected.push({ botId: live.botId, threadId: live.threadId, taskId: live.taskId, action: 'confirmable_action', reason: 'open_asks_limit' });
+        return false;
+      }
+      if (total >= THREAD_QUEUE_LIMIT) {
+        state.rejected.push({ botId: live.botId, threadId: live.threadId, taskId: live.taskId, action: 'confirmable_action', reason: 'queue_full' });
         return false;
       }
       const now = ctx.now();

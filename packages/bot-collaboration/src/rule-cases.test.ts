@@ -292,6 +292,9 @@ function normalizeStep4bSchemaMigration(rawLine: string): string {
     const args = row.args as Record<string, unknown>;
     normState(args);
     if (Array.isArray(args.rest)) for (const a of args.rest) normState(a);
+    if (rule === 'admitUserInput' && args.given && typeof args.given === 'object') {
+      delete (args.given as Record<string, unknown>).queueSlots; // GK4B2-006: batch queue-slot reservation
+    }
     if (rule === 'rootBudgetPolicy' && args['0'] && typeof args['0'] === 'object') delete (args['0'] as Record<string, unknown>).maxCost;
     if (rule === 'settleRootBudget' && Array.isArray(args.rest) && args.rest[1] && typeof args.rest[1] === 'object') {
       delete (args.rest[1] as Record<string, unknown>).cost;
@@ -299,6 +302,12 @@ function normalizeStep4bSchemaMigration(rawLine: string): string {
     if (rule === 'reserveRootBudget' && Array.isArray(args.rest) && args.rest[1] && typeof args.rest[1] === 'object') {
       delete (args.rest[1] as Record<string, unknown>).estimatedCost;
     }
+  }
+  if (rule === 'historyRowFromTurn' && row.result && typeof row.result === 'object') {
+    delete (row.result as Record<string, unknown>).ordinal; // GK4B2-014: ClearContext ordinal carried on ContextTurn
+  }
+  if (rule === 'contextTurns' && Array.isArray(row.result)) {
+    for (const item of row.result) if (item && typeof item === 'object') delete (item as Record<string, unknown>).ordinal;
   }
   if (rule === 'addTurn') normTurn(row.result);
   if (rule === 'reopenThread') normThread(row.result);
@@ -420,20 +429,20 @@ const RULE_FILES: Record<string, string> = {
   'budget.ts': '6fe6e83c2b2ba51c78a90c13940e49dc088f16452e36982e23528d954dcda501',
   'cancel.ts': '6813e1db410081444ed1f8d063927ce4457e668050b335a51ce1016e50a813b9',
   'cards.ts': '0219ea034b4c13e5a1a5827f1c02c3f56e335b1a337ce73c59d266fd74f8b99d',
-  'coalesce.ts': '58144c75b33aacf968ee202ac8957f52ea5fe2de5cd34bb1a3778d2fbb6d616b',
+  'coalesce.ts': '4e946b588931e41bc46e663ac4aacb7a93548c0cbcfaaa77e0a9eb07b4e9325b',
   'commands.ts': '20aa279061d31fcca4c861a477bd29e52548a115cd1aae87cf95914c65165873',
   'commit.ts': '59e2436807f53ddc0b8dbd555f65235887fcd35f67a8496fb376dc51abef1ea6',
   'compaction.ts': 'b2395242d007130b30be946490956351b02c4f32542801478eb71cffbd3191cd',
   'context-scope.ts': 'd8ad6dfc241be36e4fc881b740934fbf89fdadc64b89390261b544165401d1df',
-  'context.ts': '9765836ca5581112b57a41f41a0fbcbb4a4586574cbc446da41fc5ebac417a74',
+  'context.ts': '0ea963c9f4aaf213e61ca9b6d9d39e9233c3490ab75c5e67f583b8604289eb0e',
   'due.ts': '6e10333fdd295eb21275a86bccbb577e5efce720fa4bcc6c172e1d13b1a33f71',
   'frame.ts': '41c2e71f65d52c180dc2daa992895833fc2d5b69a6b7433cde0722f42785a81c',
   'history.ts': '1e4b801838676c08c9f70bf3eeba4330880d49c3164176cf739024b0baaad5c8',
   'inbound.ts': 'dc094ca17155b93296f2e0aba70e5c9a0fe0fd78a4a12a3a23ab4e41cfdff0f2',
-  'index.ts': '7c019945edfef69d78979a5e553d18a5992817c9b304cbce5f30f6273178226e',
-  'mailbox.ts': '1372da9a37941d8c1d817a03c9dddd29afa385535102508df6bd9b42b82988a4',
+  'index.ts': '1768a941c2537580a14ed63a160cd7e7fbb7d8f53a665cda3e152c812ab8a2e7',
+  'mailbox.ts': 'cc2da79b121dcfc9f8dab22853f522d7cd771dca0abdb635fcf16fa7592d3359',
   'message.ts': 'c1b263c05d102b4f15d176f5aa3c3b21ba9867293291102041d3a1530ba1c6f9',
-  'outcome.ts': '72f2f45d61262051f36f942739c7dcc06b927a13a95b4d1fe166c5ff9083731f',
+  'outcome.ts': 'd5e9068203308f53436184c05a48b15d2b37a30b38158abed7332c5a48afaa8d',
   'priority.ts': '2aeba81c3e3b26563cd562ec2749a318b2a66ad122276d405e032b4405322a04',
   'questions.ts': 'bc99cf3058e5b5893d8e8c359a1d8ad9879af82d0c4a405c2cbf8564074e53da',
   'schema.ts': 'b7ae2c3db45f3eb4bd66102e05b995d11f9c972cb3c414f4ca8d9b5caec3859e',
@@ -443,7 +452,7 @@ const RULE_FILES: Record<string, string> = {
   'terminal-facts.ts': '2e3e3348bbf6f5c74180fd346c65da907ed5e61ee7fd7e6418a1eec9b50fdfe2',
   'thread-actions.ts': '07e7cccbffc679baa6675b09f04d3f439e937a5716fcbe0eda19425d1c00c15c',
   'threads.ts': 'a42a06123eb48fe039e658c722383490aaa74ae3d1798d016c00b5088fb87e88',
-  'turn.ts': '4cc3275e86bc647ae94914a60e550b790ac4f80a0e6ab415daa53ab425d34429',
+  'turn.ts': '30d9095bc05b962455a148460321f7227916682f9397a612ec3c04c86d7cb55f',
 };
 /** The compiler only says where a text, a template or a pattern ends, so that `//` in a prompt is no comment. Its version does not change the hash. */
 function codeHash(file: SourceFile): string {

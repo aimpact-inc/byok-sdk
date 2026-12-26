@@ -16,15 +16,15 @@ export { DEFAULT_ROOT_BUDGET, DEFAULT_ROOT_MAX_DURATION_MS, effectiveRootBudget,
 export { hostIntentCancelAnswer, turnCancelAnswer, type IntentCancelResult } from './cancel.js';
 export { collaborationDue } from './due.js';
 export { expireQuestions, questionDue, recordQuestionAnswer, type QuestionState } from './questions.js';
-export { consumedThreadReports, defaultReportSummary, flushThreadReports, latestThreadReport, mailboxDue, pendingThreadReports, recordThreadTurnReport,
-  renderThreadReportSummary, reportSummarySnapshot, shouldReportThreadTurn, THREAD_REPORT_DEBOUNCE_MS, THREAD_REPORT_SUMMARY_MAX_LENGTH, threadReportRequest,
+export { consumedThreadReports, defaultReportSummary, flushThreadReports, flushThreadUntoldReports, latestThreadReport, mailboxDue, pendingThreadReports, recordThreadTurnReport, recordUntoldTurn,
+  renderThreadReportSummary, reportSummarySnapshot, rootHasAutonomousWorkOnThread, shouldReportThreadTurn, THREAD_REPORT_DEBOUNCE_MS, THREAD_REPORT_SUMMARY_MAX_LENGTH, threadReportRequest,
   consumeRootReports, type MailboxState, type MailboxTurnState, type ThreadReport } from './mailbox.js';
 export { hostMessageDisposition } from './message.js';
 export { admitDeviceSlot, autonomousIntentIds, BOT_THREAD_CONCURRENCY, DEVICE_CONCURRENCY, MAIN_RESERVED_SLOTS, userFirst, type DispatchIntent } from './priority.js';
 export { DEVICE_NOT_BOUND, DEVICE_SWITCHING, OFFER_WAIT_MS, syncTurn, type ExecutionUsageFact, type SealedRoutineTemplate, type SyncFacts, type SyncOptions,
   type SyncRefusal, type SyncStep } from './sync.js';
 export { inactive, requireMain } from './team.js';
-export { addTurn, openAskCountForThread, stampTurnEnded, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, type ActiveBudgetRun, type CardOutcome, type CardOutcomeLater, type CardRunEnd, type QuestionAnsweredBy, type TurnEndingState, type TurnFailure } from './turn.js';
+export { addTurn, openAskCountForThread, openBatchCountForThread, stampTurnEnded, THREAD_OPEN_ASKS_LIMIT, THREAD_QUEUE_LIMIT, threadQueueLoad, type ActiveBudgetRun, type CardOutcome, type CardOutcomeLater, type CardRunEnd, type QuestionAnsweredBy, type TurnEndingState, type TurnFailure } from './turn.js';
 export { ACTIVE_THREAD_STATUSES, activeThreads, BOT_ACTIVE_THREADS_MAX, cardFact, forwardRefs, isMainThread, latestEndedTurn, mainThreadId,
   ownerThreadId, questionFact, REACT_TARGETS_MAX, REACTION_MAX_PER_MESSAGE, reactRefs, reactionMessageKey, routineThreadId, stateThreadFacts, THREAD_AUTO_CLOSE_MS,
   THREAD_BACKGROUND_TURNS, THREAD_MESSAGE_LIMIT, THREAD_MESSAGE_MAX_LENGTH, THREAD_OPEN_LIMIT, THREAD_OVERVIEW_MAX, THREAD_REASON_MAX_LENGTH,
